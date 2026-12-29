@@ -5,7 +5,7 @@ import { t } from '../../../variants/a/theme';
 import { ANSWERS, PEOPLE, QUESTION } from './data';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
-import { Enter, Mover, PrivacyButton, Round, Screen, Txt, useRoomy, useShort } from './ui';
+import { Enter, Flow, Mover, PrivacyButton, Round, Screen, Txt, useRoomy, useShort } from './ui';
 import { KeepFoot, KeepSaid } from './V3Answers';
 
 export default function AnswersStage() {
@@ -14,16 +14,18 @@ export default function AnswersStage() {
   return (
     <Screen tone={c.sage} tabTone={c.sage}>
       <View style={[st.gutter, st.between]}><Txt role="body" style={st.fill}>{QUESTION}</Txt><PrivacyButton tone={c.paper} /></View>
-      <Mover move={a.move} ground="sage" button={!short} top={note?.at === 'keep' ? z.big : 0} style={roomy ? { height: height * z.stageLow } : st.fill}>
+      <Flow>
+      <Mover move={a.move} ground="sage" button={!short && !roomy} top={note?.at === 'keep' ? z.big : 0} style={roomy ? { height: height * z.stageLow } : st.fill}>
         <KeepSaid tone={c.paper} />
         <View style={s.sides} pointerEvents="box-none"><Round icon="chevron-left" label="The answer before" tone={c.glass} onPress={() => go(i - 1)} testID="lc3-prev" /><Round icon="chevron-right" label="The next answer" tone={c.glass} onPress={() => go(i + 1)} testID="lc3-forward" /></View>
       </Mover>
-      <ScrollView style={roomy ? st.fill : s.words} contentContainerStyle={st.gutter} showsVerticalScrollIndicator={false}><Enter key={a.id} from={side} style={st.g4}>
+      <ScrollView style={roomy ? null : s.words} contentContainerStyle={st.gutter} showsVerticalScrollIndicator={false}><Enter key={a.id} from={side} style={st.g4}>
         <Txt role="display" accessibilityRole="header">{a.changed}</Txt>
         <Txt role="body">{a.text}</Txt>
         <Txt role="body" style={st.soft}>{`${p.name}, ${p.age} · ${a.dose}`}</Txt>
       </Enter></ScrollView>
       <View style={st.pt16}><KeepFoot a={a} tone={c.paper} /></View>
+      </Flow>
     </Screen>
   );
 }

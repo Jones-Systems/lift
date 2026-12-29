@@ -7,16 +7,29 @@ import figureHeader from '../../../../assets/figure/figure.json';
 import { Icon } from '../../../variants/a/art';
 import type { IconName } from '../../../variants/a/assets/generatedicons';
 import { SimulatedChrome } from '../../../variants/a/frame';
-import { Txt } from '../../../variants/a/primitives';
-import { easeOut, t, useInputType, useTextScale } from '../../../variants/a/theme';
+import { Txt as PlainTxt, type TxtProps } from '../../../variants/a/primitives';
+import { easeOut, t, TextScaleOverride, useInputType, useTextScale } from '../../../variants/a/theme';
 import { AUDIENCE, firstLetter, GROUP, PEOPLE, REASONS, type Audience, type PersonId } from './data';
 import { Body, type BodyProps } from './figure/Body';
 import { useApi, type SheetName } from './state';
 import { c, ms, st, z } from './tokens';
 
-export { Icon, Txt };
+export { Icon };
 const g = t.space;
 export const useRoomy = () => useTextScale().fontScale > 1.35;
+/** Text that follows the reader's size, held back only where it sits inside a shape of its own. */
+export function Txt({ maxFontSizeMultiplier: most, ...props }: TxtProps) {
+  const { fontScale } = useTextScale();
+  return typeof most === 'number' && fontScale > most ? <TextScaleOverride fontScale={most}><PlainTxt {...props} /></TextScaleOverride> : <PlainTxt {...props} maxFontSizeMultiplier={most ?? undefined} />;
+}
+/** Someone's own words, a step larger than reading text at every text size. */
+export function Lead({ children }: { children: string }) {
+  const { fontScale } = useTextScale(), size = z.lead * Math.min(fontScale, z.leadMost); return <Txt role="body" style={{ fontSize: size, lineHeight: size * z.leadLine }}>{children}</Txt>;
+}
+/** With large text the whole layout scrolls as one, so nothing is squeezed out. */
+export function Flow({ children }: { children: ReactNode }) {
+  return useRoomy() ? <ScrollView style={st.fill} contentContainerStyle={st.g12} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView> : <View style={st.fill}>{children}</View>;
+}
 export const useShort = () => useApi().height < z.short;
 
 /** Fades and rises once into place. With reduced motion it only fades. */

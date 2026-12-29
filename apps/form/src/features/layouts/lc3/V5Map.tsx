@@ -8,7 +8,7 @@ import { PEOPLE, SHARED, YOU, type PersonId, type Trait } from './data';
 import { Talk, useHello, WriteHello } from './hello';
 import { useApi } from './state';
 import { c, ms, st, z } from './tokens';
-import { Btn, Chip, Enter, Mark, PrivacyButton, Round, Screen, Txt, useRoomy } from './ui';
+import { Btn, Chip, Enter, Flow, Mark, PrivacyButton, Round, Screen, Txt, useRoomy } from './ui';
 
 /** Morning people on the left, evening people on the right, each in a lane of their own so that names never meet. */
 const LANES: readonly PersonId[] = ['marian', 'ines', 'joan', 'devi', 'tom', 'ray', 'paul'];
@@ -19,12 +19,13 @@ export default function PeopleMap() {
   return (
     <Screen tone={c.mist} tabTone={c.paper}>
       <View style={[st.gutter, st.between]}><View style={st.shrink}><Txt role="sectionTitle" accessibilityRole="header">Who’s most like you</Txt><Txt role="body" style={st.soft}>{counts.length === 0 ? 'Choose what counts below' : close ? `${close === 1 ? 'One shares' : `${close} share`} all you chose` : `The closest shares ${best} of ${counts.length}`}</Txt></View><PrivacyButton tone={c.white} /></View>
-      <View style={s.map} testID="lc3-map" onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <Flow>
+      <View style={[s.map, roomy && s.mapRoomy]} testID="lc3-map" onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {roomy ? null : <><Txt role="meta" style={[s.left, st.soft]}>Mornings</Txt><Txt role="meta" style={[s.right, st.soft]}>Evenings</Txt></>}
         {box.w ? people.map((id) => { const n = alike(id, counts).length, room = box.h - z.markBig - z.mark - t.space.s32; return <Spot key={id} id={id} on={who === id} calm={calm} wide={box.w / LANES.length} x={LANES.indexOf(id) * box.w / LANES.length} y={t.space.s8 + room * (counts.length ? n / counts.length : 0)} n={n} of={counts.length} onPress={() => { setWho(who === id ? null : id); setWriting(false); }} />; }) : null}
         <View style={s.you}><Mark who="you" size={z.mark} /></View>
       </View>
-      <View style={[s.desk, writing || roomy ? s.deskTall : null]}>
+      <View style={[s.desk, writing ? s.deskTall : null, roomy && s.deskOpen]}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={s.deskIn}>
           {who && !d.hidden.includes(who) ? <Near key={who} id={who} counts={counts} writing={writing} setWriting={setWriting} close={() => { setWho(null); setWriting(false); }} /> : (
             <Enter style={st.g12}><Txt role="bodyStrong">What counts for you?</Txt>
@@ -33,6 +34,7 @@ export default function PeopleMap() {
           )}
         </ScrollView>
       </View>
+      </Flow>
     </Screen>
   );
 }
@@ -58,7 +60,7 @@ function Near({ id, counts, writing, setWriting, close }: { id: PersonId; counts
 }
 const g = t.space;
 const s = StyleSheet.create({
-  map: { flex: 1, marginHorizontal: g.s12 }, left: { position: 'absolute', left: g.s12, bottom: g.s12 }, right: { position: 'absolute', right: g.s12, bottom: g.s12 }, you: { position: 'absolute', bottom: g.s8, left: 0, right: 0, alignItems: 'center' },
+  mapRoomy: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', height: z.mapRoomy }, deskOpen: { height: 'auto' }, map: { flex: 1, marginHorizontal: g.s12 }, left: { position: 'absolute', left: g.s12, bottom: g.s12 }, right: { position: 'absolute', right: g.s12, bottom: g.s12 }, you: { position: 'absolute', bottom: g.s8, left: 0, right: 0, alignItems: 'center' },
   spot: { position: 'absolute', top: 0, alignItems: 'center' }, tap: { alignItems: 'center', minWidth: z.target, gap: g.s2 }, ring: { borderWidth: z.stroke, borderColor: c.green, borderRadius: z.markBig }, noRing: { borderWidth: z.stroke, borderColor: c.clear, borderRadius: z.markBig }, name: { textAlign: 'center' },
   desk: { height: z.desk, backgroundColor: c.paper, borderTopLeftRadius: z.sheet, borderTopRightRadius: z.sheet, overflow: 'hidden' }, deskTall: { height: z.deskTall }, deskIn: { padding: z.gutter, paddingBottom: g.s12 },
 });

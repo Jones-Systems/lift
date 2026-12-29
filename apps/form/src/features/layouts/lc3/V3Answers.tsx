@@ -6,7 +6,7 @@ import { t } from '../../../variants/a/theme';
 import { ANSWERS, PEOPLE, QUESTION, type Answer } from './data';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
-import { Btn, Chip, Enter, Link, Mover, Pages, PrivacyButton, Said, Screen, Txt, useRoomy, useShort, Write } from './ui';
+import { Btn, Chip, Enter, Flow, Link, Mover, Pages, PrivacyButton, Said, Screen, Txt, useRoomy, useShort, Write } from './ui';
 
 /** Keeping an answer, trying it and reporting back. Shared with the full-stage version. */
 export function useKeep(a: Answer) {
@@ -35,14 +35,14 @@ export default function Answers() {
       ) : d.asked ? (
         <View style={[st.fill, st.gutter, st.g12, st.pt16]}><Said at="mine" /><Txt role="body">Three people who share your knees or your mornings will see this. You’ll get at most three answers, so there’s nothing to scroll through.</Txt></View>
       ) : (
-        <>
+        <Flow>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.names} contentContainerStyle={s.namesIn} accessibilityRole="radiogroup" accessibilityLabel="Answers">{list.map((x, i) => <Chip key={x.id} label={x.changed} on={i === at} onPress={() => setAt(i)} testID={`lc3-answer-${i}`} />)}</ScrollView>
           <Mover move={a.move} ground="paper" top={noted ? z.big : 0} style={{ height: height * (roomy || short ? z.stageLow : z.stageMid) }}><KeepSaid /></Mover>
-          <Pages count={list.length} at={at} onAt={setAt} width={width} testID="lc3-answers">{(i) => { const x = list[i], p = PEOPLE[x.by]; return (
+          {roomy ? <View style={[st.gutter, st.g4]}><Txt role="bodyStrong">{`${PEOPLE[a.by].name}, ${PEOPLE[a.by].age}`}</Txt><Txt role="body">{a.text}</Txt><Txt role="body" style={st.soft}>{a.dose}</Txt></View> : <Pages count={list.length} at={at} onAt={setAt} width={width} testID="lc3-answers">{(i) => { const x = list[i], p = PEOPLE[x.by]; return (
             <ScrollView contentContainerStyle={[st.gutter, st.g4, st.pb8]} showsVerticalScrollIndicator={false}><Txt role="bodyStrong">{`${p.name}, ${p.age}`}</Txt><Txt role="body">{x.text}</Txt><Txt role="body" style={st.soft}>{x.dose}</Txt></ScrollView>
-          ); }}</Pages>
+          ); }}</Pages>}
           <KeepFoot a={a} onAnswer={() => setMode('answer')} onAsk={() => setMode('ask')} />
-        </>
+        </Flow>
       )}
       {d.asked && mode === 'read' ? <View style={[st.gutter, st.pb8]}><Btn kind="quiet" label="Back to Joan’s question" onPress={() => change('mine', 'Your question is withdrawn.', { asked: null })} testID="lc3-unask" /></View> : null}
     </Screen>
@@ -57,7 +57,7 @@ export function KeepFoot({ a, onAnswer, onAsk, tone = c.mist }: { a: Answer; onA
       {!kept ? <Btn label="Try this on Friday" onPress={() => { setTrying(false); keep(); }} testID="lc3-keep" /> : told ? <View style={[s.told, st.middle]}><Txt role="body">It stays in your plan until you change it.</Txt></View> : trying ? (
         <View style={st.g8}><Txt role="bodyStrong">{`How did it go? Only ${name} will see.`}</Txt><View style={st.wrap}>{['It suited me', 'Not for me', 'Unsure'].map((x, i) => <Chip key={x} role="button" tone={tone} label={x} onPress={() => tell(x)} testID={`lc3-tell-${i}`} />)}</View></View>
       ) : <Btn label={`I tried it. Tell ${name}`} onPress={() => setTrying(true)} testID="lc3-tried" />}
-      <View style={[st.between, s.links]}>{kept && !told ? <Link label="Take it out of Friday" onPress={drop} testID="lc3-drop" /> : onAnswer ? <Link label="Answer Joan" onPress={onAnswer} testID="lc3-write" /> : <View />}{onAsk ? <Link label="Ask your own" onPress={onAsk} testID="lc3-ask" /> : null}</View>
+      <View style={[st.between, st.loose, s.links]}>{kept && !told ? <Link label="Take it out of Friday" onPress={drop} testID="lc3-drop" /> : onAnswer ? <Link label="Answer Joan" onPress={onAnswer} testID="lc3-write" /> : <View />}{onAsk ? <Link label="Ask your own" onPress={onAsk} testID="lc3-ask" /> : null}</View>
     </View>
   );
 }

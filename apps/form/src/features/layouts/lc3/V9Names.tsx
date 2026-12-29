@@ -8,7 +8,7 @@ import { PEOPLE, SHARED, YOU, type PersonId, type Trait } from './data';
 import { Talk, useHello, WriteHello } from './hello';
 import { useApi } from './state';
 import { c, ms, st, z } from './tokens';
-import { Btn, Chip, Enter, Mover, PrivacyButton, Screen, Txt, useRoomy, useShort } from './ui';
+import { Btn, Chip, Enter, Mover, PrivacyButton, Screen, Lead, Txt, useRoomy, useShort } from './ui';
 import { alike } from './V5Map';
 
 const ORDER: readonly PersonId[] = ['ray', 'devi', 'tom', 'ines', 'paul', 'joan', 'marian'];
@@ -30,11 +30,11 @@ export default function Names() {
 }
 function Name({ id, y, high, share, n, of, first, plain, calm, onPress }: { id: PersonId; y: number; high: number; share: number; n: number; of: number; first: boolean; plain: boolean; calm: boolean; onPress: () => void }) {
   const at = useSharedValue(y); useEffect(() => { at.value = calm ? y : withTiming(y, { duration: ms.move, easing: easeOut }); }, [y, calm, at]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] })), size = Math.min(high * z.nameFit, z.nameLeast + (z.nameMost - z.nameLeast) * share);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] })), least = plain ? z.nameLarge : z.nameLeast, size = Math.min(high * z.nameFit, least + (z.nameMost - least) * share);
   return (
     <Reanimated.View style={[s.name, { height: high }, moving]}>
       <Pressable testID={`lc3-spot-${id}`} accessibilityRole="button" accessibilityLabel={`${PEOPLE[id].name}, ${PEOPLE[id].age}. Shares ${n} of ${of}`} onPress={onPress} style={({ pressed }) => [s.tap, { alignSelf: SIDE[PEOPLE[id].when] }, pressed && st.pressed]}>
-        <Txt role={first ? 'display' : 'bodyStrong'} maxFontSizeMultiplier={1} numberOfLines={1} style={[plain ? null : { fontSize: size, lineHeight: size * z.nameLead }, share < 0.5 && st.soft]}>{PEOPLE[id].name}</Txt>
+        <Txt role={first ? 'display' : 'bodyStrong'} maxFontSizeMultiplier={1} numberOfLines={1} style={[{ fontSize: size, lineHeight: size * z.nameLead }, share < 0.5 && st.soft]}>{PEOPLE[id].name}</Txt>
       </Pressable>
     </Reanimated.View>
   );
@@ -46,7 +46,7 @@ function Opened({ id, counts, onClose }: { id: PersonId; counts: readonly Trait[
       <View style={[st.gutter, st.between]}><Chip role="button" label="All names" tone={c.paper} onPress={onClose} testID="lc3-map-back" /><PrivacyButton tone={c.paper} /></View>
       <ScrollView style={st.fill} contentContainerStyle={[st.g16, st.pt16, st.pb16]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><Enter style={st.g16}>
         <View style={st.gutter}><Txt role="stat" accessibilityRole="header">{p.name}</Txt><Txt role="body">{same.length ? same.map((x) => SHARED[x]).join(' · ') : 'Nothing you chose, and still good company'}</Txt></View>
-        <View style={st.gutter}>{writing ? <WriteHello id={id} tone={c.paper} onDone={() => setWriting(false)} onCancel={() => setWriting(false)} /> : sent ? <Talk id={id} tone={c.paper} onAgain={() => setWriting(true)} /> : <Txt role="body" style={{ fontSize: z.lead, lineHeight: z.leadHigh }}>{p.says}</Txt>}</View>
+        <View style={st.gutter}>{writing ? <WriteHello id={id} tone={c.paper} onDone={() => setWriting(false)} onCancel={() => setWriting(false)} /> : sent ? <Talk id={id} tone={c.paper} onAgain={() => setWriting(true)} /> : <Lead>{p.says}</Lead>}</View>
         {writing || sent || roomy || short ? null : <Mover move={p.move} ground="sage" style={{ height: height * z.stage }} />}
       </Enter></ScrollView>
       {writing || sent ? null : <View style={[st.gutter, st.pb8]}><Btn label={`Say hello to ${p.name}`} onPress={() => setWriting(true)} testID="lc3-hello" /></View>}

@@ -32,7 +32,7 @@ export default function PersonWords() {
           </Enter>
         </View>
       ) : <View style={[st.fill, st.gutter, st.g16, st.pt24]}><Txt role="pageTitle" accessibilityRole="header">That’s fine too</Txt><Txt role="body">Three new people come on Monday. Your training doesn’t depend on it.</Txt><Btn kind="white" label="Show the three again" onPress={() => change('pass', 'They’re back.', { passed: [] })} testID="lc3-restart" /></View>}
-      <View style={[st.gutter, st.g4]}><Said at="pass" tone={c.white} />{id && p ? <View style={st.between}><Link label={d.hello[id] ? 'Leave it there' : 'Not for me'} onPress={() => change('pass', `${p.name} is set aside.`, { passed: [...d.passed, id] })} testID="lc3-pass" />{next ? <Link label={`Next: ${next.name}`} icon="chevron-right" onPress={() => setAt(i + 1)} testID="lc3-forward" /> : null}</View> : null}</View>
+      <View style={[st.gutter, st.g4]}><Said at="pass" tone={c.white} />{id && p ? <View style={[st.between, st.loose]}><Link label={d.hello[id] ? 'Leave it there' : 'Not for me'} onPress={() => change('pass', `${p.name} is set aside.`, { passed: [...d.passed, id] })} testID="lc3-pass" />{next ? <Link label={`Next: ${next.name}`} icon="chevron-right" onPress={() => setAt(i + 1)} testID="lc3-forward" /> : null}</View> : null}</View>
     </Screen>
   );
 }

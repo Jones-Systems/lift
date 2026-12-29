@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { t, useInputType } from '../../../variants/a/theme';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
-import { Btn, Enter, Icon, Link, PrivacyButton, Chip, Screen, Txt, useShort } from './ui';
+import { Btn, Enter, Icon, Link, PrivacyButton, Chip, Flow, Screen, Lead, Txt, useRoomy, useShort } from './ui';
 
 type Verb = 'ask' | 'tell' | 'thank' | 'invite';
 type Slot = 'verb' | 'who' | 'what';
@@ -18,17 +18,19 @@ const VERBS: Record<Verb, { word: string; join: string; topics: readonly { word:
 const WHO = ['Morning Crew', 'Marian', 'Devi', 'three people like me'] as const;
 const READS: Record<(typeof WHO)[number], string> = { 'Morning Crew': 'Joan, Tom, Devi and Ray read this', Marian: 'Only Marian reads this', Devi: 'Only Devi reads this', 'three people like me': 'Three people read this, with your first name' };
 export default function Sentence() {
-  const { d } = useApi(), [verb, setVerb] = useState<Verb>('ask'), [who, setWho] = useState<(typeof WHO)[number]>('Morning Crew'), [topic, setTopic] = useState(0), [slot, setSlot] = useState<Slot>('verb'), [own, setOwn] = useState<string | null>(null), [phase, setPhase] = useState<'make' | 'wait' | 'gone'>('make'), type = useInputType('body'), short = useShort();
+  const { d } = useApi(), [verb, setVerb] = useState<Verb>('ask'), [who, setWho] = useState<(typeof WHO)[number]>('Morning Crew'), [topic, setTopic] = useState(0), [slot, setSlot] = useState<Slot>('verb'), [own, setOwn] = useState<string | null>(null), [phase, setPhase] = useState<'make' | 'wait' | 'gone'>('make'), type = useInputType('body'), small = useShort(), roomy = useRoomy(), short = small || roomy;
   const v = VERBS[verb], what = v.topics[topic], text = own ?? what.text, people = WHO.filter((x) => (x !== 'Morning Crew' || d.inGroup) && !(x === 'Marian' && d.hidden.includes('marian')) && !(x === 'Devi' && d.hidden.includes('devi'))), reader = people.includes(who) ? who : people[0];
   const options: readonly { word: string; on: boolean; pick: () => void }[] = slot === 'verb' ? (Object.keys(VERBS) as Verb[]).map((x) => ({ word: VERBS[x].word, on: x === verb, pick: () => { setVerb(x); setTopic(0); setOwn(null); setSlot('who'); } }))
     : slot === 'who' ? people.map((x) => ({ word: x, on: x === reader, pick: () => { setWho(x); setSlot('what'); } })) : v.topics.map((x, i) => ({ word: x.word, on: i === topic, pick: () => { setTopic(i); setOwn(null); } }));
-  const word = (which: Slot, label: string) => <Pressable testID={`lc3-slot-${which}`} accessibilityRole="button" accessibilityLabel={`${label}. Change`} accessibilityState={{ selected: slot === which }} onPress={() => setSlot(which)} disabled={phase !== 'make'} style={({ pressed }) => [s.word, slot === which && phase === 'make' && s.wordOn, pressed && st.pressed]}><Txt role="pageTitle" style={st.green}>{label}</Txt></Pressable>;
+  const lead = short ? 'sectionTitle' : 'pageTitle';
+  const word = (which: Slot, label: string) => <Pressable testID={`lc3-slot-${which}`} accessibilityRole="button" accessibilityLabel={`${label}. Change`} accessibilityState={{ selected: slot === which }} onPress={() => setSlot(which)} disabled={phase !== 'make'} style={({ pressed }) => [s.word, slot === which && phase === 'make' && s.wordOn, pressed && st.pressed]}><Txt role={lead} style={st.green}>{label}</Txt></Pressable>;
   return (
     <Screen>
       <View style={[st.gutter, st.between]}><Txt role="body" style={[st.soft, st.shrink]}>{READS[reader]}</Txt><PrivacyButton /></View>
-      <ScrollView style={st.fill} contentContainerStyle={[st.gutter, st.pt16, st.g20, s.grow, phase === 'make' ? null : s.low]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={s.bubble}>{phase === 'make' ? <TextInput testID="lc3-box" accessibilityLabel="What they will read. Change it if you like" multiline value={text} onChangeText={setOwn} {...type.scaling} style={[type.style, s.edit]} /> : <Txt role="body" style={{ fontSize: z.lead, lineHeight: z.leadHigh }}>{text}</Txt>}<Txt role="body" style={st.soft}>Alex, 64</Txt></View>
-        {phase === 'make' ? <View style={s.sentence} accessibilityRole="header"><Txt role="pageTitle">I’d like to</Txt>{word('verb', v.word)}{word('who', reader)}<Txt role="pageTitle">{v.join}</Txt>{word('what', own ? 'this, in my words' : what.word)}</View> : null}
+      <Flow>
+      <ScrollView style={roomy ? null : st.fill} contentContainerStyle={[st.gutter, st.pt16, st.g20, s.grow, phase === 'make' ? null : s.low]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={s.bubble}>{phase === 'make' ? <TextInput testID="lc3-box" accessibilityLabel="What they will read. Change it if you like" multiline value={text} onChangeText={setOwn} {...type.scaling} style={[type.style, s.edit]} /> : <Lead>{text}</Lead>}<Txt role="body" style={st.soft}>Alex, 64</Txt></View>
+        {phase === 'make' ? <View style={s.sentence} accessibilityRole="header"><Txt role={lead}>I’d like to</Txt>{word('verb', v.word)}{word('who', reader)}<Txt role={lead}>{v.join}</Txt>{word('what', own ? 'this, in my words' : what.word)}</View> : null}
       </ScrollView>
       <View style={s.desk}>
         {phase === 'make' ? (
@@ -36,6 +38,7 @@ export default function Sentence() {
         ) : <Enter key={phase} style={[st.g8, short ? null : s.list]}><Txt role="pageTitle" accessibilityRole="header">{phase === 'wait' ? 'Goes out in ten minutes' : 'It’s on its way'}</Txt><Txt role="body">{phase === 'wait' ? 'Until then nobody has seen it. Close the app if you like.' : 'You’ll hear from us once, when there’s an answer.'}</Txt>{phase === 'wait' ? <Link label="Send it now" onPress={() => setPhase('gone')} testID="lc3-now" /> : null}</Enter>}
         {phase === 'make' ? <Btn label={verb === 'ask' ? 'Ask' : verb === 'invite' ? 'Invite' : 'Send'} disabled={!text.trim()} onPress={() => setPhase('wait')} testID="lc3-send" /> : phase === 'wait' ? <Btn kind="white" label="Take it back" onPress={() => setPhase('make')} testID="lc3-take-back" /> : <Btn kind="white" label="Say something else" onPress={() => { setPhase('make'); setOwn(null); setSlot('verb'); }} testID="lc3-more" />}
       </View>
+      </Flow>
     </Screen>
   );
 }

@@ -5,7 +5,7 @@ import { t } from '../../../variants/a/theme';
 import { ANSWERS, AUDIENCE, CHEERS, GROUP, PEOPLE, QUESTION, type Audience } from './data';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
-import { Btn, Chip, Enter, Icon, Link, PrivacyButton, Said, Screen, Txt, Write } from './ui';
+import { Btn, Chip, Enter, Icon, Link, PrivacyButton, Said, Screen, Lead, Txt, Write } from './ui';
 
 const TONE: Record<Audience, string> = { all: c.mist, crew: c.sage, me: c.white };
 export default function Shelves() {
@@ -40,10 +40,10 @@ function MyNote({ on, move }: { on: Audience; move: (a: Audience) => void }) {
   if (!d.mine || editing) return <View style={st.g12}><Txt role="body">Something that worked for you this week? Write it down for yourself first.</Txt><Write tone={white} lines={['Going downstairs sideways on sore days.', 'Ten minutes right after breakfast.']} placeholder="What worked for you" send="Keep it private" onCancel={editing ? () => setEditing(false) : undefined} onSend={(text) => { quiet({ mineFor: 'me' }); change('note', 'Kept. Only you can read it.', { mine: text, mineFor: 'me' }); setEditing(false); }} /></View>;
   return (
     <View style={st.g12}>
-      <Txt role="body" style={{ fontSize: z.lead, lineHeight: z.leadHigh }}>{`“${d.mine}”`}</Txt>
+      <Lead>{`“${d.mine}”`}</Lead>
       <Said at="note" tone={white} />
-      {on === 'me' ? <><Btn label="Let Morning Crew read it" disabled={!d.inGroup} onPress={() => to('crew')} testID="lc3-to-crew" /><View style={st.between}><Link label="Change the words" onPress={() => setEditing(true)} testID="lc3-edit" /><Link label="Everyone in Form" onPress={() => to('all')} testID="lc3-to-all" /></View></>
-        : <View style={st.between}><Link label="Take it back" onPress={() => to('me')} testID="lc3-to-me" />{on === 'crew' ? <Link label="Let everyone read it" onPress={() => to('all')} testID="lc3-to-all" /> : <Link label="Only Morning Crew" onPress={() => to('crew')} testID="lc3-to-crew" />}</View>}
+      {on === 'me' ? <><Btn label="Let Morning Crew read it" disabled={!d.inGroup} onPress={() => to('crew')} testID="lc3-to-crew" /><View style={[st.between, st.loose]}><Link label="Change the words" onPress={() => setEditing(true)} testID="lc3-edit" /><Link label="Everyone in Form" onPress={() => to('all')} testID="lc3-to-all" /></View></>
+        : <View style={[st.between, st.loose]}><Link label="Take it back" onPress={() => to('me')} testID="lc3-to-me" />{on === 'crew' ? <Link label="Let everyone read it" onPress={() => to('all')} testID="lc3-to-all" /> : <Link label="Only Morning Crew" onPress={() => to('crew')} testID="lc3-to-crew" />}</View>}
     </View>
   );
 }

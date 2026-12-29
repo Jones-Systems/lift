@@ -6,7 +6,7 @@ import { FINDS, PEOPLE, SHARED, YOU, type PersonId } from './data';
 import { Talk, useHello, WriteHello } from './hello';
 import { useApi } from './state';
 import { st, z } from './tokens';
-import { Btn, Chip, Enter, Link, Mover, Pages, PrivacyButton, Round, Said, Screen, Txt, useRoomy, useShort } from './ui';
+import { Btn, Chip, Enter, Link, Mover, Pages, PrivacyButton, Round, Said, Screen, Lead, Txt, useRoomy, useShort } from './ui';
 
 export default function OnePerson() {
   const { d, width, change } = useApi(), people = FINDS.filter((id) => !d.hidden.includes(id)), [at, setAt] = useState(0), [writing, setWriting] = useState(false);
@@ -36,7 +36,7 @@ function Person({ id, live, onAgain }: { id: PersonId; live: boolean; onAgain: (
       </View>
       {sent ? <View style={st.gutter}><Talk id={id} onAgain={onAgain} /></View> : show && live ? (
         <Mover move={p.move} ground="paper" style={{ height: height * z.stageShort }} />
-      ) : <View style={st.gutter}><Txt role="body" style={{ fontSize: z.lead, lineHeight: z.leadHigh }}>{`“${p.says}”`}</Txt></View>}
+      ) : <View style={st.gutter}><Lead>{`“${p.says}”`}</Lead></View>}
       {sent ? null : tall ? (live ? <Mover move={p.move} ground="paper" style={{ height: height * z.stagePerson }} /> : <View style={{ height: height * z.stagePerson }} />) : <View style={st.gutter}><Link label={show ? `Back to ${p.name}’s words` : `See the movement ${p.name} means`} icon={show ? 'chevron-left' : 'chevron-right'} onPress={() => setShow(!show)} testID={`lc3-show-${id}`} />
       </View>}
     </ScrollView>

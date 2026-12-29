@@ -5,7 +5,7 @@ import { t } from '../../../variants/a/theme';
 import { CHEERS, GROUP, PEOPLE, WEEK, type Day, type DayId, type PersonId } from './data';
 import { useApi } from './state';
 import { c, st, z } from './tokens';
-import { AudiencePick, Btn, Chip, Enter, Icon, Link, NoGroup, PrivacyButton, Said, Screen, Txt, Write } from './ui';
+import { AudiencePick, Btn, Chip, Enter, Icon, Link, NoGroup, PrivacyButton, Said, Screen, Txt, useRoomy, Write } from './ui';
 
 function useWeek() {
   const { d, change, state } = useApi(), [open, setOpen] = useState<DayId | null>(state === 'joined' ? 'thu' : 'wed'), [picking, setPicking] = useState(false), [plan, setPlan] = useState<string | null>(null);
@@ -15,7 +15,7 @@ function useWeek() {
 }
 const LATER: readonly DayId[] = ['thu', 'fri', 'sat', 'sun'];
 export default function Week() {
-  const { d } = useApi(), week = useWeek();
+  const { d } = useApi(), week = useWeek(), roomy = useRoomy();
   if (!d.inGroup) return <Screen><NoGroup /></Screen>;
   return (
     <Screen>
@@ -28,8 +28,10 @@ export default function Week() {
           return (
             <View key={day.id} style={open ? s.open : null}>
               <Pressable testID={`lc3-day-${day.id}`} disabled={!can} accessibilityRole={week.picking ? 'checkbox' : 'button'} accessibilityState={week.picking ? { checked: away, disabled: !can } : { expanded: open }} accessibilityLabel={`${day.long}. ${week.line(day)}`} onPress={() => week.tap(day.id)} style={({ pressed }) => [s.day, pressed && st.pressed, !can && st.faded]}>
-                <View style={s.when}><Txt role="bodyStrong" style={open ? st.green : null}>{day.id === 'wed' ? 'Today' : day.short}</Txt></View>
-                <Txt role={open ? 'bodyStrong' : 'body'} style={[st.fill, away && st.soft]}>{week.line(day)}</Txt>
+                <View style={roomy ? st.fill : [st.fill, s.across]}>
+                  <Txt role="bodyStrong" style={[roomy ? null : s.when, open && st.green]}>{day.id === 'wed' ? 'Today' : day.short}</Txt>
+                  <Txt role={open ? 'bodyStrong' : 'body'} style={[st.shrink, away && st.soft]}>{week.line(day)}</Txt>
+                </View>
                 {week.picking ? (away ? <Icon name="check" size={z.icon} color={c.green} /> : null) : <Icon name={open ? 'chevron-up' : 'chevron-down'} size={z.iconSmall} color={c.soft} />}
               </Pressable>
               {open ? <Enter style={s.inside}><DayInside day={day} plan={week.plan} setPlan={week.setPlan} /></Enter> : null}
@@ -63,6 +65,6 @@ function DayInside({ day, plan, setPlan }: { day: Day; plan: string | null; setP
 }
 const g = t.space;
 const s = StyleSheet.create({
-  day: { flexDirection: 'row', alignItems: 'center', gap: g.s8, minHeight: z.spineDay, paddingHorizontal: z.gutter }, when: { width: z.markBig },
+  day: { flexDirection: 'row', alignItems: 'center', gap: g.s8, minHeight: z.spineDay, paddingHorizontal: z.gutter }, across: { flexDirection: 'row', alignItems: 'center', gap: g.s8 }, when: { width: z.markBig },
   open: { backgroundColor: c.mist, paddingVertical: g.s8 }, inside: { paddingHorizontal: z.gutter, paddingBottom: g.s16 },
 });
