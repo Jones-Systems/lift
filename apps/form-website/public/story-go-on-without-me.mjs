@@ -143,7 +143,7 @@ function startStory(root) {
   const tones = new Map([...document.querySelectorAll('[data-tone]')].map(node => [node.dataset.tone, node]));
   const flood = document.querySelector('.flood'), lift = document.querySelector('.lift');
   const number = (node, key) => (node.dataset[key] === undefined ? undefined : Number(node.dataset[key]));
-  let chosen = false, begun = false, busy = false, place = 0, waiting = false, paused = false, running = false, playing = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
+  let chosen = false, begun = false, fetching = false, loading = 0, place = 0, waiting = false, paused = false, running = false, playing = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
 
   const scenes = [...root.querySelectorAll('.sc')].map((node, index) => {
     const looks = [...node.querySelectorAll('.look')].map(look => ({
@@ -169,10 +169,12 @@ function startStory(root) {
       const fps = number(strip, 'fps'), period = number(strip, 'period');
       // A movement tied to the scroll plays just before and during the rest, unless it names its own stretch.
       const span = [start + (number(strip, 'from') ?? -travel / 2), start + (number(strip, 'to') ?? rest + travel / 2)];
-      return {node: strip, item, frames: number(strip, 'frames'), best: number(strip, 'best'), fps, period, scrub: !fps && !period, settles: strip.dataset.settles !== undefined, span, clock: 0, frame: -1};
+      const {strip: file, first} = strip.dataset;
+      return item.strip = {node: strip, item, file, first, still: strip.querySelector('img').getAttribute('src'), pose: 0, image: null, frames: number(strip, 'frames'), best: number(strip, 'best'), fps, period, scrub: !fps && !period, settles: strip.dataset.settles !== undefined, span, clock: 0, frame: -1};
     });
     return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), apart: node.dataset.apart !== undefined, away: AWAY, looks, items, words, strips, top: 0, end: 0, live: null};
   });
+  for (const scene of scenes) for (const strip of scene.strips) strip.scene = scene;
   for (const scene of scenes) for (const word of scene.words) { splitWords(word.node); if (word.span) word.parts = [...word.node.querySelectorAll('.word')]; }
 
   function measure() {
@@ -193,7 +195,7 @@ function startStory(root) {
   const setFrame = (strip, frame) => {
     if (frame === strip.frame) return;
     strip.frame = frame;
-    strip.node.firstElementChild.style.transform = `translate3d(${-frame / strip.frames * 100}%,0,0)`;
+    strip.image.style.transform = `translate3d(${-frame / strip.frames * 100}%,0,0)`;
   };
 
   // Where the view stands for a scene at time t, and how far it has pulled back.
@@ -214,26 +216,62 @@ function startStory(root) {
     return item.together ? Math.min(gap(item.look), gap(item.together)) : gap(item.look);
   }
 
-  // Everyone in view loads first and at once; everything further ahead follows one at a time.
-  // Each picture shows once it is ready to draw.
-  // Before the first scroll only the first two looks load.
+  const fetchNow = image => { image.loading = 'eager'; image.decoding = 'sync'; return image.decode(); };
+
+  // First come the stills: everyone in view at once, then those further ahead one at a time.
+  // Each shows once it is ready to draw. The strips that let people move follow, nearest first.
+  // Before the first scroll nothing loads but the first look, its movement and the next still.
   function load() {
-    if (busy) return;
-    const next = [];
+    if (!active) return;
+    const stills = [], moves = [];
     for (const scene of scenes) for (const item of scene.items) {
-      if (!item.isPicture || item.shown) continue;
+      if (!item.isPicture || item.moves) continue;
       const away = distance(item, place - scene.top);
-      if (away < (begun ? AHEAD : 20)) next.push([away, item]);
+      if (!item.asked && away < (begun ? AHEAD : 20)) stills.push([away, item]);
+      else if (item.shown && item.strip && !item.strip.asked && away < (begun ? AHEAD : 1)) moves.push([away, item]);
     }
-    if (!next.length) return;
-    next.sort((a, b) => a[0] - b[0]);
-    const image = node => { const found = node.querySelector('img'); found.loading = 'eager'; found.decoding = 'sync'; return found; };
-    const show = item => { item.shown = true; item.node.classList.add('ready'); wake(); };
-    const inView = next.filter(([away]) => away < 1), batch = inView.length ? inView : next.slice(0, 1);
-    busy = true;
-    Promise.all(batch.map(([, item]) => image(item.node).decode().then(() => show(item), () => show(item)))).then(() => { busy = false; load(); });
-    // Once everything in view is there, the next files may already travel.
-    if (!inView.length) for (const [, later] of next.slice(1, 3)) image(later.node);
+    stills.sort((a, b) => a[0] - b[0]);
+    moves.sort((a, b) => a[0] - b[0]);
+    const next = stills.filter(([away]) => away < 1);
+    if (!next.length && !loading) {
+      // A strip is large, so the next look's stills go before it once the visitor has set off.
+      if (moves.length && !fetching && (!stills.length || moves[0][0] + (begun ? 60 : 0) <= stills[0][0])) showStrip(moves[0][1].strip);
+      if (stills.length && (begun || !fetching)) next.push(stills[0]);
+    }
+    for (const [, item] of next) showStill(item);
+  }
+
+  function showStill(item) {
+    const {strip} = item, image = item.node.querySelector('img');
+    const done = () => { item.shown = true; item.node.classList.add('ready'); loading--; load(); wake(); };
+    item.asked = true;
+    loading++;
+    if (strip) {
+      // Someone who comes to a scroll movement from before it sees how it starts.
+      strip.pose = strip.first && place - strip.scene.top < mix(...strip.span, 0.4) ? 0 : strip.best;
+      image.src = strip.pose === strip.best ? strip.still : strip.first;
+    }
+    fetchNow(image).then(done, done);
+  }
+
+  // The strip takes over from the still in the same pose and moves on from there.
+  function showStrip(strip) {
+    const image = new Image();
+    const done = () => { fetching = false; load(); wake(); };
+    strip.asked = fetching = true;
+    image.className = 'strip';
+    image.alt = '';
+    image.src = strip.file;
+    fetchNow(image).then(() => {
+      if (!active) { strip.asked = false; return; }
+      strip.node.style.setProperty('--frames', strip.frames);
+      strip.image = image;
+      strip.item.moves = true;
+      setFrame(strip, strip.pose);
+      strip.clock = strip.fps ? strip.pose / strip.fps : strip.period ? Math.acos(1 - 2 * strip.pose / (strip.frames - 1)) * strip.period / (2 * Math.PI) : 0;
+      strip.node.append(image);
+      strip.node.classList.add('moving');
+    }).then(done, done);
   }
 
   // Nobody speaks before they can be seen, unless their picture takes too long.
@@ -288,9 +326,15 @@ function startStory(root) {
       }
       for (const strip of scene.strips) {
         const {frames, span} = strip;
-        if (strip.scrub) { setFrame(strip, Math.round(clamp((t - span[0]) / (span[1] - span[0])) * (frames - 1))); continue; }
+        if (!strip.image) continue;
+        if (strip.scrub) {
+          const wanted = Math.round(clamp((t - span[0]) / (span[1] - span[0])) * (frames - 1)), gap = wanted - strip.frame;
+          // A strip that arrives late catches up with the scroll frame by frame.
+          if (strip.level || !strip.item.seen || Math.abs(gap) < 2) { strip.level = true; setFrame(strip, wanted); }
+          else { playing = true; strip.clock += step; if (strip.clock > 34) { strip.clock = 0; setFrame(strip, strip.frame + Math.sign(gap)); } }
+          continue;
+        }
         // Each picture keeps its own clock, which stands still while it is paused or out of view.
-        if (strip.frame < 0) setFrame(strip, 0);
         if (paused || !strip.item.seen) continue;
         // Walkers come to a stand once everyone is in view together.
         if (strip.settles && at.back === 1 && strip.frame === strip.best) continue;
@@ -377,8 +421,8 @@ function startStory(root) {
     } else {
       for (const scene of scenes) {
         for (const item of scene.items) { item.node.style.transform = ''; item.node.style.opacity = ''; }
-        // A still page shows each movement at its best moment.
-        for (const strip of scene.strips) { strip.frame = -1; setFrame(strip, strip.best); }
+        // A still page shows each movement at its best moment, and never fetches a strip.
+        for (const strip of scene.strips) strip.node.querySelector('img').src = strip.still;
       }
       if (here) document.getElementById(here.id)?.scrollIntoView();
     }

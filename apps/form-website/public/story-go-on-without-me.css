@@ -54,9 +54,9 @@ button{font:inherit;color:inherit}
 .tone-full .look:last-child{flex-grow:2.2}
 .line{flex:0 0 100%;font:700 clamp(2.9rem,8vw,7rem)/.92 Bricolage,sans-serif;letter-spacing:-.045em;text-wrap:balance}
 .line br,.finding-big br{display:none}
-.window{position:relative;overflow:hidden;aspect-ratio:var(--ar);width:min(100%,calc(var(--h)*var(--r)*var(--ar)*.68svh))}
+.window{position:relative;overflow:hidden;aspect-ratio:calc(var(--ar)*var(--cw,1)/var(--ch,1));width:min(100%,calc(var(--h)*var(--r)*var(--ar)*var(--cw,1)*.68svh))}
 .who{display:flex;justify-content:center;width:100%}
-.window img{position:absolute;left:0;top:0;display:block;width:calc(var(--frames)*100%);height:100%;transform:translateX(var(--still,0))}
+.window img{position:absolute;left:var(--cx,0);top:var(--cy,0);display:block;width:calc(100%/var(--cw,1));height:calc(100%/var(--ch,1))}
 .note,.finding-small{font-size:1rem;line-height:1.4}
 .note{max-width:84rem;margin:2.5rem auto 0;opacity:.85}
 
@@ -124,6 +124,10 @@ button{font:inherit;color:inherit}
 }
 .slides .who.back-row{z-index:0}
 .slides .window{width:100%;height:100%;max-width:none}
+.slides .window img{left:0;top:0;width:100%;height:100%}
+.slides .window .strip{width:calc(var(--frames)*100%)}
+.window .strip,.slides .moving img{display:none}
+.slides .moving .strip{display:block}
 /* The script asks for each picture shortly before its turn and shows it once it is ready. */
 .slides .who:not(.ready) .window{display:none}
 .slides .talk,.slides .finding{z-index:2;top:calc(var(--y)*1svh);left:calc(var(--x)*1vw)}

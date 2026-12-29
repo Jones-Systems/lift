@@ -68,6 +68,19 @@ test('every picture exists, matches its measurements and has alternative text', 
   for (const [tag] of html.matchAll(/<img [^>]*>/g)) for (const key of ['alt=', 'width=', 'height=', 'decoding="async"']) assert.ok(tag.includes(key), tag);
 });
 
+test('the page shows a still of every strip, so nobody waits for the movement', async () => {
+  const shown = [...html.matchAll(/<img src="[^"]*assets\/([^"]*)"/g)].map(match => match[1]);
+  const strips = Object.values(art).filter(picture => picture.frames > 1);
+  assert.ok(strips.length > 5);
+  for (const {file, w, h, scrub} of strips) {
+    const still = file.replace('.webp', '-still.webp'), start = file.replace('.webp', '-start.webp');
+    assert.ok(!shown.includes(file), `${file} must not load with the page`);
+    assert.ok(shown.includes(still), `${still} is not used`);
+    for (const cut of scrub ? [still, start] : [still]) assert.deepEqual(webpSize(await readFile(join(root, 'public', cut))), [w, h], `${cut} is not one frame of its strip`);
+    if (scrub) assert.ok(html.includes(`data-first="../../assets/${start}"`), `${start} is not used`);
+  }
+});
+
 test('findings link to their sources and are not presented as results from the app', () => {
   for (const doi of ['10.1016/j.arr.2010.03.004', '10.1056/NEJM199406233302501']) assert.ok(html.includes(`href="https://doi.org/${doi}"`), doi);
   assert.ok(visible.includes('not form results'));

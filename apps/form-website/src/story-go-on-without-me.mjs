@@ -35,8 +35,8 @@ const scenes = [
     looks: [
       {cam: 0, mcam: 0, items: [
         line('You~ could/ do~ anything.', {x: 4.5, y: 33, size: 10, mx: 5, my: 8.5, msize: 16.4, still: true}),
-        who('y-hike', {at: 0.605, x: 80, mx: 75.5, size: 65, msize: 48.5, floor: 6, g: [38, 66], mlift: 29.5, mscale: 0.62, settles: true}),
-        say('Race you|to the top.', {warm: true, side: 'l', mside: 'r', x: 76, y: 8.5, mx: 95, my: 28.5})
+        who('y-hike', {at: 0.605, x: 80, mx: 72, size: 65, msize: 45, floor: 6, g: [38, 66], mlift: 29.5, mscale: 0.67, settles: true}),
+        say('Race you|to the top.', {warm: true, side: 'l', mside: 'r', x: 76, y: 8.5, mx: 95, my: 31})
       ]},
       {cam: 92, mcam: 115, items: [
         who('y-ball', {at: 0.45, x: 60, mx: 58, size: 78, msize: 64, g: [60, 23]}),
@@ -60,10 +60,10 @@ const scenes = [
         say('Look at that.', {warm: true, side: 'l', up: true, mside: 'r', x: 57.5, y: 36, mx: 97, my: 29, big: true})
       ]},
       {cam: 78, mcam: 115, rest: 22, settle: 0.84, items: [
-        who('y-shot', {at: 0.3, x: 42, mx: 35, size: 62, msize: 50, floor: 5, mfloor: 5, best: 10, span: [-10, 18]}),
+        who('y-shot', {crop: [0, 1, 0.18], at: 0.3, x: 42, mx: 35, size: 62, msize: 50, floor: 5, mfloor: 5, best: 10, span: [-10, 18]}),
         say('Told you.', {side: 'l', up: true, x: 53, y: 43, mx: 53, my: 54, at: 12})
       ]},
-      {cam: 174, mcam: 244, rest: 12, items: [who('y-leap', {at: 0.56, x: 52, mx: 50, size: 72, msize: 38, floor: 5, mfloor: 22})]}
+      {cam: 174, mcam: 244, rest: 12, items: [who('y-leap', {crop: [0.2, 0.93], at: 0.56, x: 52, mx: 52, size: 72, msize: 38, floor: 5, mfloor: 22})]}
     ]
   },
   {
@@ -176,8 +176,8 @@ const scenes = [
     looks: [
       {cam: 0, mcam: 0, items: [
         line('Nothing|extreme.', {x: 4.5, y: 47, size: 11.4, mx: 5, my: 8.5, msize: 17}),
-        who('o-stretch', {at: 0.54, x: 76, mx: 60, size: 92, msize: 64, floor: 7}),
-        say('Keep mobile.', {side: 'r', x: 58, y: 16, mx: 63, my: 25})
+        who('o-stretch', {at: 0.54, x: 78, mx: 60, size: 92, msize: 64, floor: 7}),
+        say('Keep mobile.', {side: 'r', x: 56, y: 16, mx: 63, my: 25})
       ]},
       {cam: 94, mcam: 115, items: [
         who('o-squat', {at: 0.38, x: 52, mx: 42, size: 78, msize: 56}),
@@ -185,7 +185,7 @@ const scenes = [
       ]},
       {cam: 180, mcam: 230, rest: 20, settle: 0.7, items: [
         who('o-lift', {x: 58, mx: 62, size: 82, msize: 64, floor: 8}),
-        say('Lift some|weights.', {side: 'r', x: 48.5, y: 7.5, mx: 50, my: 8.5}),
+        say('Lift some|weights.', {side: 'r', x: 47, y: 7.5, mx: 50, my: 8.5}),
         say('Is that it?', {side: 'r', x: 93, y: 20, mx: 96, my: 19.5, pause: 900, by: 1, from: 'r', cool: true}),
         say('That’s it.', {side: 'r', x: 40, y: 27, mx: 47, my: 29.5, pause: 1600, by: 7})
       ]}
@@ -222,16 +222,20 @@ function picture(item, eager) {
   const meta = art[item.id];
   if (!meta) throw new Error(`Unknown picture: ${item.id}`);
   const frames = meta.frames ?? 1;
-  const size = `width="${meta.w * frames}" height="${meta.h}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"`;
-  const style = vars({ar: +(meta.w / meta.h).toFixed(4), r: +(meta.h / (meta.body ?? meta.h)).toFixed(4), foot: meta.foot, frames, h: item.size ?? 82, mh: item.msize ?? 64, floor: item.floor ?? 9, mfloor: item.mfloor ?? 7, cap: item.cap ?? 96, mcap: item.mcap ?? 190, at: item.at ?? 0.5, x: item.x, mx: item.mx});
+  const size = `width="${meta.w}" height="${meta.h}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"`;
   // A strip walks on (loop), goes there and back (swing) or follows the scroll (scrub).
   const best = item.best === 'last' ? frames - 1 : item.best ?? meta.best ?? (meta.loop ? 0 : Math.floor(frames / 2));
-  const strip = frames > 1 ? data({frames, fps: meta.loop ? meta.fps ?? 12 : undefined, period: meta.swing ? meta.period ?? 5 : undefined, best, from: item.span?.[0], to: item.span?.[1], settles: item.settles && 1}) : '';
-  // Without script, a strip rests on its best moment.
-  const still = strip && best ? ` style="--still:${+(-best / frames * 100).toFixed(4)}%"` : '';
+  // The page itself shows only a still of each strip; the script fetches the strip once the still is there.
+  // A movement that follows the scroll also has a still of its start, for whoever comes from before it.
+  const cut = name => assets + meta.file.replace('.webp', `-${name}.webp`);
+  const strip = frames > 1 ? data({strip: assets + meta.file, first: meta.scrub ? cut('start') : undefined, frames, fps: meta.loop ? meta.fps ?? 12 : undefined, period: meta.swing ? meta.period ?? 5 : undefined, best, from: item.span?.[0], to: item.span?.[1], settles: item.settles && 1}) : '';
+  // On the plain page a roomy picture can be cropped to the person: left, right and top edge, as fractions.
+  const [left, right, top = 0] = item.crop ?? [];
+  const crop = item.crop ? {cx: +(-left / (right - left) * 100).toFixed(2) + '%', cy: +(-top / (1 - top) * 100).toFixed(2) + '%', cw: +(right - left).toFixed(4), ch: 1 - top} : {};
+  const style = vars({ar: +(meta.w / meta.h).toFixed(4), r: +(meta.h / (meta.body ?? meta.h)).toFixed(4), foot: meta.foot, h: item.size ?? 82, mh: item.msize ?? 64, floor: item.floor ?? 9, mfloor: item.mfloor ?? 7, cap: item.cap ?? 96, mcap: item.mcap ?? 190, at: item.at ?? 0.5, x: item.x, mx: item.mx, ...crop});
   // Someone who holds still breathes, each in their own time. Objects do not.
   const breathes = !strip && meta.body;
-  return `<div class="item who${item.behind ? ' behind' : ''}${item.settles ? ' back-row' : ''}" style="${style}"${data({rate: 1, x: item.x, mx: item.mx, g: item.g?.[0], mg: item.g?.[1], mlift: item.mlift, mscale: item.mscale})}><div class="window${breathes ? ' breathes' : ''}"${strip}${still}${breathes ? ` style="--phase:-${(item.id.charCodeAt(2) * 7 + item.id.length * 13) % 50 / 10}s"` : ''}><img src="${assets}${esc(meta.file)}" alt="${esc(item.alt ?? meta.alt)}" ${size}></div></div>`;
+  return `<div class="item who${item.behind ? ' behind' : ''}${item.settles ? ' back-row' : ''}" style="${style}"${data({rate: 1, x: item.x, mx: item.mx, g: item.g?.[0], mg: item.g?.[1], mlift: item.mlift, mscale: item.mscale})}><div class="window${breathes ? ' breathes' : ''}"${strip}${breathes ? ` style="--phase:-${(item.id.charCodeAt(2) * 7 + item.id.length * 13) % 50 / 10}s"` : ''}><img src="${strip ? cut('still') : assets + esc(meta.file)}" alt="${esc(item.alt ?? meta.alt)}" ${size}></div></div>`;
 }
 
 function speech(item) {
@@ -263,7 +267,7 @@ function scenePage(scene, sceneIndex) {
     const rest_ = look.items.filter(item => item.kind !== 'line');
     // Words come before the picture, so a still page reads in order.
     const words = rest_.filter(item => item.kind !== 'who').map(item => item.kind === 'say' ? speech(item) : result(item)).join('');
-    const pictures = rest_.filter(item => item.kind === 'who').map(item => picture(item, sceneIndex === 0 && index < 2)).join('');
+    const pictures = rest_.filter(item => item.kind === 'who').map(item => picture(item, sceneIndex === 0 && index === 0)).join('');
     const attributes = data({cam: look.cam, mcam: look.mcam, start: at, rest, travel: index ? look.travel ?? TRAVEL : undefined, wide: look.wide?.[0], mwide: look.wide?.[1]});
     body.push(`${lines}<div class="look${rest_.length ? '' : ' empty'}" data-n="${index}"${attributes}>${words}${pictures}</div>`);
     at += rest;
