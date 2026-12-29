@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { FEELS, variant, type Feel } from './model';
-import { dateName, doseLine, unitOf } from './plan-logic';
+import { dateName, doseLine, eachSide, unitOf } from './plan-logic';
 import { TIME, W } from './plan-tokens';
 import { size as Z, space as S } from './tokens';
 import { EASE, T, Title, useUi } from './ui';
@@ -37,8 +37,9 @@ function SetLines({ reps, said, pitch, thick, order, from, warm, still }: { stil
 /** The weights of an exercise in few words: "10, then 15 lb each hand", or "5 to 15 lb each hand" for more than two. */
 function weights(item: DoneItem): string {
   const loads = [...new Set(item.sets.map((x) => x.load ?? 0))], some = loads.filter((x) => x > 0);
-  if (!some.length) return loadWords(item.variant, item.sets[0].load);
-  return `${loads.length > 2 ? `${Math.min(...loads)} to ${Math.max(...loads)}` : loads.join(', then ')} lb${eachHand(item.variant) ? ' each hand' : ''}`;
+  const side = eachSide(item.variant).trim();
+  if (!some.length) return `${side ? `${side}, ` : ''}${loadWords(item.variant, item.sets[0].load)}`;
+  return `${loads.length > 2 ? `${Math.min(...loads)} to ${Math.max(...loads)}` : loads.join(', then ')} lb${eachHand(item.variant) ? ' each hand' : ''}${side ? `, ${side}` : ''}`;
 }
 /** One set lying down, for a long workout: a tick for every rep. It starts as one small mark and spreads to its last rep. */
 function SetTicks({ reps, most, said, order, warm, still }: { reps: number; most: number; said: string; order: number; warm: boolean; still: boolean }) {
@@ -86,7 +87,7 @@ function besideFixed(summary: WorkoutSummary): string {
   return `A fixed plan goes up next week whatever you felt. Yours changes where you said so: ${say.slice(0, 2).join('; ')}${more > 0 ? `; and ${more} more` : ''}.`;
 }
 
-export function Finish({ summary, seen }: { summary: WorkoutSummary; /** It was shown before, so it stands there finished. */ seen: boolean }) {
+export function Finish({ summary, seen, first }: { /** The first workout finished here. */ first: boolean; summary: WorkoutSummary; /** It was shown before, so it stands there finished. */ seen: boolean }) {
   const { stacked, calm } = useUi(), { width, height } = useWindowDimensions(), [still] = useState(calm || seen), inner = Math.min(width, Z.maxText) - Z.gutter * 2, many = summary.items.length, perRow = stacked || many < 3 || many === 4 ? 2 : 3, low = height < 700, list = (many > 6 || (low && many > 4)) && !stacked;
   const most = Math.max(10, ...summary.items.flatMap((x) => (unitOf(x.variant) === 'seconds' ? [] : x.sets.map((y) => y.reps)))), pitch = Math.max(W.strokeThin + 2, Math.min(many <= perRow ? W.unitAlone : W.unitMax, Math.max(W.unitMin, (height - K.aroundFinish) / K.rowsShare)) * 10 / most), short = summary.sets < summary.planned;
   // The light of the rests rises once more, over the finished work, and settles.
@@ -95,10 +96,10 @@ export function Finish({ summary, seen }: { summary: WorkoutSummary; /** It was 
   let n = 0;
   return (
     <><BreathingLight on inward={rising} full={false} /><ScrollView style={s.fill} contentContainerStyle={[s.body, s.under, low && s.tight]} testID="why-finish" showsVerticalScrollIndicator={false}>
-      <Title>{short ? 'A shorter one, and it counts' : 'First workout done'}</Title>
+      <Title>{short ? 'A shorter one, and it counts' : first ? 'First workout done' : 'Workout done'}</Title>
       <View accessible accessibilityLabel={`${summary.pounds ? `${comma(summary.pounds)} pounds lifted` : `${summary.reps} reps`}, ${summary.sets} sets, ${minutesText(summary.seconds)}`} style={s.say}>
         <T role="title"><T role="title" tone="light">{summary.pounds ? `${comma(summary.pounds)} lb` : `${summary.reps} reps`}</T>{summary.pounds ? ' lifted' : ' done'}</T>
-        <T role="title">in <T role="title" tone="light">{minutesText(summary.seconds)}</T> and <T role="title" tone="light">{`${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T></T>
+        <T role="title">in <T role="title" tone="light">{`${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T> and <T role="title" tone="light">{minutesText(summary.seconds)}</T></T>
       </View>
       <View style={list ? [s.list, low && s.listTight] : s.chart}>
         {summary.items.map((item, i) => { const start = n; n += item.sets.length; return list ? <Line key={`${item.pattern}-${i}`} still={still} most={most} item={item} start={start} /> : <Group key={`${item.pattern}-${i}`} still={still} item={item} start={start} pitch={pitch} most={most} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.xl} />; })}
@@ -111,9 +112,17 @@ export function Finish({ summary, seen }: { summary: WorkoutSummary; /** It was 
 }
 
 const felt = (id: Feel): string => FEELS.find((x) => x.id === id)!.label.toLowerCase();
-export function History({ summary }: { summary: WorkoutSummary }) {
+/** Every workout finished here, the newest first. */
+export function History({ entries }: { entries: readonly WorkoutSummary[] }) {
   return (
-    <ScrollView style={s.fill} contentContainerStyle={s.body} testID="why-history" showsVerticalScrollIndicator={false}>
+    <ScrollView style={s.fill} contentContainerStyle={[s.body, s.days]} testID="why-history" showsVerticalScrollIndicator={false}>
+      {entries.map((x, i) => <Entry key={x.date.getTime() + i} summary={x} />)}
+    </ScrollView>
+  );
+}
+function Entry({ summary }: { summary: WorkoutSummary }) {
+  return (
+    <View style={s.day}>
       <View><Title>{dateName(summary.date)}</Title><T tone="soft">{summary.name}</T></View>
       <T role="strong" tone="light">{[minutesText(summary.seconds), `${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`, summary.pounds ? `${comma(summary.pounds)} lb lifted` : `${summary.reps} reps, bodyweight`].join('   ')}</T>
       <View style={s.entries}>
@@ -127,7 +136,7 @@ export function History({ summary }: { summary: WorkoutSummary }) {
           );
         })}
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -135,5 +144,5 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, /** The look switch stands above this. */ under: { paddingTop: 0 }, body: { paddingHorizontal: Z.gutter, paddingTop: S.l, paddingBottom: S.xl, gap: S.l },
   say: { gap: 0 }, list: { gap: S.m }, listTight: { gap: S.xs + S.hair }, lineRow: { flexDirection: 'row', alignItems: 'center', gap: S.m }, lineSets: { flexDirection: 'row', gap: S.m }, ticks: { transformOrigin: 'left', flexDirection: 'row', justifyContent: 'space-between', paddingRight: S.hair }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
   tight: { paddingTop: 0, gap: S.m }, column: { flex: 1, maxWidth: W.columnMax, transformOrigin: 'left' }, bar: { overflow: 'hidden' }, lines: { justifyContent: 'space-between', paddingTop: S.hair }, name: { paddingTop: S.s },
-  entries: { gap: S.l, paddingTop: S.s }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair },
+  days: { gap: S.xxl + S.l }, day: { gap: S.l }, entries: { gap: S.l, paddingTop: S.s }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair },
 });

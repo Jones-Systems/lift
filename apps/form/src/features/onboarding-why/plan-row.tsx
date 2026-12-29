@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT } from './body';
 import { CARE, figureOf, FIXED_PLAN, gentler, loadOf, setsFor, startOf, toolOf, variant, type Answers, type PatternId, type PlanItem, type PlanSet, type VariantId } from './model';
-import { cautionFor, choicesFor, differenceOf, doseLine, loadUnit, reasonOf, unitOf, whyOf, type Edit } from './plan-logic';
+import { cautionFor, choicesFor, differenceOf, doseLine, eachSide, loadUnit, reasonOf, sideOf, unitOf, whyOf, type Edit } from './plan-logic';
 import { LateFigure } from './plan-figure';
 import { Grow, Stepper } from './plan-parts';
 import { P } from './plan-tokens';
@@ -59,7 +59,7 @@ function Detail({ live, item, answers, swapped, whole, hint, onEdit, changed, on
           <View style={s.credit}>{hint ? <T role="small" tone="soft">Drag to turn</T> : null}<Info title="The figure" testID="why-figure-info"><T>The person is drawn in 3D and does exactly the movement it is named for. Drag sideways to see it from another side.</T><T role="small" tone="soft">{FIGURE_CREDIT}</T></Info></View>
         </View>
       ) : null}
-      {figure ? <View style={[s.pad, s.cues]}>{v.cues.map((x, i) => <T key={x} role={i === 0 ? 'strong' : 'body'}>{`${x}.`}</T>)}</View> : (
+      {figure ? <View style={[s.pad, s.cues]}>{v.cues.map((x, i) => <T key={x} role={i === 0 ? 'strong' : 'body'}>{`${x}.`}</T>)}{sideOf(item.variant) ? <T>{`Finish one ${sideOf(item.variant)}, then change.`}</T> : null}</View> : (
         <View style={[s.pad, s.noFigure, { minHeight: (short ? P.stageSmall : P.stage) + P.noFigure }]}>{v.cues.map((x) => <T key={x} role="title" tone="light">{`${x}.`}</T>)}<T tone="soft">No moving figure for this one yet, so go by these three.</T></View>
       )}
       <View style={[s.pad, s.actions]}>
@@ -68,7 +68,7 @@ function Detail({ live, item, answers, swapped, whole, hint, onEdit, changed, on
       </View>
       <Grow open={choosing}>
         <View accessibilityRole="radiogroup" accessibilityLabel="Exercises that train the same muscles" style={s.choices}>
-          <View style={[s.pad, s.note]}>{changed && last === 'swap' ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">{choices.length > 1 ? 'These train the same muscles with what you have.' : 'The only version that fits your answers for now.'}</T>}</View>
+          <View style={[s.pad, s.note]}>{changed && last === 'swap' ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">{choices.length > 1 ? (choices.includes('biceps-curl') ? 'These fit your answers and what you have.' : 'These train the same muscles with what you have.') : 'The only version that fits your answers for now.'}</T>}</View>
           {choices.map((id) => {
             const on = id === item.variant, x = variant(id), caution = cautionFor(id, answers);
             return (
@@ -102,7 +102,7 @@ function Sets({ item, onEdit, changed, onUndo }: Pick<RowProps, 'item' | 'onEdit
   const word = sets[0].load === null ? 'band' : 'bodyweight';
   return (
     <View style={[s.pad, s.sets]}>
-      <View style={s.setsHead}><T role="heading" style={s.fill}>{sets.length === 1 ? 'One set' : `${sets.length} sets`}</T><T role="small" tone="soft">Each can differ</T></View>
+      <View style={s.setsHead}><T role="heading" style={s.fill}>{`${sets.length === 1 ? 'One set' : `${sets.length} sets`}${eachSide(item.variant) ? `,${eachSide(item.variant)}` : ''}`}</T><T role="small" tone="soft">Each can differ</T></View>
       {sets.map((x, i) => (
         <View key={i} style={[s.set, wrap && s.setWrap]} testID={`why-set-${pattern}-${i}`}>
           <T role="heading" tone="light" style={wrap ? null : s.setNo} accessibilityLabel={`Set ${i + 1}`}>{wrap ? `Set ${i + 1}` : i + 1}</T>
@@ -150,6 +150,6 @@ const s = StyleSheet.create({
   leadWords: { gap: S.xs }, nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair }, leadFigure: { width: P.leadFigure, height: P.leadHeight, marginRight: -S.l }, leadNarrow: { width: P.leadFigureSmall },
   detail: { gap: S.xl, paddingBottom: S.xl }, stage: { marginBottom: -S.s }, credit: { position: 'absolute', right: Z.gutter, bottom: S.xs, flexDirection: 'row', alignItems: 'center', gap: S.s }, cues: { gap: S.xs }, noFigure: { gap: S.m, justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: S.s }, choices: { gap: S.xs }, note: { minHeight: S.xxl, justifyContent: 'center' }, choice: { minHeight: Z.button, marginHorizontal: S.m, paddingHorizontal: Z.gutter - S.m, paddingVertical: S.s, borderRadius: Z.radius, flexDirection: 'row', alignItems: 'center', gap: S.m },
-  sets: { gap: S.s }, setsHead: { flexDirection: 'row', alignItems: 'baseline' }, set: { flexDirection: 'row', alignItems: 'center', gap: S.s }, setWrap: { flexWrap: 'wrap' }, setNo: { width: Z.mark - S.s }, word: { flex: 1, textAlign: 'center' }, setActions: { flexDirection: 'row', gap: S.xl }, flush: { paddingHorizontal: 0 },
+  sets: { gap: S.s }, setsHead: { flexDirection: 'row', alignItems: 'baseline' }, set: { flexDirection: 'row', alignItems: 'center', gap: S.s }, setWrap: { flexWrap: 'wrap' }, setNo: { width: Z.mark - S.s }, word: { flex: 1, textAlign: 'center' }, setActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.xl }, flush: { paddingHorizontal: 0 },
   beside: { gap: S.m }, sides: { flexDirection: 'row' }, side: { gap: S.hair, paddingVertical: S.l }, left: { width: `${Z.fixedShare * 100}%`, borderTopRightRadius: Z.turn, borderBottomRightRadius: Z.turn, paddingLeft: Z.gutter, paddingRight: S.m }, right: { flex: 1, paddingLeft: S.l, paddingRight: Z.gutter }, stacked: { paddingHorizontal: Z.gutter }, why: { gap: S.s },
 });

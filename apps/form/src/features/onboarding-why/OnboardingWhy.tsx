@@ -36,7 +36,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   const { c, calm, openSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions();
   const [at, setAt] = useState<ScreenId | 'workout'>(start.screen), fresh = start.screen === 'welcome' || start.detail === 'empty';
   const [answers, setAnswers] = useState<Answers>(() => (fresh ? EMPTY : SAMPLE)), [past, setPast] = useState<readonly Answers[]>([]);
-  const [edits, setEdits] = useState<Edits>({}), [saved, setSaved] = useState(false), /** The workout that was finished here, if any. */ [done, setDone] = useState<WorkoutSummary | null>(null), [count, setCount] = useState(0), [detail, setDetail] = useState(start.detail);
+  const [edits, setEdits] = useState<Edits>({}), [saved, setSaved] = useState(false), /** Workouts finished here, the newest first. */ [log, setLog] = useState<readonly WorkoutSummary[]>([]), done = log[0] ?? null, /** The answers as they were when a question was opened from the plan. That question leads straight back. */ [before, setBefore] = useState<Answers | null>(null), [detail, setDetail] = useState(start.detail);
   const scroll = useRef<ScrollView | null>(null), index = at === 'workout' ? SCREENS.length : SCREENS.indexOf(at);
   const arrived = useRef(false), page = useRef<View | null>(null);
   useEffect(() => {
@@ -51,7 +51,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
 
   // A second tap that lands on the next screen's button belongs to the first one.
   const turned = useRef(0);
-  const go = useCallback((next: ScreenId | 'workout', moment?: string) => { if (Date.now() - turned.current < M.swap) return; turned.current = Date.now(); setAt(next); setPast([]); setDetail(moment); scroll.current?.scrollTo({ y: 0, animated: false }); }, []);
+  const go = useCallback((next: ScreenId | 'workout', moment?: string) => { if (Date.now() - turned.current < M.swap) return; turned.current = Date.now(); setAt(next); setPast([]); setDetail(moment); setBefore(null); scroll.current?.scrollTo({ y: 0, animated: false }); }, []);
   const reveal = useCallback((y: number) => { if (height < 760) scroll.current?.scrollTo({ y: Math.max(0, y - Z.target), animated: !calm }); }, [height, calm]);
   const set = (patch: Partial<Answers>) => {
     const next = { ...answers, ...patch }; if (JSON.stringify(next) === JSON.stringify(answers)) return;
@@ -65,25 +65,29 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   useEffect(() => { cover.value = deep ? withTiming(1, { duration: calm ? M.reduced : M.open, easing: EASE }) : 0; }, [deep, cover, calm]);
   const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: -cover.value * (width + 2) }] }));
 
+  const change = (screen: ScreenId) => { if (Date.now() - turned.current < M.swap) return; go(screen); setBefore(answers); };
+  // Leaving a changed question half answered brings the earlier answer back, so the plan never rests on half of one.
+  const back = () => { if (!before) { go(SCREENS[index - 1]); return; } if (missing) setAnswers(before); go('plan'); };
+
   if (at === 'workout') {
     const plan = applyEdits(buildPlan(answers), edits);
-    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen past={detail === 'history' ? done : null} fits={fitsFor(answers)} start={startOf(answers)} items={plan.items} name={titleOf(plan, answers)} initial={detail} onLeave={() => go('plan')} onFinished={(summary) => { setDone(summary); setCount((n) => n + 1); setEdits(applyNext(edits, summary.next)); }} /></OnField></View>;
+    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen past={log} fits={fitsFor(answers)} start={startOf(answers)} items={plan.items} name={titleOf(plan, answers)} initial={detail} onLeave={() => go('plan')} onFinished={(summary) => { setLog([summary, ...log]); setEdits(applyNext(edits, summary.next)); }} /></OnField></View>;
   }
   if (at === 'plan' && !buildPlan(answers).items.length) {
     return (
       <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField>
         <Header at={at} index={index} onBack={() => go('honest')} />
         <View style={[s.fill, s.wait]} testID="why-plan-wait"><T role="title" accessibilityRole="header">Let’s get that checked first.</T><T>What you told us touches every movement we’d choose. New, severe or worsening pain should be checked by a clinician before you train it.</T><T>Your answers are kept. Come back when you’ve been seen, and your plan starts from here.</T></View>
-        <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, S.l) }]}><Button label="Change my answer" onPress={() => go('care')} testID="why-plan-wait-change" /></View>
+        <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, S.l) }]}><Button label="Change my answer" onPress={() => change('care')} testID="why-plan-wait-change" /></View>
       </OnField></View>
     );
   }
-  const header = <Header at={at} index={index} title={done ? 'Your plan' : undefined} onBack={() => go(SCREENS[index - 1])} />;
+  const header = <Header at={at} index={index} title={done ? 'Your plan' : undefined} changing={!!before} onBack={back} />;
   if (at === 'plan') {
     return (
       <View ref={page} testID="onboarding-why" style={s.fill}>
         <Field />
-        <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={go} onBegin={() => go('workout')} saved={saved} done={done} count={count} onHistory={() => go('workout', 'history')} initial={detail}
+        <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={change} onBegin={() => go('workout')} saved={saved} done={done} count={log.length} onHistory={() => go('workout', 'history')} initial={detail}
           onSave={() => openSheet({ title: 'Keep this plan', testID: 'why-save', body: <><T>An account keeps your plan and answers when you change phones. Until then, everything stays on this one.</T><T tone="soft">This is a preview, so no account is made and nothing is sent.</T></>, foot: <SaveChoices onSave={() => setSaved(true)} /> })} /></OnField>
         <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, borderBottomRightRadius: Z.turn }, sweep]} />
       </View>
@@ -107,7 +111,8 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
       </ScrollView></Reveal.Provider>
       <OnField>
         <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, height < 700 ? S.m : S.l) }]}>
-          <Button testID="why-continue" label={missing ?? (at === 'welcome' ? 'Begin' : at === 'honest' ? 'See my plan' : 'Continue')} disabled={!!missing && at !== 'honest'} waits={!!missing} onPress={() => (missing ? scroll.current?.scrollToEnd({ animated: !calm }) : go(SCREENS[index + 1]))} />
+          <Button testID="why-continue" label={missing ?? (before ? 'Back to my plan' : at === 'welcome' ? 'Begin' : at === 'honest' ? 'See my plan' : 'Continue')} disabled={!!missing && at !== 'honest' && !(at === 'care' && answers.care.length)} waits={!!missing}
+            onPress={() => { if (!missing) go(before ? 'plan' : SCREENS[index + 1]); else if (at === 'honest') scroll.current?.scrollToEnd({ animated: !calm }); else scroll.current?.scrollTo({ y: 0, animated: !calm }); }} />
         </View>
       </OnField>
     </View>
@@ -119,12 +124,12 @@ function SaveChoices({ onSave }: { onSave: () => void }) {
   return <><Button label="Continue with Apple" onPress={done} testID="why-save-apple" /><Button kind="second" label="Use email" onPress={done} testID="why-save-email" /><Button kind="plain" label="Not now" onPress={closeSheet} testID="why-save-later" /></>;
 }
 
-function Header({ at, index, onBack, title = 'Your first plan' }: { at: ScreenId; index: number; onBack: () => void; title?: string }) {
+function Header({ at, index, onBack, changing = false, title = 'Your first plan' }: { /** Opened from the plan to change one answer. */ changing?: boolean; at: ScreenId; index: number; onBack: () => void; title?: string }) {
   const { c, look, setLook, openSheet } = useUi(), insets = useSafeAreaInsets(), deep = at === 'plan', steps = SCREENS.length - 2, step = Math.min(index, steps);
   return (
     <View style={[s.header, { paddingTop: insets.top }]}>
       {at === 'welcome' ? <T role="title" style={s.word}>form</T> : <IconButton icon="arrow-left" label="Back" onPress={onBack} testID="why-back" />}
-      {at === 'welcome' ? <View style={s.fill} /> : deep ? <T role="strong" style={s.fill}>{title}</T> : (
+      {at === 'welcome' ? <View style={s.fill} /> : deep || changing ? <T role="strong" style={s.fill}>{deep ? title : 'Change your answer'}</T> : (
         <View style={s.progress} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${step} of ${steps}`} accessibilityValue={{ min: 1, max: steps, now: step }}>
           <View style={[s.track, { backgroundColor: c.track }]}><View style={[s.track, { backgroundColor: c.green, width: `${(step / steps) * 100}%` }]} /></View>
           <T role="small" tone="soft">{`${step} of ${steps}`}</T>

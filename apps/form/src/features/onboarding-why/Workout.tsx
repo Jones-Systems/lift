@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT } from './body';
 import { FEELS, figureOf, FIXED_PLAN, variant, type Feel, type PlanItem, type StartId, type VariantId } from './model';
-import { needOf, unitOf } from './plan-logic';
+import { eachSide, needOf, sideOf, unitOf } from './plan-logic';
 import { LateFigure, useArrived } from './plan-figure';
 import { Roll } from './plan-parts';
 import { P, TIME, W } from './plan-tokens';
@@ -25,10 +25,10 @@ type Phase = 'set' | 'feel' | 'rest' | 'finish' | 'history' | /** Stopped becaus
 
 type Props = {
   items: readonly PlanItem[]; name: string; onLeave: () => void; /** Called once, as soon as a workout with at least one set is over. */ onFinished: (summary: WorkoutSummary) => void; initial?: string;
-  /** Which versions the person has the equipment for. */ fits?: (id: VariantId) => boolean; /** Where the person starts, for the weights of a swap. Without it a swap starts at its lightest. */ start?: StartId | null; /** A workout done before. With `initial` "history" it opens there. */ past?: WorkoutSummary | null;
+  /** Which versions the person has the equipment for. */ fits?: (id: VariantId) => boolean; /** Where the person starts, for the weights of a swap. Without it a swap starts at its lightest. */ start?: StartId | null; /** Workouts done before, the newest first. With `initial` "history" it opens there. */ past?: readonly WorkoutSummary[];
 };
 export function WorkoutScreen(props: Props) {
-  if (props.initial === 'history' && props.past) return <Over head={<><IconButton icon="arrow-left" label="Back to the plan" onPress={props.onLeave} testID="why-history-back" /><T role="strong">Your history</T></>} button={<Button label="Back to the plan" onPress={props.onLeave} testID="why-workout-done" style={s.fill} />}><History summary={props.past} /></Over>;
+  if (props.initial === 'history' && props.past?.length) return <Over head={<><IconButton icon="arrow-left" label="Back to the plan" onPress={props.onLeave} testID="why-history-back" /><T role="strong">Your history</T></>} button={<Button label="Back to the plan" onPress={props.onLeave} testID="why-workout-done" style={s.fill} />}><History entries={props.past} /></Over>;
   return props.items.length ? <Session {...props} /> : <Nothing onLeave={props.onLeave} />;
 }
 /** Everything was left out of the plan, so there is no workout to open. */
@@ -45,7 +45,7 @@ function Over({ head, button, children }: { head?: ReactNode; button: ReactNode;
   );
 }
 
-function Session({ items, name, onLeave, onFinished, initial, fits, start = null }: Props) {
+function Session({ items, name, onLeave, onFinished, initial, fits, start = null, past = [] }: Props) {
   const { scale, c, calm, stacked, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), short = height < 700;
   const [opened] = useState(() => (initial === 'rest' ? { ...sampleWork(items, 'rest'), phase: 'rest' as Phase } : initial === 'finish' || initial === 'history' ? { ...sampleWork(items, 'all'), phase: initial as Phase } : { work: begin(items), change: null, seconds: 0, phase: 'set' as Phase }));
   const [work, setWork] = useState(opened.work), [phase, setPhase] = useState<Phase>(opened.phase), [at, setSpot] = useState<Spot>({ i: 0, s: 0 }), [change, setChange] = useState<Change | null>(opened.change);
@@ -85,16 +85,16 @@ function Session({ items, name, onLeave, onFinished, initial, fits, start = null
   if (phase === 'stopped') {
     return (
       <Over button={<Button label="Back to the plan" onPress={onLeave} testID="why-stopped-done" style={s.fill} />}>
-        <View style={[s.fill, s.quiet]} testID="why-stopped"><Title>Stopped for today</Title><T>{`Sit down and take your time. If it doesn’t pass, call someone.${doneSets(work) ? ' What you did is kept.' : ''}`}</T></View>
+        <View style={[s.fill, s.quiet]} testID="why-stopped"><Title>Stopped for today</Title><T>Sit down and take your time. If it doesn’t pass, call a clinician.</T><T role="strong">For chest pain or pressure, fainting, severe breathlessness or sudden weakness, call your local emergency number (911 in the US).</T>{doneSets(work) ? <T tone="soft">What you did is kept.</T> : null}</View>
       </Over>
     );
   }
-  if (phase === 'finish' && summary) return <Over button={<Button label="See it in your history" onPress={() => { setSeen(true); setPhase('history'); }} testID="why-see-history" style={s.fill} />}><Finish summary={summary} seen={seen} /></Over>;
-  if (phase === 'history' && summary) return <Over head={<><IconButton icon="arrow-left" label="Back" onPress={() => setPhase('finish')} testID="why-history-back" /><T role="strong">Your history</T></>} button={<Button label="Back to the plan" onPress={onLeave} testID="why-workout-done" style={s.fill} />}><History summary={summary} /></Over>;
+  if (phase === 'finish' && summary) return <Over button={<Button label="See it in your history" onPress={() => { setSeen(true); setPhase('history'); }} testID="why-see-history" style={s.fill} />}><Finish summary={summary} seen={seen} first={!past.some((x) => x !== summary)} /></Over>;
+  if (phase === 'history' && summary) return <Over head={<><IconButton icon="arrow-left" label="Back" onPress={() => setPhase('finish')} testID="why-history-back" /><T role="strong">Your history</T></>} button={<Button label="Back to the plan" onPress={onLeave} testID="why-workout-done" style={s.fill} />}><History entries={[summary, ...past.filter((x) => x !== summary)]} /></Over>;
 
-  const isTime = unit === 'seconds', count = item.sets.length, where = count > 1 ? `Set ${shown.s + 1} of ${count}` : 'One set', prior = change?.at && change.before ? change.before : null;
+  const isTime = unit === 'seconds', count = item.sets.length, where = `${count > 1 ? `Set ${shown.s + 1} of ${count}` : 'One set'}${eachSide(set.variant) ? `,${eachSide(set.variant)}` : ''}`, prior = change?.at && change.before ? change.before : null;
   const was = prior ? (prior.load !== set.load ? `was ${prior.load} lb` : prior.reps !== set.reps ? `was ${prior.reps}` : null) : null;
-  const weight = weightUnit(set.variant), swapped = change?.item?.i === shown.i ? change : null, state = set.done ? `${where}, done. You can still correct it.` : `${where}${stacked || short || isTime || item.sets.some((x) => x.done) ? '' : ', slow and easy'}`;
+  const weight = weightUnit(set.variant), swapped = change?.item?.i === shown.i ? change : null, state = set.done ? `${where}, done. You can still correct it.` : `${where}${stacked || short || isTime || eachSide(set.variant) || item.sets.some((x) => x.done) ? '' : ', slow and easy'}`;
   return (
     <View style={[s.fill, pad]} testID="why-workout">
       <BreathingLight on={resting} inward={inward} full={over} />
@@ -114,7 +114,7 @@ function Session({ items, name, onLeave, onFinished, initial, fits, start = null
           </View>
         ) : (
           <>
-            <View pointerEvents="box-none" style={s.nameLine}><Title style={s.shrink}>{v.name}</Title><Info title={v.name} testID="why-cues"><T>{`It trains ${v.trains.toLowerCase()}.`}</T>{v.cues.map((x) => <T key={x} role="strong">{`${x}.`}</T>)}{figure ? <T role="small" tone="soft">{`Drag the figure to see another side. ${FIGURE_CREDIT}`}</T> : null}</Info></View>
+            <View pointerEvents="box-none" style={s.nameLine}><Title style={s.shrink}>{v.name.split(',')[0]}</Title><Info title={v.name} testID="why-cues"><T>{`It trains ${v.trains.toLowerCase()}.`}</T>{v.cues.map((x) => <T key={x} role="strong">{`${x}.`}</T>)}{sideOf(set.variant) ? <T>{`Do every ${unit === 'seconds' ? 'second' : 'rep'} on one ${sideOf(set.variant)}, then change.`}</T> : null}{figure ? <T role="small" tone="soft">{`Drag the figure to see another side. ${FIGURE_CREDIT}`}</T> : null}</Info></View>
             <View pointerEvents="none"><T tone="light">{`${cue}.`}</T></View>
           </>
         )}

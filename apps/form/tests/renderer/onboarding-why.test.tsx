@@ -5,10 +5,10 @@ import {
   blocked, buildPlan, CARE, doneBy, EMPTY, FIXED_PLAN, fixedWeeks, formWeeks, LOADS, nextSet, pickVariant, SAMPLE, SCREENS, SWAPS, toggleGear, toggleGoal, variant, type Answers, type PatternId,
 } from '../../src/features/onboarding-why/model';
 import { OnboardingWhy } from '../../src/features/onboarding-why/OnboardingWhy';
-import { choicesFor } from '../../src/features/onboarding-why/plan-logic';
+import { choicesFor, doseLine } from '../../src/features/onboarding-why/plan-logic';
 import { OnField, UiProvider } from '../../src/features/onboarding-why/ui';
 import { WorkoutScreen, type WorkoutSummary } from '../../src/features/onboarding-why/Workout';
-import { answerSet, begin, setAt, summarize, swapFrom } from '../../src/features/onboarding-why/workout-logic';
+import { answerSet, begin, setAt, setWords, summarize, swapFrom } from '../../src/features/onboarding-why/workout-logic';
 
 const a = (patch: Partial<Answers>): Answers => ({ ...SAMPLE, care: [], careState: 'none', worsening: null, ...patch });
 const names = (x: Answers) => buildPlan(x).items.map((i) => variant(i.variant).name);
@@ -110,7 +110,7 @@ describe('ON19 flow', () => {
   test('the plan needs consent, and every screen opens directly', async () => {
     const view = await render(<OnboardingWhy state="honest" />);
     // Without consent a tap only brings the line into view. It never opens the plan.
-    expect(screen.getByText('Please confirm the line above')).toBeTruthy();
+    expect(screen.getByText('Please tick the box at the end')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('why-continue'));
     expect(screen.queryByTestId('why-plan')).toBeNull();
     expect(screen.getByTestId('why-agree')).toBeTruthy();
@@ -136,6 +136,40 @@ describe('ON19 workout', () => {
   test('a set the person corrected counts from what they did', () => {
     expect(second(setAt(row([10, 15]), at, { load: 5 }), 'right')).toEqual({ reps: 10, load: 10 });
     expect(second(setAt(row([15, 15]), at, { reps: 6 }), 'right')).toEqual({ reps: 6, load: 15 });
+  });
+});
+
+describe('ON19 after the plan', () => {
+  let clock = 0;
+  beforeEach(() => { clock = 1_800_000_000_000; jest.spyOn(Date, 'now').mockImplementation(() => (clock += 1000)); });
+  afterEach(() => { jest.restoreAllMocks(); });
+  const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+
+  test('changing one answer leads straight back to the plan, and half an answer never stays', async () => {
+    await render(<OnboardingWhy state="plan" />);
+    await tap('why-plan-change'); await tap('why-change-place'); await tap('why-place-gym');
+    expect(screen.getByText('Back to my plan')).toBeTruthy();
+    await tap('why-continue');
+    expect(screen.getByTestId('why-plan')).toBeTruthy();
+    // A new sore area without its follow-up question is put back as it was.
+    const before = screen.getAllByTestId(/^why-row-/).map((x) => x.props.testID);
+    await tap('why-plan-change'); await tap('why-change-care'); await tap('why-care-state-none'); await tap('why-care-back');
+    expect(screen.getByText('Answer the question above')).toBeTruthy();
+    await tap('why-back');
+    expect(screen.getAllByTestId(/^why-row-/).map((x) => x.props.testID)).toEqual(before);
+    expect(screen.getAllByText(/For your knees/)).toHaveLength(2);
+  });
+
+  test('a movement done one side at a time says so wherever its reps are written', () => {
+    const lunge = { pattern: 'step', variant: 'reverse-lunge', sets: [{ reps: 10, load: 5 }, { reps: 10, load: 5 }], minutes: 5, why: '', fact: 'overview', eased: null } as const;
+    expect(doseLine(lunge)).toBe('2 × 10 each leg, 5 lb');
+    expect(setWords('low-step', { reps: 10, load: 0 })).toBe('10 reps each leg, bodyweight');
+    // Both hands and both legs.
+    expect(summarize('', setAt(begin([lunge]), { i: 0, s: 0 }, { done: true }), 60).pounds).toBe(200);
+  });
+
+  test('a curl is never offered as if it trained the shoulders', () => {
+    expect(choicesFor('shoulders', { ...SAMPLE, care: [], careState: 'none', worsening: null })).not.toContain('biceps-curl');
   });
 });
 

@@ -1,6 +1,6 @@
 // A workout as it happens: what is done, what comes next and what an answer changes. Pure and local.
 import { loadOf, nextSet, setsFor, variant, type Feel, type PatternId, type PlanItem, type PlanSet, type StartId, type VariantId } from './model';
-import { unitOf } from './plan-logic';
+import { eachSide, unitOf } from './plan-logic';
 
 export type WorkSet = PlanSet & Readonly<{ /** What the plan had for this set, before any answer. */ plan: PlanSet; /** The version this set is done with. A swap only changes the sets that are left. */ variant: VariantId; done: boolean; feel: Feel | null }>;
 /** `variant` is the version for the sets that are left. `plans` keeps the full sets of every version used today, the plan's own one first. */
@@ -23,7 +23,7 @@ export const doneSets = (work: readonly WorkItem[]): number => work.reduce((n, x
 
 /** "10 reps at 15 lb", "10 reps, bodyweight", "20 seconds, bodyweight". */
 export function setWords(id: VariantId, x: PlanSet): string {
-  const unit = unitOf(id), n = `${x.reps} ${x.reps === 1 ? unit.slice(0, -1) : unit}`;
+  const unit = unitOf(id), n = `${x.reps} ${x.reps === 1 ? unit.slice(0, -1) : unit}${eachSide(id)}`;
   return x.load ? `${n} at ${loadOf(x)}` : `${n}, ${loadOf(x)}`;
 }
 export const loadWords = (id: VariantId, load: number | null): string => (load === null ? 'band' : load === 0 ? 'bodyweight' : eachHand(id) ? `${load} lb each hand` : `${load} lb`);
@@ -99,17 +99,17 @@ function nextWords(item: WorkItem, feel: Feel): string {
 export type DoneSet = Readonly<{ reps: number; load: number | null; feel: Feel | null }>;
 /** Sets done one after the other with the same version. A swap in the middle of an exercise makes two of these. */
 export type DoneItem = Readonly<{ pattern: PatternId; variant: VariantId; sets: readonly DoneSet[] }>;
-export type WorkoutSummary = Readonly<{ name: string; date: Date; seconds: number; items: readonly DoneItem[]; /** Only what the answers really change next time. */ next: readonly NextTime[]; /** Reps times weight, counting both hands. */ pounds: number; reps: number; sets: number; planned: number }>;
+export type WorkoutSummary = Readonly<{ name: string; date: Date; seconds: number; items: readonly DoneItem[]; /** Only what the answers really change next time. */ next: readonly NextTime[]; /** Reps times weight, counting both hands and both sides. */ pounds: number; reps: number; sets: number; planned: number; /** It ended because the person felt unwell. */ unwell: boolean }>;
 export const eachHand = (id: VariantId): boolean => variant(id).tool === 'two dumbbells';
 export function summarize(name: string, work: readonly WorkItem[], seconds: number, unwell = false): WorkoutSummary {
   const items = work.flatMap((x) => x.sets.filter((y) => y.done).reduce<DoneItem[]>((all, { reps, load, feel, variant: id }) => {
     const last = all[all.length - 1], set = { reps, load, feel };
     return last?.variant === id ? [...all.slice(0, -1), { ...last, sets: [...last.sets, set] }] : [...all, { pattern: x.pattern, variant: id, sets: [set] }];
   }, []));
-  const all = items.flatMap((x) => x.sets.map((y) => ({ ...y, k: eachHand(x.variant) ? 2 : 1, timed: unitOf(x.variant) === 'seconds' })));
+  const all = items.flatMap((x) => x.sets.map((y) => ({ ...y, k: (eachHand(x.variant) ? 2 : 1) * (eachSide(x.variant) ? 2 : 1), sides: eachSide(x.variant) ? 2 : 1, timed: unitOf(x.variant) === 'seconds' })));
   // Nothing goes up after a day that ended because someone felt unwell.
   const next = work.map(nextFor).filter((x): x is NextTime => x !== null && !(unwell && goesUp(x)));
-  return { name, date: new Date(), seconds, items, next, pounds: all.reduce((n, y) => n + y.reps * (y.load ?? 0) * y.k, 0), reps: all.reduce((n, y) => n + (y.timed ? 0 : y.reps), 0), sets: all.length, planned: flat(work).length };
+  return { name, date: new Date(), seconds, items, next, pounds: all.reduce((n, y) => n + y.reps * (y.load ?? 0) * y.k, 0), reps: all.reduce((n, y) => n + (y.timed ? 0 : y.reps * y.sides), 0), sets: all.length, planned: flat(work).length, unwell };
 }
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 export const minutesText = (seconds: number): string => { const m = Math.max(1, Math.round(seconds / 60)); return `${m} ${m === 1 ? 'minute' : 'minutes'}`; };

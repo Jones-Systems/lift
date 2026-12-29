@@ -7,7 +7,7 @@ import {
 } from './model';
 import { factOf, type FactId } from './facts';
 import { Arrive, Bar, Split, Travel } from './Split';
-import { palettes, size as Z, space as S, type as TYPE, type LookId } from './tokens';
+import { motion as M, palettes, size as Z, space as S, type as TYPE, type LookId } from './tokens';
 import { Button, Choices, Info, Source, T, Title, checkable, useField, useSource, useUi } from './ui';
 
 export type ScreenProps = { a: Answers; /** Saves an answer. The one before it stays one tap away. */ set: (patch: Partial<Answers>) => void; undo: () => void; canUndo: boolean; go: (screen: ScreenId) => void };
@@ -94,7 +94,11 @@ const SHORT: Partial<Record<FactId, string>> = {
 
 const ROW = 31;
 export function Want({ a, set, undo, canUndo }: ScreenProps) {
-  const { scale } = useUi(), goals = a.goals.map((id) => GOALS.find((g) => g.id === id)!), goal = goals[goals.length - 1], order = orderFor(a.goals).slice(0, FIXED_PLAN.items.length), row = ROW * scale;
+  const { scale } = useUi(), goals = a.goals.map((id) => GOALS.find((g) => g.id === id)!), goal = goals[goals.length - 1], row = ROW * scale;
+  // Form's side opens in the ordinary order. Once it stands there, what was chosen travels to the front.
+  const { calm } = useUi(), chosen = !!goal, [landed, setLanded] = useState(chosen);
+  useEffect(() => { if (!chosen) { setLanded(false); return undefined; } if (landed) return undefined; const id = setTimeout(() => setLanded(true), calm ? 0 : M.open); return () => clearTimeout(id); }, [chosen, landed, calm]);
+  const mine = orderFor(a.goals).slice(0, FIXED_PLAN.items.length), order = landed ? mine : orderFor([]).filter((p) => mine.includes(p));
   const leads = new Set<PatternId>(goals.map((g) => g.lead));
   return (
     <>
@@ -104,7 +108,7 @@ export function Want({ a, set, undo, canUndo }: ScreenProps) {
         form={goal ? (
           <>
             <View style={{ height: row * order.length }}>
-              {orderFor([]).filter((p) => order.includes(p)).map((p) => <Travel key={p} quiet={!leads.has(p)} to={order.indexOf(p) * row} style={{ height: row, justifyContent: 'center' }}><T role={leads.has(p) ? 'strong' : 'body'} tone={leads.has(p) ? 'light' : 'ink'} numberOfLines={1}>{`${PATTERN_SHORT[p]}${order[0] === p ? ', first' : ''}`}</T></Travel>)}
+              {orderFor([]).filter((p) => order.includes(p)).map((p) => <Travel key={p} quiet={!leads.has(p)} to={order.indexOf(p) * row} style={{ height: row, justifyContent: 'center' }}><T role={leads.has(p) ? 'strong' : 'body'} tone={leads.has(p) ? 'light' : 'ink'} numberOfLines={1}>{`${PATTERN_SHORT[p]}${landed && order[0] === p ? ', first' : ''}`}</T></Travel>)}
             </View>
             <Arrive k={goal.id} style={s.gap}>
               <View style={s.tight}><T role="smallStrong" tone="light">What that can look like</T><T>{goal.life}</T></View>
@@ -131,7 +135,7 @@ export function Expect({ a, set, undo, canUndo }: ScreenProps) {
   const [stage, setStage] = useState<Stage>('first'), year = YEAR[a.age ?? 'any'], goal = GOALS.find((g) => g.id === a.goals[0]) ?? GOALS[0];
   const say: Record<Stage, { fixed: string; form: string; fact: FactId }> = {
     first: { fixed: '3 sets of 10. Nothing about how it will feel.', form: 'A bit awkward, and lighter than you expect. Being sore for a day or two afterwards is common.', fact: 'harm' },
-    weeks: { fixed: 'Add 5 pounds.', form: 'The movements start to feel familiar. That tends to come before anything you can see. Miss a day, and that’s fine.', fact: 'habit' },
+    weeks: { fixed: 'Add 5 pounds.', form: 'The movements start to feel familiar. Miss a day, and that’s fine.', fact: 'habit' },
     months: { fixed: 'Add 5 pounds. Four weeks left.', form: 'For many people a routine settles somewhere around here. For others it takes much longer, and that is ordinary.', fact: 'habit' },
     year: { fixed: 'Nothing. It ended at week 12.', form: '', fact: year.fact },
   };
@@ -212,11 +216,12 @@ export function Week({ a, set, undo, canUndo }: ScreenProps) {
         fixed={<><View style={s.tight}><T role="strong">Mon, Wed, Fri</T><T role="small" tone="soft">{clash === 3 ? 'None are your days' : clash ? `${clash} aren’t your days` : 'About 45 minutes'}</T>{open ? <T role="small" tone="soft">{done < fixed.length ? `${done} of ${fixed.length} get done` : 'All 6 get done'}</T> : null}</View><Clock blocks={fixed} until={minutes} scale={scale} /></>}
         form={open ? <><View style={s.tight}><T role="strong">{days ? daysPhrase(a.days) : 'Your days'}</T><T role="small">{`${plan.minutes} minutes`}</T><T role="small">{`All ${plan.items.length} get done`}</T></View>
           <Clock blocks={mine} rest={rest} until={minutes} scale={scale} moves />
-          <Arrive k={`${minutes}-${days}`}><T role="small">{minutes === 60 ? 'You have more time than this needs. We don’t pad it.' : minutes === 20 ? 'Fewer exercises, two sets each, all finished. Not half a workout.' : minutes === 45 ? 'At 45 minutes the two are about even.' : 'Two sets each instead of three, so every part gets its turn.'}</T></Arrive>
+          <Arrive k={`${minutes}-${days}`}><T role="small">{minutes === 60 ? 'You have more time than this needs. We don’t pad it.' : minutes === 45 ? 'At 45 minutes the two are about even.' : `${minutes === 20 ? 'Fewer exercises, two sets each, all finished.' : 'Two sets each instead of three.'}${rest.length ? ` No room at ${minutes} minutes for ${joined(rest)}.` : ''}`}</T></Arrive>
           {days === 1 ? <Source id="firstYear" short="One day counts. In gym records, one weekly session built strength over a year." /> : <Source id="twoDays" short={SHORT.twoDays} />}</> : null} />
     </>
   );
 }
+const joined = (parts: readonly string[]): string => { const x = parts.map((p) => p.toLowerCase().replace('one leg', 'one-leg work')); return x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} or ${x[x.length - 1]}`; };
 /** One workout as time: each exercise as tall as it takes, and a line where your time is up. */
 function Clock({ blocks, rest = [], until, scale, moves }: { blocks: readonly { name: string; minutes: number }[]; /** Parts that have no room at this length. They leave to the side. */ rest?: readonly string[]; until: number | null; scale: number; moves?: boolean }) {
   const { c } = useUi(), field = useField(), px = Z.perMinute * scale; let at = 0;
@@ -268,7 +273,7 @@ export function Proof({ a }: ScreenProps) {
 /* ---------------- place and equipment ---------------- */
 
 export function Place({ a, set, undo, canUndo }: ScreenProps) {
-  const { scale } = useUi(), open = a.place === 'gym' || (a.place === 'home' && a.gear.length > 0), row = (scale > 1.1 ? 82 : 58) * scale, lines = scale > 1.1 ? 2 : 1, bar = a.place === 'gym';
+  const { scale } = useUi(), open = a.place === 'gym' || (a.place === 'home' && a.gear.length > 0), row = (scale > 1.1 ? 82 : 58) * scale, lines = scale > 1.1 ? 2 : 1, bar = a.place === 'gym', alike = FIXED_PLAN.items.filter((x) => variant(pickVariant(x.pattern, a).id).name === x.name).length;
   return (
     <>
       <Ask title="Where, and with what?">
@@ -277,8 +282,8 @@ export function Place({ a, set, undo, canUndo }: ScreenProps) {
       </Ask>
       <Split open={open} prompt={a.place === 'home' ? 'And what do you have there?' : 'Answer, and each movement finds its match here.'} undo={canUndo} onUndo={undo}
         fixed={<View>{FIXED_PLAN.items.map((x) => <View key={x.pattern} style={[s.pair, { height: row }]}><T role="strong" numberOfLines={lines}>{x.name}</T><T role="small" tone="soft" numberOfLines={lines}>{!x.needs ? 'bodyweight' : open && !bar ? `needs ${x.needs}` : x.needs}</T></View>)}</View>}
-        form={open ? <><View>{FIXED_PLAN.items.map((x, i) => { const { id } = pickVariant(x.pattern, a), fits = usable(x.pattern, a); return <Arrive key={x.pattern} k={`${id}${fits}${a.place}`} order={i} style={[s.pair, { height: row }]}><T role="strong" numberOfLines={lines}>{fits ? variant(id).name : 'Not in yet'}</T><T role="small" numberOfLines={lines}>{fits ? toolOf(id, a.place) : 'needs a weight or band'}</T></Arrive>; })}</View>
-          <T role="small">{bar && startOf(a) !== 'regular' ? 'At the gym you’d start with dumbbells. The bar can come later.' : 'Same muscles, with what you have. If that changes, so does this.'}</T></> : null} />
+        form={open ? <><View>{FIXED_PLAN.items.map((x, i) => { const { id } = pickVariant(x.pattern, a), fits = usable(x.pattern, a); return <Arrive key={x.pattern} k={`${id}${fits}${a.place}`} order={i} style={[s.pair, { height: row }]}><T role="strong" numberOfLines={lines}>{fits ? variant(id).name : 'Not in yet'}</T><T role="small" numberOfLines={lines}>{fits ? toolOf(id, a.place).replace(/^barbell$/, 'a barbell') : 'needs a weight or band'}</T></Arrive>; })}</View>
+          <T role="small">{alike > 3 ? 'Much the same list, because you can do it. What differs is the weight: it follows how each set feels.' : bar && startOf(a) !== 'regular' ? 'At the gym you’d start with dumbbells. The bar can come later.' : 'Same muscles, with what you have. If that changes, so does this.'}</T></> : null} />
     </>
   );
 }
@@ -323,14 +328,14 @@ export function Look() {
     const p = palettes[id], k = (id === 'easier' ? 1.22 : 1) * base, on = look === id, sized = (role: 'heading' | 'body' | 'strong') => ({ fontSize: TYPE[role].fontSize * k, lineHeight: TYPE[role].lineHeight * k });
     return (
       <Pressable testID={`why-look-${id}`} accessibilityRole="radio" {...checkable(on, () => setLook(id))} accessibilityLabel={name} onPress={() => setLook(id)} style={({ pressed }) => [!tall && s.shrink, s.gap, pressed && s.faded]}>
+        <View style={s.lookFoot}><View style={[s.dot, { borderColor: c.green, backgroundColor: on ? c.green : 'transparent' }]}>{on ? <T role="smallStrong" color={c.onGreen}>✓</T> : null}</View><T role="strong" style={s.shrink}>{name.split(' ')[0]}</T></View>
         <View style={[s.look, tall && s.lookTall, { backgroundColor: p.field }]}>
           <T color={p.onField} role="heading" style={sized('heading')}>Chair squat</T>
           <T color={p.onFieldSoft} style={sized('body')}>2 sets of 10</T>
           <View style={[s.lookBar, { backgroundColor: p.fieldTrack }]}><View style={[s.lookFill, { backgroundColor: p.light }]} /></View>
-          <T color={p.onField} style={[sized('body'), s.grow]}>The seat sets the depth, and you choose the seat.</T>
+          <T color={p.onField} style={[sized('body'), s.grow]}>You choose the seat.</T>
           <View style={[s.lookButton, { backgroundColor: p.light }]}><T role="strong" color={p.onLight} style={sized('strong')}>Log set</T></View>
         </View>
-        <View style={s.lookFoot}><View style={[s.dot, { borderColor: c.green, backgroundColor: on ? c.green : 'transparent' }]}>{on ? <T role="smallStrong" color={c.onGreen}>✓</T> : null}</View><T role="strong" style={s.shrink}>{name}</T></View>
       </Pressable>
     );
   };

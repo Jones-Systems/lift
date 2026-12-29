@@ -26,7 +26,7 @@ export function Help({ item, done, fits, onSwap, onLighter, onFinish, onStop, on
           {part !== x.id ? null : x.id === 'unwell' ? (
             <View style={s.part}>
               <T role="strong">Stop and call your local emergency number (911 in the US) if you have chest pain or pressure, severe breathlessness, fainting, or sudden weakness.</T>
-              <T>If you feel lightheaded or sick, sit down, breathe slowly and stop here for today. If it doesn’t pass, call someone.</T>
+              <T>If you feel lightheaded or sick, sit down, breathe slowly and stop here for today. If it doesn’t pass, call a clinician.</T>
               <T>If something hurts in a sharp new way, leave this exercise.</T>
               <Button label="Stop here for today" onPress={onStop} testID="why-help-stop" />
             </View>

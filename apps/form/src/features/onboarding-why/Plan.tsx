@@ -9,7 +9,7 @@ import { factOf } from './facts';
 import { buildPlan, CARE, daysPhrase, figureOf, GEAR, GOALS, loadOf, variant, type Answers, type PatternId, type PlanItem, type ScreenId } from './model';
 import { Compare } from './plan-compare';
 import { EditWorkout } from './plan-edit';
-import { applyEdits, dayName, doseLine, listed, nextNote, orderedItems, tidyEdits, titleOf, toolsOf, twoWeeks, unbroken, waitingLine, weeksAfter, type Edit, type Edits } from './plan-logic';
+import { applyEdits, dayName, doseLine, eachSide, listed, nextNote, orderedItems, tidyEdits, titleOf, toolsOf, twoWeeks, unbroken, waitingLine, weeksAfter, type Edit, type Edits } from './plan-logic';
 import { useArrived } from './plan-figure';
 import { prepareFigure } from './body';
 import { Grow, Roll } from './plan-parts';
@@ -26,7 +26,7 @@ type Change = { say: string; before: Edits; /** The row it happened in, or the l
 
 export function PlanScreen({ count = 1, answers, edits: given, setEdits, onGo, onBegin, onSave, onHistory, saved, done, initial }: {
   /** How many workouts have been finished here. */ count?: number;
-  answers: Answers; edits: Edits; setEdits: (next: Edits) => void; onGo: (screen: ScreenId) => void; onBegin: () => void; onSave: () => void; /** Opens what was done. */ onHistory: () => void; saved: boolean; /** The workout that was just finished, if any. */ done: WorkoutSummary | null; initial?: string;
+  answers: Answers; edits: Edits; setEdits: (next: Edits) => void; /** Opens a question to change its answer. */ onGo: (screen: ScreenId) => void; onBegin: () => void; onSave: () => void; /** Opens what was done. */ onHistory: () => void; saved: boolean; /** The workout that was just finished, if any. */ done: WorkoutSummary | null; initial?: string;
 }) {
   const { c, calm, scale, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null);
   // Only changes that still fit the answers are ever shown or trained.
@@ -78,7 +78,7 @@ export function PlanScreen({ count = 1, answers, edits: given, setEdits, onGo, o
 
   const start = () => openSheet({
     title: next ? 'Your next workout' : 'Your first workout', testID: 'why-start',
-    body: <StartWords plan={plan} name={name} place={answers.place} on={next ? dayName(next.date) : null} />,
+    body: <StartWords plan={plan} name={name} place={answers.place} on={next ? dayName(next.date) : null} unwell={!!done?.unwell} />,
     foot: <><Button label="Start now" testID="why-start-now" onPress={() => { closeSheet(); onBegin(); }} /><Button kind="plain" label="Not now" testID="why-start-later" onPress={() => { setKept(true); closeSheet(); scroll.current?.scrollTo({ y: 0, animated: true }); }} /></>,
   });
   const once = useRef(false);
@@ -104,7 +104,7 @@ export function PlanScreen({ count = 1, answers, edits: given, setEdits, onGo, o
               {over >= 5 ? <T role="small" tone="light">{`About ${over} minutes over the ${answers.minutes} you chose.`}</T> : null}
               {next ? (
                 <View style={s.done}>
-                  <T role="strong" tone="light" accessibilityLiveRegion="polite">{`${count > 1 ? 'Another workout' : 'Your first workout'} is done. The next is ${dayName(next.date)}.`}</T>
+                  <T role="strong" tone="light" accessibilityLiveRegion="polite">{done?.unwell ? `You stopped early today. The next one is ${dayName(next.date)}, if you feel well.` : `${count > 1 ? 'Another workout' : 'Your first workout'} is done. The next is ${dayName(next.date)}.`}</T>
                   <Link label="Your history" onPress={onHistory} testID="why-plan-history" />
                 </View>
               ) : null}
@@ -174,19 +174,19 @@ function ChangeAnswers({ answers: a, onGo }: { answers: Answers; onGo: (screen: 
   );
 }
 
-function StartWords({ plan, name, place, on }: { plan: ReturnType<typeof applyEdits>; name: string; place: Answers['place']; /** The day of the next workout, once the first is done. */ on: string | null }) {
+function StartWords({ plan, name, place, on, unwell }: { /** The last one ended because they felt unwell. */ unwell: boolean; plan: ReturnType<typeof applyEdits>; name: string; place: Answers['place']; /** The day of the next workout, once the first is done. */ on: string | null }) {
   const tools = toolsOf(plan.items, place), [study, setStudy] = useState(false);
   return (
     <>
       <View style={s.tight}>
         <T role="strong">{`${name}, about ${plan.minutes} minutes`}</T>
-        {on ? <T tone="soft">{`Planned for ${on}. Start sooner if you like.`}</T> : null}
+        {on ? <T tone="soft">{unwell ? `Planned for ${on}. Wait until you feel well.` : `Planned for ${on}. Start sooner if you like.`}</T> : null}
         {tools.length ? <T tone="soft">{`Have ready: ${listed(tools)}.`}</T> : null}
         <T>Stop if you have chest pain, feel faint or get a sharp new pain.</T>
       </View>
       <View style={s.list}>
         {plan.items.map((i) => (
-          <View key={i.pattern} style={s.item}><T role="strong">{variant(i.variant).name}</T><T role="small" tone="soft">{i.sets[0].load ? i.sets.map((x) => `${x.reps} at ${loadOf(x)}`).join(', then ') : doseLine(i)}</T></View>
+          <View key={i.pattern} style={s.item}><T role="strong">{variant(i.variant).name}</T><T role="small" tone="soft">{i.sets[0].load ? `${i.sets.map((x) => `${x.reps} at ${loadOf(x)}`).join(', then ')}${eachSide(i.variant) ? `,${eachSide(i.variant)}` : ''}` : doseLine(i)}</T></View>
         ))}
       </View>
       <View style={s.tight}><T role="heading">What it will feel like</T><T>{on ? 'The same movements, a little more familiar. The weights follow how the last workout felt.' : 'Light, and a little awkward while the movements are new. Some soreness for a day or two is common.'}</T></View>

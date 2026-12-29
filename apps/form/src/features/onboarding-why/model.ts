@@ -50,8 +50,8 @@ export function ready(screen: ScreenId, a: Answers): string | null {
     case 'start': return a.start ? null : 'Choose where you are now';
     case 'week': return !a.days.length ? 'Choose at least one day' : a.minutes ? null : 'Choose how long';
     case 'place': return !a.place ? 'Choose where you’ll train' : a.place === 'home' && !a.gear.length ? 'Choose what you have' : null;
-    case 'care': return a.careState === 'open' && !a.care.length ? 'Choose any, or “Nothing to add”' : a.care.length && !a.worsening ? 'One more question below' : null;
-    case 'honest': return a.agreed ? null : 'Please confirm the line above';
+    case 'care': return a.careState === 'open' && !a.care.length ? 'Choose any, or “Nothing to add”' : a.care.length && !a.worsening ? 'Answer the question above' : null;
+    case 'honest': return a.agreed ? null : 'Please tick the box at the end';
     default: return null;
   }
 }
@@ -66,10 +66,10 @@ export const BEFORE: readonly ({ id: BeforeId; label: string } & Side)[] = [
     why: 'Sets can stop before your limit and still do their job.', fact: 'notToFailure' },
   { id: 'hurt', label: 'Something hurt', fixed: 'A printed plan can’t ask, so the same squat is there either way.', form: 'Form asks what to be careful with first, then changes the movements that load it. New or severe pain waits for a clinician.',
     why: 'Being a little sore for a day or two is ordinary. Sharp pain is a reason to stop.', fact: 'harm' },
-  { id: 'long', label: 'It took too long', fixed: '45 minutes. Leave early and the last exercises never happen.', form: 'The whole body fits the time you have, most important first.',
+  { id: 'long', label: 'It took too long', fixed: '45 minutes. Leave early and the last exercises never happen.', form: 'The workout fits the time you have, most important first.',
     why: 'One short session a week has been enough to build strength.', fact: 'firstYear' },
   { id: 'dull', label: 'It got dull', fixed: 'The same six exercises until week 12.', form: 'Swap any exercise for another that trains the same muscles. Keep the ones you like.',
-    why: 'People keep doing what they enjoy.', fact: 'enjoyment' },
+    why: 'So liking it counts.', fact: 'enjoyment' },
   { id: 'why', label: 'I never knew why I was doing it', fixed: 'It tells you what to do.', form: 'Every part of your plan carries its reason, and the study behind it is one tap away.',
     why: 'Tap the study here to read it yourself.', fact: 'overview' },
   { id: 'first', label: 'Nothing yet, this is my first', fixed: 'It assumes you know the movements.', form: 'You see how each movement is done before you start it, and the first session stays short and light.',
@@ -78,7 +78,7 @@ export const BEFORE: readonly ({ id: BeforeId; label: string } & Side)[] = [
 
 export type PatternId = 'legs' | 'hips' | 'push' | 'pull' | 'calves' | 'shoulders' | 'step';
 export const GOALS: readonly { id: GoalId; label: string; /** What goes first, and what goes next when there is room. */ lead: PatternId; second: PatternId; part: string; life: string; when: string; /** What it may feel like along the way, in an ordinary day. */ notice: { weeks: string; months: string; year: string }; fact: FactId }[] = [
-  { id: 'stairs', label: 'Stairs, getting up', lead: 'legs', second: 'step', part: 'legs', life: 'Up from a low sofa without using your hands. Stairs with the groceries in one go.', when: 'The movement gets familiar first. The stairs usually follow later.', fact: 'overview',
+  { id: 'stairs', label: 'Stairs, getting up', lead: 'legs', second: 'step', part: 'legs', life: 'Up from a low sofa without using your hands. Stairs with the groceries in one go.', when: 'The movement gets familiar first. Stairs may take longer.', fact: 'overview',
     notice: { weeks: 'Sitting down feels controlled, not a drop.', months: 'You may catch yourself standing up without reaching for the armrest.', year: 'Stairs with bags may feel more ordinary.' } },
   { id: 'carry', label: 'Carrying, lifting', lead: 'pull', second: 'hips', part: 'back and grip', life: 'Both bags in one trip. The suitcase into the overhead rack. A grandchild, when asked.', when: 'The first weeks teach the lift. Grip and back build over months.', fact: 'overview',
     notice: { weeks: 'You know how to set your back before a lift.', months: 'The heavy bag may stop being the one you leave for later.', year: 'You may lift the suitcase without looking for help.' } },
@@ -86,7 +86,7 @@ export const GOALS: readonly { id: GoalId; label: string; /** What goes first, a
     notice: { weeks: 'Less wobble at the counter, some days.', months: 'You may notice you’re putting shoes on standing up.', year: 'Uneven ground may take less thought.' } },
   { id: 'stronger', label: 'Getting stronger', lead: 'hips', second: 'legs', part: 'hips and back', life: 'Moving the furniture yourself. Lifting the garden bags out of the car. Having some in reserve.', when: 'Studies measure this over months, and people differ a lot.', fact: 'over50',
     notice: { weeks: 'The same weight feels tidier.', months: 'The weight has probably gone up a step or two.', year: 'Some things you planned around, you may just do.' } },
-  { id: 'freely', label: 'Moving freely', lead: 'hips', second: 'shoulders', part: 'hips, full range', life: 'Reaching the top shelf. Tying a shoe without sitting down. Looking over your shoulder in the car.', when: 'It takes weeks of training through a full range, not one long stretch.', fact: 'range',
+  { id: 'freely', label: 'Moving freely', lead: 'hips', second: 'shoulders', part: 'hips', life: 'Reaching the top shelf. Tying a shoe without sitting down. Looking over your shoulder in the car.', when: 'It takes weeks of training through a full range, not one long stretch.', fact: 'range',
     notice: { weeks: 'Movements start to feel longer and smoother.', months: 'Shoes and socks may take less planning.', year: 'The top shelf may be an easier reach.' } },
 ];
 
@@ -130,8 +130,8 @@ export type Variant = Readonly<{
 const v = (id: string, name: string, trains: string, tool: string, figure: string | null, load: number | null, cues: string[]): Variant => ({ id, name, trains, tool, figure, load, cues });
 
 export const VARIANTS = {
-  'back-squat': v('back-squat', 'Barbell squat', 'Thighs and glutes', 'barbell', 'back-squat', 45, ['Sit down between your feet', 'Knees travel in line with your toes', 'Whole foot stays flat']),
-  'goblet-squat': v('goblet-squat', 'Goblet squat', 'Thighs and glutes', 'one dumbbell', 'goblet-squat', 10, ['Hold the weight close to your chest', 'Sit down between your feet', 'Stand up tall']),
+  'back-squat': v('back-squat', 'Barbell squat', 'Thighs and glutes', 'barbell', 'back-squat', 45, ['Bend your knees and sit straight down', 'Knees travel in line with your toes', 'Whole foot stays flat']),
+  'goblet-squat': v('goblet-squat', 'Goblet squat', 'Thighs and glutes', 'one dumbbell', 'goblet-squat', 10, ['Hold the weight close to your chest', 'Bend your knees and sit straight down', 'Stand up tall']),
   'chair-squat': v('chair-squat', 'Chair squat', 'Thighs and glutes', 'a sturdy chair', 'chair-squat', 0, ['Touch the seat, don’t drop onto it', 'Lean forward a little as you stand', 'Use a hand if you need one']),
   deadlift: v('deadlift', 'Deadlift', 'Hips, thighs and back', 'barbell', 'deadlift', 65, ['Push the floor away', 'Keep the bar close to your legs', 'Stand tall, no lean back']),
   'romanian-deadlift': v('romanian-deadlift', 'Romanian deadlift', 'Back of the thighs and hips', 'barbell', 'romanian-deadlift', 45, ['Send your hips back', 'The bar stays close to your thighs', 'Your back keeps one shape']),
@@ -279,7 +279,9 @@ export function buildPlan(a: Answers): Plan {
       : a.place === 'home' && a.gear.includes('none') ? 'Here so the whole body gets its turn, without equipment.' : 'Here so the whole body gets its turn each time.';
     return { pattern, variant: id, sets: setsFor(id, shape.sets, startOf(a)), minutes: minutesFor(shape.sets), why, fact: eased ? (eased === 'knees' || eased === 'hips' ? 'joints' : 'harm') : mine ? mine.fact : 'twoDays', eased };
   });
-  return { name: goal && items[0]?.pattern === goal.lead ? `Whole body, ${goal.part} first` : 'Whole body', items, minutes: items.reduce((n, i) => n + i.minutes, 0), days: a.days.length ? a.days : ['tue', 'sat'], left: fit.slice(shape.items) };
+  // A short workout that leaves parts of the body for another day doesn’t call itself the whole body.
+  const most = fit.length - items.length < 2, leads = goal && items[0]?.pattern === goal.lead, name = most ? (leads ? `Whole body, ${goal.part} first` : 'Whole body') : leads ? `Short, ${goal.part} first` : 'A short workout';
+  return { name, items, minutes: items.reduce((n, i) => n + i.minutes, 0), days: a.days.length ? a.days : ['tue', 'sat'], left: fit.slice(shape.items) };
 }
 
 export const doseOf = (item: PlanItem): string => `${item.sets.length} × ${item.sets[0].reps}${item.variant === 'one-leg-stand' ? ' sec' : ''}`;

@@ -60,10 +60,12 @@ export const cautionFor = (id: VariantId, a: Answers): string | null => {
 const patternOf = (id: VariantId): PatternId => (Object.keys(SWAPS) as PatternId[]).find((p) => SWAPS[p].includes(id))!;
 /** Nothing that waits for a clinician is ever offered: not the version, and not the part of the workout it belongs to. */
 const waits = (id: VariantId, a: Answers): boolean => blocked(id, a) || !!pickVariant(patternOf(id), a).out;
+/** A curl stands in for the shoulders when they need care. It works other muscles, so it is never offered as an ordinary swap. */
+const otherMuscles = (id: VariantId, a: Answers): boolean => id === 'biceps-curl' && pickVariant('shoulders', a).id !== id;
 /** What may be offered during a workout: the equipment is there, and it asks no more of an area to be careful with. */
-export const fitsFor = (a: Answers) => (id: VariantId): boolean => hasGear(id, a) && !waits(id, a) && !cautionFor(id, a);
+export const fitsFor = (a: Answers) => (id: VariantId): boolean => hasGear(id, a) && !waits(id, a) && !otherMuscles(id, a) && !cautionFor(id, a);
 /** In the plan there is time to read, so a version that asks more is offered and marked. */
-const mayChoose = (id: VariantId, a: Answers): boolean => hasGear(id, a) && !waits(id, a);
+const mayChoose = (id: VariantId, a: Answers): boolean => hasGear(id, a) && !waits(id, a) && !otherMuscles(id, a);
 export const choicesFor = (pattern: PatternId, a: Answers): VariantId[] => SWAPS[pattern].filter((id) => mayChoose(id, a));
 /** Part of the workout waits until a clinician has had a look. */
 export const holding = (a: Answers): boolean => onHold(a) && (Object.keys(SWAPS) as PatternId[]).some((p) => pickVariant(p, a).out);
@@ -122,15 +124,20 @@ export const listed = (words: readonly string[]): string => (words.length < 2 ? 
 /* ---------------- words ---------------- */
 
 const unit = (id: VariantId) => (id === 'one-leg-stand' ? 'seconds' : 'reps');
+/** Movements done one side at a time. Their reps are for each side. */
+const SIDES: Partial<Record<VariantId, 'leg' | 'arm'>> = { 'low-step': 'leg', 'reverse-lunge': 'leg', 'one-leg-stand': 'leg', 'supported-row': 'arm' };
+export const sideOf = (id: VariantId): 'leg' | 'arm' | null => SIDES[id] ?? null;
+/** " each leg", or nothing for a movement that uses both sides together. */
+export const eachSide = (id: VariantId): string => (SIDES[id] ? ` each ${SIDES[id]}` : '');
 export const unitOf = unit;
 export const loadUnit = (id: VariantId): string => (variant(id).tool === 'two dumbbells' ? 'lb each hand' : variant(id).tool === 'barbell' ? 'lb with the bar' : 'lb');
 /** "2 × 10, bodyweight", or every set when they differ. */
 export function doseLine(item: Pick<PlanItem, 'variant' | 'sets'>): string {
-  const { sets } = item, sec = item.variant === 'one-leg-stand' ? ' sec' : '';
+  const { sets } = item, sec = item.variant === 'one-leg-stand' ? ' sec' : '', side = eachSide(item.variant);
   const even = sets.every((x) => x.reps === sets[0].reps), level = sets.every((x) => x.load === sets[0].load);
-  if (!even && !level) return sets.map((x) => `${x.reps}${sec} at ${loadOf(x)}`).join(', ');
+  if (!even && !level) return `${sets.map((x) => `${x.reps}${sec} at ${loadOf(x)}`).join(', ')}${side ? `,${side}` : ''}`;
   const reps = even ? `${sets.length} × ${sets[0].reps}${sec}` : `${then(sets.map((x) => x.reps))}${sec}`;
-  return `${reps}, ${level ? loadOf(sets[0]) : `${then(sets.map((x) => x.load ?? 0))} lb`}`;
+  return `${reps}${side}, ${level ? loadOf(sets[0]) : `${then(sets.map((x) => x.load ?? 0))} lb`}`;
 }
 const EVERY = 'Here every time you train.';
 /** The longer reason, without promising the whole body when part of it is missing. */
@@ -153,7 +160,7 @@ export function reasonOf(item: PlanItem, a: Answers, swapped: boolean, whole: bo
     case 'hip-hinge': return 'How to bend and lift, before any weight.';
     case 'low-step': return 'One leg at a time, on a low step.';
     case 'reverse-lunge': return 'One leg at a time, the way walking is.';
-    case 'lateral-raise': case 'biceps-curl': case 'band-press': return 'The one to skip on a short day.';
+    case 'lateral-raise': case 'biceps-curl': case 'band-press': return a.minutes === 20 ? 'Light, and quick to do.' : 'The one to skip on a short day.';
     case 'calf-raise': case 'held-calf-raise': return a.minutes === 60 ? 'Fits because you chose 60 minutes.' : 'Small, and useful every time you walk.';
     case 'back-squat': case 'bench-press': case 'bent-over-row': case 'overhead-press': case 'romanian-deadlift': return 'You lift most weeks and your gym has a bar.';
     default: return twice;
@@ -162,7 +169,7 @@ export function reasonOf(item: PlanItem, a: Answers, swapped: boolean, whole: bo
 /** Why this one differs from the ordinary plan's, in one or two lines. */
 export function differenceOf(item: PlanItem, a: Answers): string {
   const care = item.eased ? CARE.find((x) => x.id === item.eased)!.noun : null, fixed = FIXED_PLAN.items.find((x) => x.pattern === item.pattern);
-  if (!fixed) return 'An ordinary plan often leaves this part out. You had room for it.';
+  if (!fixed) return 'The fixed plan here leaves this part out. You had room for it.';
   const same = variant(item.variant).name === fixed.name;
   if (same) return 'The same movement. What differs is that your weight follows how each set feels.';
   if (care) return `You said to be careful with your ${care}. A printed plan can’t hear that.`;
