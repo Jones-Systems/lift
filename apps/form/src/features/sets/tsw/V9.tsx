@@ -35,7 +35,7 @@ export function V9({ at, seen }: VersionProps) {
     <Screen pad={20} tabs={<Tabs on="progress" />}>
       <T kind="title" size={30} header style={s.date}>{first ? 'Your strength, 9 February' : 'Your strength'}</T>
       <Arrive style={s.block}>
-        <View style={[ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : w.now.squat.known === 'guess' ? 'Light starts, not tried' : 'Not known yet'}</T></View>
+        <View style={grown ? undefined : [ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : w.now.squat.known === 'guess' ? 'Light starts, not tried' : 'Not known yet'}</T></View>
         <View style={s.lines}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known === 'tried'; return (
           <Pressable key={x} testID={`tsw-move-${x}`} accessibilityRole="button" accessibilityLabel={`${move(x).name}, ${ok ? `${q.lb} pounds` : 'not known yet'}`} onPress={() => { setI(ORDER.indexOf(x)); go('ready'); }} style={({ pressed }) => [s.lineRow, pressed && ks.pressed]}>
             <T size={17} lines={1} cap={1.5} style={[s.lineName, grown && s.wideName]}>{SHORT[x]}</T><View style={ks.fill}><Steps n={steps[x] ?? 0} thin /></View><T kind={ok ? 'title' : 'body'} size={ok ? 26 : 16} tone={ok ? 'ink' : 'soft'} lines={1} cap={1.5} style={[s.lineLb, grown && s.wideLb]}>{q.known === 'open' ? 'to find' : q.lb}</T>
@@ -46,7 +46,7 @@ export function V9({ at, seen }: VersionProps) {
         {out.length ? <Btn kind="plain" left label="Put back what you set aside" onPress={() => setOut([])} style={s.flat} /> : null}
       </Arrive>
       <Arrive delay={60} style={s.block}>
-        <View style={[ks.row, ks.between]}><T kind="title" size={22}>Chair stands</T><T size={16} tone="soft">{first ? '29 December' : 'Not known yet'}</T></View>
+        <View style={grown ? undefined : [ks.row, ks.between]}><T kind="title" size={22}>Chair stands</T><T size={16} tone="soft">{first ? '29 December' : 'Not known yet'}</T></View>
         <Track marks={first ?? []} ghost={null} t={CHAIR_SECONDS} />
         <T size={16} tone="soft">{first ? `${first.length} in half a minute. Six weeks is a fair gap to look again. Whenever you like.` : 'Half a minute, at your own pace. It gives you something to look back at.'}</T>
         <Btn id="tsw-check" kind={first ? 'main' : 'soft'} label={first ? 'Do it beside December' : 'Do it once'} onPress={() => go('chair')} style={ks.gap} />

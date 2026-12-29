@@ -2,7 +2,7 @@
 // rather carry on with. Two dumbbells, two answers a movement, five movements. Weeks later, the same two again.
 import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import { MOVES, move, rackAt, RACK, startLight, step, type MoveId, type Weights } from './data';
+import { MOVES, move, rackAt, RACK, rowReview, startLight, step, type MoveId, type Weights } from './data';
 import { Arrive, Bar, Btn, Changed, ks, Screen, T, Tabs, useGlide, useKit, useScreen, useWeights, useWide, Wrong, type VersionProps } from './kit';
 
 type S = 'home' | 'ready' | 'pair' | 'kept' | 'home2' | 'again';
@@ -16,12 +16,18 @@ export function V1({ at, seen }: VersionProps) {
   const { skin } = useKit(), { short } = useWide(), w = useWeights(at === 'result' ? sample : undefined);
   const [screen, go] = useScreen<S>(at === 'pair' || at === 'unwell' ? 'pair' : at === 'result' ? 'kept' : at === 'later' ? 'home2' : at === 'paused' ? 'home' : 'home', seen);
   const [i, setI] = useState(at === 'paused' ? 2 : 0), [pair, setPair] = useState<Pair>(pairFor(at === 'paused' ? 8 : 10)), [picked, setPicked] = useState<'lo' | 'hi' | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [skipped, setSkipped] = useState(false), [said, setSaid] = useState<Partial<Record<MoveId, string>>>({}), [later, setLater] = useState<'lo' | 'hi' | null>(null);
+  const [row, setRow] = useState<{ pair: Pair; side: 'lo' | 'hi' } | null>(
+    at === 'result' ? { pair: { lo: 8, hi: 10, round: 2 }, side: 'hi' }
+      : at === 'later' ? { pair: { lo: 12, hi: 15, round: 1 }, side: 'lo' } : null,
+  );
+  const repeat = row?.pair ?? pairFor(w.now.row.lb);
   const id = ORDER[i], m = move(id), begun = i > 0 || pair.round > 1;
 
   const settle = (side: 'lo' | 'hi') => {
     const lb = pair[side], up = rackAt(lb) - rackAt(w.now[id].lb), why = side === 'lo' ? `You’d rather carry on with ${pair.lo} than ${pair.hi}.` : `${pair.hi} felt as good as ${pair.lo}.`;
     let next = { ...w.now, [id]: { lb, known: 'tried' as const, why } };
     for (const k of m.kin) if (next[k].known !== 'tried' && up) next = { ...next, [k]: { lb: step(next[k].lb, Math.sign(up)), known: 'guess' as const, why: `Starts one ${up > 0 ? 'heavier' : 'lighter'} because of your ${m.name.toLowerCase()}.` } };
+    if (id === 'row') setRow({ pair, side });
     w.replace(next); setSaid({ ...said, [id]: why }); setPicked(side);
   };
   const pick = (what: 'lo' | 'hi' | 'same' | 'heavy') => {
@@ -36,13 +42,13 @@ export function V1({ at, seen }: VersionProps) {
   const leave = () => { if (picked) onward(); go('home'); };
 
   if (screen === 'home' || screen === 'home2') {
-    const first = screen === 'home', two: Pair = first ? (begun ? pair : { lo: 10, hi: 15, round: 1 }) : { lo: 12, hi: 15, round: 1 };
+    const first = screen === 'home', two: Pair = first ? (begun ? pair : { lo: 10, hi: 15, round: 1 }) : repeat;
     return (
-      <Screen pad={16} tabs={<Tabs on="today" />} on={screen} foot={<><Btn id="tsw-go" label={first ? (begun ? `Carry on with the ${m.name.toLowerCase()}` : 'Find my weights, 12 minutes') : 'Try both again'} onPress={() => { if (first) go(begun ? 'pair' : 'ready'); else { setLater(null); go('again'); } }} /><Btn kind="plain" id="tsw-skip" label={first ? 'Skip it and start light' : 'Not today'} onPress={() => { if (first) setSkipped(true); go('kept'); }} /></>}>
+      <Screen pad={16} tabs={<Tabs on="today" />} on={screen} foot={<><Btn id="tsw-go" label={first ? (begun ? `Carry on with the ${m.name.toLowerCase()}` : 'Find my weights, 12 minutes') : row ? 'Try both again' : 'Try both'} onPress={() => { if (first) go(begun ? 'pair' : 'ready'); else { setLater(null); go('again'); } }} /><Btn kind="plain" id="tsw-skip" label={first ? 'Skip it and start light' : 'Not today'} onPress={() => { if (first) setSkipped(true); go('kept'); }} /></>}>
         <View style={s.homeHead}>
           <T tone="soft">{first ? 'Tuesday 29 December' : 'Tuesday 9 February'}</T>
-          <T kind="title" size={33} header>{first ? (begun ? 'Carry on where you stopped' : 'Which would you rather carry on with?') : 'The same two again?'}</T>
-          <T>{first ? (begun ? `${i} of 5 movements done. The others are not known yet.` : 'That’s all we ask, five times. It gives you a first weight for each movement before Thursday’s workout.') : 'In December you’d rather row 12 than 15. Six weeks on, two short sets tell you if that has changed.'}</T>
+          <T kind="title" size={33} header>{first ? (begun ? 'Carry on where you stopped' : 'Which would you rather carry on with?') : row ? 'The same two again?' : 'Which would you choose?'}</T>
+          <T>{first ? (begun ? `${i} of 5 movements done. The others are not known yet.` : 'That’s all we ask, five times. It gives you a first weight for each movement before Thursday’s workout.') : rowReview(repeat, row?.side ?? null)}</T>
         </View>
         <View style={[s.halves, { minHeight: short ? 150 : 240 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View style={[s.half, s.taste, { backgroundColor: skin.wash }]}><T kind="title" size={80} center>{two.lo}</T></View><View style={[s.half, s.taste, { backgroundColor: skin.wash2 }]}><T kind="title" size={80} center>{two.hi}</T></View>
@@ -63,7 +69,7 @@ export function V1({ at, seen }: VersionProps) {
   if (screen === 'pair') return (
     <Screen pad={16} top={<Bar onBack={leave} label="Save and leave" icon="x" onWrong={() => setWrong(true)} middle={<T size={16} tone="soft" cap={1.3} center>{i + 1} of 5</T>} />} on={`${id}${pair.lo}`}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); if (place) setOut(MOVES.filter((x) => x.loads.includes(place)).map((x) => x.id)); go('home'); }} />}
-      foot={picked ? <><Btn id="tsw-next" label={i === 4 ? 'See my weights' : `Next: ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={onward} /><Btn kind="plain" id="tsw-change" label="Change my answer" onPress={() => { w.undo(); setPicked(null); }} /></> : (
+      foot={picked ? <><Btn id="tsw-next" label={i === 4 ? 'See my weights' : `Next: ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={onward} /><Btn kind="plain" id="tsw-change" label="Change my answer" onPress={() => { w.undo(); if (id === 'row') setRow(null); setPicked(null); }} /></> : (
         <View style={s.under}><Btn kind="soft" id="tsw-same" label="No difference" onPress={() => pick('same')} style={ks.fill} /><Btn kind="soft" id="tsw-heavy" label="Both too heavy" onPress={() => pick('heavy')} style={ks.fill} /></View>
       )}>
       <Arrive on={id} style={s.pairHead}>
@@ -80,11 +86,11 @@ export function V1({ at, seen }: VersionProps) {
   );
 
   if (screen === 'again') return (
-    <Screen pad={16} top={<Bar onBack={() => go('home2')} onWrong={() => setWrong(true)} />} over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={() => { setWrong(false); go('home2'); }} />} foot={later ? <Btn id="tsw-next" label="Done" onPress={() => { if (later === 'hi') w.set('row', 15, '15 felt as good as 12 in February.', 'tried'); else w.set('row', 12, 'You chose 12 in December and again in February.', 'tried'); go('kept'); }} /> : <Btn kind="soft" id="tsw-same" label="No difference" onPress={() => setLater('hi')} />}>
-      <View style={s.pairHead}><T kind="title" size={32} header>Row</T><T tone="soft">{later ? (later === 'hi' ? 'In December you’d rather have 12. Today 15 is fine too.' : 'The same answer as in December. That’s an answer too.') : 'Five with each. Which would you rather carry on with?'}</T></View>
+    <Screen pad={16} top={<Bar onBack={() => go('home2')} onWrong={() => setWrong(true)} />} over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={() => { setWrong(false); go('home2'); }} />} foot={later ? <Btn id="tsw-next" label="Done" onPress={() => { w.set('row', repeat[later], `You chose ${repeat[later]} in February.`, 'tried'); go('kept'); }} /> : <Btn kind="soft" id="tsw-same" label="No difference" onPress={() => setLater('hi')} />}>
+      <View style={s.pairHead}><T kind="title" size={32} header>Row</T><T tone="soft">{later ? (row?.side === later ? 'The same answer as in December. That’s an answer too.' : `Today you chose ${repeat[later]}.`) : 'Five with each. Which would you rather carry on with?'}</T></View>
       <View style={[s.halves, { minHeight: short ? 290 : 430 }]}>
-        <Half lb={12} word="December’s choice" share={later === 'hi' ? 0.8 : later === 'lo' ? 1.6 : 1} tone={skin.wash} onPress={() => setLater('lo')} id="tsw-lo" done={later === 'lo'} />
-        <Half lb={15} word="Second" share={later === 'lo' ? 0.8 : later === 'hi' ? 1.6 : 1} tone={skin.wash2} onPress={() => setLater('hi')} id="tsw-hi" done={later === 'hi'} />
+        <Half lb={repeat.lo} word={row?.side === 'lo' ? 'December’s choice' : 'First'} share={later === 'hi' ? 0.8 : later === 'lo' ? 1.6 : 1} tone={skin.wash} onPress={() => setLater('lo')} id="tsw-lo" done={later === 'lo'} />
+        <Half lb={repeat.hi} word={row?.side === 'hi' ? 'December’s choice' : 'Second'} share={later === 'lo' ? 0.8 : later === 'hi' ? 1.6 : 1} tone={skin.wash2} onPress={() => setLater('hi')} id="tsw-hi" done={later === 'hi'} />
       </View>
     </Screen>
   );

@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { MOVES, move, RACK, rackAt, startLight, step, type MoveId, type Weight, type Weights } from './data';
-import { Arrive, Bar, Btn, Changed, Chip, ks, Nudge, Screen, T, Tabs, useGlide, useKit, useScreen, useWide, Wrong, type VersionProps } from './kit';
+import { Arrive, Bar, Btn, Changed, Chip, ks, Nudge, rackLabelHeight, Screen, T, Tabs, useGlide, useKit, useScreen, useWide, Wrong, type VersionProps } from './kit';
 
 type S = 'plan' | 'rack' | 'set' | 'plan2';
 const SHOWN = RACK.filter((x) => x <= 40), LAST = SHOWN.length - 1;
@@ -103,6 +103,6 @@ function Lane({ id, lb, was, col, on, sure, pick, put }: { id: MoveId; lb: numbe
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 14, marginBottom: 6 }, preview: { marginTop: 26, gap: 8 }, mini: { alignSelf: 'flex-start', borderRadius: 18, paddingHorizontal: 14, height: 34, justifyContent: 'center' }, flat: { paddingHorizontal: 0, marginTop: 8 }, title: { marginTop: 8 }, one: { gap: 10, marginTop: 10 }, sub: { marginTop: 6 },
+  date: { marginTop: 14, marginBottom: 6 }, preview: { marginTop: 26, gap: 8 }, mini: { alignSelf: 'flex-start', borderRadius: 18, paddingHorizontal: 14, minHeight: rackLabelHeight, justifyContent: 'center' }, flat: { paddingHorizontal: 0, marginTop: 8 }, title: { marginTop: 8 }, one: { gap: 10, marginTop: 10 }, sub: { marginTop: 6 },
   foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18, paddingTop: 16 }, panelTop: { gap: 12 }, tight: { alignItems: 'flex-start', gap: 6 }, scale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, marginBottom: 6 }, lane: { height: 52, justifyContent: 'center' }, low: { height: 46 }, pillLow: { height: 44 }, pill: { position: 'absolute', height: 50, borderRadius: 25 }, ghost: { width: 104 }, pillIn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
 });

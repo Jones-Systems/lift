@@ -30,6 +30,10 @@ export const step = (lb: number, by: number): number => RACK[Math.min(RACK.lengt
 export const under = (lb: number): number => [...RACK].reverse().find((w) => w <= lb) ?? RACK[0];
 
 export type Known = 'open' | 'guess' | 'tried';
+export const rowReview = (pair: { lo: number; hi: number }, choice: 'lo' | 'hi' | null) => choice
+  ? `In December you’d rather row ${pair[choice]} than ${pair[choice === 'lo' ? 'hi' : 'lo']}. Six weeks on, two short sets tell you if that has changed.`
+  : 'No earlier comparison for the row. Try two short sets to find a starting weight.';
+
 export type Weight = Readonly<{ lb: number; known: Known; why: string }>;
 export type Weights = Readonly<Record<MoveId, Weight>>;
 export type Change = Readonly<{ id: MoveId; from: number; to: number; why: string }>;
@@ -63,9 +67,12 @@ export const loadedBy = (place: Place): MoveId[] => (place === 'Somewhere else' 
 
 export type CheckId = 'chair' | 'push' | 'left' | 'right';
 /** `null` is "not known yet": skipped, interrupted, or stopped by how someone felt. */
-export type Page = Readonly<{ date: string; chair: number | null; hands: boolean; /** Arm curls sitting down instead of chair stands. */ seated?: boolean; push: number | null; height: Height; left: number | null; right: number | null; side: SideWay }>;
+export type Page = Readonly<{ date: string; chair: number | null; stopped?: boolean; hands: boolean; /** Arm curls sitting down instead of chair stands. */ seated?: boolean; push: number | null; height: Height; left: number | null; right: number | null; side: SideWay }>;
 export type Height = 'wall' | 'counter' | 'floor';
 export type SideWay = 'wall' | 'knees' | 'feet';
+export const chairInterval = (stopped?: boolean) => stopped ? 'before stopping early' : 'in half a minute';
+export const compareChair = (first: Page, next: Page): Verdict => first.stopped || next.stopped || first.hands !== next.hands || !!first.seated !== !!next.seated
+  ? 'unknown' : compare('count', first.chair, next.chair);
 export const CHAIR_SECONDS = 30, PUSH_CAP = 10, SIDE_CAP = 20;
 export const DECEMBER: Page = { date: '29 December', chair: 9, hands: true, push: 6, height: 'wall', left: 12, right: 16, side: 'knees' };
 export const FEBRUARY: Page = { date: '9 February', chair: 15, hands: false, push: 8, height: 'wall', left: 20, right: 20, side: 'knees' };

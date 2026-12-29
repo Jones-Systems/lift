@@ -10,6 +10,7 @@ export type Skin = Readonly<{
   /** Three quiet steps of one tone, light to mid. */ wash: string; wash2: string; wash3: string; line: string; white: string;
   title: string; body: string; strong: string; read: number; head: number; track: number; pace: number;
 }>;
+export const rackLabelHeight = 34;
 export const SKINS: Record<Skin['id'], Skin> = {
   standard: { id: 'standard', paper: '#fcfbf7', ink: '#193d38', soft: '#4b655f', accent: '#0b6957', onAccent: '#ffffff', wash: '#e9f0ef', wash2: '#d9e6e3', wash3: '#b9d3cd', line: '#cfdcdb', white: '#ffffff', title: 'Bricolage700', body: 'AtkinsonNext400', strong: 'AtkinsonNext600', read: 17, head: 30, track: -0.4, pace: 220 },
   refined: { id: 'refined', paper: '#f8f6f0', ink: '#26332f', soft: '#56625d', accent: '#2f4f47', onAccent: '#ffffff', wash: '#eeebe2', wash2: '#e3e2d6', wash3: '#c9cfc2', line: '#d8d5c8', white: '#fffefa', title: 'TswSerif', body: 'AtkinsonNext400', strong: 'AtkinsonNext600', read: 19, head: 34, track: -0.3, pace: 420 },

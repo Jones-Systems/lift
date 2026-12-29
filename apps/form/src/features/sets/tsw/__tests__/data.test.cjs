@@ -53,3 +53,16 @@ test('pain sets aside what loads that place, and stopping never offers a fix', (
   assert.ok(!loadedBy('Shoulder').includes('squat'));
   for (const what of ['chest', 'dizzy', 'pain']) assert.match(TROUBLE[what].lines.join(' '), /medical help|emergency|See someone/);
 });
+
+test('the row review uses both December numbers and the side actually chosen', () => {
+  const pair = { lo: 8, hi: 12 };
+  assert.match(mod.exports.rowReview(pair, 'lo'), /8 than 12/);
+  assert.match(mod.exports.rowReview(pair, 'hi'), /12 than 8/);
+  assert.doesNotMatch(mod.exports.rowReview(pair, null), /December|rather/);
+});
+
+test('a chair count stopped early is not a half-minute result', () => {
+  assert.equal(mod.exports.chairInterval(true), 'before stopping early');
+  assert.equal(mod.exports.chairInterval(false), 'in half a minute');
+  assert.equal(mod.exports.compareChair({ chair: 2, stopped: true }, { chair: 10 }), 'unknown');
+});
