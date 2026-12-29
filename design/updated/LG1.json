@@ -1,0 +1,32 @@
+{
+  "code": "LG1",
+  "new": true,
+  "title": "Full-screen color, clinical: ten versions",
+  "state": "draft",
+  "summary": "Ten ways a calm, light full-screen color can show whether you are getting ready, working, resting or done.",
+  "changes": [
+    "1. The color fills the whole screen behind one huge number. While you rest, the screen slowly brightens until it is time to go.",
+    "2. The color is a level: tap anywhere to count a rep and it climbs one step, then it sinks as your rest runs out.",
+    "3. Two fields: what you are doing now, and under it what comes next in its own color. The next one slides up to take over.",
+    "4. The workout lies sideways as bands as wide as the time they take. Swipe to look back or ahead, and bring the finish time forward.",
+    "5. The phone stands on its long side, so the numbers are large enough to read from across the room. One tap turns it upright.",
+    "6. The color is one tall band under your thumb, and the whole band is the button. Choose the left or right hand.",
+    "7. Each set you log stays as a band in a running record. Say how many reps you had left and it suggests the next weight.",
+    "8. A design version of 1: a white page with the color in one window, lighter lettering and the person seen close up.",
+    "9. A design version of 2: the level is frosted glass, and the person does each rep as you tap it.",
+    "10. A design version of 3: tone on tone, tall narrow numbers that are also the controls, and the person seen from the side."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. One number, whole screen", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=1" },
+    { "title": "2. A level that rises and falls", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=2" },
+    { "title": "3. Now over next", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=3" },
+    { "title": "4. The workout as a ribbon of time", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=4" },
+    { "title": "5. On its side, across the room", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=5" },
+    { "title": "6. The color is under your thumb", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=6" },
+    { "title": "7. A running record that asks", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=7" },
+    { "title": "8. One number, in a window of color", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=8" },
+    { "title": "9. The level as frosted glass", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=9" },
+    { "title": "10. Now over next, tone on tone", "path": "?gallery=1&page=layouts-lg1&chrome=0&v=10" }
+  ]
+}
