@@ -75,12 +75,12 @@ function Finished() {
 }
 
 function Strip() {
-  const look = useLook(), x = useSide('phone'), { t, row } = x, covered = useCovered('lock'), over = t.phase === 'over';
+  const look = useLook(), x = useSide('phone'), { t, row } = x, covered = useCovered('lock'), over = t.phase === 'over', alone = x.away || !x.s.parts.watch;
   if (t.phase === 'done') return <Box g={6}><P s="lead" strong tight>Full body, done</P><Noted kinds={['log', 'end']} tight /></Box>;
   return (
     <Box row a="center" g={12}>
       <Box f={1} g={2}><P s="lead" strong tight lines={1}>{MOVES[row.move].name}</P><P s="small" soft tight lines={2}>{x.away ? 'Your watch is out of reach. You can log here.' : x.resting ? `${over ? 'Rest is over' : 'Resting'}, then ${setText(row).toLowerCase()}` : `${setText(row)}${covered ? '' : `, ${didText(t.draft)}`}`}</P></Box>
-      {x.resting && !over ? <P s="big" num tight>{clockText(t.left)}</P> : x.away ? <Button say={over ? 'Start' : 'Log'} wide={false} on={() => (over ? x.begin() : x.log())} id="strip-log" /> : <Box row g={6} a="center"><I n="clock-3" s={18} c={look.action} /><P s="small" strong c={look.action} tight>On your watch</P></Box>}
+      {x.resting && !over ? <P s="big" num tight>{clockText(t.left)}</P> : alone ? <Button say={over ? 'Start' : 'Log'} wide={false} on={() => (over ? x.begin() : x.log())} id="strip-log" /> : <Box row g={6} a="center"><I n="clock-3" s={18} c={look.action} /><P s="small" strong c={look.action} tight>On your watch</P></Box>}
     </Box>
   );
 }
@@ -101,7 +101,7 @@ function Form() {
   const { s, act, go } = useTwl(), look = useLook(), { any, all, none } = useAll(), x = useSide('phone'), on = s.parts.watch;
   if (x.t.phase === 'done') return <Page title="Full body, done" lead={`${setsWord(x.t.rows.filter((r) => r.did).length)}. Everything your watch kept is here.`} foot={<Button say="Watch and widgets" quiet on={() => act({ t: 'start' })} />}><PhoneClash /><SetRows /></Page>;
   return (
-    <Page title="Full body" lead="4 movements, about 36 minutes" foot={<>{on ? <Button say={x.busy ? 'Back to the watch' : 'Start on my watch'} icon="arrow-right" on={() => { if (!x.busy) act({ t: 'start' }); go('wrist'); }} id="form-start" /> : <Button say="Use my watch" on={all} id="turn-on" />}<Button say={on ? 'Use only the phone' : 'Start here on the phone'} plain on={() => { if (on) none(); }} id="turn-off" /></>}>
+    <Page title="Full body" lead="4 movements, about 36 minutes" foot={<>{on ? <Button say={x.busy ? 'Back to the watch' : 'Start on my watch'} icon="arrow-right" on={() => { if (!x.busy) act({ t: 'start' }); go('wrist'); }} id="form-start" /> : <Button say="Use my watch" on={all} id="turn-on" />}<Button say={on ? 'Use only the phone' : 'Start here on the phone'} plain on={() => { if (on) none(); else { act({ t: 'parts', parts: { lock: true } }); if (!x.busy) act({ t: 'start' }); go('lock'); } }} id="turn-off" /></>}>
       <Noted kinds={['parts']} />
       <PhoneClash />
       <Box r={look.corner} bg={look.quiet} hide>
