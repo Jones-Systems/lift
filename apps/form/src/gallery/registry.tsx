@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
+import { SetSbkGallery } from '../features/sets/sbk';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -39,6 +40,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'set-sbk',
+    title: 'Coming back after a break',
+    description: 'Ten takes on planning a break, returning after one and easing in, one each at `&v=1` to `&v=10`, from an invented plan.',
+    Component: SetSbkGallery,
   },
   {
     id: 'shell-schedule',

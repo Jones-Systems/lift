@@ -1,0 +1,32 @@
+{
+  "code": "SBK",
+  "new": true,
+  "title": "Coming back after a break: ten takes",
+  "state": "draft",
+  "summary": "Ten working ways for Form to welcome someone after days, weeks or months away and settle on a first workout they can change or refuse.",
+  "changes": [
+    "1, standard: Form has already lightened today, marks each change where it was made, and each one can be put back.",
+    "2, standard: no weight is suggested; one light set and one answer find today's weight.",
+    "3, standard: carry on, ease in or change the plan, side by side and switchable all week.",
+    "4, standard: workouts have no dates, only an order, so time away leaves no gap.",
+    "5, refined: a short note and first small step written before the break greet you on return, and goals pause with the plan.",
+    "6, refined: one five-minute movement is the whole first day, and days grow only when invited.",
+    "7, refined: Coach asks what is different now, never why, and the week is a sentence you can edit.",
+    "8, clinical: drag the next six weeks up or down; a week at zero is time away, and nothing carries over.",
+    "9, clinical: go back through your own year and start again from a week you know.",
+    "10, clinical: set weights are stored; press resume and each finished workout goes up a step, or hold where you are."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: today, already edited", "path": "?gallery=1&page=set-sbk&chrome=0&v=1" },
+    { "title": "2. Standard: the first set decides", "path": "?gallery=1&page=set-sbk&chrome=0&v=2" },
+    { "title": "3. Standard: three ways in", "path": "?gallery=1&page=set-sbk&chrome=0&v=3" },
+    { "title": "4. Standard: take the dates off", "path": "?gallery=1&page=set-sbk&chrome=0&v=4" },
+    { "title": "5. Refined: a note from you", "path": "?gallery=1&page=set-sbk&chrome=0&v=5" },
+    { "title": "6. Refined: five minutes is the day", "path": "?gallery=1&page=set-sbk&chrome=0&v=6" },
+    { "title": "7. Refined: what’s different now?", "path": "?gallery=1&page=set-sbk&chrome=0&v=7" },
+    { "title": "8. Clinical: shape the weeks", "path": "?gallery=1&page=set-sbk&chrome=0&v=8" },
+    { "title": "9. Clinical: go back to a week you know", "path": "?gallery=1&page=set-sbk&chrome=0&v=9" },
+    { "title": "10. Clinical: resume", "path": "?gallery=1&page=set-sbk&chrome=0&v=10" }
+  ]
+}
