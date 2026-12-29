@@ -1,0 +1,65 @@
+{
+  "code": "LT3",
+  "new": true,
+  "title": "Today, standard: ten versions",
+  "state": "ready",
+  "summary": "Ten working arrangements of Today in the standard Form look, over one sample week.",
+  "changes": [
+    "1: days lie side by side under a week rail; the button below never moves",
+    "2: workout above, snack below; the one you touch grows",
+    "3: reading above, all controls in one corner; new: left or right hand switch",
+    "4: the workout sits among the day’s hours; new: free time found around your calendar",
+    "5: the month is the screen, the day opens under it; new: “I’m away” swaps to no equipment",
+    "6: the coach opens the day and the plan changes in the thread; new: a check for sore spots",
+    "7: the week is a column at the left and movements open where they stand",
+    "8: layout 1 with one calm full-screen tone for today and a large number",
+    "9: layout 2 with the 3D figure and soft light leading",
+    "10: layout 7 in large lettering on plain paper, no panels"
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. Each day is a page",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=1"
+    },
+    {
+      "title": "2. Two halves, one grows",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=2"
+    },
+    {
+      "title": "3. Everything by your thumb",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=3"
+    },
+    {
+      "title": "4. The day by the hour",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=4"
+    },
+    {
+      "title": "5. The month on top",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=5"
+    },
+    {
+      "title": "6. A conversation",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=6"
+    },
+    {
+      "title": "7. Days down the side",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=7"
+    },
+    {
+      "title": "8. Day pages, one calm tone",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=8"
+    },
+    {
+      "title": "9. Two halves, led by the figure",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=9"
+    },
+    {
+      "title": "10. Side rail, large lettering",
+      "path": "?gallery=1&page=layouts-lt3&chrome=0&v=10"
+    }
+  ]
+}
