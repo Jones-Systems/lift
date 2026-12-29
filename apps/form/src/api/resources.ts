@@ -7,7 +7,7 @@ import type {
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
   StatsBucket, Trends,
 } from './domain';
-import { decodeTrends } from './trainingCodec';
+import { decodeFavorites, decodeTrends } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
@@ -137,6 +137,12 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
+  saveFavorites = async (expectedRevision: number, order: string[]) => {
+    const saved = decodeFavorites(await this.request('/v1/me/progress-favorites', 'PUT', { expectedRevision, order }));
+    if (saved.revision !== expectedRevision + 1 || saved.order.length !== order.length || saved.order.some((id, i) => id !== order[i]))
+      throw new ApiError(502, 'favorites_unconfirmed', 'The saved order could not be confirmed.', true);
+    return saved;
+  };
   /** `zone` is the person's IANA time zone; weeks run Monday to Sunday there. An older server answers 404. */
   trends = async (values: { zone: string; bucket: StatsBucket; count: number; records: number; exercise?: string | undefined }): Promise<Trends> =>
     decodeTrends(await this.request<unknown>(`/v1/stats/trends?${new URLSearchParams(

@@ -67,6 +67,7 @@ export type GroupsResponse = {
 };
 /** Everything the Trends screen shows, read at one moment, so no two figures can disagree. */
 export type TrendsResponse = {
+  favorites: { revision: number; order: string[] };
   zone: string;
   /** The server's civil date in `zone`; the last item of `series`, the streak and `groups` are about this date. */
   today: string;

@@ -16,6 +16,7 @@ import {
   bars, dayLabel, groupScale, groupStatus, isEmpty, LIFT_METRIC_NAMES, liftMetrics, liftPoints, recordRows, totalsFor,
   type Best, type LiftMetric, type LoadUnit, type PeriodMetric, type TrendRange,
 } from './model';
+import { MovementPicker } from './MovementPicker';
 import { MAX_RECORDS, type TrendsView } from './useTrends';
 
 const RANGES: readonly { value: TrendRange; label: string }[] = [
@@ -26,7 +27,6 @@ const METRICS: readonly { value: PeriodMetric; label: string }[] = [
   { value: 'workouts', label: 'Workouts' }, { value: 'sets', label: 'Sets' }, { value: 'volume', label: 'Volume' },
 ];
 
-const TOP_LIFTS = 6;
 const metricLabel = (metric: LiftMetric) => metric === 'e1rm' ? 'Est. 1RM' : LIFT_METRIC_NAMES[metric];
 
 const totalsText = (value: StatsSeries, range: TrendRange) =>
@@ -40,7 +40,6 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
 }) {
   const [metric, setMetric] = useState<PeriodMetric>('workouts');
   const [liftMetric, setLiftMetric] = useState<LiftMetric>('e1rm');
-  const [allLifts, setAllLifts] = useState(false);
   const [asked, setAsked] = useState<'range' | 'records' | 'lift' | null>(null);
   const { trends, range, bucket, refresh } = view;
   const advanced = appMode === 'advanced';
@@ -71,8 +70,6 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
   // What was just chosen shows as chosen while it loads; when that failed, the notice above offers Retry.
   const waiting = (missing: boolean, what: string) => !missing ? null : trends.refreshing ? <Spinner label={`Loading ${what}`} /> : <Txt role="body" tone="secondary">{PC.notLoaded}</Txt>;
   const liftId = view.exercise !== undefined && lifts.includes(view.exercise) ? view.exercise : lift?.exerciseId;
-  // Most-logged movements first; the chosen one always stays in view.
-  const shownLifts = allLifts ? lifts : lifts.filter((id, i) => i < TOP_LIFTS || id === liftId);
   const metrics = lift ? liftMetrics(lift) : [], chosen = metrics.includes(liftMetric) ? liftMetric : metrics[0];
   const rows = recordRows(page.items, loadUnit), newerRecords = page.newer ?? 0;
   const scale = groupScale(week), { min, max } = week.typicalRange, anyGroup = !!week.moreGroups || week.items.some(item => item.confirmedSets > 0);
@@ -113,13 +110,12 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
           </>
         )}
       </Section>
-      {advanced && lift && liftId ? (
+      {lift && liftId ? (
         <Section>
-          <Heading text="One movement" />
-          <ChipSet label="Movement">{shownLifts.map(id => <ChipChoice key={id} label={nameOf(id)} selected={liftId === id} testID={`a-trends-lift-${id}`}
-            onPress={() => { setAsked('lift'); view.selectLift(id); }} />)}</ChipSet>
-          {shownLifts.length < lifts.length ? <PlainAction label={`Show all ${lifts.length} movements`} captureId="a-trends-lifts-all" chevron="chevron-down" onPress={() => setAllLifts(true)} /> : null}
-          {waiting(lift.exerciseId !== liftId, 'this movement') ?? (!chosen ? <Txt role="body" tone="secondary">{PC.liftEmpty}</Txt> : (
+          <Heading text={advanced ? 'One movement' : 'Movements'} />
+          <MovementPicker movements={trends.value.exercises} order={trends.value.favorites?.order} nameOf={nameOf}
+            selected={advanced ? liftId : undefined} view={view} select={id => { setAsked('lift'); view.selectLift(id); }} />
+          {advanced ? waiting(lift.exerciseId !== liftId, 'this movement') ?? (!chosen ? <Txt role="body" tone="secondary">{PC.liftEmpty}</Txt> : (
             <>
               {/* Four choices do not fit on one line of a small phone, so they wrap. */}
               {metrics.length > 3 ? <ChipSet label="Measure">{metrics.map(item => <ChipChoice key={item} label={metricLabel(item)} selected={chosen === item}
@@ -129,7 +125,7 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
               <Txt role="meta" tone="secondary">{LIFT_METRIC_NAMES[chosen]}</Txt>
               <LiftLine points={liftPoints(lift, chosen, loadUnit)} name={`${nameOf(lift.exerciseId)}, ${LIFT_METRIC_NAMES[chosen]}`} testID="a-trends-lift-chart" />
             </>
-          ))}
+          )) : null}
         </Section>
       ) : null}
       <Section>

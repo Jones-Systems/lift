@@ -96,7 +96,10 @@ export type MovementGroupWeek = {
   moreGroups?: true;
 };
 /** One answer for the whole Trends screen, read by the server at one moment. `today` is the server's date in `zone`. */
+export type ProgressFavorites = Revision & { order: string[] };
 export type Trends = {
+  /** Absent when the server predates saved favorites. */
+  favorites?: ProgressFavorites;
   zone: string; today: string; series: StatsSeries; records: StatsRecords; groups: MovementGroupWeek;
   /** Every movement with a confirmed set, most sets first. */
   exercises: { exerciseId: string; confirmedSets: number }[];

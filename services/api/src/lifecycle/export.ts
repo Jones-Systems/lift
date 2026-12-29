@@ -1,3 +1,4 @@
+import { favoritesKind } from '../training-stats/favorites.js';
 import { createHash } from 'node:crypto';
 import { confirmedCaptureKind, confirmedCaptureOperation, confirmedCaptureReceiptSchema, exportConfirmedCapture } from '../integration/first-plan/confirmed-capture.js';
 import { z } from 'zod';
@@ -237,6 +238,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
               ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
+              : kind === favoritesKind ? ['order']
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
             else if (kind === plusPreviewKind) projectDocument = previewRecord;

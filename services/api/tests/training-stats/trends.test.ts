@@ -73,7 +73,7 @@ async function withServer(run: (request: (path: string, token?: string, body?: u
       registration: { mode: 'allowlist', emails: ['stats@synthetic.invalid'] } });
     const active = server;
     await run(async (path, token, body, key = 'synthetic') => {
-      const response = await active.handleRequest(new Request(origin + path, { method: body === undefined ? 'GET' : 'POST',
+      const response = await active.handleRequest(new Request(origin + path, { method: body === undefined ? 'GET' : path === '/v1/me/progress-favorites' ? 'PUT' : 'POST',
         headers: { origin, 'content-type': 'application/json', 'idempotency-key': key, ...(token ? { authorization: `Bearer ${token}` } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), '192.0.2.50');
       const text = await response.text();
@@ -106,7 +106,7 @@ test('the server mounts the route for an unentitled account and rejects bad quer
 
   const trends = await request('/v1/stats/trends?bucket=month&zone=UTC&count=2&exercise=calf-raise', token);
   assert.equal(trends.status, 200, JSON.stringify(trends.body)); assert.equal(trends.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(Object.keys(trends.body).sort(), ['exercise', 'exercises', 'groups', 'records', 'series', 'today', 'zone']);
+  assert.deepEqual(Object.keys(trends.body).sort(), ['exercise', 'exercises', 'favorites', 'groups', 'records', 'series', 'today', 'zone']);
   assert.deepEqual([trends.body.series.bucket, trends.body.series.items.length], ['month', 2]);
   assert.deepEqual({ ...trends.body.series.items[1], start: undefined }, { start: undefined, completedSessions: 1, confirmedSets: 1, repetitions: 5, volumeKg: 120 });
   assert.deepEqual(trends.body.series.streak, { weeks: 1, activeThisWeek: true });
@@ -114,6 +114,17 @@ test('the server mounts the route for an unentitled account and rejects bad quer
     [['e1rm', 24, 28, null], ['weight', 24, 28, null]]);
   assert.equal(trends.body.exercise.exerciseId, 'goblet-squat', 'a movement never logged falls back to the most logged one');
   assert.deepEqual(trends.body.groups.items.filter((x: { confirmedSets: number }) => x.confirmedSets > 0).map((x: { group: string }) => x.group), ['quads', 'glutes']);
+  const path = '/v1/me/progress-favorites';
+  assert.deepEqual(trends.body.favorites, { revision: 0, order: [] });
+  const input = { expectedRevision: 0, order: ['goblet-squat'] };
+  assert.equal((await request(path, undefined, input)).status, 401);
+  assert.equal((await request(path, token, { ...input, order: ['goblet-squat', 'goblet-squat'] })).status, 422);
+  assert.equal((await request(path, token, { ...input, order: ['missing'] })).status, 404);
+  const saved = await request(path, token, input);
+  assert.deepEqual(saved.body, { revision: 1, order: input.order });
+  assert.equal((await request(path, token, { expectedRevision: 0, order: [] })).status, 409);
+  assert.deepEqual((await request('/v1/stats/trends?zone=UTC', token)).body.favorites, saved.body);
+  assert.deepEqual((await request(path, token, { expectedRevision: 1, order: [] })).body, { revision: 2, order: [] });
   // The existing endpoint keeps its shape.
   const legacy = await request('/v1/stats', token);
   assert.deepEqual(Object.keys(legacy.body).sort(), ['byExercise', 'completedSessions', 'confirmedSets', 'includesActiveConfirmedSets', 'repetitions', 'units', 'volumeKg']);

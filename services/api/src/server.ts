@@ -58,6 +58,7 @@ import { feedbackOwnedTables } from './training-feedback/migration.js';
 import { createTrainingFeedbackRoutes } from './training-feedback/routes.js';
 import type { FeedbackSourceKey } from './training-feedback/ledger-types.js';
 import { createBugIntakeRoutes } from './bug-intake/index.js';
+import { favoritesInput, saveProgressFavorites } from './training-stats/favorites.js';
 import { createTrainingStatsRoutes } from './training-stats/index.js';
 import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
@@ -676,6 +677,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.patch('/v1/me/profile', async c => { const input = await body(c, s.profilePatch);
       return c.json(bindings.withActiveWrite(c.get('accountContext'), () => changed(c,
         () => domain.patchDocument<s.Profile>(account(c), 'profile', input), () => []))); });
+    app.put('/v1/me/progress-favorites', async c => {
+      const input = await body(c, favoritesInput, 'strict');
+      const actor = c.get('accountContext');
+      return c.json(bindings.withActiveWrite(actor, () => {
+        for (const id of input.order) domain.exercise(actor.accountId, id);
+        return saveProgressFavorites(db, actor.accountId, input);
+      }));
+    });
     app.get('/v1/me/preferences', c => c.json(domain.document(account(c), 'preferences')));
     app.patch('/v1/me/preferences', async c => {
       const input = await body(c, s.preferencesPatch);
