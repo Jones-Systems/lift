@@ -71,6 +71,9 @@ const SHEET = `
 .v10 .log li{display:flex;gap:.75rem;align-items:center;justify-content:space-between;padding:.25rem 0;line-height:1.3}
 .v10 .tabidea{margin:0 1.25rem 1.25rem}
 .v10.wide .tabidea{margin:0 3rem 1.25rem;flex-direction:row;align-items:center;flex-wrap:wrap;width:fit-content}
+.v10.slim .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-block:.25rem;margin-block:-.25rem}
+.v10.slim .tab{flex:none}
+.v10.slim .tabs:has(.tab:nth-child(5)) .tab{padding-inline:.4375rem}
 .v10 .tabnote{padding:0 1.25rem 1rem}
 .v10.wide .tabnote{padding:0 3rem 1rem}
 .v10 .tab.leaving{text-decoration:line-through;box-shadow:inset 0 0 0 1.5px var(--go)}

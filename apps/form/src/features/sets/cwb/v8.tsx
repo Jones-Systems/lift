@@ -1,7 +1,7 @@
 // 8. Website and phone lie side by side, both live, and you move things from one to the other. Learned from arranging two
 // monitors: you see both screens, so there is never a question about which one a change is for.
 import { useState } from 'react';
-import { ALL_TABS, CATALOG, NORMAL, QUESTIONS, R, TAB_NAMES, ask, moved, nameOf, placed, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps } from './shared';
+import { ALL_TABS, CATALOG, NEXT, NORMAL, QUESTIONS, R, TAB_NAMES, ask, moved, nameOf, placed, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps } from './shared';
 import { Btn, CareNote, Chart, Frame, IconButton, OtherTab, Piece, SignedOut, Stacks, Top, Undo, cantSay, useRoomy, useSite, useTrail } from './kit';
 import { gaps } from './tokens';
 
@@ -19,6 +19,7 @@ const SHEET = `
 .v8 .flow{display:grid;gap:2.25rem}
 .v8.wide .flow{grid-template-columns:minmax(0,1fr) 17rem;gap:3.5rem;align-items:start}
 .v8 .mini{border-radius:2rem;min-height:26rem;padding:1.5rem 1.25rem;gap:1.25rem;background:#fff}
+.v8 .mini.new{min-height:20rem}
 .v8 .mini .foot{margin-top:auto;display:flex;justify-content:space-around;color:var(--soft);font-family:var(--t6);font-size:1rem}
 .v8 .part{display:flex;flex-direction:column;gap:.375rem;min-width:0}
 .v8 .arr{display:grid;gap:1.25rem}
@@ -40,6 +41,8 @@ const SHEET = `
 .v8 .it.sel{background:var(--quiet);box-shadow:inset 0 0 0 2px var(--go)}
 .v8 .it .top2{display:flex;justify-content:space-between;gap:.5rem;align-items:baseline;flex-wrap:wrap}
 .v8 .it .big{font-size:1.5rem}
+.v8 .moves span{display:block}
+.v8 .mini .plot{margin-top:.5rem}
 .v8 .fixedgo{margin:.75rem .75rem 0;padding:.625rem 1rem;border-radius:1.25rem;background:var(--tint);font-size:1rem;color:var(--soft)}
 .v8 .panel{background:var(--quiet);border-radius:1.25rem;padding:1rem 1.25rem;display:flex;flex-wrap:wrap;gap:.625rem 1.5rem;align-items:center;min-height:4.75rem}
 .v8 .panel .btn:not(.on):not(.go):not(.bare){background:var(--bg)}
@@ -50,6 +53,14 @@ const SHEET = `
 .v8 .wait{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between}
 .v8 .big2{font-family:var(--num);font-size:2.75rem;line-height:1;letter-spacing:-.03em}
 `;
+/** What the phone has room for under a piece's own words: the movements of the next session, or the chart. */
+function PhoneMore({ id, small }: { id: PieceId; small?: boolean }) {
+  const report = reportOf(id);
+  if (report) return <Chart report={report} tall={report.what === 'strength' ? '6.5rem' : '4.5rem'} plain />;
+  return id === 'next' ? <span className="moves soft small">{NEXT.moves.map((move, i) => <span key={move}>{small ? move : `${move}, ${NEXT.sets[i]}`}</span>)}</span> : null;
+}
+/** What a new account's phone says, until there is something to show. */
+const waiting = (id: PieceId) => (id === 'next' ? 'No session is planned yet. Coach can suggest a first one.' : id === 'coach' ? 'One question to start with' : id === 'week' ? 'Shows once you have a plan' : reportOf(id)?.what === 'alignment' ? 'Marks each day you do ten minutes of it.' : 'Fills in as you train');
 const same = (a: readonly string[], b: readonly string[]) => a.join() === b.join();
 
 export function V8({ state }: VersionProps) {
@@ -86,7 +97,8 @@ export function V8({ state }: VersionProps) {
       <button type="button" key={id} className={`it ${sel === id ? 'sel' : ''}`} aria-pressed={sel === id} draggable onDragStart={(e) => { setDrag({ id }); e.dataTransfer.effectAllowed = 'copyMove'; }} onDragEnd={() => { setDrag(null); setOver(null); }}
         onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(on); } }} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); drop(on, id); }} onClick={() => { setSel(sel === id ? null : id); setTabFor(null); setFull(null); }}>
         <span className="top2"><b>{nameOf(id)}</b>{both(id) ? <span className="soft small">On both</span> : null}</span>
-        {said && report && !empty ? <><span><span className="big">{said.big}</span> <span className="soft small">{said.bigNote}</span></span>{on === 'web' && report.what !== 'sets' ? <Chart report={report} tall={report.what === 'strength' ? '6.5rem' : '3.5rem'} plain /> : null}</> : <span className="soft small">{empty ? 'Fills in as you train' : id === 'week' ? 'Seven days, side by side' : id === 'coach' ? 'One question, two answers' : 'Upper body tomorrow, 42 min'}</span>}
+        {said && report && !empty ? <><span><span className="big">{said.big}</span> <span className="soft small">{said.bigNote}</span></span>{on === 'phone' ? <PhoneMore id={id} /> : report.what !== 'sets' ? <Chart report={report} tall={report.what === 'strength' ? '6.5rem' : '3.5rem'} plain /> : null}</> : <span className="soft small">{empty ? waiting(id) : id === 'week' ? 'Seven days, side by side' : id === 'coach' ? 'One question, two answers' : 'Upper body tomorrow, 42 min'}</span>}
+        {on === 'phone' && !said && !empty ? <PhoneMore id={id} /> : null}
       </button>
     );
   };
@@ -132,7 +144,7 @@ export function V8({ state }: VersionProps) {
           {merged ? <div className="panel" style={{ marginBottom: gaps.s32 }}><span className="grow">On Friday you added <b>Minutes</b> on your phone. This website is as you left it.</span><Btn kind="sm" onClick={show}>Look at both</Btn><Btn kind="bare sm" onClick={() => setMerged(false)}>All right</Btn></div> : null}
           <div className="flow"><Stacks ids={kept.now.web} gap="3rem">{(id) => <section key={id} className="part" aria-label={nameOf(id)}><h2 className="h">{nameOf(id)}</h2><Piece id={id} empty={empty} quiet onPlan={() => site.go('coach')} /></section>}</Stacks>
             <aside className="stack" style={{ gap: gaps.s12 }} aria-label="What your phone shows"><p className="soft">On your phone now</p>
-              <div className="scr mini">{kept.now.phone.map((id) => { const report = reportOf(id), said = report ? tell(report) : null; return <p key={id}><b>{nameOf(id)}</b><br />{said && !empty ? <><span className="big">{said.big}</span><br /><span className="soft">{said.bigNote}</span></> : <span className="soft">{empty ? 'Fills in as you train' : 'Upper body tomorrow, about 42 minutes'}</span>}</p>; })}<p className="foot">{kept.now.phoneTabs.slice(0, 3).map((id) => <span key={id}>{TAB_NAMES[id]}</span>)}</p></div>
+              <div className={`scr mini ${empty ? 'new' : ''}`}>{kept.now.phone.map((id) => { const report = reportOf(id), said = report ? tell(report) : null; return <div key={id}><b>{nameOf(id)}</b><br />{said && !empty ? <><span className="big">{said.big}</span><br /><span className="soft">{said.bigNote}</span></> : <span className="soft">{empty ? waiting(id) : id === 'week' ? 'Seven days, side by side' : id === 'coach' ? 'One question, two answers' : 'Upper body tomorrow, 42 min'}</span>}{empty ? null : <PhoneMore id={id} small />}</div>; })}<p className="foot">{kept.now.phoneTabs.slice(0, 3).map((id) => <span key={id}>{TAB_NAMES[id]}</span>)}</p></div>
               <Btn onClick={show}>Change what shows where</Btn></aside></div>
         </div>
       )}

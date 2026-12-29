@@ -1,6 +1,6 @@
 // 5. The start page is something you write. Numbers live inside your sentences and stay current; a question on a line of
 // its own can be answered right under it. Learned from living documents, where text and data share one page.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ALL_TABS, LIFTS, NEXT, NORMAL, QUESTIONS, R, TAB_NAMES, WEEKS, ask, fmt, nameOf, questionFor, reportId, reportOf, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
 import { Btn, CareNote, Frame, Icon, OtherTab, Piece, SignedOut, Top, Undo, UndoGone, WhereLine, cantSay, useEscape, useRoomy, useSite, useTrail } from './kit';
 import { gaps } from './tokens';
@@ -49,6 +49,8 @@ const SHEET = `
 .v5 .line:empty::before{content:attr(data-hint);color:var(--soft)}
 .v5 .live{font:inherit;font-family:var(--t6);color:var(--go);display:inline;padding:.125rem .375rem;margin:0 -.0625rem;border-radius:.5rem;background:color-mix(in srgb,var(--quiet),transparent 25%);cursor:pointer;user-select:all;white-space:nowrap}
 .v5.slim .live{display:inline-block;max-width:100%;white-space:normal}
+.v5 .live{position:relative}
+.v5 .live::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,2.75rem);transform:translateY(-50%)}
 .v5 .live:hover,.v5 .live.on{background:var(--go);color:var(--on)}
 .v5 .live.wait{font-family:var(--t4);color:var(--soft);background:none;box-shadow:inset 0 -2px 0 var(--mid)}
 .v5 .chartblock{position:relative;padding:.75rem 0 1.25rem;display:flex;flex-direction:column;gap:.5rem}
@@ -100,6 +102,12 @@ function Line({ block, empty, active, focus, onCommit, onLive, onEnter, onRemove
   useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
   const commit = () => { const el = ref.current; if (!el) return; const segs = readSegs(el); if (JSON.stringify(segs) !== JSON.stringify(block.segs)) onCommit(segs); };
   const chipOf = (target: EventTarget) => (target instanceof HTMLElement ? target.closest<HTMLElement>('[data-live]') : null);
+  /** A number can be pressed a little above and below itself. Where two of those areas meet, the number really under the finger wins. */
+  const pressed = (e: MouseEvent<HTMLDivElement>) => {
+    const near = chipOf(e.target); if (!near) return null;
+    const under = [...(ref.current?.querySelectorAll<HTMLElement>('[data-live]') ?? [])].find((chip) => { const box = chip.getBoundingClientRect(); return e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom; });
+    return under ?? near;
+  };
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const chip = chipOf(e.target);
     if (chip && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); commit(); onLive(Number(chip.dataset.n)); return; }
@@ -109,7 +117,7 @@ function Line({ block, empty, active, focus, onCommit, onLive, onEnter, onRemove
   return (
     <div ref={ref} className={`line ${block.kind === 'title' ? 'title' : block.kind}`} role="textbox" aria-multiline="false" aria-label={block.kind === 'title' ? 'Page title' : block.kind === 'head' ? 'Heading' : 'Line of your page'} contentEditable suppressContentEditableWarning spellCheck={false}
       data-hint="Write something, or ask a question" onBlur={commit} onFocus={() => { if (ref.current) onFocused(ref.current); }} onKeyDown={key} onInput={() => onQuestion(ref.current?.textContent ?? '')}
-      onClick={(e) => { const chip = chipOf(e.target); if (chip) { commit(); onLive(Number(chip.dataset.n)); } }} />
+      onClick={(e) => { const chip = pressed(e); if (chip) { commit(); onLive(Number(chip.dataset.n)); } }} />
   );
 }
 
