@@ -208,19 +208,19 @@ function SetLine({ index, set, unit, row, onChange }: { index: number; set: SetP
   return (
     <View style={[r.setLine, large && r.setLineLarge]} accessibilityLabel={`Set ${index + 1}`}>
       <T role="label" tone="soft" style={r.setName}>{`Set ${index + 1}`}</T>
-      {set.weight === null ? <T role="strong" style={r.stepText}>{row.move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T> : (
-        <Stepper testID={`set-${index}-weight`} value={`${set.weight} ${unit}`} what={`weight for set ${index + 1}`} onStep={(by) => { const weight = stepWeight(set.weight as number, unit, by); onChange({ ...set, weight }, `Set ${index + 1} is now ${weight} ${unit}`); }} />
+      {set.weight === null ? <T role="body" tone="soft">{row.move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T> : (
+        <Stepper testID={`set-${index}-weight`} value={`${set.weight}`} unit={unit} what={`weight for set ${index + 1}`} onStep={(by) => { const weight = stepWeight(set.weight as number, unit, by); onChange({ ...set, weight }, `Set ${index + 1} is now ${weight} ${unit}`); }} />
       )}
-      <Stepper testID={`set-${index}-reps`} value={`${set.reps} ${word}`} what={`${word} for set ${index + 1}`} onStep={(by) => { const reps = Math.max(per, set.reps + by * per); onChange({ ...set, reps }, `Set ${index + 1} is now ${reps} ${word}`); }} />
+      <Stepper testID={`set-${index}-reps`} value={`${set.reps}`} unit={word} what={`${word} for set ${index + 1}`} onStep={(by) => { const reps = Math.max(per, set.reps + by * per); onChange({ ...set, reps }, `Set ${index + 1} is now ${reps} ${word}`); }} />
     </View>
   );
 }
-export function Stepper({ value, what, onStep, testID }: { value: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
+export function Stepper({ value, unit, what, onStep, testID }: { value: string; unit: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
   const { c } = useLook();
   const button = (by: 1 | -1) => (
     <Pressable testID={`${testID}-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${what}`} onPress={() => onStep(by)} hitSlop={4} style={({ pressed }) => [r.step, { backgroundColor: c.wash, opacity: pressed ? 0.6 : 1 }]}><Icon name={by > 0 ? 'plus' : 'minus'} size="inline" color={c.green} /></Pressable>
   );
-  return <View style={r.stepper}>{button(-1)}<T role="strong" style={r.stepText} accessibilityLiveRegion="polite">{value}</T>{button(1)}</View>;
+  return <View style={r.stepper}>{button(-1)}<View style={r.stepText} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${unit}`}><T role="voice" style={r.stepValue}>{value}</T><T role="label" tone="soft" style={r.center}>{unit}</T></View>{button(1)}</View>;
 }
 
 /* ---------------- keeping it, and the first session ---------------- */
@@ -296,7 +296,7 @@ const r = StyleSheet.create({
   rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
   detail: { gap: 14, paddingBottom: 18 }, figure: { gap: 2 }, cues: { gap: 8 }, cue: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, cueNumber: { width: 18 },
   sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { width: 40 },
-  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 58, textAlign: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 52, alignItems: 'center' }, stepValue: { textAlign: 'center', marginBottom: -4 },
   swaps: { gap: 8 }, swap: { borderRadius: 20, padding: 14, minHeight: 56 }, consent: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16 }, switch: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#fff' },
   reminders: { marginHorizontal: -14 }, confirmList: { gap: 6 }, confirmRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
 });
