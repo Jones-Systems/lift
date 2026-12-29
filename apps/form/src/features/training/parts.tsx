@@ -87,7 +87,7 @@ function State({ icon, tone, text }: { icon: 'loader-circle' | 'triangle-alert' 
 
 /* ---------------- ST-02 TargetTable (Advanced) ---------------- */
 
-export type TargetRow = { n: number; set: PerformedSet | null; status: RowStatus; current: boolean; reps?: number; weightKg?: number };
+export type TargetRow = { n: number; set: PerformedSet | null; status: RowStatus; current: boolean; readOnly?: boolean; reps?: number; weightKg?: number };
 
 export function TargetTable({ target, rows, unit, loadLabel: label, onPress, onRetry }: {
   target: PlanItem; rows: readonly TargetRow[]; unit: LoadUnit; loadLabel: string | undefined;
@@ -139,7 +139,7 @@ export function TargetTable({ target, rows, unit, loadLabel: label, onPress, onR
             </View>
           );
         }
-        if (!onPress || !row.set || row.status === 'voided') return <View key={row.n} style={style} accessible accessibilityLabel={label}>{content}</View>;
+        if (!onPress || !row.set || row.readOnly || row.status === 'voided') return <View key={row.n} style={style} accessible accessibilityLabel={label}>{content}</View>;
         return (
           <Pressable key={row.n} accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
             style={({ pressed }) => [...style, pressed && s.pressed]}>
