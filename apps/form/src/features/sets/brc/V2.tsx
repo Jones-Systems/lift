@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { easyTen, fullBody, load, movesAt, minutesAt, planAt, setsOf, TODAY, wayBack, weekOf, type Day, type Hold, type Level, type Sign } from './data';
 import { Btn, CarePage, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useStage } from './kit';
+import { part, sp, tint } from './tokens';
 
 const levels: Level[] = ['planned', 'lighter', 'easy', 'rest'];
 const tab: Record<Level, string> = { planned: 'Planned', lighter: 'Lighter', easy: 'Easy', rest: 'Rest' };
@@ -78,7 +79,7 @@ function Week({ days }: { days: readonly Day[] }) {
       {days.map((d) => (
         <View key={d.key} style={st.day}>
           <View style={[st.barRoom, { height: tall }]}>
-            <View style={[st.bar, { height: d.minutes ? Math.max(16, (d.minutes / 42) * tall) : 10, backgroundColor: d.kind === 'done' ? look.edge : d.key === 'Thu' ? look.accent : d.minutes ? '#9fbdb5' : look.faint }, glide('height, background-color', 380)]} />
+            <View style={[st.bar, { height: d.minutes ? Math.max(16, (d.minutes / 42) * tall) : 10, backgroundColor: d.kind === 'done' ? look.edge : d.key === 'Thu' ? look.accent : d.minutes ? tint.planned : look.faint }, glide('height, background-color', 380)]} />
           </View>
           <T r="label" most={1.2} color={d.key === 'Thu' ? look.ink : look.soft}>{d.day}</T>
         </View>
@@ -125,9 +126,9 @@ function Back({ onRest, onSerious, onCare }: { onRest: () => void; onSerious: ()
 }
 
 const st = StyleSheet.create({
-  tabs: { flexDirection: 'row', borderRadius: 26, marginTop: 18, padding: 0, position: 'relative' }, tab: { flex: 1, minHeight: 50, alignItems: 'center' }, tabOn: { borderRadius: 22, margin: 4, minHeight: 44 },
-  thumb: { position: 'absolute', top: 0, bottom: 0, width: '25%', borderRadius: 26, backgroundColor: 'transparent' }, thumbFace: { flex: 1, margin: 4, borderRadius: 22 },
-  way: { paddingTop: 22, gap: 8 }, base: { alignItems: 'flex-end' }, unit: { paddingBottom: 10 }, spacer: { flexGrow: 1, minHeight: 18 },
-  week: { flexDirection: 'row', gap: 8 }, day: { flex: 1, alignItems: 'center', gap: 6 }, barRoom: { justifyContent: 'flex-end', alignSelf: 'stretch' }, bar: { borderRadius: 10, alignSelf: 'stretch' },
-  line: { marginTop: 12 }, away: { gap: 14, paddingTop: 12 }, spans: { gap: 10, marginTop: 6 }, span: { borderRadius: 26, minHeight: 84, paddingHorizontal: 24 },
+  tabs: { flexDirection: 'row', borderRadius: sp[26], marginTop: sp[18], padding: 0, position: 'relative' }, tab: { flex: 1, minHeight: sp[50], alignItems: 'center' }, tabOn: { borderRadius: sp[22], margin: sp[4], minHeight: sp[44] },
+  thumb: { position: 'absolute', top: 0, bottom: 0, width: part.quarter, borderRadius: sp[26], backgroundColor: tint.none }, thumbFace: { flex: 1, margin: sp[4], borderRadius: sp[22] },
+  way: { paddingTop: sp[22], gap: sp[8] }, base: { alignItems: 'flex-end' }, unit: { paddingBottom: sp[10] }, spacer: { flexGrow: 1, minHeight: sp[18] },
+  week: { flexDirection: 'row', gap: sp[8] }, day: { flex: 1, alignItems: 'center', gap: sp[6] }, barRoom: { justifyContent: 'flex-end', alignSelf: 'stretch' }, bar: { borderRadius: sp[10], alignSelf: 'stretch' },
+  line: { marginTop: sp[12] }, away: { gap: sp[14], paddingTop: sp[12] }, spans: { gap: sp[10], marginTop: sp[6] }, span: { borderRadius: sp[26], minHeight: sp[84], paddingHorizontal: sp[24] },
 });

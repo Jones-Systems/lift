@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fullBody, load, dose, wayBack, type Hold, type Pace, type Sign } from './data';
 import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Pair, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
+import { sp } from './tokens';
 
 type Until = 'say' | 'monday' | 'month';
 type Rest = 'all' | 'pieces';
@@ -131,9 +132,9 @@ function Way({ ill, onBack, onCare }: { ill: boolean; onBack: () => void; onCare
 }
 
 const st = StyleSheet.create({
-  options: { marginTop: 20, gap: 10 }, option: { borderRadius: 24, minHeight: 58, paddingHorizontal: 22, paddingVertical: 14 }, under: { marginTop: 14 },
-  moves: { marginTop: 20, gap: 14 }, door: { marginTop: 24, paddingTop: 14, borderTopWidth: 1 },
-  away: { paddingTop: 20, gap: 14 }, pieces: { gap: 10, marginTop: 8 }, piece: { borderRadius: 24, paddingHorizontal: 22, paddingVertical: 16, gap: 2 },
-  month: { marginTop: 16, gap: 6 }, monthName: { marginTop: 6 }, weekRow: { flexDirection: 'row' }, dayCell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }, capLeft: { borderTopLeftRadius: 22, borderBottomLeftRadius: 22 }, capRight: { borderTopRightRadius: 22, borderBottomRightRadius: 22 }, trained: { textDecorationLine: 'underline' },
-  step: { paddingTop: 80, gap: 12 }, prose: { marginTop: 24, gap: 18 },
+  options: { marginTop: sp[20], gap: sp[10] }, option: { borderRadius: sp[24], minHeight: sp[58], paddingHorizontal: sp[22], paddingVertical: sp[14] }, under: { marginTop: sp[14] },
+  moves: { marginTop: sp[20], gap: sp[14] }, door: { marginTop: sp[24], paddingTop: sp[14], borderTopWidth: sp[1] },
+  away: { paddingTop: sp[20], gap: sp[14] }, pieces: { gap: sp[10], marginTop: sp[8] }, piece: { borderRadius: sp[24], paddingHorizontal: sp[22], paddingVertical: sp[16], gap: sp[2] },
+  month: { marginTop: sp[16], gap: sp[6] }, monthName: { marginTop: sp[6] }, weekRow: { flexDirection: 'row' }, dayCell: { flex: 1, height: sp[44], alignItems: 'center', justifyContent: 'center' }, capLeft: { borderTopLeftRadius: sp[22], borderBottomLeftRadius: sp[22] }, capRight: { borderTopRightRadius: sp[22], borderBottomRightRadius: sp[22] }, trained: { textDecorationLine: 'underline' },
+  step: { paddingTop: sp[80], gap: sp[12] }, prose: { marginTop: sp[24], gap: sp[18] },
 });

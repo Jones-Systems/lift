@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullBody, levelName, minutesAt, movesAt, planFor, saidFor, TODAY, wayBack, weekOf, whyFor, wordFor, easyTen, dose, load, understand, type Level, type Move, type Plan, putAway, type Hold, type Reason, type Sign } from './data';
 import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Row, s, Say, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
+import { sp, tint } from './tokens';
 
 type Story = { reason: Reason | null; plan: Plan; care: Sign[]; hold: Hold | null; view: 'today' | 'monday' };
 const words: Reason[] = ['sleep', 'ill', 'worn', 'life'];
@@ -145,6 +146,6 @@ function Monday({ held, onBack, onCare }: { held: Hold | null; onBack: () => voi
 }
 
 const st = StyleSheet.create({
-  length: { minHeight: 28 }, why: { padding: 18, paddingBottom: 6, marginTop: 14, gap: 0 }, moves: { marginTop: 16, gap: 0 }, move: { minHeight: 44 }, right: { justifyContent: 'flex-end' },
-  pad: { height: 12 }, block: { marginTop: 20, gap: 12 }, onQuiet: { backgroundColor: '#ffffff' },
+  length: { minHeight: sp[28] }, why: { padding: sp[18], paddingBottom: sp[6], marginTop: sp[14], gap: 0 }, moves: { marginTop: sp[16], gap: 0 }, move: { minHeight: sp[44] }, right: { justifyContent: 'flex-end' },
+  pad: { height: sp[12] }, block: { marginTop: sp[20], gap: sp[12] }, onQuiet: { backgroundColor: tint.white },
 });

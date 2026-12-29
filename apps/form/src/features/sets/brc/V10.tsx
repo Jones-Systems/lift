@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullBody, load, dose, wayBack, type Hold, type Pace, type Sign, type Step } from './data';
 import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Pair, Press, Row, s, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
+import { sp, tint } from './tokens';
 import { Icon } from '../../shared/icons';
 
 type Because = 'ill' | 'away' | 'busy';
@@ -82,7 +83,7 @@ function Chart({ steps, at, shown, skipped, onPick, label }: { steps: readonly S
           const kg = step.moves[0].kg!, on = i === shown, past = i < at && !skipped.includes(i), passed = i < at && !past;
           return (
             <Press key={i} role="tab" on={on} label={`Step ${i + 1}, ${step.day}, ${kg} kilos${past ? ', done' : passed ? ', skipped' : ''}`} onPress={() => onPick(i)} testID={`step-${i + 1}`} style={st.step}>
-              <View style={[st.bar, { height: h(kg), backgroundColor: past ? look.edge : on ? look.accent : '#b9cfe0' }, glide('height, background-color')]}>{past ? <View style={st.tick}><Icon name="check" size={18} color={look.on} /></View> : <T r="smallStrong" most={1.1} color={on ? look.on : look.ink} center>{String(kg)}</T>}</View>
+              <View style={[st.bar, { height: h(kg), backgroundColor: past ? look.edge : on ? look.accent : tint.step }, glide('height, background-color')]}>{past ? <View style={st.tick}><Icon name="check" size={18} color={look.on} /></View> : <T r="smallStrong" most={1.1} color={on ? look.on : look.ink} center>{String(kg)}</T>}</View>
               <T r="label" most={1.1} color={on ? look.ink : look.soft} center>{step.day.replace(' ', '\n')}</T>
             </Press>
           );
@@ -93,7 +94,7 @@ function Chart({ steps, at, shown, skipped, onPick, label }: { steps: readonly S
 }
 
 const st = StyleSheet.create({
-  lead: { marginTop: 8 }, gap: { borderRadius: 24, padding: 18, marginTop: 18 }, round: { width: 60, height: 60, borderRadius: 30, alignItems: 'center' }, why: { marginTop: 16, marginBottom: 12 },
-  rate: { marginTop: 20, gap: 10 }, rateRow: { borderRadius: 20, paddingHorizontal: 20, paddingVertical: 14 }, chart: { marginTop: 14 }, bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 6 }, past: { flex: 1, gap: 6 }, step: { flex: 1.15, gap: 6, justifyContent: 'flex-end' }, off: { flex: 1.7, gap: 6 },
-  bar: { borderRadius: 12, paddingTop: 8 }, offBar: { justifyContent: 'center', paddingTop: 0, paddingHorizontal: 4 }, tick: { alignItems: 'center' }, detail: { marginTop: 18, gap: 2 }, move: { minHeight: 36 }, sub: { marginTop: 16, marginBottom: 8 },
+  lead: { marginTop: sp[8] }, gap: { borderRadius: sp[24], padding: sp[18], marginTop: sp[18] }, round: { width: sp[60], height: sp[60], borderRadius: sp[30], alignItems: 'center' }, why: { marginTop: sp[16], marginBottom: sp[12] },
+  rate: { marginTop: sp[20], gap: sp[10] }, rateRow: { borderRadius: sp[20], paddingHorizontal: sp[20], paddingVertical: sp[14] }, chart: { marginTop: sp[14] }, bars: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[6], marginTop: sp[6] }, past: { flex: 1, gap: sp[6] }, step: { flex: 1.15, gap: sp[6], justifyContent: 'flex-end' }, off: { flex: 1.7, gap: sp[6] },
+  bar: { borderRadius: sp[12], paddingTop: sp[8] }, offBar: { justifyContent: 'center', paddingTop: 0, paddingHorizontal: sp[4] }, tick: { alignItems: 'center' }, detail: { marginTop: sp[18], gap: sp[2] }, move: { minHeight: sp[36] }, sub: { marginTop: sp[16], marginBottom: sp[8] },
 });

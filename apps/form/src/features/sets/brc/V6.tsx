@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { dose, fullBody, goodWeeks, load, hm, pastWeeks, planFor, wayBack, weekOf, type Hold, type Reason, type Sign, type WeekWord } from './data';
 import { Btn, CarePage, Enter, GatePage, Go, Page, Pair, Press, Row, s, Say, SignCheck, T, useLook, useRoomy, useStage, useStory } from './kit';
+import { sp } from './tokens';
 
 type After = 'easier' | 'plan' | 'wait';
 type Story = { word: WeekWord | null; name: string | null; next: 'plan' | 'good'; hold: Hold | null; after: After | null };
@@ -105,7 +106,7 @@ function NextWeek({ word, pick, onPick, onUndo, onCare, onSerious, onBack }: { w
 }
 
 const st = StyleSheet.create({
-  minutes: { marginTop: 8 }, moves: { marginTop: 18, marginBottom: 8, gap: 14 },
-  now: { marginTop: 16, marginHorizontal: -12, borderRadius: 28, padding: 20, gap: 6 }, words: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 }, word: { borderRadius: 26, minHeight: 52, paddingHorizontal: 20 },
-  list: { marginTop: 24, marginBottom: 20, gap: 14 }, past: { gap: 1, minHeight: 60 }, facts: { gap: 22, marginTop: 22, marginBottom: 24 }, used: { borderRadius: 24, padding: 20, gap: 4 }, after: { marginTop: 18, gap: 10 },
+  minutes: { marginTop: sp[8] }, moves: { marginTop: sp[18], marginBottom: sp[8], gap: sp[14] },
+  now: { marginTop: sp[16], marginHorizontal: -sp[12], borderRadius: sp[28], padding: sp[20], gap: sp[6] }, words: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8], paddingTop: sp[4] }, word: { borderRadius: sp[26], minHeight: sp[52], paddingHorizontal: sp[20] },
+  list: { marginTop: sp[24], marginBottom: sp[20], gap: sp[14] }, past: { gap: sp[1], minHeight: sp[60] }, facts: { gap: sp[22], marginTop: sp[22], marginBottom: sp[24] }, used: { borderRadius: sp[24], padding: sp[20], gap: sp[4] }, after: { marginTop: sp[18], gap: sp[10] },
 });

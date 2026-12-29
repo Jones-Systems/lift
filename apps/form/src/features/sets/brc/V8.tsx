@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { decide, hm, lastNight, lastRate, minutesAt, movesAt, nights, rateBand, restingRates, setsOf, sleepBand, wayBack, weekOf, wordFor, whyFor, fullBody, dose, load, type Hold, type Level, type Reason, type Sign } from './data';
 import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Pair, Press, Row, s, SignCheck, Switch, T, useLook, useRoomy, useStage, useStory } from './kit';
+import { sp, tint } from './tokens';
 
 type Story = { word: Reason | null; level: Level | null; sleep: boolean; rate: boolean; wrong: boolean };
 const START: Story = { word: null, level: null, sleep: true, rate: true, wrong: false };
@@ -75,7 +76,7 @@ function Nights({ values, low, high, band, latest = true }: { latest?: boolean; 
   return (
     <View style={[st.chart, { height: tall }]} accessible accessibilityLabel={`The last ${values.length} days, with your usual range shaded`}>
       <View style={[st.band, { bottom: y(band[0]), height: y(band[1]) - y(band[0]), backgroundColor: look.quiet }]} />
-      {values.map((v, i) => { const last = latest && i === values.length - 1, tone = last ? look.accent : '#93acc2'; return <View key={i} style={st.col}><View style={[st.dot, last && st.dotNow, { marginBottom: y(v) - 4, backgroundColor: tone }]} /></View>; })}
+      {values.map((v, i) => { const last = latest && i === values.length - 1, tone = last ? look.accent : tint.night; return <View key={i} style={st.col}><View style={[st.dot, last && st.dotNow, { marginBottom: y(v) - 4, backgroundColor: tone }]} /></View>; })}
     </View>
   );
 }
@@ -94,9 +95,9 @@ function Back({ connected, onSerious, onBack, onCare }: { connected: boolean; on
 }
 
 const st = StyleSheet.create({
-  big: { marginTop: 10 }, base: { alignItems: 'flex-end' }, unit: { paddingBottom: 8 }, based: { borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14, marginTop: 14, gap: 2 }, moves: { marginTop: 14 }, move: { minHeight: 44 },
-  resultTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 10 },
-  result: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 12, marginBottom: 8 },
-  fact: { marginTop: 24, gap: 6 }, factRow: { alignItems: 'flex-end' }, value: { minWidth: 96 }, chart: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, band: { position: 'absolute', left: -4, right: -4, borderRadius: 6 }, col: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' }, dot: { width: 7, height: 7, borderRadius: 4 }, dotNow: { width: 11, height: 11, borderRadius: 6 },
-  end: { marginTop: 24 }, log: { flexDirection: 'row', gap: 5, marginTop: 16 }, logItem: { minHeight: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, flexBasis: 0 }, ask: { marginTop: 20, gap: 10 },
+  big: { marginTop: sp[10] }, base: { alignItems: 'flex-end' }, unit: { paddingBottom: sp[8] }, based: { borderRadius: sp[20], paddingHorizontal: sp[18], paddingVertical: sp[14], marginTop: sp[14], gap: sp[2] }, moves: { marginTop: sp[14] }, move: { minHeight: sp[44] },
+  resultTall: { flexDirection: 'column', alignItems: 'flex-start', gap: sp[10] },
+  result: { flexDirection: 'row', alignItems: 'center', marginHorizontal: sp[12], borderRadius: sp[20], paddingHorizontal: sp[18], paddingVertical: sp[12], marginBottom: sp[8] },
+  fact: { marginTop: sp[24], gap: sp[6] }, factRow: { alignItems: 'flex-end' }, value: { minWidth: sp[96] }, chart: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: sp[4] }, band: { position: 'absolute', left: -sp[4], right: -sp[4], borderRadius: sp[6] }, col: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' }, dot: { width: sp[7], height: sp[7], borderRadius: sp[4] }, dotNow: { width: sp[11], height: sp[11], borderRadius: sp[6] },
+  end: { marginTop: sp[24] }, log: { flexDirection: 'row', gap: sp[5], marginTop: sp[16] }, logItem: { minHeight: sp[44], borderRadius: sp[14], justifyContent: 'center', alignItems: 'center', paddingHorizontal: sp[8], flexBasis: 0 }, ask: { marginTop: sp[20], gap: sp[10] },
 });

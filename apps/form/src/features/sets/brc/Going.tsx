@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { easyTen, type Move, type Sign } from './data';
 import { Btn, Enter, Go, Page, Press, Row, s, SignCheck, T, useLook, useStage } from './kit';
+import { sp } from './tokens';
 
 export type Session = Readonly<{ moves: readonly Move[] | 'easy'; onCare: (signs: Sign[]) => void; onDone?: () => void }>;
 type Turn = { name: string; of: string; big: string; unit: string; kg: number | null };
@@ -43,4 +44,4 @@ export function Going({ moves, onCare, onDone, onClose }: Session & { onClose: (
     </Page>
   );
 }
-const st = StyleSheet.create({ done: { gap: 14, paddingTop: 24 }, name: { minHeight: 44 }, spacer: { flexGrow: 1 }, big: { alignItems: 'center' }, weight: { borderRadius: 34, minHeight: 68, padding: 8, marginTop: 24, flexDirection: 'row', alignItems: 'center' }, round: { width: 52, height: 52, borderRadius: 26, alignItems: 'center' } });
+const st = StyleSheet.create({ done: { gap: sp[14], paddingTop: sp[24] }, name: { minHeight: sp[44] }, spacer: { flexGrow: 1 }, big: { alignItems: 'center' }, weight: { borderRadius: sp[34], minHeight: sp[68], padding: sp[8], marginTop: sp[24], flexDirection: 'row', alignItems: 'center' }, round: { width: sp[52], height: sp[52], borderRadius: sp[26], alignItems: 'center' } });

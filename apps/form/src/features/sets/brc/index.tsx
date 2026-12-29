@@ -6,7 +6,8 @@ import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import { PREVIEW_TEXT_SCALE } from '../../../gallery/GalleryPreview';
 import { Going, type Session } from './Going';
-import { looks, StageContext, type LookName, type Stage } from './kit';
+import { StageContext, type Stage } from './kit';
+import { looks, sp, tint, type LookName } from './tokens';
 import { V1 } from './V1';
 import { V2 } from './V2';
 import { V3 } from './V3';
@@ -63,4 +64,4 @@ export function SetBrcGallery() {
   );
 }
 
-const st = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, wide: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e9eceb' }, phone: { borderRadius: 44, overflow: 'hidden' } });
+const st = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, wide: { alignItems: 'center', justifyContent: 'center', backgroundColor: tint.desk }, phone: { borderRadius: sp[44], overflow: 'hidden' } });

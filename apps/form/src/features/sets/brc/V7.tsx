@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { dose, easyTen, fullBody, hm, lastNight, load, minutesAt, movesAt, wayBack, type Hold, type Level, type Sign } from './data';
 import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useLook, useStage, useStory } from './kit';
+import { sp } from './tokens';
 
 type Time = '7:00' | '12:30' | '17:30';
 type Story = { level: Level; time: Time; touched: boolean; nights: boolean };
@@ -99,6 +100,6 @@ function Breath({ onDone }: { onDone: () => void }) {
 }
 
 const st = StyleSheet.create({
-  lead: { marginTop: 10 }, fact: { marginTop: 10 }, line: { marginTop: 24, marginBottom: 12, gap: 20 }, moment: { flexDirection: 'row', gap: 10 }, momentUnder: { flexDirection: 'column', gap: 6 }, time: { width: 82 }, flush: { paddingVertical: 0, marginTop: -9 },
-  slot: { borderRadius: 24, padding: 18, gap: 10 }, edit: { gap: 14 }, answers: { marginTop: 22, gap: 10 }, kept: { marginTop: 20, gap: 14 }, empty: { marginTop: 32, gap: 18 }, breath: { flexGrow: 1, justifyContent: 'center', gap: 16, paddingBottom: 40 },
+  lead: { marginTop: sp[10] }, fact: { marginTop: sp[10] }, line: { marginTop: sp[24], marginBottom: sp[12], gap: sp[20] }, moment: { flexDirection: 'row', gap: sp[10] }, momentUnder: { flexDirection: 'column', gap: sp[6] }, time: { width: sp[82] }, flush: { paddingVertical: 0, marginTop: -sp[9] },
+  slot: { borderRadius: sp[24], padding: sp[18], gap: sp[10] }, edit: { gap: sp[14] }, answers: { marginTop: sp[22], gap: sp[10] }, kept: { marginTop: sp[20], gap: sp[14] }, empty: { marginTop: sp[32], gap: sp[18] }, breath: { flexGrow: 1, justifyContent: 'center', gap: sp[16], paddingBottom: sp[40] },
 });

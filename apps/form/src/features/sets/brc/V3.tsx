@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullBody, hm, lastNight, load, dose, movesAt, usualSleep, wayBack, type Hold, type Sign } from './data';
 import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
+import { sp } from './tokens';
 
 type Scene = 'lock' | 'app' | 'asking' | 'check' | 'monday' | 'back';
 type Answer = null | 'lighter' | 'fine';
@@ -134,8 +135,8 @@ function Back({ onSerious, onAsk, onCare }: { onCare: (signs: Sign[]) => void; o
 }
 
 const st = StyleSheet.create({
-  lock: { flexGrow: 1, paddingHorizontal: 14, justifyContent: 'space-between' }, clock: { alignItems: 'center', gap: 2 }, notes: { gap: 10, paddingTop: 20 }, unlock: { alignItems: 'center', minHeight: 48 },
-  note: { borderRadius: 28, padding: 18, gap: 12 }, noteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 10 }, app: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, push: { flexGrow: 1 }, half: { flex: 1, alignItems: 'center' },
-  meta: { marginTop: 6 }, from: { borderRadius: 24, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, marginTop: 18, gap: 2 }, moves: { marginTop: 16, gap: 2 }, move: { minHeight: 44 }, silent: { paddingBottom: 40, gap: 8 },
-  options: { marginTop: 18, gap: 6, marginHorizontal: -12 }, option: { borderRadius: 22, padding: 14 }, radio: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, dot: { width: 12, height: 12, borderRadius: 6 }, sub: { marginTop: 22, marginBottom: 4 },
+  lock: { flexGrow: 1, paddingHorizontal: sp[14], justifyContent: 'space-between' }, clock: { alignItems: 'center', gap: sp[2] }, notes: { gap: sp[10], paddingTop: sp[20] }, unlock: { alignItems: 'center', minHeight: sp[48] },
+  note: { borderRadius: sp[28], padding: sp[18], gap: sp[12] }, noteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: sp[10] }, app: { width: sp[32], height: sp[32], borderRadius: sp[10], alignItems: 'center', justifyContent: 'center' }, push: { flexGrow: 1 }, half: { flex: 1, alignItems: 'center' },
+  meta: { marginTop: sp[6] }, from: { borderRadius: sp[24], paddingHorizontal: sp[18], paddingTop: sp[16], paddingBottom: sp[8], marginTop: sp[18], gap: sp[2] }, moves: { marginTop: sp[16], gap: sp[2] }, move: { minHeight: sp[44] }, silent: { paddingBottom: sp[40], gap: sp[8] },
+  options: { marginTop: sp[18], gap: sp[6], marginHorizontal: -sp[12] }, option: { borderRadius: sp[22], padding: sp[14] }, radio: { width: sp[26], height: sp[26], borderRadius: sp[13], borderWidth: sp[2], alignItems: 'center', justifyContent: 'center' }, dot: { width: sp[12], height: sp[12], borderRadius: sp[6] }, sub: { marginTop: sp[22], marginBottom: sp[4] },
 });

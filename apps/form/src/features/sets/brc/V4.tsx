@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { careFor, fullBody, minutesAt, movesAt, planFor, plannedWeek, putAway, saidFor, understand, wayBack, weekOf, whyFor, wordFor, type Hold, type Plan, type Reason, type Sign } from './data';
 import { Btn, CarePage, Chip, Enter, Page, Press, Row, s, Say, T, useLook, useRoomy, useStage } from './kit';
+import { part, sp, tint } from './tokens';
 
 type Line = { from: 'me' | 'coach' | 'day'; text: string; undo?: boolean };
 type Ask = 'open' | 'signs' | 'next' | 'argue' | 'size' | 'still' | 'serious' | 'fever' | 'back' | 'done' | 'waiting';
@@ -108,7 +109,7 @@ function seed(state: string): Chat {
 }
 
 const st = StyleSheet.create({
-  talk: { paddingHorizontal: 24, paddingTop: 18, paddingBottom: 12, gap: 10, flexGrow: 1 }, bubble: { borderRadius: 24, paddingHorizontal: 18, paddingVertical: 13, maxWidth: '88%' }, mine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 }, coach: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
-  date: { marginTop: 14 }, undo: { alignItems: 'flex-start' }, chips: { gap: 8, paddingRight: 24 }, chipRow: { marginRight: -24, flexGrow: 0 }, pinned: { marginHorizontal: 16, marginTop: 6, borderRadius: 24, borderWidth: 1, paddingHorizontal: 18, paddingVertical: 14 }, pins: { flexDirection: 'row', gap: 10 },
-  min: { marginTop: 6 }, told: { marginTop: 18, marginBottom: 14 }, white: { backgroundColor: '#ffffff' },
+  talk: { paddingHorizontal: sp[24], paddingTop: sp[18], paddingBottom: sp[12], gap: sp[10], flexGrow: 1 }, bubble: { borderRadius: sp[24], paddingHorizontal: sp[18], paddingVertical: sp[13], maxWidth: part.most }, mine: { alignSelf: 'flex-end', borderBottomRightRadius: sp[6] }, coach: { alignSelf: 'flex-start', borderBottomLeftRadius: sp[6] },
+  date: { marginTop: sp[14] }, undo: { alignItems: 'flex-start' }, chips: { gap: sp[8], paddingRight: sp[24] }, chipRow: { marginRight: -sp[24], flexGrow: 0 }, pinned: { marginHorizontal: sp[16], marginTop: sp[6], borderRadius: sp[24], borderWidth: sp[1], paddingHorizontal: sp[18], paddingVertical: sp[14] }, pins: { flexDirection: 'row', gap: sp[10] },
+  min: { marginTop: sp[6] }, told: { marginTop: sp[18], marginBottom: sp[14] }, white: { backgroundColor: tint.white },
 });

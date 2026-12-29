@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullBody, MINUTES_PER_SET, recentSets, setsOf, upperBody, wayBack, type Hold, type Move, type Sign } from './data';
 import { Btn, CarePage, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
+import { part, sp, tint } from './tokens';
 import { Icon } from '../../shared/icons';
 
 const MON = 13, FULL = setsOf(fullBody), SAT = setsOf(upperBody), WEEK = MON + FULL + SAT, SAT_ROOM = 4;
@@ -78,7 +79,7 @@ export function V9({ state }: { state: string }) {
 
 /** One day's sets as small marks. Sets taken away leave a light mark, so you see what changed. */
 function Envelope({ label, note, n, of, tone }: { label: string; note: string; n: number; of: number; tone: 'done' | 'now' | 'next' }) {
-  const look = useLook(), glide = useGlide(), color = tone === 'done' ? look.edge : tone === 'now' ? look.accent : '#8fb0ca';
+  const look = useLook(), glide = useGlide(), color = tone === 'done' ? look.edge : tone === 'now' ? look.accent : tint.sets;
   return (
     <View style={st.day} accessible accessibilityLabel={`${label}: ${n} sets, ${note}`}>
       <View style={st.marks}>{Array.from({ length: Math.max(n, of) }, (_, i) => <View key={i} style={[st.mark, { backgroundColor: i < n ? color : look.quiet }, glide('background-color', 260)]} />)}</View>
@@ -107,8 +108,8 @@ function Back({ onSerious, onBack, onCare }: { onCare: (signs: Sign[]) => void; 
 }
 
 const st = StyleSheet.create({
-  lead: { marginTop: 8 }, days: { flexDirection: 'row', gap: 18, marginTop: 18 }, day: { flex: 1, gap: 2 }, marks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '4.9%', rowGap: 5, height: 64, alignContent: 'flex-end', marginBottom: 8 }, mark: { width: '16%', aspectRatio: 1, borderRadius: 6 },
-  control: { borderRadius: 24, padding: 18, marginTop: 18, gap: 4 }, stepper: { gap: 8 }, step: { width: 60, height: 60, borderRadius: 30, alignItems: 'center' }, count: { flex: 1 },
-  free: { marginTop: 20, gap: 12 }, choice: { borderRadius: 18, paddingHorizontal: 18, paddingVertical: 12, minHeight: 50 }, sub: { marginTop: 6 }, move: { minHeight: 34 }, pip: { width: 22, height: 12, borderRadius: 6 },
-  history: { gap: 8, marginVertical: 24 }, barLabel: { width: 60 }, bar: { minHeight: 44, minWidth: 92, borderRadius: 14, paddingHorizontal: 12, justifyContent: 'center' },
+  lead: { marginTop: sp[8] }, days: { flexDirection: 'row', gap: sp[18], marginTop: sp[18] }, day: { flex: 1, gap: sp[2] }, marks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: part.between, rowGap: sp[5], height: sp[64], alignContent: 'flex-end', marginBottom: sp[8] }, mark: { width: part.sixth, aspectRatio: 1, borderRadius: sp[6] },
+  control: { borderRadius: sp[24], padding: sp[18], marginTop: sp[18], gap: sp[4] }, stepper: { gap: sp[8] }, step: { width: sp[60], height: sp[60], borderRadius: sp[30], alignItems: 'center' }, count: { flex: 1 },
+  free: { marginTop: sp[20], gap: sp[12] }, choice: { borderRadius: sp[18], paddingHorizontal: sp[18], paddingVertical: sp[12], minHeight: sp[50] }, sub: { marginTop: sp[6] }, move: { minHeight: sp[34] }, pip: { width: sp[22], height: sp[12], borderRadius: sp[6] },
+  history: { gap: sp[8], marginVertical: sp[24] }, barLabel: { width: sp[60] }, bar: { minHeight: sp[44], minWidth: sp[92], borderRadius: sp[14], paddingHorizontal: sp[12], justifyContent: 'center' },
 });
