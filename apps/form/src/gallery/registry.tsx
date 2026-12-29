@@ -5,6 +5,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
+import { DoItTogether } from '../features/flows/cm3';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
@@ -38,6 +39,16 @@ export const galleryPages: readonly GalleryPage[] = [
       id: 'figure', title: 'Paper figure preview', subtitle: 'Authored loops, key poses and the finish moment',
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
+    }),
+  },
+  {
+    id: 'flow-cm3',
+    title: 'Do it together',
+    description: 'One workout shared by a few people: ask, get ready, meet after each movement and finish, live or each in their own time.',
+    Component: framedGalleryPage({
+      id: 'flow-cm3', title: 'Do it together preview', subtitle: 'Ask, get ready, train set by set and finish · invented people',
+      captionLead: 'Do it together', Page: DoItTogether,
+      limits: 'The other people are invented and played by a clock. Nothing is sent. The live 3D person draws on web only.',
     }),
   },
   {

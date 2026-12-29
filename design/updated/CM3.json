@@ -1,0 +1,36 @@
+{
+  "code": "CM3",
+  "new": true,
+  "title": "Do the same workout together",
+  "state": "ready",
+  "summary": "You ask people to one workout, everyone goes at their own pace and weight, and you meet again after each movement.",
+  "changes": [
+    "Names stand above the set each person is on, and slide along as they finish sets. Nothing else asks for your attention while you lift.",
+    "When you log a set the screen turns dark for your rest, and only then says in words how the others are doing. The log never moves.",
+    "At the end of a movement you can wait for the others or go on without them. Tap Go on early, or wait a few seconds until everyone is there.",
+    "Daniel cannot make the time you ask for, and later has to stop during the second movement. See how the plan and the workout carry on.",
+    "Priya’s invitation is the same workout in your own time, with a short note from Priya at each movement."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Train together", "path": "?gallery=1&page=flow-cm3&chrome=0&state=start" },
+    { "title": "Ask someone", "path": "?gallery=1&page=flow-cm3&chrome=0&state=invite" },
+    { "title": "Someone can’t make the time", "path": "?gallery=1&page=flow-cm3&chrome=0&state=change-time" },
+    { "title": "Get ready", "path": "?gallery=1&page=flow-cm3&chrome=0&state=ready" },
+    { "title": "Your set", "path": "?gallery=1&page=flow-cm3&chrome=0&state=set" },
+    { "title": "Rest, and how the others are doing", "path": "?gallery=1&page=flow-cm3&chrome=0&state=rest" },
+    { "title": "Meet after the movement", "path": "?gallery=1&page=flow-cm3&chrome=0&state=meet" },
+    { "title": "Everyone is here", "path": "?gallery=1&page=flow-cm3&chrome=0&state=together" },
+    { "title": "Someone had to stop", "path": "?gallery=1&page=flow-cm3&chrome=0&state=stopped" },
+    { "title": "You need to stop", "path": "?gallery=1&page=flow-cm3&chrome=0&state=leave" },
+    { "title": "You stepped away", "path": "?gallery=1&page=flow-cm3&chrome=0&state=away" },
+    { "title": "The rest another time", "path": "?gallery=1&page=flow-cm3&chrome=0&state=later" },
+    { "title": "Waiting to finish together", "path": "?gallery=1&page=flow-cm3&chrome=0&state=finish-wait" },
+    { "title": "Finished together", "path": "?gallery=1&page=flow-cm3&chrome=0&state=finish" },
+    { "title": "Priya’s invitation", "path": "?gallery=1&page=flow-cm3&chrome=0&state=invited" },
+    { "title": "In your own time", "path": "?gallery=1&page=flow-cm3&chrome=0&state=own-time" }
+  ]
+}
