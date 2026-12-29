@@ -68,10 +68,10 @@ export function SetControls({ tone, stack, size, plain }: { tone?: Tone; stack?:
   const { s, go } = useX(), m = moveOf(s);
   return (
     <View style={stack ? k.stack : k.pair}>
-      <Stepper id="reps" name="repetitions" value={String(s.reps)} unit={m.each ? 'each leg' : 'repetitions'} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} tone={tone} size={size} plain={plain} style={k.half} />
+      <Stepper id="reps" name="repetitions" value={String(s.reps)} unit={m.each ? 'each leg' : 'reps'} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} tone={tone} size={size} plain={plain} style={k.half} />
       {s.weight === null
         ? <Stepper name="weight" value="Bodyweight" words tone={tone} size={size} plain={plain} style={k.half} />
-        : <Stepper id="weight" name="weight" value={`${s.weight} lb`} unit="each hand" less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} tone={tone} size={size} plain={plain} style={k.half} />}
+        : <Stepper id="weight" name="weight" value={String(s.weight)} unit="lb each" less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} tone={tone} size={size} plain={plain} style={k.half} />}
     </View>
   );
 }
@@ -87,7 +87,7 @@ export function SetRows({ tone }: { tone: Tone }) {
   return (
     <View style={k.rows}>
       {row('repetitions', String(s.reps), m.each || 'repetitions', (by) => go({ type: 'reps', by }))}
-      {s.weight === null ? row('weight', 'Bodyweight', '') : row('weight', `${s.weight} lb`, 'in each hand', (by) => go({ type: 'weight', by: by * 5 }))}
+      {s.weight === null ? row('weight', 'Bodyweight', '') : row('weight', String(s.weight), 'lb each', (by) => go({ type: 'weight', by: by * 5 }))}
     </View>
   );
 }

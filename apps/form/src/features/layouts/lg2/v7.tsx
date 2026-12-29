@@ -30,9 +30,9 @@ export function V7() {
     </Field>
   );
   const long = Math.max(x.w, x.h), short = Math.min(x.w, x.h), lies = x.w > x.h, W = side ? long : x.w, H = side ? short : x.h;
-  const number = s.phase === 'done' ? setsDone(s) : resting ? s.left : s.reps, big = side ? Math.min(330, H * 0.8) : x.tight ? 190 : 260;
+  const number = s.phase === 'done' ? setsDone(s) : resting ? s.left : s.reps, small = side && H < 390, big = side ? Math.round(H * (small ? 0.6 : 0.66)) : x.tight ? 190 : 280;
   const said = s.held ? 'Your place is kept.' : resting ? 'seconds of rest' : s.phase === 'done' ? `of ${words(PLAN.length)} sets` : `${m.many}${m.each ? ` ${m.each}` : ''}`;
-  const second = s.held ? '' : resting ? `Set ${st.set} of the ${m.many} comes next.` : s.phase === 'done' ? summary(s) : s.weight === null ? 'Bodyweight' : `${s.weight} lb in each hand`;
+  const second = s.held ? '' : resting ? `Set ${st.set} of the ${m.many} comes next.` : s.phase === 'done' ? summary(s) : `Set ${st.set} of ${m.sets}, ${s.weight === null ? 'bodyweight' : `${s.weight} lb each`}`;
   const act = () => main.act();
   const step = (
     <View style={side ? p.steps : p.stepsUp}>
@@ -45,10 +45,10 @@ export function V7() {
       <View style={[p.plane, side && !lies ? { width: W, height: H, left: (x.w - W) / 2, top: (x.h - H) / 2, transform: [{ rotate: '90deg' }] } : { left: 0, right: 0, top: 0, bottom: 0 }, side ? p.row : p.column]}>
         <Pressable testID="anywhere" accessibilityRole="button" accessibilityLabel={`${main.label}. You can tap anywhere here.`} onPress={act} style={p.field}>
           <View style={side ? p.words : p.wordsUp}>
-            <T size={24} face="strong">{s.phase === 'done' || s.held || resting ? STATE_WORD[key] : `${STATE_WORD[key]}, set ${st.set} of ${m.sets}`}</T>
+            <T size={small ? 20 : 24} face="strong">{STATE_WORD[key]}</T>
             <Big size={big} id="number">{number}</Big>
-            <T size={side ? 34 : 30} face="book" lh={1.15}>{said}</T>
-            <T size={24} face="book" color={tone.soft} lh={1.25}>{second}</T>
+            <T size={small ? 26 : side ? 34 : 30} face="book" lh={1.15}>{said}</T>
+            <T size={small ? 20 : 24} face="book" color={tone.soft} lh={1.25}>{second}</T>
           </View>
           {side && !resting && s.phase !== 'done' ? <View style={p.person}><Person move={m.figure} mode={working ? 'show' : 'stand'} yaw={1.15} zoom={1.04} top={10} bottom={10} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View> : null}
         </Pressable>
@@ -65,6 +65,6 @@ const p = StyleSheet.create({
   today: { flex: 1, paddingTop: 30 }, gap: { marginTop: 12 }, where: { gap: 14 },
   plane: { position: 'absolute' }, row: { flexDirection: 'row' }, column: { flexDirection: 'column' }, field: { flex: 1, flexDirection: 'row' },
   words: { flex: 1, paddingLeft: 40, paddingVertical: 18, justifyContent: 'space-between' }, wordsUp: { flex: 1, paddingHorizontal: 28, paddingTop: 24, gap: 6 },
-  person: { width: '40%' }, panel: { width: 250, paddingRight: 34, paddingVertical: 14, justifyContent: 'space-between' }, panelUp: { paddingHorizontal: 26, paddingBottom: 22, gap: 14 },
+  person: { width: '36%' }, panel: { width: 250, paddingRight: 34, paddingVertical: 14, justifyContent: 'space-between' }, panelUp: { paddingHorizontal: 26, paddingBottom: 22, gap: 14 },
   links: { flexDirection: 'row', justifyContent: 'space-between' }, steps: { gap: 12 }, stepsUp: { flexDirection: 'row', gap: 18 }, grow: { flex: 1 }, quiet: { gap: 4 },
 });

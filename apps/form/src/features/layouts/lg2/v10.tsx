@@ -21,7 +21,7 @@ function Sheets() {
   const resting = s.phase === 'rest' && !s.held, working = s.phase === 'work' && !s.held, live = s.phase !== 'today' && s.phase !== 'done', roomy = x.scale > 1;
   const quiet = (i: number) => shade(palette, 0.03 + 0.045 * i), past = shade(palette, 0.5), now = resting ? palette.ready : tone, foot = live ? now : palette.done;
   const flow = ease('height,background-color', MOVE, x.calm), tall = (h: number) => (roomy ? { minHeight: h } : { height: h });
-  const head = live ? 56 : x.tight ? 160 : 204, shut = x.tight ? 44 : 50, rail = live ? (x.tight ? 184 : 204) : 134, extra = fix !== null && s.sets[fix] ? FIX : 0;
+  const head = live ? 56 : x.tight ? 160 : 204, shut = x.tight ? 44 : 50, rail = live ? (x.tight ? 186 : 206) : x.tight ? 138 : 150, extra = fix !== null && s.sets[fix] ? FIX : 0;
   const restH = resting ? Math.round((x.tight ? 92 : 112) + (x.tight ? 20 : 120) * (s.left / s.whole)) : 0, openH = x.h - head - shut * 4 - restH - extra - rail, each = (x.h - head - rail - extra) / 5;
 
   const sheet = (i: number) => {

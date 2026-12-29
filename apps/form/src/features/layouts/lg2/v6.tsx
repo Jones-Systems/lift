@@ -21,7 +21,7 @@ export function V6() {
   useEffect(() => { if (!solo && s.phase === 'rest' && s.left < 20) go({ type: 'more' }); }, [solo, s.phase, s.left, go]);
   const friendDone = () => { setTheirs(s.at + 1); setLifting(false); if (s.phase === 'rest') go({ type: 'next' }); };
 
-  const mine: Tone = !live ? palette[s.phase] : s.held ? palette.held : palette[s.phase], theirTone: Tone = s.phase === 'today' ? palette.ready : s.phase === 'done' ? palette.done : s.held ? palette.held : solo ? palette.held : turn ? (lifting ? palette.work : palette.ready) : palette.rest;
+  const mine: Tone = !live ? palette[s.phase] : s.held ? palette.held : turn && s.phase === 'ready' ? palette.today : palette[s.phase], theirTone: Tone = s.phase === 'today' ? palette.ready : s.phase === 'done' ? palette.today : s.held ? palette.held : solo ? palette.held : turn ? (lifting ? palette.work : palette.ready) : palette.rest;
   const paint = ease('background-color', SLOW, x.calm), loud = x.tight ? 30 : 42, soft = x.tight ? 25 : 30, wide = { marginTop: 'auto' as const };
   const weight = m.weight === null ? null : LIGHTER, rested = clock(Math.max(0, s.whole - s.left));
 
@@ -33,16 +33,16 @@ export function V6() {
   ) : (
     <View style={[half, facing && live ? { transform: [{ rotate: '180deg' }] } : null]}>
       <View style={p.name}><T size={20} face="strong" color={theirTone.ink}>{FRIEND}</T><T size={17} color={theirTone.soft}>{!live ? '' : s.held ? 'On hold' : turn ? (lifting ? 'Working' : 'Getting ready') : 'Resting'}</T></View>
-      {s.phase === 'today' ? <T size={soft} face="serif" color={theirTone.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
+      {s.phase === 'today' ? <T size={soft} face="serif" color={theirTone.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER}\u00a0lb.`}</T>
         : s.phase === 'done' ? <T size={soft} face="serif" color={theirTone.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
         : <T size={turn ? loud : soft} face="serif" color={theirTone.ink}>{turn ? `${count} ${m.many}${m.each ? ` ${m.each}` : ''}` : 'Resting until your set is done.'}</T>}
       {live && turn ? <T size={18} color={theirTone.soft}>{lifting ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(weight)}.`}</T> : null}
-      {live && turn ? body(lifting) : null}
+      {(live && turn) || (s.phase === 'today' && !s.saved) ? body(lifting) : null}
       {live && turn ? <View style={[p.act, wide]}><Stepper id="friend-reps" name={`${FRIEND}’s repetitions`} value={String(count)} tone={theirTone} size={30} less={() => setCount(Math.max(1, count - 1))} more={() => setCount(count + 1)} style={p.step} /><Btn id="friend" tone={theirTone} label={lifting ? `Save ${words(count)}` : 'Start'} onPress={() => (lifting ? friendDone() : setLifting(true))} style={p.go} /></View> : null}
       {live && !turn && !s.held ? <View style={[p.under, wide]}><Word id="solo" label={`Go on without ${FRIEND}`} color={theirTone.ink} onPress={() => setSolo(true)} /></View> : null}
     </View>
   );
-  const title = s.phase === 'today' ? (s.saved ? 'Saved for you both.' : 'You follow, with 15 lb.')
+  const title = s.phase === 'today' ? (s.saved ? 'Saved for you both.' : 'You follow with 15\u00a0lb.')
     : s.phase === 'done' ? `${words(setsDone(s)).replace(/^./, (c) => c.toUpperCase())} of ${words(PLAN.length)} sets, and you kept each other company.`
     : s.held ? 'Your place is kept.' : s.phase === 'rest' && solo ? `Rest for ${clock(s.left)}` : turn ? `You are next. ${s.phase === 'rest' ? `You have rested ${rested}.` : ''}` : `${s.reps} ${m.many}${m.each ? ` ${m.each}` : ''}`;
   return (

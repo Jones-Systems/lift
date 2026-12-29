@@ -13,14 +13,14 @@ const FIX = 72;
 export function V4() {
   const x = useX(), { s, go, tone, palette } = x, main = useMain(), [fix, setFix] = useState<number | null>(null), [cue, setCue] = useState(0);
   const resting = s.phase === 'rest' && !s.held, working = s.phase === 'work' && !s.held, live = s.phase !== 'today' && s.phase !== 'done', roomy = x.scale > 1;
-  const quiet = (i: number): Tone => ({ ...palette.ready, bg: mix(palette.today.bg, palette.ready.bg, live ? 0.1 + 0.1 * i : 0.2 + 0.18 * i) }), past: Tone = { ...palette.work, bg: mix(palette.today.bg, palette.work.bg, 0.55) };
+  const quiet = (i: number): Tone => ({ ...palette.ready, bg: mix(palette.today.bg, palette.ready.bg, live ? 0.1 + 0.1 * i : 0.2 + 0.18 * i) }), past = (i: number): Tone => ({ ...palette.work, bg: mix(palette.today.bg, palette.work.bg, 0.44 + 0.07 * i) });
   const now: Tone = resting ? palette.ready : tone, flow = ease('height,background-color', SLOW, x.calm), tall = (h: number) => (roomy ? { minHeight: h } : { height: h });
   // Every band has a height of its own, so opening one and closing another is one movement.
   const shut = x.tight ? 44 : 48, extra = fix !== null && s.sets[fix] ? FIX : 0, restH = resting ? Math.round((x.tight ? 92 : 116) + (x.tight ? 20 : 130) * (s.left / s.whole)) : 0;
-  const top = live ? 52 : x.tight ? 168 : 196, rail = live ? (x.tight ? 180 : 196) : 124, openH = x.h - top - shut * 4 - restH - extra - rail, each = (x.h - top - rail - extra) / 5;
+  const top = live ? 52 : x.tight ? 168 : 196, rail = live ? (x.tight ? 184 : 200) : x.tight ? 136 : 146, openH = x.h - top - shut * 4 - restH - extra - rail, each = (x.h - top - rail - extra) / 5;
 
   const band = (i: number) => {
-    const step = PLAN[i], m = MOVES[step.move], d = s.sets[i], open = live && i === s.at, c = d ? past : open ? now : quiet(i), fixing = fix === i && !!d;
+    const step = PLAN[i], m = MOVES[step.move], d = s.sets[i], open = live && i === s.at, c = d ? past(i) : open ? now : quiet(i), fixing = fix === i && !!d;
     const weight = d ? d.weight : m.weight, line = `${reps(d ? d.reps : m.reps, m)}${weight ? `, ${weight} lb` : ''}`;
     if (!open) return (
       <Pressable key={i} testID={`band-${i}`} disabled={!d} onPress={() => setFix(fixing ? null : i)} accessibilityRole="button" accessibilityLabel={`${m.name}, set ${step.set}. ${line}.${d ? ' Saved. Tap to correct it.' : ''}`}
@@ -45,7 +45,7 @@ export function V4() {
       <Said color={palette.rest.ink} />
     </View>
   ) : null;
-  const crown = live ? (s.sets[0] ? past : quiet(0)) : tone, foot = live ? now : s.phase === 'done' ? tone : quiet(4);
+  const crown = live ? (s.sets[0] ? past(0) : quiet(0)) : tone, foot = live ? now : s.phase === 'done' ? tone : quiet(4);
   return (
     <ScrollView style={[StyleSheet.absoluteFill, { backgroundColor: foot.bg }]} scrollEnabled={roomy} showsVerticalScrollIndicator={false}>
       <View style={[p.head, tall(top), { backgroundColor: crown.bg }, ease('background-color', SLOW, x.calm)]}>

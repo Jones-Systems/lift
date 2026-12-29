@@ -56,7 +56,7 @@ function plainCanvas(): HTMLCanvasElement {
 
 class Engine {
   private readonly player: MotionPlayer; private readonly renderer: FormRenderer; private readonly canvas = plainCanvas();
-  private hosts: Host[] = []; private raf = 0; private last = 0; private shown = -1; private yaw = 0; private pitch = 0; private zoom = 1; private set = false; private air = 0;
+  private hosts: Host[] = []; private raf = 0; private last = 0; private shown = -1; private yaw = 0; private pitch = 0; private zoom = 1; private set = false;
   constructor(figure: Awaited<ReturnType<typeof readFigure>>) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', transition: 'opacity 300ms' });
@@ -74,7 +74,7 @@ class Engine {
   private apply(h: Host): void {
     const o = h.options; this.player.load(FILES[o.move]); this.player.setSpeed(0.62);
     if (typeof o.mode === 'number') { this.player.pause(); this.player.seek(o.mode); this.shown = -1; }
-    else if (o.mode === 'stand') { if (this.player.frame.t < 0.02) this.player.pause(); this.shown = -1; }
+    else if (o.mode === 'stand') { if (!this.player.playing || this.player.frame.t < 0.02) { this.player.pause(); this.player.seek(0); } this.shown = -1; }
     else if (this.shown !== o.again) {
       // Reduced motion: the lowest point as a still, unless someone asks to see it move.
       if (o.calm && o.again === 0) { this.player.pause(); this.player.seek(0.5); } else { this.player.seek(0); this.player.frame.rep = 0; this.player.play(); }
@@ -92,8 +92,8 @@ class Engine {
     // The view glides to where a page asks for it, then stops.
     const k = !this.set || o.calm ? 1 : 1 - Math.exp(-dt / 420); this.set = true;
     for (const key of ['yaw', 'pitch', 'zoom'] as const) { const d = o[key] - this[key]; if (Math.abs(d) > 0.002) { this[key] += d * k; more = true; } else this[key] = o[key]; }
-    const still = !this.player.playing && !o.calm, lift = still ? 0.5 - 0.5 * Math.cos(now / 8000 * 2 * Math.PI) : 0;
-    this.air += (lift - this.air) * Math.min(1, dt / 220); this.renderer.breath = this.air * 0.012; if (still) more = true;
+    // Between movements the figure is truly still, so a waiting screen is quiet and spends no battery.
+    this.renderer.breath = 0; if (!f.track || this.player.chosen !== f.track) more = true;
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight;
     if (W > 2 && H > 2 && f.track) {
       const room = Math.max(80, H - o.top - o.bottom), middle = o.top + room / 2, box: View = { x: 0, y: 0, w: W, h: room, yaw: this.yaw, pitch: this.pitch, zoom: this.zoom };

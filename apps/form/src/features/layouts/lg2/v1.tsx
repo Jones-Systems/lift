@@ -4,16 +4,16 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Field } from './field';
 import { Person } from './figure/Person';
-import { Ask, Btn, ease, Said, SLOW, Stepper, T, TopLine, useMain, Word } from './kit';
+import { Ask, Btn, Said, Stepper, T, TopLine, useMain, Word } from './kit';
 import { moveOf, PLAN, setsDone, stepOf, summary, upper, words } from './model';
 import { useX } from './session';
 
 type Part = 'reps' | 'weight';
-function Say({ children }: { children: ReactNode }) { const x = useX(); return <T size={x.tight ? 33 : 46} face="serif" header lh={1.22} testID="sentence">{children}</T>; }
+function Say({ children }: { children: ReactNode }) { const x = useX(); return <T size={x.tight ? 35 : 52} face="serif" header lh={1.22} testID="sentence">{children}</T>; }
 function Pick({ id, on, onPick, children }: { id: Part; on: boolean; onPick: (id: Part) => void; children: string }) {
   const x = useX();
   return (
-    <T size={x.tight ? 33 : 46} face="serif" lh={1.22} testID={`pick-${id}`} accessibilityRole="button" accessibilityLabel={`${children}. Change it.`} onPress={() => onPick(id)}
+    <T size={x.tight ? 35 : 52} face="serif" lh={1.22} testID={`pick-${id}`} accessibilityRole="button" accessibilityLabel={`${children}. Change it.`} onPress={() => onPick(id)}
       style={{ textDecorationLine: 'underline', textDecorationColor: on ? x.tone.ink : x.tone.hair, textDecorationThickness: 2, textUnderlineOffset: 7 } as object}>{children}</T>
   );
 }
@@ -62,7 +62,7 @@ export function V1() {
       <View style={p.foot}>
         <View style={p.row}>
           {inSet ? (
-            <View style={[p.edit, { borderColor: tone.hair }, ease('border-color', SLOW, x.calm)]}>
+            <View style={p.edit}>
               {part === 'weight' && s.weight !== null
                 ? <Stepper id="weight" name="weight" value={String(s.weight)} unit="pounds in each hand" less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} />
                 : <Stepper id="reps" name="repetitions" value={String(s.reps)} unit={m.each || 'repetitions'} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} />}
@@ -82,6 +82,6 @@ export function V1() {
 }
 const p = StyleSheet.create({
   body: { flex: 1 }, heard: { marginTop: 20 }, foot: { gap: 10, paddingTop: 16 }, row: { minHeight: 76, justifyContent: 'center' },
-  edit: { borderTopWidth: 1, paddingTop: 14 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', minHeight: 44, columnGap: 20 },
+  edit: { paddingTop: 14 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', minHeight: 44, columnGap: 20 },
   show: { flex: 1, gap: 12 }, figure: { flex: 1, minHeight: 240 },
 });

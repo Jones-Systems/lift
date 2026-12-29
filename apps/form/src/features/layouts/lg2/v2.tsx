@@ -23,7 +23,7 @@ export function V2() {
       {span.roomy ? null : <Person move={m.figure} mode={working ? 'show' : 'stand'} again={again} yaw={working ? 1.05 : resting ? 0.35 : 0.6} pitch={0.08} zoom={1.04} top={top} bottom={bottom} calm={x.calm}
         label={`A person doing a ${m.name.toLowerCase()}`} />}
       <View onLayout={span.onHead} style={p.head}>
-        <TopLine left={bare ? undefined : s.held ? 'On hold' : `${working ? 'Working' : resting ? 'Resting' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
+        <TopLine left={bare || resting ? undefined : s.held ? 'On hold' : `${working ? 'Working' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
         {resting
           ? <View style={p.time}><T size={short ? 60 : 76} face="serif" lh={1} testID="clock">{clock(s.left)}</T><T size={18} color={tone.soft} style={p.till}>{`before set ${stepOf(s).set} of the ${m.many}`}</T></View>
           : <T size={short ? 34 : 40} face="serif" header>{title}</T>}

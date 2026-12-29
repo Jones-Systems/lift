@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Layers, useSpan } from './field';
 import { Big, Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
-import { load, moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
+import { load, moveOf, MOVES, PLAN, SESSION, setsDone, stepOf, summary, upper, words } from './model';
 import { DOWN, UP, usePace } from './pace';
 import { mix, type Tone } from './palette';
 import { useX } from './session';
@@ -35,19 +35,24 @@ export function V3() {
           </>
         ) : s.phase === 'done' ? (
           <>
-            <Big size={x.tight ? 150 : 210} color={c.ink}>{setsDone(s)}</Big>
+            <Big size={x.tight ? 200 : 320} color={c.ink}>{setsDone(s)}</Big>
             <T size={26} face="book" color={c.ink}>{`of ${words(PLAN.length)} sets`}</T>
             <T size={22} face="book" color={c.soft} style={p.gap}>{summary(s)}</T>
           </>
         ) : (
           <>
             <T size={22} face="book" color={c.soft}>{resting ? `Rest before set ${words(stepOf(s).set)}` : s.held ? 'Your place is kept' : `${m.name}, ${setLine(x).toLowerCase()}`}</T>
-            <Big size={x.tight ? 160 : 250} color={c.ink} id={live ? 'number' : undefined}>{resting ? s.left : on ? pace.count : s.reps}</Big>
-            <T size={22} face="book" color={c.ink}>{resting ? 'seconds' : on ? `${pace.low ? 'Lower' : 'Rise'}${m.each ? `, ${pace.left ? 'left' : 'right'} leg back` : ''}` : was ? `That was ${words(s.reps)}.` : `${m.each || 'repetitions'}, ${load(s.weight).toLowerCase()}`}</T>
+            <Big size={x.tight ? 210 : 320} color={c.ink} id={live ? 'number' : undefined}>{resting ? s.left : on ? pace.count : s.reps}</Big>
+            <T size={22} face="book" color={c.ink}>{resting ? `seconds, then ${words(s.reps)} ${m.many}` : on ? `${pace.low ? 'Lower' : 'Rise'}${m.each ? `, ${pace.left ? 'left' : 'right'} leg back` : ''}` : was ? `That was ${words(s.reps)}.` : `${m.each || 'repetitions'}, ${load(s.weight).toLowerCase()}`}</T>
             {resting || (x.tight && s.phase === 'ready') ? null : <T size={19} color={c.soft} style={p.gap}>{s.phase === 'ready' ? (stepOf(s).set === 1 ? m.setup : m.cues[2]) : m.cues[0]}</T>}
           </>
         )}
       </View>
+      {today && !s.saved && !x.tight ? (
+        <View style={[p.plan, { top: Math.round(H * 0.6) + 26 }]}>
+          {[MOVES.lunge, MOVES.calf].map((q) => <View key={q.key}><T size={25} face="book" color={c.ink}>{q.name}</T><T size={17} color={c.soft}>{`${upper(words(q.sets))} sets of ${words(q.reps)}${q.each ? ` ${q.each}, with ${q.weight} lb` : ', bodyweight'}`}</T></View>)}
+        </View>
+      ) : null}
     </View>
   );
   return (
@@ -70,7 +75,7 @@ export function V3() {
   );
 }
 const p = StyleSheet.create({
-  page: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 28, paddingTop: 12 }, middle: {}, gap: { marginTop: 10 },
+  page: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 28, paddingTop: 12 }, middle: {}, plan: { position: 'absolute', left: 28, right: 28, gap: 14 }, gap: { marginTop: 10 },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   foot: { position: 'absolute', left: 26, right: 26, bottom: 16, gap: 12 },
   under: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44, flexWrap: 'wrap', columnGap: 18 },

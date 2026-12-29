@@ -24,8 +24,8 @@ export function V5() {
             <T size={x.tight ? 40 : 48} face="serif" color={page.ink} header>{s.saved ? 'Done for today' : SESSION.name}</T>
             <T size={20} face="book" color={page.soft} style={p.gap}>{s.saved ? 'Thursday is next, with your back and arms.' : `A session of about ${words(SESSION.minutes)} minutes, in two parts.`}</T>
             {s.saved ? null : (['lunge', 'calf'] as const).map((q, i) => (
-              <View key={q} style={p.part}>
-                <T size={26} face="book" color={page.ink}>{MOVES[q].name}</T>
+              <View key={q} style={[p.part, x.tight ? null : p.airy]}>
+                <T size={x.tight ? 26 : 32} face="book" color={page.ink}>{MOVES[q].name}</T>
                 <T size={18} color={page.soft}>{`${upper(words(MOVES[q].sets))} sets of ${words(MOVES[q].reps)}${MOVES[q].each ? ` ${MOVES[q].each}, ${MOVES[q].weight} lb` : ', bodyweight'}.`}</T>
                 {i === 0 ? <T size={20} face="italic" color={page.ink} style={p.note}>{`Your note: ${note}`}</T> : null}
               </View>
@@ -82,7 +82,7 @@ export function V5() {
 }
 const p = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 }, fill: { flex: 1 }, gap: { marginTop: 10 },
-  part: { marginTop: 26, gap: 2 }, note: { marginTop: 8 }, after: { marginTop: 28 },
+  part: { marginTop: 26, gap: 2 }, airy: { marginTop: 44, gap: 6 }, note: { marginTop: 8 }, after: { marginTop: 28 },
   sets: { flexDirection: 'row', marginTop: 18, gap: 18 }, set: { flex: 1 }, mark: { height: 4, borderRadius: 2, marginTop: 2 },
   foot: { gap: 14, paddingTop: 14 }, under: { flexDirection: 'row', justifyContent: 'space-between' },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' }, rise: { position: 'absolute', left: 0, right: 0, bottom: 0 },
