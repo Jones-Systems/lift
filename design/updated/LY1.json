@@ -1,0 +1,35 @@
+{
+  "code": "LY1",
+  "new": true,
+  "title": "Alignment and the small muscles, clinical: ten versions",
+  "state": "draft",
+  "summary": "Ten working versions of one self-check: how you line up, how long each side holds, a few small exercises and a later check.",
+  "changes": [
+    "1. The body is the menu: tap a place on the front or side view, answer in the panel below",
+    "2. A mirror: left is on the left, right on the right, each at its own height; adds one more set for the shorter side",
+    "3. One thing at a time on the whole screen; adds a hands-free count",
+    "4. Time runs down the page from the last check to the next; adds fresh eyes, which covers old numbers",
+    "5. Four small muscles, one page each, sideways; adds a page per muscle to open any day",
+    "6. A conversation with Coach, by tapping or writing",
+    "7. Inside today’s workout, with the exercises slotted between lifts; adds one cue carried into the lifts",
+    "8. Version 2 on plain white, with one line that slides and tilts",
+    "9. Version 3 with a calm full-screen color, the count behind the person and movements as three still moments",
+    "10. Version 1 with one body that turns, labels pinned to it and a clear sheet over it"
+  ],
+  "build": {
+    "command": "cd apps/form && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. Front and side, answers below", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=1" },
+    { "title": "2. A mirror, left and right", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=2" },
+    { "title": "3. One thing at a time, hands-free", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=3" },
+    { "title": "4. Time runs down the page", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=4" },
+    { "title": "5. Muscle by muscle, sideways", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=5" },
+    { "title": "6. A conversation with Coach", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=6" },
+    { "title": "7. Inside today’s workout", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=7" },
+    { "title": "8. The mirror, measured on white", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=8" },
+    { "title": "9. One thing at a time, in a calm color", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=9" },
+    { "title": "10. One body, glass and daylight", "path": "?gallery=1&page=layouts-ly1&chrome=0&v=10" }
+  ]
+}
