@@ -14,7 +14,7 @@ const HOPES = ['Kneel in the garden', 'Take the stairs without thinking', 'Do lu
 const SAID = ['Leave lunges out until 19 January', 'Carry on as I am', 'Come back in three weeks'];
 
 export function V5({ start, show }: VersionProps) {
-  const { skin } = useEnv();
+  const { skin, roomy } = useEnv();
   const store = useStore((d) => { if (start === 'empty') { d.spots = d.spots.filter((x) => x.kind !== 'now'); d.questions.forEach((q) => { q.asked = false; }); } });
   const nav = useNav(({ new: 'signs', summary: 'hand', story: 'page', later: 'after' } as Record<string, string>)[start] ?? 'home', show);
   const [tab, setTab] = useState<Tab>('plan'), signs = useSigns(store, 'page', () => nav.home('page'), start === 'warning' ? 'swelling' : null);
@@ -69,7 +69,7 @@ export function V5({ start, show }: VersionProps) {
   return (
     <Screen tab={tab} onTab={setTab} testID="v5-home">
       <Txt kind="hero">This week</Txt><Gap h={5} />
-      {[['Today', 'Rest'], ['Thursday', 'Legs, without lunges'], ['Saturday', 'Upper body']].map(([d, w]) => <Row key={d} style={s.day}><Txt tone="soft" style={s.when}>{d}</Txt><Txt style={s.fill}>{w}</Txt></Row>)}<Gap h={5} />
+      {[['Today', 'Rest'], ['Thursday', 'Legs, without lunges'], ['Saturday', 'Upper body']].map(([d, w]) => <Row key={d} style={s.day}><Txt tone="soft" style={roomy ? s.whenRoomy : s.when}>{d}</Txt><Txt style={s.fill}>{w}</Txt></Row>)}<Gap h={5} />
       {visit ? <Pressable testID="v5-visit" accessibilityRole="button" onPress={() => nav.go('page')} style={({ pressed }) => [s.visit, { backgroundColor: skin.quiet }, pressed && s.pressed]}>
         <Txt tone="soft">{VISIT}</Txt><Gap h={1} /><Txt kind="title" accessibilityRole="text">Physio, about your left knee</Txt><Gap h={3} /><Txt>{gaps ? `Your page is written, except for ${gaps === 1 ? 'one line' : 'two lines'} only you can fill in.` : 'Your page is ready.'}</Txt><Gap h={3} /><Row gap={1}><Txt kind="strong" tone="action">Open the page</Txt><Icon name="chevron-right" size={size.iconSmall} color={skin.action} /></Row></Pressable>
         : <Rise><Txt kind="title">Seeing someone soon?</Txt><Gap h={2} /><Txt>Add the date, and Form gets one page ready from your notes.</Txt><Gap h={5} /><Btn tone="quiet" label="Add an appointment" onPress={() => { setVisit(true); }} testID="v5-book" /></Rise>}
@@ -81,5 +81,5 @@ export function V5({ start, show }: VersionProps) {
 }
 const s = StyleSheet.create({
   fill: { flex: 1 }, pressed: { opacity: size.pressed }, off: { opacity: size.faded }, q: { marginBottom: sp(2) }, check: { flexDirection: 'row', gap: sp(3), alignItems: 'center', minHeight: size.target, paddingVertical: sp(1.5) },
-  gap: { borderRadius: sp(4), padding: sp(4), gap: sp(1) }, filled: { paddingHorizontal: 0, paddingVertical: sp(1) }, part: { marginBottom: sp(4) }, eye: { marginRight: -sp(3), marginVertical: -sp(2) }, day: { minHeight: sp(11) }, when: { width: sp(25) }, visit: { marginHorizontal: -sp(2), borderRadius: sp(5), padding: sp(5) },
+  gap: { borderRadius: sp(4), padding: sp(4), gap: sp(1) }, filled: { paddingHorizontal: 0, paddingVertical: sp(1) }, part: { marginBottom: sp(4) }, eye: { marginRight: -sp(3), marginVertical: -sp(2) }, day: { minHeight: sp(11) }, when: { width: sp(25) }, whenRoomy: { width: sp(42) }, visit: { marginHorizontal: -sp(2), borderRadius: sp(5), padding: sp(5) },
 });

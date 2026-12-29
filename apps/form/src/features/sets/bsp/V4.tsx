@@ -69,7 +69,7 @@ export function V4({ start, show }: VersionProps) {
   );
   if (nav.at === 'plan') return (
     <Screen back="Back" onBack={nav.back}><Gap h={2} /><Txt kind="title">Changed for your knee</Txt><Undo store={store} at="plan" /><Gap h={4} />
-      {store.data.changes.filter((c) => c.spot === 'knee' && c.state === 'on').map((c) => <View key={c.id} style={s.change}><Txt kind="head">{c.move}</Txt><Txt>{c.now}, since {c.date}. It was {c.was}.</Txt><Go label={`Put ${c.move.toLowerCase()} back`} icon="undo-2" onPress={() => store.act('plan', `${c.move} is back`, (d) => { d.changes.find((x) => x.id === c.id)!.state = 'undone'; })} /></View>)}
+      {store.data.changes.filter((c) => c.spot === 'knee' && c.state === 'on').map((c) => <View key={c.id} style={s.change}><Txt kind="head">{c.move}</Txt><Txt>{c.now}, since {c.date}. It was {c.was}.</Txt><Go label="Put it back" icon="undo-2" onPress={() => store.act('plan', `${c.move} is back`, (d) => { d.changes.find((x) => x.id === c.id)!.state = 'undone'; })} /></View>)}
     </Screen>
   );
   if (nav.at === 'asks') return (

@@ -97,6 +97,14 @@ describe('the ten versions', () => {
     expect(screen.queryByText(/a reason to see someone/)).toBeNull();
   });
 
+  test('feeling it sooner in a movement than before points to someone', async () => {
+    await render(<SoreSpotsSet version={10} state="home" />);
+    expect(screen.queryByTestId('v10-sooner')).toBeNull();
+    await fireEvent.press(screen.getByTestId('v10-lift-reverse-lunge'));
+    await fireEvent.press(screen.getByTestId('v10-sooner'));
+    expect(screen.getByTestId('bsp-see-someone')).toBeTruthy();
+  });
+
   test('a mark in a movement is kept, can stop the plan short, and can be taken back', async () => {
     await render(<SoreSpotsSet version={10} state="new" />);
     await fireEvent.press(screen.getByTestId('bsp-none'));

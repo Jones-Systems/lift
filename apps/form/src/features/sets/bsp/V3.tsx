@@ -48,7 +48,7 @@ export function V3({ start, show }: VersionProps) {
     const order: Slot[] = ['where', 'feel', 'often', 'when'], next = slot ?? order.find((x) => !draft[x]) ?? null, full = order.every((x) => draft[x]);
     return (
       <Screen back="Back" onBack={nav.back} footer={full ? <Btn label="That’s right" testID="v3-save" onPress={() => { setExtra([...extra, `My ${draft.where} ${draft.feel} ${draft.often} when I ${draft.when}.`]); setDraft({ can: 'walk' }); nav.home('home'); }} /> : null}>
-        <Gap h={3} /><Txt kind="title" accessibilityRole="text" style={s.said}>My {order.map((x, i) => <Text key={x} onPress={() => setSlot(x)} style={[{ color: draft[x] ? skin.action : skin.soft }, next === x && { backgroundColor: skin.markFaint }]}>{i === 3 ? 'when I ' : ''}{draft[x] ?? ['where?', 'does what?', 'how often?', '…'][i]}{i < 3 ? ' ' : '.'}</Text>)}</Txt><Gap h={6} />
+        <Gap h={3} /><Txt kind="title" accessibilityRole="text" style={s.said}>My {order.map((x, i) => <Text key={x} onPress={() => setSlot(x)} style={[{ color: draft[x] ? skin.action : skin.soft }, next === x && { backgroundColor: skin.markFaint }]}>{i === 3 ? 'when I ' : ''}{draft[x] ?? ['where?', 'does what?', 'how often?', 'do what?'][i]}{i < 3 ? ' ' : draft[x] ? '.' : ''}</Text>)}</Txt><Gap h={6} />
         {next ? <Rise key={next}><Txt kind="strong">{CHOICE[next].ask}</Txt><Gap h={3} /><Row wrap>{CHOICE[next].options.filter((o) => o !== 'is quiet').map((o) => <Pill key={o} label={o} onPress={() => { setDraft({ ...draft, [next]: o }); setSlot(null); }} />)}</Row></Rise> : <Private />}
       </Screen>
     );

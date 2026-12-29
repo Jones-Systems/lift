@@ -25,7 +25,7 @@ function Spell({ spell, now, onDay }: { spell: BadSpell; now?: boolean; onDay: (
   );
 }
 export function V7({ start, show }: VersionProps) {
-  const { skin } = useEnv();
+  const { roomy } = useEnv();
   const store = useStore((d) => {
     if (start === 'empty') d.spots = d.spots.filter((x) => x.kind === 'always');
     // Coming back on the third morning of a bad spell: it was in the way on Sunday and Monday too.
@@ -46,7 +46,7 @@ export function V7({ start, show }: VersionProps) {
     : others ? <Sheet title="Other spots" onClose={() => setOthers(false)}>{store.data.spots.filter((x) => x.id !== 'knee').map((x) => <Go key={x.id} label={`${x.name}: ${x.kind === 'settled' ? `quiet since ${x.quietSince}` : x.kind === 'always' ? 'operation in 2014' : `since ${x.since}`}`} onPress={() => { setOthers(false); setEdit(x.id); }} testID={`v7-other-${x.id}`} />)}</Sheet> : null;
   const Lined = () => (
     <View accessibilityLabel="Bad days, lined up by their first day">
-      <Row gap={0}><View style={s.when} />{Array.from({ length: ACROSS }, (_, i) => <View key={i} style={s.cell}><Txt kind="small" tone="soft" center>{i ? i + 1 : 'Day 1'}</Txt></View>)}</Row>
+      <Row gap={0}><View style={s.when} />{Array.from({ length: ACROSS }, (_, i) => <View key={i} style={s.cell}><Txt kind="small" tone="soft" center>{i || roomy ? i + 1 : 'Day 1'}</Txt></View>)}</Row>
       {going ? <Spell spell={going} now onDay={setDay} /> : null}{[...past].reverse().map((x) => <Spell key={x.start} spell={x} onDay={setDay} />)}
       <Gap h={1} /><Txt kind="small" tone="soft">Dark: in the way. Pale: noticed. Ring: quiet. Tap a day to see or change it.</Txt><Undo store={store} at="spells" />
     </View>

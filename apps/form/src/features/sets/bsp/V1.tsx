@@ -1,7 +1,7 @@
 // 1. Standard: follow one thing you want to do again. The story is told by an ordinary act (stairs, a side to sleep on),
 // never by a pain score. Learned from physiotherapy, where people pick the activities that matter and rate those.
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { countFollow, dateOf, FOLLOW, FOLLOWS, NOT_A_CAUSE, placeOf, sameDaysLine, TODAY, type Fn, type FollowId, type Spot } from './model';
 import { DaySheet, Elsewhere, Kept, OnePage, PlaceWords, Private, SignPick, SpotSheet, useNav, useSigns, spotOf, type VersionProps } from './parts';
@@ -24,6 +24,7 @@ function Lanes({ spot, id, high, onDay }: { spot: Spot; id: FollowId; high: numb
   );
 }
 export function V1({ start, show }: VersionProps) {
+  const tall = useWindowDimensions().height > 760;
   const store = useStore((d) => { if (start === 'empty') d.spots = d.spots.filter((x) => x.kind !== 'now'); }), nav = useNav(start === 'new' ? 'signs' : start === 'story' ? 'story' : start === 'summary' ? 'page' : 'home', show), [tab, setTab] = useState<Tab>('today');
   const [id, setId] = useState<FollowId>(start === 'later' ? 'side' : 'stairs'), [day, setDay] = useState<number | null>(null), [manage, setManage] = useState(false), [want, setWant] = useState<string | null>(null), [extra, setExtra] = useState<{ want: string; place: string } | null>(null), [kept, setKept] = useState(false), [open, setOpen] = useState<string | null>(null);
   const signs = useSigns(store, 'today', () => nav.home('home'), start === 'warning' ? 'swelling' : null), knee = spotOf(store, 'knee'), f = FOLLOW[id];
@@ -58,7 +59,7 @@ export function V1({ start, show }: VersionProps) {
       <Txt tone="soft">{dateOf(TODAY).long}</Txt><Txt kind="hero">Good morning.</Txt><Gap h={1} /><Txt>A rest day. Legs on Thursday, without lunges.</Txt><Kept store={store} at="today" /><Gap h={6} />
       {steady ? <Rise><Txt kind="head">Sleeping on your left side has been as usual for {trail(knee, 'side')} days.</Txt><Gap h={2} /><Txt>Shall Form stop asking about it? It stays in your notes.</Txt><Gap h={4} /><Row wrap><Btn label="Stop asking" onPress={() => { store.act('answer', 'Form won’t ask about your left side', () => undefined); setKept(true); setId('stairs'); }} testID="v1-stop" /><Btn tone="quiet" label="Keep asking" onPress={() => setKept(true)} /></Row></Rise>
         : <><Txt kind="head">{f.ask}</Txt><Gap h={3} />{ORDER.map((x) => (answer && answer !== x ? null : <Btn key={x} tone={answer === x ? 'main' : 'quiet'} label={f.words[x]} onPress={() => set(x)} testID={`v1-${x}`} style={s.answer} />))}<Undo store={store} at="answer" />{answer ? <Rise><Txt>As usual on {w3.usual} of the last {w3.of} days. The first week it was {w1.usual || 'none'} of 7.</Txt></Rise> : null}</>}
-      <Gap h={3} /><Lanes spot={knee} id={id} high={156} onDay={() => nav.go('story')} /><Row><Go label="The three weeks" onPress={() => nav.go('story')} testID="v1-story" /><View style={s.fill} /><Go label="Follow another" icon="plus" onPress={() => nav.go('signs')} testID="v1-new" /></Row>
+      <Gap h={3} /><Lanes spot={knee} id={id} high={tall ? 204 : 156} onDay={() => nav.go('story')} /><Row><Go label="The three weeks" onPress={() => nav.go('story')} testID="v1-story" /><View style={s.fill} /><Go label="Follow another" icon="plus" onPress={() => nav.go('signs')} testID="v1-new" /></Row>
       {extra ? <Rise><Txt>Also following: {extra.want.toLowerCase()}, from tonight.</Txt></Rise> : null}
     </Screen>
   );
