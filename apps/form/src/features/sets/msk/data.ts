@@ -82,7 +82,7 @@ export const MOVEMENTS: Readonly<Record<MoveId, Movement>> = {
 };
 export const MOVE_IDS: readonly MoveId[] = ['floor', 'squat', 'push', 'hang'];
 /** Said wherever somebody practises. Pain is never something to train through here. */
-export const STOP_LINE = 'Sharp pain, dizzy or short of breath? Stop';
+export const STOP_LINE = 'Pain, dizzy or breathless? Stop';
 export const REVIEW = 'Steps and amounts are drafts for a physiotherapist or coach to review.';
 
 /* ---------------- the week the takes share ---------------- */

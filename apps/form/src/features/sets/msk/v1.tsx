@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { amount, comeBack, easierStep, goodDays, MOVEMENTS, MOVE_IDS, nextStep, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Soft, st, Stage, T, Tabs, Tap, Title, Undo, useEnv, useRoomy, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, Practise, RealTry, useKeep } from './parts';
+import { CanDo, Days, dayWords, keptLine, Practise, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
@@ -18,7 +18,7 @@ export default function V1({ start }: VersionProps) {
   const go = (tab: TabId) => keep.set({ tab, view: 'find' });
   if (s.view === 'find') return (
     <Elsewhere tab={s.tab} onGo={go} entry={s.tab === 'progress' ? (
-      s.kept ? <Box g={8}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since 30 December. ${s.kept}.`}</Soft><Btn kind="text" label="Work toward something else" onPress={() => keep.set({ kept: null })} /></Box> : (
+      s.kept ? <Box g={8}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since 30 December. ${keptLine(s.kept)}`}</Soft><Btn kind="text" left label="Work toward something else" onPress={() => keep.set({ kept: null })} /></Box> : (
         <Box g={10}><T s={20} f="strong">Something you can’t do yet</T><Soft>Pick one. It takes weeks, a few minutes at a time.</Soft>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -look.gutter }} contentContainerStyle={{ paddingHorizontal: look.gutter, gap: 10 }}>
             {MOVE_IDS.map((id) => <Tap key={id} label={MOVEMENTS[id].name} onPress={() => keep.set({ move: id, view: 'why', days: goodDays(id) })} style={{ width: 152, borderRadius: look.radius, backgroundColor: look.quiet, padding: 12 }}><Box al="center" g={6}><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 84 : 112} /><T f="strong" center lh={1.25}>{MOVEMENTS[id].short}</T></Box></Tap>)}

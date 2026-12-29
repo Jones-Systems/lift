@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { easierStep, MOVEMENTS, MOVE_IDS, nextStep, type Feel, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, Stage, StopRow, T, Tap, Title, Undo, useEnded, useEnv, useSeconds, type TabId, type VersionProps } from './kit';
-import { CanDo, needsPlace, RealTry, useKeep } from './parts';
+import { BeforeStart, CanDo, keptLine, needsPlace, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
@@ -15,14 +15,15 @@ const base: S = { view: 'today', tab: 'today', move: 'squat', when: 'kettle', st
 const STARTS: Record<string, Partial<S>> = { today: {}, first: { move: null, minutes: 0, easy: 0 }, choose: { view: 'what', move: null, minutes: 0 }, when: { view: 'when' }, minute: { view: 'minute' }, felt: { view: 'felt', easy: 2 }, offer: { easy: 3, done: true }, gap: { gap: true }, real: { view: 'real', step: 4 }, can: { view: 'can', step: 4 }, later: { kept: MOVEMENTS.squat.after[0] } };
 const whenWords = (w: Moment) => MOMENTS.find(([id]) => id === w)![1];
 
-function Minute({ move, step, onDone, onLeave }: { move: MoveId; step: number; onDone: () => void; onLeave: () => void }) {
-  const { look, short } = useEnv(), x = MOVEMENTS[move].steps[step], [on, setOn] = useState(false), [n] = useSeconds(on, 60), part = n < 10 ? 0 : n < 50 ? 1 : 2, words = [`Get into place. ${MOVEMENTS[move].place[0]}.`, x.how, 'Stand easy and let it settle.'];
-  useEnded(onLeave); useEffect(() => { if (n >= 60) onDone(); }, [n, onDone]);
+function Minute({ move, step, most = 60, onDone, onLeave }: { move: MoveId; step: number; /** Seconds: half a minute after time away. */ most?: number; onDone: () => void; onLeave: () => void }) {
+  const { look, short } = useEnv(), x = MOVEMENTS[move].steps[step], [ready, setReady] = useState(!needsPlace(move)), [on, setOn] = useState(false), [n] = useSeconds(on, most), part = n < 10 ? 0 : n < most - 8 ? 1 : 2, words = [`Get into place. ${MOVEMENTS[move].place[0]}.`, x.how, 'Stand easy and let it settle.'];
+  useEnded(onLeave); useEffect(() => { if (n >= most) onDone(); }, [n, most, onDone]);
+  if (!ready) return <BeforeStart move={move} name={x.name} back="Today" onReady={() => setReady(true)} onNot={onLeave} />;
   return (
-    <Stage bg={look.wash} scroll={false} onBack={onLeave} back="Today" foot={<Box g={2}>{on ? <Btn kind="quiet" label="That’s enough, it counts" onPress={onDone} /> : <Btn label="Start the minute" onPress={() => setOn(true)} />}<StopRow /></Box>}>
+    <Stage bg={look.wash} scroll={false} onBack={onLeave} back="Today" foot={<Box g={2}>{on ? <Btn kind="quiet" label="That’s enough, it counts" onPress={onDone} /> : <Btn label={most < 60 ? 'Start half a minute' : 'Start the minute'} onPress={() => setOn(true)} />}<StopRow /></Box>}>
       <Box flex={1} ju="space-between"><Box g={6}><T s={short ? 28 : 36} f="display" head>{on ? ['Get ready', x.cue, 'And rest'][part] : x.name}</T><T live>{words[on ? part : 1]}</T></Box>
         <Person pose={x.pose} height={short ? 180 : 300} label={x.name} ground={look.wash} />
-        <Box al="center"><T s={60} f="number" lh={1}>{String(60 - n)}</T><Soft>{on ? 'seconds left' : 'seconds, then your tea'}</Soft></Box></Box>
+        <Box al="center"><T s={60} f="number" lh={1}>{String(most - n)}</T><Soft>{on ? 'seconds left' : 'seconds, then your tea'}</Soft></Box></Box>
     </Stage>
   );
 }
@@ -46,7 +47,7 @@ export default function V2({ start }: VersionProps) {
       <Box mt={12}><Soft>On workout days the minute can be your warm-up. No extra time.</Soft></Box>
     </Stage>
   );
-  if (s.view === 'minute' && m) return <Minute move={m.id} step={s.step} onLeave={() => keep.set({ view: 'today' })} onDone={() => keep.set({ view: 'felt', minutes: s.minutes + 1, done: true, gap: false })} />;
+  if (s.view === 'minute' && m) return <Minute move={m.id} step={s.step} most={s.gap ? 30 : 60} onLeave={() => keep.set({ view: 'today' })} onDone={() => keep.set({ view: 'felt', minutes: s.minutes + 1, done: true, gap: false })} />;
   if (s.view === 'felt') return (
     <Stage><Box flex={1} ju="center" g={16}><Title>How was your minute?</Title><Choices<Feel> of={[['easy', 'I could do more'], ['right', 'About right'], ['hard', 'Too much']]} at={null} onPick={(f) => (f === 'hard' ? keep.change({ view: 'today', step: easierStep(s.step), easy: 0 }, 'Tomorrow is one step easier') : keep.set({ view: 'today', easy: f === 'easy' ? s.easy + 1 : s.easy }))} /></Box></Stage>
   );
@@ -57,17 +58,17 @@ export default function V2({ start }: VersionProps) {
     <Elsewhere tab={s.tab} onGo={go} entry={s.tab !== 'today' ? undefined : !m || !x ? (
       <Box p={18} r={look.radius} bg={look.quiet} g={10}><T s={20} f="strong">Got one minute a day?</T><T>Pick something you can’t do yet. A minute most days gets you closer.</T><Btn small label="Choose something" onPress={() => keep.set({ view: 'what' })} /></Box>
     ) : s.kept ? (
-      <Box p={18} r={look.radius} bg={look.wash} g={8}><T s={20} f="strong">Your minute is free again</T><T>{`You can ${m.can}. ${s.kept}.`}</T><Btn kind="text" label="Use the minute for something new" onPress={() => keep.set({ view: 'what', kept: null, move: null })} /></Box>
+      <Box p={18} r={look.radius} bg={look.wash} g={8}><T s={20} f="strong">Your minute is free again</T><T>{`You can ${m.can}. ${keptLine(s.kept)}`}</T><Btn kind="text" left label="Use the minute for something new" onPress={() => keep.set({ view: 'what', kept: null, move: null })} /></Box>
     ) : (
       <Box p={16} r={look.radius} bg={look.quiet} g={8}>
         <Tap label={`${whenWords(s.when)}. Change the moment`} onPress={() => keep.set({ view: 'when' })}><Box row g={8} al="center"><I name="clock-3" size={18} c={look.soft} /><Box flex={1}><T c={look.soft} lh={1.2}>{whenWords(s.when)}</T></Box><I name="pencil" size={17} c={look.soft} /></Box></Tap>
-        {s.gap ? <Rise><Box g={6}><T s={20} f="strong">No minutes last week. That happens.</T><T>{`Is ${whenWords(s.when).toLowerCase().replace('while ', 'when ')} still a good moment?`}</T><Box row g={8} wrap><Btn small label="Yes, half a minute today" onPress={() => keep.set({ view: 'minute' })} /><Btn small kind="quiet" label="Pick another" onPress={() => keep.set({ view: 'when' })} /></Box></Box></Rise>
+        {s.gap ? <Rise><Box g={6}><T s={20} f="strong">No minutes last week. That happens.</T><T>{`Does “${whenWords(s.when).toLowerCase()}” still suit you?`}</T><Box row g={8} wrap><Btn small label="Yes, half a minute today" onPress={() => keep.set({ view: 'minute' })} /><Btn small kind="quiet" label="Pick another" onPress={() => keep.set({ view: 'when' })} /></Box></Box></Rise>
           : offer ? <Rise><Box g={8}><Box row g={12} al="center"><Still pose={m.steps[nextStep(s.step)].pose} height={96} /><Box flex={1} g={2}><T s={20} f="strong" lh={1.25}>{last ? 'Try the whole thing?' : 'Three easy minutes'}</T><T>{last ? m.day : `Next could be: ${m.steps[nextStep(s.step)].short.toLowerCase()}.`}</T></Box></Box><Box row g={8} wrap><Btn small label={last ? 'Try it' : 'Yes, tomorrow'} onPress={() => (last ? keep.set({ view: 'real' }) : keep.change({ step: nextStep(s.step), easy: 0 }, `From tomorrow: ${m.steps[nextStep(s.step)].short.toLowerCase()}`))} /><Btn small kind="quiet" label="Stay with this one" onPress={() => keep.set({ easy: 0 })} /></Box></Box></Rise>
           : s.done ? <Box row g={12} al="center"><I name="circle-check" size={26} c={look.accent} /><Box flex={1}><T s={20} f="strong" lh={1.25}>That’s your minute</T><Soft>See you tomorrow.</Soft></Box></Box>
           : s.skipped ? <T>Not today, then. Tomorrow is as good.</T>
           : <Box g={10}><Box row g={12} al="center"><Still pose={x.pose} height={112} /><Box flex={1} g={2}><T s={21} f="strong" lh={1.22}>{x.name}</T><Soft>{x.help}</Soft></Box></Box><Box row g={8}><Btn small grow label="Do my minute" onPress={() => keep.set({ view: 'minute' })} /><Btn small kind="quiet" label="Not today" onPress={() => keep.set({ skipped: true })} /></Box></Box>}
         <Undo said={keep.said} onUndo={keep.undo} />
-        <More label={`Toward: ${m.short.toLowerCase()}`}><T>{`${s.minutes} minutes so far. After three minutes you call easy, I’ll offer the next step.`}</T><Box g={2}>{m.steps.map((y, i) => <Box key={y.pose} row g={10} al="center"><Still pose={y.pose} height={y.pose.startsWith('push') ? 34 : 50} /><T f={i === s.step ? 'strong' : 'body'} c={i <= s.step ? look.ink : look.soft} style={{ flex: 1 }} lh={1.25}>{i === s.step ? `${y.short}, now` : y.short}</T></Box>)}</Box><Btn kind="text" label="Try the whole thing now" onPress={() => keep.set({ view: 'real' })} />{needsPlace(m.id) ? <Soft s={16}>You’ll be asked to set up safely first.</Soft> : null}</More>
+        <More label={`Toward: ${m.short.toLowerCase()}`}><T>{`${s.minutes} minutes so far. After three minutes you call easy, I’ll offer the next step.`}</T><Box g={2}>{m.steps.map((y, i) => <Box key={y.pose} row g={10} al="center"><Still pose={y.pose} height={y.pose.startsWith('push') ? 34 : 50} /><T f={i === s.step ? 'strong' : 'body'} c={i <= s.step ? look.ink : look.soft} style={{ flex: 1 }} lh={1.25}>{i === s.step ? `${y.short}, now` : y.short}</T></Box>)}</Box><Btn kind="text" left label="Try the whole thing now" onPress={() => keep.set({ view: 'real' })} />{needsPlace(m.id) ? <Soft s={16}>You’ll be asked to set up safely first.</Soft> : null}</More>
       </Box>
     )} />
   );

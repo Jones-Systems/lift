@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, st, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, Practise, RealTry, useKeep } from './parts';
+import { CanDo, Days, dayWords, keptLine, Practise, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
@@ -62,7 +62,7 @@ export default function V7({ start }: VersionProps) {
     <Elsewhere tab={s.tab} onGo={(tab) => keep.set({ tab })} entry={s.tab !== 'today' ? undefined : !m ? (
       <Box g={10}><T s={24} f="display">Some things need a little help at first.</T><T>Choose one you’d like to do without, some day.</T><Btn small label="Choose" onPress={() => keep.set({ view: 'pick' })} /></Box>
     ) : (
-      <Tap label={`${m.name}. Open`} onPress={() => (s.kept ? keep.set({ view: 'pick', kept: null, move: null }) : home())}><Box row g={14} al="center"><Box flex={1} g={2}><T s={24} f="display">{s.kept ? `You can ${m.can}` : m.short}</T><Soft>{s.kept ?? `Today with: ${names[s.help].toLowerCase()}`}</Soft></Box><Still pose={m.steps[s.help].pose} height={s.move === 'push' ? 74 : 96} /></Box></Tap>
+      <Tap label={`${m.name}. Open`} onPress={() => (s.kept ? keep.set({ view: 'pick', kept: null, move: null }) : home())}><Box row g={14} al="center"><Box flex={1} g={2}><T s={24} f="display">{s.kept ? `You can ${m.can}` : m.short}</T><Soft>{s.kept ? keptLine(s.kept) : `Today with: ${names[s.help].toLowerCase()}`}</Soft></Box><Still pose={m.steps[s.help].pose} height={s.move === 'push' ? 74 : 96} /></Box></Tap>
     )} />
   );
   if (!m || !s.move) return <Stage foot={<Btn label="Choose" onPress={() => keep.set({ view: 'pick' })} />}><Title>Nothing chosen yet</Title></Stage>;
@@ -81,9 +81,9 @@ export default function V7({ start }: VersionProps) {
       <Undo said={keep.said} onUndo={keep.undo} />
       <Box mt={12} g={2}><T>{x.how}</T><Soft>{`Least help so far: ${names[s.least].toLowerCase()}, on Sunday.`}</Soft></Box>
       <Box mt={4}>
-        <More label={`Practise ${dayWords(s.days)}`}><Days move={s.move} on={s.days} onChange={(days) => keep.set({ days })} /></More>
+        <More label={`Days: ${dayWords(s.days)}`}><Days move={s.move} on={s.days} onChange={(days) => keep.set({ days })} /></More>
         <More label="When to turn it down"><T>When the last few felt like the first few, and nothing hurt. Try less for one go. If you want the help back, take it.</T></More>
-        <Btn kind="text" label="What I have at home" onPress={() => { setAsked(false); keep.set({ view: 'have' }); }} />
+        <Btn kind="text" left label="What I have at home" onPress={() => { setAsked(false); keep.set({ view: 'have' }); }} />
       </Box>
     </Stage>
   );

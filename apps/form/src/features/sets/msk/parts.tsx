@@ -3,21 +3,32 @@
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { amount, goodDays, MOVEMENTS, TODAY, WEEK, type MoveId, type Step } from './data';
-import { Box, Btn, Dot, I, Rise, SetUp, Soft, st, Stage, StopRow, T, Tap, Title, useEnded, useEnv, useRoomy, useSeconds } from './kit';
+import { Box, Btn, Choices, Dot, I, More, Rise, SetUp, Soft, st, Stage, StopRow, T, Tap, Title, useEnded, useEnv, useRoomy, useSeconds } from './kit';
 import { Person } from './person/Person';
 
-/** State whose last change can be taken back, with words that say what changed. */
-export function useKeep<S extends object>(first: S) {
+/** State whose last change can be taken back, with words that say what changed. Undo stays on the screen somebody is on.
+ * `facts` are things that happened, such as a practice that was done; Undo leaves those alone. */
+export function useKeep<S extends { view: unknown; tab: unknown }>(first: S) {
   const [now, setNow] = useState(first), [last, setLast] = useState<{ said: string; was: S } | null>(null);
-  return { now, said: last?.said ?? null, set: (patch: Partial<S>) => { setNow((s) => ({ ...s, ...patch })); setLast(null); }, change: (patch: Partial<S>, said: string) => { setLast({ said, was: now }); setNow({ ...now, ...patch }); }, undo: () => { if (last) { setNow(last.was); setLast(null); } } };
+  return {
+    now, said: last?.said ?? null,
+    set: (patch: Partial<S>) => { setNow((s) => ({ ...s, ...patch })); setLast(null); },
+    change: (patch: Partial<S>, said: string, facts: Partial<S> = {}) => { setLast({ said, was: { ...now, ...facts } }); setNow({ ...now, ...patch }); },
+    undo: () => { if (last) { setNow({ ...last.was, view: now.view, tab: now.tab }); setLast(null); } },
+  };
 }
 export const needsPlace = (move: MoveId) => move === 'floor' || move === 'hang';
+
+/** The set-up that comes before anything on the floor or on a bar. */
+export const BeforeStart = ({ move, name, back, onReady, onNot }: { move: MoveId; name: string; back: string; onReady: () => void; onNot: () => void }) => (
+  <Stage onBack={onNot} back={back}><Title>Before you start</Title><Box mt={6} mb={14}><Soft>{`${name}. Have these ready:`}</Soft></Box><SetUp move={move} onReady={onReady} onNot={onNot} /></Stage>
+);
 
 /** One practice. The count and its button stay in one place; the cue is the largest thing on the screen. */
 export function Practise({ move, step, share = 1, onDone, onLeave, back = 'Back', note }: { move: MoveId; step: Step; share?: number; onDone: (done: number) => void; onLeave: () => void; back?: string; note?: string }) {
   const { look, short } = useEnv(), [ready, setReady] = useState(!needsPlace(move)), [count, setCount] = useState(0), [running, setRunning] = useState(false), goal = Math.max(1, Math.round(step.dose * share)), held = step.unit === 'seconds', [secs] = useSeconds(running, goal), n = held ? secs : count, full = n >= goal;
   useEnded(onLeave);
-  if (!ready) return <Stage onBack={onLeave} back={back}><Title>Before you start</Title><Box mt={6} mb={14}><Soft>{`${step.name}. Have these ready:`}</Soft></Box><SetUp move={move} onReady={() => setReady(true)} onNot={onLeave} /></Stage>;
+  if (!ready) return <BeforeStart move={move} name={step.name} back={back} onReady={() => setReady(true)} onNot={onLeave} />;
   return (
     <Stage onBack={onLeave} back={back} scroll={false} id="go" foot={(
       <Box g={2}>
@@ -78,6 +89,10 @@ export function CanDo({ move, onPick, children, foot, person = true }: { person?
     </Stage>
   );
 }
+/** Their own reason, kept where they can find it and change it. */
+export const Why = ({ move, at, onPick }: { move: MoveId; at: string | null; onPick: (why: string) => void }) => { const { whys } = MOVEMENTS[move]; return <More label="Why I’m doing this"><Choices of={whys.map((w) => [w, w] as const)} at={at !== null && whys.includes(at) ? at : whys[0]} onPick={onPick} /></More>; };
+/** What somebody chose to do with it afterwards, as a sentence. */
+export const keptLine = (kept: string) => (/^Leave/.test(kept) ? 'It’s yours. Nothing is planned.' : `You keep it: ${kept[0].toLowerCase()}${kept.slice(1)}.`);
 /** A small row of dots for the five steps, with words beside it for anyone who can't see it. */
 export const Place = ({ at, of = 5 }: { at: number; of?: number }) => <Box row g={6} al="center" label={`Step ${at + 1} of ${of}`}>{Array.from({ length: of }, (_, i) => <Dot key={i} on={i <= at} size={i === at ? 12 : 8} />)}</Box>;
 export const doseLine = (step: Step, share = 1) => `${amount(step, share)}, about ${step.minutes} minutes`;

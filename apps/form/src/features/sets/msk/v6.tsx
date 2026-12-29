@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { amount, easierStep, MOVEMENTS, MOVE_IDS, nextStep, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, Field, I, More, Review, Rise, Soft, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, Practise, RealTry, useKeep } from './parts';
+import { CanDo, Days, dayWords, keptLine, Practise, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
@@ -47,7 +47,7 @@ export default function V6({ start }: VersionProps) {
   const send = () => { const said = typed.trim(); if (!said) return; const r = readWeek(said); if (r === 'pain') { keep.set({ heard: said, pain: true }); setTyped(''); } else answer(r, said); };
   if (s.view === 'coach') return (
     <Elsewhere tab={s.tab} onGo={(tab) => keep.set({ tab })} entry={s.tab !== 'coach' ? undefined : s.kept ? (
-      <Box mt={12} g={6}><T s={23} f="display">{`You can ${m.can}.`}</T><Soft>{`${s.kept}. Your pages are kept.`}</Soft><Btn kind="text" label="Start a new first page" onPress={() => keep.set({ view: 'what', kept: null, pages: [] })} /></Box>
+      <Box mt={12} g={6}><T s={23} f="display">{`You can ${m.can}.`}</T><Soft>{`${keptLine(s.kept)} Your pages stay here.`}</Soft><Btn kind="text" left label="Start a new first page" onPress={() => keep.set({ view: 'what', kept: null, pages: [] })} /></Box>
     ) : s.pages.length ? (
       <Tap label="Open this week’s page" onPress={() => keep.set({ view: 'page' })} style={{ marginTop: 14 }}><Box row g={14} al="center" p={16} bg={look.quiet} r={look.radius}><Box flex={1} g={2}><T s={23} f="display">This week’s page</T><Soft>{m.steps[newest.step].name}</Soft></Box><I name="chevron-right" c={look.soft} /></Box></Tap>
     ) : <Box mt={14} g={10}><T s={23} f="display">Is there something you can’t do yet, and would like to?</T><T>Tell me, and I’ll write you one page a week about it.</T><Btn small label="Yes" onPress={() => keep.set({ view: 'what' })} /></Box>} />
@@ -72,7 +72,7 @@ export default function V6({ start }: VersionProps) {
   return (
     <Stage id={`page-${s.at}`} onBack={() => keep.set({ view: 'coach', tab: 'coach' })} back="Coach" side={<Box px={8}><Soft>{now ? 'This week' : 'Earlier'}</Soft></Box>} foot={s.pain ? undefined : now ? (
       <Box g={8}>
-        <Box row g={8} wrap>{whole ? <Btn small label="I’m ready to try" onPress={() => keep.set({ view: 'real' })} /> : <Btn small label="Practise now" onPress={() => keep.set({ view: 'go' })} />}{whole ? null : <Btn small kind="quiet" label="It went well" onPress={() => answer('on', 'It went well')} />}<Btn small kind="quiet" label="Nothing this week" onPress={() => answer('gap', 'Nothing this week')} /></Box>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -look.gutter }} contentContainerStyle={{ paddingHorizontal: look.gutter, gap: 8 }}>{whole ? <Btn small label="I’m ready to try" onPress={() => keep.set({ view: 'real' })} /> : <Btn small label="Practise now" onPress={() => keep.set({ view: 'go' })} />}{whole ? null : <Btn small kind="quiet" label="It went well" onPress={() => answer('on', 'It went well')} />}<Btn small kind="quiet" label="Nothing this week" onPress={() => answer('gap', 'Nothing this week')} />{whole ? null : <Btn small kind="quiet" label="Too much" onPress={() => answer('less', 'Too much')} />}</ScrollView>
         <Field value={typed} onChange={setTyped} label="How was the week?" onSend={send} />
       </Box>
     ) : <Btn kind="quiet" label="Back to this week" onPress={() => keep.set({ at: s.pages.length - 1 })} />}>
@@ -81,13 +81,13 @@ export default function V6({ start }: VersionProps) {
       </ScrollView>
       {s.heard && now ? <Rise id={s.heard}><Box mb={6}><Soft>{`You said: ${s.heard}`}</Soft></Box></Rise> : null}
       {s.pain && now ? (
-        <Rise id="pain"><Box g={12}><Title>Let’s leave this one alone.</Title><T s={19}>I can’t tell what’s behind pain, and it isn’t something to train through. Please have a doctor or physiotherapist look at it.</T><T s={19}>This page waits for you. Your other training can go on without this movement.</T><Btn kind="text" label="It wasn’t pain, go back" onPress={() => keep.set({ heard: null, pain: false })} /></Box></Rise>
+        <Rise id="pain"><Box g={12}><Title>Let’s leave this one alone.</Title><T s={19}>I can’t tell what’s behind pain, and it isn’t something to train through. Please have a doctor or physiotherapist look at it.</T><T s={19}>This page waits for you. Your other training can go on without this movement.</T><Btn kind="text" left label="It wasn’t pain, go back" onPress={() => keep.set({ heard: null, pain: false })} /></Box></Rise>
       ) : (
         <Rise id={s.at}><Title>{HEADS[page.kind]}</Title>
           <Box my={8}><Person pose={whole ? m.real : x.pose} height={short ? 150 : s.move === 'hang' ? 270 : 230} label={x.name} /></Box>
           <T s={19} lh={1.5}>{words(s.move, page)}</T>
           {whole ? null : <Box mt={6}><Soft>{`${x.help}. ${days[0].toUpperCase()}${days.slice(1)}, about ${x.minutes} minutes.`}</Soft></Box>}
-          {now ? <><Undo said={keep.said} onUndo={keep.undo} /><Box mt={4}><More label="Change the days"><Days move={s.move} on={s.days} onChange={(d) => keep.set({ days: d })} /></More><Btn kind="text" label="That was too much" onPress={() => answer('less', 'That was too much')} /></Box></> : null}
+          {now ? <><Undo said={keep.said} onUndo={keep.undo} /><Box mt={4}><More label="Change the days"><Days move={s.move} on={s.days} onChange={(d) => keep.set({ days: d })} /></More></Box></> : null}
         </Rise>
       )}
     </Stage>

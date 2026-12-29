@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { amount, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
-import { CanDo, Days, dayWords, Practise, RealTry, useKeep } from './parts';
+import { CanDo, Days, dayWords, keptLine, Practise, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 import { Scrub } from './scrub';
@@ -67,7 +67,7 @@ export default function V5({ start }: VersionProps) {
       <Elsewhere tab={s.tab} onGo={(tab) => keep.set({ tab })} entry={s.tab !== 'today' ? undefined : !m || s.at === null ? (
         <Box g={10}><T s={24} f="display">Is there one thing you’d like to be able to do?</T><Btn small label="Yes, let me choose" onPress={() => keep.set({ view: 'pick' })} /></Box>
       ) : (
-        <Tap label={`${m.name}. Open`} onPress={open}><Box row al="center" g={14}><Box flex={1} g={2}><T s={24} f="display">{s.kept ? `You can ${m.can}` : m.short}</T><Soft>{s.kept ? `${s.kept}. Tap to choose something new.` : `Four minutes ${dayWords(s.days)}`}</Soft></Box><Still pose={m.real} at={s.move === 'floor' ? 0 : 1} height={s.move === 'push' ? 62 : 92} /></Box></Tap>
+        <Tap label={`${m.name}. Open`} onPress={open}><Box row al="center" g={14}><Box flex={1} g={2}><T s={24} f="display">{s.kept ? `You can ${m.can}` : m.short}</T><Soft>{s.kept ? `${keptLine(s.kept)} Tap to choose something new.` : `Four minutes ${dayWords(s.days)}`}</Soft></Box><Still pose={m.real} at={s.move === 'floor' ? 0 : 1} height={s.move === 'push' ? 62 : 92} /></Box></Tap>
       )} />
     );
   }
@@ -81,10 +81,10 @@ export default function V5({ start }: VersionProps) {
       {s.gap ? <Rise><Box my={8}><T>You’ve been away nine days. Do half as much today. If your mark feels wrong, move it.</T></Box></Rise> : null}
       <Box g={4} mt={6}><T s={23} f="display">{name}</T><T>{`${x.how} ${upper(amount(x, s.gap ? 0.5 : 1))}.`}</T><Soft>{`${x.help}.`}</Soft></Box>
       <Box mt={6}>
-        <Btn kind="text" label="Move my mark" onPress={() => { setSlide(s.at ?? 0.5); keep.set({ view: 'mark' }); }} />
+        <Btn kind="text" left label="Move my mark" onPress={() => { setSlide(s.at ?? 0.5); keep.set({ view: 'mark' }); }} />
         <More label={`Practise ${dayWords(s.days)}`}><Days move={s.move} on={s.days} onChange={(days) => keep.set({ days })} /></More>
         <More label="Why I’m doing this"><Choices of={m.whys.map((w, j) => [j, w] as const)} at={s.why} onPick={(why) => keep.set({ why })} /></More>
-        <Btn kind="text" label="Try all of it" onPress={() => keep.set({ view: 'real' })} />
+        <Btn kind="text" left label="Try all of it" onPress={() => keep.set({ view: 'real' })} />
       </Box>
     </Stage>
   );

@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, MOVEMENTS, type MoveId } from './data';
-import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, type TabId, type VersionProps } from './kit';
-import { CanDo, needsPlace, Practise, useKeep } from './parts';
+import { Box, Btn, Elsewhere, FourMoves, I, Lifts, More, Review, Rise, SetUp, Soft, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, type TabId, type VersionProps } from './kit';
+import { CanDo, keptLine, needsPlace, Practise, useKeep, Why } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
 
@@ -45,7 +45,7 @@ function Tries({ move, tries }: { move: MoveId; tries: readonly Try[] }) {
 }
 
 export default function V9({ start }: VersionProps) {
-  const { look, short } = useEnv(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = s.move ? MOVEMENTS[s.move] : null, go = (tab: TabId) => keep.set({ tab, view: 'home' }), [pick, setPick] = useState<number | null>(null);
+  const { look, short } = useEnv(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = s.move ? MOVEMENTS[s.move] : null, go = (tab: TabId) => keep.set({ tab, view: 'home' }), [pick, setPick] = useState<number | null>(null), [why, setWhy] = useState<string | null>(null);
   useEnded(() => keep.set({ view: 'home', tab: 'workout', tried: true, done: true }));
   if (s.view === 'pick') return <Stage onBack={() => keep.set({ view: 'home' })} back="Workout"><Title>What are you going to try?</Title><Box mt={6} mb={12}><Soft>You don’t need to be able to do it. How far you get is what’s useful.</Soft></Box><FourMoves at={null} onPick={(move) => keep.set({ move, tries: [], view: 'setup', tried: false, done: false })} size={short ? 90 : 116} /></Stage>;
   if (s.view === 'setup' && m) return (
@@ -84,17 +84,17 @@ export default function V9({ start }: VersionProps) {
   if (s.view === 'can' && m && s.move) return <CanDo move={m.id} onPick={(kept) => keep.set({ kept, view: 'home', tab: 'workout' })}><Box p={14} r={look.radius} bg={look.paper}><Tries move={s.move} tries={s.tries} /></Box></CanDo>;
   if (s.tab !== 'workout') return <Elsewhere tab={s.tab} onGo={go} entry={s.tab === 'today' && m && !s.done && !s.kept ? <Tap label="Open Workout" onPress={() => go('workout')}><Soft>{`Begins with one try: ${m.short.toLowerCase()}`}</Soft></Tap> : undefined} />;
   return (
-    <Stage id="home" tabs={<Tabs at="workout" onGo={go} />} foot={!m || s.kept ? undefined : s.done ? <Btn kind="quiet" label="On to press and row" onPress={() => go('plan')} /> : s.gap ? <Btn label="Start with practice" onPress={() => keep.set({ view: 'today', tried: false })} /> : <Btn label="Make today’s try" onPress={() => keep.set({ view: 'setup' })} />}>
+    <Stage id="home" tabs={<Tabs at="workout" onGo={go} />} foot={!m || s.kept || s.done ? undefined : s.gap ? <Btn label="Start with practice" onPress={() => keep.set({ view: 'today', tried: false })} /> : <Btn label="Make today’s try" onPress={() => keep.set({ view: 'setup' })} />}>
       <Soft>Upper body, 40 minutes</Soft>
-      {!m || !s.move ? <Box g={10} mt={4}><Title>Begin with something you can’t do yet</Title><T>One try at the start of a workout, then three minutes of whatever the try shows. Your lifts follow as always.</T><Btn small label="Choose a movement" onPress={() => keep.set({ view: 'pick' })} /></Box>
-        : s.kept ? <Box g={8} mt={4}><Title>{`You can ${m.can}.`}</Title><Soft>{`${s.kept}. The first four minutes are free again.`}</Soft><Btn kind="text" label="Try something else" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /></Box>
+      {!m || !s.move ? <Box g={10} mt={4}><Title>Begin with something you can’t do yet</Title><T>One try at the start of a workout, then three minutes of whatever the try shows. Your lifts follow as always.</T><Btn small label="Choose a movement" onPress={() => keep.set({ view: 'pick' })} /><Box mt={14}><Lifts /></Box></Box>
+        : s.kept ? <Box g={8} mt={4}><Title>{`You can ${m.can}.`}</Title><Soft>{`${keptLine(s.kept)} The first four minutes are free again.`}</Soft><Btn kind="text" left label="Try something else" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /><Box mt={14}><Lifts /></Box></Box>
         : <Box g={8}>
           <Title>{s.done ? 'Done. Next try on 6 January' : s.gap ? 'No try today' : m.short}</Title>
           <T>{s.done ? 'One try a week is plenty. Practice is on Friday, in the warm-up.' : s.gap ? 'You’ve been away ten days. Practise first, at half the amount, and try again next week.' : 'One try first. How far you get picks the three minutes after it.'}</T>
           {s.done ? null : <Person pose={m.real} height={short ? 120 : s.move === 'push' ? 190 : 220} label={m.name} />}
           <Rise id={s.tries.length}>{s.tries.length ? <Tries move={s.move} tries={s.tries} /> : <Soft>No tries yet. The first one is only a starting point.</Soft>}</Rise>
-          <Box mt={4}><More label="How this fits the week"><T>The try and the practice take the place of 4 warm-up minutes on Wednesdays. On Fridays there’s practice only.</T></More><More label="Why I’m doing this"><Choices of={m.whys.map((w) => [w, w] as const)} at={m.whys[0]} onPick={() => undefined} /></More>{needsPlace(m.id) ? <Soft s={16}>You’ll set up safely before every try.</Soft> : null}</Box>
-          <Box g={4} mt={4}><Soft>After that, as always</Soft><T>Press, 3 sets of 9. Row, 3 sets of 10. Carry, 4 times.</T></Box></Box>}
+          <Box mt={4}><More label="How this fits the week"><T>The try and the practice take the place of 4 warm-up minutes on Wednesdays. On Fridays there’s practice only.</T></More><Why move={m.id} at={why} onPick={setWhy} />{needsPlace(m.id) ? <Soft s={16}>You’ll set up safely before every try.</Soft> : null}</Box>
+          <Box g={4} mt={4}><Soft>{s.done ? 'Next, as always' : 'After that, as always'}</Soft>{s.done ? <Box mt={6}><Lifts /></Box> : <T>Press, 3 sets of 9. Row, 3 sets of 10. Carry, 4 times.</T>}</Box></Box>}
     </Stage>
   );
 }

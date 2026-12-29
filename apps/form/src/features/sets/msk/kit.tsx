@@ -37,10 +37,10 @@ export function Tap({ onPress, label, hint, on, role = 'button', style, children
       style={({ pressed }) => [st.tap, style, pressed && st.pressed, disabled && st.off]}>{children}</Pressable>
   );
 }
-export function Btn({ label, onPress, kind = 'main', icon, grow, disabled, small, c }: { label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'text'; icon?: IconName; grow?: boolean; disabled?: boolean; small?: boolean; c?: string }) {
+export function Btn({ label, onPress, kind = 'main', icon, grow, disabled, small, left, c }: { label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'text'; icon?: IconName; grow?: boolean; disabled?: boolean; small?: boolean; /** Starts at the left edge, in line with the rows around it. */ left?: boolean; c?: string }) {
   const { look, short } = useEnv(), ink = c ?? (kind === 'main' ? look.onAccent : kind === 'quiet' ? look.ink : look.accent);
   return (
-    <Tap label={label} onPress={onPress} disabled={disabled} style={[st.btn, { minHeight: small || short || kind === 'text' ? frame.target : frame.control, backgroundColor: kind === 'main' ? look.accent : kind === 'quiet' ? look.quiet : undefined, paddingHorizontal: kind === 'text' ? 4 : small ? 16 : 20 }, kind === 'main' && look.lip !== look.accent && { borderBottomWidth: frame.lip, borderBottomColor: look.lip }, grow && st.fill]}>
+    <Tap label={label} onPress={onPress} disabled={disabled} style={[st.btn, { minHeight: small || short || kind === 'text' ? frame.target : frame.control, backgroundColor: kind === 'main' ? look.accent : kind === 'quiet' ? look.quiet : undefined, paddingHorizontal: left ? 0 : kind === 'text' ? 4 : small ? 16 : 20 }, left && st.start, kind === 'main' && look.lip !== look.accent && { borderBottomWidth: frame.lip, borderBottomColor: look.lip }, grow && st.fill]}>
       {icon ? <I name={icon} size={20} c={ink} /> : null}<T s={small ? 16 : 17} f="strong" c={ink} center lh={1.25} style={st.shrink}>{label}</T>
     </Tap>
   );
@@ -164,7 +164,8 @@ export function Field({ value, onChange, label, onSend }: { value: string; onCha
 
 /* ---------------- the tabs this set leaves alone ---------------- */
 
-const LIFTS = [['Split squat', '3 sets of 8, 16 kg'], ['Row', '3 sets of 10, 27.5 kg'], ['Press', '3 sets of 9, 20 kg']] as const;
+const LIFTS = [['Press', '3 sets of 9, 20 kg'], ['Row', '3 sets of 10, 27.5 kg'], ['Carry', '4 times, 24 kg']] as const;
+export const Lifts = ({ progress }: { progress?: boolean }) => <Box g={16}>{LIFTS.map(([a, b]) => <Box key={a}><T f="strong" lh={1.3}>{a}</T><Soft>{progress ? `${b}, up since November` : b}</Soft></Box>)}</Box>;
 /** The rest of the app, so every tab leads somewhere real. `entry` is how this version is found from that tab. */
 export function Elsewhere({ tab, onGo, entry }: { tab: TabId; onGo: (tab: TabId) => void; entry?: ReactNode }) {
   const { look } = useEnv(), [asked, setAsked] = useState<string | null>(null), [typed, setTyped] = useState('');
@@ -182,7 +183,7 @@ export function Elsewhere({ tab, onGo, entry }: { tab: TabId; onGo: (tab: TabId)
       {entry ? <Box mt={18}>{entry}</Box> : null}
       <Box g={16} mt={22}>
         {tab === 'plan' ? WEEK.map((d, i) => <Box key={d.day} row g={12} al="center"><Box w={104}><T f={i === TODAY ? 'strong' : 'body'} lh={1.2}>{d.day}</T></Box><T c={d.what ? look.ink : look.soft} lh={1.2}>{d.what ? `${d.what}, ${d.minutes} min` : 'Free'}</T></Box>)
-          : LIFTS.map(([a, b]) => <Box key={a}><T f="strong" lh={1.3}>{a}</T><Soft>{tab === 'progress' ? `${b}, up a little since November` : b}</Soft></Box>)}
+          : <Lifts progress={tab === 'progress'} />}
       </Box>
       {tab === 'workout' ? <Box mt={20}><Soft s={16}>It starts when you say so, not before.</Soft></Box> : null}
     </Stage>
@@ -217,7 +218,7 @@ export const st = StyleSheet.create({
   fill: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, num: { fontVariant: ['tabular-nums'] }, under: { textDecorationLine: 'underline' },
   tap: { minHeight: 44, justifyContent: 'center' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 8, borderRadius: 30 },
-  across: { flexDirection: 'row', gap: 8 }, stack: { gap: 8 }, choice: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
+  start: { alignSelf: 'flex-start' }, across: { flexDirection: 'row', gap: 8 }, stack: { gap: 8 }, choice: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start' }, moreIn: { paddingBottom: 8, gap: 8 }, undo: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   tabs: { flexDirection: 'row', paddingTop: 4 }, tab: { flex: 1, minHeight: frame.tab, alignItems: 'center', gap: 2 }, blob: { width: frame.blob, height: frame.blobHigh, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   status: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 28, paddingBottom: 4 }, back: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 12 },

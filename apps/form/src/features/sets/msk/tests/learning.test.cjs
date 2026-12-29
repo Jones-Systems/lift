@@ -67,6 +67,7 @@ test('every move solves, stays above the floor and keeps planted contacts still'
     for (let i = 0; i < track.samples; i += 1) for (const name of ['tibL', 'tibR', 'handL', 'handR', 'head', 'pelvis']) assert.ok(at(track, i, name)[1] > 0.015, `${id}: ${name} goes into the floor`);
     if (!/^hang-(short|free)$/.test(id)) assert.ok(drift(track, 'toeL') < 0.05, `${id}: the front foot slides ${drift(track, 'toeL')}`);
     if (id.startsWith('push')) for (const hand of ['handL', 'handR']) assert.ok(drift(track, hand) < 0.03, `${id}: ${hand} slides ${drift(track, hand)}`);
+    if (id === 'knee-seat') for (let i = 0; i < track.samples; i += 1) { const s = i / track.samples * track.seconds - move.wait[0]; if (s < 1.6) assert.ok(at(track, i, 'handR')[1] < 0.56, `${id}: the hand is ${at(track, i, 'handR')[1].toFixed(3)} m up at ${s.toFixed(1)} s, off the seat`); }
     // A wrist turns round a bar, so a grip is measured where the bar lies in the hand.
     const bar = move.props.find(p => p.kind === 'rod');
     if (bar && id !== 'hang-hold') for (let i = 0; i < track.samples; i += 1) for (const S of ['L', 'R']) {

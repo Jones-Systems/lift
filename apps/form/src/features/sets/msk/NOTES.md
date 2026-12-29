@@ -10,18 +10,18 @@ There is no camera, microphone or account, nothing makes a sound, and nothing is
 | --- | --- | --- | --- | --- | --- |
 | 1 | Standard | Five steps side by side; look ahead or back freely | The path | You | Its own page, from Progress |
 | 2 | Standard | One minute tied to something you already do | One minute | The app offers after three easy ones; you answer | Today |
-| 3 | Standard | A slot inside a workout you already have | Your week | Two full practices, with Undo | Plan |
+| 3 | Standard | Today’s workout as one stack; a slot goes in and something else gets shorter | The 40 minutes | Two full practices, with Undo | Plan |
 | 4 | Standard | Two looks two weeks apart, side by side | Then and now | You, by comparing | Progress |
 | 5 | Refined | Slide through the movement and mark where it gets hard | The hard part | The mark moves when you move it | Its own page, from Today |
 | 6 | Refined | A page a week, written with your coach | This week’s page | Coach suggests, you agree | Coach |
 | 7 | Refined | Pick how much help you want today, from what is at home | Today’s help | Nobody: help changes daily, both ways | Its own page, from Today |
-| 8 | Clinical | Three signs, all in view | Three signs | The numbers, and you can disagree | Progress |
+| 8 | Clinical | How many more steady goes it takes, from three signs | One sentence, then the signs | The numbers, and you can disagree | Progress |
 | 9 | Clinical | One careful try first; the try picks the practice | A try | Each day’s try | Workout |
 | 10 | Clinical | What the movement needs, numbered on the body | Four needs | Each need by itself | Its own page |
 
 ## Patterns learned elsewhere
 
-- 2: medicine reminders tied to a meal. 4: photographing the same place again from the same spot. 5: musicians looping the hard
+- 2: medicine reminders tied to a meal. 3: time blocking in a calendar. 4: photographing the same place again from the same spot. 5: musicians looping the hard
   bar. 6: the notes a physiotherapist sends home. 7: assisted machines, where the help is the dial. 8: a pilot’s check-out,
   where every item has to be there. 9: placement tests that start where you are.
 - Behaviors nobody asked for: furniture at home as the measure of help (7), a mark on the movement that travels as it gets

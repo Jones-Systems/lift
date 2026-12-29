@@ -139,7 +139,9 @@ const pushing = (arm: Arm = { up: 58, plane: 82, bend: 16, palm: 140 }): Key[] =
   { ...oneKnee, y: 0.72, z: 0.38, tilt: 24, lumbar: 8, neck: -16, right: { ...REAR, heel: 82 }, ...both(arm) },
   { ...upright, z: 0.46, left: FRONT, right: { x: -0.13, z: 0.5, yaw: 4, pole: [0, 0.35, 1] } },
 ];
-const onSeat: Held = { hold: 'palm', x: 0.36, y: 0.475, z: 0.44, pole: [0.5, -0.3, -1] };
+const onSeat: Held = { hold: 'palm', x: 0.35, y: 0.475, z: 0.54, pole: [0.5, -0.3, -1] };
+/** Leaning further over the seat keeps the hand on it until the hips are high. */
+const seatPush: Key[] = pushing().map((k, i) => (i > 2 ? k : { ...k, armL: relaxed, armR: onSeat, ...(i === 0 ? { y: 0.47, z: 0.17, tilt: 24, lumbar: 8, neck: -18 } : i === 2 ? { y: 0.66, z: 0.36, tilt: 38, lumbar: 12, neck: -32 } : {}) }));
 
 /* Squats. */
 const squat = (y: number, tilt: number, lumbar: number, more: Partial<Key> = {}, foot: Partial<Foot> = {}): Key => ({ y, z: null, tilt, lumbar, neck: -(tilt + lumbar) * 0.72, ...feet(0.21, 0.08, { yaw: 20, ...foot }), ...both(ahead), ...more });
@@ -179,7 +181,7 @@ const barView: Move['view'] = [0.62, 0.04, 1];
 
 export const MOVES = {
   chair: { keys: chairUp, times: [0.7, 0.6, 0.9], wait: [0.7, 0.6], props: [seat(0.46, -0.47)], view: [0.95, 0.12, 1], stills: [0, 1] },
-  'knee-seat': { keys: pushing().map((k, i) => (i < 3 ? { ...k, armR: { ...onSeat }, armL: relaxed } : k)), times: [0.8, 0.8, 1.1], wait: [0.7, 0.6], props: [seat(0.46, 0.42, -0.42, 0.2, 0.2)], view: [0.55, 0.14, 1], stills: [0, 0.6] },
+  'knee-seat': { keys: seatPush, times: [0.8, 0.8, 1.1], wait: [0.7, 0.6], props: [seat(0.46, 0.52, -0.43, 0.2, 0.2)], view: [0.55, 0.14, 1], stills: [0, 0.6] },
   'knee-free': { keys: pushing(), times: [0.8, 0.8, 1.1], wait: [0.7, 0.6], props: [seat(0.46, 0.42, -0.62, 0.2, 0.2)], view: [0.9, 0.12, 1], stills: [0, 0.6] },
   'floor-knee': { keys: [floorSit, floorLean, oneKnee], times: [1, 1.3], wait: [0.8, 0.8], props: [], view: [0.95, 0.2, 1], stills: [0, 1] },
   'floor-stand': { keys: [floorSit, floorLean, oneKnee, tucked, pushing()[0], ...pushing().slice(1)], times: [1, 1.2, 0.4, 0.05, 0.7, 0.8, 1.1], wait: [0.8, 0.8], props: [], view: [0.9, 0.14, 1], stills: [0, 0.42] },
