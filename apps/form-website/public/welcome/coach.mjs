@@ -70,7 +70,7 @@ toggles.forEach(item => item.addEventListener('click', () => {
   if (isOpen() && !(wide.matches && mode === 'note')) return shut();
   page.set({quiet: false});
   // With an answer in place it shows what was changed. Otherwise it asks.
-  if (mode === 'note' || !page.state.answer) question();
+  if (mode === 'note' || !page.state.answer) soften(question);
   open(true);
 }));
 panel.addEventListener('click', event => {
