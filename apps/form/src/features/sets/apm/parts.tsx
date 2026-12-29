@@ -100,7 +100,7 @@ export function useLead() {
 /** The top of Today, as the app has it. */
 export function TodayHead({ day }: { day: 0 | 1 }) { return <B row mid spread minH={48}><T s={24} f="title">form</T><T s={16} c="soft">{DAYS[day]}</T></B>; }
 export function Moves({ children }: { children?: (i: number) => ReactNode }) {
-  return <View>{WORKOUT.moves.map(([name, dose], i) => <View key={name}><B row mid spread minH={44} g={10}><T s={17} f="strong" style={{ flexShrink: 1 }}>{name}</T><T s={16} c="soft">{dose}</T></B>{children?.(i)}</View>)}</View>;
+  return <View>{WORKOUT.moves.map(([name, dose], i) => <View key={name}><B row mid spread minH={44} g={10}><T s={17} f="strong" style={{ flexShrink: 1 }}>{name}</T><T s={16} c="soft" style={{ flexShrink: 0 }}>{dose}</T></B>{children?.(i)}</View>)}</View>;
 }
 /** The end of a workout: what was done, and the way back to Today on another day. */
 export function Finished({ x, children, onDone, title = 'Workout saved' }: { x: SetState; children?: ReactNode; onDone: () => void; title?: string }) {

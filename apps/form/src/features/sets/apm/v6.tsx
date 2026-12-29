@@ -51,14 +51,14 @@ export default function V6() {
   if (at === 'agreed') return <Page id="agreed" gutter={26} head={<Back label="Coach" onPress={() => setAt('coach')} />}>
     <T s={36} f="title" head>What we agreed</T><T s={17} c="soft" mt={6} mb={16}>Coach goes by this. Change anything, any time.</T>
     {KINDS.map((k) => { const v = statusOf(s, k), on = v === 'on'; return <B key={k} py={12} g={4}><B row mid g={10}><I n={PIC[k]} c={on ? 'main' : 'soft'} /><T s={21} f="title" style={{ flex: 1 }}>{on ? WAYS[k].auto : others.includes(k) ? INSTEAD[k] : WAYS[k].hand}</T></B>
-      <B row mid spread g={10} ml={32}><T s={16} c="soft" style={{ flex: 1 }}>{v === 'unasked' ? (others.includes(k) ? 'Your idea, instead of asking your iPhone' : closed.includes(k) ? 'You said no. Coach won’t ask.' : 'Not talked about yet') : on ? ABOUT[k].careful : plain(v)}</T><Word id={`change-${k}`} label={on ? 'Stop' : v === 'off' || v === 'nothing' ? 'Settings' : 'Change'} onPress={() => { if (on) go({ type: 'use', kind: k, on: false, say: `${ABOUT[k].name}: stopped.` }); else if (v === 'off' || v === 'nothing') go({ type: 'trip', kind: k }); else { raise(k); setAt('coach'); } }} /></B></B>; })}
+      <B row mid spread g={10} ml={32}><T s={16} c="soft" style={{ flex: 1 }}>{v === 'unasked' ? (others.includes(k) ? 'Your idea, instead of asking your iPhone' : closed.includes(k) ? 'You said no. Coach won’t ask.' : 'Not talked about yet') : on ? ABOUT[k].careful : plain(v)}</T><Word id={`change-${k}`} label={on ? 'Stop' : v === 'off' || v === 'nothing' ? 'Settings' : 'Change'} style={{ alignItems: 'flex-end' }} onPress={() => { if (on) go({ type: 'use', kind: k, on: false, say: `${ABOUT[k].name}: stopped.` }); else if (v === 'off' || v === 'nothing') go({ type: 'trip', kind: k }); else { raise(k); setAt('coach'); } }} /></B></B>; })}
     <Said mt={12} />
   </Page>;
 
   if (at === 'set') return <Workout x={x} gutter={26} onBack={() => setAt('today')} onDone={() => { x.undo(); setAt('coach'); }} />;
   if (at === 'today') return <B f={1}><Page id="today" gutter={26} head={<TodayHead day={opening === 'later' ? 1 : 0} />} foot={<Btn id="start" label="Start workout" onPress={() => setAt('set')} />} footGap={12}>
-    <T s={38} f="title" head mt={14}>{WORKOUT.name}</T><T s={18} c="soft" mt={4} mb={14}>{WORKOUT.about}</T><Moves />
-    <B mt={22} bg="mist" r={24} p={18} g={10}><T s={19} f="title">{opening === 'later' ? 'You slept 5 h 40 min. Two squat sets are enough today, if you like.' : 'Coach noticed something about your Mondays.'}</T><Btn small kind="line" id="open-coach" label={opening === 'later' ? 'Talk about it' : 'Read it'} onPress={() => { if (opening === 'later') { setLog([{ id: 1, who: 'coach', text: TOPICS.health.after, noted: 'health' }]); setTopic('health'); setStep('over'); } setAt('coach'); }} /></B>
+    <T s={38} f="title" head mt={14}>{WORKOUT.name}</T><T s={18} c="soft" mt={4} mb={14}>{WORKOUT.about}</T><B mb={14} bg="mist" r={24} p={18} g={10}><T s={19} f="title">{opening === 'later' ? 'You slept 5 h 40 min. Two squat sets are enough today, if you like.' : 'Coach noticed something about your Mondays.'}</T><Btn small kind="line" id="open-coach" label={opening === 'later' ? 'Talk about it' : 'Read it'} onPress={() => { if (opening === 'later') { setLog([{ id: 1, who: 'coach', text: TOPICS.health.after, noted: 'health' }]); setTopic('health'); setStep('over'); } setAt('coach'); }} /></B>
+    <Moves />
     <B mt={8}><Go id="see" pic="eye" label="What Coach can see" onPress={() => setAt('agreed')} /></B>
   </Page>{tabs()}</B>;
 

@@ -11,7 +11,7 @@ import { plain, WAY } from './system';
 type Line = { kind: Kind; name: string; now: string; could: string; might: string; made: string; yes: string; hand: string; lead: [string, string] };
 const LINES: readonly Line[] = [
   { kind: 'health', name: 'Back squat', now: '3 × 10', could: '2 × 10', might: 'Could follow your sleep', made: 'Lighter after 5 h 40 min asleep', yes: 'Use my sleep from Apple Health', hand: 'I’ll say when I slept badly', lead: ['Only your sleep', 'Your iPhone now lists what Form may read from Apple Health. This line needs sleep and nothing else. Form only reads, and keeps a copy in your account.'] },
-  { kind: 'camera', name: 'Bench press', now: '10 taps', could: '0 taps', might: 'Could count its own reps', made: 'The camera counts the reps', yes: 'Let the camera count', hand: 'I’ll keep tapping', lead: ['The camera, for counting', 'Your iPhone asks about the camera next. The counting happens on this phone. The picture isn’t kept or sent.'] },
+  { kind: 'camera', name: 'Bench press', now: '10 taps', could: '0 taps', might: 'Could count its own reps', made: 'The camera counts', yes: 'Let the camera count', hand: 'I’ll keep tapping', lead: ['The camera, for counting', 'Your iPhone asks about the camera next. The counting happens on this phone. The picture isn’t kept or sent.'] },
   { kind: 'mic', name: 'Bent-over row', now: 'typed', could: 'spoken', might: 'Could be logged out loud', made: 'You say the numbers', yes: 'Let me say it', hand: 'I’ll keep typing', lead: ['Two short questions', 'Your iPhone asks about turning speech into text, then about the microphone. Form listens only after you press Speak.'] },
   { kind: 'notify', name: 'Next: Friday, 6:00 PM', now: 'no reminder', could: 'reminder', might: 'Could remind you', made: 'Mon, Wed and Fri at 6:00 PM', yes: 'Remind me', hand: 'I’ll look at Today', lead: ['“Time to train”', 'That is all it says, Mondays, Wednesdays and Fridays at 6:00 PM. Your iPhone asks about notifications next.'] },
 ];
@@ -46,7 +46,7 @@ export default function V2() {
         <View style={{ flex: 1 }}><T s={19} f="strong">{l.name}</T><B row mid g={7}><I n={PIC[l.kind]} s={18} c={on ? 'main' : 'soft'} /><T s={16} c={on ? 'main' : 'soft'} style={{ flexShrink: 1 }}>{under}</T></B></View>
         {DOSE[l.name] && !show ? <T s={16} c="soft">{DOSE[l.name]}</T> : l.kind === 'notify' && !show ? <I n={on ? 'bell' : 'chevron-right'} c="soft" s={20} /> : <Dose from={l.now} to={l.could} changed={show || turned} />}
       </Tap>
-      {isOpen ? <Rise id={`${l.kind}-${st}`}><B g={12} pb={10}>{s.news?.kind === l.kind && s.news.from === 'trip' ? <T s={17} f="strong">{s.news.result === 'on' ? 'It’s on. You’re back at the same line.' : 'Nothing changed, and nothing is lost.'}</T> : null}{body}</B></Rise> : null}
+      {isOpen ? <Rise id={`${l.kind}-${st}`}><B g={12} pb={10}>{s.news?.kind === l.kind && s.news.from === 'trip' ? <T s={17} f="strong">{s.news.result === 'on' ? 'It’s on. You’re back at the same line.' : 'Nothing changed, and nothing is lost.'}</T> : null}{s.said ? <Said bg="card" /> : null}{body}</B></Rise> : null}
     </B>;
   };
 
@@ -62,7 +62,7 @@ export default function V2() {
       <T s={34} f="title" head mt={8}>{WORKOUT.name}</T><T s={17} c="soft" mb={12}>{slept ? `${WORKOUT.about}. You slept ${SLEPT}.` : WORKOUT.about}</T>
       {LINES.slice(0, 3).map(line)}
       <B row mid spread minH={52}><T s={19} f="strong">Romanian deadlift</T><T s={16} c="soft">1 × 10, 40 kg</T></B><B row mid spread minH={52}><T s={19} f="strong">Calf raise</T><T s={16} c="soft">1 × 12, 8 kg each</T></B>
-      <B mt={14}>{line(LINES[3])}</B><Said mt={6} />
+      <B mt={14}>{line(LINES[3])}</B>{open ? null : <Said mt={6} />}
       {day === 0 ? <Word id="friday" label="Look at Friday’s plan" s={16} c="soft" onPress={() => { setDay(1); setOpen(null); }} mt={8} /> : null}
     </Page>{tabs()}
     {lead ? <Lead pic={PIC[lead]} title={LINES.find((l) => l.kind === lead)!.lead[0]} words={LINES.find((l) => l.kind === lead)!.lead[1]} onNext={() => { const k = lead; setLead(null); setTried(false); go({ type: 'ask', kind: k, types: ['sleep'] }); }} /> : null}

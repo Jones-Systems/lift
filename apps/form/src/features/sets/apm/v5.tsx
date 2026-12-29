@@ -40,14 +40,14 @@ export default function V5() {
     <T s={36} f="title" head>What Form can see</T><T s={17} c="soft" mt={6} mb={10}>Touch a sentence to change it.</T>
     {KINDS.map((k) => { const st = statusOf(s, k), isOpen = open === k, news = s.news?.kind === k ? s.news : null; return <View key={k}>
       <Sentence kind={k} open={isOpen} onPress={() => { setOpen(isOpen ? null : k); if (s.news) go({ type: 'heard' }); }} />
-      {isOpen ? <Rise id={`${k}-${st}`}><B bg="mist" r={24} p={18} g={14} mt={2} mb={16}>
+      {isOpen ? <Rise id={`${k}-${st}`}><B bg="mist" r={24} p={18} g={14} mt={2} mb={16}>{s.said ? <Said bg="card" /> : null}
         {news && !(news.from === 'question' && st === 'on') ? <T s={17} f="strong" accessibilityLiveRegion="polite">{heardNews(k, st, news.from === 'trip')}</T> : null}
         {st === 'on' ? <><T s={17}>{ABOUT[k].careful}</T><Btn kind="line" id={`stop-${k}`} label={CHANGE[k][2]} onPress={() => (k === 'health' ? go({ type: 'forget', say: 'Form stopped reading and deleted its copy.' }) : go({ type: 'use', kind: k, on: false, say: 'The sentence is back as it was.' }))} /></>
           : st === 'off' || st === 'nothing' ? <><T s={17}>{WAY[k]}</T>{k === 'health' ? <T s={16} c="soft">Form can’t open that page for you, only Settings itself.</T> : null}<Btn kind="line" id={`settings-${k}`} label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind: k })} /></>
             : <><T s={17}>{`${ABOUT[k].does} ${ABOUT[k].careful}`}</T><Btn id={`yes-${k}`} label={CHANGE[k][0]} onPress={() => lead.ask(k)} /><Btn kind="line" id={`leave-${k}`} label={CHANGE[k][1]} onPress={() => setOpen(null)} /></>}
       </B></Rise> : null}
     </View>; })}
-    <Said mt={8} />
+    {open ? null : <Said mt={8} />}
     <T s={16} c="soft" mt={16}>Form works the same whichever sentences you keep. What you log is always yours.</T>
   </Page>;
 

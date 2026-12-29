@@ -55,8 +55,9 @@ const OWN: Record<string, { d: string[]; circle?: [number, number, number] }> = 
 export type Pic = IconName | 'camera' | 'moon' | 'phone';
 export function I({ n, s = SIZE.icon, c = 'ink' }: { n: Pic; s?: number; c?: string }) {
   const { look } = useX(), color = toneOf(look, c)!, own = OWN[n];
-  if (!own) return hasIcon(n) ? <Icon name={n} size={s} color={color} /> : null;
-  return <Svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{own.d.map((d) => <Path key={d} d={d} />)}{own.circle ? <Circle cx={own.circle[0]} cy={own.circle[1]} r={own.circle[2]} /> : null}</Svg>;
+  const keep = { width: s, height: s, flexShrink: 0 };
+  if (!own) return hasIcon(n) ? <View style={keep}><Icon name={n} size={s} color={color} /></View> : null;
+  return <Svg style={keep} width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{own.d.map((d) => <Path key={d} d={d} />)}{own.circle ? <Circle cx={own.circle[0]} cy={own.circle[1]} r={own.circle[2]} /> : null}</Svg>;
 }
 export const PIC = { health: 'moon', camera: 'camera', mic: 'mic', notify: 'bell' } as const satisfies Record<string, Pic>;
 

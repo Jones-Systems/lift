@@ -23,7 +23,8 @@ function Twin({ kind, hand, auto, high, say }: { kind: Kind; hand: Side; auto: S
         : <Tap id={`${kind}-${id}`} label={side.name} onPress={pick} f={1} centre g={8} p={8} r={22}><I n={side.pic} s={26} /><T s={16} f="strong" mid lh={1.2}>{side.name}</T></Tap>}
     </View>);
   const stopped = <B f={1} bg="card" r={22} p={16} g={8} style={{ justifyContent: 'center' }}><T s={16}>{WAY[kind]}</T><Word id={`${kind}-settings`} label="Open iPhone Settings" s={16} onPress={() => go({ type: 'trip', kind })} /></B>;
-  return <B row bg="mist" r={28} p={6} g={2} h={(right && status !== 'on' ? Math.max(high, 176) : high) * (scale > 1.4 ? 1.25 : 1)}>{half(hand, !right, toHand, 'hand')}{half(status === 'on' ? auto : { ...auto, body: stopped }, right, toAuto, 'auto')}</B>;
+  const tall = (right && status !== 'on' ? Math.max(high, 176) : high) * (scale > 1.4 ? 1.25 : 1), grows = scale > 1.4 && kind !== 'camera';
+  return <B row bg="mist" r={28} p={6} g={2} h={grows ? undefined : tall} minH={grows ? tall : undefined}>{half(hand, !right, toHand, 'hand')}{half(status === 'on' ? auto : { ...auto, body: stopped }, right, toAuto, 'auto')}</B>;
 }
 /** Said once, under the control it belongs to. */
 function News({ kind }: { kind: Kind }) {
@@ -45,7 +46,7 @@ export default function V1() {
         <Tap id={`see-${k}-hand`} role="radio" on={!on} label={WAYS[k].hand} onPress={() => on && turnOff(k)} f={1} centre px={10} py={8} r={20} minH={60} bg={on ? undefined : 'card'}><T s={16} f="strong" c={on ? 'soft' : 'ink'} mid lh={1.25}>{WAYS[k].hand}</T></Tap>
         <Tap id={`see-${k}-auto`} role="radio" on={on} label={WAYS[k].auto} onPress={() => turnOn(k)} f={1} centre px={10} py={8} r={20} minH={60} bg={on ? 'card' : undefined}><T s={16} f="strong" c={on ? 'ink' : 'soft'} mid lh={1.25}>{WAYS[k].auto}</T></Tap>
       </B>
-      <B row mid spread g={8} px={6}><T s={16} c="soft" style={{ flex: 1 }}>{`${ABOUT[k].name}: ${plain(st).toLowerCase()}`}</T>{st === 'off' || st === 'nothing' ? <Word id={`see-${k}-settings`} s={16} label="iPhone Settings" onPress={() => trip(k)} /> : null}</B>
+      <B row mid spread g={8} px={6}><T s={16} c="soft" style={{ flex: 1 }}>{`${ABOUT[k].name}: ${plain(st)[0].toLowerCase()}${plain(st).slice(1)}`}</T>{st === 'off' || st === 'nothing' ? <Word id={`see-${k}-settings`} s={16} label="iPhone Settings" onPress={() => trip(k)} /> : null}</B>
     </B>; })}
     <Said />
   </Page>;
@@ -57,7 +58,7 @@ export default function V1() {
         <View><T s={30} f="title" head>{SQUAT.name}</T>{tight ? null : <T s={17} c="soft">{SQUAT.cues[x.set]}</T>}</View><Chips x={x} />
         {x.phase === 'lift' ? <View><Twin key="reps" kind="camera" high={tight ? 206 : 330} say="Back to tapping."
           hand={{ name: 'Tap each rep', pic: 'dumbbell', body: <TapCount x={x} /> }} auto={{ name: 'Camera', pic: 'camera', body: <CameraView x={x} /> }} /><News kind="camera" /><Said mt={8} />{works(s, 'camera') ? <Credit /> : null}</View>
-          : <Rise id="rest"><B row mid spread mb={8}><T s={17} f="strong">{`${repsWord(x.value)} logged. Rest 1:30`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B><Twin key="note" kind="mic" high={tight ? 150 : 200} say="Back to typing."
+          : <Rise id="rest">{tight ? null : <B mb={6}><T s={17} c="soft">Rest</T><T s={76} f="number" lh={1.1}>1:30</T></B>}<B row mid spread mb={8}><T s={17} f="strong">{`${repsWord(x.value)} logged${tight ? '. Rest 1:30' : ''}`}</T><Word id="undo-set" label="Undo" onPress={x.undo} /></B><Twin key="note" kind="mic" high={tight ? 150 : 200} say="Back to typing."
             hand={{ name: 'Type a note', pic: 'pencil', body: <B f={1} bg="card" r={22} p={14} g={8} centre>{typed ? <><T s={17} mid>{`“${x.note}”`}</T><Word id="note-clear" label="Change" s={16} onPress={() => { setTyped(false); x.setNote(''); }} style={{ alignSelf: 'center' }} /></> : <><T s={16} c="soft" mid>Anything to remember?</T><B row wrap g={8} style={{ justifyContent: 'center' }}>{['Felt steady', 'Heavy today'].map((w) => <Pill key={w} id={`note-${w}`} label={w} on={false} onPress={() => { x.setNote(w); setTyped(true); }} />)}</B></>}</B> }}
             auto={{ name: 'Say it', pic: 'mic', body: <Say onText={x.setNote} note={x.note} /> }} /><News kind="mic" /><Said mt={8} /></Rise>}
       </B>

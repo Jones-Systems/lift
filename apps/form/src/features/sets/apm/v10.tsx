@@ -19,7 +19,7 @@ const BAR = 56;
 const ORDER: readonly Kind[] = ['camera', 'mic', 'notify', 'health'];
 
 export default function V10() {
-  const { s, go, opening, tight, calm, w } = useX(), after = ['ask', 'yes', 'no', 'settings', 'back'].includes(opening);
+  const { s, go, opening, tight, calm, w, scale } = useX(), after = ['ask', 'yes', 'no', 'settings', 'back'].includes(opening);
   const [at, setAt] = useState<'today' | 'set' | 'sum' | 'jobs'>(after ? 'sum' : opening === 'see' || opening === 'some' ? 'jobs' : 'today'), [from, setFrom] = useState<'today' | 'sum'>('today'), [kept, setKept] = useState(false), [open, setOpen] = useState<Kind | null>(opening === 'some' ? 'health' : null), [day, setDay] = useState<0 | 1>(opening === 'later' ? 1 : 0), x = useSet(2);
   const lead = useLead();
   useScreen(`${at}-${open}-${day}-${x.phase}-${lead.open}`);
@@ -37,7 +37,7 @@ export default function V10() {
 
   if (at === 'sum') { const width = w - 40, news = s.news?.kind === 'camera' ? s.news : null; return <Page id="sum" gutter={20} head={<B minH={44} style={{ justifyContent: 'center' }}><T s={17} c="soft">{`${WORKOUT.name}, saved`}</T></B>} foot={<Btn kind={cam || kept || st === 'off' ? 'main' : 'quiet'} id="done" label="Done" onPress={() => { go({ type: 'heard' }); setDay(1); setAt('today'); }} />}>
     <T s={tight ? 84 : 104} f="number" head lh={1}>{cam ? left : all}</T><T s={24} f="title">{cam ? 'taps next time' : 'taps by hand today'}</T>
-    <B row g={4} h={56} mt={18} accessible accessibilityLabel={ORDER.map((k) => `${JOB[k][0]} ${TAPS[k]}`).join(', ')}>{ORDER.map((k) => { const gone = works(s, k); return <View key={k} style={[{ height: BAR }, { width: Math.max(12, (TAPS[k] / all) * (width - 40)) }, melt('background-color,opacity', MOVE.slow, calm)]}><B f={1} r={16} bg={gone ? undefined : k === 'camera' ? 'main' : 'deep'} line={gone ? 'main' : undefined} lineW={2} px={k === 'camera' ? 16 : 0} style={{ justifyContent: 'center' }}>{k === 'camera' ? <T s={17} f="strong" c={gone ? 'main' : 'onMain'} numberOfLines={1}>{gone ? 'The camera counts' : `${TAPS[k]} rep taps`}</T> : null}</B></View>; })}</B>
+    <B row g={4} h={56} mt={18} accessible accessibilityLabel={ORDER.map((k) => `${JOB[k][0]} ${TAPS[k]}`).join(', ')}>{ORDER.map((k) => { const gone = works(s, k); return <View key={k} style={[{ height: BAR }, { width: Math.max(12, (TAPS[k] / all) * (width - 40)) }, melt('background-color,opacity', MOVE.slow, calm)]}><B f={1} r={16} bg={gone ? undefined : k === 'camera' ? 'main' : 'deep'} line={gone ? 'main' : undefined} lineW={2} px={k === 'camera' ? 16 : 0} style={{ justifyContent: 'center' }}>{k === 'camera' ? <T s={17} f="strong" c={gone ? 'main' : 'onMain'} numberOfLines={1}>{gone ? (scale > 1.4 ? 'By camera' : 'The camera counts') : `${TAPS[k]} rep taps`}</T> : null}</B></View>; })}</B>
     <T s={16} c="soft" mt={8}>{`${TAPS.mic} taps for numbers and notes, ${TAPS.notify} looks at the day, 1 answer about sleep`}</T>
     <Rise id={`${st}-${kept}`}><B bg="mist" r={26} p={20} g={12} mt={22}>
       {cam ? <><T s={22} f="title">{news?.from === 'trip' ? 'The camera is on' : 'Counting is Form’s job now'}</T><T s={17}>{`From Friday, on this phone only. The picture isn’t kept.`}</T><Word id="undo-camera" label="Take it back" onPress={() => go({ type: 'use', kind: 'camera', on: false })} /></>

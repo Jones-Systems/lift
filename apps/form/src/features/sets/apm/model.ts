@@ -37,7 +37,8 @@ export function found(s: State, type: HealthType): 'notAsked' | 'found' | 'nothi
   if (!s.health.asked.includes(type)) return 'notAsked';
   return s.health.shared.includes(type) && RECORDED.includes(type) ? 'found' : 'nothing';
 }
-export function statusOf(s: State, kind: Kind, types: readonly HealthType[] = s.health.asked): Status {
+/** For Health, the types this is about. Most pages talk about sleep, so that is what counts unless they say otherwise. */
+export function statusOf(s: State, kind: Kind, types: readonly HealthType[] = ['sleep']): Status {
   if (kind === 'health') {
     if (!types.some((t) => s.health.asked.includes(t))) return 'unasked';
     if (!types.some((t) => found(s, t) === 'found')) return 'nothing';
