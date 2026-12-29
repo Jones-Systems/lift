@@ -9,7 +9,7 @@ export type Person = {
 };
 /** Natural skin and hair, and training clothes in the greys and greens of the app. */
 export const DAYLIGHT: Person = {
-  skin: '#c4916f', hair: '#574539', face: '#3b2b25', shirt: '#a9bab3', shorts: '#4a615c', sock: '#e2dfd4', shoe: '#6f827d', sole: '#ece8dc',
+  skin: '#c4916f', hair: '#574539', face: '#3b2b25', shirt: '#a9bab3', shorts: '#4a615c', sock: '#e2dfd4', shoe: '#6f827d', sole: '#93a39e',
   shadeTint: '#94867c', rim: '#f7f1e4', shadow: '#24403a', shade: 0.24, steel: '#b3bab7', plate: '#647872', plateInner: '#95a5a0', bench: '#647872',
 };
 /** The scanned build with its muscles softened, so the position is what you see. */

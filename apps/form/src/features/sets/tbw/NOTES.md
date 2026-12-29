@@ -39,5 +39,5 @@ Open one with `?gallery=1&page=set-tbw&chrome=0&v=1` (to `v=10`) and add `&state
 ## Borrowed files
 
 - `reorder.ts` follows the drag-to-reorder hook of the "Arrange today's workout" design.
-- `person/` follows the 3D person of the layout studies and draws the app's own body and movements. It runs on the web only; elsewhere the picture is left out and the words carry the page.
+- `person/` follows the 3D person of the layout studies and draws the app's own body and movements. It runs on the web only; elsewhere the picture is left out and the words carry the page. `body.tsx` puts the names of the parts beside that person and turns it round for the back.
 - `assets/` holds Newsreader (SIL Open Font License, see `newsreader-OFL.txt`), used by the refined takes.

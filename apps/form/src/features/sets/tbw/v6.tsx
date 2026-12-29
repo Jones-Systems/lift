@@ -16,6 +16,8 @@ const ABOUT: Record<PlaceId, { name: string; open: string; from: readonly string
 };
 const empty: Sheet = [{ id: 'begin', moves: [], sets: 2, amount: 10, rest: 30, turn: false, shut: false }, { id: 'main', moves: [], sets: 3, amount: 8, rest: 90, turn: false, shut: false }, { id: 'small', moves: [], sets: 2, amount: 12, rest: 30, turn: false, shut: false }, { id: 'end', moves: [], sets: 2, amount: 30, rest: 45, turn: false, shut: false }];
 const full: Sheet = empty.map((p) => ({ ...p, moves: ({ begin: ['glute-bridge'], main: ['romanian-deadlift', 'overhead-press'], small: [], end: ['farmer-carry'] } as Record<PlaceId, string[]>)[p.id] }));
+/** Two weeks on, the one place that grows has grown. */
+const grown: Sheet = full.map((p) => (p.id === 'main' ? { ...p, amount: p.amount + 2 } : p));
 /** Seconds for what is held, repetitions for the rest, so one phrase can cover a place. */
 const amountOf = (p: Place, id: string) => (moveOf(id).hold ? (p.amount < 15 ? 30 : p.amount) : p.amount > 20 ? 10 : p.amount);
 const itemsOf = (s: Sheet): Item[] => s.flatMap((p) => (p.shut ? [] : p.moves.map((id) => item(id, { key: `${p.id}-${id}`, sets: p.sets, amount: amountOf(p, id), rest: p.rest, ...(p.turn && p.moves.length > 1 ? { pair: p.id } : {}) }))));
@@ -25,7 +27,7 @@ type At = 'plan' | 'sheet' | 'weeks' | 'saved' | 'later';
 export function Take6({ state }: { state: string }) {
   const l = useLook(), begun = ['some', 'missing', 'words', 'weeks', 'saved', 'later', 'choose'].includes(state), [at, go] = useState<At>(({ blank: 'sheet', some: 'sheet', missing: 'sheet', words: 'sheet', choose: 'sheet', weeks: 'weeks', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? 'plan');
   useTell(at);
-  const [h, setH] = useState<{ now: Sheet; was: Sheet | null; note: string | null; at: PlaceId | null }>({ now: begun ? full : empty, was: null, note: null, at: null }), [name, setName] = useState(begun ? 'A good Thursday' : ''), [day, setDay] = useState<Day>('Thu'), [pick, setPick] = useState<PlaceId | null>(state === 'choose' ? 'small' : null), [words, setWords] = useState<PlaceId | null>(state === 'words' ? 'main' : null), [weeks, setWeeks] = useState(state === 'later' ? 6 : 1), [grow, setGrow] = useState<PlaceId | null>('main'), [old, setOld] = useState(false);
+  const [h, setH] = useState<{ now: Sheet; was: Sheet | null; note: string | null; at: PlaceId | null }>({ now: state === 'later' ? grown : begun ? full : empty, was: null, note: null, at: null }), [name, setName] = useState(begun ? 'A good Thursday' : ''), [day, setDay] = useState<Day>('Thu'), [pick, setPick] = useState<PlaceId | null>(state === 'choose' ? 'small' : null), [words, setWords] = useState<PlaceId | null>(state === 'words' ? 'main' : null), [weeks, setWeeks] = useState(state === 'later' ? 6 : 1), [grow, setGrow] = useState<PlaceId | null>('main'), [old, setOld] = useState(false);
   const sheet = h.now, items = itemsOf(sheet), change = (id: PlaceId, to: Partial<Place>, note?: string) => setH({ now: sheet.map((p) => (p.id === id ? { ...p, ...to } : p)), was: sheet, note: note ?? null, at: id }), undo = () => { if (h.was) setH({ now: h.was, was: null, note: null, at: null }); }, later = at === 'later';
   const act = (a: Act) => { if (a.do === 'add') { const mv = moveOf(a.move), id: PlaceId = mv.small ? 'small' : mv.kind === 'trunk' ? 'end' : 'main', p = sheet.find((x) => x.id === id)!; change(id, { moves: [...p.moves, a.move], shut: false }, `${mv.name} is under ${ABOUT[id].name.toLowerCase()}`); } else if (a.do === 'drop') { const [id, ...m] = a.key.split('-'), p = sheet.find((x) => x.id === id)!; change(id as PlaceId, { moves: p.moves.filter((x) => x !== m.join('-')) }, 'Taken out'); } else if (a.do === 'shorter') change('main', { sets: Math.max(1, sheet[1].sets - 1) }, 'One set less'); };
 
@@ -34,7 +36,7 @@ export function Take6({ state }: { state: string }) {
       <Week on={day} busy={at === 'saved' ? { [day]: name } : {}} onPick={setDay} />
       {at === 'saved' ? (
         <Arrive><Box g={14}><Box g={4}><T s="lead" face="italic" soft>{weeks > 1 ? `${dayOf(day).name}s, ${dateIn(day, 1)} to ${dateIn(day, weeks)}` : `${dayOf(day).name}, ${dateIn(day, 1)}`}</T><T s="title" head>{name || 'Untitled'}</T></Box>
-          {sheet.filter((p) => !p.shut && p.moves.length).map((p) => <Box key={p.id} g={0}><T s="small" soft>{ABOUT[p.id].name}</T><T s="lead" face="title">{list(p.moves.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)))}</T></Box>)}
+          {sheet.filter((p) => !p.shut && p.moves.length).map((p) => <Box key={p.id} g={0}><T s="small" soft>{ABOUT[p.id].name}</T><T s="lead" face="title">{list(p.moves.map((id, i) => (i ? moveOf(id).low : moveOf(id).name)))}</T></Box>)}
           <T soft>{`${Cap(about(items))}. Saved, and it waits until you press Start.`}</T><Box row wrap g={20}><Link testID="tbw-open" label="Open the page" onPress={() => go('sheet')} /><Link testID="tbw-copy" label="Copy to another day" onPress={() => { setName(`${name}, again`); setDay('Sun'); go('sheet'); }} /></Box></Box></Arrive>
       ) : (
         <Box g={16}><Box g={4}><T s="title" head>{`${dayOf(day).name} is open`}</T><T soft>A workout has four places here. Fill the ones you want and leave the rest.</T></Box>
@@ -48,7 +50,7 @@ export function Take6({ state }: { state: string }) {
       <Week on={day} onPick={setDay} />
       <Box row wrap g={8}>{([[1, 'One day'], [4, 'Four weeks'], [6, 'Six weeks'], [8, 'Eight weeks']] as const).map(([n, s]) => <Chip key={n} label={s} on={weeks === n} onPress={() => setWeeks(n)} testID={`tbw-weeks-${n}`} />)}</Box>
       {weeks > 1 ? <Arrive><Box g={12}><T s="head" head>One place can grow. Which?</T><T soft>The other places stay as they are, so only one thing asks more of you.</T>
-        <Box>{sheet.filter((p) => p.moves.length && !p.shut).map((p) => { const on = grow === p.id; return <Tap key={p.id} testID={`tbw-grow-${p.id}`} role="radio" on={on} label={ABOUT[p.id].name} onPress={() => setGrow(on ? null : p.id)} row g={12} minH={62} px={14} mx={-14} r={l.small} bg={on ? l.wash : undefined} down={l.quiet}><Box f><T s="lead" face="title" c={on ? l.main : undefined}>{ABOUT[p.id].name}</T><T s="small" soft>{on ? growSay(p, weeks) : phrase(p)}</T></Box>{on ? <Ico name="check" c={l.main} /> : null}</Tap>; })}</Box>
+        <Box>{sheet.filter((p) => p.moves.length && !p.shut).map((p) => { const on = grow === p.id; return <Tap key={p.id} testID={`tbw-grow-${p.id}`} role="radio" on={on} label={ABOUT[p.id].name} onPress={() => setGrow(on ? null : p.id)} row g={12} minH={66} py={8} px={14} mx={-14} r={l.small} bg={on ? l.wash : undefined} down={l.quiet}><Box f><T s="lead" face="title" c={on ? l.main : undefined}>{ABOUT[p.id].name}</T><T s="small" soft>{on ? growSay(p, weeks) : phrase(p)}</T></Box>{on ? <Ico name="check" c={l.main} /> : null}</Tap>; })}</Box>
         {g ? null : <T soft>Nothing grows. Every week is the same page.</T>}</Box></Arrive> : null}
     </Page>); }
   return (

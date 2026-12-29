@@ -19,6 +19,8 @@ test('a line that is not clear asks, and never fills itself in', () => {
   assert.equal(curls.amount, null); assert.ok(curls.ask, 'a missing number is asked about');
   assert.ok(band.ask && band.ask.answers.length >= 2, 'an unclear name offers choices');
   assert.equal(m.read('zorbing 3x10').move, null);
+  const rested = m.read('rdl 3x10 65 rest 2 min');
+  assert.deepEqual([rested.load, rested.rest], [65, 120], 'a rest written after a weight does not lose the weight');
   const settled = m.settle(curls, { amount: 12 });
   assert.equal(settled.ask, null); assert.equal(m.fromRead(settled).amount, 12);
 });
@@ -39,6 +41,8 @@ test('a day filled for you stays within the minutes and says what it leaves out'
     assert.ok(items.length > 1); assert.ok(m.minutes(items) <= mins + 1, `${m.minutes(items)} of ${mins}`);
   }
   assert.ok(m.gaps([m.item('goblet-squat'), m.item('push-up'), m.item('plank')]).includes('pull'));
+  const curls = [m.item('biceps-curl'), m.item('goblet-squat')];
+  assert.equal(m.setsBy(curls).pull, 0); assert.ok(m.gaps(curls).includes('pull'), 'the count and the note agree');
 });
 
 test('weeks grow from the first one and leave it as it was', () => {

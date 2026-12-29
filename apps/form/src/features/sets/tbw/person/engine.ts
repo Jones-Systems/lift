@@ -17,7 +17,9 @@ const VIEW: Record<MoveId, readonly [yaw: number, pitch: number, zoom: number]> 
   'back-squat': [0.95, 0.1, 1.08], 'bent-over-row': [1.05, 0.12, 1.08], 'push-up': [1.15, 0.16, 1.1], 'calf-raise': [0.7, 0.08, 1.08], 'reverse-lunge': [1.0, 0.1, 1.06], 'lateral-raise': [0.45, 0.08, 1.06],
   'bench-press': [2.55, 0.4, 1.06], 'romanian-deadlift': [1.1, 0.12, 1.06], deadlift: [1.0, 0.12, 1.06], 'overhead-press': [0.55, 0.08, 1], 'pull-up': [0.7, 0.06, 1], 'biceps-curl': [0.6, 0.08, 1.06],
 };
-const PART: Record<Place, readonly string[]> = { shoulders: ['humL'], hips: ['femL'], knees: ['tibR'], elbows: ['ulnaL'], hands: ['handL'], feet: ['footL'], chest: ['thorax'], middle: ['L4'], spine: ['L1'], upperArms: ['ulnaL', 'ulnaR'] };
+const PART: Record<Place, readonly string[]> = { shoulders: ['humL', 'humR'], hips: ['femL', 'femR'], knees: ['tibL', 'tibR'], elbows: ['ulnaL', 'ulnaR'], hands: ['handL', 'handR'], feet: ['footL', 'footR'], chest: ['neckA', 'thorax'], middle: ['L4'], spine: ['scapL', 'scapR', 'thorax'], upperArms: ['ulnaL', 'ulnaR'] };
+/** Parts that come in pairs are pointed at on one side of the picture. */
+const SIDE: Partial<Record<Place, 'l' | 'r'>> = { shoulders: 'l', elbows: 'l', hips: 'l', knees: 'r' };
 /** A calm pace to follow with the eyes. */
 const PACE = 0.72;
 type Host = { canvas: HTMLCanvasElement; props: FigureProps; began: number; from: number; to: number; ms: number; t: number };
@@ -67,7 +69,7 @@ export class FigureEngine {
 
   private paint(h: Host): void {
     const { canvas, props } = h, r = this.renderer, w = canvas.clientWidth, high = canvas.clientHeight; if (w < 4 || high < 4 || !r.ready) return;
-    this.use(props.move); r.look = props.person;
+    this.use(props.move); r.look = props.person; r.bare = !!props.bare;
     const c = props.camera ?? {}, [yaw, pitch, zoom] = VIEW[props.move], ctx = canvas.getContext('2d'); if (!ctx) return;
     const W = Math.round(w * r.scale), H = Math.round(high * r.scale); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } else ctx.clearRect(0, 0, W, H);
     const draw = (at: number, wide: number) => {
@@ -86,7 +88,8 @@ export class FigureEngine {
   private tellPlaces(h: Host): void {
     const { onPlaces, plate } = h.props, view = this.lastView; if (!onPlaces || plate || !view) return;
     const { vp } = this.renderer.camera(view), row = this.player.frame.row, out = {} as Record<Place, readonly [number, number]>;
-    for (const place of Object.keys(PART) as Place[]) { const [x, y, z] = this.middleOf(PART[place], row), at = (r: number) => vp[r] * x + vp[4 + r] * y + vp[8 + r] * z + vp[12 + r], w = at(3) || 1; out[place] = [at(0) / w * 0.5 + 0.5, 0.5 - at(1) / w * 0.5]; }
+    const seen = (bones: readonly string[]): readonly [number, number] => { const [x, y, z] = this.middleOf(bones, row), at = (r: number) => vp[r] * x + vp[4 + r] * y + vp[8 + r] * z + vp[12 + r], w = at(3) || 1; return [at(0) / w * 0.5 + 0.5, 0.5 - at(1) / w * 0.5]; };
+    for (const place of Object.keys(PART) as Place[]) { const side = SIDE[place], two = side ? PART[place].map((b) => seen([b])).sort((a, b) => a[0] - b[0]) : []; out[place] = side === 'l' ? two[0] : side === 'r' ? two[two.length - 1] : seen(PART[place]); }
     onPlaces(out);
   }
   private middleOf(bones: readonly string[], row: Float32Array): number[] {

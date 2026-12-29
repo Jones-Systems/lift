@@ -5,7 +5,7 @@ import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, Te
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { DAYS, doAct, hear, moveOf, restSay, step, unit, weigh, type Act, type Day, type Draft, type Field as NumberField, type Heard, type Item, type Move } from './model';
+import { DAYS, doAct, hear, lower, moveOf, restSay, step, unit, weigh, type Act, type Day, type Draft, type Field as NumberField, type Heard, type Item, type Move } from './model';
 import { useReorder, type Reorder } from './reorder';
 import { clear, looks, phone, sheet, size, type, type Look, type Size } from './tokens';
 
@@ -106,7 +106,7 @@ export function Step({ name, value, less, more, canLess = true, canMore = true, 
       <T s="small" soft>{name}</T>
       <Box row bg={bg ?? l.quiet} r={l.small + 4} minH={50} jc="space-between">
         <Tap testID={testID && `${testID}-less`} label={`Less: ${name}`} onPress={less} off={!canLess} w={46} h={50} ai="center" jc="center" r={l.small + 4} down={l.quietDown}><Ico name="minus" s={20} c={l.main} /></Tap>
-        <View style={st.shrink} accessible accessibilityLabel={`${name}: ${value}`}><T b center testID={testID}>{value}</T></View>
+        <View style={st.shrink} accessible accessibilityLabel={`${name}: ${value}`}><T b center s={value.length > 8 ? 'small' : 'body'} testID={testID}>{value}</T></View>
         <Tap testID={testID && `${testID}-more`} label={`More: ${name}`} onPress={more} off={!canMore} w={46} h={50} ai="center" jc="center" r={l.small + 4} down={l.quietDown}><Ico name="plus" s={20} c={l.main} /></Tap>
       </Box>
     </Box>
@@ -243,7 +243,7 @@ export function useBuild(seed: () => Draft, shift: (items: readonly Item[], from
     num: (key, field, by) => change((d) => ({ items: step(d.items, key, field, by) })),
     act: (act, _words, at = 'list') => {
       const name = act.do === 'add' ? moveOf(act.move).name : act.do === 'drop' ? moveOf(h.d.items.find((x) => x.key === act.key)?.move ?? act.key).name : '', next = doAct(h.d.items, act), key = act.do === 'add' ? next[next.length - 1].key : at;
-      change({ items: next }, act.do === 'add' ? `Added ${name.toLowerCase()}` : act.do === 'drop' ? `Took out ${name.toLowerCase()}` : 'One set less', at === 'item' ? key : at);
+      change({ items: next }, act.do === 'add' ? `Added ${lower(name)}` : act.do === 'drop' ? `Took out ${lower(name)}` : 'One set less', at === 'item' ? key : at);
     },
     move: (from, to) => { const x = h.d.items[from]; change((d) => ({ items: shift(d.items, from, to) }), `Moved to ${to + 1} of ${h.d.items.length}`, x?.key); },
   };

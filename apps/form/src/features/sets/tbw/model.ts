@@ -5,7 +5,7 @@ export type Area = 'shoulders' | 'arms' | 'back' | 'chest' | 'middle' | 'hips' |
 export type Small = 'shoulders' | 'hips' | 'feet';
 export type Figure = 'back-squat' | 'reverse-lunge' | 'calf-raise' | 'deadlift' | 'romanian-deadlift' | 'bench-press' | 'push-up' | 'overhead-press' | 'lateral-raise' | 'bent-over-row' | 'pull-up' | 'biceps-curl';
 export type Move = {
-  id: string; name: string; kind: Kind; areas: readonly Area[]; /** Works the small muscles round a joint. */ small?: Small;
+  id: string; name: string; /** The name inside a sentence. */ low: string; kind: Kind; areas: readonly Area[]; /** Works the small muscles round a joint. */ small?: Small;
   /** Counted in seconds. */ hold?: boolean; /** Done once on each side. */ sides?: boolean; load: 'lb' | 'body' | 'band';
   sets: number; amount: number; rest: number; /** What it is, in one plain line. */ about: string; figure?: Figure; aka: readonly string[];
 };
@@ -90,6 +90,8 @@ export function short(x: Item): string { const mv = moveOf(x.move); return `${x.
 export const say = (x: Item, open?: string): string => (moveOf(x.move).load === 'lb' ? `${short(x)} · ${weigh(x, open)}` : short(x));
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const inWords = (n: number): string => NUMBER[n] ?? String(n);
+/** For the middle of a sentence. Proper nouns keep their capital. */
+export const lower = (s: string): string => (s.startsWith('Romanian') ? s : s.toLowerCase());
 export const Cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 export const list = (words: readonly string[]): string => (words.length < 2 ? words[0] ?? '' : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
@@ -115,17 +117,18 @@ export const about = (items: readonly Item[]): string => `about ${minutes(items)
 /* ---------------- what is in it, and what is not ---------------- */
 
 export type GapId = 'pull' | 'push' | 'small-shoulders' | 'small-hips' | 'legs';
-export const GAPS: Record<GapId, { /** "Nothing here ___." */ verb: string; noun: string; moves: readonly string[] }> = {
-  pull: { verb: 'pulls', noun: 'pulling', moves: ['bent-over-row', 'seated-row', 'pull-up'] },
-  push: { verb: 'pushes', noun: 'pushing', moves: ['push-up', 'overhead-press'] },
-  'small-shoulders': { verb: 'works the small muscles around the shoulders', noun: 'the small muscles around the shoulders', moves: ['band-turn-out', 'band-pull-apart'] },
-  'small-hips': { verb: 'works the small muscles around the hips', noun: 'the small muscles around the hips', moves: ['side-leg-raise', 'band-walk'] },
-  legs: { verb: 'works the legs', noun: 'the legs', moves: ['goblet-squat', 'reverse-lunge'] },
+export const GAPS: Record<GapId, { /** "Nothing here ___." */ verb: string; /** Said whole, about one workout. */ miss: string; moves: readonly string[] }> = {
+  pull: { verb: 'pulls toward you', miss: 'There is no row or pull-up in it.', moves: ['bent-over-row', 'seated-row', 'pull-up'] },
+  push: { verb: 'pushes', miss: 'There is no pushing in it.', moves: ['push-up', 'overhead-press'] },
+  'small-shoulders': { verb: 'works the small muscles around the shoulders', miss: 'It leaves out the small muscles around the shoulders.', moves: ['band-turn-out', 'band-pull-apart'] },
+  'small-hips': { verb: 'works the small muscles around the hips', miss: 'It leaves out the small muscles around the hips.', moves: ['side-leg-raise', 'band-walk'] },
+  legs: { verb: 'works the legs', miss: 'It leaves the legs alone.', moves: ['goblet-squat', 'reverse-lunge'] },
 };
 /** What a workout leaves out, most telling first. A note about what is there, not a verdict. */
+const pulls = (x: Move) => x.kind === 'pull' && !x.small && x.areas.includes('back');
 export function gaps(items: readonly Item[]): GapId[] {
   const all = items.map((x) => moveOf(x.move)), has = (test: (x: Move) => boolean) => all.some(test), out: GapId[] = []; if (all.length < 2) return out;
-  if (!has((x) => x.kind === 'pull' && !x.small && x.areas.includes('back'))) out.push('pull');
+  if (!has(pulls)) out.push('pull');
   if (!has((x) => x.kind === 'push')) out.push('push');
   if (has((x) => x.areas.includes('shoulders') || x.areas.includes('chest')) && !has((x) => x.small === 'shoulders')) out.push('small-shoulders');
   if (has((x) => x.kind === 'hips' || x.kind === 'legs') && !has((x) => x.small === 'hips')) out.push('small-hips');
@@ -133,9 +136,9 @@ export function gaps(items: readonly Item[]): GapId[] {
   return out;
 }
 export type Tally = { push: number; pull: number; hips: number; legs: number; trunk: number; small: number };
-/** Sets of each kind of work. The small-muscle count overlaps the others. */
+/** Sets of each kind of work. Curls and light bands do not count as pulling. The small-muscle count overlaps the others. */
 export function setsBy(items: readonly Item[]): Tally {
-  const n: Tally = { push: 0, pull: 0, hips: 0, legs: 0, trunk: 0, small: 0 }; for (const x of items) { const mv = moveOf(x.move); n[mv.kind] += x.sets; if (mv.small) n.small += x.sets; } return n;
+  const n: Tally = { push: 0, pull: 0, hips: 0, legs: 0, trunk: 0, small: 0 }; for (const x of items) { const mv = moveOf(x.move); if (mv.kind !== 'pull' || pulls(mv)) n[mv.kind] += x.sets; if (mv.small) n.small += x.sets; } return n;
 }
 
 /* ---------------- weeks ---------------- */
@@ -185,7 +188,7 @@ const LIKELY: readonly [RegExp, readonly string[]][] = [
 export function read(words: string): Read {
   const t = clean(words), move = findMove(words), pair = /^\s*\+/.test(words), nums = /(\d+)\s*(?:x|×|sets of)\s*(\d+|\?)?/.exec(t), one = /(\d+)\s*(?:reps|times)/.exec(t);
   const sets = nums ? Number(nums[1]) : null, amount = nums?.[2] && nums[2] !== '?' ? Number(nums[2]) : !nums && one ? Number(one[1]) : null;
-  const after = nums ? t.slice(nums.index + nums[0].length) : t, weight = /(\d+)\s*(?:lbs?|pounds)\b/.exec(t) ?? /@\s*(\d+)/.exec(after) ?? /^\s+(\d+)\s*$/.exec(after), rest = /rest\s*(\d+)\s*(min|m\b|s|sec)?/.exec(t);
+  const after = nums ? t.slice(nums.index + nums[0].length) : t, weight = /(\d+)\s*(?:lbs?|pounds)\b/.exec(t) ?? /@\s*(\d+)/.exec(after) ?? /^\s+(\d+)\b(?!\s*(?:s\b|sec|m\b|min|each|reps))/.exec(after), rest = /rest\s*(\d+)\s*(min|m\b|s|sec)?/.exec(t);
   const base: Read = { words, move, sets, amount, load: weight ? Number(weight[1]) : null, rest: rest ? Number(rest[1]) * (rest[2]?.startsWith('m') ? 60 : 1) : null, pair, ask: null };
   if (!move) {
     const near = LIKELY.find(([test]) => test.test(t))?.[1] ?? ['bent-over-row', 'goblet-squat'];
@@ -224,13 +227,13 @@ export function hear(text: string, items: readonly Item[]): Heard {
   if (/pain|hurt|ache|aching|sore|dizz|numb|injur|swollen|swell/.test(t)) return { says: 'Something that hurts is worth showing to a doctor or a physical therapist before you train it. Your workout is kept as it is.', answers: [{ label: 'Keep it for later', act: NONE }] };
   if (/short|less time|too long|quick/.test(t) && items.length) return { says: `It is ${about(items)} now. One set less of the longest movement would shorten it.`, answers: [{ label: 'Take a set off', act: { do: 'shorter' } }, { label: 'Leave it', act: NONE }] };
   const found = findMove(text), mine = found ? items.find((x) => x.move === found) : undefined;
-  if (found && mine && /no |without|remove|take|drop|out/.test(t)) return { says: `Take ${moveOf(found).name.toLowerCase()} out?`, answers: [{ label: 'Take it out', act: { do: 'drop', key: mine.key } }, { label: 'Keep it', act: NONE }] };
+  if (found && mine && /no |without|remove|take|drop|out/.test(t)) return { says: `Take ${moveOf(found).low} out?`, answers: [{ label: 'Take it out', act: { do: 'drop', key: mine.key } }, { label: 'Keep it', act: NONE }] };
   if (found && mine) return { says: `${moveOf(found).name} is already in here.`, answers: [{ label: 'All right', act: NONE }] };
-  if (found) return { says: `Add ${moveOf(found).name.toLowerCase()}, ${short(item(found))}?`, answers: [{ label: 'Add it', act: { do: 'add', move: found } }, { label: 'No', act: NONE }] };
+  if (found) return { says: `Add ${moveOf(found).low}, ${short(item(found))}?`, answers: [{ label: 'Add it', act: { do: 'add', move: found } }, { label: 'No', act: NONE }] };
   const area = AREAS.find((a) => t.includes(a.name.toLowerCase().replace(/s$/, ''))), near = MOVES.filter((x) => !!area && x.areas[0] === area.id && !items.some((i) => i.move === x.id)).slice(0, 2);
   if (near.length) return { says: `Two for the ${area?.name.toLowerCase()}:`, answers: near.map((x) => ({ label: x.name, act: { do: 'add', move: x.id } })) };
   const gap = gaps(items)[0], first = gap ? GAPS[gap].moves[0] : null;
-  return { says: 'I did not get that. I can add a movement, take one out, or make it shorter.', answers: [...(first ? [{ label: `Add ${moveOf(first).name.toLowerCase()}`, act: { do: 'add', move: first } as Act }] : []), { label: 'Never mind', act: NONE }] };
+  return { says: 'I did not get that. I can add a movement, take one out, or make it shorter.', answers: [...(first ? [{ label: `Add ${moveOf(first).low}`, act: { do: 'add', move: first } as Act }] : []), { label: 'Never mind', act: NONE }] };
 }
 export function doAct(items: readonly Item[], act: Act): Item[] {
   if (act.do === 'add') return add(items, act.move); if (act.do === 'drop') return remove(items, act.key); if (act.do === 'none') return [...items];

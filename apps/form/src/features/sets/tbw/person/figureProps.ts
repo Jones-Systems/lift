@@ -13,6 +13,7 @@ export type FigureProps = {
   /** Draws these moments side by side and does not move. */ plate?: readonly Moment[];
   /** Goes up when the movement should be shown once more. */ again?: number;
   /** Shows no movement when it first appears. */ quiet?: boolean;
+  /** Stands with nothing in the hands. */ bare?: boolean;
   /** Where each part of the body is in the picture, as shares of its width and height, once the person stands still. */ onPlaces?: (at: Record<Place, readonly [number, number]>) => void;
   still: boolean; label: string;
 };

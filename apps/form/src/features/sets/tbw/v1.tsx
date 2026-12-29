@@ -4,7 +4,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { TextInput } from 'react-native';
 import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, Input, Link, Page, T, Tabs, Tap, useLook, useRoom, useRows, Week, useTell } from './kit';
-import { about, dateIn, dayOf, fromRead, gaps, GAPS, hear, inWeek, moveOf, NOTE, plural, read, readWhen, ruleSay, SAVED, say, settle, shift, suggest, tidy, weigh, type Act, type Ask, type Item, type Read } from './model';
+import { about, dateIn, dayOf, fromRead, gaps, GAPS, hear, inWeek, lower, moveOf, NOTE, plural, read, readWhen, ruleSay, SAVED, say, settle, shift, suggest, tidy, weigh, type Act, type Ask, type Item, type Read, type Rule } from './model';
 
 type Line = { key: string; r: Read };
 type Held = { lines: readonly Line[]; was: readonly Line[] | null; note: string | null; at: string | null };
@@ -31,9 +31,9 @@ export function Take1({ state }: { state: string }) {
   const rows = useRows({ keys: h.lines.map((x) => x.key), nameOf, move: (from, to) => change(shiftLines(h.lines, from, to), `Moved to line ${to + 1}`, h.lines[from].key), hush: () => { setEdit(null); setH((s) => ({ ...s, note: null, at: null })); }, onTap: (key) => begins(key) });
   const begins = (key: string) => { const x = h.lines.find((i) => i.key === key); if (!x) return; setEdit(key); setWords(x.r.words); };
   const keep = (key: string) => { const old = h.lines.find((x) => x.key === key); setEdit(null); if (!old || old.r.words === words) return; if (!words.trim()) { drop(key); return; } change(h.lines.map((x) => (x.key === key ? { key, r: read(words) } : x)), 'Line changed', key); };
-  const drop = (key: string) => { const i = h.lines.findIndex((x) => x.key === key); setEdit(null); change(h.lines.filter((x) => x.key !== key), `Took out ${nameOf(key).toLowerCase()}`, `gap${i}`); };
+  const drop = (key: string) => { const i = h.lines.findIndex((x) => x.key === key); setEdit(null); change(h.lines.filter((x) => x.key !== key), `Took out ${lower(nameOf(key))}`, `gap${i}`); };
   const push = (text = next) => { if (!text.trim()) return; change([...h.lines, line(text.trim())]); setNext(''); setTimeout(() => nextRef.current?.focus(), 30); };
-  const act = (a: Act) => { if (a.do === 'add') { const mv = moveOf(a.move); change([...h.lines, line(`${mv.name} ${mv.sets}x${mv.amount}${mv.sides ? ' each side' : ''}`)], `Wrote down ${mv.name.toLowerCase()}`, 'end'); } else if (a.do === 'drop') drop(a.key); else if (a.do === 'shorter') { const first = h.lines.find((x) => (x.r.sets ?? 0) > 2); if (first) change(h.lines.map((x) => (x.key === first.key ? { ...x, r: { ...x.r, sets: (x.r.sets ?? 3) - 1 } } : x)), 'One set less', first.key); } };
+  const act = (a: Act) => { if (a.do === 'add') { const mv = moveOf(a.move); change([...h.lines, line(`${mv.name} ${mv.sets}x${mv.amount}${mv.sides ? ' each side' : ''}`)], `Wrote down ${mv.low}`, 'end'); } else if (a.do === 'drop') drop(a.key); else if (a.do === 'shorter') { const first = h.lines.find((x) => (x.r.sets ?? 0) > 2); if (first) change(h.lines.map((x) => (x.key === first.key ? { ...x, r: { ...x.r, sets: (x.r.sets ?? 3) - 1 } } : x)), 'One set less', first.key); } };
   const Note = ({ where }: { where: string }) => (h.note && h.at === where ? <Arrive><Box row g={8} jc="space-between" minH={44}><T s="small" soft f live>{h.note}</T><Link testID="tbw-undo" label="Undo" icon="undo-2" s="small" onPress={undo} end /></Box></Arrive> : null);
 
   if (at === 'plan' || at === 'saved') {
@@ -53,7 +53,7 @@ export function Take1({ state }: { state: string }) {
           <Box g={4}>
             <T s="head" head>{on || !done ? `${dayOf(day as 'Thu').name} is ${dayOf(day as 'Thu').has ? 'set' : 'open'}` : dayOf(day as 'Thu').name}</T>
             <Tap testID="tbw-write" label="Write a workout" onPress={() => { go('page'); setTimeout(() => nextRef.current?.focus(), 60); }} row g={12} minH={64} bg={l.raised} r={l.round} px={16} down={l.quiet}><Ico name="pencil" c={l.main} /><T s="lead" soft f>Write what you have in mind</T></Tap>
-            <Link testID="tbw-paste" icon="clipboard-list" label="Paste from your notes" onPress={() => { change(NOTE.map((w) => line(w))); setName('Thursday, legs and arms'); go('page'); }} />
+            <Box self="flex-start"><Link testID="tbw-paste" icon="clipboard-list" label="Paste from your notes" onPress={() => { change(NOTE.map((w) => line(w))); setName('Thursday, legs and arms'); go('page'); }} /></Box>
           </Box>
         )}
         <Box g={2}><T s="small" soft>Written earlier</T>{SAVED.map((w) => <Tap key={w.id} label={w.name} onPress={() => { change(w.moves.map((id) => line(moveOf(id).name))); setName(`${w.name}, copy`); go('page'); }} row minH={56} jc="space-between" down={l.quiet}><Box f><T s="name">{w.name}</T><T s="small" soft>{`${w.when}, ${w.moves.length} movements`}</T></Box><Ico name="copy" s={19} c={l.soft} /></Tap>)}</Box>
@@ -66,11 +66,15 @@ export function Take1({ state }: { state: string }) {
       foot={edit || typing ? <Box g={6}><Box row wrap g={8}>{SNIPS.slice(0, room.w < 390 ? 4 : 5).map((s) => <Chip key={s} role="button" label={s} onPress={() => (edit ? setWords((w) => `${w.trim()} ${s}`) : setNext((w) => `${w.trim()} ${s}`))} />)}</Box><Btn testID="tbw-keep" label={edit ? 'Keep this line' : 'Next line'} onPress={() => (edit ? keep(edit) : push())} /></Box>
         : <Btn testID="tbw-save" label={later ? (scope === 'on' ? 'Save from week 3 on' : 'Save for January 28 only') : plan.day ? 'Save' : 'Save without a day'} note={open ? `${plural(open, 'line')} still ${open === 1 ? 'has' : 'have'} a question` : undefined} off={!h.lines.length} onPress={() => go('saved')} />}>
       <Input testID="tbw-name" s="title" face="title" value={name} onChangeText={setName} placeholder="Name it, or leave it" accessibilityLabel="Name of the workout" />
+          {h.lines.length > 1 && !typing && !edit ? <Box g={6}>
+            <Tap testID="tbw-when" label={`When. ${plan.day ? whenSay(when) : 'Not on a day yet'}`} expanded={whenOpen} onPress={() => setWhenOpen(!whenOpen)} row g={12} minH={52} down={l.quiet}><Ico name="calendar-days" c={l.main} /><Box f>{plan.day || plan.weeks > 1 ? <T>{whenSay(when)}</T> : <T soft>No day yet. Write one here.</T>}</Box><Ico name={whenOpen ? 'chevron-up' : 'chevron-down'} s={20} c={l.soft} /></Tap>
+            {whenOpen ? <Arrive><Box bg={l.quiet} r={l.round} px={16} py={6} g={8} pb={14}><Input testID="tbw-when-words" value={when} onChangeText={setWhen} placeholder="thu, 4 weeks, +1 rep" accessibilityLabel="When, in your own words" autoCapitalize="none" s="lead" /><Box row wrap g={8}>{(['thu', '4 weeks', '+1 rep', '+5 lb'] as const).map((s) => <Chip key={s} role="button" label={s} onPress={() => setWhen((w) => (w.trim() ? `${w.trim().replace(/,$/, '')}, ${s}` : s))} />)}</Box>{plan.unknown ? <T s="small" c={l.note}>{`I did not use “${plan.unknown}”. A day, a number of weeks, and what grows is what I can read here.`}</T> : null}{plan.weeks > 1 ? <Weeks items={items} weeks={plan.weeks} rule={plan.rule} /> : null}</Box></Arrive> : null}
+          </Box> : null}
       {later ? <Box g={10} pb={8}><T soft>Weeks 1 and 2 are done and stay as you did them. What you change here counts for:</T><Box row wrap g={8}><Chip on={scope === 'on'} label="Week 3 and after" onPress={() => setScope('on')} /><Chip on={scope === 'only'} label="Only January 28" onPress={() => setScope('only')} /></Box></Box> : null}
       {!h.lines.length ? <T soft>One movement on each line, any way you like. “rdl 3x10 65” is fine. Start a line with + to do it back to back with the one above.</T> : null}
       <Note where="gap0" />
       {h.lines.map((x, i) => rows.row(x.key, <Box key={x.key}>
-        <Written x={x} i={i} items={items} old={later ? base.current.find((o) => o.key === x.key) : undefined} editing={edit === x.key} words={words} setWords={setWords} onOpen={() => begins(x.key)} onKeep={() => keep(x.key)} dots={rows.dots(x.key, i)} first={i === 0}
+        <Written x={x} i={i} week={later ? 3 : 1} rule={plan.rule} items={items} old={later ? base.current.find((o) => o.key === x.key) : undefined} editing={edit === x.key} words={words} setWords={setWords} onOpen={() => begins(x.key)} onKeep={() => keep(x.key)} dots={rows.dots(x.key, i)} first={i === 0}
           answer={(to) => change(h.lines.map((o) => (o.key === x.key ? { ...o, r: settle(o.r, to) } : o)), 'Got it', x.key)} drop={() => drop(x.key)} pair={() => change(h.lines.map((o) => (o.key === x.key ? { ...o, r: { ...o.r, pair: !o.r.pair } } : o)), x.r.pair ? 'On its own again' : 'Back to back with the line above', x.key)} />
         <Note where={x.key} />{h.at === `gap${i + 1}` ? <Note where={`gap${i + 1}`} /> : null}
       </Box>))}
@@ -79,11 +83,7 @@ export function Take1({ state }: { state: string }) {
       <Note where="end" />
       {h.lines.length > 1 && !typing && !edit ? (
         <Box pt={18} g={16}>
-          <Box g={6}>
-            <Tap testID="tbw-when" label={`When. ${plan.day ? whenSay(when) : 'Not on a day yet'}`} expanded={whenOpen} onPress={() => setWhenOpen(!whenOpen)} row g={12} minH={52} down={l.quiet}><Ico name="calendar-days" c={l.main} /><Box f>{plan.day || plan.weeks > 1 ? <T>{whenSay(when)}</T> : <T soft>No day yet. Write one here.</T>}</Box><Ico name={whenOpen ? 'chevron-up' : 'chevron-down'} s={20} c={l.soft} /></Tap>
-            {whenOpen ? <Arrive><Box bg={l.quiet} r={l.round} px={16} py={6} g={8} pb={14}><Input testID="tbw-when-words" value={when} onChangeText={setWhen} placeholder="thu, 4 weeks, +1 rep" accessibilityLabel="When, in your own words" autoCapitalize="none" s="lead" /><Box row wrap g={8}>{(['thu', '4 weeks', '+1 rep', '+5 lb'] as const).map((s) => <Chip key={s} role="button" label={s} onPress={() => setWhen((w) => (w.trim() ? `${w.trim().replace(/,$/, '')}, ${s}` : s))} />)}</Box>{plan.unknown ? <T s="small" c={l.note}>{`I did not use “${plan.unknown}”. A day, a number of weeks, and what grows is what I can read here.`}</T> : null}{plan.weeks > 1 ? <Weeks items={items} weeks={plan.weeks} rule={plan.rule} /> : null}</Box></Arrive> : null}
-          </Box>
-          {quiet || later ? null : <Coach items={items} onAct={act} says={gap ? `Nothing on this page ${GAPS[gap].verb}. ${moveOf(GAPS[gap].moves[0]).name}s would. If you meant it that way, leave it.` : 'That reads as a whole workout. Anything you want different?'} answers={gap ? [{ label: `Write down ${moveOf(GAPS[gap].moves[0]).name.toLowerCase()}`, go: () => act({ do: 'add', move: GAPS[gap].moves[0] }), testID: 'tbw-gap-add' }, { label: 'Leave it', go: () => setQuiet(true) }] : [{ label: 'It is good', go: () => setQuiet(true) }, { label: 'Make it shorter', go: () => act(hear('shorter', items).answers[0].act) }]} />}
+          {quiet || later ? null : <Coach items={items} onAct={act} says={gap ? `Nothing on this page ${GAPS[gap].verb}. ${moveOf(GAPS[gap].moves[0]).name}s would. If you meant it that way, leave it.` : 'That reads as a whole workout. Anything you want different?'} answers={gap ? [{ label: `Write down ${moveOf(GAPS[gap].moves[0]).low}`, go: () => act({ do: 'add', move: GAPS[gap].moves[0] }), testID: 'tbw-gap-add' }, { label: 'Leave it', go: () => setQuiet(true) }] : [{ label: 'It is good', go: () => setQuiet(true) }, { label: 'Make it shorter', go: () => act(hear('shorter', items).answers[0].act) }]} />}
         </Box>
       ) : null}
     </Page>
@@ -97,13 +97,13 @@ function Reading({ words, hints = [], onHint }: { words: string; hints?: readonl
   const l = useLook(), r = read(words), known = !!r.move;
   return (
     <Box py={10} g={8}>
-      <T s="small" soft>{known ? `Reads as ${moveOf(r.move!).name.toLowerCase()}${r.sets ? `, ${r.sets} sets` : ''}${r.amount ? ` of ${r.amount}${moveOf(r.move!).hold ? ' seconds' : ''}` : ''}${r.load ? `, ${r.load} lb` : ''}${r.pair ? ', back to back with the line above' : ''}` : 'Keep typing. If I cannot place it, I will ask.'}</T>
+      <T s="small" soft>{known ? `Reads as ${moveOf(r.move!).low}${r.sets ? `, ${r.sets} sets` : ''}${r.amount ? ` of ${r.amount}${moveOf(r.move!).hold ? ' seconds' : ''}` : ''}${r.load ? `, ${r.load} lb` : ''}${r.pair ? ', back to back with the line above' : ''}` : 'Keep typing. If I cannot place it, I will ask.'}</T>
       {hints.length && !r.sets ? <Box row wrap g={8}>{hints.map((n) => <Tap key={n} label={n} onPress={() => onHint?.(n)} minH={44} px={14} r={22} bg={l.wash} down={l.quietDown}><T s="small" b c={l.main}>{n}</T></Tap>)}</Box> : null}
     </Box>
   );
 }
-function Written({ x, i, items, old, editing, words, setWords, onOpen, onKeep, dots, first, answer, drop, pair }: { x: Line; i: number; items: readonly Item[]; old?: Line; editing: boolean; words: string; setWords: (w: string) => void; onOpen: () => void; onKeep: () => void; dots: ReactNode; first: boolean; answer: (to: Partial<Read>) => void; drop: () => void; pair: () => void }) {
-  const l = useLook(), room = useRoom(), ok = clear(x), it = items.find((o) => o.key === x.key), was = old && clear(old) ? fromRead(old.r) : null, numbers = it ? say(it, 'on the day') : '', before = was ? say(inWeek(was, 1, 'same'), 'on the day') : '', changed = !!was && before !== numbers;
+function Written({ x, i, week, rule, items, old, editing, words, setWords, onOpen, onKeep, dots, first, answer, drop, pair }: { x: Line; i: number; week: number; rule: Rule; items: readonly Item[]; old?: Line; editing: boolean; words: string; setWords: (w: string) => void; onOpen: () => void; onKeep: () => void; dots: ReactNode; first: boolean; answer: (to: Partial<Read>) => void; drop: () => void; pair: () => void }) {
+  const l = useLook(), room = useRoom(), ok = clear(x), it = items.find((o) => o.key === x.key), was = old && clear(old) ? fromRead(old.r) : null, numbers = it ? say(inWeek(it, week, rule), 'on the day') : '', before = was ? say(inWeek(was, week, rule), 'on the day') : '', changed = !!was && before !== numbers;
   if (editing) return (
     <Box bg={l.wash} r={l.round} px={14} pb={8} mt={4} mb={4}>
       <Input testID="tbw-line" s="lead" autoFocus value={words} onChangeText={setWords} onSubmitEditing={onKeep} autoCapitalize="none" accessibilityLabel={`Line ${i + 1}`} />
@@ -113,7 +113,7 @@ function Written({ x, i, items, old, editing, words, setWords, onOpen, onKeep, d
   );
   return (
     <Box row ai="stretch">
-      {x.r.pair && ok ? <Box w={3} bg={l.main} r={2} mt={-30} mb={12} mr={13} ml={2} /> : null}
+      {x.r.pair && ok ? <Box w={3} bg={l.main} r={2} mt={-2} mb={12} mr={13} ml={2} /> : null}
       <Box f>
         <Tap testID={`tbw-line-${i + 1}`} label={`Line ${i + 1}. ${ok ? `${moveOf(x.r.move!).name}, ${numbers}` : x.r.words}`} hint="Opens the line to change it" onPress={onOpen} minH={62} py={9} down={l.quiet}>
           <Box row={!room.big} wrap={!room.big} jc="space-between" g={room.big ? 0 : 8}><T s="name" c={ok ? undefined : l.ink}>{ok ? moveOf(x.r.move!).name : x.r.words.replace(/^\+\s*/, '')}</T>{ok ? <Box row g={8}>{changed ? <T soft strike>{before}</T> : null}<T b={changed} soft={!changed} c={changed ? l.main : undefined}>{numbers}</T></Box> : null}</Box>

@@ -3,7 +3,7 @@
 // tapping that puts it back. Weeks are more words at the end. Pattern: trip search that reads as one sentence.
 import { useMemo, useState } from 'react';
 import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Numbers, Page, T, Tabs, Tap, useLook, useType, Week, useTell } from './kit';
-import { about, Cap, AREAS, compose, dateIn, dayOf, findMove, gaps, GAPS, inWords, list, moveOf, patch, ruleSay, RULES, say, step, type Area, type Day, type Item, type Rule } from './model';
+import { about, Cap, AREAS, compose, dateIn, dayOf, findMove, gaps, GAPS, inWeek, inWords, list, moveOf, patch, ruleSay, RULES, say, step, type Area, type Day, type Item, type Rule } from './model';
 import { Typed } from './v2';
 
 type Wish = { areas: readonly Area[]; mins: number; pairs: boolean; day: Day; weeks: number; rule: Rule; without: readonly string[]; plus: readonly string[]; /** Changes count from now on, or for one day. */ from: 'on' | 'only' };
@@ -46,13 +46,13 @@ export function Take3({ state }: { state: string }) {
   const word = (id: Slot, text: string): Piece => ({ id, text }), pieces: Piece[] = [
     ...(later ? [word('from', w.from === 'on' ? `From ${dateIn(w.day, 3)} on,` : `Only on ${dateIn(w.day, 3)},`), { text: 'about' }] : [{ text: 'About' }]), word('mins', `${w.mins} minutes`), { text: 'for' }, word('areas', areaSay(w.areas)), { text: 'done' }, word('pairs', w.pairs ? 'two at a time' : 'one at a time'),
     ...(w.weeks > 1 ? [{ text: 'every' }, word('day', dayOf(w.day).name), { text: 'for' }, word('weeks', `${inWords(w.weeks)} weeks,`), word('rule', `${ruleSay(w.rule)}`)] : [{ text: 'on' }, word('day', `${dayOf(w.day).name},`), word('weeks', 'once')]),
-    ...w.without.map((id): Piece => ({ text: `without ${moveOf(id).name.toLowerCase()}`, back: () => change({ without: w.without.filter((x) => x !== id) }), strong: true })), ...w.plus.map((id): Piece => ({ text: `and a ${moveOf(id).name.toLowerCase()}`, back: () => change({ plus: w.plus.filter((x) => x !== id) }), strong: true })),
+    ...w.without.map((id): Piece => ({ text: `without ${moveOf(id).low}`, back: () => change({ without: w.without.filter((x) => x !== id) }), strong: true })), ...w.plus.map((id): Piece => ({ text: `and a ${moveOf(id).low}`, back: () => change({ plus: w.plus.filter((x) => x !== id) }), strong: true })),
   ];
   if (at === 'saved') return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
       <Week on={w.day} busy={{ [w.day]: name || 'Your sentence' }} onPick={() => undefined} />
-      <Arrive><Box g={10}><T s="small" soft>{`${dayOf(w.day).name}, ${dateIn(w.day, 1)}`}</T>{naming ? <Box bg={l.raised} r={l.round} px={14}><Input testID="tbw-name" autoFocus s="head" face="title" value={name} onChangeText={setName} onSubmitEditing={() => setNaming(false)} placeholder="Call it something" accessibilityLabel="Name of the workout" /></Box> : <T s="title" head>{name.trim() || Cap(`${areaSay(w.areas)}, about ${w.mins} minutes`)}</T>}<T s="lead" soft>{w.weeks > 1 ? `Every ${dayOf(w.day).name} for ${inWords(w.weeks)} weeks, ${ruleSay(w.rule)}.` : 'Once.'}</T><T soft>{list(items.map((x, i) => (i ? moveOf(x.move).name.toLowerCase() : moveOf(x.move).name)))}.</T></Box></Arrive>
-      <Box g={0}><T soft>Saved. It starts when you press Start on the day.</T><Box row wrap g={18}><Link testID="tbw-open" label="Change a word" onPress={() => go('sentence')} /><Link testID="tbw-naming" label={naming ? 'Keep the name' : 'Give it a name'} onPress={() => setNaming(!naming)} /><Link label="Start another from this" onPress={() => { change({ weeks: 1 }); setSlot('areas'); go('sentence'); }} /></Box></Box>
+      <Arrive><Box g={10}><T s="small" soft>{`${dayOf(w.day).name}, ${dateIn(w.day, 1)}`}</T>{naming ? <Box bg={l.raised} r={l.round} px={14}><Input testID="tbw-name" autoFocus s="head" face="title" value={name} onChangeText={setName} onSubmitEditing={() => setNaming(false)} placeholder="Call it something" accessibilityLabel="Name of the workout" /></Box> : <T s="title" head>{name.trim() || Cap(`${areaSay(w.areas)}, about ${w.mins} minutes`)}</T>}<T s="lead" soft>{w.weeks > 1 ? `Every ${dayOf(w.day).name} for ${inWords(w.weeks)} weeks, ${ruleSay(w.rule)}.` : 'Once.'}</T><T soft>{list(items.map((x, i) => (i ? moveOf(x.move).low : moveOf(x.move).name)))}.</T></Box></Arrive>
+      <Box g={0}><T soft>Saved. It starts when you press Start on the day.</T><Box row wrap g={18}><Link testID="tbw-open" label="Change a word" onPress={() => go('sentence')} /><Link testID="tbw-naming" label={naming ? 'Keep the name' : 'Give it a name'} onPress={() => setNaming(!naming)} /><Link label="Another like this" onPress={() => { change({ weeks: 1 }); setSlot('areas'); go('sentence'); }} /></Box></Box>
     </Page>
   );
   const gapWord = gap && !w.plus.length && !later ? GAPS[gap] : null;
@@ -61,7 +61,7 @@ export function Take3({ state }: { state: string }) {
       foot={<Btn testID="tbw-save" label={later ? (w.from === 'on' ? 'Save for the weeks ahead' : `Save for ${dateIn(w.day, 3)}`) : w.weeks > 1 ? `Save ${inWords(w.weeks)} ${dayOf(w.day).name}s` : `Save for ${dayOf(w.day).name}`} onPress={() => { setSlot(null); go('saved'); }} />}>
       <Box px={l.side} pb={14}>
         <Sentence pieces={pieces} open={slot} onSlot={(id) => setSlot(slot === id ? null : id)} />
-        {gapWord ? <Box row wrap ai="center"><T s="lead" soft>{`There is no ${gapWord.noun} in it.`} </T><Link testID="tbw-gap-add" label={`Add a ${moveOf(gapWord.moves[0]).name.toLowerCase()}`} onPress={() => change({ plus: [gapWord.moves[0]] })} /></Box> : null}
+        {gapWord ? <Box row wrap ai="center"><T s="lead" soft>{gapWord.miss} </T><Link testID="tbw-gap-add" label={`Add a ${moveOf(gapWord.moves[0]).low}`} onPress={() => change({ plus: [gapWord.moves[0]] })} /></Box> : null}
       </Box>
       {slot ? <Arrive key={slot}><Box bg={l.quiet} px={l.side} py={16} g={12}>
         {slot === 'areas' ? <><T b>Which parts? The first one leads.</T><Box row wrap g={8}>{AREAS.map((a) => <Chip key={a.id} role="checkbox" testID={`tbw-area-${a.id}`} label={a.name} on={w.areas.includes(a.id)} onPress={() => { const next = w.areas.includes(a.id) ? w.areas.filter((x) => x !== a.id) : [...w.areas, a.id]; if (next.length) change({ areas: next }); }} />)}</Box></> : null}
@@ -72,17 +72,17 @@ export function Take3({ state }: { state: string }) {
         {slot === 'rule' ? <Box row wrap g={8}>{RULES.map((r) => <Chip key={r.id} label={r.name} on={w.rule === r.id} onPress={() => change({ rule: r.id })} />)}</Box> : null}
         {slot === 'from' ? <><Box row wrap g={8}><Chip label={`${dateIn(w.day, 3)} and after`} on={w.from === 'on'} onPress={() => change({ from: 'on' })} /><Chip label={`Only ${dateIn(w.day, 3)}`} on={w.from === 'only'} onPress={() => change({ from: 'only' })} testID="tbw-only" /></Box><T s="small" soft>The two weeks you did stay in your history as you did them.</T></> : null}
       </Box></Arrive> : null}
+      {unused ? null : <Box px={l.side} pt={slot ? 12 : 0} pb={6}><Coach items={items} says={null} onAct={(a) => { if (a.do === 'add') change({ plus: [...w.plus, a.move] }); else if (a.do === 'drop') change({ without: [...w.without, a.key] }); else change({ mins: Math.max(15, w.mins - 10) }); }} place="Say it another way" /></Box>}
       {unused ? <Box px={l.side} py={14}><Coach items={items} onAct={(a) => { setUnused(null); if (a.do === 'add') change({ plus: [...w.plus, a.move] }); }} says={`I used everything except “${unused}”. Is there a movement from it you want in here?`} answers={[{ label: 'Leave that out', go: () => setUnused(null), testID: 'tbw-leave' }, { label: 'Farmer carry', go: () => { setUnused(null); change({ plus: [...w.plus, 'farmer-carry'] }); } }]} place="Or name the movement" /></Box> : null}
       <Box px={l.side} pt={14} g={2}>
         <Box row jc="space-between"><T b>{`${Cap(inWords(items.length))} movements`}</T><T soft>{about(items)}</T></Box>
-        {items.map((x, i) => { const on = open === x.key, fresh = before && !before.includes(x.move), nextTo = !!x.pair && items[i + 1]?.pair === x.pair; return (
+        {items.map((base, i) => { const x = later ? inWeek(base, 3, w.rule) : base, on = open === x.key, fresh = before && !before.includes(x.move), nextTo = !!x.pair && items[i + 1]?.pair === x.pair; return (
           <Box key={x.key}>
-            <Box row><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}, ${say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f minH={60} py={8} down={l.quiet}><Box row g={8}><T s="name">{moveOf(x.move).name}</T>{fresh ? <T s="small" b c={l.main}>New</T> : null}</Box><T s="small" soft>{`${say(x)}${nextTo ? ', then straight to' : ''}`}</T></Tap><IconBtn testID={`tbw-out-${i + 1}`} name="x" s={19} label={`Leave out ${moveOf(x.move).name.toLowerCase()}`} c={l.soft} onPress={() => change(w.plus.includes(x.move) ? { plus: w.plus.filter((p) => p !== x.move) } : { without: [...w.without, x.move] })} /></Box>
+            <Box row><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}, ${say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f minH={60} py={8} down={l.quiet}><Box row g={8}><T s="name">{moveOf(x.move).name}</T>{fresh ? <T s="small" b c={l.main}>New</T> : null}</Box><T s="small" soft>{`${say(x)}${nextTo ? ', then straight to' : ''}`}</T></Tap><IconBtn testID={`tbw-out-${i + 1}`} name="x" s={19} label={`Leave out ${moveOf(x.move).low}`} c={l.soft} onPress={() => change(w.plus.includes(x.move) ? { plus: w.plus.filter((p) => p !== x.move) } : { without: [...w.without, x.move] })} /></Box>
             {on ? <Arrive><Box pb={14}><Numbers x={x} on={(f, by) => num(x.key, f, by)} /></Box></Arrive> : null}
           </Box>); })}
         {before ? before.filter((id) => !items.some((x) => x.move === id) && !w.without.includes(id)).map((id) => <T key={id} s="small" soft strike>{moveOf(id).name}</T>) : null}
       </Box>
-      <Box px={l.side} pt={16}><Coach items={items} says={null} onAct={(a) => { if (a.do === 'add') change({ plus: [...w.plus, a.move] }); else if (a.do === 'drop') change({ without: [...w.without, a.key] }); else change({ mins: Math.max(15, w.mins - 10) }); }} place="Say it another way" /></Box>
     </Page>
   );
 }

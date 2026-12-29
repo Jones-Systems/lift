@@ -70,7 +70,7 @@ void main(){
     float brow=max(abs(q.y-.0215+9.*(q.x-.002)*(q.x-.002))-.0022,abs(q.x-.001)-.0125); base=mix(base,uHair,into(brow)*.7); float lips=max(abs(p.y-1.5035)-.0026,abs(p.x)-.02); base=mix(base,uFace,into(lips)*.22); }
   base=mix(base,uShorts,shorts); base=mix(base,uTop,top); base=mix(base,uSock,sock); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*(1.-edge(.02,p.y))); base=mix(base,uHair,hair);
   // Light and shade are two tints of the same colour. The light is even: enough to read the shape, no drama.
-  float d=smoothstep(-.7,.85,dot(N,uL))*mix(.55,1.,sh), ao=smoothstep(-.25,.75,vAo), f=1.-max(dot(N,V),0.);
+  float d=smoothstep(-.7,.85,dot(N,uL))*mix(.55,1.,sh), ao=mix(smoothstep(-.25,.75,vAo),1.,shoe), f=1.-max(dot(N,V),0.);
   vec3 c=base*mix(uShade,vec3(1.03),d*mix(.62,1.,ao)); c+=uRim*pow(f,3.)*(.16+.14*N.y); c+=pow(max(dot(N,H),0.),14.)*sh*.03;
   col=vec4(c,1.);
 }`.replace('DRESS', () => dressGLSL).replace('HEM', '0.590').replace('SHOE', SHOE_TOP.toFixed(4)).replace('SOCK', SOCK_TOP.toFixed(4)).replace('EYES', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`);
@@ -106,7 +106,7 @@ export class FormRenderer {
   private palette: Float32Array;
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 };
   private lost = false;
-  look: Person; shape: Shape; scale = 1;
+  look: Person; shape: Shape; scale = 1; bare = false;
   /** The pose version each view last drew. They are always equal; tests assert it. */
   drawn: number[] = [];
   private shown: Track | null = null;
@@ -268,6 +268,7 @@ export class FormRenderer {
     gl.uniform4fv(p.u('uFeet'), feet); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
   private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], look: Person | null): void {
+    if (this.bare) return;
     // The shadow pass must not touch the shader that reads the shadow map it is writing.
     const gl = this.gl, depth = !look, p = depth ? this.program('prop-depth', VS_PROP, FS_FLAT) : this.program('prop', VS_PROP, FS_PROP), x = track.bones * STRIDE; gl.useProgram(p.p);
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), depth ? 0 : 1); gl.uniform1f(p.u('uFlat'), 0.35);

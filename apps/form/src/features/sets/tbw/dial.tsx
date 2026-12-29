@@ -1,7 +1,13 @@
 // The one set of number controls of the clinical takes: every number of a movement side by side, and one large less and
 // more under them for whichever is chosen. It stays at the foot of the screen, so nothing moves while the numbers change.
 import { Box, Ico, T, Tap, useLook, useRoom } from './kit';
+import type { Tally } from './model';
 
+/** How many sets of each kind of work there are, in one line. A zero is only marked, never scolded. */
+export function Sets({ tally }: { tally: Tally }) {
+  const l = useLook(), all = [['Push', tally.push], ['Pull', tally.pull], ['Hips', tally.hips], ['Legs', tally.legs], ['Small muscles', tally.small]] as const;
+  return <Box g={2} pt={4} accessible accessibilityLabel={`Sets: ${all.map(([n, v]) => `${n} ${v}`).join(', ')}`}><T s="small" soft>Sets of each kind</T><Box row wrap g={14}>{all.map(([n, v]) => <Box key={n} row g={5}><T s="small" soft>{n}</T><T s="small" b c={v ? undefined : l.note}>{v}</T></Box>)}</Box></Box>;
+}
 export type DialField<K extends string> = { id: K; name: string; value: string; low?: boolean; high?: boolean };
 export function Dial<K extends string>({ fields, on, pick, step, effect, id = 'tbw-dial' }: { fields: readonly DialField<K>[]; on: K; pick: (id: K) => void; step: (id: K, by: 1 | -1) => void; /** What the last change did, in a few words. */ effect?: string; id?: string }) {
   const l = useLook(), room = useRoom(), f = fields.find((x) => x.id === on) ?? fields[0];
