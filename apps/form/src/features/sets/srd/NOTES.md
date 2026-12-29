@@ -28,7 +28,7 @@ Open `?gallery=1&page=set-srd&chrome=0&v=1` to `v=10`. Add `&state=<name>` for t
 
 - 1: `open`, `tried`, `later`, `not-for-me`, `empty`, `offline`
 - 2: `set`, `rest`, `question`, `rest-over`, `just-rest`, `later`, `offline`, `done`
-- 3: `pair`, `half`, `end`, `changed`, `cannot-tell`, `hurts`, `plain`, `unknown`, `later`, `offline`
+- 3: `pair`, `half`, `end`, `changed`, `cannot-tell`, `hurts`, `pain`, `plain`, `unknown`, `later`, `offline`
 - 4: `read`, `try`, `after`, `later`, `no-3d` (add `&3d=0`), `not-for-me`
 - 5: `why`, `planned`, `later`, `next-sunday`, `earlier`, `quiet-week`, `when`, `no-questions`, `offline`
 - 6: `paragraph`, `page`, `ask`, `later`, `not-for-me`, `empty`, `offline`

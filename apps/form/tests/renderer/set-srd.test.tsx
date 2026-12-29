@@ -5,7 +5,7 @@ import { afterEach, expect, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { VERSIONS } from '../../src/features/sets/srd/GalleryPage';
 import { CHANGES, changed, find, offered, PIECES, planMove, reduce, START } from '../../src/features/sets/srd/model';
-import { follow } from '../../src/features/sets/srd/V03';
+import { follow, isPain } from '../../src/features/sets/srd/V03';
 import { nextWeight } from '../../src/features/sets/srd/V09';
 
 afterEach(async () => { await cleanup(); });
@@ -29,6 +29,8 @@ test('two answers always lead to an end, and pain only to seeing someone', () =>
   for (const id of ['weight', 'hinge', 'rest', 'sore'] as const) for (const path of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) {
     const { end, pair } = follow(id, path); expect(end ?? null).not.toBeNull(); expect(pair).toBeUndefined();
   }
+  for (const q of ['My shoulder hurts when I press', 'chest pain', 'I feel dizzy after squats', 'my knee is sore and swollen', 'sore and numb']) expect(isPain(q)).toBe(true);
+  for (const q of ['I’m sore', 'Sore. Train anyway?', 'How long should I rest?']) expect(isPain(q)).toBe(false);
   expect(follow('hinge', [1, 1]).end?.see).toBe(true); expect(follow('sore', [1]).end?.see).toBe(true);
 });
 

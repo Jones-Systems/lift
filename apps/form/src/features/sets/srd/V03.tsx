@@ -101,6 +101,9 @@ const ORDER: readonly KeyId[] = ['weight', 'hinge', 'rest', 'sore'];
 /** Which of the four a typed question belongs to. The others have one answer for everyone. */
 const CLOSE: Partial<Record<PieceId, KeyId>> = { weight: 'weight', hinge: 'hinge', rest: 'rest', sore: 'sore' };
 
+/** Soreness has two questions. Anything typed about pain goes straight to seeing someone. */
+export const isPain = (q: string) => find(q) === 'sore' && /hurt|pain|ache|injur|dizz|faint|chest|numb|swoll|sharp|joint|knee|shoulder|elbow|wrist|ankle|neck/i.test(q);
+
 type Path = readonly (0 | 1)[];
 /** Follows the answers through the key: the pairs passed, and the pair or the end that comes next. */
 export function follow(id: KeyId, path: Path) {
@@ -114,19 +117,25 @@ type Start = { shown?: Shown; paths?: Partial<Record<KeyId, Path>>; waits?: KeyI
 const STARTS: Record<string, Start> = {
   pair: { shown: { kind: 'key', id: 'weight' } }, half: { shown: { kind: 'key', id: 'weight' }, paths: { weight: [0] } }, end: { shown: { kind: 'key', id: 'weight' }, paths: { weight: [0, 1] } }, changed: { shown: { kind: 'key', id: 'weight' }, paths: { weight: [0, 1] }, done: 'weight' },
   hurts: { shown: { kind: 'key', id: 'hinge' }, paths: { hinge: [1, 1] } }, 'cannot-tell': { shown: { kind: 'key', id: 'weight' }, unsure: true }, later: { waits: 'weight' }, plain: { shown: { kind: 'plain', id: 'slow', q: piece('slow').question } },
-  unknown: { shown: { kind: 'none', q: 'Should I train before breakfast?' } }, offline: { offline: true, shown: { kind: 'none', q: 'Should I train before breakfast?' } },
+  pain: { shown: { kind: 'plain', id: 'sore', q: 'My shoulder hurts when I press' } }, unknown: { shown: { kind: 'none', q: 'Should I train before breakfast?' } }, offline: { offline: true, shown: { kind: 'none', q: 'Should I train before breakfast?' } },
 };
 
 export function V03({ initial = '', onScreen }: VersionProps) {
   const start: Start = STARTS[initial] ?? {}, [shown, setShown] = useState<Shown | null>(start.shown ?? null), [paths, setPaths] = useState<Partial<Record<KeyId, Path>>>(start.paths ?? {}), [waits, setWaits] = useState<KeyId | null>(start.waits ?? null), [done, setDone] = useState<readonly KeyId[]>(start.done ? [start.done] : []), [away, setAway] = useState<readonly KeyId[]>([]);
   useEffect(() => onScreen?.(shown ? `${shown.kind} ${shown.kind === 'none' ? '' : shown.id} ${shown.kind === 'key' ? (paths[shown.id] ?? []).join('') : ''}` : 'questions'), [shown, paths, onScreen]);
   const back = () => setShown(null), open = (id: KeyId) => { setShown({ kind: 'key', id }); if (waits === id) setWaits(null); };
-  const ask = (q: string) => { const id = find(q), key = id && CLOSE[id]; if (key) open(key); else setShown(id ? { kind: 'plain', id, q } : { kind: 'none', q }); };
+  const ask = (q: string) => { const id = find(q), key = id && !isPain(q) && CLOSE[id]; if (key) open(key); else setShown(id ? { kind: 'plain', id, q } : { kind: 'none', q }); };
 
   if (shown?.kind === 'key') { const { id } = shown; return (
     <Narrow key={id} id={id} path={paths[id] ?? []} done={done.includes(id)} unsure={!!start.unsure} onPath={(p) => { setPaths((x) => ({ ...x, [id]: p })); setDone((d) => d.filter((x) => x !== id)); }} onDone={(on) => setDone((d) => (on ? [...d, id] : d.filter((x) => x !== id)))}
       onWait={() => { setWaits(id); back(); }} onHide={() => { setAway((a) => [...a, id]); back(); }} onBack={back} />
   ); }
+  if (shown?.kind === 'plain' && shown.id === 'sore') return (
+    <Page onBack={back} back="Questions" testID="srd-v3-pain" foot={<Button onPress={back} tone="quiet" testID="srd-done">Back to the questions</Button>}>
+      <T as="body" c="soft">You asked</T><T as="head">{shown.q}</T>
+      <View style={s.group}><Title>{SEE.title}</Title><T as="lead">{piece('sore').short[1]}</T><T as="read">{SEE.text}</T></View>
+    </Page>
+  );
   if (shown?.kind === 'plain') { const p = piece(shown.id); return (
     <Page onBack={back} back="Questions" testID="srd-v3-plain" foot={<Button onPress={back} tone="quiet" testID="srd-done">Back to the questions</Button>}>
       <Title>{shown.q}</Title><T as="body" c="soft" style={s.under}>This one has the same answer for everyone.</T>
