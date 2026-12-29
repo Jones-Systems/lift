@@ -1,9 +1,9 @@
 // The order of the screens, which ground each stands on, and what must be answered before moving on.
-import { hasWeights, START, type Answers } from './model';
+import { START, suggestsWeights, type Answers } from './model';
 import type { GroundId } from './tokens';
 import type { PathView } from './Path';
 
-export const SCREENS = ['welcome', 'look', 'goal', 'notice', 'experience', 'week', 'missed', 'place', 'care', 'session', 'research', 'choices', 'weights', 'plan', 'save', 'ready', 'workout'] as const;
+export const SCREENS = ['welcome', 'look', 'goal', 'notice', 'experience', 'week', 'missed', 'place', 'choices', 'care', 'session', 'research', 'weights', 'plan', 'save', 'ready', 'workout'] as const;
 export type ScreenName = (typeof SCREENS)[number];
 export const isScreen = (x: unknown): x is ScreenName => typeof x === 'string' && (SCREENS as readonly string[]).includes(x);
 
@@ -11,26 +11,26 @@ type Spec = { ground: GroundId; path: 'tall' | 'mid' | 'low' | 'none'; view: Pat
 /** Questions are asked by day. Looking ahead, the lights go down and the path takes more of the screen. */
 export const SPEC: Record<ScreenName, Spec> = {
   welcome: { ground: 'deep', path: 'tall', view: 'spread' },
-  look: { ground: 'light', path: 'low', view: 'spread', question: true },
-  goal: { ground: 'light', path: 'low', view: 'spread', question: true },
+  look: { ground: 'light', path: 'low', view: 'plan', question: true },
+  goal: { ground: 'light', path: 'low', view: 'plan', question: true },
   notice: { ground: 'deep', path: 'tall', view: 'spread' },
-  experience: { ground: 'light', path: 'low', view: 'spread', question: true },
-  week: { ground: 'light', path: 'low', view: 'spread', question: true },
+  experience: { ground: 'light', path: 'low', view: 'plan', question: true },
+  week: { ground: 'light', path: 'low', view: 'plan', question: true },
   missed: { ground: 'deep', path: 'tall', view: 'spread' },
-  place: { ground: 'light', path: 'low', view: 'spread', question: true },
-  care: { ground: 'light', path: 'low', view: 'spread', question: true },
-  session: { ground: 'deep', path: 'low', view: 'plain' },
-  research: { ground: 'light', path: 'low', view: 'spread', question: true },
-  choices: { ground: 'deep', path: 'low', view: 'spread' },
-  weights: { ground: 'light', path: 'low', view: 'spread', question: true },
-  plan: { ground: 'light', path: 'mid', view: 'spread' },
-  save: { ground: 'light', path: 'low', view: 'spread' },
+  place: { ground: 'light', path: 'low', view: 'plan', question: true },
+  care: { ground: 'light', path: 'low', view: 'plan', question: true },
+  session: { ground: 'deep', path: 'low', view: 'plan' },
+  research: { ground: 'light', path: 'low', view: 'plan', question: true },
+  choices: { ground: 'deep', path: 'low', view: 'plan' },
+  weights: { ground: 'light', path: 'low', view: 'plan', question: true },
+  plan: { ground: 'light', path: 'low', view: 'plan' },
+  save: { ground: 'light', path: 'low', view: 'plan' },
   ready: { ground: 'deep', path: 'tall', view: 'spread' },
   workout: { ground: 'light', path: 'none', view: 'plain' },
 };
 
 /** Body weight is only asked when there is a weight to suggest. */
-export const routeFor = (a: Answers): ScreenName[] => SCREENS.filter((s) => s !== 'weights' || a.place === null || hasWeights(a));
+export const routeFor = (a: Answers): ScreenName[] => SCREENS.filter((s) => s !== 'weights' || a.place === null || suggestsWeights(a));
 export const questionsFor = (a: Answers): ScreenName[] => routeFor(a).filter((s) => SPEC[s].question);
 
 export function readyFor(screen: ScreenName, a: Answers): boolean {
@@ -47,7 +47,7 @@ export function readyFor(screen: ScreenName, a: Answers): boolean {
 
 /** Example answers, so any screen can be opened on its own with everything before it already answered. */
 const SAMPLE: readonly [ScreenName, Partial<Answers>][] = [
-  ['goal', { goal: 'floor' }], ['experience', { experience: 'returning' }], ['week', { days: [0, 2, 4], minutes: 30 }], ['place', { place: 'home', kit: ['dumbbells', 'bench'] }],
+  ['goal', { goal: 'floor' }], ['experience', { experience: 'returning' }], ['week', { days: [0, 2, 4], minutes: 30 }], ['place', { place: 'home', kit: ['dumbbells'] }],
   ['care', { areas: ['knee'], worse: 'no', condition: 'no' }], ['research', { age: '50' }], ['weights', { bodyKg: 75 }],
 ];
 export function sampleFor(screen: ScreenName): Answers {

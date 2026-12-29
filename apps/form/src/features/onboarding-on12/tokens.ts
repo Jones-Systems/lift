@@ -22,18 +22,18 @@ export type Tone = {
   /** Outline of a control: only drawn in the easier to see look. */ line: string;
   edge: string; help: string; onHelp: string;
   /** Path: session marks, the chosen week, the spread of results and its thread lines. */
-  mark: string; markStrong: string; spread: string; thread: string; level: string; column: string; warn: string; warnInk: string;
+  mark: string; markStrong: string; spread: string; thread: string; level: string; column: string; /** A session that has been done. */ gold: string; warn: string; warnInk: string;
 };
 export const TONES: Record<GroundId, Tone> = {
   light: {
     top: '#dcebe7', bottom: '#f3f3ec', glow: '#fff3d6', ink: '#193d38', soft: '#48655f', action: '#0b6957', onAction: '#ffffff', actionPressed: '#084f42',
     rest: '#ffffff', press: '#e6f1ee', chosen: '#0b6957', onChosen: '#ffffff', chosenSoft: '#dcece7', line: 'transparent', edge: '#c9d9d3', help: '#d3e6e1', onHelp: '#0b5546',
-    mark: '#5b8f83', markStrong: '#0b6957', spread: '#f2c470', thread: '#a67f34', level: '#7f9a93', column: '#ffffff', warn: '#fbe9cf', warnInk: '#6a3f08',
+    mark: '#4f8478', markStrong: '#0b6957', spread: '#f2c470', thread: '#a67f34', level: '#7f9a93', column: '#ffffff', gold: '#b9801f', warn: '#fbe9cf', warnInk: '#6a3f08',
   },
   deep: {
-    top: '#0d302b', bottom: '#1c4c43', glow: '#4d8072', ink: '#fdf8ea', soft: '#c3d8d0', action: '#fff3d6', onAction: '#153c35', actionPressed: '#f0dfb4',
+    top: '#0d302b', bottom: '#1c4c43', glow: '#3a6a5e', ink: '#fdf8ea', soft: '#c3d8d0', action: '#fff3d6', onAction: '#153c35', actionPressed: '#f0dfb4',
     rest: '#255a50', press: '#2f685d', chosen: '#fff3d6', onChosen: '#153c35', chosenSoft: '#326b5f', line: 'transparent', edge: '#4a7d71', help: '#37705f', onHelp: '#fdf8ea',
-    mark: '#8fbcae', markStrong: '#fff3d6', spread: '#fff0c9', thread: '#ffe9b0', level: '#7ea69a', column: '#8fc4b4', warn: '#4a4326', warnInk: '#ffe9c2',
+    mark: '#8fbcae', markStrong: '#fff3d6', spread: '#fff0c9', thread: '#ffe9b0', level: '#7ea69a', column: '#8fc4b4', gold: '#ffcf70', warn: '#4a4326', warnInk: '#ffe9c2',
   },
 };
 /** Easier to see: the same two grounds with the greatest contrast. */
@@ -56,13 +56,13 @@ export const K = {
   gutter: 22, maxWidth: 520, headerH: 48, target: 48, button: 56, choice: 60, chip: 48, help: 28, helpHit: 44, day: 42,
   radius: 20, radiusSmall: 14, pill: 999, hair: 1, outline: 1.5, stroke: 2, ring: 3,
   /** Path heights: roomy phone, compact phone, very short or very large text. */
-  path: { tall: 236, mid: 178, low: 132, least: 100, roomy: { tall: 44, mid: 16, low: 18 } },
+  path: { tall: 236, mid: 178, low: 132, least: 104, roomy: { tall: 44, mid: 16, low: 18 } },
   pathPad: 16, weekLabel: 28, marksShare: 0.34, markWide: 3, markWideMost: 5.4, markGap: 2.1, columnR: 14,
-  sheetTop: 26, sheetMax: 0.88, grab: 40, grabH: 4, figure: 250, figureLow: 190, thumb: 26, track: 6, caption: 66, progressH: 3, wordmark: 24, dot: 9, faded: 0.45, phone: 402, narrow: 380, reach: 30, thumbW: 52, thumbH: 68, fade: 28, phoneHigh: 874, sheetFrom: 520, glow: 720,
+  sheetTop: 26, sheetMax: 0.88, grab: 40, grabH: 4, figure: 250, figureLow: 190, figureShort: 150, endsFrom: 70, figureTall: 286, strip: 118, stripArt: 84, thumb: 26, track: 6, caption: 66, progressH: 3, wordmark: 24, dot: 9, faded: 0.45, phone: 402, narrow: 380, reach: 30, thumbW: 66, thumbH: 72, fade: 28, phoneHigh: 874, roomyFrom: 800, sheetFrom: 520, glow: 720,
 } as const;
 
 /** Milliseconds. The path's own movement is a wave that runs from week 1 to week 12. */
-export const T = { fan: 900, ground: 620, wave: 520, waveStep: 32, slide: 260, calm: 120, page: 340, sheet: 280, settle: 90 } as const;
+export const T = { fan: 900, ground: 620, lights: 140, wave: 520, waveStep: 32, slide: 260, calm: 120, page: 340, sheet: 280, settle: 90 } as const;
 
 /** On the web a hidden overflow can still be pushed sideways by focus; clip cannot. */
 const CLIP = (Platform.OS === 'web' ? 'clip' : 'hidden') as 'hidden';
@@ -99,21 +99,24 @@ export const st = StyleSheet.create({
   sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: sp.n8, paddingLeft: K.gutter, paddingRight: sp.n8, paddingTop: sp.n8 },
   sheetBody: { paddingHorizontal: K.gutter, paddingBottom: sp.n24, paddingTop: sp.n4, gap: sp.n16 },
   notice: { borderRadius: K.radius, padding: sp.n16, gap: sp.n8 },
-  figure: { height: K.figure, width: '100%' }, figureLow: { height: K.figureLow, width: '100%' },
+  figure: { height: K.figure, width: '100%' }, figureLow: { height: K.figureLow, width: '100%' }, figureTall: { height: K.figureTall, width: '100%' },
   progress: { height: K.progressH, borderRadius: K.pill, overflow: 'hidden' }, progressFill: { height: K.progressH, borderRadius: K.pill },
   stepBtn: { width: K.target, height: K.target, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center' },
   dot: { width: K.dot, height: K.dot, borderRadius: K.pill },
   setPill: { minHeight: 40, minWidth: 76, borderRadius: K.radiusSmall, paddingHorizontal: sp.n12, justifyContent: 'center' },
   sideScroll: { gap: sp.n8, paddingRight: K.gutter },
   edged: { borderWidth: K.outline },
+  figureShort: { height: K.figureShort, width: '100%' }, strip: { gap: sp.n8, paddingRight: K.gutter }, stripItem: { width: K.strip, borderRadius: K.radiusSmall, padding: sp.n8, gap: sp.n4 }, stripArt: { width: '100%', height: K.stripArt }, bleed: { marginHorizontal: -K.gutter, paddingLeft: K.gutter },
+  counter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1 }, counters: { flexDirection: 'row', gap: sp.n16 }, wrapRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: sp.n12 },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: sp.n8, minHeight: K.target },
   move: { borderRadius: K.radius, overflow: 'hidden' }, moveHead: { minHeight: 64, paddingHorizontal: sp.n16, paddingVertical: sp.n10, flexDirection: 'row', alignItems: 'center', gap: sp.n12 },
   moveOpen: { paddingHorizontal: sp.n16, paddingBottom: sp.n16, gap: sp.n12 },
-  pathBox: { width: '100%', maxWidth: K.maxWidth, alignSelf: 'center' }, pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 }, top: { alignItems: 'flex-start' }, shrink: { flexShrink: 1 },
+  pathBox: { width: '100%', maxWidth: K.maxWidth, alignSelf: 'center' }, pinned: { position: 'absolute', left: 0, right: 0, top: 0 }, top: { alignItems: 'flex-start' }, shrink: { flexShrink: 1 },
   sheetFrame: { flex: 1, width: '100%', maxWidth: K.phone, maxHeight: K.phoneHigh, margin: 'auto', overflow: 'hidden' }, sheetMost: { maxHeight: '90%' }, sheetTitle: { paddingTop: sp.n8 }, link: { minHeight: 44, gap: sp.n8 },
   why: { paddingHorizontal: sp.n16, paddingBottom: sp.n14 }, figureBox: { width: '100%', overflow: 'hidden' }, tight: { gap: sp.n2 }, grow: { flexGrow: 1 },
   clip: { overflow: CLIP }, glow: { position: 'absolute', top: -K.glow * 0.32, left: 0, width: K.glow, height: K.glow }, captionLow: { minHeight: 54 },
-  lookButton: { minWidth: 48, height: 36, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.n12, marginRight: sp.n6 },
-  creditHit: { minHeight: 28, justifyContent: 'center' }, box: { width: 26, height: 26, borderRadius: 8, borderWidth: K.stroke, alignItems: 'center', justifyContent: 'center' },
+  lookButton: { minWidth: 52, height: 44, borderRadius: K.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.n12, marginRight: sp.n6 },
+  creditHit: { minHeight: 44, justifyContent: 'center' }, box: { width: 26, height: 26, borderRadius: 8, borderWidth: K.stroke, alignItems: 'center', justifyContent: 'center' },
   fade: { position: 'absolute', left: 0, right: 0, top: -K.fade, height: K.fade }, thumb: { width: K.thumbW, height: K.thumbH, marginVertical: -sp.n4, marginLeft: -sp.n8 },
   pathInPage: { paddingBottom: sp.n20 },
   center2: { textAlign: 'center' }, right: { textAlign: 'right' }, under: { textDecorationLine: 'underline' },

@@ -1,20 +1,21 @@
-// The twelve weeks, drawn as a forecast. Along the foot stands one fine mark for every session of every week; above it the
-// spread of results opens from a single line, because people who follow one program end up far apart. Drag or tap to
-// choose a week. The drawing has no axis numbers: only what a study measured is ever labelled with a figure.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+// The twelve weeks. One fine mark stands for every session of every week. While questions are asked the marks are the whole
+// drawing, with the learning weeks on their own ground, so each answer is seen to change them. Looking ahead, the spread
+// of results opens above them from a single line, because people who follow one program end up far apart. Drag or tap to
+// choose a week. The drawing has no axis: only what a study measured is ever labelled with a figure.
+import { useMemo, useRef, useState } from 'react';
+import { View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Defs, G, Line, LinearGradient, Path as SvgPath, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { WEEKS, type Week } from './model';
 import { blend, useTween } from './motion';
 import { K, T, st, TONES, CLEAR_TONES } from './tokens';
-import { useSetting } from './ui';
+import { useArrowKeys, useSetting } from './ui';
 
 /** What the upper half of the path is about on this screen. */
-export type PathView = 'spread' | 'habit' | 'plain';
+export type PathView = 'spread' | 'habit' | 'plan' | 'plain';
 export type PathProps = {
   weeks: readonly Week[]; height: number; view: PathView; selected: number | null; onSelect: (week: number) => void;
   /** A stretch of weeks to bring forward. */ stretch?: readonly [number, number] | null;
-  /** Words at the far end of the path: what this person is doing it for. */ end?: string | null; label: string;
+  /** Words at the far end of the path: what this person is doing it for. */ end?: string | null; /** Name the two ends of the spread. */ ends?: boolean; /** Sessions already done, from the first. */ done?: number; label: string;
 };
 
 /** Threads of the spread, as shares of its height, each with its own way of getting there. */
@@ -22,8 +23,8 @@ const THREADS = [[0.02, 1.2, 0], [0.14, 0.8, 0.07], [0.27, 2.4, -0.05], [0.41, 0
 const PER = 6, DAYS = 7, FROM_DAY = 18, ABOUT_DAY = 60, MOST = 4;
 const upper = (x: number) => x ** 1.45;
 
-export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch = null, end = null, label }: PathProps) {
-  const { ground, clear, still, face, scale, large } = useSetting(), [wide, setWide] = useState(0), box = useRef<View | null>(null), left = useRef(0);
+export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch = null, end = null, ends = false, done = 0, label }: PathProps) {
+  const { ground, clear, still, face, scale, large, narrow } = useSetting(), [wide, setWide] = useState(0), box = useRef<View | null>(null), left = useRef(0);
   const day = (clear ? CLEAR_TONES : TONES).light, deep = (clear ? CLEAR_TONES : TONES).deep;
 
   // Each week: marks, their length, their weight, how missed it is, its check-in, how far forward it stands.
@@ -33,23 +34,20 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
   }), [weeks, stretch, selected]);
   const from = useMemo(() => weeks.flatMap((w) => [w.sessions, 0, 0, 0, 0, 1]), []); // eslint-disable-line react-hooks/exhaustive-deps
   const v = useTween(target, { ms: T.wave, delay: (i) => Math.floor(i / PER) * T.waveStep, still, from });
-  const all = useTween([ground === 'deep' ? 1 : 0, view === 'spread' ? 1 : 0, view === 'habit' ? 1 : 0, height], { ms: T.ground, still, from: [ground === 'deep' ? 1 : 0, 0, 0, height] });
+  const [dark] = useTween([ground === 'deep' ? 1 : 0], { ms: T.lights, still });
+  const all = useTween([view === 'spread' ? 1 : 0, view === 'habit' ? 1 : 0, height, view === 'plan' ? 1 : 0], { ms: T.ground, still, from: [0, 0, height, view === 'plan' ? 1 : 0] });
+  const learning = weeks.reduce((n, w) => (w.kind === 'learn' ? w.n : n), 0), [learned] = useTween([learning], { ms: T.wave, still });
   const at = useTween([selected ?? 0, selected === null ? 0 : 1], { ms: T.slide, still });
 
-  const [dark, spread, habit, tall] = all, c = (k: keyof typeof day) => blend(day[k], deep[k], dark);
+  const [spread, habit, tall, plan] = all, c = (k: keyof typeof day) => blend(day[k], deep[k], dark);
   const pad = K.pathPad, usable = Math.max(1, wide - pad * 2), col = usable / WEEKS, label12 = K.weekLabel * (large ? 1.35 : Math.min(scale, 1.17));
-  const floor = tall - label12, marks = Math.max(26, (tall - label12) * K.marksShare), base = floor - marks - 10, top = 12;
+  const floor = tall - label12, top = 12, line = 14 * Math.min(scale, 1.17), room4 = Math.max(26, floor - top - line - 12), marks = Math.max(26, floor * K.marksShare) * (1 - plan) + room4 * plan, base = floor - Math.max(26, floor * K.marksShare) - 10;
   const cx = (n: number) => pad + (n - 0.5) * col;
 
   const pick = (e: GestureResponderEvent) => { const n = Math.ceil((e.nativeEvent.pageX - left.current - pad) / col); onSelect(Math.min(WEEKS, Math.max(1, n))); };
   const measure = () => box.current?.measure?.((_x, _y, _w, _h, pageX) => { left.current = pageX ?? 0; });
   const layout = (e: LayoutChangeEvent) => { setWide(e.nativeEvent.layout.width); measure(); };
-  useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
-    const el = box.current as unknown as HTMLElement | null; if (!el?.addEventListener) return undefined;
-    const key = (e: KeyboardEvent) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); onSelect(Math.min(WEEKS, Math.max(1, (selected ?? 1) + d))); } };
-    el.addEventListener('keydown', key); return () => el.removeEventListener('keydown', key);
-  }, [onSelect, selected]);
+  useArrowKeys(box, (by) => onSelect(Math.min(WEEKS, Math.max(1, (selected ?? 1) + by))));
 
   const curves = useMemo(() => {
     if (!wide) return null;
@@ -62,7 +60,7 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
   const dayX = (d: number) => pad + (d / DAYS) * col, habitY = top + (base - top) * 0.62;
   return (
     <View ref={box} onLayout={layout} testID="on12-path" accessible accessibilityRole="adjustable" accessibilityLabel={label} focusable
-      accessibilityValue={{ min: 1, max: WEEKS, now: selected ?? 1, text: selected ? `Week ${selected}` : 'All twelve weeks' }}
+      aria-valuemin={1} aria-valuemax={WEEKS} aria-valuenow={selected ?? 1} aria-valuetext={selected ? `Week ${selected}` : 'All twelve weeks'}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => onSelect(Math.min(WEEKS, Math.max(1, (selected ?? 1) + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}
       onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
@@ -78,6 +76,7 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
             </LinearGradient>
             <LinearGradient id="on12habit" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor={c('markStrong')} stopOpacity={1} /><Stop offset="0.6" stopColor={c('markStrong')} stopOpacity={0.8} /><Stop offset="1" stopColor={c('markStrong')} stopOpacity={0.15} /></LinearGradient>
           </Defs>
+          {plan > 0.01 && learned > 0.01 ? <Rect x={cx(1) - col * 0.5} width={col * learned} y={top + line + 6} height={floor - top - line - 2} rx={K.columnR} fill={c(clear ? 'chosenSoft' : 'rest')} opacity={plan * (clear ? 1 : 0.8)} /> : null}
           {at[1] > 0.01 ? <Rect x={cx(at[0]) - col * 0.62} width={col * 1.24} y={top} height={tall - top} rx={K.columnR} fill="url(#on12column)" opacity={at[1]} /> : null}
           {curves && spread > 0.01 ? (
             <G opacity={Math.min(1, spread * 1.2)}>
@@ -95,20 +94,25 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
               ))}
             </G>
           ) : null}
-          <Line x1={pad} x2={wide} y1={base} y2={base} stroke={c('level')} strokeOpacity={0.45 + spread * 0.2} strokeWidth={1} strokeDasharray="1 5" strokeLinecap="round" />
+          <Line x1={pad} x2={wide} y1={base} y2={base} stroke={c('level')} strokeOpacity={(0.45 + spread * 0.2) * (1 - plan)} strokeWidth={1} strokeDasharray="1 5" strokeLinecap="round" />
           {weeks.map((w, i) => {
             const [n, size, load, missed, check, near] = v.slice(i * PER, i * PER + PER), room = col * 0.78, thick = Math.min(K.markWideMost, room / Math.max(1, n) - K.markGap, K.markWide + load * (K.markWideMost - K.markWide)), long = Math.max(0, marks * Math.min(1, size));
             const x0 = cx(w.n) - room / 2, tint = blend(c('mark'), c('markStrong'), Math.min(1, near * (0.35 + load * 0.65))), strong = selected === w.n;
             return (
               <G key={w.n}>
-                {Array.from({ length: MOST }, (_, s) => { const shown = Math.min(1, Math.max(0, n - s)); return shown <= 0.01 ? null : <Rect key={s} x={x0 + ((s + 0.5) / Math.max(1, n)) * room - thick / 2} width={Math.max(1.5, thick)} y={floor - long} height={Math.max(0.01, long)} rx={thick / 2} fill={tint} opacity={shown * (0.5 + near * 0.5) * (1 - missed)} />; })}
-                {missed > 0.01 ? <Line x1={cx(w.n) - room * 0.36} x2={cx(w.n) + room * 0.36} y1={floor - 2} y2={floor - 2} stroke={c('level')} strokeWidth={2.5} strokeLinecap="round" opacity={missed} /> : null}
+                {Array.from({ length: MOST }, (_, s) => { const shown = Math.min(1, Math.max(0, n - s)); return shown <= 0.01 ? null : <Rect key={s} x={x0 + ((s + 0.5) / Math.max(1, n)) * room - thick / 2} width={Math.max(1.5, thick)} y={floor - long} height={Math.max(0.01, long)} rx={thick / 2} fill={(w.n - 1) * w.sessions + s < done ? c('gold') : tint} opacity={shown * (0.62 + near * 0.38) * (1 - missed)} />; })}
+                {missed > 0.01 ? <Line x1={cx(w.n) - room * 0.36} x2={cx(w.n) + room * 0.36} y1={floor - 2} y2={floor - 2} stroke={c('soft')} strokeWidth={2.5} strokeLinecap="round" opacity={missed} /> : null}
                 {check > 0.01 ? <Rect x={cx(w.n) - 2.5} y={floor - long - 9} width={5} height={5} rx={2.5} fill={c('thread')} opacity={check * (1 - missed)} /> : null}
                 {large && w.n % 2 === 0 && !strong && w.n !== WEEKS ? null : <SvgText x={cx(w.n)} y={floor + label12 * 0.68} fill={strong ? c('ink') : c('soft')} fontSize={(strong ? 16 : 14) * (large ? 1.3 : Math.min(scale, 1.1))} fontFamily={strong ? face.strong : face.body} textAnchor="middle">{String(w.n)}</SvgText>}
               </G>
             );
           })}
-          {end && spread > 0.5 && !large && height > K.path.least ? <SvgText x={pad} y={top + 14} fill={c('ink')} opacity={(spread - 0.5) * 2} fontSize={14 * Math.min(scale, 1.17)} fontFamily={face.strong} textAnchor="start">{end}</SvgText> : null}
+          {end && !large && habit < 0.5 && height ? <SvgText x={plan > 0.5 ? wide - pad : pad} y={top + line - 2} fill={c('ink')} opacity={Math.abs(plan - 0.5) * 2} fontSize={line} fontFamily={face.strong} textAnchor={plan > 0.5 ? 'end' : 'start'}>{end}</SvgText> : null}
+          {plan > 0.5 && learning && !large && !(end && narrow && clear) ? <SvgText x={pad} y={top + line - 2} fill={c('soft')} opacity={(plan - 0.5) * 2} fontSize={line} fontFamily={face.body}>Learning</SvgText> : null}
+          {ends && spread > 0.5 && !large && base - top > K.endsFrom ? <G opacity={(spread - 0.5) * 2}>
+            <SvgText x={wide - 8} y={top + (base - top) * 0.3} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">250%</SvgText>
+            <SvgText x={wide - 8} y={base - 8} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">0%</SvgText>
+          </G> : null}
         </Svg>
       ) : null}
     </View>

@@ -1,7 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { questionsFor, readyFor, routeFor, sampleFor, SCREENS } from '../../src/features/onboarding-on12/flow';
-import { buildWeeks, choicesOf, firstSession, needsCheck, optionsFor, START, totalSessions, weightText, type Answers } from '../../src/features/onboarding-on12/model';
+import { answer, begin, log, start, undo } from '../../src/features/onboarding-on12/workout';
+import { buildWeeks, choicesOf, describeWeek, firstSession, GOALS, missNote, needsCheck, optionsFor, START, totalSessions, weightText, whatChanged, type Answers } from '../../src/features/onboarding-on12/model';
 import { Onboarding12 } from '../../src/features/onboarding-on12/Shell';
 import { NOT_KNOWN, SOURCES } from '../../src/features/onboarding-on12/sources';
 
@@ -29,10 +30,48 @@ describe('the next twelve weeks: rules', () => {
     const none = firstSession(answers({ kit: [] }));
     expect(none.moves.every((m) => m.loaded === 'none')).toBe(true);
     expect(none.gaps).toHaveLength(1);
+    expect(choicesOf(answers({ kit: [] }))[0].choice).toMatch(/A band would add pulling/);
     expect(names(answers({ areas: ['knee', 'back'] }))).toEqual(expect.arrayContaining(['Sit to stand', 'Hip hinge']));
     expect(firstSession(answers({ minutes: 20 })).moves).toHaveLength(4);
     expect(optionsFor(answers({ kit: [] }), 'legs').map((o) => o.id)).toEqual(['chair-squat']);
     expect(weightText(answers({}), null, 'none')).toBe('bodyweight');
+  });
+
+  test('equipment that is not there is never asked for, and both places start at home', () => {
+    const bar = firstSession(answers({ kit: ['barbell'], minutes: 45 }));
+    expect(bar.moves.every((m) => m.loaded === 'none')).toBe(true);
+    expect(optionsFor(answers({ kit: ['barbell'], experience: 'regular' }), 'push').map((o) => o.id)).not.toContain('bench-press');
+    expect(names(answers({ place: 'both', kit: [] }))).toEqual(names(answers({ place: 'home', kit: [] })));
+    expect(bar.shorter).toBe(true);
+    expect(whatChanged(answers({ kit: [] }), answers({ kit: ['bands'] }))).toMatch(/Band row joins/);
+  });
+
+  test('the goal decides what a session opens with, and always leaves the whole body in it', () => {
+    for (const { id } of GOALS) {
+      const slots = firstSession(answers({ goal: id })).moves.map((m) => m.slot);
+      expect(slots[0]).toBe(id === 'carry' ? 'hinge' : 'legs');
+      expect(slots).toEqual(expect.arrayContaining(['legs', 'push', 'hinge', 'pull']));
+    }
+    expect(names(answers({ goal: 'stairs' }))[0]).toBe('Step-back lunge');
+    expect(names(answers({ goal: 'stairs', areas: ['knee'] }))[0]).toBe('Sit to stand');
+  });
+
+  test('missing the very first week, or several, is said as it is', () => {
+    expect(missNote([1], 1)).toMatch(/You begin in week 2/);
+    expect(missNote([5, 6], 5)).toMatch(/Week 7 repeats/);
+    expect(missNote([12], 12)).toMatch(/what you did still counts/);
+    const late = answers({ missed: [1] });
+    expect(describeWeek(late, buildWeeks(late), 2).title).toMatch(/Your first week/);
+  });
+
+  test('after a set the next one follows what was left, and can be taken back', () => {
+    const a = answers({}), { moves } = firstSession(a), i = moves.findIndex((m) => m.loaded === 'pair'), at = { ...begin(a), move: i, next: moves[i].sets[0] };
+    const done = log(moves, start(at, 1)), more = answer(a, moves, done, 2), less = answer(a, moves, done, 0);
+    expect(done.since).toBeNull();
+    expect(more.next.kg!).toBeGreaterThan(done.next.kg!);
+    expect(less.next.kg! <= done.next.kg!).toBe(true);
+    expect(more.said).toMatch(/goes up to/);
+    expect(undo(more).logs[i]).toHaveLength(0);
   });
 
   test('new or worsening pain, or a condition, puts a clinician before the first session', () => {

@@ -1,6 +1,6 @@
 // The small parts every screen of ON12 is made of. Colours come from the ground the screen stands on; sizes from the look.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Linking, Modal, Pressable, ScrollView, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../shared/icons';
 import { SOURCES, type SourceId } from './sources';
@@ -27,7 +27,7 @@ export function Txt({ role = 'body', tone = 'ink', color, strong, children, styl
 export function Button({ label, onPress, disabled, icon, quiet, testID, hint }: { label: string; onPress: () => void; disabled?: boolean; icon?: IconName; quiet?: boolean; testID?: string; hint?: string }) {
   const { tone: c } = useSetting(), ink = quiet ? c.ink : disabled ? c.soft : c.onAction;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} aria-disabled={Boolean(disabled)} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [quiet ? st.quiet : st.button, { backgroundColor: quiet ? (pressed ? c.press : undefined) : disabled ? c.chosenSoft : pressed ? c.actionPressed : c.action }]}>
       <Txt role="strong" color={ink} center style={quiet ? st.under : undefined}>{label}</Txt>
       {icon ? <Icon name={icon} size="inline" color={ink} /> : null}
@@ -36,13 +36,13 @@ export function Button({ label, onPress, disabled, icon, quiet, testID, hint }: 
 }
 
 /** One answer of several. The chosen one fills; its reason opens right under it, so the answer explains itself where it was given. */
-export function Choice({ title, on, onPress, testID, children, multi }: { title: string; on: boolean; onPress: () => void; testID: string; children?: ReactNode; multi?: boolean }) {
+export function Choice({ title, sub, on, onPress, testID, children, multi }: { title: string; sub?: string; on: boolean; onPress: () => void; testID: string; children?: ReactNode; multi?: boolean }) {
   const { tone: c, still } = useSetting();
   return (
     <View style={[st.move, st.edged, { backgroundColor: on ? c.chosen : c.rest, borderColor: c.line }]}>
-      <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress}
+      <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} aria-checked={on} accessibilityLabel={title} onPress={onPress}
         style={({ pressed }) => [st.choice, pressed && !on && { backgroundColor: c.press }]}>
-        <Txt role="strong" color={on ? c.onChosen : c.ink} style={st.fill}>{title}</Txt>
+        <View style={st.fill}><Txt role="strong" color={on ? c.onChosen : c.ink}>{title}</Txt>{sub ? <Txt role="small" color={on ? c.onChosen : c.soft}>{sub}</Txt> : null}</View>
         {on ? <Icon name="check" size="inline" color={c.onChosen} /> : null}
       </Pressable>
       {on && children ? <Unfold still={still}>{children}</Unfold> : null}
@@ -52,11 +52,12 @@ export function Choice({ title, on, onPress, testID, children, multi }: { title:
 
 /** Opens downward from the thing that was tapped. */
 export function Unfold({ children, still }: { children: ReactNode; still: boolean }) {
-  const [at] = useState(() => new Animated.Value(still ? 1 : 0)), [high, setHigh] = useState(0);
-  useEffect(() => { if (high) Animated.timing(at, { toValue: 1, duration: still ? T.calm : T.slide, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: false }).start(); }, [at, high, still]);
+  // Measured while it takes no room, then opened from the top: it never flashes at full height and falls shut again.
+  const [at] = useState(() => new Animated.Value(still ? 1 : 0)), [high, setHigh] = useState(0), measured = high > 0;
+  useEffect(() => { if (measured) Animated.timing(at, { toValue: 1, duration: still ? 0 : T.slide, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: false }).start(); }, [at, measured, still]);
   return (
-    <Animated.View style={high ? { height: at.interpolate({ inputRange: [0, 1], outputRange: [0, high] }) } : null}>
-      <View onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (Math.abs(h - high) > 1) setHigh(h); }} style={high ? st.pinned : undefined}>{children}</View>
+    <Animated.View style={[st.clip, { height: at.interpolate({ inputRange: [0, 1], outputRange: [0, high] }) }]}>
+      <View onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (Math.abs(h - high) > 1) setHigh(h); }} style={st.pinned}>{children}</View>
     </Animated.View>
   );
 }
@@ -64,7 +65,7 @@ export function Unfold({ children, still }: { children: ReactNode; still: boolea
 export function Chip({ title, on, onPress, testID, multi = true }: { title: string; on: boolean; onPress: () => void; testID: string; multi?: boolean }) {
   const { tone: c } = useSetting();
   return (
-    <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} aria-checked={on} accessibilityLabel={title} onPress={onPress}
       style={({ pressed }) => [st.chip, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest, borderColor: c.line }]}>
       <Txt role="strong" color={on ? c.onChosen : c.ink}>{title}</Txt>
     </Pressable>
@@ -78,7 +79,7 @@ export function Segments<V extends string | number>({ options, value, onChange, 
       {options.map((o) => {
         const on = o.id === value;
         return (
-          <Pressable key={String(o.id)} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
+          <Pressable key={String(o.id)} testID={`${testID}-${o.id}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
             style={({ pressed }) => [large ? st.chip : st.segItem, large && st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : large ? c.rest : undefined, borderColor: c.line }]}>
             <Txt role={tight ? 'small' : 'strong'} strong color={on ? c.onChosen : c.ink} center>{o.title}</Txt>
           </Pressable>
@@ -86,6 +87,17 @@ export function Segments<V extends string | number>({ options, value, onChange, 
       })}
     </View>
   );
+}
+
+/** Left and right arrows for something that is dragged. Phones use the reader's own up and down actions. */
+export function useArrowKeys(box: RefObject<View | null>, move: (by: 1 | -1) => void) {
+  const latest = useRef(move); useEffect(() => { latest.current = move; });
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const el = box.current as unknown as HTMLElement | null; if (!el?.addEventListener) return undefined;
+    const key = (e: KeyboardEvent) => { const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0; if (by) { e.preventDefault(); latest.current(by); } };
+    el.addEventListener('keydown', key); return () => el.removeEventListener('keydown', key);
+  }, [box]);
 }
 
 /** Small filled question mark. Opens a short explanation. */
@@ -125,8 +137,8 @@ function SheetBody({ open, title, onClose, children, footer, testID }: SheetProp
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <SheetFrame>
-        <Animated.View style={[st.abs, { opacity: at }]}><Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={st.scrim} /></Animated.View>
-        <Animated.View testID={testID} accessibilityViewIsModal style={[st.sheet, st.sheetMost, { backgroundColor: c.bottom, opacity: still ? at : 1, transform: still ? [] : [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [K.sheetFrom, 0] }) }] }]}>
+        <Animated.View style={[st.abs, { opacity: at }]}><Pressable focusable={false} aria-hidden accessible={false} onPress={onClose} style={st.scrim} /></Animated.View>
+        <Animated.View testID={testID} accessibilityViewIsModal aria-label={title} style={[st.sheet, st.sheetMost, { backgroundColor: c.bottom, opacity: still ? at : 1, transform: still ? [] : [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [K.sheetFrom, 0] }) }] }]}>
           <View style={st.sheetHead}>
             <Txt role="title" header style={[st.fill, st.sheetTitle]}>{title}</Txt>
             <Pressable testID={testID ? `${testID}-close` : undefined} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={st.iconHit}><Icon name="x" color={c.ink} /></Pressable>
@@ -146,7 +158,7 @@ export function SourceRow({ id, open, onToggle, lead, sheet }: { id: SourceId; o
   const { tone: c, still } = useSetting(), s = SOURCES[id];
   return (
     <View style={[st.move, st.edged, { backgroundColor: sheet ? c.chosenSoft : c.rest, borderColor: c.line }]}>
-      <Pressable testID={`on12-source-${id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${s.title}. ${lead ?? s.finding}`} onPress={onToggle} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
+      <Pressable testID={`on12-source-${id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${s.title}. ${lead ?? s.finding}`} onPress={onToggle} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
         <View style={st.fill}><Txt role="small" tone="soft">{s.title}</Txt><Txt>{lead ?? s.finding}</Txt></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />
       </Pressable>

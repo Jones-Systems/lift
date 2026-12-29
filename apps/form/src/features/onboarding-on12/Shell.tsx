@@ -8,9 +8,10 @@ import { Icon } from '../shared/icons';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewEnvironment';
 import { isScreen, questionsFor, readyFor, routeFor, sampleFor, SPEC, type ScreenName } from './flow';
-import { buildWeeks, describeWeek, GOALS, hasWeights, START, STRETCHES, totalSessions, type Answers } from './model';
+import { buildWeeks, describeWeek, hasWeights, missNote, shortOf, START, STRETCHES, totalSessions, WEEKS, type Answers } from './model';
 import { TwelveWeeks, type PathView } from './Path';
-import { FootOf, ScreenOf, type Local } from './screens';
+import { AsideOf, FootOf, ScreenOf, type Local } from './screens';
+import { current, type Workout } from './workout';
 import { Drawer, type DrawerId } from './sheets';
 import { CLEAR_SCALE, CLEAR_TONES, DEFAULT_FACE, FACES, K, sp, st, T, TONES, type FaceId, type GroundId } from './tokens';
 import { Help, SettingContext, Txt, type Setting } from './ui';
@@ -25,7 +26,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const first: ScreenName = isScreen(initial) ? initial : 'welcome';
   const [answers, setAnswers] = useState<Answers>(() => ({ ...sampleFor(first), look: asked('look') === 'clear' ? 'clear' : 'standard' }));
   const [screen, setScreen] = useState<ScreenName>(first), [note, setNote] = useState<Note | null>(null), [selected, setSelected] = useState<number | null>(first === 'session' ? 1 : null);
-  const [drawer, setDrawer] = useState<DrawerId | null>(null), [local, setLocal] = useState<Local>({ stretch: 0, moment: 0, tab: 'first', missedTab: 'week', stage: null });
+  const [drawer, setDrawer] = useState<DrawerId | null>(null), [local, setLocal] = useState<Local>({ stretch: 0, moment: 0, tab: 'first', missedTab: 'week', stage: null }), [kept, setWorkout] = useState<Workout | null>(null);
   const { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), previewScale = usePreviewTextScale();
   const systemStill = useReduceMotion(), previewStill = usePreviewReducedMotion(), still = systemStill || previewStill;
   const spec = SPEC[screen], clear = answers.look === 'clear', scale = (previewScale ?? 1) * (clear ? CLEAR_SCALE : 1), large = scale > 1.5;
@@ -64,10 +65,10 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const pathHeight = spec.path === 'none' ? 0 : large || (short && spec.path === 'low') ? K.path.least : short ? K.path[screen === 'welcome' ? 'low' : spec.path === 'tall' ? 'mid' : 'low'] : K.path[spec.path] + (tall > 800 ? K.path.roomy[spec.path] : 0);
   const view: PathView = screen === 'missed' && local.missedTab === 'habit' ? 'habit' : large && spec.path === 'low' ? 'plain' : spec.view;
   const stretch = screen === 'notice' && selected === null ? STRETCHES[local.stretch].weeks : screen === 'plan' && local.tab === 'weeks' && selected === null ? local.stage : null;
-  const goal = GOALS.find((g) => g.id === answers.goal);
+  const workout = current(answers, kept), finished = workout.closed, short_ = shortOf(answers);
 
   const words = selected && screen !== 'session' ? describeWeek(answers, weeks, selected) : screen === 'notice' ? STRETCH_WORDS[local.stretch] : null;
-  const caption = note ? { text: note.text } : words ?? { text: restingCaption(screen, answers, totalSessions(weeks)) };
+  const caption = note ? { text: note.text } : words ?? { text: large ? '' : finished && screen === 'ready' ? 'The gold mark is the session you just did.' : restingCaption(screen, answers, totalSessions(weeks)) };
   const captionBlock = caption.text || words ? (
     <View style={[st.page, st.caption, spec.path === 'low' && !words && st.captionLow]}>
       <View style={st.fill} accessibilityLiveRegion="polite">
@@ -87,18 +88,21 @@ export function Onboarding12({ initial }: { initial?: string }) {
   ) : null;
   function toggleMissed(n: number) {
     const gone = answers.missed.includes(n);
-    change({ missed: gone ? answers.missed.filter((m) => m !== n) : [...answers.missed, n].sort((a, b) => a - b) }, gone ? `Week ${n} is back in your plan.` : `Week ${n} missed. ${n < 12 ? `Week ${n + 1} repeats what you last did` : 'The path simply ends a little earlier'}, and nothing starts over.`);
+    if (!gone && answers.missed.length >= WEEKS - 1) { setNote({ text: 'Keep at least one week, so there is a plan to show.', before: null }); return; }
+    const missed = gone ? answers.missed.filter((m) => m !== n) : [...answers.missed, n].sort((a, b) => a - b);
+    change({ missed }, gone ? `Week ${n} is back in your plan.` : missNote(missed, n));
     setSelected(gone ? null : n);
   }
 
   const path = pathHeight ? (
     <>
-      <TwelveWeeks weeks={weeks} height={pathHeight} view={view} selected={selected} onSelect={chooseWeek} stretch={stretch} end={screen === 'welcome' ? null : goal ? goal.aim : null}
+      <TwelveWeeks weeks={weeks} height={pathHeight} view={view} selected={selected} onSelect={chooseWeek} stretch={stretch} end={screen === 'welcome' ? null : short_ ? `Toward ${short_}` : null} ends={screen === 'welcome' || (screen === 'notice' && local.stretch === 2)} done={finished ? 1 : 0}
         label={`Your next twelve weeks: ${totalSessions(weeks)} sessions${answers.missed.length ? `, ${answers.missed.length} missed` : ''}. Drag to choose a week.`} />
       {captionBlock}
     </>
   ) : null;
-  const props = { answers, change, local, setLocal, open: setDrawer, go, next, weeks, selected, setSelected, toggleMissed, setNote, mark, reach };
+  const props = { answers, change, local, setLocal, open: setDrawer, go, next, weeks, selected, setSelected, toggleMissed, setNote, mark, reach, workout, setWorkout, finished };
+  const below = short || large;
 
   return (
     <SettingContext.Provider value={setting}>
@@ -111,7 +115,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
               {asking >= 0 ? <Txt role="small" tone="soft">{`${asking + 1} of ${questions.length}`}</Txt> : <Txt role="strong" style={{ fontFamily: setting.face.mark }}>form</Txt>}
             </View>
             <View style={[st.headerSide, st.headerEnd]}>
-              <Pressable testID="on12-look" accessibilityRole="switch" accessibilityState={{ checked: clear }} accessibilityLabel="Easier to see" onPress={() => change({ look: clear ? 'standard' : 'clear' })}
+              <Pressable testID="on12-look" accessibilityRole="switch" aria-checked={clear} accessibilityLabel="Easier to see" onPress={() => change({ look: clear ? 'standard' : 'clear' })}
                 style={({ pressed }) => [st.lookButton, { backgroundColor: clear ? setting.tone.chosen : pressed ? setting.tone.press : setting.tone.help }]}>
                 <Txt role="small" strong color={clear ? setting.tone.onChosen : setting.tone.onHelp}>Aa</Txt>
               </Pressable>
@@ -121,11 +125,11 @@ export function Onboarding12({ initial }: { initial?: string }) {
         {large ? null : path}
         <View ref={frame} collapsable={false} style={st.fill}><ScrollView ref={scroll} testID="on12-scroll" style={st.fill} contentContainerStyle={[st.scroll, st.clip]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}>
           {large && path ? <View style={st.pathInPage}>{path}</View> : null}
-          <Arrive key={screen} still={still}><ScreenOf screen={screen} {...props} /></Arrive>
+          <Arrive key={screen} still={still}><ScreenOf screen={screen} {...props} />{below ? <AsideOf screen={screen} {...props} /> : null}</Arrive>
         </ScrollView></View>
         <View style={[st.page, st.footer, { paddingBottom: insets.bottom + sp.n14 }]}>
-          <View pointerEvents="none" style={st.fade}><Svg width="100%" height="100%"><Defs><LinearGradient id={`on12f-${spec.ground}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={setting.tone.bottom} stopOpacity={0} /><Stop offset="1" stopColor={setting.tone.bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12f-${spec.ground})`} /></Svg></View>
-          <FootOf screen={screen} ready={readyFor(screen, answers)} {...props} />
+          {screen === 'save' ? null : <View pointerEvents="none" style={st.fade}><Svg width="100%" height="100%"><Defs><LinearGradient id={`on12f-${spec.ground}`} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={setting.tone.bottom} stopOpacity={0} /><Stop offset="1" stopColor={setting.tone.bottom} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#on12f-${spec.ground})`} /></Svg></View>}
+          <FootOf screen={screen} ready={readyFor(screen, answers)} {...props} />{below ? null : <AsideOf screen={screen} {...props} />}
         </View>
         <Drawer id={drawer} onClose={() => setDrawer(null)} answers={answers} change={change} go={go} />
       </View>
@@ -144,18 +148,18 @@ const STRETCH_WORDS = [
 function restingCaption(screen: ScreenName, a: Answers, sessions: number): string {
   switch (screen) {
     case 'welcome': return 'Each mark is one session. Drag along the weeks to look closer.';
-    case 'look': return 'Everything on screen changes with this, the path included.';
-    case 'goal': return a.goal ? 'Your reason now stands on the path.' : 'Your answer gives this path its reason.';
+    case 'look': return 'These are your next twelve weeks. One mark is one session.';
+    case 'goal': return a.goal ? 'Your sessions open with what this asks for.' : 'Your answer decides what each session opens with.';
     case 'experience': return 'Your answer sets how long the first, lighter weeks last.';
-    case 'week': return a.days.length ? `${sessions} sessions if nothing gets in the way. Something usually does.` : 'Choose at least one day.';
-    case 'missed': return 'Choose any week on the path, then miss it.';
+    case 'week': return a.days.length ? `${sessions} sessions in all. A few missed ones are normal.` : 'Choose at least one day.';
+    case 'missed': return 'Choose a week, then see what happens if you miss it.';
     case 'place': return a.place === null ? 'Your answer decides whether you add weight or repetitions.' : hasWeights(a) ? 'The marks grow bolder as the weights go up.' : 'The marks grow longer: you add repetitions, not weight.';
     case 'care': return a.areas.length ? 'The dots are short check-ins on how it felt, for the first four weeks.' : 'Your answer can lengthen the first weeks and add check-ins.';
     case 'research': return 'Studies of about this length are why the path is twelve weeks.';
     case 'choices': return '';
     case 'weights': return 'First weights are light, so the path starts low on purpose.';
     case 'plan': return `${sessions} sessions planned. Choose a week to read it.`;
-    case 'save': return `${sessions} sessions, ready when you are.`;
+    case 'save': return `${sessions} session${sessions === 1 ? '' : 's'}, ready when you are.`;
     case 'ready': return 'It will be redrawn as you go, by what you actually do.';
     default: return '';
   }
@@ -164,7 +168,7 @@ function restingCaption(screen: ScreenName, a: Answers, sessions: number): strin
 /** The full-screen colour. A look ahead lowers the lights; a soft light follows the week being talked about. */
 function Ground({ ground, clear, still, at, width }: { ground: GroundId; clear: boolean; still: boolean; at: number; width: number }) {
   const [dark] = useState(() => new Animated.Value(ground === 'deep' ? 1 : 0)), [x] = useState(() => new Animated.Value(at));
-  useEffect(() => { Animated.timing(dark, { toValue: ground === 'deep' ? 1 : 0, duration: still ? T.calm : T.ground, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web' }).start(); }, [dark, ground, still]);
+  useEffect(() => { Animated.timing(dark, { toValue: ground === 'deep' ? 1 : 0, duration: still ? 0 : T.lights, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start(); }, [dark, ground, still]);
   useEffect(() => { Animated.timing(x, { toValue: at, duration: still ? 0 : T.ground, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start(); }, [x, at, still]);
   const tones = clear ? CLEAR_TONES : TONES, move = { transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-K.glow / 2, width - K.glow / 2] }) }] };
   return (
