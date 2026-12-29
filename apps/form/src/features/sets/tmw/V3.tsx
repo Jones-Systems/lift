@@ -1,7 +1,7 @@
 // 3. Standard. The plan is a running order, and days follow from it. A workout that didn't happen is simply still next. The
 // one question is what happens to everything behind it: wait, catch up, or leave it out. Like a "play next" queue.
 import { useMemo, useState } from 'react';
-import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, shorterText, Strip, T, Tap, Undo, useFrame, useTabs, useWeek } from './kit';
+import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, shorterText, Strip, T, Tap, Undo, useBig, useFrame, useTabs, useWeek } from './kit';
 import { ahead, apply, bestDay, canRepeat, dateNumber, dateText, dayName, dayShort, facts, get, lastDay, minutes, missed, newClashes, PLAN, title, TODAY, wait, WEEK, when, type Change, type Heard, type Item, type Plan } from './week';
 
 type How = 'wait' | 'catch' | 'out' | 'sooner' | 'later' | 'join' | number;
@@ -33,7 +33,7 @@ function effect(plan: Plan, after: Plan, { id, how }: Draft): string {
 }
 
 export default function V3({ state }: { state: string | null }) {
-  const { look } = useFrame(), go = useTabs('plan');
+  const { look } = useFrame(), big = useBig(), go = useTabs('plan');
   const [begin] = useState(() => (state === 'changed' ? apply(PLAN, wait(PLAN, 'lower-0')) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Everything waits for its next training day.', ids: ['lower-0'] } : null, begin ? PLAN : undefined), { plan } = week;
   const [draft, setDraft] = useState<Draft | null>(state === 'choose' || state === 'every' ? { id: 'lower-0', how: 'wait' } : state === 'missed' ? { id: 'upper-0', how: 'wait' } : state === 'squeeze' ? { id: 'lower-0', how: 'join' } : state === 'clash' ? { id: 'lower-0', how: 'catch' } : null), [every, setEvery] = useState(false);
   const changes = useMemo(() => (draft ? changesFor(plan, draft) : []), [draft, plan]), shown = useMemo(() => apply(plan, changes), [plan, changes]);
@@ -43,8 +43,8 @@ export default function V3({ state }: { state: string | null }) {
     return (
       <Glide key={it.id}>
         {prev ? <Box pl={60} h={rest === 0 ? 8 : 24} middle>{rest > 0 ? <T r="mark" c="gone">{rest === 1 ? 'a day off' : `${rest} days off`}</T> : null}</Box> : null}
-        <Tap testID={`v3-${it.id}`} open={mine} label={`${title(it)}, ${when(it.day!)}, about ${minutes(it)} minutes. ${mine ? '' : 'Change'}`} onPress={() => setDraft(mine ? null : { id: it.id, how: it.day === TODAY ? 'wait' : 'later' })} row mid gap={14} minH={first ? 84 : 60} px={14} mx={-14} rad={look.radius} bg={mine ? look.pale : first ? look.mist : undefined}>
-          <Box w={46} mid><T r="mark" c={it.day === TODAY ? 'accent' : 'soft'}>{it.day === TODAY ? 'Today' : dayShort(it.day!)}</T><T r={first ? 'head' : 'figure'}>{dateNumber(it.day!)}</T></Box>
+        <Tap testID={`v3-${it.id}`} open={mine} label={`${title(it)}, ${when(it.day!)}, about ${minutes(it)} minutes. ${mine ? '' : 'Change'}`} onPress={() => setDraft(mine ? null : { id: it.id, how: it.day === TODAY ? 'wait' : 'later' })} row mid gap={8} minH={first ? 84 : 60} px={14} mx={-14} rad={look.radius} bg={mine ? look.pale : first ? look.mist : undefined}>
+          <Box w={big ? 60 : 52} mid><T r="mark" c={it.day === TODAY ? 'accent' : 'soft'}>{it.day === TODAY ? 'Today' : dayShort(it.day!)}</T><T r={first ? 'head' : 'figure'}>{dateNumber(it.day!)}</T></Box>
           <Box f={1}><T r={first ? 'head' : 'strong'}>{title(it)}</T><T r="small" c="soft">{moved ? (was.status === 'missed' ? 'was Monday' : was.day === it.day ? `about ${minutes(it)} min` : `was ${was.day! >= WEEK ? dateText(was.day!) : dayName(was.day!)}`) : `about ${minutes(it)} min`}</T></Box>
           {moved ? null : <T r="small" c="accent">{first && it.day === TODAY ? 'Not today' : ''}</T>}<Ico name={mine ? 'chevron-up' : 'chevron-down'} c="soft" size={18} />
         </Tap>
@@ -78,7 +78,7 @@ export default function V3({ state }: { state: string | null }) {
       <Box mt={14}>
         {hidden ? <Box mb={10}><Undo week={week} /></Box> : null}
         {waiting ? (
-          <Glide><Tap testID="v3-waiting" onPress={() => setDraft({ id: waiting.id, how: 'wait' })} label="Upper body is still waiting, was Monday. Choose what to do" row mid gap={14} minH={60} px={14} mx={-14} mb={8} rad={look.radius} bg={draft?.id === waiting.id ? look.pale : look.faint}><Box w={46} mid><Ico name="clock-3" c="soft" size={22} /></Box><Box f={1}><T r="strong">{title(waiting)}</T><T r="small" c="soft">Still waiting, was Monday</T></Box><Ico name="chevron-down" c="soft" size={18} /></Tap></Glide>
+          <Glide><Tap testID="v3-waiting" onPress={() => setDraft({ id: waiting.id, how: 'wait' })} label="Upper body is still waiting, was Monday. Choose what to do" row mid gap={8} minH={60} px={14} mx={-14} mb={8} rad={look.radius} bg={draft?.id === waiting.id ? look.pale : look.faint}><Box w={big ? 60 : 52} mid><Ico name="clock-3" c="soft" size={22} /></Box><Box f={1}><T r="strong">{title(waiting)}</T><T r="small" c="soft">Still waiting, was Monday</T></Box><Ico name="chevron-down" c="soft" size={18} /></Tap></Glide>
         ) : null}
         {order.slice(0, SHOWN).map((it, n) => row(it, n, order[n - 1]))}
       </Box>

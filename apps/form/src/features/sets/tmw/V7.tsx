@@ -13,9 +13,9 @@ const itemAt = (plan: Plan, day: number): Item | undefined => (day < TODAY ? pla
 
 /** One page: the day, and what is on it. */
 function Leaf({ plan, day, fresh, testID }: { plan: Plan; day: number; fresh: boolean; testID: string }) {
-  const { look, small } = useFrame(), here = onDay(plan, day), it = itemAt(plan, day), walk = here.find((i) => !isStrength(i));
+  const { look, small } = useFrame(), big = useBig(), here = onDay(plan, day), it = itemAt(plan, day), walk = here.find((i) => !isStrength(i));
   return (
-    <Box testID={testID} f={1} rad={look.radius} bg={fresh ? look.pale : look.panel} px={14} py={small ? 12 : 18} gap={2} minH={small ? 222 : 330} style={[css.leaf, { shadowColor: look.ink }]}>
+    <Box testID={testID} f={1} rad={look.radius} bg={fresh ? look.pale : look.panel} px={14} py={small ? 12 : 18} gap={2} minH={big ? undefined : small ? 222 : 330} style={[css.leaf, { shadowColor: look.ink }]}>
       <T r="small" c={day === TODAY ? 'accent' : 'soft'} numberOfLines={1}>{day === TODAY ? 'Today' : dayName(day)}</T><T r="head">{dateText(day)}</T>
       <Box mt={small ? 6 : 12} gap={3}>
         {it ? (

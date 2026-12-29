@@ -2,7 +2,7 @@
 // be put back on its own or become the usual. The app suggests a repair as one more difference, like tracked changes in a
 // shared document.
 import { useMemo, useState } from 'react';
-import { Box, Btn, ClashNotes, Glide, Ico, Page, Pick, Reveal, Shell, shorterText, T, Tap, Undo, useBig, useFrame, useTabs, useWeek, Words } from './kit';
+import { Box, Btn, ClashNotes, Glide, Ico, Page, Pick, Reveal, Shell, shorterText, T, Tap, Undo, useBig, useFrame, useGrow, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, bestDay, cap, change, count, dateText, dayName, dayShort, facts, get, isStrength, leftOut, makeUsual, minutes, missed, newClashes, onDay, PLAN, repair, restore, shortTitle, strengthOn, THIS_WEEK, title, TODAY, WEEK, weekday, type Change, type Heard, type Item, type Plan, type WorkoutId } from './week';
 
 type Option = { id: string; label: string; changes: Change[]; note: string };
@@ -22,7 +22,7 @@ function differences(plan: Plan, week: number): { item: Item; text: string; asUs
 }
 
 export default function V10({ state }: { state: string | null }) {
-  const { look } = useFrame(), big = useBig(), go = useTabs('plan');
+  const { look } = useFrame(), big = useBig(), grow = useGrow(), go = useTabs('plan');
   const [begin] = useState(() => (state === 'changed' || state === 'every' ? apply(PLAN, [{ do: 'move', id: 'lower-0', to: 3 }, { do: 'move', id: 'full-0', to: 5 }]) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Saved. This week differs in two places.', ids: ['lower-0'] } : null, begin ? PLAN : undefined), { plan } = week;
   const [open, setOpen] = useState<number | null>(state === 'choose' || state === 'clash' || state === 'squeeze' ? TODAY : null), [picked, setPicked] = useState<string | null>(state === 'clash' ? 'to-3' : state === 'squeeze' ? 'join' : state === 'missed' ? 'suggest' : null), [asked, setAsked] = useState(true), [which, setWhich] = useState(0);
   const gone = missed(plan), at = which * WEEK, days = THIS_WEEK.map((d) => d + at), opened = open === null ? undefined : open < TODAY ? gone : strengthOn(plan, open);
@@ -53,7 +53,7 @@ export default function V10({ state }: { state: string | null }) {
       <Glide key={d}>
         <Box rad={look.radius} bg={isOpen ? look.faint : undefined} mx={-10} px={10} pb={isOpen ? 12 : 0}>
           <Tap testID={`v10-day-${d}`} off={!can} open={can ? isOpen : undefined} onPress={() => { setOpen(isOpen ? null : d); setPicked(null); }} label={`${dayName(d)}. Usually ${usualText}. This week ${it ? title(it) : notDone ? `${title(notDone)}, not done` : here.length ? 'Walk' : usual ? 'nothing' : 'rest'}`} row mid gap={10} minH={50}>
-            <Box w={40}><T r="smallStrong" c={d === TODAY ? 'accent' : 'soft'}>{dayShort(d)}</T></Box>
+            <Box w={40 * grow}><T r="smallStrong" c={d === TODAY ? 'accent' : 'soft'}>{dayShort(d)}</T></Box>
             {cell(usualText, usual ? 'usual' : 'rest')}
             {it ? cell(it.workouts.length > 1 ? shortTitle(it) : title(it), isNew ? 'new' : 'same', isNew ? `${minutes(it)} min${here.length > 1 ? ', and a walk' : ''}` : here.length > 1 ? 'and a walk' : undefined) : notDone ? cell(title(notDone), 'rest', 'not done') : usual ? cell(title({ ...PLAN.items[0], workouts: [usual] }), 'gone') : cell(here.length ? 'Walk' : 'Rest', here.length ? 'same' : 'rest')}
             <Box w={18}>{can ? <Ico name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} c="soft" /> : null}</Box>
@@ -75,7 +75,7 @@ export default function V10({ state }: { state: string | null }) {
     ) : undefined}>
       <T r="title">{plan.backOn ? `Paused until ${dateText(plan.backOn)}` : diffs.length ? `${cap(count(diffs.length, 'difference'))}` : 'Your usual week'}</T>
       <Box row gap={8} mt={10}>{[0, 1].map((w) => <Pick key={w} testID={`v10-week-${w}`} label={w ? 'Next week' : 'This week'} on={which === w} onPress={() => { setWhich(w); setOpen(null); setPicked(null); }} />)}</Box>
-      <Box row gap={10} mt={14} mb={2}><Box w={40} /><Box f={1}><T r="small" c="soft">Usual</T></Box><Box f={1}><T r="small" c="soft">{which ? 'Next week' : 'This week'}</T></Box><Box w={18} /></Box>
+      <Box row gap={10} mt={14} mb={2}><Box w={40 * grow} /><Box f={1}><T r="small" c="soft">Usual</T></Box><Box f={1}><T r="small" c="soft">{which ? 'Next week' : 'This week'}</T></Box><Box w={18} /></Box>
       {days.map(row)}
       {week.note && !chosen ? <Box mt={10}><Undo week={week} /></Box> : null}
       {suggestion && which === 0 ? (

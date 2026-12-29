@@ -1,7 +1,7 @@
 // 9. Clinical. Squeezing, done in the open. Pick the workouts, the minutes and the day; every set is ranked, and a line shows
 // where the time runs out. The pattern is a cut line under a ranked list, as teams use to plan what fits.
 import { useMemo, useState } from 'react';
-import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, T, Tap, TopBar, Undo, useBig, useFrame, useTabs, useWeek, Words } from './kit';
+import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, T, Tap, TopBar, Undo, useBig, useFrame, useGrow, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, bestDay, canRepeat, cap, change, count, dateText, DAYS_LEFT, dayName, dayShort, facts, fitTo, get, mergeParts, minutes, minutesOf, missed, newClashes, onDay, onDayWord, PLAN, setsIn, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Item, type Part, type Plan } from './week';
 import { css } from './tokens';
 
@@ -26,7 +26,7 @@ function Sets({ part }: { part: Part }) {
 }
 
 export default function V9({ state }: { state: string | null }) {
-  const { look, small } = useFrame(), big = useBig(), go = useTabs('plan');
+  const { look, small } = useFrame(), big = useBig(), grow = useGrow(), go = useTabs('plan');
   const [begin] = useState(() => (state === 'changed' ? apply(PLAN, [{ do: 'join', id: 'full-0', into: 'lower-0', day: 4, mins: 45 }]) : null)), week = useWeek(begin ?? PLAN, begin ? { text: 'Two workouts are one on Friday, about 45 minutes.', ids: ['lower-0'], day: 4 } : null, begin ? PLAN : undefined), { plan } = week;
   const both: Build = { ids: ['lower-0', 'full-0'], mins: 45, day: 4, clash: 'trade', rest: null };
   const [build, setBuild] = useState<Build | null>(['squeeze', 'every'].includes(state ?? '') ? both : state === 'choose' ? { ids: ['lower-0'], mins: 30, day: TODAY, clash: 'trade', rest: null } : state === 'missed' ? { ids: ['upper-0'], mins: 35, day: bestDay(PLAN, 'upper-0'), clash: 'both', rest: null } : state === 'clash' ? { ids: ['lower-0'], mins: 40, day: 3, clash: 'trade', rest: null } : null), [every, setEvery] = useState(state === 'every');
@@ -72,7 +72,7 @@ export default function V9({ state }: { state: string | null }) {
     return (
       <Box key={d}>
         <Tap testID={`v9-row-${d}`} off={!it} label={`${dayName(d)}, ${it ? `${title(it)}, about ${minutes(it)} minutes, ${setsIn(it.parts)} sets. Fit it differently` : here.length ? 'Walk' : 'free'}`} onPress={() => it && start([it.id])} row mid gap={12} minH={it ? 66 : 44} px={12} mx={-12} rad={look.small} bg={d === TODAY && it ? look.panel : undefined}>
-          <Box w={48}><T r="smallStrong" c={d === TODAY ? 'accent' : 'soft'}>{d === TODAY ? 'Today' : dayShort(d)}</T></Box>
+          <Box w={48 * grow}><T r="smallStrong" c={d === TODAY ? 'accent' : 'soft'}>{d === TODAY ? 'Today' : dayShort(d)}</T></Box>
           <Box f={1} gap={5}><T r={it ? 'strong' : 'small'} c={here.length ? 'ink' : 'gone'}>{it ? title(it) : here.length ? 'Walk' : 'Free'}</T>{it && !big ? <Box row gap={3}>{Array.from({ length: setsIn(it.parts) }, (_, i) => <Box key={i} w={9} h={9} rad={3} bg={look.accent} />)}</Box> : null}</Box>
           {it ? <Box mid><T r="figure">{String(minutes(it))}</T><T r="mark" c="soft">min</T></Box> : null}
         </Tap>

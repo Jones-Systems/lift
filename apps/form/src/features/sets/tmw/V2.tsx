@@ -74,7 +74,7 @@ export default function V2({ state }: { state: string | null }) {
                 {isOpen ? (
                   <Reveal>
                     <T r="small" c="soft">{`How long do you have ${onDayWord(day)}?`}</T>
-                    <Box row gap={6} mt={8}>{CHOICES.map((m) => <Tap key={m} testID={`v2-time-${m}`} role="radio" on={time === m} label={word(m)} onPress={() => setTime(day, m)} f={1} mid middle rad={look.small} bg={time === m ? look.ink : look.mist}><T r="smallStrong" c={time === m ? 'onAccent' : 'ink'}>{m ? String(m) : 'None'}</T></Tap>)}</Box>
+                    <Box row wrap={big} gap={6} mt={8}>{CHOICES.map((m) => <Tap key={m} testID={`v2-time-${m}`} role="radio" on={time === m} label={word(m)} onPress={() => setTime(day, m)} f={big ? undefined : 1} px={big ? 14 : 0} mid middle rad={look.small} bg={time === m ? look.ink : look.mist}><T r="smallStrong" c={time === m ? 'onAccent' : 'ink'}>{m ? String(m) : 'None'}</T></Tap>)}</Box>
                     {planned && !draft ? <Box row wrap gap={4} mt={6}>{others.slice(0, 1).map((o) => <Words key={o.id} testID="v2-trade" label={`Trade days with ${title(o).toLowerCase()}`} onPress={() => own([{ do: 'trade', a: day, b: o.day! }])} />)}<Words testID="v2-leave" label="Leave it out" c="soft" onPress={() => own([{ do: 'leave', id: planned.id }])} /></Box> : null}
                   </Reveal>
                 ) : null}

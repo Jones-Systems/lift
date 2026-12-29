@@ -2,7 +2,7 @@
 // workout: like a missed connection, the app offers a few complete new journeys and says what each one costs.
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
-import { Box, Btn, ClashNotes, HURT, Ico, Often, Page, PartList, Pick, SayBox, Shell, T, Tap, TopBar, Undo, useFrame, useTabs, useWeek, Words } from './kit';
+import { Box, Btn, ClashNotes, HURT, Ico, Often, Page, PartList, Pick, SayBox, Shell, T, Tap, TopBar, Undo, useGrow, useFrame, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, canRepeat, cap, dateText, DAYS_LEFT, dayShort, diff, facts, get, hear, isStrength, lastDay, leftOutText, minutes, missed, newClashes, onDay, onDayWord, PLAN, repair, strengthOn, title, TODAY, WEEK, weekOf, when, type Change, type Heard, type Plan } from './week';
 import { css } from './tokens';
 
@@ -36,7 +36,7 @@ function fixesFor(why: Heard, plan: Plan): Fix[] {
 
 /** The days still to come, and any later day the change reaches. What changed is marked where it is. */
 function Days({ plan, before, note }: { plan: Plan; before: Plan; note?: (day: number) => React.ReactNode }) {
-  const { look, small } = useFrame(), changes = diff(before, plan), later = [...new Set(changes.map((d) => d.item.day).filter((d): d is number => d !== null && d >= WEEK && d < WEEK * 2))].sort((a, b) => a - b);
+  const { look, small } = useFrame(), grow = useGrow(), changes = diff(before, plan), later = [...new Set(changes.map((d) => d.item.day).filter((d): d is number => d !== null && d >= WEEK && d < WEEK * 2))].sort((a, b) => a - b);
   return (
     <Box gap={1}>
       {[...DAYS_LEFT, ...later].map((day) => {
@@ -44,8 +44,8 @@ function Days({ plan, before, note }: { plan: Plan; before: Plan; note?: (day: n
         return (
           <Box key={day}>
             <Box row mid gap={10} minH={small ? 42 : 54} px={10} mx={-10} rad={look.small} bg={touched && strength ? look.pale : undefined}>
-              <Box w={day >= WEEK ? 62 : 44}><T r="smallStrong" c={day === TODAY ? 'accent' : 'soft'}>{day >= WEEK ? dateText(day) : dayShort(day)}</T></Box>
-              <T r={strength ? 'strong' : 'body'} c={here.length ? 'ink' : 'gone'} flex numberOfLines={1}>{here.length ? here.map(title).join(', ') : 'Rest'}</T>
+              <Box w={(day >= WEEK ? 62 : 44) * grow}><T r="smallStrong" c={day === TODAY ? 'accent' : 'soft'}>{day >= WEEK ? dateText(day) : dayShort(day)}</T></Box>
+              <T r={strength ? 'strong' : 'body'} c={here.length ? 'ink' : 'gone'} flex numberOfLines={grow > 1 ? undefined : 1}>{here.length ? here.map(title).join(', ') : 'Rest'}</T>
               {touched ? <T r="small" c="soft">{!strength ? 'freed up' : was && was.day !== day ? `was ${dayShort(was.day ?? 0)}` : `${minutes(strength)} min`}</T> : strength ? <T r="small" c="soft">{`${minutes(strength)} min`}</T> : null}
             </Box>
             {note?.(day)}

@@ -1,7 +1,7 @@
 // 6. Refined. The question is how much, not when. Less or more, held until a day the person sees, and then the usual week
 // comes back by itself, the way a thermostat holds a setting. A pause is one of the answers and has an easy way back.
 import { useMemo, useState } from 'react';
-import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, T, Tap, Undo, useFrame, useTabs, useWeek, Words } from './kit';
+import { Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, T, Tap, Undo, useBig, useFrame, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, cap, change, count, dateText, DAYS_LEFT, dayName, facts, get, isStrength, lastDay, leftOutText, minutes, missed, newClashes, onDay, onDayWord, PLAN, repair, strengthOn, title, TODAY, WEEK, WEEKS, type Change, type Heard, type Plan } from './week';
 
 type Level = 'pause' | 'one' | 'lighter' | 'usual' | 'more';
@@ -19,7 +19,7 @@ function changesFor(plan: Plan, level: Level, weeks: number, every: boolean): Ch
 }
 
 export default function V6({ state }: { state: string | null }) {
-  const { look, small } = useFrame(), go = useTabs('plan');
+  const { look, small } = useFrame(), big = useBig(), go = useTabs('plan');
   const [begin] = useState(() => (state === 'later' ? { plan: apply(PLAN, [{ do: 'pause', weeks: 1 }]), level: 'pause' as Level } : state === 'changed' ? { plan: apply(PLAN, [{ do: 'lighter', week: 0 }]), level: 'lighter' as Level } : null));
   const week = useWeek(begin?.plan ?? PLAN, begin ? { text: begin.level === 'pause' ? 'Paused for a week.' : 'Lighter until Sunday.', ids: [] } : null, begin ? PLAN : undefined), { plan } = week;
   const [held, setHeld] = useState<{ level: Level; every: boolean; past: Level[] }>({ level: begin?.level ?? 'usual', every: false, past: begin ? ['usual'] : [] }), [level, setLevel] = useState<Level>(state === 'choose' ? 'lighter' : state === 'squeeze' ? 'one' : state === 'missed' ? 'more' : state === 'pause' ? 'pause' : 'usual');
@@ -53,7 +53,7 @@ export default function V6({ state }: { state: string | null }) {
           <Glide key={d}>
             <Box rad={look.small} bg={open === d ? look.faint : undefined} mx={-10} px={10} pb={open === d ? 12 : 0}>
               <Tap testID={`v6-day-${d}`} off={!was} open={was ? open === d : undefined} label={`${dayName(d)}, ${here.length ? here.map(title).join(' and ') : 'rest'}`} onPress={() => { setOpen(open === d ? null : d); }} row mid gap={12} minH={46}>
-                <Box w={96}><T c={d === TODAY ? 'accent' : 'soft'}>{d === TODAY ? 'Today' : dayName(d)}</T></Box><T r={it ? 'strong' : 'body'} flex c={here.length ? 'ink' : 'gone'}>{here.length ? here.map(title).join(', ') : 'Rest'}</T><T r="small" c={moves ? 'accent' : 'soft'}>{it ? `${minutes(it)} min` : ''}</T>{was ? <Ico name={open === d ? 'chevron-up' : 'chevron-down'} size={18} c="soft" /> : null}
+                <Box w={big ? 116 : 96}><T c={d === TODAY ? 'accent' : 'soft'}>{d === TODAY ? 'Today' : big ? dayName(d).slice(0, 3) : dayName(d)}</T></Box><T r={it ? 'strong' : 'body'} flex c={here.length ? 'ink' : 'gone'}>{here.length ? here.map(title).join(', ') : 'Rest'}</T><T r="small" c={moves ? 'accent' : 'soft'}>{it ? `${minutes(it)} min` : ''}</T>{was ? <Ico name={open === d ? 'chevron-up' : 'chevron-down'} size={18} c="soft" /> : null}
               </Tap>
               {open === d && was ? (
                 <Reveal>
@@ -96,7 +96,7 @@ export default function V6({ state }: { state: string | null }) {
         </Box>
       )}
       <Box mt={10}><ClashNotes clashes={newClashes(plan, after)} /></Box>
-      {(plan.backOn && !changed) || (level === 'pause' && !own) ? <Box mt={18} gap={8}>{ahead(after).slice(0, 3).map((i) => <Box key={i.id} row gap={12} minH={36} mid><Box w={96}><T c="soft">{dateText(i.day!)}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}<T r="small" c="soft">{after.items.some((i) => i.id === 'walk-0' && i.status === 'planned') ? 'Walks are fine during a pause, if you feel like one.' : ''}</T></Box> : days}
+      {(plan.backOn && !changed) || (level === 'pause' && !own) ? <Box mt={18} gap={8}>{ahead(after).slice(0, 3).map((i) => <Box key={i.id} row gap={12} minH={36} mid><Box w={big ? 116 : 96}><T c="soft">{dateText(i.day!)}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}<T r="small" c="soft">{after.items.some((i) => i.id === 'walk-0' && i.status === 'planned') ? 'Walks are fine during a pause, if you feel like one.' : ''}</T></Box> : days}
       {missed(plan) && !changed && !isHeld ? <Box mt={10}><T r="small" c="soft">Monday’s upper body wasn’t done. Choose More to bring it back, or leave it.</T><Words testID="v6-let" label="Let it go" c="soft" onPress={() => { week.make([{ do: 'leave', id: missed(plan)!.id }], { text: 'Monday’s upper body is let go.', ids: [] }); setHeld((h) => ({ ...h, past: [...h.past, h.level] })); }} /></Box> : null}
     </Page>
   );

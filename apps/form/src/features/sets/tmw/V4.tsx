@@ -1,7 +1,7 @@
 // 4. Standard. A workout that can't happen is taken apart, and its movements find room in the days ahead. Like a missed
 // parcel: it comes back another day, part of it is left next door, or it goes back. The app has already shared it out.
 import { useMemo, useState } from 'react';
-import { Bar, Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, Strip, T, Tap, TopBar, Undo, useFrame, useTabs, useWeek, Words } from './kit';
+import { Bar, Box, Btn, ClashNotes, Glide, Ico, Often, Page, Pick, Reveal, Shell, Strip, T, Tap, TopBar, Undo, useFrame, useGrow, useTabs, useWeek, Words } from './kit';
 import { ahead, apply, bestDay, canRepeat, cap, dayName, dayShort, DAYS_LEFT, get, low, minutes, missed, newClashes, onDayWord, PLAN, setLine, strengthOn, title, TODAY, WEEK, when, type Change, type Heard, type Item, type Part, type Plan } from './week';
 
 type Places = Readonly<Record<string, string | null>>;
@@ -14,7 +14,7 @@ function evenly(plan: Plan, it: Item): Places {
 const all = (it: Item, place: string | null): Places => Object.fromEntries(it.parts.map((p) => [p.key, place]));
 
 export default function V4({ state }: { state: string | null }) {
-  const { look } = useFrame(), go = useTabs('today');
+  const { look } = useFrame(), grow = useGrow(), go = useTabs('today');
   const [begin] = useState(() => (state === 'changed' || state === 'later' ? apply(PLAN, [{ do: 'spread', id: 'upper-0', places: evenly(PLAN, get(PLAN, 'upper-0')) }]) : null));
   const week = useWeek(begin ?? PLAN, begin ? { text: 'Two of Monday’s movements are here, two on Friday.', ids: [] } : null, begin ? PLAN : undefined), { plan } = week;
   const [sharing, setSharing] = useState<string | null>(['choose', 'missed', 'every'].includes(state ?? '') ? 'upper-0' : ['squeeze', 'clash'].includes(state ?? '') ? 'lower-0' : null);
@@ -49,7 +49,7 @@ export default function V4({ state }: { state: string | null }) {
       ) : asked && !every && plan.usual.upper === 0 ? (
         <Reveal><Box mt={14} p={18} gap={8} rad={look.radius} bg={look.mist}><T r="lead">Are Mondays often hard?</T><T r="small" c="soft">Upper body can be on Thursdays from next week. This week stays as it is.</T><Box row gap={8}><Btn small f={1} testID="v4-usual" label="Use Thursdays" onPress={() => { week.make([1, 2, 3].map((w): Change => ({ do: 'move', id: `upper-${w}`, to: w * WEEK + 3 })), { text: 'Upper body is on Thursdays from next week.', ids: [] }); setAsked(false); }} /><Btn small f={1} tone="paper" label="Keep Mondays" onPress={() => setAsked(false)} /></Box></Box></Reveal>
       ) : null}
-      <Box mt={18}><T r="lead">Coming up</T>{coming.map(({ d, it: i }) => <Box key={d} row mid gap={12} minH={42}><Box w={44}><T r="smallStrong" c="soft">{dayShort(d)}</T></Box><T flex c={i ? 'ink' : 'gone'}>{i ? title(i) : d === 5 && !plan.backOn ? 'Walk' : 'Rest'}</T>{i ? <T r="small" c="soft">{`${minutes(i)} min${i.parts.some((p) => extra(i, p)) ? ', with extra' : ''}`}</T> : null}</Box>)}</Box>
+      <Box mt={18}><T r="lead">Coming up</T>{coming.map(({ d, it: i }) => <Box key={d} row mid gap={12} minH={42}><Box w={44 * grow}><T r="smallStrong" c="soft">{dayShort(d)}</T></Box><T flex c={i ? 'ink' : 'gone'}>{i ? title(i) : d === 5 && !plan.backOn ? 'Walk' : 'Rest'}</T>{i ? <T r="small" c="soft">{`${minutes(i)} min${i.parts.some((p) => extra(i, p)) ? ', with extra' : ''}`}</T> : null}</Box>)}</Box>
     </Page>
   );
 

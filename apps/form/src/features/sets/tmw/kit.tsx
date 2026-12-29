@@ -16,6 +16,8 @@ export const FrameContext = createContext<Frame>({ look: LOOKS.standard, calm: f
 export const useFrame = () => useContext(FrameContext);
 export const useLook = () => useContext(FrameContext).look;
 export const useBig = () => useTextScale().fontScale > S.big;
+/** How much a column of short words has to widen for larger text. */
+export const useGrow = () => Math.min(useTextScale().fontScale, TYPE.strong.cap);
 
 /* ---------------- text and boxes ---------------- */
 
@@ -58,9 +60,9 @@ export function Btn({ label, onPress, tone = 'main', testID, icon, off, f, small
 export function Words({ label, onPress, testID, icon, c = 'accent', self = 'flex-start', open }: { label: string; onPress: () => void; testID?: string; icon?: IconName; c?: Ink; self?: Space['self']; open?: boolean }) {
   return <Tap testID={testID} onPress={onPress} label={label} open={open} row mid gap={6} pr={8} self={self}>{icon ? <Ico name={icon} c={c} /> : null}<T r="strong" c={c}>{label}</T></Tap>;
 }
-export function Pick({ label, on, onPress, testID, role = 'radio', f, note, bg }: { label: string; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox' | 'button'; f?: number; note?: string; bg?: string }) {
+export function Pick({ label, on, onPress, testID, role = 'radio', f, note }: { label: string; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox' | 'button'; f?: number; note?: string }) {
   const look = useLook();
-  return <Tap testID={testID} role={role} on={on} onPress={onPress} label={note ? `${label}, ${note}` : label} px={f ? 6 : 14} py={6} f={f} mid middle rad={look.control} bg={on ? look.ink : bg ?? look.mist}><T r="smallStrong" c={on ? 'onAccent' : 'ink'} center>{label}</T>{note ? <T r="mark" c={on ? 'onAccent' : 'soft'} center>{note}</T> : null}</Tap>;
+  return <Tap testID={testID} role={role} on={on} onPress={onPress} label={note ? `${label}, ${note}` : label} px={f ? 6 : 14} py={6} f={f} mid middle rad={look.control} bg={on ? look.ink : look.mist}><T r="smallStrong" c={on ? 'onAccent' : 'ink'} center>{label}</T>{note ? <T r="mark" c={on ? 'onAccent' : 'soft'} center>{note}</T> : null}</Tap>;
 }
 /** Choices in one line that slides sideways, out to both edges of the screen. */
 export function Strip({ children, testID }: { children: ReactNode; testID?: string }) {
@@ -180,7 +182,7 @@ export function Shell({ go, week, pages, cover, onAsk }: { go: Go; week: Week; p
       <Box f={1}>
         <Box f={1} key={calm ? tab : tab}>{page}</Box>
         <Box row bg={look.panel} pt={6} pb={bottom} px={6} style={{ borderTopWidth: S.hair, borderTopColor: look.line }}>
-          {TABS.map((x) => <Tap key={x.id} testID={`tab-${x.id}`} role="tab" on={x.id === tab} label={x.label} onPress={() => setTab(x.id)} f={1} mid gap={2} minH={S.tab}><Box px={16} py={3} rad={16} bg={x.id === tab ? look.pale : clear}><Ico name={x.icon} size={S.iconTab} c={x.id === tab ? 'ink' : 'soft'} /></Box><T r="mark" c={x.id === tab ? 'ink' : 'soft'} numberOfLines={1}>{x.label}</T></Tap>)}
+          {TABS.map((x) => <Tap key={x.id} testID={`tab-${x.id}`} role="tab" on={x.id === tab} label={x.label} onPress={() => setTab(x.id)} f={1} mid gap={2} minH={S.tab}><Box px={16} py={3} rad={16} bg={x.id === tab ? look.pale : clear}><Ico name={x.icon} size={S.iconTab} c={x.id === tab ? 'ink' : 'soft'} /></Box><T r="tab" c={x.id === tab ? 'ink' : 'soft'} numberOfLines={1}>{x.label}</T></Tap>)}
         </Box>
       </Box>
     </InTabs.Provider>
@@ -194,11 +196,11 @@ function TodayPage({ week, onAsk }: { week: Week; onAsk: (heard: Heard) => void 
   return <Page><T r="small" c="soft">{todayLine(week.plan)}</T><T r="title">{it ? title(it) : 'A free day'}</T><Box mt={14}>{it ? <PartList item={it} /> : next ? <T c="soft">{`Next is ${title(next)}, ${onDayWord(next.day!)}.`}</T> : null}</Box><Box mt={14} gap={8}>{it ? <Words testID="today-change" label="Can’t do this today" onPress={() => onAsk('late')} /> : null}<Undo week={week} /></Box></Page>;
 }
 function PlanPage({ week, onAsk }: { week: Week; onAsk: (heard: Heard) => void }) {
-  const { plan } = week, late = missed(plan);
+  const { plan } = week, late = missed(plan), big = useBig();
   return (
     <Page><T r="title">Your plan</T><T c="soft">{`${count(ahead(plan).length, 'workout')} to go, the last on ${dateText(lastDay(plan))}.`}</T>
       <Box mt={12}><Undo week={week} /></Box>
-      <Box mt={6}>{ahead(plan).slice(0, 7).map((i) => <Box key={i.id} row mid gap={14} minH={50}><Box w={112}><T r="strong" c={i.day === TODAY ? 'accent' : 'soft'}>{i.day === TODAY ? 'Today' : `${dayName(i.day!).slice(0, 3)}, ${dateText(i.day!)}`}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}</Box>
+      <Box mt={6}>{ahead(plan).slice(0, 7).map((i) => <Box key={i.id} row mid gap={14} minH={50}><Box w={big ? 96 : 112}><T r="strong" c={i.day === TODAY ? 'accent' : 'soft'}>{i.day === TODAY ? 'Today' : `${dayName(i.day!).slice(0, 3)}, ${dateText(i.day!)}`}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}</Box>
       <Box row wrap gap={16} mt={8}><Words testID="plan-change" label="Something came up" onPress={() => onAsk('late')} />{late ? <Words testID="plan-monday" c="soft" label="Sort out Monday" onPress={() => onAsk('missed')} /> : null}</Box>
     </Page>
   );
@@ -208,10 +210,10 @@ function WorkoutPage({ week }: { week: Week }) {
   return <Page><T r="small" c="soft">{next ? `${cap(when(next.day!))}, about ${minutes(next)} minutes` : ''}</T><T r="title">{next ? title(next) : 'Nothing planned'}</T><Box mt={14}>{next ? <PartList item={next} /> : null}</Box><Box mt={16}><T r="small" c="soft">This preview is about moving the week, so the workout itself does not start here.</T></Box></Page>;
 }
 function ProgressPage({ week }: { week: Week }) {
-  const look = useLook();
+  const look = useLook(), grow = useGrow();
   return (
     <Page><T r="small" c="soft">January 11 to 17</T><T r="title">This week</T>
-      <Box mt={12}>{THIS_WEEK.map((d) => { const here = onDay(week.plan, d), gone = missed(week.plan)?.day === d; return <Box key={d} row gap={14} minH={48} mid><Box w={48}><T r="strong" c={d === TODAY ? 'accent' : 'soft'}>{dayName(d).slice(0, 3)}</T></Box><T flex c={here.length ? 'ink' : 'soft'}>{here.length ? here.map(title).join(', ') : gone ? 'Upper body, not done' : 'Rest'}</T>{here.some((i) => i.status === 'done') ? <Box row mid gap={6}><Ico name="circle-check" c="accent" /><T r="small" c="soft">Done</T></Box> : null}</Box>; })}</Box>
+      <Box mt={12}>{THIS_WEEK.map((d) => { const here = onDay(week.plan, d), gone = missed(week.plan)?.day === d; return <Box key={d} row gap={14} minH={48} mid><Box w={48 * grow}><T r="strong" c={d === TODAY ? 'accent' : 'soft'}>{dayName(d).slice(0, 3)}</T></Box><T flex c={here.length ? 'ink' : 'soft'}>{here.length ? here.map(title).join(', ') : gone ? 'Upper body, not done' : 'Rest'}</T>{here.some((i) => i.status === 'done') ? <Box row mid gap={6}><Ico name="circle-check" c="accent" /><T r="small" c="soft">Done</T></Box> : null}</Box>; })}</Box>
       <Box mt={8} px={14} py={10} rad={look.small} bg={look.faint}><T r="small" c="soft">A day without a workout is just a day. Nothing here counts days in a row.</T></Box>
     </Page>
   );

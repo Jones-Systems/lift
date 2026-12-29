@@ -22,7 +22,7 @@ export type Look = (typeof LOOKS)[LookId];
 export type Ink = 'ink' | 'soft' | 'accent' | 'onAccent' | 'gone';
 
 const regular = 'AtkinsonNext400', strong = 'AtkinsonNext600', bold = 'AtkinsonNext700';
-export type Role = 'title' | 'head' | 'lead' | 'body' | 'strong' | 'small' | 'smallStrong' | 'number' | 'figure' | 'mark' | 'say';
+export type Role = 'tab' | 'title' | 'head' | 'lead' | 'body' | 'strong' | 'small' | 'smallStrong' | 'number' | 'figure' | 'mark' | 'say';
 /** `cap` is how far a role grows with larger text. Marks sit seven or more abreast, so they grow least; the same words stand full size elsewhere. */
 export const TYPE: Record<Role, { style: TextStyle & { fontSize: number; lineHeight: number }; cap: number; display?: boolean }> = {
   title: { style: { fontSize: 32, lineHeight: 37 }, cap: 1.35, display: true },
@@ -35,6 +35,7 @@ export const TYPE: Record<Role, { style: TextStyle & { fontSize: number; lineHei
   smallStrong: { style: { fontFamily: strong, fontSize: 16, lineHeight: 21 }, cap: 1.7 },
   number: { style: { fontFamily: bold, fontSize: 44, lineHeight: 48, letterSpacing: -1, fontVariant: ['tabular-nums'] }, cap: 1.25 },
   figure: { style: { fontFamily: strong, fontSize: 22, lineHeight: 27, fontVariant: ['tabular-nums'] }, cap: 1.4 },
+  tab: { style: { fontFamily: strong, fontSize: 16, lineHeight: 20 }, cap: 1.06 },
   mark: { style: { fontFamily: strong, fontSize: 16, lineHeight: 20 }, cap: 1.15 },
 };
 
