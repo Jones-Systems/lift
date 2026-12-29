@@ -46,7 +46,7 @@ function Home({ now, put }: Part) {
   const lead = first ? 'Your first workout came with the app. It works with no signal.' : back ? 'The workout on this phone is from 9 November, so its weights are old.' : elm ? 'No signal there on your last two visits.' : 'You usually have signal there.';
   const detail = (id: Item) => {
     if (id === 'sets') return <T tone="soft">{LIFTS.map((l) => `${l.short} 3 × ${l.reps} at ${first ? 'a weight you choose' : `${back ? LIGHTER[l.id] : l.weight} lb`}`).join('. ')}.</T>;
-    if (id === 'last') return <T tone="soft">{first ? 'Nothing yet. After your first set Form asks how it felt and works from that.' : `${back ? '9 November' : 'Thursday'}: squat 95 lb, row 65 lb, press 45 lb.`}</T>;
+    if (id === 'last') return <T tone="soft">{first ? 'Each lift starts at a light example. Change it before the first set, to a weight you could lift 12 times.' : `${back ? '9 November' : 'Thursday'}: squat 95 lb, row 65 lb, press 45 lb.`}</T>;
     if (id === 'swaps') return <T tone="soft">{Object.values(SWAPS).flat().join(', ')}. Any other movement needs signal.</T>;
     if (id === 'cues') return <T tone="soft">Two short cues for each lift. The timer runs on the phone alone.</T>;
     return (
@@ -72,12 +72,12 @@ function Home({ now, put }: Part) {
         {gone ? <Undo text="Taken off this phone." onUndo={() => { setGone(false); put({ pack: 'on', here: 5 }); }} /> : null}
         <View style={st.items}>
           {ITEMS.map((item, i) => {
-            const has = on || i < now.here, half = item.id === 'moves' && now.press !== 'here' && !first;
+            const title = first && item.id === 'last' ? 'Help with your first weights' : item.title, has = on || i < now.here, half = item.id === 'moves' && now.press !== 'here' && !first;
             return (
               <View key={item.id}>
-                <Tap label={`${item.title}. ${has ? (half ? 'Two of three are on this phone' : 'On this phone') : 'Not on this phone yet'}`} open={open === item.id} onPress={() => setOpen(open === item.id ? null : item.id)} style={st.item}>
+                <Tap label={`${title}. ${has ? (half ? 'Two of three are on this phone' : 'On this phone') : 'Not on this phone yet'}`} open={open === item.id} onPress={() => setOpen(open === item.id ? null : item.id)} style={st.item}>
                   <View style={[st.dot, has && !half ? { backgroundColor: k.main, borderColor: k.main } : { borderColor: k.soft }]}>{has && !half ? <Ico name="check" size={14} tone="onMain" /> : null}</View>
-                  <T style={st.grow} tone={has ? 'ink' : 'soft'}>{item.title}</T>{half && has ? <T v="small" tone="soft">2 of 3</T> : null}
+                  <T style={st.grow} tone={has ? 'ink' : 'soft'}>{title}</T>{half && has ? <T v="small" tone="soft">2 of 3</T> : null}
                 </Tap>
                 {half && has && now.press !== 'skip' ? (
                   <Rise style={st.under}><T v="small" tone="soft">{now.press === 'coming' ? 'Fetching the press again' : 'The press didn’t come down. Its written cues did.'}</T>
@@ -117,7 +117,7 @@ function NoSignal({ now, put }: Part) {
 }
 
 function Train({ now, put }: Part) {
-  const { k, low, big } = useSet(), at = Math.min(now.sets.length, 8), plan = PLAN[at], slot = now.day === 'back' ? { ...plan, weight: LIGHTER[plan.lift] } : plan, lift = liftOf(slot.lift), last = now.sets[now.sets.length - 1];
+  const { k, low, big } = useSet(), at = Math.min(now.sets.length, 8), plan = PLAN[at], slot = now.day === 'back' || now.day === 'first' ? { ...plan, weight: LIGHTER[plan.lift] } : plan, lift = liftOf(slot.lift), last = now.sets[now.sets.length - 1];
   const [draft, setDraft] = useState({ weight: slot.weight, reps: slot.reps, at }), [swap, setSwap] = useState(false), [name, setName] = useState<string | null>(null), [since, setSince] = useState(-1);
   const mine = draft.at === at ? draft : { weight: slot.weight, reps: slot.reps, at };
   const log = () => { const sets = logSet(now.sets, slot, mine, false); put(sets.length === 9 ? { sets, scene: 'end' } : { sets }); if (slot.n === 3) setName(null); };

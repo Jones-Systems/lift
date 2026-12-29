@@ -65,14 +65,14 @@ function Progress({ now, put, real }: Part) {
     <View><T v="title">Progress didn’t open</T><T v="lead" style={st.para}>Form couldn’t reach your account, and this phone has no copy of this page. Your sets aren’t affected.</T><Btn label={trying ? 'Trying again' : 'Try again'} disabled={trying} onPress={() => setTrying(true)} /><Btn kind="link" label="Go to today’s workout" onPress={() => put({ tab: 'today' })} /></View>);
   return (
     <View>
-      <T v="title">{!has ? 'What this page becomes' : real >= 3 ? 'Your squat is moving' : 'Your page has begun'}</T>
+      <T v="title">{!has ? 'What this page becomes' : now.gap ? 'Your page is still here' : real >= 3 ? 'Your squat is moving' : 'Your page has begun'}</T>
       <T v="lead" style={st.para}>{!has ? 'Everything here is an example. Each part turns into yours as soon as it can.' : now.copy === 'old' ? 'This is the copy on this phone, from Sunday.' : now.gap ? 'Seven weeks without sets shows as a gap, and nothing more than that.' : real >= 3 ? `From ${now.mine.filter((p) => p.kind === 'done')[0].weight} to ${now.mine[now.mine.length - 1].weight} pounds over ${plural(real, 'day')}.` : 'One part is yours now. The rest are still examples.'}</T>
       {now.copy === 'old' ? <View style={[st.box, { backgroundColor: k.quiet }]}><T>There is no signal, so anything from another device since Sunday isn’t here yet. What you do on this phone still counts.</T><Btn kind="link" label={trying ? 'Trying' : 'Try now'} disabled={trying} onPress={() => setTrying(true)} style={st.start} /></View> : null}
       {has || now.examples ? (
         <View style={st.part}>
           <View style={st.partTop}><T v="head" style={st.grow}>One lift over time</T>{has ? null : <Example />}</View>
           <Chart key={has ? 'mine' : 'example'} points={has ? now.mine : EXAMPLE.map((w, i) => ({ weight: w, when: `Week ${i + 1}`, kind: 'done' as const }))} example={!has} gap={now.gap} />
-          {has && now.mine[0].kind === 'memory' && !now.undo ? <View style={big ? null : st.rowWrap}><T v="small" tone="soft" style={big ? null : st.grow}>The open point is from memory, so it isn’t part of the line.</T><Btn kind="link" label="Remove it" onPress={() => put({ mine: now.mine.slice(1), undo: 'The point from memory is gone.', before: now.mine })} /></View> : null}
+          {has && now.mine[0].kind === 'memory' && !now.undo ? <View style={big ? null : st.rowWrap}><T v="small" tone="soft" style={big ? null : st.grow}>The open point is from memory, so it isn’t part of the line.</T><Btn kind="link" label="Remove it" style={big ? st.start : null} onPress={() => put({ mine: now.mine.slice(1), undo: 'The point from memory is gone.', before: now.mine })} /></View> : null}
         </View>) : <Absent title="One lift over time" words="Appears after your first squat." />}
       {now.undo ? <Undo text={now.undo} onUndo={() => put({ mine: now.before ?? now.mine, examples: true })} /> : null}
       {!has ? (adding ? (

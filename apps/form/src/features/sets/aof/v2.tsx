@@ -63,12 +63,9 @@ function BoardRow({ name, quiet, children }: { name: string; quiet?: boolean; ch
 }
 function SetTile({ now, index, current, picked, onPress, wide }: { now: S; index: number; current?: boolean; picked: boolean; onPress: () => void; wide?: boolean }) {
   const { k, low } = useSet(), slot = PLAN[index], set = now.sets.find((x) => x.id === slot.id), kept = keptOf(now, set), v = set ?? slot;
-  return (
-    <Tap label={`${liftOf(slot.lift).name}, set ${slot.n}: ${v.weight} pounds, ${v.reps} reps, ${KEPT[kept]}`} selected={picked} onPress={onPress} disabled={!set}
-      style={[st.tile, wide && st.tileWide, wide && low && st.tileLow, { backgroundColor: current ? k.raised : set ? k.quiet : 'transparent', borderColor: picked || current ? k.main : set ? 'transparent' : k.line }]}>
-      <T v="strong" tone={set || current ? 'ink' : 'soft'}>{v.weight} lb</T><T v="small" tone="soft">{`× ${v.reps}`}</T><View style={[st.tileMark, low && st.tileMarkLow]}><Mark kept={kept} /></View>
-    </Tap>
-  );
+  const label = `${liftOf(slot.lift).name}, set ${slot.n}: ${v.weight} pounds, ${v.reps} reps, ${KEPT[kept]}`, look = [st.tile, wide && st.tileWide, wide && low && st.tileLow, { backgroundColor: current ? k.raised : set ? k.quiet : 'transparent', borderColor: picked || current ? k.main : set ? 'transparent' : k.line }];
+  const inside = <><T v="strong" tone={set || current ? 'ink' : 'soft'}>{v.weight} lb</T><T v="small" tone="soft">{`× ${v.reps}`}</T><View style={[st.tileMark, low && st.tileMarkLow]}><Mark kept={kept} /></View></>;
+  return set ? <Tap label={label} selected={picked} onPress={onPress} style={look}>{inside}</Tap> : <View accessible accessibilityLabel={label} style={look}>{inside}</View>;
 }
 
 function Train({ now, put }: Part) {

@@ -95,7 +95,7 @@ function Joined({ set, now, lane, onPress, mine, theirs, solo }: { solo: boolean
   const own = set.id === THIRD ? 8 : set.reps, small = { width: 48, height: high, borderRadius: 14 };
   return (
     <Tap label={`${liftOf(set.lift).name}, set ${set.n}, ${asks ? 'phone says 8, watch says 9' : `${set.reps} reps`}`} selected={on} onPress={onPress} style={[st.col, { left: x, width: 48, height: solo ? lane : lane * 3 }]}>
-      {mine && theirs ? <View style={[st.blockAt, small, { top: 0, backgroundColor: k.quietDown }]}><T v="small">{own}</T></View> : null}
+      {mine ? <View style={[st.blockAt, small, { top: 0, backgroundColor: k.quietDown }]}><T v="small">{own}</T></View> : null}
       {theirs ? <View style={[st.blockAt, small, { top: lane * 2, backgroundColor: k.quietDown }]}><T v="small">{other.reps}</T></View> : null}
       <View style={[st.blockAt, small, { top: solo ? 0 : lane, borderWidth: 2, borderColor: k.main, backgroundColor: k.paper }]}><Animated.View style={[st.fill, { backgroundColor: k.main, opacity: settled }]} /><T v="strong" tone={asks ? 'main' : 'onMain'}>{asks ? '?' : set.reps}</T></View>
       {on ? <View style={[st.under, { top: (solo ? lane : lane * 3) - 4, backgroundColor: k.ink }]} /> : null}
