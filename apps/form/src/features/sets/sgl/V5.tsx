@@ -9,7 +9,7 @@ import { Appear, Btn, Changed, Chip, Chips, Col, Field, Hair, Page, Pair, Pic, R
 type Kind = 'walk' | 'garden' | 'carry';
 type Trip = { name: string; kind: Kind; /** Weeks from this Monday to the Monday of the trip. */ weeks: number; longest: number; reach: number; from: number };
 type Past = { week: number; hours: number | null };
-type Kept = { trip: Trip | null; past: Past[]; now: number | null; status: 'none' | 'on' | 'away' | 'back'; keep: string | null; ask: boolean };
+type Kept = { trip: Trip | null; past: Past[]; /** 0 when this week was skipped. */ now: number | null; status: 'none' | 'on' | 'away' | 'back'; keep: string | null; /** Which week didn’t happen, while Form asks how the rest should go. */ ask: 'last' | 'this' | null };
 const KIND: Record<Kind, { label: string; week: (h: string) => string; so: string; moves: MoveId[] }> = {
   walk: { label: 'Walking', week: (h) => `A walk of ${h}`, so: 'for the climbs and the high steps', moves: ['calf', 'lunge'] },
   garden: { label: 'Gardening', week: (h) => `${h} outside`, so: 'for getting down to the beds and up', moves: ['squat', 'deadlift'] },
@@ -28,22 +28,22 @@ export function lay(from: number, reach: number, weeks: number): number[] {
 const COAST: Trip = { name: 'Five days on the coast path', kind: 'walk', weeks: 10, longest: 5, reach: 4, from: 2 };
 const PAST: Past[] = [{ week: -5, hours: 1.25 }, { week: -4, hours: 1.5 }, { week: -3, hours: null }, { week: -2, hours: 1.75 }, { week: -1, hours: 2 }];
 const seed = (start: VersionProps['start']): Kept => {
-  const on: Kept = { trip: COAST, past: PAST, now: null, status: 'on', keep: null, ask: false };
+  const on: Kept = { trip: COAST, past: PAST, now: null, status: 'on', keep: null, ask: null };
   if (start === 'none') return { ...on, trip: null, past: [], status: 'none' };
   if (start === 'new') return { ...on, past: [] };
-  if (start === 'hard') return { ...on, past: [...PAST.slice(0, 4), { week: -1, hours: null }], trip: { ...COAST, from: 1.75 }, ask: true };
+  if (start === 'hard') return { ...on, past: [...PAST.slice(0, 4), { week: -1, hours: null }], trip: { ...COAST, from: 1.75 }, ask: 'last' };
   return start === 'paused' ? { ...on, status: 'away' } : start === 'done' ? { ...on, status: 'back' } : on;
 };
 
 export default function V5({ start }: VersionProps) {
   const look = useLook(), { width } = useFrame(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start));
   const [tab, setTab] = useState<TabId>('today'), [view, setView] = useState<'home' | 'ask' | 'move' | 'log'>('home'), [step, setStep] = useState(0), [draft, setDraft] = useState<Trip>({ ...COAST, name: '' }), [hours, setHours] = useState(2.25), [felt, setFelt] = useState<string | null>(null), [worry, setWorry] = useState(false), [words, setWords] = useState('');
-  const trip = s.trip, plan = trip ? lay(trip.from, trip.reach, trip.weeks) : [], kind = trip ? KIND[trip.kind] : KIND.walk, best = Math.max(0, ...s.past.map((p) => p.hours ?? 0), s.now ?? 0), away = (n: number) => (n === 1 ? 'one week' : `${n} weeks`);
+  const trip = s.trip, weeksOf = (t: Trip, skipped: boolean) => (skipped ? lay(t.from, t.reach, t.weeks - 1) : lay(t.from, t.reach, t.weeks)), plan = trip ? [...(s.now === 0 ? [0] : []), ...weeksOf(trip, s.now === 0)] : [], kind = trip ? KIND[trip.kind] : KIND.walk, best = Math.max(0, ...s.past.map((p) => p.hours ?? 0), s.now ?? 0), away = (n: number) => (n === 1 ? 'one week' : `${n} weeks`);
   const card = Math.min(width - look.gutter * 2 - 26, 300), home = () => { setView('home'); setTab('today'); setWorry(false); };
   const ask = (from: Trip | null) => { quiet(); setDraft(from ?? { ...COAST, name: '' }); setStep(0); setView('ask'); };
 
   if (view === 'ask') {
-    const last = step === 3, next = () => { if (step === 0 && worrying(draft.name)) { setWorry(true); return; } if (!last) { setStep(step + 1); return; } set({ trip: { ...draft, name: draft.name.trim(), reach: quarter(Math.max(draft.from, draft.longest * 0.8)) }, past: [], now: null, status: 'on', ask: false }, 'Laid out. Every week can be changed.'); home(); };
+    const last = step === 3, next = () => { if (step === 0 && worrying(draft.name)) { setWorry(true); return; } if (!last) { setStep(step + 1); return; } set({ trip: { ...draft, name: draft.name.trim(), reach: quarter(Math.max(draft.from, draft.longest * 0.8)) }, past: [], now: null, status: 'on', ask: null }, 'Laid out. Every week can be changed.'); home(); };
     return (
       <Page back={() => (step ? setStep(step - 1) : home())} scrollKey={step} foot={worry ? null : <Btn label={last ? 'Lay out the weeks' : 'Next'} disabled={step === 0 && draft.name.trim().length < 4} onPress={next} testID="sgl-next" />}>
         {worry ? <SeeSomeone onBack={() => { setWorry(false); setDraft({ ...draft, name: '' }); }} /> : <Appear key={step}><Col g={look.gap}>
@@ -101,10 +101,10 @@ export default function V5({ start }: VersionProps) {
     </Page>
   );
 
-  const first = (t: Trip) => long(lay(t.from, t.reach, t.weeks)[0]), again: Trip = { ...trip, reach: quarter(trip.reach - 0.5) }, onward: Trip = { ...trip, from: trip.from + 0.25 }, smaller: Trip = { ...trip, from: trip.from - 0.25, reach: quarter(trip.reach - 1) };
+  const off = s.ask === 'this', when = off ? 'Next week' : 'This week', first = (t: Trip) => { const h = weeksOf(t, off)[0]; return h ? long(h) : 'is the trip'; }, again: Trip = { ...trip, reach: quarter(trip.reach - 0.5) }, onward: Trip = { ...trip, from: trip.from + 0.25 }, smaller: Trip = { ...trip, from: trip.from - 0.25, reach: quarter(trip.reach - 1) };
   const options = [
-    { label: 'Do last week’s this week', note: `This week ${first(again)}. The longest before you go becomes ${long(again.reach)}.`, trip: again },
-    { label: 'Carry on from here', note: `This week ${first(onward)}. The longest stays ${long(trip.reach)}.`, trip: onward }, { label: 'Make every step smaller', note: `This week ${first(smaller)}. The longest becomes ${long(smaller.reach)}.`, trip: smaller }];
+    { label: off ? 'Do it next week instead' : 'Do last week’s this week', note: `${when} ${first(again)}. The longest before you go becomes ${long(again.reach)}.`, trip: again },
+    { label: 'Carry on from here', note: `${when} ${first(onward)}. The longest stays ${long(trip.reach)}.`, trip: onward }, { label: 'Make every step smaller', note: `${when} ${first(smaller)}. The longest becomes ${long(smaller.reach)}.`, trip: smaller }];
   return (
     <Page tab="today" onTab={setTab} testID="sgl-v5-today" g={16}>
       <Tap onPress={() => { quiet(); setDraft(trip); setView('move'); }} testID="sgl-trip" label={`${trip.name}, ${dated(trip.weeks, 5)}. Change it.`} g={4}>
@@ -112,14 +112,14 @@ export default function V5({ start }: VersionProps) {
         <Row g={8}><T c="mute" flex>{`Saturday ${dated(trip.weeks, 5)}, ${away(trip.weeks)} from now`}</T><Pic name="pencil" c={look.accent} size={k.iconSmall} /></Row>
       </Tap>
       <Changed text={said} onUndo={undo} />
-      {s.ask ? <Appear><Col g={6}><T v="head">Last week didn’t happen. How should the rest go?</T>{options.map((o, i) => <Tap key={o.label} onPress={() => set({ trip: o.trip, ask: false }, o.label === 'Carry on from here' ? 'The weeks stay as they were.' : 'Laid out again.')} testID={`sgl-option-${i}`} py={8}><T v="strong" c="accent">{o.label}</T><T v="small" c="mute">{o.note}</T></Tap>)}</Col></Appear> : <>
+      {s.ask ? <Appear><Col g={6}><T v="head">{`${off ? 'Not this week, then.' : 'Last week didn’t happen.'} How should the rest go?`}</T>{options.map((o, i) => <Tap key={o.label} onPress={() => set({ trip: o.trip, ask: null, now: off ? 0 : s.now }, o.label === 'Carry on from here' ? 'Nothing to catch up on.' : 'Laid out again.')} testID={`sgl-option-${i}`} py={8}><T v="strong" c="accent">{o.label}</T><T v="small" c="mute">{o.note}</T></Tap>)}</Col></Appear> : <>
         <Sideways g={12} label="The weeks, one beside the other" start={s.past.length * (card * 0.62 + 12)}>
           {s.past.map((p) => <Col key={p.week} w={card * 0.62} minH={212} p={18} r={look.radius} bg={look.soft} between><T v="small" c="mute">{dated(p.week)}</T><T v="head" c={p.hours ? 'ink' : 'mute'}>{p.hours ? long(p.hours) : 'Didn’t happen'}</T><Pic name={p.hours ? 'check' : 'minus'} c={look.mute} size={k.iconSmall} /></Col>)}
           {plan.map((h, i) => { const now = i === 0, light = i === plan.length - 1 || (i % 4 === 3 && i < plan.length - 2); return (
             <Col key={i} w={card} minH={212} p={20} r={look.radius} bg={now ? look.tint : look.panel} border={now ? undefined : look.line} between g={10} testID={now ? 'sgl-this-week' : undefined}>
               <Row between><T v="small" c={now ? 'accent' : 'mute'}>{now ? 'This week' : dated(i)}</T><T v="small" c="mute">{i === plan.length - 1 ? 'last week before' : `${trip.weeks - i} to go`}</T></Row>
-              <Col g={4}><T v="title">{now && s.now ? `Done: ${long(s.now)}` : kind.week(long(h))}</T><T v="small" c="mute">{light ? 'An easier week, on purpose.' : `${capital(kind.moves.map((m) => MOVES[m].plain).join(' and '))}, ${kind.so}.`}</T></Col>
-              {now ? (s.now ? <T v="small">That was this week.</T> : <Row g={8} wrap><Chip bg={look.paper} label="Done it" onPress={() => { quiet(); setHours(h); setFelt(null); setView('log'); }} testID="sgl-did" /><Chip bg={look.paper} label="Not this week" onPress={() => set({ ask: true })} testID="sgl-missed" /></Row>) : <T v="small" c="mute"> </T>}
+              <Col g={4}><T v="title">{now && s.now === 0 ? 'Not this week' : now && s.now ? `Done: ${long(s.now)}` : kind.week(long(h))}</T><T v="small" c="mute">{now && s.now === 0 ? 'It happens. The weeks after this fit round it.' : light ? 'An easier week, on purpose.' : `${capital(kind.moves.map((m) => MOVES[m].plain).join(' and '))}, ${kind.so}.`}</T></Col>
+              {now ? (s.now === 0 ? <T v="small" c="mute"> </T> : s.now ? <T v="small">That was this week.</T> : <Row g={8} wrap><Chip bg={look.paper} label="Done it" onPress={() => { quiet(); setHours(h); setFelt(null); setView('log'); }} testID="sgl-did" /><Chip bg={look.paper} label="Not this week" onPress={() => { quiet(); set({ ask: 'this' }); }} testID="sgl-missed" /></Row>) : <T v="small" c="mute"> </T>}
             </Col>); })}
           <Col w={card * 0.8} minH={212} p={20} r={look.radius} bg={look.accent} between><T v="small" c="on">{`Saturday ${dated(trip.weeks, 5)}`}</T><T v="head" c="on">{trip.name}</T><T v="small" c="on">{`Longest day about ${long(trip.longest)}`}</T></Col>
         </Sideways>
