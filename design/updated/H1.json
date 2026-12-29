@@ -5,13 +5,23 @@
   "state": "draft",
   "summary": "One Form with two experiences, warm and friendly or cool and clinical, where everything stays in the same place and only the light, words, figure and pace change.",
   "changes": [
-    "A Friendly | Clinical switch sits in the same spot on every screen, and a soft edge of light crosses the screen when you use it.",
+    "A Friendly | Clinical switch sits in the same spot on every screen. A soft edge of light crosses the room when you use it, and the person keeps moving.",
+    "The first choice is made by looking: drag the light across one workout and see it both ways.",
     "Both experiences use the same 3D person: in everyday training clothes, or showing the muscles that work.",
     "Clinical has its own steel blue and white look, a more formal typeface and a night version.",
-    "This is an early draft with Today only. The workout, movement, progress, plan and settings screens come next."
+    "Settings keeps three things apart: the experience, the figure, and basic or advanced detail.",
+    "Still being built: the workout itself, one movement in detail, progress, history and the plan."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist/h1 (output folder: apps/form/dist/h1)",
   "screens": [
+    {
+      "title": "Friendly: First choice",
+      "path": "?journey=h1&as=friendly&screen=choose"
+    },
+    {
+      "title": "Clinical: First choice",
+      "path": "?journey=h1&as=clinical&screen=choose"
+    },
     {
       "title": "Friendly: Today",
       "path": "?journey=h1&as=friendly&screen=today"
@@ -27,6 +37,14 @@
     {
       "title": "Clinical: Today during a workout",
       "path": "?journey=h1&as=clinical&screen=today&sets=4"
+    },
+    {
+      "title": "Friendly: Settings",
+      "path": "?journey=h1&as=friendly&screen=settings"
+    },
+    {
+      "title": "Clinical: Settings",
+      "path": "?journey=h1&as=clinical&screen=settings"
     }
   ]
 }

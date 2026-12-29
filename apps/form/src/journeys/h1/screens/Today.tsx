@@ -1,23 +1,73 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { clock, dayName, GROUP, monthDay, MOVES, setCount, TODAY } from '../data';
+import { clock, COMING, commas, DAY, dayName, dayNumber, dayShort, GROUP, load, monthDay, MOVES, setCount, TODAY, WORKOUTS, workoutLb } from '../data';
 import { Figure } from '../figure/Figure';
-import { Arrive, useNow } from '../motion';
-import { elapsed, tally, useForm } from '../store';
-import { wash, useLight } from '../theme';
-import { Button, Plate, Screen, T, useSay } from '../ui';
+import { Arrive, Num, useNow, useRun, useSeen } from '../motion';
+import { elapsed, entry, key, tally, useForm } from '../store';
+import { cast, useLight, wash } from '../theme';
+import { border, fixed, round, size, space, type } from '../tokens';
+import { Button, Plate, Press, Screen, T, useSay } from '../ui';
+import { Icon } from '../../shared/Icon';
+
+const sunday = TODAY - 2 * DAY, days = Array.from({ length: 7 }, (_, n) => sunday + n * DAY);
+
+/** The week, high on the screen. Every day can be asked about. */
+function Week({ day, pick }: { day: number; pick: (at: number) => void }) {
+  const { sessions } = useForm(), l = useLight(), warm = l.id === 'friendly';
+  return <View style={{ flexDirection: 'row', gap: space.tight, marginHorizontal: -space.snug }}>{days.map(at => {
+    const done = sessions.some(x => x.at === at), due = COMING.some(x => x.at === at) && !done, on = at === day, today = at === TODAY;
+    return <Press key={at} role="tab" selected={on} label={`${dayName(at)} ${dayNumber(at)}, ${done ? 'done' : due ? 'planned' : 'open'}`} onPress={() => pick(at)} style={[{ flex: 1, minWidth: 0, paddingVertical: space.snug, borderRadius: warm ? 26 : 16, alignItems: 'center', gap: space.hair, backgroundColor: on ? l.action : today ? l.actionSoft : 'transparent' }]}>
+      <T kind="tab" color={on ? l.onAction : l.soft}>{dayShort(at)}</T>
+      <T kind="button" color={on ? l.onAction : l.ink}>{dayNumber(at)}</T>
+      <View style={{ height: size.track, justifyContent: 'center' }}>{done ? <Icon name="check" size={16} color={on ? l.onAction : l.action} /> : <View style={{ width: due ? 16 : 5, height: size.line, borderRadius: round.line, backgroundColor: due ? on ? l.onAction : l.mark : on ? l.onAction : l.markSoft }} />}</View>
+    </Press>; })}</View>;
+}
+
+/** Larger marks for exercises, small steps between them for sets. */
+function Steps() {
+  const { s, workout } = useForm(), l = useLight(), live = s.live!, w = workout(live.workout);
+  return <View accessible accessibilityLabel={`${tally(live).sets} of ${setCount(w)} sets done`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.tight }}>{w.items.map((item, i) => { const here = i === live.at.item, all = item.sets.every((_, n) => live.log[key({ item: i, set: n })]); return <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space.tight, flex: item.sets.length + 1 }}>
+    <View style={{ width: size.mark, height: size.mark, borderRadius: round.mark, alignItems: 'center', justifyContent: 'center', backgroundColor: all ? l.mark : here ? l.signal : l.track }}>{all ? <Icon name="check" size={16} color={l.night ? l.onAction : '#fff'} /> : <T kind="small" color={here ? l.onSignal : l.soft}>{i + 1}</T>}</View>
+    {item.sets.map((_, n) => <View key={n} style={{ flex: 1, height: size.bar, borderRadius: round.bar, backgroundColor: live.log[key({ item: i, set: n })] ? l.mark : here && n === live.at.set ? l.signal : l.track }} />)}
+  </View>; })}</View>;
+}
+
+function Group() {
+  const l = useLight(), say = useSay(), { advanced, s } = useForm(), [ref, seen] = useSeen(), done = GROUP.done + s.done.length, run = useRun(seen, undefined, 120);
+  return <Plate tone={l.id === 'friendly' ? 'tint' : 'plate'} style={{ gap: space.cosy }}><View ref={ref} style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.cosy }}>
+    <T kind="label">{GROUP.name}</T><T kind="label" color={l.soft}>{done} of {GROUP.planned} workouts</T></View>
+    <View style={{ height: size.track, borderRadius: round.track, backgroundColor: l.id === 'friendly' ? 'rgba(255,255,255,0.75)' : l.track, overflow: 'hidden' }}><View style={{ height: size.track, borderRadius: round.track, width: `${Math.max(0, run) * done / GROUP.planned * 100}%`, backgroundColor: l.mark }} /></View>
+    <T kind="note" soft>{say(`${GROUP.today} people have already trained today. Your workout adds one more.`, `${GROUP.today} of ${GROUP.people} trained today`)}{advanced ? ` · ${(done / GROUP.people).toFixed(1)} each this week` : ''}</T></Plate>;
+}
 
 export function Today() {
-  const { s, act, workout } = useForm(), say = useSay(), l = useLight(), w = workout(s.live?.workout ?? 'squat'), width = Math.min(402, useWindowDimensions().width) - 32, total = setCount(w), now = useNow(1000);
+  const { s, act, workout, advanced, sessions } = useForm(), say = useSay(), l = useLight(), win = useWindowDimensions(), width = Math.min(402, win.width) - 32, now = useNow(1000), [day, setDay] = useState(TODAY);
+  const live = s.live, past = sessions.filter(x => x.at === day), doneToday = !live && day === TODAY && s.done.length > 0, due = COMING.find(x => x.at === day), id = live && day === TODAY ? live.workout : day === TODAY ? s.pick : due?.workout, w = id ? workout(id) : null;
+  const during = live && day === TODAY, at = live?.at, item = w?.items[during ? at!.item : 0], next = COMING.find(x => x.at > TODAY)!, before = w && [...sessions].reverse().find(x => x.workout === w.id && x.at < day), short = win.height < 700;
+  const when = day === TODAY ? 'Today' : dayName(day), figure = Math.min(short ? 172 : 214, width * 0.6), drop = short ? space.huge : space.vast, tight = win.width < 350;
   return <Screen>
-    <T soft>{dayName(TODAY)}, {monthDay(TODAY)}</T>
-    <T kind="hero">{s.live ? say('You’re doing well', `Set ${tally(s.live).sets + 1} of ${total}`) : say(w.warm, w.name)}</T>
-    <Arrive><View style={[{ borderRadius: l.round.plate, overflow: 'hidden' }, wash(l.stage)]}>
-      <Figure move={w.items[s.live?.at.item ?? 0].move} width={width} height={250} turn />
-      <View style={{ padding: 18, gap: 12 }}><T kind="head">{s.live ? clock(elapsed(s.live, now)) : `${w.minutes} min · ${w.items.length} exercises · ${total} sets`}</T>
-        <T soft>{w.items.map(i => MOVES[i.move].name).join(', ')}</T>
-        <Button label={s.live ? 'Back to workout' : 'See the workout'} onPress={() => act({ do: 'go', screen: s.live ? 'set' : 'confirm' })} /></View>
+    <Week day={day} pick={setDay} />
+    {w && item && (!past.length || during) ? <Arrive key={`${day}${during}`}><View style={[{ borderRadius: l.round.plate + 6, overflow: 'hidden', padding: space.roomy, gap: space.medium }, wash(l.stage), cast(l.shadow)]}>
+      <View style={{ minHeight: figure + (during ? 0 : drop) }}>
+        <View style={{ position: 'absolute', right: -space.roomy, bottom: -space.small }}><Figure move={item.move} width={Math.round(width * 0.62)} height={figure} air="none" turn /></View>
+        <View style={{ width: during ? '46%' : say('100%', '52%'), gap: space.tight }} pointerEvents="none">
+          {during ? <><T kind="note" soft>{live.pausedAt ? 'Paused at' : say('You have been going for', 'Elapsed')}</T><T kind="clock" accessibilityLabel={`${clock(elapsed(live, now))} minutes`}>{clock(elapsed(live, now))}</T><T kind="head">{MOVES[item.move].name}</T><T kind="label">Set {at!.set + 1} of {item.sets.length}</T><T soft>{entry(live, w, at).reps} reps, {load(entry(live, w, at))}</T></>
+            : say(<><T kind="note" soft>{when}</T><T kind={tight ? 'title' : 'hero'}>{w.warm}</T><T soft style={{ marginTop: space.snug, width: '42%' }}>{w.name}, about {w.minutes} minutes.</T></>,
+              <><T kind="note" soft>{when}</T><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.snug }}><Num kind="big" text={String(w.minutes)} /><T kind="label" soft>min</T></View><T kind="head">{w.name}</T><T soft>{w.items.length} exercises, {setCount(w)} sets</T></>)}
+        </View>
+      </View>
+      {during ? <><Steps /><T kind="note" soft>{say(`${tally(live).sets} of ${setCount(w)} sets done. You are getting there.`, `${tally(live).sets} of ${setCount(w)} sets done · ${commas(tally(live).lb)} lb`)}</T></>
+        : <View style={{ flexDirection: 'row', gap: space.snug }}>{w.items.map((i, n) => <Press key={n} label={`${MOVES[i.move].name}, ${i.sets.length} sets`} onPress={() => act({ do: 'go', screen: 'movement', move: i.move })} style={{ flex: 1, minWidth: 0, minHeight: size.tile, borderRadius: l.round.inner, backgroundColor: l.night ? l.tint : 'rgba(255,255,255,0.66)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.hair }}><T kind="label" numberOfLines={1} style={{ fontSize: tight ? 14 : 15 }}>{MOVES[i.move].short}</T><T kind="small" soft>{i.sets.length} sets</T></Press>)}</View>}
+      {advanced && !during && <T kind="note" soft>{commas(workoutLb(w))} lb planned{before ? `, ${commas(before.lb)} lb last time (${monthDay(before.at)})` : ''}</T>}
+      <Button testID="today-main" label={during ? live.pausedAt ? 'Carry on' : 'Back to workout' : day === TODAY ? say('See today’s workout', 'Review and start') : 'See it in the plan'} icon={during ? 'play' : undefined} onPress={() => { if (during) { if (live.pausedAt) act({ do: 'resume' }); act({ do: 'go', screen: 'set' }); } else act({ do: 'go', screen: day === TODAY ? 'confirm' : 'plan' }); }} />
     </View></Arrive>
-    <Arrive order={1}><Plate><T kind="label">{GROUP.name}</T><T soft>{GROUP.done} of {GROUP.planned} workouts done this week</T></Plate></Arrive>
+    : <Arrive key={day}><Plate tone="stage" style={{ gap: space.cosy }}><T kind="note" soft>{when}</T><T kind="title">{doneToday ? say('That’s today done', 'Today is complete') : past.length ? say('You showed up', 'Done') : say('A day to yourself', 'Nothing planned')}</T>
+      {past.map(x => <View key={x.id} style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.cosy }}><T kind="label" style={{ flexShrink: 1 }}>{WORKOUTS[x.workout].name}</T><T soft>{x.minutes} min, {commas(x.lb)} lb</T></View>)}
+      {past.length ? <Button tone="soft" label="Open in history" onPress={() => act({ do: 'go', screen: 'history' })} /> : <T soft>{say('Rest, walk, or enjoy a six minute exercise snack.', 'Next planned workout is below.')}</T>}</Plate></Arrive>}
+    <Arrive order={1}><Group /></Arrive>
+    <Arrive order={2}><Press label={`Next, ${dayName(next.at)}, ${WORKOUTS[next.workout].name}`} onPress={() => act({ do: 'go', screen: 'plan', workout: s.pick })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.large, paddingHorizontal: space.snug }}>
+      <View style={{ width: size.tile, height: size.control, borderRadius: l.id === 'friendly' ? 26 : 16, backgroundColor: l.actionSoft, alignItems: 'center', justifyContent: 'center' }}><T kind="tab" color={l.onActionSoft}>{dayShort(next.at)}</T><T kind="button" color={l.onActionSoft}>{dayNumber(next.at)}</T></View>
+      <View style={{ flex: 1 }}><T kind="label">{WORKOUTS[next.workout].name}</T><T kind="note" soft>{say(WORKOUTS[next.workout].warm, `${setCount(workout(next.workout))} sets`)}, {WORKOUTS[next.workout].minutes} min</T></View><Icon name="next" color={l.soft} /></Press></Arrive>
+    <Arrive order={3}><Button tone="bare" icon="edit" label={say('Talk to your coach', 'Ask the coach')} onPress={() => act({ do: 'go', screen: 'coach' })} /></Arrive>
   </Screen>;
 }

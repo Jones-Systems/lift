@@ -67,5 +67,4 @@ export function Figure({ move, width, height, skin, turn, still, beat = 0 }: Fig
     <canvas ref={canvas} role="img" aria-label={name} tabIndex={turn ? 0 : -1} {...drag} style={{ width, height, display: state === 'off' ? 'none' : 'block', opacity: state === 'on' ? 1 : 0, touchAction: turn ? 'pan-y' : 'auto', cursor: turn ? 'grab' : 'default' }} />
   </View>;
 }
-/** Shown wherever the model is, as its licence asks. */
-export const CREDIT = 'Muscle data: BodyParts3D, © The Database Center for Life Science, CC BY 4.0';
+export { CREDIT } from './credit';

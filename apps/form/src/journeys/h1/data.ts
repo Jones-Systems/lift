@@ -39,7 +39,7 @@ export const WORKOUTS: Record<string, Workout> = {
 /** The made-up present: a Tuesday morning. */
 export const TODAY = Date.UTC(2026, 9, 13);
 export const DAY = 86400000;
-export type Session = { id: string; at: number; workout: string; minutes: number; lb: number; sets: number; reps: number };
+export type Session = { id: string; at: number; workout: string; minutes: number; lb: number; sets: number; reps: number; /** What was really done, when it is known. */ items?: Item[] };
 export const setLb = (x: SetPlan) => (x.lb ?? 0) * x.reps;
 export const itemLb = (i: Item) => i.sets.reduce((n, x) => n + setLb(x), 0);
 export const workoutLb = (w: Workout) => w.items.reduce((n, i) => n + itemLb(i), 0);

@@ -2,28 +2,35 @@
 // workout, so changing any of them mid-set loses nothing.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { Platform } from 'react-native';
-import { SESSIONS, setLb, TODAY, WORKOUTS, type Item, type Session, type SetPlan, type Workout } from './data';
+import { MOVES, SESSIONS, setLb, TODAY, WORKOUTS, type Item, type Session, type SetPlan, type Workout } from './data';
 import type { Detail, Experience, Skin } from './theme';
 import { crossLight } from './motion/crossLight';
 
 export type Screen = 'choose' | 'today' | 'confirm' | 'set' | 'rest' | 'finish' | 'movement' | 'progress' | 'history' | 'plan' | 'settings' | 'coach';
 export type Spot = { item: number; set: number };
-export type Live = { workout: string; started: number; /** Milliseconds spent paused so far. */ away: number; pausedAt: number | null; at: Spot; log: Record<string, SetPlan>; restFrom: number; restFor: number };
+export type Live = { workout: string; started: number; /** Milliseconds spent paused so far. */ away: number; pausedAt: number | null; at: Spot; log: Record<string, SetPlan>; restFrom: number; restFor: number; /** What has been typed for a set but not logged yet. */ draft: Record<string, SetPlan> };
 export type State = {
   as: Experience; /** Each experience remembers its own figure. */ skins: Record<Experience, Skin>; detail: Detail; night: boolean; large: boolean;
-  screen: Screen; /** Where Back goes. */ from: Screen[]; /** The movement open in detail. */ move: string; /** Swapped exercises, by workout then place in it. */ swaps: Record<string, Record<number, string>>;
-  live: Live | null; done: Session[];
+  screen: Screen; /** Where Back goes. */ from: Screen[]; /** The movement open in detail. */ move: string; /** Workouts this person has changed. Everything else comes from the plan. */ edits: Record<string, Item[]>;
+  /** The figure folded away during a workout. */ folded: boolean; /** Which cue this person wants to see first, by movement. */ cues: Record<string, number>;
+  /** The workout chosen for today. */ pick: string; live: Live | null; done: Session[];
 };
 export type Act =
-  | { do: 'go'; screen: Screen; move?: string; replace?: boolean } | { do: 'back' } | { do: 'as'; as: Experience } | { do: 'skin'; skin: Skin } | { do: 'detail'; detail: Detail } | { do: 'night'; on: boolean } | { do: 'large'; on: boolean }
+  | { do: 'go'; screen: Screen; move?: string; workout?: string; replace?: boolean } | { do: 'back' } | { do: 'as'; as: Experience } | { do: 'skin'; skin: Skin } | { do: 'detail'; detail: Detail } | { do: 'night'; on: boolean } | { do: 'large'; on: boolean }
   | { do: 'start'; workout: string } | { do: 'log'; set: SetPlan } | { do: 'spot'; at: Spot } | { do: 'rest'; add: number } | { do: 'work' } | { do: 'pause' } | { do: 'resume' } | { do: 'finish' } | { do: 'stop' }
-  | { do: 'swap'; workout: string; item: number; move: string };
+  | { do: 'draft'; set: SetPlan } | { do: 'fold'; on: boolean } | { do: 'cue'; move: string; first: number }
+  | { do: 'swap'; workout: string; item: number; move: string } | { do: 'edit'; workout: string; /** Null goes back to the plan. */ items: Item[] | null };
 
 export const key = (at: Spot) => `${at.item}.${at.set}`;
-export const planned = (state: Pick<State, 'swaps'>, id: string): Workout => {
-  const w = WORKOUTS[id], swaps = state.swaps[id];
-  return swaps ? { ...w, items: w.items.map((i, n): Item => swaps[n] ? { ...i, move: swaps[n], sets: i.sets.map(x => ({ ...x })) } : i) } : w;
-};
+export const planned = (state: Pick<State, 'edits'>, id: string): Workout => state.edits[id] ? { ...WORKOUTS[id], items: state.edits[id] } : WORKOUTS[id];
+/** The same sets for another movement: its own planned weights if it has any, and no weight when it uses none. */
+export function setsFor(move: string, sets: SetPlan[]): SetPlan[] {
+  if (MOVES[move].kind === 'bodyweight') return sets.map(x => ({ ...x, lb: null }));
+  const usual = Object.values(WORKOUTS).flatMap(w => w.items).find(i => i.move === move)?.sets ?? [];
+  return sets.map((x, n) => ({ reps: x.reps, lb: usual[Math.min(n, usual.length - 1)]?.lb ?? x.lb ?? 20 }));
+}
+/** Keeps the set on screen a real one after the workout under it changed. */
+const steady = (live: Live | null, id: string, items: Item[]): Live | null => !live || live.workout !== id || items[live.at.item]?.sets[live.at.set] ? live : { ...live, at: { item: Math.min(live.at.item, items.length - 1), set: 0 } };
 export const spots = (w: Workout): Spot[] => w.items.flatMap((i, item) => i.sets.map((_, set) => ({ item, set })));
 export const nextOpen = (w: Workout, log: Live['log'], after: Spot): Spot | null => {
   const all = spots(w), n = all.findIndex(x => key(x) === key(after));
@@ -36,26 +43,29 @@ export const tally = (live: Live) => Object.values(live.log).reduce<{ sets: numb
 export function sampleLive(done: number, minutes: number): Live {
   const w = WORKOUTS.squat, all = spots(w), log: Live['log'] = {};
   all.slice(0, done).forEach(x => { log[key(x)] = { ...w.items[x.item].sets[x.set] }; });
-  return { workout: 'squat', started: Date.now() - minutes * 60000, away: 0, pausedAt: null, at: all[Math.min(done, all.length - 1)], log, restFrom: Date.now(), restFor: w.items[all[Math.max(0, done - 1)].item].rest };
+  return { workout: 'squat', started: Date.now() - minutes * 60000, away: 0, pausedAt: null, at: all[Math.min(done, all.length - 1)], log, restFrom: Date.now() - (done ? 24000 : 0), restFor: w.items[all[Math.max(0, done - 1)].item].rest, draft: {} };
 }
 
 export function reduce(s: State, a: Act): State {
   const live = s.live;
   switch (a.do) {
-    case 'go': return { ...s, screen: a.screen, move: a.move ?? s.move, from: a.replace || a.screen === s.screen ? s.from : [...s.from.slice(-8), s.screen] };
+    case 'go': return { ...s, screen: a.screen, move: a.move ?? s.move, pick: a.workout ?? s.pick, from: a.replace || a.screen === s.screen ? s.from : [...s.from.slice(-8), s.screen] };
     case 'back': return { ...s, screen: s.from[s.from.length - 1] ?? 'today', from: s.from.slice(0, -1) };
     case 'as': return { ...s, as: a.as };
     case 'skin': return { ...s, skins: { ...s.skins, [s.as]: a.skin } };
     case 'detail': return { ...s, detail: a.detail };
     case 'night': return { ...s, night: a.on };
     case 'large': return { ...s, large: a.on };
-    case 'start': return { ...s, screen: 'set', from: ['today'], live: { workout: a.workout, started: Date.now(), away: 0, pausedAt: null, at: { item: 0, set: 0 }, log: {}, restFrom: 0, restFor: 0 } };
+    case 'start': return { ...s, screen: 'set', from: ['today'], live: { workout: a.workout, started: Date.now(), away: 0, pausedAt: null, at: { item: 0, set: 0 }, log: {}, restFrom: 0, restFor: 0, draft: {} } };
     case 'log': {
       if (!live) return s;
       const w = planned(s, live.workout), log = { ...live.log, [key(live.at)]: a.set }, next = nextOpen(w, log, live.at);
       return { ...s, screen: next ? 'rest' : 'finish', live: { ...live, log, at: next ?? live.at, restFrom: Date.now(), restFor: w.items[live.at.item].rest, pausedAt: next ? null : Date.now() } };
     }
     case 'spot': return live ? { ...s, screen: 'set', live: { ...live, at: a.at } } : s;
+    case 'draft': return live ? { ...s, live: { ...live, draft: { ...live.draft, [key(live.at)]: a.set } } } : s;
+    case 'fold': return { ...s, folded: a.on };
+    case 'cue': return { ...s, cues: { ...s.cues, [a.move]: a.first } };
     case 'rest': return live ? { ...s, live: { ...live, restFor: Math.max(10, live.restFor + a.add) } } : s;
     case 'work': return { ...s, screen: 'set' };
     case 'pause': return live && !live.pausedAt ? { ...s, live: { ...live, pausedAt: Date.now() } } : s;
@@ -63,17 +73,23 @@ export function reduce(s: State, a: Act): State {
     case 'finish': return live ? { ...s, screen: 'finish', live: { ...live, pausedAt: live.pausedAt ?? Date.now() } } : s;
     case 'stop': {
       if (!live) return s;
-      const t = tally(live), record: Session = { id: `live-${live.started}`, at: TODAY, workout: live.workout, minutes: Math.max(1, Math.round(elapsed(live) / 60)), lb: t.lb, sets: t.sets, reps: t.reps };
+      const t = tally(live), items = planned(s, live.workout).items.map((i, item) => ({ ...i, sets: i.sets.flatMap((_, set) => live.log[key({ item, set })] ?? []) })).filter(i => i.sets.length), record: Session = { id: `live-${live.started}`, at: TODAY, workout: live.workout, minutes: Math.max(1, Math.round(elapsed(live) / 60)), lb: t.lb, sets: t.sets, reps: t.reps, items };
       return { ...s, live: null, done: t.sets ? [...s.done, record] : s.done };
     }
-    case 'swap': return { ...s, swaps: { ...s.swaps, [a.workout]: { ...s.swaps[a.workout], [a.item]: a.move } } };
+case 'swap': { const items = planned(s, a.workout).items.map((i, n) => n === a.item ? { ...i, move: a.move, sets: setsFor(a.move, i.sets) } : i); return reduce(s, { do: 'edit', workout: a.workout, items }); }
+    case 'edit': {
+      const { [a.workout]: _, ...rest } = s.edits, items = a.items ?? WORKOUTS[a.workout].items;
+      // A set typed but not logged belonged to the exercise that was there before.
+      const live = steady(s.live, a.workout, items), changed = live?.workout === a.workout && items[live.at.item].move !== planned(s, a.workout).items[live.at.item]?.move;
+      return { ...s, edits: a.items ? { ...rest, [a.workout]: a.items } : rest, live: live && changed ? { ...live, draft: {} } : live };
+    }
   }
 }
 
 const SAVED = 'form-h1/v1';
 const SCREENS: Screen[] = ['choose', 'today', 'confirm', 'set', 'rest', 'finish', 'movement', 'progress', 'history', 'plan', 'settings', 'coach'];
 export function open(q: URLSearchParams): State {
-  const base: State = { as: 'friendly', skins: { friendly: 'person', clinical: 'muscle' }, detail: 'basic', night: false, large: false, screen: 'choose', from: [], move: 'back-squat', swaps: {}, live: null, done: [] };
+  const base: State = { as: 'friendly', skins: { friendly: 'person', clinical: 'muscle' }, detail: 'basic', night: false, large: false, screen: 'choose', from: [], move: 'back-squat', edits: {}, folded: false, cues: {}, pick: 'squat', live: null, done: [] };
   const wanted = q.get('screen') as Screen | null;
   let s = base;
   // A direct address always opens the same sample. Without one, pick up where this person left off.
@@ -109,3 +125,8 @@ export function FormStore({ children }: { children: React.ReactNode }) {
   const value = useMemo<Store>(() => ({ s, act, skin: s.skins[s.as], advanced: s.detail === 'advanced', sessions: s.done.length ? [...SESSIONS, ...s.done] : SESSIONS, workout: id => planned(s, id) }), [s, act]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
+
+/** What the set on screen says now: logged, else typed, else the plan. */
+export function entry(live: Live, w: Workout, at: Spot = live.at): SetPlan { return live.log[key(at)] ?? live.draft[key(at)] ?? w.items[at.item].sets[at.set]; }
+/** The cues of a movement, with the one this person pinned first. */
+export function cuesOf(s: State, list: string[], move: string): string[] { const n = s.cues[move] ?? 0; return [list[n], ...list.filter((_, i) => i !== n)]; }

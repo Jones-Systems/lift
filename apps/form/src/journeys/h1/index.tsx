@@ -3,14 +3,13 @@ import React, { useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { FormStore, useForm, type State } from './store';
 import { LightContext, lightOf } from './theme';
-import { Today } from './screens/Today';
 import { SCREENS } from './screens';
 
 const NAMES: Record<State['screen'], string> = { choose: 'First choice', today: 'Today', confirm: 'Before you start', set: 'Working set', rest: 'Rest', finish: 'Finish', movement: 'Movement', progress: 'Progress', history: 'History', plan: 'Plan', settings: 'Settings', coach: 'Pause and coach' };
 export const screenName = (s: State) => `${s.as === 'friendly' ? 'Friendly' : 'Clinical'}: ${NAMES[s.screen]}${s.screen === 'today' && s.live ? ' during a workout' : ''}`;
 
 function Room() {
-  const { s } = useForm(), Now = SCREENS[s.screen] ?? Today, name = screenName(s);
+  const { s } = useForm(), Now = SCREENS[s.screen], name = screenName(s);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     window.parent?.postMessage({ type: 'form-preview:screen', screen: name }, '*'); document.title = `form, ${name}`;

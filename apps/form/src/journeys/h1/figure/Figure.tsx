@@ -3,3 +3,4 @@ import React from 'react';
 import type { FigureProps } from './contract';
 import { Still } from './Still';
 export function Figure(p: FigureProps) { return <Still {...p} />; }
+export { CREDIT } from './credit';
