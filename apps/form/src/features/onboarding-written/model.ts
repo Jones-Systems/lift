@@ -59,7 +59,7 @@ export function answered(q: Question, a: Answers): boolean {
     case 'careful': return a.areasSaid || a.areasPrivate;
     case 'change': return a.change !== null;
     case 'health': return a.health !== null;
-    case 'body': return a.age !== null || a.weight !== null;
+    case 'body': return a.age !== null || (a.weight !== null && weightUsed(a));
   }
 }
 
@@ -93,23 +93,23 @@ export type Move = Readonly<{
 const m = (id: string, name: string, slot: SlotId, needs: Kit[], load: Move['load'], cues: string[], figure?: string): Move => ({ id, name, slot, needs, load, cues, figure });
 export const MOVES: readonly Move[] = [
   m('dumbbell-squat', 'Dumbbell squat', 'squat', ['dumbbells'], 'heavy', ['Hold the dumbbells at your sides.', 'Sit down between your feet, as far as is comfortable.', 'Press the floor away to stand.'], 'dumbbell-squat'),
-  m('chair-squat', 'Squat to a chair', 'squat', ['chair'], 'body', ['Stand in front of a sturdy chair.', 'Reach your hips back until you touch the seat.', 'Stand up without rocking forward.']),
+  m('chair-squat', 'Squat to a chair', 'squat', ['chair'], 'body', ['Stand in front of a sturdy chair.', 'Reach your hips back until you touch the seat.', 'Stand up without rocking forward.'], 'chair-squat'),
   m('bodyweight-squat', 'Bodyweight squat', 'squat', [], 'body', ['Feet a little wider than your hips.', 'Sit down as far as is comfortable.', 'Stand tall at the top.'], 'bodyweight-squat'),
   m('leg-press', 'Leg press', 'squat', ['machines'], 'machine', ['Feet flat and hip-width apart.', 'Lower until your knees are comfortably bent.', 'Press without locking your knees.']),
   m('back-squat', 'Back squat', 'squat', ['barbell'], 'heavy', ['Rest the bar on your upper back.', 'Sit between your feet.', 'Drive up evenly.'], 'back-squat'),
   m('counter-push-up', 'Push-up on a counter', 'push', [], 'body', ['Hands on a solid counter, wider than your shoulders.', 'Keep one long line from head to heels.', 'Lower your chest, then press away.']),
-  m('floor-press', 'Dumbbell floor press', 'push', ['dumbbells'], 'heavy', ['Lie on the floor with your knees bent.', 'Lower until your upper arms touch the floor.', 'Press up, palms facing each other.']),
+  m('floor-press', 'Dumbbell floor press', 'push', ['dumbbells'], 'heavy', ['Lie on the floor with your knees bent.', 'Lower until your upper arms touch the floor.', 'Press up, palms facing each other.'], 'floor-press'),
   m('push-up', 'Push-up', 'push', [], 'body', ['Hands under your shoulders.', 'Keep one long line from head to heels.', 'Lower with control, then press.'], 'push-up'),
   m('chest-press', 'Chest press machine', 'push', ['machines'], 'machine', ['Set the handles level with your chest.', 'Keep your back on the pad.', 'Press, then return slowly.']),
   m('bench-press', 'Bench press', 'push', ['barbell'], 'heavy', ['Feet flat on the floor.', 'Lower the bar with control.', 'Press up and slightly back.'], 'bench-press'),
   m('dumbbell-row', 'Dumbbell row', 'pull', ['dumbbells'], 'heavy', ['Hinge forward with a long back.', 'Pull your elbows toward your hips.', 'Lower slowly.'], 'dumbbell-row'),
-  m('one-arm-row', 'One-arm row on a chair', 'pull', ['dumbbells', 'chair'], 'heavy', ['Rest one hand on the seat of a sturdy chair.', 'Pull the dumbbell toward your hip.', 'Lower slowly, then change sides.']),
+  m('one-arm-row', 'One-arm row on a chair', 'pull', ['dumbbells', 'chair'], 'heavy', ['Rest one hand on the seat of a sturdy chair.', 'Pull the dumbbell toward your hip.', 'Lower slowly, then change sides.'], 'one-arm-row'),
   m('band-row', 'Band row', 'pull', ['bands'], 'band', ['Loop the band around something that cannot move.', 'Pull your elbows back past your ribs.', 'Let it return slowly.']),
   m('cable-row', 'Seated cable row', 'pull', ['machines'], 'machine', ['Sit tall with soft knees.', 'Pull the handle to your belly.', 'Reach forward without rounding.']),
   m('prone-lift', 'Face-down arm lift', 'pull', [], 'body', ['Lie face down, arms out to the sides.', 'Lift your hands a little off the floor.', 'Pause, then lower.']),
   m('dumbbell-rdl', 'Dumbbell Romanian deadlift', 'hinge', ['dumbbells'], 'heavy', ['Soft knees, dumbbells close to your legs.', 'Send your hips back until you feel your hamstrings.', 'Stand up by bringing your hips forward.'], 'dumbbell-rdl'),
   m('hip-hinge', 'Hip hinge', 'hinge', [], 'body', ['Hands on your hips, knees soft.', 'Send your hips back with a long back.', 'Squeeze to stand.']),
-  m('bridge', 'Glute bridge', 'hinge', [], 'body', ['Lie on your back, knees bent.', 'Press through your heels to lift your hips.', 'Pause, then lower.']),
+  m('bridge', 'Glute bridge', 'hinge', [], 'body', ['Lie on your back, knees bent.', 'Press through your heels to lift your hips.', 'Pause, then lower.'], 'bridge'),
   m('romanian-deadlift', 'Romanian deadlift', 'hinge', ['barbell'], 'heavy', ['Keep the bar close to your legs.', 'Send your hips back.', 'Stand tall without leaning back.'], 'romanian-deadlift'),
   m('calf-raise', 'Calf raise', 'calf', [], 'body', ['Stand tall, weight over the balls of your feet.', 'Rise, pause, then lower slowly.'], 'calf-raise'),
   m('wall-calf', 'Calf raise with a hand on the wall', 'calf', [], 'body', ['Rest one hand lightly on a wall.', 'Rise, pause, then lower slowly.']),
@@ -136,6 +136,10 @@ const LOADS: Record<SlotId, readonly Area[]> = {
   squat: ['knees', 'hips', 'ankles', 'back'], push: ['shoulders', 'wrists', 'neck'], pull: ['shoulders', 'back', 'wrists', 'neck'], hinge: ['back', 'hips'],
   calf: ['ankles'], shoulder: ['shoulders', 'neck'], curl: ['wrists'],
 };
+
+/** Movements done on your feet with nothing to hold you. When balance itself has changed, these wait. */
+const SEATED: readonly string[] = ['leg-press', 'chest-press', 'cable-row', 'floor-press', 'bench-press', 'bridge', 'prone-lift', 'push-up'];
+const loads = (a: Answers, slot: SlotId, move: Move): boolean => LOADS[slot].some((x) => a.areas.includes(x)) || (a.areas.includes('balance') && !SEATED.includes(move.id));
 
 export type SetPlan = Readonly<{ reps: number; /** "10 lb each", "bodyweight". */ load: string; /** The number behind `load`, when there is one. */ weight: number | null }>;
 export type PlanRow = Readonly<{ slot: SlotId; move: Move; sets: readonly SetPlan[]; why: string; held: boolean; swapped: boolean }>;
@@ -194,7 +198,7 @@ export function firstWorkout(a: Answers): PlanRow[] {
     const choices = choicesFor(a, slot), asked = a.swaps[slot], move = choices.find((x) => x.id === asked) ?? choices[0];
     const reps = move.load === 'body' || move.load === 'light' ? 10 : 8;
     const sets = Array.from({ length: setsPerMove(a) }, (_, i): SetPlan => ({ reps: a.reps[`${slot}:${i}`] ?? (i === 0 ? reps : reps - (a.start === 'regular' ? i : 0)), ...weightFor(a, slot, move, i) }));
-    return { slot, move, sets, held: unsure && LOADS[slot].some((x) => a.areas.includes(x)), swapped: move.id !== choices[0].id, why: whyOf(a, slot, move) };
+    return { slot, move, sets, held: unsure && loads(a, slot, move), swapped: move.id !== choices[0].id, why: whyOf(a, slot, move) };
   });
 }
 
@@ -210,7 +214,21 @@ function whyOf(a: Answers, slot: SlotId, move: Move): string {
 }
 
 export const heldCount = (rows: readonly PlanRow[]): number => rows.filter((r) => r.held).length;
-export const warmUpMinutes = (a: Answers): number => (a.age === '65' ? 8 : a.age === '55' ? 7 : 5);
+/** Each step of the warm-up with its share of the minutes. Steps that load a held area are left out. */
+export type WarmStep = Readonly<{ id: string; name: string; how: string; minutes: number }>;
+export function warmUp(a: Answers): WarmStep[] {
+  const unsure = a.change === 'yes' || a.change === 'unsure', all: readonly (WarmStep & { loads: readonly Area[] })[] = [
+    { id: 'march', name: 'March on the spot', how: 'Easy pace, arms swinging. You should still be able to talk.', minutes: a.age === '65' || a.age === '55' ? 3 : 2, loads: ['knees', 'hips', 'ankles', 'balance'] },
+    { id: 'arms', name: 'Shoulder rolls and arm circles', how: 'Slow and wide, both directions.', minutes: 1, loads: ['shoulders', 'neck'] },
+    { id: 'sit', name: 'Half squats', how: 'Shallow at first, a little lower each time.', minutes: a.age === '65' || a.age === '55' ? 2 : 1, loads: ['knees', 'hips', 'ankles', 'back', 'balance'] },
+    { id: 'hinge', name: 'Hip hinges', how: 'Hands on your hips, long back, no weight.', minutes: 1, loads: ['back', 'hips', 'balance'] },
+    ...(a.age === '65' ? [{ id: 'balance', name: 'Stand on one leg', how: 'Beside a wall or counter, half a minute each side.', minutes: 1, loads: ['balance', 'ankles', 'knees', 'hips'] as const }] : []),
+  ];
+  return all.filter((x) => !(unsure && x.loads.some((area) => a.areas.includes(area)))).map(({ loads: _, ...step }) => step);
+}
+export const warmUpMinutes = (a: Answers): number => warmUp(a).reduce((sum, x) => sum + x.minutes, 0);
+/** Weight only sets the first dumbbells, so it is only asked for when it will be used. */
+export const weightUsed = (a: Answers): boolean => a.start !== 'regular' && a.kit.includes('dumbbells');
 export const needsClinician = (a: Answers): boolean => a.health === 'known' || a.health === 'symptoms' || a.change === 'yes' || a.change === 'unsure';
 
 /** "2 sets of 8", or each number when they differ. */

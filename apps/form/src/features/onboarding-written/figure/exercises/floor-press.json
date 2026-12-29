@@ -5,7 +5,7 @@
   "group": "Press",
   "setting": {
     "kind": "floor",
-    "heels": 0.36,
+    "heels": 0.42,
     "arms": {
       "do": "press",
       "tuck": 46,
@@ -35,7 +35,7 @@
     "toeOut": 8
   },
   "pose": {
-    "lumbar": -6,
+    "lumbar": 14,
     "chin": 8,
     "retract": 10,
     "wrist": 14

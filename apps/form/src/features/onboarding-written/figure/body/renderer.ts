@@ -208,6 +208,8 @@ export class FigureRenderer {
     // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
     b.y1 += 0.17; b.z0 -= 0.13; b.z1 += 0.14; b.r += 0.12;
     if (track.bells) { b.z0 -= 0.06; b.z1 += 0.06; }
+    // Lying down, the skull reaches further past its joint along the floor than up.
+    if (track.exercise.root.mode === 'bench') b.z0 -= 0.07;
     if (track.hasBar) { let high = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; high = Math.max(high, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, high + 0.24); b.r = Math.max(b.r, 1.08); }
     if (chair) for (const x of [-0.23, 0.23]) for (const z of [0.02, -0.5]) { const [p, q] = standing(chair, x, z); b.r = Math.max(b.r, Math.abs(p) + 0.02); b.z0 = Math.min(b.z0, q - 0.02); b.z1 = Math.max(b.z1, q + 0.02); b.y1 = Math.max(b.y1, 0.9); }
     this.bounds.set(track, b); return b;
@@ -229,7 +231,7 @@ export class FigureRenderer {
   }
   private camera(posed: Posed, v: View, aspect: number): { vp: M4; eye: number[] } {
     const b = this.boundsOf(posed), cy = Math.sin(v.yaw), cz = Math.cos(v.yaw), depth = (b.z1 - b.z0) / 2, cp = Math.cos(v.pitch);
-    const wide = Math.abs(cz) * b.r + Math.abs(cy) * depth, tall = (b.y1 - b.y0) / 2 * cp + Math.abs(Math.sin(v.pitch)) * Math.min(0.5, Math.max(depth, b.r)), back = Math.abs(cz) * depth + Math.abs(cy) * b.r;
+    const wide = Math.abs(cz) * b.r + Math.abs(cy) * depth, tall = (b.y1 - b.y0) / 2 * cp + Math.abs(Math.sin(v.pitch)) * (Math.abs(cz) * depth + Math.abs(cy) * Math.min(0.5, b.r)), back = Math.abs(cz) * depth + Math.abs(cy) * b.r;
     const dist = (Math.max(tall, wide / aspect) / Math.tan(FOV / 2) + back * 0.6) * 1.04 / v.zoom, c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2];
     const eye = [c[0] + cy * cp * dist, c[1] + Math.sin(v.pitch) * dist, c[2] + cz * cp * dist];
     return { vp: mulM(perspective(FOV, aspect, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };

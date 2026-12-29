@@ -1,49 +1,96 @@
-// The way into the first workout. How to do the movement stays at the top, its sets stand beneath it, and nothing is timed
-// until a set is logged. Finishing writes one more line into the plan.
+// The way through the first workout. A warm-up comes first, then each movement with its figure, points and sets. Nothing is
+// timed until a set is logged, anything that hurts can be changed on the spot, and finishing writes a line into the plan.
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MovementPlate } from './figure/MovementPlate';
+import { MovementPlate, preloadFigure } from './figure/MovementPlate';
 import { FIGURE_CREDIT, hasFigure } from './figure/movements';
 import { css, useReading, Words } from './look';
-import { firstWorkout, type Answers } from './model';
-import { Forward, IconTap, Quiet } from './parts';
+import { choicesFor, firstWorkout, warmUp, type Answers } from './model';
+import { Choice, Forward, IconTap, Quiet, Sheet } from './parts';
 import { rememberTap, Sentence } from './Sentence';
 import { size, sp, time } from './tokens';
 
+export type Finished = Readonly<{ sets: number; date: Date; felt: 'fine' | 'hard' | 'hurt' | null }>;
+type Props = { a: Answers; setAnswers: (next: Answers) => void; onUrgent: () => void; onLeave: () => void; onDone: (done: Finished) => void };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const sets = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
+const FELT = [{ id: 'fine', label: 'Fine' }, { id: 'hard', label: 'Hard' }, { id: 'hurt', label: 'Something hurt' }] as const;
 
-export function FirstWorkout({ a, onLeave, onDone }: { a: Answers; onLeave: () => void; onDone: (sets: number) => void }) {
-  const { c, calm, compact } = useReading(), insets = useSafeAreaInsets(), rows = firstWorkout(a).filter((r) => !r.held);
-  const [at, setAt] = useState(0), [done, setDone] = useState<Readonly<Record<string, number>>>({}), [rest, setRest] = useState<number | null>(null), [ended, setEnded] = useState(false);
+export function FirstWorkout({ a, setAnswers, onUrgent, onLeave, onDone }: Props) {
+  const { c, calm, compact } = useReading(), insets = useSafeAreaInsets(), warm = warmUp(a), [skipped, setSkipped] = useState<readonly string[]>([]), rows = firstWorkout(a).filter((r) => !r.held && !skipped.includes(r.slot));
+  const [warming, setWarming] = useState(warm.length > 0), [ticked, setTicked] = useState<readonly string[]>([]), [at, setAt] = useState(0), [done, setDone] = useState<Readonly<Record<string, number>>>({}), [rest, setRest] = useState<number | null>(null), [ended, setEnded] = useState(false);
+  const [hurt, setHurt] = useState(false), [noFigure, setNoFigure] = useState(false), [undo, setUndo] = useState<{ text: string; back: () => void } | null>(null), [felt, setFelt] = useState<Finished['felt']>(null);
+  useEffect(() => { preloadFigure(firstWorkout(a).flatMap((r) => (r.move.figure ? [r.move.figure] : []))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (rest === null) return undefined; const t = setInterval(() => setRest((x) => (x === null ? null : x + 1)), 1000); return () => clearInterval(t); }, [rest === null]);
-  const row = rows[at], total = rows.reduce((n, r) => n + r.sets.length, 0), logged = rows.reduce((n, r) => n + (done[r.slot] ?? 0), 0), finished = total > 0 && logged >= total;
-  if (!row) return <View style={s.empty}><Words as="display" color={c.deepInk}>Every movement is on hold until you’ve been checked.</Words><Forward label="Back to the plan" icon={null} onPress={onLeave} /></View>;
-  const count = done[row.slot] ?? 0, all = count >= row.sets.length, shown = row.move.figure && hasFigure(row.move.figure), next = row.sets[count];
-  const log = (n: number) => { setDone({ ...done, [row.slot]: n }); setRest(n > count ? 0 : null); };
-  const move = (i: number) => { setAt(i); setRest(null); };
+  const row = rows[Math.min(at, rows.length - 1)], total = rows.reduce((n, r) => n + r.sets.length, 0), logged = rows.reduce((n, r) => n + (done[r.slot] ?? 0), 0);
 
-  if (finished || ended) {
+  if (!row && !skipped.length) return <View style={s.empty}><Words as="display" color={c.deepInk}>Every movement is on hold until you’ve been checked.</Words><Forward label="Back to the plan" icon={null} onPress={onLeave} /></View>;
+  if (!row || ended || (total > 0 && logged >= total)) {
     return (
-      <View style={[s.root, { paddingTop: insets.top + sp.s64 }]}>
+      <View style={[s.root, { paddingTop: insets.top + sp.s56 }]}>
         <ScrollView style={s.root} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-          <Sentence id="first-end" as="title" color={c.deepInk} answerColor={c.blank} header segs={[{ t: 'That was your first workout,' }, { t: `${logged} ${logged === 1 ? 'set' : 'sets'}.`, kind: 'answer' }]} testID="written-ended" />
-          <View style={s.cues}>{rows.filter((r) => done[r.slot]).map((r) => <Sentence key={r.slot} id={`end-${r.slot}`} as="body" color={c.deepInk} segs={[{ t: `${r.move.name}, ${done[r.slot]} ${done[r.slot] === 1 ? 'set' : 'sets'}` }]} />)}</View>
-          <Words as="body" color={c.deepSoft}>You may be sore for a day or two. If something feels wrong, and not just tired, say so before the next one.</Words>
+          <Sentence id="first-end" as="title" color={c.deepInk} answerColor={c.blank} header segs={[{ t: 'That was your first workout,' }, { t: `${sets(logged)}.`, kind: 'answer' }]} testID="written-ended" />
+          <View style={s.cues}>{rows.filter((r) => done[r.slot]).map((r) => <Sentence key={r.slot} id={`end-${r.slot}`} as="body" color={c.deepInk} segs={[{ t: `${r.move.name}, ${sets(done[r.slot])}` }]} />)}</View>
+          <Words as="note" color={c.deepSoft}>You may be sore for a day or two. That is normal.</Words>
         </ScrollView>
-        <View style={[s.foot, { paddingBottom: insets.bottom + sp.s20 }]}><Forward label="Add it to your plan" icon={null} onPress={() => onDone(logged)} testID="written-finish" />{finished ? null : <Quiet label="Go back to the workout" color={c.deepInk} onPress={() => setEnded(false)} />}</View>
+        <View style={[s.foot, s.endFoot, { paddingBottom: insets.bottom + sp.s20 }]}>
+          <Words as="heading" color={c.deepInk}>How did it feel?</Words>
+          <View accessibilityRole="radiogroup" style={s.sets}>{FELT.map((x) => <Choice key={x.id} label={x.label} on={felt === x.id} onPress={() => setFelt(felt === x.id ? null : x.id)} testID={`written-felt-${x.id}`} />)}</View>
+          {felt ? <Sentence id="felt" as="note" color={c.deepSoft} segs={[{ t: { fine: 'Good. Your next workout stays as it is.', hard: 'You can take a repetition or some weight off any set in your plan.', hurt: 'Your plan will show you how to swap it, and when to have it checked.' }[felt] }]} /> : null}
+          <Forward label="Add it to your plan" icon={null} onPress={() => onDone({ sets: logged, date: new Date(), felt })} testID="written-finish" />
+          {ended && row ? <Quiet label="Go back to the workout" color={c.deepInk} onPress={() => setEnded(false)} /> : null}
+        </View>
       </View>
     );
   }
+
+  const count = done[row.slot] ?? 0, all = count >= row.sets.length, shown = !noFigure && row.move.figure && hasFigure(row.move.figure), next = row.sets[count], here = Math.min(at, rows.length - 1);
+  const log = (n: number) => { setDone({ ...done, [row.slot]: n }); setRest(n > count ? 0 : null); setUndo(null); };
+  const move = (i: number) => { setAt(i); setRest(null); setUndo(null); };
+  const swap = (id: string) => { const was = a; setAnswers({ ...a, swaps: { ...a.swaps, [row.slot]: id }, loads: Object.fromEntries(Object.entries(a.loads).filter(([k]) => !k.startsWith(`${row.slot}:`))) }); setHurt(false); setUndo({ text: 'Undo the swap', back: () => setAnswers(was) }); };
+  const leaveOut = () => { const was = skipped, name = row.move.name; setSkipped([...skipped, row.slot]); setHurt(false); setRest(null); setAt(Math.min(here, Math.max(0, rows.length - 2))); setUndo({ text: `Bring back ${name.toLowerCase()}`, back: () => { setSkipped(was); setAt(here); } }); };
+  const back = undo ? <Quiet label={undo.text} icon="undo-2" color={c.deepInk} onPress={() => { undo.back(); setUndo(null); }} style={s.undo} testID="written-first-undo" /> : null;
+  const top = (text: string) => (
+    <View style={s.top}>
+      <IconTap icon="arrow-left" label={warming || !warm.length ? 'Back to the plan' : 'Back'} color={c.deepInk} onPress={() => (warming || !warm.length || logged ? onLeave() : setWarming(true))} testID="written-back" />
+      <Words as="label" color={c.deepSoft} accessibilityLiveRegion="polite">{text}</Words>
+      <Quiet label="End" color={c.deepInk} onPress={() => (logged ? setEnded(true) : onLeave())} testID="written-end" />
+    </View>
+  );
+
+  if (warming) {
+    return (
+      <View style={[s.root, { paddingTop: insets.top + sp.s4 }]}>
+        {top(`About ${warm.reduce((n, x) => n + x.minutes, 0)} minutes`)}
+        <ScrollView style={s.root} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+          <Sentence id="warm" as="title" color={c.deepInk} header segs={[{ t: 'Warm up first' }]} style={s.name} />
+          <View>
+            {warm.map((x) => {
+              const on = ticked.includes(x.id);
+              return (
+                <Pressable key={x.id} testID={`written-warm-${x.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${x.name}, ${x.minutes} minutes. ${x.how}`} onPress={() => setTicked(on ? ticked.filter((k) => k !== x.id) : [...ticked, x.id])} style={s.step}>
+                  <View style={s.grow}><Words as="heading" color={on ? c.deepSoft : c.deepInk} style={s.stepName}>{x.name}</Words><Words as="note" color={c.deepSoft}>{x.how}</Words></View>
+                  <Words as="ui" strong color={on ? c.blank : c.deepInk}>{on ? 'Done' : `${x.minutes} min`}</Words>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
+        <View style={[s.foot, { paddingBottom: insets.bottom + sp.s20 }]}>
+          <Words as="note" color={c.deepSoft}>Tap each one as you finish. Move on when you feel warm.</Words>
+          <Forward label={`Next: ${row.move.name}`} onPress={() => setWarming(false)} testID="written-warm-done" />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[s.root, { paddingTop: insets.top + sp.s4 }]}>
-      <View style={s.top}>
-        <IconTap icon="arrow-left" label="Back to the plan" color={c.deepInk} onPress={onLeave} testID="written-back" />
-        <Words as="label" color={c.deepSoft} accessibilityLiveRegion="polite">{`Movement ${at + 1} of ${rows.length}  ·  ${logged} of ${total} sets`}</Words><View style={s.space} />
-      </View>
+      {top(`Movement ${here + 1} of ${rows.length}  ·  ${logged} of ${total} sets`)}
       <ScrollView style={s.root} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-        <Sentence id="first" as="title" color={c.deepInk} header segs={[{ t: row.move.name }]} style={s.name} />
-        {shown ? <View style={[s.plate, compact && s.plateCompact]}><MovementPlate move={row.move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.deep} label={`A person doing a ${row.move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
+        <View><Sentence id="first" as="title" color={c.deepInk} header segs={[{ t: row.move.name }]} style={s.name} />{back}</View>
+        {shown ? <View style={[s.plate, compact && s.plateCompact]}><MovementPlate onUnavailable={() => setNoFigure(true)} move={row.move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.deep} label={`A person doing a ${row.move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
         <View style={s.cues}>{row.move.cues.map((x) => <Words key={x} as="body" color={c.deepInk}>{x}</Words>)}</View>
         <View style={s.sets}>
           {row.sets.map((x, i) => {
@@ -60,21 +107,34 @@ export function FirstWorkout({ a, onLeave, onDone }: { a: Answers; onLeave: () =
       </ScrollView>
       <View style={[s.foot, { paddingBottom: insets.bottom + sp.s12 }]}>
         <Sentence id="first-rest" as="note" color={c.deepSoft} answerColor={c.blank} segs={rest === null ? [{ t: 'Stop when you could still do one or two more.' }] : [{ t: 'Resting,' }, { t: `${clock(rest)}.`, kind: 'answer' }, { t: next ? `Begin set ${count + 1} when you feel ready.` : 'Move on when you feel ready.' }]} />
-        {all ? <Forward label={at + 1 < rows.length ? `Next: ${rows[at + 1].move.name}` : 'See what is left'} onPress={() => move(at + 1 < rows.length ? at + 1 : rows.findIndex((r) => (done[r.slot] ?? 0) < r.sets.length))} testID="written-next" />
+        {all ? <Forward label={here + 1 < rows.length ? `Next: ${rows[here + 1].move.name}` : 'See what is left'} onPress={() => move(here + 1 < rows.length ? here + 1 : rows.findIndex((r) => (done[r.slot] ?? 0) < r.sets.length))} testID="written-next" />
           : <Forward label={`Log set ${count + 1}`} icon="check" onPress={() => log(count + 1)} testID="written-log" />}
         <View style={s.steps}>
-          <Quiet label="Previous" color={at ? c.deepInk : c.clear} onPress={() => move(Math.max(0, at - 1))} testID="written-previous" />
-          {logged ? <Quiet label="End here" color={c.deepInk} onPress={() => setEnded(true)} testID="written-end" /> : null}
-          <Quiet label="Next" color={at + 1 < rows.length ? c.deepInk : c.clear} onPress={() => move(Math.min(rows.length - 1, at + 1))} testID="written-skip-move" />
+          <Quiet label="Previous" color={here ? c.deepInk : c.clear} onPress={() => move(Math.max(0, here - 1))} testID="written-previous" />
+          <Quiet label="Something hurts" color={c.deepInk} onPress={() => setHurt(true)} testID="written-hurts" />
+          <Quiet label="Next" color={here + 1 < rows.length ? c.deepInk : c.clear} onPress={() => move(Math.min(rows.length - 1, here + 1))} testID="written-skip-move" />
         </View>
       </View>
+      {hurt ? (
+        <Sheet title="Stop this movement" onClose={() => setHurt(false)} testID="written-hurt-sheet">
+          <Words as="body">There is no need to push through pain. Try another that trains the same thing, or leave it out today.</Words>
+          <View style={s.options}>
+            {choicesFor(a, row.slot).filter((x) => x.id !== row.move.id).slice(0, 3).map((x) => <Pressable key={x.id} accessibilityRole="button" testID={`written-hurt-${x.id}`} onPress={(e) => { rememberTap(e); swap(x.id); }} style={[s.option, { backgroundColor: c.mist }]}><Words as="ui" strong color={c.mistInk}>{x.name}</Words></Pressable>)}
+          </View>
+          <Forward onPaper icon={null} label="Leave it out today" onPress={leaveOut} testID="written-hurt-skip" />
+          <Words as="note" color={c.soft}>If the pain is new, severe or getting worse, have it checked by a clinician before you train it again.</Words>
+          <Quiet label="When to get urgent care" icon="octagon-alert" onPress={() => { setHurt(false); onUrgent(); }} style={s.undo} />
+        </Sheet>
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1 }, empty: { flex: 1, padding: size.margin, justifyContent: 'center', gap: sp.s24 }, top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp.s12 }, space: { width: size.target },
+  root: { flex: 1 }, grow: { flex: 1 }, empty: { flex: 1, padding: size.margin, justifyContent: 'center', gap: sp.s24 }, top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp.s12 },
   body: { paddingHorizontal: size.margin, paddingTop: sp.s8, paddingBottom: sp.s24, gap: sp.s16 }, name: { fontSize: sp.s32, lineHeight: sp.s40 }, cues: { gap: sp.s4 }, plate: { height: size.stage, marginHorizontal: -size.margin, marginTop: -sp.s8 }, plateCompact: { height: size.stageCompact, marginTop: -sp.s14 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: sp.s16, minHeight: size.target, paddingVertical: sp.s12 }, stepName: { fontSize: sp.s20, lineHeight: sp.s28 }, undo: { alignSelf: 'flex-start', paddingHorizontal: sp.s0 },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s10 }, set: { flexGrow: 1, flexBasis: sp.s96, borderRadius: size.pill, borderWidth: size.edge, paddingHorizontal: sp.s16, paddingVertical: sp.s8 },
-  foot: { paddingHorizontal: size.trayMargin, gap: sp.s6 }, steps: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  options: { gap: sp.s8, alignItems: 'flex-start' }, option: { minHeight: size.target, borderRadius: size.pill, paddingHorizontal: sp.s20, justifyContent: 'center' },
+  foot: { paddingHorizontal: size.trayMargin, gap: sp.s6 }, endFoot: { gap: sp.s12 }, steps: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
 });

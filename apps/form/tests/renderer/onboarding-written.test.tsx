@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { ASK, reasons, RED_FLAGS, rulesFor, sentence, STOPS } from '../../src/features/onboarding-written/copy';
 import { hasFigure } from '../../src/features/onboarding-written/figure/movements';
 import {
-  choicesFor, doseText, EMPTY, firstWorkout, MOVES, needsClinician, nextScreen, pickArea, pickGoal, previousScreen, QUESTIONS, SAMPLE, upcoming, type Answers,
+  choicesFor, doseText, EMPTY, firstWorkout, MOVES, needsClinician, nextScreen, pickArea, pickGoal, previousScreen, QUESTIONS, SAMPLE, upcoming, warmUp, warmUpMinutes, weightUsed, type Answers,
 } from '../../src/features/onboarding-written/model';
 import { SOURCES } from '../../src/features/onboarding-written/sources';
 import { WrittenOnboarding } from '../../src/features/onboarding-written/WrittenOnboarding';
@@ -47,6 +47,26 @@ describe('written onboarding rules', () => {
     expect(needsClinician(a)).toBe(true);
     expect(needsClinician(answers({ health: 'known' }))).toBe(true);
     expect(needsClinician(SAMPLE)).toBe(false);
+  });
+
+  test('balance that has changed holds the standing movements, and the page says how many', () => {
+    const a = answers({ areas: ['balance'], change: 'yes' }), waiting = firstWorkout(a).filter((row) => row.held);
+    expect(waiting.map((row) => row.move.id)).toEqual(['chair-squat', 'dumbbell-row', 'dumbbell-rdl', 'wall-calf']);
+    expect(reasons('change', a)[0].text).toContain('four movements on hold');
+    expect(warmUp(a).map((step) => step.id)).toEqual(['arms']);
+  });
+
+  test('the care text describes the movements that are really in the plan, for every area', () => {
+    const bare = reasons('careful', answers({ kit: ['none'], areas: ['shoulders', 'wrists', 'neck', 'back', 'ankles'] }))[0].text;
+    expect(bare).not.toMatch(/dumbbell|on the floor, which/);
+    for (const word of ['shoulders', 'wrists', 'overhead', 'back', 'wall']) expect(bare).toContain(word);
+  });
+
+  test('the warm-up adds up to the minutes that are promised, and weight is only asked for when it is used', () => {
+    expect((['35', '55', '65'] as const).map((age) => warmUpMinutes(answers({ age })))).toEqual([5, 7, 8]);
+    expect(warmUp(answers({ age: '65' })).map((step) => step.id)).toContain('balance');
+    expect(weightUsed(answers({ start: 'regular' }))).toBe(false);
+    expect(weightUsed(answers({ kit: ['bands'] }))).toBe(false);
   });
 
   test('sets can carry their own repetitions and weight, and bodyweight never gets a number', () => {
@@ -95,6 +115,17 @@ describe('written onboarding page', () => {
     const sheet = within(screen.getByTestId('written-confirm'));
     for (const name of names(SAMPLE)) expect(sheet.getByText(name)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('written-start'));
-    expect(screen.getByTestId('written-log')).toBeTruthy();
+    expect(screen.queryByTestId('written-log')).toBeNull();
+    await fireEvent.press(screen.getByTestId('written-warm-done'));
+    await fireEvent.press(screen.getByTestId('written-log'));
+    await fireEvent.press(screen.getByTestId('written-hurts'));
+    await fireEvent.press(screen.getByTestId('written-hurt-skip'));
+    expect(screen.getByLabelText('Dumbbell row')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('written-first-undo'));
+    expect(screen.getByLabelText('Squat to a chair')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('written-end'));
+    await fireEvent.press(screen.getByTestId('written-felt-fine'));
+    await fireEvent.press(screen.getByTestId('written-finish'));
+    expect(screen.getByTestId('written-done').props.accessibilityLabel).toMatch(/1 set\. It felt fine\./);
   });
 });

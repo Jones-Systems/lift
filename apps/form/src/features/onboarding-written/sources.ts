@@ -12,13 +12,13 @@ export const SOURCES: Record<SourceId, Source> = {
   review: {
     id: 'review', kind: 'Position stand, an overview of reviews', short: 'Overview of 137 reviews, 2026',
     found: 'Across 137 systematic reviews and more than 30,000 people, resistance training improved strength, muscle size, power, balance and walking speed.',
-    use: 'Your plan is built around resistance training, with one movement for each major muscle group.', limit: 'The people studied were healthy adults.',
+    use: 'Your plan is built around resistance training.', limit: 'The people studied were healthy adults.',
     cite: 'Currier BS et al. 2026. Med Sci Sports Exerc.', url: doi('10.1249/MSS.0000000000003897'),
   },
   fifty: {
     id: 'fifty', kind: 'Meta-analysis, 47 studies', short: '47 studies of adults over 50, 2010',
     found: 'In pooled trials, adults 50 and over got 24 to 33% stronger with resistance training.',
-    use: 'Your plan adds weight in small steps at any age, instead of holding you at the lightest dumbbells.', limit: 'Most of these programs were supervised in person. This is not a Form result.',
+    use: 'Your plan adds weight in small steps at any age, instead of holding you at the lightest dumbbells.', limit: 'Most of these programs were supervised in person. This is not a form result.',
     cite: 'Peterson MD et al. 2010. Ageing Res Rev.', url: doi('10.1016/j.arr.2010.03.004'),
   },
   eighties: {
@@ -30,7 +30,7 @@ export const SOURCES: Record<SourceId, Source> = {
   who: {
     id: 'who', kind: 'Guideline, World Health Organization', short: 'WHO guideline, 2020',
     found: 'It recommends muscle-strengthening for all major muscle groups on at least two days a week.',
-    use: 'We suggest two or three days, and every workout covers the whole body.', limit: 'It is general advice for adults. It does not endorse Form.',
+    use: 'We suggest two or three days, and every workout works your legs, chest, back and arms.', limit: 'A short workout leaves some muscle groups out, such as the abdomen. The guideline is general advice, and does not endorse form.',
     cite: 'Bull FC et al. 2020. Br J Sports Med.', url: doi('10.1136/bjsports-2020-102955'),
   },
   survey: {
@@ -68,7 +68,7 @@ export const SOURCES: Record<SourceId, Source> = {
   year: {
     id: 'year', kind: 'Gym records of 14,690 adults, no comparison group', short: 'Gym records, 2023',
     found: 'Among adults averaging age 48, one weekly session of six single-set exercises built roughly 30 to 50% more strength in the first year.',
-    use: 'We keep the number of movements small and repeat them.', limit: 'These are records, not an experiment, and not a Form result or a promise.',
+    use: 'We keep the number of movements small and repeat them.', limit: 'These are records, not an experiment, and not a form result or a promise.',
     cite: 'Steele J et al. 2023. Res Q Exerc Sport.', url: doi('10.1080/02701367.2022.2070592'),
   },
   reserve: {
@@ -80,7 +80,7 @@ export const SOURCES: Record<SourceId, Source> = {
   spread: {
     id: 'spread', kind: 'Large cohort, 585 adults', short: '585 adults, one program, 2005',
     found: 'When 585 adults followed the same 12-week program, strength gains ranged from 0% to 250%.',
-    use: 'Your weights follow what you log, not an average.', limit: 'It shows how much people differ. It cannot say where you will land.',
+    use: 'You can change the weight of any set, and nothing is set by an average.', limit: 'It shows how much people differ. It cannot say where you will land.',
     cite: 'Hubal MJ et al. 2005. Med Sci Sports Exerc.', url: 'https://pubmed.ncbi.nlm.nih.gov/15947721/',
   },
   range: {
@@ -93,7 +93,7 @@ export const SOURCES: Record<SourceId, Source> = {
   joints: {
     id: 'joints', kind: 'Clinical guidelines', short: 'Three osteoarthritis guidelines',
     found: 'Major guidelines name exercise and education as core care for knee and hip osteoarthritis.',
-    use: 'We adjust a movement around a sore joint before we take it away.', limit: 'They recommend exercise. None of them endorses Form.',
+    use: 'We adjust a movement around a sore joint before we take it away.', limit: 'They recommend exercise. None of them endorses form.',
     cite: 'Bannuru RR et al. 2019. Osteoarthritis Cartilage.', url: doi('10.1016/j.joca.2019.06.011'),
     more: [{ cite: 'Kolasinski SL et al. 2020. Arthritis Care Res.', url: doi('10.1002/acr.24131') }, { cite: 'NICE 2022. NG226.', url: 'https://www.nice.org.uk/guidance/ng226' }],
   },
@@ -105,7 +105,7 @@ export const SOURCES: Record<SourceId, Source> = {
   },
   check: {
     id: 'check', kind: 'Expert consensus, American College of Sports Medicine', short: 'ACSM guidance, 2015',
-    found: 'People without symptoms and without known heart, metabolic or kidney disease can start gently without seeing a doctor first.',
+    found: 'The guidance no longer sends every adult to a doctor first. It looks at symptoms, how active you are, and known heart, metabolic or kidney disease.',
     use: 'We ask two questions about your health, and suggest a check when the answer calls for one.', limit: 'About half of adults over 40 would still be advised to check first.',
     cite: 'Riebe D et al. 2015. Med Sci Sports Exerc.', url: doi('10.1249/MSS.0000000000000664'),
     more: [{ cite: 'Whitfield GP et al. 2017. Med Sci Sports Exerc.', url: doi('10.1249/MSS.0000000000001331') }],

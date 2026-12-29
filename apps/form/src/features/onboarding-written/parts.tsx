@@ -4,7 +4,8 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type Gestur
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../shared/icons';
 import { css, useReading, Words } from './look';
-import { rememberTap } from './Sentence';
+import type { Seg } from './copy';
+import { rememberTap, Sentence } from './Sentence';
 import { SOURCES, type SourceId } from './sources';
 import { dim, ease, size, sp, time } from './tokens';
 
@@ -44,6 +45,15 @@ export function Choice({ label, detail, on, many, onPress, testID, wide, even }:
         {detail ? <Words as="small" color={on ? c.choiceOnInk : c.deepSoft}>{detail}</Words> : null}
       </View>
       {wide && on ? <Icon name="check" size="inline" color={c.choiceOnInk} /> : null}
+    </Pressable>
+  );
+}
+
+/** One settled sentence. The whole line is the target, and the green words show what a tap changes. */
+export function Line({ id, segs, as, color, onPress }: { id: string; segs: readonly Seg[]; as: 'body' | 'note'; color?: string; onPress: () => void }) {
+  return (
+    <Pressable testID={`written-line-${id}`} accessibilityRole="button" accessibilityLabel={segs.map((x) => x.t).join(' ')} accessibilityHint="Changes this answer" onPress={onPress} style={({ pressed }) => [s.line, pressed && s.pressed]}>
+      <Sentence id={id} segs={segs} as={as} color={color} />
     </Pressable>
   );
 }
@@ -132,6 +142,7 @@ export function Fact({ label, text }: { label: string; text: string }) {
 }
 
 const s = StyleSheet.create({
+  line: { minHeight: size.target, justifyContent: 'center' },
   grow: { flex: 1 }, shrink: { flexShrink: 1 }, pressed: { opacity: dim.pressed, transform: [{ scale: 0.985 }] },
   forward: { minHeight: size.button, borderRadius: size.button / 2, borderWidth: size.edge, paddingHorizontal: sp.s24, paddingVertical: sp.s12, flexDirection: 'row', gap: sp.s10, alignItems: 'center', justifyContent: 'center' },
   quiet: { minHeight: size.target, flexDirection: 'row', gap: sp.s6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s8 },

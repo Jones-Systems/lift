@@ -5,7 +5,7 @@ import figureHeader from '../../../../../assets/figure/figure.json';
 import { createBody, type AnatomyHeader, type Body } from '../../../shared/figure3d/body';
 import { rotate, sub, type Quat } from '../../../shared/figure3d/math';
 import { sampleTrack, STRIDE, type Track } from '../../../shared/figure3d/track';
-import { movement } from '../movements';
+import { hasFigure, movement } from '../movements';
 import { readFigure, type FigureHeader } from './asset';
 import { stage, type Staged } from './clips';
 import { lookOn } from './look';
@@ -82,11 +82,11 @@ export class PlateEngine {
       for (let o = 0; o < data.length; o += row) { const r = [0, 1, 2, 3].map((k) => data[o + h + k]) as unknown as Quat, p = rotate(r, d); for (let k = 0; k < 4; k += 1) data[o + n * W + k] = r[k]; for (let k = 0; k < 3; k += 1) data[o + n * W + 4 + k] = data[o + h + 4 + k] + p[k]; }
     });
   }
-  /** Works movements out ahead of time, one in each quiet moment, so opening one is instant. */
+  /** Works movements out ahead of time, one in each quiet moment, so opening one is quick. */
   prepare(ids: readonly string[]): void {
-    const left = ids.filter((id) => !this.tracks.has(id)); if (!left.length) return;
+    const left = ids.filter((id) => hasFigure(id) && !this.tracks.has(id)); if (!left.length) return;
     const go = () => { this.trackOf(left[0]); this.prepare(left.slice(1)); };
-    if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 120);
+    if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 1500 }); else setTimeout(go, 60);
   }
   private enter(h: Host, still = false): void {
     const { move, mode, calm } = h.options, track = this.trackOf(move), info = movement(move); h.shown = move; h.track = track; h.spin = 0;

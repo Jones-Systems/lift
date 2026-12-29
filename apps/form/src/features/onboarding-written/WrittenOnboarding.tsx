@@ -4,13 +4,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ASK, partLabel, reasons, RED_FLAGS, rulesFor, sentence, STOPS, WELCOME, type Note } from './copy';
+import { ASK, askFor, partLabel, reasons, RED_FLAGS, rulesFor, sentence, STOPS, WELCOME, type Note } from './copy';
 import { MovementPlate } from './figure/MovementPlate';
-import { FirstWorkout } from './FirstWorkout';
+import { FirstWorkout, type Finished } from './FirstWorkout';
 import { useWrittenFonts } from './fonts';
 import { css, ReadingProvider, useReading, Words } from './look';
 import { answered, EMPTY, isQuestion, nextScreen, PART, PARTS, previousScreen, QUESTIONS, SAMPLE, SCREENS, screensFor, type Answers, type Question, type Screen } from './model';
-import { Fact, Forward, IconTap, Quiet, Sheet, SourceLink, SourceSheet } from './parts';
+import { Fact, Forward, IconTap, Line, Quiet, Sheet, SourceLink, SourceSheet } from './parts';
 import { PlanDocument } from './PlanDocument';
 import { Ask, Controls } from './Questions';
 import { rememberSentences, Sentence, useGlide } from './Sentence';
@@ -49,7 +49,7 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
   const { c, calm, stacked } = useReading();
   const [screen, setScreen] = useState<Screen>(start), [settled, setSettled] = useState<readonly Question[]>(() => QUESTIONS.filter((q) => SCREENS.indexOf(q) < SCREENS.indexOf(start)));
   const [undo, setUndo] = useState<Undo>(null), [panel, setPanel] = useState<Panel>(null), [editing, setEditing] = useState<Question | null>(null), [back, setBack] = useState<Screen | null>(null);
-  const [stop, setStop] = useState(0), [done, setDone] = useState<{ sets: number; date: Date } | null>(null), [rule, setRule] = useState(0);
+  const [stop, setStop] = useState(0), [done, setDone] = useState<Finished | null>(null), [rule, setRule] = useState(0);
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
@@ -72,16 +72,16 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
 
   let page: ReactNode = null, tray: ReactNode = null;
   if (screen === 'welcome') tray = <Welcome onBegin={() => go('want')} onAccount={() => setPanel({ kind: 'account', returning: true })} />;
-  else if (screen === 'first') tray = <FirstWorkout a={a} onLeave={() => go('plan')} onDone={(sets) => { setDone({ sets, date: new Date() }); go('plan'); }} />;
+  else if (screen === 'first') tray = <FirstWorkout a={a} setAnswers={setAnswers} onUrgent={() => setPanel({ kind: 'urgent' })} onLeave={() => go('plan')} onDone={(x) => { setDone(x); go('plan'); }} />;
   else if (screen === 'plan') {
     page = <PlanDocument a={a} setAnswers={setAnswers} undo={undo} onUndo={takeBack} editing={editing} onEdit={setEditing} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} onStart={() => go('first')} onSave={() => setPanel({ kind: 'account' })} onBack={() => go(previousScreen('plan', a))} done={done} />;
-    tray = editing ? <><Ask q={editing} onHelp={() => setPanel({ kind: 'why', q: editing })} /><Controls q={editing} a={a} change={(p) => change(editing, p)} /><Forward label="Done" icon="check" need={answered(editing, a) || a.areasPrivate || a.health === 'private' ? null : ASK[editing].need} onPress={() => { setEditing(null); setUndo(null); }} testID="written-edit-done" /></> : null;
+    tray = editing ? <><Ask q={editing} a={a} onHelp={() => setPanel({ kind: 'why', q: editing })} /><Controls q={editing} a={a} change={(p) => change(editing, p)} /><Forward label="Done" icon="check" need={answered(editing, a) || a.areasPrivate || a.health === 'private' ? null : ASK[editing].need} onPress={() => { setEditing(null); setUndo(null); }} testID="written-edit-done" /></> : null;
   } else if (isQuestion(screen)) {
     const q = screen, done = answered(q, a), skippable = q === 'careful' || q === 'health' || q === 'body';
     page = <Writing q={q} a={a} undo={undo} onUndo={takeBack} onAnswer={revisit} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} />;
     tray = (
       <>
-        <Ask q={q} onHelp={() => setPanel({ kind: 'why', q })} />
+        <Ask q={q} a={a} onHelp={() => setPanel({ kind: 'why', q })} />
         <Controls q={q} a={a} change={(p) => change(q, p)} />
         <Forward label={back ? 'Back to where you were' : q === 'body' ? 'Read the whole plan' : 'Continue'} need={done ? null : ASK[q].need} onPress={forward} testID="written-continue" />
         {skippable && !done ? <Quiet label="I’d rather not say" color={c.deepInk} onPress={skip} testID="written-skip" style={s.skip} /> : null}
@@ -105,7 +105,7 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
   const head = deep || screen === 'plan' ? null : <Header screen={screen} a={a} onBack={() => { if (back) { const to = back; setBack(null); go(to); } else go(previousScreen(screen, a)); }} onSoFar={() => setPanel({ kind: 'sofar' })} />;
 
   return (
-    <View testID="written-onboarding" style={[s.root, { backgroundColor: deep ? c.deep : tone }, css({ transitionProperty: 'background-color', transitionDuration: calm ? '0ms' : '700ms' })]}>
+    <View testID="written-onboarding" style={[s.root, { backgroundColor: deep ? c.deep : tone }, css({ overflow: 'clip', transitionProperty: 'background-color', transitionDuration: calm ? '0ms' : '700ms' })]}>
       <View key={screen === 'plan' ? 'plan' : 'write'} style={s.root}>
         {stacked && !deep && screen !== 'plan' ? (
           <>{head}<ScrollView key={screen} style={s.root} contentContainerStyle={s.stacked} showsVerticalScrollIndicator={false}>{page}{foot}</ScrollView></>
@@ -167,8 +167,8 @@ function Writing({ q, a, undo, onUndo, onAnswer, onSource, onUrgent }: { q: Ques
       <View key={q} style={[s.now, !stacked && room ? { minHeight: room - (earlier.length ? size.peek : 0) } : null]}>
         <View accessibilityLiveRegion="polite"><Sentence id={q} segs={sentence(q, a)} as="display" header testID="written-sentence" /></View>
         {undo?.q === q ? <Quiet label="Undo this change" icon="undo-2" onPress={onUndo} testID="written-undo" style={s.undo} /> : null}
+        {(q === 'change' && a.change && a.change !== 'no') || (q === 'health' && a.health === 'symptoms') ? <Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} testID="written-urgent" style={s.undo} /> : null}
         <Reasons notes={notes} onSource={onSource} />
-        {q === 'change' && a.change && a.change !== 'no' ? <Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} testID="written-urgent" style={s.undo} /> : null}
       </View>
     </>
   );
@@ -177,7 +177,7 @@ function Writing({ q, a, undo, onUndo, onAnswer, onSource, onUrgent }: { q: Ques
     <View style={s.root} onLayout={(e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout.height)}>
       <ScrollView ref={scroll} testID="written-page" style={[s.root, FADE]} contentContainerStyle={s.pagePad} showsVerticalScrollIndicator={false}>
         <View onLayout={(e) => setPast(e.nativeEvent.layout.height)} style={s.past}>
-          {earlier.map((x) => <Sentence key={x} id={x} segs={sentence(x, a)} as="note" color={c.soft} onAnswer={onAnswer} />)}
+          {earlier.map((x) => <Line key={x} id={x} segs={sentence(x, a)} as="note" color={c.soft} onPress={() => onAnswer(x)} />)}
         </View>
         {body}
       </ScrollView>
@@ -263,20 +263,20 @@ function Panels({ panel, a, onClose, onAnswer }: { panel: NonNullable<Panel>; a:
   const { c } = useReading(), [said, setSaid] = useState<string | null>(null);
   switch (panel.kind) {
     case 'source': return <SourceSheet id={panel.id} onClose={onClose} />;
-    case 'why': return <Sheet title="Why we ask" onClose={onClose} testID="written-why-sheet"><Words as="body">{ASK[panel.q].why}</Words></Sheet>;
+    case 'why': return <Sheet title="Why we ask" onClose={onClose} testID="written-why-sheet"><Words as="body">{askFor(panel.q, a).why}</Words></Sheet>;
     case 'urgent':
       return (
         <Sheet title="Get help now" onClose={onClose} testID="written-urgent-sheet">
           <Words as="body">Stop exercising and call 911 or go to an emergency department if you have any one of these:</Words>
           {RED_FLAGS.map((x) => <Words key={x} as="body" style={s.flag}>{x}.</Words>)}
-          <Words as="label" color={c.soft}>Form can’t assess symptoms. If you’re unsure, contact a clinician.</Words>
+          <Words as="label" color={c.soft}>form can’t assess symptoms. If you’re unsure, contact a clinician.</Words>
         </Sheet>
       );
     case 'sofar': {
       const done = QUESTIONS.filter((q) => written(q, a) || (q === 'body' && a.age !== null));
       return (
         <Sheet title="Your plan so far" onClose={onClose} testID="written-sofar-sheet">
-          {done.length ? <><Words as="label" color={c.soft}>Tap the green words to change them.</Words>{done.map((q) => <Sentence key={q} id={`sofar-${q}`} segs={sentence(q, a)} as="body" onAnswer={onAnswer} />)}</> : <Words as="body">Nothing is written yet. Your first answer begins it.</Words>}
+          {done.length ? <><Words as="label" color={c.soft}>Tap the green words to change them.</Words>{done.map((q) => <Line key={q} id={`sofar-${q}`} segs={sentence(q, a)} as="body" onPress={() => onAnswer(q)} />)}</> : <Words as="body">Nothing is written yet. Your first answer begins it.</Words>}
         </Sheet>
       );
     }
@@ -304,7 +304,7 @@ const s = StyleSheet.create({
   root: { flex: 1 }, pressed: { opacity: dim.pressed }, stacked: { flexGrow: 1, justifyContent: 'space-between' }, sheetless: { paddingHorizontal: size.margin, paddingBottom: sp.s24 },
   header: { paddingHorizontal: sp.s12, gap: sp.s2 }, headerRow: { flexDirection: 'row', alignItems: 'center' }, headerText: { flex: 1, alignItems: 'center' },
   progress: { height: size.progress, borderRadius: size.progress, marginHorizontal: sp.s16, overflow: 'hidden' }, progressOn: { height: size.progress, borderRadius: size.progress },
-  pagePad: { paddingHorizontal: size.margin, maxWidth: size.maxText, width: '100%', alignSelf: 'center' }, past: { gap: sp.s12, paddingTop: sp.s24 },
+  pagePad: { paddingHorizontal: size.margin, maxWidth: size.maxText, width: '100%', alignSelf: 'center' }, past: { gap: sp.s4, paddingTop: sp.s24 },
   now: { paddingTop: sp.s20, paddingBottom: sp.s32, gap: sp.s16 }, reading: { paddingTop: sp.s28 }, note: { gap: sp.s2 }, undo: { alignSelf: 'flex-start', paddingHorizontal: sp.s0, marginTop: -sp.s12, marginBottom: -sp.s8 },
   tray: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet }, trayFull: { flex: 1, borderTopLeftRadius: 0, borderTopRightRadius: 0 }, trayBelow: { position: 'absolute', top: size.under, left: 0, right: 0, height: size.below, zIndex: -1 },
   trayBody: { paddingHorizontal: size.trayMargin, paddingTop: sp.s20, gap: sp.s16, width: '100%', maxWidth: size.maxText, alignSelf: 'center' }, trayTight: { paddingHorizontal: sp.s16, paddingTop: sp.s14, paddingBottom: sp.s14, gap: sp.s12 }, skip: { marginTop: -sp.s8, marginBottom: -sp.s8 },

@@ -5,32 +5,40 @@ import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { GOAL_LIFE, reasons, sentence, STOPS, UNKNOWN, type Seg } from './copy';
-import { MovementPlate } from './figure/MovementPlate';
+import { MovementPlate, preloadFigure } from './figure/MovementPlate';
 import { FIGURE_CREDIT, hasFigure } from './figure/movements';
 import { css, useReading, Words } from './look';
-import { answered, choicesFor, dateText, DAY_NAME, doseText, firstWorkout, heldCount, needsClinician, QUESTIONS, loadStart, loadStep, setsPerMove, upcoming, warmUpMinutes, weighted, type Answers, type PlanRow, type Question, type Reminder } from './model';
-import { Choice, Forward, IconTap, Quiet, Sheet, SourceLink } from './parts';
+import { answered, choicesFor, dateText, DAY_NAME, doseText, firstWorkout, heldCount, needsClinician, QUESTIONS, warmUp, loadStart, loadStep, setsPerMove, upcoming, warmUpMinutes, weighted, type Answers, type PlanRow, type Question, type Reminder } from './model';
+import type { Finished } from './FirstWorkout';
+import { Choice, Forward, IconTap, Line, Quiet, Sheet, SourceLink } from './parts';
 import { rememberTap, Sentence } from './Sentence';
 import { SOURCES, type SourceId } from './sources';
 import { dim, size, sp } from './tokens';
 import type { Undo } from './WrittenOnboarding';
 
-type Props = { a: Answers; setAnswers: (next: Answers) => void; undo: Undo; onUndo: () => void; editing: Question | null; onEdit: (q: Question) => void; onSource: (id: SourceId) => void; onUrgent: () => void; onStart: () => void; onSave: () => void; onBack: () => void; /** Written once the first workout is done. */ done?: { sets: number; date: Date } | null };
+type RowUndo = Readonly<{ slot: string; kind: 'swap' | 'sets'; was: Answers }>;
+const FELT: Record<NonNullable<Finished['felt']> | 'none', string> = { fine: 'It felt fine.', hard: 'It felt hard.', hurt: 'Something hurt.', none: '' };
+type Props = { a: Answers; setAnswers: (next: Answers) => void; undo: Undo; onUndo: () => void; editing: Question | null; onEdit: (q: Question) => void; onSource: (id: SourceId) => void; onUrgent: () => void; onStart: () => void; onSave: () => void; onBack: () => void; /** Written once the first workout is done. */ done?: Finished | null };
 
 export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onSource, onUrgent, onStart, onSave, onBack, done }: Props) {
-  const { c } = useReading(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null), spots = useRef<Partial<Record<Question, View | null>>>({});
-  const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [swapUndo, setSwapUndo] = useState<{ slot: string; was: Answers['swaps']; loads: Answers['loads'] } | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
-  const minutes = a.minutes ?? 30, held = heldCount(rows);
+  const { c, face } = useReading(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null), spots = useRef<Partial<Record<Question, View | null>>>({});
+  const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [rowUndo, setRowUndo] = useState<RowUndo | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
+  const minutes = a.minutes ?? 30, held = heldCount(rows), allHeld = held === rows.length, wait = needsClinician(a), warm = warmUp(a);
+  /** The first of several small changes to a movement is the one Undo goes back to. */
+  const adjust = (slot: string, patch: Partial<Answers>) => { setRowUndo((u) => (u?.slot === slot && u.kind === 'sets' ? u : { slot, kind: 'sets', was: a })); setAnswers({ ...a, ...patch }); };
 
+  // The figure is fetched while the plan is read, so it is there when a movement is opened.
+  useEffect(() => { preloadFigure(firstWorkout(a).flatMap((r) => (r.move.figure ? [r.move.figure] : []))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // The line being changed stays in sight above the answers.
   useEffect(() => {
-    if (!editing || Platform.OS !== 'web') return;
-    const el = spots.current[editing] as unknown as HTMLElement | null; el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [editing]);
+    if (!editing || Platform.OS !== 'web') return undefined;
+    const el = spots.current[editing] as unknown as HTMLElement | null, t = setTimeout(() => el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 30);
+    return () => clearTimeout(t);
+  }, [editing, a.look]);
 
   const line = (q: Question) => (answered(q, a) ? (
     <View key={q} ref={(v) => { spots.current[q] = v; }}>
-      <Sentence id={q} segs={sentence(q, a)} as="body" onAnswer={onEdit} />
+      <Line id={q} segs={sentence(q, a)} as="body" onPress={() => onEdit(q)} />
       {undo?.q === q ? <Quiet label="Undo this change" icon="undo-2" onPress={onUndo} testID="written-undo" style={s.inlineAction} /> : null}
     </View>
   ) : null);
@@ -44,7 +52,7 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
           {naming ? (
             <View style={s.nameRow}>
               <TextInput autoFocus value={a.name} maxLength={40} onChangeText={(name) => setAnswers({ ...a, name })} onSubmitEditing={() => setNaming(false)} onBlur={() => setNaming(false)} placeholder="First name" placeholderTextColor={c.soft} accessibilityLabel="Your first name" testID="written-name"
-                style={[s.input, { color: c.ink, borderColor: c.answer }]} returnKeyType="done" />
+                style={[s.input, { color: c.ink, borderColor: c.answer, fontFamily: face.display }, css({ outlineStyle: 'none' })]} returnKeyType="done" />
               <Quiet label="Done" icon="check" onPress={() => setNaming(false)} />
             </View>
           ) : (
@@ -52,7 +60,8 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
               <Sentence id="title" segs={[{ t: 'Written for' }, { t: `${a.name.trim() || 'you'}.`, kind: 'answer' }]} as="title" header />
             </Pressable>
           )}
-          {line('want')}{line('week')}
+          <View>{line('want')}{line('week')}</View>
+          {done && next[0] ? <Sentence id="next" as="body" segs={[{ t: 'Your next workout is on' }, { t: `${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}.`, kind: 'answer' }]} testID="written-next-day" /> : null}
         </View>
 
         {needsClinician(a) ? (
@@ -66,15 +75,25 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
         <View style={s.block}>
           <View>
             <Words as="heading" header>Your first workout</Words>
-            {done ? <Sentence id="done" as="body" segs={[{ t: 'You did it on' }, { t: `${dateText(done.date)}, ${done.sets} ${done.sets === 1 ? 'set' : 'sets'}.`, kind: 'answer' }]} testID="written-done" /> : null}
-            <Words as="note" color={c.soft}>{`Full body, ${minutes} minutes${!done && next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}. It begins with a ${warmUpMinutes(a)}-minute warm-up.`}</Words>
+            {done ? <Sentence id="done" as="body" segs={[{ t: 'You did it on' }, { t: `${dateText(done.date)}, ${done.sets} ${done.sets === 1 ? 'set' : 'sets'}.`, kind: 'answer' }, { t: FELT[done.felt ?? 'none'] }]} testID="written-done" /> : null}
+            {done?.felt === 'hurt' ? <><Words as="note" color={c.soft}>Leave that movement out, or swap it below. If it is new, severe or getting worse, have it checked before you train it again.</Words><Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} style={s.inlineAction} /></> : null}
+            {done ? null : <Words as="note" color={c.soft}>{`About ${minutes} minutes${next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}.`}</Words>}
           </View>
           <View>
+            {warm.length ? (
+              <View>
+                <Pressable testID="written-row-warm" accessibilityRole="button" accessibilityState={{ expanded: open === 'warm' }} onPress={() => setOpen(open === 'warm' ? null : 'warm')} style={({ pressed }) => [s.row, pressed && s.pressed]}>
+                  <View style={s.grow}><Words as="heading" style={s.rowName}>Warm-up</Words><Sentence id="dose-warm" segs={[{ t: `${warmUpMinutes(a)} minutes, no weights` }]} as="note" color={c.soft} /></View>
+                  <Icon name={open === 'warm' ? 'chevron-up' : 'chevron-down'} size="nav" color={c.answer} />
+                </Pressable>
+                {open === 'warm' ? <View style={s.detail}>{warm.map((x) => <View key={x.id}><Words as="body" strong>{`${x.name}, ${x.minutes} min`}</Words><Words as="note" color={c.soft}>{x.how}</Words></View>)}</View> : null}
+              </View>
+            ) : null}
             {rows.map((row) => (
               <Row key={row.slot} row={row} a={a} open={open === row.slot} onOpen={() => setOpen(open === row.slot ? null : row.slot)}
-                onReps={(i, reps) => setAnswers({ ...a, reps: { ...a.reps, [`${row.slot}:${i}`]: reps } })} onLoad={(i, load) => setAnswers({ ...a, loads: { ...a.loads, [`${row.slot}:${i}`]: load } })}
-                onSwap={(id) => { setSwapUndo({ slot: row.slot, was: a.swaps, loads: a.loads }); setAnswers({ ...a, swaps: { ...a.swaps, [row.slot]: id }, loads: Object.fromEntries(Object.entries(a.loads).filter(([k]) => !k.startsWith(`${row.slot}:`))) }); }}
-                onUndo={swapUndo?.slot === row.slot ? () => { setAnswers({ ...a, swaps: swapUndo.was, loads: swapUndo.loads }); setSwapUndo(null); } : undefined} />
+                onReps={(i, reps) => adjust(row.slot, { reps: { ...a.reps, [`${row.slot}:${i}`]: reps } })} onLoad={(i, load) => adjust(row.slot, { loads: { ...a.loads, [`${row.slot}:${i}`]: load } })}
+                onSwap={(id) => { setRowUndo({ slot: row.slot, kind: 'swap', was: a }); setAnswers({ ...a, swaps: { ...a.swaps, [row.slot]: id }, loads: Object.fromEntries(Object.entries(a.loads).filter(([k]) => !k.startsWith(`${row.slot}:`))) }); }}
+                undo={rowUndo?.slot === row.slot ? rowUndo.kind : undefined} onUndo={() => { if (rowUndo) setAnswers({ ...a, swaps: rowUndo.was.swaps, reps: rowUndo.was.reps, loads: rowUndo.was.loads }); setRowUndo(null); }} />
             ))}
           </View>
           <View style={s.tight}>
@@ -133,17 +152,19 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
 
       {editing ? null : (
         <View style={[s.foot, { backgroundColor: c.deep, paddingBottom: insets.bottom + sp.s12 }]}>
-          <Forward label="Look over the first workout" onPress={() => setConfirm(true)} testID="written-look-over" />
-          <Quiet label="Save it for later" color={c.deepInk} onPress={onSave} testID="written-save" />
+          {allHeld ? <><Forward label="Save it for later" icon={null} onPress={onSave} testID="written-save" /><Quiet label="When to get urgent care" icon="octagon-alert" color={c.deepInk} onPress={onUrgent} /></>
+            : done ? <><Forward label="Save my plan" icon={null} onPress={onSave} testID="written-save" /><Quiet label="Do this workout again" color={c.deepInk} onPress={() => setConfirm(true)} testID="written-look-over" /></>
+              : <><Forward label="Start the first workout" onPress={() => setConfirm(true)} testID="written-look-over" /><Quiet label="Save it for later" color={c.deepInk} onPress={onSave} testID="written-save" /></>}
         </View>
       )}
       {confirm ? (
-        <Sheet title={`Start your first workout?`} onClose={() => setConfirm(false)} testID="written-confirm"
-          footer={<><Forward onPaper label="Start workout" onPress={() => { setConfirm(false); onStart(); }} testID="written-start" /><Quiet label="Not now" onPress={() => setConfirm(false)} testID="written-start-not-now" /></>}>
-          {needsClinician(a) ? <View style={[s.care, s.careIn, { backgroundColor: c.care }]}><Words as="note" strong color={c.careInk}>Please speak with a clinician before you begin.</Words></View> : null}
-          <Words as="note" color={c.soft}>{`Full body, about ${minutes} minutes, ${setsPerMove(a)} sets of each.`}</Words>
+        <Sheet title={done ? 'Start this workout again?' : 'Start your first workout?'} onClose={() => setConfirm(false)} testID="written-confirm"
+          footer={wait ? <><Forward onPaper label="Not yet" icon={null} onPress={() => setConfirm(false)} testID="written-start-not-now" /><Quiet label="I’ve spoken with a clinician, start" onPress={() => { setConfirm(false); onStart(); }} testID="written-start" /></>
+            : <><Forward onPaper label="Start workout" onPress={() => { setConfirm(false); onStart(); }} testID="written-start" /><Quiet label="Not now" onPress={() => setConfirm(false)} testID="written-start-not-now" /></>}>
+          {wait ? <View style={[s.care, s.careIn, { backgroundColor: c.care }]}><Words as="note" strong color={c.careInk}>Please speak with a clinician before you begin.</Words></View> : null}
+          <Words as="note" color={c.soft}>{`About ${minutes} minutes, ${setsPerMove(a)} sets of each.`}</Words>
           <View style={s.tight}>
-            <Words as="body">{`Warm-up, ${warmUpMinutes(a)} minutes`}</Words>
+            {warm.length ? <Words as="body">{`Warm-up, ${warmUpMinutes(a)} minutes`}</Words> : null}
             {rows.map((r) => <Words key={r.slot} as="body" color={r.held ? c.soft : c.ink}>{r.held ? `${r.move.name}, on hold` : r.move.name}</Words>)}
           </View>
         </Sheet>
@@ -157,8 +178,8 @@ function show(view: View | null): void {
   const el = view as unknown as HTMLElement | null; if (Platform.OS === 'web') setTimeout(() => el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 30);
 }
 
-function Row({ row, a, open, onOpen, onSwap, onReps, onLoad, onUndo }: { row: PlanRow; a: Answers; open: boolean; onOpen: () => void; onReps: (set: number, reps: number) => void; onLoad: (set: number, load: number) => void; onSwap: (id: string) => void; onUndo?: () => void }) {
-  const { c, calm } = useReading(), { move, sets } = row, choices = choicesFor(a, row.slot), shown = move.figure && hasFigure(move.figure), [swapping, setSwapping] = useState(false), [at, setAt] = useState<number | null>(null);
+function Row({ row, a, open, onOpen, onSwap, onReps, onLoad, undo, onUndo }: { row: PlanRow; a: Answers; open: boolean; onOpen: () => void; onReps: (set: number, reps: number) => void; onLoad: (set: number, load: number) => void; onSwap: (id: string) => void; undo?: RowUndo['kind']; onUndo: () => void }) {
+  const { c, calm } = useReading(), { move, sets } = row, choices = choicesFor(a, row.slot), [noFigure, setNoFigure] = useState(false), shown = !noFigure && move.figure && hasFigure(move.figure), [swapping, setSwapping] = useState(false), [at, setAt] = useState<number | null>(null);
   const dose: Seg[] = [{ t: row.held ? 'On hold until you’ve been checked' : doseText(sets) }];
   const self = useRef<View | null>(null);
   return (
@@ -167,10 +188,10 @@ function Row({ row, a, open, onOpen, onSwap, onReps, onLoad, onUndo }: { row: Pl
         <View style={s.grow}><Sentence id={`row-${row.slot}`} segs={[{ t: move.name }]} as="heading" color={row.held ? c.soft : c.ink} style={s.rowName} /><Sentence id={`dose-${row.slot}`} segs={dose} as="note" color={row.held ? c.careInk : c.soft} /></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="nav" color={c.answer} />
       </Pressable>
-      {onUndo ? <Quiet label="Undo the swap" icon="undo-2" onPress={onUndo} style={s.inlineAction} testID="written-swap-undo" /> : null}
+      {undo === 'swap' ? <Quiet label="Undo the swap" icon="undo-2" onPress={onUndo} style={s.inlineAction} testID="written-swap-undo" /> : null}
       {open ? (
         <View style={s.detail}>
-          {shown ? <View style={s.plate}><MovementPlate move={move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.paper} label={`A person doing a ${move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
+          {shown ? <View style={s.plate}><MovementPlate onUnavailable={() => setNoFigure(true)} move={move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.paper} label={`A person doing a ${move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
           {shown ? <Words as="small" color={c.soft} style={[s.center, s.turn]}>Drag to turn</Words> : null}
           <View style={s.tight}>{move.cues.map((x) => <Words key={x} as="body">{x}</Words>)}</View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>
@@ -180,6 +201,7 @@ function Row({ row, a, open, onOpen, onSwap, onReps, onLoad, onUndo }: { row: Pl
             <View>
               <Adjust label={`Repetitions in set ${at + 1}`} value={`${sets[at].reps}`} onLess={() => onReps(at, Math.max(1, sets[at].reps - 1))} onMore={() => onReps(at, Math.min(30, sets[at].reps + 1))} testID="written-reps" />
               {weighted(move) ? <Adjust label={`Weight in set ${at + 1}`} value={sets[at].weight === null ? 'Not set' : `${sets[at].weight} ${a.unit}`} onLess={() => onLoad(at, Math.max(loadStep(a, move), (sets[at].weight ?? loadStart(a, move) + loadStep(a, move)) - loadStep(a, move)))} onMore={() => onLoad(at, sets[at].weight === null ? loadStart(a, move) : Math.min(500, sets[at].weight! + loadStep(a, move)))} testID="written-load" /> : null}
+              {undo === 'sets' ? <Quiet label="Undo these changes" icon="undo-2" onPress={onUndo} style={s.inlineAction} testID="written-sets-undo" /> : null}
             </View>
           ) : <Words as="small" color={c.soft}>{weighted(move) ? 'Tap a set to change its repetitions or weight.' : 'Tap a set to change its repetitions.'}</Words>}
           <View><Words as="label" strong color={c.soft}>Why it is here</Words><Words as="body">{row.why}</Words></View>
@@ -216,7 +238,7 @@ function Reminders({ a, setAnswers }: { a: Answers; setAnswers: (next: Answers) 
 const s = StyleSheet.create({
   root: { flex: 1 }, grow: { flex: 1 }, pressed: { opacity: dim.pressed }, center: { textAlign: 'center' }, tight: { gap: sp.s4 }, swap: { gap: sp.s12 },
   page: { gap: sp.s40, maxWidth: size.maxText, width: '100%', alignSelf: 'center' }, top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: sp.s12, paddingRight: size.margin, marginBottom: -sp.s32 },
-  block: { paddingHorizontal: size.margin, gap: sp.s12 }, nameRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, input: { flex: 1, minHeight: size.button, fontSize: sp.s28, borderRadius: size.soft, borderWidth: size.edge, paddingHorizontal: sp.s16 },
+  block: { paddingHorizontal: size.margin, gap: sp.s12 }, nameRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, input: { flex: 1, minWidth: 0, minHeight: size.button, fontSize: sp.s28, borderRadius: size.soft, borderWidth: size.edge, paddingHorizontal: sp.s16 },
   care: { marginHorizontal: sp.s16, borderRadius: size.sheet, paddingHorizontal: sp.s20, paddingVertical: sp.s16, gap: sp.s4 }, careIn: { marginHorizontal: 0 },
   row: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s10 }, rowName: { fontSize: sp.s20, lineHeight: sp.s28 },
   detail: { gap: sp.s16, paddingBottom: sp.s24 }, plate: { height: size.plate, marginHorizontal: -size.margin }, turn: { marginTop: -sp.s14 }, sets: { gap: sp.s8 }, amount: { minWidth: sp.s64, textAlign: 'center' }, adjust: { flexDirection: 'row', alignItems: 'center', gap: sp.s4 }, set: { borderRadius: size.soft, borderWidth: size.edge, paddingHorizontal: sp.s16, paddingVertical: sp.s10, minWidth: sp.s96 },

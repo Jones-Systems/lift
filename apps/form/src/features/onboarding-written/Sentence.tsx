@@ -78,18 +78,22 @@ export function Sentence({ id, segs, as: role = 'display', color, answerColor, s
       return;
     }
     const lines = role === 'display' || role === 'title' || role === 'heading' ? null : linesOf(now);
-    if (!old) { words.forEach((w, i) => settle(w, lines ? time.after + lines[i] * time.line : i * time.gap)); return; }
+    if (!old) {
+      // On a new screen the last sentence shrinks away first, so the two never cross.
+      const wait = !lines && before.size > 0 ? time.after : 0;
+      words.forEach((w, i) => settle(w, lines ? time.after + lines[i] * time.line : wait + i * time.gap)); return;
+    }
 
     land(flight.current);
     // A note that is mostly new is set again as a whole; gliding its few shared words would only look restless.
     const pairs = match(old, now), same = lines && Object.keys(pairs).length < now.length * 0.6 ? {} as Record<number, number> : pairs, kept = new Set(Object.values(same)), spot = tapped && performance.now() - tapped.at < 500 ? tapped : null; let n = 0; tapped = null;
     old.forEach((o, i) => { if (!kept.has(i)) leave(root, o, flight.current); });
-    const group = spot ? words.filter((w, i) => same[i] === undefined && w.dataset.w === 'answer').map((w) => w.getBoundingClientRect()) : [], left = Math.min(...group.map((r) => r.left));
+    const group = spot ? words.filter((w, i) => same[i] === undefined && w.dataset.w === 'answer').map((w) => w.getBoundingClientRect()) : [], left = Math.min(...group.map((r) => r.left)), top = Math.min(...group.map((r) => r.top));
     words.forEach((w, i) => {
       if (same[i] !== undefined) {
         const dx = old[same[i]].left - now[i].left, dy = old[same[i]].top - now[i].top;
         if (dx || dy) w.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: time.settle, easing: ease.settle });
-      } else if (spot && w.dataset.w === 'answer') travel(w, spot, left, n++, flight.current);
+      } else if (spot && w.dataset.w === 'answer') travel(w, spot, left, group.length > 3 ? top : null, n++, flight.current);
       else settle(w, lines ? time.line * lines[i] : n++ * time.gap);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -163,13 +167,13 @@ function leave(root: HTMLElement, o: Box, flying: Flight): void {
   root.append(ghost); flying.add(ghost);
   ghost.animate([{ opacity: dim.ghost, transform: 'none' }, { opacity: 0, transform: `translateY(-${size.rise / 2}px)` }], { duration: time.ghost, easing: ease.leave }).onfinish = () => { ghost.remove(); flying.delete(ghost); };
 }
-/** A word crosses from the button that was tapped to its place in the line. */
-function travel(w: HTMLElement, spot: Spot, left: number, n: number, flying: Flight): void {
+/** A word crosses from the button that was tapped to its place in the line. A long answer keeps its shape and crosses as one phrase. */
+function travel(w: HTMLElement, spot: Spot, left: number, block: number | null, n: number, flying: Flight): void {
   const to = w.getBoundingClientRect(), look = getComputedStyle(w), copy = document.createElement('span'); copy.textContent = w.textContent; copy.setAttribute('aria-hidden', 'true');
   Object.assign(copy.style, { position: 'fixed', left: `${to.left}px`, top: `${to.top}px`, zIndex: '40', pointerEvents: 'none', whiteSpace: 'nowrap', fontFamily: look.fontFamily, fontSize: look.fontSize, lineHeight: `${to.height}px`, letterSpacing: look.letterSpacing, color: look.color, transformOrigin: 'left center' });
   document.body.append(copy); flying.add(copy);
   const halo = `0 0 5px ${PALETTES.standard.paper}, 0 0 9px ${PALETTES.standard.paper}`;
-  const small = 0.62, x = spot.left + size.pill - to.left + Math.max(0, to.left - left) * small, y = spot.top + spot.height / 2 - (to.top + to.height / 2), delay = Math.min(n, 6) * (time.gap / 2), duration = time.word;
+  const small = 0.62, x = spot.left + size.pill - to.left + (to.left - left) * small, y = spot.top + spot.height / 2 - (to.top + to.height / 2) + (block === null ? 0 : (to.top - block) * small), delay = block === null ? n * (time.gap / 2) : 0, duration = time.word;
   copy.animate([{ transform: `translate(${x}px, ${y}px) scale(${small})`, opacity: 0, color: PALETTES.standard.paper }, { opacity: 1, color: PALETTES.standard.paper, offset: 0.18 }, { color: look.color, textShadow: halo, offset: 0.4 }, { textShadow: halo, offset: 0.85 }, { transform: 'none', opacity: 1, color: look.color, textShadow: '0 0 0 transparent' }], { duration, delay, easing: ease.settle, fill: 'backwards' }).onfinish = () => { copy.remove(); flying.delete(copy); };
   w.animate([{ opacity: 0 }, { opacity: 0, offset: 0.96 }, { opacity: 1 }], { duration: duration + delay });
 }
