@@ -95,8 +95,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx)
 - States: checking options; what is deleted and kept; optional password export before confirmation; password, native provider or phone code confirmation; Apple billing warning; deletion status and separate Apple sign-in removal; clear this phone
 - Test ids: `account-lifecycle` `lifecycle-status` `lifecycle-password` `lifecycle-send-code` `lifecycle-code` `lifecycle-subscriptions` `lifecycle-request` `lifecycle-export` `lifecycle-confirmation` `lifecycle-confirm` `lifecycle-status-check` `lifecycle-leave` `lifecycle-confirm-error` `lifecycle-clear-device`
-
-- With disposable data, choose Continue and type DELETE. Password accounts enter their password. Phone accounts choose Send code and enter the text message code. Other accounts confirm in the matching provider prompt. Cancelling or choosing a different identity must leave the account open. Check the saved request after interruption. Apple billing is separate and deletion can continue immediately. Native provider prompts and subscription management require device verification.
+- Note: With disposable data, choose Continue and type DELETE. Password accounts enter their password. Phone accounts choose Send code and enter the text message code. Other accounts confirm in the matching provider prompt. Cancelling or choosing a different identity must leave the account open. Check the saved request after interruption. Apple billing is separate and deletion can continue immediately. Native provider prompts and subscription management require device verification.
 
 ## Signed-out deletion status
 
