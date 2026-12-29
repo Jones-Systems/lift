@@ -49,8 +49,8 @@ export const scenes = [
     alt: 'A pale afternoon court. The basketball player rests with his hands on his knees while younger players carry on behind him.'
   },
   {
-    tone: '#cfcfcc', ink: 'dark', veil: ['#d6d6d2', .4], len: [1, 1.5], rest: [.5, .12], linger: [-1, .87],
-    x: [42, 6], y: [11, 11], w: [54, 86], size: [1, .94],
+    tone: '#cfcfcc', ink: 'dark', veil: ['#d6d6d2', .4], len: [1, 1.5], rest: [.46, .07], linger: [-1, .86],
+    x: [42, 6], y: [11, 11], w: [54, 86], size: [1, .88],
     words: ['Your back said no.', 'The trail got longer.'],
     alt: 'Flat afternoon light. The hiker has stopped on the trail and leans on her walking pole while the others wait for her further up. Nearby, the dancer holds the barre with one hand on her lower back.'
   },
