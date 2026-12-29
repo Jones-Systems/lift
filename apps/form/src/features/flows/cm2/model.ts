@@ -7,7 +7,7 @@ export type Attempt = { items: readonly Item[]; at: number; /** Sets done, for e
 export type MuteLength = 'hour' | 'morning' | 'always';
 export type Notify = 'all' | 'replies' | 'none';
 export type Flow = {
-  group: GroupId;
+  group: GroupId; /** Sets just cleared, kept so they can come back. */ cleared: Record<string, Attempt>;
   messages: Record<GroupId, readonly Message[]>;
   drafts: Record<GroupId, Draft>;
   /** Shared things that went into the person's own plan, by message. */ added: Record<string, { day: DayId; items: readonly Item[] }>;
@@ -26,14 +26,14 @@ export type Action =
   | { do: 'replies'; id: string; open?: boolean }
   | { do: 'add'; id: string; day?: DayId } | { do: 'unadd'; id: string }
   | { do: 'leaveOut'; id: string; index: number }
-  | { do: 'start'; id: string } | { do: 'goto'; id: string; at: number } | { do: 'log'; id: string; set: Logged } | { do: 'unlog'; id: string } | { do: 'finish'; id: string } | { do: 'forget'; id: string }
+  | { do: 'start'; id: string } | { do: 'goto'; id: string; at: number } | { do: 'log'; id: string; set: Logged } | { do: 'unlog'; id: string } | { do: 'finish'; id: string } | { do: 'forget'; id: string } | { do: 'restore'; id: string }
   | { do: 'mute'; length: MuteLength | null } | { do: 'notify'; value: Notify }
   | { do: 'hidePerson'; who: string; hide: boolean } | { do: 'report'; id: string; reason: string | null } | { do: 'show'; id: string; show: boolean }
   | { do: 'remove'; id: string; removed: boolean } | { do: 'membership'; group: GroupId; left: boolean };
 
 export const emptyDraft: Draft = { text: '', attach: null, replyTo: null, editing: null };
 export const initialFlow: Flow = {
-  group: 'morning',
+  group: 'morning', cleared: {},
   messages: Object.fromEntries(GROUPS.map((g) => [g.id, g.messages])) as Flow['messages'],
   drafts: { morning: emptyDraft, home: emptyDraft, back: emptyDraft },
   added: {}, attempts: {}, leftOut: {}, openReplies: [], muted: {}, notify: { morning: 'all', home: 'all', back: 'all' },
@@ -93,7 +93,7 @@ export function reduce(s: Flow, a: Action): Flow {
     }
     case 'start': {
       const old = s.attempts[a.id]; if (old && !old.done) return s;
-      const items = itemsOf(s, a.id); return { ...s, attempts: { ...s.attempts, [a.id]: { items, at: 0, sets: items.map(() => []), done: false } } };
+      const items = itemsOf(s, a.id); return { ...s, cleared: without(s.cleared, a.id), attempts: { ...s.attempts, [a.id]: { items, at: 0, sets: items.map(() => []), done: false } } };
     }
     case 'goto': case 'log': case 'unlog': case 'finish': {
       const t = s.attempts[a.id]; if (!t) return s;
@@ -101,7 +101,8 @@ export function reduce(s: Flow, a: Action): Flow {
         : { ...t, sets: t.sets.map((list, i) => (i !== t.at ? list : a.do === 'log' ? [...list, a.set] : list.slice(0, -1))) };
       return { ...s, attempts: { ...s.attempts, [a.id]: next } };
     }
-    case 'forget': return { ...s, attempts: without(s.attempts, a.id) };
+    case 'forget': return s.attempts[a.id] ? { ...s, attempts: without(s.attempts, a.id), cleared: { ...s.cleared, [a.id]: s.attempts[a.id] } } : s;
+    case 'restore': return s.cleared[a.id] ? { ...s, attempts: { ...s.attempts, [a.id]: s.cleared[a.id] }, cleared: without(s.cleared, a.id) } : s;
     case 'mute': { const muted = { ...s.muted }; if (a.length) muted[s.group] = a.length; else delete muted[s.group]; return { ...s, muted }; }
     case 'notify': return { ...s, notify: { ...s.notify, [s.group]: a.value } };
     case 'hidePerson': return { ...s, hiddenPeople: toggle(s.hiddenPeople, a.who, a.hide), shown: [] };

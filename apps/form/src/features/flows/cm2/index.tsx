@@ -49,7 +49,7 @@ function TalkAboutTraining() {
   return (
     <View testID="flow-cm2" style={f.fill}>
       <View style={[f.fill, !chat && f.behind]} accessibilityElementsHidden={!chat} importantForAccessibility={chat ? 'auto' : 'no-hide-descendants'}>
-        <Chat key={s.group} {...base} sheet={setSheet} openMute={start.bell} />
+        <Chat key={s.group} {...base} sheet={setSheet} openMute={start.bell} openAt={s.group === start.flow.group ? start.openAt : undefined} />
       </View>
       {chat ? null : (
         <View style={f.over}>

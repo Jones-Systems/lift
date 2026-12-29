@@ -1,14 +1,15 @@
 // The quieter pages round the conversation: a shared workout, a day of your plan, the group's settings and all groups.
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
+import { quietArt } from './art';
 import { MUTE } from './Chat';
 import { GROUPS, ME, MOVES, setsOf, weightOf, type DayId, type Workout } from './data';
 import { findMessage, itemsOf, type Flow, type MuteLength, type Notify } from './model';
 import type { Go, Route, Send } from './nav';
 import { dayOf, PlanLine } from './PlanLine';
-import { color, radius, size, space } from './tokens';
-import { Arrive, Button, Choice, Link, T } from './ui';
+import { color, fade, radius, size, space } from './tokens';
+import { Arrive, Button, Choice, Link, T, useScale } from './ui';
 
 type Edges = { top: number; bottom: number };
 type Base = Edges & { s: Flow; send: Send; go: Go };
@@ -24,7 +25,7 @@ function Page({ back, onBack, children, foot, top, bottom }: Edges & { back?: st
 
 /** A full workout is named, listed and asked about. It never starts by itself. */
 export function WorkoutPage({ id, s, send, go, top, bottom }: Base & { id: string }) {
-  const m = findMessage(s, id)!, a = m.attach as Workout, out = s.leftOut[id] ?? [], add = s.added[id], left = itemsOf(s, id).length;
+  const m = findMessage(s, id)!, a = m.attach as Workout, out = s.leftOut[id] ?? [], add = s.added[id], left = itemsOf(s, id).length, { large } = useScale();
   const [open, setOpen] = useState<number | null>(null), seeDay = () => go({ at: 'day', day: add.day, from: { at: 'workout', id } });
   return (
     <Page top={top} bottom={bottom} back="Back to the chat" onBack={() => go({ at: 'chat' })} foot={(
@@ -43,7 +44,8 @@ export function WorkoutPage({ id, s, send, go, top, bottom }: Base & { id: strin
           return (
             <View key={i.move} style={on ? p.itemOpen : null}>
               <Pressable testID={`item-${n}`} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : n)} style={p.item}>
-                <View style={p.grow}><T as="strong" tone={gone ? 'soft' : 'ink'}>{x.name}</T><T as="small" tone="soft">{gone ? 'Left out' : `${setsOf(i)}, ${x.last === null ? 'bodyweight' : `starting at your ${weightOf(x.last)}`}`}</T></View>
+                {large ? null : <View style={[p.thumb, gone && p.off]}><Image source={quietArt[i.move]} resizeMode="contain" style={p.art} accessible={false} /></View>}
+                <View style={p.grow}><T as="strong" tone={gone ? 'soft' : 'ink'}>{x.name}</T><T as="small" tone="soft">{gone ? 'Left out' : `${setsOf(i)}, ${x.last === null ? 'bodyweight' : `at your ${weightOf(x.last)}`}`}</T></View>
                 <Icon name={on ? 'chevron-up' : 'chevron-down'} size={size.icon} color={color.soft} />
               </Pressable>
               {on ? (
@@ -143,7 +145,7 @@ const p = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.paper }, grow: { flex: 1 }, header: { minHeight: size.header, justifyContent: 'center', paddingHorizontal: space.m },
   body: { paddingHorizontal: space.xl, gap: space.xl }, foot: { paddingHorizontal: space.xl, paddingTop: space.m, gap: space.s },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s }, act: { flexGrow: 1, flexBasis: size.half }, wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl },
-  item: { minHeight: size.setTall, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s }, itemOpen: { backgroundColor: color.quiet, borderRadius: radius.panel, marginHorizontal: -space.m, paddingHorizontal: space.m }, detail: { paddingBottom: space.s },
+  item: { minHeight: size.setTall, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s }, itemOpen: { backgroundColor: color.quiet, borderRadius: radius.panel, marginHorizontal: -space.m, paddingHorizontal: space.m }, off: { opacity: fade.off }, thumb: { backgroundColor: color.quiet, borderRadius: radius.control, padding: space.xs }, art: { width: size.setTall, height: size.setTall }, detail: { paddingBottom: space.s },
   line: { paddingTop: space.m }, added: { backgroundColor: color.quiet, borderRadius: radius.panel, padding: space.l },
   group: { gap: space.xs, paddingVertical: space.s, borderRadius: radius.control }, groupTop: { flexDirection: 'row', alignItems: 'center', gap: space.s }, pressed: { backgroundColor: color.quietDown },
 });

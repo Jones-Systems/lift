@@ -9,8 +9,8 @@ export const space = { none: 0, hair: 2, xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl:
 export const radius = { small: 10, control: 14, panel: 20, sheet: 26, round: 999 } as const;
 export const stroke = { line: 1, control: 1.5, chosen: 2 } as const;
 export const size = {
-  target: 48, button: 52, field: 50, send: 50, icon: 22, iconSmall: 18, header: 60, art: 100, artTall: 116, setTall: 60, setWide: 92,
-  dayWide: 112, dot: 10, handle: 40, handleHigh: 4, fieldMax: 116, step: 52, stepWide: 128, replyInset: 14, sheetShare: '88%', textShare: '88%', half: 0, personLarge: 232,
+  target: 48, button: 52, field: 50, send: 50, icon: 22, iconSmall: 18, header: 60, art: 92, artTall: 104, setTall: 60, setWide: 92,
+  dayWide: 112, dot: 10, handle: 40, handleHigh: 4, fieldMax: 116, step: 52, stepWide: 128, replyInset: 14, sheetShare: '88%', textShare: '88%', full: '100%', half: 0, personLarge: 232,
 } as const;
 export const type = {
   title: { fontFamily: 'Bricolage700', fontSize: 30, lineHeight: 35 },
@@ -31,12 +31,12 @@ export const move = { enterMs: 190, rise: 14, sheetRise: 60 } as const;
 export const person = {
   main: ['#0b6957', '#0b6957', '#0b6957'], help: ['#0b6957', '#0b6957', '#0b6957'], halo: ['#0b6957', '#0b6957'],
   skin: '#c2937a', blush: '#b98772', hair: '#4a4543', face: '#3a3432',
-  top: '#aebfc0', trim: '#aebfc0', shorts: '#4f6a70', sock: '#dfe4e2', shoe: '#e9ebe7', sole: '#c9d0cd',
+  top: '#9fb5b6', trim: '#9fb5b6', shorts: '#4f6a70', sock: '#dfe4e2', shoe: '#e9ebe7', sole: '#c9d0cd',
   shadeTint: '#9a9490', shadow: '#0d2421', shade: 0.34, steel: '#d5dcda', plate: '#5d7672', plateInner: '#718a86', bench: '#5d7672',
 } as const;
 export const room = {
-  deep: { sky: ['#1f4842', '#193d38'], disc: '#1f4842', mat: '#23504a', matEdge: '#1d4640' },
-  quiet: { sky: ['#e4ecee', '#e4ecee'], disc: '#e4ecee', mat: '#d9e3e5', matEdge: '#cfdadd' },
+  deep: { sky: ['#193d38', '#193d38'], disc: '#193d38', mat: '#183a36', matEdge: '#183a36' },
+  quiet: { sky: ['#e4ecee', '#e4ecee'], disc: '#e4ecee', mat: '#dce4e6', matEdge: '#dce4e6', top: '#6d8d92', trim: '#6d8d92', shorts: '#38535a' },
 } as const;
 export const figure = {
   layerCss: { position: 'absolute', inset: '0', overflow: 'hidden' },

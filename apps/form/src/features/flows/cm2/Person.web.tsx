@@ -9,7 +9,7 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../shared/figure3d/player';
 import { readFigure, type FigureHeader } from '../../../variants/d/body/asset';
-import { SHOWS, type Look } from '../../../variants/d/body/looks';
+import { HEAD_SCALE, SHOWS, type Look } from '../../../variants/d/body/looks';
 import { FormRenderer } from '../../../variants/d/body/renderer';
 import { FRIENDLY } from '../../../variants/d/body/surface';
 import { deepArt } from './art';
@@ -29,6 +29,10 @@ class Body {
   constructor(figureData: ReturnType<typeof readFigure>) {
     const body = createBody(anatomy as unknown as AnatomyHeader), tone = query('stills') === 'quiet' ? room.quiet : room.deep;
     Object.assign(this.canvas.style, figure.canvasCss);
+    // The renderer draws a slightly enlarged, friendlier head and an exercise mat with a soft edge. This flow keeps the head
+    // the body was measured with, and lets the floor be one tone.
+    const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (gl) { const source = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => source(shader, text.replaceAll(`*${HEAD_SCALE.toFixed(3)}`, '*1.000').replace('*step(0.,past)*.5*uShade', '*0.*uShade')); }
     this.draw = new FormRenderer(this.canvas, figureData, body, { ...person, ...tone } as Look, FRIENDLY);
     this.draw.scale = Math.min(2, window.devicePixelRatio || 1); this.draw.show = PLAIN; this.draw.level.fill(-1); this.draw.disc = [0, 0, 0];
     this.draw.onRestored = () => this.wake();

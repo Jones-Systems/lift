@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Composer } from './Composer';
-import { GROUPS, ME, MY_WORKOUTS, setsOf, type Message } from './data';
+import { GROUPS, ME, MOVES, MY_WORKOUTS, setsOf, type Message } from './data';
 import type { Action, Flow, MuteLength } from './model';
 import type { Go, Send, Sheet } from './nav';
 import { ExerciseCard, QuestionCard, WorkoutCard } from './Shared';
@@ -44,6 +44,7 @@ function Row({ m, s, send, go, sheet, onReply, onGrow }: RowProps) {
       <View style={r.foot}>
         <Link testID={`reply-${m.id}`} label="Reply" a11y={`Reply to ${mine ? 'your message' : m.from}`} onPress={() => onReply()} />
         {seen.length ? <Link testID={`replies-${m.id}`} label={seen.length === 1 ? '1 reply' : `${seen.length} replies`} icon={open ? 'chevron-up' : 'chevron-down'} expanded={open} onPress={() => { onGrow(); send({ do: 'replies', id: m.id }); }} /> : null}
+        {a?.kind === 'question' && a.about ? <Link testID={`about-${m.id}`} label={`See the ${MOVES[a.about.move].name.toLowerCase()}`} icon="play" onPress={() => go({ at: 'exercise', id: m.id })} /> : null}
         <View style={r.grow} />
         <IconButton testID={`more-${m.id}`} name={menu ? 'x' : 'ellipsis'} label={menu ? 'Close options' : `Options for ${mine ? 'your message' : `${m.from}'s message`}`} tone="soft" expanded={menu} onPress={() => { onGrow(); setMenu(!menu); }} />
       </View>
@@ -84,25 +85,27 @@ function Quiet({ s, send, sheet, since }: { s: Flow; send: Send; sheet: (x: Shee
   );
 }
 
-export function Chat({ s, send, go, sheet, top, bottom, openMute }: { s: Flow; send: Send; go: Go; sheet: (x: Sheet) => void; top: number; bottom: number; openMute?: boolean }) {
+export function Chat({ s, send, go, sheet, top, bottom, openMute, openAt }: { s: Flow; send: Send; go: Go; sheet: (x: Sheet) => void; top: number; bottom: number; openMute?: boolean; /** Begin at this message instead of the first new one. */ openAt?: string }) {
   const g = GROUPS.find((x) => x.id === s.group)!, list = s.messages[s.group], muted = s.muted[s.group], still = useReduceMotion();
   const [bell, setBell] = useState(!!openMute), scroll = useRef<ScrollView | null>(null), rows = useRef<Record<string, number>>({}), first = useRef(true);
+  /** Where the conversation opens: at the first message you have not seen, else at its end. */
+  const begin = useRef(openAt ?? (s.seen.includes(g.id) ? undefined : g.newFrom));
   /** Set just before something at the very end grows, so it is not left under the message box. */
-  const stick = useRef(true);
+  const stick = useRef(!begin.current);
   const last = list[list.length - 1]?.id;
   const act = useCallback((x: Action) => { if ('id' in x && x.id === last) stick.current = true; send(x); }, [last, send]);
   const toMessage = (id: string) => { const y = rows.current[id]; if (y !== undefined && id !== last) scroll.current?.scrollTo({ y: Math.max(0, y - space.l), animated: !still }); else stick.current = true; };
   const reply = (id: string, text = '') => { send({ do: 'draft', patch: { replyTo: id, editing: null, attach: null, text } }); toMessage(id); };
   const write: Send = (x) => { const d = s.drafts[s.group], to = d.replyTo ?? d.editing; send(x); if (x.do === 'send' && to) setTimeout(() => toMessage(to), 0); };
-  useEffect(() => { stick.current = true; scroll.current?.scrollToEnd({ animated: !first.current && !still }); }, [last, still]);
+  useEffect(() => { if (first.current) return; stick.current = true; scroll.current?.scrollToEnd({ animated: !first.current && !still }); }, [last, still]);
   const unread = g.newFrom && !s.seen.includes(g.id) ? list.filter((m) => m.from !== ME).slice(list.findIndex((m) => m.id === g.newFrom)).length : 0;
   const days = useMemo(() => new Set(list.filter((m, i) => m.day !== list[i - 1]?.day).map((m) => m.id)), [list]);
   const wrote = list.some((m) => m.from === ME && !s.removed[m.id]);
   return (
     <View style={[r.screen, { paddingTop: top }]}>
       <View style={r.header}>
-        <IconButton testID="to-groups" name="chevron-left" label="All groups" onPress={() => go({ at: 'groups' })} />
-        <View style={r.grow}><Link testID="to-group" label={g.name} a11y={`${g.name}, group settings`} tone="ink" onPress={() => go({ at: 'group' })} /></View>
+        <IconButton testID="to-groups" name="chevron-left" label="All groups" onPress={() => { send({ do: 'open', group: g.id }); go({ at: 'groups' }); }} />
+        <View style={r.grow}><Link testID="to-group" label={g.name} a11y={`${g.name}, group settings`} tone="ink" after="chevron-right" onPress={() => go({ at: 'group' })} /></View>
         <IconButton testID="bell" name={muted ? 'bell-off' : 'bell'} label={muted ? MUTE[muted].now : 'Mute this group'} expanded={bell} onPress={() => setBell(!bell)} />
       </View>
       {muted && !bell ? <View style={r.strip}><T as="small" tone="soft" style={r.grow} live>{MUTE[muted].now}</T><Link testID="unmute" label="Turn on" onPress={() => send({ do: 'mute', length: null })} /></View> : null}
@@ -117,7 +120,7 @@ export function Chat({ s, send, go, sheet, top, bottom, openMute }: { s: Flow; s
         </Arrive>
       ) : null}
       <ScrollView ref={scroll} testID="messages" style={r.grow} contentContainerStyle={r.list} keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => { if (stick.current) { scroll.current?.scrollToEnd({ animated: !first.current && !still }); stick.current = false; } first.current = false; }}>
+        onContentSizeChange={() => { if (begin.current) { const y = rows.current[begin.current]; if (y === undefined) return; scroll.current?.scrollTo({ y, animated: false }); begin.current = undefined; first.current = false; return; } if (stick.current) { scroll.current?.scrollToEnd({ animated: !first.current && !still }); stick.current = false; } first.current = false; }}>
         {list.map((m) => (
           <View key={m.id} onLayout={(e) => { rows.current[m.id] = e.nativeEvent.layout.y; }}>
             {days.has(m.id) ? <View style={r.day}><T as="smallStrong" tone="soft">{m.day}</T>{unread && m.id === g.newFrom ? <T as="smallStrong" tone="accent">{`${unread} new`}</T> : null}</View> : null}

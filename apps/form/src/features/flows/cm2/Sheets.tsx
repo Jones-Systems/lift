@@ -129,6 +129,6 @@ const u = StyleSheet.create({
   pick: { flexDirection: 'row', alignItems: 'center', gap: space.l, borderRadius: radius.control }, thumb: { backgroundColor: color.quiet, borderRadius: radius.control, padding: space.xs }, art: { width: size.setTall, height: size.setTall }, pressed: { backgroundColor: color.quietDown },
   workout: { backgroundColor: color.quiet, borderRadius: radius.panel, padding: space.l, gap: space.xs },
   later: { marginTop: space.m }, answer: { flexDirection: 'row', alignItems: 'center', gap: space.xs }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  chip: { minHeight: size.target, justifyContent: 'center', borderRadius: radius.control, borderWidth: stroke.line, borderColor: color.edge, paddingHorizontal: space.m, paddingVertical: space.s },
+  chip: { maxWidth: size.full, minHeight: size.target, justifyContent: 'center', borderRadius: radius.control, borderWidth: stroke.line, borderColor: color.edge, paddingHorizontal: space.m, paddingVertical: space.s },
   quote: { backgroundColor: color.quiet, borderRadius: radius.panel, padding: space.l },
 });

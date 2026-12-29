@@ -42,11 +42,12 @@ export function Button({ label, icon, kind = 'main', off, hint, onPress, style, 
   );
 }
 /** A word you can tap. It carries no box, but its target is as large as a button's. */
-export function Link({ label, icon, tone = 'green', onPress, testID, a11y, expanded, style }: { label: string; icon?: IconName; tone?: Tone; onPress: () => void; testID?: string; a11y?: string; expanded?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Link({ label, icon, after, tone = 'green', onPress, testID, a11y, expanded, style }: { label: string; icon?: IconName; after?: IconName; tone?: Tone; onPress: () => void; testID?: string; a11y?: string; expanded?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={a11y ?? label} accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress} style={({ pressed }) => [s.link, pressed && s.pressed, style]}>
-      {icon ? <Icon name={icon} size={size.iconSmall} color={color[tone]} /> : null}
-      <T as="smallStrong" tone={tone}>{label}</T>
+      {icon ? <View style={s.whole}><Icon name={icon} size={size.iconSmall} color={color[tone]} /></View> : null}
+      <T as="smallStrong" tone={tone} style={s.shrink}>{label}</T>
+      {after ? <Icon name={after} size={size.iconSmall} color={color.soft} /> : null}
     </Pressable>
   );
 }
@@ -80,7 +81,7 @@ export function Arrive({ children, style, from = move.rise }: { children: ReactN
 const s = StyleSheet.create({
   button: { minHeight: size.button, borderRadius: radius.control, borderWidth: stroke.control, paddingHorizontal: space.m, paddingVertical: space.s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s },
   middle: { textAlign: 'center', flexShrink: 1 },
-  off: { opacity: fade.off }, pressed: { opacity: fade.pressed }, grow: { flex: 1 },
+  off: { opacity: fade.off }, pressed: { opacity: fade.pressed }, grow: { flex: 1 }, shrink: { flexShrink: 1 }, whole: { flexShrink: 0 },
   link: { minHeight: size.target, minWidth: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s },
   iconButton: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' },
   choice: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: space.s },

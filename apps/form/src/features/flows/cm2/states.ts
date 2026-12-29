@@ -2,7 +2,7 @@
 import { initialFlow, reduce, type Action, type Flow } from './model';
 import type { Route, Sheet } from './nav';
 
-export type Opening = { flow: Flow; route: Route; sheet?: Sheet; bell?: boolean };
+export type Opening = { flow: Flow; route: Route; sheet?: Sheet; bell?: boolean; openAt?: string };
 const after = (...actions: Action[]): Flow => actions.reduce(reduce, initialFlow);
 const chat: Route = { at: 'chat' };
 const set = (reps: number, weight: number): Action => ({ do: 'log', id: 'm3', set: { reps, weight } });
@@ -12,6 +12,7 @@ const OPENINGS: Record<string, () => Opening> = {
   replies: () => ({ flow: after({ do: 'replies', id: 'm3' }, { do: 'draft', patch: { replyTo: 'm3' } }), route: chat }),
   added: () => ({ flow: after({ do: 'add', id: 'm3' }), route: chat }),
   answered: () => ({ flow: after({ do: 'answer', id: 'm4', option: 1 }), route: chat }),
+  'workout-message': () => ({ flow: initialFlow, route: chat, openAt: 'm1' }),
   exercise: () => ({ flow: initialFlow, route: { at: 'exercise', id: 'm3' } }),
   trying: () => ({ flow: after({ do: 'start', id: 'm3' }, set(8, 65)), route: { at: 'train', id: 'm3' } }),
   paused: () => ({ flow: after({ do: 'start', id: 'm3' }, set(8, 65)), route: chat }),
@@ -26,7 +27,7 @@ const OPENINGS: Record<string, () => Opening> = {
   muted: () => ({ flow: after({ do: 'mute', length: 'morning' }), route: chat }),
   group: () => ({ flow: initialFlow, route: { at: 'group' } }),
   report: () => ({ flow: initialFlow, route: chat, sheet: { at: 'report', id: 'm2' } }),
-  reported: () => ({ flow: after({ do: 'report', id: 'm2', reason: 'Unsafe training advice' }), route: chat }),
+  reported: () => ({ flow: after({ do: 'report', id: 'm2', reason: 'Unsafe training advice' }), route: chat, openAt: 'm2' }),
   quiet: () => ({ flow: after({ do: 'open', group: 'home' }), route: chat }),
   new: () => ({ flow: after({ do: 'open', group: 'back' }), route: chat }),
 };

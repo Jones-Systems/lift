@@ -35,6 +35,7 @@ test('trying it starts from your own weight, keeps your sets if you leave, and c
   s = reduce(s, { do: 'start', id: 'm3' });
   assert.equal(setsDone(s.attempts.m3), 1, 'opening it again continues');
   assert.equal(setsDone(reduce(s, { do: 'unlog', id: 'm3' }).attempts.m3), 0);
+  assert.equal(setsDone([{ do: 'forget', id: 'm3' }, { do: 'restore', id: 'm3' }].reduce(reduce, s).attempts.m3), 1);
 });
 
 test('a reply lands under the message it answers and nothing is shared by finishing', () => {

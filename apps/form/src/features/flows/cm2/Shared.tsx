@@ -17,8 +17,8 @@ type Common = { m: Message; s: Flow; send: Send; go: Go; onTell: () => void };
 
 /** What you did with it: kept on the card, seen by nobody else. */
 function Mine({ m, s, send, go, onTell }: Common) {
-  const t = s.attempts[m.id], add = s.added[m.id], done = setsDone(t);
-  if (!add && !done) return null;
+  const t = s.attempts[m.id], add = s.added[m.id], done = setsDone(t), cleared = !done && !!s.cleared[m.id];
+  if (!add && !done && !cleared) return null;
   return (
     <View style={c.mine}>
       {t && done ? (
@@ -30,6 +30,7 @@ function Mine({ m, s, send, go, onTell }: Common) {
           </View>
         </Arrive>
       ) : null}
+      {cleared ? <Arrive style={c.cleared}><T as="small" live style={c.optionWord}>Your sets were cleared.</T><Link testID={`restore-${m.id}`} label="Undo" icon="undo-2" onPress={() => send({ do: 'restore', id: m.id })} /></Arrive> : null}
       {add ? <PlanLine day={add.day} onDay={() => go({ at: 'day', day: add.day, from: { at: 'chat' } })} onChange={(day) => send({ do: 'add', id: m.id, day })} onUndo={() => send({ do: 'unadd', id: m.id })} /> : null}
     </View>
   );
@@ -77,10 +78,10 @@ export function WorkoutCard({ a, ...common }: Common & { a: Workout }) {
 }
 
 export function QuestionCard({ a, ...common }: Common & { a: Question }) {
-  const { m, send, go, onTell } = common, mine = a.answers[ME], about = a.about;
+  const { m, send, onTell } = common, mine = a.answers[ME], about = a.about;
   if (!a.options.length && !about) return null;
   return (
-    <View style={c.panel}>
+    <View style={c.options}>
       {a.options.length ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={m.text} style={c.options}>
           {a.options.map((option, i) => {
@@ -97,7 +98,6 @@ export function QuestionCard({ a, ...common }: Common & { a: Question }) {
         </View>
       ) : null}
       {mine !== undefined && m.from !== ME ? <Arrive><View style={c.links}><Link testID={`why-${m.id}`} label="Say why" icon="message-square" onPress={onTell} /><Link testID={`clear-${m.id}`} label="Take my answer back" onPress={() => send({ do: 'answer', id: m.id, option: mine })} /></View></Arrive> : null}
-      {about ? <Link testID={`about-${m.id}`} label={`See the ${MOVES[about.move].name.toLowerCase()}`} icon="play" onPress={() => go({ at: 'exercise', id: m.id })} /> : null}
       {about ? <Mine {...common} /> : null}
     </View>
   );
@@ -108,8 +108,8 @@ const c = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: radius.control }, topLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   art: { width: size.art, height: size.artTall }, words: { flexShrink: 1, gap: space.hair },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s }, act: { flexGrow: 1, flexBasis: size.half },
-  mine: { gap: space.xs }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl },
+  mine: { gap: space.xs }, cleared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.xl }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xl },
   options: { gap: space.s },
-  option: { minHeight: size.target, borderRadius: radius.control, borderWidth: stroke.chosen, borderColor: color.field, backgroundColor: color.field, paddingHorizontal: space.m, paddingVertical: space.s, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
+  option: { minHeight: size.target, borderRadius: radius.control, borderWidth: stroke.chosen, borderColor: color.quiet, backgroundColor: color.quiet, paddingHorizontal: space.m, paddingVertical: space.s, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
   optionOn: { borderColor: color.green }, optionWord: { flexGrow: 1 }, pressed: { backgroundColor: color.quietDown },
 });

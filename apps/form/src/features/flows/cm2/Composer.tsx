@@ -1,11 +1,11 @@
 // Writing to the group. What a message can carry is always in view, and what you attached is shown before it goes.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInput } from 'react-native';
 import { MOVES, setsOf } from './data';
 import { canSend, emptyDraft, findMessage, mentioned, type Flow } from './model';
 import type { Send, Sheet } from './nav';
 import { color, radius, size, space } from './tokens';
-import { Arrive, Button, Field, IconButton, Link, T } from './ui';
+import { Arrive, Button, Field, IconButton, Link, T, useScale } from './ui';
 
 type StepperProps = { label: string; value: number; onChange: (value: number) => void; step?: number; least?: number; most?: number; deep?: boolean; testID: string };
 export function Stepper({ label, value, onChange, step = 1, least = 1, most = 99, deep, testID }: StepperProps) {
@@ -21,8 +21,11 @@ export function Stepper({ label, value, onChange, step = 1, least = 1, most = 99
 
 export function Composer({ s, send, sheet, bottom }: { s: Flow; send: Send; sheet: (x: Sheet) => void; bottom: number }) {
   const d = s.drafts[s.group], input = useRef<TextInput | null>(null), to = d.replyTo ? findMessage(s, d.replyTo) : undefined, a = d.attach;
-  const patch = (x: Partial<typeof d>) => send({ do: 'draft', patch: x }), named = a || d.replyTo || d.editing ? null : mentioned(d.text), ready = canSend(d);
+  const patch = (x: Partial<typeof d>) => send({ do: 'draft', patch: x }), named = a || d.replyTo || d.editing ? null : mentioned(d.text), ready = canSend(d), { large } = useScale();
   useEffect(() => { if (d.replyTo || d.editing) input.current?.focus(); }, [d.replyTo, d.editing]);
+  // The box grows with what is written, up to a few lines, and is small again once it is sent.
+  const [tall, setTall] = useState(0);
+  useEffect(() => { if (!d.text) setTall(0); }, [d.text]);
   const stop = () => send({ do: 'draft', patch: emptyDraft });
   return (
     <View style={[c.box, { paddingBottom: bottom + space.s }]}>
@@ -45,7 +48,7 @@ export function Composer({ s, send, sheet, bottom }: { s: Flow; send: Send; shee
         )}
       {named ? <Link testID="attach-named" icon="plus" label={`Attach ${named.name.toLowerCase()}, ${setsOf({ sets: named.lastSets, reps: named.lastReps })}`} onPress={() => patch({ attach: { kind: 'exercise', move: named.id, sets: named.lastSets, reps: named.lastReps } })} /> : null}
       <View style={c.write}>
-        <Field inputRef={input} testID="write" accessibilityLabel={to ? `Reply to ${to.from}` : 'Message'} placeholder={to ? 'Write a reply' : a ? 'Say something about it' : 'Write to the group'} value={d.text} onChangeText={(text) => patch({ text })} multiline numberOfLines={1} style={c.field} />
+        <Field inputRef={input} testID="write" accessibilityLabel={to ? `Reply to ${to.from}` : 'Message'} placeholder={to ? 'Write a reply' : a ? 'Say something about it' : large ? 'Message' : 'Write to the group'} value={d.text} onChangeText={(text) => patch({ text })} multiline numberOfLines={1} onContentSizeChange={(e) => { const h = e.nativeEvent.contentSize.height; if (d.text && h > tall) setTall(h); }} style={[c.field, tall > size.field && { minHeight: Math.min(tall, size.fieldMax) }]} />
         <Button testID="send" label={d.editing ? 'Save' : 'Send'} off={!ready} hint={ready ? undefined : 'Write something first'} onPress={() => send({ do: 'send' })} />
       </View>
     </View>

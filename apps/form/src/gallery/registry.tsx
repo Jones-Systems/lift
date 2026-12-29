@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'flow-cm2',
+    title: 'Talk about training',
+    description: 'A group chat where a workout, an exercise or a question can be put into a message and used from there, with invented people.',
+    Component: FlowCm2Gallery,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'flow-cm2',
-    title: 'Talk about training',
-    description: 'A group chat where a workout, an exercise or a question can be put into a message and used from there, with invented people.',
-    Component: FlowCm2Gallery,
   },
 ];
 

@@ -23,7 +23,7 @@ export function MoveScreen({ id, training, s, send, go, top, bottom }: Props) {
   return (
     <ScrollView style={v.screen} contentContainerStyle={[v.fill, { paddingTop: top, paddingBottom: bottom + space.s }]}>
       <View style={v.header}>
-        <Link testID="back-to-chat" icon="chevron-left" tone="onDeep" label="Back to the chat" onPress={() => go({ at: 'chat' })} style={v.pad} />
+        <Link testID="back-to-chat" icon="chevron-left" tone="onDeep" label={large ? 'Chat' : 'Back to the chat'} a11y="Back to the chat" onPress={() => go({ at: 'chat' })} style={v.pad} />
         <View style={v.grow} />
         {live ? <Link testID="play" icon={playing ? 'pause' : 'play'} tone="onDeep" label={playing ? 'Pause' : 'Show it'} onPress={() => setPlaying(!playing)} style={v.pad} /> : null}
       </View>
@@ -44,12 +44,12 @@ export function MoveScreen({ id, training, s, send, go, top, bottom }: Props) {
         {training && t ? <Log id={id} s={s} send={send} go={go} tip={tip ? `${m.from}: ${tip}` : info.cue} /> : (
           <>
             <T tone="onDeep">{`${said} ${tip ?? info.cue}`}</T>
-            <T as="small" tone="onDeepSoft">{info.last === null ? 'Bodyweight, as you did it last time.' : `Starts at ${weightOf(info.last)}, what you used last time. You can change it.`}</T>
-            <View style={v.acts}>
+            {/* Above the buttons, so they stay under your finger. */}
+            {add ? <PlanLine deep day={add.day} onDay={seeDay} onChange={(day) => send({ do: 'add', id, day })} onUndo={() => send({ do: 'unadd', id })} /> : <T as="small" tone="onDeepSoft">{info.last === null ? 'Bodyweight, as you did it last time.' : `Starts at ${weightOf(info.last)}, what you used last time. You can change it.`}</T>}
+            <View style={[v.acts, v.above]}>
               <Button testID="detail-try" kind="light" label={t && !t.done && setsDone(t) ? 'Continue' : 'Try it now'} onPress={() => { send({ do: 'start', id }); go({ at: 'train', id }); }} style={v.act} />
               <Button testID="detail-add" kind="deepOutline" icon={add ? 'check' : undefined} label={add ? 'In your plan' : 'Add to plan'} onPress={() => (add ? seeDay() : send({ do: 'add', id }))} style={v.act} />
             </View>
-            {add ? <PlanLine deep day={add.day} onDay={seeDay} onChange={(day) => send({ do: 'add', id, day })} onUndo={() => send({ do: 'unadd', id })} /> : null}
           </>
         )}
       </View>
@@ -99,7 +99,7 @@ const v = StyleSheet.create({
   header: { minHeight: size.header, flexDirection: 'row', alignItems: 'center' }, pad: { paddingHorizontal: space.m },
   person: { flexGrow: 1, flexShrink: 1, minHeight: size.artTall }, personLarge: { minHeight: size.personLarge },
   foot: { paddingHorizontal: space.xl, gap: space.s }, titleRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s }, act: { flexGrow: 1, flexBasis: size.half },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s }, act: { flexGrow: 1, flexBasis: size.half }, above: { marginTop: space.s },
   status: { minHeight: size.target, flexDirection: 'row', alignItems: 'center' }, setsBox: { flexGrow: 0 }, sets: { gap: space.s },
   set: { minWidth: size.setWide, minHeight: size.setTall, borderRadius: radius.control, borderWidth: stroke.chosen, borderColor: color.deepRaised, paddingHorizontal: space.m, justifyContent: 'center' },
   setDone: { backgroundColor: color.deepRaised }, setNow: { borderColor: color.onDeep },
