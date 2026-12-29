@@ -102,7 +102,7 @@ export function Chip({ label, on, onPress, testID, icon, role = 'button' }: { la
 /** Anything that can be pressed: the caller lays out what is inside. */
 export function Tap({ onPress, label, children, style, testID, role = 'button', on, hint }: { onPress?: () => void; label?: string; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; role?: 'button' | 'radio' | 'checkbox' | 'switch' | 'tab'; on?: boolean; hint?: string }) {
   return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !onPress || undefined, ...(on === undefined ? null : role === 'button' || role === 'tab' ? { selected: on, expanded: role === 'button' ? on : undefined } : { checked: on }) }} onPress={onPress}
+    <Pressable testID={testID} disabled={!onPress} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !onPress || undefined, ...(on === undefined ? null : role === 'button' || role === 'tab' ? { selected: on, expanded: role === 'button' ? on : undefined } : { checked: on }) }} onPress={onPress}
       style={({ pressed }) => [s.tap, style, pressed && s.pressed]}>{children}</Pressable>
   );
 }
