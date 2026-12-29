@@ -109,7 +109,7 @@ export function AboutStep({ answers, answer, openInfo, openSource }: StepProps) 
   const age = AGES.find((x) => x.id === answers.age);
   return (
     <>
-      <Head title="Your age, if you like" help="Why we ask, and what we leave out" onHelp={() => openInfo('about')} lead="It picks the studies we show you. It never limits the plan." />
+      <Head title="Your age range" help="Why we ask, and what we leave out" onHelp={() => openInfo('about')} lead="Skip it if you like. It picks the studies we show you and never limits the plan." />
       <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="Your age">{AGES.map((x) => <Chip key={x.id} label={x.label} on={x.id === answers.age} onPress={() => answer({ age: x.id === answers.age ? null : x.id })} testID={`on18-age-${x.id}`} style={q.half} />)}</View>
       {age ? <Reply text={age.reply} source={age.source} onSource={(id) => openSource(id)} /> : null}
     </>

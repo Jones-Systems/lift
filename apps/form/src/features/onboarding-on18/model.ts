@@ -71,7 +71,7 @@ export const lightOf = (goals: readonly GoalId[]): Light => {
 export type Moment = Readonly<{ id: string; label: string; goal: GoalId | null; light: Light; life: { pose: PoseId; gear?: StageGear; at: number; shot: Shot; title: string; text: string }; plan: { slot: SlotId; pose: PoseId; gear?: StageGear; shot: Shot; title: string; text: string } }>;
 export const MOMENTS: readonly Moment[] = [
   { id: 'stairs', label: 'Stairs', goal: 'stairs', light: { main: ['gluteMax', 'quads'], help: ['hams', 'calves'] },
-    life: { pose: 'step-back-lunge', gear: 'step', at: 0.55, shot: { turn: 96 }, title: 'On the stairs', text: 'One leg pushes your whole weight up. The front of the thigh straightens the knee while the hip drives you over the step.' },
+    life: { pose: 'step-back-lunge', gear: 'step', at: 0.55, shot: { turn: 80 }, title: 'On the stairs', text: 'One leg pushes your whole weight up. The front of the thigh straightens the knee while the hip drives you over the step.' },
     plan: { slot: 'hinge', pose: 'bodyweight-hinge', shot: { turn: 118 }, title: 'Why a hip exercise', text: 'It has no stairs in it, yet it trains the same hip muscles. That is why it is in a plan for someone who wants easier stairs.' } },
   { id: 'chair', label: 'Low chair', goal: 'joints', light: { main: ['quads', 'gluteMax'], help: ['adductors', 'erectors'] },
     life: { pose: 'sit-to-stand', at: 0.85, shot: { turn: 74 }, title: 'Out of a low chair', text: 'Standing up without using your hands is a squat. A low sofa or a car seat asks for the same thing.' },
@@ -229,10 +229,10 @@ export function versionOf(slot: SlotId, a: Answers): { move: Move | null; becaus
 
 /** What today's work has to do with the moment the person had in mind, once the movements for it are done. */
 export const PAYOFF: Record<GoalId, { slots: readonly SlotId[]; moment: string | null; says: string }> = {
-  stairs: { slots: ['squat', 'hinge', 'lunge', 'calf'], moment: 'stairs', says: 'These are the muscles that take you up the stairs.' },
-  carry: { slots: ['pull', 'hinge'], moment: 'bags', says: 'These are the muscles that lift and hold a heavy bag.' },
-  steady: { slots: ['calf', 'squat', 'lunge'], moment: 'floor', says: 'These are the muscles that hold you up when you kneel, turn or step.' },
-  joints: { slots: ['squat', 'hinge'], moment: 'chair', says: 'These are the muscles that share the load when you get out of a chair.' },
+  stairs: { slots: ['squat', 'hinge', 'lunge', 'calf'], moment: 'stairs', says: 'You trained the muscles that take you up the stairs.' },
+  carry: { slots: ['pull', 'hinge'], moment: 'bags', says: 'You trained the muscles that lift and hold a heavy bag.' },
+  steady: { slots: ['calf', 'squat', 'lunge'], moment: 'floor', says: 'You trained the muscles that hold you up when you kneel, turn or step.' },
+  joints: { slots: ['squat', 'hinge'], moment: 'chair', says: 'You trained the muscles that share the load when you get out of a chair.' },
   muscle: { slots: [], moment: null, says: 'You have done the work. The days of rest are part of it.' },
   return: { slots: [], moment: null, says: 'The first one back is behind you. The next starts from here.' },
 };

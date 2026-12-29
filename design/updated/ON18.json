@@ -2,7 +2,7 @@
   "code": "ON18",
   "new": true,
   "title": "The working body",
-  "state": "draft",
+  "state": "ready",
   "summary": "A first run in which one lifelike 3D figure stands behind every screen and lights up what each answer means for the body.",
   "changes": [
     "One lit, lifelike figure fills the whole screen from the first page to the first workout. You can turn it, and a tap on a muscle says what it does in a day.",
@@ -23,11 +23,11 @@
       "path": "?gallery=1&page=onboarding-on18&chrome=0&state=look"
     },
     {
-      "title": "What should get easier",
+      "title": "What would you like from this",
       "path": "?gallery=1&page=onboarding-on18&chrome=0&state=goal"
     },
     {
-      "title": "One muscle, two places",
+      "title": "Same muscles, two places",
       "path": "?gallery=1&page=onboarding-on18&chrome=0&state=daily"
     },
     {
@@ -35,7 +35,7 @@
       "path": "?gallery=1&page=onboarding-on18&chrome=0&state=experience"
     },
     {
-      "title": "Age, if you like",
+      "title": "Your age range",
       "path": "?gallery=1&page=onboarding-on18&chrome=0&state=about"
     },
     {

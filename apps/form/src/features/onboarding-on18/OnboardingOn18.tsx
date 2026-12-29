@@ -73,7 +73,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   const canStart = workoutOf('A', answers).parts.length > 0;
   const kind = large || box.w < layout.smallWidth ? (PLACE[screen] === 'beside' ? 'above' : PLACE[screen]) : PLACE[screen];
   const top = insets.top + size.header, small = box.h < layout.tall;
-  const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.64 : 0) + (look.id === 'clear' && !large ? 0.04 : 0);
+  const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.64 : 0) + (look.id === 'clear' && !large ? 0.04 : 0) + (screen === 'workout' && view.finished && !large ? 0.05 : 0);
   const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.6 : 1)) : 0;
   const [foot, setFoot] = useState(0), [head, setHead] = useState(0);
   const shown = sceneOf(screen, answers, view), scene = picked ? { ...shown, main: [picked], help: [], strength: 1, names: false } : shown, blocked = screen === 'workout' ? null : readyFor(screen, answers);

@@ -77,7 +77,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
               <T role="title" accessibilityRole="header">First workout, done</T>
               {payoff ? <T role="body">{payoff.says}</T> : null}
               <View style={o.list}>{record.map((x, k) => <Trained key={x.name} on={k < view.lit} name={x.name} says={`${x.sets.length} ${x.sets.length === 1 ? 'set' : 'sets'}`} />)}</View>
-              <T role="body"><T role="strong">Next: </T>{nextWords(answers)}. Some soreness until then is common, and it passes.</T>
+              <T role="body"><T role="strong">Next: </T>{nextWords(answers)}. A little soreness is normal.</T>
               <Act label="Undo the last set" onPress={undoLast} testID="on18-undo-set" />
             </ScrollView>
             <Button label="See it in your history" onPress={() => setHistory(true)} testID="on18-history" />
