@@ -22,10 +22,10 @@ export function DoneList({ tone, style }: { tone?: Tone; style?: StyleProp<ViewS
   const { s, tone: own } = useFlow(), t = tone ?? own;
   return <View style={[p.list, style]}>{s.plan.map((id, m) => { const mine = s.log.filter((e) => e.move === id); return <Rise key={id} wait={120 + m * 90}><T role="lead" color={t.fg}>{moveOf(s, m).name}</T><T role="small" color={t.soft}>{mine.length ? mine.map(did).join(', then ') : 'Left for another day'}</T></Rise>; })}</View>;
 }
-export const doneLine = (s: State) => `${plural(s.log.length, 'set')} in ${Math.max(1, Math.round(s.seconds / 60))} minutes`;
+export const doneLine = (s: State) => `${plural(s.log.length, 'set')} in ${plural(Math.max(1, Math.round(s.seconds / 60)), 'minute')}`;
 
 /** The body and its muscle map are other people's work, under licenses that ask for their names. */
-export const Credit = ({ tone }: { tone?: Tone }) => { const { tone: own } = useFlow(); return <T role="small" size={13} color={(tone ?? own).soft}>3D body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle map: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, adapted.</T>; };
+export const Credit = ({ tone, far }: { tone?: Tone; /** On a small phone, below the first screen rather than cut by its edge. */ far?: boolean }) => { const { tone: own, room } = useFlow(); return <T role="small" size={13} color={(tone ?? own).soft} style={far && room.short && { marginTop: 60 }}>3D body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle map: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, adapted.</T>; };
 
 /** A pause covers everything in the getting-ready color, so it cannot be mistaken for a rest that is running out. */
 export function Paused() {

@@ -21,6 +21,6 @@ export const versions: readonly Version[] = [
   { title: '6. Ask and answer', View: V6 },
   { title: '7. Everything under one thumb', View: V7, noTabs: true },
   { title: '8. One calm tone, person up close', View: V8 },
-  { title: '9. Palest, number in the page’s own color', View: V9 },
+  { title: '9. Palest, with a light, thin number', View: V9 },
   { title: '10. White sheets, two still moments', View: V10 },
 ];

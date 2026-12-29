@@ -47,7 +47,7 @@ export function Round({ icon, label, onPress, tone, size = 52, style, testID, di
 }
 
 /** Bright-room colors, on or off. It is always one tap away, because light changes while you train. */
-export const Daylight = ({ tone, bare = true }: { tone?: Tone; bare?: boolean }) => { const { light, setLight } = useFlow(); return <Round bare={bare} tone={tone} size={48} icon="contrast" label={light ? 'Use deep colors' : 'Use pale colors for a bright room'} onPress={() => setLight(!light)} testID="lg3-daylight" />; };
+export const Daylight = ({ tone, bare = true }: { tone?: Tone; bare?: boolean }) => { const { light, setLight } = useFlow(); return <Round bare={bare} tone={tone} size={48} icon="contrast" label={light ? 'Use the usual colors' : 'Use paler colors for a bright room'} onPress={() => setLight(!light)} testID="lg3-daylight" />; };
 export const PauseButton = ({ tone, bare = true }: { tone?: Tone; bare?: boolean }) => { const { s: state, act } = useFlow(); return state.phase === 'today' || state.phase === 'done' ? null : <Round bare={bare} tone={tone} size={48} icon={state.paused ? 'play' : 'pause'} label={state.paused ? 'Go on' : `Pause. ${clock(state.seconds)} so far`} onPress={() => act({ type: 'pause', on: !state.paused })} testID="lg3-pause" />; };
 
 /** Fewer, the number, more. In a rest it corrects the set you just saved, from the same place. */
@@ -57,7 +57,7 @@ export function Stepper({ what, tone, down, size = 40, buttons = 56, style }: { 
   const less = <Round key="less" icon="minus" label={`Less ${name}`} size={buttons} tone={tone} disabled={fixed} onPress={() => step(-1)} testID={`lg3-${what}-less`} style={fixed && s.gone} />, more = <Round key="more" icon="plus" label={`More ${name}`} size={buttons} tone={tone} disabled={fixed} onPress={() => step(1)} testID={`lg3-${what}-more`} style={fixed && s.gone} />;
   const middle = (
     <View key="value" accessible accessibilityLabel={fixed ? 'Bodyweight' : `${value} ${unit}`} accessibilityLiveRegion="polite" style={[s.value, down && s.valueDown]} testID={`lg3-${what}`}>
-      {fixed ? <T role="label" color={tone?.fg} center>{'Body-\nweight'}</T> : <><Big size={size} tight={1} family={face.bold} color={tone?.fg}>{value}</Big><T role="small" color={tone?.soft ?? flow.tone.soft} center numberOfLines={1} style={room.text > 1.3 && s.tightUnit}>{unit}</T></>}
+      {fixed ? <T role="label" color={tone?.fg} center>{'Body-\nweight'}</T> : <><Big size={size} tight={1} family={face.bold} color={tone?.fg}>{value}</Big><T role="small" color={tone?.soft ?? flow.tone.soft} center numberOfLines={1} style={[s.unit, room.text > 1.3 && s.tightUnit]}>{unit}</T></>}
     </View>
   );
   return <View style={[down ? s.stepDown : s.step, style]}>{down ? [more, middle, less] : [less, middle, more]}</View>;
@@ -98,7 +98,7 @@ const s = StyleSheet.create({
   center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, tap: { alignItems: 'center', justifyContent: 'center', minHeight: 48, minWidth: 48 }, pressed: { opacity: 0.72, transform: [{ scale: 0.985 }] }, off: { opacity: 0.4 }, gone: { opacity: 0 },
   main: { flexDirection: 'row', gap: 10, minHeight: 64, borderRadius: 32, paddingHorizontal: 26, paddingVertical: 12 }, mainSmall: { minHeight: 54, borderRadius: 27, paddingHorizontal: 20 },
   soft: { flexDirection: 'row', gap: 8, minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 9 }, plain: { paddingHorizontal: 6 },
-  step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1 }, stepDown: { alignItems: 'center', gap: 2 }, value: { alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: 56 }, valueDown: { flex: 0, minHeight: 66 }, tightUnit: { fontSize: 18, lineHeight: 22 },
+  step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1 }, stepDown: { alignItems: 'center', gap: 2 }, value: { alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: 56 }, valueDown: { flex: 0, minHeight: 74 }, unit: { maxWidth: 120 }, tightUnit: { fontSize: 18, lineHeight: 22 },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 10 }, undoTap: { borderRadius: 24, paddingHorizontal: 18, minHeight: 48 },
   rise: css({ animationKeyframes: { from: { opacity: 0, transform: 'translateY(10px)' }, to: { opacity: 1, transform: 'translateY(0px)' } }, animationDuration: '420ms', animationTimingFunction: 'cubic-bezier(.2,.8,.2,1)', animationFillMode: 'both' }),
   marks: { flexDirection: 'row', alignItems: 'center', gap: 8 }, mark: { width: 22, height: 8, borderRadius: 4, borderWidth: 1.5 }, markHere: { width: 40 },

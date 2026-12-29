@@ -35,7 +35,7 @@ export class StageBody {
     this.canvas.addEventListener('pointermove', (e) => { if (this.drag === null) return; this.spin -= (e.clientX - this.drag) * 0.011; this.drag = e.clientX; this.wake(); }); this.canvas.addEventListener('pointerup', done); this.canvas.addEventListener('pointercancel', done);
   }
   /** The person's clothes stay the same. Floor and sky are shades of the screen's color. */
-  private look(bg: string): Look { return { ...clothes, sky: [bg, bg], disc: mix(bg, '#ffffff', 0.6), mat: mix(bg, '#193d38', 0.045), matEdge: mix(bg, '#193d38', 0.1) }; }
+  private look(bg: string): Look { return { ...clothes, sky: [bg, bg], disc: mix(bg, '#ffffff', 0.6), mat: mix(bg, '#3d6a72', 0.3), matEdge: mix(bg, '#193d38', 0.36) }; }
   attach(el: HTMLElement, o: PersonProps, live: () => void): void { this.el = el; this.live = live; el.append(this.canvas); this.spin = 0; this.cam = null; this.apply(o, true); }
   detach(el: HTMLElement): void { if (this.el !== el) return; this.canvas.remove(); this.el = null; }
   update(el: HTMLElement, o: PersonProps): void { if (this.el === el) this.apply(o, false); }

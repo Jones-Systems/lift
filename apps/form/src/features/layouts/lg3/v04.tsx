@@ -14,11 +14,11 @@ export function V4() {
   const { s, act, tone, room } = useFlow(), next = nextOf(s), resting = s.phase === 'rest', subject = resting && next ? moveOf(s, next.m) : moveOf(s), live = s.phase !== 'today' && s.phase !== 'done';
   const [cue, setCue] = useState<number | null>(null), [person, setPerson] = useState(true), [again, setAgain] = useState(0);
   useEffect(() => setCue(null), [subject.id, s.phase === 'ready']);
-  const half = Math.round(room.h * (room.short ? 0.4 : 0.47)), at = cue === null ? null : subject.cues[cue], t = paperTone;
+  const half = Math.round(room.h * (live ? (room.short ? 0.4 : 0.47) : s.phase === 'today' ? (room.short ? 0.3 : 0.43) : room.short ? 0.33 : 0.4)), at = cue === null ? null : subject.cues[cue], t = paperTone;
   return (
     <View style={v.page}>
       <Ground color={tone.bg} style={{ height: half }}>
-        {person ? <Person move={subject.id} bg={tone.bg} calm={room.calm} run={at ? 'hold' : 'once'} at={at?.at} again={again} top={room.top + 30} bottom={resting ? 6 : 14} shift={resting ? 0.21 : 0} zoom={resting ? 0.8 : 1} label={`3D person showing a ${subject.name.toLowerCase()}${at ? `: ${at.say.toLowerCase()}` : ''}`} /> : null}
+        {person ? <Person move={subject.id} bg={tone.bg} calm={room.calm} run={at ? 'hold' : 'once'} at={at?.at} again={again} top={room.top + 30} bottom={resting ? 6 : live ? 14 : 20} shift={resting ? 0.21 : 0} zoom={resting ? 0.8 : 1} label={`3D person showing a ${subject.name.toLowerCase()}${at ? `: ${at.say.toLowerCase()}` : ''}`} /> : null}
         <View style={[v.over, { paddingTop: room.top }]} pointerEvents="box-none">
           <View style={v.bar} pointerEvents="box-none"><T role="label" color={tone.soft} style={v.fill}>{phaseWord(s)}</T><Round bare size={48} icon={person ? 'eye-off' : 'eye'} label={person ? 'Hide the person and show the cue in large words' : 'Show the person'} onPress={() => setPerson(!person)} testID="lg3-person" /><Daylight /><PauseButton /></View>
           {resting ? <View pointerEvents="none"><Big size={room.short ? 72 : 92} tight={1} accessibilityRole="timer">{clock(s.restLeft)}</Big><T role="label" color={tone.soft}>until the next set</T></View>
@@ -28,9 +28,9 @@ export function V4() {
         </View>
       </Ground>
       <View style={[v.paper, { paddingBottom: room.bottom + 14 }]}>
-        <ScrollView contentContainerStyle={v.read} showsVerticalScrollIndicator={false}>
+        <ScrollView style={v.wide} contentContainerStyle={v.read} showsVerticalScrollIndicator={false}>
           {s.phase === 'today' ? <><T role="title" color={t.fg} accessibilityRole="header">{WORKOUT}</T><T color={t.soft} style={v.gap}>{planLine(s)}</T><PlanList tone={t} tight /></>
-            : s.phase === 'done' ? <><T role="title" color={t.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={t.soft} style={v.gap}>{doneLine(s)}</T><DoneList tone={t} style={v.gap} /><Credit tone={t} /></>
+            : s.phase === 'done' ? <><T role="title" color={t.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={t.soft} style={v.gap}>{doneLine(s)}</T><DoneList tone={t} style={v.gap} /><Credit far tone={t} /></>
             : <>
                 <View style={v.name}><T role="head" color={t.fg} accessibilityRole="header" style={v.fill}>{resting ? `Next, ${next?.m === s.m ? `set ${s.set + 2}` : subject.name.toLowerCase()}` : subject.name}</T>{resting ? null : <SetMarks tone={t} />}</View>
                 {resting && s.note ? <Undo tone={t} style={v.note} /> : null}
@@ -47,6 +47,6 @@ export function V4() {
 }
 const v = StyleSheet.create({
   page: { flex: 1, backgroundColor: base.paper, overflow: 'hidden' }, fill: { flex: 1 }, over: { ...StyleSheet.absoluteFill, paddingHorizontal: 22 }, bar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginRight: -10 }, words: { flex: 4, justifyContent: 'center', gap: 6 }, corner: { alignItems: 'flex-end', marginBottom: 12, marginRight: -6 },
-  paper: { flex: 1, paddingHorizontal: 22, gap: 10 }, read: { flexGrow: 1, paddingTop: 16 }, gap: { marginBottom: 14 }, name: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 }, note: { marginBottom: 4 },
+  paper: { flex: 1, paddingHorizontal: 22, gap: 10 }, wide: { marginHorizontal: -12 }, read: { flexGrow: 1, paddingTop: 16, paddingHorizontal: 12 }, gap: { marginBottom: 14 }, name: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 }, note: { marginBottom: 4 },
   cue: { flexDirection: 'row', gap: 12, borderRadius: 18, paddingHorizontal: 12, marginHorizontal: -12, paddingVertical: 8 }, controls: { flexDirection: 'row', gap: 18 },
 });

@@ -47,7 +47,7 @@ export function V1() {
             <View><Big size={room.short ? 118 : 156} tight={0.94} accessibilityLabel={doneLine(s)}>{s.log.length}</Big><T role="lead">{`of ${totalSets(s)} sets, all saved`}</T></View>
             <DoneList />
           </ScrollView>
-          <Undo /><Main label="Back to today" onPress={() => act({ type: 'again' })} />
+          <Undo style={v.back} /><Main label="Back to today" onPress={() => act({ type: 'again' })} />
         </>
       ) : (
         <>
@@ -63,7 +63,7 @@ export function V1() {
 }
 const v = StyleSheet.create({
   fill: { flex: 1, overflow: 'hidden' }, page: { paddingHorizontal: 22 }, bar: { flexDirection: 'row', alignItems: 'center', minHeight: 48 }, air: { flex: 1 },
-  middle: { flexGrow: 1, justifyContent: 'space-evenly', gap: 20 }, number: { flex: 1, alignItems: 'center', justifyContent: 'center' }, words: { alignItems: 'center', gap: 2 }, cue: { minHeight: 50, marginTop: 4 }, middleRow: { minHeight: 54 },
+  middle: { flexGrow: 1, justifyContent: 'space-evenly', gap: 20 }, number: { flex: 1, alignItems: 'center', justifyContent: 'center' }, words: { alignItems: 'center', gap: 2 }, cue: { minHeight: 50, marginTop: 4 }, middleRow: { minHeight: 54 }, back: { marginBottom: 12 },
   controls: { flexDirection: 'row', gap: 18, marginVertical: 14 },
   turned: { position: 'absolute', transform: [{ rotate: '90deg' }], flexDirection: 'row', paddingHorizontal: 44, paddingVertical: 22, gap: 20 }, turnedNumber: { flex: 1.45, alignItems: 'center', justifyContent: 'center' }, turnedSide: { flex: 1, paddingVertical: 6 },
 });

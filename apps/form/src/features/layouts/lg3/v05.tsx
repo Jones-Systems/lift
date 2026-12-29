@@ -24,8 +24,8 @@ export function V5() {
           <Ground key={i} color={toneAt(i).bg} what="background-color, transform" ms={700} style={[v.page, { width: room.w, transform: [{ translateX: (i - look) * wide }], zIndex: i, paddingTop: room.top, paddingBottom: room.bottom + 14 }, i > 0 && v.rounded]}>
             {i === look + 1 ? <Tap label={`Go on: ${pageName(p)}`} onPress={forward} testID="lg3-edge" style={v.edge}><Icon name="chevron-right" color={toneAt(i).fg} size={26} /></Tap> : null}
             <View style={[v.in, { width: i === pages.length - 1 ? room.w - 44 : wide - 42, opacity: i === look ? 1 : 0 }, fade(room.calm, 'opacity', 420)]} pointerEvents={i === look ? 'auto' : 'none'} aria-hidden={i !== look}>
-              <Panel page={p} current={i === now} show={i === now} bg={toneAt(i).bg} tone={toneAt(i)} />
-              <Main tone={toneAt(i)} label={i === look ? words : ' '} icon={!back && s.phase === 'work' ? 'check' : undefined} onPress={back ? () => setLook(now) : forward} testID={i === look ? 'lg3-main' : undefined} />
+              <Panel page={p} current={i === now} show={i === look} bg={toneAt(i).bg} tone={toneAt(i)} />
+              <Main tone={toneAt(i)} label={i === look ? words : ' '} icon={!back && s.phase === 'work' ? 'check' : undefined} onPress={back ? () => setLook(now) : forward} testID={i === look ? 'lg3-main' : 'lg3-waiting'} />
             </View>
           </Ground>
         ))}
@@ -53,7 +53,7 @@ function Panel({ page, current, show, bg, tone }: { page: Page; current: boolean
     <>{bar}
       <T role="title" size={room.short ? 34 : 42} color={tone.fg} accessibilityRole="header">{move.name}</T><View style={v.marks}>{current ? <SetMarks tone={tone} label /> : <T role="label" color={tone.soft}>{`Set ${page.set + 1}`}</T>}</View>
       <View style={v.stage}>{show ? <Person move={move.id} bg={bg} calm={room.calm} zoom={0.92} run={s.phase === 'ready' ? 'once' : 'hold'} at={move.cues[0].at} label={`3D person showing a ${move.name.toLowerCase()}`} /> : null}</View>
-      {current ? <><T role="lead" color={tone.fg}>{s.phase === 'ready' ? move.setUp : move.cues[0].say}</T><T role="small" color={tone.soft} style={v.more}>{s.phase === 'ready' ? 'Watch one rep, then start when you like.' : move.cues[0].more}</T><View style={v.controls}><Stepper tone={tone} what="reps" size={30} buttons={48} /><Stepper tone={tone} what="kg" size={30} buttons={48} /></View></>
+      {current ? <><T role="lead" color={tone.fg}>{s.phase === 'ready' ? move.setUp : move.cues[0].say}</T><T role="small" color={tone.soft} style={v.more}>{s.phase === 'ready' ? (room.calm ? 'Start when you like.' : 'Watch one rep, then start when you like.') : move.cues[0].more}</T><View style={v.controls}><Stepper tone={tone} what="reps" size={30} buttons={48} /><Stepper tone={tone} what="kg" size={30} buttons={48} /></View></>
         : entry ? <View style={v.earlier}><T role="lead" color={tone.fg}>{did(entry)}</T><View style={v.longer}><Round tone={tone} icon="minus" label="One rep fewer" onPress={() => act({ type: 'fix', m: page.m, set: page.set, by: -1 })} testID="lg3-fix-less" /><Round tone={tone} icon="plus" label="One rep more" onPress={() => act({ type: 'fix', m: page.m, set: page.set, by: 1 })} /><T role="small" color={tone.soft}>Change the reps</T></View></View> : null}
     </>
   );

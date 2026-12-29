@@ -61,7 +61,7 @@ export function V6() {
       <View style={{ height: room.h * (room.text > 1.3 ? 0.14 : room.short ? 0.27 : 0.36) }}>
         {s.phase === 'rest' ? <View style={v.clock}><Big size={room.short ? 104 : 136} tight={1} accessibilityRole="timer">{clock(s.restLeft)}</Big></View>
           : s.phase === 'done' ? <View style={v.clock}><DoneList /></View>
-          : room.text > 1.3 ? null : <Person move={move.id} bg={bg} calm={room.calm} run={s.phase === 'work' ? 'hold' : 'once'} at={move.cues[s.set % move.cues.length].at} again={again} label={`3D person showing a ${move.name.toLowerCase()}`} />}
+          : room.text > 1.3 ? null : <Person move={move.id} bg={bg} calm={room.calm} run={s.phase === 'work' ? 'hold' : 'once'} at={move.cues[s.set % move.cues.length].at} again={again} bottom={12} label={`3D person showing a ${move.name.toLowerCase()}`} />}
       </View>
       <ScrollView ref={roll} style={v.fill} contentContainerStyle={v.talk} onContentSizeChange={() => roll.current?.scrollToEnd({ animated: !room.calm })} showsVerticalScrollIndicator={false}>
         {lines.map((l, i) => l.who === 'you' ? <Rise key={l.id} style={[v.you, { backgroundColor: tone.lift }]}><T role="body">{l.say}</T></Rise>

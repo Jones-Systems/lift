@@ -21,13 +21,13 @@ export function V7() {
         <View style={v.bar}><T role="label" color={t.soft}>{phaseWord(s)}</T></View>
         <ScrollView contentContainerStyle={v.words} showsVerticalScrollIndicator={false}>
           {s.phase === 'today' ? <><T role="title" color={t.fg} accessibilityRole="header">{WORKOUT}</T><T color={t.soft} style={v.gap}>{planLine(s)}</T><PlanList tone={t} /></>
-            : s.phase === 'done' ? <><T role="title" color={t.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={t.soft} style={v.gap}>{doneLine(s)}</T><DoneList tone={t} /><Undo tone={t} style={v.note} /><View style={v.gap} /><Credit tone={t} /></>
+            : s.phase === 'done' ? <><T role="title" color={t.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'All done' : 'Saved so far'}</T><T color={t.soft} style={v.gap}>{doneLine(s)}</T><DoneList tone={t} /><Undo tone={t} style={v.note} /><View style={v.gap} /><Credit tone={t} /></>
             : <>
                 {resting ? <><Big size={room.short ? 78 : 92} tight={1} color={t.fg} accessibilityRole="timer">{clock(s.restLeft)}</Big><T color={t.soft}>until the next set</T>{s.note ? <Undo tone={t} style={v.note} /> : null}</> : null}
                 <T role={resting ? 'head' : 'title'} color={t.fg} accessibilityRole="header" style={resting && v.next}>{resting ? `Next, ${next?.m === s.m ? `set ${s.set + 2}` : subject.name.toLowerCase()}` : subject.name}</T>
                 {resting ? null : <View style={v.marks}><SetMarks tone={t} label /></View>}
                 {room.text > 1.3 ? null : <View style={{ height: room.short ? 150 : resting ? 210 : 290, marginHorizontal: -12 }}><Person move={subject.id} bg={base.paper} calm={room.calm} run={s.phase === 'work' ? 'hold' : 'once'} at={subject.cues[0].at} zoom={0.86} label={`3D person showing a ${subject.name.toLowerCase()}`} /></View>}
-                {(room.short ? subject.cues.slice(0, resting ? 1 : 2) : resting ? subject.cues.slice(0, 1) : subject.cues).map((c, i) => <View key={c.say} style={v.cue}><T role={i ? 'body' : 'lead'} color={i ? t.soft : t.fg}>{c.say}</T>{i || room.short ? null : <T role="small" color={t.soft}>{c.more}</T>}</View>)}
+                {(resting ? subject.cues.slice(0, 1) : subject.cues).map((c, i) => <View key={c.say} style={v.cue}><T role={i ? 'body' : 'lead'} color={i ? t.soft : t.fg}>{c.say}</T>{i || room.short ? null : <T role="small" color={t.soft}>{c.more}</T>}</View>)}
               </>}
         </ScrollView>
         <Soft plain tone={t} icon="chevrons-left-right" label={left ? 'Use my right hand' : 'Use my left hand'} onPress={() => setLeft(!left)} testID="lg3-hand" style={v.hand} />

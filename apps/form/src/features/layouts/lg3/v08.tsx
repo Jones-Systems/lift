@@ -13,10 +13,10 @@ export function V8() {
   const [cue, setCue] = useState(0), [held, setHeld] = useState(false), [again, setAgain] = useState(0), marks = useMemo(() => subject.cues.map((c) => c.at), [subject]);
   useEffect(() => { setCue(0); setHeld(false); }, [subject.id, s.phase]);
   const pass = useCallback((i: number) => setCue(i), []), said = subject.cues[cue] ?? subject.cues[0];
-  const foot = room.bottom + 14 + 64 + (live ? 14 + 62 : 0), words = live ? (room.short ? 92 : 116) : room.h * (room.short ? 0.46 : 0.42);
+  const foot = room.bottom + 14 + 64 + (live ? 14 + 62 : 0), words = live ? (room.short ? 92 : 116) : room.h * (s.phase === 'today' ? (room.short ? 0.49 : 0.42) : room.short ? 0.52 : 0.5);
   return (
     <Ground color={tone.bg} style={v.page}>
-      <Person move={subject.id} bg={tone.bg} calm={room.calm} run={held ? 'hold' : 'once'} at={said.at} again={again} marks={marks} onMark={pass} top={room.top + (resting ? 110 : 34)} bottom={foot + words + 8} zoom={s.phase === 'work' ? 1.12 : resting ? 0.92 : 1} turn={s.phase === 'work' ? -0.12 : 0}
+      <Person move={subject.id} bg={tone.bg} calm={room.calm} run={held ? 'hold' : 'once'} at={said.at} again={again} marks={marks} onMark={pass} top={room.top + (resting ? 110 : 34)} bottom={foot + words + 8} zoom={s.phase === 'work' ? (room.short ? 1.04 : 1.12) : resting ? 0.92 : 1} turn={s.phase === 'work' ? -0.12 : 0}
         label={`3D person showing a ${subject.name.toLowerCase()}`} />
       <View style={[v.over, { paddingTop: room.top, paddingBottom: room.bottom + 14 }]} pointerEvents="box-none">
         <View style={v.bar} pointerEvents="box-none"><T role="label" color={tone.soft} style={v.fill}>{phaseWord(s)}</T>{live && !resting ? <Round bare size={48} icon="rotate-cw" label="Show one rep again" onPress={() => { setHeld(false); setAgain((n) => n + 1); }} testID="lg3-again" /> : null}<Daylight /><PauseButton /></View>
@@ -31,7 +31,7 @@ export function V8() {
           <ScrollView style={{ maxHeight: words }} contentContainerStyle={v.list} showsVerticalScrollIndicator={false}>
             <View><T role="title" size={room.short ? 32 : 40} accessibilityRole="header">{s.phase === 'today' ? WORKOUT : s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={tone.soft}>{s.phase === 'today' ? planLine(s) : doneLine(s)}</T></View>
             {s.phase === 'today' ? <PlanList tight /> : <DoneList />}
-            {s.phase === 'today' ? <ShortSwitch style={v.left} /> : <><Undo /><Credit /></>}
+            {s.phase === 'today' ? <ShortSwitch style={v.left} /> : <><Undo /><Credit far /></>}
           </ScrollView>
         )}
         {live ? <View style={v.controls}><Stepper what="reps" size={34} buttons={52} /><Stepper what="kg" size={34} buttons={52} /></View> : null}

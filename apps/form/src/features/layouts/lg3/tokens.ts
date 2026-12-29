@@ -26,12 +26,9 @@ const part = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2
 /** One color part of the way to another. */
 export const mix = (a: string, b: string, k: number): string => `#${[0, 1, 2].map((i) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * k).toString(16).padStart(2, '0')).join('')}`;
 
-/** 9. Tone on tone: the great number is the ground with ink stirred in, so no new color appears. 3:1 or better, as large lettering needs. */
-export const numeral = (tone: Tone): string => mix(tone.bg, tone.fg, 0.64);
-
 /** The 3D person: grey-haired, in plain training clothes. */
 export const clothes = {
   main: ['#d9b48f', '#d08d5c', '#c46f3c'], help: ['#d9b48f', '#d08d5c', '#c46f3c'], halo: ['#c46f3c', '#c46f3c'],
-  skin: '#c79373', blush: '#c08a6b', hair: '#77716b', face: '#40332e', top: '#e4e7e1', trim: '#d3d9d2', shorts: '#4d6068', sock: '#e9e7df', shoe: '#eeece4', sole: '#cbc7bb',
+  skin: '#c79373', blush: '#c08a6b', hair: '#77716b', face: '#40332e', top: '#93a7ab', trim: '#93a7ab', shorts: '#4d6068', sock: '#e9e7df', shoe: '#eeece4', sole: '#cbc7bb',
   shadeTint: '#8f8a92', shadow: '#0c2622', shade: 0.3, steel: '#c3cbca', plate: '#33484b', plateInner: '#33484b', bench: '#33484b',
 } as const;
