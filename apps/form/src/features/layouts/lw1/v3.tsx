@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLarge, CoachButton, EditSet, Effort, Enter, Finish, Icon, ListButton, Main, MoreRest, Movement, muscles, PauseButton, RestClock, Round, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { kgText, minutesLeft, target, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
+import { at, radius, size, space } from './tokens';
 
 export function V3() {
   const { s, act, top, bottom, width, height, calm } = useApi(), th = useTheme(), { it, cues, main, resting } = useFlow(), small = height < 720, large = useLarge(), wide = width - 40;
@@ -19,7 +20,7 @@ export function V3() {
     <View style={frame}>
       <View style={st.head}><T size={36} kind="title" accessibilityRole="header">{TITLE}</T><T size={17} color={th.soft} style={s0.tab}>{`${s.items.length} exercises · ${totalSets(s)} sets · about ${minutesLeft(s)} min`}</T></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.deck} contentContainerStyle={st.deckIn} scrollEventThrottle={64} testID="lw1-deck" onScroll={(e) => { const { contentOffset: o, contentSize: c, layoutMeasurement: m } = e.nativeEvent, k = Math.round((o.x / Math.max(1, c.width - m.width)) * (s.items.length - 1)); if (k !== card) setCard(Math.min(s.items.length - 1, Math.max(0, k))); }}>{s.items.map((x, i) => (
-        <View key={x.id} style={[st.card, { width: width * 0.68, backgroundColor: th.surface, borderRadius: 32 }]}>
+        <View key={x.id} style={[st.card, { width: width * 0.68, backgroundColor: th.surface, borderRadius: radius.s32 }]}>
           <View style={[s0.fill, st.cardStage, { backgroundColor: th.look.sky[1] }]} pointerEvents="none">{i === card ? <Movement item={x} auto={false} controls="none" style={s0.fill} /> : null}<View style={st.cardNumber}><T size={40} kind="number" color={th.accent}>{i + 1}</T></View></View><View style={st.cardWords}><T size={28} kind="title">{x.name}</T><T size={18} kind="strong" style={s0.tab}>{`${x.sets} × ${x.reps}`}</T><T size={17} color={th.soft}>{kgText(x.kg, x.each)}</T><T size={16} color={th.soft}>{muscles(x)}</T></View></View>))}</ScrollView>
       <T size={16} color={th.soft} center>Slide to see all five</T>
       <Main label="Start workout" testID="lw1-start" onPress={() => act({ type: 'start', now: Date.now() })} />
@@ -49,7 +50,7 @@ export function V3() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 20, gap: 10 }, head: { paddingTop: 12, gap: 4 }, deck: { flex: 1, marginHorizontal: -20 }, deckIn: { gap: 12, paddingHorizontal: 20, paddingVertical: 12 }, card: { padding: 10 }, cardStage: { borderRadius: 24, overflow: 'hidden' }, cardNumber: { position: 'absolute', left: 16, top: 10 }, cardWords: { padding: 14, gap: 4 },
-  cues: { flex: 1, minHeight: 170 }, cue: { paddingRight: 8 }, foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingTop: 6 }, keep: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pip: { width: 172, height: 216, overflow: 'hidden' }, pipSmall: { width: 96, height: 96 }, clip: { borderRadius: 28, overflow: 'hidden' }, shut: { position: 'absolute', right: 10, top: 10 }, caption: { position: 'absolute', left: 16, right: 70, top: 14 }, rest: { flex: 1, justifyContent: 'center', gap: 20 }, steps: { flexDirection: 'row', gap: 14 },
+  page: { flex: 1, paddingHorizontal: space.s20, gap: space.s10 }, head: { paddingTop: space.s12, gap: space.s4 }, deck: { flex: 1, marginHorizontal: -space.s20 }, deckIn: { gap: space.s12, paddingHorizontal: space.s20, paddingVertical: space.s12 }, card: { padding: space.s10 }, cardStage: { borderRadius: radius.s24, overflow: 'hidden' }, cardNumber: { position: 'absolute', left: at.s16, top: at.s10 }, cardWords: { padding: space.s14, gap: space.s4 },
+  cues: { flex: 1, minHeight: size.s170 }, cue: { paddingRight: space.s8 }, foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingTop: space.s6 }, keep: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  pip: { width: size.s172, height: size.s216, overflow: 'hidden' }, pipSmall: { width: size.s96, height: size.s96 }, clip: { borderRadius: radius.s28, overflow: 'hidden' }, shut: { position: 'absolute', right: at.s10, top: at.s10 }, caption: { position: 'absolute', left: at.s16, right: at.s70, top: at.s14 }, rest: { flex: 1, justifyContent: 'center', gap: space.s20 }, steps: { flexDirection: 'row', gap: space.s14 },
 });

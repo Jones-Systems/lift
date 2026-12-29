@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLarge, CoachButton, EditSet, Enter, Finish, Icon, Main, MoreRest, Movement, PauseButton, Quiet, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { clock, elapsed, itemDone, kgText, setsDone, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
+import { radius, size, space } from './tokens';
 
 export function V4() {
   const { s, act, now, top, bottom, height } = useApi(), th = useTheme(), { cues, main, resting, left, minutes } = useFlow(), [fix, setFix] = useState<number | null>(null), rail = useRef<ScrollView | null>(null), at = useRef<Record<number, number>>({}), small = height < 720, large = useLarge(), start = s.phase === 'start';
@@ -46,7 +47,7 @@ export function V4() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 18, gap: 8 }, head: { paddingTop: 12 }, limit: { minHeight: 46, flexWrap: 'wrap' }, list: { paddingVertical: 4, gap: 8 }, row: { flexDirection: 'row', gap: 10 }, when: { width: 44, paddingTop: 8 }, whenLarge: { width: 58 },
-  rail: { width: 6, borderRadius: 3, overflow: 'hidden' }, railOn: { borderRadius: 3 }, open: { flex: 1, padding: 14, gap: 12 }, closed: { flex: 1, minHeight: 58, flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingHorizontal: 6 }, how: { flexDirection: 'row', gap: 12 },
-  stage: { width: 126, height: 190, borderRadius: 20 }, stageSmall: { width: 104, height: 140 }, howLarge: { flexDirection: 'column' }, stageLarge: { width: '100%', height: 130 }, words: { flexGrow: 1, flexShrink: 1, gap: 8, justifyContent: 'center' }, dot: { width: 12, height: 12, borderRadius: 6, marginLeft: -3, marginTop: 12 }, finish: { paddingTop: 6 }, steps: { flexDirection: 'row', gap: 14 },
+  page: { flex: 1, paddingHorizontal: space.s18, gap: space.s8 }, head: { paddingTop: space.s12 }, limit: { minHeight: size.s46, flexWrap: 'wrap' }, list: { paddingVertical: space.s4, gap: space.s8 }, row: { flexDirection: 'row', gap: space.s10 }, when: { width: size.s44, paddingTop: space.s8 }, whenLarge: { width: size.s58 },
+  rail: { width: size.s6, borderRadius: radius.s3, overflow: 'hidden' }, railOn: { borderRadius: radius.s3 }, open: { flex: 1, padding: space.s14, gap: space.s12 }, closed: { flex: 1, minHeight: size.s58, flexDirection: 'row', alignItems: 'center', paddingVertical: space.s4, paddingHorizontal: space.s6 }, how: { flexDirection: 'row', gap: space.s12 },
+  stage: { width: size.s126, height: size.s190, borderRadius: radius.s20 }, stageSmall: { width: size.s104, height: size.s140 }, howLarge: { flexDirection: 'column' }, stageLarge: { width: '100%', height: size.s130 }, words: { flexGrow: 1, flexShrink: 1, gap: space.s8, justifyContent: 'center' }, dot: { width: size.s12, height: size.s12, borderRadius: radius.s6, marginLeft: -space.s3, marginTop: space.s12 }, finish: { paddingTop: space.s6 }, steps: { flexDirection: 'row', gap: space.s14 },
 });

@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLarge, CoachButton, Effort, EditSet, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, Round, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow, Icon } from './kit';
 import { minutesLeft, plates, target, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
+import { at, radius, size, space } from './tokens';
 
 export function Plates() {
   const { s } = useApi(), th = useTheme(), it = s.items[s.at];
@@ -12,7 +13,7 @@ export function Plates() {
   const side = plates(s.kg);
   return (
     <View style={s0.row8} accessible accessibilityLabel={side.length ? `Load ${side.join(' and ')} kilos on each side of a 20 kilo bar` : 'Empty 20 kilo bar'} testID="lw1-plates">
-      <View style={st.bar}><View style={[st.rod, { backgroundColor: th.line }]} />{side.map((p, i) => <View key={i} style={{ width: 6 + p / 5, height: 14 + p * 1.1, borderRadius: 4, backgroundColor: th.accent }} />)}<View style={[st.end, { backgroundColor: th.line }]} /></View>
+      <View style={st.bar}><View style={[st.rod, { backgroundColor: th.line }]} />{side.map((p, i) => <View key={i} style={{ width: 6 + p / 5, height: 14 + p * 1.1, borderRadius: radius.s4, backgroundColor: th.accent }} />)}<View style={[st.end, { backgroundColor: th.line }]} /></View>
       <T size={16} color={th.soft} style={[s0.tab, s0.shrink]}>{side.length ? `${side.join(' + ')} each side` : 'Bar only, 20 kg'}</T>
     </View>
   );
@@ -49,8 +50,8 @@ export function V1() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 20, gap: 10 }, startHead: { gap: 4, paddingTop: 12 }, big: { flexDirection: 'row', gap: 44, marginVertical: 8 },
-  middle: { flex: 1, minHeight: 100, overflow: 'hidden' }, rest: { flex: 1, padding: 18, justifyContent: 'space-between' }, cueRow: { flex: 1, flexDirection: 'row' }, cue: { flex: 1, padding: 18, justifyContent: 'space-between', gap: 6 },
-  pip: { width: 128, overflow: 'hidden' }, pipWide: { width: 164 }, pipSlim: { width: 92 }, grow: { position: 'absolute', right: 10, top: 10, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: 10, top: 10 },
-  numbers: { flexDirection: 'row', gap: 12 }, bar: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 42 }, rod: { width: 26, height: 4, borderRadius: 2 }, end: { width: 8, height: 6, borderRadius: 3 },
+  page: { flex: 1, paddingHorizontal: space.s20, gap: space.s10 }, startHead: { gap: space.s4, paddingTop: space.s12 }, big: { flexDirection: 'row', gap: space.s44, marginVertical: space.s8 },
+  middle: { flex: 1, minHeight: size.s100, overflow: 'hidden' }, rest: { flex: 1, padding: space.s18, justifyContent: 'space-between' }, cueRow: { flex: 1, flexDirection: 'row' }, cue: { flex: 1, padding: space.s18, justifyContent: 'space-between', gap: space.s6 },
+  pip: { width: size.s128, overflow: 'hidden' }, pipWide: { width: size.s164 }, pipSlim: { width: size.s92 }, grow: { position: 'absolute', right: at.s10, top: at.s10, width: size.s28, height: size.s28, borderRadius: radius.s14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: at.s10, top: at.s10 },
+  numbers: { flexDirection: 'row', gap: space.s12 }, bar: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: size.s42 }, rod: { width: size.s26, height: size.s4, borderRadius: radius.s2 }, end: { width: size.s8, height: size.s6, borderRadius: radius.s3 },
 });

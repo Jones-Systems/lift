@@ -10,6 +10,7 @@ import { Body } from './Body';
 import type { BodyHandle } from './bodyProps';
 import { answer, clock, elapsed, itemDone, kgText, logOf, minutesLeft, restLeft, setsDone, swapsFor, target, TITLE, totalSets, volume, type Action, type Item, type State } from './model';
 import { useTheme } from './theme';
+import { at, fade, radius, size, space, stroke, tone } from './tokens';
 
 export type Panel = 'list' | 'swap' | 'coach' | 'pause' | null;
 export type Api = { s: State; act: (a: Action) => void; now: number; open: (p: Panel) => void; calm: boolean; width: number; height: number; top: number; bottom: number };
@@ -78,7 +79,7 @@ export function Stepper({ field, size = 34, style, stacked }: { field: 'reps' | 
   const none = field === 'kg' && s.kg === null, off = s.phase !== 'set' && s.phase !== 'rest';
   const button = (by: 1 | -1) => <Round icon={by < 0 ? 'minus' : 'plus'} size={48} disabled={none || off} fill={capsule ? 'transparent' : th.sunken} color={th.accent} label={`${by < 0 ? 'Less' : 'More'} ${field === 'reps' ? 'reps' : 'weight'}`} testID={`lw1-${field}-${by < 0 ? 'less' : 'more'}`} onPress={() => act({ type: field, by })} />;
   const middle = none ? <T size={16} kind="strong" center>Bodyweight</T> : <><T size={size} kind="number" center testID={`lw1-${field}`}>{digits(value)}</T><T size={16} color={th.soft} center>{unit}</T></>;
-  const box = capsule && { backgroundColor: th.sunken, borderRadius: 40 };
+  const box = capsule && { backgroundColor: th.sunken, borderRadius: radius.s40 };
   if (stacked) return <View style={[s0.stack, style]} accessible={false}><View style={[s0.stackNumber, none && { height: Math.round(size * 1.02) + 21, justifyContent: 'center' }]} accessibilityLiveRegion="polite">{middle}</View><View style={[s0.stackButtons, box]}>{button(-1)}{button(1)}</View></View>;
   return <View style={[s0.stepper, box, style]}>{button(-1)}<View style={s0.stepMiddle} accessibilityLiveRegion="polite">{middle}</View>{button(1)}</View>;
 }
@@ -228,7 +229,7 @@ export function Panels({ panel }: { panel: Exclude<Panel, null> }) {
   const close = useMemo(() => () => { act({ type: 'resume', now: Date.now() }); open(null); }, [act, open]);
   return (
     <View style={StyleSheet.absoluteFill} testID={`lw1-panel-${panel}`}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: v, backgroundColor: 'rgba(28,45,59,0.26)' }]}><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={StyleSheet.absoluteFill} /></Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: v, backgroundColor: tone.scrim }]}><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={StyleSheet.absoluteFill} /></Animated.View>
       <Animated.View accessibilityViewIsModal style={[s0.sheet, { maxHeight: height * 0.86, backgroundColor: th.surface, boxShadow: th.lift, paddingBottom: Math.max(16, bottom), transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [60, 0] }) }], opacity: v }]}>
         <View style={s0.sheetHead}><T size={26} kind="title" accessibilityRole="header" style={s0.fill}>{NAMES[panel]}</T><Round icon="chevron-down" label="Close" fill={th.sunken} onPress={close} testID="lw1-close" /></View>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{panel === 'list' ? <ListPanel close={close} /> : panel === 'swap' ? <SwapPanel close={close} /> : panel === 'coach' ? <CoachPanel close={close} /> : <PausePanel close={close} />}</ScrollView>
@@ -239,22 +240,22 @@ export function Panels({ panel }: { panel: Exclude<Panel, null> }) {
 export { target, Icon };
 
 export const s0 = StyleSheet.create({
-  free: { fontVariant: [] }, tab: { fontVariant: ['tabular-nums'] }, center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, fill: { flex: 1 }, half: { minHeight: 58, borderRadius: 29 }, gap: { gap: 10 }, gap16: { gap: 18 },
-  row4: { flexDirection: 'row', alignItems: 'center', gap: 4 }, row8: { flexDirection: 'row', alignItems: 'center', gap: 8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  tap: { minWidth: 44, minHeight: 44 }, pressed: { opacity: 0.72, transform: [{ scale: 0.98 }] }, off: { opacity: 0.42 },
-  main: { minHeight: 58, paddingHorizontal: 22, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  quiet: { minHeight: 46, borderRadius: 23, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  round: { alignItems: 'center', justifyContent: 'center' }, clock: { minHeight: 46, borderRadius: 23, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 52 },
-  stack: { flex: 1, gap: 8 }, stackNumber: { alignItems: 'center' }, stackButtons: { flexDirection: 'row', justifyContent: 'center', gap: 14 },
-  undo: { minHeight: 44, justifyContent: 'center' }, undoIn: { flexDirection: 'row', alignItems: 'center', gap: 8 }, undoTap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, marginLeft: 'auto' },
-  setsRoll: { flexGrow: 0, flexShrink: 0 }, sets: { flexDirection: 'row', gap: 8 }, set: { flex: 1, minHeight: 60, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 7, justifyContent: 'center' }, setLarge: { flex: 0, minWidth: 120 }, setCompact: { minHeight: 44, borderRadius: 22, alignItems: 'center', paddingHorizontal: 2 },
-  edit: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 26, paddingLeft: 16, paddingRight: 6, paddingVertical: 6 },
-  moveSide: { position: 'absolute', right: 10, gap: 8 }, moveFoot: { position: 'absolute', left: 10, flexDirection: 'row', gap: 8 },
-  effort: { gap: 8 }, effortPick: { minWidth: 48, paddingHorizontal: 12 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 7 }, mark: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  finish: { flex: 1, gap: 10 }, finishRoll: { flex: 1, marginHorizontal: -20 }, finishIn: { gap: 22, paddingTop: 12, paddingBottom: 30, paddingHorizontal: 20 }, stats: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }, card: { paddingHorizontal: 20, paddingVertical: 10 }, result: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  option: { minHeight: 68, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  box: { flexDirection: 'row', alignItems: 'center', borderRadius: 29, paddingLeft: 18, paddingRight: 6, minHeight: 58 }, input: { flex: 1, minWidth: 0, minHeight: 46, outlineWidth: 0 },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 22, paddingTop: 16 }, sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+  free: { fontVariant: [] }, tab: { fontVariant: ['tabular-nums'] }, center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, fill: { flex: 1 }, half: { minHeight: size.s58, borderRadius: radius.s29 }, gap: { gap: space.s10 }, gap16: { gap: space.s18 },
+  row4: { flexDirection: 'row', alignItems: 'center', gap: space.s4 }, row8: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8 },
+  tap: { minWidth: size.s44, minHeight: size.s44 }, pressed: { opacity: fade.s0_72, transform: [{ scale: 0.98 }] }, off: { opacity: fade.s0_42 },
+  main: { minHeight: size.s58, paddingHorizontal: space.s22, paddingVertical: space.s10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s10 },
+  quiet: { minHeight: size.s46, borderRadius: radius.s23, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s7 },
+  round: { alignItems: 'center', justifyContent: 'center' }, clock: { minHeight: size.s46, borderRadius: radius.s23, paddingHorizontal: space.s16, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: size.s52 },
+  stack: { flex: 1, gap: space.s8 }, stackNumber: { alignItems: 'center' }, stackButtons: { flexDirection: 'row', justifyContent: 'center', gap: space.s14 },
+  undo: { minHeight: size.s44, justifyContent: 'center' }, undoIn: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, undoTap: { flexDirection: 'row', alignItems: 'center', gap: space.s6, paddingHorizontal: space.s10, marginLeft: 'auto' },
+  setsRoll: { flexGrow: 0, flexShrink: 0 }, sets: { flexDirection: 'row', gap: space.s8 }, set: { flex: 1, minHeight: size.s60, borderRadius: radius.s18, borderWidth: stroke.s1_5, paddingHorizontal: space.s10, paddingVertical: space.s7, justifyContent: 'center' }, setLarge: { flex: 0, minWidth: size.s120 }, setCompact: { minHeight: size.s44, borderRadius: radius.s22, alignItems: 'center', paddingHorizontal: space.s2 },
+  edit: { flexDirection: 'row', alignItems: 'center', gap: space.s8, borderRadius: radius.s26, paddingLeft: space.s16, paddingRight: space.s6, paddingVertical: space.s6 },
+  moveSide: { position: 'absolute', right: at.s10, gap: space.s8 }, moveFoot: { position: 'absolute', left: at.s10, flexDirection: 'row', gap: space.s8 },
+  effort: { gap: space.s8 }, effortPick: { minWidth: size.s48, paddingHorizontal: space.s12 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.s14, minHeight: size.s60, paddingVertical: space.s7 }, mark: { width: size.s32, height: size.s32, borderRadius: radius.s16, alignItems: 'center', justifyContent: 'center' },
+  finish: { flex: 1, gap: space.s10 }, finishRoll: { flex: 1, marginHorizontal: -space.s20 }, finishIn: { gap: space.s22, paddingTop: space.s12, paddingBottom: space.s30, paddingHorizontal: space.s20 }, stats: { flexDirection: 'row', justifyContent: 'space-between', gap: space.s12, flexWrap: 'wrap' }, card: { paddingHorizontal: space.s20, paddingVertical: space.s10 }, result: { minHeight: size.s48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8, paddingVertical: space.s6 },
+  option: { minHeight: size.s68, borderRadius: radius.s24, paddingHorizontal: space.s18, paddingVertical: space.s10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s10 },
+  box: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.s29, paddingLeft: space.s18, paddingRight: space.s6, minHeight: size.s58 }, input: { flex: 1, minWidth: 0, minHeight: size.s46, outlineWidth: 0 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: radius.s32, borderTopRightRadius: radius.s32, paddingHorizontal: space.s22, paddingTop: space.s16 }, sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: space.s10 },
 });

@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLarge, CoachButton, Enter, Finish, ListButton, Main, MoreRest, Movement, PauseButton, Quiet, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { itemDone, kgText, minutesLeft, partner, setsDone, TITLE, totalSets, type Item } from './model';
 import { useTheme } from './theme';
+import { radius, share, size, space } from './tokens';
 
 const plan = (it: Item) => `${it.sets} × ${it.reps} · ${kgText(it.kg, it.each)}`;
 export function V2() {
@@ -51,7 +52,7 @@ export function V2() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 18, gap: 10 }, head: { paddingTop: 12, gap: 4 }, groups: { gap: 12, paddingVertical: 10 }, group: { padding: 20, flexDirection: 'row', gap: 18, minHeight: 92, alignItems: 'center' }, tallQuiet: { minHeight: 58, borderRadius: 29 },
-  slots: { flex: 1, gap: 10 }, wait: { minHeight: 72, paddingHorizontal: 20, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }, open: { flex: 1, padding: 10, gap: 10 }, split: { flex: 1, flexDirection: 'row', gap: 14 },
-  stage: { width: '46%', borderRadius: 20 }, words: { flex: 1, gap: 8, paddingVertical: 6, justifyContent: 'center' }, steps: { flexDirection: 'row', gap: 14 },
+  page: { flex: 1, paddingHorizontal: space.s18, gap: space.s10 }, head: { paddingTop: space.s12, gap: space.s4 }, groups: { gap: space.s12, paddingVertical: space.s10 }, group: { padding: space.s20, flexDirection: 'row', gap: space.s18, minHeight: size.s92, alignItems: 'center' }, tallQuiet: { minHeight: size.s58, borderRadius: radius.s29 },
+  slots: { flex: 1, gap: space.s10 }, wait: { minHeight: size.s72, paddingHorizontal: space.s20, paddingVertical: space.s10, flexDirection: 'row', alignItems: 'center', gap: space.s10 }, open: { flex: 1, padding: space.s10, gap: space.s10 }, split: { flex: 1, flexDirection: 'row', gap: space.s14 },
+  stage: { width: share.p46, borderRadius: radius.s20 }, words: { flex: 1, gap: space.s8, paddingVertical: space.s6, justifyContent: 'center' }, steps: { flexDirection: 'row', gap: space.s14 },
 });

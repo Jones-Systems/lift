@@ -6,10 +6,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useLarge, CoachButton, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, muscles, PauseButton, Round, s0, Sets, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { clock, minutesLeft, target, TITLE, totalSets } from './model';
 import { steel, useTheme, type Theme } from './theme';
+import { at, radius, size, space, tone } from './tokens';
 
 export const instrument: Theme = {
   ...steel, id: 'instrument', page: '#e9f0f5', surface: '#ffffff', sunken: '#e4ecf2', tint: '#d7e4ee', accent: '#1d5f94', soft: '#465b6d', title: 'BarlowSemiCondensed600', number: 'BarlowSemiCondensed600', radius: 22, button: 29,
-  look: { ...steel.look, sky: ['#f7fafc', '#dde8f0'], mat: '#c9d7e2', matEdge: '#aabdcb', top: '#a7b6c2', trim: '#dfe7ed', shorts: '#4b5f71', main: ['#8dbbe0', '#3b86c0', '#0f5f9f'], help: ['#c5dcec', '#9dc1da', '#78a5c4'] },
+  look: { ...steel.look, sky: ['#f7fafc', '#dde8f0'], mat: '#c9d7e2', matEdge: '#aabdcb', top: tone.topInstrument, trim: '#dfe7ed', shorts: '#4b5f71', main: ['#8dbbe0', '#3b86c0', '#0f5f9f'], help: ['#c5dcec', '#9dc1da', '#78a5c4'] },
 };
 const TICK = 13;
 /** A fine upright scale. Slide it, or use the plus and minus at its ends. The number beside the pointer is the one that counts. */
@@ -22,9 +23,9 @@ function Scale({ field, high, side }: { field: 'reps' | 'kg'; high: number; side
     <View style={[st.scale, { alignItems: align }]}>
       <Round icon="plus" size={48} color={th.accent} label={field === 'reps' ? 'More reps' : 'More weight'} testID={`lw1-${field}-more`} onPress={() => act({ type: field, by: 1 })} />
       <GestureDetector gesture={slide}><View style={[st.ticks, { height: high - 112, alignItems: align }]} accessibilityRole="adjustable" accessibilityLabel={field === 'reps' ? 'Reps' : 'Weight in kilos'} accessibilityValue={{ text: String(value) }}>
-        <View style={{ alignItems: align }}>{Array.from({ length: half }, (_, i) => half - i).map((k) => <View key={k} style={st.tick}><View style={{ width: Math.round((value + k * step) / step) % 5 === 0 ? 22 : 12, height: 2, borderRadius: 1, backgroundColor: th.ink, opacity: 0.36 * (1 - k / (half + 1)) + 0.06 }} /></View>)}</View>
+        <View style={{ alignItems: align }}>{Array.from({ length: half }, (_, i) => half - i).map((k) => <View key={k} style={st.tick}><View style={{ width: Math.round((value + k * step) / step) % 5 === 0 ? 22 : 12, height: size.s2, borderRadius: radius.s1, backgroundColor: th.ink, opacity: 0.36 * (1 - k / (half + 1)) + 0.06 }} /></View>)}</View>
         <View style={[st.value, side === 'right' && st.valueRight]}><View style={[st.pointer, { backgroundColor: th.accent }]} /><View style={st.plate}><T size={48} kind="number" testID={`lw1-${field}`} style={side === 'right' && st.end}>{value}</T><T size={16} color={th.soft} style={[st.unit, side === 'right' && st.end]}>{field === 'reps' ? 'reps' : it.each ? 'kg each' : 'kg'}</T></View></View>
-        <View style={{ alignItems: align }}>{Array.from({ length: half }, (_, i) => i + 1).map((k) => <View key={k} style={st.tick}><View style={{ width: Math.round((value - k * step) / step) % 5 === 0 ? 22 : 12, height: 2, borderRadius: 1, backgroundColor: th.ink, opacity: value - k * step < floor ? 0 : 0.36 * (1 - k / (half + 1)) + 0.06 }} /></View>)}</View>
+        <View style={{ alignItems: align }}>{Array.from({ length: half }, (_, i) => i + 1).map((k) => <View key={k} style={st.tick}><View style={{ width: Math.round((value - k * step) / step) % 5 === 0 ? 22 : 12, height: size.s2, borderRadius: radius.s1, backgroundColor: th.ink, opacity: value - k * step < floor ? 0 : 0.36 * (1 - k / (half + 1)) + 0.06 }} /></View>)}</View>
       </View></GestureDetector>
       <Round icon="minus" size={48} color={th.accent} label={field === 'reps' ? 'Fewer reps' : 'Less weight'} testID={`lw1-${field}-less`} onPress={() => act({ type: field, by: -1 })} />
     </View>
@@ -58,7 +59,7 @@ export function V10() {
   );
 }
 const st = StyleSheet.create({
-  pad: { paddingHorizontal: 20 }, bar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }, title: { position: 'absolute', left: 20, right: 20 }, low: { position: 'absolute', left: 12, right: 12, borderRadius: 34, padding: 16, gap: 8, justifyContent: 'space-between' },
-  frost: { backgroundColor: 'rgba(255,255,255,0.84)', boxShadow: '0 10px 34px rgba(28,45,59,0.12)' }, say: { minHeight: 56, justifyContent: 'center' }, cue: { justifyContent: 'center' }, scales: { position: 'absolute', left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between' },
-  scale: { justifyContent: 'space-between' }, ticks: { justifyContent: 'center', overflow: 'hidden', minWidth: 96 }, tick: { height: TICK, justifyContent: 'center' }, value: { flexDirection: 'row', alignItems: 'center', gap: 8 }, valueRight: { flexDirection: 'row-reverse' }, pointer: { width: 22, height: 4, borderRadius: 2 }, plate: { backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 20, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 6 }, unit: { marginTop: -4 }, end: { textAlign: 'right' },
+  pad: { paddingHorizontal: space.s20 }, bar: { position: 'absolute', left: at.s16, right: at.s16, flexDirection: 'row', justifyContent: 'space-between' }, title: { position: 'absolute', left: at.s20, right: at.s20 }, low: { position: 'absolute', left: at.s12, right: at.s12, borderRadius: radius.s34, padding: space.s16, gap: space.s8, justifyContent: 'space-between' },
+  frost: { backgroundColor: tone.glass84, boxShadow: '0 10px 34px rgba(28,45,59,0.12)' }, say: { minHeight: size.s56, justifyContent: 'center' }, cue: { justifyContent: 'center' }, scales: { position: 'absolute', left: at.s14, right: at.s14, flexDirection: 'row', justifyContent: 'space-between' },
+  scale: { justifyContent: 'space-between' }, ticks: { justifyContent: 'center', overflow: 'hidden', minWidth: size.s96 }, tick: { height: TICK, justifyContent: 'center' }, value: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, valueRight: { flexDirection: 'row-reverse' }, pointer: { width: size.s22, height: size.s4, borderRadius: radius.s2 }, plate: { backgroundColor: tone.glass82, borderRadius: radius.s20, paddingHorizontal: space.s12, paddingTop: space.s2, paddingBottom: space.s6 }, unit: { marginTop: -space.s4 }, end: { textAlign: 'right' },
 });

@@ -1,6 +1,7 @@
 // The look shared by the ten versions: cool white, deep blue-grey ink and one steel-blue accent, on the app's own type and
 // round shapes. The three design versions start from this and change light, material, lettering and how the body is lit.
 import { createContext, useContext } from 'react';
+import { tone } from './tokens';
 
 export type BodyLook = {
   sky: readonly [string, string]; mat: string; matEdge: string; main: readonly [string, string, string]; help: readonly [string, string, string];
@@ -13,7 +14,7 @@ export type Theme = {
 };
 const look: BodyLook = {
   sky: ['#eef4f8', '#dfe9f0'], mat: '#c3d3df', matEdge: '#a9bdcc', main: ['#8fb4d0', '#4d86ae', '#1f5b87'], help: ['#c3d4e0', '#9db8cb', '#7d9db5'],
-  top: '#8fa3b3', trim: '#d7e0e7', shorts: '#3d5163', shoe: '#5c6f7f', plate: '#4a5f70', plateInner: '#9fb3c2',
+  top: tone.topSteel, trim: '#d7e0e7', shorts: '#3d5163', shoe: '#5c6f7f', plate: '#4a5f70', plateInner: '#9fb3c2',
 };
 export const steel: Theme = {
   id: 'steel', page: '#f4f8fb', rest: '#e3edf4', surface: '#ffffff', sunken: '#e8eff5', ink: '#1c2d3b', soft: '#4d6173', line: '#cfdbe4', accent: '#235f8b', onAccent: '#ffffff', tint: '#dbe8f2',

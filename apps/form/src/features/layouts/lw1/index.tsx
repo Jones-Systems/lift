@@ -17,6 +17,7 @@ import { V7 } from './v7';
 import { porcelain, V8 } from './v8';
 import { slate, V9 } from './v9';
 import { instrument, V10 } from './v10';
+import { size } from './tokens';
 
 export const VERSIONS: readonly { title: string; View: ComponentType; theme?: Theme }[] = [
   { title: '1. Numbers lead, one set at a time', View: V1 },
@@ -65,4 +66,4 @@ export function Lw1App({ index, name, text }: { index: number; name?: string | n
     </TextScaleOverride></ApiContext.Provider></ThemeContext.Provider>
   );
 }
-const st = StyleSheet.create({ desk: { flex: 1, alignItems: 'center', justifyContent: 'center' }, phone: { flex: 1, width: '100%', maxWidth: 440, maxHeight: 956, overflow: 'hidden' } });
+const st = StyleSheet.create({ desk: { flex: 1, alignItems: 'center', justifyContent: 'center' }, phone: { flex: 1, width: '100%', maxWidth: size.s440, maxHeight: size.s956, overflow: 'hidden' } });

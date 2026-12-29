@@ -5,11 +5,12 @@ import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 import { useLarge, CoachButton, Effort, Enter, Finish, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { kgText, minutesLeft, TITLE, totalSets } from './model';
 import { steel, ThemeContext, useTheme, type Theme } from './theme';
+import { at, share, size, space, tone } from './tokens';
 
 export const slate: Theme = {
   ...steel, id: 'slate', page: '#eff5f9', rest: '#b4cadb', surface: '#ffffff', sunken: '#dfe9f0', tint: '#d2e1ec', ink: '#13283a', soft: '#3f5669', accent: '#17527e', line: '#b9ccda',
   title: 'SchibstedGrotesk_700Bold', number: 'SchibstedGrotesk_800ExtraBold', radius: 30, button: 20, shadow: 'none',
-  look: { ...steel.look, sky: ['#eff5f9', '#eff5f9'], mat: '#c5d6e3', matEdge: '#a8bfd0', top: '#5f7f99', trim: '#b7cad8', shorts: '#2b4256', shoe: '#476074', main: ['#7fa8c6', '#2f719f', '#0f4a76'] },
+  look: { ...steel.look, sky: ['#eff5f9', '#eff5f9'], mat: '#c5d6e3', matEdge: '#a8bfd0', top: tone.topField, trim: '#b7cad8', shorts: '#2b4256', shoe: '#476074', main: ['#7fa8c6', '#2f719f', '#0f4a76'] },
 };
 /** The same colours, tuned to stand on the steel field. */
 const field: Theme = { ...slate, page: slate.rest, surface: '#d3e1ec', sunken: '#c5d7e4', tint: '#d9e6ef', soft: '#2c4356', line: '#8fabbf' };
@@ -51,6 +52,6 @@ export function V9() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 20, gap: 10 }, head: { paddingTop: 16, gap: 8 }, names: { gap: 16, paddingVertical: 16 }, top: { flex: 1, minHeight: 190 }, cue: { alignSelf: 'stretch' }, rest: { flex: 1, justifyContent: 'center', gap: 22 },
-  figure: { position: 'absolute', right: -20, bottom: 0, width: '80%', height: '66%' }, figureSmall: { width: '52%', height: '50%' }, dots: { position: 'absolute', left: -8, bottom: 0, flexDirection: 'row' }, dotTap: { alignItems: 'center', justifyContent: 'center' }, steps: { flexDirection: 'row', gap: 14 },
+  page: { flex: 1, paddingHorizontal: space.s20, gap: space.s10 }, head: { paddingTop: space.s16, gap: space.s8 }, names: { gap: space.s16, paddingVertical: space.s16 }, top: { flex: 1, minHeight: size.s190 }, cue: { alignSelf: 'stretch' }, rest: { flex: 1, justifyContent: 'center', gap: space.s22 },
+  figure: { position: 'absolute', right: -at.s20, bottom: 0, width: share.p80, height: share.p66 }, figureSmall: { width: share.p52, height: share.p50 }, dots: { position: 'absolute', left: -at.s8, bottom: 0, flexDirection: 'row' }, dotTap: { alignItems: 'center', justifyContent: 'center' }, steps: { flexDirection: 'row', gap: space.s14 },
 });

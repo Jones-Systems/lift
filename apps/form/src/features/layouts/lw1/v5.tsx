@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { CoachButton, EditSet, Enter, Finish, Icon, Main, MoreRest, Movement, PauseButton, RestClock, Round, s0, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { itemDone, kgText, loggedSets, logOf, minutesLeft, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
+import { at, radius, size, space, stroke } from './tokens';
 
 const BAR = 44, GAP = 6, GROUP = 26;
 function Chart({ high, onPick, picked }: { high: number; onPick: (item: number, set: number) => void; picked: { item: number; set: number } | null }) {
@@ -12,7 +13,7 @@ function Chart({ high, onPick, picked }: { high: number; onPick: (item: number, 
   const left = s.items.slice(0, s.at).reduce((n, it) => n + it.sets * (BAR + GAP) + GROUP, 0) + (s.set - 1) * (BAR + GAP);
   useEffect(() => { const id = setTimeout(() => roll.current?.scrollTo({ x: s.phase === 'done' || s.phase === 'saved' ? 0 : Math.max(0, left - width * 0.34), animated: !calm }), 60); return () => clearTimeout(id); }, [left, width, calm, s.phase]);
   return (
-    <ScrollView ref={roll} horizontal showsHorizontalScrollIndicator={false} style={{ height: high, flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={st.chart} testID="lw1-chart">
+    <ScrollView ref={roll} horizontal showsHorizontalScrollIndicator={false} style={{ height: high, flexGrow: 0, marginHorizontal: -space.s20 }} contentContainerStyle={st.chart} testID="lw1-chart">
       {s.items.map((it, i) => (
         <View key={`${it.id}${i}`} style={st.group}>
           <View style={st.bars}>{Array.from({ length: it.sets }, (_, k) => {
@@ -62,8 +63,8 @@ export function V5() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 20, gap: 10 }, head: { paddingTop: 12, gap: 4 }, mid: { flex: 1, justifyContent: 'center', gap: 10 }, chart: { paddingHorizontal: 20, paddingTop: 6 }, group: { width: undefined, paddingRight: GROUP - GAP }, bars: { flexDirection: 'row', gap: GAP, alignItems: 'flex-end', marginBottom: 6 },
-  slot: { width: BAR, justifyContent: 'flex-end' }, bar: { borderRadius: 16, borderWidth: 2, justifyContent: 'flex-end', paddingBottom: 8 }, last: { position: 'absolute', left: 7, right: 7, height: 4, borderRadius: 2 }, key: { minHeight: 26 }, keyBar: { width: 14, height: 14, borderRadius: 5 }, keyMark: { width: 20, height: 4, borderRadius: 2, marginLeft: 10 },
-  panel: { flex: 1, minHeight: 104, overflow: 'hidden' }, now: { flex: 1, flexDirection: 'row' }, words: { flex: 1, padding: 16, gap: 6, justifyContent: 'center' }, pip: { width: 124 }, grow: { position: 'absolute', right: 10, top: 10, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: 10, top: 10 },
-  rest: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', padding: 18 }, steps: { flexDirection: 'row', gap: 14 },
+  page: { flex: 1, paddingHorizontal: space.s20, gap: space.s10 }, head: { paddingTop: space.s12, gap: space.s4 }, mid: { flex: 1, justifyContent: 'center', gap: space.s10 }, chart: { paddingHorizontal: space.s20, paddingTop: space.s6 }, group: { width: undefined, paddingRight: GROUP - GAP }, bars: { flexDirection: 'row', gap: GAP, alignItems: 'flex-end', marginBottom: space.s6 },
+  slot: { width: BAR, justifyContent: 'flex-end' }, bar: { borderRadius: radius.s16, borderWidth: stroke.s2, justifyContent: 'flex-end', paddingBottom: space.s8 }, last: { position: 'absolute', left: at.s7, right: at.s7, height: size.s4, borderRadius: radius.s2 }, key: { minHeight: size.s26 }, keyBar: { width: size.s14, height: size.s14, borderRadius: radius.s5 }, keyMark: { width: size.s20, height: size.s4, borderRadius: radius.s2, marginLeft: space.s10 },
+  panel: { flex: 1, minHeight: size.s104, overflow: 'hidden' }, now: { flex: 1, flexDirection: 'row' }, words: { flex: 1, padding: space.s16, gap: space.s6, justifyContent: 'center' }, pip: { width: size.s124 }, grow: { position: 'absolute', right: at.s10, top: at.s10, width: size.s28, height: size.s28, borderRadius: radius.s14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: at.s10, top: at.s10 },
+  rest: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: space.s6, justifyContent: 'space-between', alignItems: 'center', padding: space.s18 }, steps: { flexDirection: 'row', gap: space.s14 },
 });

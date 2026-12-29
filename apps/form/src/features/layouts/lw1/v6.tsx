@@ -6,6 +6,7 @@ import { useTextScale } from '../../../variants/a/theme';
 import { Enter, Finish, Icon, ListButton, Main, Movement, PauseButton, Quiet, Round, s0, SwapButton, T, Undo, useApi, useFlow } from './kit';
 import { answer, clock, kgText, minutesLeft, readSet, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
+import { radius, share, size, space } from './tokens';
 
 export function V6() {
   const { s, act, top, bottom, height, open, calm } = useApi(), small = height < 720, th = useTheme(), { it, cues, main, resting, left } = useFlow(), { fontScale } = useTextScale(), [text, setText] = useState(''), [show, setShow] = useState(!small), [topic, setTopic] = useState(''), roll = useRef<ScrollView | null>(null);
@@ -49,6 +50,6 @@ export function V6() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 18, gap: 8 }, coachHead: { minHeight: 46, paddingTop: 12 }, talk: { flexGrow: 1, justifyContent: 'flex-end', gap: 12, paddingTop: 8, paddingBottom: 18, paddingHorizontal: 18 }, talkBox: { marginHorizontal: -18, marginBottom: -12 }, you: { alignSelf: 'flex-end', maxWidth: '82%', borderRadius: 22, borderBottomRightRadius: 8, paddingHorizontal: 16, paddingVertical: 11 }, coach: { maxWidth: '86%', paddingHorizontal: 4 },
-  card: { padding: 20, gap: 10, borderBottomLeftRadius: 8 }, plan: { gap: 10, paddingVertical: 4 }, stage: { height: 220, borderRadius: 20 }, show: { alignSelf: 'flex-start' }, picks: { flexGrow: 0, marginHorizontal: -18 }, picksIn: { gap: 8, paddingHorizontal: 18 }, input: { marginLeft: 10 },
+  page: { flex: 1, paddingHorizontal: space.s18, gap: space.s8 }, coachHead: { minHeight: size.s46, paddingTop: space.s12 }, talk: { flexGrow: 1, justifyContent: 'flex-end', gap: space.s12, paddingTop: space.s8, paddingBottom: space.s18, paddingHorizontal: space.s18 }, talkBox: { marginHorizontal: -space.s18, marginBottom: -space.s12 }, you: { alignSelf: 'flex-end', maxWidth: share.p82, borderRadius: radius.s22, borderBottomRightRadius: radius.s8, paddingHorizontal: space.s16, paddingVertical: space.s11 }, coach: { maxWidth: share.p86, paddingHorizontal: space.s4 },
+  card: { padding: space.s20, gap: space.s10, borderBottomLeftRadius: radius.s8 }, plan: { gap: space.s10, paddingVertical: space.s4 }, stage: { height: size.s220, borderRadius: radius.s20 }, show: { alignSelf: 'flex-start' }, picks: { flexGrow: 0, marginHorizontal: -space.s18 }, picksIn: { gap: space.s8, paddingHorizontal: space.s18 }, input: { marginLeft: space.s10 },
 });

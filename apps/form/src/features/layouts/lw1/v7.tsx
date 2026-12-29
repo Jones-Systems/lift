@@ -6,6 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useLarge, CoachButton, Effort, Enter, Finish, Icon, Line, ListButton, Main, MoreRest, Movement, PauseButton, Round, s0, Sets, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { clock, minutesLeft, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
+import { at, fade, radius, size, space, tone } from './tokens';
 
 const CELL = 58;
 /** Five neighbouring numbers. Tap one or slide the row; the chosen number always stands in the middle. */
@@ -59,8 +60,8 @@ export function V7() {
   );
 }
 const st = StyleSheet.create({
-  pad: { paddingHorizontal: 20 }, sheet: { borderTopLeftRadius: 34, borderTopRightRadius: 34, marginTop: -28, paddingHorizontal: 20, paddingTop: 16, gap: 8 }, bar: { position: 'absolute', left: 18, right: 18, flexDirection: 'row', justifyContent: 'space-between' }, over: { position: 'absolute', left: 18, right: 68, bottom: 40 },
-  glass: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.88)', borderRadius: 24, paddingHorizontal: 18, paddingVertical: 12 }, restGlass: { flexDirection: 'row', alignItems: 'center', gap: 16 }, link: { justifyContent: 'center', paddingHorizontal: 6 }, long: { flexDirection: 'row', gap: 16 },
-  thumb: { flexDirection: 'row', alignItems: 'center', gap: 14 }, left: { flexDirection: 'row-reverse' }, strip: { flexDirection: 'row', height: 48, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }, none: { justifyContent: 'center' }, cellLarge: { width: 82 }, cell: { width: CELL, minWidth: 0, justifyContent: 'center', flexShrink: 1 }, edge: { opacity: 0.7 },
-  go: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' }, goBox: { alignItems: 'center', gap: 8 },
+  pad: { paddingHorizontal: space.s20 }, sheet: { borderTopLeftRadius: radius.s34, borderTopRightRadius: radius.s34, marginTop: -space.s28, paddingHorizontal: space.s20, paddingTop: space.s16, gap: space.s8 }, bar: { position: 'absolute', left: at.s18, right: at.s18, flexDirection: 'row', justifyContent: 'space-between' }, over: { position: 'absolute', left: at.s18, right: at.s68, bottom: at.s40 },
+  glass: { alignSelf: 'flex-start', backgroundColor: tone.glass88, borderRadius: radius.s24, paddingHorizontal: space.s18, paddingVertical: space.s12 }, restGlass: { flexDirection: 'row', alignItems: 'center', gap: space.s16 }, link: { justifyContent: 'center', paddingHorizontal: space.s6 }, long: { flexDirection: 'row', gap: space.s16 },
+  thumb: { flexDirection: 'row', alignItems: 'center', gap: space.s14 }, left: { flexDirection: 'row-reverse' }, strip: { flexDirection: 'row', height: size.s48, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }, none: { justifyContent: 'center' }, cellLarge: { width: size.s82 }, cell: { width: CELL, minWidth: 0, justifyContent: 'center', flexShrink: 1 }, edge: { opacity: fade.s0_7 },
+  go: { width: size.s88, height: size.s88, borderRadius: radius.s44, alignItems: 'center', justifyContent: 'center' }, goBox: { alignItems: 'center', gap: space.s8 },
 });
