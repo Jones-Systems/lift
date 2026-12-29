@@ -9,7 +9,7 @@ import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewE
 import { URGENT_SIGNS } from './facts';
 import { Button, Evidence, LightField, s, Settle, Sheet, SkinProvider, Tap, TextButton, Txt, useSkin, type OpenSheet, type Skin } from './kit';
 import { EXAMPLE, INITIAL, isStep, missing, momentOf, SKIPPABLE, STEPS, STEP_IDS, summary, type Answers, type StepId } from './model';
-import { Plan, Start } from './plan';
+import { Confirm, Plan, Start } from './plan';
 import { About, Ahead, Asks, Careful, Experience, LookStep, Moments, PlaceStep, Research, Today, Week, Welcome, type StepProps, type UndoState } from './screens';
 import { DEFAULT_TYPE, EASIER_SCALE, easier, GROUNDS, S, TYPE_SETS, type TypeSetId } from './tokens';
 import { buildWorkout } from './model';
@@ -28,7 +28,7 @@ function announce(screen: string) {
   } catch { /* A sandboxed frame may refuse; the page works the same. */ }
 }
 
-type Panel = { kind: 'evidence'; sheet: Parameters<OpenSheet>[0] } | { kind: 'answers' } | { kind: 'urgent' } | { kind: 'account' } | null;
+type Panel = { kind: 'evidence'; sheet: Parameters<OpenSheet>[0] } | { kind: 'answers' } | { kind: 'urgent' } | { kind: 'account' } | { kind: 'confirm' } | null;
 
 export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
   const first: StepId = isStep(initialStep) ? initialStep : initialStep === 'workout' ? 'start' : 'welcome';
@@ -59,7 +59,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
       case 'moments': return <Moments {...p} />; case 'today': return <Today {...p} />; case 'asks': return <Asks {...p} />; case 'experience': return <Experience {...p} />;
       case 'week': return <Week {...p} />; case 'place': return <PlaceStep {...p} />; case 'ahead': return <Ahead {...p} />; case 'careful': return <Careful {...p} />; case 'about': return <About {...p} />;
       case 'research': return <Research {...p} />; case 'look': return <LookStep {...p} />; case 'plan': return <Plan {...p} />;
-      case 'start': return <Start p={p} saved={saved} onSave={setSaved} onAccount={() => setPanel({ kind: 'account' })} onWorkout={() => setWorkout(true)} />; default: return null;
+      case 'start': return <Start p={p} saved={saved} onSave={setSaved} onAccount={() => setPanel({ kind: 'account' })} onConfirm={() => setPanel({ kind: 'confirm' })} />; default: return null;
     }
   })();
 
@@ -83,6 +83,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
             )}
         </View>
         {panel?.kind === 'evidence' ? <Evidence sheet={panel.sheet} onClose={close} /> : null}
+        {panel?.kind === 'confirm' ? <Confirm a={a} onClose={close} onStart={() => { setPanel(null); setWorkout(true); }} /> : null}
         {panel?.kind === 'answers' ? <AnswersSheet a={a} step={step} far={far} onGo={go} onClose={close} onRestart={() => { setA(INITIAL); setFar(1); go('moments'); }} /> : null}
         {panel?.kind === 'urgent' ? (
           <Sheet title="Get help now" onClose={close} testID="purpose-urgent-sheet"><Txt>Stop exercising and call 911 or go to an emergency department if you have any one of these:</Txt>{URGENT_SIGNS.map((x) => <Txt key={x} as="strong">{x}</Txt>)}<Txt as="small" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</Txt></Sheet>
@@ -97,7 +98,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
 const LABEL: Partial<Record<StepId, string>> = { asks: 'Continue to you', ahead: 'Continue', look: 'See my plan', plan: 'This is right for me' };
 
 function Header({ step, lead, onBack, onAnswers, onSkip }: { step: StepId; lead: string | null; onBack: () => void; onAnswers: () => void; onSkip?: () => void }) {
-  const { g } = useSkin(), at = STEP_IDS.indexOf(step), total = STEPS.length - 1;
+  const { g, large } = useSkin(), at = STEP_IDS.indexOf(step), total = STEPS.length - 1;
   return (
     <View style={o.header}>
       <Tap onPress={onBack} accessibilityLabel="Back" testID="purpose-back" style={s.round}><Icon name="arrow-left" size="notice" color={g.ink} /></Tap>
@@ -105,7 +106,7 @@ function Header({ step, lead, onBack, onAnswers, onSkip }: { step: StepId; lead:
         <Txt as="smallStrong" numberOfLines={1}>{lead && step !== 'moments' ? `form for ${lead}` : 'form'}</Txt>
         <View style={[o.track, { backgroundColor: g.line }]}><View style={[o.fillBar, { backgroundColor: g.accent, width: `${(at / total) * 100}%` }]} /></View>
       </Tap>
-      {onSkip ? <Tap onPress={onSkip} testID="purpose-skip" style={o.skip}><Txt as="smallStrong">Skip</Txt></Tap> : <View style={o.skip}><Txt as="small" tone="soft">{at} of {total}</Txt></View>}
+      {onSkip ? <Tap onPress={onSkip} testID="purpose-skip" style={o.skip}><Txt as="smallStrong">Skip</Txt></Tap> : large ? null : <View style={o.skip}><Txt as="small" tone="soft">{at} of {total}</Txt></View>}
     </View>
   );
 }

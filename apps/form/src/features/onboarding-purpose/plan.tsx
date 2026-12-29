@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT, MoveFigure } from './figure';
 import { Button, Choice, Help, s, Segments, Settle, Sheet, Tap, TextButton, Thread, Txt, UndoLine, useSkin } from './kit';
-import { buildWorkout, checkFirst, DAY_NAMES, heldBack, list, momentOf, patternOf, sortDays, upcoming, versionsFor, warmUp, type Planned, type Reminder } from './model';
+import { buildWorkout, checkFirst, DAY_NAMES, heldBack, list, momentOf, patternOf, sortDays, upcoming, versionsFor, warmUp, type Answers, type Planned, type Reminder } from './model';
 import { cap, Head, l, type StepProps } from './screens';
 import { R, S } from './tokens';
 
@@ -79,8 +79,8 @@ function Row({ x, p, which, open, onOpen }: { x: Planned; p: StepProps; which: '
 }
 
 const REMIND: readonly { id: Reminder; label: string }[] = [{ id: 'morning', label: 'Morning' }, { id: 'evening', label: 'Evening' }, { id: 'none', label: 'None' }];
-export function Start({ p, saved, onSave, onAccount, onWorkout }: { p: StepProps; saved: boolean; onSave: (saved: boolean) => void; onAccount: () => void; onWorkout: () => void }) {
-  const { a } = p, plan = buildWorkout(a), next = upcoming(a, new Date(), 1)[0], [confirm, setConfirm] = useState(false), lead = a.moments[0] ? momentOf(a.moments[0]) : null;
+export function Start({ p, saved, onSave, onAccount, onConfirm }: { p: StepProps; saved: boolean; onSave: (saved: boolean) => void; onAccount: () => void; onConfirm: () => void }) {
+  const { a } = p, plan = buildWorkout(a), next = upcoming(a, new Date(), 1)[0], lead = a.moments[0] ? momentOf(a.moments[0]) : null;
   return (
     <>
       <Head title={next ? `${dayName(next.date)} is your first workout` : 'Your first workout'} sub={`Whole body A, ${a.minutes} minutes, ${plan.length} movements.`} />
@@ -95,18 +95,17 @@ export function Start({ p, saved, onSave, onAccount, onWorkout }: { p: StepProps
         <Thread id="saved" testID="purpose-saved"><Txt as="heading">Kept for {next ? longDate(next.date) : 'your first day'}.</Txt><Txt tone="soft">{lead ? `form, for ${lead.short}.` : 'Your plan is ready.'}</Txt>
           <View style={[s.row, s.wrap]}><TextButton label="Undo" onPress={() => onSave(false)} testID="purpose-undo-save" /><TextButton label="Create an account to keep it on every device" onPress={onAccount} testID="purpose-create" /></View></Thread>
       ) : <Button label={next ? `Keep it for ${dayName(next.date)}` : 'Keep it'} onPress={() => onSave(true)} testID="purpose-keep" />}
-      <Button quiet label="Look at it now" onPress={() => setConfirm(true)} testID="purpose-open-first" hint="Shows what is in the workout. It does not start." />
-      {confirm ? <Confirm p={p} plan={plan} onClose={() => setConfirm(false)} onStart={() => { setConfirm(false); onWorkout(); }} /> : null}
+      <Button quiet label="Look at it now" onPress={onConfirm} testID="purpose-open-first" hint="Shows what is in the workout. It does not start." />
     </>
   );
 }
 
-export function Confirm({ p, plan, onClose, onStart }: { p: StepProps; plan: readonly Planned[]; onClose: () => void; onStart: () => void }) {
-  const [ok, setOk] = useState(false), needs = checkFirst(p.a), [asked, setAsked] = useState(false);
+export function Confirm({ a, onClose, onStart }: { a: Answers; onClose: () => void; onStart: () => void }) {
+  const plan = buildWorkout(a), [ok, setOk] = useState(false), needs = checkFirst(a), [asked, setAsked] = useState(false);
   return (
     <Sheet title="Start Whole body A?" onClose={onClose} testID="purpose-confirm"
       footer={<><Button label="Start workout" onPress={() => { if (needs && !ok) setAsked(true); else onStart(); }} testID="purpose-start-workout" /><View style={l.centerRow}><TextButton center label="Not now" onPress={onClose} testID="purpose-not-now" /></View></>}>
-      <Txt tone="soft">{p.a.minutes} minutes, starting with a {warmUp(p.a)}-minute warm-up.</Txt>
+      <Txt tone="soft">{a.minutes} minutes, starting with a {warmUp(a)}-minute warm-up.</Txt>
       <View style={l.gap8}>{plan.map((x) => <View key={x.pattern.id}><Txt as="strong">{x.version.name}</Txt><Txt as="small" tone="soft">{setsText(x)}, {x.version.load}. {cap(serves(x))}</Txt></View>)}</View>
       {needs ? <View style={l.gap8}><Choice multi on={ok} onPress={() => setOk(!ok)} title="I have checked with a clinician" detail="You told us about something that should be looked at first." testID="purpose-checked" />{asked && !ok ? <Txt as="small" live>Please check first. Your plan will be here when you have.</Txt> : null}</View> : null}
       <Txt as="small" tone="soft">Stop if anything hurts sharply. Form does not diagnose, treat or replace a clinician.</Txt>

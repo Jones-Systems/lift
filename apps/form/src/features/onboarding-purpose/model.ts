@@ -227,10 +227,10 @@ export function scores(a: Answers): Record<PatternId, number> {
 const FAMILY: Record<PatternId, 'legs' | 'push' | 'pull' | 'more'> = { legs: 'legs', step: 'legs', hinge: 'legs', push: 'push', overhead: 'push', pull: 'pull', carry: 'more', calves: 'more' };
 
 export function pickPatterns(a: Answers, workout: 'A' | 'B' = 'A'): PatternId[] {
-  const s = scores(a), size = MOVES_FOR[a.minutes];
-  const ranked = PATTERNS.map((p, i) => ({ id: p.id, score: s[p.id], i })).sort((x, y) => y.score - x.score || x.i - y.i).map((x) => x.id);
+  const s = scores(a), size = MOVES_FOR[a.minutes], held = heldBack(a);
+  const ranked = PATTERNS.filter((p) => !held.includes(p.id)).map((p, i) => ({ id: p.id, score: s[p.id], i })).sort((x, y) => y.score - x.score || x.i - y.i).map((x) => x.id);
   const picked = (order: PatternId[]): PatternId[] => {
-    const must = (['legs', 'push', 'pull'] as const).map((f) => order.find((id) => FAMILY[id] === f) as PatternId);
+    const must = (['legs', 'push', 'pull'] as const).map((f) => order.find((id) => FAMILY[id] === f)).filter((id): id is PatternId => !!id);
     const rest = order.filter((id) => !must.includes(id));
     const chosen = new Set([...must, ...rest].slice(0, size));
     return order.filter((id) => chosen.has(id));
@@ -259,7 +259,7 @@ const LOADS: Record<PatternId, readonly Area[]> = {
 export function heldBack(a: Answers): PatternId[] { return paused(a) ? PATTERNS.map((p) => p.id).filter((id) => LOADS[id].some((area) => a.areas.includes(area))) : []; }
 
 export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
-  const held = heldBack(a), sets = setsFor(a), lead = a.moments[0], ids = pickPatterns(a, workout).filter((id) => !held.includes(id));
+  const sets = setsFor(a), lead = a.moments[0], ids = pickPatterns(a, workout);
   const extraFor = lead && a.today[lead] !== 'fine' && a.today[lead] ? ids.find((id) => momentOf(lead).asks.some(([p]) => p === id)) : undefined;
   const planned = ids.map((id): Planned => {
     const pattern = patternOf(id), version = chosenVersion(a, id);

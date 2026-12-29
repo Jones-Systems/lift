@@ -122,10 +122,10 @@ export function Choice({ title, detail, on, onPress, testID, multi, children, or
 export function Segments<T extends string | number>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string; a11y?: string }[]; value: T | null | undefined; onChange: (id: T) => void; label: string; testID?: string }) {
   const { g, easy, large } = useSkin();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segments, { backgroundColor: g.rest }, large && s.wrap, easy && { borderWidth: S.x2, borderColor: g.line }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segments, { backgroundColor: g.rest }, large && s.column, easy && { borderWidth: S.x2, borderColor: g.line }]}>
       {options.map((o) => {
         const on = o.id === value;
-        return <Tap key={String(o.id)} testID={testID ? `${testID}-${o.id}` : undefined} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={o.a11y ?? o.label} onPress={() => onChange(o.id)} style={[s.segment, on && { backgroundColor: g.chosen }]}><Txt as="smallStrong" color={on ? g.onChosen : g.ink} center>{o.label}</Txt></Tap>;
+        return <Tap key={String(o.id)} testID={testID ? `${testID}-${o.id}` : undefined} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={o.a11y ?? o.label} onPress={() => onChange(o.id)} style={[s.segment, large && s.segmentTall, on && { backgroundColor: g.chosen }]}><Txt as="smallStrong" color={on ? g.onChosen : g.ink} center>{o.label}</Txt></Tap>;
       })}
     </View>
   );
@@ -137,8 +137,9 @@ export function Chip({ label, on, onPress, testID }: { label: string; on: boolea
 
 /** The small filled question mark. */
 export function Help({ about, onPress, testID }: { about: string; onPress: () => void; testID?: string }) {
-  const { g } = useSkin();
-  return <Tap onPress={onPress} testID={testID} accessibilityLabel={`About ${about}`} style={s.helpTarget}><View style={[s.help, { backgroundColor: g.accent }]}><Txt as="smallStrong" color={g.deep ? g.base : PAPER.base}>?</Txt></View></Tap>;
+  const { g, scale } = useSkin();
+  const size = S.help * Math.min(1.6, scale);
+  return <Tap onPress={onPress} testID={testID} accessibilityLabel={`About ${about}`} style={s.helpTarget}><View style={[s.help, { backgroundColor: g.accent, width: size, height: size }]}><Txt as="smallStrong" color={g.deep ? g.base : PAPER.base}>?</Txt></View></Tap>;
 }
 
 /** Undo sits next to the thing that changed and says what it was. */
@@ -207,10 +208,10 @@ export const s = StyleSheet.create({
   textButton: { minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x6, alignSelf: 'flex-start' },
   choice: { minHeight: S.row, borderRadius: R.row, paddingLeft: S.x20, paddingRight: S.x16, paddingVertical: S.x10, flexDirection: 'row', alignItems: 'center', gap: S.x12 },
   mark: { width: S.mark, height: S.mark, borderRadius: R.pill, borderWidth: S.x2, alignItems: 'center', justifyContent: 'center' },
-  segments: { flexDirection: 'row', borderRadius: R.row, padding: S.x4 }, segment: { flexGrow: 1, flexBasis: 0, minWidth: S.x64, minHeight: S.target, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.x8, paddingVertical: S.x6 },
+  segments: { flexDirection: 'row', borderRadius: R.row, padding: S.x4 }, column: { flexDirection: 'column' }, segmentTall: { flexGrow: 0, flexBasis: 'auto', alignSelf: 'stretch' }, segment: { flexGrow: 1, flexBasis: 0, minWidth: S.x64, minHeight: S.target, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.x8, paddingVertical: S.x6 },
   chip: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x20, paddingVertical: S.x8, justifyContent: 'center' },
   helpTarget: { width: S.target, height: S.target, alignItems: 'center', justifyContent: 'center', margin: -S.x8 }, help: { width: S.help, height: S.help, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: S.x12, flexWrap: 'wrap' },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: S.x16 },
   round: { width: S.target, height: S.target, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' }, sheet: { maxHeight: S.sheetMax, borderTopLeftRadius: R.sheet, borderTopRightRadius: R.sheet, paddingTop: S.x12 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: S.x12, paddingLeft: S.gutter, paddingRight: S.x12 }, sheetBody: { paddingHorizontal: S.gutter, paddingTop: S.x4, paddingBottom: S.x32, gap: S.x16 }, sheetFoot: { paddingHorizontal: S.gutter, paddingBottom: S.x20, paddingTop: S.x8, gap: S.x4 },

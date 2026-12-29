@@ -253,7 +253,7 @@ function TimeLine({ at, onMove }: { at: number; onMove: (i: number) => void }) {
         <View pointerEvents="none" style={[l.timeTrack, l.timeFill, { backgroundColor: g.accent, right: `${100 - (at / last) * 100}%` }]} />
         <View pointerEvents="none" style={[l.knob, { backgroundColor: g.accent, left: `${(at / last) * 100}%` }]} />
       </View>
-      <View style={[l.stops, large && s.wrap]}>{STAGES.map((x, i) => <Tap key={x.label} onPress={() => onMove(i)} testID={`purpose-stage-${i}`} accessibilityState={{ selected: i === at }} style={l.stop}><Txt as={i === at ? 'smallStrong' : 'small'} tone={i === at ? 'ink' : 'soft'}>{x.label}</Txt></Tap>)}</View>
+      <View style={[l.stops, large && s.wrap]}>{STAGES.map((x, i) => <Tap key={x.label} onPress={() => onMove(i)} testID={`purpose-stage-${i}`} accessibilityState={{ selected: i === at }} style={[l.stop, large && l.stopLarge]}><Txt as={i === at ? 'smallStrong' : 'small'} tone={i === at ? 'ink' : 'soft'}>{x.label}</Txt></Tap>)}</View>
     </View>
   );
 }
@@ -332,7 +332,7 @@ export function About(p: StepProps) {
 export function Research(p: StepProps) {
   const { a } = p, { g } = useSkin(), [open, setOpen] = useState<number | null>(0), n = a.days.length || 2;
   const rules: readonly { title: string; study: string; facts: readonly FactId[]; plan: string }[] = [
-    { title: 'Train the whole body', study: 'The World Health Organization recommends all major muscle groups on at least two days a week.', facts: ['who', 'overview'], plan: `Every workout has something for your legs, a push and a pull${n === 1 ? '. A second day is there when you want it' : `, on ${list(sortDays(a.days).map((d) => DAY_NAMES[d])) || 'the days you choose'}`}.` },
+    { title: 'Train the whole body', study: 'The World Health Organization recommends all major muscle groups on at least two days a week.', facts: ['who', 'overview'], plan: heldBack(a).length ? 'What your pain rules out for now is left out, and the rest of the body is still trained.' : `Every workout has something for your legs, a push and a pull${n === 1 ? '. A second day is there when you want it' : `, on ${list(sortDays(a.days).map((d) => DAY_NAMES[d])) || 'the days you choose'}`}.` },
     { title: 'Stop a little early', study: 'Eighteen trained adults grew about as much muscle that way as by going until they could not.', facts: ['shortOfFailure'], plan: `You do ${setsFor(a) === 1 ? 'one set' : `${setsFor(a)} sets`} of each movement and stop each one before it becomes a struggle.` },
     { title: 'Use a full, easy range', study: 'Resistance training improved range of motion about as much as stretching did, across 55 studies.', facts: ['mobility'], plan: 'Every movement says how far to go, and a smaller range is always allowed.' },
     { title: 'Keep what you enjoy', study: 'Enjoyment best predicted who was still training after a year.', facts: ['enjoy'], plan: 'You can swap or leave out any movement on the next pages.' },
@@ -378,7 +378,7 @@ export const l = StyleSheet.create({
   days: { flexDirection: 'row', justifyContent: 'space-between', gap: S.x4 }, day: { flex: 1, minHeight: S.dayTall, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
   lines: { gap: S.x4, marginVertical: S.x8 }, aheadText: { minHeight: S.x64 + S.x40 },
   time: { height: S.target, justifyContent: 'center', marginHorizontal: S.x12 }, timeTrack: { position: 'absolute', left: 0, right: 0, height: S.track, borderRadius: R.pill }, timeFill: { left: 0 },
-  knob: { position: 'absolute', width: S.grip, height: S.grip, borderRadius: R.pill, marginLeft: -S.grip / 2 }, stops: { flexDirection: 'row', justifyContent: 'space-between' }, stop: { minHeight: S.target, justifyContent: 'center' },
+  knob: { position: 'absolute', width: S.grip, height: S.grip, borderRadius: R.pill, marginLeft: -S.grip / 2 }, stops: { flexDirection: 'row', justifyContent: 'space-between' }, stop: { minHeight: S.target, justifyContent: 'center' }, stopLarge: { minWidth: '50%' },
   stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: R.pill, gap: S.x8 }, units: { width: S.x64 * 2 + S.x8 },
   rule: { minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x12, paddingVertical: S.x6 },
 });
