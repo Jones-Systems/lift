@@ -149,7 +149,7 @@ export const MOVES: readonly Move[] = [
   { id: 'push-up', slot: 'push', name: 'Push-up', pose: 'push-up', shot: { turn: 50, tilt: 10 }, needs: null, shown: 'exact', load: 'bodyweight', light: PUSH, at: 0.95, level: 3, cues: ['One long line from head to heels', 'Elbows angle back, not straight out', 'Lower slowly, press away'] },
   { id: 'bench-press', slot: 'push', name: 'Bench press', pose: 'bench-press', shot: { turn: 146, tilt: 28 }, needs: 'barbell', shown: 'exact', load: 'light', light: PUSH, at: 0.95, level: 3, cues: ['Shoulder blades back and down', 'Lower with control', 'Keep a spotter or safety bars close'] },
   { id: 'band-row', slot: 'pull', name: 'Band row', pose: 'standing-row', shot: { turn: 128 }, gear: 'band', needs: 'bands', shown: 'exact', load: 'band', light: PULL, at: 0.95, level: 1, cues: ['Fix the band at chest height to something solid', 'Pull your elbows back, close to your sides', 'Let it out slowly'] },
-  { id: 'towel-row', slot: 'pull', name: 'Towel row at a door', pose: 'standing-row', shot: { turn: 128 }, gear: 'band', needs: null, shown: 'near', shownNote: 'You lean back more than the figure does, and hold the towel around both door handles.', load: 'bodyweight', light: PULL, at: 0.95, level: 1, cues: ['Loop a towel around both handles of a solid, open door', 'Lean back with straight arms, then pull your chest in', 'Step closer to make it easier'] },
+  { id: 'towel-row', slot: 'pull', name: 'Towel row at a door', pose: 'standing-row', shot: { turn: 128 }, gear: 'band', needs: null, shown: 'near', shownNote: 'Shown with a band on a post. You hold a towel around both door handles and lean back a little more.', load: 'bodyweight', light: PULL, at: 0.95, level: 1, cues: ['Loop a towel around both handles of a solid, open door', 'Lean back with straight arms, then pull your chest in', 'Step closer to make it easier'] },
   { id: 'dumbbell-row', slot: 'pull', name: 'Dumbbell row', pose: 'bent-over-row', shot: { turn: 134 }, gear: 'dumbbells', needs: 'dumbbells', shown: 'near', shownNote: 'The figure pulls with both arms. You pull one side at a time, with the other hand on a chair.', load: 'light', light: PULL, at: 0.95, level: 1, sides: true, cues: ['One hand on a firm chair', 'Pull toward your hip', 'Lower until the arm is long'] },
   { id: 'bent-over-row', slot: 'pull', name: 'Bent-over row', pose: 'bent-over-row', shot: { turn: 134 }, needs: 'barbell', shown: 'exact', load: 'light', light: PULL, at: 0.95, level: 3, cues: ['Hips back, back long', 'Pull toward your belly', 'Lower with control'] },
   { id: 'dumbbell-press', slot: 'press', name: 'Dumbbell press', pose: 'overhead-press', shot: { turn: 32 }, gear: 'dumbbells', needs: 'dumbbells', shown: 'exact', load: 'light', light: PRESS, at: 0.95, level: 2, cues: ['Ribs down, legs still', 'Press up and slightly back', 'Lower to your shoulders'] },
@@ -215,7 +215,10 @@ export function versionOf(slot: SlotId, a: Answers): { move: Move | null; becaus
   if (out) return { move: null, because: `Left out for now, to go easy on your ${noun(out.area)}.` };
   const gentle = eased.flatMap((x) => { const move = x.to!.map((id) => options.find((m) => m.id === id)).find(Boolean); return move ? [{ area: x.area, move }] : []; })
     .sort((x, y) => x.move.level - y.move.level || Number(!!x.move.needs) - Number(!!y.move.needs))[0];
-  if (eased.length && !gentle) return { move: null, because: `Left out for now. With what you have, no version of it is easy on your ${noun(eased[0].area)}.` };
+  if (eased.length && !gentle) {
+    const helps = !a.tools.includes('dumbbells') && versionOf(slot, { ...a, tools: [...a.tools, 'dumbbells'] }).move;
+    return { move: null, because: `Left out for now. With what you have, no version of it is easy on your ${noun(eased[0].area)}.${helps ? ' A pair of dumbbells brings it back.' : ''}` };
+  }
   if (gentle) return { move: gentle.move, because: `Chosen to go easy on your ${noun(gentle.area)}.` };
   if (a.areas.includes('other')) { const lightest = options.filter((m) => m.id !== 'high-chair')[0]; if (lightest) return { move: lightest, because: 'The lightest version, because you marked something else.' }; }
   const level = LEVEL[a.experience ?? 'new'], fit = options.filter((m) => m.level <= level && m.id !== 'high-chair');
@@ -230,7 +233,7 @@ export const PAYOFF: Record<GoalId, { slots: readonly SlotId[]; moment: string |
   carry: { slots: ['pull', 'hinge'], moment: 'bags', says: 'These are the muscles that lift and hold a heavy bag.' },
   steady: { slots: ['calf', 'squat', 'lunge'], moment: 'floor', says: 'These are the muscles that hold you up when you kneel, turn or step.' },
   joints: { slots: ['squat', 'hinge'], moment: 'chair', says: 'These are the muscles that share the load when you get out of a chair.' },
-  muscle: { slots: [], moment: null, says: 'This is how muscle is asked to grow: a little work, then rest.' },
+  muscle: { slots: [], moment: null, says: 'You have done the work. The days of rest are part of it.' },
   return: { slots: [], moment: null, says: 'The first one back is behind you. The next starts from here.' },
 };
 export const payoffOf = (a: Answers, parts: readonly Part[], log: readonly string[]) => { const g = a.goals.find((x) => !PAYOFF[x].slots.length || parts.some((p) => PAYOFF[x].slots.includes(p.slot) && p.sets.some((y) => log.includes(y.key)))); return g ? PAYOFF[g] : null; };
@@ -304,6 +307,11 @@ export function coachOn(m: Move, a: Answers): readonly { id: string; ask: string
   ];
 }
 
+/** How many sets the plan really has, as words. */
+const setsSaid = (a: Answers): string => { const all = (['A', 'B'] as const).flatMap((id) => workoutOf(id, a).parts.map((p) => p.sets.length)), low = Math.min(...all), high = Math.max(...all); return !all.length ? `${setsOf(a)}` : low === high ? `${low}` : `${low} or ${high}`; };
+/** The time the plan takes at first, where that is less than the time chosen. */
+export const timeReply = (a: Answers): string => { const ids = a.days.length > 1 ? (['A', 'B'] as const) : (['A'] as const), n = Math.max(...ids.map((id) => minutesOf(workoutOf(id, a).parts, a))); return !a.days.length || n >= a.minutes ? '' : ` You begin with fewer sets, so about ${n} minutes at first.`; };
+
 /** The seven major groups the guideline names, and the muscles on the figure that stand for each. */
 export const MAJOR: readonly { name: string; groups: readonly Group[] }[] = [
   { name: 'legs', groups: ['quads', 'hams', 'calves'] }, { name: 'hips', groups: ['gluteMax', 'gluteMed'] }, { name: 'back', groups: ['lats', 'trapMid', 'erectors'] }, { name: 'core', groups: ['abs', 'obliques'] },
@@ -322,16 +330,16 @@ export function weekReply(a: Answers): string {
   if (a.days.length > 4 && a.experience !== 'regular') return `The guideline asks for two days. ${a.days.length} is more than a first plan needs, so take one off whenever you like.`;
   if (short.length) return `Most of the body works on two days or more. Your ${list(short)} ${short.length > 1 || short[0].endsWith('s') ? 'get' : 'gets'} less, ${waits ? 'because of what is left out for now' : 'because the workouts are short'}.`;
   const apart = a.days.every((d) => !a.days.includes(((d + 1) % 7) as Day));
-  return `Every major muscle group works on at least ${TIMES[least]}${apart ? ', with rest in between' : ''}.`;
+  return `Every major muscle group works on ${least >= a.days.length ? 'every training day' : `at least ${TIMES[least]}`}${apart ? ', with rest in between' : ''}.`;
 }
 
-/** What a change did to the first week, in one sentence, or null when it did nothing. */
 /** The first movement of the plan that is another one now: the one the words name and the figure shows. */
 export const changedSlot = (before: Answers, after: Answers): SlotId | null => {
   const moves = (a: Answers) => new Map([...workoutOf('A', a).parts, ...workoutOf('B', a).parts].map((p) => [p.slot, p.move.name])), was = moves(before);
   for (const [slot, name] of moves(after)) if (was.has(slot) && was.get(slot) !== name) return slot;
   return null;
 };
+/** What a change did to the first week, in one sentence, or null when it did nothing. */
 export function planChange(before: Answers, after: Answers): string | null {
   const names = (a: Answers) => new Map([...workoutOf('A', a).parts, ...workoutOf('B', a).parts].map((p) => [p.slot, p.move.name]));
   const was = names(before), now = names(after);
@@ -358,7 +366,7 @@ export const LESSONS: readonly Lesson[] = [
   { id: 'days', label: 'Whole body', source: 'twoDays', pose: 'stand', at: 0, shot: { turn: 28 }, light: L(['quads', 'pecs', 'deltFront', 'abs'], ['biceps', 'calves']), plan: (a) => { const few = coverage(a).filter((c) => c.days < 2).map((c) => c.name); return a.days.length < 2 ? 'So your one workout reaches as much of the body as it can, and a second day is one tap away.' : few.length ? `So each workout trains several areas at once. For now your ${list(few)} ${few.length > 1 || few[0].endsWith('s') ? 'fall' : 'falls'} short of two days.` : `So your ${a.days.length} workouts share the work, and every major group comes round at least twice.`; } },
   { id: 'effort', label: 'Effort', source: 'effort', pose: 'sit-to-stand', at: 1, shot: { turn: 60 }, light: SQUAT, plan: () => 'So every set ends when you could still do one or two more. You never have to find your limit.' },
   { id: 'range', label: 'Full range', source: 'range', pose: 'bodyweight-hinge', at: 1, shot: { turn: 96 }, light: HINGE, plan: () => 'So the plan asks for the longest range that stays comfortable before it asks for more weight.' },
-  { id: 'less', label: 'Few sets', source: 'firstYear', pose: 'push-up', at: 0.5, shot: { turn: 54, tilt: 10 }, light: PUSH, plan: (a) => `So a short session counts here too. You begin with ${setsOf(a)} sets of each movement, which is form’s own starting point and not a number from this study.` },
+  { id: 'less', label: 'Few sets', source: 'firstYear', pose: 'push-up', at: 0.5, shot: { turn: 54, tilt: 10 }, light: PUSH, plan: (a) => `So a short session counts here too. You begin with ${setsSaid(a)} sets of each movement, which is form’s own starting point and not a number from this study.` },
 ];
 export const UNKNOWN = ['How quickly you will respond. No study can tell one person that.', 'What is causing a pain. form does not diagnose or treat, and does not replace a clinician.', 'How form itself compares. None of these studies tested form, and no guideline endorses it.'] as const;
 export const RED_FLAGS = [

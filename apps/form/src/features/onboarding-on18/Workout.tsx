@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { choicesFor, coachOn, payoffOf, RED_FLAGS, restOf, swapTo, weightOf, workoutOf } from './model';
 import { loadOf, nextWords, SetEditor } from './plan';
-import { todayOf, trainedOf } from './scene';
+import { recordOf, todayOf, trainedOf } from './scene';
 import type { StepProps } from './steps';
 import { pace, size, space } from './tokens';
 import { Act, Button, Chip, Help, Mark, Option, RoundButton, s, Settle, Sheet, T, useLook } from './ui';
@@ -14,7 +14,8 @@ const TICK = 250, LONGER = 15;
 export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, onLook, go }: StepProps & { words: number; onLeave: () => void; onLook: () => void }) {
   const { p, calm, id, large } = useLook(), insets = useSafeAreaInsets(), w = todayOf(answers, view), i = Math.min(view.part, w.parts.length - 1), part = w.parts[i], sets = part?.sets.length ?? 0, resting = view.rest !== null;
   const [help, setHelp] = useState<'menu' | 'unwell' | 'swap' | 'coach' | null>(null), [asked, setAsked] = useState('feel'), [history, setHistory] = useState(false);
-  const keys = w.parts.flatMap((x) => x.sets.map((y) => y.key)), logs = view.log.filter((x) => keys.includes(x)), total = keys.length, trained = trainedOf(answers, view), payoff = payoffOf(answers, trained, view.log);
+  const keys = w.parts.flatMap((x) => x.sets.map((y) => y.key)), logs = view.log.filter((x) => keys.includes(x)), trained = trainedOf(answers, view), payoff = payoffOf(answers, trained, view.log);
+  const record = recordOf(view), missed = workoutOf('A', answers).parts.filter((x) => !x.sets.some((y) => view.log.includes(y.key)));
   const lastMove = w.parts.find((x) => x.sets.some((y) => y.key === logs[logs.length - 1]))?.move, restSeconds = lastMove ? restOf(lastMove, answers) : 60;
   const done = (x: { sets: readonly { key: string }[] }) => x.sets.filter((y) => view.log.includes(y.key)).length;
   const isResting = resting && !help, restNow = useLatest(view.rest);
@@ -32,17 +33,18 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
   const log = () => {
     const entry = part.sets[view.set]; if (!entry) return;
     if (view.log.includes(entry.key)) { const open = part.sets.findIndex((x) => !view.log.includes(x.key)); if (open >= 0) setView({ set: open }); else step(1); return; }
-    const all = [...new Set([...logs, entry.key])], lastSet = view.set + 1 >= sets, over = all.length >= total;
-    if (over) { setView({ log: all, finished: true, lit: 0, rest: null }); return; }
+    const all = [...new Set([...view.log, entry.key])], lastSet = view.set + 1 >= sets, over = keys.every((x) => all.includes(x));
+    const weight = part.move.load === 'light' ? weightOf(part, view.set, answers) : null, did = { ...view.did, [entry.key]: { name: part.move.name, says: `${entry.reps} ${part.move.hold ? 'seconds' : 'reps'}${weight ? ` with ${weight} ${answers.units}` : ''}` } };
+    if (over) { setView({ log: all, did, finished: true, lit: 0, rest: null }); return; }
     const nextOpen = lastSet ? w.parts.findIndex((x, k) => k !== i && x.sets.some((y) => !all.includes(y.key)) && k > i) : i, to = nextOpen < 0 ? w.parts.findIndex((x) => x.sets.some((y) => !all.includes(y.key))) : nextOpen;
-    setView({ log: all, rest: 1, part: to, set: Math.max(0, w.parts[to].sets.findIndex((x) => !all.includes(x.key))) });
+    setView({ log: all, did, rest: 1, part: to, set: Math.max(0, w.parts[to].sets.findIndex((x) => !all.includes(x.key))) });
   };
   const finish = () => { setHelp(null); setView({ finished: true, lit: 0, rest: null }); };
   const leaveOut = () => {
     const parts = w.parts.filter((x) => x.slot !== part.slot), open = parts.findIndex((x) => x.sets.some((y) => !view.log.includes(y.key)));
     setHelp(null);
     // Nothing else is left to do: end with what was done, or go back to the plan when nothing was.
-    if (open < 0) { if (trained.length) setView({ finished: true, lit: 0, rest: null }); else onLeave(); return; }
+    if (open < 0) { if (trained.length) setView({ finished: true, lit: 0, rest: null }); else { setView({ skipped: [], part: 0, set: 0, rest: null }); onLeave(); } return; }
     setView({ skipped: [...view.skipped, part.slot], part: open, set: parts[open].sets.findIndex((y) => !view.log.includes(y.key)), rest: null });
   };
   const bringBack = () => { const slot = view.skipped[view.skipped.length - 1], k = workoutOf('A', answers).parts.filter((x) => !view.skipped.includes(x.slot) || x.slot === slot).findIndex((x) => x.slot === slot); setView({ skipped: view.skipped.slice(0, -1), part: Math.max(0, k), set: 0, rest: null }); };
@@ -74,7 +76,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
             <ScrollView style={[s.fill, s.fade]} contentContainerStyle={o.gap} showsVerticalScrollIndicator={false}>
               <T role="title" accessibilityRole="header">First workout, done</T>
               {payoff ? <T role="body">{payoff.says}</T> : null}
-              <View style={o.list}>{trained.map((x, k) => <Trained key={x.slot} on={k < view.lit} name={x.move.name} says={`${done(x)} ${done(x) === 1 ? 'set' : 'sets'}`} />)}</View>
+              <View style={o.list}>{record.map((x, k) => <Trained key={x.name} on={k < view.lit} name={x.name} says={`${x.sets.length} ${x.sets.length === 1 ? 'set' : 'sets'}`} />)}</View>
               <T role="body"><T role="strong">Next: </T>{nextWords(answers)}. Some soreness until then is common, and it passes.</T>
               <Act label="Undo the last set" onPress={undoLast} testID="on18-undo-set" />
             </ScrollView>
@@ -85,7 +87,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
             <ScrollView style={[s.fill, s.fade]} contentContainerStyle={o.gap} showsVerticalScrollIndicator={false}>
               <Settle on={`${part.slot}${resting}`} style={o.gap}>
                 <T role="title" accessibilityRole="header">{resting ? 'Rest' : part.move.name}</T>
-                {leftOut && !resting ? <View style={s.wrap}><T role="small" tone="soft">{leftOut.move.name} is left out today.</T><Act label="Undo" spoken={`Bring back ${leftOut.move.name}`} onPress={bringBack} testID="on18-bring-back" /></View> : null}
+                {leftOut && !resting ? <View style={[s.wrap, o.leftOut]}><T role="small" tone="soft">{leftOut.move.name} is left out today.</T><Act label="Undo" spoken={`Bring back ${leftOut.move.name}`} onPress={bringBack} testID="on18-bring-back" /></View> : null}
                 {resting || large ? null : <T role="body" tone="soft">{part.move.cues.join('. ')}.{part.move.shownNote ? ` ${part.move.shownNote}` : ''}</T>}
               </Settle>
               {resting ? (
@@ -109,7 +111,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
       {help === 'coach' ? <Sheet title={part.move.name} onClose={() => setHelp(null)} footer={<Button label="Back to the set" onPress={() => setHelp(null)} />}><View style={s.wrap} accessibilityRole="radiogroup">{coachOn(part.move, answers).map((x) => <Chip key={x.id} label={x.ask} on={asked === x.id} onPress={() => setAsked(x.id)} testID={`on18-ask-${x.id}`} />)}</View><Settle on={asked}><T role="body" accessibilityLiveRegion="polite">{coachOn(part.move, answers).find((x) => x.id === asked)?.says}</T></Settle><T role="small" tone="soft">Answers come from your plan’s own notes. This preview has no live coach.</T></Sheet> : null}
       {help === 'unwell' ? <Sheet title="Stop here for now" onClose={() => setHelp(null)} footer={<Button label="End the workout" onPress={() => { setHelp(null); onLeave(); }} />}><T role="body">Sit down and let your breathing settle. What you logged is kept.</T><T role="strong">Call 911 or go to an emergency department for any one of these:</T>{RED_FLAGS.map((x) => <T key={x} role="body">{x}</T>)}<T role="small" tone="soft">form can’t assess symptoms. If you’re unsure, contact a clinician.</T></Sheet> : null}
       {help === 'swap' ? <Sheet title="Use another version" onClose={() => setHelp(null)}><View accessibilityRole="radiogroup">{choicesFor(part.slot, answers).map((x) => <Option key={x.id} label={x.name} on={x.id === part.move.id} onPress={() => { answer(swapTo(answers, part.slot, x.id)); setHelp(null); }} />)}</View><Button kind="quiet" label="Leave this movement out today" onPress={leaveOut} testID="on18-leave-out" /></Sheet> : null}
-      {history ? <Sheet title="Your history" onClose={() => setHistory(false)} footer={<Button label="Back to my plan" onPress={() => { setHistory(false); go('plan', -1); }} />}><T role="heading">Today, workout A: {w.name.toLowerCase()}</T>{w.parts.map((x) => <View key={x.slot}><T role="strong">{x.move.name}</T><T role="body" tone="soft">{x.sets.map((y, n) => (view.log.includes(y.key) ? `${y.reps} ${x.move.hold ? 'seconds' : 'reps'}${x.move.load === 'light' && weightOf(x, n, answers) ? ` with ${weightOf(x, n, answers)} ${answers.units}` : ''}` : null)).filter(Boolean).join(', ') || 'Left out'}</T></View>)}<T role="small" tone="soft">Preview only. Nothing was saved.</T></Sheet> : null}
+      {history ? <Sheet title="Your history" onClose={() => setHistory(false)} footer={<Button label="Back to my plan" onPress={() => { setHistory(false); go('plan', -1); }} />}><T role="heading">Today, workout A: {w.name.toLowerCase()}</T>{record.map((x) => <View key={x.name}><T role="strong">{x.name}</T><T role="body" tone="soft">{x.sets.join(', ')}</T></View>)}{missed.length ? <T role="body" tone="soft">Not today: {missed.map((x) => x.move.name.toLowerCase()).join(', ')}. They come round again.</T> : null}<T role="small" tone="soft">Preview only. Nothing was saved.</T></Sheet> : null}
     </View>
   );
 }
@@ -122,5 +124,5 @@ function useLatest<V>(value: V) { const ref = useRef(value); ref.current = value
 const o = StyleSheet.create({
   head: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s, gap: space.s }, marks: { flex: 1, flexDirection: 'row', alignItems: 'center' }, markTarget: { flex: 1, minHeight: size.target, paddingHorizontal: space.xs, justifyContent: 'center' },
   steps: { flexDirection: 'row', alignItems: 'center', gap: space.hair }, bar: { flex: 1, height: size.gripLine, borderRadius: size.gripLine }, barNow: { height: size.gripLine * 2 }, body: { flex: 1, paddingHorizontal: space.xl, gap: space.s }, gap: { gap: space.m, paddingBottom: size.fade }, acts: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  restTall: { flexDirection: 'column', alignItems: 'flex-start' }, rest: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.m }, slim: { minHeight: size.target, paddingHorizontal: space.l, paddingVertical: space.s }, list: { gap: space.s }, trained: { flexDirection: 'row', alignItems: 'center', gap: space.m },
+  leftOut: { alignItems: 'center' }, restTall: { flexDirection: 'column', alignItems: 'flex-start' }, rest: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.m }, slim: { minHeight: size.target, paddingHorizontal: space.l, paddingVertical: space.s }, list: { gap: space.s }, trained: { flexDirection: 'row', alignItems: 'center', gap: space.m },
 });

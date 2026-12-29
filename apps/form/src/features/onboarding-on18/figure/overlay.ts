@@ -74,13 +74,18 @@ export class Overlay {
     const own = there.map(({ n, spots, long, tall }) => {
       const nearest = Math.min(...spots.map((p) => p.depth)), west = Math.max(free.left + 16, wide[0] - FAR - long), east = Math.min(v.w - free.right - 16, wide[1] + FAR + long), options: Place[] = [];
       for (const way of ['right', 'left'] as const) {
-        const right = way === 'right', x = right ? east - long : west; let best: Place | null = null;
+        const right = way === 'right', x = right ? east - long : west; let best: Place | null = null, first = Infinity;
         for (const spot of spots) {
           // The line should leave the body by the short way, and needs room to come in from the side.
           const side = edge(right, spot.y - 6, spot.y + 2), across = Math.max(0, right ? side - spot.x : spot.x - side), room = right ? x - 8 - spot.x : spot.x - (x + long + 8);
-          const cost = -spot.facing * 60 + spot.off * 28 + (spot.depth - nearest) * 120 - (spot.s === n.now ? 46 : 0) + across * 1.4 + (n.way === way ? 0 : 30) + (room < 16 ? 160 + (16 - room) * 4 : 0); if (!best || cost < best.cost) best = { cost, way, x, y: spot.y - 4, spot };
+          const cost = -spot.facing * 60 + spot.off * 28 + (spot.depth - nearest) * 120 - (spot.s === n.now ? 46 : 0) + across * 1.4 + (n.way === way ? 0 : 30) + (room < 16 ? 160 + (16 - room) * 4 : 0);
+          // The nearest height at which the word stands free of the body, a hand or a chair.
+          for (let step = -6; step <= 6; step += 1) {
+            const y = spot.y - 4 + step * 13; if (y - tall / 2 < highest || y + tall / 2 > lowest) continue; const by = edge(right, y - tall / 2 - 3, y + tall / 2 + 3), spare = right ? x - by - 12 : by - x - long - 12;
+            const rank = cost + Math.abs(y - spot.y) * 0.75 + (spare < 0 ? 200 - spare * 6 : 0); if (rank < first) { first = rank; best = { cost, way, x, y, spot }; }
+          }
         }
-        options.push(best!);
+        if (best) options.push(best);
       }
       let best: Place | null = null; for (const spot of spots) for (const lean of [0.5, 0.2, 0.8]) {
         const x = Math.min(east - long, Math.max(west, spot.x - long * lean)), y = high(x - 4, x + long + 4) - 12 - tall / 2; if (y - tall / 2 < highest || spot.x < x + 6 || spot.x > x + long - 6) continue;

@@ -77,7 +77,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.6 : 1)) : 0;
   const [foot, setFoot] = useState(0), [head, setHead] = useState(0);
   const shown = sceneOf(screen, answers, view), scene = picked ? { ...shown, main: [picked], help: [], strength: 1, names: false } : shown, blocked = screen === 'workout' ? null : readyFor(screen, answers);
-  const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words + ((scene.shot.close ?? 1) > 1.4 && scene.pose === 'stand' && !small ? space.xxl : 0), left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.s, right: 0 };
+  const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words + ((scene.shot.close ?? 1) > 1.4 && scene.pose === 'stand' ? (small ? space.xl : space.xxl) : 0), left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.s, right: 0 };
 
   // Very large words on a small phone leave no room for a whole person: better none than one behind the title.
   const tight = kind === 'full' && foot > 0 && box.h - foot - frame.top < layout.bodyMin * 0.6;

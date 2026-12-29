@@ -7,9 +7,15 @@ import { areasPhrase, goalOf, payoffOf, lightOf, lightOfWorkout, LESSONS, MOMENT
 export type FlowView = Readonly<{
   goal: GoalId | null; moment: string; side: 'life' | 'plan'; period: string; day: Day | null; slot: SlotId; area: AreaId | null; touchedArea: JointId | null; lesson: string;
   workout: 'A' | 'B'; open: SlotId | null; /** 0 is today, otherwise how many days ahead; null is later. */ when: number | null; remind: 'morning' | 'evening' | 'none'; booked: boolean; saved: boolean;
-  part: number; set: number; log: readonly string[]; /** Share of the rest that is left, or null. */ rest: number | null; finished: boolean; /** At the end: how many of the movements have lit up so far. */ lit: number; /** Movements left out of this workout only. */ skipped: readonly SlotId[];
+  part: number; set: number; log: readonly string[]; /** Share of the rest that is left, or null. */ rest: number | null; finished: boolean; /** At the end: how many of the movements have lit up so far. */ lit: number; /** Movements left out of this workout only. */ skipped: readonly SlotId[]; /** What was really done in each logged set, so a later swap cannot rewrite it. */ did: Readonly<Record<string, Did>>;
 }>;
-export const startView = (a: Answers): FlowView => ({ goal: a.goals[0] ?? null, moment: 'stairs', side: 'life', period: 'first', day: a.days[0] ?? null, slot: 'squat', area: a.areas[0] ?? null, touchedArea: null, lesson: 'days', workout: 'A', open: null, when: 0, remind: 'morning', booked: false, saved: false, part: 0, set: 0, log: [], rest: null, finished: false, lit: 0, skipped: [] });
+export const startView = (a: Answers): FlowView => ({ goal: a.goals[0] ?? null, moment: 'stairs', side: 'life', period: 'first', day: a.days[0] ?? null, slot: 'squat', area: a.areas[0] ?? null, touchedArea: null, lesson: 'days', workout: 'A', open: null, when: 0, remind: 'morning', booked: false, saved: false, part: 0, set: 0, log: [], rest: null, finished: false, lit: 0, skipped: [], did: {} });
+export type Did = Readonly<{ name: string; says: string }>;
+/** What was done, by movement, in the order it was done. */
+export const recordOf = (v: FlowView): readonly { name: string; sets: readonly string[] }[] => {
+  const by = new Map<string, string[]>(); for (const key of v.log) { const d = v.did[key]; if (d) by.set(d.name, [...(by.get(d.name) ?? []), d.says]); }
+  return [...by].map(([name, sets]) => ({ name, sets }));
+};
 /** Workout A as it stands today, without what was left out for today. */
 export const todayOf = (a: Answers, v: FlowView): Workout => { const w = workoutOf('A', a); return { ...w, parts: w.parts.filter((x) => !v.skipped.includes(x.slot)) }; };
 /** The movements in which at least one set was logged, also those left out afterwards: what was done counts. */

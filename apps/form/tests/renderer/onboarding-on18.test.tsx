@@ -195,6 +195,24 @@ describe('ON18 flow', () => {
     expect(screen.getByText('1 set')).toBeTruthy();
   });
 
+  test('the record keeps the movement that was really done, after a swap and after leaving it out', async () => {
+    const [first, second] = workoutOf('A', SAMPLE).parts, other = MOVES.find((x) => x.id === 'sit-to-stand')!;
+    await render(<OnboardingOn18 initialScreen="workout" />);
+    await tap('on18-log');
+    await tap('on18-log');
+    for (const id of ['on18-pause', 'on18-not-working']) await tap(id);
+    await fireEvent.press(screen.getByText(other.name));
+    await tap('on18-log');
+    await tap('on18-log');
+    for (const id of ['on18-pause', 'on18-not-working', 'on18-leave-out']) await tap(id);
+    await tap('on18-log');
+    for (const id of ['on18-pause', 'on18-finish', 'on18-history']) await tap(id);
+    for (const name of [first.move.name, other.name]) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    expect(screen.getByText('Your history')).toBeTruthy();
+    expect(first.move.name).not.toBe(other.name);
+    expect(second).toBeTruthy();
+  });
+
   test('a finished booking leads back to the plan', async () => {
     await render(<OnboardingOn18 initialScreen="start" />);
     await tap('on18-when-later');

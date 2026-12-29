@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { areasPhrase, choicesFor, keptEasy, DAY_NAMES, inUnits, minutesOf, swapTo, weightOf, WEIGHT_STEP, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
-import type { FlowView } from './scene';
+import { todayOf, type FlowView } from './scene';
 import type { SourceId } from './sources';
 import { Head, Switch, type StepProps } from './steps';
 import { pace, see, size, space } from './tokens';
@@ -105,7 +105,7 @@ export const nextIn = (a: Answers, today = todayIndex()): number => { for (let i
 const dayIn = (n: number) => (n === 1 ? 'Tomorrow' : DAY_NAMES[(todayIndex() + n) % 7]);
 
 /** The next training day after today and the workout that waits there. */
-export const nextWords = (a: Answers): string => { const n = nextIn(a); return `${n === 1 ? 'tomorrow' : DAY_NAMES[(todayIndex() + n) % 7]}, ${a.days.length > 1 ? 'workout B' : 'the same workout'}`; };
+export const nextWords = (a: Answers): string => { const n = nextIn(a); return `${n === 1 ? 'tomorrow' : DAY_NAMES[(todayIndex() + n) % 7]}, ${a.days.length > 1 ? `workout ${workoutOn(((todayIndex() + n) % 7) as Day, a) ?? 'B'}` : 'the same workout'}`; };
 /** Whether a clinician should look first, before anything in the plan. */
 export const seeFirst = (a: Answers): boolean => (a.worsening === 'yes' || a.worsening === 'unsure') && a.areas.includes('other');
 
@@ -130,13 +130,13 @@ StartStep.Reply = ({ answers, view, setView }: StepProps) => {
   if (!workoutOf('A', answers).parts.length) return <T role="body">Everything in the first workout loads something that is new, severe or getting worse. See a clinician first. Your answers stay here, and the plan fills in when you change that answer.</T>;
   const logged = view.log.length; if (logged && !view.booked && view.when === 0) return <T role="body">You stopped after {logged} {logged === 1 ? 'set' : 'sets'}. They are kept, and you can go on from there.</T>;
   if (view.booked) return <Reply text={view.when ? `Set for ${dayIn(view.when).toLowerCase() === 'tomorrow' ? 'tomorrow' : dayIn(view.when)}${view.remind === 'none' ? ', without a reminder' : `, with a reminder at ${view.remind === 'morning' ? '7:30 AM' : '5:30 PM'}`}. It never starts by itself.` : 'No day set. You will find it under Today, and it never starts by itself.'} onUndo={() => setView({ booked: false })} />;
-  const w = workoutOf('A', answers);
+  const w = todayOf(answers, view);
   if (seeFirst(answers)) return <T role="body">Have what you marked checked by a clinician before you begin. The plan waits for you.</T>;
   return <T role="body" tone="soft">{w.name}: {w.parts.length} movements, about {minutesOf(w.parts, answers)} minutes. Opening it does not start it.</T>;
 };
 
 export function ConfirmSheet({ answers, view, onClose, onBegin, onSource }: { answers: Answers; view: FlowView; onClose: () => void; onBegin: () => void; onSource: (id: SourceId) => void }) {
-  const w = workoutOf('A', answers), easy = keptEasy(answers), logged = view.finished ? 0 : view.log.length;
+  const w = todayOf(answers, view.finished ? { ...view, skipped: [] } : view), easy = keptEasy(answers), logged = view.finished ? 0 : view.log.length;
   return (
     <Sheet title={`Workout A: ${w.name.toLowerCase()}`} onClose={onClose} testID="on18-confirm"
       footer={<>{w.parts.length ? <Button label={logged ? 'Continue this workout' : 'Begin this workout'} onPress={onBegin} testID="on18-begin" /> : null}<Button kind="plain" label="Not now" onPress={onClose} testID="on18-not-now" /></>}>

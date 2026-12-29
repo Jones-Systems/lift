@@ -94,7 +94,7 @@ export function Chip({ label, detail, on, onPress, testID, many, style, spoken }
   const { p, id } = useLook();
   return (
     <Pressable accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={spoken ?? (detail ? `${label}. ${detail}` : label)} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? p.lit : p.quiet, borderColor: on ? p.lit : id === 'clear' ? p.edge : p.wallClear }, pressed && s.pressed, style]}>
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? p.lit : p.quiet, borderColor: on ? p.lit : p.edge }, pressed && s.pressed, style]}>
       <T role="strong" tone={on ? 'onLit' : 'ink'} style={s.center}>{label}</T>
       {detail ? <T role="small" tone={on ? 'onLit' : 'soft'} style={s.center}>{detail}</T> : null}
     </Pressable>
