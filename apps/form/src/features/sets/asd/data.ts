@@ -107,7 +107,7 @@ export const ITEMS: readonly Item[] = [
 
 /* ---------- one state for every version ---------- */
 export type Method = 'apple' | 'google' | 'text' | 'email' | 'password';
-export type Change = { id: number; key: SettingKey; from: Settings[SettingKey]; to: Settings[SettingKey] };
+export type Change = { id: number; key: SettingKey; from: Settings[SettingKey]; to: Settings[SettingKey]; /** Choosing a time turned reminders back on. */ woke?: boolean };
 export type Copy = 'none' | 'making' | 'ready' | 'failed' | 'saved';
 export type State = {
   settings: Settings; changes: readonly Change[]; next: number; removed: readonly string[];
@@ -128,16 +128,17 @@ export type Action =
 export function reduce(s: State, a: Action): State {
   switch (a.do) {
     case 'set': {
-      const from = s.settings[a.key];
-      if (from === a.to) return s;
-      return { ...s, settings: { ...s.settings, [a.key]: a.to }, changes: [...s.changes, { id: s.next, key: a.key, from, to: a.to }], next: s.next + 1 };
+      // Choosing a time only makes sense with reminders on, so it turns them on.
+      const from = s.settings[a.key], woke = a.key === 'remindAt' && !s.settings.reminders;
+      if (from === a.to && !woke) return s;
+      return { ...s, settings: { ...s.settings, [a.key]: a.to, ...(woke ? { reminders: true } : {}) }, changes: [...s.changes, { id: s.next, key: a.key, from, to: a.to, woke }], next: s.next + 1 };
     }
     case 'undo': {
       const change = s.changes.find((c) => c.id === a.id);
       if (!change) return s;
       // Only the setting's newest change decides its value. Undoing an older one just drops it from the list.
       const newest = [...s.changes].reverse().find((c) => c.key === change.key);
-      const settings = newest?.id === change.id ? { ...s.settings, [change.key]: change.from } : s.settings;
+      const settings = newest?.id === change.id ? { ...s.settings, [change.key]: change.from, ...(change.woke ? { reminders: false } : {}) } : s.settings;
       return { ...s, settings, changes: s.changes.filter((c) => c.id !== a.id) };
     }
     case 'remove': return { ...s, removed: [...new Set([...s.removed, ...a.ids])] };

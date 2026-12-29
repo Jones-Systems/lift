@@ -26,6 +26,12 @@ test('undoing an older change never overrides a newer one', () => {
   const s = run({ do: 'set', key: 'text', to: 1 }, { do: 'set', key: 'text', to: 2 });
   assert.equal(reduce(s, { do: 'undo', id: s.changes[0].id }).settings.text, 2);
 });
+test('choosing a reminder time turns reminders on, and Undo turns them off again', () => {
+  const s = run({ do: 'set', key: 'reminders', to: false }, { do: 'set', key: 'remindAt', to: '12:00 PM' });
+  assert.deepEqual([s.settings.reminders, s.settings.remindAt], [true, '12:00 PM']);
+  const back = reduce(s, { do: 'undo', id: s.changes[1].id });
+  assert.deepEqual([back.settings.reminders, back.settings.remindAt], [false, '7:30 AM']);
+});
 test('kilos only change how a weight is shown', () => {
   assert.equal(weight(11.34, 'lb'), '25 lb');
   assert.equal(weight(11.34, 'kg'), '11.5 kg');
