@@ -23,7 +23,7 @@ export function V6() {
       <T r="title" header style={s.saved}>{member ? `Form now ${DOES[ORDER[does]]}.` : 'Saved. 35 minutes well spent.'}</T>
       <T c="soft">Full-body strength, 5 movements, 13 sets.</T>
       <View style={[s.heavy, { backgroundColor: look.surface, borderRadius: look.corner.panel }]}><T r="small" c="soft">Goblet squat</T><T r="number" size={36}>12 kg</T><T c="soft">Two more than last week, on all three sets.</T></View>
-      <View style={s.rest}>{OTHERS.map((o) => <View key={o.name} style={k.between}><T>{o.name}</T><T c="soft">{o.did}</T></View>)}</View>
+      <View style={s.rest}>{OTHERS.map((o) => <View key={o.name} style={k.between}><T size={16}>{o.name}</T><T size={16} c="soft">{o.did}</T></View>)}</View>
       {member ? <Standing style={s.gap} /> : (
         <View style={s.gap}>
           <T>{state.declined ? 'Your plan stays as it is. We will not ask after a workout again.' : 'Your workouts are always kept, whatever you pay.'}</T>
@@ -72,6 +72,6 @@ function Sentence({ does, setDoes }: { does: number; setDoes: (n: number) => voi
 
 const s = StyleSheet.create({
   saved: { marginTop: u * 6, marginBottom: u * 3 }, heavy: { marginTop: u * 7, padding: u * 5, gap: u, boxShadow: LIFT }, gap: { marginTop: u * 7, gap: u },
-  rest: { marginTop: u * 5, gap: u * 2, paddingHorizontal: u * 5 }, dock: { gap: u * 1.5 }, middle: { gap: u * 2, marginTop: u * 4 }, dots: { flexDirection: 'row', marginLeft: -u * 4 }, dotTap: { alignItems: 'center' }, dot: { width: u * 2.5, height: u * 2.5, borderRadius: ROUND, borderWidth: RING * 0.75 },
+  rest: { marginTop: u * 5, gap: u * 2, paddingHorizontal: u * 4 }, dock: { gap: u * 1.5 }, middle: { gap: u * 2, marginTop: u * 4 }, dots: { flexDirection: 'row', marginLeft: -u * 4 }, dotTap: { alignItems: 'center' }, dot: { width: u * 2.5, height: u * 2.5, borderRadius: ROUND, borderWidth: RING * 0.75 },
   swaps: { columnGap: u * 2.5, rowGap: u * 2 }, swap: { paddingHorizontal: u * 4 }, fine: { gap: u * 2, marginTop: u * 5 },
 });

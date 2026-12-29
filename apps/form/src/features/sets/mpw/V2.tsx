@@ -77,7 +77,7 @@ function Week() {
       </View>
       <View ref={box} style={s.track} accessibilityRole="radiogroup" accessibilityLabel="Day of the free week"
         onLayout={(e) => { wide.current = e.nativeEvent.layout.width; setW(e.nativeEvent.layout.width); }}
-        onStartShouldSetResponder={() => false} onMoveShouldSetResponder={() => true} onResponderGrant={(e) => { const x = e.nativeEvent.pageX; box.current?.measureInWindow((bx) => { left.current = bx; move(x); }); }} onResponderMove={(e) => move(e.nativeEvent.pageX)}>
+        onMoveShouldSetResponderCapture={() => true} onResponderGrant={(e) => { const x = e.nativeEvent.pageX; box.current?.measureInWindow((bx) => { left.current = bx; move(x); }); }} onResponderMove={(e) => move(e.nativeEvent.pageX)}>
         <Animated.View style={[s.thumb, { width: cell, transform: [{ translateX: at }], backgroundColor: look.surface, boxShadow: LIFT }]} />
         {Array.from({ length: TRIAL_DAYS + 1 }, (_, i) => {
           const d = addDays(TODAY, i);

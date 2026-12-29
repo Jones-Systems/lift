@@ -68,7 +68,7 @@ export function V9() {
           {WAYS.map((w, i) => <Lane key={w.id} way={w} on={i === at} billing={state.billing === 'month' ? 'month' : 'year'} onPress={() => go(i)} />)}
         </View>
         <View style={s.legend}>
-          <View style={s.key}><View style={[s.dot, { backgroundColor: look.accent }]} /><T r="small" c="soft">Your plan is refitted</T></View>
+          <View style={s.key}><View style={[s.dot, { backgroundColor: look.accent }]} /><T r="small" c="soft" style={k.lead}>Your plan is refitted</T></View>
           <View style={s.key}><View style={[s.charge, { backgroundColor: look.ink }]} /><T r="small" c="soft">A charge</T></View>
         </View>
       </View>

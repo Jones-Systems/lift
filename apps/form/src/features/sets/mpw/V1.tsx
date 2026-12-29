@@ -2,7 +2,7 @@
 // membership would change in it, line by line. Flip back and nothing happened. Kept changes can each be put back.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { EXTRAS, FIRST_CHARGE, shortDate } from './data';
+import { FIRST_CHARGE, shortDate } from './data';
 import { Appear, Head, Link, Page, Panel, PayDock, s as k, Segments, Standing, T, useSet } from './kit';
 import { isMember } from './store';
 import { LIFT, u } from './tokens';
@@ -58,7 +58,7 @@ export function V1() {
         <View style={[s.day, big && s.whole, { backgroundColor: changed('small') ? look.wash : look.quiet, borderRadius: look.corner.panel }]}><T r="head">Saturday</T><T r="strong" size={16}>Easy day</T>{change('small')}</View>
       </View>
       {asking ? <View style={s.more}><T c="soft">{`Members also have Coach whenever they ask, and can play a filmed set beside the movement. If you stop before ${shortDate(FIRST_CHARGE)}, the week goes back to how it was.`}</T><Link label="All you get" testID="mpw-included" onPress={() => openInfo('included')} /></View>
-        : <T c="soft" style={s.more}>{member ? `Next week is refitted after Saturday. ${EXTRAS[1].name} is open too.` : 'The other days are for rest.'}</T>}
+        : <T c="soft" style={s.more}>{member ? 'Next week is refitted after Saturday, and you can ask Coach whenever you like.' : 'The other days are for rest.'}</T>}
     </Page>
   );
 }

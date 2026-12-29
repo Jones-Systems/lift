@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { Icon } from '../../shared/icons';
 import { chargeLine, INFO, offerLine, type InfoId } from './data';
 import { Appear, Close, s as k, T, Tap, useSet } from './kit';
-import type { PayWith } from './store';
+import { firstCharge, type PayWith } from './store';
 import { appleSheet as A, HAIR, layer, MAX_WIDTH, RING, ROUND, SCRIM, TARGET, u } from './tokens';
 
 function Sheet({ label, onClose, children, bg, corner }: { label: string; onClose: () => void; children: ReactNode; bg: string; corner: number }) {
@@ -41,7 +41,7 @@ export function AppleSheet() {
         <View style={[s.card, { backgroundColor: A.surface }]}>
           <Text style={words(17, true)}>{state.billing === 'block' ? 'Form, one 12-week block' : `Form membership, ${state.billing === 'year' ? 'yearly' : 'monthly'}`}</Text>
           <Text style={words(16)}>{offerLine(state.billing)}</Text>
-          <Text style={words(16, false, A.soft)}>{chargeLine(state.billing)}</Text>
+          <Text style={words(16, false, A.soft)}>{chargeLine(state.billing, firstCharge(state))}</Text>
         </View>
         <View accessibilityRole="radiogroup" accessibilityLabel="Pay with" style={[s.card, s.tightCard, { backgroundColor: A.surface }]}>
           {PAY_WITH.map((way, i) => (

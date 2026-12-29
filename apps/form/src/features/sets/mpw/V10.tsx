@@ -20,7 +20,7 @@ const ITEMS: readonly Item[] = [
 const MINUTES = 35;
 
 export function V10() {
-  const { state, send, look, start } = useSet(), member = isMember(state), [run, setRun] = useState<number | null>(start === 'workout' ? 0 : null), [done, setDone] = useState(start !== 'home' && start !== 'workout'), [back, setBack] = useState<readonly number[]>([]);
+  const { state, send, look, start } = useSet(), member = isMember(state), [run, setRun] = useState<number | null>(start === 'workout' ? 0 : null), [done, setDone] = useState(start !== 'home' && start !== 'workout'), [back, setBack] = useState<readonly number[]>([]), [own, setOwn] = useState(false);
   const toggle = (i: number) => setBack(back.includes(i) ? back.filter((x) => x !== i) : [...back, i]);
   if (state.view === 'ask') return <Receipt back={back} toggle={toggle} />;
   if (run !== null) return <Running at={run} next={() => { if (run < ITEMS.length - 1) setRun(run + 1); else { setRun(null); setDone(true); send({ type: 'open' }); } }} leave={() => setRun(null)} />;
@@ -30,7 +30,12 @@ export function V10() {
       <Head name="Workout" />
       <T r="title" header style={s.title}>{done ? 'Done, 35 minutes' : 'Full-body strength'}</T>
       {done ? null : <View style={s.figures}><Fig n="35" text="minutes" /><Fig n="5" text="movements" /><Fig n="13" text="sets" /></View>}
-      {done ? (
+      {done && own && !member ? (
+        <View style={s.after}>
+          <T c="soft">On your own numbers, and saved. Nothing in your plan was changed.</T>
+          <Link label="Lend me the next one" testID="mpw-lend-next" onPress={() => { setOwn(false); setDone(false); }} />
+        </View>
+      ) : done ? (
         <View style={s.after}>
           <T c="soft">{member ? 'Every workout now runs like this one.' : `${kept === 0 ? 'Everything is as it was before.' : `${kept === 1 ? 'One change stays' : `${['', '', 'Two', 'Three', 'Four'][kept]} changes stay`} in your plan.`} The next workout runs on your own numbers.`}</T>
           <Panel style={s.kept}><Timeline picked={null} back={back} />{ITEMS.map((item, i) => <View key={item.at} style={k.between}><T r="strong">{item.move}</T><T c="soft">{back.includes(i) ? `${item.what.toLowerCase()} ${item.was}, as before` : `${item.what.toLowerCase()} ${item.now}`}</T></View>)}</Panel>
@@ -41,7 +46,7 @@ export function V10() {
         <>
           <Panel tone="wash" style={s.lent}><T r="head">This one runs like a member’s</T><T>It sets weights, rest and sets as you go. It happens once, it is free, and afterwards you see exactly what it did.</T></Panel>
           <Button label="Begin" testID="mpw-begin" onPress={() => setRun(0)} style={s.gap} />
-          <Button plain label="Begin on my own numbers" testID="mpw-own" onPress={() => { setBack(ITEMS.map((_, i) => i)); setDone(true); }} style={s.small} />
+          <Button plain label="Begin on my own numbers" testID="mpw-own" onPress={() => { setOwn(true); setDone(true); }} style={s.small} />
           <T r="small" c="soft" style={s.small}>On your own numbers, nothing is changed and nothing is asked.</T>
         </>
       )}
@@ -49,30 +54,34 @@ export function V10() {
     </Page>
   );
 }
-function Fig({ n, text }: { n: string; text: string }) { return <View style={k.fill}><T r="number" size={36}>{n}</T><T r="small" c="soft">{text}</T></View>; }
+function Fig({ n, text, tall }: { n: string; text: string; tall?: boolean }) { return <View style={k.fill}><T r="number" size={tall ? 84 : 36}>{n}</T><T r="small" c="soft">{text}</T></View>; }
 
 /** The workout itself, short. The numbers and Log set never move; what changed is said in one fixed place above them. */
 function Running({ at, next, leave }: { at: number; next: () => void; leave: () => void }) {
-  const { look } = useSet(), item = ITEMS[at];
+  const { look, big } = useSet(), item = ITEMS[at];
   return (
     <Page dock={<Button label={at === ITEMS.length - 1 ? 'Log the last set' : 'Log set'} testID="mpw-log" onPress={next} />}>
       <Head name={`${item.at} minutes in`} onClose={leave} />
-      <T r="title" header style={s.title}>{item.move}</T>
+      <Timeline picked={at} back={[]} upTo={at} />
+      <T r="title" size={34} header style={s.moving}>{item.move}</T>
       <T c="soft">{item.set}</T>
-      <View style={s.changeBox}><Appear key={at} style={[s.change, { backgroundColor: look.wash, borderRadius: look.corner.panel }]}><T r="strong">{`${item.what}: ${item.was} to ${item.now}`}</T><T c="soft">{item.why}</T></Appear></View>
-      <View style={s.figures}><Fig n={`${item.reps}`} text="reps" /><Fig n={item.kg ? `${item.kg}` : 'Own'} text={item.kg ? 'kg' : 'body weight'} /></View>
+      <View style={[s.changeBox, big && s.loose]}><Appear key={at} style={[s.change, { backgroundColor: look.wash, borderRadius: look.corner.panel }]}><T r="strong">{`${item.what}: ${item.was} to ${item.now}`}</T><T c="soft">{item.why}</T></Appear></View>
+      <View style={s.figures}><Fig tall n={`${item.reps}`} text="reps" /><Fig tall n={item.kg ? `${item.kg}` : '0'} text={item.kg ? 'kg' : 'kg, your own weight'} /></View>
+      <T c="soft" style={s.then}>{at === ITEMS.length - 1 ? 'Then you are done.' : `Later: ${ITEMS[at + 1].move.toLowerCase()}.`}</T>
     </Page>
   );
 }
 
 /** Thirty-five minutes from left to right, with a mark where something was changed. */
-function Timeline({ picked, onPick, back }: { picked: number | null; onPick?: (i: number) => void; back: readonly number[] }) {
+function Timeline({ picked, onPick, back, upTo }: { picked: number | null; onPick?: (i: number) => void; back: readonly number[]; /** While the workout runs: only what has happened so far. */ upTo?: number }) {
   const { look } = useSet();
   return (
     <View>
       <View style={s.lane}>
         <View style={[s.rail, { backgroundColor: look.quiet }]} />
+        {upTo === undefined ? null : <View style={[s.rail, s.gone, { width: `${(ITEMS[upTo].at / MINUTES) * 100}%`, backgroundColor: look.accent }]} />}
         {ITEMS.map((item, i) => {
+          if (upTo !== undefined && i > upTo) return null;
           const on = picked === i, off = back.includes(i), dot = <View style={[s.mark, { backgroundColor: off ? look.surface : look.accent, borderColor: off ? look.soft : look.accent }, on && s.markOn]} />;
           return onPick
             ? <Tap key={item.at} role="radio" on={on} label={`Minute ${item.at}: ${item.what}, ${item.was} to ${item.now}${off ? ', put back' : ''}`} testID={`mpw-item-${i}`} onPress={() => onPick(i)} style={[s.spot, { left: `${(item.at / MINUTES) * 100}%` }]}>{dot}</Tap>
@@ -140,7 +149,7 @@ function Costs() {
         style={s.graph} onLayout={(e) => setW(e.nativeEvent.layout.width)} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
         onResponderGrant={(e) => { const px = e.nativeEvent.pageX; box.current?.measureInWindow((bx) => { left.current = bx; move(px); }); }} onResponderMove={(e) => move(e.nativeEvent.pageX)}>
         <Animated.View pointerEvents="none" style={[s.now, { backgroundColor: look.quiet, width: w / 12, transform: [{ translateX: Animated.subtract(at, w / 24) }] }]} />
-        <Svg width={w} height={TALL} pointerEvents="none">
+        <Svg width={w} height={TALL} pointerEvents="none" style={s.lines}>
           <Line x1={0} y1={TALL} x2={w} y2={TALL} stroke={look.line} strokeWidth={1} />
           <Path d={steps} stroke={look.soft} strokeWidth={2} fill="none" strokeLinejoin="round" />
           <Line x1={x(1)} y1={y(yearly)} x2={x(12)} y2={y(yearly)} stroke={look.accent} strokeWidth={2} />
@@ -160,8 +169,9 @@ function Costs() {
 
 const s = StyleSheet.create({
   title: { marginTop: u, marginBottom: u * 3 }, figures: { flexDirection: 'row', gap: u * 4, marginTop: u * 2 }, after: { gap: u * 4 }, lent: { marginTop: u * 6, gap: u * 1.5 }, gap: { marginTop: u * 5 }, small: { marginTop: u * 2.5 },
-  changeBox: { height: u * 32, justifyContent: 'center' }, change: { padding: u * 4, gap: u }, lane: { height: u * 12, justifyContent: 'center', marginRight: u * 3 }, rail: { height: u * 2.5, borderRadius: ROUND, marginRight: -u * 3 },
+  moving: { marginTop: u * 4 }, then: { marginTop: u * 6 }, gone: { position: 'absolute', left: 0, marginRight: 0 },
+  changeBox: { height: u * 32, justifyContent: 'center' }, loose: { height: 'auto', marginVertical: u * 4 }, change: { padding: u * 4, gap: u }, lane: { height: u * 12, justifyContent: 'center', marginRight: u * 3 }, rail: { height: u * 2.5, borderRadius: ROUND, marginRight: -u * 3 },
   spot: { position: 'absolute', width: u * 12, height: u * 12, marginLeft: -u * 6, alignItems: 'center', justifyContent: 'center' }, mark: { width: u * 4.5, height: u * 4.5, borderRadius: ROUND, borderWidth: RING }, markOn: { width: u * 7, height: u * 7 },
   kept: { gap: u * 2 }, receipt: { gap: u * 2, paddingVertical: u * 4 }, item: { gap: u, minHeight: u * 24 }, fromTo: { flexDirection: 'row', alignItems: 'baseline', gap: u * 3, flexWrap: 'wrap' }, struck: { textDecorationLine: 'line-through' }, itemLinks: { columnGap: u * 6 }, total: { marginTop: u * 4, marginBottom: u * 2 },
-  dock: { gap: u * 1.5 }, pad: { paddingHorizontal: u * 2 }, costs: { gap: u * 2.5, marginTop: u * 2 }, name: { flexDirection: 'row', alignItems: 'center', gap: u * 2 }, key: { width: u * 4, height: u, borderRadius: ROUND }, graph: { height: TALL }, now: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: u * 2 },
+  dock: { gap: u * 1.5 }, pad: { paddingHorizontal: u * 2 }, costs: { gap: u * 2.5, marginTop: u * 2 }, name: { flexDirection: 'row', alignItems: 'center', gap: u * 2 }, key: { width: u * 4, height: u, borderRadius: ROUND }, graph: { height: TALL }, lines: { position: 'absolute', top: 0, left: 0, zIndex: 1 }, now: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: u * 2 },
 });

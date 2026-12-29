@@ -53,4 +53,5 @@ open the check) and `workout` in 10. `&text=ax2` and `&motion=reduced` work ever
 
 - Apple's sheet is a stand-in with three ways to pay, so that failing, waiting and success can all be reached by tapping.
 - In 5, Apple does not let an app stop a subscription for someone, so Form can only remind them. It says so.
+- 4, 7 and 8 make a quieter case than the rest. That is on purpose, but 7 will sell the least.
 - The 3D person needs WebGL. Where there is none, 4 shows a calm empty panel and still works.

@@ -2,7 +2,7 @@
   "code": "MPW",
   "new": true,
   "title": "Paywall: ten takes",
-  "state": "draft",
+  "state": "ready",
   "summary": "Ten different ways to offer a Form membership, each a small working flow with the price, the dates, every way it can go wrong and what the app is like after no. Prices are samples and not decided.",
   "changes": [
     "1. Standard: a switch on your own Plan page shows the same week with and without membership, line by line.",

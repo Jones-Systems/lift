@@ -47,9 +47,9 @@ export const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven
 
 export const priceWords = (b: Billing): string => (b === 'year' ? `${money(PRICE.year)} a year` : b === 'month' ? `${money(PRICE.month)} a month` : `${money(PRICE.block)} once`);
 export const offerLine = (b: Billing): string => (b === 'block' ? `${money(PRICE.block)} once, for ${BLOCK_WEEKS} weeks` : `${TRIAL_DAYS} days free, then ${priceWords(b)}`);
-export const chargeLine = (b: Billing): string => (b === 'block'
+export const chargeLine = (b: Billing, first: Date = FIRST_CHARGE): string => (b === 'block'
   ? `Charged today. Ends ${shortDate(BLOCK_END)} and does not renew.`
-  : `First charge ${shortDate(FIRST_CHARGE)}. Renews until you stop.`);
+  : `First charge ${shortDate(first)}. Renews until you stop.`);
 export const startLabel = (b: Billing): string => (b === 'block' ? `Pay ${money(PRICE.block)} once` : 'Start free week');
 
 /* ---------- what is free, what members get ---------- */

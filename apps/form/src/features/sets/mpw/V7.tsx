@@ -2,9 +2,9 @@
 // week that needs no payment details and closes by itself, and lets people decide how often Form may bring membership up.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { EXTRAS, FIRST_CHARGE, FREE_LINE, money, PRICE, shortDate, yearlyTruth } from './data';
+import { FIRST_CHARGE, money, PRICE, shortDate, yearlyTruth } from './data';
 import { Answer, Appear, Button, Head, Legal, Link, Page, Panel, s as k, Segments, Standing, T, Tap, useSet } from './kit';
-import { isMember, outcome } from './store';
+import { firstCharge, isMember, outcome } from './store';
 import { HAIR, RING, ROUND, u } from './tokens';
 
 type Mention = 'never' | 'reach' | 'yearly';
@@ -26,7 +26,7 @@ export function V7() {
         <Fact head="Workouts" text="41 kept, and always yours" />
         <Fact head="Reminders" text="Tuesday, Thursday and Saturday, 7:30" />
         <Fact head="Weights" text="Kilograms" />
-        {state.access === 'week' ? <Link label="Look ahead to when it closes" testID="mpw-ahead" onPress={() => { setOver(true); send({ type: 'open' }); }} /> : null}
+        {state.access === 'week' ? <Link label="Sample: go to January 19" testID="mpw-ahead" onPress={() => { setOver(true); send({ type: 'week-over' }); }} /> : null}
         {!member && state.declined ? <T c="soft" style={s.gap}>{mention === 'never' ? 'We will not bring it up.' : mention === 'yearly' ? 'We will mention it once, next January.' : 'We will mention it only where you reach for it.'}</T> : null}
       </Page>
     );
@@ -39,7 +39,7 @@ export function V7() {
       <T r="title" header style={s.title}>{over ? 'Your open week has closed.' : 'You don’t have to decide anything here.'}</T>
       {over ? (
         <Appear style={s.used}>{USED.map((x) => <View key={x.text} style={k.row}><T r="number" size={34} style={s.usedNumber}>{x.n}</T><T style={k.fill}>{x.text}</T></View>)}<T c="soft">You are back to what you had before. Nothing was charged.</T></Appear>
-      ) : <T c="soft">{`${FREE_LINE} That is yours, for as long as you use Form.`}</T>}
+      ) : <T testID="mpw-price">{`Your plan, your workouts and your history are yours either way. A membership is ${money(PRICE.year)} a year, or ${money(PRICE.month)} a month.`}</T>}
 
       {over || member ? null : (
         <Panel tone="wash" style={s.week}>
@@ -52,17 +52,16 @@ export function V7() {
 
       <View style={s.gap}>
         <T r="head">{over ? 'If you would like to keep it' : 'If you would rather just pay'}</T>
-        <T testID="mpw-offer">{`${money(PRICE.year)} a year, or ${money(PRICE.month)} a month, after seven free days.`}</T>
+        <T testID="mpw-offer">{over ? `${money(PRICE.year)} a year, or ${money(PRICE.month)} a month, after seven free days.` : 'Yearly or monthly, and the first seven days are free.'}</T>
         {paying ? (
           <Appear style={s.pay}>
             <Segments label="How you pay" value={state.billing} testID="mpw-pay" options={[{ value: 'year', label: 'Yearly' }, { value: 'month', label: 'Monthly' }]} onChange={(billing) => send({ type: 'bill', billing })} />
-            <T r="small" c="soft">{`${yearlyTruth()} The first charge is on ${shortDate(FIRST_CHARGE)}, and it renews until you stop it.`}</T>
+            <T r="small" c="soft">{`${yearlyTruth()} The first charge is on ${shortDate(firstCharge(state))}, and it renews until you stop it.`}</T>
             <View style={k.pair}><Button plain label="Leave it" testID="mpw-no" onPress={leave} style={k.no} /><Button label="Become a member" testID="mpw-yes" onPress={() => send({ type: 'buy' })} style={k.yes} /></View>
           </Appear>
         ) : <Link label="Show me how to pay" testID="mpw-pay-open" onPress={() => setPaying(true)} />}
       </View>
 
-      {over ? <T c="soft" style={s.gap}>{`${EXTRAS[0].name} is off again. The two changes it made are still in your plan.`}</T> : null}
       <View style={s.gap}>
         <T r="head">How often may we mention this?</T>
         <View accessibilityRole="radiogroup" accessibilityLabel="How often Form may mention membership" style={s.mentions}>

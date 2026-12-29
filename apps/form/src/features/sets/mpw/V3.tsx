@@ -11,7 +11,7 @@ import { BUBBLE, HAIR, u } from './tokens';
 type TaskId = 'short' | 'bench' | 'move';
 const TASKS: Record<TaskId, { ask: string; says: string; what: string; was: string; now: string }> = {
   short: { ask: 'I only have 20 minutes today', says: 'Then do squat, press and row today. The other two can wait until Saturday.', what: 'Today', was: '35 min, 5 movements', now: '20 min, 3 movements' },
-  bench: { ask: 'The bench is always taken', says: 'Press from the floor instead. It works the same muscles and needs only the dumbbells you already use.', what: 'Press', was: 'Bench press, 8 kg each', now: 'Floor press, 8 kg each' },
+  bench: { ask: 'The bench is always taken', says: 'Press from the floor instead. It works the same muscles and needs only the dumbbells you already use.', what: 'Press', was: 'Bench press', now: 'Floor press' },
   move: { ask: 'Thursday does not work this week', says: 'Friday is free. You still have days between it and today, and Saturday stays easy.', what: 'Lower body', was: 'Thursday', now: 'Friday' },
 };
 type QuestionId = 'cost' | 'stop' | 'keep' | 'more';
@@ -86,7 +86,7 @@ export function V3() {
               <T>{undone ? 'Your plan is back as it was. ' : 'It stays, member or not. '}Members get this as often as they like, and a plan that refits after every workout.</T>
               <PriceLines />
             </View>
-          ) : member ? <Standing /> : <T c="soft" testID="mpw-after-no">{`Your change is kept. You have ${FREE_QUESTIONS} questions again on ${shortDate(QUESTIONS_BACK)}, and how a movement is done is always free to look up.`}</T>}
+          ) : member ? <Standing /> : <T c="soft" testID="mpw-after-no">{`${undone ? 'Your plan is as it was before.' : 'Your change is kept.'} You have ${FREE_QUESTIONS} questions again on ${shortDate(QUESTIONS_BACK)}, and how a movement is done is always free to look up.`}</T>}
           {turns.map((turn, i) => <Said key={i} me={turn.from === 'me'} text={turn.text} />)}
           {asking ? <Legal style={s.legal} /> : null}
         </View>

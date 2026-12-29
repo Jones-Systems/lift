@@ -1,5 +1,5 @@
 // One small state machine behind all ten versions: asking, Apple's sheet, and every way it can end. Pure, so it can be tested.
-import { FIRST_CHARGE, money, offerLine, PRICE, reminderDate, shortDate, type Billing } from './data';
+import { addDays, FIRST_CHARGE, money, offerLine, PRICE, reminderDate, shortDate, type Billing } from './data';
 
 export type Status = 'idle' | 'sheet' | 'working' | 'failed' | 'pending' | 'restoring' | 'none' | 'already';
 /** `week` is a week lent by Form with no payment details. It ends by itself. */
@@ -10,13 +10,15 @@ export type State = {
   /** Stopped, and running until the paid or free time is over. */ stopped: boolean;
   /** How often someone has said no. */ declined: number;
   /** Days before the first charge that the reminder comes. */ remind: 1 | 2 | 3; calendar: boolean;
+  /** Days the first charge moves, for someone who starts after a lent week. */ shift: number;
 };
 export type Action =
   | { type: 'open' } | { type: 'decline' } | { type: 'home' } | { type: 'bill'; billing: Billing } | { type: 'buy'; billing?: Billing } | { type: 'pay-with'; payWith: PayWith }
   | { type: 'confirm' } | { type: 'settle' } | { type: 'dismiss' } | { type: 'restore' } | { type: 'other-account' } | { type: 'check' }
-  | { type: 'stop' } | { type: 'undo-stop' } | { type: 'remind'; days: 1 | 2 | 3 } | { type: 'calendar' } | { type: 'lend' };
+  | { type: 'stop' } | { type: 'undo-stop' } | { type: 'remind'; days: 1 | 2 | 3 } | { type: 'calendar' } | { type: 'lend' } | { type: 'week-over' };
 
-export const START: State = { view: 'home', billing: 'year', status: 'idle', payWith: 'card', access: 'free', stopped: false, declined: 0, remind: 2, calendar: false };
+export const START: State = { view: 'home', billing: 'year', status: 'idle', payWith: 'card', access: 'free', stopped: false, declined: 0, remind: 2, calendar: false, shift: 0 };
+export const firstCharge = (s: State): Date => addDays(FIRST_CHARGE, s.shift);
 export const isMember = (s: State): boolean => s.access !== 'free';
 
 export function reducer(s: State, a: Action): State {
@@ -43,6 +45,8 @@ export function reducer(s: State, a: Action): State {
     case 'undo-stop': return { ...s, stopped: false };
     case 'remind': return { ...s, remind: a.days };
     case 'calendar': return { ...s, calendar: !s.calendar };
+    // The lent week ends by itself, and the page says what it was used for.
+    case 'week-over': return s.access === 'week' ? { ...s, access: 'free', view: 'ask', status: 'idle', shift: 7 } : s;
     case 'lend': return { ...s, access: 'week', view: 'home', status: 'idle', stopped: false };
   }
 }
@@ -61,19 +65,20 @@ export function preset(name: string | null): State {
     case 'yes': return { ...START, access: 'trial' };
     case 'stopped': return { ...START, access: 'trial', stopped: true };
     case 'no': return { ...START, declined: 1 };
+    case 'later': return { ...START, shift: 7 };
     default: return START;
   }
 }
 
 /** Where the membership stands, in one or two plain sentences. */
 export function standing(s: State): { title: string; line: string } {
-  const until = shortDate(FIRST_CHARGE);
+  const until = shortDate(firstCharge(s));
   if (s.access === 'free') return { title: 'Not a member', line: 'Your plan, workouts and history are yours without paying.' };
   if (s.access === 'week') return { title: `Open until ${until}`, line: 'It closes by itself. There is nothing to stop and nothing to pay.' };
   if (s.access === 'block') return { title: 'Your 12-week block', line: `Paid once, ${money(PRICE.block)}. It ends by itself and does not renew.` };
   if (s.access === 'owned') return s.stopped ? { title: 'Stopped', line: 'You keep everything until March 3. Nothing more is charged.' } : { title: 'You are a member', line: 'Yearly membership, paid until March 3, 2027.' };
   if (s.stopped) return { title: 'Stopped', line: `Nothing will be charged. You keep everything members have until ${until}.` };
-  return { title: `Free until ${until}`, line: `${offerLine(s.billing)}. We remind you on ${shortDate(reminderDate(s.remind))}${s.calendar ? ', and it is in your calendar' : ''}.` };
+  return { title: `Free until ${until}`, line: `${offerLine(s.billing)}. We remind you on ${shortDate(addDays(reminderDate(s.remind), s.shift))}${s.calendar ? ', and it is in your calendar' : ''}.` };
 }
 
 export type Reply = { label: string; action: Action; main?: boolean };

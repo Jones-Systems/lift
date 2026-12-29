@@ -4,9 +4,9 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, describe, expect, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { paidAfter, PRICE, yearWinsFrom } from '../../src/features/sets/mpw/data';
+import { paidAfter, PRICE, season, yearWinsFrom } from '../../src/features/sets/mpw/data';
 import { SetMpwPage, VERSIONS } from '../../src/features/sets/mpw/SetMpw';
-import { outcome, preset, reducer, type Action, type State } from '../../src/features/sets/mpw/store';
+import { outcome, preset, reducer, standing, type Action, type State } from '../../src/features/sets/mpw/store';
 
 afterEach(async () => { await cleanup(); });
 const run = (s: State, ...actions: Action[]) => actions.reduce(reducer, s);
@@ -16,6 +16,18 @@ describe('paying', () => {
     const month = yearWinsFrom();
     expect(paidAfter('month', month)).toBeGreaterThan(PRICE.year);
     expect(paidAfter('month', month - 1)).toBeLessThanOrEqual(PRICE.year);
+  });
+  test('the months someone trains decide what is cheaper', () => {
+    const months = (count: number) => Array.from({ length: 12 }, (_, i) => i < count);
+    expect(season(months(9))).toMatchObject({ cheaper: 'year', less: 9.92, away: { from: 9, to: 11 } });
+    expect(season(months(6))).toMatchObject({ cheaper: 'month', monthly: 59.94, less: 20.05 });
+    expect(season(months(12)).away).toBeNull();
+    expect(season(months(0))).toMatchObject({ count: 0, monthly: 0, first: -1, away: null });
+  });
+  test('a lent week costs nothing, ends by itself, and moves the first charge', () => {
+    const over = run(preset('ask'), { type: 'lend' }, { type: 'week-over' });
+    expect(over).toMatchObject({ access: 'free', status: 'idle' });
+    expect(standing(run(over, { type: 'buy' }, { type: 'confirm' }, { type: 'settle' })).title).toBe('Free until January 26');
   });
   test('only a confirmed payment opens anything', () => {
     const sheet = run(preset('ask'), { type: 'buy' });
