@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
+import { FlowWk3Gallery } from '../features/flows/wk3/FlowWk3Gallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'flow-wk3',
+    title: 'Flow: one cue at a time',
+    description: 'Doing a set with the phone on the floor: one large cue per step, moved on by a tap or hands-free, with a log button that stays put.',
+    Component: FlowWk3Gallery,
   },
   {
     id: 'workout-delight',
