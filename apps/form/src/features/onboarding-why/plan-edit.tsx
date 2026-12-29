@@ -1,0 +1,46 @@
+// Editing the workout itself: move, leave out, bring back. Every row travels from where it was to where it now is.
+import { StyleSheet, View } from 'react-native';
+import { variant, type PatternId } from './model';
+import type { Edits, orderedItems } from './plan-logic';
+import { P } from './plan-tokens';
+import { Travel } from './Split';
+import { DISPLAY_CAP, size as Z, space as S } from './tokens';
+import { Button, Changed, IconButton, T, useUi } from './ui';
+
+type Item = ReturnType<typeof orderedItems>[number];
+export function EditWorkout({ items, edits, onEdits, changed, onUndo }: { items: readonly Item[]; edits: Edits; onEdits: (next: Edits, say: string) => void; changed: string | null; onUndo: () => void }) {
+  const { scale } = useUi(), high = P.editRow * Math.min(scale, DISPLAY_CAP + 0.2), kept = items.filter((i) => !i.out), out = items.filter((i) => i.out);
+  const place = (p: PatternId) => { const i = kept.findIndex((x) => x.pattern === p); return i >= 0 ? i : kept.length + 1 + out.findIndex((x) => x.pattern === p); };
+  const move = (p: PatternId, by: 1 | -1) => {
+    const ids = kept.map((x) => x.pattern), i = ids.indexOf(p), j = i + by; if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    onEdits({ ...edits, order: [...ids, ...out.map((x) => x.pattern)] }, `${variant(items.find((x) => x.pattern === p)!.variant).name} is ${j === 0 ? 'first' : j === ids.length - 1 ? 'last' : `number ${j + 1}`} now.`);
+  };
+  const flip = (p: PatternId, gone: boolean) => onEdits({ ...edits, order: items.map((x) => x.pattern), [p]: { ...edits[p], out: gone } }, `${variant(items.find((x) => x.pattern === p)!.variant).name} is ${gone ? 'left out' : 'back in'}.`);
+  return (
+    <View style={s.wrap}>
+      <View style={[s.note, { minHeight: Z.target }]}>{changed ? <Changed text={changed} onUndo={onUndo} /> : <T role="small" tone="soft">What comes first gets your freshest legs. Leave out what you don’t want.</T>}</View>
+      <View style={{ height: high * (items.length + (out.length ? 1 : 0)) }}>
+        {items.map((x) => {
+          const v = variant(x.variant), i = kept.indexOf(x);
+          return (
+            <Travel key={x.pattern} to={place(x.pattern) * high}>
+              <View style={[s.row, { height: high }]} testID={`why-edit-${x.pattern}`}>
+                <View style={s.fill}><T role="strong" numberOfLines={2} tone={x.out ? 'soft' : 'ink'}>{v.name}</T><T role="small" tone="soft">{x.out ? 'Left out' : `About ${x.minutes} minutes`}</T></View>
+                {x.out ? <Button kind="second" label="Bring back" onPress={() => flip(x.pattern, false)} testID={`why-back-${x.pattern}`} /> : (
+                  <>
+                    <IconButton icon="chevron-up" label={`Move ${v.name} up`} disabled={i === 0} onPress={() => move(x.pattern, -1)} testID={`why-up-${x.pattern}`} />
+                    <IconButton icon="chevron-down" label={`Move ${v.name} down`} disabled={i === kept.length - 1} onPress={() => move(x.pattern, 1)} testID={`why-down-${x.pattern}`} />
+                    <IconButton icon="minus" label={`Leave out ${v.name}`} disabled={kept.length === 1} onPress={() => flip(x.pattern, true)} testID={`why-drop-${x.pattern}`} />
+                  </>
+                )}
+              </View>
+            </Travel>
+          );
+        })}
+        {out.length ? <Travel to={kept.length * high}><View style={[s.row, s.low, { height: high }]}><T role="heading">Left out</T></View></Travel> : null}
+      </View>
+    </View>
+  );
+}
+const s = StyleSheet.create({ wrap: { gap: S.s }, note: { paddingHorizontal: Z.gutter, justifyContent: 'center' }, row: { flexDirection: 'row', alignItems: 'center', paddingLeft: Z.gutter, paddingRight: S.m }, low: { alignItems: 'flex-end', paddingBottom: S.s }, fill: { flex: 1 } });

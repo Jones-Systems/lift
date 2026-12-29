@@ -5,7 +5,7 @@ export type FigureProps = {
   /** The exact movement to show. */ move: FigureMoveId;
   /** `play` repeats the movement. `still` holds the moment `at`, or stops where it is when `at` is null. */ mode: 'play' | 'still';
   /** Where in one repetition to hold, 0 to 1. 0 is the start position. See `farOf` for the far end of each movement. */ at?: number | null;
-  /** Reduced motion: a clear moment in the middle of the movement, held still. It can still be turned by dragging. */ calm: boolean;
+  /** Reduced motion: nothing moves by itself. It holds `at`, or the far end of the movement when `at` is null, and can still be turned by dragging. */ calm: boolean;
   /** What a screen reader says. */ label: string;
   /** Tints the main muscles in one quiet green tone. */ focus?: boolean;
   style?: StyleProp<ViewStyle>;

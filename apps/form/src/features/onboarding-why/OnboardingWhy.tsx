@@ -6,6 +6,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Figure } from './body';
 import { buildPlan, EMPTY, isScreen, ready, SAMPLE, SCREENS, type Answers, type ScreenId } from './model';
+import { Field, Reveal } from './Split';
 import { applyEdits, PlanScreen, type Edits } from './Plan';
 import { Before, Care, Expect, Honest, Look, Place, Proof, Start, Want, Week, Welcome, type ScreenProps } from './screens';
 import { motion as M, size as Z, space as S } from './tokens';
@@ -40,6 +41,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   useEffect(() => { tell(at); }, [at]);
 
   const go = useCallback((next: ScreenId | 'workout') => { setAt(next); setPast([]); setDetail(undefined); scroll.current?.scrollTo({ y: 0, animated: false }); }, []);
+  const reveal = useCallback((y: number) => { if (height < 760) scroll.current?.scrollTo({ y: Math.max(0, y - Z.target), animated: !calm }); }, [height, calm]);
   const set = (patch: Partial<Answers>) => { setPast((p) => [...p, answers].slice(-20)); setAnswers({ ...answers, ...patch }); };
   const undo = () => { const last = past[past.length - 1]; if (!last) return; setAnswers(last); setPast(past.slice(0, -1)); };
   const missing = at === 'workout' ? null : ready(at, answers), props: ScreenProps = { a: answers, set, undo, canUndo: past.length > 0, go };
@@ -47,28 +49,35 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   // The plan stands on the green that has been Form's side all along. It takes the whole screen from the right.
   const deep = at === 'plan' || at === 'workout', cover = useSharedValue(deep ? 1 : 0), { width } = useWindowDimensions();
   useEffect(() => { cover.value = deep ? withTiming(1, { duration: calm ? M.reduced : M.open, easing: EASE }) : 0; }, [deep, cover, calm]);
-  const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - cover.value) * width * (1 - Z.fixedShare) }] }));
+  const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: -cover.value * width }] }));
 
   if (at === 'workout') {
     const plan = applyEdits(buildPlan(answers), edits);
-    return <View testID="onboarding-why" style={[s.fill, { backgroundColor: c.field }]}><OnField><WorkoutScreen key={look} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
+    return <View testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
+  }
+  if (at === 'plan' && !buildPlan(answers).items.length) {
+    return (
+      <View testID="onboarding-why" style={s.fill}><Field /><OnField>
+        <Header at={at} index={index} onBack={() => go('honest')} />
+        <View style={[s.fill, s.wait]} testID="why-plan-wait"><T role="title" accessibilityRole="header">Let’s get that checked first.</T><T>What you told us touches every movement we’d choose. New, severe or worsening pain should be checked by a clinician before you train it.</T><T>Your answers are kept. Come back when you’ve been seen, and your plan starts from here.</T></View>
+        <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, S.l) }]}><Button label="Change my answer" onPress={() => go('care')} testID="why-plan-wait-change" /></View>
+      </OnField></View>
+    );
   }
   const header = <Header at={at} index={index} onBack={() => go(SCREENS[index - 1])} />;
   if (at === 'plan') {
     return (
-      <View testID="onboarding-why" style={[s.fill, { backgroundColor: c.paper }]}>
-        <Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.field }, sweep]} />
+      <View testID="onboarding-why" style={s.fill}>
+        <Field /><Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper, borderBottomRightRadius: Z.turn }, sweep]} />
         <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={go} onBegin={() => go('workout')} saved={saved} initial={detail}
           onSave={() => openSheet({ title: 'Keep this plan', testID: 'why-save', body: <><T>An account keeps your plan and answers when you change phones. Until then, everything stays on this one.</T><T tone="soft">This is a preview, so no account is made and nothing is sent.</T></>, foot: <SaveChoices onSave={() => setSaved(true)} /> })} /></OnField>
       </View>
     );
   }
-  const open = at === 'welcome' || at === 'expect' || at === 'proof' || (at === 'before' && !!answers.before) || (at === 'want' && !!answers.goals.length) || (at === 'start' && !!answers.start) || (at === 'week' && !!answers.minutes)
-    || (at === 'place' && (answers.place === 'gym' || (answers.place === 'home' && answers.gear.length > 0))) || (at === 'care' && (answers.careState !== 'open' || answers.care.length > 0));
   return (
-    <View testID="onboarding-why" style={[s.fill, { backgroundColor: c.paper }]}>
-      {header}
-      <ScrollView key={at} ref={scroll} testID="why-scroll" style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+    <View testID="onboarding-why" style={s.fill}>
+      <Field /><View style={{ backgroundColor: c.paper }}>{header}</View>
+      <Reveal.Provider value={reveal}><ScrollView key={at} ref={scroll} testID="why-scroll" style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         {at === 'welcome' ? <Welcome /> : null}
         {at === 'before' ? <Before {...props} /> : null}
         {at === 'want' ? <Want {...props} /> : null}
@@ -80,23 +89,14 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
         {at === 'care' ? <Care {...props} /> : null}
         {at === 'look' ? <Look /> : null}
         {at === 'honest' ? <Honest {...props} /> : null}
-      </ScrollView>
+      </ScrollView></Reveal.Provider>
       <OnField>
-        <View style={[s.foot, { backgroundColor: c.field, paddingBottom: Math.max(insets.bottom, height < 700 ? S.m : S.l) }]}>
-          {open ? <Corner /> : null}
+        <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, height < 700 ? S.m : S.l) }]}>
           <Button testID="why-continue" label={missing ?? (at === 'welcome' ? 'Begin' : at === 'honest' ? 'See my plan' : 'Continue')} disabled={!!missing} onPress={() => go(SCREENS[index + 1])} />
-          {at === 'welcome' ? <Button kind="plain" testID="why-have-account" label="I already have an account" onPress={() => openSheet({ title: 'Sign in', body: 'Sign-in opens here in the app. This is a preview, so there is no account to open.' })} /> : null}
         </View>
       </OnField>
     </View>
   );
-}
-
-/** Rounds the inner corner where the paper column ends and the green runs under it. */
-function Corner() {
-  const { c, stacked } = useUi();
-  if (stacked) return null;
-  return <View pointerEvents="none" style={[s.corner, { backgroundColor: c.field }]}><View style={[s.fill, { backgroundColor: c.paper, borderBottomRightRadius: Z.turn }]} /></View>;
 }
 
 function SaveChoices({ onSave }: { onSave: () => void }) {
@@ -105,7 +105,7 @@ function SaveChoices({ onSave }: { onSave: () => void }) {
 }
 
 function Header({ at, index, onBack }: { at: ScreenId; index: number; onBack: () => void }) {
-  const { c, look, setLook } = useUi(), insets = useSafeAreaInsets(), deep = at === 'plan', steps = SCREENS.length - 2, step = Math.min(index, steps);
+  const { c, look, setLook, openSheet } = useUi(), insets = useSafeAreaInsets(), deep = at === 'plan', steps = SCREENS.length - 2, step = Math.min(index, steps);
   return (
     <View style={[s.header, { paddingTop: insets.top }]}>
       {at === 'welcome' ? <T role="title" style={s.word}>form</T> : <IconButton icon="arrow-left" label="Back" onPress={onBack} testID="why-back" />}
@@ -115,6 +115,7 @@ function Header({ at, index, onBack }: { at: ScreenId; index: number; onBack: ()
           <T role="small" tone="soft">{`${step} of ${steps}`}</T>
         </View>
       )}
+      {at === 'welcome' ? <Button kind="plain" testID="why-have-account" label="Sign in" onPress={() => openSheet({ title: 'Sign in', body: 'Sign-in opens here in the app. This is a preview, so there is no account to open.' })} /> : null}
       <Button kind="plain" label="Aa" testID="why-look-toggle" onPress={() => setLook(look === 'easier' ? 'standard' : 'easier')} />
     </View>
   );
@@ -123,5 +124,5 @@ function Header({ at, index, onBack }: { at: ScreenId; index: number; onBack: ()
 const s = StyleSheet.create({
   fill: { flex: 1 }, scroll: { flexGrow: 1 }, header: { minHeight: Z.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s }, word: { paddingLeft: Z.gutter - S.s },
   progress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.m, paddingLeft: S.xs }, track: { height: S.xs, borderRadius: S.hair, flexGrow: 1 },
-  foot: { paddingHorizontal: Z.gutter, paddingTop: S.m }, corner: { position: 'absolute', top: -Z.turn, left: `${Z.fixedShare * 100}%`, marginLeft: -Z.turn, width: Z.turn, height: Z.turn },
+  wait: { paddingHorizontal: Z.gutter, paddingTop: S.xl, gap: S.l }, foot: { paddingHorizontal: Z.gutter, paddingTop: S.m },
 });

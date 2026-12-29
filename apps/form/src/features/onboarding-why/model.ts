@@ -77,12 +77,17 @@ export const BEFORE: readonly ({ id: BeforeId; label: string } & Side)[] = [
 ];
 
 export type PatternId = 'legs' | 'hips' | 'push' | 'pull' | 'calves' | 'shoulders' | 'step';
-export const GOALS: readonly { id: GoalId; label: string; lead: PatternId; part: string; life: string; when: string; fact: FactId }[] = [
-  { id: 'stairs', label: 'Stairs and getting up with ease', lead: 'legs', part: 'legs', life: 'Up from a low sofa without using your hands. Stairs with the shopping, talking as you go.', when: 'Expect the movement to feel familiar first, and the stairs to change later.', fact: 'overview' },
-  { id: 'carry', label: 'Carrying and lifting', lead: 'pull', part: 'back and grip', life: 'Both bags in one trip. The suitcase into the overhead rack. A grandchild, when asked.', when: 'Grip and back build over months. The first weeks mostly teach the lift.', fact: 'overview' },
-  { id: 'steady', label: 'Feeling steady on my feet', lead: 'step', part: 'single-leg work', life: 'Putting on a sock standing up. A curb in the dark without thinking about it.', when: 'It’s practice, so little and often helps. People differ a lot in how fast.', fact: 'overview' },
-  { id: 'stronger', label: 'Getting stronger', lead: 'hips', part: 'the big lifts', life: 'Moving the furniture yourself. Opening the jar. Having some in reserve.', when: 'Studies measure this over months, and the range between people is wide.', fact: 'over50' },
-  { id: 'freely', label: 'Moving more freely', lead: 'hips', part: 'full, slow range', life: 'Reaching the top shelf. Tying a shoe without sitting down. Looking over your shoulder in the car.', when: 'It takes weeks of training through a full range, not one long stretch.', fact: 'range' },
+export const GOALS: readonly { id: GoalId; label: string; lead: PatternId; part: string; life: string; when: string; /** What it may feel like along the way, in an ordinary day. */ notice: { weeks: string; months: string; year: string }; fact: FactId }[] = [
+  { id: 'stairs', label: 'Stairs, getting up', lead: 'legs', part: 'legs', life: 'Up from a low sofa without using your hands. Stairs with the shopping, still talking.', when: 'The movement gets familiar first. The stairs usually follow later.', fact: 'overview',
+    notice: { weeks: 'Sitting down feels controlled, not a drop.', months: 'You may catch yourself standing up without reaching for the armrest.', year: 'Stairs with bags, and a conversation, on an ordinary day.' } },
+  { id: 'carry', label: 'Carrying, lifting', lead: 'pull', part: 'back and grip', life: 'Both bags in one trip. The suitcase into the overhead rack. A grandchild, when asked.', when: 'The first weeks teach the lift. Grip and back build over months.', fact: 'overview',
+    notice: { weeks: 'You know how to set your back before a lift.', months: 'The heavy bag may stop being the one you leave for later.', year: 'The suitcase goes up, and you don’t look round for help.' } },
+  { id: 'steady', label: 'Feeling steady', lead: 'step', part: 'single-leg work', life: 'Putting on a sock standing up. A curb in the dark without thinking about it.', when: 'It’s practice, so little and often helps. People differ a lot in how fast.', fact: 'overview',
+    notice: { weeks: 'Less wobble at the counter, some days.', months: 'You may notice you’re putting shoes on standing up.', year: 'Uneven ground is just ground.' } },
+  { id: 'stronger', label: 'Getting stronger', lead: 'hips', part: 'hips and back', life: 'Moving the furniture yourself. Opening the jar. Having some in reserve.', when: 'Studies measure this over months, and people differ a lot.', fact: 'over50',
+    notice: { weeks: 'The same weight feels tidier.', months: 'The weight on the page has probably gone up a step or two.', year: 'Things you used to plan around, you just move.' } },
+  { id: 'freely', label: 'Moving freely', lead: 'hips', part: 'hips, full range', life: 'Reaching the top shelf. Tying a shoe without sitting down. Looking over your shoulder in the car.', when: 'It takes weeks of training through a full range, not one long stretch.', fact: 'range',
+    notice: { weeks: 'Movements start to feel longer and smoother.', months: 'Shoes and socks may take less planning.', year: 'The top shelf is a reach, not a project.' } },
 ];
 
 export const STARTS: readonly { id: StartId; label: string; detail: string }[] = [
@@ -94,7 +99,7 @@ export const AGES: readonly { id: AgeId; label: string; fact: FactId }[] = [
   { id: '35', label: '35 to 49', fact: 'firstYear' }, { id: '50', label: '50 to 64', fact: 'over50' }, { id: '65', label: '65 or over', fact: 'over65' },
 ];
 export const MINUTES: readonly Minutes[] = [20, 30, 45, 60];
-export const GEAR: readonly { id: GearId; label: string }[] = [{ id: 'dumbbells', label: 'Dumbbells' }, { id: 'bands', label: 'Bands' }, { id: 'none', label: 'No equipment' }];
+export const GEAR: readonly { id: GearId; label: string }[] = [{ id: 'dumbbells', label: 'Dumbbells' }, { id: 'bands', label: 'Bands' }, { id: 'none', label: 'Neither' }];
 export const CARE: readonly { id: CareId; label: string; noun: string }[] = [
   { id: 'knees', label: 'Knees', noun: 'knees' }, { id: 'back', label: 'Lower back', noun: 'lower back' }, { id: 'shoulders', label: 'Shoulders', noun: 'shoulders' },
   { id: 'wrists', label: 'Wrists', noun: 'wrists' }, { id: 'hips', label: 'Hips', noun: 'hips' }, { id: 'balance', label: 'Balance', noun: 'balance' },
@@ -161,6 +166,8 @@ export const SWAPS: Record<PatternId, readonly VariantId[]> = {
   push: ['counter-push-up', 'push-up', 'bench-press'], pull: ['towel-row', 'band-row', 'supported-row', 'dumbbell-row', 'bent-over-row'],
   calves: ['held-calf-raise', 'calf-raise'], shoulders: ['band-press', 'lateral-raise', 'biceps-curl', 'overhead-press'], step: ['one-leg-stand', 'low-step', 'reverse-lunge'],
 };
+/** One or two words, for a list beside another list. */
+export const PATTERN_SHORT: Record<PatternId, string> = { legs: 'Legs', hips: 'Hips', push: 'Push', pull: 'Pull', calves: 'Calves', shoulders: 'Shoulders', step: 'One leg' };
 export const PATTERN_NAME: Record<PatternId, string> = { legs: 'Legs', hips: 'Hips', push: 'Push', pull: 'Pull', calves: 'Calves', shoulders: 'Shoulders and arms', step: 'One leg at a time' };
 
 export type PlanSet = Readonly<{ reps: number; load: number | null }>;
@@ -173,7 +180,14 @@ const COUNT: Record<Minutes, { items: number; sets: number }> = { 20: { items: 4
 export const minutesFor = (sets: number): number => sets * 2 + 1;
 
 /** Which version of a movement fits the place, the equipment, the experience and what to be careful with. */
-export function pickVariant(pattern: PatternId, a: Answers): { id: VariantId; eased: CareId | null } {
+export type Pick = { id: VariantId; eased: CareId | null; /** Left out for now. */ out?: boolean };
+/** New, severe or worsening pain, or not sure: whatever loads that area waits until a clinician has looked at it. */
+export const onHold = (a: Answers): boolean => a.care.length > 0 && (a.worsening === 'yes' || a.worsening === 'unsure');
+export function pickVariant(pattern: PatternId, a: Answers): Pick {
+  const pick = choose(pattern, a);
+  return pick.eased && onHold(a) ? { ...pick, out: true } : pick;
+}
+function choose(pattern: PatternId, a: Answers): Pick {
   const gym = a.place === 'gym', bells = gym || a.gear.includes('dumbbells'), bands = a.gear.includes('bands'), bar = gym && a.start === 'regular';
   const eased = (id: VariantId, care: CareId) => ({ id, eased: care }), plain = (id: VariantId) => ({ id, eased: null });
   const has = (id: CareId) => a.care.includes(id);
@@ -190,14 +204,16 @@ export function pickVariant(pattern: PatternId, a: Answers): { id: VariantId; ea
       if (has('wrists')) return eased('counter-push-up', 'wrists');
       return plain(bar ? 'bench-press' : a.start === 'regular' ? 'push-up' : 'counter-push-up');
     case 'pull':
-      if (has('back') && bells) return eased('supported-row', 'back');
+      if (has('back')) return eased(bells ? 'supported-row' : bands ? 'band-row' : 'towel-row', 'back');
+      if (has('shoulders') && onHold(a)) return eased('band-row', 'shoulders');
       return plain(bar ? 'bent-over-row' : bells ? 'dumbbell-row' : bands ? 'band-row' : 'towel-row');
     case 'step':
       if (has('balance')) return eased('one-leg-stand', 'balance');
       if (has('knees')) return eased('low-step', 'knees');
+      if (has('hips')) return eased('low-step', 'hips');
       return plain(bells && a.start !== 'new' ? 'reverse-lunge' : 'low-step');
     case 'shoulders':
-      if (has('shoulders')) return bells ? eased('biceps-curl', 'shoulders') : eased('band-press', 'shoulders');
+      if (has('shoulders')) return bells ? eased('biceps-curl', 'shoulders') : { ...eased('band-press', 'shoulders'), out: true };
       return plain(bar ? 'overhead-press' : bells ? 'lateral-raise' : 'band-press');
     default:
       if (has('balance')) return eased('held-calf-raise', 'balance');
@@ -216,6 +232,12 @@ const EASED: Record<CareId, string> = {
   wrists: 'Chosen for your wrists: a counter edge lets them stay straighter.', hips: 'Chosen for your hips: the seat sets a comfortable depth.', balance: 'Chosen for your balance: a hand stays on something solid.',
 };
 export const easedReason = (care: CareId): string => EASED[care];
+const NOTE: Partial<Record<VariantId, string>> = {
+  'chair-squat': 'The seat sets the depth, and you choose the seat.', 'low-step': 'One low stair, with a hand on the rail.', 'hip-hinge': 'No weight until the movement is easy.', 'counter-push-up': 'The counter takes part of your weight.',
+  'band-row': 'You stand tall, so your back isn’t bent under load.', 'towel-row': 'Your feet and the towel share your weight.', 'supported-row': 'A hand on the chair takes the load off your back.', 'biceps-curl': 'Your arms work while your shoulders rest.', 'held-calf-raise': 'Fingertips stay on the counter.', 'one-leg-stand': 'Practised with the counter in reach.',
+};
+/** What makes this version gentler, in one line. */
+export const gentler = (id: VariantId, care: CareId): string => (care === 'wrists' && id === 'counter-push-up' ? 'Hold the edge, so your wrists stay straighter.' : NOTE[id] ?? EASED[care]);
 
 /** Reps and starting loads. Light on purpose: the first set tells the rest. */
 export function setsFor(id: VariantId, count: number, start: StartId | null): PlanSet[] {
@@ -227,11 +249,11 @@ export function setsFor(id: VariantId, count: number, start: StartId | null): Pl
 export function buildPlan(a: Answers): Plan {
   const minutes = a.minutes ?? 30, shape = COUNT[minutes], order = orderFor(a.goals);
   // A band press needs a band. Without one, that part gives its place to the next.
-  const usable = order.filter((p) => { const id = pickVariant(p, a).id; return !(id === 'band-press' && !a.gear.includes('bands')); });
+  const usable = order.filter((p) => { const { id, out } = pickVariant(p, a); return !out && !(id === 'band-press' && !a.gear.includes('bands')); });
   const goal = a.goals.length ? GOALS.find((g) => g.id === a.goals[0])! : null;
-  const items = usable.slice(0, shape.items).map((pattern): PlanItem => {
+  const items = usable.slice(0, shape.items).map((pattern, i): PlanItem => {
     const { id, eased } = pickVariant(pattern, a), mine = a.goals.map((g) => GOALS.find((x) => x.id === g)!).find((g) => g.lead === pattern);
-    const why = eased ? EASED[eased] : mine ? `First because you chose “${mine.label.toLowerCase()}”.`
+    const why = eased ? EASED[eased] : mine ? `${i ? 'Early on' : 'First'}, because you chose “${mine.label.toLowerCase()}”.`
       : a.place === 'home' && a.gear.includes('none') ? 'Here so the whole body gets its turn, without equipment.' : 'Here so the whole body gets its turn each time.';
     return { pattern, variant: id, sets: setsFor(id, shape.sets, a.start), minutes: minutesFor(shape.sets), why, fact: eased ? (eased === 'knees' || eased === 'hips' ? 'joints' : 'harm') : mine ? mine.fact : 'twoDays', eased };
   });

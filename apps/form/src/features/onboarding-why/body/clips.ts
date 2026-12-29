@@ -1,20 +1,88 @@
 // From an exercise file to a solved movement. The shared engine does the solving; this adds what a movement at home needs
-// that the file format has no word for: an open hand when nothing is held.
+// and the shared file format has no word for: an open hand when nothing is held, a pull of two separate weights, and hands
+// on a worktop instead of the floor. Each is an extra field in the file, so a movement is still data.
 import { SIDES, type Body } from '../../shared/figure3d/body';
-import { parseExercise, type Exercise } from '../../shared/figure3d/exercise';
-import { createClip, type Clip } from '../../shared/figure3d/motion';
-import { at } from '../../shared/figure3d/solve';
+import { parseExercise, read, type Exercise } from '../../shared/figure3d/exercise';
+import { len, mix, rotate, slerp, sub, turn, unit, type Vec } from '../../shared/figure3d/math';
+import { createClip, phaseAt, repSeconds, type Clip, type Pose } from '../../shared/figure3d/motion';
+import { at, centreOfMass, createGrasp, measure, solveArm, solveFoot, solveHelpers, solveLeg, solveTrunk, type Bones } from '../../shared/figure3d/solve';
 import { compileTrack, type Track } from '../../shared/figure3d/track';
 
-const DIGITS = ['thA', 'thB', 'thC', ...['i', 'm', 'r', 'l'].flatMap((f) => [1, 2, 3].map((n) => f + n))];
-/** Hands that hold nothing stay as the body was sculpted: open and a little bent, instead of closed round air. */
-export function openHands(body: Body, clip: Clip): Clip {
+/** `pull`: how far two hanging weights travel up, back toward the hips and in toward the ribs, in metres. */
+type Pull = { up: number; back: number; in: number };
+type Home = Exercise & { pull?: Pull; worktop?: { height: number } };
+const DIGITS = [['thA', 'thB', 'thC'], ...['i', 'm', 'r', 'l'].map((f) => [1, 2, 3].map((n) => f + n))];
+
+/** Hands that hold nothing are open, with the easy curl of a hand at rest, instead of closed round air. */
+function openHands(body: Body, clip: Clip): Clip {
+  const grasp = createGrasp(body, 'grip');
   return { ...clip, pose: (t) => {
     const p = clip.pose(t);
-    for (const S of SIDES) { const hand = p.bones['hand' + S]; for (const d of DIGITS) p.bones[d + S] = { r: hand.r, p: at(body, p.bones, 'hand' + S, body.rest[d + S]) }; }
+    for (const S of SIDES) grasp(p.bones, S, rotate(p.bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0])));
+    for (const S of SIDES) for (const digit of DIGITS) { let parent = 'hand' + S; for (const d of digit) { const n = d + S; p.bones[n] = { r: slerp(p.bones['hand' + S].r, p.bones[n].r, d[0] === 't' ? 0.12 : 0.26), p: at(body, p.bones, parent, body.rest[n]) }; parent = n; } }
     return p;
   } };
 }
+
+/** A row with a weight in each hand. The body is held as the engine solved it; the arms bring the weights to the ribs. */
+function pulled(body: Body, e: Exercise, clip: Clip, pull: Pull): Clip {
+  const grasp = createGrasp(body, 'grip'), load = e.load.share / 2;
+  return { ...clip, pose: (t) => {
+    const p = clip.pose(t), d = p.depth, { bones } = p, v = mix(e.elbows![0], e.elbows![1], d);
+    p.props.bells = SIDES.map((S, i) => {
+      const k = S === 'L' ? 1 : -1, from = p.props.bells[i].at, to: Vec = [from[0] - k * pull.in * d, from[1] + pull.up * d, from[2] - pull.back * d ** 1.25];
+      const wrist = (e.pose.wrist as number | undefined) ?? 15, bend = (e.pose.elbow as number | undefined) ?? 5;
+      solveArm(body, bones, S, { at: to, bar: [0, 0, -k], wristExtension: wrist, bend, loaded: true, trail: 0.02 * d }, { retract: read(e.pose.retract, d, 4), elevate: read(e.pose.elevate, d), pole: rotate(bones.thorax.r, [k * v[0], v[1], v[2]]) });
+      const dir = unit(rotate(bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0]))); grasp(bones, S, dir); return { at: at(body, bones, 'hand' + S, body.arm[S].grip), dir };
+    });
+    return finish(body, p, p.props.bells.map((b) => ({ at: b.at, share: load })));
+  } };
+}
+function finish(body: Body, p: Pose, loads: { at: Vec; share: number }[]): Pose { solveHelpers(body, p.bones); return { ...p, angles: { L: measure(body, p.bones, 'L'), R: measure(body, p.bones, 'R') }, com: centreOfMass(body, p.bones, loads) }; }
+
+/** The part of a hand that lies on the front of a worktop is this far behind its edge. */
+export const EDGE = 0.035;
+/**
+ * A push-up with the hands on a worktop. The shared plank keeps its hands on the floor, so the straight body is built here
+ * the same way, up from the toes, and leans in until the elbows have the bend the file asks for. Hands and toes never move.
+ */
+export function worktopClip(body: Body, e: Exercise, height: number): Clip & { edge: number } {
+  const h = e.hands as Extract<Exercise['hands'], { mode: 'floor' }>, half = h.grip * body.biacromial / 2, hipX = body.hipWidth * e.feet.width / 2, length = body.leg.L.thigh + body.leg.L.shank - 0.0012, grasp = createGrasp(body, 'palm');
+  const ch = (n: keyof Exercise['pose'], d: number, other = 0) => read(e.pose[n], d, other);
+  const feet = Object.fromEntries(SIDES.map((S) => { const k = S === 'L' ? 1 : -1, leg = body.leg[S], r = rotate(turn([0, 1, 0], k * e.feet.toeOut - leg.yaw), sub(leg.toe, leg.heel)); return [S, { toe: [k * hipX + r[0], leg.toe[1], r[2]] as Vec, yaw: k * e.feet.toeOut }]; }));
+  const build = (lean: number, d: number, palm: number | null): { bones: Bones; palm: number } => {
+    const a = lean * Math.PI / 180, raise = Math.max(0, lean - 4), spare: Bones = {}, ankle = solveFoot(body, spare, 'L', { ...feet.L, heelRaise: raise });
+    const bones = solveTrunk(body, [0, ankle[1] + Math.cos(a) * length, ankle[2] + Math.sin(a) * length], { pelvisTilt: lean + ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d), chin: 0 });
+    for (const S of SIDES) solveLeg(body, bones, S, solveFoot(body, bones, S, { ...feet[S], heelRaise: raise }), [0, -1 + Math.cos(a), 1]);
+    const g = at(body, bones, 'thorax', body.rest.humL), z = palm ?? g[2] + Math.sqrt(Math.max(0.01, REACH ** 2 - (g[1] - height) ** 2));
+    for (const S of SIDES) {
+      const k = S === 'L' ? 1 : -1, v = mix(e.elbows![0], e.elbows![1], d);
+      solveArm(body, bones, S, { at: [k * half, height, z], bar: unit([1, 0, k * 0.1]), wristExtension: 0, hold: 'palm', flat: unit([-k * 0.1, 0.14, -1]) }, { retract: ch('retract', d, 4), elevate: ch('elevate', d), pole: rotate(bones.thorax.r, [k * v[0], v[1], v[2]]) });
+    }
+    return { bones, palm: z };
+  };
+  const REACH = len(sub(body.arm.L.elbow, body.arm.L.gh)) + len(sub(body.arm.L.wrist, body.arm.L.elbow)) + 0.035;
+  const leanAt = (d: number, palm: number | null) => { let lo = 8, hi = 60; for (let i = 0; i < 24; i += 1) { const m = (lo + hi) / 2; if (measure(body, build(m, d, palm).bones, 'L').elbow < ch('elbow', d)) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const palm = build(TOP_LEAN, 0, null).palm, rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
+  const pose = (t: number): Pose => {
+    const { phase, x, depth } = phaseAt(e, t), { bones } = build(leanAt(depth, palm), depth, palm); for (const S of SIDES) grasp(bones, S, [1, 0, 0]); solveHelpers(body, bones);
+    const rise = rotate(bones.thorax.r, rise0), com = centreOfMass(body, bones);
+    return { bones, props: { bar: null, bells: [], bench: null, fixedBar: null }, angles: { L: measure(body, bones, 'L'), R: measure(body, bones, 'R') }, trunk: (Math.atan2(rise[2], rise[1]) - Math.atan2(rise0[2], rise0[1])) * 180 / Math.PI, com, midfoot: feet.L.toe, depth, phase, effort: Math.sin(Math.PI * x) };
+  };
+  return { exercise: e, seconds: repSeconds(e), pose, edge: palm - EDGE };
+}
+/** How far the straight body leans at arm's length, in degrees from upright. */
+const TOP_LEAN = 27;
+
 export function exerciseOf(file: unknown): Exercise { const p = parseExercise(file); if (!p.ok) throw new Error(p.errors.join('; ')); return p.exercise; }
-export function clipOf(body: Body, e: Exercise): Clip { const clip = createClip(body, e); return e.hands.mode === 'free' && e.load.kind === 'none' ? openHands(body, clip) : clip; }
+export function clipOf(body: Body, exercise: Exercise): Clip {
+  const e = exercise as Home; if (e.worktop) return worktopClip(body, e, e.worktop.height);
+  const clip = createClip(body, e); return e.pull ? pulled(body, e, clip, e.pull) : e.hands.mode === 'free' && e.load.kind === 'none' ? openHands(body, clip) : clip;
+}
 export const trackOf = (body: Body, file: unknown): Track => { const e = exerciseOf(file); return compileTrack(body, e, clipOf(body, e)); };
+
+/** Audit checks that cannot apply to a movement, with the reason. */
+export const waived: Partial<Record<string, readonly string[]>> = {
+  // `load-line` asks for a forearm that stands upright on the floor. On a worktop the whole body leans, and the forearm with it.
+  'counter-push-up': ['load-line'],
+};

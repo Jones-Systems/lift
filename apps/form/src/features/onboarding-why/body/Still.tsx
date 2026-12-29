@@ -8,8 +8,8 @@ import { stills } from './stills';
 type Props = Pick<FigureProps, 'move' | 'mode' | 'at' | 'calm' | 'label' | 'style' | 'testID'>;
 /** Which of the two pictures is closer to the moment asked for. */
 export function nearer({ move, mode, at, calm }: Pick<Props, 'move' | 'mode' | 'at' | 'calm'>): 0 | 1 {
-  const { far, middle } = moveInfo(move), t = calm && at == null ? middle : at ?? (mode === 'play' ? 0 : middle);
-  return Math.min(Math.abs(t - far), Math.abs(t - 1)) < Math.abs(t) && Math.abs(t - far) < 0.25 ? 1 : 0;
+  const { far } = moveInfo(move), t = at ?? (calm ? far : 0); if (mode === 'play' && !calm) return 0;
+  return t > far * 0.6 && t < 1 - (1 - far) * 0.6 ? 1 : 0;
 }
 export function Still({ move, mode, at, calm, label, style, testID }: Props) {
   return (

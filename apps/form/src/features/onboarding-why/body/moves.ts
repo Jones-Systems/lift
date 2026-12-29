@@ -3,41 +3,43 @@
 // live in ./exercises. All of them pass the engine's own audit (tests/moves.test.cjs).
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import chairSquat from './exercises/chair-squat.json';
+import counterPushUp from './exercises/counter-push-up.json';
 import dumbbellDeadlift from './exercises/dumbbell-deadlift.json';
 import dumbbellRow from './exercises/dumbbell-row.json';
 import hipHinge from './exercises/hip-hinge.json';
 
-export type FigureMoveId = 'chair-squat' | 'dumbbell-deadlift' | 'dumbbell-row' | 'hip-hinge' | 'push-up' | 'calf-raise' | 'reverse-lunge'
+export type FigureMoveId = 'chair-squat' | 'dumbbell-deadlift' | 'dumbbell-row' | 'counter-push-up' | 'hip-hinge' | 'push-up' | 'calf-raise' | 'reverse-lunge'
   | 'lateral-raise' | 'overhead-press' | 'biceps-curl' | 'bench-press' | 'bent-over-row' | 'romanian-deadlift' | 'back-squat' | 'deadlift';
 
 export type MoveInfo = {
   /** The movement in everyday words. */ name: string;
   /** Muscle groups `focus` tints. Kept few. */ main: readonly string[];
   /** Where the camera starts: turn, height, closeness. */ view: readonly [yaw: number, pitch: number, zoom: number];
-  /** The far end of the movement and a clear moment on the way there, 0 to 1 through one repetition. */ far: number; middle: number;
+  /** The far end of the movement, 0 to 1 through one repetition. It is also the moment the calm version holds. */ far: number;
   /** What stands round the person and is part of the movement. */ around?: Surroundings;
 };
 /** Furniture, in metres: where the middle of a seat stands behind the feet, or the near edge and height of a worktop. */
 export type Surroundings = { chair?: { at: number; height?: number }; counter?: { edge: number; height: number } };
 
 const INFO: Record<FigureMoveId, MoveInfo> = {
-  'chair-squat': { name: 'Chair squat', main: ['quads', 'gluteMax'], view: [0.85, 0.12, 1], far: 0.5, middle: 0.34, around: { chair: { at: -0.42 } } },
-  'dumbbell-deadlift': { name: 'Dumbbell deadlift', main: ['hams', 'gluteMax'], view: [0.95, 0.12, 1], far: 0.52, middle: 0.36 },
-  'dumbbell-row': { name: 'Dumbbell row', main: ['lats', 'trapMid'], view: [0.95, 0.12, 1], far: 0.46, middle: 0.46 },
-  'hip-hinge': { name: 'Hip hinge', main: ['hams', 'gluteMax'], view: [0.95, 0.12, 1], far: 0.52, middle: 0.36 },
-  'push-up': { name: 'Push-up', main: ['pecs', 'triceps'], view: [0.95, 0.16, 1], far: 0.56, middle: 0.36 },
-  'calf-raise': { name: 'Calf raise', main: ['calves'], view: [0.8, 0.1, 1], far: 0.42, middle: 0.42 },
-  'reverse-lunge': { name: 'Reverse lunge', main: ['quads', 'gluteMax'], view: [1.0, 0.12, 1], far: 0.57, middle: 0.44 },
-  'lateral-raise': { name: 'Lateral raise', main: ['deltSide'], view: [0.45, 0.1, 1], far: 0.42, middle: 0.42 },
-  'overhead-press': { name: 'Overhead press', main: ['deltFront', 'triceps'], view: [0.6, 0.1, 1], far: 0.5, middle: 0.34 },
-  'biceps-curl': { name: 'Biceps curl', main: ['biceps'], view: [0.6, 0.1, 1], far: 0.48, middle: 0.3 },
-  'bench-press': { name: 'Bench press', main: ['pecs', 'triceps'], view: [0.8, 0.35, 1], far: 0.55, middle: 0.36 },
-  'bent-over-row': { name: 'Bent-over row', main: ['lats', 'trapMid'], view: [0.95, 0.14, 1], far: 0.46, middle: 0.46 },
-  'romanian-deadlift': { name: 'Romanian deadlift', main: ['hams', 'gluteMax'], view: [0.95, 0.14, 1], far: 0.55, middle: 0.36 },
-  'back-squat': { name: 'Back squat', main: ['quads', 'gluteMax'], view: [0.7, 0.12, 1], far: 0.56, middle: 0.36 },
-  deadlift: { name: 'Deadlift', main: ['gluteMax', 'hams'], view: [0.95, 0.14, 1], far: 0.6, middle: 0.36 },
+  'chair-squat': { name: 'Chair squat', main: ['quads', 'gluteMax'], view: [0.85, 0.12, 1], far: 0.5, around: { chair: { at: -0.33, height: 0.445 } } },
+  'dumbbell-deadlift': { name: 'Dumbbell deadlift', main: ['hams', 'gluteMax'], view: [0.95, 0.12, 1], far: 0.52 },
+  'dumbbell-row': { name: 'Dumbbell row', main: ['lats', 'trapMid'], view: [0.95, 0.12, 1], far: 0.46 },
+  'counter-push-up': { name: 'Counter push-up', main: ['pecs', 'triceps'], view: [0.95, 0.1, 1], far: 0.56, around: { counter: { edge: 0.973, height: 0.9 } } },
+  'hip-hinge': { name: 'Hip hinge', main: ['hams', 'gluteMax'], view: [0.95, 0.12, 1], far: 0.52 },
+  'push-up': { name: 'Push-up', main: ['pecs', 'triceps'], view: [0.95, 0.16, 1], far: 0.56 },
+  'calf-raise': { name: 'Calf raise', main: ['calves'], view: [0.8, 0.1, 1], far: 0.42 },
+  'reverse-lunge': { name: 'Reverse lunge', main: ['quads', 'gluteMax'], view: [1.0, 0.12, 1], far: 0.57 },
+  'lateral-raise': { name: 'Lateral raise', main: ['deltSide'], view: [0.45, 0.1, 1], far: 0.42 },
+  'overhead-press': { name: 'Overhead press', main: ['deltFront', 'triceps'], view: [0.6, 0.1, 1], far: 0.5 },
+  'biceps-curl': { name: 'Biceps curl', main: ['biceps'], view: [0.6, 0.1, 1], far: 0.48 },
+  'bench-press': { name: 'Bench press', main: ['pecs', 'triceps'], view: [0.8, 0.35, 1], far: 0.55 },
+  'bent-over-row': { name: 'Bent-over row', main: ['lats', 'trapMid'], view: [0.95, 0.14, 1], far: 0.46 },
+  'romanian-deadlift': { name: 'Romanian deadlift', main: ['hams', 'gluteMax'], view: [0.95, 0.14, 1], far: 0.55 },
+  'back-squat': { name: 'Back squat', main: ['quads', 'gluteMax'], view: [0.7, 0.12, 1], far: 0.56 },
+  deadlift: { name: 'Deadlift', main: ['gluteMax', 'hams'], view: [0.95, 0.14, 1], far: 0.6 },
 };
-const HOME: Partial<Record<FigureMoveId, unknown>> = { 'chair-squat': chairSquat, 'dumbbell-deadlift': dumbbellDeadlift, 'dumbbell-row': dumbbellRow, 'hip-hinge': hipHinge };
+const HOME: Partial<Record<FigureMoveId, unknown>> = { 'chair-squat': chairSquat, 'counter-push-up': counterPushUp, 'dumbbell-deadlift': dumbbellDeadlift, 'dumbbell-row': dumbbellRow, 'hip-hinge': hipHinge };
 
 export const FIGURE_MOVES: readonly FigureMoveId[] = Object.keys(INFO) as FigureMoveId[];
 export const moveInfo = (id: FigureMoveId): MoveInfo => INFO[id];

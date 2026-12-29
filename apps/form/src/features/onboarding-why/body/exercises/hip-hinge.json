@@ -1,1 +1,13 @@
-{"id":"hip-hinge","version":2,"name":"Hip hinge","group":"Hinge","root":{"mode":"stand","over":"balance"},"hands":{"mode":"free","elevation":[14,40],"plane":[60,80],"bend":[14,20],"pronation":[80,90],"rotation":0},"load":{"kind":"none","share":0},"tempo":{"first":"lower","start":0.5,"out":2.2,"end":0.4,"back":1.8},"feet":{"width":1.1,"toeOut":6},"pose":{"knee":[[0,5],[0.35,18],[1,22]],"pelvis":[[0,3],[0.5,26],[1,52]],"lumbar":[2,5],"neck":[-3,-20],"retract":0},"muscles":{"primary":["hams","gluteMax"],"secondary":["erectors"],"stabilizer":["quads","abs","trapMid"]},"cues":["Send the hips back, not down","Knees stay soft and still","The back keeps one shape"],"targets":{"knee":{"range":[15,34],"basis":"estimate"},"trunk":{"range":[45,70],"basis":"estimate"}},"sources":[]}
+{
+  "id": "hip-hinge", "version": 2, "name": "Hip hinge", "group": "Hinge",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": [[0, 14], [0.5, 27], [1, 47]], "plane": [[0, 46], [0.4, 64], [1, 76]], "bend": [[0, 16], [1, 10]], "pronation": [[0, 128], [1, 138]], "rotation": 0 },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lower", "start": 0.5, "out": 2.2, "end": 0.4, "back": 1.8 },
+  "feet": { "width": 1.1, "toeOut": 6 },
+  "pose": { "knee": [[0, 5], [0.35, 18], [1, 22]], "pelvis": [[0, 3], [0.5, 27], [1, 55]], "lumbar": [2, 5], "neck": [-3, -20], "retract": 0 },
+  "muscles": { "primary": ["hams", "gluteMax"], "secondary": ["erectors"], "stabilizer": ["quads", "abs", "trapMid"] },
+  "cues": ["Send the hips back, not down", "Slide the hands down the thighs", "The back keeps one shape"],
+  "targets": { "knee": { "range": [15, 34], "basis": "estimate" }, "trunk": { "range": [45, 70], "basis": "estimate" } },
+  "sources": []
+}

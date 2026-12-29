@@ -196,7 +196,7 @@ const s = StyleSheet.create({
   plain: { minHeight: Z.target, paddingHorizontal: S.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s },
   iconButton: { width: Z.target, height: Z.target, borderRadius: Z.target / 2, alignItems: 'center', justifyContent: 'center' },
   info: { width: Z.mark, height: Z.mark, borderRadius: Z.mark / 2, alignItems: 'center', justifyContent: 'center' }, infoMark: { fontFamily: type.strong.fontFamily, fontSize: 15, lineHeight: 20 },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s }, choice: { minHeight: Z.target, borderRadius: Z.radius, paddingHorizontal: S.l, paddingVertical: S.s + S.hair, justifyContent: 'center' }, choiceFill: { flex: 1, paddingHorizontal: S.s, alignItems: 'center' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s }, choice: { minHeight: Z.target, maxWidth: '100%', borderRadius: Z.radius, paddingHorizontal: S.l, paddingVertical: S.s + S.hair, justifyContent: 'center' }, choiceFill: { flex: 1, paddingHorizontal: S.xs, alignItems: 'center' },
   changed: { flexDirection: 'row', alignItems: 'center', gap: S.m }, undo: { minHeight: S.xxl, justifyContent: 'center' },
   stack: { gap: S.l }, tight: { gap: S.xs }, link: { minHeight: Z.target, borderRadius: Z.radius, padding: S.m, flexDirection: 'row', alignItems: 'center', gap: S.m, marginTop: S.xs },
   source: { gap: S.hair, paddingVertical: S.xs },

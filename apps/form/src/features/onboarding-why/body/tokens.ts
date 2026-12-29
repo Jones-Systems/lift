@@ -2,9 +2,9 @@
 // be any one tone.
 export const look = {
   skin: '#c09279', skinWarm: '#ab6a56', lip: '#a06a5e', hair: '#544b44', hairGrey: '#aba59c', brow: '#544a42', eye: '#3a302b', eyeWhite: '#ddd5cb',
-  shirt: '#c6baa6', trousers: '#26393a', shoe: '#8d877b', sole: '#d9d3c6', lace: '#b9b2a4',
-  /** The one tone `focus` lays over the main muscles. */ focus: '#2f8a72',
-  iron: '#2c3331', handle: '#7d7a73', bench: '#3a4442', wood: '#b0906b', seat: '#c7bdab',
+  shirt: '#54705f', trousers: '#2c3534', shoe: '#8d877b', sole: '#d9d3c6', lace: '#b9b2a4',
+  /** The one tone `focus` lays over the main muscles. */ focus: '#9fcbb2',
+  iron: '#2c3331', handle: '#7d7a73', bench: '#3a4442', wood: '#b0906b', seat: '#c7bdab', worktop: '#b0906b', cabinet: '#c9c2b4',
   shadow: '#16302c', shade: 0.34,
 } as const;
 export type Look = { readonly [K in keyof typeof look]: (typeof look)[K] extends number ? number : string };

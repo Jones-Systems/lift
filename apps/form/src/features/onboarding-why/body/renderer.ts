@@ -25,7 +25,7 @@ const DUMBBELL_HEAD: [number, number][] = [[-0.034, 0], [-0.034, 0.042], [-0.028
 const SOLIDS: Record<string, () => Solid> = {
   rod: () => turned([[-1, 0], [-1, 1], [1, 1], [1, 0]]), head: () => turned(DUMBBELL_HEAD), plate: () => turned([[-0.018, 0], [-0.018, 0.13], [-0.012, 0.135], [-0.012, 0.2], [-0.018, 0.205], [-0.018, PLATE - 0.008], [-0.01, PLATE], [0.01, PLATE], [0.018, PLATE - 0.008], [0.018, 0.205], [0.012, 0.2], [0.012, 0.135], [0.018, 0.13], [0.018, 0]]),
   seat: () => rounded([0.215, 0.021, 0.205], 0.016), rail: () => rounded([0.2, 0.05, 0.011], 0.01), leg: () => turned([[-1, 0], [-1, 0.013], [1, 0.0185], [1, 0]], 20), post: () => rounded([0.0155, 0.5, 0.0125], 0.009),
-  pad: () => rounded([0.14, 0.035, 0.57], 0.02), foot: () => rounded([0.03, 0.5, 0.03], 0.006), top: () => rounded([0.62, 0.02, 0.3], 0.008), front: () => rounded([0.6, 0.5, 0.012], 0.004), plane,
+  pad: () => rounded([0.14, 0.035, 0.57], 0.02), foot: () => rounded([0.03, 0.5, 0.03], 0.006), top: () => rounded([0.5, 0.019, 0.27], 0.009), front: () => rounded([0.47, 0.5, 0.235], 0.006), plane,
 };
 /** A plain wooden chair: seat height, and how far the front edge of the seat stands from the middle of the seat. */
 export const CHAIR = { seat: 0.46, deep: 0.205 };
@@ -92,7 +92,7 @@ export class FormRenderer {
     b.y1 += 0.19; b.z0 -= 0.12; b.z1 += 0.14; b.r += 0.12;
     if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, top + 0.24); b.r = Math.max(b.r, 0.5); }
     if (around.chair) { b.z0 = Math.min(b.z0, around.chair.at - CHAIR.deep - 0.06); }
-    if (around.counter) { b.z1 = Math.max(b.z1, around.counter.edge + 0.3); b.r = Math.max(b.r, 0.5); }
+    if (around.counter) { b.z1 = Math.max(b.z1, around.counter.edge + 0.56); b.r = Math.max(b.r, 0.5); }
     this.bounds = b;
   }
   /** Evens the tone out over neighbouring points, so its edge is a soft line and not a row of triangle corners. */
@@ -190,7 +190,7 @@ export class FormRenderer {
       for (const s of [-1, 1]) { put('leg', placeAlong([s * 0.186, (h - 0.04) / 2, z + 0.176], norm3([-s * 0.03, 1, -0.02]), [(h - 0.04) / 2, 1, 1]), { color: 'wood' }); put('leg', placeAlong([s * 0.186, (h - 0.04) / 2, z - 0.186], norm3([-s * 0.03, 1, 0.07]), [(h - 0.04) / 2, 1, 1]), { color: 'wood' }); put('post', tiltX(s * 0.182, h + 0.17, z - 0.205, 0.42, -0.13), { color: 'wood' }); }
       put('rail', tiltX(0, h + 0.31, z - 0.223, 1, -0.13), { color: 'wood' });
     }
-    if (this.around.counter) { const { edge, height } = this.around.counter; put('top', move(0, height - 0.02, edge + 0.3), { color: 'seat' }); }
+    if (this.around.counter) { const { edge, height } = this.around.counter; put('top', move(0, height - 0.019, edge + 0.27), { color: 'worktop' }); put('front', move(0, (height - 0.036) / 2, edge + 0.275, 1, height - 0.036, 1), { color: 'cabinet' }); }
     if (late.length) { if (lit) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } for (const f of late) f(); gl.disable(gl.BLEND); }
   }
 }

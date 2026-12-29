@@ -12,22 +12,22 @@ export const FACE = {
 export type LookId = 'standard' | 'easier';
 
 export type Palette = Readonly<Record<
-  'paper' | 'quiet' | 'pressed' | 'ink' | 'soft' | 'edge' | 'green' | 'onGreen' | 'field' | 'fieldDeep' | 'fieldRaised' | 'onField' | 'onFieldSoft'
+  'paper' | 'quiet' | 'pressed' | 'ink' | 'soft' | 'edge' | 'green' | 'onGreen' | 'field' | 'fieldDeep' | 'fieldLight' | 'fieldRaised' | 'onField' | 'onFieldSoft'
   | 'light' | 'onLight' | 'track' | 'fieldTrack' | 'notice' | 'scrim' | 'clear', string>>;
 
 const standard: Palette = {
   paper: '#fcfbf7', quiet: '#f1eee3', pressed: '#e8e4d6', ink: '#193d38', soft: '#4d6862', edge: '#7d918c',
   green: '#0b6957', onGreen: '#fcfbf7',
-  field: '#0f4a40', fieldDeep: '#0b3b33', fieldRaised: '#1b5a4f', onField: '#fdf9ee', onFieldSoft: '#c8ddd5',
-  light: '#fff3d6', onLight: '#193d38', track: '#d3d8cd', fieldTrack: '#3d7569',
+  field: '#0f4a40', fieldDeep: '#0b3b33', fieldRaised: '#fdf9ee21', onField: '#fdf9ee', onFieldSoft: '#c8ddd5',
+  /** The soft change of light on the green: brighter toward the upper right, deeper toward the lower left. */ fieldLight: '#1d6658', light: '#fff3d6', onLight: '#193d38', track: '#d3d8cd', fieldTrack: '#fdf9ee3d',
   notice: '#fff3d6', scrim: '#0b2b26a6', clear: '#fcfbf700',
 };
 
 /** Easier to see: pure paper, near-black ink and no mid tones for anything that has to be read. */
 const easier: Palette = {
   ...standard, paper: '#ffffff', quiet: '#eef1ec', pressed: '#dfe5de', ink: '#0a211d', soft: '#22403a', edge: '#4c625d',
-  green: '#07503f', field: '#073a31', fieldDeep: '#052d26', fieldRaised: '#0e4c41', onField: '#ffffff', onFieldSoft: '#eef7f3',
-  light: '#ffe9b0', track: '#a9b7b0', fieldTrack: '#7fb0a3',
+  green: '#07503f', field: '#073a31', fieldDeep: '#052d26', fieldLight: '#0a4539', fieldRaised: '#ffffff2b', onField: '#ffffff', onFieldSoft: '#eef7f3',
+  light: '#ffe9b0', track: '#a9b7b0', fieldTrack: '#ffffff66',
 };
 
 export const palettes: Record<LookId, Palette> = { standard, easier };

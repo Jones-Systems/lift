@@ -7,7 +7,7 @@ export const P = {
 } as const;
 
 export const W = {
-  marks: 48, markBig: 16, markSmall: 7, stage: 0.38, unitMax: 11, unitMin: 5, columnMax: 44, columnMin: 14, columnRadius: 7, coach: 104,
+  marks: 48, markBig: 16, markSmall: 7, stage: 0.38, unitMax: 11, unitMin: 5, columnMax: 44, columnMin: 14, columnRadius: 7,
   tide: 0.62, tideRest: 0.34, hintIcon: 18,
 } as const;
 

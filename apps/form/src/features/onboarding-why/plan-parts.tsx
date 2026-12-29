@@ -1,9 +1,9 @@
-// Small moving parts that the plan and the workout share: numbers that roll, steppers, a section that opens from its own
-// row, and the soft change of light on the green.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+// Small moving parts that the plan and the workout share: numbers that roll, steppers, and a section that opens from its
+// own row.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { P, TIME } from './plan-tokens';
 import { DISPLAY_CAP, motion as M, size as Z, space as S, type, type TypeRole } from './tokens';
 import { EASE, IconButton, T, useField, useUi, type Tone } from './ui';
@@ -17,7 +17,7 @@ export function Roll({ value, text, role = 'heading', tone, style, center }: { v
     const before = last.current; last.current = { value, text };
     if (calm) return;
     dir.value = value >= before.value ? 1 : -1; setOld(before.text); at.value = 0;
-    at.value = withTiming(1, { duration: TIME.roll, easing: EASE }, (done) => { if (done) runOnJS(setOld)(null); });
+    at.value = withTiming(1, { duration: TIME.roll, easing: EASE }, (done) => { if (done) scheduleOnRN(setOld, null); });
   }, [value, text, calm, at, dir]);
   const coming = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * high * dir.value }] }));
   const going = useAnimatedStyle(() => ({ transform: [{ translateY: -at.value * high * dir.value }] }));
@@ -36,7 +36,7 @@ export function Stepper({ value, onChange, step, min, max, unit, label, testID, 
   const { c, scale } = useUi(), field = useField(), k = Math.min(scale, DISPLAY_CAP);
   const change = (by: number) => { const next = Math.min(max, Math.max(min, value + by)); if (next !== value) onChange(next); };
   return (
-    <View style={[s.stepper, big && s.stepperBig, { backgroundColor: big ? 'transparent' : field ? c.field : c.quiet }]} accessible={false}>
+    <View style={[s.stepper, big && s.stepperBig, { backgroundColor: big ? 'transparent' : field ? c.fieldRaised : c.quiet }]} accessible={false}>
       <IconButton icon="minus" label={`Less: ${label}, now ${value} ${unit}`} disabled={value <= min} onPress={() => change(-step)} testID={`${testID}-less`} />
       <View style={[s.cell, { minWidth: (big ? P.stepCellWide : P.stepCell) * k }]} accessible accessibilityLabel={`${label}: ${value} ${unit}`} accessibilityLiveRegion="polite">
         <Roll value={value} text={String(value)} role={big ? 'figure' : 'heading'} center style={s.wide} />
@@ -52,7 +52,7 @@ export function Grow({ open, children, onSettled }: { open: boolean; children: R
   const { calm } = useUi(), [shown, setShown] = useState(open), [free, setFree] = useState(open), high = useRef(0), at = useSharedValue(open ? 1 : 0), full = useSharedValue(0), settled = useRef(onSettled);
   settled.current = onSettled;
   const done = (wasOpen: boolean) => { if (wasOpen) { setFree(true); settled.current?.(); } else setShown(false); };
-  const go = (to: 0 | 1) => { at.value = withTiming(to, { duration: calm ? M.reduced : TIME.grow, easing: EASE }, (ok) => { if (ok) runOnJS(done)(to === 1); }); };
+  const go = (to: 0 | 1) => { at.value = withTiming(to, { duration: calm ? M.reduced : TIME.grow, easing: EASE }, (ok) => { if (ok) scheduleOnRN(done, to === 1); }); };
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -65,19 +65,6 @@ export function Grow({ open, children, onSettled }: { open: boolean; children: R
     <Reanimated.View style={[s.clip, free ? null : box]}>
       <View style={free ? null : s.measure} onLayout={(e) => { const h = e.nativeEvent.layout.height; if (!h) return; const fresh = !high.current; high.current = h; full.value = h; if (fresh && open && !free) go(1); }}>{children}</View>
     </Reanimated.View>
-  );
-}
-
-/** One soft change of light on the green, toward the top right. No picture in it. */
-export function FieldLight() {
-  const { c } = useUi(), id = `why-light-${useId().replace(/\W/g, '')}`;
-  return (
-    <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs><RadialGradient id={id} cx="92" cy="26" r="78" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.fieldRaised} stopOpacity="0.95" /><Stop offset="0.5" stopColor={c.fieldRaised} stopOpacity="0.32" /><Stop offset="1" stopColor={c.fieldRaised} stopOpacity="0" /></RadialGradient></Defs>
-        <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
-      </Svg>
-    </View>
   );
 }
 

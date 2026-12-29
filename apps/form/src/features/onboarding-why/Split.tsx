@@ -1,10 +1,11 @@
 // The two plans, side by side. The ordinary fixed plan is on paper and stands there before anything is answered, because no
 // answer changes it. Form's side opens from the right as a deep green field and is the only side that ever moves.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { FIXED_PLAN } from './model';
-import { motion as M, size as Z, space as S } from './tokens';
+import { DISPLAY_CAP, motion as M, size as Z, space as S, type as TYPE } from './tokens';
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { EASE, Info, OnField, T, useUi } from './ui';
 
 export function FixedInfo() {
@@ -17,27 +18,62 @@ export function FixedInfo() {
   );
 }
 
-/** `open` is whether Form's side has anything to answer yet. `prompt` stands in its place until then. */
-export function Split({ open, prompt, fixed, form, undo, onUndo, grow = true }: { open: boolean; prompt: string; fixed: ReactNode; form: ReactNode; /** Something on Form's side just changed. */ undo?: boolean; onUndo?: () => void; grow?: boolean }) {
-  const { c, stacked, calm } = useUi(), [w, setW] = useState(0), slide = useSharedValue(open ? 1 : 0);
-  useEffect(() => { slide.value = withTiming(open ? 1 : 0, { duration: calm ? M.reduced : M.open, easing: EASE }); }, [open, slide, calm]);
-  const move = useAnimatedStyle(() => ({ transform: stacked ? [{ translateY: (1 - slide.value) * 90 }] : [{ translateX: (1 - slide.value) * (w || 400) }], opacity: stacked ? slide.value : 1 }));
-  const left = <View style={[s.side, stacked ? s.stackedSide : s.left]}><View style={s.head}><T role="smallStrong" tone="soft" style={s.shrink}>An ordinary fixed plan</T><FixedInfo /></View>{fixed}</View>;
+/** Scrolls a place on the page into view. The flow fills it in on short phones. */
+export const Reveal = createContext<(y: number) => void>(() => undefined);
+/** Whether Form's side was open on the screen before, so it closes from there instead of vanishing. */
+let wasOpen = false;
+
+/** The one color of the flow: a deep green that fills the screen under the paper, with a soft change of light. */
+export function Field() {
+  const { c } = useUi();
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.field }]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <RadialGradient id="why-light" cx="100" cy="18" r="95" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.fieldLight} /><Stop offset="1" stopColor={c.fieldLight} stopOpacity="0" /></RadialGradient>
+          <RadialGradient id="why-shade" cx="0" cy="100" r="80" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={c.fieldDeep} /><Stop offset="1" stopColor={c.fieldDeep} stopOpacity="0" /></RadialGradient>
+        </Defs>
+        <Rect width="100" height="100" fill="url(#why-light)" /><Rect width="100" height="100" fill="url(#why-shade)" />
+      </Svg>
+    </View>
+  );
+}
+/** The paper's inner corner, where the green turns up beside it. */
+function Turn({ flip }: { flip?: boolean }) {
+  const { c } = useUi(), r = Z.turn;
+  return <View pointerEvents="none" style={[s.turn, flip && s.turnFlip]}><Svg width={r} height={r}><Path d={`M0 0H${r}A${r} ${r} 0 0 0 0 ${r}Z`} fill={c.paper} /></Svg></View>;
+}
+
+/**
+ * `open` is whether Form's side has anything to answer yet; `prompt` stands in its place until then. The paper is drawn back
+ * to the right and the green under it is Form's side. `share` is how much of the width the fixed plan takes.
+ */
+export function Split({ open, prompt, fixed, form, undo, onUndo, last = true, share = Z.fixedShare, brings = true }: {
+  open: boolean; prompt: string; fixed: ReactNode; form: ReactNode; /** Something on Form's side just changed. */ undo?: boolean; onUndo?: () => void; /** False when more paper follows below. */ last?: boolean; share?: number; /** False when another question still waits above. */ brings?: boolean;
+}) {
+  const { c, stacked, calm, scale } = useUi(), reveal = useContext(Reveal), top = useRef(0), was = useRef(open), [w, setW] = useState(0), slide = useSharedValue(wasOpen ? 1 : 0);
+  useEffect(() => { wasOpen = open; slide.value = withTiming(open ? 1 : 0, { duration: calm ? M.reduced : M.open, easing: EASE }); }, [open, slide, calm]);
+  // On a short phone the first answer brings Form's side into view.
+  useEffect(() => { if (open && !was.current && brings) reveal(top.current); was.current = open; }, [open, brings, reveal]);
+  const place = (e: LayoutChangeEvent) => { top.current = e.nativeEvent.layout.y; }, head = [s.head, { minHeight: TYPE.heading.lineHeight * Math.min(scale, DISPLAY_CAP) }];
+  const cover = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value * ((w || 400) + 2) }] })), inside = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - slide.value) * M.from }] }));
+  const left = <View style={[s.side, stacked ? s.stackedSide : s.left]}><View style={head}><T role="smallStrong" tone="soft" style={s.shrink}>A fixed plan</T><FixedInfo /></View>{fixed}</View>;
   const right = (
     <OnField>
-      <View style={[s.side, stacked ? s.stackedSide : s.right]} accessibilityLiveRegion="polite">
-        <View style={s.head}><T role="smallStrong" tone="light" style={s.shrink}>Form</T>{undo && onUndo ? <UndoMark onPress={onUndo} /> : null}</View>
+      <Reanimated.View style={[s.side, stacked ? s.stackedSide : s.right, inside]} accessibilityLiveRegion="polite">
+        <View style={head}><T role="heading" tone="light" style={s.shrink}>form</T>{undo && onUndo ? <UndoMark onPress={onUndo} /> : null}</View>
         {form}
-      </View>
+      </Reanimated.View>
     </OnField>
   );
-  if (stacked) return <View style={[grow && s.grow, { backgroundColor: c.paper }]}>{left}{open ? <Reanimated.View style={[s.stackedField, { backgroundColor: c.field }, move]}>{right}</Reanimated.View> : <View style={s.side}><T tone="soft">{prompt}</T></View>}</View>;
+  if (stacked) return <View onLayout={place} style={last && s.grow}><View style={[{ backgroundColor: c.paper }, open && s.stackedPaper]}>{left}{open ? null : <View style={s.side}><T tone="soft">{prompt}</T></View>}</View>{open ? right : <View style={[s.grow, { backgroundColor: c.paper }]} />}</View>;
   return (
-    <View style={[s.row, grow && s.grow, { backgroundColor: c.paper }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      <View style={{ width: `${Z.fixedShare * 100}%` }}>{left}</View>
-      <View style={s.shrink}>
-        {open ? null : <View style={[s.side, s.right, s.prompt]}><T tone="soft">{prompt}</T></View>}
-        <Reanimated.View pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open} style={[open ? s.field : s.waiting, { backgroundColor: c.field }, move]}>{open ? right : null}</Reanimated.View>
+    <View onLayout={place} style={[s.row, last && s.grow]}>
+      <View style={[{ width: `${share * 100}%`, backgroundColor: c.paper }, open && last && s.leftOpen]}>{left}</View>
+      <View style={[s.shrink, s.clip]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        <Turn />{last ? null : <Turn flip />}
+        {open ? right : null}
+        <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.paper }, cover]}>{open ? null : <View style={[s.side, s.right, s.prompt]}><T tone="soft">{prompt}</T></View>}</Reanimated.View>
       </View>
     </View>
   );
@@ -76,10 +112,10 @@ export function Bar({ share, color, track, moves }: { share: number; color: stri
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', overflow: 'hidden' }, grow: { flexGrow: 1 }, shrink: { flex: 1 },
-  side: { gap: S.m, paddingTop: S.l, paddingBottom: S.xl }, left: { paddingLeft: Z.gutter, paddingRight: S.l }, right: { paddingLeft: S.l + S.hair, paddingRight: Z.gutter }, stackedSide: { paddingHorizontal: Z.gutter },
-  head: { flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: Z.mark }, prompt: { paddingTop: S.xxl + S.xl },
-  field: { flexGrow: 1, borderTopLeftRadius: Z.turn }, waiting: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderTopLeftRadius: Z.turn }, stackedField: { flexGrow: 1, borderTopLeftRadius: Z.turn, borderTopRightRadius: Z.turn },
+  row: { flexDirection: 'row' }, grow: { flexGrow: 1 }, shrink: { flex: 1 },
+  side: { gap: S.m, paddingTop: S.l, paddingBottom: S.xl }, left: { paddingLeft: Z.gutter, paddingRight: S.m }, right: { paddingLeft: S.l + S.hair, paddingRight: Z.gutter }, stackedSide: { paddingHorizontal: Z.gutter },
+  head: { flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: Z.mark + S.hair }, prompt: { paddingTop: S.xxl + S.xl },
+  clip: { overflow: 'hidden' }, leftOpen: { borderBottomRightRadius: Z.turn }, stackedPaper: { borderBottomLeftRadius: Z.turn, borderBottomRightRadius: Z.turn }, turn: { position: 'absolute', left: 0, top: 0 }, turnFlip: { top: undefined, bottom: 0, transform: [{ scaleY: -1 }] },
   undo: { minHeight: Z.mark, justifyContent: 'center' }, underline: { textDecorationLine: 'underline' }, faded: { opacity: 0.6 },
   travel: { position: 'absolute', left: 0, right: 0, top: 0 }, track: { height: Z.bar, borderRadius: Z.bar / 2, overflow: 'hidden' }, bar: { height: Z.bar, borderRadius: Z.bar / 2 },
 });

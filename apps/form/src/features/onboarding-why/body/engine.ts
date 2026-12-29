@@ -46,7 +46,7 @@ export class BodyEngine {
   update(host: Host, options: Options): void { const moved = host.options.move !== options.move; host.options = options; if (moved) host.camera = home(options.move); if (host === this.host) this.apply(host, false); }
 
   private apply(h: Host, arrived: boolean): void {
-    const o = h.options, { player: p } = this, held = o.calm && o.at === null ? moveInfo(o.move).middle : o.at, still = o.calm || o.mode === 'still', fresh = arrived || p.frame.track !== this.track(o.move);
+    const o = h.options, { player: p } = this, held = o.calm && o.at === null ? moveInfo(o.move).far : o.at, still = o.calm || o.mode === 'still', fresh = arrived || p.frame.track !== this.track(o.move);
     p.load(this.track(o.move), still && held !== null ? held : 0, arrived || o.calm); p.speed = G.speed; p.playing = !still;
     // A position asked for is reached along the movement itself. The first picture and the calm version are there at once.
     if (still && held !== null) { if (fresh || o.calm) p.seek(held); else p.glide(held, G.settleMs); } else if (arrived) p.seek(0);

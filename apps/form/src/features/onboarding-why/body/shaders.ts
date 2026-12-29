@@ -10,7 +10,7 @@ const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 const LIT = `
 float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
 float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }
-float soft(vec3 q, float r){ float s=lit(q)*2.; for(int k=0;k<8;k++){ float a=float(k)*.7854+.39, m=k%2==0?1.:.55; s+=lit(q+vec3(vec2(cos(a),sin(a))*r*m,0)); } return s/10.; }`.replaceAll('SIDE', SHADOW.toFixed(1));
+float soft(vec3 q, float r){ float s=lit(q)*2.; for(int k=0;k<12;k++){ float a=float(k)*2.4+.4, m=sqrt((float(k)+.8)/12.); s+=lit(q+vec3(vec2(cos(a),sin(a))*r*m,0)); } return s/14.; }`.replaceAll('SIDE', SHADOW.toFixed(1));
 
 export const VS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -46,7 +46,7 @@ const FACE = `if(p.z>.08){ vec2 e=vec2(ax-.0332,p.y-1.5768); float open=.0033*(1
       base=mix(base,uWarm*.7,.42*exp(-pow((e.y-open-.0022)/.0034,2.))*smoothstep(.018,.012,abs(e.x))); base=mix(base,uWhite,eye); base=mix(base,uIris,eye*into(length(vec2(e.x,e.y-.0006))-.0048)); base=mix(base,uBrow*.62,into(abs(e.y-open-.0003)-.0009)*into(abs(e.x)-.0136)*.9);
       float arch=e.y-.0192+.0055*smoothstep(.002,.018,e.x)+.0012*smoothstep(-.004,-.015,e.x), brow=smoothstep(.0052,.0014,abs(arch)+.0024*smoothstep(.004,.02,e.x))*smoothstep(.0225,.013,abs(e.x-.0015)); base=mix(base,mix(uBrow,uGrey,.25),brow*(.5+.42*noise(p*vec3(800.,260.,300.))));
       float lips=smoothstep(.0076,.003,abs(p.y-1.5028))*smoothstep(.025,.012,ax)*step(.12,p.z); base=mix(base,uLip,lips*.6);
-      vec2 fold=vec2(ax-mix(.0305,.0185,clamp((p.y-1.503)/.036,0.,1.)),p.y-1.522); base=mix(base,uWarm*.74,.3*exp(-fold.x*fold.x*160000.)*smoothstep(.024,.008,abs(fold.y)));
+      vec2 fold=vec2(ax-mix(.0305,.0185,clamp((p.y-1.503)/.036,0.,1.)),p.y-1.522); base=mix(base,uWarm*.74,.16*exp(-fold.x*fold.x*70000.)*smoothstep(.02,.004,abs(fold.y)));
       float bag=exp(-pow((e.y+.0098+.16*e.x*e.x*60.)/.0016,2.))*smoothstep(.013,.004,abs(e.x)); base=mix(base,uWarm*.78,.24*bag); float line=smoothstep(.45,1.,cos((p.y-1.622)*560.+ax*ax*600.))*smoothstep(1.608,1.618,p.y)*smoothstep(1.642,1.632,p.y)*smoothstep(.04,.02,ax); base=mix(base,uWarm*.85,.13*line); }`;
 export const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -91,10 +91,10 @@ void main(){
     if(p.y<.12){ base=uTrousers; body=0.; }
   }
   if(uFocus>0.&&hair<.5) base=mix(base,uFocusTone,smoothstep(.3,.7,vTint)*uFocus*(cloth>0.?.82:.7));
-  float nl=dot(N,uL); vec3 H=normalize(uL+V); vec3 q=vShadow.xyz*.5+.5; q.z-=.0016; float sh=mix(1.,soft(q,.0032),smoothstep(-.05,.25,nl));
+  float nl=dot(N,uL); vec3 H=normalize(uL+V); vec3 q=vShadow.xyz*.5+.5; q.z-=.0028; float sh=mix(1.,soft(q,.0085),smoothstep(-.02,.35,nl));
   float skin=(1.-cloth)*(1.-hair)*body, ao=mix(1.,smoothstep(-.2,.9,vAo),.85)*inner;
   // One broad lamp up on the right, a warm room round it, light thrown back by the floor. Skin lets a little light through.
-  float w=mix(.18,.34,skin), key=clamp((nl+w)/(1.+w),0.,1.); key*=mix(.12*skin,1.,sh); vec3 lamp=vec3(1.,.968,.92)*key*1.28; lamp.r+=skin*.08*smoothstep(-.35,.1,nl)*smoothstep(.5,.05,nl)*sh;
+  float w=mix(.18,.34,skin), key=clamp((nl+w)/(1.+w),0.,1.); key*=mix(.14+.08*skin,1.,sh); vec3 lamp=vec3(1.,.968,.92)*key*1.28; lamp.r+=skin*.08*smoothstep(-.35,.1,nl)*smoothstep(.5,.05,nl)*sh;
   vec3 room=mix(vec3(.40,.37,.335),vec3(.60,.62,.63),N.y*.5+.5)*mix(.5,1.,ao); float fill=clamp(dot(N,normalize(vec3(-uL.x,.25,uL.z*.2)+V*.9)),0.,1.); room+=vec3(.21,.2,.185)*fill*ao;
   vec3 c=lin(base)*(lamp*mix(.6,1.,ao)+room);
   float f=pow(1.-max(dot(N,V),0.),4.), spec=pow(max(dot(N,H),0.),mix(18.,34.,skin))*sh*ao;
@@ -115,7 +115,7 @@ export const FS_PROP = `#version 300 es
 precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vAt; in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uAlpha, uShine; uniform sampler2D uSM; out vec4 col;
 ${LIT}
 ${LIGHT}
-void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(dot(N,V)<0.) N=-N; float nl=dot(N,uL); vec3 q=vShadow.xyz*.5+.5; q.z-=.0016; float s=mix(1.,soft(q,.003),smoothstep(-.05,.2,nl));
+void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(dot(N,V)<0.) N=-N; float nl=dot(N,uL); vec3 q=vShadow.xyz*.5+.5; q.z-=.0028; float s=mix(1.,soft(q,.007),smoothstep(-.02,.3,nl));
   float key=clamp((nl+.12)/1.12,0.,1.)*s; vec3 room=mix(vec3(.38,.35,.32),vec3(.60,.62,.63),N.y*.5+.5); vec3 c=lin(uColor)*(vec3(1.,.968,.92)*key*1.28+room); c+=vec3(1.,.97,.93)*pow(max(dot(N,normalize(uL+V)),0.),22.)*s*uShine; c=c/(1.+c*.12); col=vec4(dev(c)*uAlpha,uAlpha); }`;
 export const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*6.,0.,aPos.z*6.)*2.+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
@@ -124,4 +124,4 @@ export const FS_FLOOR = `#version 300 es
 precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform float uShade; uniform vec4 uFeet[4]; out vec4 col;
 ${LIT}
 void main(){ float r=length(vP); vec3 q=vShadow.xyz*.5+.5; float s=0., n=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++){ float w=exp(-float(x*x+y*y)/7.); s+=w*lit(vec3(q.xy+vec2(x,y)*.0052,q.z-.0008)); n+=w; }
-  float a=(1.-s/n)*uShade*.8*exp(-r*r*3.4); for(int i=0;i<4;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*1.15*(1.-a); } col=vec4(uInk*a,a); }`;
+  float a=(1.-s/n)*uShade*.8*exp(-r*r*2.2); for(int i=0;i<4;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*1.15*(1.-a); } col=vec4(uInk*a,a); }`;
