@@ -4,6 +4,7 @@ import { useFonts } from 'expo-font';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { AccessibilityInfo, Platform, useWindowDimensions, View } from 'react-native';
 import { PREVIEW_TEXT_SCALE, type PreviewText } from '../../../gallery/GalleryPreview';
+import { SimulatedChrome } from '../../../variants/a/frame';
 import { PhoneProvider, styleOf, type StateName, type VersionProps } from './kit';
 import { frame, LOOKS } from './tokens';
 import V1 from './versions/V1';
@@ -56,7 +57,7 @@ export function SetAsqPage({ version, state }: { version?: number; state?: State
   return (
     <View testID="set-asq" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: look.color.paper }}>
       <View style={{ width: '100%', maxWidth: wide ? frame.width : undefined, height: '100%', maxHeight: height, overflow: 'hidden' }}>
-        <PhoneProvider value={phone}><Version key={`${v}:${start}`} start={start} /></PhoneProvider>
+        <PhoneProvider value={phone}><Version key={`${v}:${start}`} start={start} />{phone.short ? null : <SimulatedChrome />}</PhoneProvider>
       </View>
     </View>
   );

@@ -1,7 +1,7 @@
 // 8. Clinical. Answers and plan on one screen: change an answer and watch what it changes, before you accept it.
 // Pattern from reviewing a change before it goes in: before, after, and the reason beside every line.
 import { useState } from 'react';
-import { BACK, changed, LATER, NOW, openFollowUp, planFor, preview, SAMPLE, SAY, told, topic, TOPICS, unanswered, verdict, whoFor, WORKOUTS_IN_PLAN, type State, type TopicId } from '../state';
+import { BACK, changed, LATER, limit, NOW, openFollowUp, planFor, preview, SAMPLE, SAY, told, topic, TOPICS, unanswered, verdict, whoFor, WORKOUTS_IN_PLAN, type State, type TopicId } from '../state';
 import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Picks, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, usePhone, useRoomy, YES_NO, type Starts, type VersionProps } from '../kit';
 import { Follow, SayThis, SeenForm, SignsPage, stoppedLine } from '../parts';
 
@@ -21,7 +21,7 @@ export default function V8({ start }: VersionProps) {
   if (at === 'now') return <NowPage onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w }); go('stop'); }} />;
   if (at === 'signs') return <SignsPage title="Stopped at 4:12. What is it?" lead="Your sets so far are saved." onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w, at: '10:42' }); go('stop'); }} />;
   if (at === 'stop') return <StopPage s={s} onClose={() => { setEdit(null); reset('plan'); }} />;
-  if (at === 'workout') return <SetScreen stat onEnd={() => reset('plan')} signal={<Box row g={8}><Box f ju="center"><T k="small" c="soft">Nothing overhead today. From your doctor, 26 Jan.</T></Box><Btn small kind="quiet" label="Stop" icon="octagon-alert" onPress={() => go('signs')} testID="asq-wrong" /></Box>} />;
+  if (at === 'workout') return <SetScreen stat onEnd={() => reset('plan')} signal={<Box row g={8}><Box f ju="center"><T k="small" c="soft">{s.seen?.limits.length ? `${s.seen.limits.map((x) => limit(x).name).join('. ')}. You were told on ${s.seen.on.slice(4).replace('January', 'Jan')}.` : 'Stop any time. Your sets are saved.'}</T></Box><Btn small kind="quiet" label="Stop" icon="octagon-alert" onPress={() => go('signs')} testID="asq-wrong" /></Box>} />;
   if (at === 'seen') return <Screen name="seen" top={<Bar onBack={back ?? (() => reset('plan'))} />}><Box g={6}><T k="title" header>What did they say?</T><T c="soft">Each limit becomes a line in your plan, with its source.</T></Box><SeenForm save="Apply to the plan" bg="panel" onSave={(said, limits) => { act({ type: 'seen', said, limits }); setSay(false); reset('plan'); }} /></Screen>;
   if (at === 'changes') return (
     <Screen name="changes" g={24} top={<Bar onBack={back ?? (() => reset('plan'))} />}>
