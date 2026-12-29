@@ -7,12 +7,12 @@
   "changes": [
     "1. One page: the first cue is already there when the app opens, and Begin turns into the log button in the same spot.",
     "2. Cues sit beside the part of the body they are about. New: tap a place to choose your own cue for the set.",
-    "3. The whole workout as a running order with clock times. New: when you will be finished, and ways to be done sooner.",
-    "4. One sentence to a page, turned sideways like a book. New: keep a sentence and find it on the title page next time.",
+    "3. Everything you touch stands in one rail beside your thumb. New: choose the hand that holds the phone, and it changes sides.",
+    "4. The workout reads as one text: the line for this set stands large, and logging moves it up. New: keep a line that helped and find it marked next time.",
     "5. Two screens take turns: read the cue and see the movement, then four large words and the log while you lift.",
     "6. A conversation with Coach, answered with a tap or a few words. New: say how a set felt and the next one adjusts.",
     "7. The phone on its side. New: the cue is large enough to read from a few steps away, from either side.",
-    "8. Version 2 in one calm tone, with the person nearer and larger words.",
+    "8. Version 2 in one calm tone, with the person nearer and the numbers standing free.",
     "9. Version 1 on cool white, centered, with three still positions of the movement side by side.",
     "10. Version 5 close up: the picture shows the part of the body the cue is about, with the words on a sheet over it."
   ],
@@ -20,8 +20,8 @@
   "screens": [
     { "title": "1. One page, first cue already there", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=1" },
     { "title": "2. Cues on the body", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=2" },
-    { "title": "3. The programme, with clock times", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=3" },
-    { "title": "4. Turning pages, one sentence each", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=4" },
+    { "title": "3. One hand, everything on one side", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=3" },
+    { "title": "4. Line by line", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=4" },
     { "title": "5. Read, then lift", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=5" },
     { "title": "6. In conversation with Coach", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=6" },
     { "title": "7. On its side, read from the floor", "path": "?gallery=1&page=layouts-lq2&chrome=0&v=7" },

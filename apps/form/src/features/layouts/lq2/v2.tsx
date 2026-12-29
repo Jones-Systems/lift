@@ -11,14 +11,14 @@ type Places = Record<Place, readonly [number, number]>;
 const HEIGHT: readonly Place[] = ['shoulders', 'elbows', 'hands', 'hips', 'knees', 'feet'];
 
 export function OnTheBody({ close = false }: { /** The person stands nearer, and the words are larger. */ close?: boolean }) {
-  const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening(), [places, setPlaces] = useState<Places | null>(null), [box, setBox] = useState({ w: 1, h: 1 }), [lines, setLines] = useState<Record<string, number>>({});
+  const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening(), [places, setPlaces] = useState<Places | null>(null), [box, setBox] = useState({ w: 1, h: 1 }), [lines, setLines] = useState<Record<string, readonly [number, number]>>({});
   const work = s.screen === 'work', m = moveOf(s), cue = cueOf(s), lying = m.id === 'push-up';
-  const camera = useMemo<Camera>(() => (lying ? { yaw: 1.25, pitch: 0.14, zoom: 1.02, rise: -0.16 } : { yaw: 1.12, pitch: 0.07, zoom: close ? 1.24 : 1.02, shift: close ? 0.3 : 0.25 }), [lying, close]);
+  const camera = useMemo<Camera>(() => (lying ? { yaw: 1.25, pitch: 0.14, zoom: 1.02, rise: -0.16 } : { yaw: 1.12, pitch: 0.07, zoom: close ? 1.2 : 1.02, shift: close ? 0.36 : 0.25 }), [lying, close]);
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
   // From the top of the body to the bottom, so the words and the places keep the same order.
   const cues = [...m.cues].sort((a, b) => HEIGHT.indexOf(a.place) - HEIGHT.indexOf(b.place));
   // A fine line leads from the chosen words to their place on the body.
-  const goal = places?.[cue.place], fromX = box.w * 0.54, fromY = lines[cue.id], leads = work && !lying && !room.big && goal && fromY !== undefined, dx = leads ? goal[0] * box.w - 11 - fromX : 0, dy = leads ? goal[1] * box.h - fromY : 0, far = Math.hypot(dx, dy);
+  const goal = places?.[cue.place], words = lines[cue.id], goalY = goal ? goal[1] * box.h : 0, under = !!words && goalY > words[1], fromX = box.w * (under ? 0.4 : 0.54), fromY = words ? (under ? words[1] + 2 : Math.max(words[0] + 20, goalY)) : 0, leads = work && !lying && !room.big && goal && words, dx = leads ? goal[0] * box.w - 11 - fromX : 0, dy = leads ? goalY - fromY : 0, far = Math.hypot(dx, dy);
   const spots = [...new Set(cues.map((c) => c.place))];
   return (
     <View style={[st.fill, { backgroundColor: look.room, paddingTop: room.top + (room.low ? 4 : 14), paddingBottom: room.bottom }]}>
@@ -44,8 +44,8 @@ export function OnTheBody({ close = false }: { /** The person stands nearer, and
                 })}
                 <View pointerEvents="box-none" style={[v.words, { paddingLeft: room.side, width: lying || room.big ? '100%' : '54%' }, lying && !room.big && v.wordsLying, room.big && v.wordsBig]}>
                   {cues.map((c) => { const chosen = c.id === cue.id; return (
-                    <Pressable key={c.id} testID={`lq2-pick-${c.id}`} accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={c.lead} onPress={() => act({ type: 'pick', cue: c.id })} onLayout={({ nativeEvent: { layout } }) => setLines((was) => ({ ...was, [c.id]: layout.y + 24 }))} style={({ pressed }) => [v.word, pressed && st.pressed]}>
-                      {chosen ? <Arrive id={c.id}><Txt testID="lq2-cue" size={room.low ? 'heading' : close ? 'title' : 'cue'} face="serifStrong">{c.lead}</Txt>{room.low && !lying ? null : <Txt size="small" soft style={v.under}>{c.more}</Txt>}</Arrive> : <Txt size="lead" soft>{c.short}</Txt>}
+                    <Pressable key={c.id} testID={`lq2-pick-${c.id}`} accessibilityRole="button" accessibilityState={{ selected: chosen }} accessibilityLabel={c.lead} onPress={() => act({ type: 'pick', cue: c.id })} onLayout={({ nativeEvent: { layout } }) => setLines((was) => ({ ...was, [c.id]: [layout.y, layout.y + layout.height] }))} style={({ pressed }) => [v.word, pressed && st.pressed]}>
+                      {chosen ? <Arrive id={c.id}><Txt testID="lq2-cue" size={room.low ? 'heading' : 'cue'} face="serifStrong">{c.lead}</Txt>{room.low && !lying ? null : <Txt size="small" soft style={v.under}>{c.more}</Txt>}</Arrive> : <Txt size="lead" soft>{c.short}</Txt>}
                     </Pressable>); })}
                 </View>
               </>

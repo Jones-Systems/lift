@@ -25,8 +25,8 @@ const FONTS = {
 const VERSIONS: readonly { title: string; Layout: ComponentType; look: Look }[] = [
   { title: '1. One page, first cue already there', Layout: V1, look: PAPER },
   { title: '2. Cues on the body', Layout: V2, look: PAPER },
-  { title: '3. The programme, with clock times', Layout: V3, look: PAPER },
-  { title: '4. Turning pages, one sentence each', Layout: V4, look: PAPER },
+  { title: '3. One hand, everything on one side', Layout: V3, look: PAPER },
+  { title: '4. Line by line', Layout: V4, look: PAPER },
   { title: '5. Read, then lift', Layout: V5, look: PAPER },
   { title: '6. In conversation with Coach', Layout: V6, look: PAPER },
   { title: '7. On its side, read from the floor', Layout: V7, look: PAPER },

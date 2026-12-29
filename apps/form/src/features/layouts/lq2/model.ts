@@ -76,8 +76,6 @@ const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 /** The workout in one sentence. */
 export const contentsOf = (plan: PlanId): string => `${sentence(listOf(PLANS[plan].moves.map((id) => MOVES[id].name.toLowerCase())))}.`;
 export const clockText = (ms: number): string => { const n = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
-export const timeText = (d: Date): string => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
-export const REST_SECONDS = 90;
 
 const draftOf = (m: Move, logs: readonly Log[]) => { const last = [...logs].reverse().find((l) => l.move === m.id); return { reps: m.reps, load: last ? last.load : m.load }; };
 const fresh = (screen: Screen, plan: PlanId = 'full'): State => ({ screen, choosing: false, plan, at: { move: 0, set: 0 }, logs: [], draft: draftOf(MOVES[PLANS[plan].moves[0]], []), lifting: false, restFrom: null, picked: null, kept: [], note: null, before: null });

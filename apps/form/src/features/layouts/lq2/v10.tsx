@@ -4,5 +4,5 @@ import type { Camera } from './figure/figureProps';
 import type { Cue } from './model';
 import { ReadThenLift } from './v5';
 
-const close = (cue: Cue): Camera => ({ part: cue.place, zoom: 1.9, pitch: 0.12 });
+const close = (cue: Cue): Camera => (cue.place === 'feet' ? { part: 'feet', zoom: 1.42, pitch: 0.1, rise: -0.2 } : { part: cue.place, zoom: 1.6, pitch: 0.1 });
 export function V10() { return <ReadThenLift cameraFor={close} sheet />; }

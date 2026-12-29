@@ -65,10 +65,10 @@ export function FlowRoot({ opening, look = PAPER, onScreen, children }: { openin
 /* ---------------- controls ---------------- */
 
 /** A button in one complete phrase. `deep` is the one thing to do, `quiet` another way, `plain` only words. */
-export function Btn({ label, note, onPress, kind = 'deep', testID, style, tall, left }: { label: string; note?: string; onPress: () => void; kind?: 'deep' | 'quiet' | 'plain'; testID?: string; style?: StyleProp<ViewStyle>; tall?: boolean; left?: boolean }) {
+export function Btn({ label, spoken, note, onPress, kind = 'deep', testID, style, tall, left }: { label: string; /** Read aloud instead of a sign. */ spoken?: string; note?: string; onPress: () => void; kind?: 'deep' | 'quiet' | 'plain'; testID?: string; style?: StyleProp<ViewStyle>; tall?: boolean; left?: boolean }) {
   const look = useLook(), color = kind === 'deep' ? look.onDeep : look.deep, back = kind === 'deep' ? look.deep : kind === 'quiet' ? look.tint : 'transparent';
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={note ? `${label}. ${note}` : label} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={spoken ?? (note ? `${label}. ${note}` : label)} onPress={onPress}
       style={({ pressed }) => [st.btn, { backgroundColor: back, borderRadius: look.round, minHeight: kind === 'plain' ? 48 : tall ? 72 : 58, alignItems: left ? 'flex-start' : 'center' }, kind === 'plain' ? st.plain : null, pressed && st.pressed, style]}>
       <Txt size="label" face="strong" color={color} style={left ? null : st.centre}>{label}</Txt>
       {note ? <Txt size="small" color={kind === 'deep' ? look.softOnDeep : look.soft} style={left ? null : st.centre}>{note}</Txt> : null}
@@ -80,14 +80,14 @@ export function Btn({ label, note, onPress, kind = 'deep', testID, style, tall, 
 export function Stepper({ what, value, onLess, onMore, style, tall }: { what: string; value: string; onLess?: () => void; onMore?: () => void; style?: StyleProp<ViewStyle>; tall?: boolean }) {
   const look = useLook(), high = tall ? 68 : 54;
   const side = (sign: '−' | '+', press: () => void) => (
-    <Pressable testID={`lq2-${what}-${sign === '+' ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={sign === '+' ? `More ${what}` : `Less ${what}`} onPress={press} style={({ pressed }) => [st.step, { height: high }, pressed && st.pressed]}>
+    <Pressable testID={`lq2-${what}-${sign === '+' ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={sign === '+' ? `More ${what}` : `Less ${what}`} onPress={press} style={({ pressed }) => [st.step, { height: high }, look.bare && !tall ? st.stepNear : null, pressed && st.pressed]}>
       <Txt size="heading" face="text" color={look.deep}>{sign}</Txt>
     </Pressable>
   );
   return (
     <View style={[st.stepper, { minHeight: high, borderRadius: look.round, backgroundColor: look.bare ? 'transparent' : look.tint }, style]}>
       {onLess ? side('−', onLess) : null}
-      <View style={st.value} accessible accessibilityLabel={`${what}: ${value}`}><Txt testID={`lq2-${what}`} size={tall || look.bare ? 'heading' : 'label'} face={tall || look.bare ? 'serif' : 'strong'} lines={1} style={st.centre}>{value}</Txt></View>
+      <View style={st.value} accessible accessibilityLabel={`${what}: ${value}`}><Txt testID={`lq2-${what}`} size={tall ? 'heading' : look.bare ? 'lead' : 'label'} face={tall || look.bare ? 'serif' : 'strong'} lines={1} style={st.centre}>{value}</Txt></View>
       {onMore ? side('+', onMore) : null}
     </View>
   );
@@ -200,7 +200,7 @@ export const CREDIT = '3D body: BodyParts3D, © The Database Center for Life Sci
 export const st = StyleSheet.create({
   upper: { paddingBottom: 16 }, root: { flex: 1, overflow: 'hidden' }, fill: { flex: 1 }, grow: { flexGrow: 1 }, row: { flexDirection: 'row', gap: 10 }, wrap: { flexWrap: 'wrap' }, shrink: { flexShrink: 1 }, tight: { letterSpacing: -0.6 }, centre: { textAlign: 'center' }, line: { textDecorationLine: 'underline' },
   btn: { justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10 }, plain: { paddingHorizontal: 8, paddingVertical: 6 }, pressed: { opacity: 0.7 },
-  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 48, alignItems: 'center', justifyContent: 'center' }, value: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 48, alignItems: 'center', justifyContent: 'center' }, stepNear: { width: 44 }, value: { flex: 1, minWidth: 0, justifyContent: 'center' },
   bar: { gap: 10 }, barBig: { gap: 8 },
   undo: { flexDirection: 'row', alignItems: 'center', columnGap: 12, minHeight: 44, flexWrap: 'wrap' }, undoTap: { minHeight: 44, minWidth: 48, justifyContent: 'center' },
   sets: { flexDirection: 'row', gap: 10 }, set: { flex: 1, minWidth: 84 }, setNow: { flex: 1.25 }, mark: { height: 4, borderRadius: 2, marginBottom: 8 },

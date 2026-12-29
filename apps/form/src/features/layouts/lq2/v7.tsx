@@ -20,7 +20,7 @@ export function V7() {
         {s.choosing ? <Ways style={v.ways} /> : (
           <View style={v.prop}>
             {/* The phone on its side, drawn as plainly as it will stand. */}
-            {room.big ? null : <View style={[v.phone, { borderColor: look.deep, backgroundColor: look.tint }]}><Mover quiet at={0} style={v.phoneMan} /><View style={v.phoneWords}><Txt size="heading" face="serifStrong" color={look.deep}>{cue.short}</Txt></View></View>}
+            {room.big ? null : <View style={[v.phone, { borderColor: look.deep, backgroundColor: look.tint }]}><Mover quiet at={0} style={v.phoneMan} /><View style={v.phoneWords}><Txt size="title" color={look.deep}>{cue.short}</Txt></View></View>}
             <Txt size="body">Stand your phone on its side where you can see it. The cues are large enough to read from a few steps away.</Txt>
           </View>
         )}
@@ -39,7 +39,7 @@ export function V7() {
         </View>
         <View style={v.right}>
           <View style={v.tools}><View style={st.fill}>{s.note ? <Undo small /> : <Txt size="small" soft>{rest ? `Rested ${rest}` : ''}</Txt>}</View>{upright ? <Btn testID="lq2-turn" kind="plain" label="Turn it over" onPress={() => setSide(side === 90 ? -90 : 90)} /> : null}<Stop /></View>
-          <Arrive id={`${cue.id}${s.at.set}`} style={v.cue} slow><Txt testID="lq2-cue" size={room.low || room.big ? 'display' : 'poster'} color={look.deep}>{cue.short}</Txt></Arrive>
+          <Arrive id={`${cue.id}${s.at.set}`} style={v.cue} slow><Txt testID="lq2-cue" size={W < 800 || room.big ? 'display' : 'poster'} color={look.deep}>{cue.short}</Txt></Arrive>
         </View>
       </View>
       <View style={v.bar}><RepsStepper style={v.dial} /><LoadStepper style={v.dial} /><Btn testID="lq2-log" label={`Log set ${s.at.set + 1}`} onPress={() => act({ type: 'log', now: Date.now() })} style={v.log} /></View>
@@ -47,6 +47,6 @@ export function V7() {
   );
 }
 const v = StyleSheet.create({
-  space: { marginTop: 8 }, ways: { marginTop: 18, flex: 1 }, prop: { flex: 1, justifyContent: 'center', gap: 22 }, phone: { width: '100%', maxWidth: 330, alignSelf: 'center', aspectRatio: 2.05, borderWidth: 3, borderRadius: 24, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, phoneMan: { flex: 0.8, alignSelf: 'stretch' }, phoneWords: { flex: 1, paddingRight: 14 },
+  space: { marginTop: 8 }, ways: { marginTop: 18, flex: 1 }, prop: { flex: 1, justifyContent: 'center', gap: 22 }, phone: { width: '100%', alignSelf: 'center', aspectRatio: 1.75, borderWidth: 3, borderRadius: 24, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, phoneMan: { flex: 0.8, alignSelf: 'stretch' }, phoneWords: { flex: 1, paddingRight: 14 },
   turned: { position: 'absolute', paddingTop: 16, paddingBottom: 16 }, halves: { flex: 1, flexDirection: 'row' }, left: { flex: 0.78 }, name: { position: 'absolute', left: 0, top: 4 }, right: { flex: 1 }, tools: { flexDirection: 'row', alignItems: 'center', minHeight: 48 }, cue: { flex: 1, justifyContent: 'center' }, bar: { flexDirection: 'row', gap: 12, marginTop: 10 }, dial: { flex: 1 }, log: { flex: 1.3, minHeight: 58 },
 });

@@ -10,6 +10,7 @@ type Tempo = { start: number; out: number; end: number; back: number };
 /** Start, half way and far end of a movement, as shares of a whole rep. */
 function positions(id: MoveId): [number, number, number] { const { start, out, end, back } = (EXERCISE_FILES[id] as { tempo: Tempo }).tempo, whole = start + out + end + back; return [0, (start + out * 0.5) / whole, (start + out + end / 2) / whole]; }
 
+const SIDE = { yaw: 1.4, zoom: 0.84, pitch: 0.05 }, FLOOR = { zoom: 1.02, pitch: 0.06 };
 export function V9() {
   const { s, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening();
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
@@ -28,9 +29,9 @@ export function V9() {
       {s.choosing ? <Ways style={v.ways} /> : (
         <>
           <View style={[st.fill, { marginHorizontal: -room.side }]}>
-            {room.big ? null : <Mover plate={plate} camera={{ zoom: 1.02, pitch: 0.06 }} style={StyleSheet.absoluteFill} />}
+            {room.big ? null : <Mover plate={plate} camera={lying ? FLOOR : SIDE} style={StyleSheet.absoluteFill} />}
           </View>
-          {room.big ? null : <View style={v.captions}>{lying ? <Txt size="small" face="italic" soft>Up, then down</Txt> : ['Stand', 'Half way', 'The far end'].map((name) => <Txt key={name} size="small" face="italic" soft style={v.caption}>{name}</Txt>)}</View>}
+          {room.big ? null : <View style={v.captions}>{lying ? <Txt size="small" face="italic" soft>Up, then down</Txt> : ['Start', 'Half way', 'The turn'].map((name) => <Txt key={name} size="small" face="italic" soft style={v.caption}>{name}</Txt>)}</View>}
           <Arrive id={`${cue.id}${s.at.set}`} style={v.words}>
             <Txt testID="lq2-cue" size={room.low ? 'heading' : 'title'} color={look.ink} style={st.centre}>{cue.lead}</Txt>
             {room.low && !work ? null : <Txt size="body" soft style={st.centre}>{rest ? `Set ${s.at.set + 1} is next. You have rested ${rest}.` : cue.more}</Txt>}

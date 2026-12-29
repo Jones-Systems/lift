@@ -1,66 +1,59 @@
-// 3. The programme. The whole workout is one running order with clock times, like an evening's programme, and the current
-// movement opens in its own line with its cue. Feature: the time you will be finished is always in view, and the workout
-// can be trimmed to be done sooner.
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ScrollView } from 'react-native';
-import { Arrive, Body, LogBar, Mover, Sets, st, Txt, Undo, useFlow, useLook, useRest, waysOf } from './kit';
-import { cueOf, logsOf, minutesLeft, minutesOf, moveOf, movesOf, planLine, planOf, timeText, type PlanId } from './model';
-import { EndPage, StartBar } from './parts';
+// 3. One hand. Everything you touch stands in one rail along the side your thumb is on, and the cue and the movement have the
+// rest of the screen. Feature: choose the hand that holds the phone, and the rail changes sides.
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Arrive, Btn, Mover, st, Txt, Undo, Upper, useFlow, useLook, useRest } from './kit';
+import { cueOf, loadText, logsOf, moveOf, movesOf, planLine } from './model';
+import { EndPage, Stop, useOpening, Ways } from './parts';
 
-const MINUTE = 60_000;
 export function V3() {
-  const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), page = useRef<ScrollView | null>(null), tops = useRef<Record<number, number>>({}), [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(id); }, []);
-  useEffect(() => { const y = tops.current[s.at.move]; if (y !== undefined && s.screen === 'work') page.current?.scrollTo({ y: Math.max(0, y - 8), animated: !room.still }); }, [s.at.move, s.screen, room.still]);
+  const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening(), [left, setLeft] = useState(false);
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
-  const work = s.screen === 'work', moves = movesOf(s), cue = cueOf(s), current = moveOf(s), end = timeText(new Date(now + minutesLeft(s) * MINUTE));
-  let ahead = 0;
-  const rows = moves.map((m, i) => { const at = ahead; if (i >= s.at.move) ahead += i === s.at.move ? m.minutes * (m.sets - s.at.set) / m.sets : m.minutes; return { m, i, time: i < s.at.move ? 'Done' : i === s.at.move && (work || s.screen === 'resume') ? 'Now' : timeText(new Date(now + at * MINUTE)) }; });
+  const m = moveOf(s), cue = cueOf(s), work = s.screen === 'work', logs = logsOf(s, m.id), wide = room.big ? 128 : 104, resume = s.screen === 'resume';
+  const small = (id: string, sign: string, label: string, press: () => void) => (
+    <Pressable key={id} testID={`lq2-${id}`} accessibilityRole="button" accessibilityLabel={label} onPress={press} style={({ pressed }) => [v.step, pressed && st.pressed]}><Txt size="heading" face="text" color={look.deep}>{sign}</Txt></Pressable>
+  );
+  const number = (what: 'reps' | 'weight', value: string, name: string, type: 'reps' | 'load', fixed = false) => (
+    <View style={[v.number, { backgroundColor: look.tint, borderRadius: look.round }]}>
+      {fixed ? null : small(`${what}-more`, '+', `More ${what}`, () => act({ type, by: 1 }))}
+      <Txt testID={`lq2-${what}`} size={fixed ? 'small' : 'heading'} face={fixed ? 'strong' : 'serif'} style={st.centre}>{value}</Txt>{fixed ? null : <Txt size="small" soft style={st.centre}>{name}</Txt>}
+      {fixed ? null : small(`${what}-less`, '−', `Less ${what}`, () => act({ type, by: -1 }))}
+    </View>
+  );
   return (
-    <View style={[st.fill, { paddingTop: room.top + (room.low ? 4 : 14), paddingBottom: room.bottom }]}>
-      <View style={[v.head, { paddingHorizontal: room.side }]}>
-        <View style={st.fill}><Txt size={work ? 'heading' : 'title'} header>{planOf(s).name}</Txt></View>
-        <Pressable testID="lq2-sooner" accessibilityRole="button" accessibilityLabel={`Finished at ${end}. Change how long it takes`} onPress={() => act({ type: 'choose', open: !s.choosing })} style={({ pressed }) => [v.end, { backgroundColor: look.tint, borderRadius: look.round }, pressed && st.pressed]}>
-          <Txt size="small" soft>Finished by</Txt><Txt size="heading" face="serifStrong" color={look.deep}>{end}</Txt>
+    <View style={[st.fill, { flexDirection: left ? 'row-reverse' : 'row', paddingTop: room.top + (room.low ? 4 : 14), paddingBottom: room.bottom, paddingLeft: left ? 14 : room.side, paddingRight: left ? room.side : 14, gap: 14 }]}>
+      <View style={st.fill}>
+        <Upper>
+          <Txt size={work ? 'lead' : room.low ? 'title' : 'display'} face={work ? 'serifStrong' : 'serif'} header>{work ? m.name : opening.title}</Txt>
+          <Txt size="small" soft>{work ? (rest ? `You have rested ${rest}` : `Set ${s.at.set + 1} of ${m.sets}`) : opening.time}</Txt>
+          <Undo small />
+          {s.choosing ? <Ways style={v.space} /> : work || resume ? (
+            <>
+              {resume ? <Txt size="lead" soft style={v.space}>{opening.line}</Txt> : null}
+              <Arrive id={`${cue.id}${s.at.set}`} style={v.space}><Txt testID="lq2-cue" size={room.low ? 'title' : 'display'}>{cue.lead}</Txt>{room.low ? null : <Txt size="body" soft style={v.near}>{cue.more}</Txt>}</Arrive>
+              <View style={st.fill}>{room.big ? null : <Mover camera={{ zoom: 1.24, shift: -0.05 }} style={v.person} />}</View>
+            </>
+          ) : <View style={v.list}>{movesOf(s).map((one) => <View key={one.id}><Txt size="heading">{one.name}</Txt><Txt size="small" soft>{planLine(one)}</Txt></View>)}</View>}
+        </Upper>
+        <View style={v.foot}><Btn testID="lq2-hand" kind="plain" label={left ? 'Use right hand' : 'Use left hand'} onPress={() => setLeft(!left)} style={v.hand} />{work ? <Stop /> : null}</View>
+      </View>
+      <View style={[v.rail, { width: wide }]}>
+        {work ? (
+          <>
+            <View style={v.sets}>{Array.from({ length: m.sets }, (_, i) => { const log = logs.find((l) => l.set === i); return <Txt key={i} size="small" face={i === s.at.set ? 'strong' : 'text'} soft={i !== s.at.set} style={st.centre}>{log ? `Set ${i + 1}: ${log.reps}` : `Set ${i + 1}`}</Txt>; })}</View>
+            {number('weight', s.draft.load === null ? 'body\nweight' : String(s.draft.load), m.inEachHand ? 'lb each' : 'lb', 'load', s.draft.load === null)}
+            {number('reps', String(s.draft.reps), 'reps', 'reps')}
+          </>
+        ) : <Btn testID="lq2-else" kind="quiet" label={s.choosing ? 'Keep this' : resume ? 'Start again' : 'Change'} onPress={() => act(resume ? { type: 'again' } : { type: 'choose', open: !s.choosing })} style={v.other} />}
+        <Pressable testID={work ? 'lq2-log' : 'lq2-begin'} accessibilityRole="button" accessibilityLabel={work ? `Log set ${s.at.set + 1}: ${s.draft.reps} reps, ${loadText(m, s.draft.load)}` : resume ? `Continue with set ${s.at.set + 1}` : 'Begin'} onPress={() => act(work ? { type: 'log', now: Date.now() } : { type: 'begin' })}
+          style={({ pressed }) => [v.main, { height: room.low ? 150 : 210, backgroundColor: look.deep, borderRadius: look.round }, pressed && st.pressed]}>
+          <Txt size="heading" face="serifStrong" color={look.onDeep} style={st.centre}>{work ? `Log\nset ${s.at.set + 1}` : resume ? `Go on\nset ${s.at.set + 1}` : 'Begin'}</Txt>
         </Pressable>
       </View>
-      <Body refTo={page} style={{ paddingHorizontal: room.side, paddingBottom: 16 }}>
-        {s.choosing ? (
-          <View style={v.trim}>
-            <Txt size="lead">When would you like to be finished?</Txt>
-            {(work ? [...waysOf(s.plan).filter((w) => (w.id === 'short' || w.id === 'full') && s.at.move < 2), { id: 'now', label: 'Finish here', note: 'Every set you did is saved', act: { type: 'finish' as const } }] : waysOf(s.plan)).map((w) => (
-              <Pressable key={w.id} testID={`lq2-way-${w.id}`} accessibilityRole="button" accessibilityLabel={`${w.label}. ${w.note}`} onPress={() => act(w.act)} style={({ pressed }) => [v.line, pressed && st.pressed]}>
-                <Txt size="lead" face="serifStrong" color={look.deep} style={v.time}>{w.id === 'later' ? 'Later' : w.id === 'now' ? 'Now' : timeText(new Date(now + (work ? minutesLeft({ ...s, plan: w.id as PlanId }) : minutesOf(w.id as PlanId)) * MINUTE))}</Txt>
-                <View style={st.fill}><Txt size="label" face="strong" color={look.deep}>{w.label}</Txt><Txt size="small" soft>{w.note}</Txt></View>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        {s.screen === 'open' || !s.note?.startsWith('Set') ? <Undo small /> : null}
-        {rows.map(({ m, i, time }) => {
-          const open = i === s.at.move, logs = logsOf(s, m.id);
-          if (!open) return (
-            <View key={m.id} style={v.row} onLayout={({ nativeEvent }) => { tops.current[i] = nativeEvent.layout.y; }}>
-              <Txt size="body" soft style={v.time}>{time}</Txt>
-              <View style={st.fill}><Txt size="lead" soft={i < s.at.move}>{m.name}</Txt><Txt size="small" soft>{i < s.at.move ? `${logs.length} of ${m.sets} sets, ${logs.map((l) => l.reps).join(', ')} reps` : planLine(m)}</Txt></View>
-            </View>);
-          return (
-            <View key={m.id} style={v.open} onLayout={({ nativeEvent }) => { tops.current[i] = nativeEvent.layout.y; }}>
-              <View style={v.row}><Txt size="label" face="strong" color={look.deep} style={v.time}>{time}</Txt><View style={st.fill}><Txt size="heading" face="serifStrong" color={look.deep}>{m.name}</Txt><Txt size="small" soft>{rest ? `You have rested ${rest}` : planLine(m)}</Txt></View></View>
-              <View style={v.cueRow}>
-                <Arrive id={`${cue.id}${s.at.set}`} style={room.big ? st.fill : v.cueWords}><Txt testID="lq2-cue" size={room.low ? 'heading' : 'cue'} face="serifStrong">{cue.lead}</Txt><Txt size="small" soft style={v.under}>{cue.more}</Txt></Arrive>
-                {room.big ? null : <Mover style={[v.picture, room.low && v.pictureLow]} camera={{ zoom: 1.3 }} />}
-              </View>
-              {work || s.screen === 'resume' ? <Sets style={v.sets} /> : null}
-              {work && current.id === m.id && s.note?.startsWith('Set') ? <Undo small /> : null}
-            </View>);
-        })}
-      </Body>
-      <View style={{ paddingHorizontal: room.side }}>{work ? <LogBar /> : <StartBar />}</View>
     </View>
   );
 }
 const v = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 }, end: { minHeight: 60, justifyContent: 'center', alignItems: 'flex-end', paddingHorizontal: 14, paddingVertical: 6 }, trim: { gap: 4, paddingVertical: 10 }, line: { flexDirection: 'row', gap: 12, minHeight: 58, alignItems: 'center' },
-  row: { flexDirection: 'row', gap: 12, paddingVertical: 4, alignItems: 'baseline' }, time: { width: 62 }, open: { paddingVertical: 4 }, cueRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 }, cueWords: { flex: 1.25 }, picture: { flex: 1, height: 190, marginRight: -18 }, pictureLow: { height: 140 }, sets: { marginTop: 12 }, under: { marginTop: 6 },
+  space: { marginTop: 16 }, near: { marginTop: 8 }, person: { position: 'absolute', top: 0, bottom: 0, left: -40, right: -30 }, list: { flex: 1, justifyContent: 'space-evenly', maxHeight: 420, marginTop: 14 }, foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }, hand: { paddingLeft: 0 },
+  rail: { gap: 10, justifyContent: 'flex-end' }, sets: { flex: 1, gap: 6, paddingTop: 4 }, number: { minHeight: 96, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 }, step: { minWidth: 96, minHeight: 46, alignItems: 'center', justifyContent: 'center' }, other: { minHeight: 96, paddingHorizontal: 8 }, main: { alignItems: 'center', justifyContent: 'center' },
 });

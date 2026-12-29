@@ -59,6 +59,7 @@ export function V6() {
     <View style={[st.fill, { paddingTop: room.top + (room.low ? 2 : 6), paddingBottom: room.bottom }]}>
       <View style={[v.head, { paddingHorizontal: room.side }]}><Txt size="lead" face="serifStrong" header>Coach</Txt><Txt size="small" soft style={st.fill}>{work ? `Set ${s.at.set + 1} of ${m.sets}` : ''}</Txt>{work ? <Stop /> : null}</View>
       <Body refTo={page} style={[v.talk, { paddingHorizontal: room.side }]}>
+        {!work && !room.big && talk.length < 4 ? <Mover quiet at={0} style={v.hello} /> : null}
         {talk.map((l, i) => l.who === 'you' ? (
           <View key={l.id} style={v.mine}>
             <View style={[v.bubble, { backgroundColor: look.tint, borderRadius: look.round }]}><Txt size="body">{l.text}</Txt></View>
@@ -75,7 +76,11 @@ export function V6() {
       </Body>
       <View style={[v.answers, { paddingHorizontal: room.side }]}>
         <View style={room.big ? v.stack : st.row}>{answers.map((a) => <Btn key={a.id} testID={`lq2-say-${a.id}`} kind="quiet" label={a.label} onPress={a.go} style={[v.answer, room.big ? null : st.fill]} />)}</View>
-        <Btn testID={work ? 'lq2-log' : 'lq2-begin'} label={main} onPress={() => { if (work) log(); else { say(line('you', s.screen === 'resume' ? 'Let us continue.' : 'Yes, let us begin.')); act({ type: 'begin' }); } }} />
+        <View style={v.main}>
+        {work ? <Btn testID="lq2-reps-less" kind="quiet" label="−" spoken="Fewer reps" onPress={() => act({ type: 'reps', by: -1 })} style={v.sign} /> : null}
+        <Btn testID={work ? 'lq2-log' : 'lq2-begin'} label={main} style={v.done} onPress={() => { if (work) log(); else { say(line('you', s.screen === 'resume' ? 'Let us continue.' : 'Yes, let us begin.')); act({ type: 'begin' }); } }} />
+        {work ? <Btn testID="lq2-reps-more" kind="quiet" label="+" spoken="More reps" onPress={() => act({ type: 'reps', by: 1 })} style={v.sign} /> : null}
+        </View>
         <View style={[v.type, { borderColor: look.soft, borderRadius: look.round }]}>
           <TextInput testID="lq2-type" accessibilityLabel="Write to Coach" value={typed} onChangeText={setTyped} onSubmitEditing={send} placeholder={work ? 'Or write, like “7 at 90”' : 'Or tell Coach something'} placeholderTextColor={look.soft} returnKeyType="send" style={[v.input, { fontFamily: look.text, color: look.ink }]} />
           <Pressable testID="lq2-send" accessibilityRole="button" accessibilityLabel="Send" onPress={send} style={v.send}><Txt size="label" face="strong" color={look.deep}>Send</Txt></Pressable>
@@ -86,5 +91,5 @@ export function V6() {
 }
 const v = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, talk: { justifyContent: 'flex-end', gap: 14, paddingVertical: 12 }, theirs: { gap: 4, paddingRight: 10 }, mine: { alignItems: 'flex-end' }, bubble: { maxWidth: '84%', paddingHorizontal: 16, paddingVertical: 10 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end', alignSelf: 'flex-end' },
-  cue: { marginTop: 4 }, picture: { marginHorizontal: -10 }, ask: { marginTop: 2 }, answers: { gap: 8, paddingTop: 8 }, stack: { gap: 8 }, answer: { minHeight: 48, paddingHorizontal: 10 }, type: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, minHeight: 50 }, input: { flex: 1, minWidth: 0, fontSize: 18, paddingHorizontal: 14, minHeight: 48 }, send: { minHeight: 48, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
+  hello: { flex: 1, minHeight: 120 }, main: { flexDirection: 'row', gap: 8 }, done: { flex: 1, paddingHorizontal: 8 }, sign: { width: 52, paddingHorizontal: 0 }, cue: { marginTop: 4 }, picture: { marginHorizontal: -10 }, ask: { marginTop: 2 }, answers: { gap: 8, paddingTop: 8 }, stack: { gap: 8 }, answer: { minHeight: 48, paddingHorizontal: 10 }, type: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, minHeight: 50 }, input: { flex: 1, minWidth: 0, fontSize: 18, paddingHorizontal: 14, minHeight: 48 }, send: { minHeight: 48, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
 });

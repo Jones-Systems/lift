@@ -32,7 +32,7 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
         <View style={v.top}><Txt size="body" soft style={st.fill}>{`${m.name}, set ${s.at.set + 1} of ${m.sets}`}</Txt><Btn testID="lq2-read" kind="plain" label="Read again" onPress={() => act({ type: 'read' })} style={v.back} /></View>
         <View style={v.middle}><Txt testID="lq2-cue" size={room.low || room.big ? 'display' : 'poster'} header>{cue.short}</Txt></View>
         <View style={v.pad}>
-          <View style={room.big ? v.pad : st.row}><RepsStepper tall style={room.big ? null : st.fill} /><LoadStepper tall style={room.big ? null : st.fill} /></View>
+          <RepsStepper tall /><LoadStepper tall />
           <Btn testID="lq2-log" tall label={`Log set ${s.at.set + 1}`} onPress={() => act({ type: 'log', now: Date.now() })} />
         </View>
       </View></Calm>
@@ -52,7 +52,8 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
   if (sheet) {
     return (
       <Calm><View style={[st.fill, { backgroundColor: look.calm }]}>
-        <View style={[v.over, { paddingTop: pad.paddingTop, paddingHorizontal: room.side }]}>{top}<Undo small /></View>
+        {/* The picture fades out under the name, so the words never lie on the person. */}
+        <View style={[v.over, { paddingTop: pad.paddingTop, paddingHorizontal: room.side, backgroundColor: look.calm, boxShadow: `0 6px 16px 10px ${look.calm}` }]}>{top}<Undo small /></View>
         <View style={st.fill}>{room.big ? null : <Mover camera={camera} style={StyleSheet.absoluteFill} />}</View>
         <LookProvider value={look}><View style={[v.sheet, { backgroundColor: look.room, paddingHorizontal: room.side, paddingBottom: room.bottom }, room.big && v.sheetBig]}>{room.big ? <Upper>{words}</Upper> : words}{ready}</View></LookProvider>
       </View></Calm>
@@ -73,6 +74,6 @@ const BIG: Camera = { zoom: 1.2 };
 export function V5() { return <ReadThenLift />; }
 
 const v = StyleSheet.create({
-  over: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 1 }, sheetBig: { flex: 4 }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 24 },
+  over: { zIndex: 1 }, sheetBig: { flex: 4 }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 24 },
   item: { paddingVertical: 8 }, space: { marginTop: 12 }, near: { marginTop: 6 }, low: { flex: 1, justifyContent: 'flex-end', paddingBottom: 18 }, top: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }, back: { marginRight: -8 }, middle: { flex: 1, justifyContent: 'center' }, pad: { gap: 12 }, sets: { marginTop: 18, marginBottom: 16 },
 });
