@@ -25,7 +25,7 @@ a{color:inherit}
 :focus-visible{outline:3px solid var(--ring,#0b6957);outline-offset:3px;border-radius:.6rem}
 html:not(.w-on) :is(.w-js,[data-do]){visibility:hidden}
 /* Without scripts, the controls that need them step aside and the words close the gap. */
-html:not(.w-try,.w-on) :is(.w-js:not(section),[data-do],.w-choice,.day-set,.week-set,.p-tabs,.p-act,.t-topics,.t-act,.talk>.w-label,.s-app .w-aside,.w-menu){display:none}
+html:not(.w-try,.w-on) :is(.w-js:not(section),[data-do],.w-choice,.day-set,.week-set,.p-tabs,.p-act,.t-topics,.t-act,.talk>.w-label,.s-app .w-aside,.w-menu,.day-why){display:none}
 html:not(.w-try,.w-on) .w-nav{display:flex;position:static;flex-wrap:wrap;padding:0;box-shadow:none}
 html:not(.w-try,.w-on) .w-nav nav{flex-flow:row wrap;gap:0 1.4rem}
 html:not(.w-try,.w-on) .w-header{position:static;flex-wrap:wrap}
@@ -255,6 +255,7 @@ html:not(.w-on) .s-question{display:none}
 
 /* WQ1: the takeover. One sheet of warm light over the page, with the answers set as type. */
 .take{width:100%;max-width:none;height:min(100dvh - 4.5rem,64rem);max-height:none;margin:auto 0 0;padding:0;border:0;border-radius:2.4rem 2.4rem 0 0;overflow:auto;overscroll-behavior:contain;color:var(--ink);--soft:#4a5f52;--fg:var(--ink);--panel:transparent;background:linear-gradient(168deg,#fffaf0 0,#ffefcd 52%,#ffe2a6 100%)}
+.take.is-tall{height:auto;min-height:0;margin:0;top:var(--at,0);bottom:auto;border-radius:2.4rem}.take.is-tall .take-in{min-height:0;padding-block:3rem}.fitbar.is-tall{top:var(--at,0)}
 .take::backdrop{background:rgb(11 38 33/.62)}
 html:has(.take[open]){overflow:hidden;background:#5d706a}
 .take-in{position:relative;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:clamp(2rem,7vw,7rem);max-width:calc(76rem + 2*var(--gut));min-height:100%;margin:auto;padding:clamp(1.5rem,7dvh,5rem) var(--gut) clamp(1.5rem,5dvh,3.5rem)}
@@ -280,6 +281,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 @media(hover:hover){.take .q-pick:not([data-now]):hover{background:#fffdf6;box-shadow:inset 0 0 0 1.5px var(--green)}.take-close:hover{background:rgb(25 61 56/.08)}}
 
 .fitbar{position:fixed;z-index:21;top:var(--bar);left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:.4rem 1.6rem;min-height:3.75rem;padding:.35rem max(var(--gut),calc((100vw - 76rem)/2));background:var(--glow);color:var(--ink);line-height:1.35;box-shadow:0 1.2rem 1.6rem -1.4rem rgb(11 38 33/.5)}
+.bar-short{display:none}
 .fitbar-act{display:flex;flex:none;gap:.4rem;margin-right:-1rem}
 .fitbar-act span{display:flex;gap:.4rem}
 .fitbar button{min-height:3rem;padding:0 1.1rem;border-radius:1.5rem;font-weight:600;white-space:nowrap}
@@ -305,7 +307,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .w-section [data-slot="5"]{--bg:var(--tint,#e6f0ee);--panel:#fffdf8;padding-bottom:3rem}
 .w-section [data-slot="6"]{--bg:var(--tint,#e6f0ee);--panel:#fffdf8;padding-top:3rem}
 .w-section [data-slot="7"]{--bg:#fcfbf7;--panel:#f1ebdd;padding-block:clamp(5rem,9vw,9rem)}
-.w-section .s-end h2{font-size:clamp(3.2rem,9.4vw,8.4rem);line-height:.94;letter-spacing:-.042em;max-width:12ch;color:var(--tone,var(--ink))}
+.w-section .s-end h2{font-size:clamp(min(3.2rem,12.6vw),9.4vw,8.4rem);line-height:.94;letter-spacing:-.042em;max-width:12ch;color:var(--tone,var(--ink))}
 .w-section [data-for=move],.s-question[data-tone=move]{--tone:#24486a;--tint:#e6eef4}
 .w-section [data-for=strong],.s-question[data-tone=strong]{--tone:#14463c;--tint:#e6efe4}
 .w-section [data-for=back],.s-question[data-tone=back]{--tone:#2f5540;--tint:#e9f1e4}
@@ -531,7 +533,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .w-section .w-open{padding-block:2.2rem 1.6rem}
   .w-section .w-open-in{display:flex;flex-direction:column-reverse;justify-content:space-between;gap:2.4rem;min-height:min(46rem,calc(100svh - var(--bar) - 8rem))}
   .w-section .w-open-side{margin:0;max-width:36rem}.w-section .w-open-act{margin-top:1.4rem}
-  .w-section .w-open h1{font-size:clamp(3.4rem,17.2vw,9.5rem);line-height:.93;max-width:9ch}
+  .w-section .w-open h1{font-size:clamp(min(3.4rem,17.2vw),17.2vw,9.5rem);line-height:.93;max-width:9ch}
   .t-panel{margin-top:2rem}
   .s-question .w-in{display:block}
   .s-question .q-list{margin-top:1.8rem}
@@ -547,7 +549,8 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .day-why{min-height:7.4em}
   .t-change{grid-template-columns:1fr;padding:1.2rem}
   .w-choice{display:flex}.w-choice button{flex:1;min-width:0;padding-inline:.6rem}
-  .fitbar{gap:.5rem;line-height:1.3;font-size:1.0625rem}.fitbar button{padding:0 .85rem}.fitbar-act{margin-right:-.85rem}
+  .bar-long{display:none}.bar-short{display:inline}
+  .fitbar{gap:.5rem;line-height:1.3;font-size:1rem;min-height:3.5rem;padding-block:.25rem}.fitbar button{padding:0 .85rem}.fitbar-act{margin-right:-.85rem}
   .corner{right:.8rem;left:.8rem;bottom:.8rem}
   .corner-panel{width:100%;max-height:min(34rem,72dvh);padding:.7rem 1.2rem 1.1rem}
   .corner .t-line dd{font-size:1.1875rem}

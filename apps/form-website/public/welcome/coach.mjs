@@ -111,7 +111,7 @@ function follows() {
 page.listen((what, result) => {
   // The line in the page already says what happened. The coach only stops talking about the old answer.
   if ((what === 'usual' || what === 'undone') && mode !== 'ask') { soften(note); if (!wide.matches) hide(false); }
-  if (what === 'restarted') { page.state.answer && soften(() => answered(page.state.answer, result, false)); if (wide.matches) open(false); }
+  if (what === 'restarted') { page.state.answer && soften(() => answered(page.state.answer, result)); if (wide.matches) open(false); }
   if (what === 'again') { beside = 'top'; note(); if (wide.matches) open(false); }
   if (what === 'fresh') { page.set({asked: null, quiet: false}); beside = 'top'; note(); wide.matches ? open(false) : hide(false); }
   if (what !== 'tick') return;

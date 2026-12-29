@@ -64,9 +64,18 @@ export function mountDemos(root, variantOf, tell) {
     else if (action === 'record' && state.sets.length < content.sets) { state.sets.push({reps: state.reps, load: state.load}); said = `Set ${state.sets.length} recorded.`; }
     else if (action === 'undo') { const set = state.sets.pop(); if (set) { state.reps = set.reps; state.load = set.load; said = `Set ${state.sets.length + 1} is open again.`; } }
     else return;
+    // The screen keeps its height, so nothing under it moves.
+    const screen = section.querySelector('.phone-screen');
+    screen.style.minHeight = `${screen.offsetHeight}px`;
     swap(section, 'tabs', parts.appTabs(state.tab));
     const body = swap(section, 'app', parts.appBody(content, state));
-    if (action === 'check' && content.check?.[state.check] && state.check !== 'ask') said = content.check[state.check];
+    if (action === 'check') {
+      said = content.check[state.check] ?? 'Back to the set.';
+      if (!state.check) body.querySelector('.p-check')?.focus({preventScroll: true});
+      // The question starts at the top of the screen. If that is out of sight, the page goes there.
+      const top = body.querySelector('.p-title').getBoundingClientRect().top - document.querySelector('.w-header').getBoundingClientRect().bottom - 96;
+      if (state.check && top < -60) window.scrollBy({top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    }
     if (said) tell(said);
     if (action === 'record') body.querySelectorAll('.p-sets li')[state.sets.length - 1]?.classList.add('is-fresh');
   }
@@ -114,5 +123,7 @@ export function mountDemos(root, variantOf, tell) {
     const topic = section.dataset.w;
     run[topic]?.(section, CONTENT[topic][variantOf(topic)], stateOf(topic), control.dataset.do, control.dataset.value);
   });
+  let across = innerWidth;
+  addEventListener('resize', () => { if (innerWidth === across) return; across = innerWidth; root.querySelectorAll('.phone-screen').forEach(screen => { screen.style.minHeight = ''; }); });
   return {forget: topic => states.delete(topic)};
 }

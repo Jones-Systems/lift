@@ -25,10 +25,12 @@ export function startPage({ask}) {
 
   // ---- Keeping the reader's place -------------------------------------------------------------------------------
   const blocks = () => [...document.querySelectorAll('[data-block]')];
-  const holding = () => blocks().find(block => block.getBoundingClientRect().bottom > 1);
+  /** The first part with something to read below the header. */
+  const holding = () => { const top = document.querySelector('.w-header').offsetHeight + 8; return blocks().find(block => block.getBoundingClientRect().bottom > top); };
   function place() { const block = holding(); return block ? {id: block.id, top: Math.round(block.getBoundingClientRect().top)} : null; }
-  function still(change) {
-    const anchor = holding(), top = anchor?.getBoundingClientRect().top;
+  /** Changes something and keeps one part where it is: the one with the pressed control, or the first one with something to read. */
+  function still(change, anchor = holding()) {
+    const top = anchor?.getBoundingClientRect().top;
     change();
     const moved = anchor ? anchor.getBoundingClientRect().top - top : 0;
     if (Math.abs(moved) > .5) window.scrollBy({top: moved, behavior: 'instant'});
@@ -55,14 +57,24 @@ export function startPage({ask}) {
     node.querySelector('[data-body]').innerHTML = sectionBody(id, variant);
     demos.forget(id);
   }
-  /** The line belongs to the control in it, so it always tells the truth about the parts after it. */
+  /**
+   * The line belongs to the control in it, so it always tells the truth about the parts after it.
+   * A longer line grows upward into the empty room above it, so the words below stay where they are.
+   * Returns what did not fit there.
+   */
   function drawLine(id) {
     const box = nodes.get(id).querySelector('[data-fitline]'), line = state.lines[id], html = line === undefined ? '' : fitLine(line, state.answer, state.past.length > 0);
-    if (box.innerHTML === html) return;
+    if (box.innerHTML === html) return 0;
     const focus = box.contains(document.activeElement), tall = box.offsetHeight;
-    box.style.minHeight = html && onScreen.has(id) ? `${tall}px` : '';
+    const shown = html && box.innerHTML && onScreen.has(id), up = shown ? parseFloat(box.style.marginTop) || 0 : 0;
+    box.style.minHeight = shown ? `${tall}px` : ''; box.style.marginTop = up ? `${up}px` : '';
     box.innerHTML = html;
     if (focus) box.querySelector('button')?.focus({preventScroll: true});
+    const grown = shown ? box.offsetHeight - tall : 0;
+    if (grown <= 0) return 0;
+    const room = parseFloat(getComputedStyle(nodes.get(id)).paddingTop) - 16, to = Math.max(up - grown, -room);
+    box.style.marginTop = `${to}px`;
+    return grown - (up - to);
   }
   function setOrder(from, to) {
     const moving = to.filter((id, at) => from[at] !== id);
@@ -105,11 +117,13 @@ export function startPage({ask}) {
     next.lines = lines;
     const touched = new Set(changed(was, next));
     state = next;
+    let rest = 0;
     still(() => {
       setOrder(was.order, next.order);
       for (const item of touched) if (was.shown[item] !== next.shown[item]) draw(item);
-      order.forEach(drawLine);
+      rest = order.reduce((sum, item) => sum + drawLine(item), 0);
     });
+    if (rest) window.scrollBy({top: rest, behavior: 'instant'});
     for (const item of ahead) nodes.get(item).classList.toggle('is-forming', touched.has(item));
     label(); save(); tell('answer');
     // `none`: all of it was seen. `skipped`: only parts above the reader were still unseen.
@@ -168,7 +182,7 @@ export function startPage({ask}) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
   // Someone who is tapping, typing or holding the screen is busy, and is not asked anything.
   const use = () => { lastUse = performance.now(); };
-  for (const type of ['pointerdown', 'pointerup', 'keydown', 'toggle', 'touchstart']) addEventListener(type, use, {passive: true, capture: true});
+  for (const type of ['pointerdown', 'pointerup', 'keydown', 'toggle', 'touchstart', 'touchend', 'touchcancel']) addEventListener(type, use, {passive: true, capture: true});
   addEventListener('pointerdown', () => { held = true; }, true);
   for (const type of ['pointerup', 'touchend', 'touchcancel', 'blur']) addEventListener(type, () => { held = false; }, true);
   setInterval(() => { if (document.visibilityState === 'visible') { activeMs += 250; tell('tick'); } }, 250);
@@ -203,9 +217,9 @@ export function startPage({ask}) {
       if (!spot.matches('a, button, summary, [tabindex]')) spot.tabIndex = -1;
       spot.focus({preventScroll: true});
     },
-    /** Keeps focused things clear of a panel at the foot of the screen. */
     /** Room for the line under the header, so the keyboard never lands behind it. */
     head: height => { html.style.setProperty('--line', height ? `${height}px` : '0px'); },
+    /** Keeps focused things clear of a panel at the foot of the screen. */
     foot: height => { html.style.scrollPaddingBottom = height ? `${height + 16}px` : ''; }
   };
 
@@ -216,6 +230,7 @@ export function startPage({ask}) {
   panel.addEventListener('click', event => { if (event.target.closest('a')) openMenu(false); });
   addEventListener('keydown', event => { if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') { openMenu(false); menu.focus(); } });
   document.addEventListener('click', event => { if (!event.target.closest('.w-header')) openMenu(false); });
+  document.querySelector('.w-header').addEventListener('focusout', event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) openMenu(false); });
   // A jump lands on the heading, so the keyboard and a screen reader continue from there.
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href^="#"]'), target = link && document.getElementById(link.hash.slice(1));
@@ -230,14 +245,15 @@ export function startPage({ask}) {
     const what = event.target.closest('button')?.dataset.howDo;
     if (what === 'ask') ask(page, {asked: true});
     if (what === 'fresh') { activeMs = 0; page.set({asked: null, letter: false, quiet: false}); again(null); tell('fresh'); }
-    if (what === 'off') { showHow(false); page.set({how: false}); how.focus({preventScroll: true}); }
+    if (what === 'off') { showHow(false); page.set({how: false}); (how.offsetParent ? how : menu).focus({preventScroll: true}); }
   });
   showHow(state.how || query.get('show') === 'how');
 
   document.addEventListener('click', event => {
     if (event.target.closest('[data-ask]')) ask(page, {asked: true, from: event.target.closest('[data-ask]')});
-    if (event.target.closest('[data-usual]')) { answer(null); say('The parts after this one are the usual page again.'); tell('usual'); }
-    if (event.target.closest('[data-line-undo]')) { page.undo(); say('Put back.'); tell('undone'); }
+    const here = event.target.closest('[data-block]') ?? undefined;
+    if (event.target.closest('[data-usual]')) { answer(null); say('The parts after this one are the usual page again.'); tell('usual', here); }
+    if (event.target.closest('[data-line-undo]')) { page.undo(); say('Put back.'); tell('undone', here); }
   });
   return page;
 }

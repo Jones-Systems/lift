@@ -13,9 +13,10 @@ let start = null, nothing = false;
 
 /** Changes something and leaves one row exactly where the finger is. */
 function keep(row, change) {
-  const top = row?.getBoundingClientRect().top;
+  const box = row?.getBoundingClientRect();
+  if (!box || box.bottom < 0 || box.top > innerHeight) return page.still(change);
   change();
-  if (row) window.scrollBy({top: row.getBoundingClientRect().top - top, behavior: 'instant'});
+  window.scrollBy({top: row.getBoundingClientRect().top - box.top, behavior: 'instant'});
 }
 /** On a narrow screen the reply opens under the chosen answer. On a wide one it stands beside the list. */
 function settle() {
@@ -73,9 +74,10 @@ section.addEventListener('click', event => {
   if (what === 'up') page.goTo(page.nodes.get(page.state.order.find(id => !page.state.seen.includes(id))) ?? section);
 });
 page.listen((what, result) => {
-  if (what === 'usual' || what === 'fresh' || what === 'again') idle();
-  if (what === 'restarted') answered(page.state.answer, result, false);
-  if (what === 'undone') page.state.answer ? answered(page.state.answer, null, false) : idle();
+  // The question may be above the reader now. It changes there without moving what is on screen.
+  if (what === 'usual' || what === 'fresh' || what === 'again') page.still(idle, result);
+  if (what === 'restarted') page.still(() => answered(page.state.answer, result));
+  if (what === 'undone') page.still(() => page.state.answer ? answered(page.state.answer, null, false) : idle(), result);
 });
 narrow.addEventListener('change', settle);
 if (page.state.answer) answered(page.state.answer, {start: page.state.order.find(id => !page.state.seen.includes(id)) ?? null}, false); else idle();

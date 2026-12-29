@@ -3,7 +3,7 @@
 import {startPage} from './page.mjs';
 
 const dialog = document.querySelector('[data-ask-panel]'), bar = document.querySelector('[data-bar]'), letter = document.querySelector('[data-letter]');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 60rem)'), foot = document.querySelector('.w-foot');
 let cameFrom = null, picking = false, leaving = false, barFrom = 0, settledAt = 0, seenAtSettle = 0;
 
 function open(page, {from = null} = {}) {
@@ -15,6 +15,9 @@ function open(page, {from = null} = {}) {
   dialog.querySelector('[data-no-text]').textContent = now ? 'Leave it as it is' : 'No thanks, keep the usual page';
   dialog.classList.remove('is-picked', 'is-leaving');
   if (page.state.asked === null) page.set({asked: 'open'});
+  // In a frame as tall as the page there is no screen to fill, so the sheet lies where it was asked for.
+  const box = from?.getBoundingClientRect?.();
+  dialog.classList.toggle('is-tall', page.tall); document.documentElement.style.setProperty('--at', `${Math.max(0, Math.round((box?.top ?? 0) - 320))}px`);
   dialog.showModal();
   dialog.scrollTop = 0;
   dialog.querySelector('h2').focus({preventScroll: true});
@@ -52,8 +55,8 @@ dialog.addEventListener('click', event => {
 function say(text, buttons, focus = true) {
   bar.querySelector('[data-bar-text]').innerHTML = text;
   bar.querySelector('[data-bar-act]').innerHTML = buttons.map(([id, label]) => `<button type="button" data-bar-do="${id}">${label}</button>`).join('');
-  bar.hidden = false; barFrom = window.scrollY; page.head(bar.offsetHeight);
-  if (focus) bar.focus({preventScroll: true}); else page.say(bar.querySelector('[data-bar-text]').textContent);
+  bar.classList.toggle('is-tall', page.tall); bar.hidden = false; barFrom = window.scrollY; page.head(bar.offsetHeight);
+  if (focus) bar.focus({preventScroll: true}); else page.say(bar.querySelector('[data-bar-text]').innerText);
 }
 function dismiss() { const held = bar.contains(document.activeElement); bar.hidden = true; page.head(0); if (held) page.focusHere(); }
 const undo = () => page.canUndo ? [['undo', 'Undo']] : [];
@@ -62,12 +65,12 @@ function fit(id, result = page.answer(id), focus = true) {
   if (result.none) return say('You have already seen every part of this page, so nothing was changed.', [['again', 'Read it again from the top']], focus);
   if (result.skipped) return say(`The parts you skipped, further up, are now ${about}.`, undo(), focus);
   if (id === 'looking') return say('The page stays as it is.', [['change', 'Change']], focus);
-  say(`The rest of this page is now ${about}.`, undo(), focus);
+  say(`<span class="bar-long">The rest of this page is now ${about}.</span><span class="bar-short">Further down, it is now ${about}.</span>`, undo(), focus);
 }
 bar.addEventListener('click', event => {
   const what = event.target.closest('button')?.dataset.barDo;
   if (what === 'close') dismiss();
-  if (what === 'undo') { page.undo(); const now = page.aboutOf(page.state.answer); say(now ? `Put back. The rest of the page is about <strong>${now}</strong>.` : 'Put back. The rest of the page is the usual one.', [['change', 'Answer again']]); }
+  if (what === 'undo') { page.undo(); const now = page.aboutOf(page.state.answer); say(now ? `Put back. The rest of the page is about <strong>${now}</strong>.` : 'Put back. The rest of the page is the usual one.', page.canUndo ? undo() : [['change', 'Answer again']]); }
   if (what === 'change') open(page, {from: null});
   if (what === 'again') { bar.hidden = true; page.head(0); page.again(page.state.answer); }
 });
@@ -87,11 +90,14 @@ page.listen((what, result) => {
   // The letter waits for the end of the page and for the question to be long settled.
   // A reader who went straight to the end was never asked, and will not be: the question needs parts still ahead.
   const settled = asked === 'yes' || asked === 'no' ? page.activeMs - settledAt > 20000 && seen.length > seenAtSettle : page.activeMs > 40000;
-  if (!page.direct && !page.state.letter && settled && bar.hidden && page.onScreen.has('end') && page.idleMs > 1500 && page.sinceUse > 4000) { invite(); page.say('Below the ending there is an invitation to a monthly letter.'); }
+  if (page.direct || page.state.letter || !settled) return;
+  // On a narrow screen it stands in the page. It is put there while the place is still out of sight, so nothing moves.
+  const below = foot.getBoundingClientRect().top - innerHeight;
+  if (narrow.matches) { if (letter.hidden && below > 40 && below < innerHeight * 2) invite(); else if (!letter.hidden && letter.getBoundingClientRect().top < innerHeight - 120) page.set({letter: true}); }
+  else if (letter.hidden && bar.hidden && page.onScreen.has('end') && page.idleMs > 1500 && page.sinceUse > 4000) { page.set({letter: true}); invite(); page.say('Beside the ending there is an invitation to a monthly letter.'); }
 });
 
 function invite() {
-  page.set({letter: true});
   const about = {move: 'moving more easily', strong: 'getting stronger', back: 'starting again after a break', joint: 'training around a sore spot', years: 'staying strong over the years'}[page.state.answer] ?? 'strength and movement';
   letter.querySelector('[data-letter-about]').textContent = about;
   letter.querySelector('[data-letter-yes]').hidden = false; letter.querySelector('[data-letter-no]').textContent = 'No thanks'; letter.querySelector('[data-letter-said]').textContent = '';
