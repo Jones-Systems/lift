@@ -22,7 +22,7 @@ const LONGEST = 1500, SHORTEST = 260;
 /** How much closer the camera comes to one part of the body, and how quickly. */
 const NEAR = 1.55, GLIDE_MS = 150;
 /** In a lineup everyone is drawn to one scale: metres to each side, metres up and down, and the height looked at. */
-const LINED = { wide: 1.12, tall: 0.78, middle: 0.66 } as const;
+const LINED = { wide: 1.12, tall: 0.82, middle: 0.64 } as const;
 
 export class FigureEngine {
   readonly canvas = document.createElement('canvas'); readonly bones: readonly string[];
@@ -103,7 +103,7 @@ export class FigureEngine {
     const { player, renderer: r } = this, h = v.h / moves.length; this.lined = Math.min(moves.length, this.lined + 1);
     moves.slice(0, this.lined).forEach((id, i) => {
       const cues = MOVES.find((m) => m.id === id)?.cues; player.load(EXERCISE_FILES[id]); player.seek(cues?.[1].at ?? 0); player.advance(now); r.follow(player.frame);
-      const [yaw, pitch] = VIEW[id], one: View = { ...v, y: i * h, h, yaw, pitch, zoom: 1 }; r.render(player.frame, [{ ...one, distance: r.reach(one, LINED.wide, LINED.tall), focus: [0, LINED.middle, r.middle[2]] }]);
+      const [yaw, pitch] = VIEW[id], one: View = { ...v, y: i * h, h, yaw, pitch, zoom: 1 }; r.render(player.frame, [{ ...one, distance: r.reach(one, LINED.wide, LINED.tall), focus: [0, Math.min(LINED.middle, r.middle[1] + 0.06), r.middle[2]] }]);
     });
     if (this.lined < moves.length) this.wake();
   }

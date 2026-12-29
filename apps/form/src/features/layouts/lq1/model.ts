@@ -101,6 +101,8 @@ export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:$
 
 export const loadText = (load: number | null, unit: string): string => (load === null ? 'bodyweight' : `${load} ${unit}`);
 export const setText = (l: Log): string => (l.load === null ? `${l.reps} bodyweight` : `${l.reps} × ${l.load}`);
+/** Sets already done, as short as they can be said: 6, 6, 6 × 135. */
+export const didText = (logs: readonly Log[]): string => (logs.every((l) => l.load === logs[0].load) ? `${logs.map((l) => l.reps).join(', ')}${logs[0].load === null ? '' : ` × ${logs[0].load}`}` : logs.map(setText).join(', '));
 export const planText = (m: Move, sets: number): string => (m.load === null ? `${sets} × ${m.reps} bodyweight` : `${sets} × ${m.reps} · ${m.load} ${m.unit}`);
 /** Today against last time, in the fewest words that are still true. */
 export function against(l: Log, m: Move): string {

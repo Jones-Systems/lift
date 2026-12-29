@@ -18,6 +18,8 @@ function Thread() {
 
   const list = s.slots.map((x) => moveOf(x.id).name.toLowerCase().replace('bent-over row', 'row').replace('reverse lunge', 'lunge').replace('push-up', 'push-ups')).join(', ');
   const mine = own[s.at], words = mine && s.cue === 0 && !s.other ? mine : say;
+  /** The person stands above the first words, and rolls away as the talk grows. Asked for later, they come in below it. */
+  const first = !see && past.length <= (short ? 0 : 4), show = () => { if (!first) setSee(true); setRun((n) => n + 1); };
   /** What the coach says now, in one lead sentence and one that helps. */
   const lead: Line = change ? { say: 'What suits you better today?', more: 'Your plan for the week adjusts around it.' }
     : !work ? half ? { say: `You did ${doneSets(s)} sets. Go on with ${goOn(s).replace(',', ' at').toLowerCase()}?`, more: `${minutesLeft(s)} min left. Everything you logged is still here.` } : { say: `${PLANS[s.plan].name}, ${minutesOf(s.slots)} minutes. Ready?`, more: `${list.replace(/^./, (x) => x.toUpperCase())}.` }
@@ -42,18 +44,18 @@ function Thread() {
     : !work ? half ? [{ say: 'Carry on', on: () => said('Carry on', { type: 'start' }), id: 'main', main: true }, { say: 'Start over', on: () => said('Start over', { type: 'restart' }), id: 'restart' }, { say: 'Finish tomorrow', on: () => said('Finish tomorrow', { type: 'later' }), id: 'later' }]
       : [{ say: 'Ready', on: () => said('Ready', { type: 'start' }), id: 'main', main: true }, { say: 'Something else', on: () => said('Something else', { type: 'panel', panel: 'change' }), id: 'change' }]
       : s.ask && s.ask.move === s.at ? [{ say: 'Yes, it held', on: () => said('Yes, it held', { type: 'held', held: true }), id: 'held', main: true }, { say: 'Not every rep', on: () => said('Not every rep', { type: 'held', held: false }, 'Then we stay with it, in other words.'), id: 'slipped' }]
-        : [{ say: `Did it, ${setText(s.draft)}`, on: () => logIt(), id: 'main', main: true }, { say: s.other ? 'First wording' : 'Say it another way', on: () => act({ type: 'words' }), id: 'words' }, { say: 'Show me', on: () => { setSee(true); setRun((n) => n + 1); }, id: 'show' }];
+        : [{ say: `Did it, ${setText(s.draft)}`, on: () => logIt(), id: 'main', main: true }, { say: s.other ? 'First wording' : 'Say it another way', on: () => act({ type: 'words' }), id: 'words' }, { say: 'Show me', on: show, id: 'show' }];
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="talk">
       <View style={[row(12), pad(0, Z.edge), least(48)]}>
-        <View style={flex()}><T s={17} w="strong" lines={1} head>{work ? move.name : 'Coach'}</T><T s={16} c="soft" lines={1}>{work ? `${planText(move, sets)}` : 'Tuesday'}</T></View>
+        <View style={flex()}><T s={17} w="strong" lines={1} head>{work ? move.name : 'Coach'}</T><T s={16} c="soft" lines={1}>{work ? planText(move, sets) : half ? PLANS[s.plan].name : 'Tuesday'}</T></View>
         {s.rest ? <T s={17} w="num" c={left ? 'ink' : 'liveInk'}>{left ? `Rest ${clock(left)}` : 'Rested'}</T> : null}
         {work ? <Round g="close" label="Stop for now" fill="none" on={() => act({ type: 'leave' })} testID="leave" /> : null}
       </View>
       {work ? <Marks style={{ marginHorizontal: Z.edge }} /> : null}
 
       <ScrollView ref={roll} style={flex()} showsVerticalScrollIndicator={false} contentContainerStyle={[pad(16, Z.edge + 2), { flexGrow: 1, justifyContent: 'flex-end' }]}>
-        {see || past.length > (short ? 0 : 4) ? null : <View style={[{ flexGrow: 1, minHeight: short ? 150 : 210, marginHorizontal: -Z.edge }]}><Person {...(work ? {} : { at: move.cues[1].at })} /></View>}
+        {!first ? null : <View style={[{ flexGrow: 1, minHeight: short ? 150 : 210, marginHorizontal: -Z.edge }]}><Person run={run} {...(work ? {} : { at: move.cues[1].at })} /></View>}
         {past.map((l, i) => l.me ? <View key={i} style={[{ alignSelf: 'flex-end' }, rad(20), bg(skin.tint), pad(8, 16), up(8), wide('80%')]}><T s={17} w="num">{l.say}</T></View> : <T key={i} s={17} c="soft" style={[up(18), wide('86%')]}>{l.say}</T>)}
         {s.undo ? <Tap testID="undo" label={`Undo: ${s.undo.say}`} on={() => { act({ type: 'undo' }); setPast((p) => [...p, { say: 'Taken back.' }]); }} style={[row(6), { alignSelf: 'flex-end' }]}><Icon g="undo" size={18} c="steel" /><T s={16} w="strong" c="steel">Undo</T></Tap> : null}
         {see && work ? <View style={[high(short ? 170 : 250), up(8)]}><Person run={run} /></View> : null}

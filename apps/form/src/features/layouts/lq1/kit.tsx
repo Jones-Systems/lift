@@ -8,7 +8,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { Figure } from './figure/Figure';
 import type { FigureProps } from './figure/figureProps';
 import {
-  against, clock, doneSets, isDone, liftedOf, logsOf, minutesLeft, minutesOf, moveOf, openAt, PLAN_IDS, PLANS, planText, reduce, restLeft, setText, totalSets, type Action, type Cue, type Move, type MoveId, type State, type Where,
+  against, clock, didText, doneSets, isDone, liftedOf, logsOf, minutesLeft, minutesOf, moveOf, openAt, PLAN_IDS, PLANS, planText, reduce, restLeft, setText, totalSets, type Action, type Cue, type Move, type MoveId, type State, type Where,
 } from './model';
 import { at, bg, box, CLINIC, col, edge, flex, glide, high, least, pad, rad, row, see, type, up, wide, Z, type Skin } from './tokens';
 
@@ -234,7 +234,7 @@ export function Contents({ style, pick }: { style?: StyleProp<ViewStyle>; pick?:
       {s.slots.map((x) => { const m = moveOf(x.id), did = logsOf(s, x.id), now = x.id === s.at && s.stage !== 'done', over = isDone(s, x.id); return (
         <View key={x.id} style={[row(12), least(52), pad(6, 14), rad(skin.round.s), now && pick ? bg(skin.tint) : null]}>
           <View style={[box(8), rad(4), bg(over ? skin.steel : now ? skin.live : skin.line)]} />
-          <View style={flex()}><T s={17} w={now ? 'strong' : 'text'} c={over ? 'soft' : 'ink'}>{m.name}</T><T s={16} w="num" c="soft">{did.length ? did.map(setText).join('  ') : planText(m, x.sets)}</T></View>
+          <View style={flex()}><T s={17} w={now ? 'strong' : 'text'} c={over ? 'soft' : 'ink'}>{m.name}</T><T s={16} w="num" c="soft">{did.length ? didText(did) : planText(m, x.sets)}</T></View>
           {pick && !now && !over ? <Quiet small say="Do now" fill={false} tone="steel" on={() => act({ type: 'first', move: x.id })} testID={`first-${x.id}`} /> : over ? <Icon g="check" c="steel" size={20} /> : null}
         </View>); })}
     </View>
@@ -253,7 +253,7 @@ export function Finish({ children }: { children?: ReactNode }) {
           {[[String(doneSets(s)), 'sets'], [lifted.toLocaleString('en-US'), 'lb moved'], [String(minutesOf(s.slots)), 'min']].map(([n, what]) => <View key={what}><T s={34} w="num">{n}</T><T s={16} c="soft">{what}</T></View>)}
         </View>
         <View style={[col(short ? 12 : 16), up(short ? 22 : 32)]}>
-          {first.map((x) => { const m = moveOf(x.id), logs = logsOf(s, x.id); return <View key={x.id} style={row(12, { alignItems: 'baseline' })}><View style={flex()}><T w="strong">{m.name}</T><T s={16} c="soft">{against(logs[logs.length - 1], m)}</T></View><T s={17} w="num">{logs.map((l) => l.reps).join(' ')}{logs[0].load === null ? '' : ` × ${logs[0].load}`}</T></View>; })}
+          {first.map((x) => { const m = moveOf(x.id), logs = logsOf(s, x.id); return <View key={x.id} style={row(12, { alignItems: 'baseline' })}><View style={flex()}><T w="strong">{m.name}</T><T s={16} c="soft">{against(logs[logs.length - 1], m)}</T></View><T s={17} w="num">{didText(logs)}</T></View>; })}
         </View>
         <T s={19} w="strong" style={up(short ? 24 : 34)}>Which cue should open next time?</T>
         <View style={[col(8), up(12)]} accessibilityRole="radiogroup">

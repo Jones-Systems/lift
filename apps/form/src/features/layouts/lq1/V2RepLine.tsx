@@ -6,7 +6,7 @@ import { PanResponder, ScrollView, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { goOn, halfDone, headline, leftLine, Main, Others, Person, Quiet, RestLine, Round, SIDE, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
-import { against, isDone, loadText, logsOf, minutesOf, moveOf, planText, PLANS, setText, type MoveId } from './model';
+import { against, didText, isDone, loadText, logsOf, minutesOf, moveOf, planText, PLANS, type MoveId } from './model';
 import { at, bg, box, col, edge, flex, glide, high, least, pad, rad, raised, row, see, up, wide, Z } from './tokens';
 
 type Tempo = { first: string; start: number; out: number; end: number; back: number };
@@ -25,7 +25,7 @@ function Open({ moments }: { moments?: boolean }) {
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="rep-line-open">
       <View style={pad(0, Z.edge)}>
-        <View style={[row(8, { justifyContent: 'space-between' }), least(48)]}><T c="soft">Tuesday</T><Quiet say={change ? 'Keep this one' : half ? 'Other options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" /></View>
+        <View style={[row(8, { justifyContent: 'space-between' }), least(48)]}><T c="soft">{half ? PLANS[s.plan].name : 'Tuesday'}</T><Quiet say={change ? 'Keep this one' : half ? 'Other options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" /></View>
         <T s={(short ? 32 : 40) * skin.hero} w="bold" head>{half ? 'Half done, still here' : PLANS[s.plan].name}</T><T s={18} w="num" style={up(short ? 2 : 6)}>{half ? leftLine(s) : headline(s)}</T><Undo where="plan" />
       </View>
       {change ? <ScrollView style={up(12)} contentContainerStyle={pad(0, 6)}><Others /></ScrollView> : (
@@ -37,7 +37,7 @@ function Open({ moments }: { moments?: boolean }) {
               <View style={[box(15), rad(8), bg(over ? skin.steel : on ? skin.live : moments ? skin.panel : skin.paper), edge(over ? skin.steel : on ? skin.live : skin.steel, 2.5), glide('background-color, border-color', Z.quick)]} />
               <View style={wide(large ? '62%' : '50%')}>
                 <T s={19} w="strong" lines={1}>{m.name}</T>
-                <Swap id={on ? 'cue' : 'plan'} from="side" far={6}>{on && !did.length ? <T s={16} lines={2}>{m.cues[0].say}</T> : <T s={16} w="num" c="soft" lines={1}>{did.length ? did.map(setText).join('  ') : planText(m, x.sets).replace(' hand', '')}</T>}</Swap>
+                <Swap id={on ? 'cue' : 'plan'} from="side" far={6}>{on && !did.length ? <T s={16} lines={2}>{m.cues[0].say}</T> : <T s={16} w="num" c="soft" lines={1}>{did.length ? didText(did) : planText(m, x.sets).replace(' hand', '')}</T>}</Swap>
               </View>
             </Tap>); })}
         </View>

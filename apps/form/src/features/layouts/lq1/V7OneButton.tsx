@@ -17,16 +17,16 @@ function Thumb({ tide }: { tide?: boolean }) {
   const checked = here === 'check' ? s.cue : 3;
   useEffect(() => { if (work && here === 'check' && done === 0 && step.move !== s.at) act({ type: 'cue', cue: 0 }); }, [work, here, done, s.at, step.move, act]);
   const press = () => { if (!work) { act({ type: 'start' }); return; } if (here === 'check') { if (s.cue < 2) act({ type: 'cue', cue: s.cue + 1 }); else { go('lift'); act({ type: 'cue', cue: 1 }); } } else if (here === 'lift') { if (left) act({ type: 'rested' }); else go('log'); } else log(); };
-  const button = !work ? (half ? 'Continue' : 'Start') : here === 'check' ? (s.cue < 2 ? 'Got it' : 'Got it, lift now') : here === 'lift' ? (left ? `Start set ${done + 1}` : 'Set done') : `Log ${setText(s.draft)}`, lift = work && here === 'lift' && !left, zone = short ? 78 : 104, tall = short ? 70 : 88, low = bottom + tall + Z.lip + (work ? zone + 26 : 18);
+  const button = !work ? (half ? 'Continue' : 'Start') : here === 'check' ? (s.cue < 2 ? 'Got it' : 'Got it, lift now') : here === 'lift' ? (left ? `Start set ${done + 1}` : 'Set done') : `Log ${setText(s.draft)}`, lift = work && here === 'lift' && !left, zone = short ? 78 : 104, tall = short ? 70 : 88, low = bottom + tall + Z.lip + (work ? zone + 18 : 18);
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="one-button">
       {tide ? <View pointerEvents="none" style={[at({ left: 0, right: 0, bottom: 0 }), bg(skin.lift), high(lift ? h : low), { borderTopLeftRadius: lift ? 0 : skin.round.l, borderTopRightRadius: lift ? 0 : skin.round.l }, calm ? null : glide('height, border-radius', Z.slow)]} /> : null}
       <View style={[row(4), pad(0, Z.edge), least(48)]}>
-        <View style={flex()}><T s={17} w={work ? 'strong' : 'text'} c={work ? 'ink' : 'soft'} lines={1}>{work ? move.name : 'Tuesday'}</T>{work ? <T s={16} c="soft" w="num" lines={1}>Set {done + 1} of {sets} · {doneSets(s)} of {totalSets(s)} done</T> : null}</View>
+        <View style={flex()}><T s={17} w={work ? 'strong' : 'text'} c={work ? 'ink' : 'soft'} lines={1}>{work ? move.name : half ? PLANS[s.plan].name : 'Tuesday'}</T>{work ? <T s={16} c="soft" w="num" lines={1}>Set {done + 1} of {sets} · {doneSets(s)} of {totalSets(s)} done</T> : null}</View>
         {work ? <Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /> : <Quiet say={half ? 'Other options' : 'Change'} icon="swap" fill={false} tone="steel" on={() => act({ type: 'panel', panel: 'change' })} testID="change" />}
       </View>
 
-      <View style={[flex(), pad(short ? 4 : 18, Z.edge + 2)]}>
+      <View style={[flex(), pad(short ? 4 : 18, Z.edge + 2), tide && !work ? { paddingBottom: 30 } : null]}>
         {!work ? (
           <>
             <View style={row(10, { alignItems: 'baseline' })}><T s={short ? 124 : 172} w="num" tight>{half ? minutesLeft(s) : minutesOf(s.slots)}</T><T s={26} w="strong" c="soft">{half ? 'min left' : 'min'}</T></View>

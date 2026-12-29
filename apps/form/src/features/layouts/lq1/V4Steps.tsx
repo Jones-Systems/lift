@@ -21,7 +21,7 @@ function Climb() {
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="steps">
       <View style={[row(4), pad(0, Z.edge), least(48)]}>
-        <View style={flex()}><T s={work ? 20 : 17} w={work ? 'strong' : 'text'} c={work ? 'ink' : 'soft'} head={work} lines={1}>{work ? move.name : 'Tuesday'}</T>{work ? <T s={16} c="soft" lines={1}>{against(s.draft, move)}</T> : null}</View>
+        <View style={flex()}><T s={work ? 20 : 17} w={work ? 'strong' : 'text'} c={work ? 'ink' : 'soft'} head={work} lines={1}>{work ? move.name : half ? PLANS[s.plan].name : 'Tuesday'}</T>{work ? <T s={16} c="soft" lines={1}>{against(s.draft, move)}</T> : null}</View>
         {work ? <Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /> : <Quiet say={change ? 'Keep this one' : half ? 'Other options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" />}
       </View>
       <View style={[flex(), pad(0, Z.edge)]}>
@@ -42,9 +42,9 @@ function Climb() {
 
       {change && !work ? null : (
         <ScrollView ref={roll} horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0 }, high(tall + 34)]} contentContainerStyle={[pad(0, Z.edge), row(6, { alignItems: 'flex-end' })]}>
-          {steps.map((x, i) => { const over = i < now && work, on = i === now && work, tap = work && warming && i > now && !x.warm; return (
+          {steps.map((x, i) => { const over = i < now && (work || half), on = i === now && work, next = i === now && !work && half, tap = work && warming && i > now && !x.warm; return (
             <Tap key={i} label={`${x.warm ? 'Warm-up' : `Set ${i - ramp.length + 1}`}, ${setText(x)}${over ? ', done' : ''}`} plain off={!(tap || (work && x.warm && i < now))} on={() => act({ type: 'warm', done: x.warm ? i : ramp.length, now: Date.now() })} style={[box(W, heightOf(x.load) + 26), { justifyContent: 'flex-end' }]}>
-              <View style={[high(26), { alignItems: 'center' }]}>{over ? <Icon g="check" size={18} c="steel" /> : on ? <View style={[box(9), rad(5), bg(skin.live), up(7)]} /> : null}</View>
+              <View style={[high(26), { alignItems: 'center' }]}>{over ? <Icon g="check" size={18} c="steel" /> : on || next ? <View style={[box(9), rad(5), bg(skin.live), up(7)]} /> : null}</View>
               <View style={[flex(), { alignItems: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: 10, borderBottomRightRadius: 10 }, bg(on ? skin.deep : over ? skin.line : skin.tint), pad(12, 4), glide('background-color', Z.calm)]}>
                 <Swap id={setText(x)}><T s={26} w="num" tight c={on ? 'onDeep' : 'ink'}>{x.load ?? x.reps}</T></Swap><T s={16} c={on ? 'onDeepSoft' : 'soft'} w="num">{x.load === null ? 'reps' : `× ${x.reps}`}</T>
               </View>

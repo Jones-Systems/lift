@@ -12,7 +12,7 @@ function Page() {
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="one-page">
       <View style={[row(4), pad(0, Z.edge), least(48)]}>
-        <View style={flex()}><Swap id={work ? 'work' : 'open'}><T s={17} w={work ? 'strong' : 'text'} c={work ? 'ink' : 'soft'} lines={1}>{work ? PLANS[s.plan].name : 'Tuesday'}</T></Swap></View>
+        <View style={flex()}><Swap id={work ? 'work' : 'open'}><T s={17} w={work ? 'strong' : 'text'} c={work ? 'ink' : 'soft'} lines={1}>{work || half ? PLANS[s.plan].name : 'Tuesday'}</T></Swap></View>
         {work ? <><Round g="list" label="Everything in this workout" on={() => act({ type: 'panel', panel: 'list' })} fill="none" testID="list" /><Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /></>
           : <Quiet say={half ? 'Other options' : 'Change'} icon="swap" fill={false} tone="steel" on={() => act({ type: 'panel', panel: 'change' })} testID="change" />}
       </View>
