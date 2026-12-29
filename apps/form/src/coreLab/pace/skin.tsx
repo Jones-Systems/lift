@@ -16,14 +16,14 @@ export function Skin({ on = true, children }: { on?: boolean; children: ReactNod
 export type Tone = 'day' | 'work' | 'rest';
 const lights: Record<Tone, readonly string[]> = { day: day.light, work: deep.light, rest: deep.dusk };
 
-/** How long a new light takes to come up. Between the light pages and a workout the words change colour too, so that is quick. */
-const SLOW = 1400, QUICK = 160;
+/** How long a new light takes to come up. Between the light pages and a workout the words change colour in the same moment, so that is at once. */
+const SLOW = 1400;
 
 function Sheet({ tone, coming, quick }: { tone: Tone; coming: boolean; quick: boolean }) {
   const id = `light${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const calm = useReduceMotion();
-  const shown = useSharedValue(coming ? 0 : 1);
-  useEffect(() => { shown.value = withTiming(1, { duration: calm ? 0 : quick ? QUICK : SLOW }); }, [calm, quick, shown]);
+  const shown = useSharedValue(coming && !quick ? 0 : 1);
+  useEffect(() => { shown.value = withTiming(1, { duration: calm || quick ? 0 : SLOW }); }, [calm, quick, shown]);
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, fade]}>

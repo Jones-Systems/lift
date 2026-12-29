@@ -89,5 +89,5 @@ const s = StyleSheet.create({
   bars: { width: t.bars, height: t.barHigh, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   slot: { justifyContent: 'flex-end' },
   bar: { width: t.bar, borderRadius: t.bar / 2 },
-  none: { height: t.bar / 2, backgroundColor: p.theme.line },
+  none: { height: t.bar / 2, backgroundColor: t.quiet },
 });

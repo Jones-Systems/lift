@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { PaperFigure } from '../../features/shared/illustration';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { moveFor } from '../athlete3d/moves';
@@ -8,7 +7,8 @@ import { BODY_CREDIT, FIGURE_FLOOR, FIGURE_METRE, type StageHandle } from '../at
 import { Turntable, warmAthlete } from '../athlete3d/Turntable';
 import { p, useSkin } from './kit';
 import type { PaceMove } from './model';
-import { run, useStill } from './motion';
+import { useStill } from './motion';
+import { pictureOf } from './Still';
 
 /** Which body can show this exercise from every side, or null when only a picture shows it. */
 export const turnsFor = (move: Pick<PaceMove, 'movement' | 'id' | 'kg'>) => moveFor(move.movement, move.id === 'goblet' && move.kg > 0);
@@ -26,21 +26,23 @@ export function TurnFigure({ move, size, playing, paused, label, testID, handle,
 }) {
   const still = useStill();
   const body = turnsFor(move);
-  const [live, setLive] = useState(false);
-  const shown = !!body && live;
-  const flat = useSharedValue(1);
-  useEffect(() => { flat.value = withTiming(shown ? 0 : 1, run(still ? 0 : 220)); }, [flat, shown, still]);
+  // Unknown until the live figure is drawn, or turns out not to be possible here.
+  const [live, setLive] = useState<boolean>();
+  const shown = !!body && !!live;
+  const waits = !!body && live === undefined && playing && !still;
   const tell = useRef(onTurnable);
   tell.current = onTurnable;
   useEffect(() => { tell.current?.(shown); }, [shown]);
-  const fade = useAnimatedStyle(() => ({ opacity: flat.value }));
   return (
     <View style={{ width: size, height: size }}>
-      <Animated.View style={[StyleSheet.absoluteFill, fade]} pointerEvents="none" aria-hidden={shown}>
+      {/* The picture holds the pose the live figure starts from, and goes in the same moment that one appears. */}
+      <View style={[StyleSheet.absoluteFill, shown && s.gone]} pointerEvents="none" aria-hidden={shown}>
+        {waits ? <Image source={pictureOf(body, 'start', move.kg <= 0)} style={{ width: size, height: size }} accessible={false} /> : (
           <PlannedGrip move={move}>
             <PaperFigure movement={move.movement} size={size} state={playing && !still && !shown ? 'demo' : 'still'} paused={paused} label={label} testID={testID} />
           </PlannedGrip>
-      </Animated.View>
+        )}
+      </View>
       {body && (
         <Turntable move={body} empty={move.kg <= 0} playing={playing && !paused && !still} calm={still} metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR}
           turnable label={label} handle={handle} rounds={rounds} onDone={onDone} onLive={setLive} />
@@ -55,4 +57,4 @@ export function FigureCredit() {
   return <Text style={[s.credit, { color: theme.muted }]} maxFontSizeMultiplier={1.3}>{BODY_CREDIT}</Text>;
 }
 
-const s = StyleSheet.create({ credit: { ...p.credit, fontFamily: p.theme.body } });
+const s = StyleSheet.create({ gone: { opacity: 0 }, credit: { ...p.credit, fontFamily: p.theme.body } });

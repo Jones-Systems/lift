@@ -4,7 +4,7 @@ import { Icon } from '../../features/shared/icons';
 import { useAppActive } from '../../features/training/useAppActive';
 import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
-import { bars, clock, longMinutes, minutesOf, moveWords, plural, type PaceMove, type PacePlan } from './model';
+import { bars, clock, dayName, dayStart, longMinutes, minutesOf, moveWords, plural, type PaceMove, type PacePlan } from './model';
 import { Counter, PaceScroll, Stride, Tap, useStill } from './motion';
 import { CrewLane, WeekBars, WeekPath } from './TodayArt';
 import { movedAhead } from './planWeek';
@@ -33,11 +33,14 @@ function Facts({ facts, turning }: { facts: Fact[]; turning: boolean }) {
   return (
     <Tap label={`${value} ${word}`} hint="Shows another fact about this workout" testID="today-facts" onPress={() => { hold(true); setAt(index + 1); }}
       style={s.facts}>
-      <Counter value={value} size={value.length > 4 ? t.fact * 0.78 : t.fact} fresh />
-      <View style={s.inline}>
-        <Txt role="strong" color={p.theme.muted}>{word}</Txt>
-        <Icon name="chevron-right" size={16} color={p.theme.muted} />
-      </View>
+      {/* Each fact counts something else, so it comes in whole. */}
+      <Stride key={index} from="right" far={14} play={at > 0}>
+        <Counter value={value} size={value.length > 4 ? t.fact * 0.78 : t.fact} />
+        <View style={s.inline}>
+          <Txt role="strong" color={p.theme.muted}>{word}</Txt>
+          <Icon name="chevron-right" size={16} color={p.theme.muted} />
+        </View>
+      </Stride>
     </Tap>
   );
 }
@@ -100,14 +103,19 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
     { value: `${moves.length}`, word: moves.length === 1 ? 'exercise' : 'exercises' },
     { value: until, word: 'finish time' },
   ];
+  // Someone who has just set up may have picked days that leave today out.
+  const today = (new Date(now).getDay() + 6) % 7;
+  const wait = [1, 2, 3, 4, 5, 6].find(ahead => profile.days.includes((today + ahead) % 7));
+  const early = !app.history.length && !active && !profile.days.includes(today) && !!wait;
+  const firstDay = wait === 1 ? 'tomorrow' : `on ${dayName(dayStart(now, wait ?? 0), 'long')}`;
   const setNow = Math.min(doneOf(move.id) + 1, move.sets);
   const status = active ? (done < total ? `You’re on set ${Math.min(done + 1, total)} of ${total}` : 'Every set is done')
-    : saved ? (done < total ? 'A good start is saved' : 'Done for today') : app.moved ? `Moved to ${app.moved}` : 'Ready when you are';
+    : saved ? (done < total ? 'A good start is saved' : 'Done for today') : app.moved ? `Moved to ${app.moved}` : early ? `Your first workout is ${firstDay}. You can start today.` : 'Ready when you are';
   const start = active ? { label: done < total ? 'Keep going' : 'Finish up', go: app.start }
     : app.resumeSaved ? { label: 'Do a little more', go: app.resumeSaved }
-      : saved ? { label: 'See how it went', go: () => app.openRecap(latest!.id) } : { label: 'Start workout', go: app.start };
+      : saved ? { label: 'See how it went', go: () => app.openRecap(latest!.id) } : { label: app.moved ? 'Do it today instead' : 'Start workout', go: app.start };
   const quiet: [string, () => void, string][] = [
-    ...(saved ? [['Do another', app.start, 'today-again'] as [string, () => void, string]] : !active ? [['Edit workout', () => app.go('edit'), 'pace-edit'] as [string, () => void, string]] : []),
+    ...(saved ? [['Start a new one', app.start, 'today-again'] as [string, () => void, string]] : !active ? [['Edit workout', () => app.go('edit'), 'pace-edit'] as [string, () => void, string]] : []),
     ...(app.resumeSaved ? [['See how it went', () => app.openRecap(latest!.id), 'today-recap'] as [string, () => void, string]] : [['See plan', () => app.go('plan'), 'today-plan'] as [string, () => void, string]]),
     ...(app.reschedule ? [['Move it', app.reschedule, 'pace-reschedule'] as [string, () => void, string]] : []),
   ];
@@ -119,7 +127,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
       </Txt>
     </View>
   );
-  const begin = <Button label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />;
+  const begin = <Button kind={app.moved && !active && !saved ? 'soft' : 'primary'} label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />;
   return (
     <>
       <View style={s.title}>
@@ -132,7 +140,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
             </View>
             {!!app.news.detail && <Txt role="detail" color={p.theme.muted}>{app.news.detail}</Txt>}
           </View>
-        ) : (large ? active || app.moved : !short || active || saved || app.moved) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
+        ) : (large ? active || app.moved || early : !short || active || saved || app.moved || early) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
       </View>
       <View style={s.spread}>
         <View style={s.side}>
@@ -147,7 +155,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
       <ExerciseRail moves={moves} doneOf={doneOf} picked={index} pick={i => pick(moves[i].id)} current={active ? current : -1} />
       {!large && begin}
       {short && crew}
-      <View style={s.quiet}>
+      <View style={[s.quiet, short && s.quietShort]}>
         {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={short ? s.linkShort : s.link} />)}
       </View>
       {!short && crew}
@@ -196,11 +204,11 @@ export function Today() {
       {app.plan.total === 0 && !app.active && !app.latest ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
       <Stride>
         <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} hint={`${plural(minutes, 'minute')} so far. Opens your progress`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
-          <WeekBars now={app.now} history={app.history} />
           <View style={s.words}>
             <View style={s.inline}><Txt role="strong">{longMinutes(minutes)} this week</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
             <Txt role="detail" color={p.theme.muted}>{app.week ? plural(app.week, 'workout') : 'See your progress'}</Txt>
           </View>
+          <WeekBars now={app.now} history={app.history} />
         </Tap>
       </Stride>
       <FigureCredit />
@@ -226,7 +234,8 @@ const s = StyleSheet.create({
   facts: { alignItems: 'flex-start', minHeight: p.size.touch, gap: p.space.xxs },
   news: { flexDirection: 'row', alignItems: 'center', columnGap: p.space.xs, marginVertical: -p.space.m },
   told: { flexShrink: 1 },
-  quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: p.space.xs },
+  quiet: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs, marginLeft: -p.space.m },
+  quietShort: { marginLeft: -p.space.s },
   link: { paddingHorizontal: p.space.m },
   linkShort: { paddingHorizontal: p.space.s },
   crew: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.touch + p.space.xs },

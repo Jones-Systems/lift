@@ -15,7 +15,7 @@ function Step({ done, now, color }: { done: boolean; now: boolean; color: string
   const full = useSharedValue(done ? 1 : 0);
   useEffect(() => { full.value = withTiming(done ? 1 : 0, run(still ? 0 : 500)); }, [done, full, still]);
   const fill = useAnimatedStyle(() => ({ width: `${full.value * 100}%` as const }));
-  return <View style={[s.step, now && { backgroundColor: p.theme.muted }]}><Animated.View style={[s.fill, { backgroundColor: color }, fill]} /></View>;
+  return <View style={[s.step, now && { backgroundColor: p.theme.ink }]}><Animated.View style={[s.fill, { backgroundColor: color }, fill]} /></View>;
 }
 
 /** Every exercise side by side, with a short line for each of its sets. Tapping one shows it above. */
@@ -55,6 +55,6 @@ const s = StyleSheet.create({
   on: { backgroundColor: p.theme.card },
   tick: { position: 'absolute', right: -p.space.xs, bottom: 0, width: p.space.l, height: p.space.l, borderRadius: p.space.l, backgroundColor: p.theme.action, alignItems: 'center', justifyContent: 'center' },
   steps: { flexDirection: 'row', gap: p.space.xs, minHeight: t.step },
-  step: { width: t.stepWide, height: t.step, borderRadius: t.step, backgroundColor: p.theme.line, overflow: 'hidden' },
+  step: { width: t.stepWide, height: t.step, borderRadius: t.step, backgroundColor: t.quiet, overflow: 'hidden' },
   fill: { height: t.step },
 });

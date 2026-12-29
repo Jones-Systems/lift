@@ -17,7 +17,7 @@ const common = { shoe: tones('#cfcac1', '#3a4046', 0.4, 0.5), sole: '#f3f0ea', s
 const people: Record<Person, Outfit> = {
   a: { ...common, skin: tones('#c18a69', '#5a2c22', 0.3, 0.55), top: tones('#d9cfbf', '#5d5a58', 0.45, 0.5), trousers: tones('#5d7080'), hair: tones('#6d655e', '#24201f', 0.2), trim: tones('#b9ad9a'), iris: '#4b3626', grey: 0.75, build: { slim: 0, middle: 0.8, hair: 0.011 } },
   b: { ...common, skin: tones('#dcae90', '#7a4032', 0.3, 0.5), top: tones('#6f9390', '#22393f', 0.3, 0.5), trousers: tones('#8b8175', '#33302f'), hair: tones('#4e3a2e', '#1c1412', 0.22), trim: tones('#587b79'), iris: '#3f5560', grey: 0.08, build: { slim: 1, middle: 0.3, hair: 0.016 }, tied: true },
-  c: { ...common, skin: tones('#85573f', '#2f1712', 0.26, 0.55), top: tones('#b98566', '#4c2c26', 0.3, 0.5), trousers: tones('#5b6a78'), hair: tones('#2f2a28', '#100d0d', 0.2), trim: tones('#9d6c50'), iris: '#2b1d16', grey: 0.35, build: { slim: 0.15, middle: 0.5, hair: 0.006 } },
+  c: { ...common, skin: tones('#85573f', '#2f1712', 0.26, 0.55), top: tones('#93a088', '#36423c', 0.32, 0.5), trousers: tones('#4d5660'), hair: tones('#2f2a28', '#100d0d', 0.2), trim: tones('#7b8871'), iris: '#2b1d16', grey: 0.35, build: { slim: 0.15, middle: 0.5, hair: 0.006 } },
 };
 const shows: Partial<Record<MoveId, Person>> = { squat: 'a', goblet: 'a', calf: 'a', push: 'a', plank: 'a', wallpush: 'b', bridge: 'b', deadbug: 'b', curl: 'b', split: 'b', press: 'c', row: 'c', hinge: 'c', overhead: 'c' };
 /** The same person always shows the same movement. */

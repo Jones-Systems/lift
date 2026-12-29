@@ -82,7 +82,7 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     let arm = 0, head = 0, hand = 0;
     for (let j = 0; j < 4; j += 1) { const w = fig.weights[v * 4 + j] / 255, b = fig.bones[v * 4 + j]; if (isArm[b]) arm += w; if (isHead[b]) head += w; if (isHand[b]) hand += w; }
     const x = base[v * 3], ax = Math.abs(x), y = base[v * 3 + 1], z = base[v * 3 + 2], down = ((ax - shoulder[0]) * axis[0] + (y - shoulder[1]) * axis[1] + (z - shoulder[2]) * axis[2]) / long;
-    const trunk = 1 - Math.max(arm, head), sleeve = arm * (1 - step(cut.sleeve - 0.02, cut.sleeve + 0.02, down)), tee = Math.max(trunk * step(cut.waist - 0.004, cut.waist + 0.004, y), sleeve) * (1 - step(1.43, 1.46, y));
+    const trunk = 1 - Math.max(arm, head), sleeve = arm * (1 - step(cut.sleeve - 0.02, cut.sleeve + 0.02, down)), tee = Math.min(1, trunk * step(cut.waist - 0.004, cut.waist + 0.004, y) + sleeve) * (1 - step(1.43, 1.46, y));
     const tights = (1 - arm) * (1 - step(cut.waist - 0.004, cut.waist + 0.004, y)) * step(cut.ankle - 0.01, cut.ankle + 0.01, y);
     const hair = head > 0.5 ? step(0, 0.02, -hairAt(ax, y, z)) : 0;
     // Loose trousers, widest at the calf, and a short head of hair.

@@ -17,7 +17,7 @@ type Ready = Movement & { middle: number; wide: number };
 const HELD = 0.6;
 const TURN_PER_PIXEL = 0.0125, PITCH = 0.12, ARRIVE = 0.55, DEG = Math.PI / 180;
 /** The side of the athlete each movement shows first, in degrees: -90 is the flat figure's own side view. */
-const FACING: Partial<Record<MoveId, number>> = { wallpush: -104, press: -72, bridge: -72, deadbug: -74, push: -72, calf: -112, breathe: -34, cheer: -18, overhead: -34, split: -72, plank: -72, curl: -48 };
+const FACING: Partial<Record<MoveId, number>> = { squat: -68, wallpush: -104, press: -72, bridge: -74, deadbug: -74, hinge: -66, push: -72, calf: -52, breathe: -26, cheer: -18, overhead: -30, split: -68, plank: -74, curl: -42 };
 const facing = (id: MoveId) => (FACING[id] ?? -60) * DEG;
 
 export class AthleteEngine {
@@ -57,8 +57,9 @@ export class AthleteEngine {
     this.canvas.style.touchAction = o.turnable ? 'pan-y' : 'auto'; this.canvas.style.cursor = o.turnable ? 'grab' : ''; this.canvas.style.pointerEvents = o.turnable ? 'auto' : 'none';
     if (arrived || o.move !== this.now) {
       const home = o.facing === undefined ? facing(o.move) : o.facing * DEG;
-      // A new athlete turns the last part of the way round, which also shows that it can be turned.
-      this.now = o.move; this.t = o.calm ? HELD : 0; this.round = 0; this.spin = 0; this.goal = null; this.yaw = home; this.arrive = o.calm || !o.turnable ? 0 : ARRIVE;
+      // A new movement turns the last part of the way round, which also shows that it can be turned. The first one takes
+      // over from a picture taken from the same side, so it starts exactly there.
+      this.now = o.move; this.t = o.calm ? HELD : 0; this.round = 0; this.spin = 0; this.goal = null; this.yaw = home; this.arrive = arrived || o.calm || !o.turnable ? 0 : ARRIVE;
     }
     this.wake();
   }

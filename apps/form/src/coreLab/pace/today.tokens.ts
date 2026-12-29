@@ -5,5 +5,6 @@ export const t = {
   thumb: 60, thumbSmall: 46, step: 4, stepWide: 16,
   face: 34, faceSmall: 28, narrow: 380,
   bars: 92, barHigh: 34, bar: 6,
+  /** Marks still to be filled, clear enough to count. */ quiet: '#44545d99',
   percent: { side: 48 },
 } as const;

@@ -56,7 +56,7 @@ void main(){ float wide=0., near=0., n=0.; for(int i=0;i<44;i++){ float r=sqrt((
 const TONES = `
 vec3 tone(mat3 m, float l){ l=clamp(l,0.,1.); return l<.55?mix(m[2],m[1],smoothstep(0.,1.,l/.55)):mix(m[1],m[0],smoothstep(0.,1.,(l-.55)/.45)); }`;
 const FS_BODY = `#version 300 es
-precision highp float; in vec3 vNor, vPos, vRest, vExtra; uniform vec3 uEye, uL, uShoulder, uElbow, uWrist, uSole, uIris, uRim; uniform mat3 uSkin, uTop, uTights, uHair, uTrim, uShoe; uniform float uGrey; out vec4 col;
+precision highp float; in vec3 vNor, vPos, vRest, vExtra; uniform vec3 uEye, uL, uShoulder, uElbow, uWrist, uSole, uIris, uRim; uniform mat3 uSkin, uTop, uTights, uHair, uTrim, uShoe; uniform float uGrey; uniform vec2 uLook; out vec4 col;
 ${hairGLSL}${TONES}
 float px; float into(float d){ float w=px*.8+.0003; return 1.-smoothstep(-w,w,d); }
 float soft(float d, float w){ return 1.-smoothstep(-w,w,d); }
@@ -85,11 +85,11 @@ void main(){
     float lid=length((e-vec2(0.,.0004))/vec2(.0142,.0043+.0014*(1.-abs(e.x)/.0145)))-1.;
     m=over(m,mat3(uSkin[1],mix(uSkin[1],uSkin[2],.55),uSkin[2]),soft(length((e-vec2(.001,.002))/vec2(.021,.0135))-1.,.35)*.8);
     m=over(m,mat3(vec3(.8,.76,.72),vec3(.7,.65,.61),vec3(.46,.39,.37)),soft(lid*.01,.0012));
-    float iris=length(e-vec2(.0005,.0006))-.0046; m=over(m,flatly(uIris),soft(iris,.0007)*soft(lid*.01,.001)); m=over(m,flatly(vec3(.05)),soft(iris+.0026,.0006)*soft(lid*.01,.001));
+    float iris=length(e-vec2(.0005+s*uLook.x,.0006+uLook.y))-.0046; m=over(m,flatly(uIris),soft(iris,.0007)*soft(lid*.01,.001)); m=over(m,flatly(vec3(.05)),soft(iris+.0026,.0006)*soft(lid*.01,.001));
     m=over(m,flatly(uIris*.55),soft(abs(lid*.0085)-.0011,.0008)*smoothstep(-.001,.003,e.y)*.9);
     float brow=max(abs(e.y-.0195+9.*(e.x-.002)*(e.x-.002))-.0026,abs(e.x-.002)-.0175); m=over(m,uHair,soft(brow,.0022)*.72);
-    float lips=length(vec2(p.x/.0235,(p.y-1.4995)/(p.y>1.4995?.0068:.0088)))-1.; m=over(m,mat3(lipTone*1.08,lipTone,lipTone*.68),soft(lips*.01,.0022)*.8);
-    m=over(m,flatly(lipTone*.45),soft(max(abs(p.y-1.4998-2.*p.x*p.x)-.0006,abs(p.x)-.0215),.0008)*.75);
+    float lips=length(vec2(p.x/.0235,(p.y-1.4993-2.5*p.x*p.x)/(p.y>1.4993+2.5*p.x*p.x?.0066:.0086)))-1.; m=over(m,mat3(lipTone*1.08,lipTone,lipTone*.68),soft(lips*.01,.0022)*.8);
+    m=over(m,flatly(lipTone*.45),soft(max(abs(p.y-1.4997-4.5*p.x*p.x)-.0006,abs(p.x)-.0215),.0008)*.75);
   }
   // Grey comes in first at the sides.
   mat3 grey=mat3(vec3(.86,.85,.83),vec3(.66,.65,.63),vec3(.36,.35,.35)); float side=smoothstep(.05,.085,q.x)*smoothstep(1.66,1.58,p.y);
@@ -98,9 +98,9 @@ void main(){
   // Cloth folds: slow ripples that gather where the body bends.
   if(cloth>.0){ float f=.5+.5*smoothstep(.12,0.,min(abs(p.y-1.02),min(abs(p.y-.5),abs(p.y-.17)))); N=normalize(N+cloth*f*.1*vec3(sin(p.y*74.+p.x*38.+2.*sin(p.z*30.)),sin(p.y*52.+p.z*40.),sin(p.y*63.-p.x*33.))); }
   float ao=smoothstep(.02,.75,vExtra.x), key=dot(N,uL)*.5+.5, fill=.5+.5*N.y, face=pow(1.-max(dot(N,V),0.),3.);
-  float l=.08+.78*key*key+.2*fill; l*=mix(mix(.56,.72,cloth),1.,ao); l-=strand*.1;
+  float l=.08+.78*key*key+.2*fill; l*=mix(mix(.56,.8,cloth),1.,ao); l-=strand*.1;
   vec3 c=tone(m,l);
-  vec3 H=normalize(uL+V); float shine=pow(max(dot(N,H),0.),22.); c+=shine*mix(.075,.0,max(cloth,hair))*uSkin[0]; c+=uRim*face*(.35+.65*fill)*mix(.5,1.,cloth);
+  vec3 H=normalize(uL+V); float shine=pow(max(dot(N,H),0.),22.); c+=shine*mix(.075,.0,max(cloth,hair))*uSkin[0]; c+=uRim*face*(.35+.65*fill)*mix(.5,1.,cloth)*smoothstep(.1,.7,ao);
   col=vec4(c,1.);
 }`.replaceAll('CUTWAIST', cut.waist.toFixed(4)).replaceAll('CUTANKLE', cut.ankle.toFixed(4)).replaceAll('CUTSHOE', cut.shoe.toFixed(4)).replaceAll('CUTSLEEVE', cut.sleeve.toFixed(4)).replaceAll('EYE', `vec2(${EYE.map(x => x.toFixed(4))})`).replaceAll('uvec2', 'uEye');
 const VS_PROP = `#version 300 es
@@ -221,12 +221,18 @@ export class AthleteRenderer {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
     const surf = this.program('body', VS_BODY, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L);
     for (const [n, tones] of [['uSkin', outfit.skin], ['uTop', outfit.top], ['uTights', outfit.trousers], ['uHair', outfit.hair], ['uTrim', outfit.trim], ['uShoe', outfit.shoe]] as const) gl.uniformMatrix3fv(surf.u(n), false, tones.flatMap(rgb));
-    gl.uniform3fv(surf.u('uSole'), rgb(outfit.sole)); gl.uniform3fv(surf.u('uIris'), rgb(outfit.iris)); gl.uniform3fv(surf.u('uRim'), rgb(outfit.rim)); gl.uniform1f(surf.u('uGrey'), outfit.grey);
+    gl.uniform3fv(surf.u('uSole'), rgb(outfit.sole)); gl.uniform3fv(surf.u('uIris'), rgb(outfit.iris)); gl.uniform3fv(surf.u('uRim'), rgb(outfit.rim)); gl.uniform1f(surf.u('uGrey'), outfit.grey); gl.uniform2fv(surf.u('uLook'), this.look(eye));
     gl.uniform3fv(surf.u('uShoulder'), this.joint('humL'));
     this.draw(surf, form, vp);
     const prop = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(prop.p); gl.uniformMatrix4fv(prop.u('uVP'), false, vp); gl.uniform3fv(prop.u('uL'), L);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); for (const p of parts) { if (p.alpha <= 0) continue; gl.uniform1f(prop.u('uAlpha'), p.alpha); gl.uniformMatrix3fv(prop.u('uTones'), false, p.tones.flatMap(rgb)); this.put(prop, p); } gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
+  }
+  /** How far the eyes turn to meet the viewer, in metres on the face. Someone turned well away looks where they are going. */
+  private look(eye: number[]): [number, number] {
+    const q = this.body.names.indexOf('head') * 16, P = this.palette, from = [0, 1, 2].map(i => eye[i] - P[q + i * 4 + 3]);
+    const d = unit([0, 1, 2].map(i => P[q + i] * from[0] + P[q + 4 + i] * from[1] + P[q + 8 + i] * from[2]).map((v, i) => v - [0, 1.578, 0.1][i]));
+    const met = Math.min(1, Math.max(0, (d[2] - 0.45) / 0.3)); return [d[0] * 0.0058 * met, Math.max(-0.001, Math.min(0.001, d[1] * 0.004)) * met];
   }
   private draw(p: Prog, form: WebGLVertexArrayObject, vp: M4): void {
     const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniform3fv(p.u('uElbow'), this.joint('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.joint('handL')); gl.uniform3fv(p.u('uFore'), this.fore);

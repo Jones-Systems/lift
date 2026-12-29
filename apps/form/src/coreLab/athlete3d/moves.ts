@@ -265,12 +265,11 @@ export function createMovement(body: Body, id: MoveId): Movement {
       const feet = plant(body, 0.115, 10, { L: 0.02, R: 0 });
       return made(file(id, lift(0, 8, 0, 8)), (_, t) => {
         const air = 0.5 - 0.5 * Math.cos(4 * Math.PI * t), sway = Math.sin(2 * Math.PI * t);
-        const bones = solveTrunk(body, [sway * 0.022, 0.842 + air * 0.002, -0.03], { pelvisTilt: 2, roll: -sway * 1.4, lumbar: lerp(4, -3, air), neck: lerp(3, -5, air), chin: 2 });
+        const bones = solveTrunk(body, [sway * 0.022, 0.862 + air * 0.002, -0.015], { pelvisTilt: 2, roll: -sway * 1.4, lumbar: lerp(4, -3, air), neck: lerp(4, -1, air), chin: 3 });
         legs(body, bones, feet, [0, 0, 0]);
-        // Hands on the hips, elbows wide: the way people stand when they get their breath back.
+        // Arms hanging easily, palms to the thighs.
         for (const S of SIDES) {
-          const k = side(S), toWrist = unit([k * 0.62, 0.34, -0.72]), across = unit(cross(toWrist, unit([-k, 0, -0.86])));
-          reach(bones, S, { at: at(body, bones, 'L5', [k * 0.158, 0.99, 0.062]), bar: [-across[0], -across[1], -across[2]], wristExtension: 0, hold: 'palm', flat: toWrist }, [k, -0.15, -0.55], lerp(2, 12, air));
+          swing(bones, S, { elevation: 9 + air * 1.5, plane: 20, rotation: 24, elbow: 12 + air * 2, pronation: 118 });
         }
         return { bones };
       });

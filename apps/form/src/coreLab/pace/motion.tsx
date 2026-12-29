@@ -193,8 +193,9 @@ function Cell({ mark, style, high, wide, index, fresh, limit }: {
     // Each new mark turns the wheel once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, was]);
-  const entering = useAnimatedStyle(() => ({ transform: [{ translateY: high * 0.9 * (1 - turn.value) }] }));
-  const leaving = useAnimatedStyle(() => ({ transform: [{ translateY: -high * turn.value }] }));
+  // A short way up while the old figure goes, so no edge ever cuts through one.
+  const entering = useAnimatedStyle(() => ({ opacity: turn.value, transform: [{ translateY: high * 0.3 * (1 - turn.value) }] }));
+  const leaving = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, turn.value * 1.6), transform: [{ translateY: -high * 0.3 * turn.value }] }));
   return (
     <View style={[s.cell, { height: high }, wide !== undefined && { minWidth: wide }]}>
       <Animated.View style={entering}><Text style={style} maxFontSizeMultiplier={limit}>{now}</Text></Animated.View>
@@ -204,7 +205,7 @@ function Cell({ mark, style, high, wide, index, fresh, limit }: {
 }
 
 /**
- * A number that turns over: only the figures that changed roll. Figures sit in equal
+ * A number that turns over: only the figures that changed move. Use a new `key` when it starts to count something else. Figures sit in equal
  * cells that widen for a wider typeface, so a running clock never jitters. Screen readers get `label`, or the plain text.
  */
 export function Counter({ value, size, color, label, fresh = false, align = 'left', maxScale = 1.4, testID }: {

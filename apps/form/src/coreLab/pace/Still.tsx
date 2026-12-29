@@ -14,7 +14,7 @@ export const shotFor = (movement: FigureMovement, goblet = false): Shot => moveF
 const drawn = (shot: Shot, empty: boolean) => (empty && shot in unloaded ? unloaded[shot as keyof typeof unloaded] : pictures[shot]);
 const weighted: readonly Shot[] = ['goblet', 'press', 'row', 'hinge', 'curl', 'overhead'];
 /** Framed like the turnable figure, so one can stand in for the other. */
-export const pictureOf = (shot: Shot, moment: Moment = 'far'): ImageSourcePropType => pictures[shot][moment];
+export const pictureOf = (shot: Shot, moment: Moment = 'far', empty = false): ImageSourcePropType => drawn(shot, empty)[moment];
 
 /** A small picture of one exercise, filling its square. */
 export function MoveThumb({ movement, goblet = false, empty = false, size }: { movement: FigureMovement; goblet?: boolean; empty?: boolean; size: number }) {
