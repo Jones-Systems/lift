@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { loadedBy, MOVES, move, startLight, step, under, type Feel, type MoveId, type Weight, type Weights } from './data';
+import { loadedBy, MOVES, move, startLight, step, under, type MoveId, type Weight, type Weights } from './data';
 import { Arrive, Bar, Btn, Changed, Chip, ks, Nudge, Screen, Sheet, T, Tabs, useKit, useScreen, useWeights, useWide, Wrong, type VersionProps } from './kit';
 
 type S = 'home' | 'chart' | 'later';
@@ -18,16 +18,17 @@ const BASES: Record<Base, { name: string; more: string }> = { december: { name: 
 export function V8({ at, seen }: VersionProps) {
   const { skin } = useKit(), { short, h } = useWide(), w = useWeights(() => from(0.5));
   const [screen, go] = useScreen<S>(at === 'chart' || at === 'result' || at === 'try' || at === 'unwell' || at === 'down' ? 'chart' : at === 'later' || at === 'compare' ? 'later' : 'home', seen);
-  const [share, setShare] = useState(0.5), [trying, setTrying] = useState(at === 'try' || at === 'unwell' || at === 'down'), [told, setTold] = useState<string | null>(null), [on, setOn] = useState<MoveId | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [blank, setBlank] = useState(false);
+  const [share, setShare] = useState(0.5), [trying, setTrying] = useState(at === 'try' || at === 'unwell' || at === 'down'), [told, setTold] = useState<string | null>(null), [on, setOn] = useState<MoveId | null>(null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [blank, setBlank] = useState(false), [easy, setEasy] = useState(at === 'down' ? 4 : 8);
   const [base, setBase] = useState<Record<MoveId, Base>>(() => Object.fromEntries(MOVES.map((m) => [m.id, 'december'])) as Record<MoveId, Base>), [pick, setPick] = useState(at === 'compare'), [scope, setScope] = useState<MoveId | 'all'>('all');
   const ids = MOVES.map((m) => m.id).filter((x) => !out.includes(x)), tall = Math.round(h * (short ? 0.44 : 0.5));
 
   const choose = (n: number) => { setShare(n); w.replace(from(n)); setTold(null); setOn(null); setBlank(false); };
-  const feel = (f: Feel) => {
-    const was = w.now.squat.lb, by = f === 'light' ? 1 : f === 'heavy' ? -1 : 0;
+  /** Only the easy ones count. The number decides, so nobody has to judge how hard it was. */
+  const counted = () => {
+    const was = w.now.squat.lb, by = easy >= 8 ? 1 : easy >= 6 ? 0 : -1;
     const next = Object.fromEntries(MOVES.map((m): [MoveId, Weight] => [m.id, { lb: step(w.now[m.id].lb, m.small && by > 0 ? 0 : by), known: m.id === 'squat' ? 'tried' : 'guess', why: '' }])) as Weights;
     w.replace(next); setTrying(false);
-    setTold(f === 'right' ? `${was} felt right, so everything stays where it is.` : f === 'heavy' ? `Everything comes down one. ${was} made you push, and after 18 weeks that’s ordinary.` : `Everything but the side raise goes up one. ${was} felt easy.`);
+    setTold(by === 0 ? `${easy} easy ones with ${was}, so everything stays where it is.` : by < 0 ? `${easy} easy ones with ${was}, so everything comes down one. After 18 weeks that’s ordinary.` : `All 8 with ${was} were easy, so everything but the side raise goes up one.`);
   };
 
   if (screen === 'home') return (
@@ -47,11 +48,12 @@ export function V8({ at, seen }: VersionProps) {
         foot={<View style={s.foot}>
           {told ? <Changed text={told} onUndo={() => { w.undo(); setTold(null); }} /> : null}
           {trying ? <Arrive on="try" style={[s.panel, { backgroundColor: skin.wash }]}>
-            <T kind="title" size={22}>Squat {w.now.squat.lb}, eight easy ones</T><T size={16} tone="soft">One set corrects all six. How were the last two?</T>
-            <View style={s.answers}><Btn kind="white" id="tsw-light" label="Easy" tone={skin.ink} style={s.third} onPress={() => feel('light')} /><Btn kind="white" id="tsw-right" label="Slower" tone={skin.ink} style={s.third} onPress={() => feel('right')} /><Btn kind="white" id="tsw-heavy" label="I pushed" tone={skin.ink} style={s.third} onPress={() => feel('heavy')} /></View>
+            <View style={ks.row}><View style={ks.fill}><T kind="title" size={22}>Squat with {w.now.squat.lb}, up to 8</T><T size={16} tone="soft">Stop when it stops being easy.</T></View></View>
+            <View style={[ks.row, s.count]}><T kind="title" size={52} tab style={s.countN}>{easy}</T><T style={ks.fill}>easy ones</T><Nudge name="Easy ones" onLess={() => setEasy(Math.max(0, easy - 1))} onMore={() => setEasy(Math.min(8, easy + 1))} back={skin.paper} /></View>
+            <Btn id="tsw-count" label="Correct all six from this" onPress={counted} />
           </Arrive> : on && c ? <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}><View style={ks.row}><View style={ks.fill}><T kind="title" size={22}>{SHORT[on]}, {c.lb}</T><T size={16} tone="soft">{blank ? 'The light end. August isn’t used.' : `It was ${AUGUST[on]} in August.`}</T></View><Nudge name={move(on).name} back={skin.paper} onLess={() => w.set(on, step(c.lb, -1))} onMore={() => w.set(on, step(c.lb, 1))} /></View></Arrive>
             : <View style={s.shares} accessibilityRole="radiogroup" accessibilityLabel="How much of August to start with">{SHARES.map(([label, n]) => <Chip key={label} id={`tsw-share-${n}`} label={label} on={!blank && share === n} onPress={() => choose(n)} />)}</View>}
-          {trying ? null : <Btn id="tsw-next" label={told ? 'Use these today' : 'Check it with one squat set'} onPress={() => (told ? go('later') : (setOn(null), setTrying(true)))} />}
+          {trying ? null : <Btn id="tsw-next" label={told ? 'Use these today' : 'Check with one squat set'} onPress={() => (told ? go('later') : (setOn(null), setTrying(true)))} />}
         </View>}>
         <T kind="title" header>{blank ? 'From the light end' : trying || told ? 'August to today' : 'How much of August?'}</T>
         <Slope ids={ids} left={blank ? null : AUGUST} right={Object.fromEntries(MOVES.map((m) => [m.id, w.now[m.id].lb])) as Record<MoveId, number>} names={['August', 'Today']} height={tall} on={on} pick={(x) => { if (!trying) { setTold(null); setOn(on === x ? null : x); } }} />
@@ -103,6 +105,6 @@ function Slope({ ids, left, right, names, height, on, pick }: { ids: readonly Mo
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 10, marginBottom: 4 }, big: { gap: 12, marginTop: 24 }, big2: { gap: 12 }, foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18 }, answers: { flexDirection: 'row', gap: 8, marginTop: 12 }, third: { flex: 1, paddingHorizontal: 6 }, shares: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, flat: { paddingHorizontal: 0 },
+  date: { marginTop: 10, marginBottom: 4 }, big: { gap: 12, marginTop: 24 }, big2: { gap: 12 }, foot: { gap: 10 }, panel: { borderRadius: 28, padding: 18 }, count: { marginVertical: 10, gap: 10 }, countN: { minWidth: 40 }, shares: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, flat: { paddingHorizontal: 0 },
   end: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6 }, now: { borderRadius: 22, justifyContent: 'center' },
 });

@@ -5,9 +5,9 @@ import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { MOVES, move, rackAt, RACK, step, type MoveId } from './data';
 import { Arrive, Bar, Btn, Changed, ks, Nudge, Screen, T, Tabs, useGlide, useKit, useScreen, useWeights, useWide, Wrong, type VersionProps } from './kit';
 
-type S = 'home' | 'ready' | 'pair' | 'kept' | 'home2' | 'again' | 'answer';
+type S = 'home' | 'ready' | 'pair' | 'kept' | 'home2' | 'again';
 const ORDER: readonly MoveId[] = ['squat', 'row', 'press', 'hinge', 'overhead'];
-type Pair = { lo: number; hi: number; round: number };
+type Pair = { lo: number; hi: number; round: number; /** Why this second pair, in a few words. */ now?: string };
 const pairFor = (lb: number): Pair => ({ lo: lb, hi: step(lb, 2), round: 1 });
 
 export function V1({ at, seen }: VersionProps) {
@@ -23,13 +23,15 @@ export function V1({ at, seen }: VersionProps) {
     w.replace(next); setSaid({ ...said, [id]: why }); setPicked(side);
   };
   const pick = (what: 'lo' | 'hi' | 'same' | 'heavy') => {
-    if (what === 'heavy') { if (pair.lo <= RACK[0]) { settle('lo'); return; } setPair({ lo: step(pair.lo, -2), hi: pair.lo, round: 2 }); return; }
-    if (what === 'lo') settle('lo'); else if (pair.round === 1) setPair({ lo: pair.hi, hi: step(pair.hi, 1), round: 2 }); else settle('hi');
+    if (what === 'heavy') { if (pair.lo <= RACK[0]) { settle('lo'); return; } setPair({ lo: step(pair.lo, -2), hi: pair.lo, round: 2, now: 'Lighter this time. Both were too heavy, and that’s useful to know.' }); return; }
+    if (what === 'lo') settle('lo'); else if (pair.round === 1) setPair({ lo: pair.hi, hi: step(pair.hi, 1), round: 2, now: what === 'same' ? 'No difference, so one step heavier.' : 'You liked the heavier one, so one more step.' }); else settle('hi');
   };
   const onward = () => {
     setPicked(null); let n = i + 1; while (n < ORDER.length && out.includes(ORDER[n])) n += 1;
     if (n >= ORDER.length) { go('kept'); return; } setI(n); setPair(pairFor(w.now[ORDER[n]].lb));
   };
+
+  const leave = () => { if (picked) onward(); go('home'); };
 
   if (screen === 'home' || screen === 'home2') {
     const first = screen === 'home', two: Pair = first ? (begun ? pair : { lo: 10, hi: 15, round: 1 }) : { lo: 12, hi: 15, round: 1 };
@@ -57,14 +59,14 @@ export function V1({ at, seen }: VersionProps) {
   );
 
   if (screen === 'pair') return (
-    <Screen pad={16} top={<Bar onBack={() => (picked ? setPicked(null) : go('home'))} label="Save and leave" icon="x" onWrong={() => setWrong(true)} middle={<T size={16} tone="soft">{i + 1} of 5</T>} />} on={`${id}${pair.lo}`}
+    <Screen pad={16} top={<Bar onBack={leave} label="Save and leave" icon="x" onWrong={() => setWrong(true)} middle={<T size={16} tone="soft">{i + 1} of 5</T>} />} on={`${id}${pair.lo}`}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); if (place) setOut(MOVES.filter((x) => x.loads.includes(place)).map((x) => x.id)); go('home'); }} />}
-      foot={picked ? <Btn id="tsw-next" label={i === 4 ? 'See my weights' : `Next: ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={onward} /> : (
+      foot={picked ? <><Btn id="tsw-next" label={i === 4 ? 'See my weights' : `Next: ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={onward} /><Btn kind="plain" id="tsw-change" label="Change my answer" onPress={() => { w.undo(); setPicked(null); }} /></> : (
         <View style={s.under}><Btn kind="soft" id="tsw-same" label="No difference" onPress={() => pick('same')} style={ks.fill} /><Btn kind="soft" id="tsw-heavy" label="Both too heavy" onPress={() => pick('heavy')} style={ks.fill} /></View>
       )}>
       <Arrive on={id} style={s.pairHead}>
         <T kind="title" size={32} header>{m.name}</T>
-        <T tone="soft">{picked ? `${pair[picked]} pounds to start` : `${m.hold}. Five of each.`}</T>
+        <T tone="soft">{picked ? `${pair[picked]} pounds to start` : pair.now ?? `${m.hold}. Five of each.`}</T>
       </Arrive>
       <View style={[s.halves, { minHeight: short ? 270 : 400 }]}>
         <Half lb={pair.lo} word="First" share={picked === 'hi' ? 0 : picked === 'lo' ? 2 : 1} tone={skin.wash} onPress={() => pick('lo')} id="tsw-lo" done={picked === 'lo'} note={said[id]} />
