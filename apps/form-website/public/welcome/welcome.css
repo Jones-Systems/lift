@@ -145,12 +145,12 @@ html:not(.w-on) .s-question{display:none}
 .p-cue{margin-top:.6rem;line-height:1.4;font-size:1.0625rem}
 .p-why{font-size:1.1875rem;line-height:1.45;margin:.8rem 0 1.2rem}
 /* Each stepper names what it changes between its two buttons, so both fit side by side. */
-.p-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.9rem,1fr));gap:.4rem .5rem;margin-top:.8rem}
+.p-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.6rem,1fr));gap:.4rem 1.5rem;margin-top:.8rem}
 .w-step{display:flex;align-items:center;justify-content:space-between}
 .w-step p{display:grid;text-align:center;line-height:1.2}
 .w-step span{color:var(--soft);font-size:1rem}
 .w-step output{font:700 1.1875rem/1.15 var(--head);white-space:nowrap;font-variant-numeric:tabular-nums}
-.w-step button{flex:none;width:46px;aspect-ratio:1;border-radius:50%;background:#e6f0ee;font-size:1.6rem;line-height:1}
+.w-step button{flex:none;width:44px;aspect-ratio:1;border-radius:50%;background:#e6f0ee;font-size:1.6rem;line-height:1}
 .w-step button:disabled{opacity:.4;cursor:default}
 .p-sets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.4rem;margin:.8rem 0}
 .p-sets li{display:grid;padding:.45rem .8rem;border-radius:1rem;line-height:1.3;color:var(--soft);box-shadow:inset 0 0 0 1.5px rgb(25 61 56/.12)}
@@ -163,7 +163,9 @@ html:not(.w-on) .s-question{display:none}
 .p-list li{padding-block:.6rem;color:var(--ink)}
 .p-done{display:flex;align-items:center;min-height:3.375rem;font:700 1.35rem/1.2 var(--head)}
 /* Undo has a line of its own below the button, so the two never trade places under a finger. */
-.p-last{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3rem;color:var(--soft);font-size:1.0625rem}
+.p-last{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3rem;margin-top:.8rem;color:var(--soft);font-size:1.0625rem}
+/* Undo is the quieter of the two, and stands clear of Record. */
+.p-last .w-undo{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px rgb(25 61 56/.36)}
 .p-left{margin-top:1.4rem}.p-left+.p-list{margin-top:.2rem}
 .p-body>.w-btn{min-height:3.375rem}
 .p-check{align-self:flex-start;min-height:2.875rem;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1.5px}
@@ -198,7 +200,7 @@ html:not(.w-on) .s-question{display:none}
 .t-change span{display:block;color:var(--soft);font-size:1.0625rem}
 .t-now{color:var(--soft)}.t-next{font-weight:600}.t-next span{font-weight:400}
 .t-act{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.2rem}
-.t-said{font-weight:600;flex:0 1 auto}
+.t-said{font-weight:600;flex:0 1 auto;line-height:1.25;text-wrap:balance}
 .t-change[data-state=applied] .t-now{text-decoration:line-through;text-decoration-thickness:1.5px}.t-change[data-state=applied] .t-now span{display:inline-block;width:100%}
 
 /* The week */
@@ -449,7 +451,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .corner>*{pointer-events:auto}
 .corner.is-away .corner-panel{opacity:0;visibility:hidden}
 @media(prefers-reduced-motion:no-preference){.corner[data-mode=note] .corner-panel{transition:opacity .2s,visibility .2s}}
-.corner-panel{width:min(27.5rem,100vw - 2rem);max-height:calc(100dvh - var(--bar) - 2.5rem);overflow:auto;overscroll-behavior:contain;padding:1.1rem 1.5rem 1.3rem;border-radius:2rem;background:var(--deep);--fg:#fbf7ec;--soft:#cfddd4;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3;color:var(--fg);box-shadow:0 0 0 1px rgb(251 247 236/.16),0 1.8rem 4rem -1.2rem rgb(11 38 33/.65)}
+.corner-panel{width:min(27.5rem,100vw - 2rem);max-height:calc(100dvh - var(--bar) - 2.5rem);overflow:auto;padding:1.1rem 1.5rem 1.3rem;border-radius:2rem;background:var(--deep);--fg:#fbf7ec;--soft:#cfddd4;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3;color:var(--fg);box-shadow:0 0 0 1px rgb(251 247 236/.16),0 1.8rem 4rem -1.2rem rgb(11 38 33/.65)}
 .corner-top{display:flex;align-items:center;justify-content:space-between}
 .corner-top h2{font-size:1.25rem}
 .corner-close{min-height:3rem;padding:0 .9rem;margin-right:-.9rem;border-radius:1.5rem;font-weight:600}

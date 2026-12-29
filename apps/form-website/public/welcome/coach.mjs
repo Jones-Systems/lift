@@ -119,10 +119,12 @@ talk.addEventListener('click', event => {
   const what = event.target.closest('[data-do]')?.dataset.do;
   if (what !== 'apply' && what !== 'undo') return;
   first.applied = what === 'apply';
+  const {effect, also} = OPENING_TALK.talk[0], shows = page.accept(first.applied ? effect : null, also);
+  first.also = shows ? also : null;
   const box = talk.querySelector('[data-open-talk]');
   box.innerHTML = parts.talkLog(OPENING_TALK, first);
   box.querySelector('button').focus({preventScroll: true});
-  page.say(first.applied ? 'Changed in this example.' : 'Put back.');
+  page.say(first.applied ? box.querySelector('.t-said').textContent : 'Put back.');
 });
 
 /** The quiet line follows the part in the middle of the screen. It is not announced, so it never interrupts. */
@@ -142,7 +144,7 @@ page.listen((what, result) => {
   if (what === 'fresh') { page.set({asked: null, quiet: false}); beside = 'top'; note(); wide.matches ? open(false) : hide(false); }
   if (what !== 'tick') return;
   fold(); follows();
-  if (!page.direct && !page.tall && page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !corner.classList.contains('is-away') && !document.querySelector('.w-nav.is-open')) speak();
+  if (!page.direct && !page.tall && page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !corner.classList.contains('is-away') && talk.getBoundingClientRect().bottom < 80 && !document.querySelector('.w-nav.is-open')) speak();
 });
 function speak() { page.set({asked: 'open'}); soften(question); open(false, true); page.say('The coach has a question. You can answer it, or leave it.'); }
 wide.addEventListener('change', () => { if (wide.matches && !page.state.quiet) open(false); else if (!wide.matches && mode === 'note') hide(false); corner.classList.remove('is-brief'); });

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {ANSWERS, CONTENT, FIGURES, NOTES, ORDERS, PAGES, PARTS, PROMISE, SECTIONS, answerIds, answerOf} from '../public/welcome/content.mjs';
-import {NORMAL, arrange, beside, changed, fresh, moveDay, revive, see, sessionAt, shape, weekOf} from '../public/welcome/model.mjs';
+import {ANSWERS, CONTENT, FIGURES, NOTES, OPENING_TALK, ORDERS, PAGES, PARTS, PROMISE, SECTIONS, answerIds, answerOf} from '../public/welcome/content.mjs';
+import {NORMAL, arrange, beside, changed, fresh, moveDay, nextFree, oneFewer, planned, revive, screenOf, see, sessionAt, shape, weekOf} from '../public/welcome/model.mjs';
 import {fitLine, nextList, parts, sectionBody, startState} from '../public/welcome/views.mjs';
 import {welcomeAssets, welcomePages} from '../src/variations/welcome.mjs';
 import {root} from '../build.mjs';
@@ -163,12 +163,55 @@ test('the app example keeps Undo away from Record, shares the chosen length, and
   const today = parts.appBody(app, {...state, tab: 'today', minutes: 20});
   assert.ok(today.includes('Today, 20 minutes') && !today.includes('Suitcase carry'));
   const stopped = parts.appBody(CONTENT.app.joint, {...startState.app('joint'), check: 'fresh'});
-  assert.ok(stopped.includes('Stopped for today.') && stopped.includes('Left out today') && stopped.includes('Undo, back to the set'));
-  assert.match(parts.recorded(app, [{}, {}]), /2 sets of romanian deadlift/i);
+  assert.ok(stopped.includes('Stopped for today.') && stopped.includes('Left out today') && stopped.includes('I tapped this by mistake'));
+  assert.ok(!stopped.includes('w-btn-main'), 'after a report nothing urges the person on');
+  assert.match(parts.recorded(app, [{}, {}]), /2 sets of Romanian deadlift/);
+});
+
+const exchanges = id => CONTENT.coach[id].talk.flatMap(topic => topic.ask ? topic.ask : [topic]);
+test('a change that is accepted fits the plan, reaches the parts it names, and any order gives the same plan', () => {
+  assert.deepEqual([4, 3, 2, 1].map(many => oneFewer(`${['', 'One set', 'Two sets', 'Three sets', 'Four sets'][many]} of 8`)), ['Three sets of 8', 'Two sets of 8', 'One set of 8', 'One set of 8']);
+  for (const id of [NORMAL, ...shaping]) {
+    const day = CONTENT.day[id], app = CONTENT.app[id], names = new Set(day.moves.map(([name]) => name));
+    const changes = [...id === NORMAL ? [OPENING_TALK.talk[0]] : [], ...exchanges(id)].filter(item => item.effect);
+    for (const {effect, also, change} of changes) {
+      assert.ok(change && (also || !effect.week), id);
+      for (const name of [...effect.out ?? [], ...Object.keys({...effect.swap, ...effect.shift, ...effect.note}), ...Array.isArray(effect.fewer) ? effect.fewer : []]) assert.ok(names.has(name), `${id} ${name}`);
+      for (const name of Object.keys({...effect.week?.names, ...effect.week?.notes})) assert.ok(CONTENT.week[id].sessions.includes(name), `${id} ${name}`);
+    }
+    const all = changes.map(item => item.effect);
+    for (const list of [[], ...all.map(effect => [effect]), all]) for (const minutes of [20, 35, 45]) {
+      const screen = screenOf(app, day, minutes, list), out = list.some(effect => effect.out);
+      if (!out) assert.equal(screen.total, minutes, `${id} ${minutes}`);
+      assert.ok(screen.rows.some(row => row.name === screen.move) && screen.sets >= 1 && /^[1-9] of \d$/.test(screen.step), `${id} ${minutes} ${screen.step}`);
+      assert.ok(FIGURES[screen.figure]);
+      if (!list.some(effect => effect.note)) assert.deepEqual(planned(day, list), planned(day, [...list].reverse()));
+    }
+    for (const name of Object.keys(day.later ?? {})) assert.ok([...CONTENT.week[id].sessions, ...CONTENT.week[id].four ?? []].includes(name), `${id} ${name}`);
+  }
+  const {effect, change} = OPENING_TALK.talk[0], shorter = screenOf(CONTENT.app.normal, CONTENT.day.normal, 35, [effect]);
+  assert.equal(change[1].match(/\d+/)[0], String(shorter.total), 'the opening promises the length the app screen shows');
+  assert.equal(screenOf(CONTENT.app.normal, CONTENT.day.normal, 20).sets, 2, 'a short day asks for one set fewer on the app screen too');
+  assert.equal(parts.chart(CONTENT.record.normal.views[0], 30).match(/<li /g).length, 5);
+  assert.ok(parts.chart(CONTENT.record.normal.views[0], 30).includes('The last one is from this page.'));
+});
+
+test('a day that falls through moves to the next free day, and nothing is moved when nothing is there', () => {
+  const week = weekOf(CONTENT.week.normal, 3), topic = CONTENT.coach.normal.talk.findIndex(item => item.away !== undefined);
+  const move = nextFree(week, 4);
+  assert.deepEqual(move, {session: 'Legs and carry', from: 4, to: 5});
+  assert.equal(nextFree(weekOf(CONTENT.week.normal, 4), 4), null);
+  assert.equal(nextFree(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 4), null);
+  const state = {topic, answer: null, applied: false};
+  assert.ok(parts.talkLog(CONTENT.coach.normal, {...state, move}).includes('Legs and carry on Saturday'));
+  const none = parts.talkLog(CONTENT.coach.normal, {...state, move: null});
+  assert.ok(none.includes('nothing has to move') && !none.includes('data-do="apply"'));
+  const strong = weekOf(CONTENT.week.strong, 4).map(day => /heavier/.test(day ?? ''));
+  assert.ok(!strong.some((heavy, day) => heavy && strong[day + 1]), 'heavy days keep a day between them');
 });
 
 test('the words never diagnose, push or ask for age or weight', () => {
-  const words = JSON.stringify([ANSWERS, PROMISE, CONTENT]) + welcomePages().map(page => page.html.replace(/<!doctype html>/i, '')).join('');
+  const words = JSON.stringify([ANSWERS, PROMISE, CONTENT, OPENING_TALK]) + welcomePages().map(page => page.html.replace(/<!doctype html>/i, '')).join('');
   const text = words.replace(/<[^>]*>/g, ' ');
   assert.ok(!text.includes('!'), 'no exclamation marks');
   assert.ok(!/\b(your age|how old|your weight|body weight goal|you have arthritis|hurry|last chance|don.t miss|guarantee)/i.test(text));

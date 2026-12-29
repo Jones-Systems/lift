@@ -121,6 +121,7 @@ export function startPage({ask}) {
     still(() => {
       setOrder(was.order, next.order);
       for (const item of touched) if (was.shown[item] !== next.shown[item]) draw(item);
+      demos.refresh();
       rest = order.reduce((sum, item) => sum + drawLine(item), 0);
       label();
     });
@@ -135,7 +136,7 @@ export function startPage({ask}) {
   function again(id) {
     const was = state.order;
     state = {...fresh(order), ...extra, how: state.how, letter: state.letter, quiet: state.quiet, asked: state.asked};
-    setOrder(was, order); order.forEach(draw); order.forEach(drawLine);
+    setOrder(was, order); order.forEach(draw); demos.refresh(); order.forEach(drawLine);
     nodes.forEach(node => node.classList.remove('is-seen', 'is-forming'));
     window.scrollTo({top: 0, behavior: 'instant'});
     for (const observer of [now, strip]) { observer.takeRecords(); observer.disconnect(); }
@@ -149,7 +150,7 @@ export function startPage({ask}) {
   function watch() { for (const node of nodes.values()) { now.observe(node); strip.observe(node); } }
 
   // ---- Start ----------------------------------------------------------------------------------------------------
-  const demos = mountDemos(flow, topic => state.shown[topic], say);
+  const demos = mountDemos(flow, topic => state.shown[topic], say, (change, anchor) => still(change, anchor));
   html.classList.remove('w-restoring'); html.classList.add('w-on');
   for (const node of nodes.values()) node.insertAdjacentHTML('beforeend', '<p class="w-tag"></p>');
   const saved = direct ? null : read(), revived = revive(saved, order, answerIds);
@@ -195,7 +196,7 @@ export function startPage({ask}) {
     get tall() { return innerHeight > 1900 || innerHeight > document.documentElement.scrollHeight * .7; },
     get canUndo() { return state.past.length > 0; }, say,
     listen: listener => listeners.push(listener),
-    answer, again,
+    answer, again, accept: demos.accept,
     /** Goes one answer back. Seen parts stay, as always. */
     undo: () => { if (!state.past.length) return null; const last = state.past.at(-1); state = {...state, past: state.past.slice(0, -1)}; return answer(last, {undoing: true}); },
     set: values => { state = {...state, ...values}; save(); },
