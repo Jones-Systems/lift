@@ -16,7 +16,7 @@ const areasIn = (title: string): Area[] => AREAS.filter((a) => title.toLowerCase
 type At = 'week' | 'day' | 'after';
 
 export function Take7({ state }: { state: string }) {
-  const l = useLook(), filled = ['day', 'inside', 'gap', 'weeks', 'saved', 'later', 'ahead'].includes(state), mine: Entry = { title: 'Arms and hips', items: ['inside', 'saved', 'gap', 'weeks', 'ahead', 'later'].includes(state) ? compose(['arms', 'hips'], 26).map((x, i) => ({ ...x, key: `a${i}` })) : [], blank: true };
+  const l = useLook(), filled = ['day', 'inside', 'missing', 'weeks', 'saved', 'later', 'ahead'].includes(state), mine: Entry = { title: 'Arms and hips', items: ['inside', 'saved', 'missing', 'weeks', 'ahead', 'later'].includes(state) ? compose(['arms', 'hips'], 26).map((x, i) => ({ ...x, key: `a${i}` })) : [], blank: true };
   const [pages, setPages] = useState<readonly WeekPage[]>(() => { const one = filled ? { ...BASE, Thu: mine } : BASE; return state === 'saved' || state === 'later' || state === 'ahead' ? [one, one, one, one, one, one] : [one]; });
   const [week, setWeek] = useState(state === 'later' ? 2 : state === 'ahead' ? 3 : 0), [at, go] = useState<At>(state === 'day' || state === 'inside' ? 'day' : state === 'weeks' ? 'after' : 'week'), [writing, setWriting] = useState<Day | null>(state === 'write' || state === 'clash' ? (state === 'clash' ? 'Sat' : 'Thu') : null), [words, setWords] = useState(''), [open, setOpen] = useState<Day>('Thu');
   useTell([at, week, writing].join());
@@ -31,7 +31,7 @@ export function Take7({ state }: { state: string }) {
     <Page g={20} head={<Bar back={() => go('week')} />} foot={<Btn testID="tbw-save" label={pages.length > 1 ? `Keep ${inWords(pages.length)} weeks` : 'Keep just this week'} onPress={() => { setWeek(0); go('week'); }} />}>
       <T s="title" head>Carry on like this?</T><T soft>The weeks ahead are copies you can still change, one day at a time. They count only when you get there.</T>
       <Box row wrap g={8}>{([1, 4, 6, 8] as const).map((n) => <Chip key={n} testID={`tbw-weeks-${n}`} label={n === 1 ? 'Only this week' : `${Cap(inWords(n))} weeks`} on={pages.length === n} onPress={() => setPages(Array.from({ length: n }, () => pages[0]))} />)}</Box>
-      <Box>{pages.map((p, i) => <Box key={i} row g={14} minH={56} bb={i < pages.length - 1 ? 1 : 0} bc={l.line}><Box w={72}><T s="lead" face="title" soft={i > 0}>{dateIn('Mon', i + 1)}</T></Box><T soft={i > 0} f>{list(DAYS.filter((d) => p[d.id]).map((d) => `${d.name} ${p[d.id]!.title.toLowerCase()}`))}</T></Box>)}</Box>
+      <Box>{pages.map((p, i) => <Box key={i} row g={14} minH={56}><Box w={72}><T s="lead" face="title" soft={i > 0}>{dateIn('Mon', i + 1)}</T></Box><T soft={i > 0} f>{list(DAYS.filter((d) => p[d.id]).map((d) => `${d.name} ${p[d.id]!.title.toLowerCase()}`))}</T></Box>)}</Box>
     </Page>
   );
   if (at === 'day') return <DayPage day={open} week={week} entry={here[open] ?? { title: 'Something', items: [], blank: true }} onBack={() => go('week')} onKeep={(entry) => { go('week'); offer(open, entry, 'Filled in'); }} />;
@@ -39,7 +39,7 @@ export function Take7({ state }: { state: string }) {
     <Page g={0} tabs={<Tabs at="plan" />} head={<Box row minH={56} jc="space-between"><Box ml={-10}><IconBtn testID="tbw-prev-week" name="chevron-left" label="The week before" off={week === 0} onPress={() => { setNote(null); setWeek(week - 1); }} /></Box><Box ai="center"><T s="head" head>{`Week of ${range}`}</T><T s="small" soft>{week > now ? 'Pencilled in' : week < now ? 'Done' : 'This week'}</T></Box><Box mr={-10}><IconBtn testID="tbw-next-week" name="chevron-right" label="The week after" off={week >= pages.length - 1} onPress={() => { setNote(null); setWeek(week + 1); }} /></Box></Box>}
       foot={pages.length === 1 && here.Thu ? <Btn testID="tbw-after" label="Carry on after this week" kind="quiet" onPress={() => go('after')} /> : undefined}>
       <Arrive key={week} from={0}>{DAYS.map((d) => { const e = here[d.id], on = writing === d.id, past = week < now, ahead = week > now, thisNote = note?.day === d.id ? note : null, thisAsk = ask?.day === d.id ? ask : null; return (
-        <Box key={d.id} bb={1} bc={l.line}>
+        <Box key={d.id}>
           <Box row g={14} ai="flex-start" minH={on ? 60 : 66} py={8}>
             <Box w={82} pt={4}><T face="italic" s="name" c={d.id === 'Tue' && week === 0 ? l.main : l.soft}>{d.name.slice(0, 9)}</T><T s="small" soft>{dateIn(d.id, week + 1).split(' ')[1]}</T></Box>
             {on ? (
@@ -75,7 +75,7 @@ function DayPage({ day, week, entry, onBack, onKeep }: { day: Day; week: number;
       {items.length ? null : <Box g={12} pb={6}><T soft>It can stay a title. Or put something in it now.</T><Box self="flex-start"><Btn kind="quiet" testID="tbw-suggest" label="Let Coach suggest, I will check" onPress={() => { b.change({ items: compose(areas.length ? areas : ['legs', 'back'], 26) }, 'Coach wrote these in', 'gap0'); setMore(false); }} /></Box></Box>}
       <Changed b={b} at="gap0" />
       {items.map((x, i) => { const on = open === x.key; return rows.row(x.key, (
-        <Box key={x.key} bb={joined(items, i) ? 0 : 1} bc={l.line}>
+        <Box key={x.key}>
           <Box row><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}. ${blank ? 'Numbers on the day' : say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f minH={62} py={8} down={l.quiet} r={l.small}><T s="lead" face="title">{moveOf(x.move).name}</T><T s="small" soft>{`${blank && !on ? 'You fill in the numbers as you go' : say(x)}${joined(items, i) ? ', then straight to' : ''}`}</T></Tap>{rows.dots(x.key, i)}</Box>
           {on ? <Arrive><Box g={6} pb={8}>{blank ? <Box self="flex-start"><Link s="small" label="Set the numbers now instead" onPress={() => setBlank(false)} testID="tbw-numbers" /></Box> : <Numbers x={x} on={(f, by) => b.num(x.key, f, by)} />}<Box row wrap g={20}>{i < items.length - 1 ? <Link s="small" testID="tbw-pair" label={joined(items, i) ? 'One at a time' : 'Back to back with the next'} onPress={() => b.change({ items: join(items, x.key) })} /> : null}<Link s="small" soft testID="tbw-drop" label="Take it out" onPress={() => { setOpen(null); b.change({ items: remove(items, x.key) }, `Took out ${moveOf(x.move).name.toLowerCase()}`, `gap${i}`); }} /></Box></Box></Arrive> : null}
           <Changed b={b} at={x.key} />{b.at === `gap${i + 1}` ? <Changed b={b} at={b.at} /> : null}

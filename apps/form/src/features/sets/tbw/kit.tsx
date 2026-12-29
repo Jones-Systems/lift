@@ -7,12 +7,12 @@ import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { DAYS, doAct, hear, moveOf, restSay, step, unit, weigh, type Act, type Day, type Draft, type Field as NumberField, type Heard, type Item, type Move } from './model';
 import { useReorder, type Reorder } from './reorder';
-import { clear, looks, sheet, size, type, type Look, type Size } from './tokens';
+import { clear, looks, phone, sheet, size, type, type Look, type Size } from './tokens';
 
 /* ---------------- the frame ---------------- */
 
 export type Room = { w: number; h: number; top: number; bottom: number; /** A shorter phone. */ low: boolean; /** The words are set large. */ big: boolean; still: boolean };
-const LookContext = createContext<Look>(looks.standard), RoomContext = createContext<Room>({ w: 402, h: 874, top: 54, bottom: 26, low: false, big: false, still: false });
+const LookContext = createContext<Look>(looks.standard), RoomContext = createContext<Room>(phone);
 export const useLook = () => useContext(LookContext);
 export const useRoom = () => useContext(RoomContext);
 

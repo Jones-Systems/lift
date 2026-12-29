@@ -31,8 +31,11 @@ export const size = { page: 440, target: 44, step: 48, icon: 22, edge: 72, scrol
 export const sheet = {
   page: { flex: 1, width: '100%', maxWidth: 440, overflow: 'hidden' }, fill: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, tight: { letterSpacing: -0.5 }, strike: { textDecorationLine: 'line-through' }, under: { textDecorationLine: 'underline' },
   tap: { justifyContent: 'center' }, pressed: { opacity: 0.65 }, off: { opacity: 0.38 }, input: { minHeight: 44, padding: 0 }, tab: { fontSize: 11, lineHeight: 14 }, day: { fontSize: 13, lineHeight: 17 },
+  aside: { gap: 8 }, corner: { position: 'absolute', right: 10, bottom: 6 }, slot: { flexDirection: 'row', gap: 3 }, share: { borderRadius: 5 }, column: { width: '72%', borderRadius: 8 }, mark: { paddingHorizontal: 10, paddingVertical: 4 },
   grip: { width: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' }, lifted: { zIndex: 5, borderRadius: 14, boxShadow: '0 6px 22px #1c2c3b24' },
 } as const;
+/** A usual phone, until the screen has been measured. */
+export const phone = { w: 402, h: 874, top: 52, bottom: 24, low: false, big: false, still: false };
 export const time = { shift: 170 } as const;
 export const shadow = '0 6px 22px #1c2c3b24';
 export const clear = 'transparent';

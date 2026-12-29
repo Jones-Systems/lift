@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Dial } from './dial';
-import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Page, T, Tabs, Tap, useLook, useRoom, Week, useTell } from './kit';
+import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Page, T, Tabs, Tap, useLook, useRoom, Week, st, useTell } from './kit';
 import { about, AREAS, dateIn, dayOf, gaps, GAPS, item, joined, join, list, moveOf, MOVES, plural, SAVED, setsBy, shift, tidy, type Day, type Item } from './model';
 
 type Nums = { sets: number; amount: number; load: number | null };
@@ -27,7 +27,7 @@ type At = 'plan' | 'pick' | 'ends' | 'saved' | 'later';
 type Held = { t: readonly Track[]; was: readonly Track[] | null; note: string | null };
 
 export function Take9({ state }: { state: string }) {
-  const l = useLook(), room = useRoom(), begun = ['ends', 'gap', 'week', 'saved', 'later', 'missed'].includes(state), later0 = state === 'later' || state === 'missed';
+  const l = useLook(), room = useRoom(), begun = ['ends', 'missing', 'week', 'saved', 'later', 'missed'].includes(state), later0 = state === 'later' || state === 'missed';
   const [at, go] = useState<At>(state === 'pick' ? 'pick' : state === 'saved' ? 'saved' : later0 ? 'later' : begun ? 'ends' : 'plan'), [h, setH] = useState<Held>(() => ({ t: later0 ? START().map((t, i) => ({ ...t, did: [t.first, i ? weekOf(t, 2, 6, []) : { ...t.first, amount: 7 }] })) : begun ? START() : [], was: null, note: null }));
   useTell(at);
   const [weeks, setWeeks] = useState(6), [easy, setEasy] = useState<readonly number[]>(begun ? [4] : []), [day, setDay] = useState<Day>('Thu'), [name, setName] = useState(begun ? 'Winter strength' : ''), [seen, setSeen] = useState(state === 'week' ? 3 : later0 ? 3 : 0), [sel, setSel] = useState<{ key: string; end: 'first' | 'last' } | null>(null), [field, setField] = useState<NumField>('amount'), [open, setOpen] = useState<string | null>(null), [area, setArea] = useState<string>('hips'), [answered, setAnswered] = useState(false), [more, setMore] = useState<string | null>(null);
@@ -48,7 +48,7 @@ export function Take9({ state }: { state: string }) {
   );
   if (at === 'pick') return (
     <Page g={10} head={<Bar back={() => go('plan')} title="Tap in the order you want" right={h.note ? <Link testID="tbw-undo" icon="undo-2" label="Undo" onPress={undo} end /> : undefined} />} foot={<><T s="small" soft center live>{tracks.length ? `${plural(tracks.length, 'movement')}, ${about(items)}. ${countSay(tally)}` : 'Nothing picked yet'}</T><Btn testID="tbw-next" off={!tracks.length} label="Next: first and last week" onPress={() => go('ends')} /></>}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -l.side, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: l.side, gap: 8 }}>{AREAS.map((a) => <Chip key={a.id} testID={`tbw-area-${a.id}`} label={a.name} on={area === a.id} onPress={() => setArea(a.id)} />)}</ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -l.side, flexGrow: 0 }} contentContainerStyle={[st.aside, { paddingHorizontal: l.side }]}>{AREAS.map((a) => <Chip key={a.id} testID={`tbw-area-${a.id}`} label={a.name} on={area === a.id} onPress={() => setArea(a.id)} />)}</ScrollView>
       <Box>{MOVES.filter((m) => m.areas.includes(area as 'hips')).map((m) => { const n = tracks.findIndex((t) => t.x.move === m.id); return <Tap key={m.id} testID={`tbw-pick-${m.id}`} role="checkbox" on={n >= 0} label={`${m.name}${n >= 0 ? `, number ${n + 1}` : ''}`} onPress={() => put(m.id)} row g={14} minH={60} px={12} mx={-12} r={l.small} bg={n >= 0 ? l.wash : undefined} down={l.quiet}><Box w={32} h={32} r={16} ai="center" jc="center" bg={n >= 0 ? l.main : l.quiet}><T s="small" b c={n >= 0 ? l.onMain : l.soft}>{n >= 0 ? n + 1 : ''}</T></Box><Box f><T s="name">{m.name}</T><T s="small" soft>{m.about}</T></Box></Tap>; })}</Box>
     </Page>
   );

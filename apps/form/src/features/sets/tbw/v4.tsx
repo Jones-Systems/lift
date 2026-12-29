@@ -4,7 +4,7 @@
 // what you played. New: after each round it offers what you really did as the next number.
 import { useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
-import { Arrive, Bar, Box, Btn, Changed, Chip, Coach, Ico, Input, Link, MoveRow, Numbers, Page, T, Tabs, Tap, useBuild, useItemRows, useLook, useRoom, Week, useTell } from './kit';
+import { Arrive, Bar, Box, Btn, Changed, Chip, Coach, Ico, Input, Link, MoveRow, Numbers, Page, T, Tabs, Tap, useBuild, useItemRows, useLook, useRoom, Week, st, useTell } from './kit';
 import { about, add, dateIn, dayOf, draft, gaps, GAPS, item, join, joined, list, moveOf, MOVES, PAST, patch, plural, remove, say, shift, weigh, type Day, type Done, type Item, type Session } from './model';
 
 type At = 'progress' | 'mix' | 'saved' | 'later';
@@ -14,9 +14,9 @@ const filled = () => [pick(PAST[0], 0), pick(PAST[0], 2), pick(PAST[1], 1), pick
 const from = (key: string) => { const s = PAST.find((x) => key.startsWith(`${x.id}-`)); return s ? { s, d: s.did.find((x) => keyOf(s, x) === key)! } : null; };
 
 export function Take4({ state }: { state: string }) {
-  const l = useLook(), room = useRoom(), full = ['some', 'mix', 'gap', 'when', 'saved', 'later'].includes(state), empty = state === 'empty';
+  const l = useLook(), room = useRoom(), full = ['some', 'mix', 'missing', 'when', 'saved', 'later'].includes(state), empty = state === 'empty';
   const b = useBuild(() => draft(full ? { items: state === 'some' ? filled().slice(0, 2) : filled(), name: state === 'some' ? '' : 'Thursday favorites', day: ['saved', 'later', 'when'].includes(state) ? 'Thu' : null, weeks: 0 } : {}), shift);
-  const [at, go] = useState<At>(state === 'saved' ? 'saved' : state === 'later' ? 'later' : ['mix', 'gap', 'when'].includes(state) ? 'mix' : 'progress'), [open, setOpen] = useState<string | null>(null), [hush, setHush] = useState(false), [every, setEvery] = useState(true), [learned, setLearned] = useState<Record<string, 'new' | 'old'>>({}), [page, setPage] = useState(0), [other, setOther] = useState(false);
+  const [at, go] = useState<At>(state === 'saved' ? 'saved' : state === 'later' ? 'later' : ['mix', 'missing', 'when'].includes(state) ? 'mix' : 'progress'), [open, setOpen] = useState<string | null>(null), [hush, setHush] = useState(false), [every, setEvery] = useState(true), [learned, setLearned] = useState<Record<string, 'new' | 'old'>>({}), [page, setPage] = useState(0), [other, setOther] = useState(false);
   useTell(at);
   const items = b.d.items, has = (key: string) => items.some((x) => x.key === key), rows = useItemRows(b, (k) => setOpen(open === k ? null : k)), strip = useRef<ScrollView>(null), wide = room.w - l.side * 2 - 30;
   const toggle = (s: Session, i: number) => { const key = keyOf(s, s.did[i]); if (has(key)) b.change({ items: remove(items, key) }); else b.change({ items: [...items.filter((x) => x.move !== s.did[i].move), pick(s, i)] }); };
@@ -29,7 +29,7 @@ export function Take4({ state }: { state: string }) {
         {empty ? <Box g={10}><T soft>After your first workout you can build a new one from it. Until then, start with a few movements most people know.</T><Box>{['goblet-squat', 'push-up', 'bent-over-row', 'glute-bridge'].map((id) => { const mv = moveOf(id), mine = items.find((x) => x.move === id); return <MoveRow key={id} mv={mv} has={!!mine} onPress={() => b.change({ items: mine ? remove(items, mine.key) : add(items, id) })} testID={`tbw-add-${id}`} />; })}</Box></Box> : (
           <>
             <T soft>Tap what you want again. It goes into a new workout, with the numbers you did.</T>
-            <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} snapToInterval={wide + 12} decelerationRate="fast" onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (wide + 12)))} scrollEventThrottle={64} style={{ marginHorizontal: -l.side, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: l.side, gap: 12 }}>
+            <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} snapToInterval={wide + 12} decelerationRate="fast" onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (wide + 12)))} scrollEventThrottle={64} style={{ marginHorizontal: -l.side, flexGrow: 0 }} contentContainerStyle={[st.aside, { paddingHorizontal: l.side }]}>
               {PAST.map((s) => { const all = s.did.every((d) => has(keyOf(s, d))); return (
                 <Box key={s.id} w={wide} bg={l.quiet} r={l.round + 6} px={16} pt={16} pb={8}>
                   <Box row jc="space-between" ai="flex-start"><Box f><T s="head" head>{s.day}</T><T soft>{`${s.date}. ${s.name}`}</T></Box><Link testID={`tbw-all-${s.id}`} label={all ? 'All in' : 'Take all'} off={all} s="small" onPress={() => b.change({ items: [...items.filter((x) => !s.did.some((d) => d.move === x.move)), ...s.did.map((_, i) => pick(s, i))] })} /></Box>
@@ -60,7 +60,7 @@ export function Take4({ state }: { state: string }) {
         <T s="title" head>{b.d.name}</T><T soft>You have done it twice. Two numbers moved last Thursday. Next time can start from them, or from what it said before.</T>
         <Changed b={b} at="gap0" />
         {items.map((x, i) => { const now = did[x.key], state2 = learned[x.key]; return (
-          <Box key={x.key} py={12} bb={i < items.length - 1 ? 1 : 0} bc={l.line} g={8}>
+          <Box key={x.key} py={12} g={8}>
             <Box row jc="space-between" g={10}><T s="name" f>{moveOf(x.move).name}</T><T b={state2 === 'new'} c={state2 === 'new' ? l.main : l.soft}>{say(x)}</T></Box>
             {now && !state2 ? <Box g={8}><T soft>{`You did ${now} each set, not ${x.amount}.`}</T><Box row wrap g={8}><Chip role="button" testID={`tbw-use-${i + 1}`} label={`Start from ${now}`} onPress={() => { b.change({ items: patch(items, x.key, { amount: now }) }, `Next time starts at ${now}`, x.key); setLearned({ ...learned, [x.key]: 'new' }); }} /><Chip role="button" label={`Stay at ${x.amount}`} onPress={() => setLearned({ ...learned, [x.key]: 'old' })} /></Box></Box> : null}
             {b.at === x.key ? <Changed b={{ ...b, undo: () => { b.undo(); const { [x.key]: _, ...more } = learned; setLearned(more); } }} at={x.key} /> : null}
@@ -80,7 +80,7 @@ export function Take4({ state }: { state: string }) {
           <Box row><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}, ${say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f minH={64} py={8} down={l.quiet} r={l.small}><T s="name">{moveOf(x.move).name}</T><T s="small" soft>{`${say(x)}. ${own ? 'Your new numbers' : src ? `As on ${src.s.date}` : 'New to you'}`}</T></Tap>{rows.dots(x.key, i)}</Box>
           {on ? <Arrive><Box pb={10} g={8}><Numbers x={x} on={(f, by) => b.num(x.key, f, by)} /><Box row wrap g={18}>{own && src ? <Link s="small" label={`Back to ${src.s.date}`} onPress={() => b.change({ items: patch(items, x.key, { sets: src.d.sets, amount: src.d.amount, load: src.d.load }) })} /> : null}<Link s="small" soft label="Take it out" testID="tbw-drop" onPress={() => { setOpen(null); b.change({ items: remove(items, x.key) }, `Took out ${moveOf(x.move).name.toLowerCase()}`, `gap${i}`); }} /></Box></Box></Arrive> : null}
           <Changed b={b} at={x.key} />{b.at === `gap${i + 1}` ? <Changed b={b} at={b.at} /> : null}
-          {i < items.length - 1 ? <Tap testID={`tbw-pair-${i + 1}`} label={two ? 'Done back to back. Tap to separate' : 'Tap to do these two back to back'} on={two} onPress={() => b.change({ items: join(items, x.key) })} row g={10} minH={44} down={l.quiet} r={l.small}><Box f h={two ? 2 : 1} bg={two ? l.main : l.line} /><T s="small" b={two} c={two ? l.main : l.soft}>{two ? 'back to back' : 'then rest'}</T><Box f h={two ? 2 : 1} bg={two ? l.main : l.line} /></Tap> : null}
+          {i < items.length - 1 ? <Tap testID={`tbw-pair-${i + 1}`} label={two ? 'Done back to back. Tap to separate' : 'Tap to do these two back to back'} on={two} onPress={() => b.change({ items: join(items, x.key) })} row g={10} minH={44} down={l.quiet} r={l.small}>{two ? <Box w={3} h={26} r={2} bg={l.main} /> : null}<T s="small" b={two} c={two ? l.main : l.soft}>{two ? 'Back to back, no rest between' : 'Rest, then'}</T></Tap> : null}
         </Box>)); })}
       <Changed b={b} at="list" />
       <Box self="flex-start" pt={6}><Link icon="plus" label={other ? 'Close the list' : 'Something you have not done yet'} onPress={() => setOther(!other)} testID="tbw-other" /></Box>

@@ -23,7 +23,7 @@ const forArea = (a: Area): readonly Move[] => { const all = MOVES.filter((x) => 
 const seed = (over: Partial<Draft> = {}) => draft({ items: join([item('romanian-deadlift'), item('side-leg-raise'), item('biceps-curl'), item('triceps-press-down')], '').map((x, i) => ({ ...x, key: `p${i}` })), name: 'Hips and arms', ...over });
 
 export function Take5({ state }: { state: string }) {
-  const l = useLook(), room = useRoom(), done = ['whole', 'gap', 'when', 'saved', 'later'].includes(state), [at, go] = useState<At>(({ body: 'body', chosen: 'body', part: 'part', feel: 'feel', whole: 'whole', gap: 'whole', when: 'when', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? 'plan');
+  const l = useLook(), room = useRoom(), done = ['whole', 'missing', 'when', 'saved', 'later'].includes(state), [at, go] = useState<At>(({ body: 'body', chosen: 'body', part: 'part', feel: 'feel', whole: 'whole', missing: 'whole', when: 'when', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? 'plan');
   useTell(at);
   const b = useBuild(() => (done ? seed({ day: 'Thu', weeks: state === 'later' ? 6 : 1 }) : state === 'feel' ? seed() : draft()), shift), items = b.d.items, rows = useItemRows(b, (k) => setOpen(open === k ? null : k));
   const [areas, setAreas] = useState<readonly Area[]>(done || ['chosen', 'part', 'feel'].includes(state) ? ['hips', 'arms'] : []), [part, setPart] = useState(0), [n, setN] = useState(0), [feel, setFeel] = useState<Feel>('middle'), [open, setOpen] = useState<string | null>(null), [quiet, setQuiet] = useState(false), [scope, setScope] = useState<'on' | 'only'>('on'), [again, setAgain] = useState(0);
@@ -34,7 +34,7 @@ export function Take5({ state }: { state: string }) {
   if (at === 'plan') return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={22}>
       <T s="title" head>Your workouts</T>
-      <Box>{SAVED.map((w) => <Tap key={w.id} label={w.name} onPress={() => { b.change({ items: w.moves.map((id) => item(id)), name: `${w.name}, copy` }); setAreas([]); go('whole'); }} minH={76} bb={1} bc={l.line} row g={12} down={l.quiet}><Box f><T s="lead" face="title">{w.name}</T><T soft>{`${w.when}, ${inWords(w.moves.length)} movements`}</T></Box><Ico name="chevron-right" c={l.soft} /></Tap>)}</Box>
+      <Box>{SAVED.map((w) => <Tap key={w.id} label={w.name} onPress={() => { b.change({ items: w.moves.map((id) => item(id)), name: `${w.name}, copy` }); setAreas([]); go('whole'); }} minH={76} row g={12} down={l.quiet}><Box f><T s="lead" face="title">{w.name}</T><T soft>{`${w.when}, ${inWords(w.moves.length)} movements`}</T></Box><Ico name="chevron-right" c={l.soft} /></Tap>)}</Box>
       <Tap testID="tbw-new" label="Make one for a part of the body" onPress={() => go('body')} bg={l.quiet} r={l.round} p={22} g={6} down={l.quietDown}><T s="head" head>Make a new one</T><T soft>Show me where you would like to work, and we choose the movements together.</T><Box row g={6} pt={6}><T b c={l.main}>Begin</T><Ico name="arrow-right" s={19} c={l.main} /></Box></Tap>
     </Page>
   );
@@ -51,7 +51,7 @@ export function Take5({ state }: { state: string }) {
       <Page g={14} head={<Bar back={() => (part ? (setPart(part - 1), setN(0)) : go('body'))} right={<T soft>{`${part + 1} of ${areas.length}`}</T>} />}
         foot={<><Btn testID="tbw-add" kind={inIt ? 'line' : 'main'} icon={inIt ? 'check' : undefined} label={inIt ? 'It is in. Take it out' : 'Add this one'} onPress={() => b.change({ items: inIt ? remove(items, inIt.key) : add(items, mv.id) })} />{mine.length ? <Btn testID="tbw-done" kind={inIt ? 'main' : 'plain'} label={part + 1 < areas.length ? `Go on to ${AREAS.find((a) => a.id === areas[part + 1])!.name.toLowerCase()}` : 'Go on'} onPress={finish} /> : null}</>}>
         <T s="title" head>{`For your ${areaName}`}</T>
-        {mv.figure ? <Box h={room.low ? 210 : 300} mx={-l.side} bg={l.quiet}><Figure move={mv.figure} at={0.5} person={DAYLIGHT} still={room.still} again={again} label={`${mv.name}, shown by the 3D person`} />{room.still ? null : <Box style={{ position: 'absolute', right: 10, bottom: 6 } as object}><Link s="small" label="Show it again" onPress={() => setAgain(again + 1)} /></Box>}</Box> : <Box h={room.low ? 90 : 130} mx={-l.side} px={l.side} bg={l.quiet} jc="center"><T s="lead" face="italic" soft>{mv.small ? 'A small, quiet movement. You will feel it more than you see it.' : 'You know this one from everyday life.'}</T></Box>}
+        {mv.figure ? <Box h={room.low ? 210 : 300} mx={-l.side} bg={l.quiet}><Figure move={mv.figure} at={0.5} person={DAYLIGHT} still={room.still} again={again} label={`${mv.name}, shown by the 3D person`} />{room.still ? null : <Box style={st.corner}><Link s="small" label="Show it again" onPress={() => setAgain(again + 1)} /></Box>}</Box> : <Box h={room.low ? 90 : 130} mx={-l.side} px={l.side} bg={l.quiet} jc="center"><T s="lead" face="italic" soft>{mv.small ? 'A small, quiet movement. You will feel it more than you see it.' : 'You know this one from everyday life.'}</T></Box>}
         <Arrive key={mv.id}><Box g={4}><T s="head" head>{mv.name}</T><T s="lead" soft>{mv.about}</T></Box></Arrive>
         <Box row jc="space-between"><Link testID="tbw-prev" icon="chevron-left" label="Before" soft off={n === 0} onPress={() => setN(n - 1)} /><T soft>{`${n + 1} of ${choices.length}`}</T><Link testID="tbw-another" label="Show me another" off={n + 1 >= choices.length} onPress={() => setN(n + 1)} end /></Box>
         {mine.length ? <T s="small" soft live>{`Chosen so far: ${list(mine.map((x) => moveOf(x.move).name.toLowerCase()))}.`}</T> : null}
@@ -75,7 +75,7 @@ export function Take5({ state }: { state: string }) {
   if (at === 'saved') { const day = dayOf(b.d.day ?? 'Thu'); return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
       <Arrive><Box g={8}><T s="lead" face="italic" soft>{b.d.weeks > 1 ? `${day.name}s from ${day.date}` : `${day.name}, ${day.date}`}</T><T s="title" head>{b.d.name}</T><T s="lead" soft>{`${Cap(inWords(items.length))} movements, ${about(items)}.`}</T></Box></Arrive>
-      <Box>{items.map((x, i) => <Box key={x.key} py={10} bb={i < items.length - 1 ? 1 : 0} bc={l.line}><T s="lead" face="title">{moveOf(x.move).name}</T><T soft>{say(x)}</T></Box>)}</Box>
+      <Box>{items.map((x, i) => <Box key={x.key} py={10}><T s="lead" face="title">{moveOf(x.move).name}</T><T soft>{say(x)}</T></Box>)}</Box>
       <T soft>It is saved and waits for you. It starts when you press Start on the day.</T>
       <Box row wrap g={20}><Link testID="tbw-open" label="Change something" onPress={() => go('whole')} /><Link label="Make another like it" onPress={() => { b.change({ name: `${b.d.name}, another` }); go('body'); }} /></Box>
     </Page>); }
@@ -85,7 +85,7 @@ export function Take5({ state }: { state: string }) {
       {later ? <Box g={10} pb={8}><T s="title" head>{b.d.name}</T><T soft>You are in the third of six weeks. The two you finished stay in your history. What you change now is for:</T><Box row wrap g={8}><Chip label="This week and after" on={scope === 'on'} onPress={() => setScope('on')} /><Chip label={`Only ${dateIn('Thu', 3)}`} on={scope === 'only'} onPress={() => setScope('only')} testID="tbw-only" /></Box></Box> : <Input testID="tbw-name" s="title" face="title" value={b.d.name} onChangeText={(name) => b.change({ name })} accessibilityLabel="Name of the workout" placeholder="Name it" />}
       <Changed b={b} at="gap0" />
       {items.map((x, i) => { const on = open === x.key; return rows.row(x.key, (
-        <Box key={x.key} py={6} bb={i < items.length - 1 && !joined(items, i) ? 1 : 0} bc={l.line}>
+        <Box key={x.key} py={6}>
           <Box row><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}, ${say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f minH={62} py={6} down={l.quiet} r={l.small}><T s="lead" face="title">{moveOf(x.move).name}</T><T soft>{`${say(x)}${joined(items, i) ? ', then straight to' : ''}`}</T></Tap>{rows.dots(x.key, i)}</Box>
           {on ? <Arrive><Box g={6} pb={6}><Numbers x={x} on={(f, by) => b.num(x.key, f, by)} /><Box row wrap g={20}>{i < items.length - 1 ? <Link s="small" testID="tbw-pair" label={joined(items, i) ? 'One at a time' : 'Back to back with the next'} onPress={() => b.change({ items: join(items, x.key) })} /> : null}<Link s="small" soft testID="tbw-drop" label="Take it out" onPress={() => { setOpen(null); b.change({ items: remove(items, x.key) }, `Took out ${moveOf(x.move).name.toLowerCase()}`, `gap${i}`); }} /></Box></Box></Arrive> : null}
           <Changed b={b} at={x.key} />{b.at === `gap${i + 1}` ? <Changed b={b} at={b.at} /> : null}

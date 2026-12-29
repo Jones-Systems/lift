@@ -20,7 +20,7 @@ type At = 'plan' | 'page' | 'saved' | 'later';
 const settled = () => [line(NOTE[0]), line(NOTE[1]), line(NOTE[2]), line('curls 3x12 15'), line('band turn out 2x12 each side'), line(NOTE[5])];
 
 export function Take1({ state }: { state: string }) {
-  const l = useLook(), room = useRoom(), begin = state === 'pasted' || state === 'writing' ? NOTE.map((w) => line(w)) : ['when', 'gap', 'saved', 'later'].includes(state) ? settled() : [];
+  const l = useLook(), room = useRoom(), begin = state === 'pasted' || state === 'writing' ? NOTE.map((w) => line(w)) : ['when', 'missing', 'saved', 'later'].includes(state) ? settled() : [];
   const [at, go] = useState<At>(state === 'later' ? 'later' : state === 'saved' ? 'saved' : state === 'start' || !state ? 'plan' : 'page');
   useTell(at);
   const [h, setH] = useState<Held>({ lines: begin, was: null, note: null, at: null }), [name, setName] = useState(begin.length ? 'Thursday, legs and arms' : ''), [edit, setEdit] = useState<string | null>(null), [words, setWords] = useState(''), [next, setNext] = useState('');
@@ -52,7 +52,7 @@ export function Take1({ state }: { state: string }) {
         ) : (
           <Box g={4}>
             <T s="head" head>{on || !done ? `${dayOf(day as 'Thu').name} is ${dayOf(day as 'Thu').has ? 'set' : 'open'}` : dayOf(day as 'Thu').name}</T>
-            <Tap testID="tbw-write" label="Write a workout" onPress={() => { go('page'); setTimeout(() => nextRef.current?.focus(), 60); }} row g={12} minH={64} bb={1.5} bc={l.edge} down={l.quiet}><Ico name="pencil" c={l.main} /><T s="lead" soft f>Write what you have in mind</T></Tap>
+            <Tap testID="tbw-write" label="Write a workout" onPress={() => { go('page'); setTimeout(() => nextRef.current?.focus(), 60); }} row g={12} minH={64} bg={l.raised} r={l.round} px={16} down={l.quiet}><Ico name="pencil" c={l.main} /><T s="lead" soft f>Write what you have in mind</T></Tap>
             <Link testID="tbw-paste" icon="clipboard-list" label="Paste from your notes" onPress={() => { change(NOTE.map((w) => line(w))); setName('Thursday, legs and arms'); go('page'); }} />
           </Box>
         )}
@@ -74,7 +74,7 @@ export function Take1({ state }: { state: string }) {
           answer={(to) => change(h.lines.map((o) => (o.key === x.key ? { ...o, r: settle(o.r, to) } : o)), 'Got it', x.key)} drop={() => drop(x.key)} pair={() => change(h.lines.map((o) => (o.key === x.key ? { ...o, r: { ...o.r, pair: !o.r.pair } } : o)), x.r.pair ? 'On its own again' : 'Back to back with the line above', x.key)} />
         <Note where={x.key} />{h.at === `gap${i + 1}` ? <Note where={`gap${i + 1}`} /> : null}
       </Box>))}
-      {later ? null : <Box bb={1} bc={l.line} minH={58} jc="center"><Input testID="tbw-next" inputRef={nextRef} s="lead" value={next} onChangeText={setNext} onSubmitEditing={() => push()} blurOnSubmit={false} autoCapitalize="none" placeholder={h.lines.length ? 'Next movement' : 'First movement'} accessibilityLabel="Write a movement" /></Box>}
+      {later ? null : <Box bg={l.raised} r={l.round} px={14} mx={-14} mt={6} minH={58} jc="center"><Input testID="tbw-next" inputRef={nextRef} s="lead" value={next} onChangeText={setNext} onSubmitEditing={() => push()} blurOnSubmit={false} autoCapitalize="none" placeholder={h.lines.length ? 'Next movement' : 'First movement'} accessibilityLabel="Write a movement" /></Box>}
       {typing ? <Reading words={next} hints={hints.map((m) => m.name)} onHint={(n) => setNext(`${n.toLowerCase()} `)} /> : null}
       <Note where="end" />
       {h.lines.length > 1 && !typing && !edit ? (
@@ -112,7 +112,7 @@ function Written({ x, i, items, old, editing, words, setWords, onOpen, onKeep, d
     </Box>
   );
   return (
-    <Box bb={1} bc={l.line} row ai="stretch">
+    <Box row ai="stretch">
       {x.r.pair && ok ? <Box w={3} bg={l.main} r={2} mt={-30} mb={12} mr={13} ml={2} /> : null}
       <Box f>
         <Tap testID={`tbw-line-${i + 1}`} label={`Line ${i + 1}. ${ok ? `${moveOf(x.r.move!).name}, ${numbers}` : x.r.words}`} hint="Opens the line to change it" onPress={onOpen} minH={62} py={9} down={l.quiet}>

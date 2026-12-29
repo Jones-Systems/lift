@@ -2,7 +2,7 @@
 // tap a word to change it and the workout under it follows. Leaving something out adds "without …" to the sentence, and
 // tapping that puts it back. Weeks are more words at the end. Pattern: trip search that reads as one sentence.
 import { useMemo, useState } from 'react';
-import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Link, Numbers, Page, T, Tabs, Tap, useLook, useType, Week, useTell } from './kit';
+import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Numbers, Page, T, Tabs, Tap, useLook, useType, Week, useTell } from './kit';
 import { about, Cap, AREAS, compose, dateIn, dayOf, findMove, gaps, GAPS, inWords, list, moveOf, patch, ruleSay, RULES, say, step, type Area, type Day, type Item, type Rule } from './model';
 import { Typed } from './v2';
 
@@ -26,8 +26,9 @@ const areaSay = (a: readonly Area[]) => list(AREAS.filter((x) => a.includes(x.id
 type At = 'coach' | 'sentence' | 'saved' | 'later';
 
 export function Take3({ state }: { state: string }) {
-  const l = useLook(), later0 = state === 'later', [at, go] = useState<At>(state === 'saved' ? 'saved' : later0 ? 'later' : ['built', 'word', 'unsure', 'gap', 'weeks'].includes(state) ? 'sentence' : 'coach');
+  const l = useLook(), later0 = state === 'later', [at, go] = useState<At>(state === 'saved' ? 'saved' : later0 ? 'later' : ['built', 'word', 'unsure', 'missing', 'weeks'].includes(state) ? 'sentence' : 'coach');
   useTell(at);
+  const [name, setName] = useState(''), [naming, setNaming] = useState(false);
   const [w, setW] = useState<Wish>(() => (state === 'weeks' || state === 'saved' || later0 ? { ...START, weeks: 4 } : START)), [was, setWas] = useState<Wish | null>(null), [slot, setSlot] = useState<Slot | null>(state === 'word' ? 'areas' : state === 'weeks' ? 'rule' : null), [unused, setUnused] = useState<string | null>(state === 'unsure' ? 'like the one at camp' : null);
   const [own, setOwn] = useState<Record<string, Partial<Item>>>({}), [open, setOpen] = useState<string | null>(null), later = at === 'later';
   const items = useMemo(() => compose(w.areas, w.mins, w).map((x) => ({ ...x, key: x.move, ...own[x.move] })), [w, own]), gap = gaps(items)[0], before = useMemo(() => (was ? compose(was.areas, was.mins, was).map((x) => x.move) : null), [was]);
@@ -39,7 +40,7 @@ export function Take3({ state }: { state: string }) {
       <T s="title" head>{'What do you\nhave in mind?'}</T>
       <T soft>Say it the way you would to a friend. I turn it into a sentence you can change, with the workout under it.</T>
       <Typed place="Arms and hips, half an hour" onSend={wish} />
-      <Box g={2}>{['Arms and hips, half an hour', 'Something short for my back and legs', 'Shoulders and hips, two at a time, 30 minutes'].map((s, i) => <Tap key={s} testID={`tbw-wish-${i + 1}`} label={s} onPress={() => wish(s)} row g={12} minH={58} bb={1} bc={l.line} down={l.quiet}><T s="name" f>{s}</T><Ico name="arrow-up-right" s={20} c={l.main} /></Tap>)}</Box>
+      <Box g={2}>{['Arms and hips, half an hour', 'Something short for my back and legs', 'Shoulders and hips, two at a time, 30 minutes'].map((s, i) => <Tap key={s} testID={`tbw-wish-${i + 1}`} label={s} onPress={() => wish(s)} row g={12} minH={58} down={l.quiet}><T s="name" f>{s}</T><Ico name="arrow-up-right" s={20} c={l.main} /></Tap>)}</Box>
     </Page>
   );
   const word = (id: Slot, text: string): Piece => ({ id, text }), pieces: Piece[] = [
@@ -49,9 +50,9 @@ export function Take3({ state }: { state: string }) {
   ];
   if (at === 'saved') return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
-      <Week on={w.day} busy={{ [w.day]: 'Your sentence' }} onPick={() => undefined} />
-      <Arrive><Box g={10}><T s="small" soft>{`${dayOf(w.day).name}, ${dateIn(w.day, 1)}`}</T><T s="title" head>{Cap(`${areaSay(w.areas)}, about ${w.mins} minutes`)}</T><T s="lead" soft>{w.weeks > 1 ? `Every ${dayOf(w.day).name} for ${inWords(w.weeks)} weeks, ${ruleSay(w.rule)}.` : 'Once.'}</T><T soft>{list(items.map((x, i) => (i ? moveOf(x.move).name.toLowerCase() : moveOf(x.move).name)))}.</T></Box></Arrive>
-      <Box g={0}><T soft>Saved. It starts when you press Start on the day.</T><Box row wrap g={18}><Link testID="tbw-open" label="Change a word" onPress={() => go('sentence')} /><Link label="Start another from this" onPress={() => { change({ weeks: 1 }); setSlot('areas'); go('sentence'); }} /></Box></Box>
+      <Week on={w.day} busy={{ [w.day]: name || 'Your sentence' }} onPick={() => undefined} />
+      <Arrive><Box g={10}><T s="small" soft>{`${dayOf(w.day).name}, ${dateIn(w.day, 1)}`}</T>{naming ? <Box bg={l.raised} r={l.round} px={14}><Input testID="tbw-name" autoFocus s="head" face="title" value={name} onChangeText={setName} onSubmitEditing={() => setNaming(false)} placeholder="Call it something" accessibilityLabel="Name of the workout" /></Box> : <T s="title" head>{name.trim() || Cap(`${areaSay(w.areas)}, about ${w.mins} minutes`)}</T>}<T s="lead" soft>{w.weeks > 1 ? `Every ${dayOf(w.day).name} for ${inWords(w.weeks)} weeks, ${ruleSay(w.rule)}.` : 'Once.'}</T><T soft>{list(items.map((x, i) => (i ? moveOf(x.move).name.toLowerCase() : moveOf(x.move).name)))}.</T></Box></Arrive>
+      <Box g={0}><T soft>Saved. It starts when you press Start on the day.</T><Box row wrap g={18}><Link testID="tbw-open" label="Change a word" onPress={() => go('sentence')} /><Link testID="tbw-naming" label={naming ? 'Keep the name' : 'Give it a name'} onPress={() => setNaming(!naming)} /><Link label="Start another from this" onPress={() => { change({ weeks: 1 }); setSlot('areas'); go('sentence'); }} /></Box></Box>
     </Page>
   );
   const gapWord = gap && !w.plus.length && !later ? GAPS[gap] : null;
@@ -75,7 +76,7 @@ export function Take3({ state }: { state: string }) {
       <Box px={l.side} pt={14} g={2}>
         <Box row jc="space-between"><T b>{`${Cap(inWords(items.length))} movements`}</T><T soft>{about(items)}</T></Box>
         {items.map((x, i) => { const on = open === x.key, fresh = before && !before.includes(x.move), nextTo = !!x.pair && items[i + 1]?.pair === x.pair; return (
-          <Box key={x.key} bb={nextTo ? 0 : 1} bc={l.line}>
+          <Box key={x.key}>
             <Box row><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}, ${say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f minH={60} py={8} down={l.quiet}><Box row g={8}><T s="name">{moveOf(x.move).name}</T>{fresh ? <T s="small" b c={l.main}>New</T> : null}</Box><T s="small" soft>{`${say(x)}${nextTo ? ', then straight to' : ''}`}</T></Tap><IconBtn testID={`tbw-out-${i + 1}`} name="x" s={19} label={`Leave out ${moveOf(x.move).name.toLowerCase()}`} c={l.soft} onPress={() => change(w.plus.includes(x.move) ? { plus: w.plus.filter((p) => p !== x.move) } : { without: [...w.without, x.move] })} /></Box>
             {on ? <Arrive><Box pb={14}><Numbers x={x} on={(f, by) => num(x.key, f, by)} /></Box></Arrive> : null}
           </Box>); })}

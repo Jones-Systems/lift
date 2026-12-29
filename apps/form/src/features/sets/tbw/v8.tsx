@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Animated, View } from 'react-native';
 import { Dial } from './dial';
-import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Page, T, Tabs, Tap, useBuild, useGlide, useLook, useRoom, Week, useTell } from './kit';
+import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Page, T, Tabs, Tap, useBuild, useGlide, useLook, useRoom, Week, st, useTell } from './kit';
 import { about, add, compose, dateIn, dayOf, draft, gaps, GAPS, groups, inWeek, item, join, joined, minutes, moveOf, MOVES, patch, plural, remove, restSay, RULES, say, seconds, secondsIn, setsBy, shift, step, type Day, type Draft, type Field, type Item } from './model';
 
 type At = 'plan' | 'build' | 'weeks' | 'saved' | 'later';
@@ -13,9 +13,9 @@ const base = (over: Partial<Draft> = {}) => draft({ items: [item('romanian-deadl
 const tooLong = () => base({ items: [...base().items, item('goblet-squat', { load: 35, key: 'e' }), item('bent-over-row', { load: 45, key: 'f' })] });
 
 export function Take8({ state }: { state: string }) {
-  const l = useLook(), room = useRoom(), begun = ['build', 'open', 'pair', 'over', 'gap', 'weeks', 'saved', 'later'].includes(state);
+  const l = useLook(), room = useRoom(), begun = ['build', 'open', 'pair', 'over', 'missing', 'weeks', 'saved', 'later'].includes(state);
   const b = useBuild(() => (state === 'over' ? tooLong() : state === 'pair' ? base({ items: join(base().items, 'b') }) : begun ? base({ weeks: ['weeks', 'saved', 'later'].includes(state) ? 6 : 1, rule: 'reps' }) : draft({ day: 'Thu' })), shift);
-  const [at, go] = useState<At>(({ weeks: 'weeks', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? (begun ? 'build' : 'plan')), [limit, setLimit] = useState(35), [sel, setSel] = useState<string | null>(state === 'build' || state === 'pair' ? 'b' : null), [field, setField] = useState<Field>('sets'), [fill, setFill] = useState(state === 'open' || state === 'gap'), [effect, setEffect] = useState<string | undefined>(), [scope, setScope] = useState<'on' | 'only'>('on');
+  const [at, go] = useState<At>(({ weeks: 'weeks', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? (begun ? 'build' : 'plan')), [limit, setLimit] = useState(35), [sel, setSel] = useState<string | null>(state === 'build' || state === 'pair' ? 'b' : null), [field, setField] = useState<Field>('sets'), [fill, setFill] = useState(state === 'open' || state === 'missing'), [effect, setEffect] = useState<string | undefined>(), [scope, setScope] = useState<'on' | 'only'>('on');
   useTell(at);
   const items = b.d.items, total = minutes(items), left = limit - total, x = items.find((i) => i.key === sel), i = x ? items.indexOf(x) : -1, day = dayOf(b.d.day ?? 'Thu'), later = at === 'later', gap = gaps(items)[0];
   const num = (f: Field, by: 1 | -1) => { if (!x) return; const next = step(items, x.key, f, by), d = minutes(next) - total; b.change({ items: next }); setEffect(d ? `${d > 0 ? '+' : '−'}${Math.abs(d)} min` : f === 'load' ? 'same time' : 'under a minute'); };
@@ -32,7 +32,7 @@ export function Take8({ state }: { state: string }) {
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
       <Week on={b.d.day} busy={{ [b.d.day ?? 'Thu']: b.d.name }} onPick={() => undefined} />
       <Arrive><Box bg={l.raised} r={l.round} p={18} g={12}><Box row jc="space-between" ai="flex-end"><Box f><T s="small" soft>{b.d.weeks > 1 ? `${day.name}s, ${dateIn(day.id, 1)} to ${dateIn(day.id, b.d.weeks)}` : `${day.name}, ${day.date}`}</T><T s="head" head>{b.d.name || `${day.name} ${limit}`}</T></Box><Box ai="flex-end"><T s="number">{total}</T><T s="small" soft>min, about</T></Box></Box>
-        <Box row g={3} h={10}>{groups(items).map((g) => <View key={g[0].key} style={{ flex: secondsIn(g), backgroundColor: l.main, borderRadius: 5, opacity: g.length > 1 ? 1 : 0.55 } as object} />)}<View style={{ flex: Math.max(1, limit * 60 - seconds(items)), backgroundColor: l.quiet, borderRadius: 5 } as object} /></Box>
+        <Box row g={3} h={10}>{groups(items).map((g) => <View key={g[0].key} style={[{ flex: secondsIn(g), backgroundColor: l.main, opacity: g.length > 1 ? 1 : 0.55 }, st.share]} />)}<View style={[{ flex: Math.max(1, limit * 60 - seconds(items)), backgroundColor: l.quiet }, st.share]} /></Box>
         {items.map((o) => <Box key={o.key} row jc="space-between" g={8}><T f>{moveOf(o.move).name}</T><T soft>{say(o)}</T></Box>)}</Box></Arrive>
       <T soft>Saved. It starts when you press Start.</T>
       <Box row wrap g={18}><Link testID="tbw-open" label="Open the minutes" onPress={() => go('build')} /><Link label="Copy into 20 minutes" testID="tbw-copy" onPress={() => { setLimit(20); setSel(null); b.change({ name: 'Thursday 20', weeks: 1 }); go('build'); }} /></Box>
@@ -86,11 +86,11 @@ function Rail({ limit, mark, scale }: { limit: number; mark: number; scale: numb
 function Slot({ g, high, sel, onPick }: { g: readonly Item[]; high: number; sel: string | null; onPick: (key: string) => void }) {
   const l = useLook(), h = useGlide(high);
   return (
-    <Animated.View style={{ minHeight: h, flexDirection: 'row', gap: 3 } as object}>
+    <Animated.View style={[st.slot, { minHeight: h }]}>
       {g.map((x, n) => { const on = sel === x.key; return <Tap key={x.key} testID={`tbw-slot-${x.key}`} on={on} label={`${moveOf(x.move).name}, ${say(x)}${g.length > 1 ? ', back to back' : ''}`} onPress={() => onPick(x.key)} f r={l.small + 4} bg={on ? l.wash : l.raised} bw={1.5} bc={on ? l.main : l.raised} pl={12} pr={10} py={5} row g={10} down={l.quietDown}>
         {n ? null : <Box w={4} self="stretch" g={3}>{Array.from({ length: x.sets }, (_, s) => <Box key={s} f bg={l.main} r={2} op={0.75} />)}</Box>}
         <Box f><T s={g.length > 1 ? 'small' : 'name'} b lines={2}>{moveOf(x.move).name}</T><T s="small" soft lines={1}>{g.length > 1 ? `${x.sets} × ${x.amount}` : say(x, 'open')}</T></Box>{g.length > 1 ? null : <T s="small" soft>{`${Math.round(secondsIn(g) / 60)} min`}</T>}</Tap>; })}
     </Animated.View>
   );
 }
-function Bar2({ h, over }: { h: number; over: boolean }) { const l = useLook(), v = useGlide(h); return <Animated.View style={{ height: v, width: '72%', borderRadius: 8, backgroundColor: over ? l.quietDown : l.main } as object} />; }
+function Bar2({ h, over }: { h: number; over: boolean }) { const l = useLook(), v = useGlide(h); return <Animated.View style={[st.column, { height: v, backgroundColor: over ? l.quietDown : l.main }]} />; }

@@ -5,16 +5,16 @@ Open one with `?gallery=1&page=set-tbw&chrome=0&v=1` (to `v=10`) and add `&state
 
 | | Idea | Starts from | Who fills in the numbers | Weeks | States |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Write it like a note | a blank page | you, in your own words; a line without numbers can stay open | same page, one growing number | start, blank, pasted, gap, when, saved, later |
-| 2 | From your trainer's sheet | a photo that stays the original | the sheet; every unclear line asks | the sheet's own weeks | start, photo, cut, ask, read, gap, weeks, saved, later |
-| 3 | Starts from a sentence | a sentence you can change word by word | Form, shown in the sentence | a clause at the end of the sentence | start, built, word, unsure, gap, weeks, saved, later |
-| 4 | Collect it from what you have done | past days in Progress | your last real numbers | each time starts from the last one | start, some, mix, gap, when, saved, later, empty |
-| 5 | Point at the body | parts of the body | one question about how a set should feel | a day and a length | start, body, chosen, part, feel, whole, gap, when, saved, later |
-| 6 | Four places to fill | a short menu | a phrase for each place | one place grows, in dated editions | start, blank, some, choose, gap, words, weeks, saved, later |
-| 7 | The week comes first | a title on a day | later, whenever you like | pencilled ahead | start, write, clash, day, inside, gap, weeks, saved, ahead, later |
-| 8 | Fill the minutes | the time you have | drawn to scale, changed at the foot | the minutes are what is held | start, build, open, pair, over, gap, weeks, saved, later |
-| 9 | Set the first and last week | movements in the order you tap | you, for two weeks; the rest is drawn between | the program is the page | start, pick, ends, week, gap, saved, later |
-| 10 | Build from your own pieces | pairs and single movements you keep | kept inside each piece | trade a piece partway | start, new, build, edit, gap, weeks, saved, later |
+| 1 | Write it like a note | a blank page | you, in your own words; a line without numbers can stay open | same page, one growing number | start, blank, pasted, missing, when, saved, later |
+| 2 | From your trainer's sheet | a photo that stays the original | the sheet; every unclear line asks | the sheet's own weeks | start, photo, cut, ask, read, missing, weeks, saved, later |
+| 3 | Starts from a sentence | a sentence you can change word by word | Form, shown in the sentence | a clause at the end of the sentence | start, built, word, unsure, missing, weeks, saved, later |
+| 4 | Collect it from what you have done | past days in Progress | your last real numbers | each time starts from the last one | start, some, mix, missing, when, saved, later, empty |
+| 5 | Point at the body | parts of the body | one question about how a set should feel | a day and a length | start, body, chosen, part, feel, whole, missing, when, saved, later |
+| 6 | Four places to fill | a short menu | a phrase for each place | one place grows, in dated editions | start, blank, some, choose, missing, words, weeks, saved, later |
+| 7 | The week comes first | a title on a day | later, whenever you like | pencilled ahead | start, write, clash, day, inside, missing, weeks, saved, ahead, later |
+| 8 | Fill the minutes | the time you have | drawn to scale, changed at the foot | the minutes are what is held | start, build, open, pair, over, missing, weeks, saved, later |
+| 9 | Set the first and last week | movements in the order you tap | you, for two weeks; the rest is drawn between | the program is the page | start, pick, ends, week, missing, saved, later |
+| 10 | Build from your own pieces | pairs and single movements you keep | kept inside each piece | trade a piece partway | start, new, build, edit, missing, weeks, saved, later |
 
 ## Patterns borrowed from elsewhere
 

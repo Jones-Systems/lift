@@ -19,7 +19,7 @@ const seed = () => { const all = CARD.map((c) => item(MOVE[c.id], { ...START[c.i
 const ROW = 38;
 
 export function Take2({ state }: { state: string }) {
-  const l = useLook(), room = useRoom(), b = useBuild(seed, shift), [at, go] = useState<At>(({ photo: 'photo', cut: 'cut', ask: 'ask', read: 'read', gap: 'read', weeks: 'weeks', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? 'plan');
+  const l = useLook(), room = useRoom(), b = useBuild(seed, shift), [at, go] = useState<At>(({ photo: 'photo', cut: 'cut', ask: 'ask', read: 'read', missing: 'read', weeks: 'weeks', saved: 'saved', later: 'later' } as Record<string, At>)[state] ?? 'plan');
   useTell(at);
   const [q, setQ] = useState(0), [seen, setSeen] = useState(at === 'photo' ? 0 : CARD.length), [open, setOpen] = useState<string | null>(at === 'later' ? 'c1' : null), [out, setOut] = useState<readonly string[]>([]), [asks, setAsks] = useState<readonly string[]>([]), [hush, setHush] = useState(false), [weeks, setWeeks] = useState(4), [day, setDay] = useState<'Thu' | 'Fri' | string>('Thu'), [reading, setReading] = useState(false);
   const rows = useItemRows(b, (k) => setOpen(open === k ? null : k)), items = b.d.items, lineOf = (key: string) => CARD.find((c) => c.id === key), gap = gaps(items)[0];
@@ -70,7 +70,7 @@ export function Take2({ state }: { state: string }) {
   if (at === 'weeks') return (
     <Page g={18} head={<Bar back={() => go('read')} title="Days and weeks" />} foot={<Btn testID="tbw-save" label={weeks > 1 ? `Save ${inWords(weeks)} weeks` : 'Save'} onPress={() => go('saved')} />}>
       <T s="head" head>{`The card has ${inWords(weeks === 3 ? 3 : 4)} weeks on it`}</T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -l.side, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: l.side, gap: 12 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -l.side, flexGrow: 0 }} contentContainerStyle={[st.aside, { paddingHorizontal: l.side }]}>
         {Array.from({ length: weeks > 1 ? weeks : 4 }, (_, w) => (
           <Box key={w} w={196} bg={w && weeks === 1 ? l.quiet : l.wash} op={w && weeks === 1 ? 0.5 : 1} r={l.round + 2} p={16} g={6}><T b>{`Week ${w + 1}`}</T><T s="small" soft>{dateIn(day as 'Thu', w + 1)}</T>
             {items.map((x) => { const c = lineOf(x.key), reps = c?.weeks[w], up = w > 0 && c && reps !== c.weeks[w - 1]; return <Box key={x.key} row jc="space-between" g={8}><T s="small" f lines={1}>{moveOf(x.move).name}</T><T s="small" b={!!up} c={up ? l.main : undefined}>{`${x.sets} × ${reps ?? x.amount}`}</T></Box>; })}
@@ -89,7 +89,7 @@ export function Take2({ state }: { state: string }) {
       <T soft>{later ? 'Week 1 is done and stays as it was. The card never changes: your own numbers stand beside it.' : 'Each movement keeps its line from the card. Tap one to change it.'}</T>
       <Changed b={b} at="gap0" />
       {items.map((x, i) => { const c = lineOf(x.key), on = open === x.key, first = c ? START[c.id] : undefined, diff = !!c && later && x.key === 'c1' ? x.load !== first?.load : !!c && first?.load !== undefined && first.load !== null && x.load !== first.load; return rows.row(x.key, (
-        <Box key={x.key} py={8} bb={i < items.length - 1 ? 1 : 0} bc={l.line}>
+        <Box key={x.key} py={8}>
           <Box row ai="flex-start"><Tap testID={`tbw-row-${i + 1}`} label={`${moveOf(x.move).name}, ${say(x)}`} expanded={on} onPress={() => setOpen(on ? null : x.key)} f g={6} py={4} down={l.quiet} r={l.small}>
             {c ? <Strip c={c} /> : <T s="small" soft>Your own addition</T>}
             <Box><T s="name">{moveOf(x.move).name}</T><T soft>{`${say(x)}${x.pair ? ', back to back' : ''}`}{diff ? <T c={l.main} b>{`  Card says ${first?.load} lb`}</T> : null}</T></Box>
@@ -128,7 +128,7 @@ function Closer({ line }: { line: string }) {
 }
 /** One line cut out of the card. */
 function Strip({ c }: { c: CardLine }) {
-  return <View style={{ backgroundColor: paper.paper, boxShadow: '0 1px 4px #1c2c3b26', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4 } as object}><Box row g={10}><Mono dim>{c.label}</Mono><Mono strong>{c.text}</Mono><Mono>{c.numbers}</Mono><Box row><Mono>{c.at}</Mono>{c.smudged ? <Smudge /> : null}</Box></Box></View>;
+  return <View style={[st.mark, { backgroundColor: paper.paper, boxShadow: '0 1px 4px #1c2c3b26', alignSelf: 'flex-start' } as object]}><Box row g={10}><Mono dim>{c.label}</Mono><Mono strong>{c.text}</Mono><Mono>{c.numbers}</Mono><Box row><Mono>{c.at}</Mono>{c.smudged ? <Smudge /> : null}</Box></Box></View>;
 }
 function Thumb() { const l = useLook(); return <View style={{ backgroundColor: paper.paper, boxShadow: '0 2px 8px #1c2c3b26' } as object}><Box w={54} h={70} p={8} g={5}>{[0.8, 1, 0.7, 0.9, 0.6].map((w, i) => <Box key={i} h={4} r={2} bg={i ? l.quietDown : l.soft} w={`${w * 100}%` as `${number}%`} />)}</Box></View>; }
 export function Typed({ place, onSend }: { place: string; onSend: (words: string) => void }) {
