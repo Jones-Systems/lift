@@ -77,7 +77,7 @@ function Start({ x, onStart }: { x: Session; onStart: () => void }) {
   const { s, act, turn } = x;
   return (
     <Before session={x} onStart={onStart}>
-      <Switch label="Read my cues aloud" note={s.on ? 'Starts with your first set. Say “too fast” while it reads and it changes.' : 'You can also turn it on during a set.'} on={s.on} onPress={() => turn(!s.on)} testID="msc-on" style={g.t4} />
+      <Switch label="Read my cues aloud" note={s.on ? 'Starts with your first set. Tap “Too fast” while it reads, and it slows down.' : 'You can also turn it on during a set.'} on={s.on} onPress={() => turn(!s.on)} testID="msc-on" style={g.t4} />
       <View style={g.t2}>{MOVES.map((m, i) => { const own = s.own[m.id]; return <MoveLine key={m.id} index={i} note={s.on ? (own && !samePace(own, s.all) ? paceLine(own) : 'Read the usual way') : undefined} right={own ? <Chip label="Usual" onPress={() => act({ type: 'same', move: m.id, note: { at: 'start', text: `${m.name} is read the usual way again.` } })} testID={`msc-usual-${m.id}`} /> : null} />; })}</View>
       <Changed note={s.note} at="start" onUndo={() => act({ type: 'undo' })} style={g.t2} />
       <Credit style={g.t6} />

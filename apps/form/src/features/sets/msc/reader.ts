@@ -6,6 +6,8 @@ import { sayMs, type Item } from './model';
 
 /** A browser driven by a script never speaks: checks and screenshots run on machines with people near them. */
 const driven = (): boolean => typeof navigator !== 'undefined' && navigator.webdriver === true;
+/** Nothing speaks before the person has tapped the page, whatever a version asks for. */
+const touched = (): boolean => typeof navigator === 'undefined' || (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive !== false;
 const voice = (): SpeechSynthesis | null => (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window && !driven() ? window.speechSynthesis : null);
 const hasVoice = (): boolean => (voice()?.getVoices().length ?? 0) > 0;
 
@@ -37,7 +39,7 @@ export function useReader(audible: boolean): Reader {
         if (said || mine !== turn.current) return; said = true; if (timer.current) clearTimeout(timer.current);
         setNow({ stamp: id, index, item, phase: 'wait', ms: item.wait, preview }); timer.current = setTimeout(() => { if (mine === turn.current) next(); }, item.wait);
       };
-      if (loud.current && hasVoice()) {
+      if (loud.current && touched() && hasVoice()) {
         const u = new SpeechSynthesisUtterance(item.text); u.lang = 'en-US'; u.rate = item.speed; u.onend = pause; u.onerror = pause; voice()?.speak(u);
         // Some browsers never report the end.
         timer.current = setTimeout(pause, long * 2 + 600);
