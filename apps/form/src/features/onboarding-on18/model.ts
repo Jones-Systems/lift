@@ -52,7 +52,7 @@ export const GOALS: readonly { id: GoalId; label: string; light: Light; shot: Sh
   { id: 'stairs', label: 'Stairs and hills', light: { main: ['quads', 'gluteMax'], help: ['calves', 'gluteMed'] }, shot: { turn: 62 },
     reply: 'Every step up is your thighs and hips lifting your whole weight. Your plan trains both from the first workout.' },
   { id: 'carry', label: 'Lifting and carrying', light: { main: ['lats', 'trapMid', 'gluteMax'], help: ['forearm', 'erectors'] }, shot: { turn: 152 },
-    reply: 'Bags and boxes hang from your upper back and start at your hips. Those are the parts your plan works on.' },
+    reply: 'A bag hangs from your hands, your upper back holds it, and your hips lift it. Your plan trains all three.' },
   { id: 'steady', label: 'Steady and independent', light: { main: ['calves', 'gluteMed'], help: ['quads', 'shin'] }, shot: { turn: 112 }, source: 'strength',
     reply: 'Balance is held by the ankles and the sides of the hips. In published reviews, strength training improved balance and walking speed.' },
   { id: 'joints', label: 'Easier on my joints', light: { main: ['quads', 'gluteMax'], help: ['erectors', 'abs', 'hams'] }, shot: { turn: 38 }, source: 'joints',
@@ -95,19 +95,19 @@ export const EXPERIENCES: readonly { id: Experience; label: string; detail: stri
 
 export const AGES: readonly { id: AgeId; label: string; source: SourceId; reply: string }[] = [
   { id: '35', label: '35 to 49', source: 'strength', reply: 'We will show you results from adults in general. Across many reviews, training improved strength, balance and walking speed.' },
-  { id: '50', label: '50 to 64', source: 'over50', reply: 'We will show you results from people 50 and over. In pooled trials they got 24 to 33% stronger.' },
-  { id: '65', label: '65 to 74', source: 'over50', reply: 'We will show you results from people 50 and over. In pooled trials they got 24 to 33% stronger.' },
+  { id: '50', label: '50 to 64', source: 'over50', reply: 'We will show you results from people 50 and over. In pooled trials, mostly supervised, they got 24 to 33% stronger.' },
+  { id: '65', label: '65 to 74', source: 'over50', reply: 'We will show you results from people 50 and over. In pooled trials, mostly supervised, they got 24 to 33% stronger.' },
   { id: '75', label: '75 or over', source: 'over85', reply: 'In one supervised trial, adults over 85 gained muscle and strength as well as people of 65 to 75.' },
 ];
 
 export type Period = Readonly<{ id: string; label: string; title: string; feel: string; honest: string; source?: SourceId; glow: number }>;
 export const PERIODS = (age: AgeId | null): readonly Period[] => [
-  { id: 'first', label: 'First days', glow: 0.22, source: 'safety', title: 'New movements, light effort', feel: 'You finish feeling you could have done more. That is the idea.', honest: 'Some soreness a day or two later is common and usually fades within days. Sharp pain is not part of it: stop there.' },
-  { id: 'weeks', label: 'First weeks', glow: 0.42, source: 'habit', title: 'It starts to feel familiar', feel: 'You stop thinking about where your feet go. The low chair gets less of your attention.', honest: 'Practice usually comes first: steadier, surer movement. Visible change takes longer. In studies, new habits took 18 to 254 days to settle.' },
+  { id: 'first', label: 'First days', glow: 0.22, source: 'safety', title: 'New movements, light effort', feel: 'You finish feeling you could have done more. Some soreness a day or two later is common and usually fades within days. Sharp pain is different: stop there.', honest: 'Exercise programs did not raise the risk of serious harm. Minor complaints were somewhat more common.' },
+  { id: 'weeks', label: 'First weeks', glow: 0.42, source: 'habit', title: 'It starts to feel familiar', feel: 'The movements ask for less thinking. Steadier movement often comes first, and visible change takes longer. People differ here.', honest: 'New habits took 18 to 254 days to settle. Missing one day did not set people back.' },
   { id: 'months', label: 'Months', glow: 0.72, source: age === null || age === '35' ? 'vary' : 'over50', title: 'Strength you can use', feel: 'This is often where people notice bags, stairs or a stubborn jar. You may notice it sooner, later or mainly in the weights.',
-    honest: age === null || age === '35' ? 'In one 12-week study everyone did the same program. Gains ran from 0 to 250%.' : 'Pooled trials of people 50 and over: 24 to 33% stronger. In one 12-week study, single results ran from 0 to 250%.' },
-  { id: 'year', label: 'A year on', glow: 1, source: 'enjoy', title: 'Part of the week', feel: 'Gains come more slowly now. Keeping them is worth as much.', honest: 'In a year-long study, enjoying it was the best sign of who would still be training. Swap whatever you do not like.' },
-  { id: 'break', label: 'If you stop', glow: 0.5, source: 'pause', title: 'A missed week is fine', feel: 'You pick up where it feels right. form lowers the first session back and says so.', honest: 'After a 10-week break, people in one trial caught up with those who never stopped.' },
+    honest: age === null || age === '35' ? 'Everyone did the same 12-week program. Gains in strength ran from 0 to 250%.' : 'People 50 and over got 24 to 33% stronger, mostly with supervision. In one 12-week study, single results ran from 0 to 250%.' },
+  { id: 'year', label: 'A year on', glow: 1, source: 'enjoy', title: 'Part of the week', feel: 'By now it is less about more, and more about keeping it. Swap whatever you do not like.', honest: 'Among 250 new gym members, enjoying it was the strongest sign of who would still be training a year later.' },
+  { id: 'break', label: 'If you stop', glow: 0.5, source: 'pause', title: 'A missed week is fine', feel: 'You pick up where it feels right. form lowers the first session back and says so.', honest: 'After a 10-week break, people around 32 caught up with those who never stopped. Older men in another study were back in under eight weeks.' },
 ];
 
 export const PLACES: readonly { id: PlaceId; label: string; tools: readonly Tool[] }[] = [
@@ -120,12 +120,14 @@ export const LENGTHS: readonly { id: Minutes; label: string; detail: string }[] 
 export const AREAS: readonly { id: AreaId; label: string; noun: string }[] = [
   { id: 'neck', label: 'Neck', noun: 'neck' }, { id: 'shoulder', label: 'Shoulder', noun: 'shoulder' }, { id: 'upper-back', label: 'Upper back', noun: 'upper back' },
   { id: 'lower-back', label: 'Lower back', noun: 'lower back' }, { id: 'elbow-wrist', label: 'Elbow or wrist', noun: 'elbow or wrist' }, { id: 'hip', label: 'Hip', noun: 'hip' },
-  { id: 'knee', label: 'Knee', noun: 'knee' }, { id: 'ankle-foot', label: 'Ankle or foot', noun: 'ankle or foot' }, { id: 'balance', label: 'Balance', noun: 'balance' }, { id: 'other', label: 'Something else', noun: 'other area' },
+  { id: 'knee', label: 'Knee', noun: 'knee' }, { id: 'ankle-foot', label: 'Ankle or foot', noun: 'ankle or foot' }, { id: 'balance', label: 'Balance', noun: 'balance' }, { id: 'other', label: 'Something else', noun: 'marked area' },
 ];
 export const areasPhrase = (areas: readonly AreaId[]): string => {
   const nouns = AREAS.filter((a) => areas.includes(a.id)).map((a) => a.noun);
   return nouns.length < 2 ? nouns.join('') : `${nouns.slice(0, -1).join(', ')} and ${nouns[nouns.length - 1]}`;
 };
+
+const list = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /* ---------------- movements ---------------- */
 
@@ -134,7 +136,7 @@ export type Shown = 'exact' | 'near' | 'muscles';
 export type Move = Readonly<{ id: string; slot: SlotId; name: string; pose: PoseId; shot: Shot; needs: Tool | null; shown: Shown; shownNote?: string; load: 'bodyweight' | 'light' | 'band'; light: Light; cues: readonly string[]; hold?: number; at: number; level: 1 | 2 | 3 }>;
 const L = (main: Group[], help: Group[]): Light => ({ main, help });
 const SQUAT = L(['quads', 'gluteMax'], ['adductors', 'erectors']), HINGE = L(['hams', 'gluteMax'], ['erectors']), PUSH = L(['pecs', 'triceps'], ['deltFront', 'abs']), PULL = L(['lats', 'trapMid'], ['biceps', 'deltRear']);
-const PRESS = L(['deltFront', 'triceps'], ['deltSide', 'trapUpper']), LUNGE = L(['quads', 'gluteMax'], ['hams', 'gluteMed']), CALF = L(['calves'], ['shin']), CORE = L(['abs', 'obliques'], ['serratus', 'deltFront']), RAISE = L(['deltSide'], ['deltFront', 'trapUpper']);
+const PRESS = L(['deltFront', 'triceps'], ['deltSide', 'trapUpper']), LUNGE = L(['quads', 'gluteMax'], ['hams', 'gluteMed']), CALF = L(['calves'], []), CORE = L(['abs', 'obliques'], ['serratus', 'deltFront']), RAISE = L(['deltSide'], ['deltFront', 'trapUpper']);
 export const MOVES: readonly Move[] = [
   { id: 'sit-to-stand', slot: 'squat', name: 'Sit to stand', pose: 'sit-to-stand', shot: { turn: 58 }, needs: null, shown: 'exact', load: 'bodyweight', light: SQUAT, at: 1, level: 1, cues: ['Feet under your knees, chest a little forward', 'Press the whole foot into the floor', 'Lower slowly until you touch the seat'] },
   { id: 'high-chair', slot: 'squat', name: 'Sit to stand, higher seat', pose: 'sit-to-stand', shot: { turn: 58 }, needs: null, shown: 'near', shownNote: 'Your seat is higher than the one shown, so your knees bend less.', load: 'bodyweight', light: SQUAT, at: 0.7, level: 1, cues: ['Use a firm seat with a cushion on it', 'Press the whole foot into the floor', 'Stop where it stays comfortable'] },
@@ -178,15 +180,27 @@ export function reasonFor(slot: SlotId, a: Answers): string {
 /** Slots an area loads. If something there is new or getting worse they wait until it has been looked at. */
 const LOADS: Record<AreaId, readonly SlotId[]> = {
   knee: ['squat', 'lunge'], 'lower-back': ['hinge', 'pull', 'core'], shoulder: ['push', 'press', 'pull', 'raise', 'core'], 'elbow-wrist': ['push', 'press', 'pull', 'core', 'raise'],
-  hip: ['squat', 'hinge', 'lunge'], 'ankle-foot': ['calf', 'lunge'], neck: ['press', 'pull', 'raise'], 'upper-back': ['pull', 'press'], balance: [], other: [],
+  hip: ['squat', 'hinge', 'lunge'], 'ankle-foot': ['calf', 'lunge'], neck: ['press', 'pull', 'raise'], 'upper-back': ['pull', 'press', 'hinge'], balance: [], other: [],
 };
-/** The gentler version for an area to go easy on, when nothing there is getting worse. `null` leaves the movement out for now. */
-const EASIER: Partial<Record<AreaId, Partial<Record<SlotId, string | null>>>> = {
-  knee: { squat: 'high-chair', lunge: null }, hip: { squat: 'high-chair', lunge: null }, 'lower-back': { hinge: 'hip-hinge', core: 'counter-plank' }, shoulder: { push: 'counter-push-up', press: 'reach-up', raise: null, core: 'counter-plank' },
-  'elbow-wrist': { push: 'counter-push-up', core: 'counter-plank' }, neck: { press: 'reach-up', raise: null }, 'ankle-foot': { calf: 'calf-raise', lunge: null }, balance: { lunge: null, calf: 'calf-raise', core: 'counter-plank' },
+/** The gentler versions for an area to go easy on, best first; the first one the equipment allows is used. `null` leaves the movement out for now. */
+const PULLS = ['dumbbell-row', 'band-row', 'towel-row'];
+const EASIER: Record<Exclude<AreaId, 'other'>, Partial<Record<SlotId, readonly string[] | null>>> = {
+  knee: { squat: ['high-chair'], lunge: null }, hip: { squat: ['high-chair'], hinge: ['hip-hinge'], lunge: null },
+  'lower-back': { squat: ['sit-to-stand'], hinge: ['hip-hinge'], press: ['dumbbell-press', 'reach-up'], lunge: ['step-back-lunge'], pull: PULLS, push: ['counter-push-up'], core: ['counter-plank'] },
+  shoulder: { squat: ['goblet-squat', 'sit-to-stand'], push: ['counter-push-up'], press: ['reach-up'], pull: PULLS, raise: null, core: ['counter-plank'] },
+  'elbow-wrist': { squat: ['sit-to-stand'], hinge: ['hip-hinge'], push: ['counter-push-up'], press: ['reach-up'], pull: ['band-row', 'towel-row'], raise: null, core: ['counter-plank'], calf: ['calf-raise'], lunge: ['step-back-lunge'] },
+  neck: { squat: ['goblet-squat', 'sit-to-stand'], hinge: ['hip-hinge'], press: ['reach-up'], pull: PULLS, raise: null }, 'upper-back': { squat: ['goblet-squat', 'sit-to-stand'], hinge: ['hip-hinge'], press: ['reach-up'], pull: PULLS },
+  'ankle-foot': { squat: ['sit-to-stand'], calf: ['calf-raise'], lunge: null }, balance: { squat: ['sit-to-stand'], lunge: null, calf: ['calf-raise'], core: ['counter-plank'] },
 };
+/** The movements an area changes. Marking it lets go of earlier swaps there, so the gentler version is what stands. */
+export const touchedBy = (area: AreaId): readonly SlotId[] => (area === 'other' ? Object.keys(PURPOSE) as SlotId[] : Object.keys(EASIER[area]) as SlotId[]);
+export const swapsWithout = (swaps: Answers['swaps'], area: AreaId): Answers['swaps'] => Object.fromEntries(Object.entries(swaps).filter(([slot]) => !touchedBy(area).includes(slot as SlotId)));
+/** The marked areas whose gentler versions all still stand. */
+export const keptEasy = (a: Answers): readonly AreaId[] => a.areas.filter((x) => !touchedBy(x).some((slot) => a.swaps[slot]));
 
-const ORDER: Record<'A' | 'B', readonly SlotId[]> = { A: ['squat', 'push', 'pull', 'core', 'calf', 'raise', 'hinge'], B: ['hinge', 'press', 'pull', 'lunge', 'core', 'push', 'squat', 'calf'] };
+const ORDER: Record<'A' | 'B', readonly SlotId[]> = { A: ['squat', 'push', 'pull', 'core', 'calf', 'raise', 'hinge'], B: ['hinge', 'press', 'pull', 'lunge', 'push', 'core', 'squat', 'calf'] };
+/** Four movements leave no room for a second look at the chest, so the short B presses forward instead of overhead. */
+const SHORT_B: readonly SlotId[] = ['hinge', 'push', 'pull', 'lunge', 'squat', 'press', 'core', 'calf'];
 export const COUNT: Record<Minutes, number> = { 20: 4, 30: 5, 45: 6 };
 const LEVEL: Record<Experience, number> = { new: 1, returning: 2, regular: 3 };
 
@@ -194,13 +208,15 @@ const LEVEL: Record<Experience, number> = { new: 1, returning: 2, regular: 3 };
 export const choicesFor = (slot: SlotId, a: Answers): readonly Move[] => MOVES.filter((m) => m.slot === slot && (m.needs === null || a.tools.includes(m.needs)));
 /** Picks a version: a swap by hand first, then a gentler one for an area, then the fullest one that suits the experience. */
 export function versionOf(slot: SlotId, a: Answers): { move: Move | null; because?: string } {
-  const options = choicesFor(slot, a), swapped = options.find((m) => m.id === a.swaps[slot]);
+  const options = choicesFor(slot, a), swapped = options.find((m) => m.id === a.swaps[slot]), noun = (area: AreaId) => AREAS.find((x) => x.id === area)!.noun;
   if (swapped) return { move: swapped };
-  for (const area of a.areas) {
-    const easier = EASIER[area]?.[slot];
-    if (easier === null) return { move: null, because: `Left out for now, to go easy on your ${AREAS.find((x) => x.id === area)!.noun}.` };
-    if (easier) return { move: moveOf(easier), because: `A gentler version, to go easy on your ${AREAS.find((x) => x.id === area)!.noun}.` };
-  }
+  const eased = a.areas.flatMap((area) => (area === 'other' || EASIER[area][slot] === undefined ? [] : [{ area, to: EASIER[area][slot]! as readonly string[] | null }]));
+  const out = eased.find((x) => x.to === null);
+  if (out) return { move: null, because: `Left out for now, to go easy on your ${noun(out.area)}.` };
+  const gentle = eased.flatMap((x) => { const move = x.to!.map((id) => options.find((m) => m.id === id)).find(Boolean); return move ? [{ area: x.area, move }] : []; })
+    .sort((x, y) => x.move.level - y.move.level || Number(!!x.move.needs) - Number(!!y.move.needs))[0];
+  if (gentle) return { move: gentle.move, because: `Chosen to go easy on your ${noun(gentle.area)}.` };
+  if (a.areas.includes('other')) { const lightest = options.filter((m) => m.id !== 'high-chair')[0]; if (lightest) return { move: lightest, because: 'The lightest version, because you marked something else.' }; }
   const level = LEVEL[a.experience ?? 'new'], fit = options.filter((m) => m.level <= level && m.id !== 'high-chair');
   // With a weight at hand the weighted version wins; otherwise the hardest version that suits the experience.
   const best = [...fit].sort((x, y) => (y.level - x.level) || (Number(!!y.needs) - Number(!!x.needs)))[0] ?? options[0];
@@ -218,11 +234,12 @@ export type Waiting = Readonly<{ slot: SlotId; name: string; why: string }>;
 export type Workout = Readonly<{ id: 'A' | 'B'; name: string; parts: readonly Part[]; waiting: readonly Waiting[] }>;
 export const setsOf = (a: Answers): number => (a.minutes === 20 || a.experience !== 'regular' ? 2 : 3);
 export const REPS = 10;
+const PART_WORD: Record<SlotId, string> = { squat: 'legs', hinge: 'hips', push: 'push', pull: 'pull', press: 'reach', lunge: 'legs', calf: 'calves', core: 'core', raise: 'shoulders' };
 export const PART_NAME: Record<SlotId, string> = { squat: 'Squats', hinge: 'Hip hinges', push: 'Push-ups and presses', pull: 'Rows', press: 'Overhead work', lunge: 'Lunges', calf: 'Calf raises', core: 'Planks', raise: 'Side raises' };
 
 export function workoutOf(id: 'A' | 'B', a: Answers): Workout {
   const checking = a.worsening === 'yes' || a.worsening === 'unsure', parts: Part[] = [], waiting: Waiting[] = [];
-  for (const slot of ORDER[id]) {
+  for (const slot of id === 'B' && a.minutes === 20 ? SHORT_B : ORDER[id]) {
     if (parts.length >= COUNT[a.minutes]) break;
     const area = checking ? a.areas.find((x) => LOADS[x].includes(slot)) : undefined;
     if (area) { waiting.push({ slot, name: PART_NAME[slot], why: `Waits until your ${AREAS.find((x) => x.id === area)!.noun} has been checked.` }); continue; }
@@ -231,7 +248,10 @@ export function workoutOf(id: 'A' | 'B', a: Answers): Workout {
     if (parts.some((p) => p.move.id === move.id)) continue;
     parts.push({ slot, move, why: reasonFor(slot, a), eased: because, sets: Array.from({ length: setsOf(a) }, (_, i) => ({ key: `${move.id}:${i}`, reps: a.reps[`${move.id}:${i}`] ?? move.hold ?? REPS })) });
   }
-  return { id, name: id === 'A' ? 'Legs, push and pull' : 'Hips, back and reach', parts, waiting };
+  const words = [...new Set(parts.map((p) => PART_WORD[p.slot]))].slice(0, 3), name = words.length ? list(words) : 'nothing yet';
+  // What the person asked for comes first in the workout, while they are fresh.
+  const wanted = (p: Part) => (a.goals.some((g) => GOAL_SLOTS[g].includes(p.slot)) ? 0 : 1);
+  return { id, name: name[0].toUpperCase() + name.slice(1), parts: [...parts].sort((x, y) => wanted(x) - wanted(y)), waiting };
 }
 /** Workouts alternate through the chosen days, so each half of the plan comes round. */
 export const workoutOn = (day: Day, a: Answers): 'A' | 'B' | null => { const i = [...a.days].sort((x, y) => x - y).indexOf(day); return i < 0 ? null : i % 2 ? 'B' : 'A'; };
@@ -244,7 +264,7 @@ export const lightOfWorkout = (w: Workout): Light => {
 export function coachOn(m: Move, a: Answers): readonly { id: string; ask: string; says: string }[] {
   const name = (g: Group) => MUSCLE[g].name.toLowerCase(), options = choicesFor(m.slot, a), gentler = options.filter((x) => x.level < m.level || (x.id === 'high-chair' && m.id !== 'high-chair'))[0];
   return [
-    { id: 'feel', ask: 'Where should I feel it?', says: `Mostly here: ${list(m.light.main.map(name))}. Helping: ${list(m.light.help.map(name))}. Muscles working is expected. Sharp pain, or pain that builds, is a reason to stop.` },
+    { id: 'feel', ask: 'Where should I feel it?', says: `Mostly here: ${list([...new Set(m.light.main.map(name))])}.${m.light.help.length ? ` Helping: ${list([...new Set(m.light.help.map(name))].filter((x) => !m.light.main.map(name).includes(x)))}.` : ''} Muscles working is expected. Sharp pain, or pain that builds, is a reason to stop.` },
     { id: 'hard', ask: m.load === 'bodyweight' ? 'How hard should it be?' : 'How heavy should it be?', says: m.hold ? 'Stop while you could still hold it for about five seconds more, and keep breathing.' : `Finish each set when one or two more would still be possible. ${m.load === 'bodyweight' ? 'If you have more left than that, slow the way down.' : 'If you have more left than that, go up a little next time. If you cannot reach the number, go lighter.'}` },
     { id: 'easier', ask: 'How do I make it easier?', says: gentler ? `Change to ${gentler.name.toLowerCase()}: ${gentler.cues[0].toLowerCase()}. You can also do fewer, or move through a smaller range.` : 'Do fewer, rest longer, or move through a smaller range. Hold on to something solid whenever you like.' },
   ];
@@ -260,14 +280,13 @@ export function coverage(a: Answers): readonly { name: string; days: number }[] 
   const lights = a.days.map((d) => lightOfWorkout(workoutOf(workoutOn(d, a)!, a)));
   return MAJOR.map((m) => ({ name: m.name, days: lights.filter((l) => m.groups.some((g) => l.main.includes(g) || l.help.includes(g))).length }));
 }
-const list = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const TIMES = ['no days', 'one day', 'two days', 'three days', 'four days', 'five days', 'six days', 'seven days'];
 export function weekReply(a: Answers): string {
   if (!a.days.length) return 'Choose at least one day. Two is what the guideline asks for.';
-  const cover = coverage(a), least = Math.min(...cover.map((c) => c.days)), short = cover.filter((c) => c.days < 2).map((c) => c.name);
+  const cover = coverage(a), least = Math.min(...cover.map((c) => c.days)), short = cover.filter((c) => c.days < 2).map((c) => c.name), waits = a.days.some((d) => workoutOf(workoutOn(d, a)!, a).waiting.length);
   if (a.days.length === 1) return 'One day counts. The guideline suggests two, and you can add the second whenever you like.';
   if (a.days.length > 4) return `${a.days.length} days leaves little room to recover at the start. Three is plenty, and you can add more later.`;
-  if (short.length) return `Most of the body works on two days or more. Your ${list(short)} ${short.length > 1 || short[0].endsWith('s') ? 'get' : 'gets'} less, because of what you left out.`;
+  if (short.length) return `Most of the body works on two days or more. Your ${list(short)} ${short.length > 1 || short[0].endsWith('s') ? 'get' : 'gets'} less, ${waits ? 'because of what is left out for now' : 'because the workouts are short'}.`;
   const apart = a.days.every((d) => !a.days.includes(((d + 1) % 7) as Day));
   return `Every major muscle group works on at least ${TIMES[least]}${apart ? ', with rest in between' : ''}.`;
 }
@@ -285,21 +304,21 @@ export function planChange(before: Answers, after: Answers): string | null {
 
 /** What a tap on the figure says. */
 export const MUSCLE: Record<Group, { name: string; does: string }> = {
-  abs: { name: 'Abdominals', does: 'Keep your trunk steady when you carry or reach.' }, adductors: { name: 'Inner thighs', does: 'Steady you when you squat or step sideways.' }, biceps: { name: 'Biceps', does: 'Bend the elbow: bags, children, shopping.' },
-  calves: { name: 'Calves', does: 'Push you off with every step.' }, cuff: { name: 'Rotator cuff', does: 'Keeps the shoulder centred as you reach.' }, deltFront: { name: 'Front of the shoulder', does: 'Lifts your arm to a shelf.' }, deltRear: { name: 'Back of the shoulder', does: 'Draws your arm back when you pull.' },
-  deltSide: { name: 'Side of the shoulder', does: 'Lifts your arm out to the side.' }, erectors: { name: 'Lower back', does: 'Holds you upright when you lean and lift.' }, forearm: { name: 'Forearm', does: 'Your grip: jars, bags, handrails.' }, gluteMax: { name: 'Glutes', does: 'Drive you up stairs and out of chairs.' },
-  gluteMed: { name: 'Side of the hip', does: 'Keeps your hips level on one leg.' }, hams: { name: 'Hamstrings', does: 'Work with the hips when you bend and lift.' }, lats: { name: 'Lats', does: 'Pull things toward you.' }, neck: { name: 'Neck', does: 'Holds your head steady.' },
-  obliques: { name: 'Side of the waist', does: 'Resist twisting when a bag hangs on one side.' }, pecs: { name: 'Chest', does: 'Pushes doors, and you, off the floor.' }, quads: { name: 'Front of the thigh', does: 'Straightens the knee: stairs, chairs, hills.' }, serratus: { name: 'Side of the ribs', does: 'Glides the shoulder blade as you reach.' },
-  shin: { name: 'Shin', does: 'Lifts your toes so they clear a curb.' }, trapLower: { name: 'Lower shoulder blade', does: 'Steadies the shoulder overhead.' }, trapMid: { name: 'Mid back', does: 'Draws the shoulder blades together.' }, trapUpper: { name: 'Upper back', does: 'Carries the weight of a bag.' }, triceps: { name: 'Back of the arm', does: 'Straightens the elbow when you push up.' },
+  abs: { name: 'Abdominals', does: 'Keeps your trunk steady when you carry or reach.' }, adductors: { name: 'Inner thigh', does: 'Steadies you when you squat or step sideways.' }, biceps: { name: 'Biceps', does: 'Bends the elbow: bags, boxes, a child to pick up.' },
+  calves: { name: 'Calves', does: 'Push you off with every step.' }, cuff: { name: 'Shoulder blade', does: 'Keeps the shoulder centred as you reach.' }, deltFront: { name: 'Shoulders', does: 'The front lifts your arm to a shelf.' }, deltRear: { name: 'Shoulders', does: 'The back draws your arm behind you when you pull.' },
+  deltSide: { name: 'Shoulders', does: 'The side lifts your arm away from you.' }, erectors: { name: 'Lower back', does: 'Holds you upright when you lean and lift.' }, forearm: { name: 'Forearms', does: 'Your grip: jars, bags, handrails.' }, gluteMax: { name: 'Glutes', does: 'Drive you up stairs and out of chairs.' },
+  gluteMed: { name: 'Side of hip', does: 'Keeps your hips level on one leg.' }, hams: { name: 'Hamstrings', does: 'Work with the hips when you bend and lift.' }, lats: { name: 'Side of back', does: 'Pulls things toward you.' }, neck: { name: 'Neck', does: 'Holds your head steady.' },
+  obliques: { name: 'Waist', does: 'Keeps you from twisting when a bag hangs on one side.' }, pecs: { name: 'Chest', does: 'Pushes a heavy door open, or your own body up from the floor.' }, quads: { name: 'Front of thigh', does: 'Straightens the knee: stairs, chairs, hills.' }, serratus: { name: 'Side of ribs', does: 'Glides the shoulder blade as you reach.' },
+  shin: { name: 'Shins', does: 'Lifts your toes so they clear a curb.' }, trapLower: { name: 'Middle back', does: 'Steadies the shoulder overhead.' }, trapMid: { name: 'Upper back', does: 'Draws the shoulder blades together.' }, trapUpper: { name: 'Upper shoulders', does: 'Carries the weight of a bag.' }, triceps: { name: 'Triceps', does: 'Straightens the elbow when you push up.' },
 };
 
 export type Lesson = Readonly<{ id: string; label: string; source: SourceId; plan: (a: Answers) => string; light: Light; shot: Shot; pose: PoseId; at: number }>;
 /** How a study turns into a choice in the plan. */
 export const LESSONS: readonly Lesson[] = [
-  { id: 'days', label: 'Whole body', source: 'twoDays', pose: 'stand', at: 0, shot: { turn: 28 }, light: L(['quads', 'pecs', 'deltFront', 'abs'], ['biceps', 'calves']), plan: (a) => (a.days.length > 1 ? `So your ${a.days.length} workouts are split to cover every major group at least twice, not one body part a day.` : 'So your one workout covers the whole body, and a second day is one tap away.') },
+  { id: 'days', label: 'Whole body', source: 'twoDays', pose: 'stand', at: 0, shot: { turn: 28 }, light: L(['quads', 'pecs', 'deltFront', 'abs'], ['biceps', 'calves']), plan: (a) => { const few = coverage(a).filter((c) => c.days < 2).map((c) => c.name); return a.days.length < 2 ? 'So your one workout reaches as much of the body as it can, and a second day is one tap away.' : few.length ? `So each workout trains several areas at once. For now your ${list(few)} ${few.length > 1 || few[0].endsWith('s') ? 'fall' : 'falls'} short of two days.` : `So your ${a.days.length} workouts share the work, and every major group comes round at least twice.`; } },
   { id: 'effort', label: 'Effort', source: 'effort', pose: 'sit-to-stand', at: 1, shot: { turn: 60 }, light: SQUAT, plan: () => 'So every set ends when you could still do one or two more. You never have to find your limit.' },
   { id: 'range', label: 'Full range', source: 'range', pose: 'bodyweight-hinge', at: 1, shot: { turn: 96 }, light: HINGE, plan: () => 'So the plan asks for the longest range that stays comfortable before it asks for more weight.' },
-  { id: 'less', label: 'Few sets', source: 'firstYear', pose: 'push-up', at: 0.5, shot: { turn: 54, tilt: 10 }, light: PUSH, plan: (a) => `So you start with ${setsOf(a)} sets of each movement. A short session still counts.` },
+  { id: 'less', label: 'Few sets', source: 'firstYear', pose: 'push-up', at: 0.5, shot: { turn: 54, tilt: 10 }, light: PUSH, plan: (a) => `So a short session counts here too. You begin with ${setsOf(a)} sets of each movement, which is form’s own starting point and not a number from this study.` },
 ];
 export const UNKNOWN = ['How quickly you will respond. No study can tell one person that.', 'What is causing a pain. form does not diagnose or treat, and does not replace a clinician.', 'How form itself compares. None of these studies tested form, and no guideline endorses it.'] as const;
 export const RED_FLAGS = [

@@ -10,8 +10,8 @@ import { pace, size, space } from './tokens';
 import { Act, Button, Chip, Help, Mark, Option, RoundButton, s, Settle, Sheet, T, useLook } from './ui';
 
 const REST_SECONDS = 60, TICK = 250;
-export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, go }: StepProps & { words: number; onLeave: () => void }) {
-  const { p, calm } = useLook(), insets = useSafeAreaInsets(), w = workoutOf('A', answers), i = Math.min(view.part, w.parts.length - 1), part = w.parts[i], sets = part?.sets.length ?? 0, resting = view.rest !== null;
+export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, onLook, go }: StepProps & { words: number; onLeave: () => void; onLook: () => void }) {
+  const { p, calm, id } = useLook(), insets = useSafeAreaInsets(), w = workoutOf('A', answers), i = Math.min(view.part, w.parts.length - 1), part = w.parts[i], sets = part?.sets.length ?? 0, resting = view.rest !== null;
   const [help, setHelp] = useState<'menu' | 'unwell' | 'swap' | 'coach' | null>(null), [asked, setAsked] = useState('feel'), [history, setHistory] = useState(false);
   const total = w.parts.reduce((n, x) => n + x.sets.length, 0), done = (k: number) => w.parts[k].sets.filter((x) => view.log.includes(x.key)).length;
   const isResting = resting && !help, restNow = useLatest(view.rest);
@@ -47,7 +47,8 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
           <Pressable key={x.slot} accessibilityRole="tab" accessibilityState={{ selected: k === i && !view.finished }} accessibilityLabel={`${x.move.name}, ${done(k)} of ${x.sets.length} sets logged`} onPress={() => step(k - i)} style={o.markTarget}>
             <View style={o.steps}>{x.sets.map((y) => <View key={y.key} style={[o.bar, { backgroundColor: view.log.includes(y.key) ? p.lit : p.track }, k === i && !view.finished && o.barNow]} />)}</View>
           </Pressable>))}</View>
-        {view.finished ? <View style={o.markTarget0} /> : <Help label="Something is not right, or a question" onPress={() => setHelp('menu')} testID="on18-pause" />}
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: id === 'clear' }} accessibilityLabel="Easier to see" onPress={onLook} testID="on18-look" style={({ pressed }) => [s.round, pressed && { backgroundColor: p.pressed }]}><T role="strong" maxFontSizeMultiplier={1.2}>Aa</T></Pressable>
+        {view.finished ? null : <Help label="Something is not right, or a question" onPress={() => setHelp('menu')} testID="on18-pause" />}
       </View>
       <View style={s.fill} pointerEvents="none" />
       <View style={{ height: words, paddingBottom: Math.max(insets.bottom, space.m) }}>
@@ -67,7 +68,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
             <ScrollView style={[s.fill, s.fade]} contentContainerStyle={o.gap} showsVerticalScrollIndicator={false}>
               <Settle on={`${part.slot}${resting}`} style={o.gap}>
                 <T role="title" accessibilityRole="header">{resting ? 'Rest' : part.move.name}</T>
-                {resting ? <T role="body">Breathe out slowly. The light fades as those muscles recover.</T> : <T role="body" tone="soft">{part.move.cues.join('. ')}.</T>}
+                {resting ? <T role="body">Breathe out slowly. The light fades as those muscles recover.</T> : <T role="body" tone="soft">{part.move.cues.join('. ')}.{part.move.shownNote ? ` ${part.move.shownNote}` : ''}</T>}
               </Settle>
               {resting ? (
                 <>
@@ -85,7 +86,7 @@ export function WorkoutScreen({ answers, answer, view, setView, words, onLeave, 
           </View>
         )}
       </View>
-      {help === 'menu' ? <Sheet title="Paused" onClose={() => setHelp(null)} testID="on18-paused"><T role="body" tone="soft">Take your time. Nothing runs while this is open.</T><View><Option label="I do not feel well" on={false} onPress={() => setHelp('unwell')} testID="on18-unwell" /><Option label="This movement is not working for me" on={false} onPress={() => setHelp('swap')} testID="on18-not-working" /><Option label="Ask the coach" detail={`About ${part.move.name.toLowerCase()}`} on={false} onPress={() => setHelp('coach')} testID="on18-coach" /></View></Sheet> : null}
+      {help === 'menu' ? <Sheet title="Paused" onClose={() => setHelp(null)} testID="on18-paused"><T role="body" tone="soft">Take your time. Nothing runs while this is open.</T><Button kind="quiet" label="I do not feel well" onPress={() => setHelp('unwell')} testID="on18-unwell" /><Button kind="quiet" label="This movement is not right for me" onPress={() => setHelp('swap')} testID="on18-not-working" /><Button kind="quiet" label="Ask the coach" onPress={() => setHelp('coach')} testID="on18-coach" /></Sheet> : null}
       {help === 'coach' ? <Sheet title={part.move.name} onClose={() => setHelp(null)} footer={<Button label="Back to the set" onPress={() => setHelp(null)} />}><View style={s.wrap} accessibilityRole="radiogroup">{coachOn(part.move, answers).map((x) => <Chip key={x.id} label={x.ask} on={asked === x.id} onPress={() => setAsked(x.id)} testID={`on18-ask-${x.id}`} />)}</View><Settle on={asked}><T role="body" accessibilityLiveRegion="polite">{coachOn(part.move, answers).find((x) => x.id === asked)?.says}</T></Settle><T role="small" tone="soft">Answers come from your plan’s own notes. This preview has no live coach.</T></Sheet> : null}
       {help === 'unwell' ? <Sheet title="Stop here for now" onClose={() => setHelp(null)} footer={<Button label="End the workout" onPress={() => { setHelp(null); onLeave(); }} />}><T role="body">Sit down and let your breathing settle. What you logged is kept.</T><T role="strong">Call 911 or go to an emergency department for any one of these:</T>{RED_FLAGS.map((x) => <T key={x} role="body">{x}</T>)}<T role="small" tone="soft">form can’t assess symptoms. If you’re unsure, contact a clinician.</T></Sheet> : null}
       {help === 'swap' ? <Sheet title="Use another version" onClose={() => setHelp(null)}><View accessibilityRole="radiogroup">{choicesFor(part.slot, answers).map((x) => <Option key={x.id} label={x.name} on={x.id === part.move.id} onPress={() => { answer({ swaps: { ...answers.swaps, [part.slot]: x.id } }); setHelp(null); }} />)}</View><Button kind="quiet" label="Leave this movement out today" onPress={() => { setHelp(null); step(i === w.parts.length - 1 ? -1 : 1); }} /></Sheet> : null}
@@ -100,7 +101,7 @@ function Trained({ on, name, says }: { on: boolean; name: string; says: string }
 function useLatest<V>(value: V) { const ref = useRef(value); ref.current = value; return ref; }
 
 const o = StyleSheet.create({
-  head: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s, gap: space.s }, marks: { flex: 1, flexDirection: 'row', gap: space.m, alignItems: 'center' }, markTarget: { flex: 1, minHeight: size.target, justifyContent: 'center' }, markTarget0: { width: size.target },
+  head: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s, gap: space.s }, marks: { flex: 1, flexDirection: 'row', gap: space.m, alignItems: 'center' }, markTarget: { flex: 1, minHeight: size.target, justifyContent: 'center' },
   steps: { flexDirection: 'row', alignItems: 'center', gap: space.hair }, bar: { flex: 1, height: size.gripLine, borderRadius: size.gripLine }, barNow: { height: size.gripLine * 2 }, body: { flex: 1, paddingHorizontal: space.xl, gap: space.s }, gap: { gap: space.m, paddingBottom: size.fade }, acts: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   rest: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.m }, slim: { minHeight: size.target, paddingHorizontal: space.l, paddingVertical: space.s }, list: { gap: space.s }, trained: { flexDirection: 'row', alignItems: 'center', gap: space.m },
 });

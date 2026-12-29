@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
-import { AREAS, choicesFor, DAY_NAMES, inUnits, weightOf, WEIGHT_STEP, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
+import { areasPhrase, choicesFor, keptEasy, DAY_NAMES, inUnits, weightOf, WEIGHT_STEP, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
 import type { FlowView } from './scene';
 import type { SourceId } from './sources';
 import { Head, Switch, type StepProps } from './steps';
@@ -70,7 +70,7 @@ function Row({ onPlace, part, answers, open, onToggle, answer, undo, openSource 
 export function SetEditor({ part, answers, answer, chosen, onChoose, logged = [] }: { part: Part; answers: Answers; answer: StepProps['answer']; chosen: number; onChoose: (i: number) => void; logged?: readonly string[] }) {
   const { move } = part, hold = !!move.hold, kind = hold ? 'hold' : 'reps', by = hold ? 5 : 1, now = part.sets[chosen] ?? part.sets[0], unit = hold ? 'seconds' : 'reps', weight = weightOf(part, chosen, answers), jump = WEIGHT_STEP[answers.units];
   const setReps = (n: number) => { const to = Math.max(MIN[kind], Math.min(MAX[kind], n)); if (to !== now.reps) answer({ reps: { ...answers.reps, [now.key]: to } }, `Set ${chosen + 1} is now ${to} ${unit}.`); };
-  const setWeight = (n: number) => { if (n >= jump) answer({ weights: { ...answers.weights, [now.key]: n } }, `Set ${chosen + 1} is now with ${n} ${answers.units}.`); };
+  const setWeight = (n: number) => { if (n >= jump) answer({ weights: { ...answers.weights, [now.key]: n } }, `Set ${chosen + 1}${part.sets.slice(chosen + 1).some((x) => !answers.weights[x.key]) ? ' and the sets after it are' : ' is'} now ${n} ${answers.units}.`); };
   return (
     <View style={v.editor}>
       <View style={v.sets} accessibilityRole="radiogroup" accessibilityLabel="Sets">{part.sets.map((x, i) => { const w = weightOf(part, i, answers), done = logged.includes(x.key); return <Chip key={x.key} label={`${x.reps}${hold ? ' s' : ''}${w && move.load === 'light' ? ` × ${w} ${answers.units}` : ''}`} detail={done ? 'Logged' : `Set ${i + 1}`} spoken={`Set ${i + 1}, ${x.reps} ${unit}${done ? ', logged' : ''}`} on={i === chosen} onPress={() => onChoose(i)} style={v.set} testID={`on18-set-${i}`} />; })}</View>
@@ -100,6 +100,7 @@ const dayIn = (n: number) => (n === 1 ? 'Tomorrow' : DAY_NAMES[(((new Date().get
 
 export function StartStep({ answers, view, setView }: StepProps) {
   const next = nextIn(answers);
+  if (!workoutOf('A', answers).parts.length) return null;
   if (view.booked) return <View style={v.side}><Button kind="quiet" label="Open it now" onPress={() => setView({ booked: false, when: 0 })} testID="on18-open-now" /></View>;
   return (
     <View>
@@ -112,21 +113,23 @@ export function StartStep({ answers, view, setView }: StepProps) {
     </View>
   );
 }
-StartStep.Head = ({ view }: StepProps) => <Head side title={view.booked ? 'It is ready when you are' : 'When is your first workout?'} />;
+StartStep.Head = ({ answers, view }: StepProps) => <Head side title={!workoutOf('A', answers).parts.length ? 'Get checked first' : view.booked ? 'It is ready when you are' : 'When is your first workout?'} />;
 StartStep.Reply = ({ answers, view, setView }: StepProps) => {
+  if (!workoutOf('A', answers).parts.length) return <T role="body">Everything in the first workout loads something that is new, severe or getting worse. See a clinician first. Your answers stay here, and the plan fills in when you change that answer.</T>;
+  const logged = view.log.length; if (logged && !view.booked && view.when === 0) return <T role="body">You stopped after {logged} {logged === 1 ? 'set' : 'sets'}. They are kept, and you can go on from there.</T>;
   if (view.booked) return <Reply text={view.when ? `Set for ${dayIn(view.when).toLowerCase() === 'tomorrow' ? 'tomorrow' : dayIn(view.when)}${view.remind === 'none' ? ', without a reminder' : `, with a reminder at ${view.remind === 'morning' ? '7:30 AM' : '5:30 PM'}`}. It never starts by itself.` : 'No day set. You will find it under Today, and it never starts by itself.'} onUndo={() => setView({ booked: false })} />;
   const w = workoutOf('A', answers);
   return <T role="body" tone="soft">{w.name}: {w.parts.length} movements, about {answers.minutes} minutes. Opening it does not start it.</T>;
 };
 
-export function ConfirmSheet({ answers, onClose, onBegin, onSource }: { answers: Answers; view: FlowView; onClose: () => void; onBegin: () => void; onSource: (id: SourceId) => void }) {
-  const w = workoutOf('A', answers), areas = AREAS.filter((x) => answers.areas.includes(x.id));
+export function ConfirmSheet({ answers, view, onClose, onBegin, onSource }: { answers: Answers; view: FlowView; onClose: () => void; onBegin: () => void; onSource: (id: SourceId) => void }) {
+  const w = workoutOf('A', answers), easy = keptEasy(answers), logged = view.finished ? 0 : view.log.length;
   return (
     <Sheet title={`Workout A: ${w.name.toLowerCase()}`} onClose={onClose} testID="on18-confirm"
-      footer={<>{w.parts.length ? <Button label="Begin this workout" onPress={onBegin} testID="on18-begin" /> : null}<Button kind="plain" label="Not now" onPress={onClose} testID="on18-not-now" /></>}>
-      <T role="body" tone="soft">About {answers.minutes} minutes. Stop whenever you like; what you did still counts.</T>
+      footer={<>{w.parts.length ? <Button label={logged ? 'Continue this workout' : 'Begin this workout'} onPress={onBegin} testID="on18-begin" /> : null}<Button kind="plain" label="Not now" onPress={onClose} testID="on18-not-now" /></>}>
+      <T role="body" tone="soft">About {answers.minutes} minutes. Stop whenever you like; what you did still counts.{logged ? ` You have logged ${logged} ${logged === 1 ? 'set' : 'sets'} so far.` : ''}</T>
       <View style={v.list}>{w.parts.map((x) => <View key={x.slot} style={v.listRow}><T role="strong" style={s.fill}>{x.move.name}</T><T role="body" tone="soft">{doseOf(x)}</T></View>)}</View>
-      {areas.length ? <T role="body">Chosen to go easy on your {areas.map((x) => x.noun).join(', ')}.</T> : null}
+      {easy.length ? <T role="body">Chosen to go easy on your {areasPhrase(easy)}.</T> : null}
       <View><T role="body">If you have a known heart, metabolic or kidney condition, or chest pain or breathlessness with effort, check with a clinician before you begin.</T><Act label="Where this advice comes from" onPress={() => onSource('check')} /></View>
     </Sheet>
   );
@@ -135,7 +138,7 @@ export const moveName = (id: string) => moveOf(id).name;
 
 const v = StyleSheet.create({
   waiting: { gap: space.xs }, row: { borderRadius: size.radius, marginHorizontal: -space.m }, rowHead: { minHeight: size.target + space.l, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.m, paddingVertical: space.s },
-  open: { paddingHorizontal: space.m, paddingBottom: space.m, gap: space.m }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }, set: { minWidth: size.set, paddingHorizontal: space.s }, editor: { gap: space.s }, stepper: { flexDirection: 'row', alignItems: 'center', gap: space.xs }, stepName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m }, value: { minWidth: size.set }, cues: { gap: space.xs },
+  open: { paddingHorizontal: space.m, paddingBottom: space.m, gap: space.m }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }, set: { minWidth: size.set, paddingHorizontal: space.s }, editor: { gap: space.s }, stepper: { flexDirection: 'row', alignItems: 'center', gap: space.xs }, stepName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m }, value: { minWidth: size.set + space.m }, cues: { gap: space.xs },
   round: { width: size.target, height: size.target, borderRadius: size.pill, borderWidth: size.line, alignItems: 'center', justifyContent: 'center' }, side: { padding: space.s }, remind: { paddingTop: space.m, paddingLeft: space.m }, tight: { minHeight: size.target, paddingVertical: space.xs },
   list: { gap: space.m }, listRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m },
 });

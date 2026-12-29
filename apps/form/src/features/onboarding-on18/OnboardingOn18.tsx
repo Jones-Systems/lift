@@ -9,7 +9,7 @@ import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewEnvironment';
 import { BodyStage } from './figure/BodyStage';
 import type { Group, JointId, StageLook, StageWall } from './figure/stageProps';
-import { EMPTY, MUSCLE, readyFor, SAMPLE, STEPS, stepsFor, type Answers, type ScreenId, type StepId } from './model';
+import { EMPTY, MUSCLE, readyFor, SAMPLE, STEPS, stepsFor, workoutOf, type Answers, type ScreenId, type StepId } from './model';
 import { sceneOf, startView, type FlowView } from './scene';
 import { AboutStep, AheadStep, CarefulStep, CheckStep, DailyStep, ExperienceStep, GoalStep, KeepStep, LookStep, PlaceStep, ResearchStep, WeekStep, WelcomeStep, type StepProps } from './steps';
 import { ConfirmSheet, PlanStep, StartStep } from './plan';
@@ -32,12 +32,18 @@ export function OnboardingOn18({ initialScreen }: { initialScreen?: string }) {
   return <LookProvider value={look}><Flow first={first} setLook={setLook} /></LookProvider>;
 }
 
+/** Where the workout opens: at the first set that is not logged yet, or at the beginning after a finished one. */
+function resumeAt(a: Answers, v: FlowView): Partial<FlowView> {
+  const parts = workoutOf('A', a).parts, log = v.finished ? [] : v.log.filter((key) => parts.some((x) => x.sets.some((y) => y.key === key))), part = Math.max(0, parts.findIndex((x) => x.sets.some((y) => !log.includes(y.key))));
+  return { part, set: Math.max(0, parts[part]?.sets.findIndex((y) => !log.includes(y.key)) ?? 0), log, rest: null, finished: false, lit: 0 };
+}
+
 type Bodyless = { h: number; w: number };
 /** Beside: words on the left, the body standing tall on the right. Above: the body over the words. Full: the body fills the screen. */
 const PLACE: Record<ScreenId, 'beside' | 'above' | 'full'> = {
   welcome: 'full', look: 'above', goal: 'beside', daily: 'above', experience: 'beside', about: 'above', ahead: 'above', place: 'above', week: 'above', careful: 'beside', check: 'above', research: 'above', plan: 'above', keep: 'above', start: 'beside', workout: 'above',
 };
-const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.55, place: 0.57, week: 0.5, check: 0.64, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.52 };
+const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.6, place: 0.57, week: 0.5, check: 0.64, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.52 };
 /** The light on the wall changes slowly with each chapter, and once more at the end of the workout. */
 const WALL: Record<string, StageWall> = { You: 'green', 'Your week': 'sea', 'Your body': 'sea', 'Your plan': 'dusk' };
 const OPTIONAL: Partial<Record<StepId, string>> = { about: 'Skip', careful: 'Skip', goal: 'Not sure yet' };
@@ -64,13 +70,14 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   const back = () => { if (screen === 'workout') go('start', -1); else if (index > 0) go(steps[index - 1], -1); };
   const next = () => { if (index < steps.length - 1) go(steps[index + 1]); };
 
+  const canStart = workoutOf('A', answers).parts.length > 0;
   const kind = large || box.w < layout.smallWidth ? (PLACE[screen] === 'beside' ? 'above' : PLACE[screen]) : PLACE[screen];
   const top = insets.top + size.header, small = box.h < layout.tall;
   const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.64 : 0) + (look.id === 'clear' && !large ? 0.04 : 0);
   const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.7 : 1)) : 0;
   const [foot, setFoot] = useState(0), [head, setHead] = useState(0);
   const scene = sceneOf(screen, answers, view), blocked = screen === 'workout' ? null : readyFor(screen, answers);
-  const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words, left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.xl, right: 0 };
+  const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words, left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.s, right: 0 };
 
   const pick = useCallback(({ group, joint }: { group: Group | null; joint: JointId | null }) => {
     if (screen === 'careful' && joint) { look2({ touchedArea: joint }); return; }
@@ -89,8 +96,8 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
       {kind === 'beside' && body ? <View style={screen === 'careful' ? null : f.replySlot}>{STEP_REPLY[screen]?.(props)}</View> : null}
       <View style={[f.footRow, large && f.footTall]}>
         {OPTIONAL[screen as StepId] && blocked !== null || screen === 'about' || (screen === 'careful' && !answers.areas.length && !answers.areasNone) ? <Button kind="plain" label={OPTIONAL[screen as StepId] ?? 'Skip'} onPress={next} testID="on18-skip" style={f.skip} /> : null}
-        <Button label={screen === 'start' ? (view.when === 0 ? 'See what is in it' : 'Set the day') : screen === 'keep' ? (view.saved ? 'Continue' : 'Continue without saving') : 'Continue'} disabled={!!blocked} hint={blocked ?? undefined}
-          onPress={() => { if (screen !== 'start') next(); else if (view.when === 0) setConfirm(true); else look2({ booked: true }); }} testID="on18-next" style={large ? undefined : s.fill} />
+        <Button label={screen === 'start' ? (!canStart || view.booked ? 'Back to my plan' : view.when === 0 ? 'See what is in it' : 'Set the day') : screen === 'keep' ? (view.saved ? 'Continue' : 'Continue without saving') : 'Continue'} disabled={!!blocked} hint={blocked ?? undefined}
+          onPress={() => { if (screen !== 'start') next(); else if (!canStart || view.booked) go('plan', -1); else if (view.when === 0) setConfirm(true); else look2({ booked: true }); }} testID="on18-next" style={large ? undefined : s.fill} />
       </View>
     </View>
   );
@@ -98,7 +105,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   return (
     <LookProvider value={look}><View testID="onboarding-on18" style={[s.fill, { backgroundColor: p.wall }]} onLayout={(e) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}>
       <BodyStage {...scene} {...frame} wall={wall} look={look.id} reduceMotion={calm} onPick={pick} onTurn={() => setTurned(true)} onLive={setLive} testID="on18-body" />
-      {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} /> : (
+      {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} /> : (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <View style={{ height: insets.top }} pointerEvents="none" />
           <Header step={index} total={steps.length} part={STEPS.find((x) => x.id === screen)?.part ?? ''} name={label} onBack={index > 0 ? back : undefined} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} />
@@ -123,8 +130,8 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
       {picked && !source && !info ? <MuscleNote group={picked} top={top} onClose={() => setPicked(null)} /> : live && !turned && !large && screen === 'welcome' ? <View style={[f.hint, { top: top + space.s }]} pointerEvents="none"><T role="small" tone="soft">Drag to turn. Tap a muscle to see what it does.</T></View> : null}
       {source ? <Sheet title="The research" onClose={() => setSource(null)} testID="on18-source"><SourceView id={source.id} applied={source.applied} /></Sheet> : null}
       {info ? <InfoSheet id={info} answers={answers} onClose={() => setInfo(null)} onSource={(id) => { setInfo(null); setSource({ id }); }} /> : null}
-      {confirm ? <ConfirmSheet answers={answers} view={view} onClose={() => setConfirm(false)} onBegin={() => { setConfirm(false); look2({ part: 0, set: 0, log: [], rest: null, finished: false, lit: 0 }); go('workout'); }} onSource={(id) => { setConfirm(false); setSource({ id }); }} /> : null}
-      <View accessibilityLiveRegion="polite" style={f.spoken}><T role="small" style={{ opacity: 0 }}>{index >= 0 ? `Step ${index + 1} of ${steps.length}: ${label}` : label}</T></View>
+      {confirm ? <ConfirmSheet answers={answers} view={view} onClose={() => setConfirm(false)} onBegin={() => { setConfirm(false); look2(resumeAt(answers, view)); go('workout'); }} onSource={(id) => { setConfirm(false); setSource({ id }); }} /> : null}
+      <View accessibilityLiveRegion="polite" style={f.spoken}><T role="small" style={{ opacity: 0 }}>{index > 0 ? `Step ${index} of ${steps.length - 1}: ${label}` : label}</T></View>
     </View></LookProvider>
   );
 }

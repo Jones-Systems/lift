@@ -18,7 +18,7 @@ export type Palette = Readonly<{
 }>;
 export const palette: Record<StageLook, Palette> = {
   gallery: {
-    wall: '#17342f', wallClear: 'rgba(23,52,47,0)', ink: '#fcf8ee', soft: '#cfddd6', action: '#fcf8ee', onAction: '#14302b', quiet: 'rgba(221,243,245,0.09)', quietOn: 'rgba(255,243,214,0.17)', edge: 'rgba(221,243,245,0.30)',
+    wall: '#17342f', wallClear: 'rgba(23,52,47,0)', ink: '#fcf8ee', soft: '#cfddd6', action: '#fcf8ee', onAction: '#14302b', quiet: 'rgba(221,243,245,0.09)', quietOn: 'rgba(255,243,214,0.17)', edge: 'rgba(221,243,245,0.52)',
     lit: '#eda850', litText: '#ffcf8c', onLit: '#1d2a20', help: '#ddf3f5', onHelp: '#17342f', sheet: '#0f2723', sheetSoft: '#1b3a35', veil: 'rgba(6,18,16,0.58)', track: 'rgba(221,243,245,0.22)', pressed: 'rgba(221,243,245,0.16)', focus: '#fff3d6',
   },
   clear: {
@@ -31,7 +31,7 @@ export const palette: Record<StageLook, Palette> = {
 export const chapter: Record<StageWall, Partial<Palette>> = {
   green: {},
   sea: { wall: '#16333d', sheet: '#0e252d', sheetSoft: '#1a3843', veil: 'rgba(6,16,20,0.58)' },
-  dusk: { wall: '#3a2920', sheet: '#271a15', sheetSoft: '#3d2b23', veil: 'rgba(20,12,9,0.58)', soft: '#e3d8c8', quiet: 'rgba(255,243,226,0.09)', edge: 'rgba(255,243,226,0.30)', track: 'rgba(255,243,226,0.22)', pressed: 'rgba(255,243,226,0.16)' },
+  dusk: { wall: '#3a2920', sheet: '#271a15', sheetSoft: '#3d2b23', veil: 'rgba(20,12,9,0.58)', soft: '#e3d8c8', quiet: 'rgba(255,243,226,0.09)', edge: 'rgba(255,243,226,0.52)', track: 'rgba(255,243,226,0.22)', pressed: 'rgba(255,243,226,0.16)' },
 };
 
 type Role = Readonly<{ size: number; line: number; font: keyof typeof face; /** Largest growth, so a heading never fills a phone. */ cap: number }>;

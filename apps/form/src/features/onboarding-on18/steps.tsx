@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'rea
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { InfoId } from './info';
 import {
-  AGES, AREAS, areasPhrase, DAY_NAMES, EXPERIENCES, goalOf, GOALS, LENGTHS, LESSONS, MAX_GOALS, MOMENTS, PERIODS, PLACES, planChange, TOOLS, toggled, UNKNOWN, versionOf, weekReply, workoutOf, workoutOn,
+  AGES, AREAS, areasPhrase, DAY_NAMES, EXPERIENCES, goalOf, GOALS, LENGTHS, LESSONS, MAX_GOALS, MOMENTS, PERIODS, PLACES, planChange, swapsWithout, TOOLS, toggled, UNKNOWN, versionOf, weekReply, workoutOf, workoutOn,
   type Answers, type AreaId, type Day, type ScreenId, type SlotId, type Tool,
 } from './model';
 import type { FlowView } from './scene';
@@ -62,7 +62,7 @@ export function GoalStep({ answers, answer, setView }: StepProps) {
     </View>
   );
 }
-GoalStep.Head = ({ openInfo }: StepProps) => <Head side title="What should get easier?" help="Why we ask what you want" onHelp={() => openInfo('goal')} />;
+GoalStep.Head = ({ openInfo }: StepProps) => <Head side title="What would you like from this?" help="Why we ask what you want" onHelp={() => openInfo('goal')} />;
 GoalStep.Reply = ({ answers, view, openSource }: StepProps) => {
   const g = view.goal ? goalOf(view.goal) : null;
   if (!g && answers.goals.length >= MAX_GOALS) return <Reply text="Three is the most a first plan can lean toward. Tap one to take it off." />;
@@ -75,7 +75,7 @@ export function DailyStep({ answers, view, setView, openInfo }: StepProps) {
   const m = MOMENTS.find((x) => x.id === view.moment) ?? MOMENTS[0], side = m[view.side];
   return (
     <>
-      <Head title="One muscle, two places" help="How the figure decides what to light" onHelp={() => openInfo('figure')} />
+      <Head title="Same muscles, two places" help="How the figure decides what to light" onHelp={() => openInfo('figure')} />
       <Choices>{MOMENTS.map((x) => <Chip key={x.id} label={x.label} on={x.id === m.id} onPress={() => setView({ moment: x.id })} testID={`on18-moment-${x.id}`} style={q.slim} />)}</Choices>
       <Switch left="In your day" right="In your plan" on={view.side === 'plan'} onChange={(plan) => setView({ side: plan ? 'plan' : 'life' })} testID="on18-side" />
       <Settle on={m.id + view.side} style={q.text}><T role="heading">{side.title}</T><T role="body">{side.text}</T></Settle>
@@ -122,9 +122,9 @@ export function AheadStep({ answers, view, setView, openSource }: StepProps) {
     <>
       <Head title="What to expect, honestly" />
       <Stops labels={all.map((a) => a.label)} at={i} onAt={(n) => setView({ period: all[n].id })} />
-      <Settle on={x.id} style={q.text}><T role="heading">{x.title}</T><T role="body">{x.feel}</T><T role="body" tone="soft">{x.honest}</T></Settle>
+      <Settle on={x.id} style={q.text}><T role="heading">{x.title}</T><T role="body">{x.feel}</T><T role="body" tone="soft"><T role="strong" tone="lit">In studies. </T>{x.honest}</T></Settle>
       {x.id === 'months' ? <Spread /> : null}
-      <View style={s.replyActs}>{x.source ? <Act label="See the study" onPress={() => openSource(x.source!)} testID="on18-ahead-source" /> : null}<T role="small" tone="soft" style={q.promise}>From studies, not a promise.</T></View>
+      <View style={s.replyActs}>{x.source ? <Act label="See the study" onPress={() => openSource(x.source!)} testID="on18-ahead-source" /> : null}<T role="small" tone="soft" style={q.promise}>Not a promise from form.</T></View>
     </>
   );
 }
@@ -166,7 +166,8 @@ const SLOTS: readonly SlotId[] = ['squat', 'hinge', 'press', 'pull', 'lunge', 'r
 export function PlaceStep({ answers, answer, setView, undo, openInfo }: StepProps) {
   const change = (patch: Partial<Answers>) => {
     const after = { ...answers, ...patch }, said = planChange(answers, after), slot = SLOTS.find((x) => versionOf(x, answers).move?.id !== versionOf(x, after).move?.id && versionOf(x, after).move);
-    if (slot) setView({ slot }); answer(patch, answers.place ? said : null);
+    const added = (patch.tools?.length ?? 0) > answers.tools.length;
+    if (slot) setView({ slot }); answer(patch, !answers.place ? null : said ?? (added && patch.tools ? 'Noted. Nothing has to change yet: the versions you have suit a first plan better. You can swap it in later.' : null));
   };
   const move = versionOf('squat', answers).move;
   return (
@@ -178,7 +179,7 @@ export function PlaceStep({ answers, answer, setView, undo, openInfo }: StepProp
         <Chip label="Only my body" on={!answers.tools.length && answers.place !== null} onPress={() => change({ tools: [], place: answers.place ?? 'home' })} testID="on18-tool-none" />
         {TOOLS.map((x) => <Chip key={x.id} many label={x.label} on={answers.tools.includes(x.id)} onPress={() => change({ tools: toggled<Tool>(answers.tools, x.id), place: answers.place ?? 'home' })} testID={`on18-tool-${x.id}`} />)}
       </View>
-      {undo ? <Reply lead="Changed." text={undo.text} onUndo={undo.run} /> : <T role="body" tone="soft">{answers.place ? `${move?.name ?? 'Sit to stand'} is one of your movements. Tap what you have and watch it change.` : 'Nothing is needed to begin. A chair and a counter are enough.'}</T>}
+      {undo ? <Reply lead={undo.text.startsWith('Noted') ? undefined : 'Changed.'} text={undo.text} onUndo={undo.run} /> : <T role="body" tone="soft">{answers.place ? `${move?.name ?? 'Sit to stand'} is one of your movements. Tap what you have and watch it change.` : 'Nothing is needed to begin. A chair and a counter are enough.'}</T>}
     </>
   );
 }
@@ -208,8 +209,8 @@ export function WeekStep({ answers, answer, view, setView, openSource, openInfo 
 
 export function CarefulStep({ answers, answer, view, setView }: StepProps) {
   const mark = (area: AreaId) => {
-    const on = answers.areas.includes(area), patch = { areas: toggled(answers.areas, area), areasNone: false, worsening: null } as const;
-    setView({ area: on ? null : area }); answer(patch, planChange(answers, { ...answers, ...patch }) ?? (on ? null : `Your ${AREAS.find((x) => x.id === area)!.noun} is marked. Nothing in the first week has to change for it.`));
+    const on = answers.areas.includes(area), patch = { areas: toggled(answers.areas, area), areasNone: false, worsening: null, swaps: on ? answers.swaps : swapsWithout(answers.swaps, area) } as const;
+    setView({ area: on ? null : area }); answer(patch, planChange(answers, { ...answers, ...patch }) ?? (on ? null : area === 'other' ? 'Marked. form cannot tell what it needs, so every movement starts with its lightest version. Skip or swap whatever bothers it.' : `Your ${AREAS.find((x) => x.id === area)!.noun} is marked. The first week was already easy on it.`));
   };
   // A tap on the figure marks the nearest joint, just as the list does.
   useEffect(() => { if (view.touchedArea) { mark(view.touchedArea); setView({ touchedArea: null }); } }, [view.touchedArea]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -226,7 +227,7 @@ CarefulStep.Reply = ({ answers, undo, openSource }: StepProps) => (undo ? <Reply
     : answers.areas.length ? <T role="body">{`The plan is set to go easy on your ${areasPhrase(answers.areas)}.`}</T> : <T role="body" tone="soft">Tap the list, or the figure itself. This is optional, and only used to choose gentler movements.</T>);
 
 export function CheckStep({ answers, answer, openInfo }: StepProps) {
-  const phrase = areasPhrase(answers.areas.filter((x) => x !== 'balance')), stop = answers.worsening === 'yes' || answers.worsening === 'unsure';
+  const phrase = areasPhrase(answers.areas.filter((x) => x !== 'balance')), known = areasPhrase(answers.areas.filter((x) => x !== 'balance' && x !== 'other')), stop = answers.worsening === 'yes' || answers.worsening === 'unsure';
   return (
     <>
       <Head title="Is any of it new, severe or getting worse?" lead={`About your ${phrase}. If it is, we suggest getting it checked first.`} />
@@ -235,7 +236,7 @@ export function CheckStep({ answers, answer, openInfo }: StepProps) {
         <Option label="Yes" on={answers.worsening === 'yes'} onPress={() => answer({ worsening: 'yes' })} testID="on18-check-yes" />
         <Option label="Not sure" on={answers.worsening === 'unsure'} onPress={() => answer({ worsening: 'unsure' })} testID="on18-check-unsure" />
       </View>
-      {stop ? <Reply text={`Have it checked by a clinician before you train it. Until then your plan skips the movements that load your ${phrase}.`} />
+      {stop ? <Reply text={answers.areas.includes('other') ? `Have it checked by a clinician before you begin. form cannot tell which movements load something it does not know.${known ? ` Those that load your ${known} wait until then.` : ''}` : `Have it checked by a clinician before you train it. Until then your plan skips the movements that load your ${phrase}.`} />
         : answers.worsening === 'no' ? <Reply text="Then we use the gentler versions, and you decide when to move on from them." /> : null}
       <Act label="When to get urgent care" onPress={() => openInfo('urgent')} testID="on18-urgent" />
     </>
@@ -280,7 +281,7 @@ export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
       </View>
       {asked && (!good || !agree) ? <View accessibilityLiveRegion="polite"><T role="smallStrong" tone="lit">{!good ? 'Check the email address.' : 'Tick “Save my answers and plan” to keep it.'}</T></View> : null}
       <Button kind={good ? 'main' : 'quiet'} label="Save my plan" onPress={() => { setAsked(true); if (good && agree) setView({ saved: true }); }} testID="on18-save" />
-      <T role="small" tone="soft">By saving you agree to the Terms and Privacy Policy.</T>
+      <View><T role="small" tone="soft">By saving you agree to the Terms and Privacy Policy.</T><Act label="Read them first" onPress={() => openInfo('terms')} testID="on18-terms" /></View>
     </>
   );
 }

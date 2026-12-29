@@ -1,9 +1,10 @@
 // Raises and fills out the muscles on the figure by as much as a build asks for, and fits the shorts.
 import type { Figure } from './asset';
 
-export type Shape = { /** 1 is the baked definition. Less is softer, more is more athletic. */ definition: number; /** Adds or removes muscle size. 0 is the scanned man, 2 is a strength athlete. */ mass: number };
+export type Shape = { /** 1 is the baked definition. Less is softer, more is more athletic. */ definition: number; /** Adds or removes muscle size. 0 is the scanned body, 2 is a strength athlete. */ mass: number; /** 0 to 1: how much of the settled, middle-aged outline there is: narrower shoulders, a fuller waist and hips. */ settled: number };
 export type Surface = { pos: Float32Array; nor: Float32Array; /** Contact shade, distance to the muscle's edge, share of arm, share of head. */ extra: Float32Array };
-export const HEM = 0.672, WAIST = 0.968;
+const step01 = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const HEM = 0.612, WAIST = 0.968;
 /** The left eyeball. */
 export const EYE = [0.0329, 1.5780, 0.1218], EYE_R = 0.0144;
 
@@ -47,6 +48,13 @@ function growth(fig: Figure): Float32Array {
   return g;
 }
 
+/** A body of about sixty: a little less across the shoulders, a little more round the waist and hips. In metres, for one point. */
+function settle(x: number, y: number, z: number, arm: number): [number, number, number] {
+  const ax = Math.abs(x), side = Math.sign(x), bell = (at: number, wide: number) => Math.exp(-(((y - at) / wide) ** 2)), trunk = 1 - arm;
+  const narrow = 0.017 * step01(0.1, 0.19, ax) * bell(1.385, 0.075), waist = trunk * bell(1.09, 0.1) * step01(0.02, 0.12, ax), hips = trunk * bell(0.9, 0.085) * step01(0.04, 0.15, ax);
+  return [side * (waist * 0.016 + hips * 0.008 - narrow), 0, trunk * step01(0.0, 0.07, z) * bell(1.075, 0.1) * 0.017 * (1 - step01(0.08, 0.17, ax)) - trunk * step01(0.02, 0.09, z) * bell(1.27, 0.06) * 0.007];
+}
+
 /** Raises the skin. A sliver of a triangle that lies turned over would show as a black speck, so its corners slide to the middle of the points around them. */
 function lift(fig: Figure, raise: Float32Array): Float32Array {
   const { base, indices: f } = fig, up = normals(base, f), pos = base.map((x, o) => x + up[o] * raise[(o / 3) | 0]);
@@ -61,7 +69,6 @@ function lift(fig: Figure, raise: Float32Array): Float32Array {
   return pos;
 }
 
-const step01 = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** The hem of the sleeveless top. The shorts begin above it, so no skin shows between them. */
 const TOP_HEM = 0.95;
 /** Metres outside the sleeveless top, below 0 inside it: a round neck, wide shoulders, close under the arm. */
@@ -85,9 +92,12 @@ export const ARM_TOP = 1.285;
 function drape(fig: Figure, pos: Float32Array, cloth: Float32Array): void {
   const f: number[] = []; for (let i = 0; i < fig.indices.length; i += 3) { const [a, b, c] = [fig.indices[i], fig.indices[i + 1], fig.indices[i + 2]]; if (cloth[a] || cloth[b] || cloth[c]) f.push(a, b, c); }
   const n = new Float32Array(fig.count), sum = new Float32Array(fig.count * 3), own = [...new Set(f)].filter((v) => cloth[v] > 0); for (const v of f) n[v] += 2;
-  // The front of the hips is bridged the most.
-  const loose = new Float32Array(fig.count); for (const v of own) { const x = fig.base[v * 3], y = fig.base[v * 3 + 1], z = fig.base[v * 3 + 2]; loose[v] = cloth[v] * (0.32 + 0.6 * Math.exp(-((x / 0.075) ** 2) - ((y - 0.8) / 0.08) ** 2) * step01(0.02, 0.07, z)); }
-  for (let pass = 0; pass < 44; pass += 1) {
+  // Front and back of the hips are bridged the most, so the shorts fall as one plain panel. The chest is softened as a shirt softens it.
+  const loose = new Float32Array(fig.count); for (const v of own) {
+    const x = fig.base[v * 3], y = fig.base[v * 3 + 1], z = fig.base[v * 3 + 2], panel = Math.exp(-((x / 0.085) ** 4) - ((y - 0.83) / 0.115) ** 4) * step01(-0.01, 0.04, z), seat = Math.exp(-((x / 0.07) ** 2) - ((y - 0.86) / 0.09) ** 2) * step01(0.0, 0.06, -z), chest = Math.exp(-(((y - 1.24) / 0.11) ** 2)) * step01(0.02, 0.08, z);
+    loose[v] = cloth[v] * Math.max(0.36, 0.36 + 0.58 * Math.max(panel, seat * 0.8) + 0.3 * chest);
+  }
+  for (let pass = 0; pass < 72; pass += 1) {
     for (const v of f) sum[v * 3] = sum[v * 3 + 1] = sum[v * 3 + 2] = 0;
     for (let i = 0; i < f.length; i += 3) for (let k = 0; k < 3; k += 1) { const v = f[i + k] * 3, a = f[i + (k + 1) % 3] * 3, b = f[i + (k + 2) % 3] * 3; for (let r = 0; r < 3; r += 1) sum[v + r] += pos[a + r] + pos[b + r]; }
     for (const v of own) for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += (sum[v * 3 + r] / n[v] - pos[v * 3 + r]) * loose[v];
@@ -95,7 +105,7 @@ function drape(fig: Figure, pos: Float32Array, cloth: Float32Array): void {
 }
 
 export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape): Surface {
-  const { count, base, height } = fig, raise = new Float32Array(count), extra = new Float32Array(count * 4), dressed = new Float32Array(count), grow = shape.mass ? growth(fig) : null;
+  const { count, base, height } = fig, raise = new Float32Array(count), extra = new Float32Array(count * 4), dressed = new Float32Array(count), moved = new Float32Array(count * 3), grow = shape.mass ? growth(fig) : null;
   const isArm = bones.map((n) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHead = bones.map((n) => n === 'head');
   for (let v = 0; v < count; v += 1) {
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
@@ -104,10 +114,12 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     const top = (arm < 0.5 ? 1 : step01(ARM_TOP, ARM_TOP + 0.02, y)) * Math.min(1, Math.max(0, -topAt(x, y, z) / 0.006)), cloth = dressed[v] = Math.max(shorts, top);
     // Short hair, modelled as a sculptor would: a low, even mass with a shallow grain.
     const hair = head > 0.5 ? step01(-0.004, 0.03, -hairAt(x, y, z)) : 0, grain = (Math.sin(x * 131 + z * 71 + y * 23) + Math.sin(y * 117 - x * 53 + 1) + Math.sin(z * 139 + y * 61 - x * 29 + 2) + Math.sin(x * 211 - z * 173 + y * 97)) / 4;
-    raise[v] = height[v] * shape.definition * (1 - cloth * 0.45) + cloth * 0.004 + (grow ? grow[v] * shape.mass : 0) + hair * (0.01 + 0.0035 * grain);
-    extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
+    raise[v] = height[v] * shape.definition * (1 - cloth * 0.8) + cloth * 0.004 + shorts * 0.007 * step01(0.78, HEM + 0.01, y) + (grow ? grow[v] * shape.mass : 0) + hair * (0.01 + 0.0035 * grain);
+    // Where cloth bridges a groove there is no groove to be dark.
+    const flat = shorts * Math.exp(-((x / 0.1) ** 4) - ((y - 0.83) / 0.13) ** 4), settled = settle(x, y, z, arm); moved.set(settled.map((d) => d * shape.settled), v * 3);
+    extra.set([fig.ao[v] + (1 - fig.ao[v]) * Math.max(flat, cloth * 0.45), fig.edge[v], arm, head], v * 4);
   }
-  const pos = lift(fig, raise); drape(fig, pos, dressed);
+  const pos = lift(fig, raise); for (let o = 0; o < pos.length; o += 1) pos[o] += moved[o]; drape(fig, pos, dressed);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
   return { pos, nor: normals(pos, fig.indices), extra };
 }

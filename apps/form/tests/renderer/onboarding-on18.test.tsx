@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingOn18 } from '../../src/features/onboarding-on18/OnboardingOn18';
 import {
-  AREAS, coachOn, coverage, EMPTY, inUnits, LESSONS, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
+  AREAS, coachOn, coverage, EMPTY, inUnits, keptEasy, LESSONS, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, swapsWithout, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
 } from '../../src/features/onboarding-on18/model';
 import { SOURCES } from '../../src/features/onboarding-on18/sources';
 import { sceneOf, startView } from '../../src/features/onboarding-on18/scene';
@@ -51,6 +51,29 @@ describe('ON18 plan rules', () => {
     expect(weekReply(answers({ days: [0, 1, 3] }))).not.toContain('rest in between');
   });
 
+  test('every marked area changes the plan toward gentler versions, for any kit and experience', () => {
+    const barbellOnly = ['back-squat', 'bent-over-row', 'romanian-deadlift', 'overhead-press', 'bench-press'];
+    for (const { id } of AREAS) for (const experience of ['new', 'returning', 'regular'] as const) for (const minutes of [20, 30, 45] as const) for (const tools of [[], ['dumbbells', 'bands', 'barbell']] as const) {
+      const a = answers({ areas: [id], experience, minutes, tools, worsening: 'no' }), moves = (['A', 'B'] as const).flatMap((w) => workoutOf(w, a).parts.map((x) => x.move));
+      expect(moves.length).toBeGreaterThan(4);
+      if (id === 'lower-back' || id === 'neck' || id === 'upper-back' || id === 'elbow-wrist' || id === 'other') expect(moves.map((m) => m.id).filter((m) => barbellOnly.includes(m) && m !== 'bench-press')).toEqual([]);
+    }
+  });
+
+  test('a swap made before an area was marked does not outlive it, and one made after is not called gentle', () => {
+    expect(swapsWithout({ squat: 'back-squat', calf: 'calf-raise' }, 'knee')).toEqual({ calf: 'calf-raise' });
+    expect(keptEasy(answers({ areas: ['knee'] }))).toEqual(['knee']);
+    expect(keptEasy(answers({ areas: ['knee'], swaps: { squat: 'sit-to-stand' } }))).toEqual([]);
+  });
+
+  test('what the week and the research say about coverage is what the plan does', () => {
+    for (const days of [[0], [0, 3], [0, 2, 4], [0, 1, 3, 4]] as Day[][]) for (const minutes of [20, 30, 45] as const) for (const experience of ['new', 'regular'] as const) for (const areas of [[], ['shoulder']] as const) {
+      const a = answers({ days, minutes, experience, areas: [...areas], worsening: 'yes' }), least = Math.min(...coverage(a).map((c) => c.days)), research = LESSONS[0].plan(a);
+      expect(/at least twice/.test(research)).toBe(days.length > 1 && least >= 2);
+      if (!areas.length) { expect(weekReply(a)).not.toContain('left out'); if (days.length > 1) expect(least).toBeGreaterThanOrEqual(2); }
+    }
+  });
+
   test('a set can have its own reps and weight, and later sets follow the one before', () => {
     const base = answers({ tools: ['dumbbells'] }), part = workoutOf('A', base).parts.find((x) => x.move.load === 'light')!, a = { ...base, weights: { [part.sets[0].key]: 10 } };
     expect(weightOf(part, 1, base)).toBeNull();
@@ -82,7 +105,7 @@ describe('ON18 flow', () => {
     await tap('on18-goal-carry');
     expect(screen.getByTestId('on18-goal-carry').props.accessibilityState).toMatchObject({ checked: true });
     await tap('on18-next');
-    expect(screen.getByText('One muscle, two places')).toBeTruthy();
+    expect(screen.getByText('Same muscles, two places')).toBeTruthy();
     await tap('on18-back');
     expect(screen.getByTestId('on18-goal-carry').props.accessibilityState).toMatchObject({ checked: true });
   });
@@ -122,5 +145,19 @@ describe('ON18 flow', () => {
     expect(screen.getByText('Rest')).toBeTruthy();
     await tap('on18-undo-set');
     expect(screen.queryByText('Rest')).toBeNull();
+    // Leaving keeps what was logged, and the way back says so.
+    await tap('on18-log');
+    await tap('on18-leave');
+    await tap('on18-next');
+    expect(screen.getByText('Continue this workout')).toBeTruthy();
+  });
+
+  test('a finished booking leads back to the plan', async () => {
+    await render(<OnboardingOn18 initialScreen="start" />);
+    await tap('on18-when-later');
+    await tap('on18-next');
+    expect(screen.getByText('It is ready when you are')).toBeTruthy();
+    await tap('on18-next');
+    expect(screen.getByText('Your first plan')).toBeTruthy();
   });
 });

@@ -48,7 +48,7 @@ export class Overlay {
   }
   /** Draws everything once more. Returns whether something is still on its way. */
   draw(v: View, moment: number, free: Free, ms: number, visible: number, ink: string, line: string, wall: string, ring: string, rings: readonly Ring[], calm: boolean, steady: boolean, /** The top of a bench: what lies lower is behind it. */ bench: number): boolean {
-    let more = false; const names = this.names, used: { x0: number; x1: number; y: number; /** Where a line comes up to it from below. */ line: number | null }[] = [], key = [moment, v.w, v.h, v.yaw, v.pitch, v.distance, v.lens, v.rise, v.shift, ...v.focus].join();
+    let more = false; const names = this.names, used: { x0: number; x1: number; y: number; /** Where a line comes up to it from below. */ line: number | null; way: 'left' | 'right' | 'over'; /** The muscle's own place. */ at: number }[] = [], key = [moment, v.w, v.h, v.yaw, v.pitch, v.distance, v.lens, v.rise, v.shift, ...v.focus].join();
     // While everything moves, looking anew twenty times a second is enough.
     this.wait -= ms; if (names.length && key !== this.key) { if (this.wait <= 0 || !this.seen) { this.key = key; this.seen = this.renderer.outline(v, CELL); this.wait = 50; } else more = true; } const outline = this.seen;
     const lowest = v.h - free.bottom - 10, highest = Math.max(free.top, KEEP) + SIZE + 6;
@@ -75,16 +75,18 @@ export class Overlay {
             for (let step = -12; step <= 12; step += 1) {
               const y = spot.y - 10 + step * 13; if (y < highest || y > lowest || taken(x, x + long, y, null)) continue;
               const by = edge(right, y - SIZE - 4, y + 8), spare = (right ? east - Math.max(by, free.left) : Math.min(by, v.w - free.right) - west) - long - 14;
-              const cost = own + Math.abs(step) * 9 + (spare < 0 ? 300 - spare * 6 : 0) + (n.way === way && n.y !== null ? Math.abs(n.y - y) * 0.3 : 0); if (cost < best.cost) best = { cost, way, x, y, spot };
+              // Names on one side stand in the order of their muscles, or their lines would cross.
+              const crossed = used.some((u) => u.way === way && (u.at - spot.y) * (u.y - y) < 0) ? 140 : 0;
+              const cost = own + crossed + Math.abs(step) * 9 + (spare < 0 ? 300 - spare * 6 : 0) + (n.way === way && n.y !== null ? Math.abs(n.y - y) * 0.3 : 0); if (cost < best.cost) best = { cost, way, x, y, spot };
             }
           }
           // Over a body that fills the width, the word stands above its muscle with the line straight down.
           for (const lean of [0.5, 0.2, 0.8]) for (let lane = 0; lane < MOST; lane += 1) {
             const x = Math.min(east - long, Math.max(west, spot.x - long * lean)), y = high(x - 4, x + long + 4) - 14 - lane * (GAP + 2); if (y < highest || spot.x < x + 6 || spot.x > x + long - 6 || taken(x, x + long, y, spot.x)) continue;
-            const cost = near + 90 + (spot.y - y) * 0.5 + (n.way === 'over' ? 0 : 30); if (cost < best.cost) best = { cost, way: 'over', x, y, spot };
+            const cost = near + 90 + (spot.y - y) * 1.3 + (n.way === 'over' ? 0 : 30); if (cost < best.cost) best = { cost, way: 'over', x, y, spot };
           }
         }
-        const to = best.spot, over = best.way === 'over', right = best.way === 'right', turned = n.way !== best.way; n.now = to.s; n.way = best.way; used.push({ x0: best.x, x1: best.x + long, y: best.y, line: over ? to.x : null });
+        const to = best.spot, over = best.way === 'over', right = best.way === 'right', turned = n.way !== best.way; n.now = to.s; n.way = best.way; used.push({ x0: best.x, x1: best.x + long, y: best.y, line: over ? to.x : null, way: best.way, at: to.y });
         // A name slides to its place. One that changes sides goes there at once, for it would have to pass over the body.
         if (n.y === null || n.x === null || turned || n.shown < 0.05 || calm) { n.x = best.x; n.y = best.y; } else { const k = 1 - Math.exp(-ms / 130); n.x += (best.x - n.x) * k; n.y += (best.y - n.y) * k; if (Math.abs(best.y - n.y) + Math.abs(best.x - n.x) > 0.4) more = true; }
         const y = over ? n.y + 7 : n.y - SIZE * 0.33, k = n.shown * n.shown * (3 - 2 * n.shown), from = over ? to.x : right ? n.x - 8 : n.x + long + 8;

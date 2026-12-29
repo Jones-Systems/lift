@@ -25,6 +25,9 @@ export type StageLook = 'gallery' | 'clear';
 /** The colour of the light on the wall. All three are equally dark, so words keep their contrast. */
 export type StageWall = 'green' | 'sea' | 'dusk';
 
+/** Plain things a person has at hand: a dumbbell in each hand instead of a bar, a kitchen counter to push up from, a stair under the front foot. */
+export type StageGear = 'dumbbells' | 'counter' | 'step';
+
 /** One small mark standing on the body, such as an area to go easy on. */
 export type JointId = 'neck' | 'shoulder' | 'upper-back' | 'lower-back' | 'elbow-wrist' | 'hip' | 'knee' | 'ankle-foot';
 
@@ -38,6 +41,8 @@ export type BodyStageProps = Readonly<{
   help: readonly Group[];
   /** 0 to 1: how strongly the lit muscles show. Default 1. */
   strength?: number;
+  /** Where the pose has no use for it, nothing changes. `counter` belongs to `push-up`, `step` to `step-back-lunge`. */
+  gear?: StageGear | null;
   shot: Shot;
   look: StageLook;
   /** Changes slowly, as light does over a day. Default `green`. */
@@ -50,6 +55,8 @@ export type BodyStageProps = Readonly<{
   right?: number;
   /** Names with thin leader lines for lit groups. At most three show at once. */
   names?: boolean;
+  /** 1 to 1.4: how large the names are, for people who read larger type. Default 1. */
+  textScale?: number;
   /** Joints marked by a soft ring of light on the body. */
   joints?: readonly JointId[];
   reduceMotion: boolean;

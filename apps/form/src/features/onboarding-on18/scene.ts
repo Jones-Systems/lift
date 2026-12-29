@@ -39,7 +39,9 @@ export function sceneOf(screen: ScreenId, a: Answers, v: FlowView): Scene {
     case 'workout': {
       const w = workoutOf('A', a), m = w.parts[Math.min(v.part, w.parts.length - 1)]?.move;
       if (v.finished || !m) return scene(lightOfWorkout({ ...w, parts: w.parts.slice(0, v.finished ? v.lit : w.parts.length) }), { shot: { turn: v.lit >= w.parts.length ? 385 : -20 + v.lit * 68 }, names: false }, 'turning once round while everything you trained lights, one movement after another');
-      if (v.rest !== null) return scene(m.light, { shot: { ...m.shot, close: 1, on: 'whole' }, strength: 0.15 + 0.85 * Math.min(1, v.rest), names: false }, 'resting, the light in the muscles fading as you recover');
+      // In a rest the muscles that just worked are the ones that fade, also when another movement comes next.
+      const last = w.parts.find((x) => x.sets.some((y) => y.key === v.log[v.log.length - 1]))?.move ?? m;
+      if (v.rest !== null) return scene(last.light, { shot: { ...last.shot, close: 1, on: 'whole' }, strength: 0.15 + 0.85 * Math.min(1, v.rest), names: false }, 'resting, the light in the muscles fading as you recover');
       return scene(m.light, { pose: m.pose, mode: m.hold || m.shown === 'muscles' ? 'hold' : 'play', at: m.at, shot: m.shot }, `showing ${m.name.toLowerCase()}`);
     }
   }
