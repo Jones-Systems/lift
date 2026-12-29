@@ -1,11 +1,11 @@
 // 2. No settings: spread two fingers on any screen, or pull the Aa down, and that screen stays the way you left it.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { larger, midWork, SIZE_NAMES, sizeStep, stepForPhone, type Look, USUAL } from './model';
 import { App, useNav, type Place } from './screens';
 import { Sizer } from './kept';
 import { k, sp } from './tokens';
-import { Aa, Btn, fill, Glyph, Note, Sheet, Sight, Title, useSight, Words } from './ui';
+import { Aa, BandContext, Btn, fill, Glyph, Note, Sheet, Sight, Title, useSight, Words } from './ui';
 
 type Looks = Record<Place, Look>;
 const PLACES: readonly [Place, string][] = [['today', 'Today'], ['workout', 'Your sets'], ['plan', 'Plan'], ['coach', 'Coach'], ['progress', 'Progress']];
@@ -23,12 +23,12 @@ export function V2({ state }: { state: string | null }) {
   const start: Looks = state === 'largest' ? all(at(USUAL, 4)) : state === 'set' ? { ...all(USUAL), workout: at(USUAL, 3) } : state === 'changed' || state === 'later' || state === 'list' || state === 'other' ? { ...all(USUAL), today: at(USUAL, 2) } : all(USUAL);
   const [looks, setLooks] = useState(start), [before, setBefore] = useState<Looks | null>(state === 'changed' ? all(USUAL) : null), [told, setTold] = useState<Told>(state === 'changed' ? 'changed' : state === 'later' ? null : state === 'other' ? 'other' : set || state === 'list' || state === 'largest' ? null : 'hint'), [list, setList] = useState(state === 'list');
   const place = nav.place, look = looks[place], live = useRef({ looks, place }); live.current = { looks, place };
-  const from = useRef<{ looks: Looks; size: number } | null>(null), pinch = useRef<number | null>(null), asked = useRef(new Set<Place>());
-  const begin = () => { from.current = { looks: live.current.looks, size: live.current.looks[live.current.place].size }; };
-  const move = (steps: number) => { const f = from.current, p = live.current.place; if (!f) return; const want = Math.round(f.size + steps); setLooks({ ...f.looks, [p]: at(f.looks[p], want) }); if (want > 4.9) setTold('most'); };
-  const end = () => { const f = from.current, now = live.current; from.current = null; if (!f || f.looks[now.place].size === now.looks[now.place].size) return; setBefore(f.looks); setTold('changed'); };
+  const from = useRef<{ looks: Looks; size: number } | null>(null), pinch = useRef<number | null>(null), asked = useRef(new Set<Place>()), arrived = useRef(false), hit = useRef(false);
+  const begin = () => { hit.current = false; from.current = { looks: live.current.looks, size: live.current.looks[live.current.place].size }; };
+  const move = (steps: number) => { const f = from.current, p = live.current.place; if (!f) return; const want = Math.round(f.size + steps); setLooks({ ...f.looks, [p]: at(f.looks[p], want) }); hit.current = want > 4; };
+  const end = () => { const f = from.current, now = live.current; from.current = null; if (!f) return; if (f.looks[now.place].size === now.looks[now.place].size) { if (hit.current) setTold('most'); return; } setBefore(f.looks); setTold(hit.current ? 'most' : 'changed'); };
   // Going to a screen that is still its usual size says so once, instead of changing it unasked.
-  useEffect(() => { const other = PLACES.find(([p]) => p !== place && looks[p].size > look.size); if (other && look.size === 0 && !asked.current.has(place)) { asked.current.add(place); setTold('other'); } else setTold((t) => (t === 'other' || t === 'changed' || t === 'everywhere' ? null : t)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [place, nav.going]);
+  useEffect(() => { if (!arrived.current) { arrived.current = true; return; } const other = PLACES.find(([p]) => p !== place && looks[p].size > look.size); if (other && look.size === 0 && !asked.current.has(place)) { asked.current.add(place); setTold('other'); } else setTold((t) => (t === 'other' || t === 'changed' || t === 'everywhere' ? null : t)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [place, nav.going]);
   const change = (next: Looks, say: Told) => { setBefore(looks); setLooks(next); setTold(say); };
   const undo = () => { if (before) setLooks(before); setBefore(null); setTold(null); };
   const back = <Btn label="Undo" glyph="undo" tone="plain" onPress={undo} testID="v2-undo" />;
@@ -56,13 +56,13 @@ export function V2({ state }: { state: string | null }) {
 
 /** The one-hand way: pull down to make things larger, up to make them smaller. A tap opens the list. */
 function Pull({ size, onTap, onBegin, onMove, onEnd }: { size: number; onTap: () => void; onBegin: () => void; onMove: (dy: number) => void; onEnd: () => void }) {
-  const { skin } = useSight(), [held, setHeld] = useState(false), cb = useRef({ onTap, onBegin, onMove, onEnd }); cb.current = { onTap, onBegin, onMove, onEnd };
+  const { skin } = useSight(), band = useContext(BandContext), [held, setHeld] = useState(false), cb = useRef({ onTap, onBegin, onMove, onEnd }); cb.current = { onTap, onBegin, onMove, onEnd };
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => { setHeld(true); cb.current.onBegin(); }, onPanResponderMove: (_e, g) => { if (Math.abs(g.dy) > 8) cb.current.onMove(g.dy); },
     onPanResponderRelease: (_e, g) => { setHeld(false); if (Math.abs(g.dy) <= 8) cb.current.onTap(); cb.current.onEnd(); }, onPanResponderTerminate: () => { setHeld(false); cb.current.onEnd(); },
   }), []);
-  return <View {...pan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel="Size of this screen" accessibilityValue={{ text: SIZE_NAMES[size] }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]} onAccessibilityAction={(e) => { const a = e.nativeEvent.actionName; if (a === 'activate') onTap(); else { onBegin(); onMove(a === 'increment' ? PULL : -PULL); setTimeout(() => cb.current.onEnd(), 0); } }} testID="cez-open" style={[s.pull, { backgroundColor: held ? skin.picked : skin.panel, borderColor: held ? skin.accent : skin.edge }]}><Aa /><Glyph name="down" size={18} /></View>;
+  return <View {...pan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel="Size of this screen" accessibilityValue={{ text: SIZE_NAMES[size] }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]} onAccessibilityAction={(e) => { const a = e.nativeEvent.actionName; if (a === 'activate') onTap(); else { onBegin(); onMove(a === 'increment' ? PULL : -PULL); setTimeout(() => cb.current.onEnd(), 0); } }} testID="cez-open" style={[s.pull, { backgroundColor: held ? skin.picked : band ? skin.panel : skin.mist, borderColor: held ? skin.accent : skin.edge }]}><Aa /><Glyph name="down" size={18} /></View>;
 }
 function List({ looks, here, onChange, onNormal, onClose }: { looks: Looks; here: Place; onChange: (p: Place, by: 1 | -1) => void; onNormal: () => void; onClose: () => void }) {
   const { phone } = useSight(), least = stepForPhone(phone), changed = PLACES.some(([p]) => looks[p].size > 0 || looks[p].things !== 'all');

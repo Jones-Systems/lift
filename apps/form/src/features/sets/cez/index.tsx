@@ -1,5 +1,5 @@
 // "Easier to see", ten different takes. Opens at ?gallery=1&page=set-cez&chrome=0&v=1 to v=10, with &state=<name> for the main
-// states in states.ts and &text=ax2 for a phone whose own words are already large. Only the app shows.
+// states listed in README.md and &text=ax2 for a phone whose own words are already large. Only the app shows.
 import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';

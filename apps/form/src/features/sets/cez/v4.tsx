@@ -13,19 +13,18 @@ const FACES: readonly Face[] = ['cue', 'reps', 'load'];
 export function V4({ state }: { state: string | null }) {
   const inSet = state !== null && state !== 'start' && state !== 'after' && state !== 'about', rest = state === 'rest';
   const nav = useNav(inSet ? 'workout' : 'today', inSet ? (rest ? { ...midWork(), set: 3, phase: 'rest', rest: 74, log: [...midWork().log, { move: 0, set: 2, reps: 6, weight: 60 }] } : midWork()) : null);
-  const [floor, setFloor] = useState(state === 'floor' || rest || state === 'asleep' || state === 'reps'), [face, setFace] = useState<Face>(state === 'reps' ? 'reps' : 'cue'), [used, setUsed] = useState(state === 'later' || state === 'after'), [told, setTold] = useState<'step' | 'again' | 'after' | null>(state === 'floor' ? 'step' : state === 'later' ? 'again' : state === 'after' ? 'after' : null), [asleep, setAsleep] = useState(state === 'asleep'), [about, setAbout] = useState(state === 'about');
+  const [floor, setFloor] = useState(state === 'floor' || rest || state === 'asleep' || state === 'reps'), [face, setFace] = useState<Face>(state === 'reps' ? 'reps' : 'cue'), [used, setUsed] = useState(state === 'later' || state === 'after' || state === 'floor' || state === 'reps' || state === 'asleep' || rest), [told, setTold] = useState<'step' | 'again' | 'after' | null>(state === 'floor' ? 'step' : state === 'later' ? 'again' : state === 'after' ? 'after' : null), [asleep, setAsleep] = useState(state === 'asleep'), [about, setAbout] = useState(state === 'about');
   const working = nav.place === 'workout' && nav.going && nav.w.phase !== 'over', on = floor && working;
   const enter = () => { setFloor(true); setTold(used ? null : 'step'); setUsed(true); }, leave = () => { setFloor(false); setTold(null); };
-  const over = nav.w.phase === 'over';
-  const notice = working ? (told === 'step' && on ? <Note say="Step back. Can you read it from there?" testID="v4-step" tone="panel"><Btn label="Yes" tone="plain" onPress={() => setTold(null)} testID="v4-yes" /><Btn label="Something else" tone="plain" onPress={() => { setFace(FACES[(FACES.indexOf(face) + 1) % FACES.length]); }} testID="v4-else" /></Note>
+  const notice = working ? (told === 'step' && on ? <Note say="Step back. Does this read well from there?" testID="v4-step" tone="panel"><Btn label="Yes" tone="plain" onPress={() => setTold(null)} testID="v4-yes" /><Btn label="Show something else" tone="plain" onPress={() => { setFace(FACES[(FACES.indexOf(face) + 1) % FACES.length]); }} testID="v4-else" /></Note>
     : told === 'again' && !on ? <Note say="Last time your phone was on the floor. Same again?" testID="v4-again"><Btn label="Yes" tone="main" onPress={enter} testID="v4-again-yes" /><Btn label="Not today" tone="plain" onPress={() => setTold(null)} testID="v4-again-no" /></Note> : null)
-    : used && over && told !== null ? null : told === 'after' ? <Note say="The floor view ended with your workout. Nothing here changed." testID="v4-after"><Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v4-fine" /></Note> : null;
+    : told === 'after' ? <Note say="The floor view ended with your workout. Nothing here changed." testID="v4-after"><Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v4-fine" /></Note> : null;
   const w = nav.w;
   return (
     <Sight skin="standard" look={on ? FLOOR : USUAL}>
       <App nav={{ ...nav, begin: () => { if (used) setTold('again'); nav.begin(); } }} notice={notice} onEasier={() => setAbout(true)}
-        corner={working ? <FloorButton on={on} onPress={on ? leave : enter} /> : <Round tone="panel" glyph="floor" spoken="A view for the phone on the floor" onPress={() => setAbout(true)} testID="cez-open" />}
-        set={on ? { tone: undefined, middle: w.phase === 'work' || w.phase === 'rest' ? <Far w={w} face={face} onFace={setFace} /> : undefined, onDone: () => { leave(); setTold('after'); nav.go('today'); } } : { onDone: () => { if (used) setTold('after'); nav.go('today'); } }}>
+        corner={working ? <FloorButton on={on} onPress={on ? leave : enter} /> : <Round glyph="floor" spoken="A view for the phone on the floor" onPress={() => setAbout(true)} testID="cez-open" />}
+        set={on ? { onLog: () => setTold(null), middle: w.phase === 'work' || w.phase === 'rest' ? <Far w={w} face={face} onFace={setFace} /> : undefined, onDone: () => { leave(); setTold('after'); nav.go('today'); } } : { onDone: () => { if (used) setTold('after'); nav.go('today'); } }}>
         {asleep && on ? <Asleep w={w} onWake={() => setAsleep(false)} /> : null}
         {about ? <About used={used} onClose={() => setAbout(false)} onTry={() => { setAbout(false); nav.begin(); enter(); }} onForget={() => { setUsed(false); setAbout(false); }} /> : null}
       </App>
@@ -51,7 +50,7 @@ function Far({ w, face, onFace }: { w: Work; face: Face; onFace: (f: Face) => vo
 /** With little battery the screen rests between sets. It says so and wakes at a touch anywhere. */
 function Asleep({ w, onWake }: { w: Work; onWake: () => void }) {
   const { skin } = useSight();
-  return <Pressable accessibilityRole="button" accessibilityLabel="Wake the screen" onPress={onWake} testID="v4-asleep" style={[fill.over, s.asleep, { backgroundColor: skin.mistDeep }]}><Title size={44} centre>Touch anywhere</Title><Words size={20} grow="fixed" centre>{`Low battery, so the screen rests between sets. Set ${w.set} is waiting and nothing is lost.`}</Words></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel="Wake the screen" onPress={onWake} testID="v4-asleep" style={[fill.over, s.asleep, { backgroundColor: skin.mist }]}><Title size={44} centre>Touch anywhere</Title><Words size={20} grow="fixed" centre>{`Low battery, so the screen rests between sets. Set ${w.set} is waiting and nothing is lost.`}</Words></Pressable>;
 }
 function About({ used, onClose, onTry, onForget }: { used: boolean; onClose: () => void; onTry: () => void; onForget: () => void }) {
   return (

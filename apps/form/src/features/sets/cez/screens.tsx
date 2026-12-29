@@ -6,7 +6,7 @@ import { Icon } from '../../shared/icons';
 import { TABS } from '../../../variants/a/frame';
 import { clock, freshWork, MOVES, planWords, sinceStart, totalSets, weightWords, work, WORKOUT, type Look, type Work, type WorkAct } from './model';
 import { cast, k, sp } from './tokens';
-import { Btn, Glyph, Person, Row, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words, fill } from './ui';
+import { BandContext, Btn, Glyph, Person, Row, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words, fill } from './ui';
 
 export type Place = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 
@@ -35,7 +35,7 @@ export function Line({ say, onRead, lit, children, testID }: { say: string; onRe
   const { skin, look } = useSight(), grown = useContext(GrownContext);
   if (!onRead) return <View>{children}</View>;
   const large = grown?.includes(say);
-  return <Pressable accessibilityRole="button" accessibilityLabel={say} accessibilityHint={grown ? 'Makes this larger here' : 'Shows this large and reads it aloud'} onPress={() => onRead(say)} testID={testID} style={({ pressed }) => [s.line, { borderRadius: sp[12] }, (lit || pressed) && { backgroundColor: skin.picked }]}>{large ? <Sight skin={skin.id} look={{ ...look, size: Math.max(look.size, 3) as Look['size'], dark: true }}>{children}</Sight> : children}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={say} accessibilityHint={grown ? 'Makes this larger here' : 'Shows this large and reads it aloud'} onPress={() => onRead(say)} testID={testID} style={({ pressed }) => [s.line, grown && s.lineGrow, { borderRadius: sp[12] }, (lit || pressed) && { backgroundColor: skin.picked }]}><View style={s.shrink}>{large ? <Sight skin={skin.id} look={{ ...look, size: Math.max(look.size, 3) as Look['size'], dark: true }}>{children}</Sight> : children}</View>{grown ? <Glyph name={large ? 'smaller' : 'spread'} size={sp[20]} color={skin.soft} /> : null}</Pressable>;
 }
 /** Lines that were made larger one by one. Null when a version doesn't do that. */
 export const GrownContext = createContext<readonly string[] | null>(null);
@@ -46,7 +46,7 @@ export function Today({ corner, notice, under, onRead, lit, onStart, done, start
   const { skin, look, scale, height, short, calm } = useSight(), inset = useInsets(), [open, setOpen] = useState(false), lines = todayLines();
   const shown = look.things === 'all' || open ? MOVES : MOVES.slice(0, 1), rest = MOVES.length - shown.length;
   // The picture gives its room to the words as they grow, and leaves before any word would.
-  const picture = Math.round(height * (short ? 0.24 : 0.3) * Math.max(0, 1 - (scale - 1) * (short ? 1 : 0.62))), withPicture = skin.id === 'standard' && picture >= 96 && look.things === 'all' && !done;
+  const picture = Math.round(height * (short ? 0.24 : 0.3) * (notice ? 0.72 : 1) * Math.max(0, 1 - (scale - 1) * (short ? 1 : 0.62))), withPicture = skin.id === 'standard' && picture >= 96 && look.things === 'all' && !done;
   const list = shown.map((m, i) => (
     <Line key={m.id} say={lines[2 + MOVES.indexOf(m)]} onRead={onRead} lit={lit === lines[2 + MOVES.indexOf(m)]} testID={`cez-line-${m.id}`}>
       {skin.id === 'clinical' ? (
@@ -59,16 +59,16 @@ export function Today({ corner, notice, under, onRead, lit, onStart, done, start
   return (
     <View style={[fill.fill, { backgroundColor: skin.paper }]} testID="cez-today">
       <View style={[{ paddingTop: inset.top }, withPicture && { backgroundColor: skin.mist }]}>
-        <Head left={<Words size={17} grow="control" soft>{WORKOUT.day}</Words>} corner={corner} />
+        <Head left={<Words size={17} grow="control" soft>{WORKOUT.day}</Words>} corner={<BandContext.Provider value={withPicture}>{corner}</BandContext.Provider>} />
         {notice ? <View style={s.notice}>{notice}</View> : null}
         {withPicture ? <View style={{ height: picture }}><Person move="back-squat" pair least={80} /></View> : null}
       </View>
       <ScrollView style={fill.fill} contentContainerStyle={[s.page, skin.id === 'refined' && s.pageCalm]} showsVerticalScrollIndicator={false} testID="cez-scroll">
         <Line say={lines[0]} onRead={onRead} lit={lit === lines[0]} testID="cez-line-title"><Title size={skin.id === 'refined' ? 36 : skin.id === 'clinical' ? 29 : 33}>{done ? 'Done for today' : WORKOUT.name}</Title></Line>
         {done ? <Words size={18} soft>{`${sinceStart(done)}. The rest of the day is yours.`}</Words> : <Line say={lines[1]} onRead={onRead} lit={lit === lines[1]} testID="cez-line-time"><Words size={skin.id === 'refined' ? 19 : 17} soft>{skin.id === 'clinical' ? `${WORKOUT.minutes} min, ${MOVES.length} movements, ${totalSets} sets` : `About ${WORKOUT.minutes} minutes, ${MOVES.length} movements.`}</Words></Line>}
-        <View style={skin.id === 'clinical' ? s.listClose : s.list}>{list}</View>
-        {rest > 0 ? <Btn label={`${rest} more after that`} glyph="down" tone="plain" onPress={() => setOpen(true)} testID="cez-more-moves" style={s.start} /> : null}
-        {skin.id === 'clinical' && look.things === 'all' ? <Words size={17} soft>{`Back squat last time: ${MOVES[0].last}. Next: Thursday, upper body.`}</Words> : null}
+        {done ? <Did w={done} /> : <View style={skin.id === 'clinical' ? s.listClose : s.list}>{list}</View>}
+        {rest > 0 && !done ? <Btn label={`${rest} more after that`} glyph="down" tone="plain" onPress={() => setOpen(true)} testID="cez-more-moves" style={s.start} /> : null}
+        {skin.id === 'clinical' && look.things === 'all' && !done ? <Words size={17} soft>{`Back squat last time: ${MOVES[0].last}. Next: Thursday, upper body.`}</Words> : null}
         {under}
         {skin.id !== 'standard' && look.things === 'all' && !done ? <Person move="back-squat" pair={calm} style={s.todayArt} /> : null}
       </ScrollView>
@@ -98,7 +98,7 @@ export function Controls({ w, act, onLog }: { w: Work; act: Dispatch<WorkAct>; o
 }
 type SetProps = { w: Work; act: Dispatch<WorkAct>; corner?: ReactNode; notice?: ReactNode; /** Replaces what stands above the controls. */ middle?: ReactNode; /** Stands right above the controls. */ strip?: ReactNode; onRead?: Reader; lit?: string | null; onDone: () => void; cue?: ReactNode; tone?: string; onLog?: () => void };
 export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, onDone, cue, tone, onLog }: SetProps) {
-  const { skin, look, scale, short } = useSight(), inset = useInsets(), m = MOVES[w.move], grown = useContext(GrownContext);
+  const { skin, look, scale, short, calm } = useSight(), inset = useInsets(), m = MOVES[w.move], grown = useContext(GrownContext);
   useEverySecond(w.phase === 'rest', () => act({ type: 'tick' }));
   if (w.phase === 'over') return <Over w={w} onDone={onDone} />;
   const few = look.things !== 'all';
@@ -111,7 +111,7 @@ export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, 
       <View><Title size={skin.id === 'refined' ? 34 : 31}>{m.name}</Title><Words size={18} soft>{`Set ${w.set} of ${m.sets}, aim for ${m.reps}`}</Words></View>
       {cue ?? <Line say={`${m.cues[0]}.`} onRead={onRead} lit={lit === `${m.cues[0]}.`} testID="cez-cue"><Words bold size={22} lead={1.22} color={skin.accent}>{m.cues[0]}</Words></Line>}
       {!few && scale < 1.4 && !grown?.length ? <Words size={17} soft>{skin.id === 'clinical' ? `Last time ${m.last}. ${m.cues[1]}.` : `${m.cues[1]}.`}</Words> : null}
-      {look.things === 'one' ? null : <Person move={m.id} pair={look.still} />}
+      {look.things === 'one' ? null : <Person key={m.id} move={m.id} pair={calm} live testID="cez-person" />}
     </>
   );
   const undo = (w.phase === 'rest' || w.phase === 'next') && w.log.length > 0;
@@ -119,24 +119,28 @@ export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, 
     <View style={[fill.fill, { backgroundColor: tone ?? skin.paper }]} testID="cez-set">
       <View style={{ paddingTop: inset.top }}><Head left={<Btn label="Stop" glyph="close" size={17} tall={k.stop} onPress={() => act({ type: 'ask' })} testID="cez-stop" style={s.stop} />} corner={corner} />{notice ? <View style={s.notice}>{notice}</View> : null}</View>
       <ScrollView style={fill.fill} contentContainerStyle={[s.middle, short && s.middleShort]} showsVerticalScrollIndicator={false} testID="cez-middle">{w.phase === 'stop' ? <StopHere w={w} act={act} /> : middle ?? usual}</ScrollView>
-      {w.phase === 'stop' ? null : undo ? <Row style={s.strip}><Btn label="Undo last set" glyph="undo" tone="panel" size={16} tall={k.stop} onPress={() => act({ type: 'undo' })} testID="cez-undo-set" />{w.phase === 'rest' ? <Btn label="30 s more" spoken="Rest 30 seconds more" tone="panel" size={16} tall={k.stop} onPress={() => act({ type: 'more' })} testID="cez-more-rest" /> : null}</Row> : strip ? <View style={s.strip}>{strip}</View> : null}
+      {w.phase === 'stop' ? null : undo ? <View style={[s.strip, s.stripRow]}><Btn label="Undo last set" glyph="undo" tone="panel" size={scale > 1.2 ? 18 : 16} grow="fixed" tall={k.stop} style={s.stripBtn} onPress={() => act({ type: 'undo' })} testID="cez-undo-set" />{w.phase === 'rest' ? <Btn label="30 s more" spoken="Rest 30 seconds more" tone="panel" size={scale > 1.2 ? 18 : 16} grow="fixed" tall={k.stop} style={s.stripBtn} onPress={() => act({ type: 'more' })} testID="cez-more-rest" /> : null}</View> : strip ? <View style={s.strip}>{strip}</View> : null}
       <Controls w={w} act={act} onLog={onLog} />
     </View>
   );
 }
 export function Clock({ left, size = 76 }: { left: number; size?: number }) {
-  const { scale, width } = useSight(), px = Math.min(size * Math.min(scale, 1.7), (width - 2 * k.gutter) / 2.7);
-  return <Words title grow="fixed" size={px} lead={1.05} style={s.tabular} accessibilityLabel={left ? `${left} seconds of rest left` : 'Rest is over'} testID="cez-clock">{left ? clock(left) : 'Ready'}</Words>;
+  const { scale, width, skin } = useSight(), px = Math.min(size * Math.min(scale, 1.7), (width - 2 * k.gutter) / 2.7);
+  return <Words title grow="fixed" size={px} lead={1.05} style={skin.id === 'clinical' ? null : s.tabular} accessibilityLabel={left ? `${left} seconds of rest left` : 'Rest is over'} testID="cez-clock">{left ? clock(left) : 'Ready'}</Words>;
 }
 function StopHere({ w, act }: { w: Work; act: Dispatch<WorkAct> }) {
   return <><Title size={29}>Stop here?</Title><Words size={18} soft>{`${sinceStart(w)}. Everything logged is kept.`}</Words><Row><Btn label="Keep going" tone="main" onPress={() => act({ type: 'stay' })} testID="cez-stay" /><Btn label="Stop for today" onPress={() => act({ type: 'stop' })} testID="cez-stop-now" /></Row></>;
 }
+/** What was logged, movement by movement. */
+function Did({ w }: { w: Work }) {
+  return <View style={s.list}>{MOVES.map((m, i) => ({ m, sets: w.log.filter((l) => l.move === i) })).filter((x) => x.sets.length).map(({ m, sets }) => <View key={m.id} style={s.move}><Words bold size={19}>{m.name}</Words><Words size={18} soft>{sets.map((l) => `${l.reps}${l.weight ? ` at ${l.weight} kg` : ''}`).join(', ')}</Words></View>)}</View>;
+}
 function Over({ w, onDone }: { w: Work; onDone: () => void }) {
-  const { skin } = useSight(), inset = useInsets(), by = MOVES.map((m, i) => ({ m, sets: w.log.filter((l) => l.move === i) })).filter((x) => x.sets.length);
+  const { skin } = useSight(), inset = useInsets(), any = w.log.length > 0;
   return (
     <View style={[fill.fill, { backgroundColor: skin.paper, paddingTop: inset.top }]} testID="cez-over">
-      <ScrollView style={fill.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false}><Title size={34}>{by.length ? 'That is saved' : 'Nothing logged'}</Title><Words size={18} soft>{by.length ? 'What you did today:' : 'Come back whenever you like.'}</Words>
-        {by.map(({ m, sets }) => <View key={m.id} style={s.move}><Words bold size={19}>{m.name}</Words><Words size={18} soft>{sets.map((l) => `${l.reps}${l.weight ? ` at ${l.weight} kg` : ''}`).join(', ')}</Words></View>)}</ScrollView>
+      <ScrollView style={fill.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false}><Title size={34}>{any ? 'That is saved' : 'Nothing logged'}</Title><Words size={18} soft>{any ? 'What you did today:' : 'Come back whenever you like.'}</Words>
+        <Did w={w} /></ScrollView>
       <View style={[s.foot, { paddingBottom: inset.foot + sp[8] }]}><Btn tone="main" size={19} tall={k.log} label="Back to Today" onPress={onDone} testID="cez-over-done" /></View>
     </View>
   );
@@ -201,11 +205,12 @@ const s = StyleSheet.create({
   tabs: { flexDirection: 'row', paddingTop: sp[6], borderTopWidth: k.hair }, tab: { flex: 1, minHeight: k.tabs - sp[6], alignItems: 'center', justifyContent: 'center', gap: sp[2] }, tabIcon: { paddingHorizontal: sp[12], paddingVertical: sp[2], borderRadius: k.round },
   head: { minHeight: k.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[12], paddingHorizontal: k.gutter }, headLeft: { flexShrink: 1, alignItems: 'flex-start' }, notice: { paddingHorizontal: sp[12], paddingBottom: sp[8] },
   line: { marginHorizontal: -sp[8], paddingHorizontal: sp[8], paddingVertical: sp[4], minHeight: k.least, justifyContent: 'center' },
+  lineGrow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[8] }, shrink: { flexShrink: 1, minWidth: 0 },
   page: { flexGrow: 1, paddingHorizontal: k.gutter, paddingTop: sp[12], paddingBottom: sp[20], gap: sp[10] }, pageCalm: { gap: sp[16], paddingTop: sp[20] }, list: { gap: sp[16], paddingTop: sp[6] }, listClose: { gap: sp[12], paddingTop: sp[6] },
   move: { gap: sp[2] }, todayArt: { marginTop: sp[8] }, numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[12], rowGap: sp[2] }, kg: { minWidth: sp[40] + sp[28], textAlign: 'right' },
   start: { alignSelf: 'flex-start' }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[10] },
   controls: { paddingHorizontal: sp[12], paddingTop: sp[8] }, stepper: { height: k.row, alignItems: 'center', justifyContent: 'center' }, step: { position: 'absolute', top: 0, bottom: 0, width: k.row + sp[8], alignItems: 'center', justifyContent: 'center' }, stepLess: { left: 0 }, stepMore: { right: 0 }, stepRound: { alignItems: 'center', justifyContent: 'center', borderWidth: k.edge },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: sp[8] }, log: { marginTop: sp[8], marginHorizontal: sp[4], height: k.log }, stop: { paddingHorizontal: sp[14] },
-  middle: { flexGrow: 1, paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[8], gap: sp[12] }, middleShort: { paddingTop: 0, gap: sp[8] }, strip: { paddingHorizontal: sp[12], paddingBottom: sp[8] },
+  middle: { flexGrow: 1, paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[8], gap: sp[12] }, middleShort: { paddingTop: 0, gap: sp[8] }, strip: { paddingHorizontal: sp[12], paddingBottom: sp[8] }, stripRow: { flexDirection: 'row', gap: sp[8] }, stripBtn: { flexShrink: 1, paddingHorizontal: sp[14] },
   answers: { gap: sp[10], alignItems: 'stretch' }, ask: { flexDirection: 'row', alignItems: 'center', borderWidth: k.edge, minHeight: k.touch }, input: { flex: 1, minWidth: 0, minHeight: k.touch, paddingHorizontal: sp[16], outlineWidth: 0 }, send: { width: k.touch, height: k.touch, alignItems: 'center', justifyContent: 'center' },
 });

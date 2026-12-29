@@ -1,18 +1,18 @@
 // 9. Not "how large" but "how many": everything, a few things, or one. The fewer things share a screen, the larger each can be.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { midWork, MOVES, planWords, stepForPhone, WORKOUT, type Look, type Work, USUAL } from './model';
+import { midWork, MOVES, planWords, stepForPhone, WORKOUT, type Look, type MoveId, type Work, USUAL } from './model';
 import { App, Clock, Head, useNav, type Place } from './screens';
 import { k, sp } from './tokens';
-import { Btn, fill, Glyph, Note, Round, Sight, Title, useInsets, useSight, Words } from './ui';
+import { Btn, fill, Glyph, Note, Person, Round, Sight, Title, useInsets, useSight, Words } from './ui';
 
 type Many = Look['things'];
 const LOOKS: Record<Many, Look> = { all: USUAL, few: { size: 2, dark: false, big: true, still: false, things: 'few' }, one: { size: 4, dark: true, big: true, still: true, things: 'one' } };
 const NAMES: Record<Many, string> = { all: 'All', few: 'Few', one: 'One' };
 const SAY: Record<Many, string> = { all: 'Everything on one screen.', few: 'Fewer things, larger words.', one: 'One thing at a time.' };
-type Slide = Readonly<{ id: string; over: string; big: string; under?: string }>;
-const TODAY: readonly Slide[] = [{ id: 'what', over: 'Today', big: WORKOUT.name, under: `${WORKOUT.minutes} minutes` }, ...MOVES.map((m, i) => ({ id: m.id, over: ['First', 'Then', 'Last'][i], big: m.name, under: planWords(m) }))];
-const inSet = (w: Work): readonly Slide[] => { const m = MOVES[w.move]; return [{ id: 'cue', over: `Set ${w.set} of ${m.sets}`, big: m.cues[0] }, { id: 'aim', over: m.name, big: `Aim for ${m.reps}` }, { id: 'also', over: 'Also', big: m.cues[1] }, { id: 'last', over: 'Last time', big: m.last }]; };
+type Slide = Readonly<{ id: string; over: string; big: string; under?: string; /** Shown above the words where there is room. */ move?: MoveId }>;
+const TODAY: readonly Slide[] = [{ id: 'what', over: 'Today', big: WORKOUT.name, under: `${WORKOUT.minutes} minutes` }, ...MOVES.map((m, i) => ({ id: m.id, over: ['First', 'Then', 'Last'][i], big: m.name, under: planWords(m), move: m.id }))];
+const inSet = (w: Work): readonly Slide[] => { const m = MOVES[w.move]; return [{ id: 'cue', over: `Set ${w.set} of ${m.sets}`, big: m.cues[0], move: m.id }, { id: 'aim', over: m.name, big: `Aim for ${m.reps}` }, { id: 'also', over: 'Also', big: m.cues[1] }, { id: 'last', over: 'Last time', big: m.last }]; };
 
 export function V9({ state }: { state: string | null }) {
   const set = state === 'set' || state === 'set-few', nav = useNav(set ? 'workout' : 'today', set ? midWork() : null);
@@ -22,12 +22,12 @@ export function V9({ state }: { state: string | null }) {
   const w = nav.w, working = nav.place === 'workout' && nav.going && w.phase !== 'over', where = working ? 'set' : 'app', now = many[where];
   const pick = (next: Many) => { setOut(false); if (next === now) return; setBefore(many); setMany({ ...many, [where]: next }); setTold('changed'); };
   const show = (p: Place) => { setTold(null); setOut(false); nav.go(p); };
-  const notice = told === 'changed' ? <Note say={SAY[now]} testID="v9-changed"><Btn label="Undo" glyph="undo" tone="plain" onPress={() => { if (before) setMany(before); setTold(null); }} testID="v9-undo" /></Note>
+  const notice = out ? <Note say="The whole list." testID="v9-list"><Btn label="One at a time" tone="panel" onPress={() => setOut(false)} testID="v9-one-again" /></Note> : told === 'changed' ? <Note say={SAY[now]} testID="v9-changed"><Btn label="Undo" glyph="undo" tone="plain" onPress={() => { if (before) setMany(before); setTold(null); }} testID="v9-undo" /></Note>
     : told === 'hint' && !working ? <Hint onClose={() => setTold(null)} /> : told === 'later' && !working ? <Note say="Your sets still show one thing at a time. Today shows everything." testID="v9-later"><Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v9-fine" /></Note> : null;
   const bar = <Count at={now} onPick={pick} />;
   const one = now === 'one' && !out;
   return (
-    <Sight skin="clinical" look={out ? LOOKS.few : LOOKS[now]}>
+    <Sight skin="clinical" look={out ? { ...LOOKS.few, things: 'all' } : LOOKS[now]}>
       <App nav={{ ...nav, go: show, begin: () => { setTold(null); nav.begin(); } }} corner={bar} notice={notice} onEasier={() => { nav.go('today'); pick('few'); }}
         todayView={one ? <TodayOne bar={bar} notice={notice} onStart={nav.begin} going={nav.going} onOut={() => setOut(true)} /> : undefined}
         today={{ under: now === 'few' ? <LeftOut items={['The picture', 'What you did last time']} /> : null }}
@@ -65,6 +65,7 @@ function Slides({ slides, onAll }: { slides: readonly Slide[]; onAll?: () => voi
   return (
     <View style={s.slides} testID="v9-slides" onTouchStart={(e) => { from.current = e.nativeEvent.pageX; }} onTouchEnd={(e) => { const x = from.current; from.current = null; if (x === null) return; const far = e.nativeEvent.pageX - x; if (Math.abs(far) > 48) go(far < 0 ? 1 : -1); }}>
       <ScrollView style={fill.fill} contentContainerStyle={s.slide} showsVerticalScrollIndicator={false}>
+        {it.move ? <Person key={it.move} move={it.move} pair least={130} /> : null}
         <Words bold size={23} grow="fixed" color={skin.accent}>{it.over}</Words><Title grow="fixed" size={px} lead={1.05} testID="v9-big">{it.big}</Title>{it.under ? <Words size={26} grow="fixed" lead={1.25}>{it.under}</Words> : null}
       </ScrollView>
       <View style={s.arrows}><Round glyph="back" spoken="Before" disabled={at === 0} onPress={() => go(-1)} testID="v9-back" style={s.arrow} /><Pressable accessibilityRole="button" accessibilityLabel={onAll ? `${at + 1} of ${slides.length}. See the whole list` : `${at + 1} of ${slides.length}`} disabled={!onAll} onPress={onAll} testID="v9-at" style={s.at}><Words bold size={20} grow="fixed" style={s.tabular}>{`${at + 1} of ${slides.length}`}</Words>{onAll ? <Glyph name="down" size={18} /> : null}</Pressable><Round glyph="on" spoken="Next" disabled={at === slides.length - 1} onPress={() => go(1)} testID="v9-next" style={s.arrow} /></View>

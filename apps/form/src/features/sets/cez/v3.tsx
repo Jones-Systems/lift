@@ -4,8 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import { midWork, MOVES, SIZE_NAMES, stepForPhone, together, type Look, USUAL } from './model';
 import { App, GrownContext, Line, useNav } from './screens';
 import { useLook } from './kept';
-import { k, sp } from './tokens';
-import { Aa, Btn, Note, RoomContext, Round, Row, Sheet, Sight, Title, useSight, Words } from './ui';
+import { sp } from './tokens';
+import { Aa, Btn, Note, RoomContext, Round, Row, Sheet, Sight, Title, Words } from './ui';
 
 /** Twice is a sign. Once is curiosity. */
 const SIGN = 2;
@@ -35,7 +35,7 @@ export function V3({ state }: { state: string | null }) {
     <RoomContext.Provider value={inner}>
       <Sight skin="standard" look={one.look}>
         <GrownContext.Provider value={grown}>
-          <App nav={nav} notice={notice} onEasier={() => setWhy(true)} corner={<Round tone="panel" spoken="Why Form looks like this" onPress={() => setWhy(true)} testID="cez-open"><Aa /></Round>} today={{ onRead: touch }}
+          <App nav={nav} notice={notice} onEasier={() => setWhy(true)} corner={<Round spoken="Why Form looks like this" onPress={() => setWhy(true)} testID="cez-open"><Aa /></Round>} today={{ onRead: touch }}
             set={{ onRead: touch, onLog: () => setGrown([]), cue: <View style={s.cue}><Line say={cue} onRead={touch} testID="cez-cue"><Words bold size={22} lead={1.22}>{m.cues[0]}</Words>{grown.includes(cue) ? <Words size={18} soft>{`${m.cues[1]}.`}</Words> : null}</Line>{told === 'offer' && working ? <Offer say="Twice now. Keep cues this large?" onYes={accept} onNo={() => { setRefused(true); setTold('no'); }} /> : null}</View> }}>
             {why ? <Why follow={follow} phone={phone} all={kept.look} sets={setLook.look} refused={refused} onFollow={() => setFollow(!follow)} onAll={(l) => kept.keep(l)} onSets={(l) => setLook.keep(l)} onAsk={() => { setRefused(false); setTimes(0); }} onClose={() => { setWhy(false); setTold(null); }} /> : null}
           </App>
@@ -48,8 +48,8 @@ const Offer = ({ say, onYes, onNo }: { say: string; onYes: () => void; onNo: () 
 
 /** Every reason Form looks the way it does, each with its own way back. */
 function Why({ follow, phone, all, sets, refused, onFollow, onAll, onSets, onAsk, onClose }: { follow: boolean; phone: number; all: Look; sets: Look; refused: boolean; onFollow: () => void; onAll: (l: Look) => void; onSets: (l: Look) => void; onAsk: () => void; onClose: () => void }) {
-  const { skin } = useSight(), asks = phone > 1.15;
-  const reason = (title: string, detail: string, label: string, run: () => void, id: string) => <View key={id} style={[s.reason, { borderColor: skin.line }]}><Words bold size={18} grow="control">{title}</Words><Words size={17} grow="control" soft>{detail}</Words><Btn label={label} onPress={run} testID={id} style={s.start} /></View>;
+  const asks = phone > 1.15;
+  const reason = (title: string, detail: string, label: string, run: () => void, id: string) => <View key={id} style={s.reason}><Words bold size={18} grow="control">{title}</Words><Words size={17} grow="control" soft>{detail}</Words><Btn label={label} onPress={run} testID={id} style={s.start} /></View>;
   return (
     <Sheet testID="v3-why" foot={<Btn label="Done" tone="main" onPress={onClose} testID="v3-done" />}>
       <Title size={27}>Why Form looks like this</Title>
@@ -59,4 +59,4 @@ function Why({ follow, phone, all, sets, refused, onFollow, onAll, onSets, onAsk
     </Sheet>
   );
 }
-const s = StyleSheet.create({ cue: { gap: sp[8] }, reason: { gap: sp[4], paddingBottom: sp[12], borderBottomWidth: k.hair }, start: { alignSelf: 'flex-start', marginTop: sp[6] }, words: { flexShrink: 1 } });
+const s = StyleSheet.create({ cue: { gap: sp[8] }, reason: { gap: sp[4], paddingBottom: sp[12] }, start: { alignSelf: 'flex-start', marginTop: sp[6] }, words: { flexShrink: 1 } });

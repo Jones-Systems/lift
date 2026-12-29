@@ -21,7 +21,7 @@ export function V1({ state }: { state: string | null }) {
   const notice = trying ? (
     <Note say={peek ? 'A set at this size.' : 'Easy to read?'} testID="v1-try"><Btn label="Keep it" tone="main" onPress={keep} testID="v1-keep" /><Btn label="Other lines" tone="panel" onPress={open} testID="v1-other" /><Btn label={peek ? 'See Today' : 'See a set'} tone="plain" onPress={() => setPeek(!peek)} testID="v1-peek" /></Note>
   ) : said ? <Note say={said} testID="v1-said">{kept.before ? <Btn label="Undo" glyph="undo" tone="plain" onPress={() => { kept.undo(); setSaid(null); }} testID="v1-undo" /> : <Btn label="Fine" tone="plain" onPress={() => setSaid(null)} testID="v1-fine" />}</Note> : null;
-  const corner = <Round tone="panel" spoken="Easier to see" onPress={open} testID="cez-open"><Aa /></Round>;
+  const corner = <Round spoken="Easier to see" onPress={open} testID="cez-open"><Aa /></Round>;
   return (
     <Sight skin="standard" look={look}>
       {lines ? <Lines now={kept.look} onPick={choose} onClose={() => { setLines(false); setTrying(null); }} /> : peek ? <SampleSet corner={corner} notice={notice} onLeave={() => setPeek(false)} /> : <App nav={nav} corner={corner} notice={notice} onEasier={open} />}
@@ -48,10 +48,11 @@ function Page({ now, first, onPick, onClose }: { now: Look; first: number; onPic
               <LineRow line={line} name={SIZE_NAMES[i]} picked={now.size === i && now.things !== 'one'} onPress={() => onPick(together(i))} testID={`v1-line-${i}`} />
             </Sight>
           ))}
+          {first >= 3 ? <Sight skin="standard" look={ROOMIEST}><LineRow line="One thing at a time" name="Shows only the next thing" picked={now.things === 'one'} onPress={() => onPick(ROOMIEST)} testID="v1-line-one" /></Sight> : null}
         </View>
       </ScrollView>
       <View style={[s.foot, { paddingBottom: inset.foot + sp[8] }]}>
-        <Btn label={now.things === 'one' ? 'One thing at a time is on' : 'None of these yet'} onPress={() => onPick(ROOMIEST)} testID="v1-none" />
+        {first >= 3 ? null : <Btn label={now.things === 'one' ? 'One thing at a time is on' : 'None of these yet'} onPress={() => onPick(ROOMIEST)} testID="v1-none" />}
         {changed ? <Btn label="Back to normal" glyph="undo" tone="plain" onPress={() => onPick(together(first))} testID="v1-normal" /> : null}
       </View>
     </View>

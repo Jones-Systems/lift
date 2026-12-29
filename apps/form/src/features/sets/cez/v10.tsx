@@ -37,7 +37,7 @@ function Bench({ which, look, held, changed, onHold, onWhich, onLook, onDone }: 
   const { height, phone, short } = useSight(), least = stepForPhone(phone);
   return (
     <Sight skin="clinical" look={{ ...USUAL, size: look.size >= 2 ? 2 : look.size, dark: look.dark, big: look.big }}>
-      <Sheet testID="v10-bench" high={Math.round(height * (short ? 0.56 : 0.52))} foot={<View style={s.foot}><Hold on={held} able={changed} onHold={onHold} /><Btn label="Done" tone="main" onPress={onDone} testID="v10-done" style={s.half} /></View>}>
+      <Sheet testID="v10-bench" high={Math.round(height * (short ? 0.58 : 0.6))} foot={<View style={s.foot}><Hold on={held} able={changed} onHold={onHold} /><Btn label="Done" tone="main" onPress={onDone} testID="v10-done" style={s.half} /></View>}>
         <View accessibilityRole="tablist" style={s.tabs}>{(['home', 'workout'] as const).map((w) => <Btn key={w} label={NAME[w]} tone={w === which ? 'picked' : 'quiet'} selected={w === which} onPress={() => onWhich(w)} testID={`v10-tab-${w}`} style={s.half} />)}</View>
         <Sizer label="Words" name={SIZE_NAMES[Math.max(look.size, least)]} least={look.size <= least} most={look.size === 4} onStep={(by) => { const next = larger(look, by); onLook({ ...next, things: next.size >= 3 ? 'few' : 'all' }); }} testID="v10-words" />
         <Toggle label="Darker words, clear edges" on={look.dark} onChange={(dark) => onLook({ ...look, dark })} testID="v10-dark" />

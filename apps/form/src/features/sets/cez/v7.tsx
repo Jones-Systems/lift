@@ -16,7 +16,7 @@ export function V7({ state }: { state: string | null }) {
   const set = state === 'set' || state === 'cue' || state === 'later', nav = useNav(set ? 'workout' : 'today', set ? midWork() : null), m = MOVES[nav.w.move];
   const today = todayLines(), working = nav.place === 'workout' && nav.going && nav.w.phase !== 'over';
   const lines = working ? (nav.w.phase === 'rest' ? [`Rest. Set ${nav.w.set} of ${m.sets} is next.`, `${m.cues[0]}.`] : [`${m.cues[0]}.`, `${m.cues[1]}.`, `Set ${nav.w.set} of ${m.sets}. Aim for ${m.reps}.`]) : today;
-  const [line, setLine] = useState<string | null>(state === 'line' || state === 'no-voice' ? today[2] : state === 'cue' ? `${m.cues[0]}.` : state === 'largest' ? today[3] : null), [playing, setPlaying] = useState(false), [on, setOn] = useState(false), [slow, setSlow] = useState(false), [every, setEvery] = useState(state === 'later'), [can, setCan] = useState<Voice>(state === 'no-voice' ? 'none' : 'ready'), [told, setTold] = useState<'hint' | 'every' | 'later' | null>(state === null || state === 'start' ? 'hint' : state === 'later' ? 'later' : null);
+  const [line, setLine] = useState<string | null>(state === 'line' || state === 'no-voice' ? today[2] : state === 'cue' ? `${m.cues[0]}.` : state === 'largest' ? today[3] : null), [playing, setPlaying] = useState(false), [on, setOn] = useState(false), [slow, setSlow] = useState(false), [every, setEvery] = useState(false), [can, setCan] = useState<Voice>(state === 'no-voice' ? 'none' : 'ready'), [told, setTold] = useState<'hint' | 'every' | 'later' | null>(state === null || state === 'start' ? 'hint' : state === 'later' ? 'later' : null);
   const run = useRef(0);
   const hush = useCallback(() => { run.current += 1; voice()?.cancel(); setPlaying(false); }, []);
   const speak = useCallback((text: string, then?: () => void) => {
@@ -32,12 +32,12 @@ export function V7({ state }: { state: string | null }) {
   const show = (next: string, readOn = on) => { setTold(null); setLine(next); reveal(next); speak(next, () => { const i = lines.indexOf(next); if (readOn && i >= 0 && i + 1 < lines.length) show(lines[i + 1], true); }); };
   const go = (by: 1 | -1) => { const i = at + by; if (i >= 0 && i < lines.length) show(lines[i], on); };
   const close = () => { hush(); setOn(false); setLine(null); };
-  // Only after it was asked for: the cue is said when a set starts.
-  const phase = nav.w.phase, stage = `${nav.w.move}-${nav.w.set}-${phase}`, was = useRef(stage);
-  useEffect(() => { if (was.current === stage) return; was.current = stage; setLine(null); if (every && working && phase === 'work') speak(`Set ${nav.w.set}. ${m.cues[0]}.`); else hush(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [stage]);
+  // Only after it was asked for in this workout, and only when a set is started by hand. Undo stays quiet.
+  const phase = nav.w.phase, stage = `${nav.w.move}-${nav.w.set}-${phase}`, was = useRef(stage), rested = useRef('');
+  useEffect(() => { if (was.current === stage) return; const waited = rested.current === `${nav.w.move}-${nav.w.set}` || nav.w.set === 1 && was.current.endsWith('next'); rested.current = phase === 'rest' ? `${nav.w.move}-${nav.w.set}` : ''; was.current = stage; setLine(null); if (every && working && phase === 'work' && waited) speak(`Set ${nav.w.set}. ${m.cues[0]}.`); else hush(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [stage]);
   const notice = told === 'hint' ? <Note say="Touch any line to see it large and hear it." testID="v7-hint"><Btn label="Got it" tone="plain" onPress={() => setTold(null)} testID="v7-got" /></Note>
-    : told === 'every' ? <Note say={every ? 'The cue is said when each set starts.' : 'Cues are quiet again.'} testID="v7-every"><Btn label="Undo" glyph="undo" tone="plain" onPress={() => { setEvery(!every); setTold(null); }} testID="v7-undo" /></Note>
-    : told === 'later' && every ? <Note say="Cues are said aloud, as last time." testID="v7-later"><Btn label="Quiet" glyph="quiet" tone="plain" onPress={() => { setEvery(false); setTold(null); }} testID="v7-quiet" /></Note> : null;
+    : told === 'every' ? <Note say={every ? 'The cue is said when you start a set.' : 'Cues are quiet again.'} testID="v7-every"><Btn label="Undo" glyph="undo" tone="plain" onPress={() => { setEvery(!every); setTold(null); }} testID="v7-undo" /></Note>
+    : told === 'later' ? <Note say="Last time cues were said aloud. Same today?" testID="v7-later"><Btn label="Yes" glyph="voice" tone="panel" onPress={() => { setEvery(true); setTold('every'); }} testID="v7-later-yes" /><Btn label="Stay quiet" tone="plain" onPress={() => setTold(null)} testID="v7-quiet" /></Note> : null;
   return (
     <Sight skin="refined" look={USUAL}>
       <App nav={{ ...nav, go: (p) => { close(); nav.go(p); }, begin: () => { close(); nav.begin(); } }} notice={line === null ? notice : null} onEasier={() => { nav.go('today'); setTold('hint'); }}
@@ -61,7 +61,7 @@ function Reader({ line, playing, can, slow, first, last, inSet, every, onPlay, o
       <View style={s.top}><Words size={16} grow="control" soft style={s.fill}>{can === 'none' ? 'This phone has no voice at the moment. The words still work.' : playing ? 'Reading' : 'Touch another line, or go on'}</Words><Round glyph="close" spoken="Close" onPress={onClose} testID="v7-close" /></View>
       <Words title grow="fixed" size={px} lead={1.14} color={skin.ink} testID="v7-line" accessibilityLiveRegion="polite">{line}</Words>
       <View style={s.more}>{can === 'none' ? null : <Btn label={slow ? 'Usual pace' : 'Slower'} tone="quiet" onPress={onSlow} testID="v7-slow" />}</View>
-      {inSet && can !== 'none' ? <Toggle label={scale > 1.3 ? 'Say it at each set' : 'Say the cue when each set starts'} on={every} onChange={onEvery} testID="v7-each" /> : null}
+      {inSet && can !== 'none' ? <Toggle label={scale > 1.3 ? 'Say it at each set' : 'Say the cue when I start a set'} on={every} onChange={onEvery} testID="v7-each" /> : null}
     </Sheet>
   );
 }

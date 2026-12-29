@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { scaleOf, type Look, type MoveId, USUAL } from './model';
+import { Live } from './person/Live';
 import { k, layer, lift, motion, skinFor, sp, type Skin, type SkinId } from './tokens';
 
 export type Room = Readonly<{ width: number; height: number; /** The phone's own text size. */ phone: number; /** The phone asks for less movement. */ calm: boolean }>;
@@ -36,7 +37,7 @@ const PATHS = {
   play: 'M8 5.5v13l10-6.5z', pause: 'M9 6v12M15 6v12', stop: 'M7 7h10v10H7z',
   voice: 'M11 5 6.5 9H3v6h3.5l4.5 4zM15.5 8.8a5 5 0 0 1 0 6.4M18.6 6a9 9 0 0 1 0 12', quiet: 'M11 5 6.5 9H3v6h3.5l4.5 4zM22 9l-6 6M16 9l6 6',
   floor: 'M4 20h16M9 3h6a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 15 15H9a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 9 3z', hand: 'M9 3h6a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 15 21H9a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 9 3zM11 18h2',
-  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', spread: 'M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6', house: 'M4 11 12 4l8 7M6 9.5V20h12V9.5', dumbbell: 'M4 9v6M7 6.5v11M17 6.5v11M20 9v6M7 12h10',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', spread: 'M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6', smaller: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6', house: 'M4 11 12 4l8 7M6 9.5V20h12V9.5', dumbbell: 'M4 9v6M7 6.5v11M17 6.5v11M20 9v6M7 12h10',
 } as const;
 export type GlyphName = keyof typeof PATHS;
 export const Glyph = ({ name, size = k.icon, color }: { name: GlyphName; size?: number; color?: string }) => {
@@ -59,9 +60,11 @@ export function Btn({ label, onPress, glyph, tone = 'quiet', size = 17, grow = '
     </Pressable>
   );
 }
+/** Set while a screen's top stands on its quiet band, so the button there stays visible. */
+export const BandContext = createContext(false);
 export function Round({ glyph, onPress, spoken, testID, tone = 'quiet', style, disabled, children }: Press & { glyph?: GlyphName; tone?: 'quiet' | 'panel' | 'main'; children?: ReactNode }) {
-  const { skin } = useSight();
-  return <Pressable accessibilityRole="button" accessibilityLabel={spoken} disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress} testID={testID} style={({ pressed }) => [s.round, { backgroundColor: tone === 'main' ? skin.accent : tone === 'panel' ? skin.panel : skin.mist, borderColor: skin.edge }, pressed && s.pressed, disabled && s.off, style]}>{glyph ? <Glyph name={glyph} color={tone === 'main' ? skin.onAccent : undefined} /> : children}</Pressable>;
+  const { skin } = useSight(), band = useContext(BandContext);
+  return <Pressable accessibilityRole="button" accessibilityLabel={spoken} disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress} testID={testID} style={({ pressed }) => [s.round, { backgroundColor: tone === 'main' ? skin.accent : tone === 'panel' || band ? skin.panel : skin.mist, borderColor: skin.edge }, pressed && s.pressed, disabled && s.off, style]}>{glyph ? <Glyph name={glyph} color={tone === 'main' ? skin.onAccent : undefined} /> : children}</Pressable>;
 }
 /** A row of words with buttons beside or below them, whichever fits without breaking a word. */
 export const Row = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[s.row, style]}>{children}</View>;
@@ -90,7 +93,7 @@ export function Sheet({ children, foot, high, testID }: { children: ReactNode; f
 export function Choice({ label, detail, picked, onPress, testID, glyph }: { label: string; detail?: string; picked: boolean; onPress: () => void; testID?: string; glyph?: GlyphName }) {
   const { skin, look } = useSight();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={detail ? `${label}. ${detail}` : label} onPress={onPress} testID={testID} style={({ pressed }) => [s.choice, { minHeight: look.big ? k.touchBig : k.touch, borderRadius: skin.radius, backgroundColor: picked ? skin.picked : k.clear, borderColor: picked ? skin.accent : skin.line }, pressed && s.pressed]}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={detail ? `${label}. ${detail}` : label} onPress={onPress} testID={testID} style={({ pressed }) => [s.choice, { minHeight: look.big ? k.touchBig : k.touch, borderRadius: skin.radius, backgroundColor: picked ? skin.picked : k.clear, borderColor: picked ? skin.accent : look.dark ? skin.line : k.clear }, pressed && s.pressed]}>
       {glyph ? <Glyph name={glyph} /> : null}<View style={s.shrinkFill}><Words bold={picked} size={18} grow="control" lead={1.25}>{label}</Words>{detail ? <Words size={16} grow="control" soft lead={1.3}>{detail}</Words> : null}</View>{picked ? <Glyph name="check" color={skin.accent} /> : null}
     </Pressable>
   );
@@ -102,13 +105,14 @@ const ART: Record<MoveId, readonly [number, number]> = {
   'bench-press': [require('./assets/bench-press-start.webp'), require('./assets/bench-press-low.webp')],
   'push-up': [require('./assets/push-up-start.webp'), require('./assets/push-up-low.webp')],
 };
-/** The 3D person at the start of a movement, or its start and lowest point side by side. It takes the room that is left and steps aside when that is too little. */
-export function Person({ move, pair, least = k.leastPicture, style }: { move: MoveId; pair?: boolean; least?: number; style?: StyleProp<ViewStyle> }) {
-  const [high, setHigh] = useState<number | null>(null), show = high === null || high >= least;
+/** The 3D person: one picture, the start and lowest point side by side, or `live`, which shows the movement twice and again when touched. It takes the room that is left and steps aside when that is too little. */
+export function Person({ move, pair, live, least = k.leastPicture, style, testID }: { move: MoveId; pair?: boolean; live?: boolean; least?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
+  const { skin } = useSight(), [high, setHigh] = useState<number | null>(null), [moving, setMoving] = useState(false), [run, setRun] = useState(0), show = high !== null && high >= least, plays = !!live && !pair;
   return (
-    <View pointerEvents="none" onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]} aria-hidden>
-      {show && high !== null ? (pair ? ART[move] : [ART[move][1]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />) : null}
-    </View>
+    <Pressable disabled={!plays || !moving} onPress={() => setRun((n) => n + 1)} accessibilityRole={plays ? 'button' : 'image'} accessibilityLabel={plays ? 'Show the movement again' : 'The movement'} testID={testID} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]}>
+      {show && !(plays && moving) ? (pair ? ART[move] : [ART[move][plays ? 0 : 1]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />) : null}
+      {show && plays ? <Live move={move} paper={skin.paper} run={run} onLive={setMoving} /> : null}
+    </Pressable>
   );
 }
 
@@ -122,7 +126,7 @@ const s = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[8], paddingHorizontal: sp[20], paddingVertical: sp[8], borderWidth: k.edge }, plain: { paddingHorizontal: sp[8] },
   round: { width: k.corner, height: k.corner, borderRadius: k.round, alignItems: 'center', justifyContent: 'center', borderWidth: k.edge },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[8] },
-  note: { paddingLeft: sp[16], paddingRight: sp[8], paddingVertical: sp[6], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: sp[8], borderWidth: k.edge }, noteWords: { flexGrow: 1, flexShrink: 1, flexBasis: 170, paddingVertical: sp[8] }, noteActs: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[4], justifyContent: 'flex-end' },
+  note: { paddingLeft: sp[16], paddingRight: sp[8], paddingVertical: sp[6], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: sp[8], borderWidth: k.edge }, noteWords: { flexGrow: 1, flexShrink: 1, flexBasis: 170, paddingVertical: sp[8] }, noteActs: { flexShrink: 1, maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: sp[4], justifyContent: 'flex-end' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: k.edge, zIndex: layer.top }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetIn: { paddingHorizontal: k.gutter, paddingTop: sp[20], gap: sp[12] }, sheetFoot: { paddingHorizontal: k.gutter, paddingTop: sp[12], gap: sp[8] },
   choice: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[16], paddingVertical: sp[10], borderWidth: k.edge },
   person: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, flexDirection: 'row', justifyContent: 'center', overflow: 'hidden' }, art: { width: '100%', height: '100%' }, artHalf: { width: k.halfArt },

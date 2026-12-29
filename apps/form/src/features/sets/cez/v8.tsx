@@ -10,7 +10,7 @@ type Field = Readonly<{ id: string; name: string; value: string; /** Shown besid
 type When = 'today' | 'work' | 'rest';
 type Picks = Record<When, string>;
 const USUAL_PICKS: Picks = { today: 'first', work: 'cue', rest: 'rest' };
-const NAMES: Record<When, string> = { today: 'On Today', work: 'During a set', rest: 'While you rest' };
+const NAMES: Record<When, string> = { today: 'Today', work: 'In a set', rest: 'Resting' };
 export function fieldsFor(when: When, w: Work): readonly Field[] {
   const m = MOVES[w.move];
   if (when === 'today') return [{ id: 'first', name: 'First', value: MOVES[0].name }, { id: 'load', name: 'Weight', value: String(MOVES[0].weight), unit: 'kg' }, { id: 'time', name: 'Time', value: String(WORKOUT.minutes), unit: 'min' }, { id: 'sets', name: 'Sets', value: String(totalSets), unit: 'sets' }, { id: 'last', name: 'Last time', value: '57.5', unit: 'kg' }];
@@ -49,23 +49,23 @@ function TodayBoard({ corner, note, children, onStart, going }: { corner: ReactN
 }
 /** Two short fields beside each other, unless the phone's words are too large for that. */
 function Board({ fields, now, move, onPick, crowded }: { move: MoveId; fields: readonly Field[]; now: Field; onPick: (id: string) => void; crowded: boolean }) {
-  const { skin, width, short, scale } = useSight(), size = useSize(), room = width - 2 * k.gutter, words = now.value.split(' '), longest = Math.max(...words.map((x) => x.length));
+  const { skin, width, short, scale, calm } = useSight(), size = useSize(), room = width - 2 * k.gutter, words = now.value.split(' '), longest = Math.max(...words.map((x) => x.length));
   // Numbers fill the width. Sentences are as large as their longest word and three lines allow.
-  const number = now.value.length <= 5, px = number ? Math.min(short ? 118 : 168, (room - (now.unit ? 70 : 0)) / (now.value.length * 0.58)) : Math.min(short ? 46 : 58, room / (longest * 0.6));
+  const number = now.value.length <= 5, px = number ? Math.min(short ? 118 : 168, (room - (now.unit ? 70 : 0)) / (now.value.length * 0.62)) : Math.min(short ? 46 : 58, room / (longest * 0.6));
   const others = fields.filter((f) => f.id !== now.id), tight = scale > 1.4 || crowded, shown = tight ? others.slice(0, 2) : others;
   return (
     <View style={s.board}>
-      {number ? null : <Person move={move} least={110} />}
+      {number ? null : <Person key={move} move={move} least={110} live pair={calm} />}
       <View style={[s.big, !number && s.bigWords]} testID={`v8-big-${now.id}`} accessible accessibilityLabel={now.say ?? `${now.name}: ${now.value} ${now.unit ?? ''}`}>
         <Words bold size={18} grow="control" color={skin.accent}>{now.name}</Words>
-        <View style={s.value}><Words title grow="fixed" size={px} lead={number ? 1 : 1.08} style={s.tabular}>{now.value}</Words>{now.unit ? <Words bold size={24} grow="fixed" soft>{now.unit}</Words> : null}</View>
+        <View style={s.value}><Words title grow="fixed" size={px} lead={number ? 1 : 1.08} testID="v8-value">{now.value}</Words>{now.unit ? <Words bold size={24} grow="fixed" soft>{now.unit}</Words> : null}</View>
       </View>
       <View style={s.small}>{shown.map((f) => (
         <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`${f.name}: ${f.value} ${f.unit ?? ''}. Give it the room`} onPress={() => onPick(f.id)} testID={`v8-${f.id}`} style={({ pressed }) => [s.field, tight && s.wide, { backgroundColor: pressed ? skin.picked : skin.mist, borderRadius: skin.radius }]}>
-          <Words size={16} grow="control" soft lead={1.2}>{f.name}</Words><Words bold size={19} lead={1.2} style={[s.tabular, { fontSize: Math.min(size(19), 30), lineHeight: Math.min(size(23), 36) }]}>{`${f.value}${f.unit ? ` ${f.unit}` : ''}`}</Words>
+          <Words size={16} grow="control" soft lead={1.2}>{f.name}</Words><Words bold size={19} lead={1.2} style={[{ fontSize: Math.min(size(19), 30), lineHeight: Math.min(size(23), 36) }]}>{`${f.value}${f.unit ? ` ${f.unit}` : ''}`}</Words>
         </Pressable>
       ))}</View>
-      {tight && others.length > shown.length ? <Words size={16} grow="fixed" soft>{`${others.length - shown.length} more under Aa, so these stay whole.`}</Words> : null}
+      {tight && others.length > shown.length ? <Words size={16} grow="control" soft>{`${others.length - shown.length} more under Aa`}</Words> : null}
     </View>
   );
 }
@@ -81,7 +81,7 @@ function List({ picks, w, onPick, onNormal, onClose }: { picks: Picks; w: Work; 
   );
 }
 const s = StyleSheet.create({
-  page: { flexGrow: 1, paddingHorizontal: k.gutter, paddingBottom: sp[12], gap: sp[12] }, note: { paddingHorizontal: sp[12], paddingBottom: sp[8] }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[10] }, tabular: { fontVariant: ['tabular-nums'] },
+  page: { flexGrow: 1, paddingHorizontal: k.gutter, paddingBottom: sp[12], gap: sp[12] }, note: { paddingHorizontal: sp[12], paddingBottom: sp[8] }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[10] },
   board: { flexGrow: 1, gap: sp[12] }, big: { flexGrow: 1, justifyContent: 'center', gap: sp[2] }, bigWords: { flexGrow: 0 }, value: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[10] }, small: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8] },
   field: { flexGrow: 1, flexBasis: '46%', minHeight: k.touch, paddingHorizontal: sp[14], paddingVertical: sp[8], justifyContent: 'center' }, wide: { flexBasis: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[8] }, when: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[6] }, tab: { flexGrow: 1, paddingHorizontal: sp[12] }, choices: { gap: sp[4] },
 });
