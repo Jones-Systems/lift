@@ -20,6 +20,7 @@ import type { AccountContext, DisableRecord, LifecycleAdapter } from '../src/lif
 import { ApplePurchaseService } from '../src/purchases/service.js';
 import type { AppleDeliveryRequest, AppleSandboxConfiguration, VerifiedAppleTransaction } from '../src/purchases/types.js';
 import { onboardingPatch, preferencesPatch, profilePatch } from '../src/schemas.js';
+import { aiPermissions } from '../src/ai-permissions.js';
 import { Transcription } from '../src/transcription.js';
 
 const accountA = '11111111-1111-4111-8111-111111111111';
@@ -630,8 +631,12 @@ function syntheticWav(): Uint8Array {
 
 test('late synthetic transcription response is never stored or disclosed after disablement', () => fixture(async f => {
   const lifecycle = f.lifecycle(); const paused = deferred<Response>(); let uploads = 0;
-  const transcription = new Transcription(f.db, { apiKey: 'synthetic-not-a-credential', allowCloudRequests: true,
-    fetch: async () => { uploads += 1; return paused.promise; } });
+  const grok = { apiKey: 'synthetic-not-a-credential', allowCloudRequests: true as const,
+    fetch: async () => { uploads += 1; return paused.promise; } };
+  const permissions = aiPermissions(f.db, { grok });
+  const { feature, version, revision } = permissions.list(contextA).choices[0]!;
+  permissions.change(contextA, { accountId: accountA, feature, version, revision, allowed: true });
+  const transcription = new Transcription(f.db, grok);
   const pending = transcription.transcribe(accountA, 'synthetic-transcription', syntheticWav(), contextA);
   const rejected = assert.rejects(pending, domain('account_session_invalid', 401));
   assert.equal(uploads, 1); assert.equal(count(f.db, 'transcription_attempts'), 1);
