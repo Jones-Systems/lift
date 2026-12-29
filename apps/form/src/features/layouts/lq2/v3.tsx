@@ -31,7 +31,7 @@ export function V3() {
             <>
               {resume ? <Txt size="lead" soft style={v.space}>{opening.line}</Txt> : null}
               <Arrive id={`${cue.id}${s.at.set}`} style={v.space}><Txt testID="lq2-cue" size={room.low ? 'title' : 'display'}>{cue.lead}</Txt>{room.low ? null : <Txt size="body" soft style={v.near}>{cue.more}</Txt>}</Arrive>
-              <View style={st.fill}>{room.big ? null : <Mover camera={{ zoom: 1.24, shift: -0.05 }} style={v.person} />}</View>
+              <View style={st.fill}>{room.big ? null : <Mover camera={{ zoom: 1.12, shift: -0.06 }} style={v.person} />}</View>
             </>
           ) : <View style={v.list}>{movesOf(s).map((one) => <View key={one.id}><Txt size="heading">{one.name}</Txt><Txt size="small" soft>{planLine(one)}</Txt></View>)}</View>}
         </Upper>

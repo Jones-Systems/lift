@@ -1,6 +1,6 @@
 // 5. Read, then lift. Two full screens take turns. The paper one is for reading the cue and seeing the movement. The other is
 // for the set itself: one calm tone, four words at most, readable from the floor, and the log under the thumb.
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Camera } from './figure/figureProps';
 import { Arrive, Btn, Calm, LoadStepper, LookProvider, Mover, RepsStepper, Sets, st, Txt, Undo, Upper, useFlow, useLook, useRest } from './kit';
@@ -12,6 +12,24 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
   const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening(), m = moveOf(s), cue = cueOf(s), camera = useMemo(() => cameraFor?.(cue), [cameraFor, cue]);
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
   const pad = { paddingTop: room.top + (room.low ? 6 : 18), paddingBottom: room.bottom, paddingHorizontal: room.side };
+  const lying = (inside: ReactNode) => <LookProvider value={look}><View style={[v.sheet, { backgroundColor: look.room, paddingHorizontal: room.side, paddingBottom: room.bottom }, room.big && v.sheetBig]}>{inside}</View></LookProvider>;
+  if (s.screen !== 'work' && sheet) {
+    const words = (
+      <>
+        <Txt size="small" soft>{opening.time}</Txt>
+        <Txt size={room.low ? 'title' : 'display'} header>{opening.title}</Txt>
+        <Txt size="body" soft style={v.near}>{opening.line}</Txt>
+        <Undo small />
+        {s.choosing ? <Ways style={v.space} /> : s.screen === 'resume' ? <View style={v.space}><Txt size="small" face="strong" soft>Your next cue</Txt><Txt size="heading" face="serifStrong">{cue.lead}</Txt></View> : null}
+      </>
+    );
+    return (
+      <View style={[st.fill, { backgroundColor: look.calm, paddingTop: room.top }]}>
+        <View style={st.fill}>{room.big ? null : <Mover quiet at={s.screen === 'resume' ? cue.at : 0} camera={WELCOME} style={StyleSheet.absoluteFill} />}</View>
+        {lying(<>{room.big ? <Upper>{words}</Upper> : words}<StartBar style={v.space} begin={s.screen === 'open' ? 'Begin' : undefined} /></>)}
+      </View>
+    );
+  }
   if (s.screen !== 'work') {
     return (
       <View style={[st.fill, pad]}>
@@ -40,7 +58,7 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
   }
   const words = (
     <>
-      <Arrive id={`${cue.id}${s.at.set}`} slow>
+      <Arrive id={`${cue.id}${s.at.set}`} slow style={sheet ? null : v.space}>
         <Txt testID="lq2-cue" size={room.low ? 'cue' : 'title'} face="serifStrong">{cue.lead}</Txt>
         <Txt size="body" soft style={v.near}>{s.at.set === 0 ? m.setup : cue.more}</Txt>
       </Arrive>
@@ -55,7 +73,7 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
         {/* The picture fades out under the name, so the words never lie on the person. */}
         <View style={[v.over, { paddingTop: pad.paddingTop, paddingHorizontal: room.side, backgroundColor: look.calm, boxShadow: `0 6px 16px 10px ${look.calm}` }]}>{top}<Undo small /></View>
         <View style={st.fill}>{room.big ? null : <Mover camera={camera} style={StyleSheet.absoluteFill} />}</View>
-        <LookProvider value={look}><View style={[v.sheet, { backgroundColor: look.room, paddingHorizontal: room.side, paddingBottom: room.bottom }, room.big && v.sheetBig]}>{room.big ? <Upper>{words}</Upper> : words}{ready}</View></LookProvider>
+        {lying(<>{room.big ? <Upper>{words}</Upper> : words}{ready}</>)}
       </View></Calm>
     );
   }
@@ -70,10 +88,10 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
     </View>
   );
 }
-const BIG: Camera = { zoom: 1.2 };
+const BIG: Camera = { zoom: 1.2 }, WELCOME: Camera = { zoom: 1.12, pitch: 0.06 };
 export function V5() { return <ReadThenLift />; }
 
 const v = StyleSheet.create({
-  over: { zIndex: 1 }, sheetBig: { flex: 4 }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 24 },
+  over: { zIndex: 1 }, sheetBig: { flex: 9 }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 24 },
   item: { paddingVertical: 8 }, space: { marginTop: 12 }, near: { marginTop: 6 }, low: { flex: 1, justifyContent: 'flex-end', paddingBottom: 18 }, top: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }, back: { marginRight: -8 }, middle: { flex: 1, justifyContent: 'center' }, pad: { gap: 12 }, sets: { marginTop: 18, marginBottom: 16 },
 });

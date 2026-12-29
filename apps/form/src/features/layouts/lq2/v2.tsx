@@ -8,15 +8,15 @@ import { cueOf, moveOf, type Place } from './model';
 import { EndPage, StartBar, Stop, useOpening, Ways } from './parts';
 
 type Places = Record<Place, readonly [number, number]>;
-const HEIGHT: readonly Place[] = ['shoulders', 'elbows', 'hands', 'hips', 'knees', 'feet'];
+const HEIGHT: readonly Place[] = ['shoulders', 'elbows', 'hands', 'hips', 'knees', 'feet'], LEANING: readonly Place[] = ['hips', 'elbows', 'hands'];
 
 export function OnTheBody({ close = false }: { /** The person stands nearer, and the words are larger. */ close?: boolean }) {
   const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening(), [places, setPlaces] = useState<Places | null>(null), [box, setBox] = useState({ w: 1, h: 1 }), [lines, setLines] = useState<Record<string, readonly [number, number]>>({});
   const work = s.screen === 'work', m = moveOf(s), cue = cueOf(s), lying = m.id === 'push-up';
-  const camera = useMemo<Camera>(() => (lying ? { yaw: 1.25, pitch: 0.14, zoom: 1.02, rise: -0.16 } : { yaw: 1.12, pitch: 0.07, zoom: close ? 1.2 : 1.02, shift: close ? 0.36 : 0.25 }), [lying, close]);
+  const camera = useMemo<Camera>(() => (lying ? { yaw: 1.25, pitch: 0.14, zoom: 1.02, rise: -0.16 } : { yaw: 1.12, pitch: 0.07, zoom: close ? 1.16 : 1.02, shift: close ? 0.36 : 0.31, rise: close ? 0.02 : 0 }), [lying, close]);
   if (s.screen === 'done' || s.screen === 'later') return <EndPage />;
   // From the top of the body to the bottom, so the words and the places keep the same order.
-  const cues = [...m.cues].sort((a, b) => HEIGHT.indexOf(a.place) - HEIGHT.indexOf(b.place));
+  const order = m.id === 'bent-over-row' ? LEANING : HEIGHT, cues = [...m.cues].sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place));
   // A fine line leads from the chosen words to their place on the body.
   const goal = places?.[cue.place], words = lines[cue.id], goalY = goal ? goal[1] * box.h : 0, under = !!words && goalY > words[1], fromX = box.w * (under ? 0.4 : 0.54), fromY = words ? (under ? words[1] + 2 : Math.max(words[0] + 20, goalY)) : 0, leads = work && !lying && !room.big && goal && words, dx = leads ? goal[0] * box.w - 11 - fromX : 0, dy = leads ? goalY - fromY : 0, far = Math.hypot(dx, dy);
   const spots = [...new Set(cues.map((c) => c.place))];

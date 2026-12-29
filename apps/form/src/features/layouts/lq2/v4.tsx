@@ -51,14 +51,14 @@ export function V4() {
     );
   }
   const last = s.logs[s.logs.length - 1], before = last ? movesOf(s).flatMap((one) => one.cues).find((c) => c.id === last.cue) : undefined;
-  const more = s.at.set + 1 < m.sets, then = more ? undefined : movesOf(s)[s.at.move + 1], coming = more ? cueFor(m, s.at.set + 1) : then ? cueFor(then, 0) : undefined;
+  const place = `Set ${s.at.set + 1} of ${m.sets}`, more = s.at.set + 1 < m.sets, then = more ? undefined : movesOf(s)[s.at.move + 1], coming = more ? cueFor(m, s.at.set + 1) : then ? cueFor(then, 0) : undefined;
   return (
     <View style={[st.fill, pad]}>
-      <View style={v.top}><View style={st.fill}><Txt size="lead" face="serifStrong" header>{m.name}</Txt></View><Txt size="small" soft>{`Set ${s.at.set + 1} of ${m.sets}`}</Txt><Stop /></View>
+      <View style={v.top}><View style={st.fill}><Txt size="lead" face="serifStrong" header>{m.name}</Txt>{room.big ? <Txt size="small" soft>{place}</Txt> : null}</View>{room.big ? null : <Txt size="small" soft>{place}</Txt>}<Stop /></View>
       <View style={v.clip}>
         <Upper>
           <Text id={`${s.logs.length}`} style={st.fill}>
-            {before ? <View style={v.before}><Txt size="lead" soft lines={room.big ? undefined : 1}>{before.lead}</Txt>{s.note ? <Undo small /> : <Txt size="small" soft>{`${last.reps} reps done`}</Txt>}</View> : <View style={v.air} />}
+            {before ? <View style={v.before}><Txt size="lead" soft>{room.low && !room.big ? before.short : before.lead}</Txt>{s.note ? <Undo small /> : <Txt size="small" soft>{`${last.reps} reps done`}</Txt>}</View> : <View style={v.air} />}
             <Txt testID="lq2-cue" size={room.low ? 'title' : 'display'}>{cue.lead}</Txt>
             {room.low ? null : <Txt size="body" soft style={v.near}>{s.at.set === 0 ? m.setup : cue.more}</Txt>}
             <View style={v.foot}>
@@ -68,7 +68,7 @@ export function V4() {
               {rest ? <Txt size="small" soft>{`Rested ${rest}`}</Txt> : null}
             </View>
             {room.big ? null : <Mover camera={BIG} style={v.picture} />}
-            {coming ? <View style={v.coming}>{then ? <Txt size="small" face="strong" soft>{then.name}</Txt> : null}<Txt size={room.low ? 'lead' : 'heading'} soft lines={room.low ? 1 : 2}>{coming.lead}</Txt></View> : <View style={v.coming}><Txt size="lead" soft>This is the last line.</Txt></View>}
+            {coming ? <View style={v.coming}>{then ? <Txt size="small" face="strong" soft>{then.name}</Txt> : null}<Txt size={room.low ? 'lead' : 'heading'} soft>{room.low && !room.big ? coming.short : coming.lead}</Txt></View> : <View style={v.coming}><Txt size="lead" soft>This is the last line.</Txt></View>}
           </Text>
         </Upper>
       </View>

@@ -110,11 +110,11 @@ export function LogBar({ label, style }: { label?: string; style?: StyleProp<Vie
 }
 
 /** What just changed, with Undo beside it. */
-export function Undo({ style, small }: { style?: StyleProp<ViewStyle>; small?: boolean }) {
+export function Undo({ style, small, brief }: { style?: StyleProp<ViewStyle>; small?: boolean; /** Leaves out the numbers where they already stand beside it. */ brief?: boolean }) {
   const { s, act } = useFlow(), look = useLook(); if (!s.note) return null;
   return (
     <View style={[st.undo, style]} accessibilityLiveRegion="polite">
-      <Txt testID="lq2-note" size={small ? 'small' : 'body'} soft style={st.shrink}>{s.note}</Txt>
+      <Txt testID="lq2-note" size={small ? 'small' : 'body'} soft style={st.shrink}>{brief ? s.note.replace(/:.*$/, '.') : s.note}</Txt>
       {s.before ? (
         <Pressable testID="lq2-undo" accessibilityRole="button" accessibilityLabel="Undo" onPress={() => act({ type: 'undo' })} style={({ pressed }) => [st.undoTap, pressed && st.pressed]}>
           <Txt size={small ? 'small' : 'label'} face="strong" color={look.deep} style={st.line}>Undo</Txt>
@@ -170,7 +170,7 @@ export function doneLine(s: State): string {
 
 /* ---------------- movement and motion ---------------- */
 
-/** The person, showing the current cue: the whole movement once, then still where the cue applies. */
+/** The person, showing the current cue: one whole rep from where the cue applies, then still there again. */
 export function Mover({ move, at, person, camera, plate, again, quiet, onPlaces, style }: { onPlaces?: FigureProps['onPlaces']; move?: MoveId; at?: number; person?: Person; camera?: Camera; plate?: readonly Moment[]; again?: number; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
   const { s, room } = useFlow(), look = useLook(), id = move ?? moveOf(s).id;
   return <View pointerEvents="none" style={[st.mover, style]}><Figure move={id} at={at ?? cueOf(s).at} person={person ?? look.person} camera={camera} plate={plate} again={again} quiet={quiet} onPlaces={onPlaces} still={room.still} label={`A person showing the ${id.replace(/-/g, ' ')}`} /></View>;

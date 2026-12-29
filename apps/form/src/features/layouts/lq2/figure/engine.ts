@@ -18,7 +18,7 @@ const VIEW: Record<MoveId, readonly [yaw: number, pitch: number, zoom: number]> 
 };
 const PART: Record<Place, readonly string[]> = { shoulders: ['humL', 'humR'], hips: ['pelvis'], knees: ['tibL', 'tibR'], elbows: ['ulnaL', 'ulnaR'], hands: ['handL', 'handR'], feet: ['footL', 'footR'] };
 /** A calm pace to follow with the eyes. */
-const PACE = 0.72;
+const PACE = 0.85;
 type Host = { canvas: HTMLCanvasElement; props: FigureProps; began: number; from: number; to: number; ms: number; t: number };
 
 export class FigureEngine {
@@ -42,11 +42,11 @@ export class FigureEngine {
     const moved = was.move !== props.move || was.at !== props.at || was.again !== props.again;
     if (moved) this.start(host, was.move !== props.move || was.again !== props.again); else this.wake();
   }
-  /** `whole` shows the entire rep first. Otherwise the person only goes from where they are to the new moment. */
+  /** `whole` shows one entire rep that starts and ends at the cue's moment. Otherwise the person only goes from where they are to the new moment. */
   private start(host: Host, whole: boolean): void {
     const { props } = host; this.use(props.move); const seconds = this.player.frame.track?.seconds ?? 4;
-    host.from = whole ? 0 : host.t; host.to = whole ? 1 + props.at : props.at;
-    host.ms = props.still || props.plate ? 0 : whole ? (1 + props.at) * seconds / PACE * 1000 : Math.min(900, Math.abs(host.to - host.from) * seconds * 1400);
+    host.from = whole ? props.at : host.t; host.to = whole ? 1 + props.at : props.at;
+    host.ms = props.still || props.plate ? 0 : whole ? seconds / PACE * 1000 : Math.min(900, Math.abs(host.to - host.from) * seconds * 1400);
     host.began = performance.now() + (whole && host.ms ? 420 : 0); this.wake();
   }
   resized(host: Host): void { this.paint(host); if (!host.ms) this.tellPlaces(host); }
@@ -54,7 +54,7 @@ export class FigureEngine {
   private readonly tick = (now: number): void => {
     this.raf = 0; let more = false;
     for (const h of this.hosts) {
-      const k = h.ms ? Math.min(1, Math.max(0, (now - h.began) / h.ms)) : 1, whole = h.to > 1, e = whole ? k : k * k * (3 - 2 * k);
+      const k = h.ms ? Math.min(1, Math.max(0, (now - h.began) / h.ms)) : 1, whole = h.to >= 1, e = whole ? k : k * k * (3 - 2 * k);
       h.t = h.from + (h.to - h.from) * e; if (k >= 1 && whole) { h.t = h.props.at; h.from = h.to = h.props.at; h.ms = 0; }
       if (h.ms || !h.canvas.dataset.still || h.canvas.dataset.still !== this.key(h)) this.paint(h);
       if (k < 1) more = true; else { h.canvas.dataset.still = this.key(h); this.tellPlaces(h); }
@@ -74,7 +74,7 @@ export class FigureEngine {
       const view: View = { x: 0, y: 0, w: wide, h: high, yaw: c.yaw ?? yaw, pitch: c.pitch ?? pitch, zoom: c.zoom ?? zoom, shift: c.shift ?? 0, rise: c.rise ?? 0 };
       if (c.part) {
         // First the whole movement, then the picture comes close to the part the cue is about.
-        const near = h.ms ? Math.min(1, Math.max(0, (h.t / Math.max(0.01, h.to) - 0.72) / 0.28)) : 1, k = near * near * (3 - 2 * near), part = this.middleOf(PART[c.part], f.row), all = r.middle;
+        const near = h.ms && h.to >= 1 ? Math.min(1, Math.max(0, (h.t - h.from - 0.55) / 0.45)) : 1, k = near * near * (3 - 2 * near), part = this.middleOf(PART[c.part], f.row), all = r.middle;
         view.focus = all.map((x, i) => x + (part[i] - x) * k); view.zoom = zoom * 0.96 + ((c.zoom ?? zoom) - zoom * 0.96) * k;
       }
       this.lastView = view; r.render(f, [view]);

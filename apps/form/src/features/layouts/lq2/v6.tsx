@@ -2,6 +2,7 @@
 // Feature: say how a set felt, and the next one is made lighter or heavier to match.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type ScrollView } from 'react-native';
+import { useTextScale } from '../../../variants/a/theme';
 import { Arrive, Body, Btn, Mover, st, Txt, useFlow, useLook } from './kit';
 import { contentsOf, cueOf, inWords, loadText, minutesOf, moveOf, planOf, setText, type Cue, type MoveId } from './model';
 import { EndPage, Stop, useOpening } from './parts';
@@ -11,7 +12,7 @@ type Answer = { id: string; label: string; go: () => void };
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.'; };
 
 export function V6() {
-  const { s, act, room } = useFlow(), look = useLook(), opening = useOpening(), page = useRef<ScrollView | null>(null), count = useRef(0), [typed, setTyped] = useState(''), [felt, setFelt] = useState(() => !(s.screen === 'work' && s.note !== null && s.logs.length > 0)), [explained, setExplained] = useState('');
+  const { s, act, room } = useFlow(), look = useLook(), { fontScale } = useTextScale(), opening = useOpening(), page = useRef<ScrollView | null>(null), count = useRef(0), [typed, setTyped] = useState(''), [felt, setFelt] = useState(() => !(s.screen === 'work' && s.note !== null && s.logs.length > 0)), [explained, setExplained] = useState('');
   const line = (who: Line['who'], text: string, more: Partial<Line> = {}): Line => { count.current += 1; return { id: count.current, who, text, ...more }; };
   const cueLines = (): Line[] => { const m = moveOf(s), c = cueOf(s); return [...(s.at.set === 0 ? [line('coach', `${s.at.move === 0 && !s.logs.length ? 'We start with' : 'Next comes'} the ${m.name.toLowerCase()}: ${m.sets} sets of ${m.reps}, ${loadText(m, s.draft.load)}. ${m.setup}`)] : []), line('coach', s.at.set === 0 ? 'In this first set, think of one thing.' : `For set ${inWords(s.at.set + 1)}:`, { cue: c, move: m.id })]; };
   const welcome = (): Line[] => (s.screen === 'resume' ? [line('coach', `${greeting()} ${opening.line} The weights are still where you left them.`)] : [line('coach', greeting(), { loud: true }), line('coach', `${planOf(s).name} is ready for you. ${opening.time}: ${contentsOf(s.plan).toLowerCase()}`), line('coach', `We would start with the ${moveOf(s).name.toLowerCase()}. Shall we begin?`)]);
@@ -69,7 +70,7 @@ export function V6() {
           <Arrive key={l.id} id={String(l.id)} style={v.theirs}>
             <Txt size={l.loud ? 'display' : 'lead'} soft={!l.loud && i < talk.length - 3}>{l.text}</Txt>
             {l.undo && l.id === latest && s.before ? <Pressable testID="lq2-undo" accessibilityRole="button" onPress={undo} style={v.undo}><Txt size="label" face="strong" color={look.deep} style={st.line}>Undo</Txt></Pressable> : null}
-            {l.cue && l.cue.id === cue.id && work ? <View><Txt testID="lq2-cue" size={room.low ? 'title' : 'display'} color={look.deep} style={v.cue}>{l.cue.lead}</Txt>{room.big ? null : <Mover style={[v.picture, { height: Math.min(300, room.h * 0.3) }]} />}</View> : l.cue ? <Txt size="heading" soft>{l.cue.lead}</Txt> : null}
+            {l.cue && l.cue.id === cue.id && work ? <View><Txt testID="lq2-cue" size={room.low ? 'title' : 'display'} color={look.deep} style={v.cue}>{l.cue.lead}</Txt>{room.big ? null : <Mover style={[v.picture, { height: room.low ? 112 : Math.min(300, room.h * 0.26) }]} />}</View> : l.cue ? <Txt size="heading" soft>{l.cue.lead}</Txt> : null}
           </Arrive>
         ))}
         {work && !felt ? <Txt size="lead" style={v.ask}>And how did that set feel?</Txt> : null}
@@ -82,7 +83,7 @@ export function V6() {
         {work ? <Btn testID="lq2-reps-more" kind="quiet" label="+" spoken="More reps" onPress={() => act({ type: 'reps', by: 1 })} style={v.sign} /> : null}
         </View>
         <View style={[v.type, { borderColor: look.soft, borderRadius: look.round }]}>
-          <TextInput testID="lq2-type" accessibilityLabel="Write to Coach" value={typed} onChangeText={setTyped} onSubmitEditing={send} placeholder={work ? 'Or write, like “7 at 90”' : 'Or tell Coach something'} placeholderTextColor={look.soft} returnKeyType="send" style={[v.input, { fontFamily: look.text, color: look.ink }]} />
+          <TextInput testID="lq2-type" accessibilityLabel="Write to Coach" value={typed} onChangeText={setTyped} onSubmitEditing={send} placeholder={room.big ? 'Or write here' : work ? 'Or write, like “7 at 90”' : 'Or tell Coach something'} placeholderTextColor={look.soft} returnKeyType="send" style={[v.input, { fontFamily: look.text, color: look.ink, fontSize: Math.round(18 * Math.min(1.35, Math.max(1, fontScale))) }]} />
           <Pressable testID="lq2-send" accessibilityRole="button" accessibilityLabel="Send" onPress={send} style={v.send}><Txt size="label" face="strong" color={look.deep}>Send</Txt></Pressable>
         </View>
       </View>
@@ -91,5 +92,5 @@ export function V6() {
 }
 const v = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, talk: { justifyContent: 'flex-end', gap: 14, paddingVertical: 12 }, theirs: { gap: 4, paddingRight: 10 }, mine: { alignItems: 'flex-end' }, bubble: { maxWidth: '84%', paddingHorizontal: 16, paddingVertical: 10 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end', alignSelf: 'flex-end' },
-  hello: { flex: 1, minHeight: 120 }, main: { flexDirection: 'row', gap: 8 }, done: { flex: 1, paddingHorizontal: 8 }, sign: { width: 52, paddingHorizontal: 0 }, cue: { marginTop: 4 }, picture: { marginHorizontal: -10 }, ask: { marginTop: 2 }, answers: { gap: 8, paddingTop: 8 }, stack: { gap: 8 }, answer: { minHeight: 48, paddingHorizontal: 10 }, type: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, minHeight: 50 }, input: { flex: 1, minWidth: 0, fontSize: 18, paddingHorizontal: 14, minHeight: 48 }, send: { minHeight: 48, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
+  hello: { flex: 1, minHeight: 120 }, main: { flexDirection: 'row', gap: 8 }, done: { flex: 1, paddingHorizontal: 8 }, sign: { width: 52, paddingHorizontal: 0 }, cue: { marginTop: 4 }, picture: { marginHorizontal: -10 }, ask: { marginTop: 2 }, answers: { gap: 8, paddingTop: 8 }, stack: { gap: 8 }, answer: { minHeight: 48, paddingHorizontal: 10 }, type: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, minHeight: 50 }, input: { flex: 1, minWidth: 0, fontSize: 18, paddingHorizontal: 14, minHeight: 48 }, send: { minHeight: 48, minWidth: 64, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
 });
