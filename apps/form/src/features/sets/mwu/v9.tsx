@@ -20,7 +20,7 @@ const upFront = (feel: 'usual' | 'warm' | 'stiff') => partsFor(feel).filter((i) 
 
 export function V9({ state }: VersionProps) {
   const at = (lift: number, more: Partial<State<X>> = {}) => (s: State<X>): Partial<State<X>> => { const steps = stepsOf(s, lift), step = steps.length - 1; return { stage: 'lift', lift, step, resting: true, reps: steps[step].reps, warmed: 40, log: [...LIFTS.slice(0, lift).flatMap((_, i) => stepsOf(s, i).map((x) => ({ lift: i, kg: x.kg, reps: x.reps, light: x.light }))), ...steps.slice(0, step).map((x) => ({ lift, kg: x.kg, reps: x.reps, light: x.light }))], ...more }; };
-  const f = useFlow<X>(state, 'today', X0, { '': { items: upFront('usual') }, home: { items: upFront('usual') }, gap: { x: { ...X0, open: 1 }, items: upFront('usual') }, prep: { stage: 'prep', items: upFront('usual') }, rest: at(0), taken: at(0, { x: { ...X0, taken: true } }), stiff: { feel: 'stiff', items: upFront('stiff') }, warm: { feel: 'warm', items: upFront('warm') } });
+  const f = useFlow<X>(state, 'today', X0, { '': { items: upFront('usual') }, home: { items: upFront('usual') }, gap: { x: { ...X0, open: 1 }, items: upFront('usual') }, prep: { stage: 'prep', items: upFront('usual') }, rest: at(0), taken: at(0, { x: { ...X0, taken: true } }), stiff: { feel: 'stiff', items: upFront('stiff') }, warm: { feel: 'warm', items: upFront('warm') } }, (s) => ({ items: upFront('usual'), x: { ...X0, gaps: s.x.gaps.map((g) => ({ ...g, state: g.state === 'off' ? 'off' : 'on' })) } }));
   return <Stages f={f} home={<Plan f={f} />} prep={<Front f={f} />} lift={<Lifting f={f} />} end={<Ending f={f} />} saved={<Saved f={f}><Next f={f} /></Saved>} />;
 }
 const front = (f: Flow<X>) => f.s.items.filter((i) => i.key === 'sit' || i.key === 'walk').filter((i) => f.s.feel === 'stiff' || i.key === 'sit');
@@ -33,7 +33,7 @@ function Plan({ f }: { f: Flow<X> }) {
   return (
     <Shell f={f} home="today">
       <Scroll>
-        <Box pt={8}><T ink="soft">Tuesday, full-body strength</T><Box row base g={8}><T kind="figure" tab>{String(lead)}</T><T kind="head">{`min to the first real set`}</T></Box>
+        <Box pt={8}><T ink="soft">{`${f.s.day}, full-body strength`}</T><Box row base g={8}><T kind="figure" tab>{String(lead)}</T><T kind="head">{`min to the first real set`}</T></Box>
           <T>{gaps.length ? `The other ${saves} min of getting ready happen while you rest anyway.` : 'You’ll simply rest between sets. That’s fine too.'}</T></Box>
         {short ? null : <Figure key={p?.file ?? 'chair-stand'} move={p?.file ?? 'chair-stand'} name={p?.name ?? 'Easy squat'} high={230} />}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[boxStyle({ out: 20 }, c), { flexGrow: 0 }]} contentContainerStyle={{ paddingHorizontal: 20 }} accessibilityLabel="The workout, with what you do in each rest">
@@ -45,7 +45,7 @@ function Plan({ f }: { f: Flow<X> }) {
           </Box>
         </ScrollView>
         <Box mt={10}>{open && p ? <Rise key={`${open.to}${open.id}${open.state}`}><Box g={6}><T>{`${amountSaid(itemOf(open.id)).replace(/^./, (ch) => ch.toUpperCase())}, in the last rest before the ${LIFTS[open.to].name.toLowerCase()}. ${p.how}`}</T><Box row wrap g={8}>{open.state === 'off' ? <Chip act id="gap-on" label="Put it back" onPress={() => setGap(f, open.to, { state: 'on' })} /> : <><Chip act id="swap" label={`${PARTS[p.swap].name} instead`} onPress={() => setGap(f, open.to, { id: p.swap }, 'Swapped.')} /><Chip act id="gap-off" label="Just rest" onPress={() => setGap(f, open.to, { state: 'off' }, 'You’ll just rest there.')} /></>}</Box></Box></Rise> : <T ink="soft">Tap a rest to see what’s in it.</T>}{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}</Box>
-        <Box mt={14}><Chips label="How you arrive">{FEELS.map((o) => <Chip key={o.id} id={`feel-${o.id}`} label={o.label} on={feel === o.id} onPress={() => arrive(o.id)} />)}{gaps.length ? <Chip act id="no-gaps" label="Rest in every rest" onPress={() => f.own({ gaps: x.gaps.map((g) => ({ ...g, state: 'off' })), open: null }, 'Every rest is only a rest.')} /> : null}</Chips></Box>
+        <Box mt={14}><Chips label="How you arrive">{FEELS.map((o) => <Chip key={o.id} id={`feel-${o.id}`} label={o.label} on={feel === o.id} onPress={() => arrive(o.id)} />)}{gaps.length ? <Chip act id="no-gaps" label="No, I’ll just rest" onPress={() => f.own({ gaps: x.gaps.map((g) => ({ ...g, state: 'off' })), open: null }, 'Every rest is only a rest.')} /> : null}</Chips></Box>
       </Scroll>
       <Foot flush><Button id="start" label="Start" onPress={() => (first.length ? f.go('prep') : f.start())} /></Foot>
     </Shell>

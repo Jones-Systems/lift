@@ -35,7 +35,7 @@ export const Credit = () => <Box pt={24}><T kind="tab" ink="soft">{`3D body: ${f
 function PlainToday({ f, home }: { f: Any; home: Tab }) {
   return (
     <Scroll>
-      <Box pt={8} g={2}><T ink="soft">Tuesday</T><Title>{DAY}</Title></Box>
+      <Box pt={8} g={2}><T ink="soft">{f.s.day}</T><Title>{DAY}</Title></Box>
       <Figure move="back-squat" name="Back squat" high={260} />
       <Box mt={8} mb={16}><T>{`${list(LIFTS.map((l, i) => (i ? l.name.toLowerCase() : l.name)))}. ${REAL_SETS} sets.`}</T></Box>
       <Button id="open-home" label="Open the workout" onPress={() => f.put({ tab: home })} />
@@ -87,10 +87,10 @@ function Progress({ f }: { f: Any }) {
 function DoneToday({ f }: { f: Any }) {
   return (
     <Scroll>
-      <Box pt={8} g={2}><T ink="soft">Tuesday</T><Title>Done for today.</Title></Box>
+      <Box pt={8} g={2}><T ink="soft">{f.s.day}</T><Title>Done for today.</Title></Box>
       <Box mt={8}><T>{`${DAY}, ${progressOf(f.s.log)}. Tomorrow is for resting.`}</T></Box>
       <Figure move="chair-stand" name="Standing" high={280} button={false} />
-      <Box bg="calm" r={24} p={18} g={6} mt={8}><T kind="head">Friday is the same day again</T><T>{f.s.left.length ? `It starts the way you like it, without the ${list(f.s.left.map((id: PartId) => PARTS[id].name.toLowerCase()))}.` : 'It starts with every part in.'}</T><Say id="later" label="Go to Friday" after="arrow-right" onPress={f.later} /></Box>
+      <Box bg="calm" r={24} p={18} g={6} mt={8}><T kind="head">{`${f.s.day === 'Tuesday' ? 'Friday' : 'Tuesday'} is the same day again`}</T><T>{f.s.left.length ? `It starts the way you like it, without the ${list(f.s.left.map((id: PartId) => PARTS[id].name.toLowerCase()))}.` : 'It starts with every part in.'}</T><Say id="later" label={`Go to ${f.s.day === 'Tuesday' ? 'Friday' : 'Tuesday'}`} after="arrow-right" onPress={f.later} /></Box>
       <Credit />
     </Scroll>
   );
@@ -110,7 +110,7 @@ export function Panel({ children }: { children: ReactNode }) {
   return <View style={{ backgroundColor: c.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 16, paddingBottom: bottom }}>{children}</View>;
 }
 /** Name, one line of help, the steps, reps, weight, button: always in these places, for a set without a bar, a lighter one or a real one. */
-export function SetPanel({ title, state, counts, sub, strip, reps, onReps, kg, unit = 'kg', onKg, button, onPress, tick }: { title: string; state: string; counts?: boolean; sub: ReactNode; strip?: ReactNode; reps: number; onReps: (by: number) => void; kg: number; unit?: string; onKg?: (by: number) => void; button: string; onPress: () => void; tick?: boolean }) {
+export function SetPanel({ title, state, counts, sub, strip, reps, repsUnit = 'reps', onReps, kg, unit = 'kg', onKg, button, onPress, tick }: { title: string; state: string; counts?: boolean; sub: ReactNode; strip?: ReactNode; reps: number; repsUnit?: string; onReps: (by: number) => void; kg: number; unit?: string; onKg?: (by: number) => void; button: string; onPress: () => void; tick?: boolean }) {
   const roomy = useRoomy();
   return (
     <>
@@ -118,7 +118,7 @@ export function SetPanel({ title, state, counts, sub, strip, reps, onReps, kg, u
       <Box tall={48} row mt={2}>{typeof sub === 'string' ? <Box shrink><T ink="soft">{sub}</T></Box> : sub}</Box>
       {strip}
       <Box row={!roomy} g={roomy ? 12 : 24} mt={14} mb={14}>
-        <Stepper id="reps" value={reps} unit="reps" name="reps" onLess={() => onReps(-1)} onMore={() => onReps(1)} />
+        <Stepper id="reps" value={reps} unit={repsUnit} name={repsUnit} onLess={() => onReps(-1)} onMore={() => onReps(1)} />
         {onKg ? <Stepper id="kg" value={kg} unit={unit} name="working weight" onLess={() => onKg(-1)} onMore={() => onKg(1)} /> : <Box fill={1} mid label="No weight"><T kind="title" ink="soft">0</T><T kind="tab" ink="soft">no weight</T></Box>}
       </Box>
       <Button id="log" label={button} icon={tick ? 'check' : undefined} onPress={onPress} />
@@ -147,7 +147,7 @@ export function LiftScreen({ f, aside, strip, resting }: { f: Any; aside?: React
         </Box>
       </>
     )}>
-      <SetPanel title={l.name} state={again ? 'Lighter again' : light ? 'Lighter set' : `Set ${now.n} of ${sets}`} counts={!light} sub={s.note ? <Changed text={s.note} onUndo={f.undo} /> : sub} strip={short || roomy ? null : strip ?? chips}
+      <SetPanel title={l.name} state={again ? 'Lighter again' : light ? 'Lighter set' : `Set ${now.n} of ${sets}`} counts={!light} sub={s.note ? <Changed text={s.note} onUndo={f.undo} /> : (short || roomy) && now.light && !s.resting ? <Box row ends fill={1} g={8}><Box shrink><T ink="soft">{sub}</T></Box><Say id="skip-light" label="Skip" spoken="Skip this lighter set" onPress={() => f.jump(s.step + 1)} /></Box> : sub} strip={short || roomy ? null : strip ?? chips}
         reps={s.reps} onReps={f.count} kg={kg} unit={l.each ? 'kg each' : 'kg'} onKg={f.weigh} tick={!s.resting} button={again ? 'Done' : s.resting ? (opens ? `Go to the ${l.short.toLowerCase()}` : 'I’m ready') : light ? 'Done' : 'Log set'} onPress={press} />
     </Stage>
   );
@@ -189,7 +189,7 @@ export function End({ f, children, title }: { f: Any; children?: ReactNode; titl
     <Screen>
       <Bar />
       <Scroll>
-        <Title>{title ?? (all ? 'That’s every set.' : n ? `${n} sets done.` : 'Finished early.')}</Title>
+        <Title>{all ? title ?? 'That’s every set.' : n ? `${n} ${n === 1 ? 'set' : 'sets'} done.` : 'Finished early.'}</Title>
         <Box mt={6} mb={20}><T ink="soft">{all ? DAY : 'It counts just as much. The rest can wait.'}</T></Box>
         {children}
       </Scroll>

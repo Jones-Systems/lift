@@ -9,8 +9,8 @@ import type { VersionProps } from './SetMwu';
 
 type Felt = 'free' | 'tight';
 type CheckId = 'sit' | 'hinge' | 'reach';
-type X = { felt: Partial<Record<CheckId, Felt>>; now: CheckId; after: Partial<Record<CheckId, Felt>>; again: CheckId | null; lighter: CheckId[]; swaps: PartId[]; skip: PartId[] };
-const X0: X = { felt: {}, now: 'sit', after: {}, again: null, lighter: [], swaps: [], skip: [] };
+type X = { /** The answers of the visit before. */ last: Record<CheckId, Felt>; felt: Partial<Record<CheckId, Felt>>; now: CheckId; after: Partial<Record<CheckId, Felt>>; again: CheckId | null; lighter: CheckId[]; swaps: PartId[]; skip: PartId[] };
+const X0: X = { last: { sit: 'free', hinge: 'tight', reach: 'free' }, felt: {}, now: 'sit', after: {}, again: null, lighter: [], swaps: [], skip: [] };
 const CHECKS: readonly { id: CheckId; name: string; ask: string; serves: readonly number[]; words: string }[] = [
   { id: 'sit', name: 'Squat', ask: 'Squat down once, without weight.', serves: [0], words: 'the squat' }, { id: 'hinge', name: 'Hinge', ask: 'Push your hips back once, and stand up.', serves: [2, 3], words: 'the row and deadlift' }, { id: 'reach', name: 'Reach', ask: 'Lift both arms up once.', serves: [1], words: 'the bench press' },
 ];
@@ -25,7 +25,7 @@ export function V10({ state }: VersionProps) {
   const f = useFlow<X>(state, 'today', X0, {
     '': { items: [] }, home: { items: [] }, check: { stage: 'prep', items: [], x: { ...X0, felt: { sit: 'free' }, now: 'hinge' } }, result: { stage: 'prep', items: prepFor(some), x: some }, prep: { stage: 'prep', items: prepFor(some), x: { ...some, again: 'hinge' } },
     recheck: { stage: 'prep', items: prepFor(some).map((i) => ({ ...i, state: 'done' })), warmed: 120, x: { ...some, again: 'hinge' } }, free: { stage: 'prep', items: [], x: { ...X0, felt: { sit: 'free', hinge: 'free', reach: 'free' } } }, saved: { x: some }, end: { x: some },
-  });
+  }, (s) => ({ items: [], x: { ...X0, last: { ...s.x.last, ...s.x.felt } } }));
   const all = CHECKS.every((k) => f.s.x.felt[k.id]);
   return <Stages f={f} home={<Home f={f} />} prep={!all ? <Check f={f} /> : f.s.x.again ? <Loosen f={f} /> : <Result f={f} />} end={<Ending f={f} />} saved={<Saved f={f}><Next f={f} /></Saved>} />;
 }
@@ -33,15 +33,15 @@ const toBar = (f: Flow<X>) => f.start();
 const answer = (f: Flow<X>, id: CheckId, felt: Felt) => { const x = { ...f.s.x, felt: { ...f.s.x.felt, [id]: felt } }, next = CHECKS.find((k) => !x.felt[k.id]); f.put({ x: { ...x, now: next?.id ?? id }, items: prepFor(x) }); };
 
 function Home({ f }: { f: Flow<X> }) {
-  const short = useShort(), roomy = useRoomy();
+  const short = useShort(), roomy = useRoomy(), { last } = f.s.x, before = CHECKS.filter((k) => last[k.id] === 'tight');
   return (
     <Shell f={f} home="today">
       <Scroll>
-        <Box pt={8} g={6}><T ink="soft">Tuesday, full-body strength</T><T kind="hero" accessibilityRole="header">Three movements, once each.</T><T>Say how each one feels. Only what’s tight gets time before the bar.</T></Box>
+        <Box pt={8} g={6}><T ink="soft">{`${f.s.day}, full-body strength`}</T><T kind="hero" accessibilityRole="header">Three movements, once each.</T><T>{f.s.day === 'Tuesday' ? 'Say how each one feels. Only what’s tight gets time before the bar.' : before.length ? `Last time ${list(before.map((k) => `the ${k.name.toLowerCase()}`))} felt a bit tight. See how it is today.` : 'Last time all three moved freely. See how it is today.'}</T></Box>
         <Figure move="chair-stand" at={0.45} name="Easy squat" high={short ? 170 : roomy ? 200 : 300} />
         <Box row ends g={8}>{CHECKS.map((k) => <Box key={k.id} fill={1} items="center" py={10} r={20} bg="tint"><T strong>{k.name}</T><T kind="tab" ink="soft" mid>{`for ${k.words.replace('the ', '').replace(' and deadlift', ', deadlift')}`}</T></Box>)}</Box>
       </Scroll>
-      <Foot flush><Button id="start" label="Check how I move" onPress={() => f.go('prep', { x: X0, items: [] })} /><Box row mid wrap g={8}><Chip act id="as-last" label="Same as last time" onPress={() => { const x: X = { ...X0, felt: { sit: 'free', hinge: 'tight', reach: 'free' } }; f.put({ stage: 'prep', x, items: prepFor(x) }); }} /><Chip act id="no-check" label="Warm, skip it" onPress={() => { const step = Math.max(0, f.steps.filter((s) => s.light).length - 1); f.put({ stage: 'lift', lift: 0, step, reps: f.steps[step].reps, items: [] }); }} /></Box></Foot>
+      <Foot flush><Button id="start" label="Check how I move" onPress={() => f.go('prep', { x: { ...X0, last }, items: [] })} /><Box row mid wrap g={8}><Chip act id="as-last" label="Same as last time" onPress={() => { const x: X = { ...X0, last, felt: last }; f.put({ stage: 'prep', x, items: prepFor(x) }); }} /><Chip act id="no-check" label="Warm, skip it" onPress={() => { const step = Math.max(0, f.steps.filter((s) => s.light).length - 1); f.put({ stage: 'lift', lift: 0, step, reps: f.steps[step].reps, items: [] }); }} /></Box></Foot>
     </Shell>
   );
 }

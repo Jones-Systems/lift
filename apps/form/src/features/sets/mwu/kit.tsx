@@ -50,7 +50,7 @@ export function Button({ label, onPress, id, quiet, bare, icon, off, spoken }: {
 /** Words that can be tapped, in a full-height target. */
 export function Say({ label, onPress, id, ink = 'accent', icon, after, mid, end, spoken, plain }: { label: string; onPress: () => void; id?: string; ink?: Ink; icon?: IconName; after?: IconName; mid?: boolean; end?: boolean; spoken?: string; plain?: boolean }) {
   return (
-    <Tap id={id} onPress={onPress} label={spoken} row g={6} self={mid ? 'center' : end ? 'flex-end' : 'flex-start'}>
+    <Tap id={id} onPress={onPress} label={spoken} row g={6} atLeast={48} self={mid ? 'center' : end ? 'flex-end' : 'flex-start'}>
       {icon ? <Glyph name={icon} ink={ink} small /> : null}<Box shrink><T kind={plain ? 'body' : 'name'} ink={ink}>{label}</T></Box>{after ? <Glyph name={after} ink={ink} small /> : null}
     </Tap>
   );

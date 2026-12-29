@@ -2,7 +2,7 @@
 // Skip, stay longer or pause, and the arrival time moves. It hands over at the rack, where only you know when the bar is ready.
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { amountSaid, clockAt, FEELS, LIFTS, mmss, PARTS, secondsOf, WIND, WORDS, type WindId } from './data';
+import { amountSaid, clockAt, FEELS, mmss, PARTS, secondsOf, WIND, WORDS, type WindId } from './data';
 import { End, Shell, Stages } from './common';
 import { useFlow, type Flow } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Figure, Fill, Foot, Rise, RoundTap, Say, Screen, Scroll, T, Title, useRoomy, useShort } from './kit';
@@ -23,8 +23,8 @@ function Home({ f }: { f: Flow<X> }) {
   return (
     <Shell f={f} home="today" bg="calm">
       <Scroll>
-        <Box row ends pt={8} items="flex-start"><Box shrink><T ink="soft">{`Tuesday, ${clockAt(0)}`}</T><T kind="hero" accessibilityRole="header">{`First real set at ${clockAt(f.seconds)}`}</T></Box></Box>
-        <Box mt={6}><T>{`${on(f).map((i) => PARTS[i.id].name.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}, then ${lights === 1 ? 'one lighter set' : `${lights} lighter sets`} of squats.`}</T></Box>
+        <Box row ends pt={8} items="flex-start"><Box shrink><T ink="soft">{`${f.s.day}, ${clockAt(0)}`}</T><T kind="hero" accessibilityRole="header">{`First real set at ${clockAt(f.seconds)}`}</T></Box></Box>
+        <Box mt={6}><T>{`${on(f).map((i) => PARTS[i.id].name.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}${lights ? `, then ${lights === 1 ? 'one lighter set' : `${lights} lighter sets`} of squats` : ''}.`}</T></Box>
         <Figure move="hip-hinge" at={0.55} name="Hip hinge" on="calm" high={short ? 190 : roomy ? 220 : 330} />
         <Chips label="How you arrive" mid>{FEELS.map((x) => <Chip key={x.id} id={`feel-${x.id}`} bare label={x.label} on={f.s.feel === x.id} onPress={() => f.arrive(x.id)} />)}</Chips>
       </Scroll>
@@ -49,7 +49,7 @@ function Along({ f, parts, i, left, title, why, how, file, next, onStep, onStay,
       <Box fill={1}>{file ? <Figure key={file} move={file} name={title} on="calm" fill={1} loop={!paused} button={false} /> : <Box fill={1} mid><T kind="figure" tab>{mmss(left)}</T></Box>}</Box>
       {locked ? <Rise><Box px={20} pb={8} items="center"><T strong mid>{`Paused while you were away. ${mmss(left)} left here.`}</T></Box></Rise> : f.s.note ? <Box px={20} items="center"><Changed text={f.s.note} onUndo={f.undo} /></Box> : null}
       <Foot>
-        <Box row ends><Box wide={96}><T kind="title" tab>{mmss(left)}</T></Box><Box row g={10}><RoundTap id="prev" icon="chevron-left" label="Go back a part" bg="card" off={i === 0} onPress={() => onStep(-1)} /><RoundTap id="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Carry on' : 'Pause'} bg="card" onPress={() => f.own({ paused: !paused, locked: false })} /><RoundTap id="next" icon="chevron-right" label="Skip to the next part" bg="card" onPress={() => onStep(1)} /></Box></Box>
+        <Box row ends><Box wide={96}>{file ? <T kind="title" tab>{mmss(left)}</T> : null}</Box><Box row g={10}><RoundTap id="prev" icon="chevron-left" label="Go back a part" bg="card" off={i === 0} onPress={() => onStep(-1)} /><RoundTap id="play" icon={paused ? 'play' : 'pause'} label={paused ? 'Carry on' : 'Pause'} bg="card" onPress={() => f.own({ paused: !paused, locked: false })} /><RoundTap id="next" icon="chevron-right" label="Skip to the next part" bg="card" onPress={() => onStep(1)} /></Box></Box>
         <Box row ends wrap><T ink="soft">{`Next: ${next}`}</T><Say id="stay" label="Stay longer" onPress={onStay} /></Box>
         {children}
       </Foot>
@@ -95,7 +95,7 @@ function Quiet({ f }: { f: Flow<X> }) {
   const step = (by: 1 | -1) => { const to = at + by; if (to >= QUIET.length) over(); else f.own({ quiet: Math.max(0, to), left: null }); }, left = useTicks(f, w.secs, () => step(1));
   return (
     <Screen bg="calm">
-      <Bar close onBack={over} middle={`${LIFTS.length} exercises done`} right="Save now" rightId="save-now" onRight={f.save} />
+      <Bar close onBack={over} middle="Winding down" right="Save now" rightId="save-now" onRight={f.save} />
       <Along f={f} parts={QUIET.map((id) => WIND[id].secs)} i={at} left={left} title={w.name} how={w.how} why={`${w.why}.`} next={QUIET[at + 1] ? WIND[QUIET[at + 1]].name.toLowerCase() : 'that’s all'} onStep={step} onStay={() => f.own({ left: left + 20 }, '20 seconds more.')} />
     </Screen>
   );

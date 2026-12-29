@@ -8,8 +8,9 @@ import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Rise, Roun
 import type { VersionProps } from './SetMwu';
 
 type Said = 'easy' | 'stiff';
-type X = { part: PartId; said: Said[]; bar: boolean; lighter: boolean };
-const X0: X = { part: 'sit', said: [], bar: false, lighter: false };
+type X = { part: PartId; said: Said[]; bar: boolean; lighter: boolean; /** How often it felt stiff the visit before. */ last: number | null };
+const X0: X = { part: 'sit', said: [], bar: false, lighter: false, last: null };
+const stiffIn = (x: X) => x.said.filter((s) => s === 'stiff').length;
 const SLOW = 3;
 /** What to do and what is asked, changing with the last answer so it never repeats itself word for word. */
 const LINES: Record<'first' | 'again' | 'more', (name: string) => string> = { first: () => 'Do a few, slowly.', again: () => 'A few more, just as slowly.', more: () => 'Again, and only as far as it likes to go.' };
@@ -19,22 +20,22 @@ export function V5({ state }: VersionProps) {
     prep: { stage: 'prep' }, stiff: { stage: 'prep', x: { ...X0, said: ['stiff'] } }, slow: { stage: 'prep', x: { ...X0, said: ['stiff', 'stiff', 'stiff'] } }, hinge: { stage: 'prep', x: { ...X0, part: 'hinge', said: ['stiff', 'easy'] } },
     light: { stage: 'prep', warmed: 90, x: { ...X0, bar: true, said: ['easy', 'easy'] } },
     ready: (s: State<X>) => ({ stage: 'prep', warmed: 90, step: 2, x: { ...X0, bar: true, said: ['easy', 'easy'] }, log: [{ lift: 0, kg: 20, reps: 8, light: true }, { lift: 0, kg: 30, reps: 5, light: true }], reps: LIFTS[0].low, items: s.items }),
-  });
+  }, (s) => ({ x: { ...X0, last: s.x.said.length ? stiffIn(s.x) : s.x.last } }));
   return <Stages f={f} home={<Home f={f} />} prep={f.s.x.bar ? <Weight f={f} /> : <Feel f={f} />} end={<Ending f={f} />} saved={<Saved f={f}><Next f={f} /></Saved>} />;
 }
 
 /** It is Coach who asks, so it starts in Coach. */
 function Home({ f }: { f: Flow<X> }) {
-  const [text, setText] = useState(''), [reply, setReply] = useState<string | null>(null), short = useShort(), roomy = useRoomy();
+  const [text, setText] = useState(''), [reply, setReply] = useState<string | null>(null), { last } = f.s.x, short = useShort(), roomy = useRoomy();
   const send = () => { const t = text.trim(); if (!t) return; setText(''); setReply(/pain|hurt|sharp|dizz/i.test(t) ? 'If it’s new or sharp, leave today and see someone about it first.' : /stiff|slow|tired|sore/i.test(t) ? 'Then we take it slowly. Begin whenever you like, and tell me how it feels as you go.' : /warm|walk|run|cycl/i.test(t) ? 'Good, you’re moving already. You could go straight to the bar.' : 'Thank you. We’ll see how it feels once you move.'); };
   return (
     <Shell f={f} home="coach">
       <Scroll>
         <Box pt={8}><T ink="soft">Coach</T><T kind="hero" accessibilityRole="header">Squats first today. How do you feel?</T></Box>
         <Figure move="chair-stand" name="Easy squat" high={short ? 170 : roomy ? 190 : 290} />
-        <Box mt={8}>{reply ? <Rise><T>{reply}</T></Rise> : <T>You move a little, and tell me when it feels easy. That’s all. No count, no clock.</T>}</Box>
+        <Box mt={8}>{reply ? <Rise><T>{reply}</T></Rise> : <T>{last === null ? 'You move a little, and tell me when it feels easy. That’s all. No count, no clock.' : last ? `Last time it felt stiff ${last === 1 ? 'once' : `${last} times`} before it felt easy. We’ll begin there again, slowly.` : 'Last time everything felt easy quickly, so I’ll ask just once before the bar.'}</T>}</Box>
       </Scroll>
-      <Foot flush><Box g={8}><Button id="start" label="Let’s see" onPress={() => f.go('prep', { x: X0 })} /><Chips mid><Chip act id="warm" label="I’m warm already" onPress={() => { f.put({ stage: 'prep', x: { ...X0, bar: true }, lift: 0, step: 0, reps: f.steps[0].reps }); }} /><Chip act id="skip-all" label={`Straight to ${f.s.kg[0]} kg`} onPress={() => { const n = f.steps.findIndex((s) => !s.light); f.put({ stage: 'lift', lift: 0, step: n, reps: f.steps[n].reps }); }} /></Chips><Box row g={8}><Field id="coach-text" value={text} onChange={setText} hint="Or say it in your words" label="Tell Coach how you feel" onDone={send} /><RoundTap id="coach-send" icon="send" label="Send" onPress={send} /></Box></Box></Foot>
+      <Foot flush><Box g={8}><Button id="start" label="Let’s see" onPress={() => f.go('prep', { x: { ...X0, last } })} /><Chips mid><Chip act id="warm" label="I’m warm already" onPress={() => { f.put({ stage: 'prep', x: { ...X0, last, bar: true }, lift: 0, step: 0, reps: f.steps[0].reps }); }} /><Chip act id="skip-all" label={`Straight to ${f.s.kg[0]} kg`} onPress={() => { const n = f.steps.findIndex((s) => !s.light); f.put({ stage: 'lift', lift: 0, step: n, reps: f.steps[n].reps }); }} /></Chips><Box row g={8}><Field id="coach-text" value={text} onChange={setText} hint="Or say it in your words" label="Tell Coach how you feel" onDone={send} /><RoundTap id="coach-send" icon="send" label="Send" onPress={send} /></Box></Box></Foot>
     </Shell>
   );
 }
@@ -44,7 +45,7 @@ const Answers = ({ no, yes, onNo, onYes }: { no: string; yes: string; onNo: () =
 function Feel({ f }: { f: Flow<X> }) {
   const { x } = f.s, p = PARTS[x.part], here = x.part === 'sit' ? x.said : x.said.slice(x.said.lastIndexOf('easy') + 1), stiff = here.length, slow = stiff >= SLOW && !x.lighter;
   const secs = 40 * Math.max(1, x.said.length + 1);
-  const easy = () => { const said = [...x.said, 'easy' as const]; if (x.part === 'sit' || x.part === 'step') f.put({ x: { ...x, said, part: 'hinge' } }); else f.put({ x: { ...x, said, bar: true }, warmed: secs, lift: 0, step: 0, reps: f.steps[0].reps }); };
+  const easy = () => { const said = [...x.said, 'easy' as const]; if ((x.part === 'sit' || x.part === 'step') && x.last !== 0) f.put({ x: { ...x, said, part: 'hinge' } }); else f.put({ x: { ...x, said, bar: true }, warmed: secs, lift: 0, step: 0, reps: f.steps[0].reps }); };
   return (
     <Screen bg="calm">
       <Bar close onBack={() => f.go('home')} right="It hurts" onRight={f.hurts} rightId="hurts" />
@@ -88,6 +89,6 @@ function Ending({ f }: { f: Flow<X> }) {
   );
 }
 function Next({ f }: { f: Flow<X> }) {
-  const stiff = f.s.x.said.filter((s) => s === 'stiff').length;
-  return <T>{stiff ? `Squats felt stiff ${stiff === 1 ? 'once' : `${stiff} times`} before they felt easy. Next time begins there again, a little slower.` : 'Everything felt easy quickly. Next time asks you just once.'}</T>;
+  const stiff = stiffIn(f.s.x);
+  return <T>{stiff ? `It felt stiff ${stiff === 1 ? 'once' : `${stiff} times`} before it felt easy. Next time begins there again, slowly.` : 'Everything felt easy quickly. Next time asks you just once.'}</T>;
 }

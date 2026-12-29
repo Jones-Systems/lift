@@ -9,12 +9,12 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Rise, Say, Screen, Scroll, T, Tap, Title, useRoomy, useShort } from './kit';
 import type { VersionProps } from './SetMwu';
 
-type X = { why: boolean; first: boolean; at: number; kept: PartId[] };
-const X0: X = { why: false, first: false, at: 0, kept: [] };
+type X = { first: boolean; at: number; kept: PartId[] };
+const X0: X = { first: false, at: 0, kept: [] };
 const mine = (items: readonly Item[]) => items.filter((i) => i.state !== 'off');
 
 export function V7({ state }: VersionProps) {
-  const f = useFlow<X>(state, 'workout', X0, { why: { x: { ...X0, why: true } }, first: { x: { ...X0, first: true }, left: [], items: partsFor('usual') }, prep: { stage: 'prep', x: { ...X0, at: 1 } }, bar: { stage: 'prep', x: { ...X0, at: 3 }, warmed: 200 } });
+  const f = useFlow<X>(state, 'workout', X0, { first: { x: { ...X0, first: true }, left: [], items: partsFor('usual') }, prep: { stage: 'prep', x: { ...X0, at: 1 } }, bar: { stage: 'prep', x: { ...X0, at: 3 }, warmed: 200 } });
   return <Stages f={f} home={<Home f={f} />} prep={<Lines f={f} />} end={<Ending f={f} />} saved={<Saved f={f}><Usual f={f} /></Saved>} />;
 }
 function Home({ f }: { f: Flow<X> }) {
@@ -23,10 +23,9 @@ function Home({ f }: { f: Flow<X> }) {
   return (
     <Shell f={f} home="workout">
       <Scroll px={24}>
-        <Box pt={10} g={6}><T ink="soft">Tuesday, back squat first</T><T kind="hero" accessibilityRole="header">{x.first ? 'You don’t have a usual yet.' : feel === 'stiff' ? 'The usual, slower?' : feel === 'warm' ? 'Just a little?' : 'The usual?'}</T><T>{x.first ? `This is a plain start: ${words.replace(/^./, (c) => c.toLowerCase())} After three visits, Form offers what you really do.` : words}</T></Box>
+        <Box pt={10} g={6}><T ink="soft">{`${f.s.day}, back squat first`}</T><T kind="hero" accessibilityRole="header">{x.first ? 'You don’t have a usual yet.' : feel === 'stiff' ? 'The usual, slower?' : feel === 'warm' ? 'Just a little?' : 'The usual?'}</T><T>{x.first ? `This is a plain start: ${words.replace(/^./, (c) => c.toLowerCase())} After three visits, Form offers what you really do.` : words}</T></Box>
         {f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}
-        {x.why ? <Why f={f} /> : <Figure move="hip-hinge" at={0.4} name="Hip hinge" high={short ? 180 : roomy ? 200 : 300} />}
-        {x.first ? null : <Say id="why" label={x.why ? 'Close' : 'Why is this my usual?'} after={x.why ? 'chevron-up' : 'chevron-down'} onPress={() => f.own({ why: !x.why })} />}
+        {x.first ? <Figure move="hip-hinge" at={0.4} name="Hip hinge" high={short ? 180 : roomy ? 200 : 300} /> : <Why f={f} />}
       </Scroll>
       <Foot flush><Button id="start" label={x.first ? 'Start with this' : 'Yes, the usual'} onPress={() => f.go('prep', { x: { ...x, at: 0 } })} />
         <Chips mid><Chip act id="shorter" label="Shorter" onPress={() => f.put({ items: shortened(items) }, 'Just the easy squat first.')} />{feel === 'stiff' ? <Chip act id="feel-usual" label="Not that slow" onPress={() => f.arrive('usual')} /> : <Chip act id="slower" label="I’m stiff" onPress={() => f.arrive('stiff')} />}<Chip act id="none" label="Not today" onPress={f.start} /></Chips></Foot>
@@ -35,17 +34,17 @@ function Home({ f }: { f: Flow<X> }) {
 }
 /** The last six visits. A full dot is something done, an open one something left. A part goes in or out right here. */
 function Why({ f }: { f: Flow<X> }) {
-  const ids: PartId[] = ['walk', 'hinge', 'sit', 'reach'], skipped = usuallySkipped(VISITS);
+  const ids: PartId[] = ['walk', 'hinge', 'sit', 'reach'], skipped = usuallySkipped(VISITS), short = useShort();
   return (
-    <Rise><Box mt={12} g={2}>
-      <T>Your last six visits, newest on the right.</T>
+    <Box mt={short ? 8 : 24} g={2}>
+      <T ink="soft">Your last six visits, newest on the right</T>
       {ids.map((id) => { const out = f.s.items.find((i) => i.key === id)?.state === 'off'; return (
-        <Tap key={id} id={`usual-${id}`} role="checkbox" on={!out} label={`${PARTS[id].name}, done ${VISITS.filter((v) => v.did.includes(id)).length} of the last 6 visits`} onPress={() => (out ? f.bring(id) : f.skip(id))} row g={8} tall={50}>
-          <Box fill={1}><T kind="name" ink={out ? 'soft' : 'ink'}>{PARTS[id].name}</T></Box><Box row g={6}>{VISITS.map((v) => <Box key={v.day} wide={12} high={12} r={6} bg={v.did.includes(id) ? 'accent' : undefined} ring={v.did.includes(id) ? 'accent' : 'line'} />)}</Box><Box wide={42} items="flex-end"><T kind="small" strong ink={out ? 'soft' : 'accent'}>{out ? 'out' : 'in'}</T></Box>
+        <Tap key={id} id={`usual-${id}`} role="checkbox" on={!out} label={`${PARTS[id].name}, done ${VISITS.filter((v) => v.did.includes(id)).length} of the last 6 visits`} onPress={() => (out ? f.bring(id) : f.skip(id))} row g={8} tall={short ? 50 : 60}>
+          <Box fill={1}><T kind="name" ink={out ? 'soft' : 'ink'}>{PARTS[id].name}</T></Box><Box row g={6}>{VISITS.map((v) => <Box key={v.day} wide={18} high={18} r={9} bg={v.did.includes(id) ? (out ? 'line' : 'accent') : undefined} ring={v.did.includes(id) && !out ? 'accent' : 'line'} />)}</Box><Box wide={42} items="flex-end"><T kind="small" strong ink={out ? 'soft' : 'accent'}>{out ? 'out' : 'in'}</T></Box>
         </Tap>
       ); })}
-      <T kind="small" ink="soft">{`${list(skipped.map((id) => PARTS[id].name))} went out after three visits without it. Tap a line to put it in or take it out.`}</T>
-    </Box></Rise>
+      <Box mt={8}><T>{`${list(skipped.map((id) => PARTS[id].name))} went out after three visits without it. Tap a line to change what’s in.`}</T></Box>
+    </Box>
   );
 }
 
@@ -66,7 +65,7 @@ function Lines({ f }: { f: Flow<X> }) {
   return (
     <Screen bg="calm">
       <Bar onBack={() => (at ? f.own({ at: at - 1 }) : f.go('home'))} middle={`${at + 1} of ${lines.length}`} right="It hurts" onRight={f.hurts} rightId="hurts" />
-      <Box fill={short ? 0.8 : 1.15}>{file ? <Figure key={file} move={file} name={line.big} on="calm" fill={1} /> : <Box fill={1} mid px={24}><T kind="head" mid ink="soft">{line.item ? `${PARTS[line.item.id].why}.` : ''}</T></Box>}</Box>
+      <Box fill={!file ? 0.35 : short ? 0.8 : 1.15}>{file ? <Figure key={file} move={file} name={line.big} on="calm" fill={1} /> : <Box fill={1} mid px={24}><T kind="head" mid ink="soft">{line.item ? `${PARTS[line.item.id].why}.` : ''}</T></Box>}</Box>
       <Box fill={1}>
         <ScrollView ref={ref} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 260 }}>
           {lines.map((l, i) => <View key={l.id} onLayout={(e) => { places.current[i] = e.nativeEvent.layout.y; }}><Tap id={`line-${i}`} label={`${l.big}${i === at ? '. Tap when done' : ''}`} onPress={() => go(i === at ? at + 1 : i)} py={i === at ? 4 : 6} dim={i < at ? 0.4 : undefined}>{i === at ? <Rise key={at}><Title>{l.big}</Title><T>{l.small}</T></Rise> : <T kind="head" ink="soft">{l.big}</T>}</Tap></View>)}

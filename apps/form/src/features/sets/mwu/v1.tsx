@@ -25,7 +25,7 @@ function Stair({ all, at, from = 0, high, onPick }: { all: Rung[]; at: number; f
       {all.map((r, i) => {
         const now = i === at, past = i < at && i >= from, passed = i < from, share = 0.42 + (0.58 * i) / Math.max(1, all.length - 1);
         return (
-          <Tap key={r.id} id={`rung-${i}`} role="tab" on={now} label={`${r.said}${past ? ', done' : passed ? ', passed over' : ''}`} onPress={() => onPick(i)} fill={1} tall={48} low items="center" pb={6} r={18} high={Math.max(50, Math.round(high * share))} bg={now ? 'ink' : passed ? undefined : r.kind === 'real' ? 'accent' : 'tint'} ring={passed ? 'line' : now ? 'ink' : r.kind === 'real' ? 'accent' : 'tint'} dim={passed ? 0.6 : undefined}>
+          <Tap key={r.id} id={`rung-${i}`} role="tab" on={now} label={`${r.said}${past ? ', done' : passed ? ', passed over' : ''}`} onPress={() => onPick(i)} fill={1} tall={48} low items="center" pb={4} r={18} high={Math.max(56, Math.round(high * share))} bg={now ? 'ink' : passed ? undefined : r.kind === 'real' ? 'accent' : 'tint'} ring={passed ? 'line' : now ? 'ink' : r.kind === 'real' ? 'accent' : 'tint'} dim={passed ? 0.6 : undefined}>
             {past ? <Glyph name="check" ink="accent" small /> : <T kind="head" tab ink={now || r.kind === 'real' ? 'paper' : 'ink'} maxFontSizeMultiplier={1.2}>{r.big}</T>}
             <T kind="tab" ink={now || r.kind === 'real' ? 'paper' : 'soft'} numberOfLines={1}>{r.small}</T>
           </Tap>
@@ -78,9 +78,9 @@ function Climb({ f }: { f: Flow<X> }) {
   }
   const p = PARTS[body.id], other = PARTS[p.swap];
   return (
-    <Stage lower above={menu ? <Menu f={f} onClose={() => setMenu(false)} /> : null} figure={p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : <Box fill={1} />}
+    <Stage lower above={menu ? <Menu f={f} onClose={() => setMenu(false)} /> : null} figure={p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : <Box fill={1} mid px={24}><T kind="figure" tab>{amount(body)}</T></Box>}
       over={<><StageTop f={f} tag="Exercise 1 of 5" onPause={() => setMenu(true)} /><Box px={20}><T mid>{`${p.why}.`}</T></Box><Box fill={1} low items="flex-start" px={12} pb={8}><Chip act bare id="swap" label={`${other.name} instead`} onPress={() => f.swap(body.key)} /></Box></>}>
-      <SetPanel title={p.name} state="No weight" sub={s.note ? <Changed text={s.note} onUndo={f.undo} /> : p.how} strip={stair} reps={body.reps ?? 8} onReps={(by) => f.put({ items: s.items.map((i) => (i.key === body.key ? { ...i, reps: Math.max(1, (i.reps ?? 8) + by) } : i)) })} kg={0} button="Done" tick onPress={() => f.did(body.key)} />
+      <SetPanel title={p.name} state="No weight" sub={s.note ? <Changed text={s.note} onUndo={f.undo} /> : p.how} strip={stair} reps={body.secs ? body.secs / 60 : body.reps ?? 8} repsUnit={body.secs ? 'min' : 'reps'} onReps={(by) => f.put({ items: s.items.map((i) => (i.key !== body.key ? i : i.secs ? { ...i, secs: Math.max(60, i.secs + by * 60) } : { ...i, reps: Math.max(1, (i.reps ?? 8) + by) })) })} kg={0} button="Done" tick onPress={() => f.did(body.key)} />
     </Stage>
   );
 }

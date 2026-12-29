@@ -45,7 +45,7 @@ export const round: Record<StyleName, { button: number; panel: number; chip: num
 export type Space = 0 | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 24 | 28 | 32 | 40 | 48 | 56 | 72 | 96;
 export type BoxProps = {
   row?: boolean; wrap?: boolean; g?: Space; p?: Space; px?: Space; py?: Space; pt?: Space; pb?: Space; mt?: Space; mb?: Space; ml?: Space; /** Reaches past the page's side margin. */ out?: Space;
-  bg?: Ink; r?: number; fill?: number; grow?: boolean; shrink?: boolean; ends?: boolean; items?: FlexAlignType; self?: FlexAlignType; mid?: boolean; tall?: number; high?: number; wide?: number | `${number}%`; ring?: Ink; clip?: boolean; cover?: boolean; base?: boolean; low?: boolean; dim?: number;
+  bg?: Ink; r?: number; fill?: number; grow?: boolean; shrink?: boolean; ends?: boolean; items?: FlexAlignType; self?: FlexAlignType; mid?: boolean; tall?: number; high?: number; wide?: number | `${number}%`; atLeast?: number; ring?: Ink; clip?: boolean; cover?: boolean; base?: boolean; low?: boolean; dim?: number;
 };
 export function boxStyle(b: BoxProps, c: Colors): ViewStyle {
   const s: ViewStyle = {};
@@ -75,6 +75,7 @@ export function boxStyle(b: BoxProps, c: Colors): ViewStyle {
   if (b.tall !== undefined) s.minHeight = b.tall;
   if (b.high !== undefined) s.height = b.high;
   if (b.wide !== undefined) s.width = b.wide;
+  if (b.atLeast !== undefined) s.minWidth = b.atLeast;
   if (b.ring) { s.borderWidth = 2; s.borderColor = c[b.ring]; }
   if (b.clip) s.overflow = 'hidden';
   if (b.cover) { s.position = 'absolute'; s.top = 0; s.right = 0; s.bottom = 0; s.left = 0; }

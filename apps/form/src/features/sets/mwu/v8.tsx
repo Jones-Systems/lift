@@ -26,7 +26,7 @@ function Sheet({ f }: { f: Flow<X> }) {
   return (
     <Shell f={f} home="plan">
       <Scroll>
-        <Box row ends pt={8}><Title>Before the work</Title><T ink="soft">Tuesday</T></Box>
+        <Box row ends pt={8}><Title>Before the work</Title><T ink="soft">{f.s.day}</T></Box>
         <Box mt={8}><Side label="Exercises" g={6}>{WITH_BAR.map((i) => <Tap key={i} id={`lift-${i}`} role="tab" on={x.look === i} label={`${LIFTS[i].name}, ${kg[i]} kilos`} onPress={() => f.own({ look: i })} mid px={14} tall={46} r={20} bg={x.look === i ? 'ink' : 'tint'}><T strong ink={x.look === i ? 'paper' : 'ink'} tab>{`${LIFTS[i].short} ${x.unknown === i ? '?' : kg[i]}`}</T></Tap>)}</Side></Box>
         <Box row ends mt={12}>
           <Box fill={1}><T ink="soft">{unknown ? 'No working weight yet' : 'Working weight'}</T><Box row base g={6} live><T kind="figure" tab>{unknown ? '20+' : String(at)}</T><T kind="head">kg</T></Box></Box>
@@ -44,7 +44,7 @@ function Sheet({ f }: { f: Flow<X> }) {
         <Box tall={48} row>{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : <T kind="small" ink="soft">{unknown ? 'Go up by 5 kg until it starts to feel like work. That becomes your weight.' : x.look ? 'You’re moving by now, so one lighter set at most.' : 'Plates to add each side. Tap a step to drop it.'}</T>}</Box>
         <Side label="About the weights"><Chip act id="unknown" label={unknown ? 'I know my weight' : 'Not sure of my weight'} onPress={() => f.own({ unknown: unknown ? null : x.look })} /><Chip act id="plates" label={x.big ? 'We have small plates' : 'No small plates here'} onPress={() => f.put({ x: { ...x, big: !x.big }, kg: x.big ? kg : kg.map((k, i) => (LIFTS[i].each ? k : Math.max(BAR, Math.floor(k / 10) * 10))) }, x.big ? 'Steps of 2.5 kg again.' : 'Weights now go in tens, always down.')} /></Side>
         <Box mt={18} g={8}><T kind="head">{items.length ? `First, ${mins} min without the bar` : 'Nothing before the bar'}</T>{items.length ? <T ink="soft">{items.map((i) => `${PARTS[i.id].name}, ${amount(i)}`).join(' · ')}</T> : null}
-          <Chips label="How you arrive">{FEELS.map((o) => <Chip key={o.id} id={`feel-${o.id}`} label={o.label} on={feel === o.id} onPress={() => f.arrive(o.id)} />)}{items.length > 1 ? <Chip act id="shorter" label="Shorter" onPress={() => f.put({ items: shortened(f.s.items) }, 'Just the easy squat.')} /> : null}{items.length ? <Chip act id="no-body" label="None" onPress={() => f.put({ items: f.s.items.map((i) => ({ ...i, state: 'off' })) }, 'Straight to the bar.')} /> : <Chip act id="body-back" label="Put it back" onPress={() => f.put({ items: partsFor(feel, f.s.left) })} />}</Chips>
+          <Side label="How you arrive">{FEELS.map((o) => <Chip key={o.id} id={`feel-${o.id}`} label={o.label} on={feel === o.id} onPress={() => f.arrive(o.id)} />)}{items.length > 1 ? <Chip act id="shorter" label="Shorter" onPress={() => f.put({ items: shortened(f.s.items) }, 'Just the easy squat.')} /> : null}{items.length ? <Chip act id="no-body" label="None" onPress={() => f.put({ items: f.s.items.map((i) => ({ ...i, state: 'off' })) }, 'Straight to the bar.')} /> : <Chip act id="body-back" label="Put it back" onPress={() => f.put({ items: partsFor(feel, f.s.left) })} />}</Side>
         </Box>
       </Scroll>
       <Foot flush><Button id="start" label={items.length ? `Start, ${PARTS[items[0].id].name.toLowerCase()} first` : `Start at ${f.steps[0].kg} kg`} onPress={() => (items.length ? f.go('prep') : f.start())} /></Foot>
@@ -52,15 +52,30 @@ function Sheet({ f }: { f: Flow<X> }) {
   );
 }
 
+/** One end of the bar with every plate the lighter sets and the first real set will need, in the order they go on. The walk is when to fetch them. */
+function Load({ load }: { load: readonly { plate: number; to: number }[] }) {
+  const last = load[load.length - 1].to;
+  return (
+    <Box fill={1} mid g={16} px={20}>
+      <Box row label={`One end of the bar: ${load.map((l) => `${l.plate} for ${l.to}`).join(', ')}`}>
+        <Box wide={72} high={12} r={6} bg="soft" />
+        <Box row g={6}>{load.map((l, n) => <Box key={n} wide={40} high={Math.min(170, 84 + l.plate * 5)} r={12} bg={l.to === last ? 'accent' : 'ink'} mid><T kind="name" ink={l.to === last ? 'onAccent' : 'paper'} tab>{l.plate}</T></Box>)}</Box>
+        <Box wide={28} high={12} r={6} bg="soft" />
+      </Box>
+      <Box g={2}><T kind="head" mid>Bring these back with you</T><T mid>{`For each side: ${load.map((l) => `${l.plate} for ${l.to} kg`).join(', then ')}.`}</T></Box>
+    </Box>
+  );
+}
+
 /** All the parts on one screen, as numbers to tap. It never asks for one before another. */
 function Body({ f }: { f: Flow<X> }) {
   const items = onItems(f), [pick, setPick] = useState<string | null>(null), cur: Item | undefined = items.find((i) => i.key === pick) ?? items.find((i) => i.state === 'on') ?? items[0], done = items.every((i) => i.state === 'done'), first = f.steps[0];
-  if (!cur) return null; const p = PARTS[cur.id];
+  if (!cur) return null; const p = PARTS[cur.id], load = f.steps.filter((s, n) => s.light || n === 0 || f.steps[n - 1].light).flatMap((s, n, all) => platesBetween(n ? all[n - 1].kg : BAR, s.kg).map((plate) => ({ plate, to: s.kg })));
   return (
     <Screen bg="calm">
       <Bar onBack={() => f.go('home')} middle={`${items.filter((i) => i.state === 'done').length} of ${items.length}`} right="It hurts" rightId="hurts" onRight={f.hurts} />
       <Box px={20} g={2}><Title>{p.name}</Title><T>{p.how}</T><T ink="soft">{`${p.why}.`}</T></Box>
-      <Box fill={1}>{p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : <Box fill={1} mid><T kind="figure" tab>{amount(cur)}</T></Box>}</Box>
+      <Box fill={1}>{p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : cur.id === 'walk' && load.length ? <Load load={load} /> : <Box fill={1} mid><T kind="figure" tab>{amount(cur)}</T></Box>}</Box>
       <Foot>
         <Box row g={8} mb={4}>{items.map((i) => { const did = i.state === 'done', now = i.key === cur.key; return <Tap key={i.key} id={`num-${i.key}`} role="tab" on={now} label={`${PARTS[i.id].name}, ${amount(i)}${did ? ', done' : ''}`} onPress={() => setPick(i.key)} fill={1} mid tall={64} r={20} bg={now ? 'ink' : 'card'}>{did ? <Glyph name="check" ink={now ? 'paper' : 'accent'} small /> : <T kind="head" tab ink={now ? 'paper' : 'ink'}>{i.secs ? `${i.secs / 60}′` : i.reps}</T>}<T kind="tab" ink={now ? 'paper' : 'soft'} numberOfLines={1}>{PARTS[i.id].name}</T></Tap>; })}</Box>
         {f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}

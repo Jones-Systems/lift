@@ -5,7 +5,6 @@ import { amountSaid, before, minutes, partsFor, PARTS, WIND, WORDS, type Item, t
 import { End, Shell, Stages } from './common';
 import { useFlow, type Flow, type State } from './flow';
 import { Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Marked, Say, Scroll, Side, T, Tap, Tick, Title, useShort } from './kit';
-import { Still } from './stills';
 import type { VersionProps } from './SetMwu';
 
 type Before = 'walked' | 'cycled' | 'stairs' | 'sat' | 'up';
@@ -33,7 +32,7 @@ function Home({ f }: { f: Flow<X> }) {
   return (
     <Shell f={f} home="today">
       <Scroll>
-        <Box pt={8}><T ink="soft">Tuesday, back squat first</T><Title>What have you done already?</Title></Box>
+        <Box pt={8}><T ink="soft">{`${f.s.day}, back squat first`}</T><Title>What have you done already?</Title></Box>
         <Box mt={12}><Side label="Already today">{HAD.map((h) => <Chip key={h.id} id={`had-${h.id}`} many label={h.label} on={x.had.includes(h.id)} onPress={() => { const has = x.had.includes(h.id); change({ ...x, stale: false, had: has ? x.had.filter((y) => y !== h.id) : [...x.had.filter((y) => !(h.more && HAD.find((z) => z.id === y)?.more)), h.id] }, has ? 'Back as it was.' : h.say); }} />)}</Side></Box>
         {f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : x.stale ? <Changed text="Your walk was 40 minutes ago, so the easy walk is back." onUndo={() => change({ ...x, stale: false }, 'Your walk counts.')} /> : <Box tall={16} />}
         <Marked mark={String(todo.length)}><Box row base ends><T kind="head">{todo.length ? `Left to do: about ${mins} min` : 'Nothing left to do first'}</T></Box></Marked>
@@ -44,8 +43,8 @@ function Home({ f }: { f: Flow<X> }) {
               <Box row g={12}>
                 <Tap id={`tick-${i.key}`} role="checkbox" on={done} label={`${p.name}, ${amountSaid(i)}`} onPress={() => (off ? f.bring(i.key) : f.did(i.key, !done))} mid wide={48} tall={60}><Tick on={done} off={off} /></Tap>
                 <Tap id={`open-${i.key}`} open={open} label={`${p.name}. ${p.why}`} onPress={() => f.own({ open: open ? null : i.key })} fill={1} row g={8} tall={short ? 58 : 66}>
-                  <Box fill={1}><T kind="name" ink={off || done ? 'soft' : 'ink'} strike={done}>{`${p.name}${off ? '' : `, ${amountSaid(i)}`}`}</T><T kind="small" ink="soft">{off ? 'You usually skip this. Tap the ring to add it' : covered(i) ? 'Counted from before' : p.why}</T></Box>
-                  {p.file && !off ? <Still move={p.file} size={58} /> : null}<Glyph name={open ? 'chevron-up' : 'chevron-down'} ink="soft" small />
+                  <Box fill={1}><T kind="name" ink={off || done ? 'soft' : 'ink'} strike={done}>{`${p.name}${off ? '' : `, ${amountSaid(i)}`}`}</T><T kind="small" ink="soft">{off ? 'Usually skipped. Tap the ring to add' : covered(i) ? 'Counted from before' : p.why}</T></Box>
+                  <Glyph name={open ? 'chevron-up' : 'chevron-down'} ink="soft" small />
                 </Tap>
               </Box>
               {open ? <Box bg="calm" r={24} clip mb={8}>{p.file ? <Figure move={p.file} name={p.name} on="calm" high={210} /> : null}<Box p={16} g={4}><T>{p.how}</T><Box row wrap g={8} mt={4}><Chip act bare id="swap" label={`${PARTS[p.swap].name} instead`} onPress={() => f.swap(i.key)} /><Chip act bare id="skip" label="Leave it out" onPress={() => f.put({ items: items.map((o) => (o.key === i.key ? { ...o, state: 'off' } : o)), x: { ...x, open: null } }, `${p.name} left out.`)} /></Box></Box></Box> : null}

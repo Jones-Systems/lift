@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 import { amount, clockAt, FEELS, LIFTS, lightsOf, mmss, partsFor, PARTS, REAL_SETS, secondsOf, WIND, WORDS, type Item, type PartId, type WindId } from './data';
 import { End, Shell, Stages } from './common';
-import { useFlow, type Flow, type State } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Marked, RoundTap, Say, Screen, Scroll, T, Tap, useShort } from './kit';
+import { realSets, useFlow, type Flow, type State } from './flow';
+import { Bar, Box, Button, Changed, Chip, Figure, Foot, Glyph, Marked, RoundTap, Say, Screen, Scroll, Side, T, Tap, useRoomy, useShort } from './kit';
 import type { VersionProps } from './SetMwu';
 
 type X = { front: number; back: number; out: PartId[]; swaps: PartId[]; rush: boolean; late: number };
@@ -26,8 +26,9 @@ const apply = (x: X, s: Pick<State<X>, 'kg'>) => { const { items, dropped } = fi
 
 export function V4({ state }: VersionProps) {
   const at = (x: Partial<X>, more: Partial<State<X>> = {}) => (s: State<X>) => ({ ...apply({ ...X0, ...x }, s), ...more });
-  const f = useFlow<X>(state, 'plan', X0, { '': at({}), home: at({}), rush: at({ front: 3, back: 0, rush: true }), short: at({ front: 2 }), prep: at({}, { stage: 'prep' }), late: at({ late: 130 }, { stage: 'prep' }), end: { stage: 'end' } });
-  const once = useRef(false); useEffect(() => { if (!once.current && !f.s.items.some((i) => i.key === 'heel') && f.s.stage === 'home') { once.current = true; f.put(apply(f.s.x, f.s)); } }, [f]);
+  const f = useFlow<X>(state, 'plan', X0, { '': at({}), home: at({}), rush: at({ front: 3, back: 0, rush: true }), short: at({ front: 2 }), prep: at({}, { stage: 'prep' }), late: at({ late: 130 }, { stage: 'prep' }), end: { stage: 'end' } }, (s) => apply({ ...X0, ...(s.x.rush ? {} : { front: s.x.front, back: s.x.back }), out: s.x.out, swaps: s.x.swaps }, s));
+  // The minutes decide the parts. A visit that has just begun, today's or next week's, still holds the plain list.
+  useEffect(() => { const keys = (items: readonly Item[]) => items.map((i) => i.key).join(); if (f.s.stage === 'home' && keys(f.s.items) !== keys(fit(f.s.x, f.s.kg[0]).items)) f.put(apply(f.s.x, f.s)); }, [f]);
   return <Stages f={f} home={<Day f={f} />} prep={<Going f={f} />} end={<Ending f={f} />} />;
 }
 const setX = (f: Flow<X>, x: Partial<X>, note?: string) => f.put(apply({ ...f.s.x, ...x }, f.s), note);
@@ -42,13 +43,13 @@ function Day({ f }: { f: Flow<X> }) {
   return (
     <Shell f={f} home="plan">
       <Scroll>
-        <Box pt={8} row ends base><T kind="title" accessibilityRole="header">Tuesday</T><T ink="soft" tab>{`Home by ${clockAt(home * 60)}`}</T></Box>
+        <Box pt={8} row ends base><T kind="title" accessibilityRole="header">{f.s.day}</T><T ink="soft" tab>{`Home by ${clockAt(home * 60)}`}</T></Box>
         <Box tall={48} row>{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : <T ink="soft">Give each end as long as you like.</T>}</Box>
 
         <Box row items="flex-start"><Time m={0} />
-          <Box fill={1} bg="calm" r={22} p={14} high={undefined} tall={Math.max(74, x.front * px + 40)}>
+          <Box fill={1} bg="calm" r={22} p={14} tall={Math.max(74, x.front * px + 40)}>
             <Box row ends items="flex-start"><Box fill={1}><T kind="name">{x.front ? `${x.front} min to get ready` : 'Straight to the squats'}</T></Box><Box row g={4}><RoundTap id="front-less" icon="minus" label="A minute less to get ready" bg="card" off={x.front === 0} onPress={() => give(-1)} /><RoundTap id="front-more" icon="plus" label="A minute more to get ready" bg="card" off={x.front === MOST} onPress={() => give(1)} /></Box></Box>
-            <Marked mark={front.map((p) => p.key).join()} ink="card"><Box row wrap g={6} mt={8}>{front.map((p) => (p.key.startsWith('l') ? <Box key={p.key} px={12} tall={44} mid><T kind="small" tab>{p.text}</T></Box> : <Tap key={p.key} id={`part-${p.key}`} open={open === p.key} onPress={() => setOpen(open === p.key ? null : p.key)} mid px={12} tall={44} r={22} bg={open === p.key ? 'ink' : 'card'}><T kind="small" ink={open === p.key ? 'paper' : 'ink'}>{p.text}</T></Tap>))}</Box></Marked>
+            <Marked mark={front.map((p) => p.key).join()} ink="card"><Box row wrap g={6} mt={8}>{f.s.items.map((i) => <Tap key={i.key} id={`part-${i.key}`} open={open === i.key} onPress={() => setOpen(open === i.key ? null : i.key)} mid px={12} tall={44} r={22} bg={open === i.key ? 'ink' : 'card'}><T kind="small" ink={open === i.key ? 'paper' : 'ink'}>{PARTS[i.id].name}</T></Tap>)}{lights.length ? <Box px={6} tall={44} mid><T kind="small" tab>{`${f.s.items.length ? 'then ' : ''}${lights.map((l) => l.kg).join(' and ')} kg`}</T></Box> : null}</Box></Marked>
             {item ? <Box mt={10} g={6}><T>{`${PARTS[item.id].why}. ${PARTS[item.id].how}`}</T><Box row wrap g={8}><Chip act bare id="swap" label={`${PARTS[PARTS[item.id].swap].name} instead`} onPress={() => { setX(f, { swaps: x.swaps.includes(item.key) ? x.swaps.filter((k) => k !== item.key) : [...x.swaps, item.key] }, 'Swapped.'); }} /><Chip act bare id="skip" label="Leave it out" onPress={() => { setOpen(null); setX(f, { out: [...x.out, item.key] }, `${PARTS[item.id].name} left out.`); }} /></Box></Box> : null}
           </Box>
         </Box>
@@ -58,7 +59,7 @@ function Day({ f }: { f: Flow<X> }) {
         <Box row items="flex-start"><Time m={last} />
           <Box fill={1} bg="calm" r={22} px={14} py={10} tall={68}><Box row ends><Box fill={1}><T kind="name">{x.back ? `${x.back} min to wind down` : 'Straight home'}</T>{x.back ? <T kind="small" ink="soft">{WINDS.slice(0, x.back).map((w) => WIND[w].name.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}</T> : null}</Box><Box row g={4}><RoundTap id="back-less" icon="minus" label="A minute less at the end" bg="card" off={x.back === 0} onPress={() => setX(f, { back: x.back - 1 })} /><RoundTap id="back-more" icon="plus" label="A minute more at the end" bg="card" off={x.back === BACK} onPress={() => setX(f, { back: x.back + 1 })} /></Box></Box></Box>
         </Box>
-        <Box mt={12}><Chips label="How today is">{FEELS.map((o) => <Chip key={o.id} id={`feel-${o.id}`} act label={o.label === 'As usual' ? 'My usual 6 min' : o.label} onPress={() => setX(f, { front: o.id === 'warm' ? 1 : o.id === 'stiff' ? 9 : 6, out: o.id === 'stiff' ? [] : x.out, rush: false }, o.id === 'warm' ? 'One lighter set, then go.' : o.id === 'stiff' ? 'Nine minutes, one easy thing after another.' : 'Your usual six minutes.')} />)}<Chip act id="rush" label={`Home by ${clockAt(36 * 60)}`} onPress={() => setX(f, { front: 3, back: 0, rush: true }, 'Trimmed both ends. No set was lost.')} /></Chips></Box>
+        <Box mt={12}><Side label="How today is">{FEELS.map((o) => <Chip key={o.id} id={`feel-${o.id}`} act label={o.label === 'As usual' ? 'My usual 6 min' : o.label} onPress={() => setX(f, { front: o.id === 'warm' ? 1 : o.id === 'stiff' ? 9 : 6, out: o.id === 'stiff' ? [] : x.out, rush: false }, o.id === 'warm' ? 'One lighter set, then go.' : o.id === 'stiff' ? 'Nine minutes, one easy thing after another.' : 'Your usual six minutes.')} />)}<Chip act id="rush" label={`Home by ${clockAt(36 * 60)}`} onPress={() => setX(f, { front: 3, back: 0, rush: true }, 'Trimmed both ends. No set was lost.')} /></Side></Box>
       </Scroll>
       <Foot flush><Button id="start" label={x.front ? 'Start the clock' : 'Go to the squats'} onPress={() => (f.s.items.length ? f.go('prep') : f.start())} /></Foot>
     </Shell>
@@ -67,22 +68,29 @@ function Day({ f }: { f: Flow<X> }) {
 
 /** The front of the same line, close up. The clock runs, but nothing moves on until you say so. */
 function Going({ f }: { f: Flow<X> }) {
-  const { items, x } = f.s, item = items.find((i) => i.state === 'on'), done = items.filter((i) => i.state === 'done'), [secs, setSecs] = useState(x.late), [still, setStill] = useState(false), short = useShort();
+  const { items, x } = f.s, item = items.find((i) => i.state === 'on'), done = items.filter((i) => i.state === 'done'), [secs, setSecs] = useState(x.late), [still, setStill] = useState(false), short = useShort(), roomy = useRoomy();
+  /** When this part began, in seconds from arriving. Running late, it began late. */
+  const [begun, setBegun] = useState(0), was = useRef(item?.key); useEffect(() => { if (was.current !== item?.key) { was.current = item?.key; setBegun(secs); } }, [item, secs]);
   useEffect(() => { if (still) return undefined; const id = setInterval(() => setSecs((n) => n + 1), 1000); return () => clearInterval(id); }, [still]);
   const planned = done.reduce((n, i) => n + secondsOf(i), 0) + (item ? secondsOf(item) : 0), over = Math.max(0, Math.floor((secs - planned) / 60)), lights = f.steps.filter((s) => s.light), arrive = x.front + over;
   const { start } = f; useEffect(() => { if (!item) start(); }, [item, start]);
   if (!item) return null; const p = PARTS[item.id], after = items.filter((i) => i.state === 'on').slice(1), from = Math.max(secs, planned), restOf = after.reduce((t, i) => t + secondsOf(i), 0);
   const ahead = [...after.map((i, n) => ({ key: i.key as string, text: `${PARTS[i.id].name}, ${amount(i)}`, at: from + after.slice(0, n).reduce((t, o) => t + secondsOf(o), 0) })), ...lights.map((l, n) => ({ key: `l${n}`, text: `${l.kg} kg × ${l.reps}`, at: from + restOf + n * 60 }))];
   return (
-    <Screen bg="calm">
-      <Bar close onBack={() => f.go('home')} middle={`${clockAt(secs)}, ${mmss(secs)} in`} right="It hurts" onRight={f.hurts} rightId="hurts" />
-      <Box px={20} g={2}><T kind="title" accessibilityRole="header">{`${p.name}, ${amount(item)}`}</T><T>{p.how}</T><T ink="soft">{`${p.why}.`}</T></Box>
-      <Box fill={1}>{p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : <Box fill={1} mid><T kind="figure" tab>{mmss(secs)}</T></Box>}</Box>
-      <Foot>
-        <Box bg="card" r={22} px={16} py={8} mb={6}>
-          {ahead.slice(0, short ? 1 : 3).map((a, n) => <Box key={a.key} row g={10} tall={30}><Box wide={48}><T kind="small" ink="soft" tab>{clockAt(a.at)}</T></Box><Box wide={10} high={10} r={5} bg={n ? 'line' : 'accent'} /><T kind="small" ink={n ? 'soft' : 'ink'} strong={!n}>{a.text}</T></Box>)}
-          <Box row g={10} tall={30}><Box wide={48}><T kind="small" strong tab>{clockAt(arrive * 60)}</T></Box><Box wide={10} high={10} r={5} bg="ink" /><T kind="small" strong tab>{`${f.s.kg[0]} kg, the first real set`}</T></Box>
+    <Screen>
+      <Bar close onBack={() => f.go('home')} middle={still ? 'Clock held' : `${mmss(secs)} in`} right="It hurts" onRight={f.hurts} rightId="hurts" />
+      <Box fill={1} px={20} g={6} pt={4}>
+        <Box row fill={1} items="stretch">
+          <Box wide={58} pt={14}><T strong tab>{clockAt(begun)}</T></Box>
+          <Box fill={1} bg="calm" r={22} clip>
+            <Box px={16} pt={14} g={2}><T kind="head" accessibilityRole="header">{`${p.name}, ${amount(item)}`}</T><T>{p.how}</T><T kind="small" ink="soft">{`${p.why}.`}</T></Box>
+            <Box fill={1}>{p.file ? <Figure key={p.file} move={p.file} name={p.name} on="calm" fill={1} /> : <Box fill={1} mid><T kind="figure" tab>{mmss(Math.max(0, secs - begun))}</T></Box>}</Box>
+          </Box>
         </Box>
+        {ahead.slice(0, roomy ? 0 : short ? 1 : 3).map((a) => <Box key={a.key} row><Box wide={58}><T kind="small" ink="soft" tab>{clockAt(a.at)}</T></Box><Box fill={1} bg="tint" r={16} px={16} tall={40} low><Box tall={40} mid items="flex-start"><T kind="small">{a.text}</T></Box></Box></Box>)}
+        <Box row><Box wide={58}><T strong tab>{clockAt(arrive * 60)}</T></Box><Box fill={1} bg="accent" r={18} px={16} tall={52} low><Box tall={52} mid items="flex-start"><T strong ink="onAccent" tab>{`${f.s.kg[0]} kg, the first real set`}</T></Box></Box></Box>
+      </Box>
+      <Foot>
         {over ? <Box row wrap g={8} mb={4} mid={false}><Box shrink fill={1}><T strong>{`${over} min over. The rest just moves back.`}</T></Box>{after.length ? <Chip act bare id="catch-up" label="Catch up" onPress={() => f.put({ items: items.map((i) => (after.some((a) => a.key === i.key) ? { ...i, state: 'off' } : i)) }, 'Went straight to the bar after this.')} /> : null}</Box> : f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}
         <Button id="next" label={after.length ? `Done. ${PARTS[after[0].id].name} next` : 'Done. To the bar'} onPress={() => f.did(item.key)} />
         <Box row ends wrap><Say id="skip" ink="ink" label="Skip this" onPress={() => f.skip(item.key)} /><Say id="swap" ink="ink" icon="repeat" label={PARTS[p.swap].name} spoken={`Swap for ${PARTS[p.swap].name}`} onPress={() => f.swap(item.key)} /><Say id="hold" ink="ink" label={still ? 'Go on' : 'Hold the clock'} onPress={() => setStill(!still)} /></Box>
@@ -94,7 +102,7 @@ function Ending({ f }: { f: Flow<X> }) {
   const { x, wind } = f.s, ids = WINDS.slice(0, x.back), at = 39;
   return (
     <End f={f} title={`${clockAt(at * 60)}, and every set done.`}>
-      {ids.length ? <><T>{`You kept ${x.back} min for this end. Use them, or go. Home by ${clockAt((at + x.back) * 60)} at the latest.`}</T><Box mt={14} g={10}>{ids.map((id) => { const did = wind.includes(id); return <Tap key={id} id={`wind-${id}`} role="checkbox" on={did} label={WIND[id].name} onPress={() => f.put({ wind: did ? wind.filter((w) => w !== id) : [...wind, id] })} row g={12} bg="calm" r={22} px={16} py={12} tall={72}><Box fill={1}><T kind="name">{WIND[id].name}</T><T kind="small" ink="soft">{WIND[id].how}</T></Box>{did ? <Glyph name="check" ink="accent" /> : <T kind="small" ink="soft">1 min</T>}</Tap>; })}</Box><Box mt={12}><T ink="soft">{WORDS.windOptional}</T></Box></>
+      {ids.length ? <><T>{`You kept ${x.back} min for this end. Use them, or go.${realSets(f.s.log) < REAL_SETS ? '' : ` Home by ${clockAt((at + x.back) * 60)} at the latest.`}`}</T><Box mt={14} g={10}>{ids.map((id) => { const did = wind.includes(id); return <Tap key={id} id={`wind-${id}`} role="checkbox" on={did} label={WIND[id].name} onPress={() => f.put({ wind: did ? wind.filter((w) => w !== id) : [...wind, id] })} row g={12} bg="calm" r={22} px={16} py={12} tall={72}><Box fill={1}><T kind="name">{WIND[id].name}</T><T kind="small" ink="soft">{WIND[id].how}</T></Box>{did ? <Glyph name="check" ink="accent" /> : <T kind="small" ink="soft">1 min</T>}</Tap>; })}</Box><Box mt={12}><T ink="soft">{WORDS.windOptional}</T></Box></>
         : <><T>You planned to go straight home, so there’s nothing left here.</T><Say id="add-wind" label="Add a quiet minute after all" onPress={() => f.own({ back: 1 })} /></>}
     </End>
   );

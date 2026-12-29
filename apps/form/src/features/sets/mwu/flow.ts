@@ -9,7 +9,7 @@ export type Tab = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 export type Entry = { lift: number; kg: number; reps: number; light: boolean };
 export type Step = { light: boolean; kg: number; reps: number; /** Which set of its kind, from 1. */ n: number; /** Its place in the untouched ramp. */ slot: number };
 export type State<X> = {
-  stage: Stage; tab: Tab; feel: Feel; items: Item[]; left: PartId[]; kg: number[]; /** Lighter sets taken out, as "exercise-slot". */ dropped: string[];
+  stage: Stage; tab: Tab; day: 'Tuesday' | 'Friday'; feel: Feel; items: Item[]; left: PartId[]; kg: number[]; /** Lighter sets taken out, as "exercise-slot". */ dropped: string[];
   /** The order of the exercises today, as places in LIFTS. */ order: number[]; lift: number; step: number; resting: boolean; reps: number; log: Entry[]; /** Seconds of warm-up done. */ warmed: number;
   wind: WindId[]; keepMinutes: boolean; /** Minutes since the last thing you did, after a break. */ away: number | null; note: string | null; pain: Stage; x: X;
 };
@@ -26,7 +26,7 @@ export function stepsOf(s: Pick<State<unknown>, 'kg' | 'feel' | 'dropped'>, lift
 }
 const LEFT = usuallySkipped(VISITS);
 export function fresh<X>(x: X, tab: Tab): State<X> {
-  const s = { stage: 'home' as const, tab, feel: 'usual' as const, items: partsFor('usual', LEFT), left: LEFT, kg: LIFTS.map((l) => l.kg), dropped: [], order: LIFTS.map((_, i) => i), lift: 0, step: 0, resting: false, reps: 8, log: [], warmed: 0, wind: [], keepMinutes: true, away: null, note: null, pain: 'home' as const, x };
+  const s = { stage: 'home' as const, tab, day: 'Tuesday' as const, feel: 'usual' as const, items: partsFor('usual', LEFT), left: LEFT, kg: LIFTS.map((l) => l.kg), dropped: [], order: LIFTS.map((_, i) => i), lift: 0, step: 0, resting: false, reps: 8, log: [], warmed: 0, wind: [], keepMinutes: true, away: null, note: null, pain: 'home' as const, x };
   return s;
 }
 /** Every set of the day, as if it had been done. */
@@ -51,9 +51,9 @@ export function moment<X>(name: string | null | undefined, s: State<X>): Partial
 }
 export function asked(name: string): string | null { if (Platform.OS !== 'web' || typeof window === 'undefined') return null; try { return new URLSearchParams(window.location.search).get(name); } catch { return null; } }
 
-export function useFlow<X extends object>(state: string | null | undefined, tab: Tab, x: X, own: Record<string, Partial<State<X>> | ((s: State<X>) => Partial<State<X>>)> = {}): Flow<X> {
+export function useFlow<X extends object>(state: string | null | undefined, tab: Tab, x: X, own: Record<string, Partial<State<X>> | ((s: State<X>) => Partial<State<X>>)> = {}, /** What a version takes along to the next visit. */ learned?: (s: State<X>) => Partial<State<X>>): Flow<X> {
   const [box, set] = useState<{ s: State<X>; was: State<X> | null }>(() => { const s = fresh(x, tab), mine = own[state ?? '']; return { s: { ...s, ...moment(state, s), ...(typeof mine === 'function' ? mine(s) : mine) }, was: null }; });
-  const { s, was } = box, first = useRef(x);
+  const { s, was } = box, first = useRef(x), learn = useRef(learned);
   /** A patch with a note can be undone: the note shows where the change happened, with Undo beside it. */
   const change = useCallback((make: (s: State<X>) => Partial<State<X>>, note?: string) => set((b) => ({ s: { ...b.s, note: note ?? null, ...make(b.s) }, was: note ? b.s : null })), []);
   return useMemo<Flow<X>>(() => {
@@ -78,7 +78,7 @@ export function useFlow<X extends object>(state: string | null | undefined, tab:
       jump: (step) => change(() => ({ step, reps: steps[step].reps, resting: false }), step > s.step ? (steps[s.step].light ? 'Went ahead.' : 'Skipped a set.') : undefined),
       weigh: (by) => change((b) => { const kg = b.kg.map((k, i) => (i === b.lift ? Math.max(LIFTS[i].each ? 1 : 20, Math.min(250, k + by * (LIFTS[i].each ? 1 : 2.5))) : k)), old = stepsOf(b, b.lift), then = stepsOf({ ...b, kg }, b.lift), left = old.length - b.step; return { kg, step: Math.max(0, then.length - left) }; }),
       count: (by) => change((b) => ({ reps: Math.max(1, Math.min(50, b.reps + by)) })), ready: () => change(() => ({ resting: false, away: null })),
-      hurts: () => change((b) => ({ stage: 'pain', pain: b.stage })), finish: () => change(() => ({ stage: 'end' })), save: () => change(() => ({ stage: 'saved' })), later: () => change((b) => ({ ...fresh(first.current, tab), left: b.left, items: partsFor('usual', b.left), kg: b.kg, keepMinutes: b.keepMinutes })),
+      hurts: () => change((b) => ({ stage: 'pain', pain: b.stage })), finish: () => change(() => ({ stage: 'end' })), save: () => change(() => ({ stage: 'saved' })), later: () => change((b) => ({ ...fresh(first.current, tab), day: b.day === 'Tuesday' ? 'Friday' : 'Tuesday', left: b.left, items: partsFor('usual', b.left), kg: b.kg, keepMinutes: b.keepMinutes, ...learn.current?.(b) })),
     };
   }, [s, was, change, tab]);
 }
