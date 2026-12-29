@@ -1,0 +1,28 @@
+{
+  "code": "TO3",
+  "new": true,
+  "title": "Today: the next best thing",
+  "state": "ready",
+  "summary": "Form suggests one workout with its reason and two honest alternatives, and “Not this” swaps it for something that fits better.",
+  "changes": [
+    "Every screen is now light: warm paper while Form suggests, quiet blue-grey while you work out, in the app’s own green and ink. Layout, words and choices are the same.",
+    "Tap “Not this”, then a reason. One tap gives a new suggestion that says why, with Undo beside the change.",
+    "Say it in your own words instead, such as “at a hotel with a sore knee”. If Form can’t place it, it says so and keeps the choices in front of you.",
+    "The two alternatives say what you give up: the same movements with less weight, or fewer movements.",
+    "Start, log a set, then tap Today at the top left. The unfinished workout now comes first, and you can carry on, finish there or do something else.",
+    "Tell it enough that nothing fits, and it suggests a day off instead of forcing a workout."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Today: one suggestion", "path": "?gallery=1&page=flow-to3&chrome=0&state=today" },
+    { "title": "Not this: what’s in the way", "path": "?gallery=1&page=flow-to3&chrome=0&state=notthis" },
+    { "title": "Changed for a sore knee", "path": "?gallery=1&page=flow-to3&chrome=0&state=sore" },
+    { "title": "Changed to no equipment", "path": "?gallery=1&page=flow-to3&chrome=0&state=home" },
+    { "title": "The shorter alternative", "path": "?gallery=1&page=flow-to3&chrome=0&state=shorter" },
+    { "title": "An unfinished workout comes first", "path": "?gallery=1&page=flow-to3&chrome=0&state=unfinished" },
+    { "title": "Carrying on: logging a set", "path": "?gallery=1&page=flow-to3&chrome=0&state=workout" },
+    { "title": "Done for today", "path": "?gallery=1&page=flow-to3&chrome=0&state=done" },
+    { "title": "Nothing fits: a day off", "path": "?gallery=1&page=flow-to3&chrome=0&state=nofit" },
+    { "title": "Resting today", "path": "?gallery=1&page=flow-to3&chrome=0&state=rest" }
+  ]
+}
