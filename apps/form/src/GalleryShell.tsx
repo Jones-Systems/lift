@@ -233,10 +233,16 @@ function GalleryShellContent() {
     return rows;
   }, [route, visibleScreen, width, height, preview]);
 
+  // `&chrome=0` shows only the app, without the review bar, for previews inside another page.
+  const bare = IS_WEB && new URLSearchParams(window.location.search).get('chrome') === '0';
   if (!route) return <View style={styles.fill} />;
   if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview })} />;
 
-  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
+  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => bare ? (
+    <PreviewEnvironmentProvider value={preview}>
+      <MotionProvider reduceMotion={motionOverride}>{content}</MotionProvider>
+    </PreviewEnvironmentProvider>
+  ) : (
     <ReviewFrame
       direction={options.direction}
       pageTitle={options.pageTitle}

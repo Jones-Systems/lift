@@ -1,0 +1,21 @@
+{
+  "id": "dumbbell-squat",
+  "version": 2,
+  "name": "Dumbbell squat",
+  "group": "Squat",
+  "root": { "mode": "stand", "over": [[0, 0.0382], [0.08, 0.0185], [0.18, -0.0062], [0.3, -0.0353], [0.45, -0.0695], [0.6, -0.1023], [0.8, -0.1427], [1, -0.1783]] },
+  "hands": { "mode": "sides" },
+  "load": { "kind": "dumbbells", "share": 0.15 },
+  "tempo": { "first": "lower", "start": 0.6, "out": 2.4, "end": 0.3, "back": 2 },
+  "feet": { "width": 1.25, "toeOut": 9 },
+  "pose": { "knee": [6, 84], "pelvis": [2, 31], "lumbar": [0, 7], "neck": [-4, -20], "retract": [4, 6] },
+  "muscles": { "primary": ["quads", "gluteMax"], "secondary": ["adductors", "hams"], "stabilizer": ["erectors", "calves", "forearm", "trapUpper", "abs"] },
+  "cues": ["Let the dumbbells hang straight down", "Knees point the same way as your toes", "Keep your whole foot on the floor"],
+  "targets": {
+    "knee": { "range": [70, 95], "basis": "estimate" },
+    "hip": { "range": [70, 105], "basis": "estimate" },
+    "trunk": { "range": [25, 42], "basis": "estimate" },
+    "ankle": { "range": [8, 30], "basis": "estimate" }
+  },
+  "sources": []
+}

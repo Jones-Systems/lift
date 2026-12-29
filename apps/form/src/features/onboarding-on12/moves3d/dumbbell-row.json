@@ -1,0 +1,28 @@
+{
+  "id": "dumbbell-row",
+  "version": 2,
+  "name": "Dumbbell row",
+  "group": "Pull",
+  "root": {"mode": "stand", "over": [-0.1418, -0.1418]},
+  "hands": {
+    "mode": "free",
+    "elevation": [[0, 44.09], [0.08, 40.6], [0.16, 36.23], [0.25, 31.49], [0.35, 26.61], [0.45, 22.46], [0.55, 19.47], [0.65, 18.22], [0.75, 19.02], [0.88, 22.63], [1, 27.58]],
+    "plane": [[0, 81.88], [0.08, 79.88], [0.16, 77], [0.25, 72.23], [0.35, 64.64], [0.45, 53.85], [0.55, 39.03], [0.65, 20.75], [0.75, 2.18], [0.88, -16.92], [1, -28.52]],
+    "rotation": [[0, -0.94], [0.08, 9.61], [0.16, 7.19], [0.25, 0.9], [0.35, -4.14], [0.45, -7.09], [0.55, -8.67], [0.65, -9.43], [0.75, -9.72], [0.88, -9.75], [1, -9.62]],
+    "bend": [[0, 4.96], [0.08, 5.15], [0.16, 9.76], [0.25, 15.4], [0.35, 21.87], [0.45, 28.32], [0.55, 34.66], [0.65, 40.85], [0.75, 46.91], [0.88, 54.59], [1, 61.51]],
+    "pronation": [[0, 83.97], [0.08, 94.62], [0.16, 92.27], [0.25, 85.45], [0.35, 79.52], [0.45, 75.59], [0.55, 72.94], [0.65, 71.01], [0.75, 69.43], [0.88, 67.53], [1, 65.72]]
+  },
+  "load": {"kind": "dumbbells", "share": 0.15},
+  "tempo": {"first": "lift", "start": 0.5, "out": 1.5, "end": 0.4, "back": 2},
+  "feet": {"width": 1.2, "toeOut": 8},
+  "pose": {"knee": 28, "pelvis": 46, "lumbar": 4, "neck": -22, "retract": [-4, 18], "elevate": [0, -3], "wrist": 12},
+  "muscles": {"primary": ["lats", "trapMid", "rhomboids"], "secondary": ["deltRear", "biceps", "trapLower"], "stabilizer": ["erectors", "hams", "gluteMax", "forearm", "abs"]},
+  "cues": ["Lean from the hips and keep your back still", "Draw your elbows back past your ribs", "Lower the dumbbells slowly until your arms are long"],
+  "targets": {
+    "trunk": {"range": [44, 60], "basis": "estimate"},
+    "elbow": {"range": [60, 100], "basis": "estimate"},
+    "hip": {"range": [55, 80], "basis": "estimate"},
+    "knee": {"range": [20, 40], "basis": "estimate"}
+  },
+  "sources": []
+}

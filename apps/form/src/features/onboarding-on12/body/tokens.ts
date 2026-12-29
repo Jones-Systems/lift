@@ -1,0 +1,21 @@
+// Every visual value of the 3D person: the clothes, the light and the sizes. Tones are quiet and belong to form's own family.
+export type Age = 'younger' | 'older';
+export type Ground = 'light' | 'deep';
+
+/** What a person wears and how they look. Two people, so an app for ages 35 to 75 never shows only one of them. */
+export const people = {
+  younger: { skin: '#c4957a', lip: '#a3675a', brow: '#40342e', hair: '#463a34', grey: '#9d948c', greyShare: 0.08, lines: 0.45, shirt: '#8ea59c', trousers: '#4d5a5f', shoe: '#cfc7b9', sole: '#efeae0' },
+  older: { skin: '#d0a78f', lip: '#ae7769', brow: '#857b72', hair: '#86807b', grey: '#cfcac4', greyShare: 0.55, lines: 1, shirt: '#cbbfab', trousers: '#5b6b71', shoe: '#6f7675', sole: '#e8e2d6' },
+} as const;
+
+/** The light round the person, per page colour. `shade` is how dark the soft shadow under the feet is. */
+export const lights = {
+  light: { shadow: '#24403b', shade: 0.24, rim: '#ffffff', rimShare: 0.1, dark: '#8b8785', flesh: '#a97c6c' },
+  deep: { shadow: '#03120f', shade: 0.5, rim: '#cfe6df', rimShare: 0.3, dark: '#7f8584', flesh: '#a07768' },
+} as const;
+
+/** Plain weights and a plain bench. */
+export const gear = { iron: '#30383a', plate: '#262d2f', handle: '#6d7679', bench: '#3c4648', eye: '#f1ebe4', iris: '#4b382c' } as const;
+
+/** Plain CSS for the one canvas (web only). Sideways drags turn the person; vertical swipes still scroll the page. */
+export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab' } as const;

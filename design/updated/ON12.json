@@ -1,0 +1,86 @@
+{
+  "code": "ON12",
+  "new": true,
+  "title": "Onboarding: The next twelve weeks",
+  "state": "draft",
+  "summary": "One path of the first twelve weeks stays on screen from start to finish, and every answer redraws it.",
+  "changes": [
+    "The twelve weeks are drawn like a forecast: one mark for each session, and above them how far apart people end up.",
+    "Questions are asked on a light page; each look ahead lowers the light and gives the path more room.",
+    "Any week can be chosen to read what it is like, or missed to see that nothing starts over.",
+    "Each answer explains itself where it was given, shows on the path, and has Undo beside it.",
+    "Every finding opens its source, its kind of study and its limit, and the plan says what form does not know.",
+    "The first session shows a calm, grown-up 3D person and never starts by itself."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist  (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=welcome"
+    },
+    {
+      "title": "Standard or easier to see",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=look"
+    },
+    {
+      "title": "What you want",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=goal"
+    },
+    {
+      "title": "What to notice along the way",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=notice"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=experience"
+    },
+    {
+      "title": "Days and minutes",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=week"
+    },
+    {
+      "title": "Missed weeks and habit",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=missed"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=place"
+    },
+    {
+      "title": "Anything to be careful with",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=care"
+    },
+    {
+      "title": "What the first session feels like",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=session"
+    },
+    {
+      "title": "Research for your age",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=research"
+    },
+    {
+      "title": "How a study becomes a choice",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=choices"
+    },
+    {
+      "title": "First weights",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=weights"
+    },
+    {
+      "title": "The plan, and why",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=plan"
+    },
+    {
+      "title": "Keep your plan",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=save"
+    },
+    {
+      "title": "Ready to start",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=ready"
+    },
+    {
+      "title": "First session, waiting to start",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=workout"
+    }
+  ]
+}

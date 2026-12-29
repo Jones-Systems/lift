@@ -1,0 +1,21 @@
+{
+  "id": "chair-squat",
+  "version": 2,
+  "name": "Squat to a chair",
+  "group": "Squat",
+  "root": { "mode": "stand", "over": [[0, 0.032], [0.08, 0.0078], [0.18, -0.0226], [0.3, -0.058], [0.45, -0.1002], [0.6, -0.1394], [0.8, -0.1869], [1, -0.2265]] },
+  "hands": { "mode": "free", "elevation": [9, 96], "plane": [62, 86], "rotation": [-8, 0], "bend": [16, 10], "pronation": [128, 160] },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lower", "start": 0.7, "out": 2.6, "end": 0.5, "back": 2.1 },
+  "feet": { "width": 1.6, "toeOut": 12 },
+  "pose": { "knee": [6, 92], "pelvis": [2, 36], "lumbar": [0, 8], "neck": [-4, -26], "retract": [2, -4], "wrist": 6 },
+  "muscles": { "primary": ["quads", "gluteMax"], "secondary": ["adductors", "hams"], "stabilizer": ["erectors", "calves", "gluteMed", "abs"] },
+  "cues": ["Reach your hips back toward the seat", "Knees point the same way as your toes", "Touch the seat lightly, then stand tall"],
+  "targets": {
+    "knee": { "range": [85, 105], "basis": "estimate" },
+    "hip": { "range": [80, 108], "basis": "estimate" },
+    "trunk": { "range": [28, 45], "basis": "estimate" },
+    "ankle": { "range": [8, 28], "basis": "estimate" }
+  },
+  "sources": []
+}
