@@ -2,6 +2,7 @@
 // when it reaches the top you are ready. While you work it can keep pace: it sinks as you lower and lifts as you rise.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Layers, useSpan } from './field';
 import { Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
 import { DOWN, UP, usePace } from './pace';
@@ -11,6 +12,7 @@ import { useX } from './session';
 export function V3() {
   const x = useX(), { s, go, tone, palette, light } = x, m = moveOf(s), main = useMain();
   const [paced, setPaced] = useState(false), [was, setWas] = useState(false);
+  const span = useSpan(), H = span.H;
   const working = s.phase === 'work' && !s.held, on = paced && working;
   const pace = usePace(s.reps, m.each ? 2 : 1, on, () => { setPaced(false); setWas(true); });
   useEffect(() => { setPaced(false); setWas(false); }, [s.phase, s.at, s.held]);
@@ -18,14 +20,14 @@ export function V3() {
   // Above the edge and below it. Resting fills with the colour of getting ready, so a full rest is already the next state.
   const above: Tone = resting ? palette.rest : working ? { ...tone, bg: mix(palette.today.bg, tone.bg, light === 'day' ? 0.2 : 0.34) } : tone;
   const below: Tone = resting ? palette.ready : today ? { ...palette.ready, bg: mix(palette.today.bg, palette.ready.bg, 0.8) } : tone;
-  const level = Math.round(x.h * (today ? 0.4 : resting ? 0.04 + 0.96 * share : on ? (pace.low ? 0.36 : 0.84) : working ? 0.84 : 1));
+  const level = Math.round(H * (today ? 0.4 : resting ? 0.04 + 0.96 * share : on ? (pace.low ? 0.36 : 0.84) : working ? 0.84 : 1));
   const move = on ? ease('height', pace.low ? DOWN : UP, x.calm) : ease('height,background-color', resting ? 1000 : 1400, x.calm);
-  const foot = resting && x.h * 0.17 > level ? palette.rest : below;
+  const foot = resting && H * 0.17 > level ? palette.rest : below;
 
   const face = (c: Tone, live: boolean) => (
-    <View style={[p.page, { height: x.h }]} pointerEvents={live ? 'box-none' : 'none'} aria-hidden={!live}>
+    <View style={[p.page, { height: H }]} pointerEvents={live ? 'box-none' : 'none'} aria-hidden={!live}>
       <TopLine color={c.ink} />
-      <View style={[p.middle, { paddingTop: x.tight ? 6 : 40 }]}>
+      <View onLayout={live ? span.onHead : undefined} style={[p.middle, { paddingTop: x.tight ? 6 : 40 }]}>
         {today ? (
           <>
             <T size={x.tight ? 42 : 54} face="serif" color={c.ink} header={live}>{s.saved ? 'Done for today' : SESSION.name}</T>
@@ -49,10 +51,10 @@ export function V3() {
     </View>
   );
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: above.bg }, ease('background-color', 1400, x.calm)]}>
+    <Layers bg={above.bg} ms={1400} H={span.H}>
       {face(above, true)}
       <View style={[p.fill, { height: level, backgroundColor: below.bg }, move]} pointerEvents="none">{face(below, false)}</View>
-      <View style={p.foot}>
+      <View onLayout={span.onFoot} style={p.foot}>
         {s.phase === 'ready' || s.phase === 'work' ? <SetControls tone={below} size={30} /> : null}
         {s.said && !today ? <Said color={foot.ink} /> : null}
         <Btn id="main" label={main.label} tone={below} onPress={main.act} />
@@ -64,7 +66,7 @@ export function V3() {
           {s.phase === 'ready' && !s.held ? <T size={17} color={below.soft}>{m.last}</T> : null}
         </View>
       </View>
-    </View>
+    </Layers>
   );
 }
 const p = StyleSheet.create({

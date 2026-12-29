@@ -2,8 +2,9 @@
 // room itself changes, a little every second, until it has the colour of getting ready. One rail at the bottom never moves.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Layers, useSpan } from './field';
 import { Person } from './figure/Person';
-import { Btn, clock, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
+import { Btn, clock, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
 import { MOVES, moveOf, SESSION, setsDone, stepOf, summary } from './model';
 import { mix } from './palette';
 import { useX } from './session';
@@ -11,16 +12,17 @@ import { useX } from './session';
 export function V2() {
   const x = useX(), { s, go, tone, palette } = x, m = moveOf(s), main = useMain();
   const [cue, setCue] = useState(0), [again, setAgain] = useState(0);
+  const span = useSpan(110);
   const resting = s.phase === 'rest' && !s.held, working = s.phase === 'work' && !s.held, passed = resting ? 1 - s.left / s.whole : 0;
   const bg = resting ? mix(palette.rest.bg, palette.ready.bg, passed * passed) : tone.bg;
   const bare = s.phase === 'today' || s.phase === 'done', short = x.h < 740;
-  const top = bare ? (short ? 104 : 124) : short ? 132 : 160, bottom = bare ? (short ? 196 : 226) : short ? 200 : 238;
+  const top = bare ? (short ? 104 : 124) : short ? 132 : 160, bottom = span.roomy ? span.foot + 30 : bare ? (short ? 196 : 226) : short ? 200 : 238;
   const title = s.phase === 'done' ? (setsDone(s) < 5 ? 'Finished for today' : 'All five sets') : s.saved ? 'Done for today' : bare ? SESSION.name : m.name;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: bg }, ease('background-color', 1000, x.calm)]}>
-      <Person move={m.figure} mode={working ? 'show' : 'stand'} again={again} yaw={working ? 1.05 : resting ? 0.35 : 0.6} pitch={0.08} zoom={1.04} top={top} bottom={bottom} calm={x.calm}
-        label={`A person doing a ${m.name.toLowerCase()}`} />
-      <View style={p.head}>
+    <Layers bg={bg} ms={1000} H={span.H}>
+      {span.roomy ? null : <Person move={m.figure} mode={working ? 'show' : 'stand'} again={again} yaw={working ? 1.05 : resting ? 0.35 : 0.6} pitch={0.08} zoom={1.04} top={top} bottom={bottom} calm={x.calm}
+        label={`A person doing a ${m.name.toLowerCase()}`} />}
+      <View onLayout={span.onHead} style={p.head}>
         <TopLine left={bare ? undefined : s.held ? 'On hold' : `${working ? 'Working' : resting ? 'Resting' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
         {resting
           ? <View style={p.time}><T size={short ? 60 : 76} face="serif" lh={1} testID="clock">{clock(s.left)}</T><T size={18} color={tone.soft} style={p.till}>{`before set ${stepOf(s).set} of the ${m.many}`}</T></View>
@@ -32,7 +34,7 @@ export function V2() {
         {resting ? <><Said /><View style={p.right}><Word id="more" label="Rest longer" onPress={() => go({ type: 'more' })} /><Word id="finish" label="Finish here" onPress={() => go({ type: 'finish' })} /></View></> : null}
         {s.held ? <Word id="finish" label="Finish here" onPress={() => go({ type: 'finish' })} /> : null}
       </View>
-      <View style={p.rail}>
+      <View onLayout={span.onFoot} style={p.rail}>
         {bare ? (
           <View>
             <T size={20} face="book">{s.phase === 'done' ? `${summary(s)} Well kept, from the first set to the last.`.replace(setsDone(s) < 5 ? ' Well kept, from the first set to the last.' : '', '')
@@ -43,7 +45,7 @@ export function V2() {
         ) : <SetControls size={x.tight ? 30 : 34} />}
         <Btn id="main" label={main.label} onPress={() => { setCue(0); setAgain(0); main.act(); }} />
       </View>
-    </View>
+    </Layers>
   );
 }
 const p = StyleSheet.create({

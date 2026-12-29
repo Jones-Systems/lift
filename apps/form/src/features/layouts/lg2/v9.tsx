@@ -2,6 +2,7 @@
 // line. The number stands on the line and is carried up by it while you rest. While you work, the person stands there too.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Layers, useSpan } from './field';
 import { Person } from './figure/Person';
 import { Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
@@ -13,17 +14,17 @@ export function V9() {
   const working = s.phase === 'work' && !s.held, resting = s.phase === 'rest' && !s.held, on = paced && working;
   const pace = usePace(s.reps, m.each ? 2 : 1, on, () => setPaced(false)), share = resting ? 1 - s.left / s.whole : 0;
   useEffect(() => { setPaced(false); }, [s.phase, s.at, s.held]);
-  const foot = x.tight ? 236 : 268, room = x.h - foot - (x.tight ? 190 : 250);
+  const span = useSpan(s.phase === 'today' ? 0 : 240), foot = span.roomy ? span.foot + 40 : x.tight ? 236 : 268, room = span.H - foot - (span.roomy ? span.head + 210 : x.tight ? 190 : 250);
   const level = foot + Math.round(resting ? room * share : on ? (pace.low ? 4 : room * 0.34) : working ? room * 0.12 : s.phase === 'ready' ? room * 0.5 : s.phase === 'done' ? room * 0.75 : room * 0.2);
   const ms = on ? (pace.low ? DOWN : UP) : resting ? 1000 : 1800, bare = s.phase === 'today' || s.phase === 'done';
   const big = x.tight ? 150 : 210, number = s.phase === 'done' ? setsDone(s) : resting ? s.left : on ? pace.count : s.reps;
   const line = s.phase === 'done' ? `of ${words(PLAN.length)} sets` : resting ? 'seconds of rest left' : on ? `${pace.low ? 'Lower' : 'Rise'}${m.each ? `, ${pace.left ? 'left' : 'right'} leg back` : ''}` : `${m.each || 'repetitions'}, ${load(s.weight).toLowerCase()}`;
   const ground = s.phase === 'today' || resting ? palette.ready.bg : tone.bg;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: resting ? palette.rest.bg : palette.today.bg }, ease('background-color', 1800, x.calm)]}>
+    <Layers bg={resting ? palette.rest.bg : palette.today.bg} ms={1800} H={span.H}>
       <View pointerEvents="none" style={[p.low, { height: level, backgroundColor: ground }, ease('height,background-color', ms, x.calm)]} />
-      {working ? <View style={[p.person, { bottom: level - 34, height: Math.min(x.h - level - 60, 430) }, ease('bottom', ms, x.calm)]}><Person move={m.figure} mode={on ? 'stand' : 'show'} yaw={1.1} zoom={1.02} top={0} bottom={0} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View> : null}
-      <View style={p.head}>
+      {working && !span.roomy ? <View style={[p.person, { bottom: level - 34, height: Math.min(x.h - level - 60, 430) }, ease('bottom', ms, x.calm)]}><Person move={m.figure} mode={on ? 'stand' : 'show'} yaw={1.1} zoom={1.02} top={0} bottom={0} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View> : null}
+      <View onLayout={span.onHead} style={p.head}>
         <TopLine left={bare ? undefined : s.held ? 'On hold' : resting ? `Resting before set ${words(stepOf(s).set)}` : `${working ? 'Working' : 'Getting ready'}, ${setLine(x).toLowerCase()}`} />
         {s.phase === 'today' ? <T size={x.tight ? 48 : 62} face="serif" header>{s.saved ? 'Done for today' : SESSION.name}</T> : bare || resting ? null : <T size={x.tight ? 30 : 36} face="book" header style={working ? p.narrow : null}>{m.name}</T>}
         {s.phase === 'ready' ? <T size={20} face="book" color={tone.soft} style={p.gap}>{stepOf(s).set === 1 ? m.setup : m.cues[2]}</T> : null}
@@ -37,7 +38,7 @@ export function V9() {
           <T size={21} face="book">{line}</T>
         </View>
       )}
-      <View style={p.foot}>
+      <View onLayout={span.onFoot} style={p.foot}>
         {s.phase === 'ready' || s.phase === 'work' ? <SetControls size={30} /> : s.said ? <Said /> : null}
         <Btn id="main" label={main.label} onPress={main.act} style={p.main} />
         <View style={p.under}>
@@ -47,7 +48,7 @@ export function V9() {
           {s.phase === 'today' && !s.saved && !s.later ? <Word id="later" label="Move it to tomorrow" onPress={() => go({ type: 'later' })} /> : null}
         </View>
       </View>
-    </View>
+    </Layers>
   );
 }
 const p = StyleSheet.create({

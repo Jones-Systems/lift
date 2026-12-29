@@ -1,7 +1,7 @@
 // 6. Taking turns. New here: two people share one phone and one pair of dumbbells. Each has half of the screen, and each half
 // has the colour of that person's state, so a glance says whose turn it is. One person's set is the other's rest.
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Btn, clock, ease, Said, SLOW, Stepper, T, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, words } from './model';
 import type { Tone } from './palette';
@@ -24,10 +24,11 @@ export function V6() {
   const paint = ease('background-color', SLOW, x.calm), size = x.tight ? 27 : 34, wide = { marginTop: 'auto' as const };
   const weight = m.weight === null ? null : LIGHTER, rested = clock(Math.max(0, s.whole - s.left));
 
+  const flex = x.scale > 1 ? p.free : p.flex, half = x.scale > 1 ? p.freeHalf : p.half;
   const top = solo ? (
     <View style={p.slim}><T size={19} face="book" color={hers.ink}>{`${FRIEND} is sitting this one out.`}</T><Word id="back" label="Ask back in" color={hers.ink} onPress={() => { setSolo(false); setTheirs(s.phase === 'work' ? s.at + 1 : s.at); }} /></View>
   ) : (
-    <View style={[p.half, facing && live ? { transform: [{ rotate: '180deg' }] } : null]}>
+    <View style={[half, facing && live ? { transform: [{ rotate: '180deg' }] } : null]}>
       <View style={p.name}><T size={20} face="strong" color={hers.ink}>{FRIEND}</T><T size={17} color={hers.soft}>{!live ? '' : s.held ? 'On hold' : turn ? (lifting ? 'Working' : 'Getting ready') : 'Resting'}</T></View>
       {s.phase === 'today' ? <T size={size} face="serif" color={hers.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
         : s.phase === 'done' ? <T size={size} face="serif" color={hers.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
@@ -41,10 +42,10 @@ export function V6() {
     : s.phase === 'done' ? `${words(setsDone(s)).replace(/^./, (c) => c.toUpperCase())} of ${words(PLAN.length)} sets, and you kept each other company.`
     : s.held ? 'Your place is kept.' : s.phase === 'rest' && solo ? `Rest for ${clock(s.left)}` : turn ? `You are next. ${s.phase === 'rest' ? `You have rested ${rested}.` : ''}` : `${s.reps} ${m.many}${m.each ? ` ${m.each}` : ''}`;
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <View style={[{ backgroundColor: hers.bg }, solo ? { minHeight: 76 } : p.flex, paint]}>{top}</View>
-      <View style={[p.flex, { backgroundColor: mine.bg }, paint]}>
-        <View style={p.half}>
+    <ScrollView style={StyleSheet.absoluteFill} contentContainerStyle={{ minHeight: x.h }} scrollEnabled={x.scale > 1} showsVerticalScrollIndicator={false}>
+      <View style={[{ backgroundColor: hers.bg }, solo ? { minHeight: 76 } : flex, paint]}>{top}</View>
+      <View style={[flex, { backgroundColor: mine.bg }, paint]}>
+        <View style={half}>
           <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T></View>
           <T size={size} face="serif" color={mine.ink} testID="mine" header>{title}</T>
           {live && !s.held ? <T size={18} color={mine.soft}>{s.phase === 'work' ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(s.weight)}.`}</T> : s.phase === 'today' && !s.saved ? <T size={18} color={mine.soft}>{`Three sets of lunges and two of calf raises. About ${SESSION.minutes + 6} minutes for two people.`}</T> : null}
@@ -61,11 +62,11 @@ export function V6() {
           </View>
         </View>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 const p = StyleSheet.create({
-  flex: { flex: 1 }, half: { flex: 1, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 18, gap: 8 }, name: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
+  flex: { flex: 1 }, free: { flexGrow: 1 }, freeHalf: { flexGrow: 1, paddingHorizontal: 26, paddingVertical: 18, gap: 8 }, half: { flex: 1, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 18, gap: 8 }, name: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
   act: { flexDirection: 'row', alignItems: 'center', gap: 16 }, step: { flex: 1 }, go: { flex: 1 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 16 },
   slim: { flex: 1, paddingHorizontal: 26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
 });
