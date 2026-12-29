@@ -5,15 +5,19 @@ import {changeLine, parts, startState} from './views.mjs';
 
 const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
 const topicOf = (key, talk) => { const [topic, answer] = key.split('.'); return answer === undefined ? talk[topic] : talk[topic]?.ask?.[answer]; };
+/** The movements the app screen can show for one answer: its own, and those an accepted change brings. */
+const movesOf = variant => [CONTENT.app[variant].move, ...CONTENT.coach[variant].talk.flatMap(topic => [topic, ...topic.ask ?? []]).map(item => item.effect?.app?.move).filter(Boolean)];
 /** Reads the example of one part back after a reload. Anything unexpected gives null, and the part starts over. */
 export function reviveExample(topic, value, variant) {
   if (!value || typeof value !== 'object') return null;
   const lengths = [20, 35, 45], content = CONTENT[topic]?.[variant], said = typeof value.said === 'string' ? value.said : '';
   if (topic === 'day') return lengths.includes(value.minutes) && Array.isArray(value.past) && value.past.every(item => lengths.includes(item)) ? {minutes: value.minutes, past: value.past.slice(-20), said} : null;
   if (topic === 'app') {
-    const set = item => whole(item?.reps, 1, 30) && whole(item?.load, 0, 9999), {tab, check, move, base, sets, reps, load} = value;
-    const good = ['today', 'set', 'why'].includes(tab) && [null, 'ask', 'known', 'fresh'].includes(check) && (!check || content.check) && typeof move === 'string' && whole(base, 0, 9999) && set(value) && Array.isArray(sets) && sets.length <= 4 && sets.every(set);
-    return good ? {...startState.app(variant), tab, check, move, base, reps, load, sets: sets.map(item => ({reps: item.reps, load: item.load}))} : null;
+    const set = item => whole(item?.reps, 1, 30) && whole(item?.load, 0, 9999), {tab, check, move, base} = value, moves = movesOf(variant);
+    const screen = item => set(item) && whole(item.base, 0, 9999) && Array.isArray(item.sets) && item.sets.length <= 4 && item.sets.every(set);
+    const plain = ({load, reps, base, sets}) => ({load, reps, base, sets: sets.map(item => ({reps: item.reps, load: item.load}))}), kept = Object.entries(value.kept ?? {});
+    const good = ['today', 'set', 'why'].includes(tab) && [null, 'ask', 'known', 'fresh'].includes(check) && (!check || content.check) && moves.includes(move) && screen(value) && kept.every(([name, item]) => moves.includes(name) && screen(item));
+    return good ? {...startState.app(variant), ...plain(value), tab, check, move, kept: Object.fromEntries(kept.map(([name, item]) => [name, plain(item)]))} : null;
   }
   const sessions = CONTENT.week[variant] && [null, ...CONTENT.week[variant].sessions, ...CONTENT.week[variant].four ?? []];
   const weekly = item => whole(item?.count, 2, 4) && Array.isArray(item.days) && item.days.length === 7 && item.days.every(day => sessions.includes(day)) && (item.moved === null || whole(item.moved?.from, 0, 6) && whole(item.moved?.to, 0, 6));
@@ -45,9 +49,20 @@ export function mountDemos(root, variantOf, tell, still) {
   }
   const minutesFor = topic => together('day', topic) ? states.get('day')?.minutes ?? 35 : 35;
   const screenNow = () => screenOf(CONTENT.app[planOf('app')], CONTENT.day[planOf('app')], minutesFor('app'), changesFor('app'));
+  /** The answers in the conversation that stop the session. While one stands, the app screen of the same plan is stopped too. */
+  const stops = () => together('coach', 'app') ? Object.entries(states.get('coach')?.answers ?? {}).filter(([topic, answer]) => answer !== null && topicOf(`${topic}.${answer}`, CONTENT.coach[planOf('coach')].talk).stops).map(([topic]) => topic) : [];
+  /** Every set recorded on this page, also for a movement that was exchanged since. */
+  function recordedNow() {
+    const state = states.get('app');
+    return state ? movesOf(state.variant).map(move => ({move, sets: (move === state.move ? state : state.kept[move])?.sets ?? []})).filter(item => item.sets.length) : [];
+  }
   function weekNow() {
     const all = changesFor('week').map(change => change.week ?? {}), later = minutesFor('week') === 20 ? CONTENT.day[planOf('week')].later ?? {} : {};
-    return {names: Object.assign({}, ...all.map(item => item.names ?? {})), notes: Object.assign({}, later, ...all.map(item => item.notes ?? {}))};
+    const notes = {}, wanted = Object.entries(Object.assign({}, later, ...all.map(item => item.notes ?? {})));
+    // In a shorter week the session a note belongs to may be missing. Then the last one takes it on.
+    const days = wanted.length ? stateOf('week').days : [];
+    for (const [session, note] of wanted) { const to = days.includes(session) ? session : days.filter(Boolean).at(-1); notes[to] = notes[to] ? `${notes[to]} and ${note.replace('plus ', '')}` : note; }
+    return {names: Object.assign({}, ...all.map(item => item.names ?? {})), notes};
   }
 
   /** Replaces a part and keeps the keyboard where it was. */
@@ -109,6 +124,7 @@ export function mountDemos(root, variantOf, tell, still) {
     if (state.move !== now.move) {
       state.kept[state.move] = {load: state.load, reps: state.reps, sets: state.sets, base: state.base};
       Object.assign(state, state.kept[now.move] ?? {load: now.load, reps: now.reps, sets: [], base: now.load}, {move: now.move, check: null});
+      delete state.kept[now.move];
     }
     if (state.base !== now.load) { if (state.load === state.base) state.load = now.load; state.base = now.load; }
   }
@@ -117,7 +133,8 @@ export function mountDemos(root, variantOf, tell, still) {
     const screen = section.querySelector('.phone-screen');
     screen.style.minHeight = `${screen.getBoundingClientRect().height}px`;
     swap(section, 'tabs', parts.appTabs(state.tab));
-    return swap(section, 'app', parts.appBody(null, state, now));
+    const told = stops().length > 0;
+    return swap(section, 'app', parts.appBody(null, told ? {...state, check: 'fresh', told} : state, now));
   }
 
   function app(section, _, state, action, value) {
@@ -125,14 +142,14 @@ export function mountDemos(root, variantOf, tell, still) {
     const content = screenNow();
     if (action === 'play') { const box = section.querySelector('.p-person'); return play(box, box.nextElementSibling); }
     if (action === 'tab') { state.tab = value; if (state.check !== 'fresh') state.check = null; } // A stop stays until the person takes it back.
-    else if (action === 'check') state.check = value === 'none' ? null : value;
+    else if (action === 'check') { state.check = value === 'none' ? null : value; if (!state.check) for (const topic of stops()) stateOf('coach').answers[topic] = null; }
     else if (action === 'step') { const [what, by] = value.split(':'); if (what === 'load') state.load = Math.max(0, state.load + Number(by) * content.inc); else state.reps = Math.min(30, Math.max(1, state.reps + Number(by))); said = what === 'load' ? state.load ? `${state.load} pounds` : 'No added weight' : `${state.reps} reps`; }
     else if (action === 'record' && state.sets.length < content.sets) { state.sets.push({reps: state.reps, load: state.load}); said = `Set ${state.sets.length} recorded.`; }
     else if (action === 'undo') { const set = state.sets.pop(); if (set) { state.reps = set.reps; state.load = set.load; said = `Set ${state.sets.length + 1} is open again.`; } }
     else return;
     const body = drawApp(section, state, content);
     if (action === 'check') {
-      said = content.check[state.check] ?? 'Back to the set.';
+      said = content.check?.[state.check] ?? 'Back to the set.';
       if (!state.check) body.querySelector('.p-check')?.focus({preventScroll: true});
       // The question starts at the top of the screen. If that is out of sight, the page goes there.
       const top = body.querySelector('.p-title').getBoundingClientRect().top - document.querySelector('.w-header').getBoundingClientRect().bottom - 96;
@@ -146,7 +163,7 @@ export function mountDemos(root, variantOf, tell, still) {
   function talkNow(content, state) {
     const topic = content.talk[state.topic], answer = state.answers[state.topic] ?? null, key = answer === null ? String(state.topic) : `${state.topic}.${answer}`;
     const done = state.accepted[key], days = together('coach', 'week') ? stateOf('week').days : weekOf(CONTENT.week[variantOf('coach')], CONTENT.week[variantOf('coach')].count);
-    const to = topicOf(key, content.talk).also;
+    const {also, stops} = topicOf(key, content.talk), to = stops ? 'app' : also;
     return {topic: state.topic, answer, applied: Boolean(done), key, move: done ? done.move : topic.away === undefined ? null : nextFree(days, topic.away), also: together('coach', to) ? to : null};
   }
   // The conversation itself is a live region, so its answers are read without help.
@@ -214,20 +231,20 @@ export function mountDemos(root, variantOf, tell, still) {
   }
 
   /** The heaviest set recorded on this page, if the record shows that movement. */
-  const topOf = view => { const app = states.get('app'); return app && view.move && view.move === app.move && together('app', 'record') ? Math.max(0, ...app.sets.map(set => set.load)) : 0; };
+  const topOf = view => together('app', 'record') ? Math.max(0, ...recordedNow().filter(item => item.move === view.move).flatMap(item => item.sets.map(set => set.load))) : 0;
 
   /** How each part follows the plan. `now` says what it depends on, so a part is only drawn again when that changed. */
   const follow = {
     day: {now: () => changesFor('day'), draw: section => drawDay(section, planned(CONTENT.day[planOf('day')], changesFor('day')), stateOf('day'))},
-    app: {now: () => [minutesFor('app'), changesFor('app')], draw: section => { const state = stateOf('app'), now = screenNow(); fitScreen(state, now); drawApp(section, state, now); }},
+    app: {now: () => [minutesFor('app'), changesFor('app'), stops()], draw: section => { const state = stateOf('app'), now = screenNow(); fitScreen(state, now); drawApp(section, state, now); }},
     week: {now: weekNow, draw: section => drawWeek(section, stateOf('week'), stateOf('week').said)},
-    record: {now: () => { const app = states.get('app'); return app?.sets.length ? [app.move, app.sets] : []; }, draw: section => {
-      const state = states.get('app'), view = CONTENT.record[planOf('record')].views[stateOf('record').view];
-      section.querySelector('[data-part=recorded]').textContent = parts.recorded(state, state?.sets ?? []);
+    record: {now: () => { const all = recordedNow(); return all.length ? [together('app', 'record'), all] : []; }, draw: section => {
+      const view = CONTENT.record[planOf('record')].views[stateOf('record').view];
+      section.querySelector('[data-part=recorded]').textContent = parts.recorded(recordedNow(), together('app', 'record'));
       press(section, 'view', stateOf('record').view);
       swap(section, 'chart', parts.chart(view, topOf(view)));
     }},
-    coach: {now: () => { const state = stateOf('coach'), {applied, move} = talkNow(CONTENT.coach[planOf('coach')], state); return [applied, move]; }, draw: section => {
+    coach: {now: () => { const {applied, move, answer} = talkNow(CONTENT.coach[planOf('coach')], stateOf('coach')); return [applied, move, answer]; }, draw: section => {
       const box = section.querySelector('[data-part="talk"]');
       // This follows something done elsewhere, so it is not read out.
       box.setAttribute('aria-live', 'off');

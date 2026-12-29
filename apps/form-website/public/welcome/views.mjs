@@ -1,6 +1,6 @@
 // Turns the content into sections. The build writes the usual page with these, and the browser uses
 // the same functions when an answer shapes a section, so both always match.
-import {CONTENT, FIGURES, PARTS, answerOf} from './content.mjs';
+import {CONTENT, FIGURES, PARTS, STOPPED, answerOf} from './content.mjs';
 import {DAYS, NORMAL, screenOf, sessionAt, weekOf} from './model.mjs';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -25,7 +25,7 @@ export const parts = {
 
   /** `app` is the screen as the plan stands. Without one it is worked out from the usual example. */
   appBody(content, state, app = screenOf(content, CONTENT.day[state.variant], state.minutes)) {
-    const step = (what, label, value, less, more, canLess) => `<div class="w-step"><button type="button" data-do="step" data-value="${what}:-1" aria-label="${less}"${canLess ? '' : ' disabled'}>−</button><p><span>${label}</span><output>${value}</output></p><button type="button" data-do="step" data-value="${what}:1" aria-label="${more}">+</button></div>`;
+    const step = (what, label, value, less, more, canLess, canMore = true) => `<div class="w-step"><button type="button" data-do="step" data-value="${what}:-1" aria-label="${less}"${canLess ? '' : ' disabled'}>−</button><p><span>${label}</span><output>${value}</output></p><button type="button" data-do="step" data-value="${what}:1" aria-label="${more}"${canMore ? '' : ' disabled'}>+</button></div>`;
     const top = (kicker, title) => `<p class="p-kicker">${esc(kicker)}</p><h3 class="p-title">${esc(title)}</h3>`;
     const back = label => button('data-do="tab" data-value="set"', label, 'main');
     if (state.tab === 'why') return `<div class="p-body">${top('Why this is in your plan', app.move)}${figure(app.figure)}<p class="p-why">${esc(app.why)}</p>${back('Back to the set')}</div>`;
@@ -38,10 +38,10 @@ export const parts = {
     if (state.check === 'known') return `<div class="p-body">${top(app.move, 'Keep it smaller.')}<p class="p-why">${esc(app.check.known)}</p>${again('Back to the set')}${figure(app.figure)}</div>`;
     if (state.check === 'fresh') {
       const moves = app.rows.map(row => row.name), left = moves.slice(moves.indexOf(app.move));
-      return `<div class="p-body">${top(app.move, 'Stopped for today.')}<p class="p-why">${esc(app.check.fresh)}</p>${button('data-do="check" data-value="none"', 'I tapped this by mistake', 'quiet')}<p class="p-kicker p-left">Left out today</p><ol class="p-list">${left.map(name => `<li><span>${esc(name)}</span></li>`).join('')}</ol></div>`;
+      return `<div class="p-body">${top(app.move, 'Stopped for today.')}<p class="p-why">${esc(state.told ? STOPPED : app.check.fresh)}</p>${button('data-do="check" data-value="none"', 'I tapped this by mistake', 'quiet')}<p class="p-kicker p-left">Left out today</p><ol class="p-list">${left.map(name => `<li><span>${esc(name)}</span></li>`).join('')}</ol></div>`;
     }
     const done = state.sets.length, all = done >= app.sets, amount = set => set.load ? `${set.reps} × ${set.load} ${app.unit}` : plural(set.reps, 'rep');
-    return `<div class="p-body">${top(`${app.step} in ${app.session}`, app.move)}${figure(app.figure)}<p class="p-cue">${esc(app.cue)}</p>${app.check ? `<button type="button" class="p-check" data-do="check" data-value="ask"${all ? ' disabled' : ''}>Something does not feel right</button>` : ''}<div class="p-steps">${step('load', 'Weight', state.load ? `${state.load} ${app.unit}` : 'None', 'Less weight', 'More weight', state.load > 0)}${step('reps', 'Reps', state.reps, 'Fewer reps', 'More reps', state.reps > 1)}</div><ol class="p-sets" aria-label="Sets">${Array.from({length: Math.max(app.sets, done)}, (_, index) => { const set = state.sets[index]; return `<li${set ? ' data-done' : index === done ? ' aria-current="step"' : ''}><span>Set ${index + 1}</span> <span>${set ? amount(set) : index === done ? 'Now' : 'Later'}</span></li>`; }).join('')}</ol>${all
+    return `<div class="p-body">${top(`${app.step} in ${app.session}`, app.move)}${figure(app.figure)}<p class="p-cue">${esc(app.cue)}</p>${app.check ? `<button type="button" class="p-check" data-do="check" data-value="ask"${all ? ' disabled' : ''}>Something does not feel right</button>` : ''}<div class="p-steps">${step('load', 'Weight', state.load ? `${state.load} ${app.unit}` : 'None', 'Less weight', 'More weight', state.load > 0, app.inc > 0)}${step('reps', 'Reps', state.reps, 'Fewer reps', 'More reps', state.reps > 1)}</div><ol class="p-sets" aria-label="Sets">${Array.from({length: Math.max(app.sets, done)}, (_, index) => { const set = state.sets[index]; return `<li${set ? ' data-done' : index === done ? ' aria-current="step"' : ''}><span>Set ${index + 1}</span> <span>${set ? amount(set) : index === done ? 'Now' : 'Later'}</span></li>`; }).join('')}</ol>${all
       ? `<p class="p-done">${done === 1 ? 'The set is recorded.' : `All ${done} sets recorded.`}</p>`
       : button('data-do="record"', `Record set ${done + 1}`, 'main')}<p class="p-last"><span>${done ? `Set ${done} recorded.` : 'Nothing recorded yet.'}</span>${done ? '<button type="button" class="w-undo" data-do="undo">Undo</button>' : ''}</p></div>`;
   },
@@ -58,7 +58,7 @@ export const parts = {
       html += line('you', ask.say) + line('coach', ask.reply); change = ask.change;
     }
     const again = topic.ask ? '<button type="button" class="w-undo" data-do="reply" data-value="none">Answer differently</button>' : '';
-    if (!change) return `<dl class="t-log">${html}</dl>${again ? `<p class="t-again">${again}</p>` : ''}`;
+    if (!change) return `<dl class="t-log">${html}</dl>${again ? `<p class="t-again">${topic.ask[state.answer].stops && state.also ? '<span>The app screen has stopped too.</span>' : ''}${again}</p>` : ''}`;
     return `<dl class="t-log">${html}</dl><div class="t-change" data-state="${state.applied ? 'applied' : 'open'}"><p class="t-now"><span>${state.applied ? 'Before' : 'Now'}</span>${esc(change[0])}</p><p class="t-next"><span>${state.applied ? 'Changed to' : 'Would become'}</span>${esc(change[1])}</p><div class="t-act">${state.applied ? `<p class="t-said">${also[state.also] ?? 'Changed in this example.'}</p>` + button('data-do="undo"', 'Undo', 'quiet') : button('data-do="apply"', 'Make this change', 'main') + again}</div></div>`;
   },
   /** While a session is picked up, the free days offer themselves. Afterwards the new day says where it came from. */
@@ -72,8 +72,12 @@ export const parts = {
       : `<span class="d-free">Free</span>${picked === null ? '' : act('to', 'Move here', `Move ${names[days[picked]] ?? days[picked]} to ${name}`)}`;
     return `<li class="d-day"${session ? ' data-on' : ''}${here ? ' data-moved' : ''}${up ? ' data-picked' : ''}><span class="d-name">${name.slice(0, 3)}<span class="d-rest">${name.slice(3)}</span></span>${body}</li>`;
   }).join(''),
-  /** What the app screen on this page has recorded, so both parts tell the same story. */
-  recorded: (app, sets) => sets.length ? `From the app screen on this page: ${plural(sets.length, 'set')} of ${app.move.replace(/^(?!Romanian)[A-Z]/, mark => mark.toLowerCase())}, just now.` : 'Record a set on the app screen, and it is counted here.',
+  /** What the app screen on this page has recorded, movement by movement. `same` is false once the two parts show different examples. */
+  recorded(list, same = true) {
+    const all = list.map(({move, sets}) => `${plural(sets.length, 'set')} of ${move.replace(/^(?!Romanian)[A-Z]/, mark => mark.toLowerCase())}`).join(' and ');
+    if (!all) return 'Record a set on the app screen, and it is counted here.';
+    return same ? `From the app screen on this page: ${all}, just now.` : `The app screen further up belongs to an earlier example. There you recorded ${all}.`;
+  },
 
   /** `today` is the top weight recorded on this page. It takes the last place, and the oldest one leaves. */
   chart(usual, today = 0) {
@@ -104,7 +108,7 @@ const bodies = {
   app: (c, variant) => `${head(c)}<div class="phone" id="screen" role="group" tabindex="-1" aria-label="The form app, with example data"><div class="phone-screen"><div class="p-tabs" role="group" aria-label="Screens" data-part="tabs">${parts.appTabs('set')}</div><div data-part="app">${parts.appBody(c, startState.app(variant))}</div></div></div><p class="w-aside">Try it: change the weight, record a set, then undo it. The numbers are examples.</p>`,
   coach: c => `${head(c)}<div class="talk"><p class="w-label">Say one of these</p><div class="t-topics" role="group" aria-label="Say one of these" data-part="topics">${c.talk.map((topic, index) => `<button type="button" data-do="topic" data-value="${index}" aria-pressed="${index === 0}">${esc(topic.say)}</button>`).join('')}</div><div class="t-panel" data-part="talk" aria-live="polite">${parts.talkLog(c, {topic: 0, answer: null, applied: false})}</div><p class="w-aside">A written example. No voice, account or AI is connected on this page.</p></div>`,
   week: (c, variant) => `${head(c)}<div class="week"><div class="week-set"><p class="w-label">Days a week</p>${choices('count', 'Days a week', [[2, 'Two'], [3, 'Three'], [4, 'Four']], c.count)}<div data-part="change">${changeLine()}</div></div><ol class="week-days" data-part="days">${parts.weekRow(startState.week(variant).days)}</ol></div>`,
-  record: c => `${head(c)}<div class="record"><div class="w-choice" role="group" aria-label="What to look at" data-part="views">${c.views.map((view, index) => `<button type="button" data-do="view" data-value="${index}" aria-pressed="${index === 0}">${esc(view.tab)}</button>`).join('')}</div><div data-part="chart">${parts.chart(c.views[0])}</div><p class="w-aside">Example numbers, not anyone’s results. <span data-part="recorded">${parts.recorded(null, [])}</span></p></div>`,
+  record: c => `${head(c)}<div class="record"><div class="w-choice" role="group" aria-label="What to look at" data-part="views">${c.views.map((view, index) => `<button type="button" data-do="view" data-value="${index}" aria-pressed="${index === 0}">${esc(view.tab)}</button>`).join('')}</div><div data-part="chart">${parts.chart(c.views[0])}</div><p class="w-aside">Example numbers, not anyone’s results. <span data-part="recorded">${parts.recorded([])}</span></p></div>`,
   care: c => `${head(c)}<div class="asks">${c.asks.map(([ask, answer], index) => `<details${index === 0 ? ' open' : ''}><summary>${esc(ask)}</summary><p>${esc(answer)}</p></details>`).join('')}</div>`,
   end: (c, variant) => `${head(c)}<p class="end-act"><a class="w-btn w-btn-main" href="#screen">Try the app screen</a><button type="button" class="w-btn w-btn-quiet w-js" data-ask>${variant === NORMAL ? 'Fit this page to me' : 'Change my answer'}</button></p>`
 };
@@ -120,7 +124,7 @@ export const nextList = (order, titleOf) => order.slice(0, 4).map(id => `<li><a 
 export function fitLine(answer, now = answer, undo = false) {
   const about = id => id && id !== 'looking' ? `about <strong>${esc(answerOf(id).about)}</strong>` : '';
   const same = (about(answer) || 'usual') === (about(now) || 'usual');
-  const text = same ? about(answer) ? `From here on, this page is ${about(answer)}.` : 'From here on, this is the usual page.' : `The parts after this one are ${about(now) ? `now ${about(now)}` : 'the usual page again'}.`;
+  const text = same ? about(answer) ? `From here on, this page is ${about(answer)}, with an example plan to match.` : 'From here on, this is the usual page.' : `The parts after this one are ${about(now) ? `now ${about(now)}` : 'the usual page again'}.`;
   return `<div class="w-fit" data-fit><p>${text}</p><p class="w-fit-act">${!same && undo ? '<button type="button" data-line-undo>Undo</button>' : ''}<button type="button" data-ask>${about(now) ? 'Change' : 'Fit it to me'}</button>${about(now) ? '<button type="button" data-usual>Show the usual page</button>' : ''}</p></div>`;
 }
 export {esc};

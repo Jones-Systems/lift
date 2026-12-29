@@ -168,7 +168,9 @@ test('the app example keeps Undo away from Record, shares the chosen length, and
   assert.ok(!stopped.includes('w-btn-main'), 'after a report nothing urges the person on');
   const list = parts.appBody(CONTENT.app.joint, {...startState.app('joint'), check: 'fresh', tab: 'today'});
   assert.ok(list.includes('Stopped for today') && list.match(/left out/g).length === 4 && !list.includes('w-btn-main'), 'the stop is there on the list too');
-  assert.match(parts.recorded(app, [{}, {}]), /2 sets of Romanian deadlift/);
+  const two = [{move: 'Romanian deadlift', sets: [{}, {}]}, {move: 'Squat to a chair', sets: [{}]}];
+  assert.match(parts.recorded(two), /this page: 2 sets of Romanian deadlift and 1 set of squat to a chair, just now/);
+  assert.match(parts.recorded(two, false), /an earlier example/, 'a record of another example says so');
 });
 
 const exchanges = id => CONTENT.coach[id].talk.flatMap(topic => topic.ask ? topic.ask : [topic]);
@@ -255,6 +257,9 @@ test('what was done in the examples comes back after a reload, and anything unex
   for (const bad of [{load: '<b>'}, {sets: [{reps: 8, load: '9'}]}, {tab: 'other'}, {check: 'fresh'}, {reps: 0}]) assert.equal(reviveExample('app', {...app, ...bad}, NORMAL), null, JSON.stringify(bad));
   for (const bad of [{days: ['<b>', null, null, null, null, null, null]}, {days: []}, {count: 9}, {moved: {from: 0, to: 9}}, {past: [{}]}]) assert.equal(reviveExample('week', {...week, ...bad}, NORMAL), null, JSON.stringify(bad));
   assert.equal(reviveExample('day', {minutes: 30, past: []}, NORMAL), null);
+  const aside = {...app, move: 'Squat to a chair', load: 0, base: 0, kept: {'Romanian deadlift': {load: 30, reps: 8, base: 25, sets}}};
+  assert.deepEqual(reviveExample('app', aside, NORMAL), aside, 'sets of a movement that was exchanged stay too');
+  for (const bad of [{move: 'Other'}, {kept: {Other: aside.kept['Romanian deadlift']}}, {kept: {'Romanian deadlift': {load: 30}}}]) assert.equal(reviveExample('app', {...aside, ...bad}, NORMAL), null, JSON.stringify(bad));
   const move = nextFree(week.days, 4), kept = {...coach, topic: 1, accepted: {1: {move, before: {count: 3, days: week.days, moved: null}}}};
   assert.deepEqual(reviveExample('coach', kept, NORMAL), kept);
   for (const bad of [{topic: 7}, {accepted: {9: {move: null}}}, {accepted: {2: {move: null}}}, {accepted: {1: {move: {session: '<b>', from: 4, to: 5}}}}, {answers: {0: 3}}]) assert.equal(reviveExample('coach', {...coach, ...bad}, NORMAL), null, JSON.stringify(bad));

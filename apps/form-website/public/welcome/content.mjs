@@ -42,6 +42,9 @@ export const PROMISE = {
   looking: 'This is the whole page as it was written, in its usual order.'
 };
 
+/** On the app screen, after the coach stopped the session in the conversation. */
+export const STOPPED = 'After what you told the coach, the session stops here. form cannot assess what you notice. A clinician can.';
+
 /** What each part is called when it is named from somewhere else. */
 export const PARTS = {day: 'Your day', app: 'The app', coach: 'The coach', week: 'Your week', record: 'Your record', care: 'Questions', end: 'The end'};
 
@@ -65,7 +68,7 @@ export const CONTENT = {
       name: 'Full-body strength', with: 'Dumbbells',
       moves: [['Warm-up', 'Easy walk, then practice the hinge', [3, 5, 6]], ['Romanian deadlift', 'Three sets of 8', [5, 8, 8]], ['One-arm row', 'Three sets of 10', [5, 7, 7]], ['Floor press', 'Three sets of 8', [4, 6, 6]], ['Suitcase carry', 'Three lengths of the room', [0, 5, 6]], ['Split squat', 'Two sets of 8 on each side', [0, 0, 7]], ['Cool-down', 'Slow breathing, light stretch', [3, 4, 5]]],
       later: {'Legs and carry': 'plus today’s carry'},
-      why: {20: 'The deadlift, row and press stay, with one set fewer of each. The carry moves to your legs session, because it is the easiest part to move.', 45: 'The extra time goes to one more leg exercise and a longer finish, not to more of the same lifts.'}
+      why: {20: 'The deadlift, row and press stay, with one set fewer of each. The carry moves to a later session, because it is the easiest part to move.', 45: 'The extra time goes to one more leg exercise and a longer finish, not to more of the same lifts.'}
     },
     move: {
       title: 'Twenty minutes, without rushing.',
@@ -81,7 +84,7 @@ export const CONTENT = {
       name: 'Lower body, heavier', with: 'Barbell and dumbbells',
       moves: [['Warm-up sets', 'Three lighter sets, building up', [4, 7, 8]], ['Back squat', 'Four sets of 5', [8, 11, 12]], ['Romanian deadlift', 'Three sets of 8', [0, 8, 9]], ['Reverse lunge', 'Two sets of 8 on each side', [5, 5, 8]], ['Calf raise', 'Two sets of 12', [0, 0, 4]], ['Cool-down', 'Easy walk, light stretch', [3, 4, 4]]],
       later: {'Full body': 'plus the deadlift'},
-      why: {20: 'The squat stays at the same weight, with one set fewer, and the lunge stays as it is. The deadlift moves to your full-body session.', 45: 'The extra time goes to calf raises and longer rests between the heavy sets.'}
+      why: {20: 'The squat stays at the same weight, with one set fewer, and the lunge stays as it is. The deadlift moves to a later session.', 45: 'The extra time goes to calf raises and longer rests between the heavy sets.'}
     },
     back: {
       title: 'The first session back should feel almost too easy.',
@@ -161,8 +164,8 @@ export const CONTENT = {
       talk: [
         {say: 'I have no weights with me', reply: 'Then we can train the same muscles with your body weight today.', change: ['Romanian deadlift, one-arm row, floor press', 'Squat to a chair, towel row, counter push-up'], also: 'app', effect: {
           swap: {'Romanian deadlift': ['Squat to a chair', 'Three sets of 8'], 'One-arm row': ['Towel row', 'Three sets of 10'], 'Floor press': ['Counter push-up', 'Three sets of 8, hands on a counter'], 'Suitcase carry': ['Shopping bag carry', 'Three lengths of the room']},
-          day: {with: 'No weights', why: {20: 'The squat, row and push-up stay, with one set fewer of each. The carry moves to your legs session, because it is the easiest part to move.', 45: 'The extra time goes to one more leg exercise and a longer finish, not to more of the same movements.'}},
-          app: {move: 'Squat to a chair', figure: 'chair', load: 0, cue: 'Take three counts down. Touch the chair lightly, then stand.', why: 'It trains your hips and legs without any weights. It is first because it takes the most effort.'}
+          day: {with: 'No weights', why: {20: 'The squat, row and push-up stay, with one set fewer of each. The carry moves to a later session, because it is the easiest part to move.', 45: 'The extra time goes to one more leg exercise and a longer finish, not to more of the same movements.'}},
+          app: {move: 'Squat to a chair', figure: 'chair', load: 0, inc: 0, cue: 'Take three counts down. Touch the chair lightly, then stand.', why: 'It trains your hips and legs without any weights. It is first because it takes the most effort.'}
         }},
         {say: 'I am away on Friday', away: 4, reply: 'Then I would move that session to the next free day. The other days stay.', clear: 'Nothing is planned for Friday, so nothing has to move.', also: 'week'},
         {say: 'Why am I doing rows?', reply: 'They train your upper back, which you use whenever you lift, pull or carry something. They also balance the pressing in your plan.'}
@@ -172,7 +175,7 @@ export const CONTENT = {
       title: 'Tell it where you feel stiff.',
       text: 'Say it the way you would say it to a person. The coach answers with a small change and lets you look before you agree.',
       talk: [
-        {say: 'My hips feel stiff this morning', reply: 'Is this a stiffness you know, or something new?', ask: [{say: 'The usual morning stiffness', reply: 'Then I would add a few slow minutes for your hips before the squat.', change: ['Warm-up as planned', 'Warm-up: 3 minutes longer, with hip circles. The finish is shorter.'], also: 'app', effect: {shift: {'Slow warm-up': 3, 'Quiet finish': -3}, note: {'Slow warm-up': 'with hip circles'}}}, {say: 'This is new', reply: 'Then let us leave training for today. I cannot tell what is causing it. If it stays or gets worse, please talk to a clinician.'}]},
+        {say: 'My hips feel stiff this morning', reply: 'Is this a stiffness you know, or something new?', ask: [{say: 'The usual morning stiffness', reply: 'Then I would add a few slow minutes for your hips before the squat.', change: ['Warm-up as planned', 'Warm-up: 3 minutes longer, with hip circles. The finish is shorter.'], also: 'app', effect: {shift: {'Slow warm-up': 3, 'Quiet finish': -3}, note: {'Slow warm-up': 'with hip circles'}}}, {say: 'This is new', stops: true, reply: 'Then let us leave training for today. I cannot tell what is causing it. If it stays or gets worse, please talk to a clinician.'}]},
         {say: 'Getting down to the floor is hard', reply: 'Then I would keep you standing or on a chair for now. We can come back to the floor when you want to.', change: ['Gentle floor turn', 'Standing turn, one hand on a wall'], effect: {swap: {'Gentle floor turn': ['Standing turn', 'Five on each side, one hand on a wall']}}},
         {say: 'How slow is slow?', reply: 'About three counts down and two counts up. If you can talk while you do it, the pace is about right.'}
       ]
@@ -182,7 +185,7 @@ export const CONTENT = {
       text: 'The coach reads what you recorded, suggests a step, and tells you what it based that on. You can take it, change it or leave it.',
       talk: [
         {say: 'Can I add weight to my squat?', reply: 'You finished all four sets of 5 last time and called it manageable. A small step looks reasonable.', change: ['Back squat: 95 lb', 'Back squat: 100 lb'], also: 'day', effect: {note: {'Back squat': 'at 100 lb'}}},
-        {say: 'Last session was too hard', reply: 'Thank you for telling me. I would hold the weight and take off one set this time.', change: ['Back squat: four sets of 5', 'Back squat: three sets of 5'], also: 'day', effect: {fewer: ['Back squat']}},
+        {say: 'I slept badly', reply: 'Then I would take one set off the squat today.', change: ['Back squat: four sets of 5', 'Back squat: three sets of 5'], also: 'day', effect: {fewer: ['Back squat']}},
         {say: 'How long should I rest?', reply: 'For the heavy lifts, two to three minutes is usual. Start the next set when your breathing has settled.'}
       ]
     },
@@ -192,14 +195,14 @@ export const CONTENT = {
       talk: [
         {say: 'It has been a few years', reply: 'Then I would do one set of each movement for the first two weeks, with longer rests, and look at it together after that.', change: ['Two sets of each movement', 'One set of each movement'], also: 'app', effect: {fewer: 'all'}},
         {say: 'I missed last week', reply: 'That is fine. There is nothing to make up. I would repeat the last session and go on from there.', change: ['Next: second session', 'Next: first session again, at the same weights'], also: 'week', effect: {week: {names: {'Second session': 'First session again'}}}},
-        {say: 'I am sore from yesterday', reply: 'Is it a general soreness from training, or a pain in one place that is new or getting worse?', ask: [{say: 'General soreness', reply: 'That often follows new exercise. I would keep the next session, and make it a little lighter.', change: ['Bent-over row: 10 lb', 'Bent-over row: 5 lb'], also: 'app', effect: {lighter: true}}, {say: 'A new pain in one place', reply: 'Then please stop training for now. I cannot assess pain. A clinician can.'}]}
+        {say: 'I am sore from yesterday', reply: 'Is it a general soreness from training, or a pain in one place that is new or getting worse?', ask: [{say: 'General soreness', reply: 'That often follows new exercise. I would keep the next session, and make it a little lighter.', change: ['Bent-over row: 10 lb', 'Bent-over row: 5 lb'], also: 'app', effect: {lighter: true}}, {say: 'A new pain in one place', stops: true, reply: 'Then please stop training for now. I cannot assess pain. A clinician can.'}]}
       ]
     },
     joint: {
       title: 'It asks first, and never names a condition.',
       text: 'When you mention pain, the coach asks one plain question before it changes anything. If your answer is something to have looked at, it stops and says so.',
       talk: [
-        {say: 'My knee is sore today', reply: 'Is it a soreness you know that has not changed, or is it new or getting worse?', ask: [{say: 'The soreness I know', reply: 'Then I would do one set of squats today instead of two, with more rest.', change: ['Squat to a high chair: two sets', 'Squat to a high chair: one set'], also: 'app', effect: {fewer: ['Squat to a high chair']}}, {say: 'New or getting worse', reply: 'Then we stop here for today. I cannot assess it. Please speak to a clinician before your next session.'}]},
+        {say: 'My knee is sore today', reply: 'Is it a soreness you know that has not changed, or is it new or getting worse?', ask: [{say: 'The soreness I know', reply: 'Then I would do one set of squats today instead of two, with more rest.', change: ['Squat to a high chair: two sets', 'Squat to a high chair: one set'], also: 'app', effect: {fewer: ['Squat to a high chair']}}, {say: 'New or getting worse', stops: true, reply: 'Then we stop here for today. I cannot assess it. Please speak to a clinician before your next session.'}]},
         {say: 'Leave out lunges from now on', reply: 'Then I would keep lunges and split squats off your plan until you tell me otherwise.', change: ['Leave-out list: empty', 'Leave-out list: lunges, split squats']},
         {say: 'My physical therapist gave me limits', reply: 'Their advice comes first. Add the limits to your profile, and I will plan inside them. Every plan shows them at the top.'}
       ]
@@ -208,7 +211,7 @@ export const CONTENT = {
       title: 'Talk about what you want to keep doing.',
       text: 'Tell the coach what matters in your days. It uses that to choose movements and to explain them.',
       talk: [
-        {say: 'I want to keep taking the stairs', reply: 'Then step-ups should have a steady place in your week.', change: ['Step-ups once a week', 'Step-ups twice a week, with a rail or wall nearby'], also: 'week', effect: {week: {names: {'Balance and legs': 'Balance, step-ups'}}}},
+        {say: 'I want to keep taking the stairs', reply: 'Then step-ups should have a steady place in your week.', change: ['Step-ups once a week', 'Step-ups twice a week, with a rail or wall nearby'], also: 'week', effect: {week: {notes: {'Balance and legs': 'plus step-ups'}}}},
         {say: 'I am away for two weeks', reply: 'Then I would leave you two short sessions that need no equipment. Your plan will wait for you.', change: ['While you are away: three sessions a week', 'While you are away: two short sessions a week, body weight only']},
         {say: 'Can we do more for balance?', reply: 'Yes. I would add a one-leg stand near a wall at the end of two sessions.', change: ['Cool-down', 'One-leg stand near a wall, then cool-down'], also: 'app', effect: {swap: {'Cool-down': ['Balance and cool-down', 'One-leg stand near a wall, then slow breathing']}}}
       ]
