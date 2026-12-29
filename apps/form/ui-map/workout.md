@@ -17,8 +17,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Workout; Today > the main button
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
-- States: loading; load error; no plans; plans; newer plans omitted; choose again when the selected plan disappears; resume available; start pending; start unknown; start failed; resume failed; a workout was already in progress; shortened; shortened version expired; sets or a finish waiting to save; a set was refused
-- Test ids: `screen-workout-start` `a-workout-start-title` `a-resume` `a-create-plan` `a-start-plan-*` `a-start`
+- States: loading; load error; Start waits for a current workout check, with Try again on failure; no plans; plans; newer plans omitted; choose again when the selected plan disappears; resume available; start pending; start unknown; start failed; resume failed; a workout was already in progress; shortened; shortened version expired; sets or a finish waiting to save; a set was refused
+- Test ids: `screen-workout-start` `a-workout-start-title` `a-resume` `a-create-plan` `a-start-plan-*` `a-start` `a-workout-retry-active`
 
 ## Active workout
 
@@ -36,6 +36,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout > all movements button
 - Reachable: Shipped
 - Source: [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx)
+- States: current movement marked; sets done for each movement
 
 ## Edit set sheet
 

@@ -153,7 +153,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: "Sources" link on either "why it matters" screen
 - Reachable: Shipped
 - Source: [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx)
-- States: open; closed
+- States: open; closed; link failed, try again
 - Test ids: `a-sources-sheet` `a-sources-close` `a-source` `a-sources`
 
 ## Urgent-care sheet

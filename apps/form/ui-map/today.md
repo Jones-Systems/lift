@@ -10,7 +10,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 
 - `a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.
 - The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.
-- Accounts with source-format plans get a "Source training display is unavailable." notice. Today still offers Settings and Plan.
+- Accounts with source-format plans get a "This version of Form can’t show this workout." notice. Today still offers Settings and Plan.
 - A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab.
 
 ## Today

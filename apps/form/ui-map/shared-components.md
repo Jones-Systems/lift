@@ -12,7 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Imported by every product screen
 - Reachable: Shipped
 - Source: [features/shared/ui.tsx](../src/features/shared/ui.tsx), [features/shared/customization/resolver.ts](../src/features/shared/customization/resolver.ts)
-- States: screen; nav; footer; rows; sheet; fields; notice; account theme, spacing, corners and font scale; selected choice with secondary detail on a tinted surface
+- States: screen; nav; footer; rows; sheet; fields; notice; account theme, spacing, corners and font scale; selected choice with secondary detail on a tinted surface; footer scrolls with the page at large text sizes
 - Test ids: `a-back` `a-wordmark` `a-question` `a-step` `a-open-mat-art` `a-footer` `a-continue` `a-footer-secondary` `a-mic` `a-source` `a-sources`
 
 ## Training parts (parts.tsx)
@@ -101,12 +101,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Used by the product screens
 - Reachable: Shipped
 - Source: [features/shared/screenFocus.tsx](../src/features/shared/screenFocus.tsx), [features/shared/announce.ts](../src/features/shared/announce.ts), [features/shared/Settled.tsx](../src/features/shared/Settled.tsx), [features/shared/fitText.ts](../src/features/shared/fitText.ts)
-- States: VoiceOver goes to a new page’s title; results spoken; new buttons ignore touches briefly
+- States: VoiceOver goes to a new page’s title; sheet title on presentation and page title on dismissal; sheets open without sliding with Reduce Motion; hidden workouts stay quiet; new buttons ignore touches briefly; results spoken
 
 ## Build stamp and service check
 
 - Map id: `shared.build-info`
-- How you get there: Bottom of Settings; the sign-in screen until the server has answered
+- How you get there: Bottom of Settings in development builds; The sign-in screen until the server has answered
 - Reachable: Shipped
 - Source: [features/shared/BuildInfo.tsx](../src/features/shared/BuildInfo.tsx)
 - Test ids: `form-build-stamp` `form-service-status`

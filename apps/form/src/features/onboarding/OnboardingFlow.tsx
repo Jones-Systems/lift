@@ -20,8 +20,8 @@ import { isAdult, planInput, trainingAnswer } from '../baseline/model';
 import { createBaselineStore, recordInjuryProgress, updateSavedBaseline, type CheckStatus } from '../baseline/store';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
-  Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
-  ToggleRow, Txt,
+  Screen, Section, Segmented, Sheet, SheetHost, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
+  ToggleRow, Txt, useScreenTitle,
 } from '../shared/ui';
 import {
   AREAS, CM_PER_IN, COACH_STYLES, DAYS, GOALS, KG_PER_LB, MINUTES, TEXT_LIMITS,
@@ -678,10 +678,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           {nav()}
           <Gutter>
             <Eyebrow text="Why this matters" />
-            <View style={s.statBlock}>
-              <Txt role="stat" testID="a-stat" accessibilityLabel="One in four">1 in 4</Txt>
-              <Txt role="sectionTitle" accessibilityRole="header" testID="a-question">U.S. adults have pain on most days.</Txt>
-            </View>
+            <OutcomeHeading />
             <Txt role="body" style={s.gap16}>For many long-lasting back, hip and knee problems, guidelines recommend exercise. Strength around a sore spot can help you do more of what you want.</Txt>
             <Txt role="bodyStrong" style={s.gap16}>Our aim is less pain getting in your way, built up at your pace.</Txt>
             <SourceNote text="CDC, National Health Interview Survey 2023: 24.3% of adults had pain most days or every day. General information, not medical advice."
@@ -950,14 +947,21 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   }
 
   return (
-    <>
+    <SheetHost>
       {/* Buttons sit in the same place on every page, so a double-tap could answer or skip the next one unseen. */}
       <Settled page={stack} style={s.flex}>
         <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
       </Settled>
       {overlays}
-    </>
+    </SheetHost>
   );
+}
+
+function OutcomeHeading() {
+  return <View ref={useScreenTitle()} style={s.statBlock} accessible accessibilityRole="header" accessibilityLabel="One in four U.S. adults have pain on most days.">
+    <Txt role="stat" testID="a-stat">1 in 4</Txt>
+    <Txt role="sectionTitle" testID="a-question">U.S. adults have pain on most days.</Txt>
+  </View>;
 }
 
 /* ---------------- ready (signature moment) ---------------- */
@@ -1048,12 +1052,18 @@ const SOURCES = {
 
 /** DGR-011: v1 draws "See sources" but no sources view; this lists the copy.md citations and opens them. */
 function SourcesSheet({ which, onClose }: { which: 'pain' | 'plans' | null; onClose: () => void }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const open = async (url: string) => {
+    setFailed(null);
+    try { await Linking.openURL(url); } catch { setFailed(url); }
+  };
   return (
-    <Sheet visible={!!which} title="Sources" onClose={onClose} closeTestID="a-sources-close" testID="a-sources-sheet">
+    <Sheet visible={!!which} title="Sources" onClose={() => { setFailed(null); onClose(); }} closeTestID="a-sources-close" testID="a-sources-sheet">
       {(which ? SOURCES[which] : []).map((source) => (
         <View key={source.url} style={s.tight}>
           <Txt role="body">{source.text}</Txt>
-          <PlainAction label="Open source" onPress={() => void Linking.openURL(source.url)} accessibilityLabel={`Open source: ${source.text}`} />
+          {failed === source.url ? <Notice kind="error" text="Couldn’t open this link. Please try again." announce /> : null}
+          <PlainAction label="Open source" onPress={() => void open(source.url)} accessibilityLabel={`Open source: ${source.text}`} />
         </View>
       ))}
       <Txt role="meta" tone="secondary">General information, not medical advice.</Txt>

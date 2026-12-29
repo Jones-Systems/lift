@@ -68,7 +68,7 @@ export type SourceTrainingRenderer = (ctx: SourceTrainingSlotContext) => ReactNo
 function isSourcePlan(plan: StoredPlan): plan is SourcePlan { return 'schema' in plan; }
 function isSourceSession(session: StoredWorkoutSession): session is SourceWorkoutSession { return isSourcePlan(session.planSnapshot); }
 function sourceUnavailable(): ServerError {
-  return { status: 0, code: 'source_training_unavailable', message: 'Source training display is unavailable.', effectUnknown: false };
+  return { status: 0, code: 'source_training_unavailable', message: 'This version of Form can’t show this workout.', effectUnknown: false };
 }
 // A mixed page is never filtered into an apparently complete legacy page or numeric total.
 function legacyHistory(value: Remote<StoredHistory>): Remote<History> {
@@ -196,7 +196,11 @@ function TrainingHome(ctx: TrainingProps) {
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const getSource = useCallback(async () => {
     if (!isCurrent()) return null;
-    acquisition.current ??= owner.current.resources.sourceTraining();
+    acquisition.current ??= owner.current.resources.sourceTraining().catch(error => {
+      // Share a pending read, but let Try again acquire a new reader after failure.
+      acquisition.current = null;
+      throw error;
+    });
     const result = await acquisition.current;
     if (!isCurrent()) return null;
     port.current = result;
@@ -361,8 +365,10 @@ function TrainingHome(ctx: TrainingProps) {
       if (outdated) void latest.current.reload();
     } finally { startFlight.current = false; }
   };
+  const activeRead = currentVersion.current;
   const startPlan = (plan: StoredPlan, itemIds?: readonly string[]) => {
     if (!isCurrent() || startFlight.current || startCommand.current || activeOwner.current || resumeFlight.current) return;
+    if (activeRead !== currentVersion.current || active.status !== 'ready' || active.refreshing || active.refreshError) return;
     let captured: StoredPlan;
     try { captured = freezePlan(plan); } catch { return; }
     if (captured.archived) return;
@@ -370,7 +376,7 @@ function TrainingHome(ctx: TrainingProps) {
     // Even the default row becomes an explicit choice once Start is pressed.
     if (!isSourcePlan(captured)) setSelectedPlan(captured.id);
     const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision, ...(itemIds ? { itemIds: Object.freeze([...itemIds]) } : {}) });
-    const another = active.status === 'ready' && active.value !== null;
+    const another = active.value !== null;
     void sendStart({ plan: captured, payload, another, key: startKey.keyFor({ ...payload, another }), state: { status: 'pending' } }, false);
   };
   const retryStart = () => {
@@ -434,10 +440,13 @@ function TrainingHome(ctx: TrainingProps) {
   const numericStats = legacyStats(stats), legacySession = legacyDetail(detail);
   const known: Remote<StoredWorkoutSession | null> = current.status !== 'ready' ? current
     : current.value !== undefined ? { ...current, value: current.value }
-    : history.status === 'ready' ? { ...history, value: activeFrom(history.value) } : history;
+    : history.status === 'ready' ? { ...history, value: activeFrom(history.value),
+      refreshing: current.refreshing || history.refreshing, refreshError: current.refreshError ?? history.refreshError } : history;
   // A workout that was left before the server could be asked about it is still in progress.
   const leftOpen = heldNow.find((x) => x.status === 'active');
-  const active = leftOpen && !(known.status === 'ready' && known.value) ? ready<StoredWorkoutSession | null>(leftOpen) : known;
+  const active: Remote<StoredWorkoutSession | null> = leftOpen && !(known.status === 'ready' && known.value)
+    ? { status: 'ready', value: leftOpen, refreshing: known.status === 'loading' || (known.status === 'ready' && known.refreshing),
+      refreshError: known.status === 'error' ? known.error : known.status === 'ready' ? known.refreshError : null } : known;
   const activeRemote: Remote<WorkoutSession | null> = active.status !== 'ready' ? active
     : active.value && isSourceSession(active.value) ? { status: 'error', error: sourceUnavailable() } : { ...active, value: active.value };
   const activeSession = activeRemote.status === 'ready' ? activeRemote.value
@@ -547,7 +556,7 @@ function TrainingHome(ctx: TrainingProps) {
       back: () => { if (canPresent()) popProgress(); }, refresh: () => { if (canPresent()) refreshAll(); },
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
     }) : <>
-      <Notice kind="info" text="Source training display is unavailable." />
+      <Notice kind="info" announce text={sourceUnavailable().message} />
       {rootTab === 'today' ? <>
         <PlainAction label="Settings" onPress={ctx.openSettings} />
         <PlainAction label="Plan" onPress={ctx.openPlans} />
@@ -701,6 +710,10 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
   const finished = (session: SourceWorkoutSession, elsewhere: boolean, said: WorkoutNotice): void => onCompleted(session, elsewhere, unseen.current(said), workout.storagePending());
   const workout = useSourceWorkout({ resources, initial, known, isCurrent, isWatched, onUnauthenticated, onCompleted: finished, onChanged, pending, restTiming: foregroundRestTiming });
+  // Only the transition matters. A hidden timer must not interrupt the current page or replay on return.
+  useEffect(() => {
+    if (workout.rest?.status === 'finished' && isWatched() && isCurrent()) AccessibilityInfo.announceForAccessibility('Rest finished.');
+  }, [workout.rest?.status]);
   const unseen = useRef<(said: WorkoutNotice) => string | null>(() => null);
   unseen.current = useWaiting(workout, { open, shown, isCurrent, onWaiting, onDone });
   useFinishedAway(workout, shown, finished, onElsewhere);
@@ -735,7 +748,7 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
   return ctx.renderSourceTraining ? <>{ctx.renderSourceTraining({ kind: 'workout', workout: guarded,
     feedback: guardTrainingFeedback(feedback, canPresent),
     onLeave: () => { if (canPresent()) leaving.onBack(); },
-  })}{refused}{leaving.sheet}</> : <Notice kind="info" text="Source training display is unavailable." />;
+  })}{refused}{leaving.sheet}</> : <Notice kind="info" announce text={sourceUnavailable().message} />;
 }
 
 function ActiveWorkout({ ctx, initial, known, stats, history, movement, open, shown, exercises, loadUnit, unresolved, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {

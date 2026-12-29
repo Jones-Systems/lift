@@ -30,6 +30,7 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
   n: number; reps: number; weightKg: number; unit: LoadUnit; status: RowStatus;
   onPress?: () => void; onRetry?: () => void; onConfirm?: () => void; testID?: string;
 }) {
+  const { large } = useTextScale();
   const struck = status === 'voided';
   const text = `Set ${n} · ${plural(reps, 'rep', 'reps')} · ${loadLabel(weightKg, unit)}`;
   const trailing: ReactNode = (() => {
@@ -62,15 +63,15 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
   const spoken = { accessibilityLabel: label, ...(onPress ? { accessibilityRole: 'button' as const } : {}) };
   const body = (
     <>
-      <Txt role="body" {...(split ? { accessible: true, ...spoken } : {})} style={[s.flex, tabular, struck && s.struck]}
+      <Txt role="body" {...(split ? { accessible: true, ...spoken } : {})} style={[!large && s.flex, tabular, struck && s.struck]}
         tone={struck ? 'secondary' : 'ink'}>{text}</Txt>
       {trailing}
     </>
   );
-  if (!onPress) return <View testID={testID} {...(split ? {} : { accessible: true, ...spoken })} style={s.setRow}>{body}</View>;
+  if (!onPress) return <View testID={testID} {...(split ? {} : { accessible: true, ...spoken })} style={[s.setRow, large && s.stacked]}>{body}</View>;
   return (
     <Pressable testID={testID} {...(split ? { accessible: false } : spoken)} onPress={onPress}
-      style={({ pressed }) => [s.setRow, pressed && s.pressed]}>
+      style={({ pressed }) => [s.setRow, large && s.stacked, pressed && s.pressed]}>
       {body}
     </Pressable>
   );
@@ -80,7 +81,7 @@ function State({ icon, tone, text }: { icon: 'loader-circle' | 'triangle-alert' 
   return (
     <View style={s.state}>
       <Icon name={icon} size={L.icon.inline} color={t.color[tone]} />
-      <Txt role="meta" tone={tone}>{text}</Txt>
+      <Txt role="meta" tone={tone} style={s.shrink}>{text}</Txt>
     </View>
   );
 }
@@ -112,12 +113,13 @@ export function TargetTable({ target, rows, unit, loadLabel: label, onPress, onR
         const note = row.status === 'voided' ? TC.removed : row.status === 'draft' || row.status === 'unknown' ? TC.unconfirmed
           : row.status === 'pending' ? TC.saving : row.status === 'waiting' ? TC.waiting
           : row.status === 'waiting-to-remove' ? TC.waitingToRemove : row.status === 'removing' ? TC.removing : null;
-        const label = `Set ${row.n}. Target ${targetText}. Done ${done}${note ? `, ${note}` : ''}`;
+        const label = row.current ? `Current set ${row.n}. Target ${targetText}.`
+          : `Set ${row.n}. Target ${targetText}. Done ${done}${note ? `, ${note}` : ''}`;
         const content = large ? (
           <View style={s.tCard}>
             <Txt role="bodyStrong">{`Set ${row.n}`}</Txt>
             <Txt role="body">{`Target ${targetText}`}</Txt>
-            <Txt role="body" style={struck && s.struck}>{`Done ${done}`}</Txt>
+            <Txt role="body" style={struck && s.struck}>{row.current ? 'Current' : `Done ${done}`}</Txt>
             {note ? <Txt role="meta" tone={row.status === 'unknown' || row.status === 'draft' ? 'warning' : 'secondary'}>{note}</Txt> : null}
           </View>
         ) : (
@@ -125,7 +127,7 @@ export function TargetTable({ target, rows, unit, loadLabel: label, onPress, onR
             <Txt role="bodyStrong" style={[s.tSet, tabular]}>{String(row.n)}</Txt>
             <Txt role="body" style={[s.flex, tabular]}>{targetText}</Txt>
             <View style={s.flex}>
-              <Txt role="body" tone={struck ? 'secondary' : 'ink'} style={[tabular, struck && s.struck]}>{done}</Txt>
+              <Txt role="body" tone={struck ? 'secondary' : 'ink'} style={[tabular, struck && s.struck]}>{row.current ? 'Current' : done}</Txt>
               {note ? <Txt role="meta" tone={row.status === 'unknown' || row.status === 'draft' ? 'warning' : 'secondary'}>{note}</Txt> : null}
             </View>
           </>
@@ -133,15 +135,16 @@ export function TargetTable({ target, rows, unit, loadLabel: label, onPress, onR
         const style = [s.tRow, row.current && s.tCurrent, large && s.tRowLarge];
         if (row.status === 'unknown' && onRetry) {
           return (
-            <View key={row.n} style={style}>
-              <View style={s.tCells} accessible accessibilityLabel={label}>{content}</View>
+            <View key={row.n} style={[...style, large && s.stacked]}>
+              <View style={!large && s.tCells} accessible accessibilityLabel={label}>{content}</View>
               <PlainAction label={TC.tryAgain} accessibilityLabel={`${TC.tryAgain}, set ${row.n}`} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
             </View>
           );
         }
         if (!onPress || !row.set || row.readOnly || row.status === 'voided') return <View key={row.n} style={style} accessible accessibilityLabel={label}>{content}</View>;
         return (
-          <Pressable key={row.n} accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
+          <Pressable key={row.n} accessibilityRole="button" accessibilityLabel={label} disabled={row.status !== 'saved' && row.status !== 'draft'}
+            onPress={() => onPress(row)}
             style={({ pressed }) => [...style, pressed && s.pressed]}>
             {content}
           </Pressable>
@@ -210,6 +213,8 @@ export function WeekBars({ weeks }: { weeks: readonly { start: Date; count: numb
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
   pressed: { backgroundColor: t.color.selection },
   struck: { textDecorationLine: 'line-through' },
   last: { borderBottomWidth: 0 },
@@ -228,7 +233,7 @@ const s = StyleSheet.create({
   tHead: { minHeight: L.frame.minimumTarget },
   tSet: { width: L.targetTable.setColumn },
   tCurrent: { backgroundColor: t.color.selection },
-  tCard: { flex: 1, gap: t.space.s4 },
+  tCard: { flexGrow: 1, flexShrink: 1, gap: t.space.s4 },
   statRow: {
     gap: t.space.s4, paddingVertical: t.space.s12, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },

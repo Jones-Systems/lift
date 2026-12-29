@@ -10,7 +10,7 @@ import { PolicyRows, policyLinks } from '../features/shared/policyLinks';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction,
-  Screen, Segmented, Sheet, StatusLine, Subtitle, Title, ToggleRow, Txt,
+  Screen, Segmented, Sheet, SheetHost, StatusLine, Subtitle, Title, ToggleRow, Txt,
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import { useTextScale } from '../variants/a/theme';
@@ -132,7 +132,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
     : <StatusLine text={facts.accountDeletion.description} testID="a-deletion-status" />;
 
-  return <>
+  return <SheetHost>
     {page === 'privacy' ? <PrivacyScreen model={model} deletion={<>
       {exporter ? <PlainAction label="Export your data" captureId="a-row-export" disabled={blocked}
         onPress={() => { if (!blocked && exporter.isCurrent()) setShowExport(true); }} /> : null}
@@ -271,7 +271,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           <PlainAction label="Sign out" tone="ink" chevron={null} captureId="a-sign-out"
             disabled={blocked && snapshot.session?.command !== 'signOut'} onPress={() => openConfirmation('signOut')} />
           {deletion}
-          <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} />
+          {typeof __DEV__ !== 'undefined' && __DEV__ ? <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} /> : null}
         </SettingsGroup>
       </Screen>
     )}
@@ -296,7 +296,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         action={sessionState.status === 'unknown' ? snapshot.canRetry ? { label: 'Try again', onPress: model.onRetrySession } : null
           : { label: 'Try again', onPress: () => { if (confirmation) model.onSessionCommand(confirmation); } }} /> : null}
     </Sheet>
-  </>;
+  </SheetHost>;
 }
 
 const sessionLabels: Record<SessionCommand, string> = {

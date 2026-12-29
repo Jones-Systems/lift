@@ -12,7 +12,8 @@ import { useTypeStyle, useEssentialOutline, useTextScale } from '../../variants/
 import { useFitText } from './fitText';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
-import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
+import { ScreenTitleFocus, useScreenTitle, useSheetFocus } from './screenFocus';
+import { useReduceMotion } from './motionProvider';
 import { L, t } from './tokens';
 import { formalFonts } from './customization/tokens';
 import { useUiCustomization } from './customization/provider';
@@ -24,7 +25,8 @@ export { FoundationProvider, ShellStack } from './foundation';
 export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
 export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
 export { TabTransition } from './motionTransitions';
-export { HiddenScreens, useScreenTitle } from './screenFocus';
+export { useReduceMotion } from './motionProvider';
+export { HiddenScreens, SheetHost, useScreenTitle } from './screenFocus';
 export { useToast, type ToastApi, type ToastOptions } from './toast';
 
 export function selectionHaptic() {
@@ -47,9 +49,15 @@ export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: st
 function ScreenFrame({ nav, children, footer, testID, onTouchStart }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const { theme } = useUiCustomization();
+  const { large } = useTextScale();
   const paper = theme && { backgroundColor: theme.paper };
-  // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
+  // A floating footer needs its full height reserved. At accessibility sizes it can
+  // fill the whole viewport, so let it scroll with the last question instead.
   const [footerHeight, setFooterHeight] = useState(0);
+  const buttons = footer ? (
+    <View testID={testID ? `${testID}-footer` : undefined} onLayout={large ? undefined : e => setFooterHeight(e.nativeEvent.layout.height)}
+      style={[s.footer, !large && s.floating, paper, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View>
+  ) : null;
   return (
     <KeyboardAvoidingView testID={testID} onTouchStart={onTouchStart} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* The status bar handles taps above the safe area, even when Back scrolls underneath it. */}
@@ -57,12 +65,10 @@ function ScreenFrame({ nav, children, footer, testID, onTouchStart }: ScreenProp
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}
-        <View testID={testID ? `${testID}-end` : undefined} style={[s.scrollPad, !!footer && footerHeight > SCROLL_PAD && { height: footerHeight }]} />
+        {large ? buttons : null}
+        {!large || !footer ? <View testID={testID ? `${testID}-end` : undefined} style={[s.scrollPad, !!footer && footerHeight > SCROLL_PAD && { height: footerHeight }]} /> : null}
       </ScrollView>
-      {footer ? (
-        <View testID={testID ? `${testID}-footer` : undefined} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-          style={[s.footer, paper, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View>
-      ) : null}
+      {!large ? buttons : null}
     </KeyboardAvoidingView>
   );
 }
@@ -78,7 +84,7 @@ export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack
         <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={back === 'Back' || back === 'Cancel' ? back : `Back to ${back}`} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
           <Icon name="chevron-left" size={L.icon.standard} color={theme?.actionText ?? t.color.action} />
-          {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
+          {collapse ? null : <Txt role="body" tone="action" style={s.shrink}>{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
       {trailing ?? null}
@@ -95,7 +101,7 @@ export function Gutter({ children, style }: { children: ReactNode; style?: Style
 }
 
 export function Title({ text, display, testID }: { text: string; display?: boolean; testID?: string }) {
-  return <Txt ref={useScreenTitle()} role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
+  return <Txt ref={useScreenTitle()} maxFontSizeMultiplier={0} role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
 }
 
 /** The one line of a page that only waits. VoiceOver goes to it, because there is no title. */
@@ -155,7 +161,7 @@ export function OutlineAction({ label, onPress, disabled, loading, testID, icon,
       disabled={inactive} onPress={onPress}
       style={({ pressed }) => [s.outline, outline, theme && { backgroundColor: theme.surface, borderColor: theme.controlBorder, borderRadius: theme.radius.button }, disabled && s.outlineDisabled, pressed && s.pressed]}>
       {glyph ? <Icon name={glyph} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} /> : null}
-      <Txt role="button" tone={disabled ? 'secondary' : 'ink'} style={wrapLabel ? s.wrappedLabel : undefined}>{label}</Txt>
+      <Txt role="button" tone={disabled ? 'secondary' : 'ink'} style={wrapLabel ? s.wrappedLabel : s.shrink}>{label}</Txt>
     </Pressable>
   );
 }
@@ -196,7 +202,8 @@ export function TextAnswer(props: TextAnswerProps) {
   return (
     <View>
       {label ? <Txt role="meta" tone="secondary">{label}</Txt> : null}
-      <View testID={testID} style={[s.answer, outline, !onMic && s.answerNoMic, focused && s.answerFocused, invalid && s.answerError, label ? s.answerLabelled : null]}>
+      <View testID={testID} style={[s.answer, outline, !onMic && s.answerNoMic, focused && s.answerFocused, invalid && s.answerError,
+        !onMic && !props.trailing && { paddingVertical: t.space.s4 }, label ? s.answerLabelled : null]}>
         <TextInput
           testID={testID ? `${testID}-input` : undefined}
           value={value}
@@ -284,7 +291,7 @@ export function ChipChoice({ label, selected, onPress, testID, disabled }: {
       disabled={!!disabled} onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
-      <Txt role="bodyStrong">{label}</Txt>
+      <Txt role="bodyStrong" style={s.shrink}>{label}</Txt>
     </Pressable>
   );
 }
@@ -311,7 +318,7 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID,
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined} accessibilityLabel={inGroup(item.label, label)} disabled={disabled}
-            accessibilityRole="radio" aria-checked={on}
+            accessibilityRole="radio" aria-checked={on} hitSlop={scaled ? undefined : { top: L.segmented.padding, bottom: L.segmented.padding }}
             onPress={() => { selectionHaptic(); onSelect(item.value); }}
             style={[s.segment, fill && (scaled ? s.segmentFillScaled : s.segmentFill), scaled && s.segmentScaled, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
@@ -343,6 +350,7 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
 }) {
   const outline = useEssentialOutline();
   const stacked = useStackedFields();
+  const { large } = useTextScale();
   const fit = useFitText();
   const withMessage = !!errorMessage;
   const step = (delta: -1 | 1) => { if (!disabled) onStep(delta); };
@@ -355,14 +363,14 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
       <View style={s.fieldRow}>
         <StepButton icon="minus" label={`Decrease ${label}`} disabled={disabled} onPress={() => step(-1)} />
         {/* Only the value is adjustable, so both buttons stay reachable for VoiceOver and Voice Control. */}
-        <View ref={fit} testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
+        <View ref={large ? undefined : fit} testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
           accessibilityLabel={label} accessibilityValue={{ text: value }} accessibilityState={{ disabled: !!disabled }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => {
             if (e.nativeEvent.actionName === 'increment') step(1);
             else if (e.nativeEvent.actionName === 'decrement') step(-1);
           }}>
-          <Txt role="value" style={s.fieldValueText} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
+          <Txt role="value" style={s.fieldValueText} numberOfLines={large ? undefined : 1} adjustsFontSizeToFit={!large}>{value}</Txt>
         </View>
         <StepButton icon="plus" label={`Increase ${label}`} disabled={disabled} onPress={() => step(1)} />
       </View>
@@ -431,7 +439,9 @@ export function ToggleRow({ label, detail, value, onValueChange, testID, waiting
         <Txt role="bodyStrong">{label}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      <Switch accessibilityLabel={label} accessibilityHint={waiting ? 'Not available until the last change is saved.' : undefined} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
+      <Switch accessibilityLabel={label} accessibilityRole="switch" accessibilityState={{ checked: value, disabled: !!waiting }}
+        hitSlop={{ top: SWITCH_SLOP, bottom: SWITCH_SLOP }} accessibilityHint={waiting ? 'Not available until the last change is saved.' : undefined}
+        value={value} onValueChange={waiting ? undefined : onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
     </View>
   );
 }
@@ -500,13 +510,16 @@ export function Sheet({ visible, title, onClose, children, actions, closeTestID,
   closeTestID?: string; testID?: string; large?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const reduced = useReduceMotion();
+  const focus = useSheetFocus(visible);
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle={large ? 'pageSheet' : 'formSheet'} onRequestClose={onClose}>
+    <Modal visible={visible} animationType={reduced ? 'none' : 'slide'} presentationStyle={large ? 'pageSheet' : 'formSheet'}
+      onShow={focus.onShow} onDismiss={focus.onDismiss} onRequestClose={onClose}>
       <ScrollView testID={testID} style={s.sheet} contentContainerStyle={[s.sheetContent, { paddingBottom: insets.bottom + L.sheet.paddingBottom }]}
-        accessibilityViewIsModal keyboardShouldPersistTaps="handled">
+        accessibilityViewIsModal onAccessibilityEscape={onClose} keyboardShouldPersistTaps="handled">
         <View style={s.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={s.sheetHead}>
-          <Txt role="sectionTitle" accessibilityRole="header" style={s.sheetTitle}>{title}</Txt>
+          <Txt ref={focus.title} maxFontSizeMultiplier={0} role="sectionTitle" accessibilityRole="header" style={s.sheetTitle}>{title}</Txt>
           <Pressable testID={closeTestID} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.close}>
             <Icon name="x" size={L.icon.standard} color={t.color.ink} />
           </Pressable>
@@ -552,13 +565,16 @@ export function Spinner({ label }: { label?: string }) {
 /** Space after a page's content: a gap and one button. */
 const SCROLL_PAD = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
 
+const SWITCH_SLOP = Math.ceil((L.frame.minimumTarget - L.switch.height) / 2);
 const s = StyleSheet.create({
+  shrink: { flexShrink: 1 },
   fill: { flex: 1, backgroundColor: t.color.canvas },
   page: { flexGrow: 1 },
   navSpacer: { minHeight: L.frame.navHeight },
   scrollPad: { height: SCROLL_PAD },
+  floating: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   footer: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.color.canvas,
+    backgroundColor: t.color.canvas,
     paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter,
   },
   footerStack: { gap: L.footer.gap },
@@ -604,7 +620,7 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.focus, borderColor: t.color.error,
     paddingVertical: L.composer.paddingY - t.stroke.control, paddingLeft: L.composer.paddingX - t.stroke.control,
   },
-  answerInput: { flex: 1, minWidth: 0, color: t.color.ink, paddingVertical: t.space.s0 },
+  answerInput: { flex: 1, minWidth: L.frame.minimumTarget, minHeight: L.frame.minimumTarget, color: t.color.ink, paddingVertical: t.space.s0 },
   mic: {
     width: L.textAnswer.micTarget, height: L.textAnswer.micTarget, borderRadius: t.radius.capsule,
     backgroundColor: t.color.selection, alignItems: 'center', justifyContent: 'center',
@@ -648,7 +664,7 @@ const s = StyleSheet.create({
   segmentFill: { flex: 1, minWidth: t.space.s0, paddingHorizontal: t.space.s0 },
   segmentFillScaled: { flexGrow: 1 },
   segmentedScaled: { flexWrap: 'wrap', flexShrink: 1 },
-  segmentScaled: { minHeight: L.segmented.height - 2 * L.segmented.padding, flexShrink: 1 },
+  segmentScaled: { minHeight: L.frame.minimumTarget, flexShrink: 1 },
   segmentSelected: { backgroundColor: t.color.surface, borderWidth: t.stroke.selection, borderColor: t.color.ink },
   fields: { flexDirection: 'row', gap: L.field.pairGap },
   fieldsStacked: { flexDirection: 'column' },
@@ -662,7 +678,7 @@ const s = StyleSheet.create({
   fieldFocused: { borderWidth: t.stroke.focus, borderColor: t.color.ink, padding: t.space.s12 },
   fieldError: { borderWidth: t.stroke.focus, borderColor: t.color.error, padding: t.space.s12 },
   fieldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: L.field.innerGap },
-  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth },
+  fieldValue: { flex: 1, minWidth: L.field.valueMinWidth, minHeight: L.frame.minimumTarget, justifyContent: 'center' },
   fieldValueText: { textAlign: 'center' },
   step: {
     width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule,

@@ -339,7 +339,7 @@ test('source-unavailable Today keeps Settings and Plan reachable with only Today
     duration: { kind: 'estimated-range', minMinutes: 20, maxMinutes: 30 },
   }]);
   expect(labels()).toEqual(['Today', 'Coach']);
-  expect(screen.getByText('Source training display is unavailable.')).toBeTruthy();
+  expect(screen.getByText('This version of Form can’t show this workout.')).toBeTruthy();
   await press('Settings');
   expect(openSettings).toHaveBeenCalledTimes(1);
   await press('Plan');
@@ -351,7 +351,7 @@ test('source-unavailable Today keeps Settings and Plan reachable with only Today
   await press('View plans');
   expect(openPlans).toHaveBeenCalledTimes(2);
   await press('View workout');
-  expect(screen.getByText('Source training display is unavailable.')).toBeVisible();
+  expect(screen.getByText('This version of Form can’t show this workout.')).toBeVisible();
 });
 
 test('a selected row keeps secondary text readable on the actual tinted surface', async () => {

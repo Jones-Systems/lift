@@ -42,6 +42,13 @@ function ErrorNotice({ remote, onRetry, pageTitle }: { remote: Remote<unknown>; 
   return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce pageTitle={pageTitle} action={{ label: TC.tryAgain, onPress: onRetry }} />;
 }
 
+function HistoryNotice({ history, retry }: { history: Remote<History>; retry(): void }) {
+  if (history.status === 'ready' && history.refreshError) {
+    return <Notice kind="info" text="We couldn’t update your workout history." announce action={{ label: TC.tryAgain, onPress: retry }} />;
+  }
+  return <ErrorNotice remote={history} onRetry={retry} />;
+}
+
 /** In place of the offer to create a plan, while nobody knows yet whether there is one. */
 function UnreadPlans({ error, retry }: PlansUnread) {
   return error === null ? <LoadingSkeleton /> : <Notice kind="error" text={error} announce action={{ label: TC.tryAgain, onPress: retry }} />;
@@ -111,15 +118,15 @@ type RecentProps = {
   onRefresh(): void; onOpenSession(id: string): void; onOpenHistory(): void;
 };
 function RecentWorkouts({ appMode, history, loadUnit, count, onRefresh, onOpenSession, onOpenHistory }: RecentProps) {
-  if (history.status === 'ready' && !history.value.items.length) return null;
+  if (history.status === 'ready' && !history.value.items.length && !history.refreshError) return null;
   return <Section>
     <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
-    <ErrorNotice remote={history} onRetry={onRefresh} />
+    <HistoryNotice history={history} retry={onRefresh} />
     {history.status === 'loading' ? <Spinner label="Loading recent workouts" /> : null}
     {history.status === 'ready' ? history.value.items.slice(0, count).map((x, i, list) => (
       <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
     )) : null}
-    {history.status === 'ready' ? <PlainAction label="See all workouts" captureId="a-history-all" onPress={onOpenHistory} /> : null}
+    {history.status === 'ready' && history.value.items.length > 0 ? <PlainAction label="See all workouts" captureId="a-history-all" onPress={onOpenHistory} /> : null}
   </Section>;
 }
 
@@ -328,8 +335,11 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
   const advanced = appMode === 'advanced';
   const selected = selectedId === null ? plans[0] : plans.find((p) => p.id === selectedId);
   const shortened = short && short.planId === selected?.id ? short : null;
+  const checking = active.status === 'loading' || (active.status === 'ready' && active.refreshing);
+  const failedCheck = active.status === 'error' || (active.status === 'ready' && !!active.refreshError);
+  const blocked = checking || failedCheck || choosing || start?.state.status === 'unknown';
   // Start sends exactly the movements listed here.
-  const begin = () => { if (selected) onStart(selected, shortened?.items.map((item) => item.id)); };
+  const begin = () => { if (selected && !blocked) onStart(selected, shortened?.items.map((item) => item.id)); };
   const resume = active.status === 'ready' ? active.value : null;
   const startState = start?.state;
   const meta = (p: Plan) => p.id === short?.planId ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, p.items.length)] : [`${p.minutes} min`,
@@ -338,8 +348,9 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
     <Screen testID="screen-workout-start" nav={<Nav leading={<Txt role="bodyStrong">Workout</Txt>} />}>
       <Gutter><Title text="Workout" testID="a-workout-start-title" /></Gutter>
       <Section>
-        <ErrorNotice remote={active} onRetry={onRetryLoad} />
-        {active.status === 'loading' ? <LoadingSkeleton /> : null}
+        {failedCheck ? <Notice kind="error" announce text="We couldn’t check for a workout in progress."
+          action={{ label: TC.tryAgain, captureId: 'a-workout-retry-active', onPress: onRetryLoad }} />
+          : checking ? <LoadingSkeleton /> : null}
         {resume ? (
           <>
             <SessionSummary eyebrow={`In progress · started ${startedAt(resume.startedAt)}`} title={resume.planSnapshot.name}
@@ -386,9 +397,9 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
           ) : null}
           {shortExpired ? <Notice kind="info" text={TC.shortExpired} announce /> : null}
           {selected ? (resume
-            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={choosing || startState?.status === 'pending' || startState?.status === 'unknown'} onPress={begin} />
+            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={blocked || startState?.status === 'pending'} onPress={begin} />
             : <PrimaryAction label="Start" captureId="a-start" loading={startState?.status === 'pending'}
-              disabled={choosing || startState?.status === 'unknown'} onPress={begin} />) : null}
+              disabled={blocked} onPress={begin} />) : null}
           {resume ? <Txt role="meta" tone="secondary">{TC.resumeFootnote}</Txt> : null}
         </Section>
       )}
@@ -415,7 +426,7 @@ function progressBlock(block: UiBlock, { appMode, stats, exercises, active, load
       </Section>
     ) : (
       <Section>
-        <View accessible accessibilityLabel={`${value.completedSessions} workouts finished`} style={s.stat} testID="a-progress-stat">
+        <View accessible accessibilityLabel={`${plural(value.completedSessions, 'workout', 'workouts')} finished`} style={s.stat} testID="a-progress-stat">
           <Txt role="stat">{String(value.completedSessions)}</Txt>
           <Txt role="body">{value.completedSessions === 1 ? 'workout finished' : 'workouts finished'}</Txt>
         </View>
@@ -454,12 +465,16 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
   const nav = <Nav leading={<Txt role="bodyStrong">Progress</Txt>} />;
   if (stats.status === 'loading') return <Screen testID="screen-stats" nav={nav}><Section><LoadingSkeleton /></Section></Screen>;
   if (stats.status === 'error') return <Screen testID="screen-stats" page="error" nav={nav}><Section><ErrorNotice pageTitle remote={stats} onRetry={onRefresh} /></Section></Screen>;
-  const value = stats.value;
+  const { value, refreshing, refreshError } = stats;
   const empty = value.completedSessions === 0 && value.confirmedSets === 0;
   const weeks = advanced ? weeksOf(trends)?.slice(-4).map(item => ({ start: new Date(`${item.start}T12:00:00`), count: item.completedSessions })) : null;
   function render(block: UiBlock) {
     switch (block.type) {
       case 'totals': case 'by_movement': case 'trends_link':
+        if (block.type === 'totals' && empty) {
+          if (refreshError) return null;
+          if (refreshing) return <Section><LoadingSkeleton /></Section>;
+        }
         return progressBlock(block, { appMode, stats, active, exercises, loadUnit, onRefresh, onStartWorkout, onOpenTrends });
       case 'report':
         if (config && reportData) return <ReportBlock settings={block.settings} weeks={trends} data={reportData} />;
@@ -477,8 +492,8 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
   return (
     <Screen testID="screen-stats" nav={nav}>
       <Gutter><Title text="Look what adds up." testID="a-progress-heading" /></Gutter>
-      {stats.refreshError ? (
-        <Section tight><Notice kind="info" announce text={TC.statsStale} action={{ label: 'Retry', onPress: onRefresh }} /></Section>
+      {refreshError ? (
+        <Section tight><Notice kind="info" announce text={empty ? 'We couldn’t update your progress.' : TC.statsStale} action={{ label: 'Retry', onPress: onRefresh }} /></Section>
       ) : null}
       {ordered(blocks, render)}
     </Screen>
@@ -536,16 +551,16 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
     <Screen testID="screen-history" nav={nav}>
       <Gutter><Title text="History" testID="a-history-title" /></Gutter>
       <Section>
-        <ErrorNotice remote={pages} onRetry={onRefresh} />
-        {pages.status === 'loading' ? <LoadingSkeleton /> : null}
-        {pages.status === 'ready' && pages.value.items.length === 0 ? (
+        <HistoryNotice history={pages} retry={onRefresh} />
+        {pages.status === 'loading' || (pages.status === 'ready' && pages.refreshing && !pages.value.items.length) ? <LoadingSkeleton /> : null}
+        {pages.status === 'ready' && !pages.refreshing && !pages.refreshError && pages.value.items.length === 0 ? (
           <EmptyBlock title={TC.statsEmptyTitle} body={TC.statsEmptyBody} action={TC.statsEmptyAction} onAction={onStartWorkout} />
         ) : null}
         {pages.status === 'ready' ? pages.value.items.map((x, i, list) => (
           <HistoryRow key={x.id} session={x} appMode={appMode} loadUnit={loadUnit} last={i === list.length - 1} onOpen={openRow} />
         )) : null}
         {pages.status === 'ready' && pages.value.items.length ? (
-          pages.value.nextBefore === null ? <Txt role="meta" tone="secondary" testID="a-history-end">{TC.historyEnd}</Txt>
+          pages.value.nextBefore === null ? !pages.refreshError && <Txt role="meta" tone="secondary" testID="a-history-end">{TC.historyEnd}</Txt>
             : more.state === 'loading' ? <Spinner label="Loading more workouts" />
               : more.error ? <Notice kind="error" text={TC.getUnavailable} action={{ label: TC.tryAgain, onPress: onLoadMore }} />
                 : <PlainAction label="Show more" captureId="a-history-more" chevron="chevron-down" onPress={onLoadMore} />

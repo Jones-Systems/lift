@@ -40,6 +40,18 @@ async function mount(over: Partial<Record<keyof SettingsSlotContext, unknown>> =
   await act(async () => {});
 }
 
+test('release Settings omits build and service diagnostics', async () => {
+  const globals = globalThis as unknown as { __DEV__: boolean };
+  const dev = globals.__DEV__;
+  try {
+    globals.__DEV__ = false;
+    await mount();
+    expect(screen.getByTestId('a-sign-out')).toBeTruthy();
+    expect(screen.queryByTestId('form-build-stamp')).toBeNull();
+    expect(screen.queryByText('Check training service')).toBeNull();
+  } finally { globals.__DEV__ = dev; }
+});
+
 test('Facebook and Phone have distinct sign-in labels in Settings', async () => {
   await mount({ settings: { ...settings, identity: { ...settings.identity, signInMethods: ['facebook', 'phone'] } } });
   expect(screen.getByText('Facebook')).toBeTruthy();
@@ -54,6 +66,7 @@ test('while a change is being saved, the reminder rows say they have to wait', a
   await press('a-unit-load-lb');
   expect(times().accessibilityState.disabled).toBe(true);
   expect(screen.getByLabelText('Workout reminders').props.accessibilityHint).toBe('Not available until the last change is saved.');
+  expect(screen.getByRole('switch', { name: 'Workout reminders' }).props.accessibilityState).toMatchObject({ disabled: true, checked: true });
   // The native switch dims when it is disabled, so it must stay enabled to look the same.
   expect(screen.getByLabelText('Workout reminders').props.disabled).toBeFalsy();
 });
@@ -92,6 +105,19 @@ const history = (count: number, more: React.ComponentProps<typeof HistoryScreen>
   pages={pages(count)} more={more} onBack={none} onOpen={none} onLoadMore={none} onRefresh={none} onStartWorkout={none} />;
 const idle = { state: 'idle' as const, error: null }, loading = { state: 'loading' as const, error: null };
 
+test.each([0, 1])('a failed History refresh keeps %i cached workouts and offers a retry instead of an empty claim', async count => {
+  const retry = jest.fn();
+  const refreshError = { status: 503, code: 'unavailable', message: 'Synthetic', effectUnknown: false };
+  await render(<HistoryScreen appMode="basic" loadUnit="kg" pages={{ ...pages(count, null), refreshError }}
+    more={idle} onBack={none} onOpen={none} onLoadMore={none} onRefresh={retry} onStartWorkout={none} />);
+  expect(screen.queryByText(TC.statsEmptyTitle)).toBeNull();
+  expect(screen.queryByText(TC.historyEnd)).toBeNull();
+  expect(screen.queryAllByTestId('a-history-w0')).toHaveLength(count);
+  expect(spoken()).toContain('We couldn’t update your workout history.');
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(retry).toHaveBeenCalledTimes(1);
+});
+
 test('history says how many more workouts arrived, and nothing when it only refreshes', async () => {
   await render(history(2, idle));
   await screen.rerender(history(3, idle));
@@ -108,12 +134,14 @@ test('history says when more workouts fail to load', async () => {
   expect(spoken()).toEqual([TC.getUnavailable]);
 });
 
-test('progress says when its numbers could not be updated', async () => {
-  const value = { completedSessions: 1, confirmedSets: 2, repetitions: 10, volumeKg: 0, byExercise: [], includesActiveConfirmedSets: false };
+test.each([0, 1])('progress says when its numbers could not be updated with %i cached sessions', async count => {
+  const value = { completedSessions: count, confirmedSets: count * 2, repetitions: count * 10, volumeKg: 0, byExercise: [], includesActiveConfirmedSets: false };
   await render(<StatsScreen appMode="basic" loadUnit="kg" active={null} exercises={{}} history={pages(1)}
     stats={{ status: 'ready', value, refreshing: false, refreshError: { code: 'unavailable', message: 'Synthetic', status: 503 } } as never}
     onRefresh={none} onOpenHistory={none} onOpenSession={none} onStartWorkout={none} />);
-  expect(spoken()).toEqual([TC.statsStale]);
+  expect(spoken()).toEqual([count ? TC.statsStale : 'We couldn’t update your progress.']);
+  expect(screen.queryByTestId('a-progress-empty')).toBeNull();
+  expect(screen.queryAllByTestId('a-progress-stat')).toHaveLength(count);
 });
 
 test('the warning to get an injury checked is spoken when an answer brings it up', async () => {

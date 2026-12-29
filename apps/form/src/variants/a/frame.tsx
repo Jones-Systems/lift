@@ -62,6 +62,7 @@ function TabItem({ tab, selected, onPress, register, flexible }: {
   const color = selected ? theme?.actionText ?? t.color.chrome.tabSelected : theme?.ink ?? t.color.ink;
   return (
     <Pressable ref={ref} testID={id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
+      accessibilityShowsLargeContentViewer accessibilityLargeContentTitle={tab.label}
       onPress={onPress} style={[s.tab, flexible && s.flexibleTab]}>
       <View style={[s.tabPill, flexible && s.compactPill, selected && s.tabPillSelected,
         theme && { borderRadius: theme.radius.pill }, selected && theme && { backgroundColor: theme.selection }]}>
