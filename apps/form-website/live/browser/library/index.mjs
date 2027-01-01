@@ -26,7 +26,7 @@ export function catalogue(items, member = false) {
     </div>
     <div class="library-count"><p role="status">${count(items.length)}</p>
       <button type="button" data-clear>Clear filters</button></div>
-    <p class="t-lede" data-none hidden>Nothing matches both filters.</p>
+    <p class="t-lede" data-none hidden>No articles match. Try another word or clear the filters.</p>
     <div class="library-results">${items.map((a, i) => {
       const figure = a.figures?.[0];
       const url = member ? base + '?article=' + a.slug : '/library/' + a.slug + '/';
