@@ -18,6 +18,8 @@
 //   up nothing, until the person asks again or discards it (`keptSets.tsx`).
 // - Only a new set the phone could not store and that cannot arrive can be left behind (`leaving.tsx`). When the phone
 //   still holds a replayable request for a refused set, Back waits for the refusal to be stored.
+// - Another device can discard a workout without sets. Once a read of the workout itself says it is gone, nothing sent can still
+//   arrive: asking stops, and what was entered here is kept like any other refusal until the person discards it.
 import { useEffect, useReducer, useRef } from 'react';
 import { ApiError, commandKey } from '../../api/client';
 import type { PerformedSet, WorkoutSession, SavedSet, SourcePerformedSet, SourceWorkoutSession, StoredWorkoutSession } from '../../api/domain';
@@ -54,6 +56,7 @@ const NOT_STORED = 'This phone couldn’t store that, so nothing changed.';
 const KEEP_OPEN = 'This phone can’t store what isn’t saved yet. Keep the app open until it is.';
 // This temporary refusal makes the store write v3, so older apps set the queue aside if removal is interrupted.
 const LEAVE_PENDING: Refusal = { status: 409, code: 'leave_pending', message: 'This set wasn’t sent. Try again to save it or discard it.' };
+const GONE: ServerError = { status: 404, code: 'workout_discarded', message: '', effectUnknown: false };
 export const UNREADABLE = 'This phone can’t read something it kept for this workout.';
 const LOCKED = 'This phone can’t read what it kept for this workout yet. Try again before you change a set or finish.';
 const NEEDS_A_REP = 'A confirmed set needs at least 1 rep.';
@@ -70,6 +73,8 @@ type WorkoutOptions<S, R> = {
   onCompleted: (session: S, elsewhere: boolean, said: WorkoutNotice) => void;
   /** With the workout as it is known now, however the reads that follow turn out. */
   onChanged: (session: S) => void;
+  /** Another device discarded this workout. What was entered here stays with this queue. */
+  onGone?: (session: S) => void;
   /** Where this phone keeps what this workout still has to send; the first value is kept. Absent: memory only. */
   pending?: PendingSetStore | null;
   /** Whether the account is still signed in. Once it is not, nothing more is sent, and what is stored stays as it is. */
@@ -161,13 +166,13 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
 }
 
 function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extends SetDraft, C extends SetChanges>(
-  { resources, initial, known, onUnauthenticated, onCompleted, onChanged, pending, isCurrent: signedIn, isWatched }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
+  { resources, initial, known, onUnauthenticated, onCompleted, onChanged, onGone, pending, isCurrent: signedIn, isWatched }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
   resourceOwner: object,
 ) {
   const [, render] = useReducer((n: number) => n + 1, 0);
   // Latest callbacks; queued work started in an earlier render must report through the current ones.
-  const cb = useRef({ onUnauthenticated, onCompleted, onChanged, signedIn, isWatched });
-  cb.current = { onUnauthenticated, onCompleted, onChanged, signedIn, isWatched };
+  const cb = useRef({ onUnauthenticated, onCompleted, onChanged, onGone, signedIn, isWatched });
+  cb.current = { onUnauthenticated, onCompleted, onChanged, onGone, signedIn, isWatched };
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const owner = useRef({ resources: resourceOwner, sessionId: initial.id, expired: false });
@@ -184,6 +189,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** What happened last, and the one on the screen: a tap clears what the person could read, nothing newer. */
   const message = useRef<WorkoutNotice>(null), drawn = useRef<WorkoutNotice>(null);
   const reading = useRef<{ state: 'idle' | 'refreshing'; error: ServerError | null }>({ state: 'idle', error: null });
+  /** Discarded on another device. */
+  const gone = useRef(false);
   const reads = useRef(0), checking = useRef(false), working = useRef(false), ended = useRef(initial.status === 'completed');
   /** A finish from this phone was on its way when the workout turned out to be finished. */
   const finishedHere = useRef(false);
@@ -326,7 +333,14 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     } catch (reason) { error = toServerError(reason); }
     if (!isCurrent()) return null;
     if (error?.status === 401) cb.current.onUnauthenticated();
-    if (read === reads.current) reading.current = { state: 'idle', error };
+    if (!gone.current && error?.status === 404 && error.code === 'not_found') {
+      gone.current = true;
+      complete.current = null; message.current = null;
+      if (journal.current.finish) change({ finish: null });
+      for (const entry of journal.current.entries) keepRefused(entry, GONE);
+      cb.current.onGone?.(session.current);
+    }
+    if (read === reads.current) reading.current = { state: 'idle', error: gone.current ? null : error };
     if (!fresh) { commit(); return null; }
     absorb(fresh);
     return session.current;
@@ -363,7 +377,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     mark(entry, { status: 'pending' });
     if (entry.kind !== 'add' && !fits(entry)) {
       const fresh = await reload();
-      if (!isCurrent()) return;
+      if (!isCurrent() || gone.current) return;
       if (!fresh) { unknown(entry, reading.current.error ?? LOST); return; }
       if (!fits(entry)) { setAside(entry); return; }
     }
@@ -388,6 +402,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** The answer was not a receipt. Whatever does not prove that nothing was saved leaves the entry unanswered. */
   const answered = async (entry: Entry, error: ServerError, sent: { setNumber: number; revision: number }) => {
     const { code } = error;
+    if (error.status === 404 && code === 'not_found' && !gone.current) {
+      // The set or movement may be what is missing, so the workout itself is read before anything is said about it.
+      await reload();
+      if (!isCurrent() || !has(entry)) return;
+    }
+    if (gone.current) { if (!isRefused(entry)) keepRefused(entry, GONE); return; }
     if (error.status === 401) cb.current.onUnauthenticated();
     if (error.effectUnknown || error.status === 401) { unknown(entry, error); return; }
     if (tryNumbered(entry, error)) return;
@@ -412,6 +432,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     // The rest is about the workout as it is now.
     const fresh = await reload();
     if (!isCurrent()) return;
+    if (gone.current) return;
     if (!has(entry)) { cb.current.onChanged(session.current); return; } // the read showed the set
     if (!fresh) { unknown(entry, error); return; }
     if (code === 'session_completed' && fresh.status === 'completed') { keepRefused(entry, error); return; }
@@ -463,7 +484,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /* ---------------- what the person does ---------------- */
 
-  const canWrite = () => isCurrent() && session.current.status === 'active' && loaded.current !== 'loading' && !finishing();
+  const canWrite = () => isCurrent() && !gone.current && session.current.status === 'active' && loaded.current !== 'loading' && !finishing();
   const enqueue = (entry: Entry): boolean => {
     seen();
     change({ entries: [...journal.current.entries, Object.freeze({ ...entry, dispatched: false })] });
@@ -496,7 +517,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /** A refused set keeps its key. Until the phone has forgotten the refusal, a restart would still offer Discard. */
   const retryCommand = async (key: string) => {
-    if (!isCurrent()) return;
+    if (!isCurrent() || (gone.current && key !== 'stored')) return;
     void restore();
     if (key === 'stored') { retryStorage(); return; }
     const entry = entryOf(key);
@@ -555,7 +576,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /** Reads the workout and asks again about every set without an answer. Returns whether the workout could be read. */
   const recheck = async (tapped: boolean): Promise<boolean> => {
-    if (!isCurrent() || checking.current || loaded.current === 'loading' || complete.current?.state.status === 'pending') return false;
+    if (!isCurrent() || gone.current || checking.current || loaded.current === 'loading' || complete.current?.state.status === 'pending') return false;
     checking.current = true; if (tapped) seen();
     const [fresh] = await Promise.all([reload(), restore()]);
     checking.current = false;
@@ -585,7 +606,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   const finish = async (tapped = true) => {
     const asked = complete.current?.state.status === 'unknown';
-    if (!isCurrent() || session.current.status !== 'active' || loaded.current === 'loading' || complete.current?.state.status === 'pending') return;
+    if (!isCurrent() || gone.current || session.current.status !== 'active' || loaded.current === 'loading' || complete.current?.state.status === 'pending') return;
     if (loaded.current === 'failed') { void restore(); return; }
     if (!asked && !journal.current.entries.every(isRefused)) return; // sets must settle first; the sheet explains this
     const command: PendingFinish = (asked && journal.current.finish) || { key: commandKey(), expectedRevision: session.current.revision };
@@ -601,10 +622,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       cb.current.onChanged(session.current);
     } catch (error) {
       if (!isCurrent()) return;
-      const e = toServerError(error), changed = e.code === 'session_completed' || e.code === 'stale_revision';
+      const e = toServerError(error), changed = ['session_completed', 'stale_revision', 'not_found'].includes(e.code);
       if (e.status === 401) cb.current.onUnauthenticated();
       const fresh = changed ? await reload() : null;
-      if (!isCurrent()) return;
+      if (!isCurrent() || gone.current) return;
       if (session.current.status === 'active') {
         // Revisions only go up, so a finish made for an earlier one can never arrive any more.
         const dead = e.code === 'stale_revision' && !!fresh && fresh.revision > expectedRevision;
@@ -725,7 +746,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const notice = (): WorkoutNotice => {
     const { entries } = journal.current, open = entries.find((e) => stateOf(e).status === 'unknown');
     const kept = session.current.status === 'completed' ? entries.filter(isRefused) : []; // while it is open, `RefusedSets` says so
-    const text = [message.current?.text, loaded.current === 'failed' ? LOCKED : null];
+    const text = [gone.current ? TC.discardedHere : null, message.current?.text, loaded.current === 'failed' ? LOCKED : null];
     if (open) text.push((open.kind === 'void' ? TC.removeUnknown : TC.setUnknown)(...nameOf(open)));
     if (storageWarning) text.push(storageWarning);
     const lost = kept.filter((e) => !isStored(e));
@@ -738,6 +759,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const all = text.filter(Boolean).join(' ');
     if (!all) return null;
     const retryKey = refusalBlocked ? 'stored' : open?.key ?? (lost.length || loaded.current === 'failed' || dispatchBlocked ? 'stored' : undefined);
+    if (gone.current && !refusalBlocked) return { kind: 'error', text: all };
     return { kind: open || refusalBlocked || (onlyInMemory() && !message.current) ? 'warning' : message.current?.kind ?? 'info', text: all, ...(retryKey ? { retryKey } : {}) };
   };
   const open = journal.current.entries.filter((e) => stateOf(e).status !== 'conflict');
@@ -762,6 +784,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     /** Only what happened last. `notice` also covers what is still open. */
     said: message.current,
     complete: complete.current,
+    /** Another device discarded the workout, so nothing can be added to it or finished. */
+    gone: gone.current,
     left, elsewhere: session.current.status === 'completed' && !finishedHere.current,
     notice: notice(),
     refresh: reading.current,
