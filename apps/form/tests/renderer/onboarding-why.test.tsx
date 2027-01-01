@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import 'react-native-gesture-handler/jestSetup';
 import { movementById } from '../../src/movements';
 import { launch } from '../../src/whole/core/store';
@@ -88,7 +88,7 @@ test('someone can tap from the welcome to Today, and nothing moves on by itself'
   await next(); on('limits'); await tap('on6-limit-floor'); await tap('on6-limit-floor-cant');
   await next(); on('careful'); await tap('on6-area-none'); await next(); on('places'); await tap('on6-place-home'); await next(); on('gear-home'); await tap('on6-gear-dumbbells');
   await next(); on('week'); for (const d of ['mon', 'wed', 'fri']) await tap(`on6-day-${d}`); await next(); on('time'); await tap('on6-time-30');
-  await next(); on('plan'); await next(); on('save'); await tap('on6-sign-apple'); on('name'); await next();
+  await next(); on('plan'); await next(); on('save'); await tap('sign-in-apple'); await waitFor(() => on('name'), { timeout: 3000 }); await next();
   expect(screen.queryByTestId('on6-root')).toBeNull(); expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.getByTestId('start').props.accessibilityLabel).toMatch(/Strength for stairs and hills/);
 });
 
