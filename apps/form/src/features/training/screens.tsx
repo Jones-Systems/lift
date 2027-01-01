@@ -4,7 +4,7 @@ import { Fragment, type ReactNode, memo, useCallback, useEffect, useReducer, use
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
-import type { UiBlock, SettingsFor } from '../../api/uiCustomization';
+import type { CustomScreen, UiBlock, SettingsFor } from '../../api/uiCustomization';
 import { defaultUiConfig } from '../shared/customization/defaults';
 import { ReportBlock, type ReportData } from './ReportBlock';
 import { WorkoutSchedule } from './Schedule';
@@ -137,8 +137,9 @@ function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
   </Section>;
 }
 
-export function TodayScreen({ name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  custom?: CustomScreen; sourceTraining?: boolean; stats?: Remote<Stats>; onOpenTrends?(): void;
   scan?: ScanCandidate;
   newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
@@ -159,7 +160,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const thisWeek = weeksOf(trends)?.at(-1);
   const { config, theme } = useUiCustomization();
-  const blocks = (config ?? defaultUiConfig(appMode)).home.blocks;
+  const blocks = custom?.blocks ?? (config ?? defaultUiConfig(appMode)).home.blocks;
   const firstCard = blocks.find(b => !b.hidden && b.type === 'workout' && b.settings.viewMode === 'today_card');
   const resumeBar = active && !firstCard
     ? <ResumeAction session={active} label="Workout in progress · Resume" captureId="a-today-resume" failed={resumeFailed} onResume={onResume} />
@@ -190,6 +191,8 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
       case 'workout': {
         if (block.settings.viewMode !== 'today_card') return resources
           ? <WorkoutSchedule resources={resources} settings={block.settings} onPlans={onCreatePlan} /> : null;
+        // A legacy plan card would omit the source prescription. Open the full workout instead.
+        if (sourceTraining && onWorkout) return <Section><PlainAction label="View workout" onPress={onWorkout} /></Section>;
         const primaryId = block === firstCard ? 'a-today-primary' : 'a-today-secondary';
         return (
           <Section>
@@ -233,8 +236,11 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
               ? <Notice kind="info" announce text={TC.statsStale} action={{ label: 'Retry', onPress: onRetryTrends }} /> : null}
           </Section>
         ) : null;
+      case 'totals': case 'by_movement': case 'trends_link':
+        return stats && reportData && onWorkout ? progressBlock(block, { appMode, stats, active, exercises,
+          loadUnit: reportData.loadUnit, onRefresh: reportData.onRetry, onStartWorkout: onWorkout, onOpenTrends }) : null;
       case 'shortcuts': return shortcuts(block.settings.items);
-      case 'plan_summary': return <Section>
+      case 'plan_summary': return sourceTraining ? <Section><PlainAction label="View plans" onPress={onCreatePlan} /></Section> : <Section>
         {activePlan ? <>
           <Txt role="sectionTitle">{activePlan.name}</Txt>
           {block.settings.showMovements ? activePlan.items.map(item => <Txt key={item.id}>{exercises[item.exerciseId]?.name ?? 'Movement'}</Txt>) : null}
@@ -250,7 +256,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
     }
   }
   return (
-    <Screen testID="screen-today" onTouchStart={onTouchStart} footer={resumeBar} nav={(
+    <Screen testID={custom ? "screen-custom" : "screen-today"} onTouchStart={onTouchStart} footer={resumeBar} nav={(
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
           <Txt role="meta" tone="secondary" style={s.navDate}>{today}</Txt>
@@ -261,6 +267,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
         </View>
       )} />
     )}>
+      {custom ? <Gutter><Title text={custom.title} testID="a-custom-title" /></Gutter> : null}
       {!firstCard && (waiting || othersWaiting.length) ? <Section tight>
         {waiting ? <MetaLine items={waitingLines(waiting)} /> : null}
         <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
@@ -365,6 +372,47 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
   );
 }
 
+function progressBlock(block: UiBlock, { appMode, stats, exercises, active, loadUnit, onRefresh, onStartWorkout, onOpenTrends }: {
+  appMode: AppMode; stats: Remote<Stats>; active: WorkoutSession | null; exercises: Record<string, Exercise>; loadUnit: LoadUnit;
+  onRefresh(): void; onStartWorkout(): void; onOpenTrends?(): void;
+}) {
+  if (block.type === 'trends_link') return onOpenTrends ? (
+    <Section tight><AccountRow label={PC.entry} detail={PC.entryDetail} testID="a-progress-trends" onPress={onOpenTrends} last /></Section>
+  ) : null;
+  if (stats.status === 'loading') return <Section><LoadingSkeleton /></Section>;
+  if (stats.status === 'error') return <Section><ErrorNotice remote={stats} onRetry={onRefresh} /></Section>;
+  const value = stats.value, advanced = appMode === 'advanced';
+  const empty = value.completedSessions === 0 && value.confirmedSets === 0;
+  switch (block.type) {
+    case 'totals': return empty ? (
+      <Section>
+        <EmptyBlock title={TC.statsEmptyTitle} body={TC.statsEmptyBody} action={TC.statsEmptyAction} onAction={onStartWorkout}
+          captureId="a-progress-empty" actionId="a-progress-primary" />
+      </Section>
+    ) : (
+      <Section>
+        <View accessible accessibilityLabel={`${value.completedSessions} workouts finished`} style={s.stat} testID="a-progress-stat">
+          <Txt role="stat">{String(value.completedSessions)}</Txt>
+          <Txt role="body">{value.completedSessions === 1 ? 'workout finished' : 'workouts finished'}</Txt>
+        </View>
+        <SummaryRow value={value.confirmedSets} text={value.confirmedSets === 1 ? ' confirmed set' : ' confirmed sets'} />
+        <SummaryRow value={value.repetitions} text={value.repetitions === 1 ? ' rep' : ' total reps'} />
+        {advanced && value.volumeKg > 0 ? <Txt role="body">{`${loadLabel(value.volumeKg, loadUnit)} total volume`}</Txt> : null}
+      </Section>
+    );
+    case 'by_movement': return !empty && value.byExercise.length ? (
+      <Section>
+        <Txt role="sectionTitle" accessibilityRole="header">By movement</Txt>
+        {value.byExercise.map((b, i) => (
+          <ExerciseStatRow key={b.exerciseId} name={exercises[b.exerciseId]?.name ?? 'Movement'} sets={b.confirmedSets} reps={b.repetitions}
+            volumeKg={b.volumeKg} bestKg={b.maxWeightKg} unit={loadUnit} last={i === value.byExercise.length - 1} />
+        ))}
+        {value.includesActiveConfirmedSets && active ? <Txt role="meta" tone="secondary">{TC.statsActiveIncluded}</Txt> : null}
+      </Section>
+    ) : null;
+  }
+}
+
 /* ---------------- Stats (Progress tab root) ---------------- */
 
 export function StatsScreen({ appMode, stats, trends, history, active, exercises, loadUnit, onRefresh, onOpenTrends, onOpenHistory, onOpenSession,
@@ -387,22 +435,8 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
   const weeks = advanced ? weeksOf(trends)?.slice(-4).map(item => ({ start: new Date(`${item.start}T12:00:00`), count: item.completedSessions })) : null;
   function render(block: UiBlock) {
     switch (block.type) {
-      case 'totals': return empty ? (
-        <Section>
-          <EmptyBlock title={TC.statsEmptyTitle} body={TC.statsEmptyBody} action={TC.statsEmptyAction} onAction={onStartWorkout}
-            captureId="a-progress-empty" actionId="a-progress-primary" />
-        </Section>
-      ) : (
-        <Section>
-          <View accessible accessibilityLabel={`${value.completedSessions} workouts finished`} style={s.stat} testID="a-progress-stat">
-            <Txt role="stat">{String(value.completedSessions)}</Txt>
-            <Txt role="body">{value.completedSessions === 1 ? 'workout finished' : 'workouts finished'}</Txt>
-          </View>
-          <SummaryRow value={value.confirmedSets} text={value.confirmedSets === 1 ? ' confirmed set' : ' confirmed sets'} />
-          <SummaryRow value={value.repetitions} text={value.repetitions === 1 ? ' rep' : ' total reps'} />
-          {advanced && value.volumeKg > 0 ? <Txt role="body">{`${loadLabel(value.volumeKg, loadUnit)} total volume`}</Txt> : null}
-        </Section>
-      );
+      case 'totals': case 'by_movement': case 'trends_link':
+        return progressBlock(block, { appMode, stats, active, exercises, loadUnit, onRefresh, onStartWorkout, onOpenTrends });
       case 'report':
         if (config && reportData) return <ReportBlock settings={block.settings} weeks={trends} data={reportData} />;
         return !empty && weeks ? (
@@ -411,19 +445,6 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
             <WeekBars weeks={weeks} />
           </Section>
         ) : null;
-      case 'by_movement': return !empty && value.byExercise.length ? (
-        <Section>
-          <Txt role="sectionTitle" accessibilityRole="header">By movement</Txt>
-          {value.byExercise.map((b, i) => (
-            <ExerciseStatRow key={b.exerciseId} name={exercises[b.exerciseId]?.name ?? 'Movement'} sets={b.confirmedSets} reps={b.repetitions}
-              volumeKg={b.volumeKg} bestKg={b.maxWeightKg} unit={loadUnit} last={i === value.byExercise.length - 1} />
-          ))}
-          {value.includesActiveConfirmedSets && active ? <Txt role="meta" tone="secondary">{TC.statsActiveIncluded}</Txt> : null}
-        </Section>
-      ) : null;
-      case 'trends_link': return onOpenTrends ? (
-        <Section tight><AccountRow label={PC.entry} detail={PC.entryDetail} testID="a-progress-trends" onPress={onOpenTrends} last /></Section>
-      ) : null;
       case 'form_checks': return movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null;
       case 'recent_workouts': return <RecentWorkouts appMode={appMode} history={history} loadUnit={loadUnit}
         count={block.settings.count} onRefresh={onRefresh} onOpenSession={onOpenSession} onOpenHistory={onOpenHistory} />;

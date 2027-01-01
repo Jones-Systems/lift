@@ -2,16 +2,19 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import { AppState } from 'react-native';
 import type { AppMode } from '../../../api/domain';
 import type { FormResources } from '../../../api/resources';
-import type { UiCustomizationConfig } from '../../../api/uiCustomization';
+import { defaultAppearance } from './defaults';
+import type { Appearance, CustomScreen, UiCustomizationConfig } from '../../../api/uiCustomization';
 import { resolveTheme, type ResolvedTheme } from './resolver';
 import { customizationSession } from './session';
 
 type Customization = {
+  appearance: Appearance;
+  screens: CustomScreen[];
   config: UiCustomizationConfig | null;
   theme: ResolvedTheme | null;
   setWorkoutOpen(open: boolean): void;
 };
-const Context = createContext<Customization>({ config: null, theme: null, setWorkoutOpen: () => undefined });
+const Context = createContext<Customization>({ appearance: defaultAppearance, screens: [], config: null, theme: null, setWorkoutOpen: () => undefined });
 export const useUiCustomization = () => useContext(Context);
 const CueVisibility = createContext(true);
 export const useShowWorkoutCues = () => useContext(CueVisibility);
@@ -38,7 +41,8 @@ function AccountCustomization({ resources, isCurrentSession, appMode, children }
     });
     return () => { subscription.remove(); owner.cancel(); };
   }, [owner, appMode]);
-  const value = useMemo(() => ({ config, theme: config && resolveTheme(config.theme), setWorkoutOpen: owner.setWorkoutOpen }), [config, owner]);
+  const value = useMemo(() => ({ config, appearance: config?.appearance ?? defaultAppearance, screens: config?.screens ?? [],
+    theme: config && resolveTheme(config.theme, config.appearance?.experience), setWorkoutOpen: owner.setWorkoutOpen }), [config, owner]);
   return <Context.Provider value={value}>
     <CueVisibility.Provider value={showCues}>{children}</CueVisibility.Provider>
   </Context.Provider>;

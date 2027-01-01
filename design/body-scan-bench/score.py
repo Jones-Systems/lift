@@ -68,10 +68,10 @@ def reasons(groups):
             pairs = g.singles(run)
             count = {}
             for _, r in pairs:
-                if r['status'] != 'estimated': key = f"{r['view']} {r['reason']}"; count[key] = count.get(key, 0) + 1
-            body.append((g.kind, run, len(pairs), f"{100*sum(count.values())/len(pairs):.0f}%",
+                if r['status'] == 'unable_to_assess': key = f"{r['view']} {r['reason']}"; count[key] = count.get(key, 0) + 1
+            body.append((g.kind, run, len(pairs), sum(r['status'] == 'leg_only' for _, r in pairs), f"{100*sum(count.values())/len(pairs):.0f}%",
                          ', '.join(f'{k} {v}' for k, v in sorted(count.items(), key=lambda item: -item[1])) or '-'))
-    table('How often there is no result', ('People', 'Estimator', 'Scans', 'No result', 'Why (scans)'), body)
+    table('How often there is no result', ('People', 'Estimator', 'Scans', 'Leg only', 'No result', 'Why (scans)'), body)
 
 
 def lengths(groups, lines, by_sex):
@@ -142,7 +142,7 @@ def repeats(groups):
                 sd = {k: np.sqrt(np.nanmean([np.nanvar([x[k] for x in v], ddof=1) for v in pairs])) for k in pairs[0][0]}
                 body.append((g.kind, 'same visit, stands again' if name.endswith('rounds') else 'another day and other clothes', run, len(pairs),
                              f"{sd['armSpan']:.1f} cm", f"{sd['hipToAnkle']:.1f} cm", f"{sd['torsoToLeg']:.1f}%"))
-    table('Repeat readings of the same person (SD between scans)', ('People', 'Repeat', 'Estimator', 'People scanned', 'Arm span', 'Hip to ankle', 'Torso ÷ leg'), body)
+    table('Repeat readings of the same person (SD between full estimates)', ('People', 'Repeat', 'Estimator', 'People scanned', 'Arm span', 'Hip to ankle', 'Torso ÷ leg'), body)
 
 
 def rounds(groups):
@@ -157,9 +157,9 @@ def rounds(groups):
                 for person, s in people.items():
                     got = [g.results[run][name][person + end].get('lengths', {}) for end in ('r0', 'x2', 'x3')]
                     if all(l.get(key) for l in got) and [l['rounds'] for l in got] == [1, 2, 3]: errors[person] = [l[key]['cm'] - truth(s)[key] for l in got]
-                e = np.array(list(errors.values()))
-                none = [np.mean(['lengths' not in g.results[run][name][person + end] for person in people]) for end in ('r0', 'x2', 'x3')]
-                body.append((g.kind, run, label, len(e), *(f'{v:.1f}' for v in e.std(0)), ' / '.join(f'{100*v:.0f}%' for v in none)))
+                sd = [f'{v:.1f}' for v in np.std(list(errors.values()), axis=0)] if errors else ['-']*3
+                none = [np.mean([key not in g.results[run][name][person + end].get('lengths', {}) for person in people]) for end in ('r0', 'x2', 'x3')]
+                body.append((g.kind, run, label, len(errors), *sd, ' / '.join(f'{100*v:.0f}%' for v in none)))
     table('Error SD of the reading by rounds, in cm', ('People', 'Estimator', 'Length', 'People scanned', 'One round', 'Two', 'Three', 'No result after 1 / 2 / 3'), body)
 
 
@@ -196,7 +196,7 @@ def kinds(groups):
     body = []
     for g in groups:
         lifted = {s['scan']: r for s, r in g.singles('new + lifted shadows')}
-        none = lambda results: f"{100*np.mean([r['status'] != 'estimated' for r in results]):.0f}%"
+        none = lambda results: f"{100*np.mean([r['status'] == 'unable_to_assess' for r in results]):.0f}%"
         for label, belongs in KINDS.items():
             pairs = [(s, r) for s, r in g.singles('new') if belongs(s)]
             cells = []

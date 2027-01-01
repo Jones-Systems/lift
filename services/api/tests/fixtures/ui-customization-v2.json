@@ -1,0 +1,165 @@
+{
+  "v1": {
+    "navigation": {
+      "items": [
+        {"destination": "home", "label": null, "icon": null},
+        {"destination": "profile", "label": null, "icon": null},
+        {"destination": "workouts", "label": null, "icon": null},
+        {"destination": "reports", "label": null, "icon": null}
+      ]
+    },
+    "home": {
+      "blocks": [
+        {"id": "greeting", "type": "greeting", "hidden": false, "settings": {"showIllustration": true}},
+        {"id": "workout", "type": "workout", "hidden": false, "settings": {"viewMode": "today_card", "listDays": 7}},
+        {"id": "week", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "compact", "reportTypes": ["workouts_completed", "confirmed_sets"], "maxReports": 2}},
+        {"id": "shortcuts", "type": "shortcuts", "hidden": false, "settings": {"items": ["activity", "community", "body", "plans", "exercises", "calendar"]}},
+        {"id": "coach_prompt", "type": "coach_prompt", "hidden": false, "settings": {"style": "banner"}},
+        {"id": "plan_summary", "type": "plan_summary", "hidden": false, "settings": {"showMovements": false}},
+        {"id": "workouts_completed", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed"], "maxReports": 1}}
+      ]
+    },
+    "workouts": {
+      "blocks": [
+        {"id": "start", "type": "workout_start", "hidden": false, "settings": {}},
+        {"id": "calendar_week", "type": "workout", "hidden": false, "settings": {"viewMode": "calendar_week", "listDays": 7}},
+        {"id": "calendar_month", "type": "workout", "hidden": false, "settings": {"viewMode": "calendar_month", "listDays": 14}}
+      ],
+      "session": {"showRestTimer": false, "showCues": false}
+    },
+    "reports": {
+      "blocks": [
+        {"id": "totals", "type": "totals", "hidden": false, "settings": {}},
+        {"id": "weeks", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed", "confirmed_sets", "repetitions", "volume", "estimated_strength", "personal_records", "movement_balance", "streak"], "maxReports": 4}},
+        {"id": "movements", "type": "by_movement", "hidden": false, "settings": {}},
+        {"id": "trends", "type": "trends_link", "hidden": false, "settings": {}},
+        {"id": "checks", "type": "form_checks", "hidden": false, "settings": {}},
+        {"id": "recent", "type": "recent_workouts", "hidden": false, "settings": {"count": 3}},
+        {"id": "workouts_completed", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed"], "maxReports": 1}},
+        {"id": "confirmed_sets", "type": "report", "hidden": true, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["confirmed_sets"], "maxReports": 1}},
+        {"id": "repetitions", "type": "report", "hidden": false, "settings": {"range": "90d", "viewMode": "cards", "reportTypes": ["repetitions"], "maxReports": 1}}
+      ]
+    },
+    "coach": {
+      "inputDefault": "voice",
+      "showQuickChips": true,
+      "quickChips": ["shorter_today", "swap_movement", "explain_plan", "log_help"],
+      "showPlanBanner": true,
+      "density": "compact"
+    },
+    "plans": {
+      "blocks": [
+        {"id": "plans", "type": "plan_list", "hidden": false, "settings": {}},
+        {"id": "list", "type": "workout", "hidden": false, "settings": {"viewMode": "list", "listDays": 28}}
+      ]
+    },
+    "theme": {
+      "preset": "berry",
+      "colors": {"primary": "#0b6957", "accent": "#ffe7b3", "paper": "#fcfbf7", "surface": "#ffffff"},
+      "corners": "sharp",
+      "density": "spacious",
+      "fontScale": "large"
+    },
+    "schema": "form.ui-customization/v1"
+  },
+  "v2": {
+    "navigation": {
+      "items": [
+        {"destination": "home", "label": null, "icon": null},
+        {"destination": "history", "label": null, "icon": null},
+        {"destination": "screen:s_stats", "label": null, "icon": null},
+        {"destination": "profile", "label": null, "icon": null},
+        {"destination": "workouts", "label": null, "icon": null},
+        {"destination": "reports", "label": null, "icon": null}
+      ]
+    },
+    "home": {
+      "blocks": [
+        {"id": "greeting", "type": "greeting", "hidden": false, "settings": {"showIllustration": true}},
+        {"id": "workout", "type": "workout", "hidden": false, "settings": {"viewMode": "today_card", "listDays": 7}},
+        {"id": "week", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "compact", "reportTypes": ["workouts_completed", "confirmed_sets"], "maxReports": 2}},
+        {"id": "shortcuts", "type": "shortcuts", "hidden": false, "settings": {"items": ["activity", "community", "body", "plans", "exercises", "calendar"]}},
+        {"id": "coach_prompt", "type": "coach_prompt", "hidden": false, "settings": {"style": "banner"}},
+        {"id": "plan_summary", "type": "plan_summary", "hidden": false, "settings": {"showMovements": false}},
+        {"id": "workouts_completed", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed"], "maxReports": 1}},
+        {"id": "confirmed_sets", "type": "report", "hidden": true, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["confirmed_sets"], "maxReports": 1}},
+        {"id": "repetitions", "type": "report", "hidden": false, "settings": {"range": "90d", "viewMode": "cards", "reportTypes": ["repetitions"], "maxReports": 1}},
+        {"id": "volume", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["volume"], "maxReports": 1}},
+        {"id": "estimated_strength", "type": "report", "hidden": false, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["estimated_strength"], "maxReports": 1}}
+      ]
+    },
+    "workouts": {
+      "blocks": [
+        {"id": "start", "type": "workout_start", "hidden": false, "settings": {}},
+        {"id": "calendar_week", "type": "workout", "hidden": false, "settings": {"viewMode": "calendar_week", "listDays": 7}},
+        {"id": "calendar_month", "type": "workout", "hidden": false, "settings": {"viewMode": "calendar_month", "listDays": 14}}
+      ],
+      "session": {"showRestTimer": false, "showCues": false}
+    },
+    "reports": {
+      "blocks": [
+        {"id": "totals", "type": "totals", "hidden": false, "settings": {}},
+        {"id": "weeks", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed", "confirmed_sets", "repetitions", "volume", "estimated_strength", "personal_records", "movement_balance", "streak"], "maxReports": 8}},
+        {"id": "movements", "type": "by_movement", "hidden": false, "settings": {}},
+        {"id": "trends", "type": "trends_link", "hidden": false, "settings": {}},
+        {"id": "checks", "type": "form_checks", "hidden": false, "settings": {}},
+        {"id": "recent", "type": "recent_workouts", "hidden": false, "settings": {"count": 3}},
+        {"id": "workouts_completed", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed"], "maxReports": 1}},
+        {"id": "confirmed_sets", "type": "report", "hidden": true, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["confirmed_sets"], "maxReports": 1}},
+        {"id": "repetitions", "type": "report", "hidden": false, "settings": {"range": "90d", "viewMode": "cards", "reportTypes": ["repetitions"], "maxReports": 1}},
+        {"id": "volume", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["volume"], "maxReports": 1}},
+        {"id": "estimated_strength", "type": "report", "hidden": false, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["estimated_strength"], "maxReports": 1}},
+        {"id": "personal_records", "type": "report", "hidden": false, "settings": {"range": "90d", "viewMode": "cards", "reportTypes": ["personal_records"], "maxReports": 1}},
+        {"id": "movement_balance", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["movement_balance"], "maxReports": 1}},
+        {"id": "streak", "type": "report", "hidden": false, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["streak"], "maxReports": 1}}
+      ]
+    },
+    "coach": {
+      "inputDefault": "voice",
+      "showQuickChips": true,
+      "quickChips": ["shorter_today", "swap_movement", "explain_plan", "log_help"],
+      "showPlanBanner": true,
+      "density": "compact"
+    },
+    "plans": {
+      "blocks": [
+        {"id": "plans", "type": "plan_list", "hidden": false, "settings": {}},
+        {"id": "list", "type": "workout", "hidden": false, "settings": {"viewMode": "list", "listDays": 28}}
+      ]
+    },
+    "theme": {
+      "preset": "berry",
+      "colors": {"primary": "#0b6957", "accent": "#ffe7b3", "paper": "#fcfbf7", "surface": "#ffffff"},
+      "corners": "sharp",
+      "density": "spacious",
+      "fontScale": "large"
+    },
+    "appearance": {"experience": "muted", "figure": "anatomy", "lettering": "formal"},
+    "screens": [
+      {
+        "id": "s_stats",
+        "title": "My numbers",
+        "icon": "star",
+        "blocks": [
+          {"id": "workouts_completed", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["workouts_completed"], "maxReports": 1}},
+          {"id": "confirmed_sets", "type": "report", "hidden": true, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["confirmed_sets"], "maxReports": 1}},
+          {"id": "repetitions", "type": "report", "hidden": false, "settings": {"range": "90d", "viewMode": "cards", "reportTypes": ["repetitions"], "maxReports": 1}},
+          {"id": "volume", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["volume"], "maxReports": 1}},
+          {"id": "estimated_strength", "type": "report", "hidden": false, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["estimated_strength"], "maxReports": 1}},
+          {"id": "personal_records", "type": "report", "hidden": false, "settings": {"range": "90d", "viewMode": "cards", "reportTypes": ["personal_records"], "maxReports": 1}},
+          {"id": "movement_balance", "type": "report", "hidden": false, "settings": {"range": "weekly", "viewMode": "chart", "reportTypes": ["movement_balance"], "maxReports": 1}},
+          {"id": "streak", "type": "report", "hidden": false, "settings": {"range": "monthly", "viewMode": "compact", "reportTypes": ["streak"], "maxReports": 1}},
+          {"id": "totals", "type": "totals", "hidden": false, "settings": {}},
+          {"id": "by_movement", "type": "by_movement", "hidden": false, "settings": {}},
+          {"id": "recent_workouts", "type": "recent_workouts", "hidden": false, "settings": {"count": 4}},
+          {"id": "trends_link", "type": "trends_link", "hidden": false, "settings": {}},
+          {"id": "today_card", "type": "workout", "hidden": false, "settings": {"viewMode": "today_card", "listDays": 7}},
+          {"id": "plan_summary", "type": "plan_summary", "hidden": false, "settings": {"showMovements": true}},
+          {"id": "coach_prompt", "type": "coach_prompt", "hidden": false, "settings": {"style": "compact"}},
+          {"id": "shortcuts", "type": "shortcuts", "hidden": false, "settings": {"items": ["plans"]}}
+        ]
+      }
+    ],
+    "schema": "form.ui-customization/v2"
+  }
+}

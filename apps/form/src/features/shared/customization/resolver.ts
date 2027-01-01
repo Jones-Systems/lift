@@ -1,4 +1,4 @@
-import type { UiCustomizationConfig } from '../../../api/uiCustomization';
+import type { Appearance, UiCustomizationConfig } from '../../../api/uiCustomization';
 import { black, cornerRadius, densityScale, fontScale, semantic, themePresets, white, type Hex } from './tokens';
 
 // Same per-channel rounding and contrast thresholds as the v1 editor.
@@ -46,7 +46,7 @@ function readable(t: ReturnType<typeof palette>) {
 }
 
 /** Keep valid overrides. For unsafe combinations step back toward the verified preset. */
-export function resolveTheme(theme: UiCustomizationConfig['theme']) {
+export function resolveTheme(theme: UiCustomizationConfig['theme'], experience: Appearance['experience'] = 'friendly') {
   const { preset, colors, corners, density } = theme;
   const base = themePresets[preset];
   let resolved = palette(theme);
@@ -63,6 +63,13 @@ export function resolveTheme(theme: UiCustomizationConfig['theme']) {
       }
     }
     resolved = palette({ preset, colors: safe });
+  }
+  // Keep foreground and chart contrast intact. Only decorative fills change with experience.
+  if (experience !== 'friendly') {
+    const amount = experience === 'clinical' ? 0 : 0.5;
+    resolved.atmosphere = mix(resolved.atmosphere, resolved.surface, amount);
+    // A selected control still needs a visible fill when the decorative tint is reduced.
+    resolved.selection = mix(resolved.selection, resolved.surface, experience === 'clinical' ? 0.5 : 0.75);
   }
   return { ...resolved, radius: cornerRadius[corners], spacing: densityScale[density], fontScale: fontScale[theme.fontScale] };
 }

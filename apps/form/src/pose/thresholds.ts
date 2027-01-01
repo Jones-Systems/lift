@@ -39,6 +39,25 @@ export const MIN_CLIP_SECONDS = 1;
 /** A clip is cut off when joints touch the frame edge in more than this share of frames. */
 export const MAX_EDGE_FRAME_SHARE = 0.1;
 
+/** Provisional pre-set gates pending filming evidence and specification review. */
+export const PRE_SET = Object.freeze({
+  windowS: 1,
+  minSpanS: 0.6,
+  maxGapS: 0.5, // Restart after the preview's freshness limit.
+  maxSampleSpanS: 0.25, // Bound how much time each observation can represent near 5 Hz.
+  issueTimeShare: 0.65,
+  nearShoulderConfidenceGap: 0.08,
+  // Horizontal separation in torso lengths. These are conservative profile cues, not yaw estimates.
+  maxSideShoulderOffset: 0.08,
+  maxSideHipOffset: 0.055,
+  minObservedJoints: 3,
+  maxFrameSpan: 0.88,
+  minChainFrameHeight: Object.freeze({ squat: 0.3, hinge: 0.3, press: 0.12 }),
+});
+
+/** A single opening sample window for the deadlift tracking diagnostic. */
+export const DEADLIFT_SIGNAL_WINDOW_S = 2;
+
 /** Rep finding on the smoothed signal, as shares of its full travel. */
 export const REP_SMOOTHING_FRAMES = 3;
 export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.25;

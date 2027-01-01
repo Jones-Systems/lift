@@ -9,6 +9,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import type { CompiledClip, FigureMovement } from './figure/clip';
 import { clipForMovement } from './figure/exercises';
 import { PaperRigSvg } from './figure/PaperRigSvg';
+import { useUiCustomization } from './customization/provider';
 import { useReduceMotion } from './motionProvider';
 
 export type { FigureMovement } from './figure/clip';
@@ -40,6 +41,7 @@ export type FigureRendererProps = Omit<PoseFigureProps, 'state' | 'decorative' |
 };
 
 export interface IllustrationRenderer {
+  figure?: 'illustrated' | 'anatomy';
   id: string;
   supports(movement: FigureMovement, state: FigureState): boolean;
   Figure: ComponentType<FigureRendererProps>;
@@ -69,7 +71,9 @@ export function IllustrationProvider({ renderers, children }: { renderers?: read
 /** The renderer that will draw a movement in a state: the first registered one that supports it, else the paper rig. */
 export function useIllustrationRenderer(movement: FigureMovement, state: FigureState): IllustrationRenderer {
   const registered = useContext(RendererContext);
-  return registered.find((renderer) => renderer.supports(movement, state)) ?? paperRigRenderer;
+  const { appearance } = useUiCustomization();
+  return registered.find(renderer => (renderer.figure ?? 'illustrated') === appearance.figure
+    && renderer.supports(movement, state)) ?? paperRigRenderer;
 }
 
 /** The one figure component. Decorative unless given a `label`; Reduce Motion shows the still pose. */

@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { formalFonts } from '../../features/shared/customization/tokens';
 import { useUiCustomization } from '../../features/shared/customization/provider';
 import { useScreenTitle } from '../../features/shared/screenFocus';
 import { Icon } from './art';
@@ -18,7 +19,7 @@ export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Color
 /** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given, ...rest }: TxtProps) {
   const captured = useCapture(captureId);
-  const { theme } = useUiCustomization();
+  const { theme, appearance } = useUiCustomization();
   const spec = t.type[role];
   const color = theme && (tone === 'action' ? theme.actionText : tone === 'ink' || tone === 'secondary'
     || tone === 'onAction' || tone === 'error' || tone === 'warning' || tone === 'success' ? theme[tone] : undefined);
@@ -26,7 +27,9 @@ export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given,
     <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
       style={[typeStyles[role], tones[tone], theme && {
         color: color ?? tones[tone].color, fontSize: spec.fontSize * theme.fontScale, lineHeight: spec.lineHeight * theme.fontScale,
-      }, style]} />
+      }, style, appearance.lettering === 'formal' && {
+        fontFamily: spec.fontFamily === t.font.textRegular ? formalFonts.regular : formalFonts.bold,
+      }]} />
   );
 }
 

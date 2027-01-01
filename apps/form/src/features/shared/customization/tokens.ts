@@ -19,3 +19,5 @@ export const cornerRadius = {
 };
 export const densityScale = { compact: 0.75, comfortable: 1, spacious: 1.25 };
 export const fontScale = { standard: 1, large: 1.12, larger: 1.25 };
+
+export const formalFonts = { regular: 'SchibstedGrotesk_400Regular', bold: 'SchibstedGrotesk_700Bold' } as const;

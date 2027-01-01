@@ -95,6 +95,9 @@ export function createCoachChanges(bindings: CoachBindings) {
           proposalId = change.proposalId;
           summary = `Restored ${before.name} from revision ${before.revision}.`;
         }
+        // Check inside the command, so a retry can still recover an already committed receipt.
+        if (db.prepare("SELECT 1 FROM workout_sessions WHERE account_id=? AND plan_id=? AND status='active' LIMIT 1").get(accountId, planId))
+          throw new DomainError(409, 'workout_in_progress', 'Finish this workout before changing its plan.');
         const planSnapshot = domain.mutatePlanWithinWrite(accountId, planId, { expectedRevision: current.revision, ...next }, saved => {
           authorize();
           return afterPlanWriteWithinWrite(actor, saved);

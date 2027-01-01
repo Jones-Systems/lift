@@ -9,7 +9,8 @@ import { readCoachContext } from './context.js';
 import { coachEditRequest, coachHistoryQuery, coachTurn, coachTurnRequest, coachUndoRequest, type CoachTurnRequest } from './contracts.js';
 import { openQuestion, type CoachCompletionPort } from './providers.js';
 import { propose } from './proposals.js';
-import { answerQuestion, safetyReply } from './rules.js';
+import { followUp } from './follow-up.js';
+import { answerQuestion, safetyReply, sorenessGuidance } from './rules.js';
 import { history, saveTurn } from './storage.js';
 
 export type CoachRouteBindings<E extends Env> = CoachBindings & Readonly<{
@@ -42,10 +43,14 @@ export function mountCoachRoutes<E extends Env>(app: Hono<E>, bindings: CoachRou
   async function respond(accountId: string, input: CoachTurnRequest, now: number) {
     const hold = safetyReply(input.message);
     if (hold) return { engine: 'rules', reply: hold, safetyHold: true, proposal: null };
+    const guidance = sorenessGuidance(input.message);
+    if (guidance) return { engine: 'rules', reply: guidance, safetyHold: false, proposal: null };
     const context = readCoachContext(domain, accountId, input, now, bindings.listExercises);
+    const question = followUp(input, context);
+    if (question) return { ...question, engine: 'rules', safetyHold: false, proposal: null };
     const suggestion = propose(input, context);
     if (typeof suggestion === 'object' && suggestion) {
-      const reply = `${suggestion.summary} Review this before applying it to ${suggestion.planName}. A workout in progress will stay unchanged.`;
+      const reply = `${suggestion.summary} Review this before applying it to ${suggestion.planName}. Finish any workout on this plan before applying changes.`;
       return { engine: 'rules', reply, safetyHold: false, proposal: suggestion };
     }
     const reply = suggestion ?? answerQuestion(input.message, context);

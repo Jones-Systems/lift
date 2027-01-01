@@ -118,7 +118,7 @@ export type Entitlements = {
 };
 export type Capabilities = {
   authentication: {
-    emailPassword: { status: string; registration: 'closed' | 'allowlist'; passwordRecovery: string };
+    emailPassword: { status: string; registration: 'closed' | 'allowlist' | 'open'; passwordRecovery: string };
     google: { status: string; nativeChallenge?: string }; apple: { status: string };
     facebook?: { status: string; nativeChallenge?: string }; phone: { status: string };
     session: { transport: string; expiresInSeconds: number };

@@ -38,8 +38,9 @@ export const coachProposal = z.object({
 export const coachReply = z.string().trim().min(1).max(12000);
 export const coachTurn = z.object({
   turnId: z.uuid(), createdAt: z.iso.datetime(), message, inputMode: mode, reply: coachReply,
+  choices: z.array(z.object({ label: summary, message, planId: resourceId.optional(), itemId: resourceId.optional() }).strict()).max(10).optional(),
   engine: z.enum(['rules', 'provider']), safetyHold: z.boolean(), proposal: coachProposal.nullable(),
-}).strict().refine(turn => !turn.safetyHold || (turn.proposal === null && turn.engine === 'rules'));
+}).strict().refine(turn => !turn.safetyHold || (turn.proposal === null && !turn.choices && turn.engine === 'rules'));
 const lineage = { changeId: z.uuid(), planId: resourceId, fromRevision: expectedRevision, toRevision: expectedRevision };
 export const coachChange = z.object({
   ...lineage, proposalId: z.uuid().nullable(), summary, createdAt: z.iso.datetime(), undoneAt: z.iso.datetime().nullable(),

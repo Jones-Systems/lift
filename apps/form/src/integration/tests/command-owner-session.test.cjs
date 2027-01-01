@@ -14,7 +14,7 @@ function loader(mocks = {}) {
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
-      return load(path.relative(root, path.resolve(path.dirname(file), name + '.ts')));
+      return load(path.relative(root, path.resolve(path.dirname(file), name.endsWith('.ts') ? name : name + '.ts')));
     }, module, module.exports);
     return module.exports;
   }

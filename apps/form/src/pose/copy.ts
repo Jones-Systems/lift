@@ -4,7 +4,7 @@
 // device. No health claims of any kind; the banned term list is PROHIBITED_CLAIM_TERMS and the claims test.
 import { RULES } from './thresholds';
 import type {
-  CheckId, ConfidenceLevel, ExerciseKind, LowConfidenceReason, RatioEstimate, RatioId, SetupIssue, WithheldReason,
+  CheckId, ConfidenceLevel, ExerciseKind, LowConfidenceReason, PreSetIssue, PreSetUncertainty, RatioEstimate, RatioId, SetupIssue, WithheldReason,
 } from './types';
 
 export const POSE_COPY = {
@@ -41,6 +41,30 @@ export const POSE_COPY = {
     frame_shape_unknown: 'Form couldn’t read the shape of this picture. Try another one.',
     too_short: 'Record at least one full rep.',
   } satisfies Record<SetupIssue, string>,
+  preSet: {
+    ready: 'The main points for this lift are in view.',
+    not_ready: 'Adjust your camera setup.',
+    cant_tell: 'Can’t tell if everything is in view yet.',
+    too_close: 'Move the camera back to leave room for the lift.',
+    too_far: 'Move the camera closer so Form can see you clearly.',
+    bar_not_seen: 'Move the camera so it can see the bar or weight plate.',
+    bar_cut_off: 'Bring the bar or weight plate inside the frame.',
+    bar_unavailable: 'Form has no bar view to check yet.',
+    bar_uncertain: 'Form can’t see the bar clearly yet.',
+    angle_uncertain: 'Form can’t confirm the camera angle yet.',
+    side_unresolved: 'Form can’t tell which side is closer to the camera.',
+    window_too_short: 'Give Form a moment to check the view.',
+    frame_shape_unknown: 'Form can’t read the camera frame yet.',
+    visibility_changes: 'Form can’t see all the points together yet.',
+    wrong_angle: {
+      side: 'Move the camera so it sees you from the side.',
+      front: 'Move the camera so it faces you straight on.',
+      oblique: 'Move the camera partway between the front and side.',
+    },
+    joint_not_seen: (part: string) => `Move the camera so it can see your ${part}.`,
+    joint_uncertain: (part: string) => `Form can’t see your ${part} clearly yet.`,
+    body_cut_off: (part: string) => `Bring your ${part} inside the frame.`,
+  },
   review: {
     lowConfidence: 'Couldn’t see this clearly',
     looksLike: 'Looks like',
@@ -162,6 +186,14 @@ export function withConfidence(body: string, confidence: 'high' | 'medium'): str
 /** What a withheld check says: the reason, never a cue. */
 export function withheldSentence(reason: WithheldReason): string {
   return `${POSE_COPY.review.lowConfidence}. ${POSE_COPY.withheld[reason]}`;
+}
+
+export function preSetIssueText(issue: PreSetIssue | PreSetUncertainty): string {
+  if (issue.code === 'joint_not_seen' || issue.code === 'body_cut_off' || issue.code === 'joint_uncertain') {
+    return POSE_COPY.preSet[issue.code](`${issue.side} ${issue.part}`);
+  }
+  if (issue.code === 'wrong_angle') return POSE_COPY.preSet.wrong_angle[issue.view];
+  return POSE_COPY.preSet[issue.code];
 }
 
 // Lift critique wording ---------------------------------------------------------------------------

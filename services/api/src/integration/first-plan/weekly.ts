@@ -52,7 +52,28 @@ function choices(slot: Slot, regular: boolean, trained: boolean, floorDay: boole
 }
 
 /** The whole week. Every workout is sound alone, so losing or editing one does no harm. */
-export function starterWeek(answers: WeekAnswers): WeekWorkout[] {
+export function starterWeek(answers: WeekAnswers, version: 'current' | 'before-set-cap' = 'current'): WeekWorkout[] {
+  const week = uncappedStarterWeek(answers);
+  if (answers.background !== 'returning' || version === 'before-set-cap') return week;
+
+  // Dropping or swapping exercises can free time. Don't spend it on extra sets of a shared lift.
+  const regular = uncappedStarterWeek({ ...answers, background: 'regular' });
+  for (const workout of week) {
+    const match = regular.find(other => other.name === workout.name);
+    if (!match) continue;
+    for (const item of workout.items) {
+      const shared = match.items.find(other => other.exerciseId === item.exerciseId);
+      if (shared && item.setTarget > shared.setTarget) {
+        workout.minutes -= (item.setTarget - shared.setTarget) * setMinutes;
+        item.setTarget = shared.setTarget;
+      }
+    }
+  }
+  return week;
+}
+
+/** Also used to recognize workouts saved before the returning set cap. */
+function uncappedStarterWeek(answers: WeekAnswers): WeekWorkout[] {
   const { goals, background, equipment, minutes, days } = answers;
   const has = (kit: Kit) => kit === w || equipment.includes(kit);
   const regular = background === 'regular', trained = regular || background === 'returning';

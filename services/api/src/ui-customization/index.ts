@@ -4,3 +4,4 @@ export { createUiCustomizationService, projectUiCustomizationDocument, projectUi
 export { defaultUiCustomizationConfig } from './defaults.js';
 export { resolveUiTheme, suggestReadableColor, themePresets, contrast, contrastPairs, contrastFailures } from './theme.js';
 export * from './schemas.js';
+export { projectV2ToV1, upgrade } from './compatibility.js';

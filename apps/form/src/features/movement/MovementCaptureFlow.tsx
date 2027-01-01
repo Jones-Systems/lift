@@ -226,7 +226,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     release();
     const live = session.current;
     session.current = null;
-    if (live?.active) void live.stop().catch(() => undefined);
+    live?.discard();
   }, [cancelAnalysis, release]);
 
   const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode, frameTimeSec?: number) => {
@@ -319,13 +319,13 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   };
 
   const finishLive = (finished: LiveSessionFinished, gen: number) => {
-    setLiveRunning(false);
-    session.current = null;
     if (gen !== generation.current) {
       // The flow closed first: the replay is no longer wanted.
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       return;
     }
+    setLiveRunning(false);
+    session.current = null;
     if (onLiveCountReview) {
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       onLiveCountReview(reviewFromLiveSummary(finished.summary, { exerciseLabel: label, proportionAdjusted: false }));
@@ -355,7 +355,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
         onRep: rep => { if (gen === generation.current) setLiveReps(reps => [...reps, rep]); },
         onFinished: finished => finishLive(finished, gen),
       });
-      if (gen !== generation.current) { void live.stop().catch(() => undefined); return; }
+      if (gen !== generation.current) { live.discard(); return; }
       session.current = live;
       setLiveRunning(true);
     } catch (error) {
@@ -369,6 +369,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
     if (!live) return;
     try { await live.stop(); }
     catch (error) {
+      if (session.current !== live) return;
+      live.discard();
       if (__DEV__) console.warn('Form Check live stop failed', error);
       session.current = null; setLiveRunning(false);
       setNotice({ kind: 'error', text: MC.liveFailed });

@@ -26,7 +26,7 @@ MAESTRO_SHA256 = '5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e128
 MAESTRO_URL = 'https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.11.0/maestro.zip'
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 FLOW_NAMES = ['01-account-first-plan', '03-workout-log', '04-session-lifecycle',
-              '06-settings', '07-body-session-only']
+              '06-settings', '07-body-session-only', '08-studio-sync']
 
 
 def sha256(path):
@@ -609,7 +609,9 @@ def execute(*, tree, scratch, output, device, env, manifest, fresh_simulator=Non
                                     str(output / 'journeys.mp4')])
         children.wait_ready('recorder', lambda: 'Recording started' in
                             (output / 'recorder.log').read_text(errors='replace'), 30)
-        variables = {'E2E_EMAIL': contract['account']['email'], 'E2E_PASSWORD': contract['account']['password'],
+        app_id = json.loads((tree / 'apps/form/app.json').read_text())['expo']['ios']['bundleIdentifier']
+        variables = {'E2E_APP_ID': app_id, 'E2E_API_ORIGIN': contract['api_origin'],
+                     'E2E_EMAIL': contract['account']['email'], 'E2E_PASSWORD': contract['account']['password'],
                      'E2E_NAME': contract['account']['name'], 'E2E_EXPECTED_NAME': contract['expected']['displayName'],
                      'E2E_EXPECTED_LOAD_UNIT': contract['expected']['loadUnit'],
                      'E2E_CONTROL_URL': control, 'E2E_CONTROL_TOKEN': token,

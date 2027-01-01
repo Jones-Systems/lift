@@ -25,7 +25,6 @@ type CuePreferences = { kept: string[]; rejected: string[]; order: string[]; rep
 type Onboarding = { step: string; answers: Partial<Profile>; preferences: Partial<Preferences>; status: 'draft' | 'completed'; completedAt: string | null };
 type Patch<T> = { [K in keyof T]?: T[K] | undefined };
 export const defaultPreferences: Preferences = { mascot: 'scholarly', animationStyle: 'short', appMode: 'basic', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false };
-const now = () => new Date().toISOString();
 const parsed = <T>(data: string): T => JSON.parse(data) as T;
 
 function stored<T>(schema: z.ZodType<T>, data: unknown): T {
@@ -43,10 +42,12 @@ export class Domain {
   private readonly sourcePrescriptionSelected: boolean;
   private readonly sourceReportedLoadSelected: boolean;
   constructor(public readonly db: Sqlite, capabilities: Readonly<{ sourcePrescription?: 'selected-migration-19'; sourceReportedLoad?: 'selected-migration-22' }> = {},
-    private readonly plusPreviewAccounts: ReadonlySet<string> = new Set()) {
+    private readonly plusPreviewAccounts: ReadonlySet<string> = new Set(), private readonly clock: () => number = Date.now) {
     this.sourceReportedLoadSelected = capabilities.sourceReportedLoad === 'selected-migration-22';
     this.sourcePrescriptionSelected = capabilities.sourcePrescription === 'selected-migration-19';
   }
+
+  private now(): string { return new Date(this.clock()).toISOString(); }
 
   private requireSourcePrescription(): void {
     if (!this.sourcePrescriptionSelected) throw new DomainError(503, 'source_prescription_unavailable');
@@ -70,7 +71,7 @@ export class Domain {
       const prior = this.db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(authUserId) as { id: string } | undefined;
       if (prior) return prior.id;
       const id = randomUUID();
-      this.db.prepare('INSERT INTO form_accounts VALUES (?,?,?)').run(id, authUserId, now());
+      this.db.prepare('INSERT INTO form_accounts VALUES (?,?,?)').run(id, authUserId, this.now());
       const profile: Profile = { name, age: null, heightCm: null, weightKg: null, trainingBackground: null, injuryHistory: '', goals: [] };
       this.createDocument(id, 'profile', profile);
       this.createDocument(id, 'preferences', defaultPreferences);
@@ -82,7 +83,7 @@ export class Domain {
   private createDocument(accountId: string, kind: string, data: unknown): void {
     assertAccountActive(this.db, accountId);
     this.db.prepare('INSERT INTO documents VALUES (?,?,0,?)').run(accountId, kind, JSON.stringify(data));
-    this.db.prepare('INSERT INTO document_revisions VALUES (?,?,0,?,?)').run(accountId, kind, JSON.stringify(data), now());
+    this.db.prepare('INSERT INTO document_revisions VALUES (?,?,0,?,?)').run(accountId, kind, JSON.stringify(data), this.now());
   }
   document<T extends object>(accountId: string, kind: string): T & { revision: number } {
     assertAccountActive(this.db, accountId);
@@ -118,7 +119,7 @@ export class Domain {
     const result = this.db.prepare('UPDATE documents SET data=?,revision=revision+1 WHERE account_id=? AND kind=? AND revision=?')
       .run(JSON.stringify(data), accountId, kind, expected);
     if (result.changes !== 1) throw new DomainError(409, 'stale_revision');
-    this.db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(accountId, kind, expected + 1, JSON.stringify(data), now());
+    this.db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(accountId, kind, expected + 1, JSON.stringify(data), this.now());
   }
   patchDocument<T extends object>(accountId: string, kind: string, patch: Patch<T> & { expectedRevision: number }): T & { revision: number } {
     if (isCustomDocument(kind)) throw new DomainError(400, 'custom_exercise_command_required');
@@ -160,7 +161,7 @@ export class Domain {
     if (!merged.name.trim()) throw new DomainError(422, 'onboarding_incomplete');
     this.writeDocument(accountId, 'profile', pr, merged);
     this.writeDocument(accountId, 'preferences', pf, { ...preferences, ...current.preferences });
-    this.writeDocument(accountId, 'onboarding', actual, { ...current, step: 'review', status: 'completed', completedAt: now() });
+    this.writeDocument(accountId, 'onboarding', actual, { ...current, step: 'review', status: 'completed', completedAt: this.now() });
     return this.onboarding(accountId);
   }
   exercises(): Exercise[];
@@ -243,7 +244,7 @@ export class Domain {
     return this.db.transaction(() => {
       assertAccountActive(this.db, accountId);
       input = planFields.parse(input);
-      const id = randomUUID(), date = now();
+      const id = randomUUID(), date = this.now();
       this.db.prepare('INSERT INTO plans VALUES (?,?,1,0,?,?,?)').run(accountId, id, JSON.stringify(input), date, date);
       this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,1,?,?)').run(accountId, id, JSON.stringify({ ...input, archived: false }), date);
       this.retainItems(accountId, id, input.items); return stored(savedLegacyPlan, this.plan(accountId, id));
@@ -254,7 +255,7 @@ export class Domain {
     const value = sourcePrescriptionPlanFields.parse(input);
     return this.db.transaction(() => {
       assertAccountActive(this.db, accountId); this.requireSourcePrescription();
-      const id = randomUUID(), date = now();
+      const id = randomUUID(), date = this.now();
       this.db.prepare('INSERT INTO plans VALUES (?,?,1,0,?,?,?)').run(accountId, id, JSON.stringify(value), date, date);
       this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,1,?,?)').run(accountId, id, JSON.stringify({ ...value, archived: false }), date);
       this.retainItems(accountId, id, value.items); return stored(savedSourcePlan, this.plan(accountId, id));
@@ -275,9 +276,9 @@ export class Domain {
       if (current.archived) throw new DomainError(409, 'plan_archived');
       const next = planFields.parse({ name: patch.name ?? current.name, minutes: patch.minutes ?? current.minutes, items: patch.items ?? current.items });
       const updated = this.db.prepare('UPDATE plans SET data=?,revision=revision+1,updated_at=? WHERE account_id=? AND id=? AND revision=?')
-        .run(JSON.stringify(next), now(), accountId, id, current.revision);
+        .run(JSON.stringify(next), this.now(), accountId, id, current.revision);
       if (updated.changes !== 1) throw new DomainError(409, 'stale_revision');
-      this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)').run(accountId, id, current.revision + 1, JSON.stringify({ ...next, archived: false }), now());
+      this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)').run(accountId, id, current.revision + 1, JSON.stringify({ ...next, archived: false }), this.now());
       this.retainItems(accountId, id, next.items, current.items);
       const result = this.plan(accountId, id);
       const effect: unknown = afterPlanWriteWithinWrite(result);
@@ -297,11 +298,11 @@ export class Domain {
     if ('schema' in current) this.requireSourcePrescription();
     if (current.archived) throw new DomainError(409, 'plan_archived');
     this.beforePlanArchive?.(accountId, id);
-    this.db.prepare('UPDATE plans SET archived=1,revision=revision+1,updated_at=? WHERE account_id=? AND id=?').run(now(), accountId, id);
+    this.db.prepare('UPDATE plans SET archived=1,revision=revision+1,updated_at=? WHERE account_id=? AND id=?').run(this.now(), accountId, id);
     this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)')
       .run(accountId, id, current.revision + 1, JSON.stringify({ ...stored(storedPlanFields, 'schema' in current
         ? { schema: current.schema, name: current.name, origin: current.origin, duration: current.duration, items: current.items }
-        : { name: current.name, minutes: current.minutes, items: current.items }), archived: true }), now());
+        : { name: current.name, minutes: current.minutes, items: current.items }), archived: true }), this.now());
     return this.plan(accountId, id);
   }
   /** Snapshot the plan, or only `itemIds` in that order, into a new active session. */
@@ -322,7 +323,7 @@ export class Domain {
       const id = randomUUID();
       freezeSessionExercises(this.db, accountId, id, snapshot.items.map(exerciseIdFor));
       this.db.prepare('INSERT INTO workout_sessions VALUES (?,?,?,?,1,?,\'active\',?,NULL)')
-        .run(accountId, id, planId, plan.revision, JSON.stringify(snapshot), now());
+        .run(accountId, id, planId, plan.revision, JSON.stringify(snapshot), this.now());
       snapshot.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
         .run(accountId, id, randomUUID(), item.id, physicalExerciseId(exerciseIdFor(item)), position, JSON.stringify(item)));
       return this.session(accountId, id);
@@ -416,7 +417,7 @@ export class Domain {
   private setAudit(accountId: string, sessionId: string, setId: string): void {
     assertAccountActive(this.db, accountId);
     const set = this.set(accountId, sessionId, setId);
-    this.db.prepare('INSERT INTO set_revisions VALUES (?,?,?,?,?,?)').run(accountId, sessionId, setId, set.revision, JSON.stringify(set), now());
+    this.db.prepare('INSERT INTO set_revisions VALUES (?,?,?,?,?,?)').run(accountId, sessionId, setId, set.revision, JSON.stringify(set), this.now());
   }
   /** Runs inside the caller's write transaction, so the number it picks and the limit it checks cannot change before the insert. */
   createSet(accountId: string, sessionId: string, input: SetInput | SourceSetCreate | NextSetCreate | NextSourceSetCreate) {
@@ -444,7 +445,7 @@ export class Domain {
       if (this.db.prepare('SELECT id FROM performed_sets WHERE account_id=? AND session_id=? AND occurrence_id=? AND set_number=?')
         .get(accountId, sessionId, input.occurrenceId, setNumber)) throw new DomainError(409, 'set_number_exists');
     }
-    const date = now();
+    const date = this.now();
     if ('schema' in input) this.db.prepare('INSERT INTO performed_sets (account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at,performance) VALUES (?,?,?,?,?,1,NULL,NULL,?,?,?,?)')
       .run(accountId, sessionId, id, input.occurrenceId, setNumber, input.status, date, date, JSON.stringify(input.performance));
     else this.db.prepare('INSERT INTO performed_sets (account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)')
@@ -469,9 +470,9 @@ export class Domain {
       this.matchPerformance(accountId, sessionId, current.occurrenceId, input);
       if (current.status === 'voided') throw new DomainError(409, 'set_voided');
       if ('schema' in input) this.db.prepare('UPDATE performed_sets SET performance=?,status=?,revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?')
-        .run(JSON.stringify(input.performance), input.status, now(), accountId, sessionId, setId);
+        .run(JSON.stringify(input.performance), input.status, this.now(), accountId, sessionId, setId);
       else this.db.prepare('UPDATE performed_sets SET reps=?,weight_kg=?,status=?,revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?')
-        .run(input.reps, input.weightKg, input.status, now(), accountId, sessionId, setId);
+        .run(input.reps, input.weightKg, input.status, this.now(), accountId, sessionId, setId);
       this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
       this.setAudit(accountId, sessionId, setId);
       return { set: this.set(accountId, sessionId, setId), sessionRevision: this.sessionRow(accountId, sessionId).revision };
@@ -483,7 +484,7 @@ export class Domain {
     if ('schema' in set) { this.requireSourcePrescription();
       if (set.schema === 'form.source-performed-set/v2') this.requireSourceReportedLoad(); }
     if (set.status === 'voided') throw new DomainError(409, 'set_voided');
-    this.db.prepare('UPDATE performed_sets SET status=\'voided\',revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?').run(now(), accountId, sessionId, setId);
+    this.db.prepare('UPDATE performed_sets SET status=\'voided\',revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?').run(this.now(), accountId, sessionId, setId);
     this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
     this.setAudit(accountId, sessionId, setId);
     return { set: this.set(accountId, sessionId, setId), sessionRevision: this.sessionRow(accountId, sessionId).revision };
@@ -493,7 +494,7 @@ export class Domain {
     const row = this.sessionRow(accountId, id); revision(row.revision, expected);
     if ('schema' in this.session(accountId, id).planSnapshot) this.requireSourcePrescription();
     if (row.status !== 'active') throw new DomainError(409, 'session_completed');
-    this.db.prepare('UPDATE workout_sessions SET status=\'completed\',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?').run(now(), accountId, id);
+    this.db.prepare('UPDATE workout_sessions SET status=\'completed\',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?').run(this.now(), accountId, id);
     return this.session(accountId, id);
   }
   history(accountId: string, limit: number, before?: string) {
@@ -585,7 +586,7 @@ export class Domain {
     const codeHash = hash(code.toUpperCase());
     const promo = this.db.prepare('SELECT definition,redeemed FROM promos WHERE code_hash=?').get(codeHash) as { definition: string; redeemed: number } | undefined;
     if (!promo) throw new DomainError(422, 'promo_unavailable');
-    const terms = parsed<Omit<PromoDefinition, 'code'>>(promo.definition), date = now();
+    const terms = parsed<Omit<PromoDefinition, 'code'>>(promo.definition), date = this.now();
     const existing = this.db.prepare('SELECT id FROM entitlement_grants WHERE account_id=? AND source=\'promo\' AND source_id=?').get(accountId, codeHash);
     if (existing) throw new DomainError(409, 'promo_already_redeemed');
     if (Date.parse(terms.expiresAt) <= Date.parse(date) || promo.redeemed >= terms.maxRedemptions) throw new DomainError(422, 'promo_unavailable');
@@ -613,7 +614,7 @@ export class Domain {
       if (input.accountId !== accountId) throw new DomainError(403, 'account_mismatch');
       if (!this.plusPreviewAccounts.has(accountId)) throw new DomainError(403, 'plus_preview_unavailable');
     }, () => {
-      if (!this.previewGrant(accountId)) this.createDocument(accountId, plusPreviewKind, { id: randomUUID(), grantedAt: now() });
+      if (!this.previewGrant(accountId)) this.createDocument(accountId, plusPreviewKind, { id: randomUUID(), grantedAt: this.now() });
       return { status: 200, body: { accountId, eligible: true, skipped: true } };
     });
     return previewReceipt(result.body, accountId);
@@ -622,7 +623,7 @@ export class Domain {
     assertAccountActive(this.db, accountId);
     const promos = this.db.prepare('SELECT id,entitlement,source,granted_at AS grantedAt,expires_at AS expiresAt,environment FROM entitlement_grants WHERE account_id=? ORDER BY granted_at,id')
       .all(accountId) as { id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string; environment: string }[];
-    const preview = this.previewGrant(accountId), at = now();
+    const preview = this.previewGrant(accountId), at = this.now();
     const grants = [...promos.map(x => ({ ...x, active: x.expiresAt > at })), ...(preview ? [preview] : [])];
     return { grants, active: [...new Set(grants.filter(x => x.active).map(x => x.entitlement))], purchases: { status: 'unconfigured' } };
   }

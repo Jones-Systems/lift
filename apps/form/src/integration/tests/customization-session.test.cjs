@@ -17,9 +17,10 @@ function fixture() {
       return { isCurrent: () => original === epoch };
     },
     async request(path, method, body) {
-      assert.deepEqual([path, method, body], ['/v1/me/ui-customization', 'GET', undefined]);
+      assert.deepEqual([method, body], ['GET', undefined]);
+      assert.ok(['/v1/me/ui-customization?version=2', '/v1/me/ui-customization'].includes(path));
       const request = deferred();
-      calls.push(request);
+      calls.push({ ...request, path });
       return request.promise;
     },
   });
@@ -75,10 +76,16 @@ test('a failed first read does not block later reads, 404 and offline refreshes 
     new ApiError(404, 'missing', 'Unavailable'), new TypeError('Offline')]) {
     const read = owner.refresh('basic'); await settle();
     f.calls.at(-1).resolve(result instanceof Error ? Promise.reject(result) : result);
+    if (result.status === 404) {
+      await settle();
+      assert.equal(f.calls.at(-1).path, '/v1/me/ui-customization');
+      f.calls.at(-1).resolve(Promise.reject(result));
+    }
     await read;
   }
   assert.deepEqual(owner.shown, ['lagoon']);
-  assert.equal(f.calls.length, 4);
+  assert.equal(f.calls.length, 6);
+  assert.equal(f.calls.filter(c => c.path.endsWith('?version=2')).length, 4);
 });
 
 test('malformed reads keep both the displayed and deferred layout until an actual derived default arrives', async () => {
