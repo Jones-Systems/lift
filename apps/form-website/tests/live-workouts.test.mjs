@@ -7,6 +7,7 @@ import { setLabel, sessionDetails, civil, historyPath, schedulePath } from '../l
 import { reportPoints, trendsPath } from '../live/browser/training/reports.mjs'
 import { canonicalLoad, displayedLoad, escape } from '../live/browser/training/charts.mjs'
 import { constraints, exerciseFields, exerciseForm, cuePatch, customCommand, catalog } from '../live/browser/training/exercises.mjs'
+import { guardSignOut, trackUnstored } from '../live/browser/training/unsaved.mjs'
 import { draftStore, planDraft, newItem, reorder, planCommand } from '../live/browser/training/plans.mjs'
 
 const { buildCalendarGrid, buildSvgBarChart, formatWeight, computeWorkoutDiff, createRestTimerState } = training
@@ -799,4 +800,89 @@ test('the "workout in progress" note on totals appears only while a workout is o
       includesActiveConfirmedSets:true} : {session}},false)
     assert.equal(/in progress/.test(node.innerHTML),Boolean(session))
   }
+})
+
+test('one press on Start from Today starts the workout, and another device’s workout is never opened in its place',async t => {
+  const plan = {id:'p1',name:'Legs',revision:2,minutes:30,items:[{exerciseId:'x',setTarget:1}]}
+  const today = civil(Date.now(),'UTC'), settle = () => new Promise(resolve => setTimeout(resolve,20))
+  async function press(reply) {
+    const f = await openLogger(t,() => assert.fail('no set is sent')), {root,find} = f, sent = []
+    Object.assign(root,{addEventListener() {},remove() {},querySelectorAll:() => [find('[data-today]')],
+      querySelector:selector => selector==='[data-resume]' ? null : Object.assign(find(selector),{focus() {}})})
+    document.createElement = () => root
+    const view = training.mountHomeView({replaceChildren() {}},{preferences:{zone:'UTC'},account:{accountId:'member'},
+      uiConfig:{config:{home:{blocks:[{type:'workout',settings:{viewMode:'today_card'}}]},
+        workouts:{session:{showCues:false,showRestTimer:false}}}},
+      transport:async (path,{method,body}) => {
+        if (method==='POST') { sent.push([path,body]); return reply }
+        if (path==='/v1/plans') return {items:[plan]}
+        if (path==='/v1/workout-sessions/active') return {session:null}
+        if (path.startsWith('/v1/workout-sessions/')) return reply.session
+        if (path.startsWith('/v1/schedule?'))
+          return {today,zone:'UTC',days:[{date:today,status:'planned',planId:plan.id,planName:plan.name}]}
+        return path.startsWith('/v1/history') ? {items:[]} : {items:[{id:'x',name:'Press'},{id:'y',name:'Row'}]}
+      }})
+    t.after(() => view.destroy())
+    await settle()
+    find('[data-today]').querySelector('[data-ready]').onclick()
+    assert.match(root.innerHTML,/Workout ready/)
+    assert.equal(sent.length,0)
+    find('button').onclick()
+    await settle()
+    assert.deepEqual(sent,[['/v1/workout-sessions',{planId:'p1',expectedPlanRevision:2,ifNoneActive:true}]])
+    return f
+  }
+  const session = {...workout(),planId:'p1',planSnapshot:{name:'Legs'}}
+  let f = await press({started:true,session})
+  assert.match(f.root.innerHTML,/tr-session/)
+  assert.doesNotMatch(f.root.innerHTML,/Start workout/)
+  f = await press({started:false,session})
+  assert.match(f.find('[data-feedback]').textContent,/already in progress/)
+  f = await press({started:false,session:{...session,planId:'p2',planSnapshot:{name:'Arms <b>'}}})
+  assert.match(f.root.innerHTML,/already have a workout in progress.*Arms &lt;b&gt; is open, so Legs hasn’t started/s)
+  assert.doesNotMatch(f.root.innerHTML,/tr-session/)
+  f.find('[data-open]').onclick()
+  await settle()
+  assert.match(f.root.innerHTML,/tr-session/)
+})
+
+test('signing out asks before losing unsaved work, and only a confirmed sign-out removes it',() => {
+  const box = entries => {
+    const values = new Map(entries)
+    return {values,get length() { return values.size },key:i => [...values.keys()][i],
+      getItem:k => values.get(k) ?? null,removeItem:k => values.delete(k)}
+  }
+  const mine = [['form.pending.one.s1','[1,2]'],['form.plan-draft.one','{}']]
+  const other = [['form.pending.two.s9','[1]'],['theme','x']]
+  function setup(entries,answer) {
+    const target = new EventTarget(), storage = box(entries), local = box([['form.session.event','old']]), asked = []
+    guardSignOut(target,{account:() => 'one',storage:() => storage,local:() => local,
+      confirm:text => { asked.push(text); return answer }})
+    return {storage,local,asked,close:() => target.dispatchEvent(new Event('pagehide')),
+      leave:() => target.dispatchEvent(new Event('form:before-sign-out',{cancelable:true}))}
+  }
+  let f = setup([...mine,...other],false)
+  assert.equal(f.leave(),false,'declining cancels the sign-out')
+  f.local.values.set('form.session.event','new')
+  f.close()
+  assert.equal(f.storage.values.size,4)
+  assert.match(f.asked[0],/2 sets and changes to a plan/)
+
+  f = setup([...mine,...other],true)
+  assert.equal(f.leave(),true)
+  f.close()
+  assert.equal(f.storage.values.size,4,'a failed sign-out keeps everything')
+  f.local.values.set('form.session.event','new')
+  f.close()
+  assert.deepEqual([...f.storage.values],other,'only this account’s work is removed')
+
+  f = setup(other,false)
+  assert.equal(f.leave(),true,'nothing unsaved, nothing asked')
+  assert.deepEqual(f.asked,[])
+  const page = new AbortController()
+  trackUnstored(() => 1,page.signal)
+  assert.equal(f.leave(),false,'sets this browser refused to store still count')
+  assert.match(f.asked[0],/1 set not saved yet.*lose it/)
+  page.abort()
+  assert.equal(f.leave(),true)
 })

@@ -1,8 +1,9 @@
 import { canonicalLoad, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { civil, counted, historyPath, schedulePath, sessionDetails, setLabel } from './calendar.mjs'
+import { counted, historyPath, readSchedule, sessionDetails, setLabel } from './calendar.mjs'
 import { catalog, constraints, cueEditor, customPath, exerciseFigure, exerciseName } from './exercises.mjs'
 import { movementList, plans, planSummary } from './plans.mjs'
 import { activePath, dashboard, visibleBlocks } from './home.mjs'
+import { pendingSetsKey, trackUnstored } from './unsaved.mjs'
 
 const base = '/v1/workout-sessions'
 const path = session => base+'/'+encodeURIComponent(session.id)
@@ -128,8 +129,10 @@ export function workoutStarter(root,ctx) {
     try {
       const identity = JSON.stringify([plan.id,plan.revision,plan.itemIds])
       if (!keys.has(identity)) keys.set(identity,crypto.randomUUID())
-      const session = resume ? await ctx.request(path(plan)) : (await ctx.request(base,'POST',
-        {planId:plan.id,expectedPlanRevision:plan.revision,ifNoneActive:true,...(plan.itemIds && {itemIds:plan.itemIds})},keys.get(identity))).session
+      const {session,started} = resume ? {session:await ctx.request(path(plan)),started:true} : await ctx.request(base,'POST',
+        {planId:plan.id,expectedPlanRevision:plan.revision,ifNoneActive:true,...(plan.itemIds && {itemIds:plan.itemIds})},keys.get(identity))
+      keys.delete(identity)
+      if (started===false && session.planId!==plan.id) return alreadyOpen(plan,session)
       ctx.load(root,async () => {
         const own = session.occurrences.some(o => o.exerciseId.startsWith('cx_'))
         const global = session.occurrences.some(o => !o.exerciseId.startsWith('cx_'))
@@ -137,7 +140,7 @@ export function workoutStarter(root,ctx) {
           own ? ctx.get(customPath(session.id)) : {items:[]}])
         const items = [...standard.items.filter(x => !x.id.startsWith('cx_')),...frozen.items]
         const scoped = {...ctx,names:new Map(items.map(x => [x.id,x.name]))}
-        logger(root,scoped,session,new Map(items.map(x => [x.id,x])))
+        logger(root,scoped,session,new Map(items.map(x => [x.id,x])),started===false?'This workout was already in progress, so here it is.':'')
       })
     } catch {
       if (ctx.signal.aborted) return
@@ -145,17 +148,24 @@ export function workoutStarter(root,ctx) {
       root.insertAdjacentHTML('afterbegin','<p data-open-error role="alert">Couldn’t open workout. Try again or reload to check for changes.</p>')
     } finally { busy = false }
   }
+  // Another device opened a different workout first. Opening it as if it were this one would log sets against the wrong plan.
+  function alreadyOpen(plan,session) {
+    root.innerHTML = `<div class="tr-stack tr-card tr-mat"><h1 class="report-title" tabindex="-1">You already have a workout in progress</h1>
+      <p role="status">${h(session.planSnapshot.name)} is open, so ${h(plan.name)} hasn’t started. Finish or discard ${h(session.planSnapshot.name)} first, then start ${h(plan.name)}.</p>
+      <div class="tr-row"><button class="tr-primary" data-open>Go to ${h(session.planSnapshot.name)}</button><a href="/app/workouts/">Not now</a></div></div>`
+    root.querySelector('[data-open]').onclick = () => start(session,true)
+    root.querySelector('h1').focus()
+  }
   return start
 }
 
 export async function workouts(root,ctx,preferred) {
   const {session} = await ctx.get(activePath)
   const start = workoutStarter(root,ctx)
-  const today = civil(Date.now(),ctx.zone)
-  const [items,library,schedule] = session ? [[],[],null] : await Promise.all([
+  const [items,library,planned] = session ? [[],[],null] : await Promise.all([
     ctx.get('/v1/plans').then(r => r.items.filter(p => !p.archived)),catalog(ctx),
-    ctx.get(schedulePath(today,today,ctx.zone)).catch(() => null)])
-  const suggested = schedule?.days.find(x => x.status==='planned')?.planId
+    readSchedule(ctx,day => [day]).catch(() => null)])
+  const suggested = planned?.schedule.days.find(x => x.date===planned.today && x.status==='planned')?.planId
   const blocks = visibleBlocks(ctx.config,'workouts').filter(b => b.type!=='workout_start')
   root.innerHTML = '<div class="tr-stack"><section data-ready></section><div data-more></div></div>'
   const ready = root.querySelector('[data-ready]')
@@ -213,7 +223,7 @@ function clockText(seconds) {
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
 }
 
-function logger(root,ctx,session,library) {
+function logger(root,ctx,session,library,note = '') {
   const settings = ctx.config.workouts?.session ?? {}
   const pending = new Map(), rejections = new Map()
   let requiredRevision = 0, refreshTicket = 0
@@ -377,12 +387,15 @@ function logger(root,ctx,session,library) {
   }
   // The session-specific key keeps retries separate across accounts and tabs.
   const account = ctx.account?.accountId
-  const storageKey = account && 'form.pending.'+account+'.'+session.id
+  const storageKey = account && pendingSetsKey(account,session.id)
+  let stored = true
   function persist() {
     if (!storageKey) return
     try {
+      stored = false
       if (pending.size) sessionStorage.setItem(storageKey,JSON.stringify([...pending.values()].map(p => p.command)))
       else sessionStorage.removeItem(storageKey)
+      stored = true
     } catch { alert.textContent = 'Keep this tab open until all sets save.' }
   }
   if (storageKey) {
@@ -393,10 +406,7 @@ function logger(root,ctx,session,library) {
       persist()
     } catch { alert.textContent = 'Couldn’t recover pending sets.' }
   }
-  if (account) document.querySelector('#exit')?.addEventListener('click',() => {
-    try { sessionStorage.removeItem(storageKey) }
-    catch { alert.textContent = 'Storage unavailable.' }
-  },{ capture:true,signal:ctx.signal })
+  trackUnstored(() => stored ? 0 : pending.size,ctx.signal)
   window.addEventListener('beforeunload',e => { if (pending.size) { e.preventDefault(); e.returnValue = true } },{signal:ctx.signal})
   if (session.status==='completed') return summary()
   function lockEntry(locked) {
@@ -650,6 +660,7 @@ function logger(root,ctx,session,library) {
   const recovery = session.occurrences.findIndex(o => [...pending.values()].some(({command}) =>
     command[2].occurrenceId===o.id || session.sets.some(s => s.occurrenceId===o.id && targetsSet(session,command,s.id))))
   select(recovery<0?Math.max(0,incomplete):recovery)
+  if (note) find('[data-feedback]').textContent = note
   ctx.get(historyPath()).then(result => {
     if (ctx.signal.aborted || session.status==='completed') return
     history = result.items

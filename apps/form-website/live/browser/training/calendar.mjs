@@ -21,6 +21,19 @@ export function buildCalendarGrid(day, mode = 'calendar_month', listDays = 7) {
 export const schedulePath = (from, to, zone) => '/v1/schedule?' + new URLSearchParams({ from, to, zone, include:'sessions' })
 export const historyPath = before => '/v1/history?limit=20' + (before ? '&before=' + encodeURIComponent(before) : '')
 
+/**
+ * The days `datesFor` picks around today. The member's saved schedule decides which day today is and in which zone;
+ * this device only supplies a first guess, so a guess on another date reads the right days again.
+ */
+export async function readSchedule(ctx, datesFor) {
+  const guess = civil(Date.now(),ctx.zone)
+  const read = dates => ctx.get(schedulePath(dates[0],dates.at(-1),ctx.zone))
+  let dates = datesFor(guess), schedule = await read(dates)
+  const today = schedule.today ?? guess
+  if (today!==guess) schedule = await read(dates = datesFor(today))
+  return { schedule, dates, today, zone:schedule.zone ?? ctx.zone }
+}
+
 // A workout belongs to the day it was finished, as in the schedule and the charts.
 export const workoutDay = (session, zone) => civil(session.completedAt ?? session.startedAt,zone)
 
@@ -266,7 +279,7 @@ function dayCard(item,items,today) {
 export function calendar(node,ctx,settings = {}) {
   const compact = globalThis.matchMedia?.('(max-width: 42rem)')
   let mode = settings.viewMode ?? 'calendar_month', count = settings.listDays ?? 7
-  let day = civil(Date.now(),ctx.zone), selected = day, generation = 0, notice = '', weeklyRevision
+  let day = civil(Date.now(),ctx.zone), selected = day, opened = false, generation = 0, notice = '', weeklyRevision
   function refresh(focus = false) {
     const ticket = ++generation
     node.onclick = node.onchange = node.onkeydown = null
@@ -277,6 +290,8 @@ export function calendar(node,ctx,settings = {}) {
         workoutsSince(ctx,dates[0]).catch(() => null)])
       if (generation!==ticket) return
       const {today,days,changes=[]} = schedule
+      if (!opened && today && today!==day) { opened = true; selected = day = today; return refresh() }
+      opened = true
       const zone = schedule.zone ?? ctx.zone, shown = withWorkouts(days,sessions ?? [],zone)
       const onDay = date => shown.filter(x => x.date===date)
       const targets = date => days.filter(x => x.date===date)
@@ -322,7 +337,7 @@ export function calendar(node,ctx,settings = {}) {
           <button data-action="weekly">Edit weekly schedule</button>
           <button data-open="${items.length?'workouts':'plans'}">${items.length?'Open workouts':'View plans'}</button>
           <div class="tr-stack" data-history></div>`
-        dayHistory(details.querySelector('[data-history]'),ctx,sessions?.filter(s => workoutDay(s,zone)===date))
+        dayHistory(details.querySelector('[data-history]'),{...ctx,zone},sessions?.filter(s => workoutDay(s,zone)===date))
       }
       let dragging
       node.ondragstart = e => {

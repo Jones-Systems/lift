@@ -1,5 +1,6 @@
 import { escape as h, displayedLoad, canonicalLoad } from './charts.mjs'
-import { buildCalendarGrid, civil, dateLabel, dayStatus, schedulePath, withWorkouts, workoutsSince } from './calendar.mjs'
+import { buildCalendarGrid, civil, dateLabel, dayStatus, readSchedule, withWorkouts, workoutsSince } from './calendar.mjs'
+import { planDraftKey } from './unsaved.mjs'
 import { catalog, exerciseEditor, exerciseFigure } from './exercises.mjs'
 
 export function newItem(exercise) {
@@ -37,7 +38,7 @@ export function movementList(plan,library,unit) {
 
 // An unsaved plan stays in this tab, so leaving to check an exercise or the calendar never loses it.
 export function draftStore(accountId, storage = globalThis.sessionStorage) {
-  const key = accountId && 'form.plan-draft.'+accountId
+  const key = accountId && planDraftKey(accountId)
   const attempt = task => { try { return task() } catch { return null } }
   return {
     read:() => attempt(() => {
@@ -50,10 +51,14 @@ export function draftStore(accountId, storage = globalThis.sessionStorage) {
 }
 
 export async function plans(root,ctx,{editPlan,onReturn} = {}) {
-  const today = civil(Date.now(),ctx.zone), week = buildCalendarGrid(today,'calendar_week')
-  const [{items},library,schedule,workouts] = await Promise.all([ctx.get('/v1/plans'),catalog(ctx),
-    ctx.get(schedulePath(week[0],week.at(-1),ctx.zone)).catch(() => null),workoutsSince(ctx,week[0]).catch(() => [])])
-  const days = schedule && withWorkouts(schedule.days,workouts,schedule.zone ?? ctx.zone)
+  const weekOf = day => buildCalendarGrid(day,'calendar_week')
+  const [{items},library,{schedule,today,dates:week,zone}] = await Promise.all([ctx.get('/v1/plans'),catalog(ctx),
+    readSchedule(ctx,weekOf).catch(() => {
+      const day = civil(Date.now(),ctx.zone)
+      return {schedule:null,today:day,dates:weekOf(day),zone:ctx.zone}
+    })])
+  const workouts = await workoutsSince(ctx,week[0]).catch(() => [])
+  const days = schedule && withWorkouts(schedule.days,workouts,zone)
   const available = library.filter(x => !x.retired)
   const names = new Map(library.map(x => [x.id,x.name]))
   const next = schedule?.days.find(x => x.date>=today && x.status==='planned')
@@ -62,7 +67,6 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
   const list = root.querySelector('[data-menu]'), panel = root.querySelector('[data-plan-panel]'), header = root.querySelector('[data-week]')
   let dirty = false, busy = false
   const store = draftStore(ctx.account?.accountId)
-  if (ctx.account) globalThis.document?.querySelector('#exit')?.addEventListener('click',store.clear,{capture:true,signal:ctx.signal})
   function unsaved() {
     const saved = store.read()
     if (!saved) return
