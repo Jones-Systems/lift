@@ -2,7 +2,8 @@
 // answers build. Then the account, which everything also works without.
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { SignInButtons } from './Account';
+import type { SignedIn } from '../../whole/SignIn';
+import { KeepSafe } from './Account';
 import { Btn, Fade, T, useTalk } from './parts';
 import { Mark, Spoken } from './Sentence';
 import { NOTHING, phrase, type Provider, type Slot, type Told } from './told';
@@ -43,15 +44,16 @@ export function Welcome({ figure, onStart, onAccount, bottom }: { figure?: React
 }
 
 /** Before the questions, so a name can come with it. Everything works without an account too. */
-export function AccountScreen({ onPick, onSkip, bottom }: { onPick: (p: Provider) => void; onSkip: () => void; bottom: number }) {
+export function AccountScreen({ onPick, onSkip, bottom }: { onPick: (who: SignedIn) => void; onSkip: () => void; bottom: number }) {
   const { c } = useTalk();
   return (
     <>
       <ScrollView style={s.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} testID="talk-account-screen">
-        <Spoken text="Keep your plan safe from the start." header />
-        <T>An account keeps your plan and your history if you change phones. It can also fill in your name.</T>
-        <SignInButtons onPick={onPick} />
-        <T role="small" color={c.soft}>We never post anything, and we never see your password.</T>
+        <KeepSafe fresh onDone={onPick}>
+          <Spoken text="Keep your plan safe from the start." header />
+          <T>An account keeps your plan and your history if you change phones. It can also fill in your name.</T>
+        </KeepSafe>
+        <T role="small" color={c.soft}>We never post anything.</T>
       </ScrollView>
       <View style={[s.foot, { backgroundColor: c.table, paddingBottom: bottom + sp.sm }]}><Fade /><Btn kind="second" label="Not now" onPress={onSkip} testID="talk-account-later" /></View>
     </>

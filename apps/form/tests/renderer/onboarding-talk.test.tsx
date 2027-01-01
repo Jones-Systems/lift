@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler/jestSetup';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingTalk, SAMPLE, SCREENS, STEPS } from '../../src/features/onboarding-talk/OnboardingTalk';
 import { CARE_AREAS, EMPTY, LOADS, firstPlan, saidFor, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
 import { hear } from '../../src/features/onboarding-talk/hear';
@@ -345,6 +345,10 @@ describe('the first launch, inside the app', () => {
     shows('home');
   });
   test('Today opens with the place chosen on the plan', async () => { await finish('plan', 'talk-plan-at-gym'); shows('gym'); });
+  test('signing in gives a name to confirm, and "I already have an account" goes back to the app', async () => {
+    await openAt('account'); await tap('sign-in-apple'); expect(await screen.findByTestId('talk-step-name', {}, { timeout: 3000 })).toBeTruthy(); expect(label('talk-question')).toBe('Should we call you Alex?'); await cleanup();
+    await openAt('signin'); await tap('sign-in-google'); expect(await screen.findByTestId('tab-today', {}, { timeout: 3000 })).toBeTruthy();
+  });
   test('Today offers no workout until a doctor or nurse has agreed', async () => { await finish('plan-wait'); expect(screen.queryByTestId('start')).toBeNull(); });
   test.each([...SCREENS, ...STEPS].map((name) => [name]))('opens %s on its own', async (name) => {
     await render(<OnboardingTalk initialScreen={name} />);

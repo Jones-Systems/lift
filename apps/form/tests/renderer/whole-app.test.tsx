@@ -39,7 +39,7 @@ describe('screens', () => {
   });
 });
 
-test('every stand-in names a real screen', () => { expect(Object.values(standIns).flat().filter((name) => !screens[name] && name !== 'first' && name !== 'coach')).toEqual([]); });
+test('every stand-in names a real screen', () => { expect(Object.values(standIns).flat().filter((name) => !screens[name] && name !== 'first')).toEqual([]); });
 
 describe('what is hard or sore', () => {
   const who = (said: Partial<Facts['profile']>, sore: Facts['areas'][string] = {}): Facts => ({ ...sample(), profile: { ...sample().profile, ...said }, areas: { body: sore } });

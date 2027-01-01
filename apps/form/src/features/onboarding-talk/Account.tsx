@@ -1,42 +1,17 @@
-// The parts that belong to other companies. The three sign-in buttons are pictures of the official ones, shown at one size
-// and never redrawn. The Apple Health screen copies what the phone itself puts up, in the phone's own lettering, and says
-// that it is a sample. Nothing here signs in or reads anything: names and numbers are made up.
-import { useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+// Signing in, which is the app's own shared set, and the Apple Health screen. That one copies what the phone itself puts up,
+// in the phone's own lettering, and says that it is a sample. Nothing here reads anything: the numbers are made up.
+import { useState, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../shared/icons';
-import { PROVIDER } from './copy';
-import { Btn, Panel, T, focusRing, useTalk } from './parts';
-import type { Provider } from './told';
-import { appleSheet as APPLE, talkLayout as L, talkSpace as sp } from './tokens';
+import { LookProvider, textScale, useLook } from '../../whole/look';
+import { SignIn, type SignedIn } from '../../whole/SignIn';
+import { useTalk } from './parts';
+import { appleSheet as APPLE } from './tokens';
 
-const OFFICIAL: Readonly<Record<Provider, ImageSourcePropType>> = {
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  apple: require('../../../assets/signin/continue-with-apple.png') as ImageSourcePropType,
-  google: require('../../../assets/signin/continue-with-google.png') as ImageSourcePropType,
-  facebook: require('../../../assets/signin/continue-with-facebook.png') as ImageSourcePropType,
-};
-export function SignInButtons({ onPick }: { onPick: (p: Provider) => void }) {
-  const { c } = useTalk();
-  const width = Math.min(L.signIn.width, useWindowDimensions().width - L.gutter * 2);
-  return (
-    <View style={s.buttons}>
-      {(Object.keys(OFFICIAL) as Provider[]).map((p) => (
-        <Pressable key={p} testID={`talk-signin-${p}`} accessibilityRole="button" accessibilityLabel={`Continue with ${PROVIDER[p]}`} onPress={() => onPick(p)} style={(state) => [s.official, (state as { focused?: boolean }).focused && focusRing(c)]}>
-          <Image source={OFFICIAL[p]} style={{ width, height: width / L.signIn.ratio }} resizeMode="contain" accessible={false} />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-/** Stands in for the company's own window. What it shares differs, so both ways on can be seen here. */
-export function ProviderPanel({ provider, onDone, onClose }: { provider: Provider; onDone: (name: string) => void; onClose: () => void }) {
-  return (
-    <Panel title={`${PROVIDER[provider]}’s own screen opens here`} onClose={onClose} testID="talk-provider"
-      actions={<><Btn label="Share the name Sam" onPress={() => onDone('Sam')} testID="talk-provider-name" /><Btn kind="second" label="Share no name" onPress={() => onDone('')} testID="talk-provider-none" /></>}>
-      <T>{`This preview signs nobody in. In the app, ${PROVIDER[provider]} shows its own screen and may give us your name${provider === 'apple' ? '. Apple gives it only the first time you sign in' : ''}.`}</T>
-    </Panel>
-  );
+/** The app's one sign-in set, in the reading size chosen here. `children` say why, and make way for the email form, which has its own heading. */
+export function KeepSafe({ fresh, onDone, children }: { fresh?: boolean; onDone: (who: SignedIn) => void; children: ReactNode }) {
+  const [email, setEmail] = useState(false), { look } = useTalk(), outer = useLook(), set = <SignIn fresh={fresh} onDone={onDone} onEmail={setEmail} />;
+  return <>{email ? null : children}{look === 'clear' ? <LookProvider palette="clear" scale={Math.max(outer.scale, textScale.large)} calm={outer.calm}>{set}</LookProvider> : set}</>;
 }
 
 const KINDS = [['age', 'Date of Birth'], ['height', 'Height'], ['weight', 'Weight']] as const;
@@ -85,8 +60,6 @@ export function HealthSheet({ onAllow, onDeny }: { onAllow: (kinds: readonly Kin
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  buttons: { gap: sp.md, alignItems: 'center' },
-  official: { minHeight: L.target, justifyContent: 'center' },
   cover: { ...StyleSheet.absoluteFill, backgroundColor: APPLE.shade },
   sheet: { flex: 1, borderTopLeftRadius: APPLE.radius, borderTopRightRadius: APPLE.radius, overflow: 'hidden' },
   sample: { textAlign: 'center', backgroundColor: APPLE.note, paddingVertical: APPLE.near },

@@ -42,8 +42,9 @@ export type FirstResult = {
   /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** One of them is new, severe or getting worse, so it waits until someone has looked at it, even when the rest of the plan goes on. */ check?: boolean;
   /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
   textSize?: TextSize; palette?: PaletteId; /** Pictures hold still. */ calm?: boolean; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
-  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; moves: FirstMove[] }[];
-  /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
+  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; /** When that day usually starts: "7:30 AM". */ time?: string; moves: FirstMove[] }[];
+  /** Where the main plan is done, as it is said: "At home". */ place?: string; /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
+  /** Anything more an area keeps, by area name. It wins over what the lines above fill in. */ areas?: Record<string, Record<string, unknown>>;
 };
 
 /** The facts a change can touch, and Undo puts back. */
