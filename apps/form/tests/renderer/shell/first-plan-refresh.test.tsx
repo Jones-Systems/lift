@@ -547,9 +547,9 @@ test.each(['answered', 'failed'] as const)('the new plan is gone after signing o
   expect(screen.queryByText('Starter session', { includeHiddenElements: true })).toBeNull();
 });
 
+test.each([
   { what: 'the plans', lost: ['plans'], retry: 'Try again' },
   { what: 'the plans and the open workout', lost: ['plans', 'workout-sessions/active'], retry: 'Check again for a workout' },
-  { what: 'the plans', lost: ['plans'] }, { what: 'the plans and the open workout', lost: ['plans', 'workout-sessions/active'] },
 ])('Today and Workout do not say there is no plan when $what could not be read', async ({ lost, retry }) => {
   const server = await openSetup({ finished: true });
   server.plans = [starter];
