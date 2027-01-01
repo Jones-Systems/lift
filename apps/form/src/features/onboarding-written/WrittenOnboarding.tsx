@@ -1,5 +1,5 @@
 // "Written for you": the plan is a document that is written while the person answers. The upper part of the screen is the
-// page; the deep part below is where they answer. Every answer becomes a sentence with its reason, earlier sentences stay
+// page; the pale sage part below is where they answer. Every answer becomes a sentence with its reason, earlier sentences stay
 // above it, and any of the person's own words can be tapped to change them. Local preview: nothing is saved or sent.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
@@ -264,7 +264,7 @@ function Welcome({ onBegin, onAccount }: { onBegin: () => void; onAccount: () =>
     <ScrollView style={s.root} contentContainerStyle={[s.welcome, { paddingTop: insets.top + sp.s28, paddingBottom: insets.bottom + sp.s20 }]} showsVerticalScrollIndicator={false}>
       <Words as="heading" color={c.deepInk}>form</Words>
       <View style={s.welcomeMid}>
-        <View style={s.welcomeLine}><Sentence id="welcome" segs={WELCOME[line]} as="title" color={c.deepInk} answerColor={c.blank} header testID="written-welcome" /></View>
+        <View style={s.welcomeLine}><Sentence id="welcome" segs={WELCOME[line]} as="title" color={c.deepInk} answerColor={c.deepAnswer} header testID="written-welcome" /></View>
         <Words as="body" color={c.deepSoft}>Answer a few questions and read your plan as it is written. Every part comes with its reason, and the studies are open to read.</Words>
       </View>
       <View style={s.welcomeFoot}>

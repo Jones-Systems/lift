@@ -27,8 +27,8 @@ export type Look = 'standard' | 'clear';
 const standard = {
   paper: '#fcfbf7', paperShade: '#f3f0e6', ink: '#193d38', soft: '#48635e', answer: '#0b6957',
   blank: '#fff3d6', blankEdge: '#ecd9a6', mist: '#ddf3f5', mistInk: '#174f57',
-  deep: '#123a34', deepTop: '#1d5249', deepInk: '#fcfbf7', deepSoft: '#c6dcd5', choice: '#28594f', choiceOn: '#e6f4ee', choiceOnInk: '#0f332d',
-  care: '#fbe6cf', glow: 'rgba(255, 243, 214, 0.17)', read0: '#edf6f4', read1: '#f3f6ea', read2: '#fbf2dd', read3: '#fdeacb', careInk: '#6b3512', scrim: 'rgba(9, 31, 27, 0.52)', hair: 'rgba(25, 61, 56, 0.14)', deepHair: 'rgba(252, 251, 247, 0.22)', clear: 'transparent',
+  deep: '#dbe8e1', deepTop: '#e6f0ea', deepInk: '#193d38', deepSoft: '#3e5b55', deepAnswer: '#0b6957', choice: '#f6faf7', choiceOn: '#0b6957', choiceOnInk: '#ffffff',
+  care: '#fbe6cf', glow: 'rgba(255, 250, 235, 0.75)', read0: '#edf6f4', read1: '#f3f6ea', read2: '#fbf2dd', read3: '#fdeacb', careInk: '#6b3512', scrim: 'rgba(9, 31, 27, 0.52)', hair: 'rgba(25, 61, 56, 0.14)', deepHair: 'rgba(25, 61, 56, 0.2)', clear: 'transparent',
 } as const;
 
 export type Palette = { readonly [K in keyof typeof standard]: string };
@@ -36,7 +36,7 @@ export type Palette = { readonly [K in keyof typeof standard]: string };
 /** The easier-to-see look: white page, near-black ink, stronger edges. The layout and the words stay the same. */
 const clear: Palette = {
   ...standard, paper: '#ffffff', paperShade: '#eef4f1', ink: '#0a1f1c', soft: '#29413c', answer: '#00523f', blankEdge: '#b98a1f',
-  deep: '#082a25', deepTop: '#0c352f', deepSoft: '#e4f0ec', choice: '#1f4d44', choiceOn: '#ffffff', choiceOnInk: '#082a25', hair: 'rgba(10, 31, 28, 0.34)', deepHair: 'rgba(255, 255, 255, 0.5)', read0: '#ffffff', read1: '#ffffff', read2: '#ffffff', read3: '#ffffff',
+  deep: '#e3f0ea', deepTop: '#edf5f1', deepInk: '#0a1f1c', deepSoft: '#29413c', deepAnswer: '#00523f', choice: '#ffffff', choiceOn: '#00523f', choiceOnInk: '#ffffff', hair: 'rgba(10, 31, 28, 0.34)', deepHair: 'rgba(10, 31, 28, 0.5)', read0: '#ffffff', read1: '#ffffff', read2: '#ffffff', read3: '#ffffff',
 };
 export const PALETTES: Record<Look, Palette> = { standard, clear };
 

@@ -47,7 +47,7 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
     return (
       <View style={[s.root, { paddingTop: insets.top + sp.s56 }]}>
         <ScrollView style={s.root} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-          <Sentence id="first-end" as="title" color={c.deepInk} answerColor={c.blank} header segs={[{ t: 'That was your first workout,' }, { t: `${sets(logged)}.`, kind: 'answer' }]} testID="written-ended" />
+          <Sentence id="first-end" as="title" color={c.deepInk} answerColor={c.deepAnswer} header segs={[{ t: 'That was your first workout,' }, { t: `${sets(logged)}.`, kind: 'answer' }]} testID="written-ended" />
           <View style={s.cues}>{every.filter((r) => done[r.slot]).map((r) => <Sentence key={r.slot} id={`end-${r.slot}`} as="body" color={c.deepInk} segs={[{ t: `${r.move.name}, ${sets(count0(r))}` }]} />)}</View>
           <Words as="note" color={c.deepSoft}>{`You may be sore for a day or two. That is normal.${next1 ? ` Your next workout is on ${DAY_NAME[next1.day]}, ${dateText(next1.date)}.` : ''}`}</Words>
         </ScrollView>
@@ -78,7 +78,7 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
     </View>
   );
 
-  const restLine = <Sentence id="first-rest" as="note" color={c.deepSoft} answerColor={c.blank} segs={rest === null ? [{ t: 'Stop when you could still do one or two more.' }] : [{ t: 'Resting,' }, { t: `${clock(rest)}.`, kind: 'answer' }, { t: next ? `Begin set ${count + 1} when you feel ready.` : 'Move on when you feel ready.' }]} />;
+  const restLine = <Sentence id="first-rest" as="note" color={c.deepSoft} answerColor={c.deepAnswer} segs={rest === null ? [{ t: 'Stop when you could still do one or two more.' }] : [{ t: 'Resting,' }, { t: `${clock(rest)}.`, kind: 'answer' }, { t: next ? `Begin set ${count + 1} when you feel ready.` : 'Move on when you feel ready.' }]} />;
 
   if (warming) {
     return (
@@ -92,7 +92,7 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
               return (
                 <Pressable key={x.id} testID={`written-warm-${x.id}`} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={`${x.name}, ${minutesText(x.minutes)}. ${x.how}`} onPress={() => put({ ticked: on ? ticked.filter((k) => k !== x.id) : [...ticked, x.id] })} style={s.step}>
                   <View style={s.grow}><Words as="heading" color={on ? c.deepSoft : c.deepInk} style={large ? undefined : s.stepName}>{x.name}</Words><Words as="note" color={c.deepSoft}>{x.how}</Words></View>
-                  <Words as="ui" strong color={on ? c.blank : c.deepInk}>{on ? 'Done' : `${x.minutes} min`}</Words>
+                  <Words as="ui" strong color={on ? c.deepAnswer : c.deepInk}>{on ? 'Done' : `${x.minutes} min`}</Words>
                 </Pressable>
               );
             })}

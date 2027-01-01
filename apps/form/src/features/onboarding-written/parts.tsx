@@ -13,7 +13,7 @@ const EASE = css({ transitionProperty: 'background-color, border-color, transfor
 
 /** The main step forward. When it cannot be used yet it says what is missing. */
 export function Forward({ label, need, onPress, testID, icon = 'arrow-right', onPaper }: { label: string; need?: string | null; onPress: () => void; testID?: string; icon?: IconName | null; onPaper?: boolean }) {
-  const { c } = useReading(), off = Boolean(need), fill = onPaper ? c.answer : c.deepInk, ink = onPaper ? c.deepInk : c.choiceOnInk;
+  const { c } = useReading(), off = Boolean(need), fill = c.answer, ink = onPaper ? c.paper : c.choiceOnInk;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={off ? `${label}. ${need}` : label} aria-disabled={off} disabled={off} onPress={onPress}
       style={({ pressed }) => [s.forward, EASE, off ? { borderColor: c.deepHair } : { backgroundColor: fill, borderColor: fill }, pressed && s.pressed]}>
