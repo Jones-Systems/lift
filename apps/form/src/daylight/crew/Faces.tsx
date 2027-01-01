@@ -14,7 +14,7 @@ import { box, clear, face, lift, row, wash } from './tokens';
 
 const fill: Record<Tone, string> = { aqua: wash.aquaDeep, leaf: daylight.line, mint: wash.leaf, line: daylight.quiet };
 /** Letters that stay the size of their mark. */
-const Still = ({ children }: { children: ReactNode }) => <TextScaleOverride fontScale={1}>{children}</TextScaleOverride>;
+export const Still = ({ children }: { children: ReactNode }) => <TextScaleOverride fontScale={1}>{children}</TextScaleOverride>;
 
 export function Face({ pal, me, all = [], of = face.entry, done }: { pal?: Pal; /** This person. */ me?: boolean; all?: readonly Pal[]; of?: number; /** Shows a small tick. */ done?: boolean }) {
   const { s } = useForm(), styles = useStyles(), name = me ? s.profile.name || 'You' : pal?.name ?? '', now = !me && pal?.today === 'doing';

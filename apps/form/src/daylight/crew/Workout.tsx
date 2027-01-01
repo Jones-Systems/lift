@@ -10,7 +10,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useShowing, useSpot } from '../../whole/place';
 import { useTraining, type Training } from '../shared/useTraining';
-import { CoachButton, Face } from './Faces';
+import { CoachButton, Face, Still } from './Faces';
 import { Lane } from './Lane';
 import { Middle } from './Middle';
 import { Link, SetDials } from './parts';
@@ -40,7 +40,7 @@ function Lanes({ live }: { live: Live }) {
   return <View style={styles.lanes}>
     <Lane mine groups={mine} done={done} rider={<Face me of={face.lane} />} label={`You, movement ${at} of ${live.moves.length}, ${done} of ${all} sets done`} />
     {now && far ? <Lane groups={setsOf(now)} done={far.done} rider={<Face pal={now} all={pals} of={face.lane} />} label={`${now.name}, ${nth(far.at)} movement, ${far.done} of ${far.all} sets done`} />
-      : last ? <View style={styles.before}><Lane groups={last.moves.map((m) => m.sets.length)} done={last.moves.reduce((n, m) => n + m.sets.length, 0)} rider={<View style={styles.day}><Txt role="caption" digits style={styles.dayWord}>{`${dateNumber(last.date)}`}</Txt></View>} label={`The last time, ${sayDay(last.date)}, every set done`} /></View> : null}
+      : last ? <View style={styles.before}><Lane groups={last.moves.map((m) => m.sets.length)} done={last.moves.reduce((n, m) => n + m.sets.length, 0)} rider={<View style={styles.day}><Still><Txt role="caption" digits style={styles.dayWord}>{`${dateNumber(last.date)}`}</Txt></Still></View>} label={`The last time, ${sayDay(last.date)}, every set done`} /></View> : null}
     {now && !tiny ? <Sees /> : null}
     {last && !now && !short ? <Txt role="meta" tone="soft" style={styles.lastLine}>{`The lower line is ${monthName(last.date)} ${dateNumber(last.date)}: ${last.minutes} minutes, all ${last.moves.reduce((n, m) => n + m.sets.length, 0)} sets.`}</Txt> : null}
   </View>;
@@ -72,7 +72,7 @@ function Rest({ t }: { t: Training }) {
 function Writing({ t, low, children }: { t: Training; low: number; /** What scrolls under the numbers when there is little room. */ children?: ReactNode }) {
   const styles = useStyles(), { short, roomy, narrow } = useLook(), live = t.live!, m = t.move!, [timed, setTimed] = useState(false), n = live.set + 1, { draft } = t;
   useEffect(() => setTimed(false), [m.key, live.set]);
-  const numbers = <><View style={styles.title}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={roomy ? 2 : 1} style={roomy ? undefined : styles.grow}>{nameOf(m.id)}</Txt><Txt tone="soft" digits>{`Set ${n} of ${m.sets.length}${children && t.resting ? `. Rest ${t.rest.words}` : ''}`}</Txt></View>
+  const numbers = <><View style={styles.title}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={roomy ? 2 : 1} style={roomy ? undefined : styles.grow}>{nameOf(m.id)}</Txt><Txt tone="soft" digits>{children && t.resting ? `Rest ${t.rest.words}` : `Set ${n} of ${m.sets.length}`}</Txt></View>
     {roomy ? null : <Ledger live={live} draft={draft} tight={short} />}
     {t.hold.on ? <View style={styles.hold}><Txt role="stat" digits accessibilityLabel={`${t.hold.left} seconds left`}>{`${t.hold.left}`}</Txt><Txt tone="soft">seconds left</Txt></View> : <SetDials id={m.id} set={draft} find={m.find} onChange={t.change} />}</>;
   return <View testID="panel" style={[styles.panel, children ? styles.scroll : null, { paddingBottom: low }]}>
