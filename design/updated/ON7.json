@@ -11,7 +11,8 @@
     "A new page asks what is hard or not possible, and what a doctor said to avoid. The plan shows what it changed because of it.",
     "Any question can be tapped, typed or spoken, with a moving wave, a clear “We can hear you”, and words you can correct in place. The voice here is a silent sample.",
     "Choose any number of reasons, and home, gym and outdoors in any mix, each with a fuller list of equipment.",
-    "It is now part of the whole app: the same person, colors and buttons. Your word size and light carry on, and it ends on the real Today page with your plan. Nobody is asked to exercise along the way."
+    "It is now part of the whole app: the same person, colors and buttons. Your word size and light carry on, and it ends on the real Today page with your plan. Nobody is asked to exercise along the way.",
+    "Signing in uses the app's one shared set: Google, Apple, Facebook, and email with a password. A name that comes with the account is there to confirm; an email asks for one."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [

@@ -36,7 +36,7 @@ export const talkStroke = { hair: 1, strong: 1.5, bold: 2 } as const;
 export const talkLayout = {
   gutter: size.gutter, maxWidth: 560, target: size.target, chipHeight: size.target, mic: 58, buttonHeight: size.button, dot: 28, pic: size.thumb, picSmall: size.step, box: 20, icon: 18, iconTick: 14, sheetMax: '88%',
   /** Widths as shares of the row; the room seven day names need at the usual text size; the official sign-in buttons. */
-  full: '100%', word: 44, wordTalk: 40, dayRoom: 330, letter: 9.4, fade: 28, signIn: { width: 321, ratio: 5.95 }, standing: 118, stage: 0.36, stageLeast: 250,
+  full: '100%', word: 44, wordTalk: 40, dayRoom: 330, letter: 9.4, fade: 28, standing: 118, stage: 0.36, stageLeast: 250,
   ruler: 76, rulerGap: 10, tickTall: 30, tickShort: 16, needle: 42, needleWide: 4, rulerLabel: 16, wave: 56, waveLeast: 1.5, frame: 358, dayWord: 13,
   /** Type inside a fixed circle never grows. */ num: { fontSize: 15, lineHeight: 20 },
   radius: { look: size.card, chip: size.chip, button: size.radius, sheet: size.radius, word: 6, tile: size.card },
@@ -54,6 +54,6 @@ export const talkMotion = {
 /** Apple's own colours and sizes, copied as they are. They belong to the picture of Apple's screen only. */
 export const appleSheet = {
   page: '#F2F2F7', card: '#FFFFFF', ink: '#000000', soft: '#6C6C70', blue: '#007AFF', off: '#8E8E93', line: '#C6C6C8', green: '#34C759', track: '#E9E9EA', pink: '#FF2D55', shade: 'rgba(0,0,0,0.4)', note: '#FFE8A3', shadow: '0 2px 4px rgba(0,0,0,0.2)',
-  face: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif', body: 17, sub: 15, foot: 13, title: 28, most: 1.7, leading: 1.3,
+  face: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif', body: 17, sub: 15, foot: 13, title: 28, most: 1.7, leading: 1.3,
   radius: 12, cardRadius: 10, appRadius: 14, app: 60, heart: 34, row: 48, edge: 16, small: 8, near: 6, gap: 20, far: 40, trackWide: 51, trackHigh: 31, trackPad: 2, knob: 27, knobOn: 20, tuck: -14, tiny: 4,
 } as const;

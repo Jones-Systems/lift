@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
 import { Icon } from '../shared/icons';
-import { HealthSheet, ProviderPanel } from './Account';
+import type { SignedIn } from '../../whole/SignIn';
+import { HealthSheet } from './Account';
 import { Controls, LookChoice } from './Controls';
 import { PRIVATE, ask, example, missed, reply, sample, why } from './copy';
 import { hear, type HeardNow } from './hear';
@@ -15,7 +16,7 @@ import { Btn, Fade, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, usi
 import { PlanScreen, RecapScreen, SaveScreen, SignInScreen, type MarkRef } from './PlanScreens';
 import { Flights, Sentence, Spoken, useSentenceLine, type Clause, type Flight } from './Sentence';
 import { TalkMode } from './TalkMode';
-import { GROUPS, NOTHING, answered, bandOf, keyOf, nextStep, phrase, route, sentence, slotOf, toGo, type Provider, type Slot, type StepId, type Told } from './told';
+import { GROUPS, NOTHING, answered, bandOf, keyOf, nextStep, phrase, route, sentence, slotOf, toGo, type Slot, type StepId, type Told } from './told';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, type Look } from './tokens';
 import { AccountScreen, Welcome } from './Welcome';
 import { Understood, WordsBox } from './Words';
@@ -25,7 +26,7 @@ export const SCREENS = ['welcome', 'account', 'recap', 'plan', 'save', 'signin']
 type ScreenName = (typeof SCREENS)[number];
 type At = Readonly<{ screen: ScreenName | 'ask'; step: StepId }>;
 type Said = Readonly<{ text: string; /** What was known before these words; null once a tap has changed the answer since. */ base: Told | null; heard: HeardNow | null }>;
-type Open = 'mic' | 'mic-states' | 'urgent' | 'look' | 'private' | 'enough' | 'health' | Provider;
+type Open = 'mic' | 'mic-states' | 'urgent' | 'look' | 'private' | 'enough' | 'health';
 
 /** What the sample person says, for opening a later screen on its own and for the made-up Apple Health numbers. */
 const TALL = 67;
@@ -80,10 +81,10 @@ export function parseStart(value: string | undefined): Start {
 /** What the app gets: everything told, whether the larger look was kept, and the place the plan opens with. */
 export type Made = Readonly<{ told: Told; large: boolean; place: Place }>;
 /** The app's first launch. `told` opens it again on answers already given; `onDone` hands the plan to Today. */
-export function OnboardingTalk({ initialScreen, told, inset, figure, today, onDone }: { initialScreen?: string; /** Where the week starts on the plan. */ today?: DayKey; /** The app's 3D person, for the welcome. */ figure?: ReactNode; told?: Told; inset?: Readonly<{ top: number; bottom: number }>; onDone?: (made: Made) => void }) {
+export function OnboardingTalk({ initialScreen, told, inset, figure, today, onDone, onReturn }: { initialScreen?: string; /** Someone signed in to an account they already have. */ onReturn?: () => void; /** Where the week starts on the plan. */ today?: DayKey; /** The app's 3D person, for the welcome. */ figure?: ReactNode; told?: Told; inset?: Readonly<{ top: number; bottom: number }>; onDone?: (made: Made) => void }) {
   const [start] = useState<Start>(() => { const first = parseStart(initialScreen); return told ? { ...first, told, sure: new Set(route(told).map((x) => keyOf(x, told))) } : first; });
   const [look, setLook] = useState<Look>(start.look);
-  return <TalkProvider look={look} inset={inset}><Talk start={start} setLook={setLook} figure={figure} today={today} onDone={onDone} /></TalkProvider>;
+  return <TalkProvider look={look} inset={inset}><Talk start={start} setLook={setLook} figure={figure} today={today} onDone={onDone} onReturn={onReturn} /></TalkProvider>;
 }
 
 function tellFrame(screen: string) {
@@ -101,7 +102,7 @@ function firstLine(text: string, room: number): string {
 /** Choosing one answer replaces what was typed; choosing several adds to it. */
 const ONE: ReadonlySet<StepId> = new Set(['first', 'look', 'experience', 'check', 'condition', 'health', 'age', 'height', 'weight', 'minutes', 'remind', 'name']);
 
-function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; today?: DayKey; start: Start; setLook: (look: Look) => void; onDone?: (made: Made) => void }) {
+function Talk({ start, setLook, figure, today, onDone, onReturn }: { onReturn?: () => void; figure?: ReactNode; today?: DayKey; start: Start; setLook: (look: Look) => void; onDone?: (made: Made) => void }) {
   const { look, c, large, reduceMotion, top, bottom } = useTalk();
   const insets = { top, bottom }, window = useWindowDimensions();
   const [size, setSize] = useState({ width: Platform.OS === 'web' ? Math.min(402, window.width) : window.width, height: Platform.OS === 'web' ? Math.min(874, window.height) : window.height });
@@ -127,7 +128,7 @@ function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; t
   const [more, setMore] = useState(true);
   const [again, setAgain] = useState(0);
   const [cue, setCue] = useState(true);
-  const [signedIn, setSignedIn] = useState<Provider | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
   const [planPlace, setPlanPlace] = useState<Place | null>(null);
   const { screen, step } = at;
   const asking = screen === 'ask';
@@ -298,10 +299,10 @@ function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; t
   const onLayout = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; if (width && height) setSize({ width, height }); };
   const close = () => setOpen(null);
   const covered = open !== null;
-  const signIn = (p: Provider, name: string) => {
-    close(); setSignedIn(p);
+  const signIn = ({ by, name = '' }: SignedIn) => {
+    setSignedIn(true);
     if (screen === 'save') { finish(told); return; }
-    setTrail((all) => [...all, at]); arrive({ screen: 'ask', step: 'name' }, { ...told, name, nameFrom: name ? p : null });
+    setTrail((all) => [...all, at]); arrive({ screen: 'ask', step: 'name' }, { ...told, name, nameFrom: name && by !== 'email' ? by : null });
   };
   const allow = (kinds: readonly (keyof typeof HEALTH)[]) => {
     close();
@@ -318,12 +319,12 @@ function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; t
             {tight ? null : story}
           </View>
           {screen === 'welcome' ? <Welcome figure={figure} bottom={insets.bottom} onStart={() => go('account')} onAccount={() => go('signin')} />
-            : screen === 'account' ? <AccountScreen bottom={insets.bottom} onPick={(p) => setOpen(p)} onSkip={() => { setTrail((all) => [...all, at]); arrive({ screen: 'ask', step: 'name' }, told); }} />
-            : screen === 'signin' ? <SignInScreen onNew={() => go('account')} />
+            : screen === 'account' ? <AccountScreen bottom={insets.bottom} onPick={signIn} onSkip={() => { setTrail((all) => [...all, at]); arrive({ screen: 'ask', step: 'name' }, told); }} />
+            : screen === 'signin' ? <SignInScreen onNew={() => go('account')} onIn={() => onReturn?.()} />
             : screen === 'recap' ? <RecapScreen told={told} onWord={fix} wordRef={setWord} onPlan={() => { lift(); go('plan'); }} />
             : screen === 'plan' ? <PlanScreen told={told} today={today} place={planPlace ?? told.places[0] ?? 'home'} onPlace={setPlanPlace} onSwap={(m) => setTold((t) => ({ ...t, swaps: { ...t.swaps, [m.pattern]: m.id } }))} onCleared={() => setTold((t) => ({ ...t, care: { ...t.care, cleared: true } }))} markRef={setMark} onWord={fix}
                 onOn={() => { setTrail((all) => [...all, at]); arrive({ screen: 'ask', step: 'remind' }, told); }} />
-            : screen === 'save' ? <SaveScreen told={told} onPick={(p) => setOpen(p)} onOn={() => finish(told)} />
+            : screen === 'save' ? <SaveScreen told={told} onPick={signIn} onOn={() => finish(told)} />
             : (
               <>
                 <ScrollView ref={middle} style={s.fill} contentContainerStyle={s.talk} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID={`talk-step-${step}`}>
@@ -368,7 +369,6 @@ function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; t
       {open === 'enough' ? <EnoughPanel onClose={close} /> : null}
       {open === 'private' && PRIVATE[step] ? <PrivatePanel about={PRIVATE[step]} onLeave={keepPrivate} onClose={close} /> : null}
       {open === 'health' ? <HealthSheet onAllow={allow} onDeny={() => allow([])} /> : null}
-      {open === 'apple' || open === 'google' || open === 'facebook' ? <ProviderPanel provider={open} onClose={close} onDone={(name) => signIn(open, name)} /> : null}
       {open === 'look' ? (
         <Panel title="Comfortable to read?" onClose={() => { setLook(kept); close(); }} testID="talk-look" actions={<Btn label="Keep this" onPress={() => { setKept(look); close(); }} testID="talk-look-keep" />}>
           <LookChoice look={look} onLook={setLook} />
