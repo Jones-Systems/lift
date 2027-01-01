@@ -3,7 +3,7 @@
 export const standIns = {
   today: ['plan', 'day', 'move-day', 'add-move'],
   workout: ['change', 'pause'],
-  learn: ['progress', 'session', 'trend', 'learn', 'article', 'alignment'],
+  learn: [],
   body: ['body', 'sore', 'unwell', 'health', 'get-help'],
   people: ['people', 'group', 'share', 'trainer', 'coach'],
   snacks: ['snacks', 'reminders', 'home-screen'],
