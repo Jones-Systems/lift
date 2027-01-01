@@ -132,7 +132,7 @@ function AroundYou({ answers, onWord }: { answers: Answers; onWord: (slot: Slot)
   );
 }
 
-const STAGES = ['First workout', 'Same movements', 'One step up', 'Repeat and refine', 'Steady practice', 'Easy version', 'Easy version'] as const;
+const stage = (n: number) => (n ? 'Same movements' : 'First workout');
 function Week({ answers, today = 'mon' }: { answers: Answers; today?: DayKey }) {
   const { c } = useTalk();
   // From today, so the first workout is the next one that really comes.
@@ -140,7 +140,7 @@ function Week({ answers, today = 'mon' }: { answers: Answers; today?: DayKey }) 
   if (!days.length) return null;
   return (
     <Tile title="Your first week" testID="talk-upcoming">
-      {week.map((d) => { const i = days.indexOf(d); return <View key={d} style={s.weekRow} accessible accessibilityLabel={`${DAY_NAME[d]}: ${i < 0 ? 'rest' : STAGES[i]}`}><View style={[s.weekDay, { backgroundColor: i < 0 ? c.table : topicColor.days }]}><T role="smallStrong">{DAY_SHORT[d]}</T></View><T color={i < 0 ? c.soft : c.ink} style={s.fill}>{i < 0 ? 'Rest' : STAGES[i]}</T></View>; })}
+      {week.map((d) => { const i = days.indexOf(d); return <View key={d} style={s.weekRow} accessible accessibilityLabel={`${DAY_NAME[d]}: ${i < 0 ? 'rest' : stage(i)}`}><View style={[s.weekDay, { backgroundColor: i < 0 ? c.table : topicColor.days }]}><T role="smallStrong">{DAY_SHORT[d]}</T></View><T color={i < 0 ? c.soft : c.ink} style={s.fill}>{i < 0 ? 'Rest' : stage(i)}</T></View>; })}
     </Tile>
   );
 }
