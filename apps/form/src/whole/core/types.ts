@@ -35,6 +35,9 @@ export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
   moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
   onHold: boolean; limits?: string[]; textSize?: TextSize; palette?: PaletteId;
+  /** A day's own version, where days differ. What a day leaves out comes from the lines above. */
+  week?: Partial<Record<DayId, { name?: string; minutes?: number; /** "7:30 AM" */ time?: string; moves?: FirstResult['moves'] }>>;
+  /** What other areas keep, by area name: sore spots, reminders, the answers themselves. */ areas?: Record<string, Record<string, unknown>>;
 };
 
 /** The facts a change can touch, and Undo puts back. */

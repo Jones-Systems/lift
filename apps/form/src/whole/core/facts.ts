@@ -1,6 +1,6 @@
 // What can happen to the shared facts, as plain functions. No screen changes a workout or a session in its own way.
 import { movementById } from '../../movements/data/movements';
-import { addDays, daysBetween, dayIds, monday, shortDate, TODAY } from './dates';
+import { addDays, daysBetween, dayIds, monday, shortDate, TODAY, weekday } from './dates';
 import type { Cue, DoneMove, Facts, FirstResult, Live, PlannedMove, Session, SetGoal, Workout } from './types';
 
 export const nameOf = (id: string) => movementById[id]?.name ?? 'Movement';
@@ -153,14 +153,14 @@ export const setCues = (facts: Facts, id: string, cues: Cue[] | null): Facts => 
 
 /* ---------------- first launch ---------------- */
 
-/** Turns an onboarding answer into the shared person and two weeks of plan. Weights stay open until the first workout. */
+/** Turns an onboarding answer into the shared person and two weeks of plan. Weights stay open until the first workout. A day's own minutes, time and movements win. */
 export function fromFirst(facts: Facts, r: FirstResult): Facts {
-  const moves = (w: string): PlannedMove[] => r.moves.filter((m) => movementById[m.id]).map((m) => ({
+  const moves = (w: string, list: FirstResult['moves']): PlannedMove[] => list.filter((m) => movementById[m.id]).map((m) => ({
     key: `${w}-${m.id}`, id: m.id, why: m.why, find: !/body/i.test(movementById[m.id].loadLabel) || undefined,
     sets: Array.from({ length: m.sets }, () => (m.unit === 'seconds' ? { secs: m.amount, load: null } : { reps: m.amount, load: null })),
   }));
   const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY);
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
-  const workouts = dates.map((date, i): Workout => ({ id: `first-${i}`, name: r.planName, date, minutes: r.minutes, moves: moves(`first-${i}`) }));
-  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], onHold: r.onHold }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
+  const workouts = dates.map((date, i): Workout => { const own = r.week?.[dayIds[weekday(date)]]; return { id: `first-${i}`, name: own?.name ?? r.planName, date, minutes: own?.minutes ?? r.minutes, time: own?.time, moves: moves(`first-${i}`, own?.moves ?? r.moves) }; });
+  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], onHold: r.onHold }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {}, areas: r.areas ? { ...facts.areas, ...r.areas } : facts.areas };
 }
