@@ -25,7 +25,7 @@ export function sampleWorkouts(): PlannedWorkout[] {
       move('a', 'overhead-press', sets(2, 8, 10)), move('b', 'bicep-curl', sets(2, 10, 10)), move('c', 'forearm-plank', sets(2, null, null, 20))] },
   ];
 }
-export const samplePrefs: Prefs = { textSize: 0, calm: false, unit: 'lb', rest: 60, spoken: false, notes: true };
+export const samplePrefs: Prefs = { textSize: 0, calm: false, unit: 'lb', rest: 60, spoken: false, notes: true, view: 'pictures', sort: 'area', limits: false };
 export const sampleFavourites = ['goblet-squat', 'glute-bridge', 'supported-row'];
 
 /** "10 lb each" when there is one in each hand. */

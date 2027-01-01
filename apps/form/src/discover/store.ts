@@ -23,7 +23,7 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
     AsyncStorage.getItem(place).then(text => {
       const saved = text ? JSON.parse(text) as Saved : null;
       // Plans belong to a day, so a sample from yesterday starts over. Favourites and reading carry on.
-      if (live && saved?.prefs) setState(now => ({ ...now, ...saved, prefs: { ...saved.prefs, ...override },
+      if (live && saved?.prefs) setState(now => ({ ...now, ...saved, prefs: { ...samplePrefs, ...saved.prefs, ...override },
         workouts: saved.day === now.day ? saved.workouts : now.workouts, day: now.day,
         live: saved.day === now.day ? saved.live ?? null : null, finished: saved.day === now.day ? saved.finished ?? [] : [] }));
     }).catch(() => undefined).finally(() => { if (live) setLoaded(true); });

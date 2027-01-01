@@ -6,7 +6,11 @@
 export type Family = 'legs' | 'hips' | 'chest' | 'back' | 'arms' | 'middle';
 export type Muscle =
   | 'shoulders' | 'chest' | 'upper-back' | 'front-arms' | 'back-arms' | 'middle'
-  | 'glutes' | 'front-thighs' | 'back-thighs' | 'calves';
+  | 'lower-back' | 'forearms' | 'glutes' | 'front-thighs' | 'back-thighs' | 'calves';
+/** Gentle, steady, challenging, extreme. Compares movements inside this library, never a person. The test for each is in data/levels.ts. */
+export type Level = 1 | 2 | 3 | 4;
+/** A neighbour on the easier/harder path: what changes, and how someone knows it is time. */
+export type Step = { id: string; how: string; when: string };
 /** What someone needs within reach. An empty list means bodyweight. */
 export type Gear = 'dumbbells' | 'bench' | 'chair' | 'wall' | 'step';
 
@@ -16,11 +20,12 @@ export type MovementItem = {
   family: Family;
   /** One everyday sentence. "Like standing up from a low sofa." */
   everyday: string;
-  /** 1 gentle, 2 steady, 3 strong. Relative inside this library, never a judgement of a person. */
-  level: 1 | 2 | 3;
+  level: Level;
   gear: Gear[];
+  /** Muscles that do most of the work, those that help, and those that hold someone steady. */
   main: Muscle[];
   also: Muscle[];
+  steady: Muscle[];
   steps: string[];
   /** Short reminders, most useful first. */
   cues: string[];
@@ -31,9 +36,8 @@ export type MovementItem = {
   perSide?: boolean;
   /** What a set usually looks like here. Seconds for holds. */
   start: { sets: number; reps?: number; seconds?: number };
-  /** Neighbours on the easier/harder path, with the plain difference. */
-  easier?: { id: string; how: string };
-  harder?: { id: string; how: string };
+  easier?: Step;
+  harder?: Step;
   /** Extra search words people might type. */
   words: string[];
 };
@@ -53,6 +57,9 @@ export type PlannedWorkout = { id: string; name: string; /** "Today", "Monday" *
 export type Reading = { /** 0..1 */ at: number; done: boolean; ticks: string[] };
 export type Prefs = {
   textSize: 0 | 1 | 2; calm: boolean; unit: 'lb' | 'kg'; rest: number; spoken: boolean; notes: boolean;
+  /** How the library was last looked at, and how its list is grouped. */
+  view: 'pictures' | 'list'; sort: 'area' | 'level' | 'name';
+  /** Some movements are hard or not possible for this person, so Extreme is never offered. */ limits: boolean;
 };
 
 /** A workout under way: which movement, and the sets finished for each. */
@@ -95,7 +102,7 @@ export type Route = {
   id?: string;
   /** Open the library already narrowed. */
   family?: Family;
-  level?: 1 | 2 | 3;
+  level?: Level;
   /** Open History on this day. */
   day?: string;
   /** The title of the quick read to open in the learning center. */
