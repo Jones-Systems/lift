@@ -25,7 +25,7 @@ const linked = (f: Facts) => keep({ ...f, areas: { ...f.areas, account: { health
 const bare = (f: Facts): Facts => ({ ...f, sessions: [], workouts: f.workouts.filter((w) => !w.done) });
 const page = { place: 'page', tab: 'more' } as const, pinned = { ...page, lift: sizes.lift } as const;
 export const screens: Screens = {
-  body: { title: 'Body and health', Component: Body, ...page, states: { knee, hold, away: (f) => gone(f, 4), first: bare } },
+  body: { title: 'Body and health', Component: Body, ...page, states: { knee, other: (f) => keep(f, { other: true, avoid: 'No twisting' }), hold, away: (f) => gone(f, 4), first: bare } },
   sore: { title: 'Sore', Component: Sore, ...pinned, under: 'body', states: { workout: live, two: (f) => addSpot(knee(f), newSpot({ place: 'shoulders', side: 'right', feel: 'sore' })), floor: (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'] } }) } },
   spot: { title: 'Sore spot', Component: SpotPage, ...pinned, under: 'body', sample: { spot: 'sample-knee' }, states: { start: knee, careful, back: (f) => knee(f, { stage: 1, log: [{ date: addDays(TODAY, -4), word: 'Better' }, { date: addDays(TODAY, -8), word: 'Hurts when used' }], since: addDays(TODAY, -8) }), wait: (f) => knee(f, { feel: 'wait', signs: ['swollen'], log: [{ date: addDays(TODAY, -3), word: 'Waiting to be looked at' }] }), long: (f) => knee(f, { since: addDays(TODAY, -16), log: [{ date: addDays(TODAY, -4), word: 'About the same' }, { date: addDays(TODAY, -16), word: 'Hurts when used' }] }) } },
   unwell: { title: 'Not feeling well', Component: Unwell, ...pinned, under: 'body', states: { workout: live, away: (f) => gone(f, 4), quiet: (f) => quiet(f, 16) } },

@@ -9,7 +9,7 @@ import { addSpot, answerSpot, comeBack, dropSpot, due, easeLive, goAway, keep, k
 import { signs, signsFor, strongest, topics, waitsFor, type Urgency } from '../../src/whole/areas/body/signs';
 import { fits, leans, limitIds, places, soreSpots, spotsFrom } from '../../src/whole/core/care';
 import { addDays, daysBetween, TODAY } from '../../src/whole/core/dates';
-import { beginWorkout, endRest, logSet, todays } from '../../src/whole/core/facts';
+import { beginWorkout, endRest, logSet, swapMove, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
@@ -78,6 +78,12 @@ describe('what set-up says', () => {
     const f = settle(said({ rather: ['bend'] }), ['bend']), has = (x: Facts) => ahead(x).some((w) => w.moves.some((m) => m.id === 'dumbbell-hinge')); expect(has(sample())).toBe(true); expect(has(f)).toBe(false);
     const both = addSpot(f, knee()); expect(has(both)).toBe(false); expect(has(dropSpot(both, spotOf(both).id))).toBe(false); expect(plan(settle({ ...f, profile: { ...f.profile, rather: [] } }))).toBe(plan(sample()));
   });
+  test('one they chose themselves stays, and comes back after a sore spot; one they did not choose is never put back', () => {
+    const bend = (w: Facts['workouts'][number]) => w.moves.find((m) => m.id === 'dumbbell-hinge'), today = (x: Facts) => ahead(x)[0];
+    const out = settle(said({ rather: ['bend'] }), ['bend']), key = bend(ahead(sample())[0])!.key, mine = swapMove(out, today(out).id, key, 'dumbbell-hinge'); expect(bend(today(settle(mine)))).toBeTruthy();
+    const back = newSpot({ place: 'lower-back', feel: 'hurts' }), sore = addSpot(mine, back); expect(bend(today(sore))).toBeUndefined(); expect(bend(today(dropSpot(sore, spotOf(sore).id)))).toBeTruthy();
+    const later = addSpot(sample(), back), told: Facts = { ...later, profile: { ...later.profile, rather: ['bend'] } }; expect(bend(today(dropSpot(told, spotOf(told).id)))).toBeUndefined();
+  });
   test('an old spot is asked about later, and can hurt again or be let go', () => {
     const f: Facts = { ...sample(), areas: { body: { sore: spotsFrom(['knee'], false) } } }, spot = spotOf(f); expect(spot.feel).toBe('careful'); expect(due(spot)).toBe(false);
     expect(soreSpots(answerSpot(f, spot, 'gone'))).toEqual([]); expect(spotOf(answerSpot(f, spot, 'again'))).toMatchObject({ feel: 'hurts', stage: 0 }); expect(spotOf(answerSpot(f, spot, 'same')).ask).toBe(addDays(TODAY, 14));
@@ -85,7 +91,7 @@ describe('what set-up says', () => {
   test('a hold from set-up opens with one yes', () => { const f = seen({ ...said({ onHold: true }), areas: { body: { sore: spotsFrom(['knee'], true) } } }, 'go'); expect(f.profile.onHold).toBe(false); expect(spotOf(f)).toMatchObject({ feel: 'hurts', stage: 1 }); });
   test('the three answers can be changed here, and the doctor’s words stay', async () => {
     await open('limits'); await press('limit-floor', 'limit-floor-help'); expect(screen.getByText(/Kept, with a chair/)).toBeTruthy(); await press('limit-floor-cant'); await fireEvent.changeText(screen.getByTestId('avoid'), 'No twisting'); await press('save-limits'); expect(screen.getByText('Your plan fits that now.')).toBeTruthy();
-    await press('go-limits'); expect(screen.getByDisplayValue('No twisting')).toBeTruthy(); expect(screen.getByText('I can’t')).toBeTruthy();
+    expect(screen.getByText(/Told to avoid: No twisting/)).toBeTruthy(); await press('go-limits'); expect(screen.getByDisplayValue('No twisting')).toBeTruthy(); expect(screen.getByText('I can’t')).toBeTruthy();
   });
 });
 

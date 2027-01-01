@@ -6,7 +6,7 @@ import { movementById } from '../../../movements/data/movements';
 import type { Facts, PlannedMove, SetGoal, Workout } from '../../core/types';
 
 /** What was planned, and what stands there now, so it can be given back. */
-export type Change = { workout: string; key: string; at: number; was: PlannedMove; now: PlannedMove | null; /** Swapped because they would rather not. */ rather?: boolean };
+export type Change = { workout: string; key: string; at: number; was: PlannedMove; now: PlannedMove | null; /** They picked it themselves although they would rather not do such movements, so it may come back. */ chosen?: boolean };
 export type Hold = { from: 'sign' | 'answers'; items: string[]; since: string; /** They asked, and it is still no. */ said?: 'not-yet' | 'unclear' };
 export type Away = { since: string; ill: boolean; why: string };
 export type Kept = {
@@ -42,6 +42,8 @@ function fitted(f: Facts, w: Workout, was: PlannedMove, taken: readonly string[]
   const words = out.length ? `Leaves ${yourPlace(out[0])} alone` : limits[hard!].why, made = swapMove({ ...f, workouts: [{ ...w, moves: [was] }] }, w.id, was.key, id, words).workouts[0].moves[0];
   return { ...made, sets: made.sets.slice(0, Math.max(1, was.sets.length)) };
 }
+/** Nobody has touched this change since it was made. */
+const stands = (w: Workout, c: Change) => { const m = w.moves.find((x) => x.key === c.key); return c.now ? !!m && same(m, c.now) : !m; };
 /** Puts back what was planned, except where someone has changed it since. */
 function original(w: Workout, changes: readonly Change[]): PlannedMove[] {
   const moves = [...w.moves];
@@ -58,8 +60,9 @@ export function settle(f: Facts, rather: readonly LimitId[] = []): Facts {
     if (w.done || w.date < TODAY || f.live?.workoutId === w.id) { changes.push(...before.filter((c) => c.workout === w.id)); return w; }
     const planned = original(w, before), taken = planned.map((m) => m.id), moves: PlannedMove[] = [];
     planned.forEach((was, at) => {
-      const swap = before.some((c) => c.rather && c.workout === w.id && c.key === was.key) || (!!movementById[was.id] && rather.some((x) => limits[x].out(movementById[was.id]))), now = fitted(f, w, was, [...taken, ...moves.map((m) => m.id)], swap);
-      if (now !== was) changes.push({ workout: w.id, key: was.key, at, was, now, ...(swap && { rather: true }) });
+      // What they would rather not do is never put back, and one they chose themselves is never taken away.
+      const m = movementById[was.id], old = before.find((c) => c.workout === w.id && c.key === was.key && stands(w, c)), fresh = !!m && rather.some((x) => limits[x].out(m)), swap = fresh || (!!old && !old.chosen), chosen = !swap && !!m && limitIds.some((x) => limitWord(f, x) === 'rather' && limits[x].out(m)), now = fitted(f, w, was, [...taken, ...moves.map((m) => m.id)], swap);
+      if (now !== was) changes.push({ workout: w.id, key: was.key, at, was, now, ...(chosen && { chosen }) });
       if (now) moves.push(now);
     });
     // A workout never ends up empty. With nothing left, the plan keeps the day and says so.

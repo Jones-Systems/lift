@@ -32,7 +32,7 @@ export function Body() {
       <Row icon="shield-alert" tone="stop" testID="go-help" title="When to get help" sub="Chest pain, fainting, trouble breathing" onPress={() => go('get-help')} /></Rows>
     <Section title="About you"><Rows>
       <Row icon="activity" testID="go-health" title="Health numbers" sub={weight ? 'Body weight, and what your phone can read' : 'Only what you choose to keep'} right={weight ? sayWeight(weight.lb, s.profile.units) : undefined} onPress={() => go('health')} />
-      <Row icon="person-standing" testID="go-limits" title="What’s hard for you" sub={hard.length ? hard.join(', ') : 'Nothing set. Like kneeling, or reaching up'} onPress={() => go('limits')} />
+      <Row icon="person-standing" testID="go-limits" title="What’s hard for you" sub={[hard.join(', '), kept.avoid && `Told to avoid: ${kept.avoid}`].filter(Boolean).join('\n') || 'Nothing set. Like kneeling, or reaching up'} onPress={() => go('limits')} />
       <Row icon="clipboard-list" testID="go-safety" title="Safety questions" sub={s.profile.onHold ? 'Waiting until you’ve been seen' : kept.answers?.some((x) => x !== 'joint') ? 'You were told it’s fine to train' : 'None of them apply to you'} onPress={() => go('safety')} />
     </Rows></Section>
   </Page>;
