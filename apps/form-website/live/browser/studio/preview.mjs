@@ -78,7 +78,7 @@ const sessions = ['Full body A', 'Upper body', 'Lower body', 'Core & carry', 'Fu
 const longSession = 'Full-body strength with single-leg balance and shoulder stability';
 const planLine = plan => `${plan.minutes} min · ${plan.items.length} movement${plan.items.length === 1 ? '' : 's'}`;
 const startButton = ({ flow, edit }) => button('start', flow.workoutState.status === 'active' ? 'Resume workout' :
-  edit ? 'Start workout' : 'Try a workout', '', 'class="primary"');
+  edit ? (flow.surface === 'web' ? 'See workout' : 'Start workout') : 'Try a workout', '', 'class="primary"');
 
 function days(dates, { today, entries }, list) {
   const month = new Date(today).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -147,7 +147,7 @@ function todayLead(config, { flow, sample, name }) {
     new: () => ['Your first plan takes about 3 minutes'],
     rest: () => ['Rest day.' + (state.next ? ` Next: ${state.next.planName}, ${dayLabel(state.next.date, { weekday: 'long' })}` : '')],
     active: () => [state.session.planSnapshot.name, state.next ? `Set ${state.number} of ${state.total}` : 'All planned sets logged'],
-    finished: () => [state.session.planSnapshot.name + ' · Finished'],
+    finished: () => [state.session.planSnapshot.name + ' · Finished', state.plan ? 'Also planned today: ' + state.plan.name : ''],
     returning: () => [state.plan.name, 'Good to see you. Pick up where you left off, or start lighter.'],
     training: () => [state.plan.name],
   }[state.kind]();
@@ -199,7 +199,7 @@ function blockContent(block, context) {
     }
     case 'totals': return `<h3>All time</h3><p>${empty ? 'No training logged yet.' : '36 workouts · 287 sets'}</p>`;
     case 'by_movement': return `<h3>By movement</h3><p>${empty ? 'No sets yet.' : 'Squat 12 · Pull 10 · Press 8'}</p>`;
-    case 'trends_link': return button('open', 'Explore trends', 'trends');
+    case 'trends_link': return (web ? '<h3>Trends</h3><p>See how your training changes over time.</p>' : '') + button('open', 'Explore trends', 'trends');
     case 'form_checks': return '<h3>Form checks</h3><p>No checks waiting.</p>';
     case 'plan_list': return `<h3>Your plans</h3><p>${empty ? 'No plan yet.' : 'Strength foundations · Week 3'}</p>${startButton(context)}`;
   }
@@ -277,7 +277,7 @@ function renderScreen(context) {
     const lead = screen === 'home' && flow.surface === 'web' && !edit;
     const pinned = lead && page(config, screen).blocks.find(b => !b.hidden && b.type === 'workout' && b.settings.viewMode === 'today_card');
     return (lead ? todayLead(config, context) : '') + page(config, screen).blocks.map((b, i) =>
-      lead && (b === pinned || b.type === 'greeting') ? '' : renderBlock(b, i, context)).join('') +
+      lead && (b === pinned || b.type === 'greeting' || (b.type === 'shortcuts' && !b.settings.items.some(item => Object.hasOwn(webShortcuts, item)))) ? '' : renderBlock(b, i, context)).join('') +
       (edit ? button('library', '+ Add piece', '', 'class="add"') : '');
   }
   const info = {
