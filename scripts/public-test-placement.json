@@ -412,6 +412,8 @@
         "apps/form/tests/renderer/movement/sample-fallback.test.tsx",
         "apps/form/tests/renderer/movement/workout-progress.test.tsx",
         "apps/form/tests/renderer/nav-back-label.test.tsx",
+        "apps/form/tests/renderer/onboarding-talk-understand.test.tsx",
+        "apps/form/tests/renderer/onboarding-talk.test.tsx",
         "apps/form/tests/renderer/onboarding-v3-body.test.tsx",
         "apps/form/tests/renderer/onboarding-v3-first-workout.test.tsx",
         "apps/form/tests/renderer/onboarding-v3-flow.test.tsx",

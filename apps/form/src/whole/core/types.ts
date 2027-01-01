@@ -38,6 +38,9 @@ export type FirstResult = {
   onHold: boolean; /** What they can’t do, can do with help, and would rather not. */ limits?: string[]; helped?: string[]; rather?: string[];
   /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
   textSize?: TextSize; palette?: PaletteId;
+  /** A sore spot is new, severe or getting worse: it waits until someone has looked at it, while the rest of the plan goes on. Left out, it follows `onHold`. */ check?: boolean;
+  /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
+  /** The plan for each other place someone trains, when they train in more than one. */ places?: { name: string; moves: FirstResult['moves'] }[];
 };
 
 /** The facts a change can touch, and Undo puts back. */
