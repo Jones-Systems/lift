@@ -134,6 +134,7 @@ Never add a field to a reply that confirms a purchase, an account deletion, a co
 | `PATCH /v1/workout-sessions/:sessionId/sets/:setId` | `{expectedRevision:setRevision,reps,weightKg,status}` returns `{set,sessionRevision}` |
 | `POST /v1/workout-sessions/:sessionId/sets/:setId/void` | `{expectedRevision:setRevision}` returns `{set,sessionRevision}`; retains the original and corrected revisions |
 | `POST /v1/workout-sessions/:sessionId/complete` | `{expectedRevision:sessionRevision}` returns session; never implicitly confirms drafts |
+| `POST /v1/workout-sessions/:sessionId/discard` | `{}` returns `{sessionId,discarded:true}`; removes a workout in progress that has never had a set. Refused with 409 `session_has_sets` once any set exists, even a removed one, and with 409 `session_completed` after it is finished. Repeats get the same answer |
 | `GET /v1/history?limit=20&before=...` | `{items,nextBefore}`; `nextBefore` is an opaque compound cursor, passed unchanged as `before`; limit 1–50; compressed with gzip for a client that accepts it |
 | `GET /v1/stats` | Confirmed-set totals and per-exercise volume; only `confirmed` counts, including active sessions. Volume is kg-repetitions; completed-session count is separate |
 | `GET/PATCH /v1/exercises/:exerciseId/cue-preferences` | Personal `{revision,kept,rejected,order,replacementRequested}` plus immutable `requiredConstraints` and `availableCues`; request cannot rewrite/reject required constraints |

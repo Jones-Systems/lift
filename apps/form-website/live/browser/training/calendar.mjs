@@ -1,5 +1,5 @@
 import { escape as h, formatWeight } from './charts.mjs'
-import { exerciseName, frozenNames } from './exercises.mjs'
+import { exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 
 export const civil = (time, zone) => new Date(time).toLocaleDateString('sv-SE', { timeZone:zone })
 const iso = date => date.toISOString().slice(0,10)
@@ -21,16 +21,45 @@ export function buildCalendarGrid(day, mode = 'calendar_month', listDays = 7) {
 export const schedulePath = (from, to, zone) => '/v1/schedule?' + new URLSearchParams({ from, to, zone, include:'sessions' })
 export const historyPath = before => '/v1/history?limit=20' + (before ? '&before=' + encodeURIComponent(before) : '')
 
+// A workout belongs to the day it was finished, as in the schedule and the charts.
+export const workoutDay = (session, zone) => civil(session.completedAt ?? session.startedAt,zone)
+
+export async function workoutsSince(ctx, from) {
+  const found = [], oldest = shift(from,-1)
+  let before
+  do {
+    const page = await ctx.get(historyPath(before))
+    found.push(...page.items)
+    before = page.nextBefore
+  } while (before && civil(found.at(-1).startedAt,ctx.zone) >= oldest)
+  return found
+}
+
+// The schedule only marks planned workouts as done. Add the ones finished on any other day.
+export function withWorkouts(days, sessions, zone) {
+  const extra = []
+  const used = new Map()
+  for (const session of sessions) {
+    if (!session.completedAt) continue
+    const date = workoutDay(session,zone), planId = session.planId ?? session.planSnapshot.id, key = date+' '+planId
+    const planned = days.filter(d => d.status==='done' && d.date===date && d.planId===planId).length
+    const count = (used.get(key) ?? 0)+1
+    used.set(key,count)
+    if (count>planned) extra.push({date,sessionId:'w:'+session.id,planId,planName:session.planSnapshot.name,status:'done'})
+  }
+  return extra.length ? [...days,...extra] : days
+}
+
 export function setLabel(set, unit) {
-  const label = `Set ${h(set.setNumber)} · ${h(set.reps)} reps · ${formatWeight(set.weightKg,unit)}`
+  const label = `Set ${h(set.setNumber)} · ${h(counted(set.reps,'rep'))} · ${formatWeight(set.weightKg,unit)}`
   return (set.status === 'voided' ? `<s>${label}</s> · Removed` : label + (set.status === 'confirmed' ? ' · Confirmed' : ' · Not confirmed'))
     + (set.revision > 1 ? ` <small>${set.status === 'voided' ? 'Removed' : 'Edited'} ${h(Number.isFinite(Date.parse(set.updatedAt)) ? new Date(set.updatedAt).toLocaleString() : set.updatedAt)}</small>` : '')
 }
 
 export async function sessionList(sessions,ctx) {
   const entries = await Promise.all(sessions.map(async session => {
-    const names = session.occurrences.some(o => o.exerciseId.startsWith('cx_')) ? await frozenNames(ctx,session.id) : null
-    return sessionDetails(session,ctx,names)
+    const frozen = session.occurrences.some(o => o.exerciseId.startsWith('cx_')) ? await frozenNames(ctx,session.id) : null
+    return sessionDetails(session,ctx,frozen)
   }))
   return entries.join('')
 }
@@ -40,11 +69,12 @@ export function sessionDetails(session, ctx, frozen) {
   const volume = confirmed.every(s => Number.isFinite(s.weightKg)) ? confirmed.reduce((sum,s) => sum + s.reps*s.weightKg,0) : null
   return `<details><summary>${h(session.planSnapshot.name)} · ${dateLabel(civil(session.startedAt,ctx.zone),true)} ·
     ${session.completedAt ? Math.round((Date.parse(session.completedAt)-Date.parse(session.startedAt))/60000)+' min' : 'Not finished'}</summary>
-    <p>${confirmed.length} confirmed sets · Volume ${volume === 0 ? '0 '+ctx.unit : formatWeight(volume,ctx.unit)}</p>
+    <p>${counted(confirmed.length,'confirmed set')} · Volume ${volume === 0 ? '0 '+ctx.unit : formatWeight(volume,ctx.unit)}</p>
     ${session.occurrences.map(o => `<strong>${h(exerciseName(o.exerciseId,o.exerciseId.startsWith('cx_') ? frozen : ctx.names))}</strong>
     ${session.sets.filter(s => s.occurrenceId === o.id).map(s => `<p>${setLabel(s,ctx.unit)}</p>`).join('') || '<p>No sets logged</p>'}`).join('')}</details>`
 }
 
+export const counted = (n,word) => n+' '+word+(n===1?'':'s')
 export const dateLabel = (date,year = false) => new Date(date).toLocaleDateString('en-US',
   {weekday:'short',month:'short',day:'numeric',year:year?'numeric':undefined,timeZone:'UTC'})
 
@@ -212,23 +242,12 @@ function editor(dialog,ctx,schedule,done) {
   return {open,move}
 }
 
-async function dayHistory(history,ctx,date,zone,before) {
-  const more = history.querySelector('button')
-  if (more) more.disabled = true
+async function dayHistory(node,ctx,sessions) {
   try {
-    const result = await ctx.get(historyPath(before))
-    const matches = result.items.filter(s => civil(s.startedAt,zone)===date)
-    const html = await sessionList(matches,ctx)
-    more?.remove()
-    history.insertAdjacentHTML('beforeend',html)
-    if (result.nextBefore) {
-      history.insertAdjacentHTML('beforeend','<button>Check older workouts</button>')
-      history.querySelector('button').onclick = () => dayHistory(history,ctx,date,zone,result.nextBefore)
-    } else if (!history.querySelector('details')) history.textContent = 'No logged workouts'
-  } catch {
-    if (!more) history.textContent = 'Workout details unavailable'
-    else { more.disabled = false; more.textContent = 'Couldn’t load older workouts. Retry' }
+    const names = ctx.names ?? (sessions.length ? await exerciseNames(ctx) : null)
+    node.insertAdjacentHTML('beforeend',await sessionList(sessions,{...ctx,names}))
   }
+  catch { node.textContent = 'Workout details unavailable' }
 }
 
 function dayCard(item,items,today) {
@@ -254,10 +273,13 @@ export function calendar(node,ctx,settings = {}) {
     const view = compact?.matches && mode==='calendar_month' ? 'calendar_week' : mode
     const list = view==='list', dates = buildCalendarGrid(day,view,count)
     ctx.load(node,async () => {
-      const schedule = await ctx.get(schedulePath(dates[0],dates.at(-1),ctx.zone))
+      const [schedule,sessions] = await Promise.all([ctx.get(schedulePath(dates[0],dates.at(-1),ctx.zone)),
+        workoutsSince(ctx,dates[0]).catch(() => null)])
       if (generation!==ticket) return
       const {today,days,changes=[]} = schedule
-      const onDay = date => days.filter(x => x.date===date)
+      const zone = schedule.zone ?? ctx.zone, shown = withWorkouts(days,sessions ?? [],zone)
+      const onDay = date => shown.filter(x => x.date===date)
+      const targets = date => days.filter(x => x.date===date)
       const latest = changes.at(-1)
       const undo = latest && weeklyRevision!==schedule.revision && [latest.fromDate,latest.toDate].every(d => !d || d>=today)
       function tile(date) {
@@ -300,7 +322,7 @@ export function calendar(node,ctx,settings = {}) {
           <button data-action="weekly">Edit weekly schedule</button>
           <button data-open="${items.length?'workouts':'plans'}">${items.length?'Open workouts':'View plans'}</button>
           <div class="tr-stack" data-history></div>`
-        dayHistory(details.querySelector('[data-history]'),ctx,date,schedule.zone ?? ctx.zone)
+        dayHistory(details.querySelector('[data-history]'),ctx,sessions?.filter(s => workoutDay(s,zone)===date))
       }
       let dragging
       node.ondragstart = e => {
@@ -310,7 +332,7 @@ export function calendar(node,ctx,settings = {}) {
         e.dataTransfer.effectAllowed = 'move'
         for (const tile of buttons) {
           const {date} = tile.dataset
-          if (validDrop(dragging,date,onDay(date),today)) tile.dataset.drop = ''
+          if (validDrop(dragging,date,targets(date),today)) tile.dataset.drop = ''
         }
       }
       node.ondragend = () => { dragging = null; for (const tile of buttons) delete tile.dataset.drop }

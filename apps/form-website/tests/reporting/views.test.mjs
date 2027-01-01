@@ -6,6 +6,8 @@ import { home, todayPanel, todayState } from '../../live/browser/training/home.m
 import { detailMarkup, historyList, historyView, matches } from '../../live/browser/training/history.mjs'
 import { reports, metric, trendsPath } from '../../live/browser/training/reports.mjs'
 import { screenView } from '../../live/browser/training/screen.mjs'
+import { withWorkouts, workoutsSince } from '../../live/browser/training/calendar.mjs'
+import { mountHomeView } from '../../live/browser/training/index.mjs'
 import { buildSvgBarChart, chartInteractions } from '../../live/browser/training/charts.mjs'
 import { contrast, resolveUiTheme, themePresets } from '../../live/browser/studio/theme.mjs'
 
@@ -217,4 +219,40 @@ test('History indexes older pages, reveals eight rows and restores the list afte
   form.onreset()
   assert.equal(count(),8)
   assert.equal(root.querySelector('[role=status]').textContent,'21 workouts')
+})
+
+test('Today ignores the empty placeholder lists the shell passes and loads the member’s own plan',async t => {
+  const container = element(), ctx = context(t), today = new Date().toISOString().slice(0,10), paths = []
+  globalThis.document.createElement = () => root
+  const root = element()
+  mountHomeView(container,{...ctx,plans:[],exercises:[],preferences:{zone:'UTC'},uiConfig:{config:{home:{blocks:[]}}},
+    transport:async path => {
+      paths.push(path)
+      if (path === '/v1/plans') return {items:[plan]}
+      if (path.startsWith('/v1/schedule?')) return {today,days:[{status:'planned',planId:plan.id,planName:plan.name,date:today}]}
+      if (path === '/v1/workout-sessions/active') return {session:null}
+      return {items:[]}
+    }})
+  await new Promise(resolve => setTimeout(resolve,20))
+  assert.ok(paths.includes('/v1/plans') && paths.includes('/v1/exercises'))
+  assert.match(root.querySelector('[data-today]').innerHTML,/Upper body.*See workout/s)
+  assert.doesNotMatch(root.querySelector('[data-today]').innerHTML,/first plan/)
+})
+
+test('workouts finished off plan are marked on the day they ended, once each',async () => {
+  const off = {...workout,id:'off',startedAt:'2026-01-07T04:50:00Z',completedAt:'2026-01-07T05:20:00Z'}
+  const days = [{date:'2026-01-06',planId:plan.id,status:'done',sessionId:'t'},{date:'2026-01-08',planId:plan.id,status:'planned',sessionId:'u'}]
+  const zone = 'America/New_York'
+  const extra = withWorkouts(days,[off,workout,{...workout,id:'again'},{...workout,id:'open',completedAt:null}],zone).slice(2)
+  assert.deepEqual(extra.map(d => [d.date,d.sessionId,d.status]),[['2026-01-07','w:off','done'],['2026-01-06','w:again','done']])
+  assert.equal(withWorkouts(days,[workout],zone),days)
+  const pages = [{items:[off],nextBefore:'a'},{items:[{...workout,id:'older',startedAt:'2025-12-30T12:00:00Z'}],nextBefore:'b'}]
+  const found = await workoutsSince({zone,get:async () => pages.shift() ?? assert.fail('Read past the period')},'2026-01-07')
+  assert.deepEqual(found.map(s => s.id),['off','older'])
+})
+
+test('a second workout planned today stays reachable after the first is finished',() => {
+  const state = todayState({today:'2026-01-06',zone:'UTC',plans:[plan,{...plan,id:'p2',name:'Core'}],recent:[workout],
+    days:[{date:'2026-01-06',status:'done',planId:'p1'},{date:'2026-01-06',status:'planned',planId:'p2'}]})
+  assert.match(todayPanel(state),/Finished.*Also planned today: Core.*See workout/s)
 })
