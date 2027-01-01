@@ -41,7 +41,11 @@ describe('what Coach understands', () => {
     const one = logSet(f, T0), swap = answer(one, 'Swap this one', LIVE, []); expect(swap.picks!.every((x) => x.id)).toBe(true); const next = done(one, swap.picks![0].say, LIVE).next; expect(Object.values(next.live!.done)[0]).toHaveLength(1);
     expect(done(f, 'use 15 lb', LIVE).next.live!.draft.load).toBe(15);
   });
-  test('floor limits hold for everything it offers', () => { const f = sample(); f.profile = { ...f.profile, limits: ['floor'] }; const ids = ['Something for my hips', 'Something for my back', 'Something without weights'].flatMap((x) => answer(f, x, TODAY_VIEW, []).picks ?? []).map((x) => x.id); expect(ids.length).toBeGreaterThan(0); expect(ids).not.toContain('glute-bridge'); expect(ids).not.toContain('dead-bug'); expect(answer(f, 'Add glute bridge', TODAY_VIEW, []).change).toBeUndefined(); });
+  test('floor limits hold for everything it offers', () => { const f = sample(); f.profile = { ...f.profile, limits: ['floor'] }; const ids = ['Something for my hips', 'Something for my back', 'Something without weights'].flatMap((x) => answer(f, x, TODAY_VIEW, []).picks ?? []).map((x) => x.id); expect(ids.length).toBeGreaterThan(0); expect(ids).not.toContain('glute-bridge'); expect(ids).not.toContain('dead-bug'); const no = answer(f, 'Add glute bridge', TODAY_VIEW, []); expect(no.change).toBeUndefined(); expect(no.text).toContain('Starts on the floor'); expect(answer(beginWorkout(f, todays(f)!, T0), 'use glute bridge instead of goblet squat', LIVE, []).change).toBeUndefined(); });
+  test('what someone would rather skip is never offered, but is theirs to choose, and help is said', () => {
+    const rather = sample(), help = sample(); rather.profile = { ...rather.profile, rather: ['floor'] }; help.profile = { ...help.profile, helped: ['floor'] };
+    expect((answer(rather, 'Something for my hips', TODAY_VIEW, []).picks ?? []).map((x) => x.id)).not.toContain('glute-bridge'); expect(done(rather, 'Add glute bridge').next).not.toBe(rather); expect(answer(help, 'Add glute bridge', TODAY_VIEW, []).text).toContain('a chair beside you');
+  });
   test('the past is answered with a log, and it says it is an AI', () => { const a = answer(sample(), 'When did I last do goblet squat?', TODAY_VIEW, []); expect(a.logs![0]).toMatchObject({ name: 'Goblet squat' }); expect(a.logs![0].moves[0].sets[0]).toMatchObject({ reps: 10, load: 25 }); expect(answer(sample(), 'Are you a real person?', TODAY_VIEW, []).text).toContain('I’m an AI, not a person'); });
 });
 
@@ -67,7 +71,7 @@ describe('Coach on screen', () => {
   test('it says so when it hears nothing', async () => { await open('today', undefined, { coach: 'silent' }); await act(async () => { jest.advanceTimersByTime(2700); }); expect(text('We are not hearing anything')).toBe(1); await tap('coach-again'); expect(text('Listening')).toBe(1); });
   test('About you can be added to, changed and deleted', async () => {
     await open('about-you', 'limits'); await type('about-input', 'I like short sets'); await tap('about-send'); expect(by('note-2').props.value).toBe('I like short sets'); await type('note-2', 'I like long sets'); expect(by('note-2').props.value).toBe('I like long sets');
-    await tap('forget-0'); expect(no('note-2')).toBeNull(); await tap('clear-floor'); expect(no('clear-floor')).toBeNull(); await tap('undo'); expect(by('clear-floor')).toBeTruthy(); await tap('clear-knee'); expect(no('clear-knee')).toBeNull();
+    await tap('forget-0'); expect(no('note-2')).toBeNull(); await tap('clear-floor'); expect(no('clear-floor')).toBeNull(); await tap('undo'); expect(by('clear-floor')).toBeTruthy(); await tap('clear-knee'); expect(no('clear-knee')).toBeNull(); await tap('clear-balance'); await tap('clear-floor'); await tap('clear-doctor'); expect(text('What it works around')).toBe(0);
     await flip('coach-notice'); expect(text(/You usually train/)).toBe(0); await tap('forget-talk'); await tap('forget-all'); expect(no('note-0')).toBeNull();
   });
 });

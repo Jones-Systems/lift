@@ -1,20 +1,22 @@
 // What Coach knows about someone. Everything here can be changed or deleted, and Coach uses nothing that is not listed.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { soreSpots } from '../../core/care';
+import { limitIds, limitWord, sayLimit, soreSpots, titlePlace, yourPlace } from '../../core/care';
 import { plural } from '../../core/facts';
 import { useForm } from '../../core/store';
 import { Button, IconButton, Note, Page, Row, Rows, Section, Toggle, Txt } from '../../kit';
 import { makeStyles, size, space } from '../../look';
-import { aboutStart, sayLimit, usualDays } from './about';
+import { aboutStart, sayHard, usualDays } from './about';
 import { forgetTalk } from './Coach';
 import { Composer, Talking, Words } from './Composer';
 
 export function AboutYou() {
   const { s, go, change, say, mine, coach } = useForm(), styles = useStyles(), [kept, keep] = mine('coach', aboutStart), [words, setWords] = useState(''), [talking, setTalking] = useState(false), sore = soreSpots(s), usual = usualDays(s);
   const add = (text: string) => { keep({ notes: [...kept.notes, text] }, 'Coach will keep that in mind.'); setWords(''); setTalking(false); };
-  const facts = [...s.profile.limits.map((id) => ({ key: id, title: sayLimit(id), sub: 'From set-up', off: () => change('Coach may suggest those movements again.', (f) => ({ ...f, profile: { ...f.profile, limits: f.profile.limits.filter((x) => x !== id) } })) })),
-    ...sore.map((spot) => ({ key: spot, title: `Your ${spot} is sore`, sub: 'From Body and health', off: () => change(`Coach stops working around your ${spot}.`, (f) => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, sore: soreSpots(f).filter((x) => x !== spot) } } })) }))];
+  const doctor = String(s.areas.body?.avoid ?? '').trim(), facts = [
+    ...limitIds.flatMap((id) => { const word = limitWord(s, id); return word ? [{ key: id as string, ...sayHard(id, word), off: () => change('Coach no longer works around that.', (f) => ({ ...f, profile: sayLimit(f.profile, id, null) })) }] : []; }),
+    ...sore.map((spot) => ({ key: spot.id, title: titlePlace(spot), sub: spot.feel === 'careful' ? 'To be careful with. From set-up' : 'Sore. From Body and health', off: () => change(`Coach stops working around ${yourPlace(spot)}.`, (f) => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, sore: soreSpots(f).filter((x) => x.id !== spot.id) } } })) })),
+    ...(doctor ? [{ key: 'doctor', title: `Avoid: ${doctor}`, sub: 'What a doctor or therapist told you', off: () => change('Coach no longer avoids that.', (f) => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, avoid: '' } } })) }] : [])];
   const empty = !kept.notes.length && !facts.length;
   return <Page testID="about-you" title="What Coach knows about you">
     <Txt>Coach is an AI. It uses what is on this page, your plan, and the sets you log. Change or delete anything here.</Txt>

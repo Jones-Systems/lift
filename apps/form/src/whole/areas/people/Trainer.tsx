@@ -2,7 +2,7 @@
 // nothing they suggest happens until it is approved.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { fits } from '../../core/care';
+import { mayChoose, whyNot } from '../../core/care';
 import { addDays, longDay, sayDay, shortDate, TODAY } from '../../core/dates';
 import { nameOf, sayMove, setSets, swapMove } from '../../core/facts';
 import { useForm } from '../../core/store';
@@ -15,11 +15,11 @@ import { peopleStart, proStart, YOU, type Pro } from './groups';
 import { sizes } from './tokens';
 
 const PRO = { name: 'Dana', job: 'Physical therapist' };
-type Idea = { id: string; move: string; why: string; now: (m: PlannedMove, f: Facts) => { says: string; words: string; update: (f: Facts, w: Workout) => Facts } | null };
+type Idea = { id: string; move: string; /** The movement it asks for, when it is another one. */ to?: string; why: string; now: (m: PlannedMove, f: Facts) => { says: string; words: string; update: (f: Facts, w: Workout) => Facts } | null };
 /** Two sample suggestions. Each finds its movement in the plan as it is now, so an old one never changes the wrong thing. */
 const IDEAS: Idea[] = [
   { id: 'steady', move: 'goblet-squat', why: 'Your last set dropped a rep two weeks in a row. Let’s make 25 feel easy first.', now: (m, f) => { const sets = m.sets.map(() => ({ reps: 10, load: 25 })); return { says: sayMove({ ...m, sets }, f.profile.units), words: 'Dana’s squat is in your plan.', update: (x, w) => setSets(x, w.id, m.key, sets) }; } },
-  { id: 'bridge', move: 'dumbbell-hinge', why: 'Your lower back has worked hard lately. This trains the same hips with no weight.', now: (m, f) => (fits(f, 'glute-bridge') ? { says: 'Glute bridge, 2 sets, 10 reps', words: 'Glute bridge instead of Dumbbell deadlift.', update: (x, w) => swapMove(x, w.id, m.key, 'glute-bridge', 'Dana suggested this.') } : null) },
+  { id: 'bridge', move: 'dumbbell-hinge', to: 'glute-bridge', why: 'Your lower back has worked hard lately. This trains the same hips with no weight.', now: (m, f) => (mayChoose(f, 'glute-bridge') ? { says: 'Glute bridge, 2 sets, 10 reps', words: 'Glute bridge instead of Dumbbell deadlift.', update: (x, w) => swapMove(x, w.id, m.key, 'glute-bridge', 'Dana suggested this.') } : null) },
 ];
 const usePro = () => { const { mine } = useForm(), [kept, keep] = mine('people', peopleStart); return { pro: kept.trainer, keep: (next: Partial<Pro>, words?: string) => keep({ trainer: { ...kept.trainer, ...next } }, words) }; };
 /** How many suggestions wait for an answer. */
@@ -62,7 +62,7 @@ function With() {
       <Txt role="meta" tone="soft">{`${w.name}, ${w.date === TODAY ? 'today' : longDay(w.date)}`}</Txt><Txt>{`“${idea.why}”`}</Txt>
       <View style={styles.pair}><Side label="Now" name={nameOf(m.id)} words={sayMove(m, s.profile.units)} />{next ? <Side on label={PRO.name} name={next.says.includes('Glute') ? 'Glute bridge' : nameOf(m.id)} words={next.says.replace('Glute bridge, ', '')} /> : null}</View>
       {next ? <Buttons><Button fill small label="Use it" testID={`use-${idea.id}`} onPress={() => yes(idea, w, next)} /><Button fill small kind="quiet" label="No thanks" testID={`leave-${idea.id}`} onPress={() => keep({ answers: { ...pro.answers, [idea.id]: 'left' } }, 'Left as it was.')} /></Buttons>
-        : <><Txt tone="care">This one is done on the floor, or uses a part you said is sore, so it’s left out.</Txt><Button small kind="quiet" label={`Tell ${PRO.name}`} testID={`tell-${idea.id}`} onPress={() => keep({ answers: { ...pro.answers, [idea.id]: 'left' }, notes: [...pro.notes, { id: `n-${pro.notes.length + 2}`, from: YOU, day: TODAY, time: 'Now', text: 'That one doesn’t work for me right now. Is there a standing version?' }] })} style={styles.start} /></>}
+        : <><Txt tone="care">{`Left out for now. ${whyNot(s, idea.to ?? idea.move) ?? 'It doesn’t suit you right now'}.`}</Txt><Button small kind="quiet" label={`Tell ${PRO.name}`} testID={`tell-${idea.id}`} onPress={() => keep({ answers: { ...pro.answers, [idea.id]: 'left' }, notes: [...pro.notes, { id: `n-${pro.notes.length + 2}`, from: YOU, day: TODAY, time: 'Now', text: 'That one doesn’t work for me right now. Is there a standing version?' }] })} style={styles.start} /></>}
     </View>; })}</Stack></Section> : <Section title="Suggestions"><Txt tone="soft">{pro.plan ? `Nothing waits for you.${answered.length ? ` You answered ${answered.length}.` : ''}` : 'Turn on Your plan below to get suggestions.'}</Txt></Section>}
     <Section title={`You and ${PRO.name}`}><Stack gap="s8">{notes.map((n) => <View key={n.id} style={[styles.note, n.from === YOU && styles.mine]}><Txt role="caption" tone="soft">{`${n.from}, ${sayDay(n.day).toLowerCase()}`}</Txt><Txt>{n.text}</Txt></View>)}</Stack>
       {talking ? <Talking testID="pro" sample="The squats felt steady this time" onSend={write} onClose={() => setTalking(false)} /> : <Composer testID="pro" label={`Write to ${PRO.name}`} value={words} onChange={setWords} onSend={write} onTalk={() => setTalking(true)} />}</Section>

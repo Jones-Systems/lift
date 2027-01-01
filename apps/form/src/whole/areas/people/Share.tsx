@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { movementById, searchMovements, movements } from '../../../movements/data/movements';
-import { fits } from '../../core/care';
+import { mayChoose } from '../../core/care';
 import { longDay, TODAY } from '../../core/dates';
 import { countSets, lastTime, logDone, nameOf, perSide, plural, plannedFrom, sayLoad } from '../../core/facts';
 import { useForm } from '../../core/store';
@@ -39,14 +39,14 @@ export function ChatAdd({ p }: { p: Params }) {
 /** Sets logged straight into a chat. They start from the last time, so most people only tap Save. */
 export function ChatLog({ p }: { p: Params }) {
   const { s, back, mine, change } = useForm(), styles = useStyles(), [kept] = mine('people', peopleStart), [move, setMove] = useState<string | null>(null), [sets, setSets] = useState<SetGoal[]>([]), [query, setQuery] = useState(''), units = s.profile.units, name = groupName(p.group, kept);
-  const recent = [...new Set([...s.favorites, ...s.sessions.slice(0, 6).flatMap((x) => x.moves.map((m) => m.id))])].filter((id) => fits(s, id)).slice(0, 5), list = query.trim() ? searchMovements(movements, { query }).map((m) => m.id) : recent.length ? recent : ['sit-to-stand', 'wall-push-up', 'bodyweight-squat'];
+  const recent = [...new Set([...s.favorites, ...s.sessions.slice(0, 6).flatMap((x) => x.moves.map((m) => m.id))])].filter((id) => mayChoose(s, id)).slice(0, 5), list = query.trim() ? searchMovements(movements, { query }).map((m) => m.id) : recent.length ? recent : ['sit-to-stand', 'wall-push-up', 'bodyweight-squat'];
   if (s.profile.onHold) return <SheetBody testID="chat-log-sheet"><Note kind="care" icon="shield-check" title="Your workouts are on hold">You can still write to the group. Logging opens again once a doctor says yes.</Note></SheetBody>;
   const choose = (id: string) => { const loaded = plannedFrom(id).find; setSets((lastTime(s, id)?.sets ?? plannedFrom(id).sets).map((x) => ({ ...x, load: x.load ?? (loaded ? 5 : null) }))); setMove(id); };
   if (!move) return <SheetBody testID="chat-log-sheet"><Field hideLabel label="Search movements" placeholder="Search movements" value={query} onChangeText={setQuery} testID="log-search" />{list.length ? <Rows label="Movements">{list.map((id) => <Row key={id} testID={`log-${id}`} left={<Pic id={id} box={48} />} title={nameOf(id)} sub={movementById[id].loadLabel} onPress={() => choose(id)} />)}</Rows> : <Empty title="No movement by that name">Try a part of the body, like legs or back.</Empty>}</SheetBody>;
   const fix = (i: number, next: Partial<SetGoal>) => setSets(sets.map((x, n) => (n === i ? { ...x, ...next } : x)));
   const save = () => { const moves: DoneMove[] = [{ id: move, sets }]; back(); change(`Saved, and told to ${name}.`, (f) => { const logged = logDone(f, nameOf(move), moves, Math.max(2, sets.length * 2)); return { ...logged, areas: { ...logged.areas, people: { ...kept, sent: told(kept, [p.group], { name: nameOf(move), date: TODAY, moves }, '') } } }; }); };
   return <SheetBody testID="chat-log-sheet" footer={<Button label="Save and send" testID="log-save" onPress={save} />}>
-    <View style={styles.picked}><Pic id={move} /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(move)}</Txt><Txt role="meta" tone="soft">{`${lastTime(s, move) ? 'Starts from your last time' : 'What did you do?'}${perSide(move) ? '. Each side' : ''}`}</Txt></View><Button small kind="plain" label="Change" onPress={() => setMove(null)} /></View>
+    <View style={styles.picked}><Pic id={move} /><View style={styles.pickedName}><Txt role="bodyStrong">{nameOf(move)}</Txt><Txt role="meta" tone="soft">{`${lastTime(s, move) ? 'Starts from your last time' : 'What did you do?'}${perSide(move) ? '. Each side' : ''}`}</Txt></View><Button small kind="plain" label="Change" onPress={() => setMove(null)} /></View>
     <Stack gap="s20">{sets.map((x, i) => <View key={i} style={styles.set}><View style={styles.setHead}><Txt role="bodyStrong">{`Set ${i + 1}`}</Txt>{sets.length > 1 ? <IconButton bare icon="x" tone="soft" label={`Take out set ${i + 1}`} onPress={() => setSets(sets.filter((_, n) => n !== i))} /> : null}</View>
       <View style={styles.steps}>{x.secs !== undefined ? <Stepper testID={`secs-${i}`} label={`seconds, set ${i + 1}`} value={`${x.secs}`} unit="seconds" onDown={() => fix(i, { secs: Math.max(5, x.secs! - 5) })} onUp={() => fix(i, { secs: x.secs! + 5 })} /> : <Stepper testID={`reps-${i}`} label={`reps, set ${i + 1}`} value={`${x.reps ?? 0}`} unit="reps" onDown={() => fix(i, { reps: Math.max(1, (x.reps ?? 1) - 1) })} onUp={() => fix(i, { reps: (x.reps ?? 0) + 1 })} />}
         {x.load ? <Stepper testID={`load-${i}`} label={`weight, set ${i + 1}`} value={sayLoad(x, move, units).split(' ')[0]} unit={sayLoad(x, move, units).split(' ').slice(1).join(' ')} downOff={x.load <= 5} onDown={() => fix(i, { load: Math.max(5, x.load! - 5) })} onUp={() => fix(i, { load: x.load! + 5 })} /> : null}</View></View>)}</Stack>
@@ -54,4 +54,4 @@ export function ChatLog({ p }: { p: Params }) {
     <Txt role="meta" tone="soft">{`${plural(countSets([{ sets }]), 'set')} go in your history too.`}</Txt>
   </SheetBody>;
 }
-const useStyles = makeStyles(({ roomy }) => ({ grow: { flex: 1, minWidth: 0 }, start: { alignSelf: 'flex-start' }, picked: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', gap: space.s12 }, set: { gap: space.s4 }, setHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, steps: roomy ? { gap: space.s8 } : { flexDirection: 'row', gap: space.s24 } }));
+const useStyles = makeStyles(({ roomy }) => ({ grow: { flex: 1, minWidth: 0 }, start: { alignSelf: 'flex-start' }, picked: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', gap: space.s12 }, pickedName: roomy ? { flexGrow: 1, flexShrink: 1, flexBasis: '60%' } : { flex: 1, minWidth: 0 }, set: { gap: space.s4 }, setHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, steps: roomy ? { gap: space.s8 } : { flexDirection: 'row', gap: space.s24 } }));

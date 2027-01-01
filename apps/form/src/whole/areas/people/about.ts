@@ -1,11 +1,13 @@
 // What Coach keeps about someone, in their own words. They can change or delete any of it.
+import { limits, type LimitId, type LimitWord } from '../../core/care';
 import { longDay } from '../../core/dates';
 import type { Facts } from '../../core/types';
 
 export type About = { notes: string[]; /** Coach may work things out from the workouts. */ notice: boolean; /** Words a link opens Coach with. */ begin?: string };
 export const aboutStart: About = { notes: ['I train at home, with two dumbbells and a bench', 'Mornings suit me best'], notice: true };
-const limitWords: Record<string, string> = { floor: 'Getting down to the floor is hard', kneel: 'Kneeling is hard', overhead: 'Reaching overhead is hard', balance: 'Balance is hard', grip: 'Gripping is hard', stand: 'Standing for long is hard' };
-export const sayLimit = (id: string) => limitWords[id] ?? `Hard for you: ${id}`;
+const asked: Record<LimitWord, string> = { cant: 'You can’t', help: 'You need help', rather: 'You’d rather not' };
+/** What is hard for someone, as they answered it. */
+export const sayHard = (id: LimitId, word: LimitWord) => ({ title: limits[id].name, sub: `${asked[word]}. From set-up` });
 /** The days someone really trains, from what they logged. */
 export function usualDays(f: Pick<Facts, 'sessions'>): string | null {
   const count = new Map<string, number>(), full = f.sessions.filter((s) => !s.snack); if (full.length < 6) return null;
