@@ -53,6 +53,6 @@ function history(): Session[] {
 
 export const sample = (): Facts => ({
   profile: { name: 'Alex', units: 'lb', limits: [], onHold: false },
-  prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false },
+  prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false, hide: [] },
   workouts: planned.map((w) => ({ ...w })), sessions: history(), live: null, favorites: ['goblet-squat', 'supported-row'], cues: {}, areas: {},
 });

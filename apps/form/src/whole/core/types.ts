@@ -23,7 +23,9 @@ export type Live = {
 
 export type Cue = { text: string; hidden?: boolean; own?: boolean };
 export type Profile = { name: string; units: 'lb' | 'kg'; /** Cannot get down to the floor, for example. */ limits: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
-export type Prefs = { palette: PaletteId; text: TextSize; calm: boolean; rest: number; spoken: boolean };
+/** Parts someone can turn off: three on Today, two in a workout. Starting, logging and safety can't be turned off. */
+export type Part = 'group' | 'short-session' | 'last-time' | 'set-by-set' | 'cue-corner';
+export type Prefs = { palette: PaletteId; text: TextSize; calm: boolean; rest: number; spoken: boolean; /** Parts turned off. */ hide: Part[] };
 
 export type TabId = 'today' | 'plan' | 'progress' | 'people' | 'more';
 export type Params = Readonly<Record<string, string>>;
