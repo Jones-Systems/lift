@@ -10,6 +10,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { bringNow, canWait, instead, lastLogged, laterNow, moreNow, takesWeight, unlog, warmMinutes, warmUpFor } from './moves';
 import { clock, Dial, loadParts } from './parts';
+import { sizes } from './tokens';
 
 export function Change({ p }: { p: Params }) {
   const { s } = useForm(), [part, setPart] = useState(p.part ?? ''), live = s.live;
@@ -80,6 +81,6 @@ export function FixSets({ id, sets, open, onOpen, onChange }: { id: string; sets
 
 const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   ways: { flexDirection: roomy ? 'column' : 'row', flexWrap: roomy ? 'nowrap' : 'wrap', gap: space.s8 }, way: { flexGrow: 1, flexBasis: roomy ? 'auto' : '45%', justifyContent: 'flex-start', minHeight: size.button, paddingHorizontal: narrow ? space.s12 : space.s16 },
-  logged: { paddingHorizontal: space.s16, paddingBottom: space.s12 }, grow: { flex: 1 }, rest: { flexDirection: roomy || narrow ? 'column' : 'row', alignItems: roomy || narrow ? 'stretch' : 'center', gap: space.s12, padding: space.s16 }, restDial: { flex: 1 },
+  logged: { paddingHorizontal: space.s16, paddingBottom: space.s12 }, grow: { flex: 1 }, rest: { flexDirection: roomy || narrow ? 'column' : 'row', alignItems: roomy || narrow ? 'stretch' : 'center', gap: space.s12, padding: space.s16 }, restDial: { flexGrow: 1, ...sizes.restDial },
   fix: { backgroundColor: c.stage, borderRadius: size.card, padding: space.s16, gap: space.s8, marginTop: space.s8 }, dials: { flexDirection: roomy || narrow ? 'column' : 'row', gap: space.s16 },
 }));

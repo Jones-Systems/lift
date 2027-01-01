@@ -7,27 +7,24 @@ import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
 import type { Live } from '../../core/types';
 import { Button, Empty, Note, Tap, Txt } from '../../kit';
-import { LookProvider, makeStyles, size, space, useLook } from '../../look';
+import { makeStyles, size, space, useLook } from '../../look';
 import { useSpot } from '../../place';
 import { CoachButton } from '../../Shell';
 import { CheckInSpot } from './CheckInSpot';
 import { Wave } from './HandsFree';
 import { firstTry, notToday, takesWeight, warmMinutes, warmUpFor } from './moves';
 import { Panel } from './Panel';
-import { clock, useNow } from './parts';
+import { clock, Fitted, useNow } from './parts';
 import { CheckBody, CueHead, CueLines, HoldHead, RestBody, RestHead, useKept, useReader } from './Reading';
 import { Stage, type StageMode } from './Stage';
 import { sizes } from './tokens';
 
 /** Time to get down and settled before a hold begins to count. */
 const LEAD = 5;
-/** The largest text size during a set on a small phone. */
-const SMALL_PHONE = 1.2;
 
 export function Workout() {
-  const { s, home } = useForm(), styles = useStyles(), { top } = useSpot(), { short, roomy, palette, calm } = useLook();
-  // On the smallest phones the largest text would leave no room for the person or the cues. Here it stops growing a little sooner.
-  if (s.live) return short && roomy ? <LookProvider palette={palette} scale={SMALL_PHONE} calm={calm}><Under live={s.live} /></LookProvider> : <Under live={s.live} />;
+  const { s, home } = useForm(), styles = useStyles(), { top } = useSpot();
+  if (s.live) return <Fitted><Under live={s.live} /></Fitted>;
   return <View testID="workout" style={[styles.stage, styles.none, { paddingTop: top }]}>{s.profile.onHold ? <><Note kind="care" icon="shield-check" title="Check with a doctor first">One of your health answers means it is safest to ask before you start. Your plan waits for you.</Note><Button label="Go to Today" onPress={() => home('today')} /></>
     : <Empty title="No workout is open" action="Go to Today" onAction={() => home('today')}>Start one from Today or your plan.</Empty>}</View>;
 }
@@ -71,7 +68,7 @@ function Under({ live }: { live: Live }) {
       {done ? <View style={styles.end}><Txt role="display">{count ? 'That’s everything' : 'Nothing logged yet'}</Txt><Txt role="button">{count ? `${plural(count, 'set')} logged in ${live.name.toLowerCase()}.` : 'You skipped every movement. That’s all right.'}</Txt></View>
         : <Stage key={m.key} id={m.id} moveKey={m.key} mode={mode} held={held || paused || !showing}
           head={mode === 'rest' ? <RestHead left={rest} /> : mode === 'hold' ? <HoldHead ready={ready} left={left} /> : mode === 'check' ? <Txt role="sectionTitle">{why === 'floor' ? 'This one is on the floor' : 'Is this one all right?'}</Txt> : <CueHead id={m.id} reading={reader.on !== null} onPlay={reader.play} onStop={reader.halt} />}
-          peek={mode === 'rest' || mode === 'hold' ? <><Txt role="caption">{mode === 'rest' ? 'Rest' : 'Hold'}</Txt><Txt role={short ? 'bodyStrong' : 'value'} digits>{mode === 'rest' ? clock(rest + 999) : `${ready || left}`}</Txt></> : <><Txt role="bodyStrong">Cues</Txt>{roomy || short ? null : <Txt role="caption" numberOfLines={3}>{lines[0] ?? 'None showing'}</Txt>}</>}
+          peek={mode === 'rest' || mode === 'hold' ? <><Txt role="caption">{mode === 'rest' ? 'Rest' : 'Hold'}</Txt><Txt role={short || roomy ? 'bodyStrong' : 'value'} digits>{mode === 'rest' ? clock(rest + 999) : `${ready || left}`}</Txt></> : <><Txt role="bodyStrong">Cues</Txt>{roomy || short ? null : <Txt role="caption" numberOfLines={3}>{lines[0] ?? 'None showing'}</Txt>}</>}
           peekLabel={mode === 'rest' ? 'Back to your rest' : mode === 'hold' ? 'Back to the timer' : `Show your cues. ${lines[0] ?? ''}`}>
           {mode === 'rest' ? <RestBody live={live} /> : mode === 'check' && why ? <CheckBody live={live} why={why} /> : <>{m.find && !live.set && mode === 'cues' ? <View style={styles.find} testID="find"><Txt role="bodyStrong">{`Let’s find your weight. Try ${live.draft.load ? 'this light one' : 'it with no weight'} first, then tell us how it felt.`}</Txt></View> : null}<CueLines lines={lines} on={reader.on} /></>}
         </Stage>}

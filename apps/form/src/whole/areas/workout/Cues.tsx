@@ -17,7 +17,7 @@ export function Cues({ p }: { p: Params }) {
   // A cue left empty goes back to what it said, and one of your own goes away.
   const left = (i: number) => { const x = list[i]; if (!x) return; if (x.text.trim()) { if (x.text !== x.text.trim()) put(i, { text: x.text.trim() }); } else if (x.own) out(i); else put(i, { text: was.current }); };
   return <SheetBody testID="cues-sheet" footer={<Button label="Done" testID="cues-done" onPress={back} />}>
-    <Txt tone="soft">{`What you read during ${nameOf(p.id).toLowerCase()}. Tap the words to change them.`}</Txt>
+    <Txt tone="soft">{`What you read during ${nameOf(p.id).toLowerCase()}. Tap one to change its words or move it.`}</Txt>
     <View style={styles.list}>{list.map((cue, i) => { const on = open === i, n = i + 1; return <View key={i} testID={`cue-${i}`} style={[styles.cue, i > 0 && styles.hair, on && styles.open]}>
       <View style={styles.row}><Words label={`Cue ${n}`} testID={`cue-words-${i}`} value={cue.text} faint={!!cue.hidden} onChangeText={(text) => put(i, { text })} onFocus={() => { was.current = cue.text; setOpen(i); }} onBlur={() => left(i)} />
         <IconButton bare icon={cue.hidden ? 'eye-off' : 'eye'} tone={cue.hidden ? 'soft' : 'action'} testID={`cue-show-${i}`} label={cue.hidden ? `Cue ${n} is hidden. Show it` : `Hide cue ${n}`} onPress={() => put(i, { hidden: !cue.hidden })} /></View>

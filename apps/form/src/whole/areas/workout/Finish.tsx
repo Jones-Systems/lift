@@ -22,8 +22,8 @@ export function Finish() {
   const { s, set, home, go } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { roomy } = useLook(), [which] = useState(() => s.sessions[0]?.id), done = s.sessions.find((x) => x.id === which), [fix, setFix] = useState<{ move: number; i: number } | null>(null);
   if (!done) return <View testID="finish" style={[styles.page, styles.none, { paddingTop: top }]}><Empty title="No workout to show" action="Go to Today" onAction={() => home('today')}>When you finish one, it shows here.</Empty></View>;
   const r = resultsOf(s, done), units = s.profile.units, view = () => { home('progress'); go('session', { id: done.id }); };
-  return <View testID="finish" style={styles.page}><ScrollView testID="finish-scroll" contentContainerStyle={styles.scroll}>
-    <View style={[styles.stage, { paddingTop: top + space.s8 }]}>
+  return <View testID="finish" style={styles.page}><View style={[styles.top, { height: top }]} /><ScrollView testID="finish-scroll" contentContainerStyle={styles.scroll}>
+    <View style={styles.stage}>
       <Celebrate r={r} done={done} />
       <View style={[styles.facts, roomy && styles.factsTall]}>{([[`${r.sets}`, r.sets === 1 ? 'set' : 'sets'], [`${done.minutes}`, done.minutes === 1 ? 'minute' : 'minutes'], [`${done.moves.length}`, done.moves.length === 1 ? 'movement' : 'movements']] as const).map(([n, word]) => <View key={word} accessible accessibilityLabel={`${n} ${word}`} style={[styles.fact, roomy && styles.factTall]}><Txt role="value" digits>{n}</Txt><Txt role="meta">{word}</Txt></View>)}</View>
       {r.best || r.ups.length ? <View style={styles.lines}>
@@ -51,11 +51,12 @@ function Line({ icon, title, words }: { icon: 'weight' | 'trending-up'; title: s
 function Celebrate({ r, done }: { r: Results; done: Session }) {
   const { calm, roomy, short } = useLook(), styles = useStyles(), [clock] = useState(() => new Animated.Value(calm ? 1 : 0)), [n, setN] = useState(calm ? r.total : 0), [ended, setEnded] = useState(calm), played = useRef(calm), count = r.plates.length, plates = useRef(r.plates); plates.current = r.plates;
   useEffect(() => {
-    if (played.current) { setN(r.total); return undefined; }
+    // The wish for less motion can arrive a moment after the page does.
+    if (calm || played.current) { played.current = true; clock.setValue(1); setN(r.total); setEnded(true); return undefined; }
     const begun = Date.now(), each = FALL / Math.max(1, count), run = Animated.timing(clock, { toValue: 1, duration: BEGIN + FALL + LAND, easing: Easing.linear, useNativeDriver: false }); run.start();
     const timer = setInterval(() => { const now = Date.now() - begun - BEGIN, sum = plates.current.reduce((total, p, i) => total + p.adds * Math.min(1, Math.max(0, (now - i * each) / Math.max(each, LAND))), 0), over = now >= FALL + LAND; setN(over ? r.total : Math.min(r.total, Math.round(sum))); if (over) { clearInterval(timer); played.current = true; setEnded(true); haptic('success'); } }, 32);
     return () => { clearInterval(timer); run.stop(); };
-  }, [clock, count, r.total]);
+  }, [calm, clock, count, r.total]);
   const star = r.best?.id ?? done.moves[0].id;
   return <View>
     {roomy ? null : <View style={[styles.person, short && styles.personShort]}><Person id={star} /></View>}
@@ -80,7 +81,7 @@ function Sparks({ on }: { on: boolean }) {
 }
 const useStyles = makeStyles(({ c, roomy, short }) => ({
   page: { flex: 1, backgroundColor: c.page }, none: { paddingHorizontal: size.gutter }, scroll: { paddingBottom: space.s24 }, grow: { flex: 1, minWidth: 0 },
-  stage: { backgroundColor: c.stage, paddingHorizontal: size.gutter, paddingBottom: space.s20, borderBottomLeftRadius: size.radius, borderBottomRightRadius: size.radius, overflow: 'hidden', gap: short ? space.s16 : space.s20 }, light: { backgroundColor: c.panel },
+  top: { backgroundColor: c.stage }, stage: { backgroundColor: c.stage, paddingTop: space.s8, paddingHorizontal: size.gutter, paddingBottom: space.s20, borderBottomLeftRadius: size.radius, borderBottomRightRadius: size.radius, overflow: 'hidden', gap: short ? space.s16 : space.s20 }, light: { backgroundColor: c.panel },
   person: { position: 'absolute', ...sizes.person }, personShort: sizes.personShort, words: { ...sizes.words, gap: space.s4, ...(short ? sizes.wordsShort : sizes.wordsTall) }, wide: { width: '100%', minHeight: 0 }, sum: { marginTop: space.s8 },
   stacks: { flexDirection: 'row', justifyContent: 'space-between', gap: space.s8, marginTop: space.s24 }, stack: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: space.s8 }, pile: { alignSelf: 'stretch', flexDirection: 'column-reverse', ...sizes.plates }, plate: { ...sizes.plate, backgroundColor: c.stageDeep }, plateBest: { backgroundColor: c.action },
   sparks: { position: 'absolute', ...sizes.sparks, width: 0, height: 0 }, spark: { position: 'absolute', ...sizes.spark },

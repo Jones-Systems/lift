@@ -11,7 +11,7 @@ export const sizes = {
   wave: { height: 20, width: 26, gap: 3 }, waveBar: { width: 3, borderRadius: 2 }, level: { opacity: 0.55 },
   tick: { width: 2, borderRadius: 1, short: 18, tall: 34 }, ruler: { height: 76, step: 12, needle: 52, needleWide: 4 }, big: { fontSize: 72, lineHeight: 78 },
   total: { fontSize: 76, lineHeight: 82 }, person: { width: '52%', height: 250, right: -28, top: 0 }, words: { width: '64%' }, plate: { height: 15, borderRadius: 8 }, plates: { gap: 4 }, drop: 46, pic: 44,
-  personShort: { height: 180 }, wordsShort: { minHeight: 72 }, wordsTall: { minHeight: 110 }, bare: { backgroundColor: 'transparent' },
+  restDial: { minWidth: '58%' }, personShort: { height: 180 }, wordsShort: { minHeight: 72 }, wordsTall: { minHeight: 110 }, bare: { backgroundColor: 'transparent' },
   spark: { width: 6, borderRadius: 3, left: -3 }, sparks: { left: 90, top: 42 },
   tile: { minWidth: '47%' }, faint: { opacity: 0.55 }, count: { width: 30, height: 30, borderRadius: 15 },
 } as const;

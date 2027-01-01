@@ -1,17 +1,20 @@
 // Small parts the workout, its sheets and the finish share.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { lastTime, sayAmount, sayLoad, saySet } from '../../core/facts';
 import { sayDay, shortDate } from '../../core/dates';
 import { useForm } from '../../core/store';
 import type { SetGoal } from '../../core/types';
 import { Icon, Tap, Txt } from '../../kit';
-import { makeStyles, size, space, useLook } from '../../look';
+import { LookProvider, makeStyles, size, space, useLook } from '../../look';
 import { TextScaleOverride } from '../../../variants/a/theme';
 import { sizes } from './tokens';
 
 export const clock = (ms: number) => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
 export function useNow(on: boolean) { const [now, setNow] = useState(() => Date.now()); useEffect(() => { if (!on) return undefined; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(timer); }, [on]); return now; }
+/** On the smallest phones the largest text would leave no room for the person or the cues. During a set it stops growing a little sooner. */
+const SMALL_PHONE = 1.2;
+export function Fitted({ children }: { children: ReactNode }) { const { short, roomy, palette, scale, calm } = useLook(); return <LookProvider palette={palette} scale={short && roomy ? SMALL_PHONE : scale} calm={calm}>{children}</LookProvider>; }
 /** The number and the words after it: "30" and "lb each". */
 export const loadParts = (load: number, id: string, units: 'lb' | 'kg') => { const [number, ...unit] = sayLoad({ load }, id, units).split(' '); return [number, unit.join(' ')] as const; };
 

@@ -9,10 +9,12 @@ import { Person } from '../../person';
 import { useSpot } from '../../place';
 import { CoachButton } from '../../Shell';
 import { warmUpFor } from './moves';
+import { Fitted } from './parts';
 import { useKept } from './Reading';
 import { grown, sizes } from './tokens';
 
-export function WarmUp() {
+export function WarmUp() { return <Fitted><Easy /></Fitted>; }
+function Easy() {
   const { s, back } = useForm(), styles = useStyles(), { top, bottom, showing } = useSpot(), { scale, short, roomy } = useLook(), [, keep] = useKept(), [list] = useState(() => warmUpFor(s, s.live?.moves ?? [])), [at, setAt] = useState(0), now = list[at], after = list[at + 1];
   const first = s.live?.moves[s.live.at], [over, setOver] = useState(false); useEffect(() => { if (over) { keep({ warm: true }); back(); } }, [over, keep, back]);
   if (!now || !first) return <View testID="warm-up" style={[styles.page, styles.none, { paddingTop: top }]}><Empty title="Walk around for a few minutes" action="Back" onAction={back}>None of the usual warm-up movements suit you today.</Empty></View>;
