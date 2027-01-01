@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { DaylightPage } from '../daylight';
 import { WholeAppPage } from '../whole';
 
 export type GalleryPage = Readonly<{
@@ -26,6 +27,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Form, the whole app',
     description: 'Every part of Form in one working app with one sample person, plan and history. Add `at=<screen>` to start on a screen.',
     Component: WholeAppPage,
+  },
+  {
+    id: 'daylight',
+    title: 'Form, five ways',
+    description: 'Five versions of the whole app in the Daylight colors. `v=` names one: words, stage, tally, reasons or crew.',
+    Component: DaylightPage,
   },
   {
     id: 'foundation',
