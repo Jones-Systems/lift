@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "articles": [
+    {
+      "slug": "sample-workout-space",
+      "title": "Sample: Make room for a workout",
+      "summary": "Use the space you already have. Pick one spot for your mat and another for the things you put away.",
+      "area": "home-setup",
+      "contentHash": "f1d3e4bee20f825af52509b92a8e9a1fc41d6d3bec7c7de86280dd334c88c31d",
+      "form": "Sample guide",
+      "minutes": 1,
+      "updated": "2026-01-16",
+      "clinicianReview": null,
+      "sourceYears": [
+        2025,
+        2025
+      ],
+      "blocks": [
+        {
+          "type": "interactive",
+          "fallback": "In the sample floor plan, the door opens to the left of the mat."
+        }
+      ]
+    },
+    {
+      "slug": "sample-training-log",
+      "title": "Sample: Read a training log at a glance",
+      "summary": "Find the date, exercise and unit first. Then read each set from left to right.",
+      "area": "training-log",
+      "contentHash": "7de76f828700812549365d5aaf6398d97dc3e6c9b3fc0b044e21faf942819524",
+      "form": "Sample guide",
+      "minutes": 1,
+      "updated": "2026-01-16",
+      "clinicianReview": null,
+      "sourceYears": [
+        2025
+      ],
+      "blocks": [
+        {
+          "type": "findings",
+          "finding": "The sample log uses one line per exercise.",
+          "study": "Fictional observation",
+          "who": "A fictional group keeping paper logs",
+          "limits": "This example illustrates one layout only."
+        }
+      ]
+    },
+    {
+      "slug": "sample-kit",
+      "title": "Sample: Pack a smaller gym bag",
+      "summary": "Keep a short packing list in the outside pocket.",
+      "area": "equipment",
+      "contentHash": "320f5a32e8f02e41830e7b1cf42b2f94abed45ea45d4791cc0ee935573e2a5cf",
+      "form": "Sample guide",
+      "minutes": 1,
+      "updated": "2026-01-16",
+      "clinicianReview": null,
+      "sourceYears": [
+        2025
+      ]
+    }
+  ]
+}
