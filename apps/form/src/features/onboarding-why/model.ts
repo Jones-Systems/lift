@@ -1,6 +1,6 @@
 // ON6: the questions, the answers, and the plain rules that turn answers into a first plan. Nothing here saves, sends or
 // starts anything. Movements are the app's own library; the areas and the health steps follow features/onboarding.
-import { movementById } from '../../discover/data/movements';
+import { movementById } from '../../movements';
 import { AREAS, areasPhrase, type InjuryArea } from '../onboarding/model';
 
 export { AREAS, areasPhrase };
@@ -69,9 +69,9 @@ export const GOALS: readonly { id: GoalId; label: string; echo: string; move: st
 export const goalOf = (id: GoalId) => GOALS.find((g) => g.id === id)!;
 
 export const EXPERIENCES: readonly { id: Experience; label: string; detail: string; move: string; back: string; words: readonly string[] }[] = [
-  { id: 'new', label: 'I’m new to it', detail: 'Little or no strength training', move: 'sit-to-stand', back: 'Then we teach every movement first, and begin with two sets of each.', words: ['new', 'never', 'beginner', 'little'] },
-  { id: 'some', label: 'I’ve done some', detail: 'On and off, or a while ago', move: 'bodyweight-squat', back: 'Then we begin lighter than you may remember. In one study, people who took ten weeks off got their strength back quickly.', words: ['some', 'on and off', 'used to', 'while ago', 'bit'] },
-  { id: 'regular', label: 'I train most weeks', detail: 'You know the basic lifts', move: 'goblet-squat', back: 'Then you get three sets and harder versions from the start.', words: ['regular', 'most weeks', 'every week', 'often', 'experienced', 'years'] },
+  { id: 'new', label: 'I’m new to it', detail: 'Little or none so far', move: 'sit-to-stand', back: 'Then we teach every movement first, and begin with two sets of each.', words: ['new', 'never', 'beginner', 'little'] },
+  { id: 'some', label: 'I’ve done some', detail: 'On and off, or long ago', move: 'bodyweight-squat', back: 'Then we begin lighter than you may remember. In one study, people who took ten weeks off got their strength back quickly.', words: ['some', 'on and off', 'used to', 'while ago', 'bit'] },
+  { id: 'regular', label: 'I train most weeks', detail: 'I know the basics', move: 'goblet-squat', back: 'Then you get three sets and harder versions from the start.', words: ['regular', 'most weeks', 'every week', 'often', 'experienced', 'years'] },
 ];
 
 /** Age sets one thing: the first rest between sets. A starting point they can change, not a health rule. */
@@ -113,29 +113,29 @@ export const placeOf = (id: Place) => PLACES.find((p) => p.id === id)!;
 /** `move`: a movement the person can show with it. `says`: what it is good for when nobody can show it yet. */
 export type GearItem = { id: string; label: string; move?: string; says: string; words: readonly string[] };
 const G: Record<string, GearItem> = Object.fromEntries(([
-  ['dumbbells', 'Dumbbells', 'bent-over-row', 'open rows, presses, curls and carries.', 'dumbbell weights hand-weights'],
-  ['adjustable', 'Adjustable dumbbells', 'goblet-squat', 'let you add a little weight at a time, which is how strength grows.', 'adjustable bowflex powerblock'],
-  ['kettlebells', 'Kettlebells', undefined, 'are good for carries, rows and hinges.', 'kettlebell kettlebells'],
-  ['barbell', 'Barbell and plates', undefined, 'let you go heavier on squats and deadlifts, once your form is steady.', 'barbell plates olympic'],
-  ['bench', 'Bench', 'supported-row', 'gives you something to lean on for rows, and a height for push-ups.', 'bench'],
-  ['rack', 'Squat rack', undefined, 'holds the bar at shoulder height and catches it if you need to stop.', 'rack squat-rack power-rack cage'],
-  ['cable', 'Cable machine', undefined, 'gives a smooth pull from any height, for rows and presses.', 'cable cables functional'],
-  ['multigym', 'Full-body trainer', undefined, 'puts presses, pulls and leg work in one seat.', 'multi-gym multigym full-body-trainer home-gym total-gym trainer'],
-  ['legpress', 'Leg press', undefined, 'works your legs while your back is supported.', 'leg-press legpress'],
-  ['pulldown', 'Lat pulldown', undefined, 'is a pull-up you can set to any weight.', 'lat pulldown pull-down'],
-  ['treadmill', 'Treadmill', 'standing-march', 'is for warming up, and for walking on rest days.', 'treadmill'],
-  ['bike', 'Exercise bike', undefined, 'is for warming up, and easy minutes on rest days.', 'bike cycle peloton spin'],
-  ['rower', 'Rowing machine', undefined, 'warms up your legs and back together.', 'rower rowing erg'],
-  ['bands', 'Bands', undefined, 'give you a pull anywhere, and fit in a drawer.', 'band bands resistance'],
-  ['mat', 'Mat', 'glute-bridge', 'makes floor work comfortable.', 'mat yoga'],
-  ['step', 'Step or low box', 'step-up', 'is for step-ups, which is stairs practiced slowly.', 'step box stepper'],
-  ['chair', 'Sturdy chair', 'sit-to-stand', 'is all you need for your first leg exercise.', 'chair seat'],
-  ['pullup', 'Pull-up bar', undefined, 'is for hanging, and later for pull-ups.', 'pull-up pullup chin-up'],
-  ['straps', 'Hanging straps', undefined, 'let you row your own weight at any angle.', 'straps trx suspension rings'],
-  ['medball', 'Medicine ball', undefined, 'is a weight you can hug, good for squats.', 'medicine ball slam'],
-  ['parkbench', 'Park bench', 'incline-push-up', 'is the right height for push-ups.', 'bench park-bench'],
-  ['stairs', 'Steps or stairs', 'step-up', 'are for step-ups. One is enough.', 'steps stairs bleachers curb'],
-  ['parkbars', 'Outdoor bars', undefined, 'are for hanging and leaning rows.', 'bars playground calisthenics'],
+  ['dumbbells', 'Dumbbells', 'bent-over-row', 'Dumbbells open rows, presses, curls and carries.', 'dumbbell weights hand-weights'],
+  ['adjustable', 'Adjustable dumbbells', 'goblet-squat', 'Adjustable dumbbells let you add a little weight at a time, which is how strength grows.', 'adjustable bowflex powerblock'],
+  ['kettlebells', 'Kettlebells', undefined, 'Kettlebells are good for carries, rows and hinges.', 'kettlebell kettlebells'],
+  ['barbell', 'Barbell and plates', undefined, 'A barbell lets you go heavier on squats and deadlifts, once your form is steady.', 'barbell plates olympic'],
+  ['bench', 'Bench', 'supported-row', 'A bench gives you something to lean on for rows, and a height for push-ups.', 'bench'],
+  ['rack', 'Squat rack', undefined, 'A rack holds the bar at shoulder height, and catches it if you need to stop.', 'rack squat-rack power-rack cage'],
+  ['cable', 'Cable machine', undefined, 'A cable machine gives a smooth pull from any height, for rows and presses.', 'cable cables functional'],
+  ['multigym', 'Full-body trainer', undefined, 'A full-body trainer puts presses, pulls and leg work in one seat.', 'multi-gym multigym full-body-trainer home-gym total-gym trainer'],
+  ['legpress', 'Leg press', undefined, 'A leg press works your legs while your back is supported.', 'leg-press legpress'],
+  ['pulldown', 'Lat pulldown', undefined, 'A lat pulldown is a pull-up you can set to any weight.', 'lat pulldown pull-down'],
+  ['treadmill', 'Treadmill', 'standing-march', 'A treadmill is for warming up, and for walking on rest days.', 'treadmill'],
+  ['bike', 'Exercise bike', undefined, 'A bike is for warming up, and for easy minutes on rest days.', 'bike cycle peloton spin'],
+  ['rower', 'Rowing machine', undefined, 'A rowing machine warms up your legs and back together.', 'rower rowing erg'],
+  ['bands', 'Bands', undefined, 'Bands give you a pull anywhere, and fit in a drawer.', 'band bands resistance'],
+  ['mat', 'Mat', 'glute-bridge', 'A mat makes floor work comfortable.', 'mat yoga'],
+  ['step', 'Step or low box', 'step-up', 'A step is for step-ups, which is stairs practiced slowly.', 'step box stepper'],
+  ['chair', 'Sturdy chair', 'sit-to-stand', 'A sturdy chair is all you need for your first leg exercise.', 'chair seat'],
+  ['pullup', 'Pull-up bar', undefined, 'A pull-up bar is for hanging, and later for pull-ups.', 'pull-up pullup chin-up'],
+  ['straps', 'Hanging straps', undefined, 'Hanging straps let you row your own weight at any angle.', 'straps trx suspension rings'],
+  ['medball', 'Medicine ball', undefined, 'A medicine ball is a weight you can hug, good for squats.', 'medicine ball slam'],
+  ['parkbench', 'Park bench', 'incline-push-up', 'A park bench is the right height for push-ups.', 'bench park-bench'],
+  ['stairs', 'Steps or stairs', 'step-up', 'Steps are for step-ups. One is enough.', 'steps stairs bleachers curb'],
+  ['parkbars', 'Outdoor bars', undefined, 'Outdoor bars are for hanging and leaning rows.', 'bars playground calisthenics'],
 ] as const).map(([id, label, move, says, words]) => [id, { id, label, move, says, words: words.split(' ').map((w) => w.replace(/-/g, ' ')) }]));
 export const gearOf = (id: string): GearItem => G[id];
 export const GEAR: Record<Place, readonly { title: string; items: readonly string[] }[]> = {
@@ -181,6 +181,13 @@ export function weekSays(days: readonly DayKey[]): string {
   if (!pair) return `${rest} Every workout has a day off after it, when your muscles rebuild.`;
   const name = (d: DayKey) => DAYS.find((x) => x.id === d)!.name;
   return `${rest} ${name(pair[0])} and ${name(pair[1])} touch, so the second will work different muscles.`;
+}
+/** What one day is for, next to the days around it. */
+export function daySays(day: DayKey, days: readonly DayKey[]): { name: string; train: boolean; says: string } {
+  const i = DAYS.findIndex((d) => d.id === day), before = DAYS[(i + 6) % 7], after = DAYS[(i + 1) % 7], train = days.includes(day);
+  return { name: DAYS[i].name, train, says: train
+    ? days.includes(after.id) ? `There’s a workout on ${after.name} too, so that one goes easy on what you train today.` : `${after.name} is a rest day, so your muscles get time to rebuild.`
+    : days.includes(before.id) ? `The muscles you trained on ${before.name} are rebuilding. A walk is still good.` : 'A free day. Walking, stretching and sport all fit here.' };
 }
 
 /* ---------------- the first plan ---------------- */
@@ -250,8 +257,9 @@ export function buildPlan(a: Answers, minutes: Minutes = a.minutes ?? 30): Plan 
   take(wanted, Math.max(1, count - 2)); take(BASICS, count); take(wanted, count); take(EXTRAS, count);
   return { name: planName(a), minutes, rest: restOf(a), moves: moves.map((m) => swapped(m, a.swaps[m.id])), leftOut, onHold: hold };
 }
+/** Only a swap that still fits today's answers counts; one chosen before a health answer changed may not. */
 function swapped(m: Planned, to?: string): Planned {
-  const item = to ? movementById[to] : undefined; if (!item) return m;
+  const item = to && m.swaps.includes(to) ? movementById[to] : undefined; if (!item) return m;
   return { ...m, id: item.id, name: item.name, amount: item.start.reps ?? item.start.seconds ?? 8, unit: item.start.seconds ? 'seconds' : 'reps', perSide: !!item.perSide, weighted: item.gear.includes('dumbbells'), instead: `You swapped this in for the ${m.name.toLowerCase()}.`, gentler: m.gentler, swaps: [m.id, ...m.swaps.filter((s) => s !== item.id)] };
 }
 export function planName(a: Answers): string {
@@ -329,8 +337,8 @@ export function understand(page: PageId, text: string, a: Answers): { patch: Par
     const hit = AREAS.filter((x) => says(t, words[x.key]));
     return hit.length ? { patch: { areas: [...new Set([...a.areas, ...hit.map((x) => x.key)])], areasNone: false, areasPrivate: false, worsening: null }, heard: hit.map((x) => x.label) } : none;
   }
-  // The health check takes only a plain yes, no or not sure.
-  if (page === 'check') { const w: Worsening | null = /not sure|unsure|maybe|don.t know/.test(t) ? 'unsure' : /^\s*(yes|yeah|it is|worse)/.test(t) ? 'yes' : /^\s*no\b/.test(t) ? 'no' : null; return w ? { patch: { worsening: w }, heard: [w === 'yes' ? 'Yes' : w === 'no' ? 'No' : 'I’m not sure'] } : none; }
+  // The health check takes only a plain yes, no or not sure. A “no” with anything worrying after it is asked again.
+  if (page === 'check') { const w: Worsening | null = /not sure|unsure|maybe|don.t know/.test(t) ? 'unsure' : /^\s*(yes|yeah|it is|worse)/.test(t) ? 'yes' : /^\s*no\b/.test(t) && !/worse|severe|\bnew\b|\bbut\b/.test(t) ? 'no' : null; return w ? { patch: { worsening: w }, heard: [w === 'yes' ? 'Yes' : w === 'no' ? 'No' : 'I’m not sure'] } : none; }
   if (page === 'places') { const hit = PLACES.filter((p) => says(t, p.words)); return hit.length ? { patch: { places: PLACES.map((p) => p.id).filter((p) => a.places.includes(p) || hit.some((h) => h.id === p)) }, heard: hit.map((p) => p.label) } : none; }
   if (page.startsWith('gear-')) {
     const p = page.slice(5) as Place, ids = GEAR[p].flatMap((g) => g.items), hit = ids.filter((id) => says(t, G[id].words)).filter((id) => id !== 'dumbbells' || !/adjustable/.test(t));

@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Hill } from '../../variants/d/ui';
-import { movementById } from '../../discover/data/movements';
-import { figureCredit, Person } from './figure';
+import { movementById } from '../../movements';
+import { Credits, Person } from './figure';
 import { useFlow } from './flow';
 import { z } from './look.tokens';
 import { AGES, ageBand, EXPERIENCES, GOALS, goalOf, HEALTH_SAMPLE, KG, showWeight, toggle, WEIGHT_RANGE, type GoalId } from './model';
@@ -27,7 +27,7 @@ export function Welcome({ onAccount }: { onAccount?: () => void }) {
       <View style={z.ways}><Mic /><Txt role="body" style={[z.soft, z.shrink]}>Tap, type or talk. Every answer can be changed later.</Txt></View>
       <Push label="Let’s start" onPress={flow.next} testID="on6-next" />
       <Link label="I already have an account" onPress={onAccount} style={z.selfCentre} testID="on6-account" />
-      <Txt role="tab" style={[z.soft, z.centre]}>{`3D body: ${figureCredit}`}</Txt>
+      <Credits />
     </View>
   );
   const stage = (
@@ -53,7 +53,7 @@ export function Goals() {
   const note = a.goalNote ? <View style={z.note}><Txt role="bodyStrong">In your words</Txt><Txt role="body">{a.goalNote}</Txt></View> : null;
   const move = movementById[goal.move].name, says = a.goals.length ? `${goal.label}: the ${move.toLowerCase()} ${goal.why}` : null;
   const title = 'What do you want to be stronger for?', why = 'Choose as many as you like. The first one you choose leads your plan.';
-  if (roomy) return <Frame title={title} why={why} says={says}><View style={z.panel}><Person move={goal.move} style={z.picWide} testID="on6-person" /></View>{rows}{note}<StrengthAsk /></Frame>;
+  if (roomy) return <Frame title={title} why={why} says={says}><View style={z.panel}><Person move={goal.move} size={180} style={z.picWide} testID="on6-person" /></View>{rows}{note}<StrengthAsk /></Frame>;
   return (
     <Frame title={title} why={why} says={says} scroll={false}>
       <View style={z.goals}>
@@ -73,8 +73,8 @@ export function ExperiencePage() {
       <View style={z.group} accessibilityRole="radiogroup">
         {EXPERIENCES.map((e) => { const on = a.experience === e.id; return (
           <Pressable key={e.id} testID={`on6-level-${e.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => set({ experience: e.id })} style={({ pressed }) => [z.level, roomy && z.stacked, on && z.chosen, pressed && z.pressed]}>
-            <View style={z.levelWords}><Txt role="bodyStrong">{e.label}</Txt><Txt role="body" style={z.soft}>{e.detail}</Txt><View style={z.levelStart}><Txt role="body">{`Begin with: ${movementById[e.move].name.toLowerCase()}`}</Txt></View></View>
-            <Person move={e.move} playing={!chosen || on} style={roomy ? z.picWide : z.levelPic} />
+            <View style={z.levelWords}><Txt role="bodyStrong">{e.label}</Txt><Txt role="body" style={z.soft}>{e.detail}</Txt><View style={z.levelStart}><Txt role="body" style={z.green}>{`Start: ${movementById[e.move].name.toLowerCase()}`}</Txt></View></View>
+            <Person move={e.move} playing={!chosen || on} size={118} style={roomy ? z.picWide : z.levelPic} />
             <View style={z.itemTick}><Tick on={on} /></View>
           </Pressable>
         ); })}
@@ -102,9 +102,9 @@ export function About() {
       <Push tone="quiet" label="I’ll enter them myself" onPress={close} testID="on6-health-no" />
     </View>
   ) });
-  const says = a.pounds === 'private' ? 'We’ll begin with the easiest versions and find your level in your first workout.' : pounds !== null ? 'Push-ups use your own weight too, so yours start at a wall or a bench until we’ve seen you do a few.' : null;
+  const says = a.pounds === 'private' ? 'We’ll begin with the easiest versions and find your level in your first workout.' : pounds !== null ? 'Push-ups lift your weight too, so yours begin at a wall or a bench.' : null;
   return (
-    <Frame title="Your age and weight" why="They set how long you rest, and how hard the exercises that use your own body will be." says={says} picture={pounds !== null ? 'wall-push-up' : null}>
+    <Frame title="Your age and weight" why="They set your rests and your starting level." says={says}>
       <Push tone="quiet" small label={a.fromHealth ? 'Filled in from Apple Health' : 'Fill in from Apple Health'} icon={a.fromHealth ? 'check' : undefined} onPress={fill} testID="on6-health" />
       <View style={z.group}>
         <Txt role="bodyStrong">How old are you?</Txt>
@@ -116,14 +116,13 @@ export function About() {
           <View style={z.between}><Txt role="bodyStrong">How much do you weigh?</Txt><View style={z.units} accessibilityRole="radiogroup" accessibilityLabel="Pounds or kilograms">{(['lb', 'kg'] as const).map((u) => <Pressable key={u} testID={`on6-unit-${u}`} accessibilityRole="radio" accessibilityState={{ checked: unit === u }} onPress={() => set({ units: u })} style={[z.unit, unit === u && z.unitOn]}><Txt role="bodyStrong" maxFontSizeMultiplier={1.5} style={unit === u ? z.onGreen : null}>{u}</Txt></Pressable>)}</View></View>
           <View style={z.scale}>
             <View style={[z.scaleTop, roomy && z.stacked]}>
-              <Person move="sit-to-stand" style={roomy ? z.picWide : z.scalePic} testID="on6-person" />
+              <Person move="sit-to-stand" size={116} style={roomy ? z.picWide : z.scalePic} testID="on6-person" />
               <View style={[z.scaleWords, roomy && z.scaleWordsWide]}>
                 <Txt role="body">When you stand up, your legs lift you:</Txt>
                 <Txt role="value" testID="on6-weight-value">{a.pounds === 'private' ? 'Left out' : `${shown} ${unit}`}</Txt>
-                <View style={z.row}><Nudge by="minus" label="Less" onPress={() => put(shown - 1)} /><View style={z.gapWide} /><Nudge by="plus" label="More" onPress={() => put(shown + 1)} /></View>
               </View>
             </View>
-            <Ruler value={shown} range={range} unit={unit} onChange={put} />
+            <View style={z.rulerRow}><Nudge by="minus" label="Less" onPress={() => put(shown - 1)} /><View style={z.fill}><Ruler value={shown} range={range} unit={unit} onChange={put} /></View><Nudge by="plus" label="More" onPress={() => put(shown + 1)} /></View>
           </View>
           {pounds === null && a.pounds !== 'private' ? <View style={z.between}><Push small label={`${shown} ${unit} is right`} onPress={() => put(shown)} testID="on6-weight-set" /><Link label="I’d rather not say" onPress={() => skip('weight')} testID="on6-weight-skip" /></View> : a.pounds !== 'private' ? <Link label="I’d rather not say" onPress={() => skip('weight')} testID="on6-weight-skip" /> : null}
         </View>

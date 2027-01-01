@@ -1,162 +1,85 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { OnboardingWhy } from '../../src/features/onboarding-why/OnboardingWhy';
-import { SOURCES, TOPICS } from '../../src/features/onboarding-why/facts';
-import {
-  buildPlan, nextPage, PAGE_IDS, pageReady, planReasons, QUESTIONS, SAMPLE_ANSWERS, setLabel, START_ANSWERS, toggleGear, toggleGoal, weekAdvice, type Answers,
-} from '../../src/features/onboarding-why/model';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { movementById } from '../../src/movements';
+import { FirstLaunch } from '../../src/features/onboarding-why/FirstLaunch';
+import { buildPlan, daySays, GEAR, gearOf, GOALS, LIMITS, missing, opens, resultOf, route, SAMPLE, START, understand, weekSays, type Answers, type DayKey } from '../../src/features/onboarding-why/model';
 
-const answers = (patch: Partial<Answers>): Answers => ({ ...SAMPLE_ANSWERS, areas: [], worsening: null, ...patch });
+const clear: Answers = { ...SAMPLE, areas: [], areasNone: true, worsening: null, limits: {}, limitsNone: true };
+const ids = (a: Answers) => buildPlan(a).moves.map((m) => m.id);
 
-describe('the facts in the book', () => {
-  test('every health statement names a source, and nothing else borrows one', () => {
-    for (const topic of Object.values(TOPICS)) {
-      for (const card of topic.cards) {
-        if (card.kind === 'guidance') {
-          expect(card.sources?.length).toBeGreaterThan(0);
-          for (const id of card.sources ?? []) expect(SOURCES[id].url).toMatch(/^https:\/\//);
-        } else expect(card.sources).toBeUndefined();
-      }
-    }
-  });
+test('every movement the questions name is in the app’s own library', () => {
+  for (const g of GOALS) expect(movementById[g.move]).toBeTruthy();
+  for (const l of LIMITS) { expect(movementById[l.move]).toBeTruthy(); expect(movementById[l.instead]).toBeTruthy(); }
+  for (const group of Object.values(GEAR).flat()) for (const id of group.items) { const item = gearOf(id); expect(item.says).toMatch(/^[A-Z].*\.$/); if (item.move) expect(movementById[item.move]).toBeTruthy(); }
 });
 
-describe('the first plan', () => {
-  test('goals lead, time sets the count and the four basics always fit', () => {
-    const plan = buildPlan(answers({ goals: ['stairs'], minutes: 20 }));
-    expect(plan.moves).toHaveLength(4);
-    expect(plan.moves[0].id).toBe('step');
-    expect(plan.moves[0].why).toContain('You chose stairs');
-    expect(buildPlan(answers({ minutes: 45 })).moves).toHaveLength(7);
-    expect(buildPlan(answers({ goals: ['steady'], minutes: 45 })).moves.map((move) => move.id)).toEqual(expect.arrayContaining(['sit', 'hinge', 'push', 'row']));
-  });
-
-  test('says bodyweight when there is no weight, and starts from what is comfortable when there is', () => {
-    const none = buildPlan(answers({ gear: ['body'] }));
-    expect(none.moves.flatMap((move) => move.sets).every((set) => set.kg === null)).toBe(true);
-    expect(setLabel(none.moves[0].sets[0])).toMatch(/bodyweight$/);
-    const kg = buildPlan(answers({ lift: 'suitcase', gear: ['dumbbells'] })).moves.flatMap((move) => move.sets).find((set) => set.kg !== null)?.kg;
-    expect(kg).toBe(8);
-  });
-
-  test('an area softens its movements, and new or worsening pain leaves them out and holds the start', () => {
-    const softer = buildPlan(answers({ areas: ['knee'], worsening: 'no', minutes: 45 }));
-    expect(softer.onHold).toBe(false);
-    expect(softer.moves.find((move) => move.id === 'step')?.softened).toBeTruthy();
-    for (const worsening of ['yes', 'unsure'] as const) {
-      const held = buildPlan(answers({ areas: ['knee'], worsening, minutes: 45 }));
-      expect(held.onHold).toBe(true);
-      expect(held.moves.map((move) => move.id)).not.toEqual(expect.arrayContaining(['step']));
-      expect(held.leftOut.length).toBeGreaterThan(0);
-      expect(nextPage('check', answers({ areas: ['knee'], worsening }))).toBe('pause');
-    }
-  });
-
-  test('every reason comes from an answer', () => {
-    const a = answers({ goals: ['bags', 'chair'], areas: ['shoulder'], worsening: 'no' });
-    const text = planReasons(a, buildPlan(a)).map((reason) => reason.text).join(' ');
-    expect(text).toContain('Shopping and getting up easily come first');
-    expect(text).toContain('shoulder');
-    expect(text).toContain('30 minutes holds 5 movements');
-  });
+test('a plan only uses equipment they have, and still works with none', () => {
+  const bare: Answers = { ...clear, places: ['home'], gear: { home: ['none'], gym: [], outdoors: [] } };
+  for (const id of ids(bare)) expect(movementById[id].gear.filter((g) => g !== 'wall' && g !== 'chair')).toEqual([]);
+  expect(ids(bare).length).toBeGreaterThanOrEqual(3);
+  expect(opens(['dumbbells', 'bench'])).toBeGreaterThan(opens([]));
 });
 
-describe('answers', () => {
-  test('goals stop at three, and “Just my body” clears the weights', () => {
-    expect(toggleGoal(['stairs', 'bags', 'chair'], 'steady')).toEqual(['stairs', 'bags', 'chair']);
-    expect(toggleGear(['dumbbells', 'bands'], 'body')).toEqual(['body']);
-    expect(toggleGear(['body'], 'bands')).toEqual(['bands']);
-  });
-  test('a page says what is missing, and the sensitive ones can be passed', () => {
-    expect(pageReady('goal', START_ANSWERS).ready).toBe(false);
-    expect(pageReady('you', START_ANSWERS).ready).toBe(true);
-    expect(weekAdvice(['mon', 'tue'])).toContain('back to back');
-    expect(QUESTIONS).toHaveLength(8);
-    expect(PAGE_IDS[PAGE_IDS.length - 1]).toBe('first');
-  });
+test('what they can’t do is swapped, and the plan says why', () => {
+  const grip = buildPlan({ ...clear, limits: { overhead: 'cant', grip: 'cant', floor: 'cant', bend: 'rather' }, limitsNone: false, minutes: 45 });
+  for (const m of grip.moves) expect(['overhead-press', 'goblet-squat', 'bent-over-row', 'push-up', 'dumbbell-hinge', 'dead-bug', 'suitcase-carry']).not.toContain(m.id);
+  expect(grip.moves.some((m) => /^Instead of the /.test(m.instead ?? ''))).toBe(true);
 });
 
-const reactNative = require('react-native') as typeof import('react-native');
-const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+test.each(['yes', 'unsure'] as const)('pain that is "%s" to getting worse holds the plan and leaves those movements out', (worsening) => {
+  const a: Answers = { ...SAMPLE, areas: ['knee'], worsening }, plan = buildPlan(a);
+  expect(plan.onHold).toBe(true); expect(resultOf(a, 1).onHold).toBe(true); expect(route(a)).toContain('pause');
+  for (const id of ['goblet-squat', 'bodyweight-squat', 'sit-to-stand', 'step-up', 'split-squat', 'reverse-lunge']) expect(ids(a)).not.toContain(id);
+  expect(plan.leftOut.length).toBeGreaterThan(0);
+});
 
-describe('the book', () => {
-  beforeEach(() => {
-    jest.restoreAllMocks();
-    jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 });
-  });
+test('an unanswered health check is never taken as "no"', () => {
+  expect(missing('check', { ...SAMPLE, worsening: null })).toBeTruthy();
+  expect(understand('check', 'no, but it’s getting worse', SAMPLE).heard).toEqual([]);
+  expect(understand('check', 'it’s fine I guess', SAMPLE).heard).toEqual([]);
+  expect(understand('check', 'No, it’s been like this for years', SAMPLE).patch).toEqual({ worsening: 'no' });
+  expect(understand('check', 'I’m not sure', SAMPLE).patch).toEqual({ worsening: 'unsure' });
+});
 
-  test('runs from the cover to the plan, keeps answers on the way back, and never starts by itself', async () => {
-    await render(<OnboardingWhy />);
-    expect(screen.getByTestId('why-wordmark')).toHaveTextContent('form');
-    await tap('why-continue');
-    expect(screen.getByTestId('why-continue')).toBeDisabled();
-    await tap('why-goal-chair');
-    await tap('why-continue');
-    await tap('why-experience-new');
-    await tap('why-back');
-    expect(screen.getByTestId('why-goal-chair')).toBeChecked();
-    await tap('why-continue');
-    expect(screen.getByTestId('why-experience-new')).toBeChecked();
-    await tap('why-continue');
-    await tap('why-skip');
-    await tap('why-place-home'); await tap('why-gear-body');
-    await tap('why-continue');
-    await tap('why-day-mon'); await tap('why-day-thu');
-    await tap('why-continue');
-    await tap('why-time-20');
-    await tap('why-continue');
-    await tap('why-skip');
-    expect(screen.getByTestId('why-page-look')).toBeTruthy();
-    await tap('why-continue');
-    expect(screen.getByTestId('why-page-plan')).toBeTruthy();
-    expect(screen.getByTestId('why-plan-reasons')).toHaveTextContent(/Getting up easily comes first/);
-    await tap('why-continue');
-    await tap('why-later');
-    expect(screen.queryByTestId('why-confirm')).toBeNull();
-    await tap('why-open-workout');
-    expect(screen.getByTestId('why-confirm')).toHaveTextContent(/Getting up strength/);
-    expect(screen.getByTestId('why-confirm')).toHaveTextContent(/bodyweight/);
-  });
+test('a swap is dropped once a later answer makes it a bad fit', () => {
+  const first = buildPlan(clear).moves.find((m) => m.swaps.length)!, to = first.swaps[0];
+  expect(ids({ ...clear, swaps: { [first.id]: to } })).toContain(to);
+  expect(ids({ ...clear, swaps: { [first.id]: 'push-up-from-nowhere' } })).toContain(first.id);
+  const held: Answers = { ...clear, areas: ['knee'], areasNone: false, worsening: 'yes', swaps: Object.fromEntries(buildPlan(clear).moves.map((m) => [m.id, 'split-squat'])) };
+  expect(ids(held)).not.toContain('split-squat');
+});
 
-  test('the question mark opens a labelled explanation with its source, and closes again', async () => {
-    await render(<OnboardingWhy initialPage="week" />);
-    await tap('why-open');
-    expect(screen.getByTestId('why-flap')).toHaveTextContent(/What the guidance says/);
-    expect(screen.getByTestId('why-source-nhlbi')).toBeTruthy();
-    await tap('why-next');
-    expect(screen.getByTestId('why-flap')).toHaveTextContent(/How form plans/);
-    await tap('why-done');
-    expect(screen.queryByTestId('why-flap')).toBeNull();
-  });
+test('the week recommends two rest days and never refuses six or seven', () => {
+  const all: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  expect(weekSays(all.slice(0, 6))).toMatch(/one rest day.*at least two/); expect(weekSays(all)).toMatch(/no rest days/);
+  expect(missing('week', { ...clear, days: all })).toBeNull();
+  expect(daySays('mon', ['mon', 'wed'])).toEqual({ name: 'Monday', train: true, says: expect.stringMatching(/Tuesday is a rest day/) });
+  expect(daySays('tue', ['mon', 'wed']).says).toMatch(/trained on Monday/);
+});
 
-  test('worsening pain shows the pause page and removes the start', async () => {
-    await render(<OnboardingWhy initialPage="check" />);
-    await tap('why-check-yes');
-    await tap('why-continue');
-    expect(screen.getByTestId('why-pause-text')).toHaveTextContent(/checked by a clinician before you train it/);
-    for (const id of ['why-continue', 'why-continue', 'why-continue', 'why-later']) await tap(id);
-    expect(screen.getByTestId('why-page-first')).toBeTruthy();
-    expect(screen.queryByTestId('why-open-workout')).toBeNull();
-  });
+test('words answer the same questions as taps', () => {
+  expect(understand('about', 'I’m 58 and I weigh 168 pounds', START).patch).toEqual({ age: '55', pounds: 168, units: 'lb' });
+  expect(understand('gear-home', 'dumbbells, a bench and a cable machine', START).heard).toEqual(['Dumbbells', 'Bench', 'Cable machine']);
+  expect(understand('week', 'Monday, Wednesday and Friday', START).patch.days).toEqual(['mon', 'wed', 'fri']);
+  expect(understand('goals', 'zzz', START).patch).toEqual({ goalNote: 'zzz' });
+});
 
-  test('a swap on the plan is what the first workout lists', async () => {
-    await render(<OnboardingWhy initialPage="plan" />);
-    await tap('why-move-step');
-    await tap('why-swap-step');
-    await tap('why-swap-step-1');
-    await tap('why-continue'); await tap('why-later'); await tap('why-open-workout');
-    expect(screen.getByTestId('why-confirm')).toHaveTextContent(/Sit to stand/);
-    expect(screen.getByTestId('why-confirm')).not.toHaveTextContent(/Step-up on the bottom stair/);
-  });
+test('the result carries no made-up weights', () => { expect(JSON.stringify(resultOf(SAMPLE, 1))).not.toMatch(/weight|pounds|load/i); });
 
-  test('saving what needs care is a separate choice, off until it is chosen', async () => {
-    await render(<OnboardingWhy initialPage="save" />);
-    expect(screen.getByTestId('why-consent')).not.toBeChecked();
-  });
-
-  test('the easier look can be turned on from any page', async () => {
-    await render(<OnboardingWhy initialPage="look" />);
-    await tap('why-look-easy');
-    expect(screen.getByTestId('why-look')).toBeChecked();
-  });
+beforeEach(() => { jest.useFakeTimers(); });
+afterEach(() => { jest.useRealTimers(); });
+test('someone can tap from the welcome to a plan, and nothing moves on by itself', async () => {
+  const done = jest.fn(); await render(<FirstLaunch onDone={done} />);
+  const tap = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); }, next = () => tap('on6-next'), on = (page: string) => expect(screen.getByTestId(`on6-page-${page}`)).toBeTruthy();
+  await next(); on('goals'); await next(); on('goals'); await tap('on6-goal-stronger'); await tap('on6-goal-stairs');
+  await act(async () => { jest.advanceTimersByTime(30000); }); on('goals');
+  await next(); on('experience'); await tap('on6-level-new'); await next(); on('about');
+  expect(screen.queryByTestId('on6-weight')).toBeNull(); await tap('on6-age-45'); await tap('on6-weight-set');
+  await next(); on('limits'); await tap('on6-limit-floor'); await tap('on6-limit-floor-cant');
+  await next(); on('careful'); await tap('on6-area-knee'); await next(); on('check'); await next(); on('check'); await tap('on6-worse-yes');
+  await next(); on('pause'); await next(); on('places'); await tap('on6-place-home'); await next(); on('gear-home'); await tap('on6-gear-none');
+  await next(); on('week'); await tap('on6-day-mon'); await tap('on6-day-thu'); await next(); on('time'); await tap('on6-time-20');
+  await next(); on('plan'); expect(screen.getByTestId('on6-hold')).toBeTruthy(); await next(); on('save'); expect(done).not.toHaveBeenCalled();
+  await tap('on6-sign-apple'); on('name'); await next();
+  expect(done).toHaveBeenCalledWith(expect.objectContaining({ onHold: true, days: ['mon', 'thu'], minutes: 20, units: 'lb' }));
 });

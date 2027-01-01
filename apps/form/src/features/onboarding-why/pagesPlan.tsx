@@ -1,13 +1,13 @@
 // Where, with what, on which days and for how long; then the plan itself, keeping it, and your name.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { movementById } from '../../discover/data/movements';
-import { figureCredit, Person } from './figure';
+import { movementById } from '../../movements';
+import { Credits, Person } from './figure';
 import { useFlow } from './flow';
 import { kitArt } from './kitArt';
-import { z } from './look.tokens';
-import { amountOf, buildPlan, dayMoves, DAYS, GEAR, gearOf, goalOf, inOrder, list, MOVES_IN, onHold, opens, placeOf, PLACES, sentence, SUGGESTED, toggle, weekSays, type DayKey, type Minutes, type Place } from './model';
-import { Ask, Chip, Choice, Field, Frame, Link, Push, Switch, Tick, Txt, useCalm, useRoomy } from './parts';
+import { c, n, z } from './look.tokens';
+import { amountOf, areasPhrase, buildPlan, dayMoves, DAYS, GEAR, gearOf, goalOf, daySays, inOrder, list, MOVES_IN, onHold, opens, placeOf, PLACES, sentence, SUGGESTED, toggle, weekSays, type DayKey, type Minutes, type Place } from './model';
+import { Ask, Chip, Choice, Field, Frame, Icon, Link, Push, Switch, Tick, Txt, useRoomy } from './parts';
 
 const PLACE_ART: Record<Place, string> = { home: 'home', gym: 'gym', outdoors: 'parkbench' };
 export function Places() {
@@ -20,7 +20,7 @@ export function Places() {
           <Pressable key={p.id} testID={`on6-place-${p.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => set((x) => ({ places: PLACES.map((q) => q.id).filter((q) => (q === p.id ? !on : x.places.includes(q))) }))} style={({ pressed }) => [z.place, roomy && z.placeWide, on && z.chosen, pressed && z.pressed]}>
             <View style={roomy ? z.placePicWide : z.placePic}>
               <Image source={kitArt[PLACE_ART[p.id]]} resizeMode="contain" accessible={false} style={roomy ? z.fillPic : [z.placeThing, on ? z.placeThingOn : z.placeThingOff]} />
-              {on && !roomy ? <Person move={p.move} style={z.placePerson} testID={`on6-place-person-${p.id}`} /> : null}
+              {on && !roomy ? <Person move={p.move} size={150} style={z.placePerson} testID={`on6-place-person-${p.id}`} /> : null}
             </View>
             <View style={z.placeWords}><Txt role="bodyStrong">{p.label}</Txt><Tick on={on} /></View>
           </Pressable>
@@ -35,7 +35,7 @@ export function Gear({ place }: { place: Place }) {
   const { a, set, talk } = useFlow(), roomy = useRoomy(), [last, setLast] = useState<string | null>(null), mine = a.gear[place], none = mine.includes('none'), item = last && mine.includes(last) ? gearOf(last) : mine.length && !none ? gearOf(mine[mine.length - 1]) : null;
   const put = (next: readonly string[]) => set((x) => ({ gear: { ...x.gear, [place]: next } }));
   const press = (id: string) => { put(toggle(mine.filter((x) => x !== 'none'), id)); setLast(id); };
-  const count = opens(mine), says = none ? `That’s enough to begin. ${opens([])} of our exercises need no equipment at all.` : item ? `${item.label} ${item.says} You can do ${count} of our exercises here.` : a.gearNote[place] ? 'We’ll pass that on to your coach.' : null;
+  const count = opens(mine), says = none ? `That’s enough to begin. ${opens([])} of our exercises need no equipment at all.` : item ? `${item.says} You can do ${count} of our exercises here.` : a.gearNote[place] ? 'We’ll pass that on to your coach.' : null;
   const title = place === 'home' ? 'What do you have at home?' : place === 'gym' ? 'What does your gym have?' : 'What can you use outdoors?';
   return (
     <Frame title={title} why="Tap everything you can use. Each one opens up more exercises, and nothing here is needed." says={says} picture={item?.move} thing={item?.id}>
@@ -61,14 +61,14 @@ export function Gear({ place }: { place: Place }) {
 
 /** The week itself is the answer: a training day has someone training in it, and a rest day has someone sitting down. */
 export function Week() {
-  const { a, set } = useFlow(), roomy = useRoomy(), many = a.days.length >= 6, order = inOrder(a.days), [last, setLast] = useState<DayKey | null>(null);
-  const press = (id: DayKey) => { set((x) => ({ days: inOrder(toggle(x.days, id)), keepDays: false })); setLast(a.days.includes(id) ? null : id); };
+  const { a, set } = useFlow(), roomy = useRoomy(), many = a.days.length >= 6, order = inOrder(a.days), [last, setLast] = useState<DayKey | null>(null), shown = last ?? order[0], about = shown ? daySays(shown, a.days) : null;
+  const press = (id: DayKey) => { set((x) => ({ days: inOrder(toggle(x.days, id)), keepDays: false })); setLast(id); };
   return (
     <Frame title="Which days suit you?" why="Tap a day to train on it. We suggest at least two rest days a week, because your muscles rebuild between workouts." says={many && a.keepDays ? 'Your week, your call. We’ll make some of those days light, and your coach will ask how you feel.' : weekSays(a.days)}>
       <View style={roomy ? z.group : z.week}>
         {DAYS.map((d) => {
           const on = a.days.includes(d.id), move = on ? dayMoves[order.indexOf(d.id)] : 'sit-to-stand', label = `${d.name}, ${on ? 'training' : 'rest'}`;
-          const person = <Person move={move} phase={on ? undefined : 0} playing={on && (last ? last === d.id : order[0] === d.id)} style={roomy ? z.dayLinePic : z.dayPic} label={label} />;
+          const person = <Person move={move} phase={on ? undefined : 0} playing={false} size={roomy ? 72 : 84} style={roomy ? z.dayLinePic : z.dayPic} label={label} />;
           return (
             <Pressable key={d.id} testID={`on6-day-${d.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={() => press(d.id)} style={({ pressed }) => [roomy ? z.dayLine : z.day, on && (roomy ? z.chosen : z.dayOn), pressed && z.pressed]}>
               {roomy ? <>{person}<View style={z.fill}><Txt role="bodyStrong">{d.name}</Txt><Txt role="body" style={on ? z.green : z.soft}>{on ? 'Train' : 'Rest'}</Txt></View><Tick on={on} /></> : <><Txt role="bodyStrong" maxFontSizeMultiplier={1.1}>{d.short}</Txt>{person}<Txt role="body" maxFontSizeMultiplier={1.05} style={on ? z.green : z.soft}>{on ? 'Train' : 'Rest'}</Txt></>}
@@ -81,6 +81,12 @@ export function Week() {
           <Txt role="body">{a.days.length === 7 ? 'Seven days is a lot of training.' : 'Six days is a lot of training.'} Walking, stretching and sport still fit on rest days.</Txt>
           <Push small tone="quiet" label="Make it five days" onPress={() => { set({ days: SUGGESTED }); setLast(null); }} testID="on6-week-five" />
           <Link label={`Keep all ${a.days.length === 7 ? 'seven' : 'six'}`} onPress={() => set({ keepDays: true })} testID="on6-week-keep" />
+        </View>
+      ) : null}
+      {shown && about ? (
+        <View style={z.dayAbout} testID="on6-day-about">
+          <Person big move={about.train ? dayMoves[order.indexOf(shown)] : 'sit-to-stand'} phase={about.train ? undefined : 0} label={`${about.name}, ${about.train ? 'training' : 'rest'}`} style={z.dayAboutPic} testID="on6-person" />
+          <View style={z.limitWords}><Txt role="bodyStrong">{`${about.name}: ${about.train ? 'train' : 'rest'}`}</Txt><Txt role="body">{about.says}</Txt></View>
         </View>
       ) : null}
       <Ask testID="on6-ask-enough" ask="How much is enough?" source={{ name: 'CDC activity guidance for adults', url: 'https://www.cdc.gov/physical-activity-basics/guidelines/adults.html' }}>The CDC says adults need muscle-strengthening activity on at least two days a week. Two good workouts count. A third gives you more practice.</Ask>
@@ -99,59 +105,59 @@ export function Time() {
       <View style={[z.times, roomy && z.stacked]} accessibilityRole="radiogroup">{TIMES.map((m) => { const on = a.minutes === m; return <Pressable key={m} testID={`on6-time-${m}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${m} minutes`} onPress={() => set({ minutes: m })} style={({ pressed }) => [z.time, on && z.chosen, pressed && z.pressed]}><Txt role="bodyStrong">{`${m} min`}</Txt><Txt role="body" style={z.soft}>{`${MOVES_IN[m]} exercises`}</Txt></Pressable>; })}</View>
       <View style={z.group}>
         <Txt role="bodyStrong">{`What fits in ${minutes} minutes`}</Txt>
-        <View style={z.fits} testID="on6-fits">{plan.moves.map((m, i) => <View key={m.id} style={[z.fit, roomy && z.fitWide]}><Person move={m.id} playing={i === plan.moves.length - 1} style={roomy ? z.fitPicWide : z.fitPic} /><Txt role="body" style={roomy ? z.fill : z.centre}>{m.name}</Txt></View>)}</View>
+        <View style={z.fits} testID="on6-fits">{plan.moves.map((m, i) => <View key={m.id} style={[z.fit, roomy && z.fitWide]}><Person move={m.id} playing={i === plan.moves.length - 1} size={roomy ? 96 : 110} style={roomy ? z.fitPicWide : z.fitPic} /><Txt role="body" style={roomy ? z.fill : z.centre}>{m.name}</Txt></View>)}</View>
       </View>
       <Ask testID="on6-ask-short" ask="Is a short workout worth it?" source={{ name: 'Gjestvang and others, 2021', url: 'https://doi.org/10.3389/fpsyg.2021.638928' }}>Yes, if it’s the one you’ll do. In a study of 250 new gym members, enjoying it was the strongest sign of who kept coming.</Ask>
     </Frame>
   );
 }
 
-/** The plan as it is. The person does the exercise being looked at. */
+/** The plan as it is, in order. The one being looked at opens, with the person doing it. */
 export function PlanPage() {
-  const { a, set } = useFlow(), roomy = useRoomy(), calm = useCalm(), plan = buildPlan(a), [at, setAt] = useState(0), [picked, setPicked] = useState(false), [swap, setSwap] = useState(false), i = Math.min(at, plan.moves.length - 1), m = plan.moves[i];
-  useEffect(() => { if (picked || calm) return undefined; const id = setInterval(() => setAt((x) => (x + 1) % plan.moves.length), 8000); return () => clearInterval(id); }, [picked, calm, plan.moves.length]);
-  const days = inOrder(a.days).map((d) => DAYS.find((x) => x.id === d)!.name), original = Object.keys(a.swaps).find((k) => a.swaps[k] === m?.id) ?? m?.id;
+  const { a, set } = useFlow(), roomy = useRoomy(), plan = buildPlan(a), [open, setOpen] = useState<string | null>(plan.moves[0]?.id ?? null), [swap, setSwap] = useState(false);
+  const days = inOrder(a.days).map((d) => DAYS.find((x) => x.id === d)!.name);
   const made = [a.goals.length ? `led by ${goalOf(a.goals[0]).echo}` : null, a.places.length ? `for training ${a.places.map((p) => placeOf(p).at).join(' and ')}` : null].filter(Boolean).join(', ');
   return (
     <Frame title={plan.name} why={`${days.length ? `${list(days)}, ` : ''}${plan.minutes} minutes each. ${made ? `${sentence(made)}.` : ''}`} next={plan.onHold ? 'Keep this plan for later' : 'Keep this plan'} bare ready>
       {plan.onHold ? <View style={z.warn} testID="on6-hold"><Txt role="bodyStrong">Get checked before you start</Txt><Txt role="body">You can read this plan now. It won’t offer to start until you tell us a clinician has seen you.</Txt>{plan.leftOut.map((l) => <Txt key={l.name} role="body">{`${l.name}: ${l.why.charAt(0).toLowerCase()}${l.why.slice(1)}`}</Txt>)}</View> : null}
-      {m ? (
-        <View style={z.planStage}>
-          <Person big move={m.id} style={z.planPic} testID="on6-person" />
-          <View style={z.planWords}>
-            <Txt role="sectionTitle" accessibilityLiveRegion={picked ? 'polite' : 'none'}>{m.name}</Txt>
-            <Txt role="bodyStrong">{`${amountOf(m)}. ${m.weighted ? 'Weight: found in your first workout.' : 'No weight needed.'}`}</Txt>
-            <Txt role="body">{m.why}</Txt>
-            {m.instead ? <Txt role="body" style={z.green}>{m.instead}</Txt> : null}
-            {m.gentler ? <Txt role="body" style={z.green}>{`For your ${a.areas.length ? 'sore area' : 'body'}: ${m.gentler.charAt(0).toLowerCase()}${m.gentler.slice(1)}`}</Txt> : null}
-            {m.swaps.length ? swap && picked ? <View style={z.pills}>{m.swaps.map((s) => <Chip key={s} label={movementById[s].name} on={false} onPress={() => { set((x) => { const swaps = { ...x.swaps }; if (s === original) delete swaps[original]; else swaps[original] = s; return { swaps }; }); setSwap(false); }} testID={`on6-swap-${s}`} />)}</View> : <Link label="Swap this one" onPress={() => { setPicked(true); setSwap(true); }} testID="on6-swap" /> : null}
+      <View style={z.planList}>
+        {plan.moves.map((x) => { const on = x.id === open, original = Object.keys(a.swaps).find((key) => a.swaps[key] === x.id) ?? x.id; return (
+          <View key={x.id} style={[z.limit, on && z.chosen]}>
+            <Pressable testID={`on6-move-${x.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => { setOpen(on ? null : x.id); setSwap(false); }} style={({ pressed }) => [z.move, pressed && z.pressed]}>
+              {on ? null : <Person move={x.id} playing={false} size={56} style={z.movePic} />}
+              <View style={z.fill}><Txt role="bodyStrong">{x.name}</Txt><Txt role="body" style={z.soft}>{amountOf(x)}</Txt></View><Icon name={on ? 'chevron-up' : 'chevron-down'} size={n.icon} color={c.ink} />
+            </Pressable>
+            {on ? <>
+              <View style={[z.limitOpen, roomy && z.stacked]}>
+                <Person big move={x.id} style={roomy ? z.picWide : z.planPic} testID="on6-person" />
+                <View style={z.limitWords}><Txt role="body">{x.why}</Txt><Txt role="body">{x.weighted ? 'Your weight is found in your first workout.' : 'No weight needed.'}</Txt></View>
+              </View>
+              <View style={z.planMore}>
+                {x.instead ? <Txt role="body" style={z.green}>{x.instead}</Txt> : null}
+                {x.gentler ? <Txt role="body" style={z.green}>{`For your ${a.areas.length ? areasPhrase(a.areas) : 'body'}: ${x.gentler.charAt(0).toLowerCase()}${x.gentler.slice(1)}`}</Txt> : null}
+                {x.swaps.length ? swap ? <><Txt role="bodyStrong">Swap it for</Txt><View style={z.pills}>{x.swaps.map((to) => <Chip key={to} label={movementById[to].name} on={false} onPress={() => { set((was) => { const swaps = { ...was.swaps }; if (to === original) delete swaps[original]; else swaps[original] = to; return { swaps }; }); setSwap(false); setOpen(to); }} testID={`on6-swap-${to}`} />)}</View></> : <Link label="Swap this one" onPress={() => setSwap(true)} testID="on6-swap" /> : null}
+              </View>
+            </> : null}
           </View>
-        </View>
-      ) : null}
-      <View accessibilityRole="radiogroup" accessibilityLabel="Exercises in this plan">
-        {plan.moves.map((x, j) => (
-          <Pressable key={x.id} testID={`on6-move-${x.id}`} accessibilityRole="radio" accessibilityState={{ checked: j === i }} onPress={() => { setAt(j); setPicked(true); setSwap(false); }} style={({ pressed }) => [z.move, j === i && z.moveOn, pressed && z.pressed]}>
-            <Person move={x.id} playing={false} style={z.movePic} /><View style={z.fill}><Txt role="bodyStrong">{x.name}</Txt><Txt role="body" style={z.soft}>{amountOf(x)}</Txt></View>
-          </Pressable>
-        ))}
+        ); })}
       </View>
       <View style={z.note}>
         <Txt role="bodyStrong">We don’t guess your weights</Txt><Txt role="body">A short assessment and your first workouts find your starting weights, so you never begin with something too heavy.</Txt>
         <Txt role="bodyStrong" style={z.apart}>The plan moves with you</Txt><Txt role="body">After each workout you say how hard it felt. The next one goes up, stays, or eases off. Sore, busy or traveling? Tell your coach and that day changes.</Txt>
       </View>
       {a.avoid ? <View style={z.note}><Txt role="bodyStrong">Told to avoid</Txt><Txt role="body">{`“${a.avoid}” Your coach goes through this with you first. Skip anything here that goes against it.`}</Txt></View> : null}
-      {roomy ? null : <Txt role="tab" style={z.soft}>{`3D body: ${figureCredit}`}</Txt>}
+      <Credits />
     </Frame>
   );
 }
 
 const BUTTONS = [
-  { id: 'apple', label: 'Continue with Apple', art: require('./assets/continue-with-apple.png'), ratio: 1080 / 150 }, { id: 'google', label: 'Sign in with Google', art: require('./assets/sign-in-with-google.png'), ratio: 564 / 132 }, { id: 'facebook', label: 'Continue with Facebook', art: require('./assets/continue-with-facebook.png'), ratio: 568 / 124 },
+  { id: 'apple', label: 'Continue with Apple', art: require('./assets/continue-with-apple.png'), ratio: 660 / 132 }, { id: 'google', label: 'Sign in with Google', art: require('./assets/sign-in-with-google.png'), ratio: 564 / 132 }, { id: 'facebook', label: 'Continue with Facebook', art: require('./assets/continue-with-facebook.png'), ratio: 568 / 124 },
 ] as const;
 export function Save() {
   const { a, set, next } = useFlow(), hold = onHold(a), health = a.areas.length > 0 || Object.keys(a.limits).length > 0 || !!a.avoid;
   return (
-    <Frame title="Keep your plan" why="Sign in and your plan, your workouts and your coach follow you to any phone. We get your name and email, nothing else." next="Look around first" ready bare>
+    <Frame title="Keep your plan" why="Sign in and your plan, your workouts and your coach follow you to any phone. We get your name and email, nothing else." next="Look around first" tone="quiet" ready bare>
       {health ? (
         <View style={z.note}>
           <View style={z.consent}><View style={z.fill}><Txt role="bodyStrong">Save what I need to be careful with, too</Txt></View><Switch on={a.keepHealth} onPress={() => set((x) => ({ keepHealth: !x.keepHealth }))} label="Save what I need to be careful with, too" testID="on6-consent" /></View>
@@ -159,7 +165,7 @@ export function Save() {
           <Txt role="body" style={z.soft}>{a.keepHealth ? 'It will be saved.' : hold ? 'If it’s off, your plan still waits until you’ve been seen.' : 'If it’s off, we use it for this plan and then forget it.'}</Txt>
         </View>
       ) : null}
-      <View style={z.signIn}>{BUTTONS.map((b) => <Pressable key={b.id} testID={`on6-sign-${b.id}`} accessibilityRole="button" accessibilityLabel={b.label} onPress={() => { set({ signedIn: b.id, name: a.name || 'Alex' }); next(); }} style={({ pressed }) => (pressed ? z.pressed : null)}><Image source={b.art} style={[z.official, { aspectRatio: b.ratio }]} resizeMode="contain" accessible={false} /></Pressable>)}</View>
+      <View style={z.signIn}>{BUTTONS.map((b) => <Pressable key={b.id} testID={`on6-sign-${b.id}`} accessibilityRole="button" accessibilityLabel={b.label} onPress={() => { set({ signedIn: b.id, name: a.name || 'Alex' }); next(); }} style={({ pressed }) => (pressed ? z.pressed : null)}><Image source={b.art} style={{ width: n.official, height: Math.round(n.official / b.ratio) }} resizeMode="contain" accessible={false} /></Pressable>)}</View>
       <Txt role="body" style={[z.soft, z.centre]}>This preview doesn’t sign you in or save anything.</Txt>
     </Frame>
   );

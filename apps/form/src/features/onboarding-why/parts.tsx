@@ -18,10 +18,10 @@ export const Mic = ({ size = n.icon, color = c.ink }: { size?: number; color?: s
 );
 
 /** The page: how far along, the question, and a foot that answers back before you go on. */
-export function Frame({ title, why, children, says, picture, thing, next = 'Next', onNext, quiet, scroll = true, bare = false, ready }: {
+export function Frame({ title, why, children, says, picture, thing, next = 'Next', onNext, quiet, scroll = true, bare = false, ready, tone }: {
   title: string; /** A sentence or two: why it is asked, and what it changes. */ why?: string; children: ReactNode;
   /** What the app makes of the answer just given. */ says?: string | null; /** The person beside it, doing this movement. */ picture?: string | null; /** Or a piece of equipment. */ thing?: string | null;
-  next?: string; onNext?: () => void; /** A quiet way past the question. */ quiet?: { label: string; onPress: () => void }; scroll?: boolean; /** No way to talk on this page. */ bare?: boolean; ready?: boolean;
+  next?: string; onNext?: () => void; /** A quiet way past the question. */ quiet?: { label: string; onPress: () => void }; scroll?: boolean; /** No way to talk on this page. */ bare?: boolean; ready?: boolean; /** Quiet when going on is not the main thing here. */ tone?: 'quiet';
 }) {
   const flow = useFlow(), roomy = useRoomy(), wait = ready === undefined ? missing(flow.page, flow.a) : ready ? null : next, list = useRef<ScrollView | null>(null);
   useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [flow.page]);
@@ -31,7 +31,7 @@ export function Frame({ title, why, children, says, picture, thing, next = 'Next
       {says ? <Says key={says} text={says} picture={picture} thing={thing} /> : null}
       <View style={[z.footRow, roomy && z.footRowTall]}>
         {bare ? null : <Pressable testID="on6-talk" accessibilityRole="button" accessibilityLabel="Talk or type your answer" onPress={flow.talk} style={({ pressed }) => [z.say, pressed && z.pressed]}><Mic /><Txt role="bodyStrong">Talk or type</Txt></Pressable>}
-        <Push label={wait ?? next} disabled={!!wait} onPress={onNext ?? flow.next} style={roomy ? undefined : z.fill} testID="on6-next" />
+        <Push tone={tone} label={wait ?? next} disabled={!!wait} onPress={onNext ?? flow.next} style={roomy ? undefined : z.fill} testID="on6-next" />
       </View>
       {quiet ? <Link label={quiet.label} onPress={quiet.onPress} testID="on6-quiet" /> : null}
     </View>

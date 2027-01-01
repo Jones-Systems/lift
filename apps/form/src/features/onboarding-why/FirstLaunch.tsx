@@ -11,7 +11,7 @@ import { Gear, Name, Places, PlanPage, Save, Time, Week } from './pagesPlan';
 import { About, ExperiencePage, Goals, Welcome } from './pagesYou';
 import { Icon, Push, Txt, useCalm } from './parts';
 import { Talk } from './Talk';
-import { figureCredit } from './figure';
+import { Credits } from './figure';
 
 export type FirstLaunchProps = {
   onDone: (result: FirstResult) => void; onAccount?: () => void; /** Room for the phone's own bars. */ top?: number; bottom?: number;
@@ -76,7 +76,7 @@ function Sizes() {
       <Txt role="body">Choose what’s easy to read. The app keeps it on every screen.</Txt>
       <View style={z.group} accessibilityRole="radiogroup">{SIZES.map((s) => { const on = flow.size === s.at; return <Pressable key={s.at} testID={`on6-size-${s.at}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => flow.setSize(s.at)} style={[z.size, on && z.chosen]}><Txt role="bodyStrong">{s.label}</Txt></Pressable>; })}</View>
       <Push label="Keep this size" onPress={flow.close} testID="on6-size-keep" /><Push tone="quiet" label="Go back to how it was" onPress={() => { flow.setSize(was); flow.close(); }} testID="on6-size-undo" />
-      <Txt role="tab" style={z.soft}>{`3D body: ${figureCredit}`}</Txt>
+      <Credits />
     </View>
   );
 }

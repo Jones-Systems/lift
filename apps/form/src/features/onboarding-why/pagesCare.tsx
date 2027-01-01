@@ -1,7 +1,7 @@
 // What is hard, what hurts, and the two strict health steps. The health wording follows features/onboarding.
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { movementById } from '../../discover/data/movements';
+import { movementById } from '../../movements';
 import { Person } from './figure';
 import { useFlow } from './flow';
 import { c, n, z } from './look.tokens';
@@ -42,15 +42,18 @@ export function Limits() {
 }
 
 /** Where each area sits on the person, as shares of the picture, and the side its name stands on. */
-const SPOTS: readonly { key: InjuryArea; side: 'left' | 'right'; at: readonly [number, number][] }[] = [
-  { key: 'neck', side: 'left', at: [[0.5, 0.185]] }, { key: 'shoulder', side: 'left', at: [[0.335, 0.235], [0.66, 0.235]] }, { key: 'elbow-wrist', side: 'left', at: [[0.25, 0.37], [0.2, 0.5]] }, { key: 'hip', side: 'left', at: [[0.4, 0.49]] },
-  { key: 'upper-back', side: 'right', at: [[0.56, 0.29]] }, { key: 'lower-back', side: 'right', at: [[0.52, 0.41]] }, { key: 'knee', side: 'right', at: [[0.4, 0.695], [0.6, 0.695]] }, { key: 'ankle-foot', side: 'right', at: [[0.38, 0.89], [0.62, 0.89]] },
+const SPOTS: readonly { key: InjuryArea; side: 'left' | 'right'; /** Seen from behind only. */ behind?: boolean; at: readonly [number, number][] }[] = [
+  { key: 'neck', side: 'left', at: [[0.5, 0.2]] }, { key: 'shoulder', side: 'left', at: [[0.24, 0.255], [0.76, 0.255]] }, { key: 'elbow-wrist', side: 'left', at: [[0.17, 0.38], [0.83, 0.38]] }, { key: 'hip', side: 'left', at: [[0.34, 0.485], [0.66, 0.485]] },
+  { key: 'upper-back', side: 'right', behind: true, at: [[0.5, 0.28]] }, { key: 'lower-back', side: 'right', behind: true, at: [[0.5, 0.41]] }, { key: 'knee', side: 'right', at: [[0.37, 0.665], [0.64, 0.665]] }, { key: 'ankle-foot', side: 'right', at: [[0.37, 0.85], [0.64, 0.85]] },
 ];
+/** The calf raise is seen from the side. This far round, the person faces you, or has their back to you. */
+const FACING = 60, BEHIND = 240;
 const labelOf = (key: InjuryArea) => AREAS.find((x) => x.key === key)!.label;
 /** The places on the body are the answers. */
 export function Careful() {
-  const { a, set, open, close } = useFlow(), roomy = useRoomy();
-  const press = (key: InjuryArea) => set((x) => ({ areas: toggle(x.areas, key), areasNone: false, areasPrivate: false, worsening: null }));
+  const { a, set, open, close } = useFlow(), roomy = useRoomy(), isBack = (key?: InjuryArea) => !!SPOTS.find((s) => s.key === key)?.behind, [behind, setBehind] = useState(() => isBack(a.areas[a.areas.length - 1]));
+  // Choosing part of the back turns the person round to show it.
+  const press = (key: InjuryArea) => { setBehind(isBack(key)); set((x) => ({ areas: toggle(x.areas, key), areasNone: false, areasPrivate: false, worsening: null })); };
   const button = (key: InjuryArea) => { const on = a.areas.includes(key); return <Pressable key={key} testID={`on6-area-${key}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => press(key)} style={({ pressed }) => [z.area, on && z.areaOn, pressed && z.pressed]}><Txt role="bodyStrong">{key === 'other' ? 'Somewhere else' : labelOf(key)}</Txt></Pressable>; };
   const skip = () => open({ title: 'Leave this out?', body: (
     <View style={z.group}>
@@ -61,8 +64,8 @@ export function Careful() {
   const says = a.areas.length ? `We’ll choose gentler versions for your ${areasPhrase(a.areas)}. One more question about that next.` : a.areasNone ? 'Good. If something starts to hurt, tell your coach and the plan changes that day.' : a.areasPrivate ? 'Left out. Stop any movement that causes pain.' : null;
   const map = (
     <View style={z.mapPic}>
-      <Person big move="calf-raise" phase={0} style={z.fill} label="A person standing, with the areas marked" testID="on6-person" />
-      {SPOTS.flatMap((s) => s.at.map(([x, y], i) => <View key={`${s.key}${i}`} pointerEvents="none" style={[z.spot, { left: `${x * 100}%`, top: `${y * 100}%` }, a.areas.includes(s.key) && z.spotOn]} />))}
+      <Person big turn={behind ? BEHIND : FACING} move="calf-raise" phase={0} style={z.fill} label="A person standing, with the areas marked" testID="on6-person" />
+      {SPOTS.filter((s) => behind || !s.behind).flatMap((s) => s.at.map(([x, y], i) => <View key={`${s.key}${i}`} pointerEvents="none" style={[z.spot, { left: `${x * 100}%`, top: `${y * 100}%` }, a.areas.includes(s.key) && z.spotOn]} />))}
     </View>
   );
   return (
