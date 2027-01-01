@@ -1,12 +1,12 @@
 // Every colour, size and time of the 3D person. The person wears the same calm clothes on every page.
 
-/** Clothes, skin and equipment, chosen to read on the deep evergreen behind the person. */
+/** Clothes, skin and equipment, calm and muted, and a step darker than the paper behind the person. */
 export const bodyPalette = {
   skin: '#C99B7B', lip: '#A86F5D', hair: '#8E8B86', hairDark: '#5B5854', brow: '#6A625B',
   eyeWhite: '#EDE6DC', iris: '#5A4636', lash: '#3A2D26',
-  shirt: '#E3D8C4', trousers: '#8494A0', shoe: '#A3988A', sole: '#EEE8DC',
+  shirt: '#8FAAA0', trousers: '#5E6F7B', shoe: '#8B8378', sole: '#EEE8DC',
   /** What light turns into where it does not reach: a soft tint, never grey. */ shadeTint: '#8E8A86', rim: '#DCEBDD',
-  /** Colour and strength of the soft shadow under feet and hands. */ shadow: '#0B1F1A', shade: 0.72,
+  /** Colour and strength of the soft shadow under feet and hands. */ shadow: '#193D38', shade: 0.3,
   steel: '#929B98', handle: '#C6CBC8', plate: '#505956', plateInner: '#6E7875', bench: '#59625F',
 } as const;
 
@@ -23,4 +23,4 @@ export const stage = {
 export const fade = { shown: 1, gone: 0 } as const;
 
 /** The ring round the person when the arrow keys can turn the body. */
-export const focusRing = { outlineColor: '#ECC78F' } as const;
+export const focusRing = { outlineColor: '#0B6957' } as const;

@@ -10,7 +10,7 @@ import { useEffectiveScale, useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { loadWords, MOVES } from '../model';
 import { Arrive, Turn } from '../turn';
-import { Glyph, heading, hidden, keysFor, Pill, Round, Say, stateOf, useCapped, useGround } from '../ui';
+import { Glyph, ground, heading, hidden, keysFor, Pill, Round, Say, stateOf, useCapped } from '../ui';
 import { grounds, lettering, progress as p, voice } from './progress.tokens';
 import {
   dayBrief, dayWords, entriesOf, grouped, hideHistory, hoursWords, liftedIn, NB, plural, WEEKS, weekEntries, weekWords, type Entry, type EntryKind, type LoggedMove,
@@ -33,7 +33,6 @@ export function Choice<Id extends string>({ items, value, onChange, label, testI
   items: readonly { id: Id; label: string; name?: string }[]; value: Id; onChange: (id: Id) => void; label: string; testID: string; big?: boolean;
 }) {
   const { compact, large } = useFlowEnv();
-  const ground = useGround();
   const reduce = useReduceMotion();
   const size = useCapped(big && !large ? 'sectionTitle' : 'bodyStrong', p.words.textMax);
   const [spots, setSpots] = useState<Partial<Record<Id, LayoutRectangle>>>({});
@@ -137,7 +136,6 @@ function Week({ week, entries, shown, most, open, onOpen, first }: {
 /** One thing done. A workout is set large with its weight; a walk or a snack is a single quiet line. */
 function Row({ entry, order, most, open, onPress }: { entry: Entry; order: number; most: number; open: boolean; onPress: () => void }) {
   const { stacked } = useFlowEnv();
-  const ground = useGround();
   const titled = useSized(p.history.title);
   const kg = liftedIn(entry);
   const reps = plural(entry.moves.flatMap((item) => item.sets).reduce((total, set) => total + set.reps, 0), 'rep');
@@ -254,6 +252,6 @@ const s = StyleSheet.create({
   move: { gap: p.small },
   moveHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: p.gap },
   sets: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.small },
-  set: { borderRadius: p.history.setRadius, borderCurve: 'continuous', paddingHorizontal: p.history.setX, alignItems: 'center', justifyContent: 'center', backgroundColor: grounds.deep.raisedStrong },
+  set: { borderRadius: p.history.setRadius, borderCurve: 'continuous', paddingHorizontal: p.history.setX, alignItems: 'center', justifyContent: 'center', backgroundColor: grounds.page.raisedStrong },
   more: { alignSelf: 'flex-start' },
 });

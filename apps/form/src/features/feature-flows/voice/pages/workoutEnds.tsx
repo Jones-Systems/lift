@@ -13,7 +13,7 @@ import { Target, useStage, type PageProps } from '../contract';
 import { currentSet, MOVES, setTotals, targets, type AppState, type Block } from '../model';
 import { flow, lettering } from '../tokens';
 import { Arrive, Turn } from '../turn';
-import { ChangeLine, Glyph, heading, hidden, Pill, Say, stateOf, useGround } from '../ui';
+import { ChangeLine, Glyph, ground, heading, hidden, Pill, Say, stateOf } from '../ui';
 import { unlogSet } from './workoutActive';
 import { carryOn, useRun, workedMinutes } from './workoutRest';
 import { Clip, StageLight } from './workoutStage';
@@ -75,7 +75,6 @@ export function ReadyWorkout({ app }: PageProps) {
 
 function Row({ block, on, onPress }: { block: Block; on: boolean; onPress: () => void }) {
   const r = w.ready;
-  const ground = useGround();
   const move = MOVES[block.move];
   return (
     <Pressable testID={`voice-ready-${block.id}`} accessibilityRole="button" accessibilityLabel={`${move.name}, ${blockWords(block)}`} accessibilityHint="Shows how to do it" {...stateOf({ pressed: on })}
@@ -138,7 +137,6 @@ const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 
 export function FinishedWorkout({ app, update }: PageProps) {
   const run = useRun();
-  const ground = useGround();
   const { changed, undo } = useStage();
   const { width, gutter, height: tall, compact, large } = useFlowEnv();
   const f = w.finish;

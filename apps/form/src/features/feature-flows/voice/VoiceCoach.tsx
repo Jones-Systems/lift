@@ -9,7 +9,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { GradientFill, useFlowEnv } from '../kit';
 import { AppBar } from './AppBar';
 import { CoachButton } from './CoachButton';
-import { CoachSheet, OnSheet, TalkField } from './CoachPanel';
+import { CoachSheet, TalkField } from './CoachPanel';
 import { StageContext, type Change, type PageProps, type StageApi } from './contract';
 import { clock, currentSet, PAUSE_LINE, PAUSE_OPENERS, sampleApp, setTotals, targets, type AppState, type PageId, type TargetId } from './model';
 import { PlanPage, PlanSeat } from './pages/PlanPage';
@@ -276,7 +276,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 
           <View testID="voice-dock" style={{ paddingBottom: insets.bottom }}>
             <View style={[s.seat, { height: seatHeight, paddingHorizontal: gutter }]}>
-              {isOpen ? <OnSheet><TalkField coach={coach} onGrow={setExtra} /></OnSheet> : <Seat {...props} />}
+              {isOpen ? <TalkField coach={coach} onGrow={setExtra} /> : <Seat {...props} />}
               {bar ? null : button}
             </View>
             <View style={s.bar}>
@@ -323,9 +323,9 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   content: { flexGrow: 1 },
   edge: { position: 'absolute', left: 0, right: 0, height: voice.fade.edge },
-  ground: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.pageLow },
+  ground: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.page },
   away: { position: 'absolute', left: 0, right: 0 },
-  awayNote: { borderRadius: voice.change.radius, borderCurve: 'continuous', backgroundColor: voice.color.lift, boxShadow: voice.shadow.main },
+  awayNote: { borderRadius: voice.change.radius, borderCurve: 'continuous', backgroundColor: voice.color.note, boxShadow: voice.shadow.main },
   seat: { flexDirection: 'row', alignItems: 'flex-end', gap: voice.seat.gap, paddingBottom: (voice.seat.height - voice.seat.button) / 2 },
   bar: { height: voice.bar.height },
   unseen: { position: 'absolute', width: voice.status.size, height: voice.status.size, overflow: 'hidden', opacity: voice.none },

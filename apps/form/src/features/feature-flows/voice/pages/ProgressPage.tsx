@@ -13,8 +13,8 @@ import { GradientFill, useFlowEnv, useTextPoints } from '../../kit';
 import { Target, useStage, type PageProps } from '../contract';
 import { targets, type LiftId, type RangeId } from '../model';
 import { Turn } from '../turn';
-import { ChangeLine, heading, hidden, keysFor, MainAction, Say, stateOf, useCapped, useGround } from '../ui';
-import { lettering, progress as p, t, voice } from './progress.tokens';
+import { ChangeLine, ground, heading, hidden, keysFor, MainAction, Say, stateOf, useCapped } from '../ui';
+import { grounds, lettering, progress as p, t, voice } from './progress.tokens';
 import { Choice, ProgressHistory } from './ProgressHistory';
 import {
   amount, bucketsOf, grouped, headlineOf, hideHistory, hoursWords, LIFTS, MONTH_STARTS, showHistory, stretchesOf, useHistoryOpen, valueOf, type Bucket, type Stretch, type Stretches,
@@ -103,7 +103,6 @@ function Headline({ title, value, unit, fact, more, face }: { title: string; val
 /** The movements, each with what it added up to in the period on show, so the filter also says how the total is made. */
 function Lifts({ value, onChange, bucket }: { value: LiftId; onChange: (lift: LiftId) => void; bucket: Bucket }) {
   const { stacked } = useFlowEnv();
-  const ground = useGround();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Which movements" style={[s.lifts, stacked && s.liftsWrap]}>
       {LIFTS.map((item) => {
@@ -112,9 +111,9 @@ function Lifts({ value, onChange, bucket }: { value: LiftId; onChange: (lift: Li
         const press = () => { haptic('selection'); onChange(item.id); };
         return (
           <Pressable key={item.id} testID={`progress-lift-${item.id}`} accessibilityRole="radio" accessibilityLabel={`${item.name}, ${amount(kg, item.id)}`} {...stateOf({ checked: on })} {...keysFor(press)} onPress={press}
-            style={({ pressed }) => [s.lift, stacked && s.liftHalf, { backgroundColor: on ? voice.color.chalk : pressed ? ground.pressed : ground.raised }]}>
-            <Say role="bodyStrong" style={on ? s.onChalk : null}>{item.label}</Say>
-            <Turn face={kg}><Say role="meta" tone="soft" style={on ? s.onChalkSoft : null}>{amount(kg, item.id)}</Say></Turn>
+            style={({ pressed }) => [s.lift, stacked && s.liftHalf, { backgroundColor: on ? voice.color.action : pressed ? ground.pressed : ground.raised }]}>
+            <Say role="bodyStrong" style={on ? s.onAction : null}>{item.label}</Say>
+            <Turn face={kg}><Say role="meta" tone="soft" style={on ? s.onActionSoft : null}>{amount(kg, item.id)}</Say></Turn>
           </Pressable>
         );
       })}
@@ -178,8 +177,8 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
   const gap = p.chart.numberGap;
   const riding = useAnimatedStyle(() => ({ transform: [{ translateY: -plot * tall.value - gap }] }));
   const focus = chosen || (last && !quiet);
-  // Fewer words, never smaller ones: large text names the ends and the one that is chosen.
-  const named = large ? focus || index === 0 : true;
+  // Fewer words, never smaller ones: large text names the two ends, or only the one that is chosen, so no two names meet.
+  const named = large ? focus || (index === 0 && !quiet) : true;
   return (
     <Pressable testID={`progress-stack-${index}`} accessibilityRole="button" {...stateOf({ pressed: focus })} accessibilityLabel={`${bucket.words}, ${amount(value, lift)}`}
       accessibilityHint={chosen ? 'Goes back to the latest' : 'Shows this one above the chart'} onPress={() => { haptic('selection'); onPress(); }} style={[s.column, { left, width }]}>
@@ -498,8 +497,8 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   liftHalf: { flexBasis: p.minutes.half },
-  onChalk: { color: voice.color.pine },
-  onChalkSoft: { color: p.color.pineSoft },
+  onAction: { color: grounds.chosen.ink },
+  onActionSoft: { color: grounds.chosen.soft },
 
   under: { marginTop: p.small },
   base: { position: 'absolute', left: 0, right: 0, height: p.chart.base, backgroundColor: p.color.base },

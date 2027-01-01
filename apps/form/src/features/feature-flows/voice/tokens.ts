@@ -1,35 +1,38 @@
-// Voice coaching token module: one deep evergreen page with a soft change of light in it, warm light words, a brass
-// coach, and the pale sheet the coach talks on. Views never write a visual literal; every value comes from here.
+// Voice coaching token module: the app's own paper, ink and one green. Quiet blue-grey areas carry what is raised, solid
+// green marks what is chosen or next, and a pale green belongs to the coach. Views never write a visual literal; every
+// value comes from here.
 import { flow, L, light, t, type GradientStops } from '../tokens';
 
 export { flow, L, light, t };
 
-const deep = '#1a3830';
-const deepLow = '#142d26';
-const lift = '#34594c';
-const chalk = '#f6f4ed';
-const mist = '#c9d6cd';
-const brass = '#ecc78f';
-const paper = '#f6f7f2';
-const pine = '#17332b';
+const paper = '#fcfbf7';
+const white = '#ffffff';
+const ink = '#193d38';
+const soft = '#4c6660';
+const green = '#0b6957';
+const greenDeep = '#08594a';
+/** The coach's own pale green. */
+const mint = '#d7e9e1';
+const quiet = '#e4ecee';
 
-/** Lettering: Schibsted Grotesk throughout, so numbers and words belong together and a zero is a plain zero. */
+/** Lettering: the app's own two faces. Bricolage Grotesque for titles and large numbers, Atkinson for everything read. */
 export const lettering = {
   name: 'form',
-  display: { fontFamily: 'SchibstedGrotesk_600SemiBold' },
-  displayBold: { fontFamily: 'SchibstedGrotesk_700Bold' },
-  text: { fontFamily: 'SchibstedGrotesk_400Regular' },
-  strong: { fontFamily: 'SchibstedGrotesk_600SemiBold' },
-  bold: { fontFamily: 'SchibstedGrotesk_700Bold' },
+  display: { fontFamily: 'Bricolage700' },
+  text: { fontFamily: 'AtkinsonNext400' },
+  strong: { fontFamily: 'AtkinsonNext600' },
+  bold: { fontFamily: 'AtkinsonNext700' },
 } as const;
 
 /** The two grounds words can stand on, and the colours that read on each. Contrast is at least 4.5 to 1 throughout. */
 export const grounds = {
-  deep: {
-    ink: chalk, soft: mist, accent: brass, action: chalk, line: '#f6f4ed29', raised: '#f6f4ed14', raisedStrong: '#f6f4ed24', pressed: '#f6f4ed33', good: '#a9d8bd',
+  /** The page, everything raised on it, and the coach's sheet. What is raised is a clear blue-grey tint, so a button on a raised area still shows. */
+  page: {
+    ink, soft, accent: green, action: green, line: '#193d3824', raised: '#70abcf1a', raisedStrong: '#70abcf2e', pressed: '#70abcf4d', good: green,
   },
-  paper: {
-    ink: pine, soft: '#4a5f56', accent: '#7a5012', action: '#1c5a48', line: '#17332b24', raised: '#e5ebe3', raisedStrong: '#d9e2d9', pressed: '#cfdad0', good: '#1c5a48',
+  /** Solid green: whatever is chosen. */
+  chosen: {
+    ink: white, soft: '#dcece6', accent: white, action: white, line: '#ffffff3d', raised: '#ffffff1f', raisedStrong: '#ffffff33', pressed: '#ffffff3d', good: white,
   },
 } as const;
 
@@ -59,7 +62,7 @@ export const voice = {
 
   sheet: { radius: 30, paddingX: t.space.s20, paddingXCompact: t.space.s16, paddingTop: t.space.s4, gap: t.space.s8, bottom: t.space.s4, headHeight: 44 },
   field: { height: 56, radius: 28, lines: 3, paddingY: t.space.s12, paddingX: t.space.s20, paddingXCompact: t.space.s16, border: t.stroke.control },
-  option: { minHeight: 64, minHeightPlain: 52, radius: 20, paddingX: t.space.s14, paddingY: t.space.s8, gap: t.space.s8, shown: 4, shownShort: 2, brief: 12, border: 1.5, fill: '#dceae0', fillPressed: '#c6dccd', edge: '#4d8a72' },
+  option: { minHeight: 64, minHeightPlain: 52, radius: 20, paddingX: t.space.s14, paddingY: t.space.s8, gap: t.space.s8, shown: 4, shownShort: 2, brief: 12, border: 1.5, fill: '#eaf3ef', fillPressed: '#d3e5dd', edge: '#5f9485' },
   action: { height: 56, radius: 28, paddingX: t.space.s16, gap: t.space.s8 },
   round: { size: 48, radius: 24 },
   /** The "You said" line is a full-size target drawn as a single line of text. */
@@ -78,25 +81,33 @@ export const voice = {
   shortScreen: 700,
   textCap: t.accessibility.displayMaxMultiplier,
   /** A soft edge where the page slides under the bottom row. */
-  fade: { edge: 28, stops: [[0, deepLow, 0], [1, deepLow, 1]] as GradientStops },
+  fade: { edge: 28, stops: [[0, paper, 0], [1, paper, 1]] as GradientStops },
 
   /** The edge of light round whatever the coach is looking at. */
-  target: { radius: 24, reach: 5, line: 2, dim: 0.35, sweepWidth: 120, sweep: [[0, brass, 0], [0.5, brass, 0.42], [1, brass, 0]] as GradientStops },
+  target: { radius: 24, reach: 5, line: 2, dim: 0.35, sweepWidth: 120, sweep: [[0, green, 0], [0.5, green, 0.16], [1, green, 0]] as GradientStops },
 
-  /** The page's own light: where it falls, and the warm light that rises behind the coach. */
+  /** The page is plain paper. While the coach is open its pale green rises a little behind the sheet. */
   backdrop: {
-    base: deep,
-    top: { cx: '50%', cy: '18%', rx: '95%', ry: '46%', stops: [[0, lift, 1], [0.55, lift, 0.5], [1, lift, 0]] as GradientStops },
-    low: { cx: '50%', cy: '100%', rx: '90%', ry: '34%', stops: [[0, deepLow, 1], [1, deepLow, 0]] as GradientStops },
-    warm: { cx: '62%', cy: '68%', rx: '95%', ry: '42%', stops: [[0, brass, 0.34], [0.6, brass, 0.1], [1, brass, 0]] as GradientStops },
-    /** How strong the warm light is while the coach is in each state. */
+    near: { cx: '62%', cy: '68%', rx: '95%', ry: '42%', stops: [[0, mint, 0.9], [0.6, mint, 0.35], [1, mint, 0]] as GradientStops },
+    /** How strong that is while the coach is in each state. */
     glow: { rest: 0, ready: 0.35, listening: 0.8, thinking: 0.45, doing: 1, done: 0.6, answer: 0.35, undone: 0.35, offline: 0 },
     glowWord: 0.2,
   },
 
-  color: { page: deep, pageLow: deepLow, lift, paper, brass, brassPressed: '#dfb678', brassInk: '#2b2413', chalk, chalkPressed: '#e4e6dc', pine, action: '#1c5a48', actionPressed: '#154638', onAction: '#ffffff', field: '#ffffff', fieldLine: '#6b7f75', live: '#1c5a48', liveHalo: '#1c5a4833', clear: '#00000000' },
+  color: {
+    page: paper, sheet: white, ink, clear: '#00000000',
+    /** The one main colour: the main action, what is chosen, and the coach while it is open. */
+    action: green, actionPressed: greenDeep, onAction: white, liveHalo: '#0b695733',
+    /** The coach at rest and every way back: pale, so the main action beside it stays the strongest thing. */
+    coach: mint, coachPressed: '#c2dbd0', onCoach: greenDeep,
+    /** The note that says what the coach changed, and its way back. */
+    note: quiet, noteButton: white, noteButtonPressed: '#f1f6f5',
+    /** Finished things in a picture or chart, beside the green of the one in hand. */
+    past: '#5f9485',
+    field: white, fieldLine: '#64807a',
+  },
   shadow: {
-    sheet: '0 -10px 40px 0 #0a1a1559', coach: '0 6px 18px 0 #0a1a154d', main: '0 6px 18px 0 #0a1a1540',
+    sheet: '0 0 0 1px #193d3814, 0 -12px 40px 0 #193d3829', coach: '0 2px 8px 0 #193d381f', main: '0 4px 14px 0 #0b695733', card: '0 0 0 1px #193d380d, 0 6px 20px 0 #193d3817',
   },
 
   /** Conversation pace in milliseconds: how long a sample state lasts, not how long anything animates. */
@@ -120,6 +131,6 @@ export const voice = {
 
 /** The two placements drawn side by side as small working pictures of the app. */
 export const places = {
-  phone: { width: 390, height: 700, radius: 30, scale: 0.42, scaleCompact: 0.35, border: 1, edge: '#f6f4ed4d' },
+  phone: { width: 390, height: 700, radius: 30, scale: 0.42, scaleCompact: 0.35, border: 1, edge: '#193d3833' },
   gap: t.space.s12, iconTop: t.space.s2,
 } as const;

@@ -1,19 +1,17 @@
-// Progress page token module: the weight chart, the minutes chart and the history list. Bars and lines are a pale
-// green, the running period is the design's brass, and whatever is tapped turns to chalk.
+// Progress page token module: the weight chart, the minutes chart and the history list. Bars and lines are a soft
+// green, the running period is the app's green, and whatever is tapped turns to ink.
 import { grounds, lettering, t, voice } from '../tokens';
 import type { GradientStops } from '../../tokens';
 
 export { grounds, lettering, t, voice };
 
-const { brass, chalk } = voice.color;
-const leaf = '#a3c6b3';
-const moss = '#8db8a2';
+const { action, ink, past } = voice.color;
 
 export const progress = {
   none: t.space.s0, hair: t.space.s2, tight: t.space.s4, small: t.space.s8, gap: t.space.s12, wide: t.space.s16, group: t.space.s24, section: t.space.s32,
 
   /** Words used as a control: the chosen one is bright, with a short line under it that slides across. `reach` makes the shortest word wide enough to tap. */
-  words: { height: 48, gap: t.space.s24, gapCompact: 22, reach: 11, line: 3, lineDrop: 6, textMax: 1.3 },
+  words: { height: 48, gap: t.space.s24, gapCompact: 22, reach: 12, line: 3, lineDrop: 6, textMax: 1.3 },
 
   /** The total. It is the largest thing on the page. */
   total: { size: 68, line: 72, compactSize: 56, compactLine: 60, unitGap: t.space.s8, spacing: -1.5 },
@@ -50,12 +48,11 @@ export const progress = {
 
   opacity: { planned: 0.22, quiet: 0.45, pressed: 0.1 },
   color: {
-    grid: '#f6f4ed1f', base: '#f6f4ed3d', guide: '#f6f4ed66', line: leaf, now: brass, chosen: chalk, long: moss, snack: chalk, page: voice.color.page, clear: voice.color.clear,
-    pineSoft: grounds.paper.soft,
-    bar: [[0, leaf, 1], [1, moss, 0.55]] as GradientStops,
-    barNow: [[0, brass, 1], [1, brass, 0.8]] as GradientStops,
-    barChosen: [[0, chalk, 1], [1, chalk, 0.78]] as GradientStops,
-    area: [[0, leaf, 0.42], [1, leaf, 0]] as GradientStops,
+    grid: '#193d3817', base: '#193d3833', guide: '#193d3866', line: past, now: action, chosen: ink, long: past, snack: ink, page: voice.color.page, clear: voice.color.clear,
+    bar: [[0, past, 1], [1, past, 1]] as GradientStops,
+    barNow: [[0, action, 1], [1, action, 1]] as GradientStops,
+    barChosen: [[0, ink, 1], [1, ink, 1]] as GradientStops,
+    area: [[0, past, 0.2], [1, past, 0]] as GradientStops,
   },
 
   motion: {

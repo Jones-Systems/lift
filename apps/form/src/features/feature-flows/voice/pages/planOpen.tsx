@@ -167,14 +167,17 @@ function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
       </View>
     </Turn>
   );
+  /* The picture on iPhone does not turn yet. */
+  const hint = Platform.OS === 'web' ? <View pointerEvents="none" style={large ? null : s.hint} {...hidden}><Say role="meta" tone="soft">Drag to turn</Say></View> : null;
   return (
     <View ref={root} collapsable={false} style={s.detail}>
       <View style={[s.stage, compact && s.stageCompact, short && s.stageShort]}>
         <GradientFill stops={plan.stage.floor} radius={plan.stage.radius} />
         <Person key="figure" move={item.move} mode="play" label={`${move.name}. ${move.cue} Drag to turn the figure.`} testID="plan-figure" top={plan.stage.top} bottom={plan.stage.bottom} />
-        {/* The picture on iPhone does not turn yet. */}
-        {Platform.OS === 'web' ? <View pointerEvents="none" style={s.hint} {...hidden}><Say role="meta" tone="soft">Drag to turn</Say></View> : null}
+        {large ? null : hint}
       </View>
+      {/* Large words would run into the person, so there they stand under the picture. */}
+      {large ? hint : null}
       {brief ? null : cues}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.setsScroll} contentContainerStyle={s.sets}>
@@ -298,8 +301,8 @@ export function NoteLine({ words, settle, app }: { words: string; settle: number
         {settle === null ? null : <Seek id="plan:note" node={root} after={settle} words={words} />}
         <Say role="meta" style={large ? s.whole : s.fill}>{words}</Say>
         <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); putBackByHand(app); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
-          {compact && !large ? null : <Icon name="undo-2" size={glyph} color={voice.color.pine} />}
-          <Say role="bodyStrong" style={s.onInk}>Put back</Say>
+          {compact && !large ? null : <Icon name="undo-2" size={glyph} color={voice.color.onCoach} />}
+          <Say role="bodyStrong" style={s.onCoach}>Put back</Say>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keepNote} style={s.noteClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
       </View>
@@ -329,8 +332,9 @@ const s = StyleSheet.create({
   centre: { textAlign: 'center' },
   pressed: { backgroundColor: plan.pressed },
   onInk: { color: plan.set.onInk },
+  onCoach: { color: voice.color.onCoach },
   onSoft: { color: plan.set.onSoft },
-  card: { borderRadius: o.radius, borderCurve: 'continuous', padding: o.padding, gap: o.gap, backgroundColor: o.fill },
+  card: { borderRadius: o.radius, borderCurve: 'continuous', padding: o.padding, gap: o.gap, backgroundColor: o.fill, boxShadow: o.shadow },
   cardCompact: { padding: o.paddingCompact },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: plan.small },
   close: { width: o.closeSize, minHeight: o.closeSize, alignItems: 'center', justifyContent: 'center' },
@@ -372,6 +376,6 @@ const s = StyleSheet.create({
   /** Large words take their own line, with the way back under them. */
   noteLarge: { flexWrap: 'wrap', paddingVertical: plan.small, rowGap: plan.small },
   whole: { width: '100%' },
-  noteBack: { minHeight: voice.change.button, borderRadius: plan.note.radius, paddingHorizontal: plan.wide, flexDirection: 'row', alignItems: 'center', gap: plan.small, backgroundColor: plan.set.on },
+  noteBack: { minHeight: voice.change.button, borderRadius: plan.note.radius, paddingHorizontal: plan.wide, flexDirection: 'row', alignItems: 'center', gap: plan.small, backgroundColor: voice.color.coach },
   noteClose: { width: voice.change.button, height: plan.note.minHeight, alignItems: 'center', justifyContent: 'center' },
 });

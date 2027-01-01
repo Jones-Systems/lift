@@ -1,7 +1,7 @@
 // The coach's sheet: a pale surface that rises over the bottom of the page and leaves the thing being changed in view.
 // From the top: what is happening, the words, then the answers as large buttons, then the text box beside the coach.
 // Choices sit directly under the coach's words, where people are already looking.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { intentById, type IntentId } from './model';
 import { canSpeak } from './speech';
 import { flow, grounds, lettering, t, voice } from './tokens';
 import { Arrive, Turn } from './turn';
-import { Glyph, keysFor, On, Say, stateOf, useCapped, type SayProps } from './ui';
+import { Glyph, keysFor, Say, stateOf, useCapped, type SayProps } from './ui';
 import type { Coach, Phase } from './useCoach';
 
 /** Text on the sheet: it grows with the text size up to the display cap, so the page stays in view. */
@@ -70,24 +70,22 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
   }, [phase, reply]);
   const risen = useAnimatedStyle(() => ({ height: tall.value + foot }));
   return (
-    <On ground="paper">
-      <Animated.View testID={SHEET_ID[phase]} accessibilityViewIsModal={false} style={[s.sheet, { bottom }, risen]}>
-        <ScrollView ref={scroll} scrollEnabled={over} showsVerticalScrollIndicator={over} keyboardShouldPersistTaps="handled" style={[s.within, { bottom: foot }]}>
-          <View style={[s.content, { paddingHorizontal: compact ? voice.sheet.paddingXCompact : voice.sheet.paddingX }]} onLayout={(event) => settle(event.nativeEvent.layout.height)}>
-            <View ref={top} tabIndex={-1} style={[s.head, s.quiet]}>
-              {STATUS_ICON[status] ? <Glyph name={STATUS_ICON[status]!} size="notice" tone="good" /> : null}
-              <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[status]}</Said>
-              {canSpeak() ? <SoundButton coach={coach} /> : null}
-              <CloseButton coach={coach} />
-            </View>
-            <Body coach={coach} short={short} />
-            <Choices coach={coach} short={short} />
+    <Animated.View testID={SHEET_ID[phase]} accessibilityViewIsModal={false} style={[s.sheet, { bottom }, risen]}>
+      <ScrollView ref={scroll} scrollEnabled={over} showsVerticalScrollIndicator={over} keyboardShouldPersistTaps="handled" style={[s.within, { bottom: foot }]}>
+        <View style={[s.content, { paddingHorizontal: compact ? voice.sheet.paddingXCompact : voice.sheet.paddingX }]} onLayout={(event) => settle(event.nativeEvent.layout.height)}>
+          <View ref={top} tabIndex={-1} style={[s.head, s.quiet]}>
+            {STATUS_ICON[status] ? <Glyph name={STATUS_ICON[status]!} size="notice" tone="good" /> : null}
+            <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[status]}</Said>
+            {canSpeak() ? <SoundButton coach={coach} /> : null}
+            <CloseButton coach={coach} />
           </View>
-        </ScrollView>
-        {/* The text box stands on this strip, so nothing shows through behind it while the sheet grows. */}
-        <View style={[s.foot, { height: foot }]} />
-      </Animated.View>
-    </On>
+          <Body coach={coach} short={short} />
+          <Choices coach={coach} short={short} />
+        </View>
+      </ScrollView>
+      {/* The text box stands on this strip, so nothing shows through behind it while the sheet grows. */}
+      <View style={[s.foot, { height: foot }]} />
+    </Animated.View>
   );
 }
 
@@ -314,7 +312,7 @@ function ActionButton({ action }: { action: Action }) {
   return (
     <Pressable testID={`voice-${action.id}`} accessibilityRole="button" accessibilityLabel={action.label} onPress={() => { haptic('selection'); action.run(); }}
       style={({ pressed }) => [s.action, look, pressed && held]}>
-      {action.icon && !(compact && large) ? <Icon name={action.icon} size="notice" color={strong ? voice.color.onAction : voice.color.pine} /> : null}
+      {action.icon && !(compact && large) ? <Icon name={action.icon} size="notice" color={strong ? voice.color.onAction : voice.color.ink} /> : null}
       <Said role="button" numberOfLines={1} style={strong ? s.onAction : null}>{action.label}</Said>
     </Pressable>
   );
@@ -344,7 +342,7 @@ export function TalkField({ coach, onGrow }: { coach: Coach; onGrow: (extra: num
       <View style={[s.measure, inset]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View onLayout={(event) => setText(event.nativeEvent.layout.height)}><Said role="body">{`${coach.draft} `}</Said></View>
       </View>
-      <TextInput ref={input} testID="voice-input" value={coach.draft} onChangeText={coach.setDraft} placeholder={compact && large ? 'Type' : 'Or type here'} placeholderTextColor={grounds.paper.soft}
+      <TextInput ref={input} testID="voice-input" value={coach.draft} onChangeText={coach.setDraft} placeholder={compact && large ? 'Type' : 'Or type here'} placeholderTextColor={grounds.page.soft}
         accessibilityLabel="Type to your coach" allowFontScaling={false} selectionColor={voice.color.action} returnKeyType="send" multiline submitBehavior="submit" blurOnSubmit
         onFocus={() => { setFocused(true); if (coach.phase === 'listening') coach.open(); }} onBlur={() => setFocused(false)}
         onSubmitEditing={() => coach.send(coach.draft)} style={[typeStyles.body, lettering.text, s.input, size, inset, tall ? s.inputTall : { paddingTop: (height - size.lineHeight) / 2 - voice.field.border }]} />
@@ -352,32 +350,29 @@ export function TalkField({ coach, onGrow }: { coach: Coach; onGrow: (extra: num
   );
 }
 
-/** What stands on the sheet reads as ink on paper. */
-export const OnSheet = ({ children }: { children: ReactNode }) => <On ground="paper">{children}</On>;
-
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   dim: { opacity: flow.opacity.pressed },
   sheet: {
     position: 'absolute', left: 0, right: 0, overflow: 'hidden', borderTopLeftRadius: voice.sheet.radius, borderTopRightRadius: voice.sheet.radius, borderCurve: 'continuous',
-    backgroundColor: voice.color.paper, boxShadow: voice.shadow.sheet,
+    backgroundColor: voice.color.sheet, boxShadow: voice.shadow.sheet,
   },
   within: { position: 'absolute', top: 0, left: 0, right: 0 },
   content: { paddingTop: voice.sheet.paddingTop, paddingBottom: voice.sheet.bottom, gap: voice.sheet.gap },
-  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.paper },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.sheet },
   head: { minHeight: voice.sheet.headHeight, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, marginBottom: -voice.sheet.gap },
   /** The place the keyboard starts from, not something to press, so it shows no ring. */
   quiet: { outlineStyle: 'none' } as object,
   small: { width: voice.sheet.headHeight, height: voice.sheet.headHeight, borderRadius: voice.sheet.headHeight, alignItems: 'center', justifyContent: 'center' },
-  smallPressed: { backgroundColor: grounds.paper.pressed },
+  smallPressed: { backgroundColor: grounds.page.pressed },
   closeEdge: { marginRight: -voice.frame.tight, marginLeft: -voice.frame.tight },
   body: { gap: voice.frame.hair },
   quote: { minHeight: voice.quote.height, marginVertical: voice.quote.pull, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: voice.frame.tight },
   why: { minHeight: voice.sheet.headHeight, justifyContent: 'center', alignSelf: 'flex-start' },
   words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: voice.wordGap },
   marks: { flexDirection: 'row', gap: voice.mark.gap, paddingVertical: voice.frame.tight },
-  mark: { flex: 1, height: voice.mark.high, borderRadius: voice.mark.high, overflow: 'hidden', backgroundColor: grounds.paper.raisedStrong },
+  mark: { flex: 1, height: voice.mark.high, borderRadius: voice.mark.high, overflow: 'hidden', backgroundColor: grounds.page.raisedStrong },
   markFill: { ...StyleSheet.absoluteFill, borderRadius: voice.mark.high, backgroundColor: voice.color.action },
 
   group: { gap: voice.frame.tight },
@@ -397,10 +392,10 @@ const s = StyleSheet.create({
   },
   actionStrong: { backgroundColor: voice.color.action },
   actionStrongPressed: { backgroundColor: voice.color.actionPressed },
-  actionBack: { backgroundColor: voice.color.brass },
-  actionBackPressed: { backgroundColor: voice.color.brassPressed },
-  actionQuiet: { backgroundColor: grounds.paper.raised },
-  actionQuietPressed: { backgroundColor: grounds.paper.pressed },
+  actionBack: { backgroundColor: voice.color.coach },
+  actionBackPressed: { backgroundColor: voice.color.coachPressed },
+  actionQuiet: { backgroundColor: grounds.page.raised },
+  actionQuietPressed: { backgroundColor: grounds.page.pressed },
   onAction: { color: voice.color.onAction },
 
   field: {
@@ -410,5 +405,5 @@ const s = StyleSheet.create({
   fieldFocused: { borderColor: voice.color.action, boxShadow: `inset 0 0 0 ${voice.field.border}px ${voice.color.action}` },
   /** Long words scroll inside the box and never run into its edge. */
   inputTall: { marginVertical: voice.field.paddingY - voice.field.border, paddingTop: voice.none },
-  input: { color: voice.color.pine, paddingBottom: voice.none, textAlignVertical: 'top', resize: 'none', minWidth: 0, height: '100%', outlineWidth: 0, outlineStyle: 'none' } as object,
+  input: { color: voice.color.ink, paddingBottom: voice.none, textAlignVertical: 'top', resize: 'none', minWidth: 0, height: '100%', outlineWidth: 0, outlineStyle: 'none' } as object,
 });

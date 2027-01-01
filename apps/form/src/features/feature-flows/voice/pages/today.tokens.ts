@@ -5,15 +5,15 @@ export const today = {
   gap: t.space.s24, gapCompact: t.space.s16, groupGap: t.space.s32,
   hair: t.space.s2, tight: t.space.s4, small: t.space.s8, medium: t.space.s12, wide: t.space.s16,
 
-  /** Seven days as seven tall touch areas. The chosen one stands on a light ground; today is always marked. */
+  /** Seven days as seven tall touch areas. The chosen one stands on green; today is always marked. */
   week: {
     height: 76, heightCompact: 72, radius: 24, gap: t.space.s2, pull: -t.space.s4, capLabel: 1.2, capDate: 1.25,
     mark: { width: 18, height: 4, radius: 2, box: 16, icon: 16 },
-    on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', now: voice.color.brass, onNow: '#7a5012', planned: grounds.deep.soft, done: grounds.deep.good, pressed: grounds.deep.raised,
+    on: voice.color.action, onInk: grounds.chosen.ink, onSoft: grounds.chosen.soft, now: voice.color.action, onNow: grounds.chosen.ink, planned: grounds.page.soft, done: grounds.page.good, pressed: grounds.page.raised,
   },
 
   /** How far a workout got that was stopped early. */
-  part: { least: 0.25, width: 24, height: 6, track: grounds.deep.pressed, fill: grounds.deep.good, trackOnLight: '#c9d3cd', fillOnLight: voice.color.pine },
+  part: { least: 0.25, width: 24, height: 6, track: grounds.page.pressed, fill: grounds.page.good, trackOnChosen: grounds.chosen.pressed, fillOnChosen: grounds.chosen.ink },
 
   /** Another day, or a day with nothing on it. */
   day: { leadHeight: 48, add: t.space.s16, standing: { art: 164, compact: 144, left: 0.34, wide: 0.32 } },
@@ -32,10 +32,10 @@ export const today = {
     'hip-hinge': [0.198, 0.806, 0.023, 0.979], 'calf-raise': [0.4, 0.604, 0.023, 0.979], 'bodyweight-squat': [0.144, 0.858, 0.023, 0.979],
   },
   /** One small bar for each set. */
-  sets: { height: 6, radius: 3, gap: 3, most: 24, wait: grounds.deep.pressed, done: voice.color.chalk, now: voice.color.brass, top: t.space.s8 },
+  sets: { height: 6, radius: 3, gap: 3, most: 24, wait: grounds.page.pressed, done: voice.color.past, now: voice.color.action, top: t.space.s8 },
 
   group: {
-    bar: { height: 12, radius: 6, track: grounds.deep.raisedStrong, fill: grounds.deep.good },
+    bar: { height: 12, radius: 6, track: grounds.page.raisedStrong, fill: grounds.page.good },
     row: { minHeight: 64, gap: t.space.s12 }, mark: { width: 16, height: 6, radius: 3, gap: 3 },
     sentHeight: 48,
   },

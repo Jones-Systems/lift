@@ -34,8 +34,8 @@ export function AppBar({ page, onGo, gap }: { page: PageId; onGo: (page: PageId)
         return (
           <Pressable key={tab.id} testID={`voice-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} {...stateOf({ selected: tab.id === page })} {...keysFor(press)}
             onPress={press} style={[s.tab, gap && place === 2 ? { marginLeft: slot } : null]}>
-            <View {...hidden} style={s.icon}><Icon name={tab.icon} size={b.icon} color={tab.id === page ? grounds.deep.ink : grounds.deep.soft} /></View>
-            <T role="caption" fixed numberOfLines={1} style={[faceOf('caption'), { color: tab.id === page ? grounds.deep.ink : grounds.deep.soft }]}>{tab.label}</T>
+            <View {...hidden} style={s.icon}><Icon name={tab.icon} size={b.icon} color={tab.id === page ? grounds.page.ink : grounds.page.soft} /></View>
+            <T role="caption" fixed numberOfLines={1} style={[faceOf('caption'), { color: tab.id === page ? grounds.page.ink : grounds.page.soft }]}>{tab.label}</T>
           </Pressable>
         );
       })}
@@ -47,5 +47,5 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', height: b.height },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: b.labelGap },
   icon: { height: b.pillH, justifyContent: 'center' },
-  light: { position: 'absolute', left: 0, top: (b.height - b.pillH - b.labelGap - 18) / 2, width: b.pillW, height: b.pillH, borderRadius: b.pillRadius, backgroundColor: grounds.deep.raisedStrong },
+  light: { position: 'absolute', left: 0, top: (b.height - b.pillH - b.labelGap - 18) / 2, width: b.pillW, height: b.pillH, borderRadius: b.pillRadius, backgroundColor: grounds.page.raisedStrong },
 });

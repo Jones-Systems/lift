@@ -1,6 +1,6 @@
-// Shared pieces every page of this design is made of: words that know what they stand on, the page's own light, the
+// Shared pieces every page of this design is made of: words in the design's own colours, the page's ground, the
 // main action beside the coach, round and quiet buttons, and the line that says what the coach changed.
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -59,27 +59,22 @@ export function keysFor(onPress: () => void) {
 
 /* ---------------- words ---------------- */
 
-export type GroundId = keyof typeof grounds;
 export type Tone = 'ink' | 'soft' | 'accent' | 'action' | 'good';
-const Ground = createContext<GroundId>('deep');
-/** The colours that read on whatever this stands on. */
-export const useGround = () => grounds[useContext(Ground)];
-/** Everything inside is read on this ground. `paper` is the coach's sheet and any pale surface. */
-export const On = ({ ground, children }: { ground: GroundId; children: ReactNode }) => <Ground.Provider value={ground}>{children}</Ground.Provider>;
+/** The colours that read on the page, on anything raised on it and on the coach's sheet. */
+export const ground = grounds.page;
 
 const credit = { body: 'Body: Human Base Meshes, Blender Studio, CC0 1.0.', attribution: 'Muscle data: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.' };
 
 const DISPLAY = new Set<TypeRole>(DISPLAY_ROLES);
 /** This design's lettering for a role, for the few texts that are not a `Say`. */
 export const faceOf = (role: TypeRole) => {
-  if (DISPLAY.has(role) || role === 'value') return lettering.display;
+  if (DISPLAY.has(role)) return lettering.display;
   const { fontFamily } = StyleSheet.flatten(typeOf[role]);
   return fontFamily === t.font.textBold ? lettering.bold : fontFamily === t.font.textSemibold ? lettering.strong : lettering.text;
 };
 export type SayProps = Omit<TProps, 'tone'> & { tone?: Tone };
 /** Text. Headline roles are set in the design's own headline face; the colour follows the ground it stands on. */
 export function Say({ role = 'body', tone = 'ink', style, ...rest }: SayProps) {
-  const ground = useGround();
   return <T role={role} {...rest} style={[faceOf(role), { color: ground[tone] }, style]} />;
 }
 
@@ -103,20 +98,14 @@ export function Credit() {
 const Drawn = (props: { name: IconName; size?: IconSize | number; color: string }) => <View {...hidden}><Icon {...props} /></View>;
 /** An icon in the colour of the words around it. */
 export function Glyph({ name, tone = 'ink', size = 'standard' }: { name: IconName; tone?: Tone; size?: IconSize | number }) {
-  const ground = useGround();
   return <Drawn name={name} size={size} color={ground[tone]} />;
 }
 
-/* ---------------- the page's light ---------------- */
+/* ---------------- the page's ground ---------------- */
 
 const b = voice.backdrop;
-const area = (id: string, spec: typeof b.top | typeof b.low | typeof b.warm) => (
-  <RadialGradient id={id} cx={spec.cx} cy={spec.cy} rx={spec.rx} ry={spec.ry} fx={spec.cx} fy={spec.cy} gradientUnits="objectBoundingBox">
-    {spec.stops.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
-  </RadialGradient>
-);
 
-/** One deep colour with light falling from above. While the coach is open a warm light rises behind it, and lifts with every word. */
+/** Plain paper. While the coach is open its pale green rises behind it, and lifts with every word. */
 export function Backdrop({ phase, beat }: { phase: Phase; beat: number }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const reduce = useReduceMotion();
@@ -127,16 +116,18 @@ export function Backdrop({ phase, beat }: { phase: Phase; beat: number }) {
     if (!beat || reduce) return;
     word.value = withSequence(withTiming(1, fadeTiming(false)), withSpring(0, voice.motion.soft));
   }, [beat, reduce, word]);
-  const warm = useAnimatedStyle(() => ({ opacity: Math.min(1, glow.value + word.value * b.glowWord) }));
+  const near = useAnimatedStyle(() => ({ opacity: Math.min(1, glow.value + word.value * b.glowWord) }));
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.page]} {...hidden}>
-      <Svg width="100%" height="100%">
-        <Defs>{area(`${id}-top`, b.top)}{area(`${id}-low`, b.low)}</Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-top)`} />
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-low)`} />
-      </Svg>
-      <Animated.View style={[StyleSheet.absoluteFill, warm]}>
-        <Svg width="100%" height="100%"><Defs>{area(`${id}-warm`, b.warm)}</Defs><Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id}-warm)`} /></Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, near]}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <RadialGradient id={id} cx={b.near.cx} cy={b.near.cy} rx={b.near.rx} ry={b.near.ry} fx={b.near.cx} fy={b.near.cy} gradientUnits="objectBoundingBox">
+              {b.near.stops.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+        </Svg>
       </Animated.View>
     </View>
   );
@@ -159,7 +150,7 @@ export function MainAction({ label, full = label, hint, icon, quiet, onPress, te
 }) {
   const { large, compact } = useFlowEnv();
   const size = useCapped('button', compact ? 1.2 : 1.35);
-  const color = quiet ? voice.color.chalk : voice.color.pine;
+  const color = quiet ? voice.color.ink : voice.color.onAction;
   const drawn = large && compact ? undefined : icon;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full} accessibilityHint={hint} onPress={() => { haptic('light'); onPress(); }}
@@ -175,11 +166,10 @@ export function MainAction({ label, full = label, hint, icon, quiet, onPress, te
 export function Round({ icon, label, onPress, testID, on, expanded, disabled, style }: {
   icon: IconName; label: string; onPress: () => void; testID?: string; on?: boolean; expanded?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
 }) {
-  const ground = useGround();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...stateOf({ expanded, disabled })} disabled={disabled} onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [s.round, { backgroundColor: on ? voice.color.brass : pressed ? ground.pressed : ground.raised }, disabled && s.off, style]}>
-      <Drawn name={icon} color={on ? voice.color.brassInk : ground.ink} />
+      style={({ pressed }) => [s.round, { backgroundColor: on ? voice.color.action : pressed ? ground.pressed : ground.raised }, disabled && s.off, style]}>
+      <Drawn name={icon} color={on ? voice.color.onAction : ground.ink} />
     </Pressable>
   );
 }
@@ -188,21 +178,19 @@ export function Round({ icon, label, onPress, testID, on, expanded, disabled, st
 export function Pill({ label, full, icon, onPress, testID, strong, selected, grow, style }: {
   label: string; full?: string; icon?: IconName; onPress: () => void; testID?: string; strong?: boolean; selected?: boolean; grow?: boolean; style?: StyleProp<ViewStyle>;
 }) {
-  const ground = useGround();
   const glyph = useGlyph('inline');
   const lit = strong || selected;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full ?? label} {...stateOf({ pressed: selected })} onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [s.pill, grow && s.grow, { backgroundColor: lit ? voice.color.chalk : pressed ? ground.pressed : ground.raised }, style]}>
-      {icon ? <Drawn name={icon} size={glyph} color={lit ? voice.color.pine : ground.ink} /> : null}
-      <Say role="bodyStrong" style={[s.shrink, lit ? s.onChalk : null]}>{label}</Say>
+      style={({ pressed }) => [s.pill, grow && s.grow, { backgroundColor: lit ? voice.color.action : pressed ? ground.pressed : ground.raised }, style]}>
+      {icon ? <Drawn name={icon} size={glyph} color={lit ? voice.color.onAction : ground.ink} /> : null}
+      <Say role="bodyStrong" style={[s.shrink, lit ? s.onAction : null]}>{label}</Say>
     </Pressable>
   );
 }
 
 /** A soft raised area on the page. */
 export function Raised({ children, style, strong }: { children: ReactNode; style?: StyleProp<ViewStyle>; strong?: boolean }) {
-  const ground = useGround();
   return <View style={[s.raised, { backgroundColor: strong ? ground.raisedStrong : ground.raised }, style]}>{children}</View>;
 }
 
@@ -237,8 +225,8 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
         {back ? null : (
           <>
             <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
-              {compact && !large ? null : <Drawn name="undo-2" size={glyph} color={voice.color.brassInk} />}
-              <Say role="bodyStrong" style={s.onBrass}>Put back</Say>
+              {compact && !large ? null : <Drawn name="undo-2" size={glyph} color={voice.color.onCoach} />}
+              <Say role="bodyStrong" style={s.onCoach}>Put back</Say>
             </Pressable>
             <Pressable testID="voice-note-close" accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keep} style={s.changeClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
           </>
@@ -260,18 +248,18 @@ const s = StyleSheet.create({
     flex: 1, minWidth: 0, height: voice.seat.button, borderRadius: voice.seat.radius, borderCurve: 'continuous', paddingHorizontal: voice.frame.top, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: voice.frame.tight, overflow: 'hidden',
   },
-  mainStrong: { backgroundColor: voice.color.chalk, boxShadow: voice.shadow.main },
-  mainPressed: { backgroundColor: voice.color.chalkPressed },
-  mainQuiet: { backgroundColor: grounds.deep.raisedStrong },
-  mainQuietPressed: { backgroundColor: grounds.deep.pressed },
+  mainStrong: { backgroundColor: voice.color.action, boxShadow: voice.shadow.main },
+  mainPressed: { backgroundColor: voice.color.actionPressed },
+  mainQuiet: { backgroundColor: ground.raisedStrong },
+  mainQuietPressed: { backgroundColor: ground.pressed },
   round: { width: voice.round.size, height: voice.round.size, borderRadius: voice.round.radius, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: voice.round.size, borderRadius: voice.round.radius, paddingHorizontal: voice.frame.gap, paddingVertical: voice.frame.tight, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: voice.frame.tight },
-  onChalk: { color: voice.color.pine },
-  onBrass: { color: voice.color.brassInk },
+  onAction: { color: voice.color.onAction },
+  onCoach: { color: voice.color.onCoach },
   raised: { borderRadius: voice.card.radius, borderCurve: 'continuous', padding: voice.card.padding },
   change: {
     minHeight: voice.change.minHeight, borderRadius: voice.change.radius, flexDirection: 'row', alignItems: 'center', gap: voice.frame.hair,
-    paddingLeft: voice.change.paddingLeft, backgroundColor: voice.color.lift,
+    paddingLeft: voice.change.paddingLeft, backgroundColor: voice.color.note,
   },
   /** In front of the rows below while they glide away. */
   changeFront: { zIndex: 1 },
@@ -282,7 +270,7 @@ const s = StyleSheet.create({
   changeBrief: { justifyContent: 'space-between', paddingLeft: voice.none },
   changeLine: { width: '100%' },
   changeWords: { flexGrow: 1, flexShrink: 1, flexBasis: voice.change.wordsLeast },
-  changeBack: { minHeight: voice.change.button, borderRadius: voice.change.radius, paddingHorizontal: voice.change.buttonX, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, backgroundColor: voice.color.brass },
-  changeBackPressed: { backgroundColor: voice.color.brassPressed },
+  changeBack: { minHeight: voice.change.button, borderRadius: voice.change.radius, paddingHorizontal: voice.change.buttonX, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, backgroundColor: voice.color.noteButton },
+  changeBackPressed: { backgroundColor: voice.color.noteButtonPressed },
   changeClose: { width: voice.change.button, height: voice.change.minHeight, alignItems: 'center', justifyContent: 'center' },
 });

@@ -100,7 +100,7 @@ export function useLanding(on: boolean) {
 }
 
 const s = StyleSheet.create({
-  edge: { position: 'absolute', top: -v.reach, bottom: -v.reach, left: -v.reach, right: -v.reach, borderWidth: v.line, borderCurve: 'continuous', borderColor: voice.color.brass },
+  edge: { position: 'absolute', top: -v.reach, bottom: -v.reach, left: -v.reach, right: -v.reach, borderWidth: v.line, borderCurve: 'continuous', borderColor: voice.color.action },
   clip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderCurve: 'continuous' },
   sweep: { position: 'absolute', top: 0, bottom: 0, left: 0, width: v.sweepWidth },
 });

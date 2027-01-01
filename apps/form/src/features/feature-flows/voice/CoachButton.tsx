@@ -1,5 +1,5 @@
-// The coach's button, which never leaves its spot. On the page it is brass, so it is found at once; on the coach's own
-// sheet it is green and becomes the microphone, or Send as soon as there are words. Its five fine bars are the
+// The coach's button, which never leaves its spot. On the page it is pale green beside the main action; on the
+// coach's own sheet it is solid green and becomes the microphone, or Send as soon as there are words. Its five fine bars are the
 // coach's voice: they lift with every word heard, travel while it thinks and settle into a tick when it has finished.
 // Under Reduce Motion the bars and colours still change; nothing travels.
 import { useEffect } from 'react';
@@ -35,7 +35,7 @@ export function CoachButton({ phase, mic, beat, nudge, calm, sending, label, cap
   const open = phase !== 'rest';
   const live = phase === 'listening';
   const size = useCapped('button', compact ? 1 : 1.15);
-  const ink = open ? voice.color.onAction : voice.color.brassInk;
+  const ink = open ? voice.color.onAction : voice.color.onCoach;
   const green = useSharedValue(open ? 1 : 0);
   const nod = useSharedValue(0);
   useEffect(() => { green.value = withTiming(open ? 1 : 0, fadeTiming(reduce)); }, [open, reduce, green]);
@@ -43,7 +43,7 @@ export function CoachButton({ phase, mic, beat, nudge, calm, sending, label, cap
     if (!nudge || reduce) return;
     nod.value = withSequence(withTiming(1, timingConfig(90, false)), withSpring(0, voice.motion.settle));
   }, [nudge, reduce, nod]);
-  const body = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(green.value, [0, 1], [voice.color.brass, voice.color.live]), transform: [{ translateY: nod.value * 3 }] }));
+  const body = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(green.value, [0, 1], [voice.color.coach, voice.color.action]), transform: [{ translateY: nod.value * 3 }] }));
   const mood: Mood = mic === 'off' && !sending ? 'asleep' : calm ? 'caring' : MOOD[phase];
   return (
     <Pressable testID="voice-disc" accessibilityRole="button" accessibilityLabel={label} {...stateOf({ busy, pressed: live })} onPress={onPress} style={[s.target, { width: compact ? c.widthCompact : c.width }]}>
