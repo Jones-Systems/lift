@@ -1,0 +1,132 @@
+// Body and health: what is sore is left alone and given back, warning signs are never softened, and only being seen opens a hold.
+import 'react-native-gesture-handler/jestSetup';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { screens } from '../../src/whole/areas';
+import { localStop, type Warning } from '../../src/features/adaptive/safety';
+import { usual, weightsOf } from '../../src/whole/areas/body/numbers';
+import { addSpot, answerSpot, comeBack, dropSpot, due, easeLive, goAway, keep, keptOf, lighten, newSpot, putAway, quietFor, seen, settle, settleLive } from '../../src/whole/areas/body/plan';
+import { signs, signsFor, strongest, topics, waitsFor, type Urgency } from '../../src/whole/areas/body/signs';
+import { fits, leans, limitIds, places, soreSpots } from '../../src/whole/core/care';
+import { addDays, daysBetween, TODAY } from '../../src/whole/core/dates';
+import { beginWorkout, endRest, logSet, todays } from '../../src/whole/core/facts';
+import { sample } from '../../src/whole/core/sample';
+import { launch } from '../../src/whole/core/store';
+import type { Facts } from '../../src/whole/core/types';
+import { movementById } from '../../src/movements/data/movements';
+import { WholeApp } from '../../src/whole/Shell';
+
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
+afterEach(async () => { await cleanup(); });
+const T0 = Date.UTC(2027, 0, 6, 12), hidden = { includeHiddenElements: true };
+const open = (at: string, state?: string, p?: Record<string, string>) => render(<WholeApp start={() => launch(at, state, false, p)} />), press = async (...ids: string[]) => { for (const id of ids) await fireEvent.press(screen.getByTestId(id)); };
+const ahead = (f: Facts) => f.workouts.filter((w) => !w.done && w.date >= TODAY), plan = (f: Facts) => JSON.stringify(f.workouts), knee = (more = {}) => newSpot({ place: 'knee', side: 'left', feel: 'hurts', ...more }), spotOf = (f: Facts) => soreSpots(f)[0];
+
+describe('warning signs', () => {
+  const rank: Record<Urgency, number> = { now: 4, help: 3, today: 2, soon: 1 }, route = { emergency: 4, urgent: 3, same_day: 2, clinical_review: 1 };
+  test('are never less urgent than the app’s own safety rules, alone or in pairs', () => {
+    const ruled = signs.filter((x) => x.rule);
+    for (const a of ruled) for (const b of ruled) expect([a.id, b.id, rank[strongest([a.id, b.id])!.urgency] >= route[localStop(new Set([a.rule, b.rule] as Warning[])).route]]).toEqual([a.id, b.id, true]);
+  });
+  test('the ones that need help now make everything wait, and say to call', () => {
+    for (const x of signs.filter((y) => y.urgency === 'now')) { expect(x.waits).toBe('all'); expect(x.steps.join(' ')).toContain('Call 911'); }
+    for (const x of places) expect(signsFor(x).length).toBeGreaterThan(4);
+  });
+  test('say nothing about causes', () => { for (const x of [...signs.flatMap((y) => [y.name, ...y.steps]), ...topics.flatMap((y) => [y.name, y.sub])]) expect(x).not.toMatch(/strain|sprain|tear|arthritis|diagnos|—/i); });
+});
+
+describe('the plan around a sore spot', () => {
+  test.each(places.map((x) => [x]))('hurting %s leaves nothing that leans on it, and taking it back restores the plan', (place) => {
+    const before = settle(sample()), f = addSpot(before, newSpot({ place, feel: 'hurts' }));
+    for (const w of ahead(f)) for (const m of w.moves) expect([m.id, leans(m.id, place) < 2]).toEqual([m.id, true]);
+    expect(plan(dropSpot(f, spotOf(f).id))).toBe(plan(before));
+  });
+  test('nothing changes in a plan that already fits', () => expect(plan(settle(sample()))).toBe(plan(sample())));
+  test.each(limitIds.map((x) => [x]))('%s set as hard is kept out of every workout', (id) => {
+    const f = settle({ ...sample(), profile: { ...sample().profile, limits: [id] } }); for (const w of ahead(f)) for (const m of w.moves) expect([m.id, fits(f, m.id)]).toEqual([m.id, true]);
+    expect(plan(settle({ ...f, profile: { ...f.profile, limits: [] } }))).toBe(plan(sample()));
+  });
+  test('two spots and a limit together still give the whole plan back', () => {
+    let f: Facts = { ...sample(), profile: { ...sample().profile, limits: ['floor'] } }; f = addSpot(addSpot(f, knee()), newSpot({ place: 'shoulders', feel: 'hurts' }));
+    for (const x of soreSpots(f)) f = dropSpot(f, x.id); expect(plan(settle({ ...f, profile: { ...f.profile, limits: [] } }))).toBe(plan(sample()));
+  });
+  test('better gives movements back in steps, lighter, and then all of it', () => {
+    let f = addSpot(sample(), knee()); expect(todays(f)!.moves.some((m) => m.id === 'goblet-squat')).toBe(false);
+    f = answerSpot(f, spotOf(f), 'better'); expect(spotOf(f).stage).toBe(1); f = answerSpot(f, spotOf(f), 'better'); expect(spotOf(f).stage).toBe(2);
+    const back = todays(f)!.moves.find((m) => m.id === 'goblet-squat')!; expect(back.sets[0].load).toBeLessThan(todays(sample())!.moves[0].sets[0].load!);
+    f = answerSpot(f, spotOf(f), 'gone'); expect(soreSpots(f)).toEqual([]); expect(plan(f)).toBe(plan(sample()));
+  });
+  test('worse waits for someone to look, and is not asked away', () => { let f = addSpot(sample(), knee()); f = answerSpot(f, spotOf(f), 'worse'); expect(spotOf(f)).toMatchObject({ feel: 'wait', stage: 0 }); expect(due({ ...spotOf(f), ask: addDays(TODAY, -5) })).toBe(false); });
+  test('ordinary soreness goes by itself', () => expect(soreSpots(addSpot(sample(), newSpot({ place: 'knee', feel: 'sore', since: addDays(TODAY, -9), ask: addDays(TODAY, -7) })))).toEqual([]));
+  test('sets done in an open workout stay as they are', () => {
+    const live = endRest(logSet(beginWorkout(sample(), todays(sample())!, T0), T0)), f = settleLive(addSpot(live, newSpot({ place: 'chest', feel: 'hurts' })));
+    expect(f.live!.done).toEqual(live.live!.done); expect(f.live!.moves[0]).toEqual(live.live!.moves[0]); for (const m of f.live!.moves.slice(1)) expect(leans(m.id, 'chest')).toBeLessThan(2);
+  });
+  test('only movements the library has stand in', () => { for (const place of places) for (const w of ahead(addSpot(sample(), newSpot({ place, feel: 'hurts' })))) for (const m of w.moves) expect(movementById[m.id]).toBeTruthy(); });
+});
+
+describe('a hold', () => {
+  test('saves what was logged, and opens only with a yes', () => {
+    const live = logSet(beginWorkout(sample(), todays(sample())!, T0), T0), f = putAway(live, { from: 'sign', items: ['heart'] }, T0 + 60_000);
+    expect(f.live).toBeNull(); expect(f.sessions).toHaveLength(sample().sessions.length + 1); expect(f.profile.onHold).toBe(true);
+    for (const said of ['not-yet', 'unclear'] as const) { const g = seen(f, said); expect(g.profile.onHold).toBe(true); expect(keptOf(g).hold!.said).toBe(said); }
+    const g = seen(f, 'limits', ['floor']); expect(g.profile).toMatchObject({ onHold: false, limits: ['floor'] }); expect(ahead(g)[0].moves.every((m) => fits(g, m.id))).toBe(true);
+  });
+  test('being unsure waits just like a yes', () => { expect(waitsFor(['unsure'], ['unsure'])).toEqual(['unsure']); expect(waitsFor(['chest'], ['chest'])).toEqual(['chest']); expect(waitsFor(['heart'], [])).toEqual(['heart']); expect(waitsFor(['heart'], ['heart'])).toEqual([]); });
+  test('from the questions: save, wait, be seen, open', async () => {
+    await open('safety'); await press('topic-heart', 'save-safety'); expect(screen.getByTestId('hold')).toBeTruthy(); expect(screen.queryByTestId('undo')).toBeNull();
+    await press('been-seen', 'said-not-yet', 'save-seen'); expect(screen.getByTestId('hold')).toBeTruthy(); await press('been-seen', 'said-go', 'save-seen'); expect(screen.getByTestId('start')).toBeTruthy();
+  });
+  test('reading the signs changes nothing; saying it is happening puts workouts away', async () => {
+    await open('get-help'); await press('happening'); expect(screen.getByTestId('put-away')).toBeTruthy(); await press('put-away'); expect(screen.queryByTestId('put-away')).toBeNull(); await press('to-hold'); expect(screen.getByTestId('hold')).toBeTruthy();
+  });
+});
+
+describe('unwell days and time off', () => {
+  test('lighter is lighter, and a break waits without adding anything', () => {
+    const f = sample(), w = todays(f)!, easy = todays(lighten(f, w.id))!; expect(easy.minutes).toBeLessThan(w.minutes); expect(easy.moves.length).toBeLessThan(w.moves.length);
+    const away = goAway(f, 'ill', true); expect(todays(away)).toBeUndefined(); expect(ahead(away)).toHaveLength(ahead(f).length);
+    const back = comeBack(away, addDays(TODAY, 1), 'easy', 5), [one, , three] = ahead(back); expect(one.date).toBe(addDays(TODAY, 1)); expect(one.moves[0].sets.length).toBeLessThanOrEqual(2); expect(three.moves).toEqual(ahead(f)[2].moves); expect(keptOf(back).away).toBeNull();
+    expect(daysBetween(one.date, three.date)).toBe(daysBetween(ahead(f)[0].date, ahead(f)[2].date));
+  });
+  test('a break in the middle of a workout keeps the sets that are done', async () => {
+    await open('unwell', 'workout'); await press('why-fever'); expect(screen.queryByTestId('way-ease')).toBeNull(); await press('way-break', 'unwell-do'); expect(screen.getByText('1 set saved. Rest up.')).toBeTruthy(); expect(screen.queryByTestId('live-strip')).toBeNull();
+  });
+  test('the rest of a workout can be lighter without touching what is done', () => {
+    const live = endRest(logSet(beginWorkout(sample(), todays(sample())!, T0), T0)), f = easeLive(live); expect(f.live!.done).toEqual(live.live!.done); for (const m of f.live!.moves.slice(1)) expect(m.sets.length).toBeLessThanOrEqual(2); expect(f.live!.draft.load).toBeLessThan(live.live!.draft.load!);
+  });
+  test('a long quiet stretch is welcomed back once', () => { const f = { ...sample(), sessions: sample().sessions.filter((x) => x.date <= addDays(TODAY, -16)) }; expect(quietFor(f)).toBeGreaterThan(15); expect(quietFor(comeBack(f, TODAY, 'easy', 16))).toBe(0); expect(quietFor(sample())).toBe(0); });
+  test('a fever offers rest, never a lighter workout, and Undo puts the day back', async () => {
+    await open('unwell'); await press('why-fever'); expect(screen.queryByTestId('way-light')).toBeNull(); await press('unwell-do'); const label = () => screen.getByTestId('start').props.accessibilityLabel; expect(label()).not.toMatch(/^Start/); await press('undo'); expect(label()).toMatch(/^Start/);
+  });
+  test('after being ill, starting as before is not offered', async () => { await open('unwell', 'away'); expect(screen.getByTestId('come-back')).toBeTruthy(); expect(screen.queryByText('As before')).toBeNull(); });
+});
+
+describe('pointing at a place', () => {
+  test('by name, then what today becomes, with Undo', async () => {
+    await open('sore'); await press('by-name', 'place-knee', 'sore-next', 'feel-hurts', 'sore-next'); expect(screen.getByLabelText(/instead of Goblet squat/)).toBeTruthy();
+    await press('sore-next'); expect(screen.queryByTestId('today-goblet-squat')).toBeNull(); await press('undo'); expect(screen.getByTestId('today-goblet-squat')).toBeTruthy();
+  });
+  test('a sign that can’t wait goes to help and puts workouts away', async () => { await open('sore', undefined, { place: 'lower-back' }); await press('sign-saddle', 'sore-next'); expect(screen.getByTestId('help-now')).toBeTruthy(); expect(screen.queryByTestId('undo')).toBeNull(); await press('tab-today'); expect(screen.queryByTestId('start')).toBeNull(); });
+  test('in a workout: stop, decide, and go back to it', async () => {
+    await open('today'); await press('start', 'change', 'hurts'); expect(screen.getByTestId('quick-knee')).toBeTruthy(); await press('quick-knee', 'sore-next', 'feel-hurts', 'sore-next', 'now-skip', 'sore-next');
+    expect(screen.getByTestId('log')).toBeTruthy(); expect(screen.queryByText('Goblet squat')).toBeNull(); await press('undo'); expect(screen.getAllByText('Goblet squat').length).toBeGreaterThan(0);
+  });
+});
+
+describe('health numbers', () => {
+  test('someone new starts with none, and nothing is read until it is chosen', async () => {
+    expect(weightsOf({ ...sample(), sessions: [] })).toEqual([]); expect(keptOf(sample()).reads).toEqual([]); expect(usual('sleep')).toBe('Usually about 7 hours');
+    await open('health'); expect(screen.queryByTestId('read-sleep')).toBeNull(); await press('choose-reads'); expect(screen.getByTestId('save-reads').props.accessibilityState?.disabled ?? screen.getByTestId('save-reads').props['aria-disabled']).toBe(true);
+    await fireEvent.press(screen.getByTestId('allow-sleep')); await press('save-reads'); expect(screen.getByTestId('read-sleep')).toBeTruthy(); expect(screen.queryByTestId('read-pulse')).toBeNull();
+  });
+  test('a weight can be added, and Undo takes it out', async () => {
+    await open('health'); await press('add-weight', 'weigh-up', 'save-weight'); expect(screen.getByTestId(`weight-${TODAY}`)).toBeTruthy(); await press('undo'); expect(screen.queryByTestId(`weight-${TODAY}`)).toBeNull();
+  });
+  test('keeping weight can be turned off without losing any', () => { const f = keep(sample(), { weightOff: true }); expect(weightsOf(f)).toHaveLength(weightsOf(sample()).length); });
+});
+
+describe('every moment has an address', () => {
+  const mine = ['body', 'sore', 'spot', 'unwell', 'health', 'weigh', 'reads', 'safety', 'seen', 'limits', 'get-help'], all = mine.flatMap((name) => Object.keys(screens[name].states ?? { start: 1 }).map((state) => [name, state] as const));
+  test.each(all)('%s, %s', async (name, state) => { await open(name, state); expect(screen.getByTestId('tab-today', hidden)).toBeTruthy(); });
+});
