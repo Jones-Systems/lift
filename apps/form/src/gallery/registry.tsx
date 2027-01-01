@@ -10,7 +10,6 @@ import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
-import { FirstLaunch } from '../features/onboarding-on4/FirstLaunch';
 import { framedGalleryPage } from './FramedGalleryPage';
 import { WholeAppPage } from '../whole';
 
@@ -47,12 +46,6 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
     }),
-  },
-  {
-    id: 'onboarding-on4',
-    title: 'Onboarding ON4 · Questions first',
-    description: 'The first launch of the app: questions about you, answered by tapping, typing or talking, a first plan that says why, then the app’s own Today.',
-    Component: FirstLaunch,
   },
   {
     id: 'shell-schedule',

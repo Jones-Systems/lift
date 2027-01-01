@@ -7,19 +7,21 @@ import { FACTS } from './facts';
 import { clock, DAY_KEYS, DAY_NAMES, listWords, MINUTE_CHOICES, sortedDays, toggle, type Answers, type DayKey, type DayTweak } from './model';
 import { restIdea, weekFor, weekWhy, type WeekDay } from './plan';
 import { Portal, type Q } from './questions';
-import { color, round, see, size, sp } from './tokens';
+import { lateDays, remindDays, remindTime } from './times';
+import { makeStyles } from '../../look';
+import { paint, round, see, size, sp } from './tokens';
 import { Ask, Button, Chip, Effect, FactLine, Segments, Sheet, Switch, Tap, Txt, useUi } from './ui';
 
 export const DAY_RANGE = { min: 0, max: 1435, mark: 15, major: 4, snap: 5, loops: true } as const;
 /** A time of day on the same slider as weight: one mark is a quarter of an hour, and it stops every five minutes. */
-export function TimeDial({ id, name, value, onChange }: { id: string; name: string; value: number; onChange: (time: number) => void }) {
+export function TimeDial({ id, name, value, onChange }: { id: string; name: string; value: number; onChange: (time: number) => void }) { const s = useS();
   return <View style={s.gap8}><Txt role="number" align="center" testID={`on4-${id}-value`}>{clock(value)}</Txt><Dial id={id} name={name} spoken={clock(value)} value={value} start={value} {...DAY_RANGE} less="5 minutes earlier" more="5 minutes later" onChange={onChange} /></View>;
 }
 
 /** Seven columns: a tall bar for a harder day, a short one for a lighter day, nothing for rest. Words say the same. */
-export function WeekBars({ a, onDay, testID }: { a: Answers; onDay?: (day: DayKey) => void; testID: string }) {
+export function WeekBars({ a, onDay, testID }: { a: Answers; onDay?: (day: DayKey) => void; testID: string }) { const s = useS();
   const ui = useUi(), week = weekFor(a), of = (d: DayKey) => week.find((x) => x.day === d), words = (x?: WeekDay) => (x ? (x.effort === 'harder' ? 'Harder' : 'Lighter') : 'Rest');
-  if (ui.large) return <View style={s.gap6}>{DAY_KEYS.map((d) => { const x = of(d); const row = <><Txt role="strong" tone={x ? (onDay ? 'white' : 'ink') : 'ink'} style={s.fill}>{DAY_NAMES[d]}</Txt><Txt role="small" tone={x && onDay ? 'white' : 'soft'}>{words(x)}</Txt></>; return onDay ? <Tap key={d} role="checkbox" on={!!x} label={`${DAY_NAMES[d]}, ${words(x)}`} onPress={() => onDay(d)} testID={`${testID}-${d}`} style={[s.dayRow, x && s.dayOn]}>{row}</Tap> : <View key={d} style={s.dayRow}>{row}</View>; })}</View>;
+  if (ui.large) return <View style={s.gap6}>{DAY_KEYS.map((d) => { const x = of(d); const row = <><Txt role="strong" tone="ink" style={s.fill}>{DAY_NAMES[d]}</Txt><Txt role="small" tone="soft">{words(x)}</Txt></>; return onDay ? <Tap key={d} role="checkbox" on={!!x} label={`${DAY_NAMES[d]}, ${words(x)}`} onPress={() => onDay(d)} testID={`${testID}-${d}`} style={[s.dayRow, x && s.rowOn]}>{row}</Tap> : <View key={d} style={s.dayRow}>{row}</View>; })}</View>;
   return (
     <View style={s.week}>{DAY_KEYS.map((d) => { const x = of(d); const col = (
       <>
@@ -30,7 +32,7 @@ export function WeekBars({ a, onDay, testID }: { a: Answers; onDay?: (day: DayKe
   );
 }
 
-export function DaysQ({ a, set }: Q) {
+export function DaysQ({ a, set }: Q) { const s = useS();
   const [edit, setEdit] = useState<DayKey | null>(null), week = weekFor(a), idea = restIdea(a), tweak = (day: DayKey, patch: DayTweak) => set({ tweaks: { ...a.tweaks, [day]: { ...a.tweaks[day], ...patch } } });
   const pick = (d: DayKey) => { const days = sortedDays(toggle(a.days, d)), { [d]: _, ...rest } = a.tweaks; set({ days, tweaks: days.includes(d) ? a.tweaks : rest }); };
   const open = week.find((x) => x.day === edit);
@@ -61,12 +63,7 @@ export function DaysQ({ a, set }: Q) {
 
 /* ---------------- reminders ---------------- */
 
-/** Half an hour before the usual start, until another time is chosen. */
-export const remindTime = (a: Answers, day?: DayKey): number => (day !== undefined ? a.remindEach[day] : undefined) ?? a.remindAt ?? ((day !== undefined ? a.tweaks[day]?.time ?? a.time : a.time) - 30 + 1440) % 1440;
-/** Days whose reminder would come after the workout was due to start. */
-export const lateDays = (a: Answers): DayKey[] => weekFor(a).filter((x) => remindDays(a).includes(x.day) && remindTime(a, x.day) > x.time).map((x) => x.day);
-export const remindDays = (a: Answers): readonly DayKey[] => a.remindDays ?? a.days;
-export function RemindQ({ a, set, asking, setAsking }: Q & { asking: boolean; setAsking: (on: boolean) => void }) {
+export function RemindQ({ a, set, asking, setAsking }: Q & { asking: boolean; setAsking: (on: boolean) => void }) { const s = useS();
   const ui = useUi(), [edit, setEdit] = useState<DayKey | null>(null), on = a.remind === 'on', days = remindDays(a), at = remindTime(a), first = weekFor(a).find((x) => days.includes(x.day)) ?? weekFor(a)[0], own = days.filter((d) => remindTime(a, d) !== at), late = lateDays(a);
   return (
     <>
@@ -90,10 +87,10 @@ export function RemindQ({ a, set, asking, setAsking }: Q & { asking: boolean; se
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ c }) => { const color = paint(c); return {
   fill: { flex: 1 }, gap4: { gap: sp.s4 }, gap6: { gap: sp.s6 }, gap8: { gap: sp.s8 }, onTint: { backgroundColor: color.card },
   week: { flexDirection: 'row', justifyContent: 'space-between' }, dayCol: { flex: 1, alignItems: 'center', gap: sp.s6 }, barBox: { height: size.week, justifyContent: 'flex-end' }, bar: { width: sp.s24, borderRadius: round.s / 2, backgroundColor: color.accent }, barHard: { height: size.week - sp.s8 }, barLight: { height: size.week / 2.4, opacity: see.half }, barRest: { width: sp.s24, height: size.edge, backgroundColor: color.line },
-  dayDot: { width: size.day, height: size.day, borderRadius: round.full, borderWidth: size.edge, borderColor: color.line, backgroundColor: color.card, alignItems: 'center', justifyContent: 'center' }, dayOn: { backgroundColor: color.accent, borderColor: color.accent }, dayRow: { minHeight: size.target, borderRadius: round.s, borderWidth: size.edge, borderColor: color.line, backgroundColor: color.card, paddingHorizontal: sp.s16, paddingVertical: sp.s8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.s8 },
-  line: { minHeight: size.option, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s8 }, rule: { borderTopWidth: size.line, borderTopColor: color.line }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s16, borderRadius: round.m, borderWidth: size.edge, borderColor: color.line, backgroundColor: color.card, padding: sp.s16 }, seven: { flexDirection: 'row', gap: sp.s4 }, seventh: { flex: 1, paddingHorizontal: 0 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 },
+  dayDot: { width: size.day, height: size.day, borderRadius: round.full, borderWidth: size.line, borderColor: color.line, backgroundColor: color.card, alignItems: 'center', justifyContent: 'center' }, dayOn: { backgroundColor: color.accent, borderColor: color.accent }, rowOn: { backgroundColor: color.tint }, dayRow: { minHeight: size.target, borderRadius: round.s, borderWidth: size.line, borderColor: color.line, backgroundColor: color.card, paddingHorizontal: sp.s16, paddingVertical: sp.s8, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.s8 },
+  line: { minHeight: size.option, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s8 }, rule: { borderTopWidth: size.line, borderTopColor: color.line }, switchRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s16, borderRadius: round.m, borderWidth: size.line, borderColor: color.line, backgroundColor: color.card, padding: sp.s16 }, seven: { flexDirection: 'row', gap: sp.s4 }, seventh: { flex: 1, paddingHorizontal: 0 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 },
   refused: { borderRadius: round.m, backgroundColor: color.warnTint, padding: sp.s16, gap: sp.s6 }, nudge: { flexDirection: 'row', gap: sp.s12, borderRadius: round.l, backgroundColor: color.sunk, padding: sp.s12 }, app: { width: size.ruler, height: size.ruler, borderRadius: round.s, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' }, nudgeHead: { flexDirection: 'row', justifyContent: 'space-between' },
-});
+}; });

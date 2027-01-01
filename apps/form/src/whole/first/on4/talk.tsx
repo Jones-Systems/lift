@@ -3,15 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Icon, type IconName } from '../shared/icons';
+import { Icon, type IconName } from '../../../features/shared/icons';
 import type { Step } from './model';
-import { color, round, see, size, sp } from './tokens';
+import { makeStyles } from '../../look';
+import { paint, round, see, size, sp, useColor } from './tokens';
 import { Button, Chip, Mark, noOutline, Txt, useType, useUi, type Tone } from './ui';
 import { ASKS, type Heard } from './understand';
 import type { Mic, Voice } from './voice';
 
 /** The newest sound is on the right. Each bar is as tall as the voice was loud. */
-function Wave({ levels, live, on }: { levels: readonly number[]; live: boolean; on: boolean }) {
+function Wave({ levels, live, on }: { levels: readonly number[]; live: boolean; on: boolean }) { const s = useS(), color = useColor();
   const d = levels.map((v, i) => { const h = Math.max(size.barMin, v * size.wave) / 2, x = i * size.pitch + size.pitch / 2; return `M${x} ${size.wave / 2 - h}V${size.wave / 2 + h}`; }).join('');
   return <View style={s.wave} accessible accessibilityRole="image" accessibilityLabel={live ? 'Sound level: we can hear a voice' : on ? 'Sound level: quiet' : 'Sound level: the microphone is off'}><Svg width="100%" height={size.wave} viewBox={`0 0 ${size.bars * size.pitch} ${size.wave}`} preserveAspectRatio="none"><Path d={d} stroke={live ? color.accent : on ? color.edge : color.line} strokeWidth={size.bar} strokeLinecap="round" /></Svg></View>;
 }
@@ -32,13 +33,13 @@ function status(v: Voice, got: boolean): Say {
   return { icon: 'mic', tone: 'accent', title: words ? 'Listening. Say more, or press Next' : 'Listening. Go ahead' };
 }
 /** Whether the words were an answer, in words. The same lines serve typing. */
-export function Understood({ heard, text, step, busy }: { heard: Heard; text: string; step: Step; busy?: boolean }) {
+export function Understood({ heard, text, step, busy }: { heard: Heard; text: string; step: Step; busy?: boolean }) { const s = useS();
   const ask = ASKS[step]; if (!text.trim() || !ask) return null;
   if (heard.found.length) return <View style={s.got} accessibilityLiveRegion="polite" testID="on4-understood"><View style={s.gotHead}><Mark on round /><Txt role="smallStrong">{busy ? 'So far we understood' : 'Got it. We understood'}</Txt></View><View style={s.chips}>{heard.found.map((x) => <View key={x} style={s.found}><Txt role="strong">{x}</Txt></View>)}</View></View>;
   return busy ? null : <View style={s.miss} accessibilityLiveRegion="polite" testID="on4-not-understood"><Txt role="smallStrong">We have your words, but couldn’t find an answer in them.</Txt><Txt role="small" tone="soft">{`Try something like “${ask.example}”.`}</Txt></View>;
 }
 
-export function TalkView({ step, voice, heard, answered, compact }: { step: Step; compact?: boolean; voice: Voice; heard: Heard; /** What was already answered here, before any words. */ answered: readonly string[] }) {
+export function TalkView({ step, voice, heard, answered, compact }: { step: Step; compact?: boolean; voice: Voice; heard: Heard; /** What was already answered here, before any words. */ answered: readonly string[] }) { const s = useS(), color = useColor();
   const ui = useUi(), ask = ASKS[step]!, got = heard.found.length > 0, now = status(voice, got), field = useType('spoken'), [focus, setFocus] = useState(false), input = useRef<TextInput | null>(null), live = voice.mic === 'listening';
   const words = useMemo(() => ({ value: voice.text }), [voice.text]);
   useEffect(() => { setFocus(false); }, [step]);
@@ -76,7 +77,7 @@ export function TalkView({ step, voice, heard, answered, compact }: { step: Step
   );
 }
 /** The row above Next: one control for the microphone, and one tap out of talking. */
-export function TalkControls({ voice, onLeave }: { voice: Voice; onLeave: () => void }) {
+export function TalkControls({ voice, onLeave }: { voice: Voice; onLeave: () => void }) { const s = useS();
   const ui = useUi(), { mic, turn } = voice;
   const main = mic === 'listening' ? { label: 'Mute', icon: 'mic-off' as IconName, go: () => turn('muted') } : mic === 'muted' ? { label: 'Unmute', icon: 'mic' as IconName, go: () => turn('listening') } : mic === 'offline' ? { label: 'Try again', icon: 'rotate-cw' as IconName, go: () => turn('listening') } : mic === 'refused' ? { label: ui.large ? 'Ask again' : 'Ask me again', icon: 'mic' as IconName, go: () => turn('ask') } : { label: 'Listen', icon: 'mic' as IconName, go: () => turn('listening') };
   return (
@@ -87,11 +88,11 @@ export function TalkControls({ voice, onLeave }: { voice: Voice; onLeave: () => 
     </View>
   );
 }
-const s = StyleSheet.create({
+const useS = makeStyles(({ c }) => { const color = paint(c); return {
   fill: { flex: 1 }, gap4: { gap: sp.s4 }, gap6: { gap: sp.s6 }, page: { paddingHorizontal: size.gutter, paddingTop: sp.s8, paddingBottom: sp.s24, gap: sp.s16, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, end: { height: sp.s8 },
   card: { backgroundColor: color.card, borderRadius: round.l, borderWidth: size.line, borderColor: color.line, padding: sp.s16, gap: sp.s12 }, status: { flexDirection: 'row', alignItems: 'center', gap: sp.s10 }, wave: { height: size.wave, overflow: 'hidden' },
   /** Hidden words of the same size make the box as tall as what was said. */
   sizer: { opacity: 0 }, over: { ...StyleSheet.absoluteFill }, words: { color: color.ink, borderRadius: round.s, borderWidth: size.edge, borderColor: color.line, paddingHorizontal: sp.s12, paddingVertical: sp.s8, backgroundColor: color.sunk, textAlignVertical: 'top' }, editing: { borderColor: color.accent, backgroundColor: color.card },
   got: { gap: sp.s8 }, gotHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 }, found: { backgroundColor: color.tint, borderRadius: round.s, paddingHorizontal: sp.s12, paddingVertical: sp.s6 }, miss: { backgroundColor: color.warnTint, borderRadius: round.s, padding: sp.s12, gap: sp.s2 },
   preview: { gap: sp.s8, borderTopWidth: size.line, borderTopColor: color.line, paddingTop: sp.s12 }, controls: { flexDirection: 'row', gap: sp.s8 }, control: { flexGrow: 1, paddingHorizontal: sp.s12 }, controlWide: { flexGrow: 1, paddingHorizontal: sp.s12 }, faint: { opacity: see.half },
-});
+}; });

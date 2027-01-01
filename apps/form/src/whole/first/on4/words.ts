@@ -8,7 +8,7 @@ export function whyAsk(step: Step, a: Answers): string {
     case 'name': return a.nameFrom ? 'Is this right? Your coach will use it, and it goes on your plan.' : 'It goes on your plan, and it’s what your coach will call you.';
     case 'goals': return 'Choose any that fit. What you want decides which exercises come first.';
     case 'before': return 'Weights, machines, bands and classes all count. This sets how much we show you, and how many sets you start with.';
-    case 'body': return 'These change your rest, your recovery advice and the cues for each exercise.';
+    case 'body': return 'These set how long you rest, your seat height, and where your push-ups start.';
     case 'where': return 'Choose one, two or all three. You’ll get a version of each workout for every place.';
     case 'moves': return 'Lots of people have a few. Mark yours and we’ll leave them out, and show you what you do instead.';
     case 'care': return 'Sore, stiff, injured or healing. We pick versions that ask less of it.';
@@ -31,8 +31,8 @@ export function skipWords(step: Step, a: Answers): Skip {
       const out: string[] = [], all = a.age === null && a.heightIn === null && a.weightLb === null;
       if (a.age === null) out.push('Without your age, we use the longer rest for everyone and can’t tell when balance work matters most.');
       if (a.heightIn === null) out.push('Without your height, we can’t suggest a seat height for you.');
-      if (a.weightLb === null) out.push('Without your weight, push-ups start at a counter, even if the floor would suit you.');
-      if (!out.length) return { title, go: 'Remove them and continue', lines: ['We’ll forget your age, height and weight.', 'You’ll get the longer rest, push-ups at a counter, and no seat height.'] };
+      if (a.weightLb === null) out.push('Without your weight, push-ups start at a wall, even if the floor would suit you.');
+      if (!out.length) return { title, go: 'Remove them and continue', lines: ['We’ll forget your age, height and weight.', 'You’ll get the longer rest, push-ups at a wall, and no seat height.'] };
       return { title, go: all ? go : 'Continue without the rest', lines: out };
     }
     case 'where': return { title, go, lines: ['We’ll plan for home with no equipment. That works, but it may not use what you have.'] };

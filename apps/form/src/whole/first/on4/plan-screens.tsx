@@ -3,15 +3,19 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { HealthSheet } from './alerts';
 import { FACTS } from './facts';
-import { KitIcon } from './kitIcons';
-import { areaWords, clock, DAY_NAMES, PLACES, STEP_NAMES, type Answers, type Effort, type Place, type Provider, type Step } from './model';
+import { dayIds, sayDay, weekday } from '../../core/dates';
+import { sayMove } from '../../core/facts';
+import { bodyCredit, figureCredit, Pic } from '../../person';
+import { insteadWords, nextDate, planned } from './result';
+import { areaWords, clock, PLACES, STEP_NAMES, type Answers, type Effort, type Place, type Provider, type Step } from './model';
 import { leftOut, reasonsFor, sessionFor, weekFor, weekWhy, type PlanMove } from './plan';
 import { Portal, UrgentSheet, type Q } from './questions';
 import { PROVIDERS, SignInButtons } from './signin';
-import { CREDIT } from './stills';
-import { color, round, size, sp } from './tokens';
-import { Ask, Button, Effect, FactLine, Figure, Mark, Segments, Tap, Txt, useUi } from './ui';
-import { remindDays, remindTime, WeekBars } from './week';
+import { makeStyles } from '../../look';
+import { paint, round, size, sp, useColor } from './tokens';
+import { Ask, Button, Effect, FactLine, Mark, Segments, Stage, Tap, Txt, useUi } from './ui';
+import { remindDays, remindTime } from './times';
+import { WeekBars } from './week';
 
 export type P = Q & { next: () => void; /** The health sheet was opened from its address. */ sheet?: boolean; finish: () => void };
 /** A screen's content and the buttons that stay at the bottom. */
@@ -21,18 +25,18 @@ type Screen = (p: P) => Parts;
 /* ---------------- welcome ---------------- */
 
 const EXAMPLES = [
-  { said: '“My knee gets sore.”', does: 'You start from a higher seat, which asks less of it.', still: 'sit-to-stand' },
-  { said: '“I can’t get down to the floor.”', does: 'Push-ups move to a counter. Nothing in your plan is on the floor.', still: 'counter-push-up' },
-  { said: '“All I have is dumbbells.”', does: 'Every exercise uses those, or just you.', still: 'dumbbell-row' },
+  { said: '“My knee gets sore.”', does: 'You start from a higher seat, which asks less of it.', move: 'sit-to-stand' },
+  { said: '“I can’t get down to the floor.”', does: 'Push-ups move to a wall. Nothing in your plan is on the floor.', move: 'wall-push-up' },
+  { said: '“All I have is dumbbells.”', does: 'Every exercise uses those, or just you.', move: 'bent-over-row' },
 ] as const;
-export const useHello: Screen = ({ next, go }) => {
+export const useHello: Screen = ({ next, go }) => { const s = useS();
   const ui = useUi(), [at, setAt] = useState(0), x = EXAMPLES[at];
   return {
     body: (
       <>
         <View style={s.gap8}><Txt role="hero" accessibilityRole="header">Strength training that fits you</Txt><Txt>Tell us about you, and Form builds a plan around it. It takes about four minutes, and there’s no exercise today.</Txt></View>
         <View style={s.example} accessibilityLiveRegion="polite">
-          <View>{EXAMPLES.map((e, i) => <Figure key={e.still} still={e.still} quiet={i !== at} height={ui.height < 800 ? size.still : size.hello} style={i === at ? null : s.waiting} />)}</View>
+          <Stage id={x.move} height={ui.height < 800 ? size.helloShort : size.hello} />
           <View style={s.gap4}><Txt role="heading">{x.said}</Txt><Txt>{x.does}</Txt></View>
         </View>
         <Segments label="Examples" items={[{ id: 0, title: 'Sore knee' }, { id: 1, title: 'No floor' }, { id: 2, title: 'Dumbbells' }]} value={at} onChange={setAt} testID="on4-example" />
@@ -48,7 +52,7 @@ export const useHello: Screen = ({ next, go }) => {
 /** What each pretend account hands over. Facebook's sample has no name, to show that the name is then simply asked. */
 const SAMPLE_NAME: Record<Provider, string> = { apple: 'Sam', google: 'Sam', facebook: '' };
 const signed = (a: Answers, p: Provider): Partial<Answers> => ({ signedIn: p, ...(!a.name && SAMPLE_NAME[p] ? { name: SAMPLE_NAME[p], nameFrom: p } : {}) });
-export const useSignin: Screen = ({ a, set, next, go }) => ({
+export const useSignin: Screen = ({ a, set, next, go }) => { const s = useS(); return ({
   body: (
     <>
       <View style={s.gap8}><Txt role="title" accessibilityRole="header">Sign in</Txt><Txt>Your answers and your plan are kept with your account, so they’re there if you change phones. If your account shares your name, we’ll fill it in for you to check.</Txt></View>
@@ -57,8 +61,8 @@ export const useSignin: Screen = ({ a, set, next, go }) => ({
     </>
   ),
   foot: <Button kind="quiet" label="Go on without signing in" onPress={() => go('name')} testID="on4-signin-later" />,
-});
-export const useSave: Screen = ({ a, set, next }) => ({
+}); };
+export const useSave: Screen = ({ a, set, next }) => { const s = useS(); return ({
   body: a.signedIn ? <View style={s.gap12}><Txt role="title" accessibilityRole="header">Your plan is saved</Txt><Effect title={`Signed in with ${PROVIDERS[a.signedIn]}`}>Your answers and your plan are there if you change phones.</Effect></View> : (
     <>
       <View style={s.gap8}><Txt role="title" accessibilityRole="header">{a.name ? `Keep your plan, ${a.name}?` : 'Keep your plan?'}</Txt><Txt>Sign in so your plan and your workouts are there if you change phones.</Txt></View>
@@ -67,19 +71,19 @@ export const useSave: Screen = ({ a, set, next }) => ({
     </>
   ),
   foot: a.signedIn ? <Button label="Next" onPress={next} testID="on4-next" /> : <><Button kind="quiet" label="Not now" onPress={next} testID="on4-save-later" /><Txt role="small" tone="soft" align="center">Your plan stays on this phone. You can sign in later in Settings.</Txt></>,
-});
+}); };
 
 /* ---------------- Apple Health ---------------- */
 
 /** The sample person's numbers, as Health would hand them over. */
 const SAMPLE = { age: 58, heightIn: 67, weightLb: 172 } as const;
-export const useHealth: Screen = ({ a, set, next, sheet }) => {
+export const useHealth: Screen = ({ a, set, next, sheet }) => { const s = useS();
   const [open, setOpen] = useState(!!sheet);
   const done = (kinds: readonly ('age' | 'height' | 'weight')[] | null) => {
     setOpen(false); const got = kinds ?? [], all = got.length === 3;
     set({ health: all ? 'all' : got.length ? 'some' : 'none', fromHealth: got, ...(got.includes('age') ? { age: SAMPLE.age } : {}), ...(got.includes('height') ? { heightIn: SAMPLE.heightIn } : {}), ...(got.includes('weight') ? { weightLb: SAMPLE.weightLb } : {}) }); next();
   };
-  const rows = [['Age', 'How long you rest between sets, and how much balance work you get.'], ['Height', 'The seat height for standing up from a chair.'], ['Weight', 'Whether push-ups start on the floor or at a counter.']] as const;
+  const rows = [['Age', 'How long you rest between sets, and how much balance work you get.'], ['Height', 'The seat height for standing up from a chair.'], ['Weight', 'Whether push-ups start on the floor or at a wall.']] as const;
   return {
     body: (
       <>
@@ -95,7 +99,7 @@ export const useHealth: Screen = ({ a, set, next, sheet }) => {
 
 /* ---------------- the safety pause ---------------- */
 
-export const usePause: Screen = ({ a, next }) => {
+export const usePause: Screen = ({ a, next }) => { const s = useS();
   const [help, setHelp] = useState(false), areas = areaWords(a.care);
   return {
     body: (
@@ -115,18 +119,18 @@ export const usePause: Screen = ({ a, next }) => {
 /* ---------------- the plan ---------------- */
 
 function Move({ m, first }: { m: PlanMove; first: boolean }) {
-  const ui = useUi();
+  const s = useS(), ui = useUi();
   return (
     <View style={[s.move, !first && s.rule, ui.large && s.stack]}>
-      <View style={s.art}>{m.still ? <Figure still={m.still} height={size.stillSmall + sp.s12} width={size.stillSmall + sp.s12} /> : m.machine ? <KitIcon kit={m.machine} size={size.tileIcon + sp.s8} color={color.accent} /> : null}</View>
+      <Pic id={m.id} box={size.thumb} />
       <View style={[s.gap2, !ui.large && s.fill]}>
-        <Txt role="strong">{m.name}</Txt><Txt role="small">{`${m.sets} ${m.sets === 1 ? 'set' : 'sets'} of ${m.reps}`}</Txt>{m.instead ? null : <Txt role="small" tone="soft">{m.why}</Txt>}
-        {m.instead ? <View style={s.instead}><Txt role="smallStrong" tone="accent">{`Instead of ${m.instead.name.toLowerCase()}: ${m.instead.because}.`}</Txt></View> : null}
+        <Txt role="strong">{m.name}</Txt><Txt role="small">{sayMove(planned(m))}</Txt>{m.how ? <Txt role="smallStrong">{m.how}</Txt> : null}<Txt role="small" tone="soft">{m.why}</Txt>
+        {m.instead ? <Txt role="smallStrong" tone="accent">{insteadWords(m)}</Txt> : null}{m.or ? <Txt role="small">{`Or use ${m.or}.`}</Txt> : null}
       </View>
     </View>
   );
 }
-export const usePlan: Screen = ({ a, next, go }) => {
+export const usePlan: Screen = ({ a, next, go }) => { const s = useS();
   const week = weekFor(a), [effort, setEffort] = useState<Effort>(week.some((d) => d.effort === 'harder') ? 'harder' : 'lighter'), places: readonly Place[] = a.places.length ? a.places : ['home'], [place, setPlace] = useState<Place>(places[0]), now = places.includes(place) ? place : places[0], x = sessionFor(a, effort, now), out = leftOut(a), kinds = (['harder', 'lighter'] as const).filter((e) => week.some((d) => d.effort === e));
   const missing = (['body', 'moves', 'care', 'doctor'] as const).filter((k) => a.passed.includes(k));
   return {
@@ -149,7 +153,7 @@ export const usePlan: Screen = ({ a, next, go }) => {
         {out.length ? <View style={s.gap6} testID="on4-left-out"><Txt role="heading" accessibilityRole="header">Left out for now</Txt>{out.map((t) => <Txt key={t} role="small">{t}</Txt>)}</View> : null}
         <View style={s.gap4}><Txt role="heading" accessibilityRole="header">Why it looks like this</Txt>{reasonsFor(a).map((r, i) => <Tap key={r.because} label={`${r.because}. ${r.so}. Change`} onPress={() => go(r.step)} testID={`on4-reason-${r.step}-${i}`} style={[s.why, i > 0 && s.rule]}><View style={s.fill}><Txt role="small" tone="soft">{r.because}</Txt><Txt role="strong">{r.so}</Txt></View><Txt role="smallStrong" tone="accent">Change</Txt></Tap>)}</View>
         {missing.length ? <View style={s.gap4}><Txt role="heading" accessibilityRole="header">You left these out</Txt>{missing.map((k) => <Ask key={k} label={STEP_NAMES[k]} onPress={() => go(k)} testID={`on4-missing-${k}`} />)}</View> : null}
-        <Txt role="tiny" tone="soft">{`General fitness advice, not medical advice. ${CREDIT}`}</Txt>
+        <Txt role="tiny" tone="soft">{`General fitness advice, not medical advice. ${figureCredit}`}</Txt>
       </>
     ),
     foot: <Button label="Looks good" onPress={next} testID="on4-next" />,
@@ -158,14 +162,14 @@ export const usePlan: Screen = ({ a, next, go }) => {
 
 /* ---------------- ready ---------------- */
 
-export const useReady: Screen = ({ a, finish }) => {
-  const week = weekFor(a), first = week[0], days = remindDays(a), x = first ? sessionFor(a, first.effort, a.places[0] ?? 'home') : null;
-  const lines = [first ? `First workout: ${DAY_NAMES[first.day]} at ${clock(first.time)}, about ${first.minutes} minutes.` : null, a.remind === 'on' && days.length ? `Reminder: ${DAY_NAMES[days[0]]} at ${clock(remindTime(a, days[0]))}.` : 'Reminders are off. You can turn them on in Settings.', a.signedIn ? `Saved to your ${PROVIDERS[a.signedIn]} account.` : 'Your plan stays on this phone.'].filter((t): t is string => !!t);
+export const useReady: Screen = ({ a, finish }) => { const s = useS();
+  const week = weekFor(a), ui = useUi(), firstDate = nextDate(a.days), first = week.find((d) => firstDate && dayIds[weekday(firstDate)] === d.day), remindDate = nextDate(remindDays(a)), remindDay = remindDate ? dayIds[weekday(remindDate)] : null, x = first ? sessionFor(a, first.effort, a.places[0] ?? 'home') : null;
+  const lines = [first ? `First workout: ${sayDay(firstDate!)} at ${clock(first.time)}, about ${first.minutes} minutes.` : null, a.remind === 'on' && remindDay ? `Reminder: ${sayDay(remindDate!)} at ${clock(remindTime(a, remindDay))}.` : 'Reminders are off. You can turn them on in Settings.', a.signedIn ? `Saved to your ${PROVIDERS[a.signedIn]} account.` : 'Your plan stays on this phone.'].filter((t): t is string => !!t);
   return {
     body: (
       <>
         <View style={s.gap8}><Txt role="title" accessibilityRole="header">{a.name ? `You’re all set, ${a.name}` : 'You’re all set'}</Txt><Txt>Nothing starts by itself. Today is your home page, and your first workout waits there until you start it.</Txt></View>
-        {x?.moves[0]?.still ? <Figure still={x.moves[0].still} height={size.hello} /> : null}
+        {x?.moves[0] ? <Stage id={x.moves[0].id} height={ui.height < 800 || ui.large ? size.helloShort : size.hello} /> : null}
         <View style={s.card}>{lines.map((t, i) => <View key={t} style={[s.lineRow, i > 0 && s.rule]}><Mark on round /><Txt style={s.fill}>{t}</Txt></View>)}</View>
         <Effect title="Your first workout">We show you each movement before you try it, and find your starting weights together.</Effect>
       </>
@@ -175,9 +179,8 @@ export const useReady: Screen = ({ a, finish }) => {
 };
 export const SCREENS: Partial<Record<Step, Screen>> = { hello: useHello, signin: useSignin, health: useHealth, 'care-pause': usePause, plan: usePlan, save: useSave, ready: useReady };
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ c }) => { const color = paint(c); return {
   fill: { flex: 1 }, gap2: { gap: sp.s2 }, gap4: { gap: sp.s4 }, gap6: { gap: sp.s6 }, gap8: { gap: sp.s8 }, gap12: { gap: sp.s12 }, stack: { flexDirection: 'column', alignItems: 'flex-start' },
-  /** Loaded already, so a picture is there the moment it is asked for. */
-  waiting: { ...StyleSheet.absoluteFill, opacity: 0 }, example: { gap: sp.s12 }, card: { borderRadius: round.l, borderWidth: size.line, borderColor: color.line, backgroundColor: color.card, padding: sp.s16, gap: sp.s4 }, reason: { paddingVertical: sp.s10, gap: sp.s2 }, rule: { borderTopWidth: size.line, borderTopColor: color.line },
-  move: { flexDirection: 'row', gap: sp.s12, paddingVertical: sp.s12, alignItems: 'center' }, art: { width: size.stillSmall + sp.s12, alignItems: 'center' }, instead: { paddingTop: sp.s2 }, why: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s10, minHeight: size.option }, lineRow: { flexDirection: 'row', gap: sp.s12, alignItems: 'center', paddingVertical: sp.s10 },
-});
+  example: { gap: sp.s12 }, card: { borderRadius: round.l, borderWidth: size.line, borderColor: color.line, backgroundColor: color.card, padding: sp.s16, gap: sp.s4 }, reason: { paddingVertical: sp.s10, gap: sp.s2 }, rule: { borderTopWidth: size.line, borderTopColor: color.line },
+  move: { flexDirection: 'row', gap: sp.s12, paddingVertical: sp.s12, alignItems: 'center' }, why: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s10, minHeight: size.option }, lineRow: { flexDirection: 'row', gap: sp.s12, alignItems: 'center', paddingVertical: sp.s10 },
+}; });

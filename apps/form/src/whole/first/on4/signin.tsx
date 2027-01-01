@@ -9,11 +9,12 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { Provider } from './model';
 import { SIGN_IN } from './stills';
-import { ios, meta, round, see, size } from './tokens';
+import { makeStyles } from '../../look';
+import { ios, meta, paint, round, see, size } from './tokens';
 import { FB_LOGO } from './facebookLogo';
 
 export const PROVIDERS: Record<Provider, string> = { apple: 'Apple', google: 'Google', facebook: 'Facebook' };
-export function SignInButtons({ onPick }: { onPick: (provider: Provider) => void }) {
+export function SignInButtons({ onPick }: { onPick: (provider: Provider) => void }) { const s = useS();
   return (
     <View style={s.column}>
       {(['apple', 'google', 'facebook'] as const).map((p) => (
@@ -25,7 +26,7 @@ export function SignInButtons({ onPick }: { onPick: (provider: Provider) => void
     </View>
   );
 }
-const s = StyleSheet.create({
+const useS = makeStyles(({ c }) => { const color = paint(c); return {
   column: { gap: size.signGap, alignItems: 'center' }, button: { width: size.signW, height: size.signH }, pressed: { opacity: see.press }, art: { width: size.signW, height: size.signH },
   facebook: { backgroundColor: meta.blue, borderRadius: round.s / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: meta.gap }, words: { color: meta.white, fontFamily: ios.font, fontWeight: '600', fontSize: meta.size, lineHeight: meta.line },
-});
+}; });

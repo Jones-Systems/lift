@@ -1,15 +1,24 @@
+import 'react-native-gesture-handler/jestSetup';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AREAS, after, DEMO_ANSWERS, GOALS, needs, questions, START_ANSWERS, STEPS, type Answers, type Area, type DayKey, type Kit, type Limit, type Minutes, type Place, type Start } from '../../src/features/onboarding-on4/model';
-import { OnboardingOn4, openingFor, OPENINGS } from '../../src/features/onboarding-on4/OnboardingOn4';
-import { leftOut, restFor, restIdea, sessionFor, suggestHarder, weekFor, weekWhy } from '../../src/features/onboarding-on4/plan';
-import { ASKS, digits, timeIn, understand } from '../../src/features/onboarding-on4/understand';
-import { MotionProvider } from '../../src/features/shared/motionProvider';
-import { TextScaleOverride } from '../../src/variants/a/theme';
+import { AREAS, after, DEMO_ANSWERS, GOALS, LIMITS, needs, questions, START_ANSWERS, STEPS, type Answers, type Area, type DayKey, type Kit, type Minutes, type Place, type Start } from '../../src/whole/first/on4/model';
+import { OnboardingOn4, openingFor, OPENINGS } from '../../src/whole/first/on4/OnboardingOn4';
+import { leftOut, restFor, restIdea, sessionFor, suggestHarder, weekFor, weekWhy } from '../../src/whole/first/on4/plan';
+import { ASKS, digits, timeIn, understand } from '../../src/whole/first/on4/understand';
+import { resultFor } from '../../src/whole/first/on4/result';
+import { movementById } from '../../src/movements/data/movements';
+import { fits } from '../../src/whole/core/care';
+import { fromFirst, todays } from '../../src/whole/core/facts';
+import { launch } from '../../src/whole/core/store';
+import { sample } from '../../src/whole/core/sample';
+import { LookProvider } from '../../src/whole/look';
+import { WholeApp } from '../../src/whole/Shell';
 
+// The small moving pictures need a frame clock the test runtime does not have.
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const type = (id: string, text: string) => fireEvent.changeText(screen.getByTestId(id), text);
-const open = (step?: string, onFinish?: (a: Answers) => void) => render(<MotionProvider reduceMotion><OnboardingOn4 initialStep={step} onFinish={onFinish} /></MotionProvider>);
+const open = (step?: string, onFinish?: (a: Answers) => void) => render(<LookProvider palette="day" scale={1} calm><OnboardingOn4 initialStep={step} onFinish={onFinish} /></LookProvider>);
 const on = (step: string) => expect(screen.getByTestId(`on4-step-${step}`, { includeHiddenElements: true })).toBeTruthy();
 const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 const DAYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -36,36 +45,35 @@ describe('the order', () => {
 
 describe('the plan', () => {
   const kits: Kit[][] = [[], ['chair'], ['bands'], ['dumbbells'], ['dumbbells', 'bench', 'step'], ['trainer'], ['cable', 'legpress', 'chestpress', 'pulldown', 'dumbbells', 'bench']];
-  test('never repeats a movement and never uses equipment that was not ticked', () => {
-    const words: [RegExp, Kit[]][] = [[/dumbbell|weights|curl|overhead press|side raise/i, ['dumbbells', 'kettlebell', 'barbell']], [/band/i, ['bands']], [/cable/i, ['cable']], [/leg press/i, ['legpress']], [/trainer/i, ['trainer']], [/step-up/i, ['step', 'stairs']], [/pulldown/i, ['pulldown']]];
+  const gear: Record<string, Kit[]> = { dumbbells: ['dumbbells', 'kettlebell'], bench: ['bench', 'parkbench'], step: ['step', 'stairs'] };
+  test('is made of the app’s own movements, never repeats one, and never uses equipment that was not ticked', () => {
     for (const kit of kits) for (const start of ['new', 'returning', 'regular'] as Start[]) for (const minutes of [10, 20, 30, 45] as Minutes[]) {
       const s = sessionFor({ ...DEMO_ANSWERS, start, minutes, places: ['home'], kit: { home: kit, gym: [], outdoors: [] }, care: [], limits: {} }, 'harder', 'home');
       expect(s.moves.length).toBeGreaterThanOrEqual(3);
-      expect(new Set(s.moves.map((m) => m.name)).size).toBe(s.moves.length);
-      for (const m of s.moves) { expect(m.sets).toBeGreaterThan(0); for (const [w, needed] of words) if (w.test(m.name)) expect(needed.some((k) => kit.includes(k))).toBe(true); }
+      expect(new Set(s.moves.map((m) => m.id)).size).toBe(s.moves.length);
+      for (const m of s.moves) { expect(m.sets).toBeGreaterThan(0); for (const g of movementById[m.id].gear) if (gear[g]) expect(gear[g].some((k) => kit.includes(k))).toBe(true); }
     }
   });
   test('someone who can’t get to the floor gets nothing on the floor, and is told what they do instead', () => {
     for (const start of ['new', 'returning', 'regular'] as Start[]) for (const level of ['cant', 'help', 'rather'] as const) {
       const a: Answers = { ...DEMO_ANSWERS, start, care: [], weightLb: 130, goals: ['stronger'], limits: { floor: level }, kit: { home: [], gym: [], outdoors: [] } };
       const s = sessionFor(a, 'harder', 'home');
-      expect(s.moves.map((m) => m.still)).not.toContain('floor-push-up');
+      for (const m of s.moves) expect(fits({ areas: {}, profile: { name: '', units: 'lb', onHold: false, limits: ['floor'] } }, m.id)).toBe(true);
       expect(s.cool).toMatch(/nothing on the floor/);
-      if (start !== 'new') expect(s.moves.find((m) => m.still === 'counter-push-up')?.instead?.name).toBe('Floor push-up');
+      if (start !== 'new') expect(s.moves.find((m) => m.id === 'wall-push-up')?.instead?.name).toMatch(/push-up/i);
     }
   });
-  test('every limit keeps its movements out, from the person or from a doctor', () => {
-    const banned: Partial<Record<Limit, RegExp>> = { overhead: /overhead|pulldown/i, lie: /bench press/i, grip: /dumbbell|weights|band|cable|curl|pulldown|machine/i, bend: /hinge|dumbbell row/i, floor: /floor/i };
-    for (const [limit, out] of Object.entries(banned) as [Limit, RegExp][]) for (const kit of kits) for (const from of ['limits', 'doctor'] as const) {
-      const a: Answers = { ...DEMO_ANSWERS, start: 'regular', goals: ['stronger', 'bones'], care: [], limits: from === 'limits' ? { [limit]: 'cant' } : {}, doctor: 'yes', doctorLimits: from === 'doctor' ? [limit] : [], kit: { home: kit, gym: [], outdoors: [] }, minutes: 45 };
-      for (const m of sessionFor(a, 'harder', 'home').moves) expect(m.name).not.toMatch(out);
+  test('every limit keeps its movements out, from the person or from a doctor, by the app’s own rule', () => {
+    for (const { id: limit } of LIMITS) for (const kit of kits) for (const start of ['new', 'returning', 'regular'] as Start[]) for (const from of ['limits', 'doctor'] as const) {
+      const a: Answers = { ...DEMO_ANSWERS, start, goals: ['stronger', 'bones'], care: [], limits: from === 'limits' ? { [limit]: 'cant' } : {}, doctor: 'yes', doctorLimits: from === 'doctor' ? [limit] : [], kit: { home: kit, gym: [], outdoors: [] }, minutes: 45 };
+      for (const m of sessionFor(a, 'harder', 'home').moves) { expect(fits({ areas: {}, profile: { name: '', units: 'lb', onHold: false, limits: [limit] } }, m.id)).toBe(true); if (limit === 'grip') expect(m.or ?? '').not.toMatch(/row|press on|chest/); if (limit === 'balance' && /march|calf/.test(m.id)) expect(m.how).toMatch(/hand on the counter/); }
     }
   });
   test('an area that is new, worse or unchecked keeps its exercises out, whatever else was said', () => {
-    const loads: Record<Area, RegExp> = { knees: /sit-to-stand|squat|leg press|step|hinge|heel/i, hips: /sit-to-stand|squat|leg press|hinge|step|march/i, back: /hinge|row|squat/i, shoulders: /push|press|row|raise(?!$)/i, neck: /overhead|push|row/i, elbows: /push|row|curl|press/i, wrists: /push|row|curl/i, ankles: /heel|step|march/i };
-    for (const { id } of AREAS) for (const worsening of ['yes', 'unsure', null] as const) {
-      const a: Answers = { ...DEMO_ANSWERS, care: [id], worsening, limits: {} };
-      for (const place of ['home', 'gym'] as Place[]) for (const m of sessionFor(a, 'harder', place).moves) if (!(id === 'shoulders' && /heel raise|leg press/i.test(m.name)) && !(id === 'elbows' && /leg press/i.test(m.name)) && !(id === 'back' && false)) expect(`${id}: ${m.name}`).not.toMatch(new RegExp(`: .*(${loads[id].source})`, 'i'));
+    for (const { id } of AREAS) for (const worsening of ['yes', 'unsure', null] as const) for (const start of ['new', 'returning', 'regular'] as Start[]) for (const kit of kits) {
+      const a: Answers = { ...DEMO_ANSWERS, start, care: [id], worsening, limits: {}, kit: { home: kit, gym: [], outdoors: [] }, minutes: 45, goals: ['stronger'] }, result = resultFor(a), facts = fromFirst(sample(), result);
+      expect(facts.areas.body.sore).toHaveLength(1);
+      for (const w of facts.workouts) for (const m of w.moves) expect([id, m.id, fits(facts, m.id)]).toEqual([id, m.id, true]);
       expect(leftOut(a).some((x) => /checked/.test(x))).toBe(true);
     }
   });
@@ -74,6 +82,10 @@ describe('the plan', () => {
     expect(restFor({ ...DEMO_ANSWERS, age: null })).toBe(90);
     const orders = GOALS.map((g) => JSON.stringify(sessionFor({ ...DEMO_ANSWERS, goals: [g.id], care: [], limits: {}, minutes: 20 }, 'harder', 'gym').moves.map((m) => m.name)));
     expect(new Set(orders).size).toBeGreaterThan(4);
+  });
+  test('nothing starts in the app when everything has to be checked first', () => {
+    const a: Answers = { ...DEMO_ANSWERS, care: AREAS.map((x) => x.id as Area), worsening: 'yes' };
+    expect(resultFor(a).onHold).toBe(true);
   });
 });
 
@@ -125,8 +137,8 @@ describe('the screens', () => {
   afterEach(() => { jest.useRealTimers(); });
 
   test('every step and every state opens directly, at the largest words too', async () => {
-    for (const state of [...STEPS, ...OPENINGS, 'skip-name', 'skip-body', 'skip-care-check']) for (const scale of [null, 2]) {
-      const view = await render(<TextScaleOverride fontScale={scale}><MotionProvider reduceMotion><OnboardingOn4 initialStep={state} /></MotionProvider></TextScaleOverride>);
+    for (const state of [...STEPS, ...OPENINGS, 'skip-name', 'skip-body', 'skip-care-check']) for (const scale of [1, 2]) {
+      const view = await render(<LookProvider palette={scale === 1 ? 'day' : 'clear'} scale={scale} calm><OnboardingOn4 initialStep={state} /></LookProvider>);
       on(openingFor(state).step);
       await view.unmount();
     }
@@ -226,5 +238,24 @@ describe('the screens', () => {
   });
   test('the urgent care list is one tap from the safety check and from the pause', async () => {
     for (const step of ['care-check', 'care-pause']) { const view = await open(step); await press('on4-urgent-open'); await wait(50); expect(screen.getByTestId('on4-urgent')).toBeTruthy(); await view.unmount(); }
+  });
+  test('finishing opens the app’s own Today, with the plan, the time and the tabs', async () => {
+    await render(<WholeApp first="on4" start={() => launch(null, null, true)} />);
+    expect(screen.queryByTestId('tab-today')).toBeNull();
+    const facts = fromFirst(sample(), resultFor(DEMO_ANSWERS)), w = todays(facts)!;
+    expect(w).toMatchObject({ name: 'Lighter full body', time: '7:30 AM', minutes: 20 });
+    expect(facts.workouts.find((x) => x.date === '2027-01-08')).toMatchObject({ name: 'Full body', minutes: 30 });
+    await press('on4-start'); await type('on4-name', 'Sam'); await press('on4-next');
+    await press('on4-goal-everyday'); await press('on4-next'); await press('on4-start-new'); await press('on4-next');
+    for (let i = 0; i < 24 && !screen.queryByTestId('on4-finish'); i += 1) {
+      const skip = screen.queryByTestId('on4-health-skip') ?? screen.queryByTestId('on4-save-later');
+      if (skip) await fireEvent.press(skip); else if (screen.queryByTestId('on4-rather-not')) { await press('on4-rather-not'); await press('on4-skip-go'); } else await press('on4-next');
+    }
+    await press('on4-finish');
+    expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.getByTestId('tab-plan')).toBeTruthy(); expect(screen.getByTestId('today')).toBeTruthy();
+    await press('tab-plan');
+    expect(screen.getByTestId('plan')).toBeTruthy();
+    expect(screen.getAllByText(/Full body|full body/).length).toBeGreaterThan(0);
+    
   });
 });

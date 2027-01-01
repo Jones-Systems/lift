@@ -1,13 +1,14 @@
 // The phone's own windows, drawn the way iOS shows them: its permission alert and Apple's Health sheet. Samples only.
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
-import { Icon } from '../shared/icons';
-import { color, ios, sp } from './tokens';
+import { Icon } from '../../../features/shared/icons';
+import { makeStyles } from '../../look';
+import { ios, paint, sp } from './tokens';
 import { useUi } from './ui';
 
 function useIos() { const { scale } = useUi(), k = Math.min(ios.grow, scale); return (role: 'title' | 'body' | 'big', more?: TextStyle): TextStyle => ({ fontFamily: ios.font, color: ios.text, fontSize: ios[role] * k, lineHeight: (role === 'title' ? ios.lineTitle : role === 'big' ? ios.bigLine : ios.lineBody) * k, fontWeight: role === 'body' ? '400' : role === 'big' ? '700' : '600', ...more }); }
 
-export function SystemAlert({ title, body, no, yes, onNo, onYes, testID }: { title: string; body: string; no: string; yes: string; onNo: () => void; onYes: () => void; testID: string }) {
+export function SystemAlert({ title, body, no, yes, onNo, onYes, testID }: { title: string; body: string; no: string; yes: string; onNo: () => void; onYes: () => void; testID: string }) { const s = useS();
   const text = useIos(), ui = useUi(), stacked = ui.scale > 1.5;
   const button = (label: string, press: () => void, id: string, strong?: boolean) => <Pressable testID={`${testID}-${id}`} accessibilityRole="button" accessibilityLabel={label} onPress={press} style={({ pressed }) => [s.action, stacked ? s.top : s.half, pressed && s.pressed]}><Text allowFontScaling={false} style={text('title', { color: ios.blue, fontWeight: strong ? '600' : '400' })}>{label}</Text></Pressable>;
   return (
@@ -23,7 +24,7 @@ export function SystemAlert({ title, body, no, yes, onNo, onYes, testID }: { tit
 export type HealthKind = 'age' | 'height' | 'weight';
 const ROWS: readonly { id: HealthKind; title: string }[] = [{ id: 'age', title: 'Date of Birth' }, { id: 'height', title: 'Height' }, { id: 'weight', title: 'Weight' }];
 /** Apple's Health access sheet: each kind of data has its own switch, and the app is never told which were left off. */
-export function HealthSheet({ onDone }: { onDone: (allowed: readonly HealthKind[] | null) => void }) {
+export function HealthSheet({ onDone }: { onDone: (allowed: readonly HealthKind[] | null) => void }) { const s = useS();
   const text = useIos(), ui = useUi(), [on, setOn] = useState<readonly HealthKind[]>([]), all = on.length === ROWS.length;
   const row = (content: ReactNode, last?: boolean) => <View style={[s.row, !last && s.rule]}>{content}</View>;
   return (
@@ -46,7 +47,7 @@ export function HealthSheet({ onDone }: { onDone: (allowed: readonly HealthKind[
     </View>
   );
 }
-const s = StyleSheet.create({
+const useS = makeStyles(({ c }) => { const color = paint(c); return {
   fill: { flex: 1 }, over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: color.scrim }, low: { justifyContent: 'flex-end' },
   alert: { width: ios.width, borderRadius: ios.radius, backgroundColor: ios.alert, overflow: 'hidden' }, wide: { width: ios.width * ios.grow - sp.s24 }, words: { padding: sp.s16, gap: sp.s4 }, actions: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ios.line }, divide: { width: StyleSheet.hairlineWidth, backgroundColor: ios.line },
   action: { minHeight: ios.hit, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s8, paddingVertical: sp.s8 }, half: { flex: 1 }, top: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ios.line }, pressed: { backgroundColor: ios.off },
@@ -54,4 +55,4 @@ const s = StyleSheet.create({
   group: { backgroundColor: ios.card, borderRadius: ios.row, overflow: 'hidden' }, row: { minHeight: ios.hit, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: sp.s16, paddingVertical: sp.s6 }, rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ios.line },
   track: { width: ios.toggle, height: ios.toggleH, borderRadius: ios.toggleH, backgroundColor: ios.off, padding: (ios.toggleH - ios.knob) / 2 }, trackOn: { backgroundColor: ios.green }, knob: { width: ios.knob, height: ios.knob, borderRadius: ios.knob, backgroundColor: ios.card }, knobOn: { alignSelf: 'flex-end' },
   foot: { paddingHorizontal: sp.s20, paddingTop: sp.s8, gap: sp.s4 }, allow: { minHeight: ios.hit + sp.s6, borderRadius: ios.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: ios.blue }, allowOff: { backgroundColor: ios.off },
-});
+}; });

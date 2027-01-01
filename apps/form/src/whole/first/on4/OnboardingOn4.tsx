@@ -4,14 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SimulatedChrome } from '../../variants/a/frame';
-import { Icon } from '../shared/icons';
+import { Icon } from '../../../features/shared/icons';
 import { SystemAlert } from './alerts';
 import { before, DEMO_ANSWERS, needs, onward, passKey, questionNumber, questions, START_ANSWERS, STEP_NAMES, STEPS, type Answers, type Passed, type Step } from './model';
 import { SCREENS, type P, type Parts } from './plan-screens';
 import { BeforeQ, BodyQ, CareCheckQ, CareQ, DoctorQ, GoalsQ, KitQ, MovesQ, NameQ, PortalHost, WhereQ, type Q } from './questions';
 import { TalkControls, TalkView, Understood } from './talk';
-import { color, round, see, size, sp } from './tokens';
+import { makeStyles } from '../../look';
+import { paint, round, see, size, sp, useColor } from './tokens';
 import { Button, noOutline, Settle, Sheet, Tap, Txt, UiProvider, useType, useUi } from './ui';
 import { ASKS, understand, type Heard } from './understand';
 import { useVoice, type Mic, type Voice } from './voice';
@@ -53,20 +53,19 @@ export function openingFor(state?: string): Opening {
 
 /* ---------------- the flow ---------------- */
 
-export function OnboardingOn4({ initialStep, onScreen, onFinish }: { initialStep?: string; /** Tells the preview which screen shows. */ onScreen?: (name: string) => void; /** Hands the finished answers to the app, which then shows Today. */ onFinish?: (answers: Answers) => void }) {
+export function OnboardingOn4({ initialStep, onScreen, onFinish }: { initialStep?: string; /** Tells the preview which screen shows. */ onScreen?: (name: string) => void; /** Hands the finished answers to the app, which then shows Today. */ onFinish?: (answers: Answers) => void }) { const s = useS();
   const [opening] = useState(() => openingFor(initialStep)), window = useWindowDimensions(), insets = useSafeAreaInsets(), web = Platform.OS === 'web';
   const [box, setBox] = useState({ width: Math.min(window.width, size.phone), height: Math.min(window.height, size.phoneHigh) });
   return (
     <View testID="onboarding-on4" style={s.root} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setBox({ width, height }); }}>
       <UiProvider width={box.width} height={box.height} top={web ? size.safeTop : insets.top} bottom={web ? size.safeBottom : insets.bottom}>
         <Flow opening={opening} onScreen={onScreen} onFinish={onFinish} />
-        <SimulatedChrome />
       </UiProvider>
     </View>
   );
 }
 
-function Flow({ opening, onScreen, onFinish }: { opening: Opening; onScreen?: (name: string) => void; onFinish?: (answers: Answers) => void }) {
+function Flow({ opening, onScreen, onFinish }: { opening: Opening; onScreen?: (name: string) => void; onFinish?: (answers: Answers) => void }) { const s = useS(), color = useColor();
   const ui = useUi(), [trail, setTrail] = useState<readonly Step[]>([opening.step]), step = trail[trail.length - 1];
   const [a, setA] = useState<Answers>(opening.answers), latest = useRef(a); latest.current = a;
   /** What someone typed or said on this question, and the answers from before those words. */
@@ -137,7 +136,7 @@ function Flow({ opening, onScreen, onFinish }: { opening: Opening; onScreen?: (n
 }
 
 /** Content that scrolls, above buttons that stay put. With very large words on a small phone, the buttons come after it. */
-function Frame({ children, foot }: { children: React.ReactNode; foot: React.ReactNode }) {
+function Frame({ children, foot }: { children: React.ReactNode; foot: React.ReactNode }) { const s = useS();
   const ui = useUi(), joined = ui.large && ui.height < 600, end = <View style={[s.dock, joined ? null : s.pinned, { paddingBottom: joined ? sp.s16 : ui.bottom + sp.s4 }]}>{foot}</View>;
   return <><ScrollView style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" testID="on4-scroll"><Settle style={s.content}>{children}</Settle>{joined ? end : null}</ScrollView>{joined ? null : end}</>;
 }
@@ -148,7 +147,7 @@ function Next({ short, ready, toPlan, onNext }: { short: string | null; ready: b
 }
 type DockProps = { step: Step; text: string; heard: Heard; onText: (text: string) => void; onTalk: () => void; onNext: () => void; short: string | null; ready: boolean; toPlan: boolean };
 /** The same row on every question: type here, or tap the microphone. Then Next. */
-function Dock({ step, text, heard, onText, onTalk, ...rest }: DockProps) {
+function Dock({ step, text, heard, onText, onTalk, ...rest }: DockProps) { const s = useS(), color = useColor();
   const look = useType('field'), ui = useUi(), [focus, setFocus] = useState(false);
   return (
     <>
@@ -163,7 +162,7 @@ function Dock({ step, text, heard, onText, onTalk, ...rest }: DockProps) {
 }
 
 /** Talking mode for one question, with the phone's own microphone alert the first time. */
-function Talking({ step, talk, mic, allowed, heard, answered, onText, onLeave, ...rest }: { step: Step; talk: Talk; mic: React.MutableRefObject<Mic>; allowed: React.MutableRefObject<boolean | null>; heard: Heard; answered: readonly string[]; onText: (text: string) => void; onLeave: () => void; onNext: () => void; short: string | null; ready: boolean; toPlan: boolean }) {
+function Talking({ step, talk, mic, allowed, heard, answered, onText, onLeave, ...rest }: { step: Step; talk: Talk; mic: React.MutableRefObject<Mic>; allowed: React.MutableRefObject<boolean | null>; heard: Heard; answered: readonly string[]; onText: (text: string) => void; onLeave: () => void; onNext: () => void; short: string | null; ready: boolean; toPlan: boolean }) { const s = useS();
   const ui = useUi(), first = useRef(talk), sample = first.current.say ?? ASKS[step]!.samples[0], used = allowed.current;
   // The address only sets how the first question opens; later ones start by listening, because talking is already on.
   const start: Mic = first.current.start === 'ask' && used !== null ? (used ? 'listening' : 'refused') : first.current.start;
@@ -180,12 +179,12 @@ function Talking({ step, talk, mic, allowed, heard, answered, onText, onLeave, .
   );
 }
 
-const s = StyleSheet.create({
+const useS = makeStyles(({ c }) => { const color = paint(c); return {
   root: { flex: 1, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center', backgroundColor: color.paper, overflow: 'hidden' }, fill: { flex: 1 }, gap6: { gap: sp.s6 },
   header: { minHeight: size.header, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: size.gutter }, back: { width: size.target, height: size.target, marginLeft: -sp.s12, alignItems: 'center', justifyContent: 'center' }, brand: { justifyContent: 'center' },
   track: { flex: 1, height: size.progress, borderRadius: round.bar, backgroundColor: color.line, overflow: 'hidden' }, done: { height: size.progress, borderRadius: round.bar, backgroundColor: color.accent },
   page: { paddingHorizontal: size.gutter, paddingTop: sp.s8, paddingBottom: sp.s24, flexGrow: 1 }, content: { gap: sp.s16 }, rather: { alignSelf: 'center' },
   dock: { gap: sp.s8, paddingTop: sp.s10 }, pinned: { paddingHorizontal: size.gutter, backgroundColor: color.paper, borderTopWidth: size.line, borderTopColor: color.line },
-  field: { minHeight: size.field, borderRadius: round.button, borderWidth: size.edge, borderColor: color.edge, backgroundColor: color.card, flexDirection: 'row', alignItems: 'center', paddingLeft: sp.s20, paddingRight: sp.s6 }, focus: { borderColor: color.accent }, input: { flex: 1, minWidth: 0, color: color.ink, paddingVertical: sp.s8 }, mic: { width: size.mic, height: size.mic, borderRadius: round.full, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+  field: { minHeight: size.field, borderRadius: round.button, borderWidth: size.edge, borderColor: color.clear, backgroundColor: color.sunk, flexDirection: 'row', alignItems: 'center', paddingLeft: sp.s20, paddingRight: sp.s6 }, focus: { borderColor: color.accent, backgroundColor: color.card }, input: { flex: 1, minWidth: 0, color: color.ink, paddingVertical: sp.s8 }, mic: { width: size.mic, height: size.mic, borderRadius: round.full, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
   over: { ...StyleSheet.absoluteFill, top: -size.header * 3 }, off: { opacity: see.off },
-});
+}; });

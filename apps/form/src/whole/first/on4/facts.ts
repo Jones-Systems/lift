@@ -1,6 +1,5 @@
 // Every health statement ON4 makes, with its source beside it. Modest on purpose; none of them is a Form result.
 import type { Goal } from './model';
-import type { Still } from './plan';
 export type Fact = Readonly<{ text: string; source: string; url: string }>;
 const doi = (id: string) => `https://doi.org/${id}`;
 const WHO = { source: 'World Health Organization guideline, 2020', url: doi('10.1136/bjsports-2020-102955') };
@@ -16,12 +15,12 @@ export const FACTS = {
   pushUp: { text: 'A floor push-up moves about 64% of your body weight. Hands on a raised surface make it much less.', source: 'Ebben and others, 2011', url: 'https://pubmed.ncbi.nlm.nih.gov/21873902/' },
 } as const satisfies Record<string, Fact>;
 /** What each goal opens: why strength helps, and a movement from the plan that trains exactly that. */
-export const GOAL_FACTS: Record<Goal, { fact: Fact; still: Still; doing: string }> = {
-  everyday: { fact: FACTS.chair, still: 'sit-to-stand', doing: 'Sit-to-stands train getting up from a chair.' },
-  stronger: { fact: FACTS.fifty, still: 'dumbbell-row', doing: 'Rows and squats get a little harder as you get stronger.' },
-  active: { fact: FACTS.overview, still: 'step-up', doing: 'Step-ups train hills, trails and stairs.' },
-  balance: { fact: FACTS.steady, still: 'one-leg', doing: 'Standing on one leg, with something solid to hold, trains steadiness.' },
-  joints: { fact: FACTS.joints, still: 'hip-hinge', doing: 'Slow, controlled movements strengthen what supports your joints.' },
-  bones: { fact: FACTS.bones, still: 'dumbbell-squat', doing: 'Squats put useful load through your hips and legs.' },
-  comeback: { fact: FACTS.pause, still: 'counter-push-up', doing: 'You start easier than you remember, and build from there.' },
+export const GOAL_FACTS: Record<Goal, { fact: Fact; move: string; doing: string }> = {
+  everyday: { fact: FACTS.chair, move: 'sit-to-stand', doing: 'Sit-to-stands train getting up from a chair.' },
+  stronger: { fact: FACTS.fifty, move: 'bent-over-row', doing: 'Rows and squats get a little harder as you get stronger.' },
+  active: { fact: FACTS.overview, move: 'step-up', doing: 'Step-ups train hills, trails and stairs.' },
+  balance: { fact: FACTS.steady, move: 'standing-march', doing: 'Marching slowly, with something solid to hold, trains steadiness.' },
+  joints: { fact: FACTS.joints, move: 'hip-hinge', doing: 'Slow, controlled movements strengthen what supports your joints.' },
+  bones: { fact: FACTS.bones, move: 'goblet-squat', doing: 'Squats put useful load through your hips and legs.' },
+  comeback: { fact: FACTS.pause, move: 'wall-push-up', doing: 'You start easier than you remember, and build from there.' },
 };
