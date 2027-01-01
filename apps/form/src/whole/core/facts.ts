@@ -147,6 +147,8 @@ export function finishWorkout(facts: Facts, now: number): Facts {
   const session: Session = { id: `s-new-${facts.sessions.length}`, date: TODAY, name: live.name, minutes: minutesOf(live, now), moves, snack: live.snack };
   return { ...facts, live: null, sessions: [session, ...facts.sessions], workouts: facts.workouts.map((w) => (w.id === live.workoutId ? { ...w, done: session.id } : w)) };
 }
+/** Saves something done away from the workout screen, such as sets told to a group. It counts as a short session. */
+export const logDone = (facts: Facts, name: string, moves: DoneMove[], minutes: number): Facts => (moves.length ? { ...facts, sessions: [{ id: `s-new-${facts.sessions.length}`, date: TODAY, name, minutes, moves, snack: true }, ...facts.sessions] } : facts);
 export const stopWorkout = (facts: Facts): Facts => ({ ...facts, live: null });
 
 /* ---------------- cues ---------------- */

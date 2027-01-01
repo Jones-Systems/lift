@@ -5,7 +5,7 @@ export const standIns = {
   workout: ['change', 'pause'],
   learn: [],
   body: [],
-  people: ['people', 'group', 'share', 'trainer', 'coach'],
+  people: [],
   snacks: [],
   account: [],
   library: [],
