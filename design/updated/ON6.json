@@ -1,0 +1,104 @@
+{
+  "code": "ON6",
+  "new": true,
+  "title": "Onboarding: Every answer explains itself",
+  "state": "ready",
+  "summary": "The first launch of the whole Form app. Each question has one picture that changes with the answer, and a sentence that says what the answer does to your plan. It ends on the real Today page with that plan.",
+  "changes": [
+    "It is now part of the whole app: the same person, colors, type and controls. Finishing opens Today with the plan you just made.",
+    "The houses, the scale, the Pull tab and the lone question marks are gone. Pictures move gently by themselves and hold still when less motion is asked for.",
+    "Every picture is about its question: your goal as a movement, your sore spot on the body, your days as training and rest, your plan as the person doing it.",
+    "Nobody guesses a weight. The plan says a short assessment and the first workouts find it.",
+    "Home, gym and outdoors can be combined, each with its own equipment list, home machines included, plus anything else typed or said.",
+    "At least two rest days are suggested, with the reason in view. Six or seven days is questioned kindly and still yours to keep.",
+    "A new question asks what you can’t do, can do with help, or would rather not do. The plan shows what you get instead and why.",
+    "Every question can be answered by tapping, typing or talking. The health steps are as strict as before."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=app&chrome=0&first=on6"
+    },
+    {
+      "title": "What you want",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=goals"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=experience"
+    },
+    {
+      "title": "Age and weight",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=about"
+    },
+    {
+      "title": "Hard movements",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=limits"
+    },
+    {
+      "title": "Being careful",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=careful"
+    },
+    {
+      "title": "Is it getting worse",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=check"
+    },
+    {
+      "title": "Get it checked first",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=pause&with=hold"
+    },
+    {
+      "title": "Places",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=places"
+    },
+    {
+      "title": "Equipment at home",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=gear-home"
+    },
+    {
+      "title": "Equipment at the gym",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=gear-gym&with=everywhere"
+    },
+    {
+      "title": "Equipment outdoors",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=gear-outdoors"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=week"
+    },
+    {
+      "title": "Six days",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=week&with=six"
+    },
+    {
+      "title": "Time",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=time"
+    },
+    {
+      "title": "Your first plan",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=plan"
+    },
+    {
+      "title": "Plan on hold",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=plan&with=hold"
+    },
+    {
+      "title": "Keep your plan",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=save"
+    },
+    {
+      "title": "Your name",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=name"
+    },
+    {
+      "title": "Talking",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=goals&talk=1"
+    },
+    {
+      "title": "When we can’t hear you",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=goals&talk=silent"
+    }
+  ]
+}
