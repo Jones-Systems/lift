@@ -828,7 +828,8 @@ test('negotiated v1 fallback still saves and resets via the unversioned endpoint
 test('empty history selects samples, transport failures propagate and missing measurements stay empty', async () => {
   assert.equal(await loadNumbers({ stats: async () => ({ completedSessions: 0, confirmedSets: 0 }) }), null);
   await assert.rejects(loadNumbers({ stats: async () => { throw new Error('offline'); } }), /offline/);
-  const data = { series: { items: [{ volumeKg: null, confirmedSets: 31 }] }, exercise: null };
+  const quiet = { volumeKg: 0, confirmedSets: 0 };
+  const data = { series: { items: [quiet, quiet, quiet, { volumeKg: null, confirmedSets: 31 }] }, exercise: null };
   const flow = { sample: 'real', numbers: { weekly: data, unit: 'kg' } };
   assert.equal(measurement(flow, 'estimated_strength').display, '—');
   assert.equal(measurement(flow, 'confirmed_sets').display, '31');

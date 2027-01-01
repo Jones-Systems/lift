@@ -1,15 +1,13 @@
 import { activePath, todayState } from '../training/home.mjs';
 import { buildCalendarGrid, civil, dateLabel, historyPath, schedulePath } from '../training/calendar.mjs';
-import { displayedLoad } from '../training/charts.mjs';
 import { catalog, frozenNames } from '../training/exercises.mjs';
 import { totals } from '../training/pieces.mjs';
-import { metric, reportPoints, trendsPath } from '../training/reports.mjs';
+import { metric, reportPoints, reportTotal, trendsPath } from '../training/reports.mjs';
 
 export const metricNames = {
   workouts_completed: 'Workouts', confirmed_sets: 'Sets', repetitions: 'Reps', volume: 'Total lifted',
   estimated_strength: 'Estimated strength', personal_records: 'Records', movement_balance: 'Balance', streak: 'Streak',
 };
-const columns = { workouts_completed: 'completedSessions', confirmed_sets: 'confirmedSets', repetitions: 'repetitions', volume: 'volumeKg' };
 const lengths = { weekly: 4, monthly: 6, '90d': 13 };
 
 // Progress owns this markup and only assigns it to a node, so a plain object can collect it here.
@@ -93,10 +91,7 @@ export function measurement(flow, type, range = 'weekly') {
   const numbers = numbersIn(flow), data = numbers?.[range];
   let points, value, unit = '';
   if (data) {
-    if (type === 'streak') {
-      value = data.series.streak.weeks;
-      unit = value === 1 ? 'week' : 'weeks';
-    } else if (type === 'personal_records') {
+    if (type === 'personal_records') {
       value = data.records.items.length;
       unit = 'recent';
     } else if (type === 'movement_balance') {
@@ -104,12 +99,8 @@ export function measurement(flow, type, range = 'weekly') {
       value = points.filter(n => n > 0).length;
       unit = 'groups';
     } else {
-      points = reportPoints(data, type, range, numbers.unit).map(p => p.value);
-      const rows = data.series.items.slice(-lengths[range]).map(row => row[columns[type]]);
-      if (type === 'estimated_strength') value = points.at(-1);
-      else if (rows.every(Number.isFinite)) value = rows.reduce((a, b) => a + b, 0);
-      if (type === 'volume' && value != null) value = displayedLoad(value, numbers.unit);
-      if (['estimated_strength', 'volume'].includes(type)) unit = numbers.unit;
+      if (type !== 'streak') points = reportPoints(data, type, range, numbers.unit).map(p => p.value);
+      ({ value, unit } = reportTotal(data, type, range, numbers.unit));
     }
   }
   const display = value == null ? '—' : [value.toLocaleString('en-US', { maximumFractionDigits: 2 }), unit].filter(Boolean).join(' ');
