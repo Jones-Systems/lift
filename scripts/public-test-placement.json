@@ -444,6 +444,7 @@
         "apps/form/tests/renderer/v3-verification-defects.test.tsx",
         "apps/form/tests/renderer/onboarding-why.test.tsx",
         "apps/form/tests/renderer/daylight.test.tsx",
+        "apps/form/tests/renderer/daylight-reasons.test.tsx",
         "apps/form/tests/renderer/whole-app.test.tsx",
         "apps/form/tests/renderer/whole-snacks.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"
