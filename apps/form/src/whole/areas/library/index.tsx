@@ -48,9 +48,9 @@ const Movement = ({ p }: { p: Params }) => <Colors><MovementScreen host={useHost
 const choice = (what: LibraryChoiceName) => function Choice() { const host = useHost(); return <Colors><LibraryChoice host={host} what={what} done={host.back} /></Colors>; };
 
 export const screens: Screens = {
-  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more' },
+  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more', states: { list: (facts) => ({ ...facts, areas: { ...facts.areas, library: { ...facts.areas.library, view: 'list' } } }) } },
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'more', sample: { id: 'goblet-squat' } },
-  [sheetName.muscle]: { title: choiceTitle.muscle, Component: choice('muscle'), place: 'sheet', tab: 'more' },
-  [sheetName.level]: { title: choiceTitle.level, Component: choice('level'), place: 'sheet', tab: 'more' },
-  [sheetName.sort]: { title: choiceTitle.sort, Component: choice('sort'), place: 'sheet', tab: 'more' },
+  [sheetName.muscle]: { title: choiceTitle.muscle, Component: choice('muscle'), place: 'sheet', tab: 'more', under: 'library' },
+  [sheetName.level]: { title: choiceTitle.level, Component: choice('level'), place: 'sheet', tab: 'more', under: 'library' },
+  [sheetName.sort]: { title: choiceTitle.sort, Component: choice('sort'), place: 'sheet', tab: 'more', under: 'library' },
 };
