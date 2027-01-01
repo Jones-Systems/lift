@@ -1,50 +1,51 @@
-// Real people: groups, chat, sharing a workout, and a trainer. Coach, the AI, is in Coach.tsx and has no tab.
-import { useState } from 'react';
+// Real people: your groups, their chats, sharing a workout, and a trainer or therapist. Coach, the AI, is in Coach.tsx and has no tab.
 import { View } from 'react-native';
-import { longDay, sayDay } from '../../core/dates';
-import { countSets, nameOf, plural } from '../../core/facts';
+import { TODAY } from '../../core/dates';
+import { beginWorkout, plural, todays } from '../../core/facts';
 import type { Screens } from '../../core/screen';
 import { useForm } from '../../core/store';
-import type { Params } from '../../core/types';
-import { Button, Buttons, Empty, Field, IconButton, Note, Page, Row, Rows, Section, SetLines, SheetBody, Stack, Txt } from '../../kit';
+import type { Facts } from '../../core/types';
+import { Button, Buttons, IconButton, Page, Row, Rows, Section, Txt } from '../../kit';
 import { makeStyles, size, space } from '../../look';
-import { Crew } from './Crew';
-import { groupName, groups, peopleStart, type Message } from './groups';
+import { AboutYou } from './AboutYou';
+import { Crew, NoCrew } from './Crew';
+import { Face } from './Face';
+import { FindGroup, Group, Join, Manage, MessageSheet, Person, usePeople } from './Group';
+import { friendsOf, groups, isIn, messagesOf, moreGroups, movedToday, myGroups, peopleStart, proStart, type Group as GroupType, type PeopleKept } from './groups';
+import { ChatAdd, ChatLog, Share } from './Share';
+import { PRO, Trainer, waiting } from './Trainer';
 
 function People() {
-  const { go, mine } = useForm(), [kept] = mine('people', peopleStart), mineToo = groups.filter((g) => !kept.left.includes(g.id));
-  return <Page testID="people" title="People">
-    {mineToo.length ? mineToo.map((g) => <Section key={g.id} title={g.name} action="Open" onAction={() => go('group', { id: g.id })}><Crew group={g} /><Rows><Row icon="message-circle" testID={`chat-${g.id}`} title="Chat" sub={`${g.messages.at(-1)!.from}: ${g.messages.at(-1)!.text}`} onPress={() => go('group', { id: g.id })} /></Rows></Section>) : <Empty title="No group yet">Ask a friend for their invite link, or start a group of your own.</Empty>}
-    <Section title="A professional"><Rows><Row icon="user-round" title="Trainer or therapist" sub={kept.trainer ? 'Can see your workouts' : 'Share only what you choose'} onPress={() => go('trainer')} /></Rows></Section>
+  const { s, go } = useForm(), styles = useStyles(), [kept, keep] = usePeople(), mine = myGroups(kept), [first, ...rest] = mine, asked = moreGroups.filter((g) => g.from && !isIn(kept, g.id) && !kept.declined.includes(g.id)), ideas = waiting(s, kept.trainer), on = kept.trainer.stage === 'on';
+  return <Page testID="people" title="People" trailing={first ? <IconButton icon="plus" label="Start or join a group" testID="group-new" onPress={() => go('find-group')} /> : undefined}>
+    {first ? <Section title={first.name} action="Open" onAction={() => go('group', { id: first.id })}><Crew group={first} /><Rows><ChatRow group={first} /></Rows></Section> : <Section title="Work out with people you know"><NoCrew /></Section>}
+    {rest.length ? <Section title="Your other groups"><Rows>{rest.map((g) => { const moved = friendsOf(kept, g).filter(movedToday).length, last = messagesOf(kept, g).at(-1); return <Row key={g.id} testID={`group-${g.id}`} left={<Face box="small" name={g.name} />} title={g.name} sub={moved ? `${plural(moved, 'person has', 'people have')} moved today` : last ? `${last.from}: ${last.text || last.log?.name}` : 'Only you so far'} onPress={() => go('group', { id: g.id })} />; })}</Rows></Section> : null}
+    {asked.map((g) => <View key={g.id} testID={`asked-${g.id}`} style={styles.asked}><Txt role="bodyStrong">{`${g.from} asked you to join ${g.name}`}</Txt><Txt tone="soft">{`${g.about} ${g.friends.length} people.`}</Txt><Buttons><Button fill small label="Have a look" testID={`look-${g.id}`} onPress={() => go('join', { id: g.id })} /><Button fill small kind="quiet" label="No thanks" testID={`decline-${g.id}`} onPress={() => keep({ declined: [...kept.declined, g.id] }, 'Invitation removed. Nobody is told.')} style={styles.light} /></Buttons></View>)}
+    <Section title="A real trainer or therapist"><Rows><Row testID="people-trainer" left={on ? <Face box="small" name={PRO.name} /> : undefined} icon={on ? undefined : 'user-round'} title={on ? PRO.name : 'Someone you already work with'} sub={on ? (ideas ? `${plural(ideas, 'suggestion')} for you` : PRO.job) : kept.trainer.stage === 'sent' ? 'Your link is waiting to be opened' : 'They see what you choose, and suggest changes'} onPress={() => go('trainer')} /></Rows></Section>
   </Page>;
 }
-function GroupPage({ p }: { p: Params }) {
-  const { s, go, home, mine } = useForm(), styles = useStyles(), [kept, keep] = mine('people', peopleStart), [words, setWords] = useState(''), [to, setTo] = useState<Message | null>(null), [safety, setSafety] = useState(false), g = groups.find((x) => x.id === p.id);
-  if (!g || kept.left.includes(g.id)) return <Page title="Group"><Empty title="You're not in this group" /></Page>;
-  const all = [...g.messages, ...kept.sent].filter((m) => !kept.hushed.includes(m.from)), tops = all.filter((m) => !m.to);
-  const send = () => { const text = words.trim(); if (!text) return; keep({ sent: [...kept.sent, { id: `you-${kept.sent.length}`, from: 'You', text, to: to?.id }] }); setWords(''); setTo(null); };
-  const line = (m: Message, under: boolean) => { const x = m.session ? s.sessions.find((y) => y.id === m.session) : undefined; return <View key={m.id} style={[styles.message, under && styles.under, m.from === 'You' && styles.own]}><Txt role="meta" tone="soft">{m.from}</Txt>{m.text ? <Txt>{m.text}</Txt> : null}{x ? <View style={styles.shared}><Txt role="bodyStrong">{`${x.name}, ${sayDay(x.date)}`}</Txt>{x.moves.map((y) => <View key={y.id}><Txt role="meta">{nameOf(y.id)}</Txt><SetLines id={y.id} sets={y.sets} /></View>)}</View> : null}{under ? null : <Button small kind="plain" label="Reply" spoken={`Reply to ${m.from}`} onPress={() => setTo(m)} style={styles.reply} />}</View>; };
-  return <Page testID="group" title={g.name} trailing={<IconButton icon="shield-check" label="Safety" on={safety} testID="group-safety" onPress={() => setSafety(!safety)} />}
-    footer={<Stack gap="s8">{to ? <View style={styles.replying}><Txt role="meta" style={styles.grow}>{`Replying to ${to.from}`}</Txt><IconButton bare icon="x" label="Stop replying" onPress={() => setTo(null)} /></View> : null}<View style={styles.composer}><View style={styles.grow}><Field hideLabel label="Message" placeholder="Message" value={words} onChangeText={setWords} onSubmitEditing={send} /></View><IconButton icon="send" label="Send" testID="group-send" disabled={!words.trim()} onPress={send} /></View></Stack>}>
-    {safety ? <Rows>{g.friends.map((f) => <Row key={f.id} title={kept.hushed.includes(f.name) ? `Show ${f.name}'s messages` : `Block ${f.name}`} plain onPress={() => (kept.hushed.includes(f.name) ? keep({ hushed: kept.hushed.filter((x) => x !== f.name) }, `You'll see ${f.name} again.`) : keep({ hushed: [...kept.hushed, f.name] }, `${f.name} is blocked. They aren't told.`))} />)}<Row tone="stop" title="Leave this group" plain onPress={() => { home('people'); keep({ left: [...kept.left, g.id] }, `You left ${g.name}.`); }} /></Rows> : null}
-    <Crew group={g} />
-    <Button kind="quiet" icon="share" label="Share a workout here" onPress={() => go('share', {})} />
-    <Stack gap="s20">{tops.map((m) => <Stack key={m.id} gap="s8">{line(m, false)}{all.filter((x) => x.to === m.id).map((x) => line(x, true))}</Stack>)}</Stack>
-  </Page>;
+function ChatRow({ group }: { group: GroupType }) {
+  const { go } = useForm(), styles = useStyles(), [kept] = usePeople(), last = messagesOf(kept, group).at(-1), fresh = kept.read.includes(group.id) ? 0 : group.fresh ?? 0;
+  return <Row icon="message-circle" testID={`chat-${group.id}`} title="Chat" sub={last ? `${last.from}: ${last.text || last.log?.name}` : 'Say hello'} spoken={`Chat. ${fresh ? `${fresh} new. ` : ''}${last ? `${last.from}: ${last.text || last.log?.name}` : 'Say hello'}`} right={fresh ? <View style={styles.fresh}><Txt role="caption" tone="onAction">{`${fresh} new`}</Txt></View> : undefined} onPress={() => go('group', { id: group.id, view: 'chat' })} />;
 }
-function Share({ p }: { p: Params }) {
-  const { s, back, mine } = useForm(), [kept, keep] = mine('people', peopleStart), [note, setNote] = useState(''), x = s.sessions.find((y) => y.id === p.id) ?? s.sessions[0]; if (!x) return <SheetBody><Empty title="Nothing to share yet">Your first workout can go here.</Empty></SheetBody>;
-  return <SheetBody testID="share-sheet" footer={<Button label={`Send to ${groupName('movers')}`} testID="share-send" onPress={() => { back(); keep({ sent: [...kept.sent, { id: `you-${kept.sent.length}`, from: 'You', text: note.trim(), session: x.id }] }, `Shared with ${groupName('movers')}.`); }} />}>
-    <Txt tone="soft">{`${x.name}, ${longDay(x.date)}. ${plural(countSets(x.moves), 'set')}. They see every set, nothing else.`}</Txt><Field label="Say something (optional)" value={note} onChangeText={setNote} /><Stack gap="s16">{x.moves.map((m) => <Stack key={m.id} gap="s4"><Txt role="bodyStrong">{nameOf(m.id)}</Txt><SetLines id={m.id} sets={m.sets} /></Stack>)}</Stack></SheetBody>;
-}
-function Trainer() {
-  const { mine } = useForm(), [kept, keep] = mine('people', peopleStart);
-  return <Page testID="trainer" title="Trainer or therapist"><Txt>Send a trainer or physical therapist a private link. They can read your workouts and suggest changes. You approve each one.</Txt><Note icon="lock" title="They never see">Your group chats, health answers, or anything you don't turn on.</Note><Buttons><Button fill kind={kept.trainer ? 'stop' : 'main'} label={kept.trainer ? 'Stop sharing' : 'Make a link'} onPress={() => keep({ trainer: !kept.trainer }, kept.trainer ? 'Sharing is off.' : 'Link made (sample).')} /></Buttons></Page>;
-}
+
+const kept = (patch: Partial<PeopleKept>) => (f: Facts): Facts => ({ ...f, areas: { ...f.areas, people: { ...peopleStart, ...f.areas.people, ...patch } } });
+const on = { ...proStart, stage: 'on' as const }, alone = { left: groups.map((g) => g.id), declined: moreGroups.map((g) => g.id) };
+const working = (f: Facts) => (todays(f) ? beginWorkout(f, todays(f)!, Date.now() - 4 * 60_000) : f);
+/** A new person's first look: a group with nobody in it yet. */
+const own: GroupType = { id: 'own-1', name: 'The Wednesday walkers and lifters of Maple Street', friends: [], messages: [] };
 export const screens: Screens = {
-  people: { title: 'People', Component: People, place: 'tab', states: { none: (f) => ({ ...f, areas: { ...f.areas, people: { left: groups.map((g) => g.id) } } }) } },
-  group: { title: 'Group', Component: GroupPage, place: 'page', tab: 'people', lift: 72, sample: { id: 'movers' } }, share: { title: 'Share a workout', Component: Share, place: 'sheet', tab: 'people' }, trainer: { title: 'Trainer', Component: Trainer, place: 'page', tab: 'people' },
+  people: { title: 'People', Component: People, place: 'tab', states: { none: kept(alone), quiet: kept({ left: ['movers'] }), big: kept({ left: ['movers', 'family'], joined: ['sunday'] }), started: working, trainer: kept({ trainer: on }), alone: kept({ ...alone, made: [own] }) } },
+  group: { title: 'Group', Component: Group, place: 'page', tab: 'people', lift: 72, sample: { id: 'movers' }, states: { big: kept({ joined: ['sunday'] }), started: working, new: kept({ made: [own] }), told: kept({ sent: [{ id: 'you-0', group: 'movers', from: 'You', day: TODAY, time: 'Now', text: 'Slow and steady helped me too.', to: 'm2' }] }) } },
+  'group-manage': { title: 'Manage', Component: Manage, place: 'page', tab: 'people', under: 'group', sample: { id: 'movers' } },
+  'find-group': { title: 'Start or join a group', Component: FindGroup, place: 'page', tab: 'people' },
+  join: { title: 'Join a group', Component: Join, place: 'sheet', tab: 'people', under: 'find-group', sample: { id: 'sunday' } },
+  person: { title: 'About this person', Component: Person, place: 'sheet', tab: 'people', under: 'group', sample: { id: 'robin', group: 'movers' } },
+  message: { title: 'This message', Component: MessageSheet, place: 'sheet', tab: 'people', under: 'group', sample: { id: 'm3', group: 'movers' } },
+  'chat-add': { title: 'Add to the chat', Component: ChatAdd, place: 'sheet', tab: 'people', under: 'group', sample: { group: 'movers', view: 'chat' } },
+  'chat-log': { title: 'Log for the group', Component: ChatLog, place: 'sheet', tab: 'people', under: 'group', sample: { group: 'movers', view: 'chat' } },
+  share: { title: 'Share a workout', Component: Share, place: 'sheet', tab: 'people' },
+  trainer: { title: 'Trainer or therapist', Component: Trainer, place: 'page', tab: 'people', states: { on: kept({ trainer: on }), sent: kept({ trainer: { ...proStart, stage: 'sent' } }), ended: kept({ trainer: { ...proStart, stage: 'ended' } }), floor: (f) => ({ ...kept({ trainer: on })(f), profile: { ...f.profile, limits: ['floor'] } }) } },
+  'about-you': { title: 'What Coach knows about you', Component: AboutYou, place: 'page', tab: 'more', states: { limits: (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'], helped: ['balance'] }, areas: { ...f.areas, body: { sore: ['knee'], avoid: 'Lifting over my head' } } }), empty: (f) => ({ ...f, sessions: [], areas: { ...f.areas, coach: { notes: [] } } }) } },
 };
-const useStyles = makeStyles(({ c }) => ({
-  grow: { flex: 1 }, composer: { flexDirection: 'row', gap: space.s8, alignItems: 'center' }, replying: { flexDirection: 'row', alignItems: 'center' }, message: { backgroundColor: c.panel, borderRadius: size.card, borderWidth: size.line, borderColor: c.line, padding: space.s16, paddingBottom: space.s12, gap: space.s4 }, under: { marginLeft: space.s32 }, own: { backgroundColor: c.chosen }, reply: { alignSelf: 'flex-start', paddingHorizontal: 0 }, shared: { gap: space.s8, paddingTop: space.s8 },
-}));
+const useStyles = makeStyles(({ c }) => ({ asked: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 }, light: { backgroundColor: c.panel }, fresh: { backgroundColor: c.action, borderRadius: size.chip, paddingHorizontal: space.s12, paddingVertical: space.s4 } }));

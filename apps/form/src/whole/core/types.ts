@@ -43,7 +43,7 @@ export type FirstResult = {
   /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
   textSize?: TextSize; palette?: PaletteId; /** Pictures hold still. */ calm?: boolean; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
   /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; moves: FirstMove[] }[];
-  /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
+  /** Where the main plan is done, as it is said: "At home". */ place?: string; /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
 };
 
 /** The facts a change can touch, and Undo puts back. */

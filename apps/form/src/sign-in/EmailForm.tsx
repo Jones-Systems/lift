@@ -22,7 +22,7 @@ function Entry({ label, bad, help, end, inputRef, ...rest }: TextInputProps & { 
   const { c } = useSignInLook(), type = useInputType('body'), [focus, setFocus] = useState(false);
   return <View style={part.label}><Words role="bodyStrong">{label}</Words>
     <View style={[part.input, { flexDirection: 'row', alignItems: 'center', backgroundColor: c.field, borderColor: bad ? c.stop : focus ? c.action : c.line }, (bad || focus) && part.inputBad]}>
-      <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint={bad ?? help ?? undefined} aria-invalid={!!bad} autoCapitalize="none" autoCorrect={false} {...type.scaling} {...rest} onFocus={() => setFocus(true)} onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }} style={[type.style, { flex: 1, minWidth: 0, minHeight: part.show.minHeight, color: c.ink, outlineWidth: 0 }]} />{end}
+      <TextInput ref={inputRef} accessibilityLabel={label} accessibilityHint={bad ?? help ?? undefined} aria-invalid={!!bad} autoCapitalize="none" autoCorrect={false} {...type.scaling} {...rest} onFocus={() => setFocus(true)} onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }} style={[type.style, { flex: 1, minWidth: 0, minHeight: part.show.minHeight, color: c.ink, outlineStyle: 'solid', outlineWidth: 0 }]} />{end}
     </View>{bad ? <Words bad live>{bad}</Words> : help ? <Words soft>{help}</Words> : null}</View>;
 }
 const looksRight = (email: string) => /^\S+@\S+\.\S+$/.test(email.trim());

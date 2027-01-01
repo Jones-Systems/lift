@@ -62,7 +62,9 @@ describe('short sessions', () => {
   test('rests half a minute, so it stays short', () => { const f = logSet(beginWorkout(sample(), shortFor(sample(), first)!, T0), T0); expect(f.live!.restEnds).toBe(T0 + 30_000); });
   test('Start goes straight into the workout, and every set lands in history', async () => {
     await open('snacks'); await press('where-wall'); expect(screen.getByTestId('short-name')).toHaveTextContent(/by a wall/); await press('minutes-2'); await press('another'); await press('short-start');
-    await press('log'); await press('skip-rest'); await press('log'); await press('finish'); expect(screen.getByTestId('finish-done')).toBeTruthy(); await press('finish-done'); await press('tab-more'); expect(screen.getByTestId('so-far')).toHaveTextContent(/So far.*4 short sessions/);
+    // A tap straight after Log is taken as a slip, so time passes between taps as it does for a person.
+    let ahead = 0; const real = Date.now.bind(Date), clock = jest.spyOn(Date, 'now').mockImplementation(() => real() + ahead); for (const id of ['log', 'skip-rest', 'log']) { ahead += 1000; await press(id); } clock.mockRestore();
+    expect(screen.getByTestId('finish-done')).toBeTruthy(); await press('finish-done'); await press('tab-more'); expect(screen.getByTestId('so-far')).toHaveTextContent(/So far.*4 short sessions/);
   });
   test('adds up plainly', () => { expect(Math.round(ahead(4, 3).month)).toBe(52); expect([sayTime(52), sayTime(60), sayTime(312), sayTime(624)]).toEqual(['52 min', '1 hour', '5 hours', '10½ hours']); });
 });
