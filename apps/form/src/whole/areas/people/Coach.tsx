@@ -17,7 +17,7 @@ export function Coach() {
     if (a.change) change(...a.change); if (a.go) { const [name, p] = a.go; go(name, p); coach(true); }
   };
   return <View testID="coach" style={styles.room}>
-    <Button small kind="plain" icon="user-round" label="What I know about you" testID="coach-about" onPress={() => go('about-you')} style={styles.about} />
+    <Button small kind="plain" icon="user-round" label="About you" testID="coach-about" onPress={() => go('about-you')} style={styles.about} />
     <ScrollView ref={scroll} style={styles.grow} contentContainerStyle={styles.lines} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>{lines.map((x, i) => <View key={i} style={x.you ? styles.you : styles.coach}><Txt tone={x.you ? 'onAction' : 'ink'}>{x.text}</Txt></View>)}
       {last.options && !hearing ? <Chips label="Answers">{last.options.map((x) => <Chip key={x} label={x} onPress={() => say(x)} />)}</Chips> : null}</ScrollView>
     <View style={[styles.foot, { paddingBottom: bottom + space.s8 }]}>{hearing ? <Hearing onDone={(text) => { setHearing(false); if (text) say(text); }} />

@@ -7,7 +7,7 @@ import { announceScreen } from '../../../gallery/announce';
 import { IS_WEB, L } from '../../../variants/a/theme';
 import type { FirstLaunchProps } from '../index';
 import { Button, Chip, Chips, Txt } from '../../kit';
-import { makeStyles } from '../../look';
+import { makeStyles, useLook } from '../../look';
 import { AboutYou, Review } from './AboutYou';
 import { answer, begin, changeUnits, costOf, fromHealth, passOn, reword, undo, type Interruption, type Session } from './coach';
 import { Conversation, TopBar } from './Conversation';
@@ -28,7 +28,7 @@ const HEALTH = Object.fromEntries([['age', 61], ['weight', 158], ['height', 65]]
 const top = L.viewport.safeTop, bottom = L.viewport.safeBottom;
 
 export function FirstLaunch({ onDone }: FirstLaunchProps) {
-  const s = useStyles(), [start] = useState(asked), [person, setPerson] = useState<Person | 'nobody'>(start.person), sample = person === 'nobody' ? PEOPLE[0] : person;
+  const s = useStyles(), { roomy } = useLook(), [start] = useState(asked), [person, setPerson] = useState<Person | 'nobody'>(start.person), sample = person === 'nobody' ? PEOPLE[0] : person;
   const [session, setSession] = useState<Session>(() => start.session ?? begin(sample.name, 'Apple')), [page, setPage] = useState<Page>(start.page ?? 'welcome'), [back, setBack] = useState<Page>('talk');
   const [draft, setDraft] = useState(''), [typing, setTyping] = useState(false), [talking, setTalking] = useState(!!start.talking), [sheet, setSheet] = useState<SheetId | null>(start.sheet ?? null), [focus, setFocus] = useState<string | null>(start.focus ?? null), [notice, setNotice] = useState<string | null>(null), [safety, setSafety] = useState<Interruption>(start.safety ?? null);
   /** Null until they have chosen whether an AI may read their words. */ const [allowed, setAllowed] = useState<boolean | null>(session.turns.length ? true : null), waiting = useRef<{ words: string; how: 'typed' | 'said' } | null>(null);
@@ -61,7 +61,7 @@ export function FirstLaunch({ onDone }: FirstLaunchProps) {
       {page === 'review' ? <Review session={session} top={top} notice={notice} onUndo={undoEdit} onChange={edited} onBack={() => go('talk')} onConfirm={() => go('plan')} onUrgent={() => setSafety('urgent')} /> : null}
       {page === 'plan' ? <PlanMade plan={makePlan(session.known)} known={session.known} top={top} bottom={bottom} onBack={() => go('review')} onAbout={() => about()} onStart={() => onDone(resultOf(session.known, session.units))} /> : null}
       {/* The box stays where it is when it loses focus, or a tap on Send would miss it. */}
-      {chat ? <View style={{ paddingBottom: typing && !IS_WEB ? 0 : bottom }}><Composer value={draft} onChange={setDraft} onSend={() => send(draft, 'typed')} onTalk={talk} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} hint={page !== 'talk' ? 'Tell me what to change' : session.turns.length ? 'Type your answer' : 'Type here'} /></View> : null}
+      {chat ? <View style={{ paddingBottom: typing && !IS_WEB ? 0 : bottom }}><Composer value={draft} onChange={setDraft} onSend={() => send(draft, 'typed')} onTalk={talk} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} hint={page !== 'talk' ? (roomy ? 'Change something' : 'Tell me what to change') : session.turns.length ? 'Type your answer' : 'Type here'} /></View> : null}
     </KeyboardAvoidingView>
     {talking ? <View style={s.over} aria-hidden={!!sheet}><Talking key={person === 'nobody' ? 'nobody' : person.id} ask={session.ask} known={session.known} units={session.units} start={draft} top={top} bottom={bottom} who={person === 'nobody' ? 'Nobody speaks' : `${person.name}’s sample voice`} speech={person === 'nobody' ? null : sayingFor(person, session.ask.id, session.tries[session.ask.id] ?? 0)} onDone={(words) => send(words, 'said')} onType={(words) => { setDraft(words); setTalking(false); }} onWho={() => setSheet('who')} /></View> : null}
     {safety ? <SafetyPage kind={safety} words={safety === 'urgent' ? session.trigger : null} known={session.known} top={top} bottom={bottom} onGoOn={() => { setSafety(null); setSession({ ...session, interruption: null, trigger: null }); }} /> : null}

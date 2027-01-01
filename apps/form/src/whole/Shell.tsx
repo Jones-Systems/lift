@@ -41,6 +41,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
     const First = (first && firstLaunches[first]) || firstLaunches.simple;
     return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => fromFirst(facts, result))} /><SimulatedChrome /></View>;
   }
+  const lift = screens[nav.stacks[nav.tab].at(-1)?.name ?? '']?.lift;
   const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered;
   const dock = size.tabs + SAFE_BOTTOM + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
   return <View testID="form-app" style={styles.app}>
@@ -48,10 +49,10 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
       {TAB_IDS.filter((id) => id === nav.tab || visited.includes(id)).map((id) => <Stack key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} spot={{ place: 'page', top: SAFE_TOP + space.s8, bottom }} />)}
       {strip ? <Strip /> : null}
       <Tabs />
-      <View style={[styles.coachSpot, { bottom: dock + space.s12 + (screens[nav.stacks[nav.tab].at(-1)?.name ?? '']?.lift ?? 0) }]}><CoachButton /></View>
+      {lift === null ? null : <View style={[styles.coachSpot, { bottom: dock + space.s12 + (lift ?? 0) }]}><CoachButton /></View>}
     </Behind>
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 }} /></Behind> : null}
-    {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
+    {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered || lift === null} /> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Sheet title="Coach" light tall><Coach /></Sheet> : null}
     <SimulatedChrome />

@@ -65,7 +65,8 @@ export function askFor(id: AskId, k: Known, units: Units, again = false): Ask {
   const q = (line: string, why: string, examples: readonly string[] = [], more: Partial<Ask> = {}): Ask => ({ id, line, why, examples, canPass: true, ...more });
   const floorWish = k.wants.find((w) => /\b(?:floor|ground)\b/i.test(w.said)), sore = openSore(k), floor = k.limits.floor;
   switch (id) {
-    case 'open': case 'more': return q('Tell me a bit about you, and what you’d like to be able to do.', 'Say as much or as little as you like. I’ll only ask about what’s missing.', [], { canPass: false });
+    case 'more': return q('What would you like me to know?', 'Anything that has changed, or that I got wrong.', [], { canPass: false });
+    case 'open': return q('Tell me a bit about you, and what you’d like to be able to do.', 'Say as much or as little as you like. I’ll only ask about what’s missing.', [], { canPass: false });
     case 'wants': return q(again ? 'Is there one thing you’d like to find easier?' : 'What would you like to be able to do?', 'Your plan is built around it.', ['Pick up my grandchildren', 'Carry the shopping upstairs', 'Feel stronger']);
     case 'worse': return q(`${upper(`your ${soreName(sore ?? { area: 'other', side: null })}`)}: is it new, severe or getting worse?`, 'If it is, it should be checked before you train it, and I’ll leave it out until then.', [], { fixed: ['No, none of those', 'Yes', 'I’m not sure'], canPass: false });
     case 'cleared': { const warned = k.conditions.some((c) => c.warning); return q(warned ? 'Has a doctor or nurse looked at this, and agreed to you exercising?' : 'Has your doctor or nurse agreed to you exercising?', `${k.conditions.length ? `You mentioned ${list(k.conditions.map((c) => (c.warning ? quote(c.said) : c.words)))}. ` : ''}I’m not a clinician, so I can’t tell you whether to start. They can.`, [], { fixed: ['Yes, they’ve agreed', 'Not yet, I’ll ask'], canPass: false }); }

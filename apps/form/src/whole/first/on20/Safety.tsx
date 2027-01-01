@@ -26,13 +26,14 @@ export function SafetyPage({ kind, words, known, top, bottom, onGoOn }: { kind: 
         <Txt role="bodyStrong">Stop exercising and call 911 or go to an emergency department if you have any one of these:</Txt>
         <Bullets lines={RED_FLAGS} tone="stop" />
         <Txt>Form can’t assess symptoms. If you’re unsure, contact a clinician.</Txt>
+        {words ? <Txt>I can still make your plan, but it will wait until a doctor or nurse has agreed.</Txt> : null}
       </> : <>
         <Txt>New, severe or worsening pain should be checked by a clinician before you train it.</Txt>
         <Txt>{`Until then, your plan skips movements that load your ${list(places)}. You can still train the rest of you.`}</Txt>
         <Txt tone="soft">When it’s been checked, tell me, and I’ll bring those movements back.</Txt>
       </>}
     </ScrollView>
-    <View style={[s.foot, { paddingBottom: bottom + space.s8 }]}>{urgent && words ? <Txt role="meta">I can still make your plan, but it will wait until a doctor or nurse has agreed.</Txt> : null}<Button label={urgent ? 'I’ve read this' : 'I understand'} onPress={onGoOn} testID="on20-safety-on" /></View>
+    <View style={[s.foot, { paddingBottom: bottom + space.s8 }]}><Button label={urgent ? 'I’ve read this' : 'I understand'} onPress={onGoOn} testID="on20-safety-on" /></View>
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({

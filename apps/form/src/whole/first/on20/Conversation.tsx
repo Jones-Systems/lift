@@ -52,13 +52,13 @@ function Past({ turn }: { turn: Turn }) {
 
 /** Your last words. Tap them and they can be changed right there; everything is then understood again. */
 function LastWords({ turn, onReword }: { turn: Turn; onReword: (words: string) => void }) {
-  const s = useStyles(), [edit, setEdit] = useState<string | null>(null), long = turn.words.length > z.long, fixed = turn.passed && turn.words === 'I’d rather not say';
+  const s = useStyles(), [edit, setEdit] = useState<string | null>(null), long = turn.words.length > z.long, cut = turn.words.lastIndexOf(' ', z.shown), fixed = turn.passed && turn.words === 'I’d rather not say';
   const save = () => { if (edit?.trim() && edit !== turn.words) onReword(edit); setEdit(null); };
   if (edit !== null) return <View style={s.editing}><Words testID="on20-reword" value={edit} onChange={setEdit} label="Change what you said" autoFocus onSubmit={save} />
     <View style={s.ends}><Button small label="Done" onPress={save} testID="on20-reword-done" /><Button small kind="plain" label="Leave it" onPress={() => setEdit(null)} /></View></View>;
   return <View style={s.said}>
     <Txt role="meta" tone="soft">{fixed ? 'You said' : long ? 'You said. Tap to see it all or change it.' : 'You said. Tap to change it.'}</Txt>
-    <Tap testID="on20-last-words" disabled={fixed} label={`You said: ${turn.words}`} hint="Opens your words to change them" onPress={() => setEdit(turn.words)}><Lit words={turn.words} lights={turn.lights} lines={long ? z.wordsMost : undefined} /></Tap>
+    <Tap testID="on20-last-words" disabled={fixed} label={`You said: ${turn.words}`} hint="Opens your words to change them" onPress={() => setEdit(turn.words)}><Lit words={long ? `${turn.words.slice(0, cut).replace(/[\s,.;]+$/, '')}…` : turn.words} lights={long ? turn.lights.filter((l) => l.end <= cut) : turn.lights} /></Tap>
   </View>;
 }
 

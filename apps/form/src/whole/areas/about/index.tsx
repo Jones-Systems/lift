@@ -22,7 +22,7 @@ function useTell() {
 }
 function About() {
   const { s, change, go } = useForm(), kept = keptOf(s), [draft, setDraft] = useState(''), telling = useTell();
-  return <Page testID="about-you" title="About you" footer={<Composer value={draft} onChange={setDraft} hint="Tell me something new" onSend={() => { if (telling(draft)) setDraft(''); }} onTalk={() => go('tell-coach')} />}>
+  return <Page testID="about-you" title="About you" footer={<Composer value={draft} onChange={setDraft} bare hint="Something new" onSend={() => { if (telling(draft)) setDraft(''); }} onTalk={() => go('tell-coach')} />}>
     <Txt tone="soft">{kept.planned ? ABOUT_LINE : 'Coach knows your workouts, but you haven’t told it about yourself yet. Talk or type below.'}</Txt>
     <AboutList session={carryOn(kept)} onChange={(next, said) => change(said === 'Changed.' ? 'Changed. Your plan follows.' : said, (f) => keep(f, next.known))} />
   </Page>;
@@ -35,6 +35,6 @@ function Tell() {
 /** As it is after an invented person's first conversation. */
 const told = (f: Facts): Facts => fromFirst(f, resultOf(played(PEOPLE[0]).known, 'lb'));
 export const screens: Screens = {
-  'about-you': { title: 'About you', Component: About, place: 'page', tab: 'more', lift: 76, states: { told } },
+  'about-you': { title: 'About you', Component: About, place: 'page', tab: 'more', lift: null, states: { told } },
   'tell-coach': { title: 'Talk to Coach', Component: Tell, place: 'cover', tab: 'more', under: 'about-you', states: { told } },
 };

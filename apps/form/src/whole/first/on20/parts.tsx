@@ -13,14 +13,14 @@ import { z } from './tokens';
 /** Your own words, with every stretch that was understood marked. */
 /** In a browser, the space at the end of a line would be highlighted too. */
 const WRAP = IS_WEB ? ({ whiteSpace: 'pre-line' } as object) : undefined;
-export function Lit({ words, lights, role = 'body', lines }: { words: string; lights: readonly Light[]; role?: 'body' | 'sectionTitle'; lines?: number }) {
+export function Lit({ words, lights, role = 'body' }: { words: string; lights: readonly Light[]; role?: 'body' | 'sectionTitle' }) {
   const s = useStyles(), bits: { text: string; lit: boolean }[] = []; let at = 0;
   for (const l of lights) { if (l.start > at) bits.push({ text: words.slice(at, l.start), lit: false }); bits.push({ text: words.slice(l.start, l.end), lit: true }); at = l.end; }
   if (at < words.length) bits.push({ text: words.slice(at), lit: false });
-  return <Txt role={role} numberOfLines={lines} style={WRAP}>{bits.map((b, i) => (b.lit ? <Txt key={i} role={role} style={s.lit}>{b.text}</Txt> : b.text))}</Txt>;
+  return <Txt role={role} style={WRAP}>{bits.map((b, i) => (b.lit ? <Txt key={i} role={role} style={s.lit}>{b.text}</Txt> : b.text))}</Txt>;
 }
 /** A short quote of theirs, marked the same way wherever it appears. */
-export const Yours = ({ children }: { children: string }) => <Txt style={useStyles().lit}>{`“${children}”`}</Txt>;
+export const Yours = ({ children }: { children: string }) => <Txt style={[useStyles().lit, WRAP]}>{`“${children}”`}</Txt>;
 
 /** A field set in the page's own type, so changing words feels like changing the page. */
 export function Words({ value, onChange, label, role = 'body', autoFocus, onSubmit, placeholder, onFocus, onBlur, style, testID, most }: {
@@ -37,9 +37,9 @@ export function Words({ value, onChange, label, role = 'body', autoFocus, onSubm
 const BARE = { outlineStyle: 'none', resize: 'none' } as object;
 
 /** Typing and talking side by side, always there and the same size. */
-export function Composer({ value, onChange, onSend, onTalk, onFocus, onBlur, hint = 'Type here' }: { value: string; onChange: (x: string) => void; onSend: () => void; onTalk: () => void; onFocus?: () => void; onBlur?: () => void; hint?: string }) {
+export function Composer({ value, onChange, onSend, onTalk, onFocus, onBlur, hint = 'Type here', bare }: { /** Inside a page's own footer, which already has the line and the margins. */ bare?: boolean; value: string; onChange: (x: string) => void; onSend: () => void; onTalk: () => void; onFocus?: () => void; onBlur?: () => void; hint?: string }) {
   const s = useStyles(), [on, setOn] = useState(false), ready = value.trim() !== '';
-  return <View style={s.composer} testID="on20-composer">
+  return <View style={[s.composer, bare && s.bare]} testID="on20-composer">
     <View style={[s.box, on && s.boxOn]}>
       <Words testID="on20-type" value={value} onChange={onChange} label={hint} placeholder={hint} most={z.most} onSubmit={ready ? onSend : undefined} onFocus={() => { setOn(true); onFocus?.(); }} onBlur={() => { setOn(false); onBlur?.(); }} style={s.boxInput} />
       {ready ? <Tap testID="on20-send" label="Send" onPress={onSend} style={s.send}><Icon name="send" tone="onAction" box={size.iconSmall} /></Tap> : null}
@@ -114,11 +114,12 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   fill: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, lit: { backgroundColor: c.chosen, color: c.ink },
   input: { color: c.ink, padding: 0, width: '100%', textAlignVertical: 'top' },
   composer: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'stretch' : 'flex-end', gap: space.s8, paddingHorizontal: size.gutter, paddingVertical: space.s8, backgroundColor: c.page, borderTopWidth: size.line, borderTopColor: c.line },
+  bare: { paddingHorizontal: 0, paddingVertical: 0, borderTopWidth: 0 },
   box: { flexGrow: roomy ? 0 : 1, flexShrink: 1, flexBasis: roomy ? 'auto' : 0, ...z.field, flexDirection: 'row', alignItems: 'flex-end', gap: space.s8, borderRadius: size.radius, borderWidth: z.line, borderColor: c.soft, backgroundColor: c.panel, paddingLeft: space.s20, paddingRight: space.s4 }, boxOn: { borderColor: c.action, borderWidth: z.edge },
   boxInput: { flex: 1, marginVertical: space.s14 }, send: { ...z.send, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', marginBottom: space.s4 },
   talk: { ...z.talk, backgroundColor: c.action, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, paddingHorizontal: space.s20 }, talkDown: { backgroundColor: c.actionDown },
   meter: { flexDirection: 'row', ...z.meter }, step: { ...z.step, backgroundColor: c.stageDeep }, stepDone: { backgroundColor: c.action },
-  row: { paddingHorizontal: space.s16, paddingVertical: space.s12, gap: space.s2, minHeight: size.target }, rowDown: { backgroundColor: c.quiet }, rowOpen: { backgroundColor: c.quiet, paddingVertical: space.s16, gap: space.s12 }, rowHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', justifyContent: 'space-between', alignItems: 'baseline', gap: space.s12 },
+  row: { paddingHorizontal: space.s16, paddingVertical: space.s12, gap: space.s2, minHeight: size.target }, rowDown: { backgroundColor: c.quiet }, rowOpen: { paddingVertical: space.s16, gap: space.s12 }, rowHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', justifyContent: 'space-between', alignItems: 'baseline', gap: space.s12 },
   edit: { backgroundColor: c.panel, borderRadius: size.small + space.s4, borderWidth: z.line, borderColor: c.soft, paddingHorizontal: space.s16, paddingVertical: space.s12 }, choice: { gap: space.s8 }, ends: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s12 },
   part: { gap: space.s12, marginTop: space.s24 }, bullets: { gap: space.s8 }, bulletLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.s12 }, bullet: { ...z.bullet, backgroundColor: c.action }, bulletStop: { backgroundColor: c.stop },
   changed: { flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.chosen, borderRadius: size.card, paddingLeft: space.s16, paddingRight: space.s8, paddingVertical: space.s8, marginTop: space.s12 }, undo: { backgroundColor: c.panel },

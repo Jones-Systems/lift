@@ -11,11 +11,11 @@ import { z } from './tokens';
 const WORDS = '“I can’t get down on the floor, and I want to get up from my chair.”', LIGHTS = [{ start: 1, end: 30, part: 'moves' as const }, { start: 46, end: 66, part: 'wants' as const }];
 
 export function Welcome({ top, bottom, onSignIn, onExisting }: { top: number; bottom: number; onSignIn: (x: Account) => void; onExisting: () => void }) {
-  const s = useStyles(), { roomy } = useLook();
+  const s = useStyles(), { roomy, short } = useLook();
   return <View style={s.page}><ScrollView style={s.page} contentContainerStyle={{ paddingBottom: bottom }} showsVerticalScrollIndicator={false} testID="on20-welcome">
     <View style={[s.hero, { paddingTop: top }]}>
       {roomy ? null : <View style={s.person}><Person id="sit-to-stand" /></View>}
-      <View style={roomy ? s.wide : s.words}><Txt role="display" accessibilityRole="header">Tell me about you</Txt><Txt tone="soft">Talk or type. I’ll make a strength plan that fits.</Txt></View>
+      <View style={roomy ? s.wide : s.words}><Txt role={short && !roomy ? 'pageTitle' : 'display'} accessibilityRole="header">Tell me about you</Txt><Txt tone="soft">Talk or type. I’ll make a strength plan that fits.</Txt></View>
     </View>
     <View style={s.body}>
       <View style={s.demo} accessible accessibilityLabel={`For example. You say: ${WORDS} You get: sit to stand, for getting up. Wall push-up, no floor needed.`}>
