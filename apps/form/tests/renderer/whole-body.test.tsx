@@ -57,6 +57,12 @@ describe('the plan around a sore spot', () => {
     f = answerSpot(f, spotOf(f), 'gone'); expect(soreSpots(f)).toEqual([]); expect(plan(f)).toBe(plan(sample()));
   });
   test('worse waits for someone to look, and is not asked away', () => { let f = addSpot(sample(), knee()); f = answerSpot(f, spotOf(f), 'worse'); expect(spotOf(f)).toMatchObject({ feel: 'wait', stage: 0 }); expect(due({ ...spotOf(f), ask: addDays(TODAY, -5) })).toBe(false); });
+  test('a spot waiting to be looked at stays waiting, whatever is said about it later', () => {
+    const f = addSpot(addSpot(sample(), knee({ feel: 'wait', signs: ['swollen'] })), newSpot({ place: 'knee', side: 'left', feel: 'sore' })); expect(soreSpots(f)).toHaveLength(1); expect(spotOf(f)).toMatchObject({ feel: 'wait', signs: ['swollen'] });
+  });
+  test('one yes opens the hold and the spot that started it, lighter first', () => {
+    const f = seen(putAway(addSpot(sample(), knee({ feel: 'wait', signs: ['severe'] })), { from: 'sign', items: ['severe'] }, T0), 'go'); expect(f.profile.onHold).toBe(false); expect(spotOf(f)).toMatchObject({ feel: 'hurts', stage: 1, signs: [] });
+  });
   test('ordinary soreness goes by itself', () => expect(soreSpots(addSpot(sample(), newSpot({ place: 'knee', feel: 'sore', since: addDays(TODAY, -9), ask: addDays(TODAY, -7) })))).toEqual([]));
   test('sets done in an open workout stay as they are', () => {
     const live = endRest(logSet(beginWorkout(sample(), todays(sample())!, T0), T0)), f = settleLive(addSpot(live, newSpot({ place: 'chest', feel: 'hurts' })));

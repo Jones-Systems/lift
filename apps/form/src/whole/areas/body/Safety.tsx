@@ -7,7 +7,7 @@ import type { Facts, Params } from '../../core/types';
 import { limitIds, limits, yourPlace } from '../../core/care';
 import { Arrive, Button, Chip, Chips, Note, Page, Row, Rows, Section, SheetBody, Stack, Txt } from '../../kit';
 import { makeStyles, size, space } from '../../look';
-import { changeSpot, keep, keptOf, putAway, seen, settle, type Said } from './plan';
+import { changeSpot, cleared, keep, keptOf, putAway, seen, settle, type Said } from './plan';
 import { signById, topicById, topics, waitsFor } from './signs';
 
 export function Safety() { const { s } = useForm(); return s.profile.onHold ? <Waiting /> : <Questions />; }
@@ -54,7 +54,7 @@ export function Seen({ p }: { p: Params }) {
   const save = () => {
     if (!said) return; back();
     if (spot) {
-      const again = (f: Facts) => changeSpot({ ...f, profile: { ...f.profile, limits: [...new Set([...f.profile.limits, ...out])] } }, spot.id, opens ? { feel: 'hurts', stage: 1, signs: [], ask: addDays(TODAY, 4), log: [{ date: TODAY, word: 'Seen. They said go ahead' }, ...spot.log] } : { ask: addDays(TODAY, 7), log: [{ date: TODAY, word: said === 'not-yet' ? 'Seen. They said not yet' : 'Seen. No clear answer' }, ...spot.log] });
+      const again = (f: Facts) => changeSpot({ ...f, profile: { ...f.profile, limits: [...new Set([...f.profile.limits, ...out])] } }, spot.id, opens ? cleared(spot) : { ask: addDays(TODAY, 7), log: [{ date: TODAY, word: said === 'not-yet' ? 'Seen. They said not yet' : 'Seen. No clear answer' }, ...spot.log] });
       change(opens ? `Good. Movements for ${yourPlace(spot)} come back, lighter first.` : `We’ll keep leaving ${yourPlace(spot)} alone.`, again); return;
     }
     if (opens) { home('today'); set((f) => seen(f, said, out)); } else set((f) => seen(f, said));

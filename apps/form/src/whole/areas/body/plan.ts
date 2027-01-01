@@ -86,10 +86,11 @@ export const ASK = { sore: 2, hurts: 3, wait: 7 } as const;
 export const newSpot = (x: Pick<Spot, 'place' | 'side' | 'feel'> & Partial<Spot>): Spot => ({ id: `spot-${(made += 1)}`, since: TODAY, ask: addDays(TODAY, ASK[x.feel]), how: x.feel === 'sore' ? 'light' : 'swap', stage: 0, log: [{ date: TODAY, word: feelWord[x.feel] }], ...x });
 export const feelWord: Record<Spot['feel'], string> = { sore: 'Sore or stiff', hurts: 'Hurts when used', wait: 'Waiting to be looked at' };
 const isSame = (a: Spot, b: Spot) => a.place === b.place && a.side === b.side;
-/** Adds a spot, or replaces what was said about the same place before. */
+/** Adds a spot, or replaces what was said about the same place before. One that waits to be looked at keeps waiting, whatever is said later. */
 export function addSpot(f: Facts, spot: Spot): Facts {
   const list = keptOf(f).sore, old = list.find((x) => isSame(x, spot));
-  return settle(keep(f, { sore: [old ? { ...spot, id: old.id, since: old.since, log: [...spot.log, ...old.log] } : spot, ...list.filter((x) => x !== old)] }));
+  if (old?.feel === 'wait' && spot.feel !== 'wait') return changeSpot(f, old.id, { log: [...spot.log, ...old.log] });
+  return settle(keep(f, { sore: [old ? { ...spot, signs: [...new Set([...(spot.signs ?? []), ...(old.signs ?? [])])], id: old.id, since: old.since, log: [...spot.log, ...old.log] } : spot, ...list.filter((x) => x !== old)] }));
 }
 export const dropSpot = (f: Facts, id: string): Facts => settle(keep(f, { sore: keptOf(f).sore.filter((x) => x.id !== id) }));
 export const changeSpot = (f: Facts, id: string, patch: Partial<Spot>): Facts => settle(keep(f, { sore: keptOf(f).sore.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
@@ -113,11 +114,15 @@ export function putAway(f: Facts, hold: Omit<Hold, 'since'>, now: number): Facts
   const saved = f.live && doneMoves(f.live).length ? finishWorkout(f, now) : { ...f, live: null }, was = keptOf(f).hold;
   return keep({ ...saved, profile: { ...saved.profile, onHold: true } }, { hold: { ...hold, since: was?.since ?? TODAY, items: [...new Set([...(was?.items ?? []), ...hold.items])] } });
 }
+/** A spot someone was told is fine to train comes back lighter first. */
+export const cleared = (x: Spot): Partial<Spot> => ({ feel: 'hurts', stage: 1, signs: [], ask: addDays(TODAY, 4), log: [{ date: TODAY, word: 'Seen. They said go ahead' }, ...x.log] });
 export type Said = 'go' | 'limits' | 'not-yet' | 'unclear';
 /** What they were told. Form repeats it and never says it itself. */
 export function seen(f: Facts, said: Said, limits: readonly string[] = []): Facts {
   const k = keptOf(f); if (said === 'not-yet' || said === 'unclear') return keep(f, { hold: { from: 'answers', items: [], since: TODAY, ...k.hold, said } });
-  const open: Facts = { ...f, profile: { ...f.profile, onHold: false, limits: [...new Set([...f.profile.limits, ...limits])] } };
+  // The same yes covers the spot that started the hold.
+  const sore = k.sore.map((x) => (x.feel === 'wait' && x.signs?.some((id) => k.hold?.items.includes(id)) ? { ...x, ...cleared(x) } : x));
+  const open: Facts = { ...keep(f, { sore }), profile: { ...f.profile, onHold: false, limits: [...new Set([...f.profile.limits, ...limits])] } };
   return settle(k.hold?.from === 'sign' ? comeBack(keep(open, { hold: null }), TODAY, 'easy', 1) : keep(open, { hold: null }));
 }
 
