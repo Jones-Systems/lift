@@ -1,24 +1,11 @@
 // Open Mat local demo model. Mirrors design/form2-three-directions/a/v2/app/app.js behaviour:
 // fixed fictional fixtures, a canned local "Demo coach", and no backend, account or persistence.
 // Only an explicit Confirm set records a set; steppers, rest expiry, Finish and tab switches never do.
-// Types only: the model stays loadable on its own (scripts/check-a-model.cjs loads it with variant-local requires).
-import type { DayKey, ScheduledItem } from '../../features/shared/controls/model';
 import type { ScreenId } from '../../types';
 import { COMPOSER_LIMIT, setsOf, type DayId, type HistoryRecord, type Move, type PlanVariant } from './components';
 import { fixtures } from './generatedfixtures';
 
 export const MOVES: readonly Move[] = fixtures.moves;
-
-/* Shared-control data for Open Mat's fictional week of Oct 5–11, 2026 (today is Wednesday, Oct 7). */
-export const LEDGER_TODAY = '2026-10-07';
-export const RESCHEDULE_ITEM = 'strength-fri';
-export const RESCHEDULE_DATES = Object.fromEntries(fixtures.days.map((d) => [d.id, d.date])) as Record<DayKey, number>;
-export const RESCHEDULE_WEEK: readonly ScheduledItem[] = [
-  { id: 'strength-mon', day: 'mon', title: 'Full-body strength', duration: 31, time: { kind: 'period', period: 'morning' }, kind: 'strength' },
-  { id: 'strength-wed', day: 'wed', title: 'Full-body strength', duration: 35, time: { kind: 'any' }, kind: 'strength' },
-  { id: 'physio-thu', day: 'thu', title: 'Physio appointment', duration: 45, time: { kind: 'exact', minutes: 8 * 60 }, kind: 'commitment' },
-  { id: RESCHEDULE_ITEM, day: 'fri', title: 'Full-body strength', duration: 35, time: { kind: 'period', period: 'evening' }, kind: 'strength' },
-];
 
 /* Domain rules from handoff.yaml interactions (step-value, field-error, coach-send); not visual values. */
 const REPS_STEP = 1;
@@ -41,8 +28,6 @@ export type Confirmed = { move: number; set: number; reps: number; kg: number };
 export type NoticeState = { tab: ScreenId; kind: 'success' | 'info'; text: string; undo: boolean };
 export type ChatEntry = { who: 'user' | 'coach'; text: string };
 export type DraftError = 'reps' | 'kg' | null;
-/** What the celebration shows after Save: the record it opens and the numbers it reports. */
-export type SavedSummary = { id: string; sets: number; minutes: number; volume: number; previousVolume: number };
 
 export type State = {
   tab: ScreenId;
@@ -64,9 +49,6 @@ export type State = {
   drawCheck: string | null;
   emptyHistory: boolean;
   historyOpen: string | null;
-  /** Primary cue chosen per movement id (shared CueSelector); absent means the plan's own cue. */
-  cues: Record<string, string>;
-  saved: SavedSummary | null;
 };
 
 export function planMoves(variant: PlanVariant): Move[] {
@@ -158,23 +140,7 @@ export function initialState(): State {
     drawCheck: null,
     emptyHistory: false,
     historyOpen: null,
-    cues: {},
-    saved: null,
   };
-}
-
-/** Total lifted in confirmed sets: reps × the load as entered (the ledger's convention). */
-export function confirmedVolume(confirmed: readonly Confirmed[]): number {
-  return confirmed.reduce((sum, c) => sum + c.reps * c.kg, 0);
-}
-
-/** The same sets at last time's reps and loads (the fixture defaults): the celebration's honest comparison. */
-export function lastTimeVolume(confirmed: readonly Confirmed[], variant: PlanVariant): number {
-  const moves = planMoves(variant);
-  return confirmed.reduce((sum, c) => {
-    const m = moves[c.move];
-    return m ? sum + m.defReps * m.kg : sum;
-  }, 0);
 }
 
 /** Declared fixture states (handoff screens[].states). Unknown states fall back to the screen default. */
@@ -183,7 +149,7 @@ export const FIXTURE_STATES: Record<ScreenId, readonly string[]> = {
   plan: ['default', 'rest-day', 'changed'],
   workout: ['default', 'field-error', 'resting', 'finish-review'],
   coach: ['default', 'review', 'applied'],
-  progress: ['default', 'empty', 'saved'],
+  progress: ['default', 'empty'],
 };
 
 export function launchState(screen: ScreenId, fixture?: string): State {
@@ -216,11 +182,6 @@ export function launchState(screen: ScreenId, fixture?: string): State {
     s.notice = { tab: 'coach', kind: 'success', text: '20-minute option applied to today.', undo: true };
   }
   if (screen === 'progress' && state === 'empty') { s.history = []; s.emptyHistory = true; }
-  if (screen === 'progress' && state === 'saved') {
-    // The moment after Save: the first movement's three sets, one dumbbell step heavier than last time.
-    const confirmed = [1, 2, 3].map((set) => ({ move: 0, set, reps: first.defReps, kg: first.kg + KG_STEP * 4 }));
-    return reducer({ ...s, confirmed, session: { ...newSession(), set: 3 } }, { type: 'save' });
-  }
   return s;
 }
 
@@ -235,9 +196,6 @@ export type Action =
   | { type: 'undo-short' }
   | { type: 'start-workout' }
   | { type: 'step'; field: 'reps' | 'kg'; direction: -1 | 1 }
-  | { type: 'set-value'; field: 'reps' | 'kg'; value: number }
-  | { type: 'cue'; move: string; id: string }
-  | { type: 'dismiss-saved' }
   | { type: 'confirm-set'; now: number }
   | { type: 'end-rest' }
   | { type: 'next-set' }
@@ -261,7 +219,7 @@ export function reducer(prev: State, action: Action): State {
   const s: State = action.type === 'confirm-set' || prev.drawCheck === null ? prev : { ...prev, drawCheck: null };
   switch (action.type) {
     case 'tab':
-      return go({ ...s, notice: null, saved: null }, action.to);
+      return go({ ...s, notice: null }, action.to);
     case 'go':
       return go(s, action.to);
     case 'select-day':
@@ -293,15 +251,6 @@ export function reducer(prev: State, action: Action): State {
       const draft = action.field === 'reps' ? { ...s.draft, reps: value } : { ...s.draft, kg: value };
       return { ...s, draft: { ...draft, error: validate(draft) } };
     }
-    case 'set-value': {
-      if (s.draft[action.field] === action.value) return s;
-      const draft = action.field === 'reps' ? { ...s.draft, reps: action.value } : { ...s.draft, kg: action.value };
-      return { ...s, draft: { ...draft, error: validate(draft) } };
-    }
-    case 'cue':
-      return s.cues[action.move] === action.id ? s : { ...s, cues: { ...s.cues, [action.move]: action.id } };
-    case 'dismiss-saved':
-      return s.saved === null ? s : { ...s, saved: null, notice: null };
     case 'confirm-set': {
       const session = s.session;
       if (!session || session.status !== 'active' || validate(s.draft)) return s;
@@ -354,11 +303,8 @@ export function reducer(prev: State, action: Action): State {
         id: `w${s.history.length + 9}`, day: 'Wed, Oct 7', min: 18, sets: n, week: fixtures.thisWeek,
         partial: n < planTotals(s.plan).sets,
       };
-      const saved: SavedSummary = {
-        id: record.id, sets: n, minutes: record.min, volume: confirmedVolume(s.confirmed), previousVolume: lastTimeVolume(s.confirmed, s.plan),
-      };
       return go({
-        ...s, history: [record, ...s.history], confirmed: [], session: null, firstConfirmAnimated: false, saved,
+        ...s, history: [record, ...s.history], confirmed: [], session: null, firstConfirmAnimated: false,
         notice: { tab: 'progress', kind: 'success', text: 'Workout saved.', undo: false },
       }, 'progress');
     }
@@ -380,4 +326,124 @@ export function reducer(prev: State, action: Action): State {
     default:
       return s;
   }
+}
+
+/* ---------------- interaction discipline: haptics and scroll continuity ---------------- */
+
+/** The two haptic intents this demo uses (shared `haptic()` names); everything else is silent. */
+export type HapticCue = 'light' | 'selection';
+
+/**
+ * The one optional haptic for a transition, decided from the transition alone so it lands on the same frame as the
+ * visual change: a light impact when a set is confirmed, the 20-minute option is applied or a workout is saved, and
+ * a selection tick when the selected day or week changes. Steppers, rest expiry, Undo, sheets, tab switches and
+ * no-op transitions stay silent; a haptic is never the only signal of a change.
+ */
+export function hapticFor(prev: State, next: State, action: Action): HapticCue | null {
+  if (next === prev) return null;
+  switch (action.type) {
+    case 'confirm-set':
+      return next.confirmed.length > prev.confirmed.length ? 'light' : null;
+    case 'apply-short':
+      return next.plan === 'short' && prev.plan !== 'short' ? 'light' : null;
+    case 'save':
+      return next.history.length > prev.history.length ? 'light' : null;
+    case 'select-day':
+    case 'today-day':
+      return next.selectedDay !== prev.selectedDay ? 'selection' : null;
+    case 'select-week':
+      return next.selectedWeek !== prev.selectedWeek ? 'selection' : null;
+    default:
+      return null;
+  }
+}
+
+/** Where the visible root's scroll view lands after a transition. */
+export type ScrollIntent = 'keep' | 'restore' | 'top';
+
+/**
+ * Scroll continuity: each tab root keeps its own offset across switches (`restore`) and in-place changes leave the
+ * offset alone (`keep`). Re-selecting the current tab returns it to the top (the iOS tab convention), and arriving
+ * on a root that has just received a notice starts at the top so the notice is in view.
+ */
+export function scrollIntent(prev: State, next: State, action: Action): ScrollIntent {
+  if (action.type === 'tab' && action.to === prev.tab) return 'top';
+  if (next.tab === prev.tab) return 'keep';
+  if (next.notice && next.notice.tab === next.tab && next.notice !== prev.notice) return 'top';
+  return 'restore';
+}
+
+/* ---------------- D4 polish specimens (design-system showcase only) ---------------- */
+// Fictional values derived from the fixtures above. Product routes never read these.
+
+/** Kilograms gained per step of the fictional drilldown series, and how many workouts share each step. */
+const TREND_STEP_KG = 1;
+const WORKOUTS_PER_TREND_STEP = 2;
+
+export type TrendPoint = { id: string; day: string; kg: number };
+
+/**
+ * Progress drilldown preview: the heaviest set of one movement in each recorded workout, oldest first. The series
+ * is fictional and climbs one step every second workout to the movement's fixture load.
+ */
+export function drilldownPreview(move: Move = MOVES[0], history: readonly HistoryRecord[] = fixtures.history) {
+  const oldestFirst = [...history].reverse();
+  const last = oldestFirst.length - 1;
+  const points: TrendPoint[] = oldestFirst.map((record, i) => ({
+    id: record.id,
+    day: record.day,
+    kg: Math.max(KG_RANGE[0], move.kg - Math.floor((last - i) / WORKOUTS_PER_TREND_STEP) * TREND_STEP_KG),
+  }));
+  const floor: number = KG_RANGE[0];
+  const best = points.reduce((max, point) => Math.max(max, point.kg), floor);
+  const first = points.length ? points[0].kg : floor;
+  return { move, points, best, change: best - first, since: oldestFirst.length ? oldestFirst[0].day : null };
+}
+
+export type PickerFilter = 'all' | 'plan' | 'demo';
+export type PickerBadge = 'current' | 'in-plan' | 'demo';
+export type PickerRow = { move: Move; badges: PickerBadge[] };
+
+/** Movements with a demo in the picker specimen (fictional). */
+const DEMO_MOVES: readonly string[] = ['squat', 'hinge'];
+
+/**
+ * Movement picker specimen for "Swap {current}" on the 20-minute plan: every movement with at most two short badges
+ * (Current or In this plan, then Demo), filtered by the chosen chip.
+ */
+export function pickerRows(filter: PickerFilter, currentId: string = MOVES[0].id): PickerRow[] {
+  const inPlan = new Set(planMoves('short').map((m) => m.id));
+  return MOVES
+    .map((move): PickerRow => {
+      const badges: PickerBadge[] = [];
+      if (move.id === currentId) badges.push('current');
+      else if (inPlan.has(move.id)) badges.push('in-plan');
+      if (DEMO_MOVES.includes(move.id)) badges.push('demo');
+      return { move, badges };
+    })
+    .filter((row) => filter === 'all'
+      || (filter === 'plan' && (inPlan.has(row.move.id) || row.move.id === currentId))
+      || (filter === 'demo' && row.badges.includes('demo')));
+}
+
+/** Moves one item of an ordered list (plan reorder specimen). Out-of-range moves return the same list. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): readonly T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
+/** Body results specimen: lengths a person reported (fictional), in centimetres. */
+export const BODY_SAMPLE = [
+  { id: 'height', label: 'Height', cm: 170 },
+  { id: 'arm-span', label: 'Arm span', cm: 172.5 },
+] as const;
+const RATIO_DECIMALS = 2;
+
+/** Arm span ÷ height from the sample, printed to two decimals; no unit and no judgement. */
+export function bodySampleRatio(): string {
+  const [height, span] = BODY_SAMPLE;
+  return (span.cm / height.cm).toFixed(RATIO_DECIMALS);
 }

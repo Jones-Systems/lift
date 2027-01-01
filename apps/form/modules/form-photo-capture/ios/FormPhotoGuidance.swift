@@ -47,7 +47,8 @@ struct PhotoFrameReference: Equatable {
     self.leaseID = leaseID; self.frameID = frameID; self.view = view
   }
 }
-struct PhotoLeasedFrame { let view: String; let image: CGImage }
+// In-memory only. `capture` holds geometry and leveling provenance, never pixels, EXIF, location or paths.
+struct PhotoLeasedFrame { let view: String; let image: CGImage; let capture: [String: Any] }
 
 // Token validity is independent of the serial camera queue. Main-queue image clearing may still be pending.
 final class PhotoPreviewTicket {

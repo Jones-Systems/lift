@@ -3,7 +3,7 @@
 // ISC, see that directory's LUCIDE-LICENSE.txt); the extended set in lucideIcons.ts is copied unmodified
 // from lucide-react 1.33.0. Every icon shares one style: 24 viewBox, token stroke, round caps and joins.
 import Svg, { Circle, Line, Path, Polyline, Rect } from 'react-native-svg';
-import { Icon as OpenMatIcon } from '../../variants/a/art';
+import { Icon as OpenMatIcon, iconElements } from '../../variants/a/art';
 import { icons as openMatIcons, type IconName as OpenMatIconName } from '../../variants/a/assets/generatedicons';
 import { lucideIcons, type LucideIconName, type LucideNode } from './lucideIcons';
 import { t } from './tokens';
@@ -136,7 +136,7 @@ export function Icon({ name, size = 'standard', color = t.color.ink, accessibili
     ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel }
     : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
   if (isOpenMat(name) && !accessibilityLabel && !testID) return <OpenMatIcon name={name} size={points} color={color} />;
-  const nodes = isOpenMat(name) ? (openMatIcons[name].elements as unknown as readonly LucideNode[]) : nodesFor(name);
+  const nodes = isOpenMat(name) ? (iconElements(name) as unknown as readonly LucideNode[]) : nodesFor(name);
   return (
     <Svg testID={testID} width={points} height={points} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={t.stroke.icon}
       strokeLinecap="round" strokeLinejoin="round" {...a11y}>

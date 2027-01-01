@@ -116,7 +116,11 @@ class BreadthTests(unittest.TestCase):
         app_loads = [sum(breadth.APP_BREADTH_WEIGHTS.get(src, breadth.APP_BREADTH_DEFAULT_WEIGHT)
                          for src in shard["test_sources"]) for shard in app_shards]
         self.assertLessEqual(max(app_loads) - min(app_loads), 5)
-        self.assertEqual(app_shards[0]["test_sources"], ["apps/form/src/integration/tests/manual-progress-http.test.cjs"])
+        # The long pole owns shard 1; only default-weight files may top it up once the other shards outgrow it.
+        long_pole = "apps/form/src/integration/tests/manual-progress-http.test.cjs"
+        self.assertEqual(app_shards[0]["test_sources"][0], long_pole)
+        self.assertTrue(all(breadth.APP_BREADTH_WEIGHTS.get(src, breadth.APP_BREADTH_DEFAULT_WEIGHT) == breadth.APP_BREADTH_DEFAULT_WEIGHT
+                            for src in app_shards[0]["test_sources"][1:]), app_shards[0]["test_sources"])
         self.assertEqual(app_argv.count("src/api/tests/phone-signin.test.cjs"), 1)
         self.assertNotIn("scripts/test-api-transport.cjs", app_argv)
         self.assertIn("tests/renderer/phone-recovery.test.tsx", selected["app-renderer"]["argv"])
