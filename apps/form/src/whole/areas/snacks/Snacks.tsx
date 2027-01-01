@@ -15,7 +15,7 @@ import { partName, roomFor } from './week';
 
 const lengths = ([2, 3, 5] as const).map((n) => ({ id: `${n}` as `${Minutes}`, label: `${n} min` }));
 export function Snacks() {
-  const { s, go, mine } = useForm(), { start } = useWorkout(), [k, keep] = mine('snacks', first), styles = useStyles(), { roomy } = useLook(), here = wheres(s), where = here.includes(k.where) ? k.where : here[0];
+  const { s, go, mine } = useForm(), { start } = useWorkout(), [k, keep] = mine('snacks', first), styles = useStyles(), { roomy, narrow } = useLook(), here = wheres(s), where = here.includes(k.where) ? k.where : here[0];
   const short = useMemo(() => shortFor(s, { where, minutes: k.minutes, turn: k.turn }), [s, where, k.minutes, k.turn]), [shown, setShown] = useState(0), lead = short?.moves[Math.min(shown, short.moves.length - 1)], hold = s.profile.onHold;
   const room = roomFor(s).slice(0, 3).map((p) => partName(p.id)), last = shortOnes(s)[0], choose = (patch: Partial<typeof k>) => { setShown(0); keep(patch); };
   return <Page testID="snacks" title="Short sessions">
@@ -27,7 +27,7 @@ export function Snacks() {
           <View style={styles.hero}>
             {roomy ? null : <Arrive key={lead.id} rise={0} fast style={styles.person}><Person id={lead.id} /></Arrive>}
             <View style={[styles.words, roomy && styles.wide]}>
-              <Txt role="sectionTitle" accessibilityRole="header" testID="short-name">{`${NUMBER[k.minutes]} minutes\n${places[where].at}`}</Txt>
+              <Txt role={narrow && !roomy ? 'button' : 'sectionTitle'} accessibilityRole="header" testID="short-name">{`${NUMBER[k.minutes]} minutes\n${places[where].at}`}</Txt>
               <View accessibilityLabel="Movements. Tap one to see it" style={styles.lines}>{short.moves.map((m, i) => <Tap key={m.key} testID={`line-${m.id}`} role="button" chosen={m === lead} label={`${nameOf(m.id)}, ${sayShort(m)}. Show it`} onPress={() => setShown(i)} style={styles.line}>
                 <View style={[styles.mark, m === lead && styles.markOn]} /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft">{sayShort(m)}</Txt></View></Tap>)}</View>
             </View>

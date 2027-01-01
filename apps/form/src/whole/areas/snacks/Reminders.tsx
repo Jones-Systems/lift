@@ -51,9 +51,9 @@ function WeekAhead() {
     <Txt tone="soft">{`${list.length ? plural(list.length, 'reminder') : 'No reminders'}. Tap a day to keep it quiet, every week.`}</Txt>
     <View style={roomy ? styles.weekTall : styles.week}>{nextDays.map((date) => { const ping = list.find((p) => p.date === date), still = k.quiet.includes(dayOf(date)), what = still ? 'Quiet' : ping ? (ping.kind === 'workout' ? 'Workout' : 'A few minutes') : 'Nothing';
       return <Tap key={date} role="checkbox" testID={`quiet-${dayOf(date)}`} chosen={still} label={`${date === TODAY ? 'Today' : longDay(date)}. ${ping ? `${what}, ${sayClock(ping.at)}` : what}`} hint={still ? 'Lets reminders in again' : 'Keeps this day quiet'} onPress={() => quiet(date)} style={roomy ? styles.dayWide : styles.day}>
-        <Txt role="caption" tone={date === TODAY ? 'ink' : 'soft'}>{roomy ? (date === TODAY ? 'Today' : longDay(date)) : shortDay(date)}</Txt>
+        <Txt role="caption" tone={date === TODAY ? 'ink' : 'soft'} style={roomy ? styles.grow : undefined}>{roomy ? (date === TODAY ? 'Today' : longDay(date)) : shortDay(date)}</Txt>
         <View style={[styles.mark, still ? styles.still : ping ? styles.ping : styles.none]}>{still ? <Icon name="moon" tone="soft" box={size.iconSmall} /> : ping ? <Icon name={ping.kind === 'workout' ? 'dumbbell' : 'zap'} tone="action" box={size.iconSmall} /> : null}</View>
-        {roomy ? <Txt role="meta" tone="soft">{what}</Txt> : null}</Tap>; })}</View>
+        {roomy ? <Txt role="meta" tone="soft" style={styles.grow}>{what}</Txt> : null}</Tap>; })}</View>
     {roomy ? null : <View style={styles.keys}>{([['dumbbell', 'Workout'], ['zap', 'A few minutes'], ['moon', 'Quiet day']] as const).map(([icon, word]) => <View key={word} style={styles.key}><Icon name={icon} tone="soft" box={size.iconSmall} /><Txt role="caption" tone="soft">{word}</Txt></View>)}</View>}
     <View style={styles.most}><Txt role="bodyStrong">At most</Txt><Stepper testID="most" label="reminders a week" value={`${k.most}`} unit="a week" onDown={() => keep({ most: k.most - 1 })} onUp={() => keep({ most: k.most + 1 })} downOff={k.most <= 1} upOff={k.most >= 7} /></View>
     <Txt role="meta" tone="soft">Never more than one a day. If three go by without an answer, they stop until you turn them on again.</Txt>

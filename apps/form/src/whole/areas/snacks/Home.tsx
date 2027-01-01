@@ -17,7 +17,7 @@ import { first } from './keep';
 import { minutesOf, NUMBER, places, shortFor, shortOnes, thisWeek, wheres } from './sessions';
 import { sizes } from './tokens';
 
-const shows = [{ id: 'home', label: 'Home' }, { id: 'lock', label: 'Locked' }, { id: 'live', label: 'Working out' }] as const;
+const shows = [{ id: 'home', label: 'Home' }, { id: 'lock', label: 'Locked' }, { id: 'live', label: 'Workout' }] as const;
 export function HomeScreen() {
   const { mine } = useForm(), [k, keep] = mine('snacks', first), { scale } = useLook();
   return <Page testID="home-screen" title="On your phone">

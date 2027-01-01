@@ -1,7 +1,7 @@
 // The week by body part. Counts only sets that were really logged, and only for the part that did most of the work.
 import { muscles } from '../../../movements/data/muscles';
 import type { MovementItem, Muscle } from '../../../movements/contract';
-import { movementById } from '../../../movements/data/movements';
+import { movementById, movements } from '../../../movements/data/movements';
 import { fits, soreSpots, suitable } from '../../core/care';
 import { addDays, TODAY, weekOf } from '../../core/dates';
 import { carryLoad, doneMoves, plannedFrom } from '../../core/facts';
@@ -58,13 +58,15 @@ export const roomFor = (f: Facts, parts = weekParts(f)) => (f.profile.onHold || 
 
 /** Fine to offer now: suits this person, and leaves every sore part alone. */
 export const gentle = (f: Pick<Facts, 'areas' | 'profile'>, id: string) => fits(f, id) && !movementById[id].main.some((m) => soreFor(f, m));
-/** What someone can use: a chair and a wall, and anything they have logged with before. */
-function gearOf(f: Facts): Set<string> { return new Set(['chair', 'wall', ...f.sessions.flatMap((s) => s.moves.flatMap((m) => movementById[m.id]?.gear ?? []))]); }
+/** What someone can use: a chair and a wall, and anything their workouts already use. */
+function gearOf(f: Facts): Set<string> { return new Set(['chair', 'wall', ...[...f.sessions, ...f.workouts].flatMap((s) => s.moves.flatMap((m) => movementById[m.id]?.gear ?? []))]); }
 /** Up to three movements that work a part, suit this person now, and are easy to pick up. */
 export function quickFor(f: Facts, m: Muscle): MovementItem[] {
   const have = gearOf(f), before = new Set(f.sessions.flatMap((s) => s.moves.map((x) => x.id))), cost = (x: MovementItem) => (x.gear.some((g) => g !== 'chair' && g !== 'wall') ? 3 : 0) + (before.has(x.id) ? 0 : 1) + x.level;
   return suitable(f).filter((x) => x.main.includes(m) && gentle(f, x.id) && x.gear.every((g) => have.has(g)) && (x.level <= 2 || (x.level === 3 && before.has(x.id)))).sort((a, b) => cost(a) - cost(b)).slice(0, 3);
 }
+/** Why a part has nothing to offer: everything for it is done on the floor, or needs something they don't have. */
+export const nothingFor = (f: Facts, m: Muscle): 'floor' | 'gear' => (movements.some((x) => x.main.includes(m) && x.level <= 2 && fits({ ...f, profile: { ...f.profile, limits: [] } }, x.id) && !fits(f, x.id)) ? 'floor' : 'gear');
 /** Two sets, from the weight used last time. */
 export function quickMove(f: Facts, id: string): PlannedMove { const m = carryLoad(f, plannedFrom(id)), one = m.sets[0]; return { ...m, sets: m.sets.length > 1 ? m.sets.slice(0, 2) : [one, { ...one }] }; }
 export const quickSession = (f: Facts, m: Muscle, id: string): Pick<Workout, 'name' | 'moves'> & { id: null; snack: true } => ({ id: null, name: `Two sets for your ${lowName(m)}`, moves: [quickMove(f, id)], snack: true });

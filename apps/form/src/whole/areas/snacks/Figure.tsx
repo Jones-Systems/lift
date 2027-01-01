@@ -82,10 +82,10 @@ export function Meter({ part }: { part: Part }) {
   return <View accessible={false} style={styles.meter}><View style={[styles.meterPart, styles.meterPlan, { width: share(part.done + part.planned) }]} /><View style={[styles.meterPart, styles.meterDone, { width: share(part.done) }]} /></View>;
 }
 
-const useStyles = makeStyles(({ c }) => ({
+const useStyles = makeStyles(({ c, narrow }) => ({
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, center: { textAlign: 'center' as const },
   pair: { flexDirection: 'row', justifyContent: 'center' }, half: { flex: 1, gap: space.s4 }, large: { overflow: 'hidden' },
-  tags: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'box-none' as const }, tag: { position: 'absolute', height: sizes.tagHigh, justifyContent: 'center', paddingHorizontal: space.s8, borderRadius: size.small }, tagLeft: { left: 0 }, tagRight: { right: 0 }, tagOn: { backgroundColor: c.panel },
+  tags: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'box-none' as const }, tag: { position: 'absolute', height: sizes.tagHigh, justifyContent: 'center', paddingHorizontal: narrow ? space.s4 : space.s8, borderRadius: size.small }, tagLeft: { left: 0 }, tagRight: { right: 0 }, tagOn: { backgroundColor: c.panel },
   lead: { position: 'absolute', height: size.line, backgroundColor: c.soft }, leadOn: { backgroundColor: c.action }, dot: { position: 'absolute', top: -sizes.dot / 2, width: sizes.dot, height: sizes.dot, borderRadius: sizes.dot / 2, backgroundColor: c.panel, borderWidth: size.line, borderColor: c.ink }, dotRight: { right: -sizes.dot / 2 }, dotLeft: { left: -sizes.dot / 2 },
   meter: { ...sizes.meter, backgroundColor: c.panel, overflow: 'hidden', alignSelf: 'stretch' }, meterOff: { opacity: 0 }, meterPart: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: sizes.meter.borderRadius }, meterPlan: { backgroundColor: c.stageDeep }, meterDone: { backgroundColor: c.action },
 }));

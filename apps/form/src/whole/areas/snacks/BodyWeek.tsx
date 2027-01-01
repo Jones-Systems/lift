@@ -6,14 +6,14 @@ import { sayDay, TODAY } from '../../core/dates';
 import { nameOf, sayMove } from '../../core/facts';
 import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
-import type { Params } from '../../core/types';
+import type { Facts, Params } from '../../core/types';
 import { Button, Icon, IconButton, Note, Page, Row, Rows, Section, Segments, SetLines, Stack, Stepper, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { BodyLarge, BodyPair, Meter } from './Figure';
 import { first, type Pace } from './keep';
 import { sizes } from './tokens';
-import { allParts, goalOf, loggedThisWeek, logFor, lowName, MOST, partName, quickFor, quickMove, quickSession, roomFor, sayCount, sayPart, sayState, sideOf, sides, soreFor, weekParts, type Part } from './week';
+import { allParts, goalOf, loggedThisWeek, logFor, lowName, MOST, nothingFor, partName, quickFor, quickMove, quickSession, roomFor, sayCount, sayPart, sayState, sideOf, sides, soreFor, weekParts, type Part } from './week';
 
 /** A movement that starts at once. */
 export function Quick({ id, part, sub }: { id: string; part: Muscle; sub?: string }) {
@@ -35,9 +35,9 @@ function Room({ parts, most = 3 }: { parts: readonly Part[]; most?: number }) {
   return <>{room.map((p) => { const choice = quickFor(s, p.id), m = choice.find((x) => !used.has(x.id)) ?? choice[0]; used.add(m.id); return <Quick key={p.id} id={m.id} part={p.id} sub={`${partName(p.id)}, ${sayCount(p)}`} />; })}</>;
 }
 /** What a part that can't be worked now needs someone to know. */
-function why(s: Parameters<typeof soreFor>[0], p: Part, fresh: boolean): string | null {
+function why(s: Facts, p: Part, fresh: boolean): string | null {
   const sore = soreFor(s, p.id);
-  return sore ? `Resting while your ${sore} is sore. Nothing is missing.` : p.state === 'out' ? 'You left this part out. It has no goal.' : p.state === 'none' ? 'Nothing for this part fits you and what you have right now.' : fresh ? 'Worked since yesterday. It can rest until tomorrow, or do a little more if it feels fresh.' : null;
+  return sore ? `Resting while your ${sore} is sore. Nothing is missing.` : p.state === 'out' ? 'You left this part out. It has no goal.' : p.state === 'none' ? (nothingFor(s, p.id) === 'floor' ? 'The movements for this part are done on the floor, so it has no goal for you.' : 'The movements for this part need a weight, so it has no goal until you use one.') : fresh ? 'Worked since yesterday. It can rest until tomorrow, or do a little more if it feels fresh.' : null;
 }
 
 /** For low on Today: the whole week on the body, and what would be good to pick up. */
