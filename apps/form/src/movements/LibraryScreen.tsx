@@ -7,7 +7,7 @@ import { levelMeans, levelName } from './data/levels';
 import { aboutPain } from './data/movements';
 import { muscles } from './data/muscles';
 import { bodyCredit, figureCredit } from './figure/body/credits';
-import { activeFilters, families, familyName, find, gearChoices, gearName, grouped, noFilters, summary, waysOut } from './find';
+import { activeFilters, families, familyName, find, gearChoices, gearName, grouped, noFilters, saidLine, summary, waysOut } from './find';
 import { Icon } from './icons';
 import { k, noRing, space } from './library.tokens';
 import { useLook, useRoomy } from './look';
@@ -116,7 +116,7 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
           <View style={pictures ? s.tiles : null}>
             {group.items.map(item => { const Item = pictures ? Tile : Row; return (
               <View key={item.id} ref={put(item.id)} collapsable={false} style={pictures ? { width: tile } : null}>
-                <Item item={item} size={tile} playing={playing} favorite={keep.favorites.includes(item.id)} planned={host.today.includes(item.id)} sort={keep.sort} open={host.openMovement} heart={heart} />
+                <Item item={item} size={tile} playing={playing} favorite={keep.favorites.includes(item.id)} planned={host.today.includes(item.id)} said={saidLine(host.said?.(item.id))} sort={keep.sort} open={host.openMovement} heart={heart} />
               </View>); })}
           </View>
         </View>)}
@@ -138,7 +138,7 @@ function Nothing({ filters, favorites, host, drop, clear, gentle }: { filters: F
     <Button quiet label="Look at the gentle movements" onPress={gentle} testID="see-gentle" />
     <Button label="Show all movements" onPress={clear} testID="show-all" />
   </View>;
-  const hardest = filters.level === 4 && !host.keep.limits ? find({ ...filters, level: null }, favorites, host.keep).sort((a, b) => b.level - a.level)[0] : undefined;
+  const hardest = filters.level === 4 && !host.keep.limits ? find({ ...filters, level: null }, favorites, host.keep).filter(m => !host.said?.(m.id)?.never).sort((a, b) => b.level - a.level)[0] : undefined;
   return <View style={s.nothing} testID="nothing">
     <Txt role="sectionTitle" style={{ color: look.ink }}>{plainFavorites ? 'No favorites yet' : 'Nothing matches all of that'}</Txt>
     <Txt role="body" style={{ color: look.soft }}>{plainFavorites ? 'Tap the heart on any movement to keep it here.'

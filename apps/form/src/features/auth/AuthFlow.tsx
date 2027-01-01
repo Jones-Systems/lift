@@ -25,6 +25,7 @@ import {
 } from './authForm';
 import { CodeCells, FlowStep, StepTitle, haptic, useFocusTitleOnChange } from './authMotion';
 import type { SignInButtons } from './NativeSignInButtons';
+import { SignInButton } from '../../sign-in/Buttons';
 
 type Provider = 'apple' | 'google' | 'phone';
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create' } | { name: 'phone' };
@@ -220,22 +221,21 @@ function SignInScreen({
               action={status.retry ? { label: 'Try again', onPress: onRetryCapabilities } : undefined} />
           ) : null}
           {emailFirst ? (
-            <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
+            <SignInButton way="email" testID="a-signin-email" onPress={onEmail} />
           ) : (
             <Stack gap="s12">
               {available.google && NativeButtons ? (
                 <NativeButtons active={active} onPress={run} />
               ) : available.apple ? (
-                <OutlineAction label={active === 'apple' ? 'Waiting for Apple…' : 'Continue with Apple'} testID="a-signin-apple"
-                  loading={active === 'apple'} disabled={!!active && active !== 'apple'} onPress={() => void run('apple')} />
+                <SignInButton way="apple" testID="a-signin-apple" state={active === 'apple' ? 'waiting' : active ? 'resting' : 'ready'} onPress={() => void run('apple')} />
               ) : null}
               {available.phone ? (
                 <OutlineAction label="Continue with phone number" testID="a-signin-phone" disabled={!!active} onPress={onPhone} />
               ) : null}
+              <SignInButton way="email" testID="a-signin-email-link" onPress={onEmail} />
             </Stack>
           )}
         </Stack>
-        {emailFirst ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <Txt role="meta" tone="secondary" style={{ marginTop: t.space.s16 }}>By continuing you agree to the Terms and Privacy Policy.</Txt>
         {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}

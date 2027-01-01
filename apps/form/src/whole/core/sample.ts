@@ -1,5 +1,6 @@
 // One made-up person, plan and history, shared by every screen. Nothing here is real and nothing is sent or kept.
 import { addDays, monday, TODAY } from './dates';
+import { learnSample } from '../areas/learn/sample';
 import type { Facts, PlannedMove, Session, SetGoal, Workout } from './types';
 
 const reps = (n: number, count: number, load: number | null = null): SetGoal[] => Array.from({ length: n }, () => ({ reps: count, load }));
@@ -53,6 +54,6 @@ function history(): Session[] {
 
 export const sample = (): Facts => ({
   profile: { name: 'Alex', units: 'lb', limits: [], onHold: false },
-  prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false },
-  workouts: planned.map((w) => ({ ...w })), sessions: history(), live: null, favorites: ['goblet-squat', 'supported-row'], cues: {}, areas: {},
+  prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false, hide: [] },
+  workouts: planned.map((w) => ({ ...w })), sessions: history(), live: null, favorites: ['goblet-squat', 'supported-row'], cues: {}, areas: { learn: learnSample },
 });

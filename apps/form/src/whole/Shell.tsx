@@ -4,6 +4,7 @@ import { Animated, View, useWindowDimensions } from 'react-native';
 import { SimulatedChrome } from '../variants/a/frame';
 import { L, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../variants/a/theme';
 import { screens } from './areas';
+import { Catch, TroubleLine, troubleRoom } from './areas/account/Trouble';
 import { Coach } from './areas/people/Coach';
 import { allDone, nameOf } from './core/facts';
 import { FormProvider, TAB_IDS, useForm } from './core/store';
@@ -33,7 +34,7 @@ function Frame({ first, onScreen }: { first?: string; onScreen?: (name: string) 
 }
 
 function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string) => void }) {
-  const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]);
+  const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy, scale } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]);
   const top = nav.sheet ?? nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1), name = s.first ? 'first' : nav.coach ? 'coach' : top?.name ?? 'today';
   useEffect(() => { onScreen?.(name); }, [name, onScreen]);
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
@@ -41,16 +42,17 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
     const First = (first && firstLaunches[first]) || firstLaunches.simple;
     return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => fromFirst(facts, result))} /><SimulatedChrome /></View>;
   }
-  const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered;
-  const dock = size.tabs + SAFE_BOTTOM + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
+  const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered, trouble = troubleRoom(s, scale);
+  const dock = size.tabs + SAFE_BOTTOM + trouble + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
   return <View testID="form-app" style={styles.app}>
     <Behind hidden={covered || over}>
       {TAB_IDS.filter((id) => id === nav.tab || visited.includes(id)).map((id) => <Stack key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} spot={{ place: 'page', top: SAFE_TOP + space.s8, bottom }} />)}
-      {strip ? <Strip /> : null}
+      {strip ? <Strip up={trouble} /> : null}
+      {trouble && !covered ? <View style={[styles.trouble, { bottom: size.tabs + SAFE_BOTTOM }]}><TroubleLine height={trouble} /></View> : null}
       <Tabs />
       <View style={[styles.coachSpot, { bottom: dock + space.s12 + (screens[nav.stacks[nav.tab].at(-1)?.name ?? '']?.lift ?? 0) }]}><CoachButton /></View>
     </Behind>
-    {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 }} /></Behind> : null}
+    {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 + trouble }} />{trouble ? <View style={[styles.trouble, styles.troubleFoot]}><TroubleLine height={trouble} /></View> : null}</Behind> : null}
     {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Coach /> : null}
@@ -58,7 +60,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
   </View>;
 }
 
-const Screen = ({ route }: { route: Route }) => { const { Component } = screens[route.name]; return <Component p={route.p} />; };
+const Screen = ({ route }: { route: Route }) => { const { Component } = screens[route.name]; return <Catch><Component p={route.p} /></Catch>; };
 
 /** Every screen stays as it was left, so going back finds the same scroll and the same open rows. */
 function Stack({ routes, showing, spot, cover }: { routes: Route[]; showing: boolean; cover?: boolean; spot: Omit<Spot, 'showing' | 'canBack'> }) {
@@ -83,10 +85,10 @@ function Tabs() {
   })}</View>;
 }
 /** The workout under way, on every screen with tabs. */
-function Strip() {
+function Strip({ up }: { up: number }) {
   const { s, go } = useForm(), styles = useStyles(), live = s.live; if (!live) return null;
   const done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)];
-  return <Tap testID="live-strip" label={`Back to your workout, ${done ? 'every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`}`} onPress={() => go('workout')} style={styles.strip}>
+  return <Tap testID="live-strip" label={`Back to your workout, ${done ? 'every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`}`} onPress={() => go('workout')} style={[styles.strip, { bottom: size.tabs + SAFE_BOTTOM + space.s8 + up }]}>
     <Pic id={m.id} box={size.step - space.s4} plain playing={false} />
     <View style={styles.grow}><Txt role="bodyStrong" numberOfLines={1}>{done ? 'Every set is done' : nameOf(m.id)}</Txt><Txt role="caption" tone="soft" numberOfLines={1}>{done ? live.name : `Set ${live.set + 1} of ${m.sets.length}`}</Txt></View>
     <View style={styles.stripGo}><Icon name="play" tone="onAction" box={size.iconSmall} /></View>
@@ -124,7 +126,8 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   app: { flex: 1, backgroundColor: c.page, overflow: 'hidden' }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, gone: { display: 'none' }, grow: { flex: 1, minWidth: 0 },
   tabs: { position: 'absolute', left: 0, right: 0, bottom: 0, height: size.tabs + SAFE_BOTTOM, paddingBottom: SAFE_BOTTOM - space.s8, flexDirection: 'row', backgroundColor: c.page, borderTopWidth: size.line, borderTopColor: c.line },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', ...part.tab }, tabMark: { ...part.tabMark, alignItems: 'center', justifyContent: 'center' }, tabOn: { backgroundColor: c.chosen },
-  strip: { position: 'absolute', left: space.s12, right: space.s12, bottom: size.tabs + SAFE_BOTTOM + space.s8, minHeight: size.strip + (roomy ? size.strip / 2 : 0), borderRadius: size.radius, backgroundColor: c.stage, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s8, paddingRight: space.s8, borderWidth: size.line, borderColor: c.stageDeep }, stripGo: { ...part.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
+  strip: { position: 'absolute', left: space.s12, right: space.s12, minHeight: size.strip + (roomy ? size.strip / 2 : 0), borderRadius: size.radius, backgroundColor: c.stage, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s8, paddingRight: space.s8, borderWidth: size.line, borderColor: c.stageDeep }, stripGo: { ...part.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
+  /** The one line that says something is wrong, under everything else. */ trouble: { position: 'absolute', left: 0, right: 0 }, troubleFoot: { bottom: 0, paddingBottom: SAFE_BOTTOM, backgroundColor: c.quiet },
   coachSpot: { position: 'absolute', right: size.gutter }, coach: { width: size.coach, height: size.coach, borderRadius: size.coach / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', shadowColor: c.ink, ...part.lifted }, coachSmall: { width: size.target, height: size.target, backgroundColor: c.panel, ...part.flat },
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim },
   sheet: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: size.gutter, paddingRight: space.s12, paddingTop: space.s12, paddingBottom: space.s12 },

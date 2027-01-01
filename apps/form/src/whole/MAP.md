@@ -34,17 +34,18 @@ belong to the app's coordinator.
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
 | `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
-| `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` `goals` `check-in` |
+| `learn` | Learning a movement, alignment, progress over time | `progress` `history` `session` `trend` `movements-done` `body-weight` `goals` `goal` `check-in` `felt` `alignment` `align-check` `learn` `practice` `article` |
 | `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
 | `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` and Coach |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
-| `account` | Membership, settings, permissions, trouble | `more` `membership` `settings` `permissions` `help` `trouble` |
+| `account` | Membership, settings, permissions, trouble | `more` `account` `membership` `settings` `today-parts` `permissions` `help` `trouble` `waiting` and their sheets |
 | `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
 
 ## Designed, or holding a place
 `core/standIns.ts` lists every screen that is only a stand-in, one line for each area. Everything else is designed. Take a screen off
-your line when it is truly finished. Today: designed are Today, the workout, rest, cues and the finish, the movement library, Coach, and everything under People.
+your line when it is truly finished. Today: designed are Today, the workout, rest, cues and the finish, the movement library, Coach,
+everything under People, and More with everything in `account`.
 
 ## How an area plugs in
 - Export `screens` from `areas/<name>/index.tsx`. Each has a title, a component and a place: `tab`, `page`, `cover` or `sheet`.
@@ -68,6 +69,10 @@ your line when it is truly finished. Today: designed are Today, the workout, res
 | Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
 | Everything someone should leave alone (`core/care.ts`) | `body` | Every suggestion, swap, goal and short session |
 | What a doctor or therapist said to avoid (`toldToAvoid`, `takenOut` in `core/care.ts`): Coach goes through it before the first workout, whichever Start is used. Add `&told=<words>` to an address to see it | `people` | Coach, every Start, every suggestion |
+| The line that says there is no internet or a set is not sent yet (`account/Trouble.tsx`) | `account` | The foot of every screen and of a workout, drawn by `Shell.tsx` |
+| The reason before the phone asks (`usePermission` in `account/Permissions.tsx`) | `account` | Where the camera, microphone, Apple Health or notifications are first needed |
+| Parts someone turned off (`prefs.hide`, read with `shows`) | `account` | Today and the workout |
+| Every way to sign in (`src/whole/SignIn.tsx`, from `src/sign-in`) | shared | First launch, signed out, getting back in, settings. No screen draws its own button. See each moment at `&at=sign-in-set&state=…` |
 | Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
 
 Made by one area, shown in another: the maker exports a component; the other area only places it.
