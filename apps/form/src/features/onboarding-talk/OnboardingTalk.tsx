@@ -77,8 +77,10 @@ export function parseStart(value: string | undefined): Start {
   };
 }
 
+/** What the app gets: everything told, whether the larger look was kept, and the place the plan opens with. */
+export type Made = Readonly<{ told: Told; large: boolean; place: Place }>;
 /** The app's first launch. `told` opens it again on answers already given; `onDone` hands the plan to Today. */
-export function OnboardingTalk({ initialScreen, told, inset, figure, today, onDone }: { initialScreen?: string; /** Where the week starts on the plan. */ today?: DayKey; /** The app's 3D person, for the welcome. */ figure?: ReactNode; told?: Told; inset?: Readonly<{ top: number; bottom: number }>; onDone?: (made: Readonly<{ told: Told; large: boolean }>) => void }) {
+export function OnboardingTalk({ initialScreen, told, inset, figure, today, onDone }: { initialScreen?: string; /** Where the week starts on the plan. */ today?: DayKey; /** The app's 3D person, for the welcome. */ figure?: ReactNode; told?: Told; inset?: Readonly<{ top: number; bottom: number }>; onDone?: (made: Made) => void }) {
   const [start] = useState<Start>(() => { const first = parseStart(initialScreen); return told ? { ...first, told, sure: new Set(route(told).map((x) => keyOf(x, told))) } : first; });
   const [look, setLook] = useState<Look>(start.look);
   return <TalkProvider look={look} inset={inset}><Talk start={start} setLook={setLook} figure={figure} today={today} onDone={onDone} /></TalkProvider>;
@@ -99,7 +101,7 @@ function firstLine(text: string, room: number): string {
 /** Choosing one answer replaces what was typed; choosing several adds to it. */
 const ONE: ReadonlySet<StepId> = new Set(['first', 'look', 'experience', 'check', 'condition', 'health', 'age', 'height', 'weight', 'minutes', 'remind', 'name']);
 
-function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; today?: DayKey; start: Start; setLook: (look: Look) => void; onDone?: (made: Readonly<{ told: Told; large: boolean }>) => void }) {
+function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; today?: DayKey; start: Start; setLook: (look: Look) => void; onDone?: (made: Made) => void }) {
   const { look, c, large, reduceMotion, top, bottom } = useTalk();
   const insets = { top, bottom }, window = useWindowDimensions();
   const [size, setSize] = useState({ width: Platform.OS === 'web' ? Math.min(402, window.width) : window.width, height: Platform.OS === 'web' ? Math.min(874, window.height) : window.height });
@@ -200,7 +202,7 @@ function Talk({ start, setLook, figure, today, onDone }: { figure?: ReactNode; t
     arrive(home ?? { screen: 'recap', step }, t); setHome(null);
   };
   /** Out of the questions and into the app: its Today page, with this plan. */
-  const finish = (t: Told) => onDone?.({ told: t, large: look === 'clear' });
+  const finish = (t: Told) => onDone?.({ told: t, large: look === 'clear', place: planPlace ?? t.places[0] ?? 'home' });
   const ready = answered(step, told) || step === 'remind';
   const next = () => {
     if (!ready) return;

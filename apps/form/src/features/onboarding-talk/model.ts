@@ -1,5 +1,7 @@
-// "A talk with the coach": what the coach needs to know, how each answer reads back as a sentence, and the first plan
+// What onboarding needs to know, how each answer reads back as a sentence, and the first plan
 // those words build. Pure data and functions; fictional and local, nothing is saved or sent.
+import { movementById } from '../../movements/data/movements';
+
 export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type DayKey = (typeof DAY_KEYS)[number];
 
@@ -221,13 +223,13 @@ export function toggle<T>(items: readonly T[], id: T): T[] {
 /* ---------------- the first plan ---------------- */
 
 /** One name for each movement, so a plan never holds the same one twice. */
-export type MoveClip = 'sitstand' | 'squat' | 'legpress' | 'hinge' | 'pressback' | 'wallpush' | 'floorpress' | 'chestpress' | 'row' | 'bandrow' | 'cablerow' | 'straprow' | 'squeeze' | 'calf' | 'seatedcalf' | 'carry' | 'march' | 'seatedmarch';
+export type MoveClip = 'sitstand' | 'squat' | 'legpress' | 'hinge' | 'legraise' | 'backlift' | 'wallpush' | 'inclinepush' | 'floorpress' | 'chestpress' | 'row' | 'bandrow' | 'cablerow' | 'straprow' | 'squeeze' | 'calf' | 'seatedcalf' | 'carry' | 'march' | 'seatedmarch';
 export type Pattern = 'sit' | 'hinge' | 'push' | 'pull' | 'calf' | 'carry';
 
 export type Move = Readonly<{
-  id: string; pattern: Pattern; clip: MoveClip; name: string;
+  id: string; pattern: Pattern; clip: MoveClip; /** In the app's movement library, which has its picture, its steps and its name. */ lib: string; name: string;
   /** Reps (or steps) per set; sets may differ. */
-  sets: readonly number[]; unit: 'reps' | 'steps'; load: string; weighted: boolean;
+  sets: readonly number[]; unit: 'reps' | 'seconds'; load: string; weighted: boolean;
   cues: readonly string[]; why: string; /** The words this choice came from. */ because: readonly (SlotId | 'limits')[];
 }>;
 export type LeftOut = Readonly<{ pattern: Pattern; name: string; why: string }>;
@@ -238,7 +240,17 @@ export type FirstPlan = Readonly<{
   onHold: boolean;
 }>;
 
-type Draft = Omit<Move, 'sets' | 'unit' | 'id' | 'pattern'> & { unit?: Move['unit'] };
+type Draft = Omit<Move, 'sets' | 'unit' | 'id' | 'pattern' | 'lib'>;
+
+/**
+ * The library movement behind each version. What the library can't show yet, such as machines, bands and seated versions,
+ * is left out of the plan: a plan never holds a movement the app has no picture and no steps for.
+ */
+const LIBRARY: Readonly<Record<MoveClip, string | readonly [plain: string, weighted: string] | null>> = {
+  sitstand: 'sit-to-stand', squat: ['bodyweight-squat', 'goblet-squat'], hinge: ['hip-hinge', 'dumbbell-hinge'], wallpush: 'wall-push-up', inclinepush: 'incline-push-up', floorpress: 'floor-press', row: 'supported-row', calf: 'calf-raise', carry: 'suitcase-carry', march: 'standing-march',
+  legraise: 'side-leg-lift', backlift: 'back-lift', legpress: null, chestpress: null, bandrow: null, cablerow: null, straprow: null, squeeze: null, seatedcalf: null, seatedmarch: null,
+};
+const inLibrary = (d: Draft): string | null => { const found = LIBRARY[d.clip]; return typeof found === 'string' || !found ? found : found[d.weighted ? 1 : 0]; };
 
 const PAIR = 'a light pair';
 const ONE = 'one light weight';
@@ -291,6 +303,11 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     cues: ['Hands on the wall at chest height.', 'Bend your elbows and bring your chest in.', 'Push the wall away.'],
     why: 'A push you can do anywhere, and easy to make lighter or harder.',
   };
+  const incline: Draft = {
+    clip: 'inclinepush', name: 'Incline push-up', load: 'Bodyweight', weighted: false, because: gearWords,
+    cues: ['Hands on the edge of a bench, body in one line.', 'Lower your chest towards it.', 'Push away to straight arms.'],
+    why: 'The bench makes it lighter than a push-up, and you never get down to the floor.',
+  };
   const press: Draft = {
     clip: 'floorpress', name: 'Floor press', load: PAIR, weighted: true, because: gearWords,
     cues: ['Lie down, knees bent, weights above your chest.', 'Lower until your arms touch the floor.', 'Press up smoothly.'],
@@ -321,12 +338,12 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'Calves help with stairs and walking.',
   };
   const carry: Draft = {
-    clip: 'carry', name: 'Carry and walk', load: bell ? one : PAIR, weighted: true, unit: 'steps', because: a.goals.includes('daily') || a.goals.includes('family') ? ['goal'] : gearWords,
+    clip: 'carry', name: 'Carry and walk', load: bell ? one : PAIR, weighted: true, because: a.goals.includes('daily') || a.goals.includes('family') ? ['goal'] : gearWords,
     cues: [bell ? 'Stand tall, the weight in one hand.' : 'Stand tall, a weight in each hand.', 'Walk with short, steady steps.', bell ? 'Change hands halfway, and bend your knees to put it down.' : 'Put them down with bent knees.'],
     why: 'Carrying shopping or a bag is a skill of its own.',
   };
   const march: Draft = {
-    clip: 'march', name: 'Slow march', load: 'Bodyweight', weighted: false, unit: 'steps', because: wants(a, 'steady', 'daily', 'family'),
+    clip: 'march', name: 'Slow march', load: 'Bodyweight', weighted: false, because: wants(a, 'steady', 'daily', 'family'),
     cues: ['Fingertips on something steady.', 'Lift one knee, pause, and set it down.', 'Stay tall and breathe.'],
     why: 'Standing on one leg for a moment, over and over, with support close by.',
   };
@@ -351,9 +368,14 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'Leg strength with your back supported.',
   };
   const pressBack: Draft = {
-    clip: 'pressback', name: 'Standing leg press-back', load: 'Bodyweight', weighted: false, because: ['limits'],
-    cues: ['Hold a chair with both hands, standing tall.', 'Press one leg straight back.', 'Lower it slowly, then change sides.'],
-    why: 'It works the same hip muscles without bending down.',
+    clip: 'legraise', name: 'Side leg lift', load: 'Bodyweight', weighted: false, because: ['limits'],
+    cues: ['Hold a chair with both hands, standing tall.', 'Lift one leg out to the side.', 'Lower it slowly, then change sides.'],
+    why: 'It works your hips without bending down.',
+  };
+  const backLift: Draft = {
+    clip: 'backlift', name: 'Back lift', load: 'Bodyweight', weighted: false, because: a.gear.includes('none') ? ['gear'] : [],
+    cues: ['Lie face down, legs long.', 'Lift your chest just off the floor.', 'Pause for a breath, then lower gently.'],
+    why: 'No equipment needed: your upper back does the work.',
   };
   const seatedCalf: Draft = {
     clip: 'seatedcalf', name: 'Seated heel raise', load: 'Bodyweight', weighted: false, because: ['limits'],
@@ -361,7 +383,7 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'Your calves get the same work while you sit.',
   };
   const seatedMarch: Draft = {
-    clip: 'seatedmarch', name: 'Seated march', load: 'Bodyweight', weighted: false, unit: 'steps', because: ['limits'],
+    clip: 'seatedmarch', name: 'Seated march', load: 'Bodyweight', weighted: false, because: ['limits'],
     cues: ['Sit near the front of the chair.', 'Lift one knee, pause, and set it down.', 'Stay tall and breathe.'],
     why: 'Steady work for your hips, sitting down.',
   };
@@ -380,10 +402,11 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
       return !unnamed && has(a, 'machines', 'legpress') && a.experience === 'new' ? [sit, legPress] : weights && a.experience !== 'new' ? [squat, sit, ...(has(a, 'machines', 'legpress') ? [legPress] : [])] : weights ? [{ ...sit, because: ['experience'], why: 'New to this, so we learn it with a seat behind you. Weight comes later.' }, squat] : [sit];
     case 'hinge':
       if (careful(a, 'back', 'hips')) return [{ ...hinge, because: ['care'], why: `You said to be careful with ${minding('back', 'hips')}, so we learn the hinge with no weight at all.` }];
-      return weights && a.experience !== 'new' ? [deadlift, hinge] : weights ? [hinge, deadlift] : [hinge];
+      // The library shows this one with two dumbbells, so a single kettlebell keeps the plain hinge.
+      return weights && !bell && a.experience !== 'new' ? [deadlift, hinge] : weights && !bell ? [hinge, deadlift] : [hinge];
     case 'push':
       if (careful(a, 'shoulders', 'wrists', 'neck')) return [{ ...wall, because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas.filter((x) => x === 'shoulders' || x === 'wrists' || x === 'neck')))}. At a wall you choose how far to lean.` }];
-      return unnamed ? [wall] : [...(has(a, 'dumbbells') ? [press] : []), ...(has(a, 'machines', 'trainer', 'cable') ? [chestPress] : []), wall];
+      return unnamed ? [wall] : [...(has(a, 'dumbbells') ? [press] : []), ...(has(a, 'machines', 'trainer', 'cable') ? [chestPress] : []), ...(has(a, 'bench') && a.experience !== 'new' ? [incline] : []), wall];
     case 'pull':
       // Leaning on one hand with a weight asks a lot of a sore back, wrist, shoulder or neck, so these pulls are done standing.
       if (careful(a, 'back', 'wrists', 'shoulders', 'neck')) {
@@ -391,22 +414,22 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
         const upright: Draft = { ...squeeze, because: ['care'], why };
         return a.gear.includes('bands') && !careful(a, 'wrists', 'shoulders') ? [upright, { ...band, because: ['care'], why }] : [upright];
       }
-      return [...(weights ? [row] : []), ...(!unnamed && has(a, 'cable', 'trainer', 'machines') ? [cableRow] : []), ...(has(a, 'straps') && !unnamed ? [strapRow] : []), ...(a.gear.includes('bands') ? [band] : []), squeeze];
+      return [...(weights ? [row] : []), ...(!unnamed && has(a, 'cable', 'trainer', 'machines') ? [cableRow] : []), ...(has(a, 'straps') && !unnamed ? [strapRow] : []), ...(a.gear.includes('bands') ? [band] : []), backLift];
     case 'calf': return [calf, march];
     case 'carry':
       if (careful(a, 'balance')) return [{ ...march, because: ['care'], why: 'You mentioned your balance, so this one stays next to a chair.' }];
       if (careful(a, 'back', 'wrists', 'shoulders', 'neck', 'hips', 'knees', 'ankles')) return [{ ...march, because: ['care'], why: `You said to be careful with ${minding('back', 'wrists', 'shoulders', 'neck', 'hips', 'knees', 'ankles')}, so we leave carrying weights for later.` }];
       return weights ? [carry, march] : [march];
   } };
-  return fits(pattern, picks());
+  return fits(pattern, picks()).filter((d) => inLibrary(d));
 }
 
 type Spare = Readonly<Record<'pressBack' | 'seatedCalf' | 'seatedMarch' | 'wall' | 'squeeze' | 'sit' | 'hinge' | 'calf' | 'march', Draft>>;
 /** Takes out every version that asks for something the person finds hard, and puts what they get instead in its place. */
 function suited(pattern: Pattern, drafts: Draft[], a: Answers, spare: Spare): Draft[] {
   const asks: Partial<Record<MoveClip, readonly Limit[]>> = {
-    floorpress: ['floor', 'lie', 'grip'], hinge: ['bend'], row: ['bend', 'grip'], straprow: ['grip', 'balance'], cablerow: ['grip'], chestpress: ['grip'], bandrow: ['grip'],
-    squat: ['grip', 'balance'], carry: ['grip', 'balance', 'stand'], calf: ['stand'], march: ['stand'], pressback: ['balance'],
+    floorpress: ['floor', 'lie', 'grip'], hinge: ['bend'], row: ['bend', 'grip'], inclinepush: ['balance'], straprow: ['grip', 'balance'], cablerow: ['grip'], chestpress: ['grip'], bandrow: ['grip'],
+    squat: ['grip', 'balance'], carry: ['grip', 'balance', 'stand'], calf: ['stand'], march: ['stand'], legraise: ['balance', 'stand'], backlift: ['floor', 'lie', 'kneel'],
   };
   const against = (d: Draft) => limited(a, ...(asks[d.clip] ?? []), ...(d.weighted ? ['doctor' as const] : []));
   // What they can do with help stays out of the first plan, but they can swap it in for a day when someone is there.
@@ -461,11 +484,10 @@ export function swapsFor(pattern: Pattern, a: Answers): Move[] {
 }
 
 function finish(pattern: Pattern, draft: Draft, a: Answers): Move {
-  const count = a.experience === 'regular' && (a.minutes ?? 30) >= 30 ? 3 : 2;
-  const top = draft.unit === 'steps' ? 20 : a.goals.includes('muscle') ? 12 : 10;
-  const drop = draft.unit === 'steps' ? 0 : 2;
-  const sets = Array.from({ length: count }, (_, i) => (i === 0 ? top : top - drop));
-  return { ...draft, id: `${pattern}-${draft.clip}-${draft.weighted ? 'w' : 'b'}`, pattern, unit: draft.unit ?? 'reps', sets };
+  const lib = inLibrary(draft) ?? '', item = movementById[lib], { reps, seconds } = item.start;
+  const count = a.experience === 'regular' && (a.minutes ?? 30) >= 30 ? 3 : 2, amount = seconds ?? (a.goals.includes('muscle') ? Math.max(12, reps ?? 0) : reps ?? 10);
+  // The library's own name and cues, so a movement reads the same here as on Today.
+  return { ...draft, lib, name: item.name, cues: item.cues, id: `${pattern}-${draft.clip}-${draft.weighted ? 'w' : 'b'}`, pattern, unit: seconds ? 'seconds' : 'reps', sets: Array.from({ length: count }, () => amount) };
 }
 
 export function firstPlan(a: Answers): FirstPlan {
@@ -475,7 +497,8 @@ export function firstPlan(a: Answers): FirstPlan {
   const waiting = a.care.state === 'some' && (a.care.worsening === 'yes' || a.care.worsening === 'unsure');
   const blocked = new Set<Pattern>(waiting ? a.care.areas.flatMap((area) => LOADS[area]) : []);
   const open = ORDER[goal].filter((p) => !blocked.has(p));
-  const picked = open.slice(0, COUNT[minutes]);
+  // A kind of movement with nothing that suits gives its place to the next one.
+  const picked = open.filter((p) => versions(p, a).length).slice(0, COUNT[minutes]);
   const choices = new Map(picked.map((p) => [p, versions(p, a).map((v) => finish(p, v, a))] as const));
   // What the person chose comes first; the rest are then picked so that no movement appears twice.
   const chosen = new Map<Pattern, Move>();
@@ -504,8 +527,14 @@ export const GOOD_FOR: Readonly<Record<Pattern, string>> = {
   sit: 'For your legs', hinge: 'For your hips and back', push: 'For your chest and arms', pull: 'For your upper back', calf: 'For your calves and balance', carry: 'For your grip and posture',
 };
 
+/** Chosen equipment that no movement in the app's library uses yet, so the screen can say so. */
+const IN_USE: readonly Gear[] = ['none', 'chair', 'dumbbells', 'kettlebell', 'bench', 'full', 'other'];
+export const notYet = (gear: readonly Gear[]): string => {
+  const words = gear.filter((g) => !IN_USE.includes(g)).map((g) => KIT_PHRASE[g].replace(/^a /, 'your '));
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`;
+};
 const USES: Readonly<Partial<Record<MoveClip, readonly Gear[]>>> = {
-  bandrow: ['bands'], cablerow: ['cable', 'trainer', 'machines'], chestpress: ['machines', 'trainer', 'cable'], legpress: ['legpress', 'machines'], straprow: ['straps'],
+  inclinepush: ['bench'], bandrow: ['bands'], cablerow: ['cable', 'trainer', 'machines'], chestpress: ['machines', 'trainer', 'cable'], legpress: ['legpress', 'machines'], straprow: ['straps'],
 };
 /** The person's own words behind a choice, narrowed to the part that mattered ("dumbbells", not the whole list). */
 export function saidFor(move: Move, a: Answers): { slot: SlotId | 'limits'; text: string } | null {

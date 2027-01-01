@@ -61,7 +61,7 @@ export function AccountScreen({ onPick, onSkip, bottom }: { onPick: (p: Provider
 const s = StyleSheet.create({
   fill: { flex: 1 },
   front: { flexGrow: 1, paddingBottom: sp.sm },
-  words: { paddingHorizontal: L.gutter, gap: sp.md },
+  words: { paddingTop: sp.md, paddingHorizontal: L.gutter, gap: sp.md },
   page: { flexGrow: 1, paddingHorizontal: L.gutter, paddingTop: sp.lg, paddingBottom: sp.lg, gap: sp.lg },
   foot: { paddingHorizontal: L.gutter, paddingTop: sp.sm },
   demo: { borderRadius: L.radius.look, padding: sp.md, paddingHorizontal: sp.lg, gap: sp.xs },

@@ -7,7 +7,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextScale, useTypeStyle } from '../../variants/a/theme';
-import { useCalm } from '../../variants/d/ui';
+import { ROOMY, useLook } from '../../whole/look';
 import { CLEAR_SCALE, talkLayout as L, talkMotion as M, talkPalette, talkSpace as sp, talkStroke as stroke, talkType, type Look, type TalkPalette, type TalkTypeRole } from './tokens';
 
 export type TalkEnv = Readonly<{ look: Look; c: TalkPalette; /** Multiplier the design applies itself. */ scale: number; /** The gallery sets the text size, so the phone must not scale it again. */ forced: boolean; top: number; bottom: number; large: boolean; reduceMotion: boolean }>;
@@ -15,10 +15,10 @@ const Env = createContext<TalkEnv | null>(null);
 
 /** `inset` is the room the app's own frame keeps for the clock and the home bar. Without it the phone's is used. */
 export function TalkProvider({ look, inset, children }: { look: Look; inset?: Readonly<{ top: number; bottom: number }>; children: ReactNode }) {
-  const { fontScale } = useTextScale(), forced = useTypeStyle('body').noNativeScaling, reduceMotion = useCalm(), phone = useSafeAreaInsets(), outer = useContext(Env);
+  const { fontScale } = useTextScale(), forced = useTypeStyle('body').noNativeScaling, reduceMotion = useLook().calm, phone = useSafeAreaInsets(), outer = useContext(Env);
   const { top, bottom } = inset ?? outer ?? phone, own = look === 'clear' ? CLEAR_SCALE : 1;
   const value = useMemo<TalkEnv>(() => ({
-    look, c: talkPalette[look], scale: own * (forced ? fontScale : 1), forced, large: own * fontScale >= 1.5, reduceMotion, top, bottom,
+    look, c: talkPalette[look], scale: own * (forced ? fontScale : 1), forced, large: own * fontScale >= ROOMY, reduceMotion, top, bottom,
   }), [look, own, forced, fontScale, reduceMotion, top, bottom]);
   return <Env.Provider value={value}>{children}</Env.Provider>;
 }
@@ -57,17 +57,16 @@ function usePress(depth = 0.96) {
 }
 type WebState = { pressed: boolean; focused?: boolean };
 
-/** The app's own button: its face sinks into its lip while your finger is down. `quiet` is its text button. */
+/** The app's own button. `quiet` is its text button. */
 export function Btn({ label, onPress, kind = 'primary', icon, testID, disabled, hint, style }: {
   label: string; onPress: () => void; kind?: 'primary' | 'second' | 'quiet'; icon?: IconName; testID?: string; disabled?: boolean; hint?: string; style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTalk();
-  const fg = disabled ? c.soft : kind === 'primary' ? c.onAction : kind === 'second' ? c.ink : c.action, face = disabled ? c.line : kind === 'primary' ? c.action : c.chip, lip = disabled ? c.line : kind === 'primary' ? c.actionPressed : c.chipPressed;
-  const inside = <>{icon ? <Icon name={icon} size={sp.xl} color={fg} /> : null}<T role={kind === 'primary' ? 'button' : 'strong'} color={fg} center style={s.shrink}>{label}</T></>;
+  const fg = disabled ? c.soft : kind === 'primary' ? c.onAction : kind === 'second' ? c.ink : c.action, face = disabled || kind === 'second' ? c.chip : kind === 'primary' ? c.action : undefined, down = kind === 'primary' ? c.actionPressed : c.chipPressed;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      style={(state) => [kind === 'quiet' ? [s.btnQuiet, state.pressed && { backgroundColor: c.chip }] : s.lip, kind !== 'quiet' && { backgroundColor: lip }, (state as WebState).focused && focusRing(c), style]}>
-      {({ pressed }) => (kind === 'quiet' ? inside : <View style={[s.btn, kind === 'second' && s.btnSecond, { backgroundColor: face }, pressed && s.sunk]}>{inside}</View>)}
+      style={(state) => [s.btn, kind !== 'primary' && s.btnSecond, { backgroundColor: state.pressed ? down : face }, (state as WebState).focused && focusRing(c), style]}>
+      {icon ? <Icon name={icon} size={sp.xl} color={fg} /> : null}<T role={kind === 'primary' ? 'button' : 'strong'} color={fg} center style={s.shrink}>{label}</T>
     </Pressable>
   );
 }
@@ -101,10 +100,10 @@ export function Answer({ label, onPress, on, index = 0, testID, multi, spoken, p
           accessibilityState={plain ? { selected: !!on } : { checked: !!on }} aria-checked={plain ? undefined : !!on} aria-pressed={plain ? !!on : undefined}
           onPress={() => onPress(ref.current)} onPressIn={press.onPressIn} onPressOut={press.onPressOut}
           style={(state) => [s.answer, {
-            backgroundColor: on ? c.ink : state.pressed ? c.chipPressed : plain ? c.table : c.chip, borderColor: on || (look === 'clear' && !plain) ? c.ink : plain ? c.table : c.chip, borderWidth: s.strong.borderWidth,
+            backgroundColor: on ? c.picked : state.pressed ? c.chipPressed : plain ? c.table : c.chip, borderColor: on ? c.action : look === 'clear' && !plain ? c.chipLine : plain ? c.table : c.chip, borderWidth: s.strong.borderWidth,
           }, (state as WebState).focused && focusRing(c)]}>
           {plain && !on ? null : <Tick on={!!on} round={!multi} />}
-          <T role={plain ? 'smallStrong' : 'strong'} color={on ? c.onAction : plain ? c.soft : c.ink} style={[s.shrink, plain && !on && s.under]}>{label}</T>
+          <T role={plain ? 'smallStrong' : 'strong'} color={on ? c.action : plain ? c.soft : c.ink} style={[s.shrink, plain && !on && s.under]}>{label}</T>
         </Pressable>
       </Reanimated.View>
     </Reanimated.View>
@@ -113,7 +112,7 @@ export function Answer({ label, onPress, on, index = 0, testID, multi, spoken, p
 /** Square when several can be chosen, round when it is one. */
 export function Tick({ on, round }: { on: boolean; round?: boolean }) {
   const { c } = useTalk();
-  return <View style={[s.tick, round && s.tickRound, { borderColor: on ? c.ink : c.chipLine, backgroundColor: c.paper }]}>{on ? <Icon name="check" size={L.iconTick} color={c.ink} /> : null}</View>;
+  return <View style={[s.tick, round && s.tickRound, { borderColor: on ? c.action : c.chipLine, backgroundColor: on ? c.action : c.paper }]}>{on ? <Icon name="check" size={L.iconTick} color={c.onAction} /> : null}</View>;
 }
 /** A quiet tile for what an answer changes. */
 export function Tile({ title, children, testID, careful }: { title?: string; children: ReactNode; testID?: string; careful?: boolean }) {
@@ -201,10 +200,7 @@ export const s = StyleSheet.create({
   hair: { borderWidth: stroke.hair },
   strong: { borderWidth: stroke.strong },
   btn: { minHeight: L.buttonHeight, borderRadius: L.radius.button, paddingHorizontal: sp.xl, paddingVertical: sp.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.sm },
-  lip: { borderRadius: L.radius.button, paddingBottom: L.lip },
-  sunk: { transform: [{ translateY: L.lip }] },
-  btnSecond: { minHeight: L.target, paddingHorizontal: sp.xl },
-  btnQuiet: { minHeight: L.target, paddingVertical: sp.sm, paddingHorizontal: sp.lg, borderRadius: L.radius.button, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.sm },
+  btnSecond: { minHeight: L.target, paddingHorizontal: sp.lg },
   answer: { minHeight: L.chipHeight, borderRadius: L.radius.chip, paddingHorizontal: sp.lg, paddingVertical: sp.md, flexDirection: 'row', alignItems: 'center', gap: sp.sm + 2 },
   tick: { width: L.box, height: L.box, borderRadius: L.radius.word, borderWidth: stroke.strong, alignItems: 'center', justifyContent: 'center' },
   tickRound: { borderRadius: L.box / 2 },

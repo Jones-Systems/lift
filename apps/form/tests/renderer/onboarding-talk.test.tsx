@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import 'react-native-gesture-handler/jestSetup';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingTalk, SAMPLE, SCREENS, STEPS } from '../../src/features/onboarding-talk/OnboardingTalk';
 import { CARE_AREAS, EMPTY, LOADS, firstPlan, saidFor, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
 import { hear } from '../../src/features/onboarding-talk/hear';
 import { NOTHING, forPlace, nextStep, sentence, slotOf, type Told } from '../../src/features/onboarding-talk/told';
-import OpenMat3D from '../../src/variants/d';
+import { launch } from '../../src/whole/core/store';
+import { WholeApp } from '../../src/whole/Shell';
+import { movementById } from '../../src/movements/data/movements';
+
+// The small moving pictures need a frame clock the test runtime does not have.
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 
 const full: Answers = {
   ...EMPTY, goals: ['family'], experience: 'returning', days: ['mon', 'wed', 'fri'], minutes: 30, place: 'home', gear: ['chair', 'dumbbells'],
@@ -70,7 +76,7 @@ describe('equipment and swaps', () => {
   test('one kettlebell is never described as a pair or as dumbbells', () => {
     const plan = firstPlan({ ...full, experience: 'regular', minutes: 45, gear: ['kettlebell'] });
     const text = JSON.stringify(plan.moves);
-    expect(text).toContain('Kettlebell deadlift');
+    expect(text).toContain('a light kettlebell');
     expect(text).not.toMatch(/[Dd]umbbell|a light pair|each hand/);
   });
   test('no swap ever puts the same movement in the plan twice', () => {
@@ -145,6 +151,13 @@ describe('several places', () => {
     const home = forPlace(SAMPLE, 'home'), gym = forPlace(SAMPLE, 'gym');
     expect(home.gear).toEqual(['chair', 'dumbbells', 'bands']);
     expect(firstPlan(home).moves.map((m) => m.name)).not.toEqual(firstPlan(gym).moves.map((m) => m.name));
+  });
+  test('every movement is one the app can show, whatever is chosen', () => {
+    for (const place of ['home', 'gym', 'outdoors'] as const) for (const gear of [[], ['none'], ['bands'], ['machines', 'cable'], ['straps'], ['kettlebell'], ['full']] as const) for (const limits of [undefined, { floor: 'cant' }, { stand: 'cant', bend: 'rather' }, { grip: 'help', balance: 'cant' }] as const) {
+      const plan = firstPlan({ ...full, place, gear, limits, minutes: 45 });
+      expect(plan.moves.length).toBeGreaterThan(0);
+      plan.moves.forEach((m) => expect(movementById[m.lib]?.name).toBe(m.name));
+    }
   });
 });
 
@@ -299,22 +312,19 @@ describe('health comes first', () => {
 });
 
 describe('the first launch, inside the app', () => {
-  const finish = async (state: string) => { await render(<OpenMat3D initialScreen="today" initialState={state} />); await tap('talk-plan-on'); at('remind'); await tap('talk-remind'); await tap('talk-next'); await tap('talk-not-now'); };
-  test('ends on Today with the plan it made, a hello by name and the usual tabs', async () => {
-    await finish('first-plan');
+  const page = globalThis as unknown as { window: { location?: unknown } }, was = page.window.location;
+  afterEach(() => { page.window.location = was; });
+  const openAt = async (state: string) => { page.window.location = { search: `?state=${state}` }; await render(<WholeApp start={() => launch(null, null, true)} first="on3" />); };
+  const finish = async (state: string, place?: string) => { await openAt(state); if (place) await tap(place); await tap('talk-plan-on'); at('remind'); await tap('talk-remind'); await tap('talk-next'); await tap('talk-not-now'); };
+  const shows = (place: 'home' | 'gym') => { for (const m of firstPlan(forPlace(SAMPLE, place)).moves) expect(screen.getAllByText(movementById[m.lib].name).length).toBeGreaterThan(0); };
+  test('ends on Today with the plan it made and the usual tabs', async () => {
+    await finish('plan');
     expect(screen.queryByTestId('onboarding-talk')).toBeNull();
-    expect(screen.getByTestId('d-screen-today')).toBeTruthy();
-    expect(screen.getByText('Hello, Sam!')).toBeTruthy();
-    expect(screen.getByTestId('d-mine-remind')).toBeTruthy();
-    for (const m of firstPlan(forPlace(SAMPLE, 'home')).moves) expect(screen.getAllByText(m.name).length).toBeGreaterThan(0);
-    await tap('d-mine-at-gym');
-    for (const m of firstPlan(forPlace(SAMPLE, 'gym')).moves) expect(screen.getAllByText(m.name).length).toBeGreaterThan(0);
+    for (const tab of ['today', 'plan', 'progress', 'people', 'more']) expect(screen.getByTestId(`tab-${tab}`)).toBeTruthy();
+    shows('home');
   });
-  test('Today offers no workout until a doctor or nurse has agreed', async () => {
-    await finish('first-plan-wait');
-    expect(screen.getByTestId('d-mine-wait')).toBeTruthy();
-    expect(screen.queryByTestId('d-start')).toBeNull();
-  });
+  test('Today opens with the place chosen on the plan', async () => { await finish('plan', 'talk-plan-at-gym'); shows('gym'); });
+  test('Today offers no workout until a doctor or nurse has agreed', async () => { await finish('plan-wait'); expect(screen.queryByTestId('start')).toBeNull(); });
   test.each([...SCREENS, ...STEPS].map((name) => [name]))('opens %s on its own', async (name) => {
     await render(<OnboardingTalk initialScreen={name} />);
     expect(screen.getByTestId('onboarding-talk')).toBeTruthy();

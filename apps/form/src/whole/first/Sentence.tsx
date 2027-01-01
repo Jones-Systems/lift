@@ -1,0 +1,34 @@
+// First launch ON3: every answer, tapped, typed or spoken, joins one growing sentence, and the sentence becomes the plan.
+// The questions, the understanding and the safety rules live in `features/onboarding-talk`. This hands the result over.
+import { StyleSheet, View } from 'react-native';
+import { OnboardingTalk, type Made } from '../../features/onboarding-talk/OnboardingTalk';
+import { checkFirst, firstPlan, type CareArea, type Move, type Place } from '../../features/onboarding-talk/model';
+import { forPlace } from '../../features/onboarding-talk/told';
+import { L } from '../../variants/a/theme';
+import { dayIds, TODAY, weekday } from '../core/dates';
+import type { FirstResult } from '../core/types';
+import { useLook } from '../look';
+import { Person } from '../person';
+import { part } from '../tokens';
+import type { FirstLaunchProps } from './index';
+
+const AT: Readonly<Record<Place, string>> = { home: 'At home', gym: 'At a gym', outdoors: 'Outdoors' };
+/** The app's own words for a sore spot. Ankles, balance and "somewhere else" have none, and stay in the plan's reasons. */
+const SPOT: Readonly<Partial<Record<CareArea, string>>> = { knees: 'knee', hips: 'hip', back: 'lower back', shoulders: 'shoulder', wrists: 'wrist', neck: 'neck' };
+const moves = (list: readonly Move[]): FirstResult['moves'] => list.map((m) => ({ id: m.lib, name: m.name, sets: m.sets.length, amount: m.sets[0], unit: m.unit, why: m.why }));
+
+export function resultOf({ told, large, place }: Made): FirstResult {
+  const answers = forPlace(told, place), plan = firstPlan(answers), hard = told.limits.how, sore = told.care.areas.flatMap((a) => SPOT[a] ?? []);
+  return {
+    name: told.name.trim(), planName: plan.title, minutes: plan.minutes, days: dayIds.filter((d) => told.days.includes(d)), units: told.units, moves: moves(plan.moves), onHold: checkFirst(answers) || plan.onHold, rest: plan.restSeconds,
+    limits: 'floor' in hard || 'lie' in hard || 'kneel' in hard ? ['floor'] : [], ...(large && { textSize: 'large' as const, palette: 'clear' as const }), ...(sore.length && { sore }), ...(told.remind?.on && { remind: told.remind.at }),
+    ...(told.places.length > 1 && { places: told.places.filter((p) => p !== place).map((p) => ({ name: AT[p], moves: moves(firstPlan(forPlace(told, p)).moves) })) }),
+  };
+}
+/** `&state=` opens one question on its own, for checking: `goal`, `plan`, `goal-talk-muted`. */
+const asked = () => (typeof window === 'undefined' || !window.location ? undefined : new URLSearchParams(window.location.search).get('state') ?? undefined);
+const Front = () => { const { c, roomy, short } = useLook(); return <View style={[s.front, (roomy || short) && s.frontSmall, { backgroundColor: c.stage }]}><View style={s.person}><Person id="sit-to-stand" /></View></View>; };
+export const SentenceFirst = ({ onDone }: FirstLaunchProps) => <OnboardingTalk initialScreen={asked()} inset={inset} figure={<Front />} today={dayIds[weekday(TODAY)]} onDone={(made) => onDone(resultOf(made))} />;
+
+const inset = { top: L.viewport.safeTop, bottom: L.viewport.safeBottom };
+const s = StyleSheet.create({ /** Below the camera cutout, standing up included. */ front: { ...part.picture, paddingTop: inset.top }, frontSmall: part.pictureSmall, person: { flex: 1 } });

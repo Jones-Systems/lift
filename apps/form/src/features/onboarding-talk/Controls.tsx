@@ -219,7 +219,7 @@ function Days({ t, put, onEnough }: ControlProps) {
           const on = t.days.includes(d);
           return (
             <Pressable key={d} testID={`talk-day-${d}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${DAY_NAME[d]}, ${on ? 'train' : 'rest'}`} onPress={() => put({ ...t, days: DAY_KEYS.filter((x) => (x === d ? !on : t.days.includes(x))) })}
-              style={(state) => [across ? s.day : s.dayRow, { backgroundColor: on ? topicColor.days : c.paper, borderColor: on ? c.ink : c.chipLine }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+              style={(state) => [across ? s.day : s.dayRow, { backgroundColor: on ? c.picked : c.paper, borderColor: on ? c.action : c.chipLine }, (state as { focused?: boolean }).focused && focusRing(c)]}>
               {across ? <><T role="smallStrong">{DAY_SHORT[d]}</T><Tick on={on} /><T role="small" color={on ? c.ink : c.soft} maxFontSizeMultiplier={1.2} style={s.dayWord}>{on ? 'Train' : 'Rest'}</T></> : <><Tick on={on} /><T role="strong" style={s.fill}>{DAY_NAME[d]}</T><T color={on ? c.ink : c.soft}>{on ? 'Train' : 'Rest'}</T></>}
             </Pressable>
           );
@@ -249,7 +249,7 @@ function LookFace({ id, on, title, body, onLook }: LookCardProps) {
   const { c } = useTalk();
   return (
     <Pressable testID={`talk-look-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${title}. ${body}`} onPress={() => onLook(id)}
-      style={(state) => [s.look, { backgroundColor: on || state.pressed ? topicColor.days : c.paper, borderColor: on ? c.ink : c.chipLine }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+      style={(state) => [s.look, { backgroundColor: on || state.pressed ? c.picked : c.paper, borderColor: on ? c.action : c.chipLine }, (state as { focused?: boolean }).focused && focusRing(c)]}>
       <Tick on={on} round />
       <View style={s.lookText}><T role="title">{title}</T><T>{body}</T></View>
     </Pressable>

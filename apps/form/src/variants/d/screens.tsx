@@ -158,7 +158,7 @@ export function CoachScreen() {
     </View>
   );
 }
-export function Say({ who, text }: { who: 'coach' | 'user'; text: string }) {
+function Say({ who, text }: { who: 'coach' | 'user'; text: string }) {
   return <Rise><View style={[s.say, who === 'user' ? s.sayUser : s.sayCoach]} accessible accessibilityLabel={`${who === 'user' ? 'You' : 'Coach'}: ${text}`}><Txt role="body" style={who === 'user' ? s.onAction : null}>{text}</Txt></View></Rise>;
 }
 export function CoachComposer() {

@@ -1,17 +1,14 @@
 // Open Mat 3D (D): Open Mat with a lighter, livelier skin, where a live 3D body shows every movement. The same demo week
 // and rules as Open Mat (variants/a), which stays as it is. Fixtures are fictional; nothing is sent or kept.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
 import type { ScreenId, VariantProps } from '../../types';
 import { SheetLayer, SimulatedChrome, type SheetClose } from '../a/frame';
 import { REST_TICK_MS } from '../a/model';
-import { IS_WEB, L, PrefsContext, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../a/theme';
-import { OnboardingTalk } from '../../features/onboarding-talk/OnboardingTalk';
-import { CLEAR_SCALE } from '../../features/onboarding-talk/tokens';
+import { IS_WEB, L, PrefsContext, useAccessibilityPrefs } from '../a/theme';
 import { ApiContext, type Api } from './app';
-import { FirstFigure, MyCoach, MyPlan, MyToday, MyWorkout, TODAY } from './first';
 import { launchState, reducer, scrollIntent, type Action, type State } from './model';
 import { MovesView } from './MovesView';
 import { PartyView } from './Party';
@@ -49,28 +46,23 @@ export default function OpenMat3D({ initialScreen = 'today', initialState, showc
     tick(); const id = setInterval(tick, REST_TICK_MS); return () => clearInterval(id);
   }, [ticking, ends, act]);
 
-  const overlay = showcase ? 'Design system' : state.first ? 'First launch' : state.party ? 'Finish' : state.moves ? 'Movements' : null;
+  const overlay = showcase ? 'Design system' : state.party ? 'Finish' : state.moves ? 'Movements' : null;
   useEffect(() => { onOverlayChange?.(overlay); }, [overlay, onOverlayChange]);
   useEffect(() => { if (!state.sheet) closer.current = null; }, [state.sheet]);
 
-  const api: Api = { state, act, closeSheet, now, size, top, bottom }, { tab } = state, { mine, first } = state, sheet = sheetFor(api);
-  // The same tabs for everyone; someone new sees the plan they just made in them.
-  const Mine = mine && (tab === 'today' ? MyToday : tab === 'plan' ? MyPlan : tab === 'coach' ? MyCoach : tab === 'workout' ? MyWorkout : null), Screen = Mine || tab === 'workout' ? null : SCREENS[tab];
-  const { fontScale } = useTextScale();
+  const api: Api = { state, act, closeSheet, now, size, top, bottom }, { tab } = state, Screen = tab === 'workout' ? null : SCREENS[tab], sheet = sheetFor(api);
   return (
     <PrefsContext.Provider value={prefs}><CalmContext.Provider value={prefs.reduceMotion}><ApiContext.Provider value={api}>
       <View testID="d-variant-root" style={s.root} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setSize((was) => (was.width === width && was.height === height ? was : { width, height })); }}>
         <StatusBar barStyle="dark-content" />
-        {showcase ? <Showcase /> : first ? (
-          <OnboardingTalk initialScreen={first} told={mine?.told} inset={{ top, bottom }} figure={<FirstFigure />} today={TODAY} onDone={(made) => act({ type: 'settle-in', made })} />
-        ) : (
-          <Larger by={mine?.large ? fontScale * CLEAR_SCALE : null}>
+        {showcase ? <Showcase /> : (
+          <>
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
-              {Screen || Mine ? (
+              {Screen ? (
                 <ScrollView key={tab} ref={scroll} testID="d-root-scroll" style={s.fill} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={SCROLL_EVENT_THROTTLE_MS}
                   onScroll={(e) => { offsets.current[tab] = e.nativeEvent.contentOffset.y; }}
                   onContentSizeChange={() => { if (restored.current === tab) return; restored.current = tab; const y = offsets.current[tab]; if (y) scroll.current?.scrollTo({ y, animated: false }); }}>
-                  {mine && Mine ? <Mine made={mine} /> : Screen ? <Screen /> : null}
+                  <Screen />
                 </ScrollView>
               ) : <WorkoutScreen />}
               {tab === 'coach' ? <CoachComposer /> : null}
@@ -79,15 +71,12 @@ export default function OpenMat3D({ initialScreen = 'today', initialState, showc
             {state.party ? <PartyView party={state.party} /> : null}
             {sheet ? <SheetLayer key={sheet.id} spec={sheet} topInset={top} bottomInset={bottom} reduceMotion={prefs.reduceMotion} onDismiss={() => act({ type: 'close-sheet' })} closeRef={closer} /> : null}
             {state.moves ? <MovesView move={state.moves} /> : null}
-          </Larger>
+          </>
         )}
         <SimulatedChrome />
       </View>
     </ApiContext.Provider></CalmContext.Provider></PrefsContext.Provider>
   );
 }
-
-/** "Easier to see", chosen in the first launch, stays on in the whole app. */
-const Larger = ({ by, children }: { by: number | null; children: ReactNode }) => (by === null ? <>{children}</> : <TextScaleOverride fontScale={by}>{children}</TextScaleOverride>);
 
 const s = StyleSheet.create({ root: { flex: 1, backgroundColor: skin.panel, overflow: 'hidden' }, fill: { flex: 1 } });

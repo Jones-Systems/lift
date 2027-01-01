@@ -59,8 +59,8 @@ export function why(step: StepId, known: Told): string {
     case 'age': return 'We ask because from 60 we plan a longer warm-up and longer rests between sets.';
     case 'height': return 'We ask so we can suggest where to set a seat, a bench or a bar.';
     case 'weight': return 'When you squat, your own weight is the load. This makes that work count in your history.';
-    case 'place': return 'Choose every place you might use. Each one gets its own version of your plan.';
-    case 'gear-home': return 'Everything here opens up more movements. Having nothing is fine too.';
+    case 'place': return 'Choose every place you might use. Each one gets a plan that fits it.';
+    case 'gear-home': return 'We only plan movements you have the equipment for. Having nothing is fine too.';
     case 'gear-gym': return 'Not sure? “Most gym equipment” covers a typical gym.';
     case 'gear-outdoors': return 'Count what you could bring, as well as what’s already there.';
     case 'days': return 'Health guidelines suggest strength work on at least two days a week. We suggest at least two rest days as well, so your muscles can recover.';

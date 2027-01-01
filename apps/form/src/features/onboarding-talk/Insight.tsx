@@ -1,15 +1,18 @@
 // What an answer changes, drawn from the same plan the app will build, right under the question. Every picture here is the
 // thing being asked about, and it changes with the answer. Health facts name their source; nothing promises a result.
 import { Fragment } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../shared/icons';
 import { CDC_ARTHRITIS, CDC_BENEFITS, type Source } from './copy';
-import { CARE_AREAS, LIMITS, ORDER, PLACES, firstPlan, limitWords, list, type Answers, type Limit, type Pattern } from './model';
+import { CARE_AREAS, LIMITS, ORDER, PLACES, firstPlan, limitWords, list, notYet, type Answers, type Limit, type Pattern } from './model';
 import { T, Tile, useTalk } from './parts';
 import { CARE_CHANGE } from './replies';
 import { forPlace, gearPlace, type StepId, type Told } from './told';
+import { Pic } from '../../whole/person';
 import { talkLayout as L, talkSpace as sp, topicColor } from './tokens';
 
+/** The picture beside each one. */
+const SHOWS: Readonly<Record<Pattern, string>> = { sit: 'sit-to-stand', hinge: 'hip-hinge', push: 'wall-push-up', pull: 'supported-row', calf: 'calf-raise', carry: 'suitcase-carry' };
 /** What each movement is like in ordinary life. */
 const LIKE: Readonly<Record<Pattern, readonly [string, string]>> = {
   sit: ['Squats', 'getting up from a chair'], hinge: ['Hip hinges', 'picking things up'], push: ['Presses', 'pushing a heavy door'], pull: ['Rows', 'pulling and lifting bags'],
@@ -17,8 +20,8 @@ const LIKE: Readonly<Record<Pattern, readonly [string, string]>> = {
 };
 /** What happens to movements that ask for something hard, before anyone's equipment is known. True of every plan we build. */
 export const INSTEAD: Readonly<Record<Limit, readonly [string, string]>> = {
-  floor: ['Floor exercises', 'Pushing at a wall or a machine'], kneel: ['Kneeling exercises', 'Standing or seated ones'], lie: ['Exercises lying down', 'Standing or seated ones'], overhead: ['Lifting overhead', 'Pushing at chest height'],
-  bend: ['Bending to lift', 'Pressing one leg back, standing tall'], grip: ['Holding weights', 'Moves that don’t need a grip'], stand: ['Long spells on your feet', 'Seated marches and heel raises'],
+  floor: ['Floor exercises', 'Pushing at a wall'], kneel: ['Kneeling exercises', 'Standing ones'], lie: ['Exercises lying down', 'Standing ones'], overhead: ['Lifting overhead', 'Pushing at chest height'],
+  bend: ['Bending to lift', 'Side leg lifts, standing tall'], grip: ['Holding weights', 'Moves that don’t need a grip'], stand: ['Long spells on your feet', 'A shorter plan, starting from a chair'],
   balance: ['Standing on one leg', 'Both hands on a chair'], doctor: ['Weights', 'Bodyweight, until you’ve shown them your plan'],
 };
 
@@ -26,12 +29,14 @@ export function Fact({ text, source }: { text: string; source: Source }) {
   const { c } = useTalk();
   return <T role="small" color={c.soft}>{text} <T role="small" color={c.action} style={s.link} accessibilityRole="link" onPress={() => void Linking.openURL(source.url)}>{`${source.publisher}: ${source.title}`}</T></T>;
 }
+/** Too little room, or too large a text, for words side by side. */
+function useStacked() { const { large, look } = useTalk(), { width } = useWindowDimensions(); return large || (look === 'clear' && width < 360); }
 /** A session, or one movement in it, as blocks in the order they happen. Wider means longer. */
-function Blocks({ parts, label }: { parts: readonly { text: string; wide: number; tone: string }[]; label: string }) {
-  const { large } = useTalk();
+function Blocks({ parts, label }: { parts: readonly { text: string; /** With room for only one in a row. */ long?: string; wide: number; tone: string }[]; label: string }) {
+  const large = useStacked();
   return (
     <View style={[s.blocks, large && s.stacked]} accessible accessibilityLabel={label}>
-      {parts.map((p, i) => <View key={i} style={[s.block, large ? null : { flexGrow: p.wide, flexBasis: 0 }, { backgroundColor: p.tone }]}><T role="small" center>{p.text}</T></View>)}
+      {parts.map((p, i) => <View key={i} style={[s.block, large ? null : { flexGrow: p.wide, flexBasis: 0 }, { backgroundColor: p.tone }]}><T role="small" center>{large ? p.long ?? p.text : p.text}</T></View>)}
     </View>
   );
 }
@@ -55,14 +60,15 @@ export function limitSwaps(a: Answers): { from: string; to: string }[] {
 
 export function Insight({ step, t }: { step: StepId; t: Told }) {
   const { c } = useTalk();
+  const stacked = useStacked();
   const place = gearPlace(step), a = forPlace(t, place ?? undefined);
   switch (step) {
     case 'goal': case 'first': {
       const goal = t.goals[0];
       if (!goal) return null;
       return (
-        <Tile title="What comes first in your plan" testID="talk-insight">
-          {ORDER[goal].slice(0, 3).map((p, i) => <View key={p} style={s.row}><View style={[s.dot, { backgroundColor: topicColor.goal }]}><T role="smallStrong" allowFontScaling={false} maxFontSizeMultiplier={1} style={s.num}>{String(i + 1)}</T></View><T style={s.fill}><T role="strong">{LIKE[p][0]}</T>, {LIKE[p][1]}</T></View>)}
+        <Tile title="These usually come first" testID="talk-insight">
+          {ORDER[goal].slice(0, 3).map((p, i) => <View key={p} style={s.row}><Pic id={SHOWS[p]} box={L.picSmall} playing={false} plain /><T style={s.fill}><T role="strong">{LIKE[p][0]}</T>, {LIKE[p][1]}</T></View>)}
           {step === 'goal' && t.goals.includes('sore') ? <Fact text="Activity can ease joint pain for people with arthritis." source={CDC_ARTHRITIS} />
             : step === 'goal' && t.goals.includes('steady') ? <Fact text="For older adults, a mix of activities lowers the risk of falls." source={CDC_BENEFITS} /> : null}
         </Tile>
@@ -103,13 +109,13 @@ export function Insight({ step, t }: { step: StepId; t: Told }) {
     }
     case 'place': {
       if (t.places.length < 2) return null;
-      return <Tile title={`${t.places.length === 2 ? 'Two places, two' : 'Three places, three'} versions of your plan`} testID="talk-insight"><T role="small">{`${list(PLACES.filter((o) => t.places.includes(o.id)).map((o) => o.say))}: next we’ll ask what each one has. On the day, pick where you are.`}</T></Tile>;
+      return <Tile title="A plan for each place" testID="talk-insight"><T role="small">{`Next we’ll ask what you have ${list(PLACES.filter((o) => t.places.includes(o.id)).map((o) => o.phrase))}, and plan around it.`}</T></Tile>;
     }
     case 'gear-home': case 'gear-gym': case 'gear-outdoors': {
       if (!place || !t.gear[place]?.length) return null;
       const moves = firstPlan({ ...a, minutes: 45 }).moves;
       if (!moves.length) return null;
-      return <Tile title={`With that, ${place === 'home' ? 'at home' : place === 'gym' ? 'at the gym' : 'outdoors'} you could do`} testID="talk-insight"><View style={s.pills}>{moves.map((m) => <View key={m.pattern} style={[s.pill, { backgroundColor: m.because.includes('gear') || (place === 'gym' && m.weighted) ? topicColor.gear : c.paper }]}><T role="smallStrong">{m.name}</T></View>)}</View></Tile>;
+      return <Tile title={`With that, ${place === 'home' ? 'at home' : place === 'gym' ? 'at the gym' : 'outdoors'} you could do`} testID="talk-insight"><View style={s.pills}>{moves.map((m) => <View key={m.pattern} style={[s.pill, { backgroundColor: m.because.includes('gear') || (place === 'gym' && m.weighted) ? topicColor.gear : c.paper }]}><T role="smallStrong">{m.name}</T></View>)}</View>{notYet(t.gear[place] ?? []) ? <T role="small">{`Your first plan doesn’t use ${notYet(t.gear[place] ?? [])} yet.`}</T> : null}</Tile>;
     }
     case 'minutes': {
       if (!t.minutes) return null;
@@ -117,8 +123,8 @@ export function Insight({ step, t }: { step: StepId; t: Told }) {
       if (!plan.moves.length) return null;
       return (
         <Tile title={`Your ${t.minutes} minutes`} testID="talk-insight">
-          <Blocks label={`A ${plan.warmup}-minute warm-up, then ${plan.moves.length} movements`} parts={[{ text: 'Warm-up', wide: 2, tone: c.paper }, ...plan.moves.map((m, i) => ({ text: String(i + 1), wide: 1, tone: topicColor.minutes }))]} />
-          <T role="small">{plan.moves.map((m, i) => <Fragment key={m.pattern}>{i ? ' · ' : ''}{`${i + 1} ${m.name}`}</Fragment>)}</T>
+          <Blocks label={`A ${plan.warmup}-minute warm-up, then ${plan.moves.length} movements`} parts={[{ text: 'Warm-up', wide: 2, tone: c.paper }, ...plan.moves.map((m, i) => ({ text: String(i + 1), long: `${i + 1}\u00a0${m.name}`, wide: 1, tone: topicColor.minutes }))]} />
+          {stacked ? null : <T role="small">{plan.moves.map((m, i) => <Fragment key={m.pattern}>{i ? ' · ' : ''}{`${i + 1}\u00a0${m.name}`}</Fragment>)}</T>}
         </Tile>
       );
     }
@@ -131,9 +137,7 @@ export const hardWords = (a: Answers) => limitWords(Object.keys(a.limits ?? {}) 
 const s = StyleSheet.create({
   fill: { flex: 1 },
   link: { textDecorationLine: 'underline' },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: sp.md },
-  dot: { width: L.dot, height: L.dot, borderRadius: L.dot / 2, alignItems: 'center', justifyContent: 'center' },
-  num: L.num,
+  row: { flexDirection: 'row', alignItems: 'center', gap: sp.md },
   blocks: { flexDirection: 'row', gap: sp.xs },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   block: { borderRadius: L.radius.word + sp.xs, paddingVertical: sp.sm, paddingHorizontal: sp.xs, justifyContent: 'center', minWidth: 0 },

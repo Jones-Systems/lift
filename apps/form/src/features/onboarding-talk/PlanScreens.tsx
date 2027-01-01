@@ -10,6 +10,9 @@ import { DAY_KEYS, DAY_SHORT, GOOD_FOR, LIMITS, PLACES, checkFirst, firstPlan, l
 import { Answer, Btn, Fade, T, Tile, focusRing, useTalk } from './parts';
 import { Mark, Sentence, Spoken } from './Sentence';
 import { forPlace, keptPrivate, sentence, type Provider, type Slot, type Told } from './told';
+import { sayMove } from '../../whole/core/facts';
+import type { PlannedMove } from '../../whole/core/types';
+import { Pic } from '../../whole/person';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke, topicColor } from './tokens';
 
 const DAY_NAME = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' } as const;
@@ -24,10 +27,10 @@ function Page({ children, footer, testID, scroller }: { children: ReactNode; foo
   );
 }
 
-export function setsLine(move: Move): string {
-  const same = move.sets.every((n) => n === move.sets[0]);
-  return `${move.sets.length} sets · ${same ? move.sets[0] : move.sets.join(', then ')} ${move.unit}`;
-}
+/** A movement as the app keeps it. Weights stay open: the first workout finds them. */
+export const planned = (move: Move): PlannedMove => ({ key: move.id, id: move.lib, why: move.why, find: move.weighted || undefined, sets: move.sets.map((n) => (move.unit === 'seconds' ? { secs: n, load: null } : { reps: n, load: null })) });
+/** The same words Today uses. */
+const setsLine = (move: Move) => sayMove(planned(move));
 
 /* ---------------- what you told us ---------------- */
 
@@ -92,10 +95,11 @@ export function PlanScreen({ told, today, place, onPlace, onWord, onOn, onSwap, 
       {told.places.length > 1 ? (
         <View style={s.places} accessibilityRole="radiogroup" accessibilityLabel="Which place" testID="talk-plan-places">{PLACES.filter((o) => told.places.includes(o.id)).map((o, i) => <Answer key={o.id} index={i} label={o.say} on={place === o.id} testID={`talk-plan-at-${o.id}`} onPress={() => { setOpen(null); onPlace(o.id); }} />)}</View>
       ) : null}
+      {told.places.length > 1 ? <T role="small" color={c.soft}>{alike(told) ? 'The same movements suit every place you chose.' : 'Today opens with the one you choose here.'}</T> : null}
       <AroundYou answers={answers} onWord={onWord} />
       <View style={s.tight}>
         <T role="title" accessibilityRole="header">{moves.length === 1 ? 'One movement for now' : `${moves.length} movements, in this order`}</T>
-        <T role="small" color={c.soft}>{`Starts with a ${plan.warmup}-minute warm-up. Rest about ${plan.restSeconds} seconds between sets.${moves.some((m) => m.weighted) ? ' Your first workouts find the right weights, so there’s nothing to work out now.' : ''}`}</T>
+        <T role="small" color={c.soft}>{`Warm up for ${plan.warmup} minutes first. Rest about ${plan.restSeconds} seconds between sets.${moves.some((m) => m.weighted) ? ' Your first workouts find the right weights, so there’s nothing to work out now.' : ''}`}</T>
       </View>
       <View style={s.moves} onLayout={(e) => { tops.current.list = e.nativeEvent.layout.y; }}>
         {moves.map((move, i) => (
@@ -110,8 +114,10 @@ export function PlanScreen({ told, today, place, onPlace, onWord, onOn, onSwap, 
   );
 }
 
+/** Two places with enough in common get the same movements, and then nobody should hunt for a difference. */
+const alike = (t: Told) => new Set(t.places.map((p) => firstPlan(forPlace(t, p)).moves.map((m) => m.lib).join())).size === 1;
 /** What is different because of movements that are hard: what would have been here, and what is here instead. */
-const NEVER: Readonly<Partial<Record<Limit, string>>> = { kneel: 'Nothing here needs kneeling.', floor: 'Nothing here is on the floor.', lie: 'Nothing here is done lying down.', overhead: 'Nothing here goes overhead.', grip: 'Nothing here needs a strong grip.', bend: 'Nothing here bends you to the floor.', balance: 'Nothing here leaves you without a hand on something.', stand: 'The long standing parts are done seated.', doctor: 'No weights until you’ve shown your doctor this plan.' };
+const NEVER: Readonly<Partial<Record<Limit, string>>> = { kneel: 'Nothing here needs kneeling.', floor: 'Nothing here is on the floor.', lie: 'Nothing here is done lying down.', overhead: 'Nothing here goes overhead.', grip: 'Nothing here needs a strong grip.', bend: 'Nothing here bends you to the floor.', balance: 'Nothing here leaves you without a hand on something.', stand: 'The movements that keep you on your feet longest are left out.', doctor: 'No weights until you’ve shown your doctor this plan.' };
 function AroundYou({ answers, onWord }: { answers: Answers; onWord: (slot: Slot) => void }) {
   const { c } = useTalk();
   const ids = LIMITS.map((o) => o.id).filter((id) => answers.limits?.[id]);
@@ -159,9 +165,9 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, markRef
   return (
     <Bob index={index}>
       <View style={[s.move, { borderColor: open ? c.ink : c.line, backgroundColor: c.paper }]} testID={`talk-move-${move.pattern}`}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${setsLine(move)}. ${move.weighted ? move.load : 'Bodyweight'}`} accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set and the reason'}
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${setsLine(move)}`} accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set and the reason'}
           onPress={onToggle} testID={`talk-move-${move.pattern}-open`} style={(state) => [s.moveHead, state.pressed && { backgroundColor: c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
-          <View style={[s.dot, { backgroundColor: topicColor.goal }]}><T role="smallStrong" allowFontScaling={false} style={s.num}>{String(index + 1)}</T></View>
+          <Pic id={move.lib} playing={open} />
           <View style={s.moveText}>
             <T role="strong">{move.name}</T>
             <T role="small" color={c.soft}>{setsLine(move)}</T>
@@ -172,10 +178,6 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, markRef
         {open ? (
           <View style={s.detail}>
             <View style={s.cues}>{move.cues.map((cue) => <View key={cue} style={s.cue}><Icon name="check" size={sp.xl} color={c.action} /><T style={s.fill}>{cue}</T></View>)}</View>
-            <View style={s.sets} accessible accessibilityLabel={move.sets.map((n, i) => `Set ${i + 1}, ${n} ${move.unit}`).join('. ')}>
-              {move.sets.map((n, i) => <View key={i} style={[s.set, { backgroundColor: c.tableDeep }]}><T role="small" color={c.soft}>{`Set ${i + 1}`}</T><T role="strong">{`${n} ${move.unit}`}</T></View>)}
-            </View>
-            <T>{move.weighted ? `Start with ${move.load}. Your first workouts find the right weight.` : move.load === 'Bodyweight' ? 'Bodyweight only.' : `Use ${move.load}.`}</T>
             <View style={s.tight}><T role="strong">Why this one</T><T>{move.why}</T></View>
             <View style={s.pair}>
               {other ? <Btn kind="second" icon="repeat" label={`Swap for ${lower(other.name)}`} onPress={() => onSwap(other)} testID={`talk-swap-${move.pattern}`} /> : null}
@@ -230,14 +232,10 @@ const s = StyleSheet.create({
   moves: { gap: sp.sm + 2 },
   move: { borderRadius: L.radius.tile, borderWidth: talkStroke.strong, overflow: 'hidden' },
   moveHead: { flexDirection: 'row', alignItems: 'center', gap: sp.md, padding: sp.md },
-  dot: { width: L.dot, height: L.dot, borderRadius: L.dot / 2, alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start' },
-  num: L.num,
   moveText: { flex: 1, minWidth: 0, gap: sp.xs / 2 },
   because: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sp.sm, rowGap: sp.xs / 2 },
   detail: { paddingHorizontal: sp.lg, paddingBottom: sp.lg, gap: sp.md },
   cues: { gap: sp.sm },
   cue: { flexDirection: 'row', alignItems: 'flex-start', gap: sp.md },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm + 2 },
-  set: { borderRadius: L.radius.word + sp.xs, paddingHorizontal: sp.md, paddingVertical: sp.sm },
   pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.sm },
 });
