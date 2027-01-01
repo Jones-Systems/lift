@@ -7,6 +7,7 @@ import {
   GALLERY_PARAMS_EVENT, GalleryBar, GalleryChromeProvider, GalleryFrame, GalleryToggle, SHELL_DEFAULTS, parseShellParams,
   previewNoticeDismissed, rememberPreviewNoticeDismissed, withShellParams, type GalleryDestination, type ShellParams,
 } from './gallery/GalleryChrome';
+import { announceScreen } from './gallery/announce';
 import { PREVIEW_TEXT_SCALE } from './gallery/GalleryPreview';
 import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
 import type { DirectionId, ScreenId, VariantProps } from './types';
@@ -150,12 +151,6 @@ function screenName(route: Route, visible: ScreenId, overlay: string | null): st
   return overlay ?? (route.showcase ? 'Design system' : SCREEN_LABELS[visible]);
 }
 
-/** Tells a page that frames the gallery which screen shows: its name and nothing else, so it is safe for any parent. */
-export function announceScreen(screen: string) {
-  if (!IS_WEB || !window.parent || window.parent === window) return;
-  window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
-}
-
 /** Design gallery. Renders nothing in a release native build (see galleryReachable). */
 export function GalleryShell() {
   return galleryReachable() ? <GalleryShellContent /> : null;
@@ -240,7 +235,8 @@ function GalleryShellContent() {
   );
 
   const shownName = route ? screenName(route, visibleScreen, overlay) : null;
-  useEffect(() => { if (shownName) announceScreen(shownName); }, [shownName]);
+  // The whole app names its own screens.
+  useEffect(() => { if (shownName && route?.page !== 'app') announceScreen(shownName); }, [route?.page, shownName]);
 
   const navigate = useCallback(
     (destination: GalleryDestination) => {

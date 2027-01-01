@@ -12,7 +12,7 @@ import { REST_TICK_MS } from '../a/model';
 import { IS_WEB, L, PrefsContext, useAccessibilityPrefs } from '../a/theme';
 import { ApiContext, type Api } from './app';
 import { launchState, reducer, scrollIntent, type Action, type State } from './model';
-import { MovesView } from './Moves';
+import { MovesView } from './MovesView';
 import { PartyView } from './Party';
 import { CoachComposer, CoachScreen, PlanScreen, ProgressScreen, TodayScreen } from './screens';
 import { sheetFor } from './sheets';
