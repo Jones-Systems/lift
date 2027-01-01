@@ -1,6 +1,7 @@
 // ON6: the questions, the answers, and the plain rules that turn answers into a first plan. Nothing here saves, sends or
 // starts anything. Movements are the app's own library; the areas and the health steps follow features/onboarding.
 import { movementById } from '../../../movements';
+import { answerFor, spotsFrom } from '../../core/care';
 import type { FirstResult } from '../../core/types';
 import { AREAS, areasPhrase, type InjuryArea } from '../../../features/onboarding/model';
 
@@ -233,11 +234,14 @@ export function buildPlan(a: Answers, minutes: Minutes = a.minutes ?? 30): Plan 
   const level = a.experience ?? 'new', owned = ownedIn(a), hold = onHold(a), leftOut: { name: string; why: string }[] = [];
   const cannot = (id: LimitId) => a.limits[id] === 'cant' || a.limits[id] === 'rather';
   const sore = (c: Choice) => a.areas.find((x) => x === 'other' || c.loads.includes(x));
+  // The rest of the app asks the same question before it offers anything, so the first plan holds nothing it would leave out.
+  const said = (word: Limit) => (Object.keys(a.limits) as LimitId[]).filter((id) => a.limits[id] === word), who = { profile: { name: '', units: a.units, onHold: false, limits: said('cant'), helped: said('help'), rather: said('rather') }, areas: { body: { sore: spotsFrom(a.areas, hold) } } };
+  const suits = (c: Choice) => { const { is } = answerFor(who, c.id); return is === 'yes' || is === 'help'; };
   const wanted = [...new Set(a.goals.flatMap((g) => WANTS[g]))], count = MOVES_IN[minutes];
   const used = new Set<string>();
   const pick = (pattern: Pattern): Planned | null => {
     const within = CHOICES[pattern].filter((c) => has(owned, c.id) || (c.id === 'sit-to-stand' && a.places.includes('home'))).filter((c) => RANK[c.from ?? 'new'] <= RANK[level] && !used.has(c.id));
-    const fits = within.filter((c) => !(c.asks ?? []).some(cannot) && (hold || !(c.never ?? []).some((x) => a.areas.includes(x)))), safe = hold ? fits.filter((c) => !sore(c)) : fits;
+    const fits = within.filter((c) => !(c.asks ?? []).some(cannot) && (hold || !(c.never ?? []).some((x) => a.areas.includes(x)))), safe = fits.filter((c) => suits(c) && !(hold && sore(c)));
     if (hold && fits.length && !safe.length) { leftOut.push({ name: movementById[fits[0].id].name, why: `Left out until your ${areasPhrase(a.areas)} has been checked.` }); return null; }
     const chosen = safe.find((c) => !sore(c)) ?? safe[safe.length - 1]; if (!chosen) return null;
     const first = within[0], blocked = (first.asks ?? []).find(cannot), area = sore(chosen), item = movementById[chosen.id], goal = a.goals.find((g) => WANTS[g].includes(pattern));
@@ -271,8 +275,8 @@ export const amountOf = (m: Planned) => `${m.sets} sets of ${m.amount}${m.unit =
 
 /** What the app gets when someone finishes. Weights stay empty: they come from the assessment and the first workouts. */
 export function resultOf(a: Answers): FirstResult {
-  const plan = buildPlan(a), limits = (Object.keys(a.limits) as LimitId[]).filter((id) => a.limits[id] !== 'help');
-  return { name: a.name.trim(), planName: plan.name, minutes: plan.minutes, days: inOrder(a.days.length ? a.days : ['mon', 'thu']), units: a.units, onHold: plan.onHold, limits, moves: plan.moves.map((m) => ({ id: m.id, name: m.name, sets: m.sets, amount: m.amount, unit: m.unit, why: [m.why, m.instead, m.gentler].filter(Boolean).join(' '), ...(m.instead ? { instead: m.instead } : null) })) };
+  const plan = buildPlan(a), said = (word: Limit) => (Object.keys(a.limits) as LimitId[]).filter((id) => a.limits[id] === word);
+  return { name: a.name.trim(), planName: plan.name, minutes: plan.minutes, days: inOrder(a.days.length ? a.days : ['mon', 'thu']), units: a.units, onHold: plan.onHold, limits: said('cant'), helped: said('help'), rather: said('rather'), sore: [...a.areas], avoid: a.avoid.trim(), moves: plan.moves.map((m) => ({ id: m.id, name: m.name, sets: m.sets, amount: m.amount, unit: m.unit, why: [m.why, m.instead, m.gentler].filter(Boolean).join(' '), ...(m.instead ? { instead: m.instead } : null) })) };
 }
 
 /* ---------------- getting around ---------------- */

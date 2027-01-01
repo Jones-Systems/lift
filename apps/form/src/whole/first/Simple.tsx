@@ -16,7 +16,7 @@ const moves = (floor: boolean): FirstResult['moves'] => [
 ];
 export function Simple({ onDone }: FirstLaunchProps) {
   const styles = useStyles(), [at, setAt] = useState(0), [name, setName] = useState(''), [days, setDays] = useState<DayId[]>(['mon', 'wed', 'fri']), [minutes, setMinutes] = useState<'20' | '35' | '45'>('20'), [floor, setFloor] = useState<'yes' | 'no'>('yes');
-  const done = () => onDone({ name: name.trim(), planName: 'Full body', minutes: Number(minutes), days, units: 'lb', moves: moves(floor === 'yes'), onHold: false, limits: floor === 'no' ? ['floor'] : [] });
+  const done = () => onDone({ name: name.trim(), planName: 'Full body', minutes: Number(minutes), days, units: 'lb', moves: moves(floor === 'yes'), onHold: false, limits: floor === 'no' ? ['floor'] : [], sore: [] });
   const steps = [
     { title: 'A plan that fits your week', body: <><View style={styles.person}><Person id="goblet-squat" /></View><Field label="What should we call you?" value={name} onChangeText={setName} autoComplete="given-name" testID="first-name" /></>, next: 'Next' },
     { title: 'Which days work?', body: <Chips label="Days">{dayIds.map((d) => <Chip key={d} role="checkbox" label={dayName[d]} on={days.includes(d)} onPress={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : dayIds.filter((x) => x === d || days.includes(x)))} />)}</Chips>, next: 'Next' },
