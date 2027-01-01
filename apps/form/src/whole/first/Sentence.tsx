@@ -7,6 +7,7 @@ import { forPlace } from '../../features/onboarding-talk/told';
 import { L } from '../../variants/a/theme';
 import { limitIds } from '../core/care';
 import { dayIds, TODAY, weekday } from '../core/dates';
+import { useForm } from '../core/store';
 import type { FirstResult } from '../core/types';
 import { useLook } from '../look';
 import { Person } from '../person';
@@ -29,7 +30,10 @@ limits: said('cant'), helped: said('help'), rather: said('rather'), sore: soreAr
 /** `&state=` opens one question on its own, for checking: `goal`, `plan`, `goal-talk-muted`. */
 const asked = () => (typeof window === 'undefined' || !window.location ? undefined : new URLSearchParams(window.location.search).get('state') ?? undefined);
 const Front = () => { const { c, roomy, short } = useLook(); return <View style={[s.front, (roomy || short) && s.frontSmall, { backgroundColor: c.stage }]}><View style={s.person}><Person id="sit-to-stand" /></View></View>; };
-export const SentenceFirst = ({ onDone }: FirstLaunchProps) => <OnboardingTalk initialScreen={asked()} inset={inset} figure={<Front />} today={dayIds[weekday(TODAY)]} onDone={(made) => onDone(resultOf(made))} />;
+export function SentenceFirst({ onDone }: FirstLaunchProps) {
+  const { endFirst } = useForm();
+  return <OnboardingTalk onReturn={() => endFirst((facts) => facts)} initialScreen={asked()} inset={inset} figure={<Front />} today={dayIds[weekday(TODAY)]} onDone={(made) => onDone(resultOf(made))} />;
+}
 
 const inset = { top: L.viewport.safeTop, bottom: L.viewport.safeBottom };
 const s = StyleSheet.create({ /** Below the camera cutout, standing up included. */ front: { ...part.picture, paddingTop: inset.top }, frontSmall: part.pictureSmall, person: { flex: 1 } });

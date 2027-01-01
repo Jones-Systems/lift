@@ -15,7 +15,8 @@
     "The plan uses only movements the app can show, with the same names, pictures and sets you see on Today. If equipment you chose isn’t used yet, it says so.",
     "Apple Health can fill in age, height and weight. You check every number, and only what is missing is asked.",
     "Weight is in pounds, with a small switch to kilograms. Nobody is asked what they can lift.",
-    "The health condition and “get it checked first” steps are kept."
+    "The health condition and “get it checked first” steps are kept.",
+    "Signing in uses the app’s one shared set: Google, Apple, Facebook, and email with a password. A name that comes with it is only a start, and you confirm it."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
