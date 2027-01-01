@@ -9,7 +9,7 @@ export const dark: SignInColors = { page: '#15222b', ink: '#f2f6f7', soft: '#b9c
 export const part = {
   /** Apple: words at 43% of the height. On a narrow screen both shrink together. */
   button: { height: 48, words: 20, line: 26 }, buttonNarrow: { height: 44, words: 18, line: 24 }, narrow: 300,
-  /** Words wrap under each other past this size, and the logos stop growing. */ mostWords: 1.6, mostWordsNarrow: 1.4, mostLogo: 1.4,
+  /** Words wrap under each other past this size, and the logos stop growing. */ wrapsAt: 1.2, /** "Continue with Facebook" at the usual size. */ longest: 236, mostWords: 1.6, mostWordsNarrow: 1.4, mostLogo: 1.4,
   pad: 18, logo: 24, end: 24, near: 8, endWaiting: 44, outline: { borderWidth: 1 }, outlineDown: { borderWidth: 2 }, round: 999, stack: { gap: 12 }, two: { paddingVertical: 10 }, twoLines: { paddingVertical: 6 },
   googlePill: 44, googleMark: 24, wait: 22, off: { opacity: 0.45 }, subWords: { fontSize: 14, lineHeight: 18 },
   input: { minHeight: 56, borderRadius: 16, borderWidth: 1, paddingHorizontal: 16 }, inputBad: { borderWidth: 2 }, inputs: { gap: 16 }, label: { gap: 6 }, show: { minHeight: 48, minWidth: 64, paddingHorizontal: 12 },
