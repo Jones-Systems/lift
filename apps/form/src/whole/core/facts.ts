@@ -1,8 +1,8 @@
 // What can happen to the shared facts, as plain functions. No screen changes a workout or a session in its own way.
 import { movementById } from '../../movements/data/movements';
 import { spotsFrom } from './care';
-import { addDays, daysBetween, dayIds, monday, shortDate, TODAY, weekday } from './dates';
-import type { Cue, DoneMove, Facts, FirstResult, Live, PlannedMove, Session, SetGoal, Workout } from './types';
+import { addDays, daysBetween, dayIds, monday, shortDate, TODAY } from './dates';
+import type { Cue, DayId, DoneMove, Facts, FirstMove, FirstResult, Live, PlannedMove, Session, SetGoal, Workout } from './types';
 
 export const nameOf = (id: string) => movementById[id]?.name ?? 'Movement';
 /** Two weights, one in each hand. */
@@ -157,14 +157,21 @@ export const setCues = (facts: Facts, id: string, cues: Cue[] | null): Facts => 
 
 /* ---------------- first launch ---------------- */
 
-/** Turns an onboarding answer into the shared person and two weeks of plan. Weights stay open until the first workout. A day's own minutes, time and movements win. */
+/** Which of `count` workouts a day gets. The next training day gets the first one, and every day keeps its own from week to week. */
+export function turnOf(days: readonly DayId[], day: DayId, count: number): number {
+  const from = monday(TODAY), ahead = (d: DayId) => (dayIds.indexOf(d) - daysBetween(from, TODAY) + 7) % 7, order = [...days].sort((x, y) => ahead(x) - ahead(y));
+  return Math.max(0, order.indexOf(day)) % count;
+}
+/** Turns an onboarding answer into the shared person and two weeks of plan. Weights stay open until the first workout. */
 export function fromFirst(facts: Facts, r: FirstResult): Facts {
-  const moves = (w: string, list: FirstResult['moves']): PlannedMove[] => list.filter((m) => movementById[m.id]).map((m) => ({
+  const planned = (w: string, list: readonly FirstMove[]): PlannedMove[] => list.filter((m) => movementById[m.id]).map((m) => ({
     key: `${w}-${m.id}`, id: m.id, why: m.why, find: !/body/i.test(movementById[m.id].loadLabel) || undefined,
-    sets: Array.from({ length: m.sets }, () => (m.unit === 'seconds' ? { secs: m.amount, load: null } : { reps: m.amount, load: null })),
+    sets: Array.from({ length: m.sets }, (_, i) => { const amount = m.amounts?.[i] ?? m.amount; return m.unit === 'seconds' ? { secs: amount, load: null } : { reps: amount, load: null }; }),
   }));
-  const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY);
+  const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY), turns = r.turns?.length ? r.turns : [r];
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
-  const workouts = dates.map((date, i): Workout => { const own = r.week?.[dayIds[weekday(date)]]; return { id: `first-${i}`, name: own?.name ?? r.planName, date, minutes: own?.minutes ?? r.minutes, time: own?.time, moves: moves(`first-${i}`, own?.moves ?? r.moves) }; });
-  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], helped: r.helped ?? [], rather: r.rather ?? [], onHold: r.onHold }, areas: { body: { sore: spotsFrom(r.sore ?? [], r.onHold), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' }, ...r.areas }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
+  // A day keeps its place from one week to the next. With nothing safe to do yet, there is no workout rather than an empty one.
+  const workouts = dates.map((date, i): Workout => { const turn = turns[turnOf(days, dayIds[daysBetween(first, date) % 7], turns.length)]; return { id: `first-${i}`, name: turn.planName, date, minutes: turn.minutes, moves: planned(`first-${i}`, turn.moves) }; }).filter((w) => w.moves.length);
+  const areas: Facts['areas'] = { body: { sore: spotsFrom(r.sore ?? [], r.onHold || !!r.check), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' }, ...(r.remind === undefined ? null : { snacks: { workout: true, workoutAt: r.remind } }), ...(r.places ? { first: { places: r.places } } : null) };
+  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], helped: r.helped ?? [], rather: r.rather ?? [], onHold: r.onHold }, areas, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text, calm: r.calm ?? facts.prefs.calm, rest: r.rest ?? facts.prefs.rest }, workouts, sessions: [], live: null, favorites: [], cues: {} };
 }

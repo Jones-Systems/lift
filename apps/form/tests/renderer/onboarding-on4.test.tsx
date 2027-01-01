@@ -246,6 +246,11 @@ describe('the screens', () => {
     await press('on4-back'); on('goals');
     expect(screen.getByTestId('on4-goal-bones').props.accessibilityState).toMatchObject({ checked: true });
   });
+  test('every day keeps its own effort, length and time in the app, this week and next', () => {
+    const a: Answers = { ...DEMO_ANSWERS, care: [], days: ['mon', 'wed', 'thu', 'sat'], tweaks: { thu: { effort: 'harder', time: 18 * 60 }, mon: { effort: 'lighter' } } }, f = fromFirst(sample(), resultFor(a));
+    expect(f.workouts.length).toBeGreaterThan(5);
+    for (const w of f.workouts) { const d = weekFor(a).find((x) => x.day === dayOf(w.date))!; expect([w.date, w.name, w.minutes, w.time]).toEqual([w.date, d.effort === 'harder' ? 'Full body' : 'Lighter full body', d.minutes, d.time === 1080 ? '6:00 PM' : '7:30 AM']); }
+  });
   test('the app’s own reminder list shows the time and the days that were chosen, and nothing when they are off', () => {
     const week = (a: Partial<Answers>) => { const f = fromFirst(sample(), resultFor({ ...DEMO_ANSWERS, care: [], days: ['mon', 'wed', 'thu', 'fri'], ...a })); return comingUp(f, keepOf(f)).map((x) => [x.kind, dayOf(x.date), x.at]); };
     expect(week({ remind: 'on', remindAt: 17 * 60, remindDays: ['thu', 'fri'] })).toEqual([['workout', 'thu', 1020], ['workout', 'fri', 1020]]);

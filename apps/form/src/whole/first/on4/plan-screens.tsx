@@ -7,10 +7,10 @@ import { dayIds, sayDay, weekday } from '../../core/dates';
 import { sayMove } from '../../core/facts';
 import { bodyCredit, figureCredit, Pic } from '../../person';
 import { insteadWords, nextDate, planned } from './result';
-import { areaWords, clock, PLACES, STEP_NAMES, type Answers, type Effort, type Place, type Provider, type Step } from './model';
+import { areaWords, clock, PLACES, PROVIDERS, STEP_NAMES, type Answers, type Effort, type Place, type Step } from './model';
 import { leftOut, reasonsFor, sessionFor, weekFor, weekWhy, type PlanMove } from './plan';
 import { Portal, UrgentSheet, type Q } from './questions';
-import { PROVIDERS, SignInButtons } from './signin';
+import { SignIn, type SignedIn } from '../../SignIn';
 import { makeStyles } from '../../look';
 import { paint, round, size, sp, useColor } from './tokens';
 import { Ask, Button, Effect, FactLine, Mark, Segments, Stage, Tap, Txt, useUi } from './ui';
@@ -49,28 +49,28 @@ export const useHello: Screen = ({ next, go }) => { const s = useS();
 
 /* ---------------- signing in ---------------- */
 
-/** What each pretend account hands over. Facebook's sample has no name, to show that the name is then simply asked. */
-const SAMPLE_NAME: Record<Provider, string> = { apple: 'Sam', google: 'Sam', facebook: '' };
-const signed = (a: Answers, p: Provider): Partial<Answers> => ({ signedIn: p, ...(!a.name && SAMPLE_NAME[p] ? { name: SAMPLE_NAME[p], nameFrom: p } : {}) });
-export const useSignin: Screen = ({ a, set, next, go }) => { const s = useS(); return ({
+/** The name an account gives is only a start: the next question asks whether it is right. Someone who already gave a name, or chose not to, keeps that. */
+const signed = (a: Answers, who: SignedIn, ask: boolean): Partial<Answers> => ({ signedIn: who.by, ...(ask && !a.name && who.name ? { name: who.name, nameFrom: who.by } : {}) });
+/** With the email form open, its own title is the only one. */
+export const useSignin: Screen = ({ a, set, next, go }) => { const s = useS(), [email, setEmail] = useState(false); return ({
   body: (
     <>
-      <View style={s.gap8}><Txt role="title" accessibilityRole="header">Sign in</Txt><Txt>Your answers and your plan are kept with your account, so they’re there if you change phones. If your account shares your name, we’ll fill it in for you to check.</Txt></View>
-      <SignInButtons onPick={(p) => { set(signed(a, p)); next(); }} />
-      <Txt role="small" tone="soft" align="center">Sample buttons. Nobody is signed in and nothing is sent.</Txt>
+      {email ? null : <View style={s.gap8}><Txt role="title" accessibilityRole="header">Sign in</Txt><Txt>Your answers and your plan are kept with your account, so they’re there if you change phones. If your account shares your name, we’ll fill it in for you to check.</Txt></View>}
+      <SignIn onEmail={setEmail} onDone={(who) => { set(signed(a, who, true)); next(); }} />
     </>
   ),
   foot: <Button kind="quiet" label="Go on without signing in" onPress={() => go('name')} testID="on4-signin-later" />,
 }); };
-export const useSave: Screen = ({ a, set, next }) => { const s = useS(); return ({
+const STAYS = 'Your plan stays on this phone. You can sign in later in Settings.';
+export const useSave: Screen = ({ a, set, next }) => { const s = useS(), { large } = useUi(), [email, setEmail] = useState(false); return ({
   body: a.signedIn ? <View style={s.gap12}><Txt role="title" accessibilityRole="header">Your plan is saved</Txt><Effect title={`Signed in with ${PROVIDERS[a.signedIn]}`}>Your answers and your plan are there if you change phones.</Effect></View> : (
     <>
-      <View style={s.gap8}><Txt role="title" accessibilityRole="header">{a.name ? `Keep your plan, ${a.name}?` : 'Keep your plan?'}</Txt><Txt>Sign in so your plan and your workouts are there if you change phones.</Txt></View>
-      <SignInButtons onPick={(p) => set(signed(a, p))} />
-      <Txt role="small" tone="soft" align="center">Sample buttons. Nobody is signed in and nothing is sent.</Txt>
+      {email ? null : <View style={s.gap8}><Txt role="title" accessibilityRole="header">{a.name ? `Keep your plan, ${a.name}?` : 'Keep your plan?'}</Txt><Txt>Sign in so your plan and your workouts are there if you change phones.</Txt></View>}
+      <SignIn fresh onEmail={setEmail} onDone={(who) => set(signed(a, who, false))} />
+      {large ? <Txt role="small" tone="soft" align="center">{`Not now? ${STAYS}`}</Txt> : null}
     </>
   ),
-  foot: a.signedIn ? <Button label="Next" onPress={next} testID="on4-next" /> : <><Button kind="quiet" label="Not now" onPress={next} testID="on4-save-later" /><Txt role="small" tone="soft" align="center">Your plan stays on this phone. You can sign in later in Settings.</Txt></>,
+  foot: a.signedIn ? <Button label="Next" onPress={next} testID="on4-next" /> : <><Button kind="quiet" label="Not now" onPress={next} testID="on4-save-later" />{large ? null : <Txt role="small" tone="soft" align="center">{STAYS}</Txt>}</>,
 }); };
 
 /* ---------------- Apple Health ---------------- */

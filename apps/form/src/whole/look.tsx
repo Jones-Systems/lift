@@ -12,7 +12,7 @@ export type Palette = {
   /** The one calm full-screen color: Today's top, the workout, the finish. */ stage: string; stageDeep: string;
   care: string; careSoft: string; stop: string; stopSoft: string; scrim: string;
 };
-export type PaletteId = 'day' | 'clear';
+export type PaletteId = 'day' | 'clear' | 'evening';
 export const palettes: Record<PaletteId, Palette> = {
   day: {
     page: '#fcfbf7', panel: '#ffffff', ink: '#193d38', soft: '#4a665f', line: '#e3e7e1',
@@ -22,11 +22,19 @@ export const palettes: Record<PaletteId, Palette> = {
     care: '#7a4a12', careSoft: '#f7eddd', stop: '#9d2f31', stopSoft: '#f8e7e4', scrim: '#193d3859',
   },
   clear: {
-    page: '#ffffff', panel: '#ffffff', ink: '#08211d', soft: '#2a453f', line: '#8fa39c',
+    page: '#ffffff', panel: '#ffffff', ink: '#08211d', soft: '#2a453f', line: '#4f6862',
     quiet: '#e6ecea', quietDown: '#d3ddd9', chosen: '#c9e0d8',
     action: '#064f41', actionDown: '#033c31', onAction: '#ffffff',
     stage: '#e6efec', stageDeep: '#b9cdc6',
     care: '#5f3606', careSoft: '#fbeed6', stop: '#861d20', stopSoft: '#fbe3df', scrim: '#08211d80',
+  },
+  // Warm and light, with less glare. Never a dark one.
+  evening: {
+    page: '#f8ecd4', panel: '#fff8e9', ink: '#2f3626', soft: '#484632', line: '#dcc9a4',
+    quiet: '#efe3c4', quietDown: '#e4d5ae', chosen: '#e6e9cc',
+    action: '#3f6a4b', actionDown: '#33573d', onAction: '#ffffff',
+    stage: '#ece5c6', stageDeep: '#d9cfa4',
+    care: '#654008', careSoft: '#ffe3b0', stop: '#8a2729', stopSoft: '#f9ddd0', scrim: '#2f362673',
   },
 };
 
@@ -39,8 +47,8 @@ export const motion = { quick: 180, move: 420, settle: 260 } as const;
 /** From this text size up, things that sit side by side go under each other. */
 export const ROOMY = 1.4;
 
-export type TextSize = 'standard' | 'large' | 'largest';
-export const textScale: Record<TextSize, number> = { standard: 1, large: 1.35, largest: 1.94 };
+export type TextSize = 'standard' | 'medium' | 'large' | 'largest';
+export const textScale: Record<TextSize, number> = { standard: 1, medium: 1.12, large: 1.35, largest: 1.94 };
 
 export type Look = { c: Palette; palette: PaletteId; scale: number; roomy: boolean; /** A small phone: little height, little width. */ short: boolean; narrow: boolean; /** Less motion asked for. */ calm: boolean };
 const LookContext = createContext<Look>({ c: palettes.day, palette: 'day', scale: 1, roomy: false, short: false, narrow: false, calm: false });

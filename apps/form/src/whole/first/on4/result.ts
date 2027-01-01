@@ -2,8 +2,8 @@
 import { addDays, dayIds, TODAY, weekday } from '../../core/dates';
 import { spotAt, type Place as Spot } from '../../core/care';
 import type { DayId, FirstResult, PlannedMove } from '../../core/types';
-import { clock, isHeld, type Answers, type Area, type Effort, type Level } from './model';
-import { limitsOf, sessionFor, weekFor, type PlanMove } from './plan';
+import { clock, isHeld, PLACES, type Answers, type Area, type Effort, type Level } from './model';
+import { limitsOf, restFor, sessionFor, weekFor, type PlanMove } from './plan';
 import { remindDays, remindTime } from './times';
 
 /** One planned movement as the app keeps it. Weights stay open until the first workout. */
@@ -16,19 +16,24 @@ const SORE: Record<Area, Spot> = { knees: 'knee', hips: 'hip', back: 'lower-back
 /** Places to be careful with. Anything new, worse, unchecked, or that a doctor named waits. */
 const spots = (a: Answers) => [...new Set([...a.care, ...a.doctorAreas])].map((x) => spotAt(SORE[x], isHeld(a) && a.care.includes(x) || a.doctorAreas.includes(x) ? 'wait' : 'careful'));
 
+const ahead = (day: DayId) => (dayIds.indexOf(day) - weekday(TODAY) + 7) % 7;
+
 export function resultFor(a: Answers): FirstResult {
   const place = a.places[0] ?? 'home';
-  const moves = (effort: Effort): FirstResult['moves'] => sessionFor(a, effort, place).moves.map((m) => ({ id: m.id, sets: m.sets, amount: m.amount, unit: m.unit, why: [m.how ? `${m.how}.` : '', m.why, insteadWords(m), m.or ? `Or use ${m.or}.` : ''].filter(Boolean).join(' ') }));
+  const moves = (effort: Effort, at = place): FirstResult['moves'] => sessionFor(a, effort, at).moves.map((m) => ({ id: m.id, sets: m.sets, amount: m.amount, unit: m.unit, why: [m.how ? `${m.how}.` : '', m.why, insteadWords(m), m.or ? `Or use ${m.or}.` : ''].filter(Boolean).join(' ') }));
   const week = weekFor(a), full = moves('harder'), said = Object.entries(limitsOf(a)), at = (level: Level) => said.filter(([, x]) => x === level).map(([id]) => id);
   return {
     name: a.name.trim(), planName: 'Full body', minutes: a.minutes, days: week.map((d) => d.day), units: a.unit, moves: full,
-    week: Object.fromEntries(week.map((d) => [d.day, { name: d.effort === 'harder' ? 'Full body' : 'Lighter full body', minutes: d.minutes, time: clock(d.time), moves: d.effort === 'harder' ? full : moves('lighter') }])),
+    // One for each day, from the next one on, so a day keeps its own effort, length and time.
+    turns: [...week].sort((x, y) => ahead(x.day) - ahead(y.day)).map((d) => ({ planName: d.effort === 'harder' ? 'Full body' : 'Lighter full body', minutes: d.minutes, time: clock(d.time), moves: d.effort === 'harder' ? full : moves('lighter') })),
+    places: a.places.filter((x) => x !== place).map((x) => ({ name: PLACES.find((y) => y.id === x)!.title, moves: moves('harder', x) })), rest: restFor(a),
     // With everything left out until it has been checked, there is nothing to start yet.
     onHold: !full.length, limits: at('cant'), helped: at('help'), rather: at('rather'),
     areas: {
+      // Elbows and wrists are told apart here, and a place a doctor named waits even when the others don’t.
       body: { sore: spots(a), other: false, avoid: a.doctor === 'yes' ? a.doctorNote.trim() : '' },
       snacks: a.remind === 'on' ? { workout: true, workoutAt: remindTime(a), most: Math.max(1, remindDays(a).length), quiet: week.map((d) => d.day).filter((d) => !remindDays(a).includes(d)) } : { workout: false, blocked: a.remind === 'refused' },
-      first: { goals: a.goals, goalNote: a.goalNote, start: a.start, age: a.age, heightIn: a.heightIn, weightLb: a.weightLb, places: a.places, kit: a.kit, kitNote: a.kitNote, care: a.care, doctorNote: a.doctorNote, remindDays: a.remind === 'on' ? remindDays(a) : [] },
+      setup: { goals: a.goals, goalNote: a.goalNote, start: a.start, age: a.age, heightIn: a.heightIn, weightLb: a.weightLb, places: a.places, kit: a.kit, kitNote: a.kitNote, care: a.care, doctorNote: a.doctorNote, remindDays: a.remind === 'on' ? remindDays(a) : [] },
     },
   };
 }

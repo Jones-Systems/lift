@@ -12,8 +12,6 @@ export const ios = {
   font: 'System', blue: '#007AFF', green: '#34C759', text: '#000000', soft: '#6C6C70', group: '#F2F2F7', card: '#FFFFFF', line: '#C6C6C8', off: '#E9E9EA', alert: '#F9F9F9', health: '#FF2D55',
   radius: 14, row: 12, width: 270, title: 17, body: 13, button: 17, lineTitle: 22, lineBody: 18, lineButton: 22, hit: 44, toggle: 51, toggleH: 31, knob: 27, big: 28, bigLine: 34, heart: 56, grow: 1.35,
 } as const;
-/** Facebook's own button values, from Meta's published iOS SDK. */
-export const meta = { blue: '#1877F2', white: '#FFFFFF', size: 19, line: 24, logo: 24, gap: 10 } as const;
 
 export const sp = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40 } as const;
 export const round = { s: app.small, m: app.card, l: app.card, sheet: app.radius, button: app.radius, chip: app.chip, full: t.radius.capsule, bar: 3 } as const;
@@ -22,7 +20,7 @@ export const size = {
   progress: 4, mark: 24, line: app.line, edge: 1.5, icon: 24, small: 18, mic: 44,
   still: 132, thumb: app.thumb, swap: 108, hello: 264, helloShort: 190, figure: 360, spot: 18, trayIcon: 30,
   tick: 11, dial: 60, ruler: 34, needle: 3, knob: 48, wave: 76, bar: 3.5, pitch: 7, bars: 46, barMin: 3, week: 92, day: 44,
-  signW: 300, signH: 50, signGap: 12, toggle: 52, toggleH: 32, toggleKnob: 26, popup: 380, kg: 44,
+  toggle: 52, toggleH: 32, toggleKnob: 26, popup: 380, kg: 44,
 } as const;
 export const middle = '50%' as const;
 export const see = { off: 0.45, press: 0.72, faint: 0.35, half: 0.55 } as const;

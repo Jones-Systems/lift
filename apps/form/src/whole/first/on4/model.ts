@@ -1,5 +1,7 @@
 // ON4 model: the order of screens, the answers, and the small rules that read them. Pure data and functions.
 // The person comes first; days come last, just before the plan. Nothing is stored or sent, and nobody exercises here.
+import type { SignedIn } from '../../SignIn';
+
 export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type DayKey = (typeof DAY_KEYS)[number];
 export const DAY_NAMES: Record<DayKey, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -20,7 +22,9 @@ export type Level = 'cant' | 'help' | 'rather';
 export type Area = 'neck' | 'shoulders' | 'elbows' | 'wrists' | 'back' | 'hips' | 'knees' | 'ankles';
 export type Minutes = 10 | 20 | 30 | 45;
 export type Effort = 'harder' | 'lighter';
-export type Provider = 'apple' | 'google' | 'facebook';
+/** The ways in that the app's shared sign-in set offers. */
+export type Provider = SignedIn['by'];
+export const PROVIDERS: Record<Provider, string> = { apple: 'Apple', google: 'Google', facebook: 'Facebook', email: 'email' };
 export type HealthResult = 'all' | 'some' | 'none' | 'skipped';
 export type DayTweak = Readonly<{ effort?: Effort; time?: number }>;
 /** Questions someone chose not to answer. Each opened the pop-up first. */
