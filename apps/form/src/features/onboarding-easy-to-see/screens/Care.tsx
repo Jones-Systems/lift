@@ -1,89 +1,90 @@
-// Anything to go gently with. Optional, says why it is asked, and never diagnoses. Naming an area leads to the
-// "new, severe or getting worse" check; if it is, or might be, the plan rests the moves that load it.
+// Sore spots, injuries and surgeries. Says why it is asked, and never diagnoses. Naming an area leads to the "new,
+// severe or getting worse" check; if it is, or might be, the plan rests the moves that load it.
 import { StyleSheet, View } from 'react-native';
-import { Cushions } from '../art/Cushions';
-import { COVERS } from '../art/pillow';
 import { Say, useLook } from '../look';
 import { AREAS, buildPlan, SLOTS, soreWords, toggle, type InjuryArea } from '../model';
-import { Ask, BigButton, type Explain } from '../parts';
-import { measure as M } from '../tokens';
+import { Chip, Chips, Choice, Panel, Push, Question, Settle, Wonder } from '../parts';
+import { Credit, Person } from '../Person';
+import { checkedFirst, questionOf, WHO_SEES } from '../questions';
+import { M, person as P, spotAt, spots } from '../tokens';
 import type { StepProps } from '../types';
 import { URGENT } from '../urgent';
-import { Heading, So } from './bits';
-import { CareChip, CheckAnswer } from './CareChoice';
-import { pick as P } from './choicetokens';
-import { Resting, StillLife } from './Still';
 
-const WHY: Explain = {
-  title: 'Why we ask',
-  body: [
-    'So the first plan suits you. We choose gentler versions of moves that use a sore spot.',
-    'It’s your choice to answer, and you can change it later. This isn’t a diagnosis, and this app can’t assess symptoms.',
-    'Your answers stay on this phone unless you save your plan to an account.',
-  ],
-};
-const CHECKS = [
-  { id: 'no', title: 'No, it’s been like this a while' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' },
-] as const;
+const CHECKS = [{ id: 'no', title: 'No, it’s been like this a while' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' }] as const;
 
-/** Every sore spot keeps its own cushion cover, wherever it turns up. */
-const KEYS: readonly InjuryArea[] = AREAS.map((area) => area.key);
-const coverOf = (area: InjuryArea) => COVERS[KEYS.indexOf(area) % COVERS.length];
-
-export function CareStep({ a, set, ask, open }: StepProps) {
-  const look = useLook();
-  const { c } = look;
-  const phrase = soreWords(a.areas);
-  const pile = look.small ? P.pileSmall : P.pile;
-
-  if (open === 'care-check') {
-    return (
-      <View>
-        <Heading title="Is any of it new, severe or getting worse?" lead={`${phrase ? `About your ${phrase}. ` : ''}If it is, we’ll suggest getting it checked first.`} />
-        <StillLife labels={a.areas} all={KEYS} />
-        <View accessibilityRole="radiogroup" style={s.answers}>
-          {CHECKS.map((check) => <CheckAnswer key={check.id} label={check.title} on={a.worsening === check.id} onPress={() => set({ worsening: check.id })} testID={`ets-check-${check.id}`} />)}
-        </View>
-      </View>
-    );
-  }
-  if (open === 'care-pause') {
-    const built = buildPlan(a);
-    return (
-      <View>
-        <Heading title="Let’s get that checked first." />
-        <View style={[s.notice, { backgroundColor: c.care, borderColor: c.edge, borderWidth: c.edgeWidth }]}>
-          <Say role="strong" color={c.onCare}>{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${phrase || 'sore area'}.`}</Say>
-        </View>
-        <BigButton quiet glyph={null} label="When to get urgent care" onPress={() => ask(URGENT)} testID="ets-urgent-open" />
-        <View style={s.rest}><Resting names={built.resting.map((slot) => SLOTS[slot].plain)} covers={a.areas.map(coverOf)} labels={a.areas} all={KEYS} /></View>
-        <So text={built.moves.length ? 'Your plan now leaves those moves out. Everything else is ready.' : 'Your plan now rests every move until you’ve been seen.'} />
-        <Say style={s.para}>Once you’ve been seen, change your answer and they come back.</Say>
-      </View>
-    );
-  }
+/** The person, standing, with a mark at every spot someone has named. */
+function Marked({ areas, size }: { areas: readonly InjuryArea[]; size: number }) {
+  const { c } = useLook();
+  const named = AREAS.filter((area) => areas.includes(area.key)).map((area) => area.label.toLowerCase());
   return (
-    <View>
-      <View style={s.stack}><Cushions labels={a.areas} all={KEYS} width={look.width * P.pileWide} height={pile} /></View>
-      <Heading title="Anything to be careful with?" lead="Old injuries, sore spots or surgeries. We’ll go gently there." />
-      <View style={s.heap}>
-        <CareChip label="Nothing right now" on={a.careNone} testID="ets-area-none" onPress={() => set({ careNone: !a.careNone, areas: [], worsening: null })} />
-        {AREAS.map((area, i) => (
-          <CareChip key={area.key} label={area.label} cover={COVERS[i % COVERS.length]} on={a.areas.includes(area.key)} testID={`ets-area-${area.key}`}
-            onPress={() => set({ areas: toggle(a.areas, area.key), careNone: false, worsening: null })} />
-        ))}
+    <View style={{ width: size * P.bodyShare, height: size * P.ground }} accessible accessibilityRole="image" accessibilityLabel={named.length ? `A person standing, with a mark at: ${named.join(', ')}` : 'A person standing'}>
+      <View style={[s.figure, { left: -size * P.bodyLeft }]}>
+        <Person pose="bodyweight-squat" start size={size} />
+        {areas.map((area) => {
+          const at = area === 'other' ? null : spotAt[area];
+          return at ? <View key={area} style={[s.spot, { left: at[0] * size - spots.size / 2, top: at[1] * size - spots.size / 2 }]}><Settle from={1.6}><View style={[s.dot, { backgroundColor: c.action, borderColor: c.tile }]} /></Settle></View> : null;
+        })}
       </View>
-      <View style={s.why}><Ask label="Why do you ask?" onPress={() => ask(WHY)} testID="ets-ask-care" /></View>
     </View>
   );
 }
 
+export function CareStep({ a, set, ask }: StepProps) {
+  const look = useLook();
+  const column = !look.roomy;
+  const chips = (
+    <Chips>
+      <Chip label="Nothing right now" on={a.careNone} testID="ets-area-none" onPress={() => set({ careNone: !a.careNone, areas: [], worsening: null })} style={column ? s.wide : null} />
+      {AREAS.map((area) => <Chip key={area.key} label={area.label} on={a.areas.includes(area.key)} testID={`ets-area-${area.key}`} onPress={() => set({ areas: toggle(a.areas, area.key), careNone: false, worsening: null })} style={column ? s.wide : null} />)}
+    </Chips>
+  );
+  return (
+    <View style={s.page}>
+      <Question title={questionOf('care', a)}>Old injuries and surgeries count too. We’ll choose gentler moves there, and keep them small and slow.</Question>
+      {column ? <View style={s.beside}><Marked areas={a.areas} size={look.small ? P.bodySmall : P.bodyTall} /><View style={s.fill}>{chips}</View></View> : chips}
+      <Wonder label="Who can see this?" onPress={() => ask(WHO_SEES)} testID="ets-ask-care" />
+      {column ? <Credit /> : null}
+    </View>
+  );
+}
+
+export function CareCheckStep({ a, set }: StepProps) {
+  const phrase = soreWords(a.areas);
+  return (
+    <View style={s.page}>
+      <Question title={questionOf('care-check', a)}>{`${phrase ? `About your ${phrase}. ` : ''}If it is, we’ll suggest getting it checked first.`}</Question>
+      <View accessibilityRole="radiogroup" style={s.list}>
+        {CHECKS.map((check) => <Choice key={check.id} title={check.title} on={a.worsening === check.id} onPress={() => set({ worsening: check.id })} testID={`ets-check-${check.id}`} />)}
+      </View>
+    </View>
+  );
+}
+
+export function CarePauseStep({ a, ask }: StepProps) {
+  const built = buildPlan(a);
+  return (
+    <View style={s.page}>
+      <Question title={questionOf('care-pause', a)} />
+      <Panel tone="care"><Say role="strong">{checkedFirst(soreWords(a.areas))}</Say></Panel>
+      <Push quiet label="When to get urgent care" onPress={() => ask(URGENT)} testID="ets-urgent-open" />
+      {built.resting.length ? (
+        <View style={s.rest}>
+          <Say role="head" accessibilityRole="header">Resting until then</Say>
+          <Chips>{built.resting.map((slot) => <Resting key={slot} label={SLOTS[slot].plain} />)}</Chips>
+        </View>
+      ) : null}
+      <Say role="strong">{built.moves.length ? 'Your plan now leaves those moves out. Everything else is ready.' : 'Your plan now rests every move until you’ve been seen.'}</Say>
+      <Say soft>Once you’ve been seen, change your answer and they come back.</Say>
+    </View>
+  );
+}
+
+function Resting({ label }: { label: string }) {
+  const { c } = useLook();
+  return <View style={[s.resting, { backgroundColor: c.care }]}><Say color={c.onCare}>{label}</Say></View>;
+}
+
 const s = StyleSheet.create({
-  stack: { alignItems: 'flex-start' },
-  answers: { paddingTop: M.gap, gap: P.answerGap },
-  heap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: P.chipGapX, rowGap: P.chipGapY },
-  why: { paddingTop: M.tight / 4 },
-  notice: { borderRadius: P.notice, padding: M.gutter, marginBottom: M.gap },
-  rest: { paddingTop: M.wide },
-  para: { paddingBottom: M.gap },
+  fill: { flex: 1 }, page: { gap: M.gap }, list: { gap: M.gap - M.hair }, beside: { flexDirection: 'row', gap: M.tight, alignItems: 'flex-start' }, wide: { width: '100%' }, figure: { position: 'absolute', top: 0 },
+  spot: { position: 'absolute' }, dot: { width: spots.size, height: spots.size, borderRadius: spots.size, borderWidth: spots.ring }, rest: { gap: M.tight }, resting: { borderRadius: M.tile, paddingHorizontal: M.chipPad, paddingVertical: M.tight },
 });

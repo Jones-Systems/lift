@@ -1,149 +1,155 @@
-// Shared pieces of Easy to see: things that settle into focus, big round-ended tiles, the Next button, the small
-// filled question mark and the sheet it opens. Nothing here waits for an animation: content is readable at once.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// Shared pieces of Easy to see. Buttons, paper and lettering are the app's own; a page is always its question, then the
+// reason for it, then the answer, as one group. Nothing waits for an animation: content is readable at once.
+import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { Thing, type ThingName } from './art/Thing';
 import { Say, useLook } from './look';
-import { focus, measure as M } from './tokens';
+import { M, motion } from './tokens';
 
-/** Arrives slightly too big and settles, like a picture coming into focus. Always visible. */
-export function Settle({ index = 0, from = focus.from, children, style }: { index?: number; from?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Arrives a touch too big and settles. Always visible. */
+export function Settle({ index = 0, from = motion.from, children, style }: { index?: number; from?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { still } = useLook();
   const scale = useSharedValue(still ? 1 : from);
-  useEffect(() => {
-    if (still) { scale.value = 1; return; }
-    scale.value = withDelay(index * focus.stagger, withSpring(1, focus.spring));
-  }, [index, scale, still]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
+  useEffect(() => { scale.value = still ? 1 : withDelay(index * motion.stagger, withSpring(1, motion.settle)); }, [index, scale, still]);
+  const moved = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return <Reanimated.View style={[style, moved]}>{children}</Reanimated.View>;
 }
 
-/** Hops once whenever `on` changes: the picture's answer to an answer. */
-export function Hop({ on, children, style, lift = 7 }: { on: unknown; children: ReactNode; style?: StyleProp<ViewStyle>; lift?: number }) {
-  const { still } = useLook();
-  const y = useSharedValue(0);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (still) return;
-    y.value = withSequence(withTiming(-lift, { duration: 130 }), withSpring(0, focus.hop));
-  }, [on, lift, still, y]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scaleY: 1 + y.value / -220 }] }));
-  return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
-}
-
-export function Tick({ size, color, back }: { size: number; color: string; back: string }) {
+export function Tick({ size = M.check, on, square }: { size?: number; on: boolean; square?: boolean }) {
+  const { c } = useLook();
   return (
-    <Svg width={size} height={size} viewBox="0 0 34 34">
-      <Circle cx={17} cy={17} r={17} fill={back} />
-      <Path d="M9.5 17.8 L14.8 23 L25 11.8" stroke={color} strokeWidth={4.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Svg width={size} height={size} viewBox="0 0 28 28">
+      {square ? <Path d="M8 1.500H20A6.500 6.500 0 0 1 26.500 8V20A6.500 6.500 0 0 1 20 26.500H8A6.500 6.500 0 0 1 1.500 20V8A6.500 6.500 0 0 1 8 1.500Z" fill={on ? c.action : 'none'} stroke={on ? c.action : c.soft} strokeWidth={M.ring} /> : <Circle cx={14} cy={14} r={12.5} fill={on ? c.action : 'none'} stroke={on ? c.action : c.soft} strokeWidth={M.ring} />}
+      {on ? <Path d="M8 14.500L12.400 18.800L20.500 9.800" stroke={c.onAction} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
     </Svg>
   );
 }
 
-type GlyphName = 'next' | 'back' | 'down' | 'close' | 'plus' | 'minus' | 'swap' | 'eye' | 'question';
-const GLYPHS: Record<GlyphName, string> = {
-  next: 'M5 12 H19 M13 6 L19 12 L13 18', back: 'M19 12 H5 M11 6 L5 12 L11 18', down: 'M12 5 V19 M6 13 L12 19 L18 13',
-  close: 'M6 6 L18 18 M18 6 L6 18', plus: 'M12 5 V19 M5 12 H19', minus: 'M5 12 H19',
-  swap: 'M4 9 H18 M14 5 L18 9 L14 13 M20 16 H6 M10 12.5 L6 16 L10 19.5',
-  eye: 'M2.5 12 C6 5.8 18 5.8 21.5 12 C18 18.2 6 18.2 2.5 12 Z M12 9.2 A2.8 2.8 0 1 1 11.99 9.2',
-  question: 'M8.6 9.2 C8.6 4.8 15.6 4.9 15.4 9.2 C15.2 12 12 11.8 12 14.8 M12 18.6 V18.7',
-};
-export function Glyph({ name, size, color, weight = 2.8 }: { name: GlyphName; size: number; color: string; weight?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d={GLYPHS[name]} stroke={color} strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </Svg>
-  );
+const GLYPHS = {
+  back: 'M19 12H5M11 6L5 12L11 18', down: 'M5 9L12 16L19 9', up: 'M5 15L12 8L19 15', forward: 'M9 5L16 12L9 19', close: 'M6 6L18 18M18 6L6 18', plus: 'M12 5V19M5 12H19', minus: 'M5 12H19', swap: 'M4 9H18M14 5L18 9L14 13M20 16H6M10 12.5L6 16L10 19.5', arrow: 'M5 12H19M13 6L19 12L13 18',
+  mic: 'M12 3A3 3 0 0 0 9 6V11.500A3 3 0 0 0 15 11.500V6A3 3 0 0 0 12 3ZM5.500 11.500A6.500 6.500 0 0 0 18.500 11.500M12 18V21.500M8.500 21.500H15.500', pen: 'M4 20L5 15.500L16 4.500L19.500 8L8.500 19L4 20Z',
+} as const;
+export type GlyphName = keyof typeof GLYPHS;
+export function Glyph({ name, size = M.glyph, color, weight = M.stroke }: { name: GlyphName; size?: number; color: string; weight?: number }) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={GLYPHS[name]} stroke={color} strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;
 }
 
-export function RoundButton({ glyph, label, onPress, testID, filled, off, size = M.target }: { glyph: GlyphName; label: string; onPress: () => void; off?: boolean; testID?: string; filled?: boolean; size?: number }) {
+export function RoundButton({ glyph, label, onPress, testID, off, size = M.target }: { glyph: GlyphName; label: string; onPress: () => void; off?: boolean; testID?: string; size?: number }) {
   const { c } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off }} aria-disabled={!!off} onPress={off ? undefined : onPress}
-      style={({ pressed }) => [s.round, off && s.off, {
-        width: size, height: size, borderRadius: size / 2, backgroundColor: filled ? c.action : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth,
-        transform: [{ scale: pressed ? 0.93 : 1 }],
-      }]}>
-      <Glyph name={glyph} size={size * 0.52} color={filled ? c.onAction : c.ink} />
+      style={({ pressed }) => [s.round, off && s.off, pressed && s.pressed, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.quiet, borderColor: c.quietLip, borderWidth: c.lineWidth }]}>
+      <Glyph name={glyph} color={c.ink} />
     </Pressable>
   );
 }
 
-/** The one big button. */
-export function BigButton({ label, onPress, testID, quiet, glyph = 'next' }: { label: string; onPress: () => void; testID?: string; quiet?: boolean; glyph?: GlyphName | null }) {
-  const look = useLook();
-  const { c } = look;
+/** The app's button: its face sinks into its lip while a finger is down. */
+export function Push({ label, onPress, testID, quiet, glyph, style, off }: { label: string; onPress: () => void; testID?: string; quiet?: boolean; glyph?: GlyphName; style?: StyleProp<ViewStyle>; off?: boolean }) {
+  const { c } = useLook();
   const ink = quiet ? c.ink : c.onAction;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => [s.button, quiet ? { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth } : { backgroundColor: c.action }, { transform: [{ scale: pressed ? 0.975 : 1 }] }]}>
-      <Say role="strong" color={ink} align="center" style={[s.shrink, { fontSize: Math.min(look.px('strong') * 1.08, 30) }]}>{label}</Say>
-      {glyph ? <View style={s.keep}><Glyph name={glyph} size={Math.min(look.px('strong') * 1.25, M.check)} color={ink} /></View> : null}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off }} aria-disabled={!!off} onPress={off ? undefined : onPress} style={style}>
+      {({ pressed }) => (
+        <View style={[s.lip, { backgroundColor: quiet ? c.quietLip : c.lip }, off && s.off]}>
+          <View style={[s.face, { backgroundColor: quiet ? c.quiet : c.action, borderColor: c.quietLip, borderWidth: quiet && c.quiet === c.tile ? c.lineWidth : 0 }, pressed && s.sunk]}>
+            {glyph ? <Glyph name={glyph} color={ink} /> : null}
+            <Say role="strong" color={ink} align="center" style={s.shrink}>{label}</Say>
+          </View>
+        </View>
+      )}
     </Pressable>
   );
 }
 
-/** A large, round-ended choice. The picture is allowed out of the top of the tile. */
-export function Tile({ title, detail, art, on, onPress, testID, role = 'radio', style, across }: {
-  title: string; detail?: string; art?: ReactNode; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox'; style?: StyleProp<ViewStyle>;
-  /** Picture beside the words instead of above them. */
-  across?: boolean;
-}) {
+/** A quiet action in words, with a full-size target. */
+export function TextButton({ label, onPress, testID, align = 'left', plain }: { label: string; onPress: () => void; testID?: string; align?: 'center' | 'left'; /** Quieter still: for passing a question. */ plain?: boolean }) {
+  const { c } = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.text, align === 'center' && s.centre, pressed && s.faded]}>
+      <Say role={plain ? 'body' : 'strong'} align={align} color={plain ? c.soft : c.action} style={s.line}>{label}</Say>
+    </Pressable>
+  );
+}
+
+/** The question: the largest words on the page, with its reason, always right above the answer. */
+export function Question({ title, children, testID = 'ets-question' }: { title: string; children?: ReactNode; testID?: string }) {
+  return (
+    <View style={s.question}>
+      <Say role="title" accessibilityRole="header" testID={testID}>{title}</Say>
+      {typeof children === 'string' ? <Say role="lead" soft>{children}</Say> : children}
+    </View>
+  );
+}
+
+/** One answer in a list: its picture, its words, and a tick. */
+export function Choice({ title, detail, art, on, onPress, testID, role = 'radio', children }: { title: string; detail?: string | null; art?: ReactNode; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox'; /** Opens under the answer once it is chosen. */ children?: ReactNode }) {
+  const { c } = useLook();
+  return (
+    <View style={[s.choice, { backgroundColor: on ? c.chosen : c.tile, borderColor: on ? c.chosenEdge : c.line, borderWidth: on ? M.chosenRing : c.lineWidth }]}>
+      <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress} style={({ pressed }) => [s.choiceRow, pressed && s.faded]}>
+        {art}
+        <View style={s.choiceWords}>
+          <Say role="strong">{title}</Say>
+          {detail ? <Say role="small" soft>{detail}</Say> : null}
+        </View>
+        <Tick on={on} square={role === 'checkbox'} />
+      </Pressable>
+      {children}
+    </View>
+  );
+}
+
+export function Chip({ label, on, onPress, testID, role = 'checkbox', accessibilityLabel, style }: { label: string; on: boolean; onPress: () => void; testID?: string; role?: 'radio' | 'checkbox'; accessibilityLabel?: string; style?: StyleProp<ViewStyle> }) {
+  const { c } = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ checked: on }} aria-checked={on} onPress={onPress}
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? c.action : c.tile, borderColor: on ? c.action : c.line, borderWidth: c.lineWidth }, pressed && s.pressed, style]}>
+      <Say role={on ? 'strong' : 'body'} align="center" color={on ? c.onAction : c.ink}>{label}</Say>
+    </Pressable>
+  );
+}
+export const Chips = ({ children, role }: { children: ReactNode; role?: 'radiogroup' }) => <View accessibilityRole={role} style={s.chips}>{children}</View>;
+
+/** What the app does with the answer, in view for everyone. */
+export function Panel({ children, tone = 'quiet', testID }: { children: ReactNode; tone?: 'quiet' | 'care'; testID?: string }) {
+  const { c } = useLook();
+  return <View testID={testID} accessibilityLiveRegion="polite" style={[s.panel, { backgroundColor: tone === 'care' ? c.care : c.quiet, borderColor: c.line, borderWidth: c.quiet === c.tile ? c.lineWidth : 0 }]}>{children}</View>;
+}
+
+export type Explain = Readonly<{ title: string; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; /** A second way on, such as leaving a question out. */ other?: { label: string; onPress: () => void; testID: string }; source?: { text: string; url: string } }>;
+
+/** More detail, opened from a question people really have. Never a lone question mark. */
+export function Wonder({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  const { c } = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.wonder, pressed && s.faded]}>
+      <Say role="strong" color={c.action} style={[s.shrink, s.line]}>{label}</Say>
+      <Glyph name="forward" size={M.glyphSmall} color={c.action} />
+    </Pressable>
+  );
+}
+
+/** A sheet that rises from the bottom, always closable from the top and the bottom. */
+export function Sheet({ visible, title, onClose, children, testID, closeLabel = 'Got it', onDone, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string; closeLabel?: string; /** What the main button does when it is more than closing. */ onDone?: () => void; footer?: ReactNode }) {
   const look = useLook();
   const { c } = look;
-  const ink = on ? c.onChosen : c.tileInk;
-  const longest = Math.max(...title.split(' ').map((word) => word.length));
-  const fits = Math.min(look.px('strong'), (look.width - M.gutter * 2 - (look.small ? M.besideSmall : M.besideWords)) / (longest * M.letter));
-  return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress}
-      style={({ pressed }) => [s.tile, across && s.across, across && look.small && look.roomy && s.snug, {
-        backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth ? (on ? c.edgeWidth + 2 : c.edgeWidth) : 0,
-        transform: [{ scale: pressed ? 0.97 : 1 }],
-      }, style]}>
-      {art ? <Hop on={on}>{art}</Hop> : null}
-      <View style={across ? s.fill : null}>
-        <Say role="strong" color={ink} align={across ? 'left' : 'center'} style={across && look.roomy ? { fontSize: fits, lineHeight: fits * M.wordLine } : null}>{title}</Say>
-        {detail ? <Say role="small" color={ink} align={across ? 'left' : 'center'}>{detail}</Say> : null}
-      </View>
-      {on ? <View style={across ? null : s.tick}><Settle from={1.12}><Tick size={M.check} color={c.onTick} back={c.tick} /></Settle></View> : across ? <View style={[s.blank, { borderColor: c.tileInk }]} /> : null}
-    </Pressable>
-  );
-}
-
-export type Explain = Readonly<{ title: string; picture?: ThingName; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; choices?: readonly { label: string; said: string }[]; source?: { text: string; url: string } }>;
-
-/** The small filled question mark. Its words say what it answers. */
-export function Ask({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  const look = useLook();
-  return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.ask, { opacity: pressed ? 0.7 : 1 }]}>
-      <View style={[s.askDot, { backgroundColor: look.c.action }]}><Glyph name="question" size={24} color={look.c.onAction} weight={3} /></View>
-      <Say role="body" style={[s.shrink, s.under]}>{label}</Say>
-    </Pressable>
-  );
-}
-
-/** A sheet that rises from the bottom, always closable from a big button at the top and the bottom. */
-export function BigSheet({ visible, title, onClose, children, testID, closeLabel = 'Got it' }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string; closeLabel?: string }) {
-  const look = useLook();
-  const { c, still } = look;
   if (!visible) return null;
   const inner = (
-    <View style={s.sheetLayer} testID={testID} accessibilityViewIsModal>
+    <View style={s.layer} testID={testID} accessibilityViewIsModal>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[s.scrim, { backgroundColor: c.scrim }]} />
-      <Rise still={still}>
-        <View style={[s.sheet, { backgroundColor: look.light === 'evening' ? c.page.mint : c.page.cream, borderColor: c.edge, borderTopWidth: c.edgeWidth, maxHeight: look.height * 0.9 }]}>
+      <Rise still={look.still}>
+        <View style={[s.sheet, { backgroundColor: c.page, maxHeight: look.height * M.sheetTall }]}>
           <View style={s.sheetHead}>
-            <Say role="title" accessibilityRole="header" style={[s.fill, { fontSize: look.px('title') * 0.82, lineHeight: look.px('title') * 0.92 }]}>{title}</Say>
+            <Say role="head" accessibilityRole="header" style={s.fill}>{title}</Say>
             <RoundButton glyph="close" label="Close" onPress={onClose} testID={testID ? `${testID}-close` : undefined} />
           </View>
-          <ScrollView contentContainerStyle={s.sheetBody}>
-            {children}
-            <BigButton label={closeLabel} glyph={null} onPress={onClose} testID={testID ? `${testID}-done` : undefined} />
-          </ScrollView>
+          <ScrollView contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <View style={s.sheetFoot}>
+            <Push label={closeLabel} onPress={onDone ?? onClose} testID={testID ? `${testID}-done` : undefined} />
+            {footer}
+          </View>
         </View>
       </Rise>
     </View>
@@ -153,57 +159,47 @@ export function BigSheet({ visible, title, onClose, children, testID, closeLabel
 }
 
 function Rise({ still, children }: { still: boolean; children: ReactNode }) {
-  const y = useSharedValue(still ? 0 : 60);
-  useEffect(() => { y.value = still ? 0 : withSpring(0, focus.spring); }, [still, y]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  return <Reanimated.View style={motion}>{children}</Reanimated.View>;
+  const y = useSharedValue(still ? 0 : M.rise);
+  useEffect(() => { y.value = still ? 0 : withSpring(0, motion.settle); }, [still, y]);
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  return <Reanimated.View style={moved}>{children}</Reanimated.View>;
 }
 
 export function ExplainSheet({ item, onClose }: { item: Explain | null; onClose: () => void }) {
   const { c } = useLook();
-  const [said, setSaid] = useState<string | null>(null);
-  useEffect(() => { setSaid(null); }, [item]);
   return (
-    <BigSheet visible={!!item} title={item?.title ?? ''} onClose={onClose} testID="ets-explain" closeLabel={item?.close}>
-      {item?.picture ? <View style={s.shown}><Thing name={item.picture} size={M.shown} /></View> : null}
-      {item?.body.map((line) => <Say key={line} role="body">{line}</Say>)}
-      {item?.points?.map((point) => (
-        <View key={point} style={s.point}><View style={[s.dot, { backgroundColor: c.ink }]} /><Say role="strong" style={s.fill}>{point}</Say></View>
-      ))}
-      {item?.after ? <Say role="body">{item.after}</Say> : null}
-      {item?.choices?.map((choice) => <BigButton key={choice.label} label={choice.label} glyph={null} quiet onPress={() => setSaid(choice.said)} testID={`ets-${choice.label.split(' ').pop()?.toLowerCase()}`} />)}
-      {said ? <Settle key={said} from={1.05}><Say role="strong" accessibilityLiveRegion="polite">{said}</Say></Settle> : null}
-      {item?.source ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Open source: ${item.source.text}`} onPress={() => void Linking.openURL(item.source?.url ?? '')} style={s.link}>
-          <Say role="small" style={s.under}>{`Source: ${item.source.text}`}</Say>
-        </Pressable>
-      ) : null}
-    </BigSheet>
+    <Sheet visible={!!item} title={item?.title ?? ''} onClose={onClose} testID="ets-explain" closeLabel={item?.close}
+      footer={item?.other ? <TextButton plain align="center" label={item.other.label} testID={item.other.testID} onPress={() => { onClose(); item.other?.onPress(); }} /> : null}>
+      {item?.body.map((line) => <Say key={line}>{line}</Say>)}
+      {item?.points?.map((point) => <View key={point} style={s.point}><View style={[s.dot, { backgroundColor: c.action }]} /><Say role="strong" style={s.fill}>{point}</Say></View>)}
+      {item?.after ? <Say>{item.after}</Say> : null}
+      {item?.source ? <Source {...item.source} /> : null}
+    </Sheet>
+  );
+}
+
+function Source({ text, url }: { text: string; url: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={`Open source: ${text}`} onPress={() => { Linking.openURL(url).catch(() => setFailed(true)); }} style={s.text}>
+      <Say role="small" soft style={s.line}>{failed ? `Couldn’t open it. The address is ${url}` : `Source: ${text}`}</Say>
+    </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
-  keep: { flexShrink: 0 },
-  snug: { gap: M.tight, paddingHorizontal: M.tight + M.tight / 2 },
-  under: { textDecorationLine: 'underline' },
-  off: { opacity: M.off },
-  round: { alignItems: 'center', justifyContent: 'center' },
-  button: { minHeight: M.button, borderRadius: M.button / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: M.tight, paddingHorizontal: M.wide, paddingVertical: M.tight },
-  tile: { borderRadius: M.tileRadius, padding: M.gap, minHeight: M.button, alignItems: 'center', justifyContent: 'flex-end', gap: M.tight },
-  across: { flexDirection: 'row', justifyContent: 'flex-start', gap: M.gap },
-  tick: { position: 'absolute', top: -M.tight, right: -M.tight / 2 },
-  blank: { width: M.check, height: M.check, borderRadius: M.check / 2, borderWidth: M.ring },
-  ask: { flexDirection: 'row', alignItems: 'center', gap: M.tight, minHeight: M.target, alignSelf: 'flex-start' },
-  askDot: { width: M.help, height: M.help, borderRadius: M.help / 2, alignItems: 'center', justifyContent: 'center' },
-  sheetLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', zIndex: M.gutter },
-  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  sheet: { borderTopLeftRadius: M.sheetRadius, borderTopRightRadius: M.sheetRadius, paddingTop: M.gutter },
-  sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: M.gap, paddingHorizontal: M.gutter, paddingBottom: M.tight },
-  sheetBody: { paddingHorizontal: M.gutter, paddingBottom: M.wide, gap: M.gap },
-  point: { flexDirection: 'row', gap: M.gap, alignItems: 'flex-start' },
-  dot: { width: M.bead, height: M.bead, borderRadius: M.bead / 2, marginTop: M.bead * 0.7 },
-  shown: { alignItems: 'center' },
-  link: { minHeight: M.target, justifyContent: 'center' },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, line: { textDecorationLine: 'underline' }, off: { opacity: M.off }, faded: { opacity: M.faded }, pressed: { transform: [{ scale: M.pressed }] },
+  round: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  lip: { borderRadius: M.radius, paddingBottom: M.lipHeight }, sunk: { transform: [{ translateY: M.lipHeight }] },
+  face: { minHeight: M.button, borderRadius: M.radius, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: M.tight, paddingHorizontal: M.gutter, paddingVertical: M.tight },
+  text: { minHeight: M.target, justifyContent: 'center', alignSelf: 'flex-start' }, centre: { alignSelf: 'center' },
+  question: { gap: M.tight, paddingBottom: M.gap },
+  choice: { borderRadius: M.tile, overflow: 'hidden' }, choiceRow: { flexDirection: 'row', alignItems: 'center', gap: M.tight + M.hair, minHeight: M.row, paddingHorizontal: M.gap, paddingVertical: M.tight }, choiceWords: { flex: 1, gap: M.hair / 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: M.chipGap }, chip: { minHeight: M.target, borderRadius: M.radius, paddingHorizontal: M.chipPad, paddingVertical: M.tight, alignItems: 'center', justifyContent: 'center' },
+  panel: { borderRadius: M.tile, padding: M.gap, gap: M.tight },
+  wonder: { flexDirection: 'row', alignItems: 'center', gap: M.hair, minHeight: M.target, alignSelf: 'flex-start' },
+  layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', zIndex: M.gutter }, scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  sheet: { borderTopLeftRadius: M.sheet, borderTopRightRadius: M.sheet, paddingTop: M.gutter }, sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: M.gap, paddingHorizontal: M.gutter, paddingBottom: M.tight },
+  sheetBody: { paddingHorizontal: M.gutter, paddingVertical: M.tight, gap: M.gap }, sheetFoot: { paddingHorizontal: M.gutter, paddingTop: M.tight, paddingBottom: M.wide, gap: M.hair },
+  point: { flexDirection: 'row', gap: M.gap, alignItems: 'flex-start' }, dot: { width: M.tight, height: M.tight, borderRadius: M.hair, marginTop: M.tight },
 });

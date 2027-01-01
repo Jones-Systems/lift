@@ -1,114 +1,152 @@
-// The first plan, and why it looks the way it does: a slim strip with the reason, in the person's own words, and then
-// the whole workout as figures on rounds of colour that open to show how, how much and what else would do.
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Thing } from '../art/Thing';
+// The first workout. It opens with what changed because of someone's own answers, then every move with its sets, each of
+// which opens to the person doing it, what to do, and a way to swap it.
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Either } from '../controls/Switch';
+import { PLACES, type Place } from '../gear';
 import { Say, useLook } from '../look';
-import { buildPlan, SLOTS, soreWords, type PlanMove, type SlotId } from '../model';
-import { Ask, type Explain } from '../parts';
-import { BecauseReel } from '../plan/Because';
-import { Big, many, TextButton } from '../plan/bits';
-import { Move } from '../plan/Move';
-import { plan as P } from '../plan/plantokens';
-import { Waiting } from '../plan/Waiting';
-import { measure as M, type PageTone } from '../tokens';
+import { buildPlan, loadLabel, setsLabel, SLOTS, soreWords, type Change, type PlanMove } from '../model';
+import { Glyph, Panel, Push, Question, RoundButton, TextButton } from '../parts';
+import { Credit, Person } from '../Person';
+import { partNames, questionOf } from '../questions';
+import { M, person as P, sets as S } from '../tokens';
 import type { StepProps } from '../types';
 import { URGENT } from '../urgent';
 
-const TONES: readonly PageTone[] = ['mint', 'sun', 'sky', 'peach', 'sage', 'butter'];
+const LIMIT = { times: [1, 30, 1], seconds: [10, 120, 5] } as const;
 
-const WHY: Explain = {
-  title: 'Why these moves?',
-  body: [
-    'Each one is a movement you already use: standing up, pushing, pulling, bending, staying steady and carrying.',
-    'We put the one that matches your reason first, while you are fresh, and go gently wherever you asked us to.',
-    'CDC describes a general adult target of 150 minutes of moderate activity weekly and muscle-strengthening activity on at least two days.',
-  ],
-  after: 'General information, not medical advice.',
-  source: { text: 'CDC, Adult Activity: An Overview', url: 'https://www.cdc.gov/physical-activity-basics/guidelines/adults.html' },
-};
-
-/** Which moves stand two to a row. Main moves have the page's width to themselves, and so does any left without a pair. */
-function pairs(moves: readonly PlanMove[], opened: readonly SlotId[], roomy: boolean): readonly boolean[] {
-  const half = moves.map(() => false);
-  if (roomy) return half;
-  for (let i = 0; i < moves.length - 1; i += 1) {
-    if (moves[i].focus || moves[i + 1].focus || opened.includes(moves[i].slot) || opened.includes(moves[i + 1].slot)) continue;
-    half[i] = true; half[i + 1] = true;
-    i += 1;
-  }
-  return half;
-}
-
-export function PlanStep({ a, set, ask, go, view, top, open }: StepProps) {
-  const look = useLook();
-  const built = buildPlan(a);
-  const { moves } = built;
-  const [opened, setOpened] = useState<readonly SlotId[]>(open === 'plan-open' && moves[0] ? [moves[0].slot] : []);
-  // A move that opens comes up under the header, so its name and figure are in view at once.
-  const page = useRef<View>(null);
-  const cards = useRef<Partial<Record<SlotId, View | null>>>({});
-  const wants = useRef<SlotId | null>(opened[0] ?? null);
-  const bring = (slot: SlotId) => {
-    if (wants.current !== slot) return;
-    wants.current = null;
-    cards.current[slot]?.measureInWindow((_x, y) => page.current?.measureInWindow((_px, from) => top?.(y - from - M.tight)));
-  };
-  // A swapped move comes back under the header too: its new figure is the point.
-  useEffect(() => { if (wants.current) bring(wants.current); });
-  const name = a.name.trim();
-  const sore = soreWords(a.areas) || 'sore area';
-  const half = pairs(moves, opened, look.roomy);
-  const setOpen = (slot: SlotId, on: boolean) => {
-    const next = on ? [...opened, slot] : opened.filter((item) => item !== slot);
-    setOpened(next);
-    if (on) wants.current = slot;
-    view(next.length ? 'plan-open' : null);
-  };
-  if (!moves.length) return <Waiting sore={sore} ask={ask} onChange={() => go('care')} />;
+export function PlanStep({ a, set, ask, go, open, view }: StepProps) {
+  const { c } = useLook();
+  const [place, setPlace] = useState<Place>(a.places[0] ?? 'home');
+  const plan = buildPlan(a, place);
+  const [opened, setOpened] = useState<string | null>(open === 'plan-open' ? plan.moves[1]?.name ?? null : null);
+  const toggle = (name: string) => { const next = opened === name ? null : name; setOpened(next); view(next ? 'plan-open' : null); };
+  if (!plan.moves.length) return <Waiting sore={soreWords(a.areas)} ask={ask} onChange={() => go('care-check')} title={a.name.trim() ? `${a.name.trim()}, let’s wait until you’ve been seen.` : 'Let’s wait until you’ve been seen.'} />;
   return (
-    <View ref={page} style={s.page}>
-      <View>
-        <Big header>{`Here’s ${built.title.charAt(0).toLowerCase()}${built.title.slice(1)}${name ? `, ${name}` : ''}.`}</Big>
-        <Say role="lead">{`${built.minutes} minutes, ${many(moves.length, 'moves')}`}</Say>
-      </View>
-      <BecauseReel reasons={built.because} a={a} />
-      <View style={s.moves}>
-        {moves.map((move, i) => (
-          <View key={move.slot} ref={(card) => { cards.current[move.slot] = card; }} style={half[i] ? s.half : s.whole} onLayout={() => bring(move.slot)}>
-            <Move move={move} index={i} tone={TONES[i % TONES.length]} unit={a.unit} half={half[i]} open={opened.includes(move.slot)} onOpen={(on) => setOpen(move.slot, on)}
-              onSwap={() => { wants.current = move.slot; set({ swaps: { ...a.swaps, [move.slot]: (a.swaps[move.slot] ?? 0) + 1 } }); }} onSets={(sets) => set({ edits: { ...a.edits, [move.name]: sets } })}
-              onSuggested={a.edits[move.name] ? () => set({ edits: Object.fromEntries(Object.entries(a.edits).filter(([key]) => key !== move.name)) }) : undefined} />
-          </View>
-        ))}
-      </View>
-      {built.resting.length ? (
-        <View style={s.resting} testID="ets-resting">
-          <Thing name="cushion" size={look.small ? P.thingSmall : P.spotFigure} />
-          <View style={s.fill}>
-            <Big k={P.name}>Resting for now</Big>
-            <Say role="strong">{list(built.resting.map((slot) => SLOTS[slot].plain))}</Say>
-            <Say role="body">{`${built.resting.length > 1 ? 'These lean' : 'This leans'} on your ${sore}. ${built.resting.length > 1 ? 'They’ll' : 'It’ll'} be here once a clinician has checked it.`}</Say>
-            <TextButton label="When to get urgent care" align="left" onPress={() => ask(URGENT)} testID="ets-plan-urgent" />
-          </View>
+    <View style={s.page}>
+      <Question title={questionOf('plan', a)}>{`About ${plan.minutes} minutes, ${plan.moves.length} ${plan.moves.length === 1 ? 'move' : 'moves'}. Change anything you like.`}</Question>
+      {a.places.length > 1 ? <Either label="Where" testID="ets-plan-place" value={place} options={PLACES.filter((item) => a.places.includes(item.id)).map((item) => ({ id: item.id, label: item.title }))} onChange={(next) => { setPlace(next); setOpened(null); }} /> : null}
+      {plan.changes.length ? (
+        <View style={s.group} testID="ets-changes">
+          <Say role="head" accessibilityRole="header">Changed to suit you</Say>
+          {plan.changes.map((change) => <Changed key={change.slot} change={change} />)}
         </View>
       ) : null}
-      {moves.some((move) => move.sets.some((item) => item.kg !== null)) ? <Say role="body">The weights are first guesses. Change any of them, now or later.</Say> : null}
-      <Ask label="Why these moves?" onPress={() => ask(WHY)} testID="ets-why-moves" />
+      {plan.resting.length ? <Panel tone="care" testID="ets-resting"><Say role="strong" color={c.onCare}>{`Resting until you’ve been seen: ${partNames(plan.resting).join(', ')}.`}</Say></Panel> : null}
+      <View style={s.group}>
+        <Say role="head" accessibilityRole="header">Your moves</Say>
+        {plan.moves.map((move) => (
+          <Move key={move.slot} move={move} open={opened === move.name} onToggle={() => toggle(move.name)}
+            onSwap={() => { const swaps = { ...a.swaps, [move.slot]: (a.swaps[move.slot] ?? 0) + 1 }; const next = buildPlan({ ...a, swaps }, place).moves.find((item) => item.slot === move.slot); set({ swaps }); setOpened(next?.name ?? null); }}
+            onSets={(next) => set({ edits: { ...a.edits, [move.name]: next } })}
+            onSuggested={a.edits[move.name] ? () => { const { [move.name]: _mine, ...edits } = a.edits; set({ edits }); } : undefined} />
+        ))}
+      </View>
+      <View style={s.group} testID="ets-because">
+        <Say role="head" accessibilityRole="header">Why these moves</Say>
+        {plan.because.map((item) => <View key={item.id} style={[s.because, { borderColor: c.line }]}><Say role="small" soft>{item.said}</Say><Say>{item.so}</Say></View>)}
+      </View>
+      <Credit />
     </View>
   );
 }
 
-function list(items: readonly string[]): string {
-  const words = items.map((item, i) => (i ? item.toLowerCase() : item));
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+function Changed({ change }: { change: Change }) {
+  const look = useLook();
+  const { c } = look;
+  return (
+    <View testID={`ets-change-${change.slot}`} style={[s.change, { backgroundColor: c.quiet, borderColor: c.line, borderWidth: c.quiet === c.tile ? c.lineWidth : 0 }]}>
+      {change.toPose && change.fromPose ? (
+        <View style={s.swap}>
+          <View style={s.old}><Person pose={change.fromPose} size={P.changeThumb} /></View>
+          <Glyph name="arrow" color={c.action} />
+          <Person pose={change.toPose} size={P.changeThumb} play />
+        </View>
+      ) : null}
+      <Say role="strong">{change.to ? `${change.to} instead of ${change.from.toLowerCase()}` : `No ${change.from.toLowerCase()}`}</Say>
+      <Say>{change.why}</Say>
+    </View>
+  );
 }
 
+function Move({ move, open, onToggle, onSwap, onSets, onSuggested }: { move: PlanMove; open: boolean; onToggle: () => void; onSwap: () => void; onSets: (sets: readonly number[]) => void; onSuggested?: () => void }) {
+  const look = useLook();
+  const { c } = look;
+  return (
+    <View style={[s.move, { backgroundColor: c.tile, borderColor: open ? c.chosenEdge : c.line, borderWidth: open ? M.chosenRing : c.lineWidth }]}>
+      <Pressable testID={`ets-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${setsLabel(move)}. ${loadLabel(move.tool)}`} onPress={onToggle} style={({ pressed }) => [s.row, pressed && s.pressed]}>
+        {move.pose && !open && !(look.roomy && look.small) ? <Person pose={move.pose} size={P.planThumb} /> : null}
+        <View style={s.fill}>
+          <Say role="strong">{move.name}</Say>
+          <Say role="small">{setsLabel(move)}</Say>
+          <Say role="small" soft>{loadLabel(move.tool)}</Say>
+        </View>
+        <Glyph name={open ? 'up' : 'down'} color={c.ink} />
+      </Pressable>
+      {open ? (
+        <View style={s.inside} testID={`ets-open-${move.slot}`}>
+          {move.pose ? <View style={s.middle}><Person pose={move.pose} size={P.planOpen} play label={`A person doing a ${move.name.toLowerCase()}`} /></View> : <Say role="small" soft>We don’t have a picture of this one yet.</Say>}
+          {move.cues.map((cue, i) => <View key={cue} style={s.cue}><View style={[s.number, { backgroundColor: c.quiet }]}><Say role="strong">{String(i + 1)}</Say></View><Say style={s.fill}>{cue}</Say></View>)}
+          <Say soft>{`You’ll feel it in: ${move.feel.toLowerCase()}.`}</Say>
+          {move.care ? <Panel tone="care"><Say role="strong" color={c.onCare}>{move.care}</Say></Panel> : null}
+          {move.help ? <Panel><Say role="strong">What helps</Say><Say>{move.help}</Say></Panel> : null}
+          {move.fit ? <Panel><Say>{move.fit}</Say></Panel> : null}
+          <SetEditor key={move.name} move={move} onChange={onSets} onSuggested={onSuggested} />
+          {move.swapCount > 1 ? <Push quiet glyph="swap" label="Swap for another" onPress={onSwap} testID="ets-swap" /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Every set is its own; tap one, then change just that one. */
+function SetEditor({ move, onChange, onSuggested }: { move: PlanMove; onChange: (sets: readonly number[]) => void; onSuggested?: () => void }) {
+  const { c } = useLook();
+  const [picked, setPicked] = useState(0);
+  const at = Math.min(picked, move.sets.length - 1), count = move.sets[at], [least, most, by] = LIMIT[move.unit], what = move.unit === 'seconds' ? 'seconds' : 'times';
+  const step = (d: number) => onChange(move.sets.map((was, i) => (i === at ? Math.min(most, Math.max(least, was + d * by)) : was)));
+  return (
+    <View style={s.group}>
+      <Say role="strong">{`Your sets, in ${what === 'times' ? 'number of times' : 'seconds'}`}</Say>
+      <View accessibilityRole="radiogroup" style={s.sets}>
+        {move.sets.map((n, i) => {
+          const on = i === at;
+          return (
+            <Pressable key={i} testID={`ets-set-${i + 1}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`Set ${i + 1}, ${n} ${what}`} onPress={() => setPicked(i)} style={({ pressed }) => [s.set, { backgroundColor: on ? c.chosen : c.tile, borderColor: on ? c.chosenEdge : c.line, borderWidth: on ? M.chosenRing : c.lineWidth }, pressed && s.pressed]}>
+              <Say role="small" soft>{`Set ${i + 1}`}</Say><Say role="head">{String(n)}</Say>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={s.stepper}>
+        <RoundButton glyph="minus" label={`Fewer in set ${at + 1}`} onPress={() => step(-1)} testID="ets-reps-less" />
+        <Say role="strong" align="center" style={s.fill} accessibilityLiveRegion="polite">{`Set ${at + 1}: ${count} ${count === 1 ? what.slice(0, -1) : what}`}</Say>
+        <RoundButton glyph="plus" label={`More in set ${at + 1}`} onPress={() => step(1)} testID="ets-reps-more" />
+      </View>
+      {onSuggested ? <TextButton label="Back to the suggested sets" onPress={onSuggested} testID="ets-suggested" /> : null}
+    </View>
+  );
+}
+
+/** Nothing left to do safely yet: every move rests until the sore area has been checked. */
+function Waiting({ title, sore, ask, onChange }: { title: string; sore: string; onChange: () => void } & Pick<StepProps, 'ask'>) {
+  const { c } = useLook();
+  return (
+    <View style={s.page} testID="ets-waiting">
+      <Question title={title}>Your answers are saved, and your plan is waiting for you.</Question>
+      {[`See a clinician about your ${sore}.`, 'Come back and tell us what they said.', 'We’ll build your plan around it.'].map((step, i) => <View key={step} style={s.cue}><View style={[s.number, { backgroundColor: c.quiet }]}><Say role="strong">{String(i + 1)}</Say></View><Say style={s.fill}>{step}</Say></View>)}
+      <Push quiet label="When to get urgent care" onPress={() => ask(URGENT)} testID="ets-waiting-urgent" />
+      <TextButton label="Change my answer" onPress={onChange} testID="ets-waiting-change" />
+    </View>
+  );
+}
+export { SLOTS };
+
 const s = StyleSheet.create({
-  fill: { flex: 1 },
-  page: { gap: M.gap - M.tight / 2 },
-  moves: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: P.cellGap },
-  half: { width: P.cellWidth },
-  whole: { width: P.wholeWidth },
-  resting: { flexDirection: 'row', alignItems: 'flex-start', gap: M.gap },
+  fill: { flex: 1 }, page: { gap: M.gap }, group: { gap: M.gap - M.hair }, pressed: { opacity: M.faded }, middle: { alignItems: 'center' }, old: { opacity: M.faded },
+  change: { borderRadius: M.tile, padding: M.gap, gap: M.hair }, swap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: M.gap, paddingBottom: M.tight },
+  move: { borderRadius: M.tile, overflow: 'hidden' }, row: { flexDirection: 'row', alignItems: 'center', gap: M.tight, paddingHorizontal: M.gap, paddingVertical: M.tight, minHeight: M.row }, inside: { gap: M.gap, paddingHorizontal: M.gap, paddingBottom: M.gap },
+  cue: { flexDirection: 'row', alignItems: 'center', gap: M.gap - M.hair }, number: { minWidth: M.markTall, minHeight: M.markTall, borderRadius: M.markTall, alignItems: 'center', justifyContent: 'center' },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: M.tight }, set: { minWidth: S.width, minHeight: S.tall, borderRadius: S.radius, alignItems: 'center', justifyContent: 'center', padding: M.hair }, stepper: { flexDirection: 'row', alignItems: 'center', gap: M.tight },
+  because: { borderTopWidth: M.ring / 2, paddingTop: M.tight, gap: M.hair / 2 },
 });

@@ -47,7 +47,7 @@ describe('gallery page registry', () => {
 
   test('registers the three feature preview pages after Body assessment, in order', () => {
     const ids = galleryPages.map((page) => page.id);
-    expect(ids.slice(ids.indexOf('body-assessment') + 1)).toEqual(['activity-voice', 'membership-health', 'community-feedback']);
+    expect(ids.slice(ids.indexOf('body-assessment') + 1)).toEqual(['activity-voice', 'membership-health', 'community-feedback', 'onboarding-easy-to-see']);
     expect(findGalleryPage(' Activity-Voice ')).toMatchObject({ id: 'activity-voice', title: 'Activity and voice' });
     expect(findGalleryPage('membership-health')?.description).toMatch(/placeholder plan.*Apple Health/);
     expect(findGalleryPage('community-feedback')?.description).toMatch(/invented group.*request board.*bug report/);

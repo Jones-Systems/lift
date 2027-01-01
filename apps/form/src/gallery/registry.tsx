@@ -10,6 +10,7 @@ import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
+import { EasyToSeeGallery } from '../features/onboarding-easy-to-see/EasyToSeeGallery';
 import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'onboarding-easy-to-see',
+    title: 'Onboarding: Easy to see',
+    description: 'First launch, one question a page: word size and light by looking, a name, body details, limits, days, places and a plan made from the answers.',
+    Component: EasyToSeeGallery,
   },
 ];
 

@@ -1,150 +1,87 @@
-// Easy to see (ON7): every size, colour and measure of the design. The large text steps came first; the standard
-// step is the same page, smaller. Three "lights" recolour everything, artwork included. Text pairs are 7:1 or
-// better in every light (checked by tests/renderer/onboarding-easy-to-see.test.tsx).
+// Easy to see (ON7): every size, colour and measure. The look is the app's own (Open Mat 3D): its lettering, paper,
+// ink, one green and its pressed-in buttons. What this design adds is the choice of word size and light, made by
+// looking, which every page after follows. All three lights are light; none is dark. Body text is 7:1 or better on
+// every page and tile (checked by tests/renderer/onboarding-easy-to-see.test.tsx).
 
-export type LightId = 'sunny' | 'clear' | 'evening';
-export const LIGHT_IDS: readonly LightId[] = ['sunny', 'clear', 'evening'];
+export type LightId = 'daylight' | 'clear' | 'evening';
+export const LIGHT_IDS: readonly LightId[] = ['daylight', 'clear', 'evening'];
+export const LIGHT_NAMES: Readonly<Record<LightId, { title: string; detail: string }>> = {
+  daylight: { title: 'Daylight', detail: 'Soft paper, calm colors' },
+  clear: { title: 'Bold and clear', detail: 'White, black and strong edges' },
+  evening: { title: 'Soft evening', detail: 'Warmer, with less glare' },
+};
 
-/** 0 is the standard size, already larger than most apps; 1 is where everyone starts. */
+/** 0 is the app's own size; 1 is where everyone starts. */
 export type SizeStep = 0 | 1 | 2 | 3;
 export const SIZE_STEPS: readonly SizeStep[] = [0, 1, 2, 3];
+export const SIZE_NAMES = ['Standard', 'Large', 'Larger', 'Largest'] as const;
 
-/** Open Mat's lettering. Every word takes its face from here, so another set of faces is a change to these four lines. */
-export const face = {
-  title: 'Bricolage700',
-  number: 'Bricolage700',
-  body: 'AtkinsonNext400',
-  strong: 'AtkinsonNext700',
-} as const;
-
-export type TextRole = 'title' | 'lead' | 'body' | 'strong' | 'small' | 'number';
+/** Open Mat's lettering. */
+export const face = { title: 'Bricolage700', number: 'Bricolage700', body: 'AtkinsonNext400', strong: 'AtkinsonNext700' } as const;
+export type TextRole = 'title' | 'head' | 'lead' | 'body' | 'strong' | 'small' | 'number';
 
 /** Font sizes per step, in points. */
 export const typeSize: Readonly<Record<TextRole, readonly [number, number, number, number]>> = {
-  title: [31, 35, 41, 47],
-  lead: [19, 22, 26, 31],
-  body: [18, 20, 24, 29],
-  strong: [18, 20, 24, 29],
-  small: [16, 18, 21, 25],
-  number: [92, 100, 108, 116],
+  title: [28, 31, 36, 42], head: [20, 22, 26, 31], lead: [17, 19, 23, 28], body: [17, 19, 23, 28], strong: [17, 19, 23, 28], small: [15, 17, 20, 24], number: [60, 66, 74, 82],
 };
-export const typeLeading: Readonly<Record<TextRole, number>> = { title: 1.08, lead: 1.32, body: 1.36, strong: 1.24, small: 1.32, number: 1 };
+export const typeLeading: Readonly<Record<TextRole, number>> = { title: 1.12, head: 1.18, lead: 1.34, body: 1.34, strong: 1.28, small: 1.34, number: 1.08 };
 /** Apple's default sizes, used to follow a larger system text setting: the page takes whichever is larger. */
-export const typeBase: Readonly<Record<TextRole, number>> = { title: 23, lead: 17, body: 17, strong: 17, small: 15, number: 50 };
-export const typeMax: Readonly<Record<TextRole, number>> = { title: 52, lead: 36, body: 36, strong: 36, small: 32, number: 124 };
-
-export const measure = {
-  gutter: 20,
-  gap: 16,
-  tight: 8,
-  wide: 28,
-  maxWidth: 560,
-  /** Smallest thing anyone has to tap. */
-  target: 60,
-  button: 70,
-  header: 56,
-  bead: 11,
-  beadNow: 38,
-  beadGap: 5,
-  beadSmall: 8,
-  beadGapSmall: 3,
-  beadNumber: 26,
-  moreMax: 22,
-  beadEdge: 2,
-  tileRadius: 24,
-  sheetRadius: 28,
-  check: 34,
-  help: 44,
-  more: 48,
-  ring: 2,
-  shown: 116,
-  off: 0.4,
-  /** What a wide tile needs beside its words, and the width of a letter against its height: a word never breaks. */
-  besideWords: 182, besideSmall: 134, letter: 0.68, wordLine: 1.2,
-} as const;
-
-/** Colours of the drawn world. Flat, strong shapes that hold up when small, dim or seen without glasses. */
-export type ArtPalette = Readonly<{
-  sun: string; sunDeep: string; tomato: string; tomatoDeep: string; leaf: string; leafDeep: string; sky: string; skyDeep: string;
-  plum: string; plumDeep: string; cream: string; creamDeep: string; ink: string; wood: string; woodDeep: string; skin: string; skinDeep: string; shade: string;
-}>;
-
-export type PageTone = 'sun' | 'sky' | 'peach' | 'mint' | 'butter' | 'sage' | 'blush' | 'cream';
+export const typeBase: Readonly<Record<TextRole, number>> = { title: 23, head: 18, lead: 17, body: 17, strong: 17, small: 15, number: 50 };
+export const typeMax: Readonly<Record<TextRole, number>> = { title: 46, head: 36, lead: 34, body: 34, strong: 34, small: 30, number: 92 };
 
 export type LightPalette = Readonly<{
-  page: Readonly<Record<PageTone, string>>;
-  /** Main text and quieter text on any page or tile. */
-  ink: string; soft: string;
-  /** Words on an ink-filled round. */
-  onInk: string;
-  tile: string; tileInk: string;
-  /** A chosen tile, its text and its tick. */
-  chosen: string; onChosen: string; tick: string; onTick: string;
-  action: string; onAction: string;
-  /** Edge drawn round tiles and buttons (0 in sunny light, bold in clear light). */
-  edge: string; edgeWidth: number;
-  /** Outline drawn round every picture. */
-  outline: string; outlineWidth: number;
-  care: string; onCare: string;
-  scrim: string;
-  art: ArtPalette;
+  page: string; ink: string; soft: string; tile: string; line: string; lineWidth: number;
+  /** A chosen answer: its fill and edge. */
+  chosen: string; chosenEdge: string;
+  action: string; lip: string; onAction: string;
+  /** Quiet buttons and the track of a control. */
+  quiet: string; quietLip: string;
+  care: string; onCare: string; scrim: string;
 }>;
 
-const art: ArtPalette = {
-  sun: '#E8BD62', sunDeep: '#C48A38', tomato: '#C66A4B', tomatoDeep: '#95452F', leaf: '#6C9060', leafDeep: '#436541',
-  sky: '#6F9DAE', skyDeep: '#34566A', plum: '#3A7A6B', plumDeep: '#1B5347', cream: '#FBF5E6', creamDeep: '#E4D3B4',
-  ink: '#193D38', wood: '#B48657', woodDeep: '#7E5634', skin: '#CF9076', skinDeep: '#A76751', shade: '#193D3826',
-};
-
 export const lights: Readonly<Record<LightId, LightPalette>> = {
-  sunny: {
-    page: { sun: '#F2D79C', sky: '#D3E2E3', peach: '#F2DDCA', mint: '#D2E2D7', butter: '#F4E6C5', sage: '#DCE3CD', blush: '#EFDACF', cream: '#FAF5EA' },
-    ink: '#193D38', soft: '#21463F', onInk: '#FFF9E9',
-    tile: '#FFFEFA', tileInk: '#193D38',
-    chosen: '#0A5546', onChosen: '#FFFDF5', tick: '#F2D08A', onTick: '#193D38',
-    action: '#0A5546', onAction: '#FFFDF5',
-    edge: '#193D38', edgeWidth: 0,
-    outline: '#193D38', outlineWidth: 0,
-    care: '#FFF1CF', onCare: '#4F3206',
-    scrim: '#193D3899', art,
+  daylight: {
+    page: '#FFFDF8', ink: '#193D38', soft: '#35564F', tile: '#FFFFFF', line: '#DDD6C6', lineWidth: 1.5,
+    chosen: '#E4F4EE', chosenEdge: '#0F7A63', action: '#0F7A63', lip: '#095646', onAction: '#FFFFFF', quiet: '#E4F4EE', quietLip: '#C5E2D7', care: '#FFF1D2', onCare: '#4A3205', scrim: '#193D3873',
   },
   clear: {
-    page: { sun: '#FFFFFF', sky: '#FFFFFF', peach: '#FFFFFF', mint: '#FFFFFF', butter: '#FFFFFF', sage: '#FFFFFF', blush: '#FFFFFF', cream: '#FFFFFF' },
-    ink: '#0A1F1B', soft: '#1B3A34', onInk: '#FFFFFF',
-    tile: '#FFFFFF', tileInk: '#0A1F1B',
-    chosen: '#F8D877', onChosen: '#0A1F1B', tick: '#0A1F1B', onTick: '#FFFFFF',
-    action: '#053F33', onAction: '#FFFFFF',
-    edge: '#0A1F1B', edgeWidth: 3,
-    outline: '#0A1F1B', outlineWidth: 3.6,
-    care: '#FFF1CF', onCare: '#0A1F1B',
-    scrim: '#0A1F1BB3', art: { ...art, shade: '#00000000' },
+    page: '#FFFFFF', ink: '#0A1F1B', soft: '#1B3A34', tile: '#FFFFFF', line: '#0A1F1B', lineWidth: 2,
+    chosen: '#D5EFE5', chosenEdge: '#053F33', action: '#053F33', lip: '#01241D', onAction: '#FFFFFF', quiet: '#FFFFFF', quietLip: '#0A1F1B', care: '#FFF1D2', onCare: '#0A1F1B', scrim: '#0A1F1B99',
   },
   evening: {
-    page: { sun: '#1D3B2F', sky: '#17393A', peach: '#17323E', mint: '#14392F', butter: '#1A2F3A', sage: '#1B3B2C', blush: '#16303C', cream: '#142F2B' },
-    ink: '#FFF5DA', soft: '#EADFC2', onInk: '#17332E',
-    tile: '#FFFFFF1F', tileInk: '#FFF5DA',
-    chosen: '#F2D08A', onChosen: '#17332E', tick: '#17332E', onTick: '#F2D08A',
-    action: '#F2D08A', onAction: '#17332E',
-    edge: '#FFF5DA', edgeWidth: 0,
-    outline: '#FFF5DA', outlineWidth: 0,
-    care: '#4B3410', onCare: '#FFE9B8',
-    scrim: '#071613B3', art: { ...art, ink: '#0C211D', skin: '#D69A80', shade: '#00000040', plum: '#539484', plumDeep: '#32705F', skyDeep: '#4C7A92', leafDeep: '#578152', tomatoDeep: '#A9553C', woodDeep: '#9A7048' },
+    page: '#F8ECD4', ink: '#2F3626', soft: '#484632', tile: '#FFF8E9', line: '#DCC9A4', lineWidth: 1.5,
+    chosen: '#E6E9CC', chosenEdge: '#3F6A4B', action: '#3F6A4B', lip: '#2A4C34', onAction: '#FFFFFF', quiet: '#EFE3C4', quietLip: '#D9C79D', care: '#FFE3B0', onCare: '#4A3205', scrim: '#2F362673',
   },
 };
 
-/** In clear light the big round behind each picture keeps a strong colour, so the page stays warm. */
-export const clearDisc: Readonly<Record<PageTone, string>> = {
-  sun: '#F8DE95', sky: '#CBE2E7', peach: '#F6DAC2', mint: '#C5E0D2', butter: '#F9E6B2', sage: '#D6E2C1', blush: '#F3D3C5', cream: '#F9EACB',
-};
-
-/** Motion: things come into focus. They settle from slightly too big, and pages open like an iris. */
-export const focus = {
-  spring: { damping: 20, stiffness: 190, mass: 0.8 },
-  hop: { damping: 17, stiffness: 240, mass: 0.7 },
-  irisMs: 720,
-  lightMs: 280,
-  lightFrom: 0.5,
-  calmMs: 180,
-  stagger: 55,
-  from: 1.06,
+export const M = {
+  gutter: 22, gap: 16, tight: 8, hair: 4, wide: 26, maxWidth: 560, frameWidth: 402, frameHeight: 874,
+  target: 48, button: 58, lipHeight: 5, radius: 30, tile: 20, sheet: 28, header: 48, footerMic: 63,
+  bar: 6, check: 28, glyph: 24, glyphSmall: 18, stroke: 2.6, ring: 2, chosenRing: 2.5, pressed: 0.97, faded: 0.45, off: 0.4,
+  sheetTall: 0.9, rise: 40, row: 72, art: 76, artRoomy: 92, chipPad: 16, chipGap: 10, titleFit: 8.4,
+  noteTall: 14, more: 44, label: 30, markTall: 40,
 } as const;
+
+/** Word size control: an A that is as large as the words it stands for. */
+export const sizer = { height: 76, thumb: [44, 52, 60, 68], letter: [22, 27, 33, 40], thin: 4, thick: 14, press: 0.05, spring: { damping: 20, stiffness: 240, mass: 0.7 } } as const;
+/** The left-to-right ruler used for weight, height, age and time. */
+export const ruler = { height: 84, step: 9, minor: 20, mid: 30, major: 42, width: 2, needle: 4, needleTall: 54, label: 14, labelDrop: 77, fling: 0.16, top: 6 } as const;
+
+export const person = {
+  swapMs: 1500, fadeMs: 260, hello: 148, lightCard: 92, level: 92, limit: 84, thumb: 74, show: 112, planThumb: 84, planOpen: 210, changeThumb: 84, bodyTall: 560, bodySmall: 470, bodyShare: 0.26, bodyLeft: 0.33, moves: 58, lap: -10,
+  /** The bodies stand low in their square pictures; this much of the top is air. */
+  ground: 0.86,
+} as const;
+export const credit = { size: 12, line: 16 } as const;
+/** Where each sore spot is on the standing person, as shares of the picture. */
+export const spots = { size: 22, ring: 3 } as const;
+export const spotAt = { neck: [0.47, 0.17], shoulder: [0.43, 0.24], 'upper-back': [0.38, 0.32], 'lower-back': [0.38, 0.46], 'elbow-wrist': [0.53, 0.42], hip: [0.43, 0.53], knee: [0.44, 0.71], 'ankle-foot': [0.43, 0.87] } as const;
+
+export const mini = { tall: 198, radius: 18, pad: 10, title: 15, text: 10.5, button: 24, art: 74 } as const;
+export const week = { day: 46, tall: 74, radius: 14, gap: 5, letter: 22, text: 15 } as const;
+export const signIn = { height: 48, max: 320, radius: 8, fbBlue: '#1877F2', fbWhite: '#FFFFFF', fbLogo: 24, fbText: 17, fbGap: 10, gap: 12, appleRatio: 6, googleRatio: 6 } as const;
+export const wave = { tall: 120, bars: 31, bar: 5, gap: 4, least: 0.05, radius: 3 } as const;
+export const words = { least: 92, pad: 14 } as const;
+export const sets = { width: 62, tall: 74, radius: 16 } as const;
+
+export const motion = { settle: { damping: 22, stiffness: 210, mass: 0.8 }, from: 1.02, stagger: 40, riseMs: 220 } as const;
