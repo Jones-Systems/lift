@@ -14,13 +14,18 @@
     "A new question asks which movements are hard for you. The plan shows what you do instead, and why.",
     "“I’d rather not say” always explains what changes first. Sensitive questions say why they are asked. The safety check is as strict as before.",
     "Reminders use a slider and a large time, can differ by day, and stay off until you turn them on.",
-    "Apple Health is explained before the phone asks. Only what’s missing is asked for. Pounds come first, with a small switch to kilograms."
+    "Apple Health is explained before the phone asks. Only what’s missing is asked for. Pounds come first, with a small switch to kilograms.",
+    "Signing in uses the app’s one shared set: Google, Apple, Facebook, or email and a password."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
   "screens": [
     {
       "title": "Opening",
       "path": "?gallery=1&page=app&chrome=0&first=on4"
+    },
+    {
+      "title": "Sign in first",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=signin"
     },
     {
       "title": "Your name",
