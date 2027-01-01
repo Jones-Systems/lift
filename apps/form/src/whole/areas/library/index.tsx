@@ -18,6 +18,7 @@ const sheetName: Record<LibraryChoiceName, string> = { muscle: 'library-muscle',
 /** Why a movement does not fit this person now, in their own terms. */
 function whyNot(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | undefined {
   if (fits(facts, id)) return undefined;
+  if (facts.profile.avoid?.includes(id)) return 'From what you told Coach, this movement is left out for now. You can see why, and change it, in About you.';
   const sore = soreSpots(facts).find((spot) => !fits({ profile: { ...facts.profile, limits: [] }, areas: { body: { sore: [spot] } } }, id));
   return sore ? `You said this is sore: ${sore}. So this movement is left out for now. You can change that in Body and health.` : 'You said getting down to the floor is hard, and this one is done there. A standing movement is a better choice.';
 }

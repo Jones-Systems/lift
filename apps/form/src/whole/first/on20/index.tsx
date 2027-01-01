@@ -20,7 +20,8 @@ import { PlanMade } from './PlanMade';
 import { asked, type Page, type SheetId } from './ready';
 import { SafetyPage } from './Safety';
 import { Talking } from './Talking';
-import { Welcome, type Account } from './Welcome';
+import type { Account } from './SignIn';
+import { Welcome } from './Welcome';
 
 /** Invented numbers, standing in for Apple Health. */
 const HEALTH = Object.fromEntries([['age', 61], ['weight', 158], ['height', 65]]) as Readonly<{ age: number; weight: number; height: number }>;
