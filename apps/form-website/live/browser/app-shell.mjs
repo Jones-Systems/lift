@@ -245,6 +245,9 @@ export function start() {
           return link;
         }));
         tabs.hidden = studio || !plus;
+        // A long or enlarged tab row can scroll on a phone. Start with the open view in sight.
+        const current = tabs.querySelector?.('[aria-current]');
+        if (current) tabs.scrollLeft = current.offsetLeft - (tabs.clientWidth - current.offsetWidth) / 2;
       }
       applyCustomization(customization);
       const mount = views.get(name);
@@ -255,20 +258,24 @@ export function start() {
       const [plans, workout, exercises] = name === 'coach' ? await Promise.all([
         api.get('/v1/plans', { signal }), api.get('/v1/workout-sessions/active', { signal }),
         api.get('/v1/exercises', { signal }).catch(() => ({ items: [] })),
-      ]) : [{ items: [] }, {}, { items: [] }];
+      ]) : [];
       check();
       const data = createReportDataAdapter(api, { signal,
         zone: me.preferences?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone });
       // Isolate late writes by an asynchronous mount in its detached container.
       const container = document.createElement('div');
       root.replaceChildren(container);
+      // Move screen readers to the new view without outlining all of it. The skip link still shows its focus.
+      root.dataset.quietFocus = '';
+      root.onblur = () => { delete root.dataset.quietFocus; };
       root.focus();
       const legacy = mount === legacyStudio && sync.serverSupportsV2;
       const routeSync = sync;
       const handle = await mount(container, {
         api, request: api, transport: api, session, me, account: me, preferences: me.preferences,
         capabilities, entitlements, hasFormPlus: plus, signal, screenId,
-        plans: plans.items, exercises: exercises.items, workoutInProgress: Boolean(workout.session),
+        // Only Coach gets these up front. Other views see undefined and read what they need.
+        plans: plans?.items, exercises: exercises?.items, workoutInProgress: workout && Boolean(workout.session),
         customization: legacy ? undefined : customization, uiConfig: customization?.config ?? {},
         customizationSync: plus ? routeSync : undefined, serverSupportsV2: plus && sync.serverSupportsV2,
         applyCustomization, applyLook,

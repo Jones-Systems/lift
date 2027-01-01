@@ -29,6 +29,18 @@ export async function social(client, provider, capabilities, origin, next) {
     throw new Error('unexpected_provider');
   return url.href;
 }
+// The server gives one answer for unknown, expired and used-up codes.
+export function promoError(error) {
+  if (error.code === 'promo_already_redeemed') return 'You’ve already used this code.';
+  if (error.code === 'promo_unavailable') return 'That code isn’t available. Check the spelling or try another code.';
+  return 'Could not confirm the code. Check your membership before trying again.';
+}
+// Blame the code only when the server could have checked it.
+export function resetError(error) {
+  return error.code === 'network_error' || error.status >= 500 ? authError(error) :
+    error.status === 403 ? 'Could not change your password. Try again.' :
+      'That code didn’t work. Check it or request another.';
+}
 export async function redeem(client, code) {
   if (!/^[a-z0-9_-]{3,64}$/i.test(code)) throw new Error('invalid_code');
   await client.post('/v1/promo-redemptions', { code });
@@ -196,7 +208,7 @@ async function auth() {
       location.replace('/login/');
     },
     message,
-    'That code didn’t work. Check it or request another.',
+    resetError,
   );
 }
 
@@ -389,7 +401,7 @@ export async function billing({ member, access, onActive, signal } = {}) {
         $('#redeemed').textContent = 'Code accepted. Membership refreshed.';
       },
       $('#redeemed'),
-      'Could not confirm the code. Check your membership before trying again.',
+      promoError,
     );
   }
   if (!active && preview) {

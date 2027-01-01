@@ -19,7 +19,8 @@ const base = 'http://' + host + ':' + port;
 const email = 'member@example.test';
 const fresh = new WeakSet();
 
-export async function prepareDev({ source = false, signal } = {}) {
+// openSignUp lets any made-up address register, and gives each of them a FORM30 redemption.
+export async function prepareDev({ source = false, openSignUp = false, signal } = {}) {
   const cli = source ? ['--experimental-transform-types', '--import', './scripts/integration/source-hook.mjs',
     'src/cli.ts'] : ['dist/src/cli.js'];
   try {
@@ -38,8 +39,8 @@ export async function prepareDev({ source = false, signal } = {}) {
       FORM_DATABASE_PATH: join(scratch, 'database', 'form.sqlite'),
       FORM_ACCOUNT_EXPORT: 'true',
       FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(scratch, 'ledger', 'deletions.sqlite'), acceptRequests: true }),
-      FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: [email] }),
-      FORM_PROMOS: JSON.stringify([{ code: 'FORM30', entitlement: 'form_plus', days: 30, maxRedemptions: 1,
+      FORM_REGISTRATION: JSON.stringify(openSignUp ? { mode: 'open' } : { mode: 'allowlist', emails: [email] }),
+      FORM_PROMOS: JSON.stringify([{ code: 'FORM30', entitlement: 'form_plus', days: 30, maxRedemptions: openSignUp ? 100 : 1,
         expiresAt: new Date(Date.now() + 86400000).toISOString() }]),
       BETTER_AUTH_SECRET: randomBytes(48).toString('hex'),
       FORM_STARTER_FIRST_PLAN: 'true',
@@ -71,7 +72,7 @@ async function run() {
   process.on('SIGINT', stop);
   try {
     const { signal } = controller;
-    fixture = await prepareDev({ signal });
+    fixture = await prepareDev({ signal, openSignUp: process.argv.includes('--open-sign-up') });
     const { password, env } = fixture;
     const sample = process.argv.includes('--sample');
     if (sample) {

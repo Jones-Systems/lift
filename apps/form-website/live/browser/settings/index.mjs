@@ -1,4 +1,5 @@
 import { escape as h } from '../training/charts.mjs';
+import { actionError } from '../account-actions.mjs';
 import { equipment, labels } from '../welcome/plan.mjs';
 import { privacyActions, security } from './privacy.mjs';
 
@@ -22,11 +23,8 @@ const row = (title, detail, control = '') => `<div class="settings-row">
 const edit = (title, detail, field, controls) => `<details><summary>${title}<span>${h(detail)}</span></summary>
   <form method="post" data-action="${field}">${controls}<button class="btn btn--compact">Save</button></form></details>`;
 function choices(field, options, selected) {
-  return `<div class="settings-options">${Object.entries(options).map(([key, label]) => {
-    const soon = field === 'experience' && key !== 'friendly';
-    return `<button class="pill" data-field="${field}" value="${key}" aria-pressed="${key === selected}"
-      ${soon ? 'aria-disabled="true"' : ''}>${label}${soon ? ' · Coming soon' : ''}</button>`;
-  }).join('')}</div>`;
+  return `<div class="settings-options">${Object.entries(options).map(([key, label]) =>
+    `<button class="pill" data-field="${field}" value="${key}" aria-pressed="${key === selected}">${label}</button>`).join('')}</div>`;
 }
 
 function look(ctx) {
@@ -99,7 +97,7 @@ export async function mountSettingsView(root, ctx) {
   async function save(field, value) {
     if (Object.hasOwn(lookOptions, field)) {
       const sync = ctx.customizationSync;
-      if (!ctx.serverSupportsV2 || !sync?.serverSupportsV2 || (field === 'experience' && value !== 'friendly')) return;
+      if (!ctx.serverSupportsV2 || !sync?.serverSupportsV2) return;
       const saved = await sync.patch({ appearance: { ...sync.current.config.appearance, [field]: value } }, { signal });
       ctx.applyCustomization(saved);
     } else if (field === 'name') {
@@ -119,13 +117,13 @@ export async function mountSettingsView(root, ctx) {
       const message = await task();
       status.textContent = message ?? 'Saved.';
     } catch (error) {
-      status.textContent = ({
+      status.textContent = actionError(error, ({
         delete: 'Deletion could not be confirmed. Check your account status before trying again.',
-        export: 'Export stopped. Check your password and start a new export.',
+        export: 'Export stopped. Start a new export.',
         exit: 'Sign-out could not be confirmed. Check your account.',
         password: 'Password change could not be confirmed. Check your sign-in before trying again.',
       })[action] ?? (error.status === 409 ? 'Settings changed elsewhere. Reload before editing.' :
-        'We couldn’t confirm that change. Reload to check your settings.');
+        'We couldn’t confirm that change. Reload to check your settings.'));
     } finally {
       busy = false;
       root.removeAttribute('aria-busy');
@@ -150,7 +148,7 @@ export async function mountSettingsView(root, ctx) {
       return;
     }
     const button = event.target.closest('[data-field]');
-    if (!button || button.matches('[aria-disabled=true], [aria-pressed=true]')) return;
+    if (!button || button.matches('[aria-pressed=true]')) return;
     void run('choice', async () => {
       await save(button.dataset.field, button.value);
       for (const item of button.parentElement.children) item.setAttribute('aria-pressed', String(item === button));

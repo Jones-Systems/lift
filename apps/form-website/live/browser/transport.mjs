@@ -10,10 +10,12 @@ export function randomId(source = globalThis.crypto) {
 if (globalThis.crypto && !globalThis.crypto.randomUUID) globalThis.crypto.randomUUID = () => randomId();
 
 export class ApiError extends Error {
-  constructor(status, code) {
+  // detail is the server's own sentence, when it sent one. Treat it as plain text.
+  constructor(status, code, detail) {
     super(code);
     this.status = status;
     this.code = code;
+    this.detail = typeof detail === 'string' && detail !== code ? detail : '';
   }
 }
 
@@ -83,7 +85,8 @@ export function createTransport({ fetchImpl = globalThis.fetch, page = globalThi
         throw new ApiError(402, data.error);
       }
       if (!response.ok)
-        throw new ApiError(response.status, data?.error?.code ?? data?.code ?? (typeof data?.error === 'string' ? data.error : 'request_failed'));
+        throw new ApiError(response.status, data?.error?.code ?? data?.code ?? (typeof data?.error === 'string' ? data.error : 'request_failed'),
+          data?.error?.message);
       return data;
     } catch (error) {
       assertCurrent(ticket);

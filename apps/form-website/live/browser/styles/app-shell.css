@@ -62,9 +62,14 @@
   flex-direction: column;
   gap: var(--form-space-4);
   flex: 1 0 auto;
+  max-width: 7rem;
   justify-content: center;
   border-radius: var(--form-radius-button);
-  padding: var(--form-space-8) var(--form-space-12);
+  padding: var(--form-space-8) var(--form-space-4);
+  font: var(--form-type-meta);
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: break-word;
 }
 #tabs a[aria-current],
 #tabs a:hover {
@@ -77,6 +82,9 @@
   padding: var(--app-gap);
   min-width: 0;
   margin-bottom: calc(var(--form-space-96) + env(safe-area-inset-bottom));
+}
+#workspace[data-quiet-focus]:focus {
+  outline: none;
 }
 @media (min-width: 52rem) {
   #app {
@@ -94,6 +102,11 @@
     flex-direction: row;
     gap: var(--form-space-12);
     justify-content: start;
+    max-width: none;
+    padding-inline: var(--form-space-12);
+    font: inherit;
+    font-weight: 700;
+    text-align: start;
   }
   #workspace {
     grid-column: 2;

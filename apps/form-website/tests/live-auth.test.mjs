@@ -4,8 +4,8 @@ import { api, createTransport, randomId } from '../live/browser/transport.mjs';
 import { createSession, session } from '../live/browser/session.mjs';
 import { createCustomizationSync, saveAppMode, validUiConfig, v2SchemaId } from '../live/browser/customization.mjs';
 import { defaultUiConfig } from '../live/browser/studio/schema.mjs';
-import { authError, social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
-import { createExport, deleteAccount } from '../live/browser/account-actions.mjs';
+import { authError, promoError, resetError, social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
+import { actionError, createExport, deleteAccount } from '../live/browser/account-actions.mjs';
 import { navigation, applyTheme } from '../live/browser/app-shell.mjs';
 import { exportDraft, saveDraft } from '../live/browser/blog-composer.mjs';
 import { validateArticle, publicationStatus } from '../src/editorial.mjs';
@@ -581,6 +581,25 @@ test('open registration enables signup and replaces invitation copy, with distin
     assert.match(authError(error, error.status !== 401), pattern);
 });
 
+test('refusals name the cause only when the server gave it', async () => {
+  const { client } = mock(() => Response.json({ error: { code: 'action_reauthentication_failed', message: 'action_reauthentication_failed' } }, { status: 403 }));
+  const refusal = await client.post('/v1/me/account-action-grants', {}).catch(error => error);
+  assert.equal(refusal.detail, '');
+  assert.match(actionError(refusal, 'fallback'), /password isn’t right/);
+  assert.match(actionError({ status: 429 }, 'fallback'), /Too many/);
+  assert.equal(actionError({ status: 503 }, 'fallback'), 'fallback');
+  assert.match(promoError({ status: 422, code: 'promo_unavailable' }), /isn’t available/);
+  assert.match(promoError({ status: 409, code: 'promo_already_redeemed' }), /already used/);
+  assert.match(promoError({ status: 503 }), /Could not confirm/);
+  for (const error of [{ status: 500 }, { status: 403, code: 'INVALID_ORIGIN' }, { status: 0, code: 'network_error' }]) {
+    assert.doesNotMatch(resetError(error), /code didn’t work/);
+    assert.doesNotMatch(authError(error), /email and password/);
+  }
+  assert.match(resetError({ status: 400, code: 'INVALID_OTP' }), /code didn’t work/);
+  const explained = mock(() => Response.json({ error: { code: 'first_plan_blocked', message: 'A sentence.' } }, { status: 422 }));
+  assert.equal((await explained.client.post('/v1/plans/first', {}).catch(error => error)).detail, 'A sentence.');
+});
+
 test('client routes isolate late mounts, re-fetch Coach, and keep Settings and Welcome before Plus', async t => {
   const location = { pathname: '/app/settings/', origin: 'https://form.invalid' };
   const pushes = [];
@@ -618,6 +637,10 @@ test('client routes isolate late mounts, re-fetch Coach, and keep Settings and W
   const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
   assert.equal(context.hasFormPlus, false);
+  for (const key of ['plans', 'exercises', 'workoutInProgress']) assert.equal(context[key], undefined);
+  assert.equal(root.dataset.quietFocus, '');
+  root.onblur();
+  assert.ok(!('quietFocus' in root.dataset));
   assert.equal(context.customizationSync, undefined);
   assert.ok(tabs.hidden);
   const settings = context;

@@ -1,5 +1,5 @@
 import { escape as h } from '../training/charts.mjs';
-import { annualTime, equipment, experience, firstWeek, goals, labels, movement, resumeStep, reveal } from './plan.mjs';
+import { annualTime, equipment, experience, firstWeek, goals, labels, movement, movementNoted, resumeStep, reveal } from './plan.mjs';
 
 const path = '/v1/me/onboarding';
 const steps = ['welcome', 'goals', 'background', 'time', 'equipment', 'injuries', 'review'];
@@ -35,7 +35,7 @@ function question(step, person, prefs) {
       <output class="t-lede"></output>`];
     case 'equipment': return ['What do you have handy?', `<fieldset><legend>Choose everything you can use.</legend>
       ${checks('equipment', equipment, prefs.equipment)}</fieldset>`];
-    case 'injuries': return ['Anything to work around?', `<p>Movement or joint notes are optional. Form doesn’t diagnose conditions. Starter plans can’t adapt to movement limits yet.</p>
+    case 'injuries': return ['Anything to work around?', `<p>Movement or joint notes are optional. Form doesn’t diagnose conditions. Starter plans can’t adapt to movement limits yet. If you add a note, you’ll choose your own exercises instead.</p>
       ${history.areas.length || history.worsening ? '<p>Your earlier movement answers will stay on file.</p>' : ''}
       <label>Movement notes (optional)<textarea name="note" rows="3" maxlength="600">${h(history.note)}</textarea></label>
       <p class="t-meta">Continue with a blank note if there’s nothing to work around. You can also skip this question, but a starter plan needs an answer.</p>`,
@@ -89,11 +89,24 @@ export async function mountWelcomeView(root, ctx) {
   }
   function handoff() {
     show(`<div class="welcome-copy"><h1 class="t-section">Your answers are saved.</h1>
-      <p>Building your first workout takes Form Plus. Choose a membership or redeem a promo code. You’ll come right back here to build your plan.</p>
+      <p>${movementNoted(person?.injuryHistory)
+        ? 'Starter plans can’t account for your movement notes yet. With Form Plus you can choose your own exercises and make your own plan. Choose a membership or redeem a promo code.'
+        : 'Building your first workout takes Form Plus. Choose a membership or redeem a promo code. You’ll come right back here to build your plan.'}</p>
       <button class="btn" data-unlock>Membership and promo codes</button>
       <a href="/app/welcome/">I’ve unlocked Form Plus</a></div>`);
     root.querySelector('[data-unlock]').onclick = () => ctx.hasFormPlus
       ? location.assign('/account/#promo') : ctx.createFirstPlan({});
+  }
+  function declined({ detail }) {
+    const limits = movementNoted(person?.injuryHistory);
+    show(`<div class="welcome-copy"><h1 class="t-section">${limits ? 'Let’s build this one your way.' : 'A starter plan doesn’t fit your answers yet.'}</h1>
+      <p class="t-lede">${h(detail || 'Check your goals, equipment and time.')}</p>
+      <p>Your answers are saved. ${limits ? 'Choose movements that suit you. If a clinician gave you limits, follow them.'
+        : 'Change an answer and try again, or choose your own exercises.'}</p>
+      <div class="welcome-actions"><a class="btn${limits ? '' : ' btn--quiet'}" href="/app/plans/">Make my own plan</a>
+      <button class="btn${limits ? ' btn--quiet' : ''}" data-edit>Change my answers</button></div>
+      <a class="link" href="/app/exercises/">Look through the exercises</a></div>`);
+    root.querySelector('[data-edit]').onclick = () => draw(limits || !person?.injuryHistory ? 'injuries' : 'goals');
   }
   async function openWeek(build) {
     try {
@@ -112,9 +125,9 @@ export async function mountWelcomeView(root, ctx) {
       if (signal.aborted) return true;
       if (error.status === 402) handoff();
       else if (!build) throw error;
+      else if (error.status === 422) declined(error);
       else {
         show(`<div class="welcome-copy"><h1 class="t-section">We couldn't build your plan yet. Your answers are saved.</h1>
-          ${error.status === 422 ? '<p>Check your goals, equipment and time. Starter plans need a movement answer and can’t account for notes or limits yet.</p>' : ''}
           <a class="link" href="/app/welcome/">Try again</a><button class="btn btn--quiet" data-edit>Change something</button></div>`);
         root.querySelector('[data-edit]').onclick = () => draw('goals');
       }

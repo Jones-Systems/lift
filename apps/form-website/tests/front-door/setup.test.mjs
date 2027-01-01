@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountWelcomeView } from '../../live/browser/welcome/index.mjs';
-import { annualTime, movement, resumeStep } from '../../live/browser/welcome/plan.mjs';
+import { annualTime, movement, movementNoted, resumeStep } from '../../live/browser/welcome/plan.mjs';
 import { settingsContent } from '../../live/browser/settings/index.mjs';
 
 const profile = { revision: 3, name: 'Member', goals: ['stronger'], age: 25, trainingBackground: 'new' };
@@ -31,7 +31,8 @@ test('setup resumes at the next missing answer and keeps native movement details
   assert.equal(movement('Earlier text').note, 'Earlier text');
 });
 
-async function open({ plus = true, plans = [], refusal, scheduled } = {}) {
+async function open({ plus = true, plans = [], refusal, scheduled, injuryHistory, detail } = {}) {
+  const me = { accountId: 'member', profile: { ...profile, injuryHistory }, preferences, onboarding };
   const nodes = { h1: { focus() {} }, '[data-ready]': {}, '[data-unlock]': {}, '[data-edit]': {} };
   const root = { querySelector: key => nodes[key], scrollIntoView() {} };
   const calls = [];
@@ -49,7 +50,7 @@ async function open({ plus = true, plans = [], refusal, scheduled } = {}) {
     } },
     async createFirstPlan(body, options) {
       calls.push({ body, options });
-      if (refusal) throw { status: refusal };
+      if (refusal) throw { status: refusal, detail };
       plans = [other, plan];
       return { plan };
     },
@@ -68,6 +69,24 @@ test('pre-membership setup avoids gated reads and handles a late 402 or an unava
     assert.doesNotMatch(result.html, /See my first workout/);
   }
   assert.match((await open({ refusal: 503 })).html, /We couldn't build your plan yet. Your answers are saved./);
+});
+
+test('movement limits lead to a self-made plan, before and after paying', async () => {
+  const injuryHistory = JSON.stringify({ ...movement(''), note: 'Sore knee' });
+  const locked = await open({ plus: false, injuryHistory });
+  assert.match(locked.html, /can’t account for your movement notes/);
+  assert.doesNotMatch(locked.html, /come right back here to build your plan/);
+  const declined = await open({ refusal: 422, injuryHistory, detail: 'Starter plans can’t adjust <yet>.' });
+  assert.match(declined.html, /can’t adjust &lt;yet&gt;/);
+  assert.match(declined.html, /<a class="btn" href="\/app\/plans\/">Make my own plan/);
+  assert.equal(typeof declined.nodes['[data-edit]'].onclick, 'function');
+  const other = await open({ refusal: 422 });
+  assert.match(other.html, /Check your goals, equipment and time/);
+  assert.match(other.html, /<button class="btn" data-edit>/);
+  assert.equal(movementNoted(JSON.stringify({ ...movement(''), worsening: 'no' })), false);
+  assert.equal(movementNoted(JSON.stringify({ ...movement(''), areas: ['knee'] })), true);
+  assert.equal(movementNoted('Earlier text'), true);
+  assert.equal(movementNoted(''), false);
 });
 
 test('confirm saved revisions once and preview the same plan as Workout Ready without starting it', async () => {
@@ -109,5 +128,7 @@ test('settings keeps account controls before Plus, hides unsupported choices and
   assert.match(plus, /Form Plus, active through .*2030/);
   assert.match(plus, /value="anatomy" aria-pressed="true"/);
   assert.doesNotMatch(plus, /Finish setup|Redeem code/);
-  assert.equal(plus.match(/Coming soon/g).length, 2);
+  assert.doesNotMatch(plus, /Coming soon|aria-disabled/);
+  for (const version of ['friendly', 'muted', 'clinical'])
+    assert.match(plus, new RegExp(`data-field="experience" value="${version}"`));
 });

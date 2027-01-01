@@ -2,6 +2,13 @@ import { notifyTabs, session } from './session.mjs';
 
 const grantPath = '/v1/me/account-action-grants';
 const deletionPath = '/v1/me/deletion-requests';
+const passwordRefusals = ['action_reauthentication_failed', 'INVALID_PASSWORD'];
+// The server checks the password before it changes anything, so a refusal is certain.
+export function actionError(error, fallback) {
+  if (passwordRefusals.includes(error.code)) return 'That password isn’t right. Nothing has changed. Try again.';
+  if (error.status === 429) return 'Too many tries. Wait a minute and try again.';
+  return fallback;
+}
 const intent = { policyVersion: 'form-account-lifecycle-v1', confirmation: 'delete_whole_account' };
 
 // Keep one part in memory at a time. Each click authorizes one browser download.
@@ -78,7 +85,7 @@ export function accountActions(client, accountId, settings, submit) {
         field.disabled = field.closest('label').hidden = exportForm.querySelector('[data-show]').hidden = more;
         button.textContent = more ? 'Download next file' : 'Download data';
       }
-    }, exportStatus, 'Export stopped. Check your password and start a new export.');
+    }, exportStatus, error => actionError(error, 'Export stopped. Start a new export.'));
   } else exportStatus.textContent = 'Data export is unavailable for this account on this server.';
 
   if (password && lifecycle.wholeAccountDeletionComplete && settings.capabilities.accountDeletion.supported) {
@@ -93,6 +100,6 @@ export function accountActions(client, accountId, settings, submit) {
       notifyTabs();
       document.querySelector('.account').textContent = result.complete ?
         'Your account was deleted.' : 'Your account is closed. Data removal is still in progress.';
-    }, deleteStatus, 'Deletion could not be confirmed. Check your account status before trying again.');
+    }, deleteStatus, error => actionError(error, 'Deletion could not be confirmed. Check your account status before trying again.'));
   } else deleteStatus.textContent = 'In-app deletion is unavailable for this account. Use the deletion instructions above.';
 }

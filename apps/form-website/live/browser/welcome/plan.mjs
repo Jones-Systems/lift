@@ -27,6 +27,12 @@ export function movement(history) {
   return { format: 'form.injury.v1', areas: [], worsening: null, note: history || '' };
 }
 
+// True when starter plans will decline. An older app may leave "no" behind after the details were cleared.
+export function movementNoted(history) {
+  const { areas, note, worsening } = movement(history);
+  return Boolean(areas.length || note || (worsening && worsening !== 'no'));
+}
+
 export function annualTime(days, minutes) {
   const count = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][days];
   return `${count} ${minutes}-minute session${days === 1 ? '' : 's'} a week is about ${Math.round(days * minutes * 52 / 60)} hours a year.`;
