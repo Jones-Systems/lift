@@ -1,5 +1,5 @@
 import { escape as h, displayedLoad, canonicalLoad } from './charts.mjs'
-import { buildCalendarGrid, civil, dateLabel, dayStatus, schedulePath } from './calendar.mjs'
+import { buildCalendarGrid, civil, dateLabel, dayStatus, schedulePath, withWorkouts, workoutsSince } from './calendar.mjs'
 import { catalog, exerciseEditor, exerciseFigure } from './exercises.mjs'
 
 export function newItem(exercise) {
@@ -35,10 +35,25 @@ export function movementList(plan,library,unit) {
   }).join('')
 }
 
+// An unsaved plan stays in this tab, so leaving to check an exercise or the calendar never loses it.
+export function draftStore(accountId, storage = globalThis.sessionStorage) {
+  const key = accountId && 'form.plan-draft.'+accountId
+  const attempt = task => { try { return task() } catch { return null } }
+  return {
+    read:() => attempt(() => {
+      const saved = key && JSON.parse(storage.getItem(key))
+      return Array.isArray(saved?.draft?.items) ? saved : null
+    }),
+    keep:(plan,draft) => key && attempt(() => storage.setItem(key,JSON.stringify({planId:plan?.id ?? null,revision:plan?.revision,draft}))),
+    clear:() => key && attempt(() => storage.removeItem(key))
+  }
+}
+
 export async function plans(root,ctx,{editPlan,onReturn} = {}) {
   const today = civil(Date.now(),ctx.zone), week = buildCalendarGrid(today,'calendar_week')
-  const [{items},library,schedule] = await Promise.all([ctx.get('/v1/plans'),catalog(ctx),
-    ctx.get(schedulePath(week[0],week.at(-1),ctx.zone)).catch(() => null)])
+  const [{items},library,schedule,workouts] = await Promise.all([ctx.get('/v1/plans'),catalog(ctx),
+    ctx.get(schedulePath(week[0],week.at(-1),ctx.zone)).catch(() => null),workoutsSince(ctx,week[0]).catch(() => [])])
+  const days = schedule && withWorkouts(schedule.days,workouts,schedule.zone ?? ctx.zone)
   const available = library.filter(x => !x.retired)
   const names = new Map(library.map(x => [x.id,x.name]))
   const next = schedule?.days.find(x => x.date>=today && x.status==='planned')
@@ -46,12 +61,28 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
   root.innerHTML = '<div class="tr-stack"><section class="tr-stack" data-week></section><div class="tr-split"><section class="tr-stack" data-menu></section><section class="tr-card" data-plan-panel></section></div></div>'
   const list = root.querySelector('[data-menu]'), panel = root.querySelector('[data-plan-panel]'), header = root.querySelector('[data-week]')
   let dirty = false, busy = false
+  const store = draftStore(ctx.account?.accountId)
+  if (ctx.account) globalThis.document?.querySelector('#exit')?.addEventListener('click',store.clear,{capture:true,signal:ctx.signal})
+  function unsaved() {
+    const saved = store.read()
+    if (!saved) return
+    const source = items.find(p => p.id===saved.planId && !p.archived)
+    const current = source?.revision===saved.revision ? source : null
+    const note = document.createElement('div')
+    note.className = 'tr-card tr-mat'
+    note.innerHTML = `<h3>You have unsaved changes to “${h(saved.draft.name || 'New plan')}”</h3>
+      ${saved.planId && !current ? '<p>The saved plan has changed since, so this will open as a new plan.</p>' : ''}
+      <div class="tr-row"><button class="tr-primary" data-keep>Keep editing</button><button data-drop>Discard changes</button></div>`
+    note.querySelector('[data-keep]').onclick = () => edit(current,false,saved.draft)
+    note.querySelector('[data-drop]').onclick = () => { store.clear(); note.remove(); panel.querySelector('h2')?.focus() }
+    panel.prepend(note)
+  }
   function overview(plan) {
     dirty = false
     header.hidden = false
     header.innerHTML = `<div class="tr-row tr-between"><h2>This week</h2><a href="/app/calendar/">Open calendar</a></div>`+
       (schedule?`<div class="tr-week">${week.map(date => {
-        const sessions = schedule.days.filter(x => x.date===date)
+        const sessions = days.filter(x => x.date===date)
         return `<div ${date===today?'aria-current="date"':''}><strong>${dateLabel(date)}</strong>
           ${sessions.map(x => `<p>${h(x.planName)}</p><small>${dayStatus(x,today)}</small>`).join('') || '<small>– Rest day</small>'}</div>`
       }).join('')}</div>`:'<p>Weekly schedule unavailable. Open the calendar to try again.</p>')
@@ -68,22 +99,24 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
     }
     panel.innerHTML = `<div class="tr-mat tr-card"><small>${plan.archived?'Archived':plan===first?'Current plan':'Plan'}</small>
       <h2 tabindex="-1">${h(plan.name)}</h2><p>${planSummary(plan)}</p>
-      <button class="tr-primary">${plan.archived?'Duplicate into new plan':'Edit plan'}</button></div>
+      <button class="tr-primary">${plan.archived?'Duplicate into new plan':'Edit plan'}</button>
+      ${plan.archived || plan===first ? '' : '<a href="/app/calendar/">Choose its days in the calendar</a>'}</div>
       ${movementList(plan,library,ctx.unit)}`
     panel.querySelector('button').onclick = () => edit(plan,plan.archived)
   }
   list.onclick = e => {
     if (busy || !e.target.matches('button') || (dirty && !confirm('Discard unsaved changes?'))) return
     if (e.target.hasAttribute('data-exercises')) ctx.navigate('exercises')
-    else if (e.target.hasAttribute('data-new')) edit()
-    else { overview(items[e.target.dataset.plan]); panel.querySelector('h2').focus() }
+    else if (e.target.hasAttribute('data-new')) { store.clear(); edit() }
+    else { store.clear(); overview(items[e.target.dataset.plan]); panel.querySelector('h2').focus() }
   }
   if (editPlan) { list.hidden = true; panel.parentElement.classList.remove('tr-split'); edit(editPlan) }
-  else overview(first)
-  function edit(source, duplicate = false) {
-    dirty = false
+  else { overview(first); unsaved() }
+  function edit(source, duplicate = false, restored) {
+    dirty = Boolean(restored)
     const plan = duplicate ? null : source
-    const draft = planDraft(source,duplicate)
+    const draft = restored ?? planDraft(source,duplicate)
+    const changed = () => { dirty = true; store.keep(plan,draft) }
     header.hidden = true
     function options() {
       return available.map(x => `<option value="${h(x.id)}">${h(x.name)}${x.id.startsWith('cx_')?' · Yours':''}</option>`).join('')
@@ -108,32 +141,36 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
         <button type="button" data-action="remove">Remove</button></div></fieldset>`).join('')
       rows.querySelectorAll('select').forEach((select,i) => { select.value = draft.items[i].exerciseId })
     }
+    // Redrawing replaces the rows, so put keyboard focus back on the same control of the moved row.
+    const focusRow = (i,selector) => (rows.children[i]?.querySelector(selector) ?? form.elements.add).focus()
     draw()
     form.oninput = e => {
-      dirty = true
       const { name,value } = e.target, row = e.target.closest('fieldset')
       if (!row) {
-        if (name==='name' || name==='minutes') draft[name] = name==='name' ? value : Number(value)
+        if (name==='name' || name==='minutes') { draft[name] = name==='name' ? value : Number(value); changed() }
         return
       }
       const item = draft.items[row.dataset.i]
-      if (name==='exerciseId') { item.exerciseId = value; item.id = crypto.randomUUID(); draw() }
+      if (name==='exerciseId') { item.exerciseId = value; item.id = crypto.randomUUID(); draw(); focusRow(row.dataset.i,'select') }
       else item[name] = value === '' ? '' : name==='targetKg' ? canonicalLoad(value,ctx.unit) : Number(value)
+      changed()
     }
     rows.onclick = e => {
       const action = e.target.dataset.action
       if (!action) return
       const i = +e.target.closest('fieldset').dataset.i
+      const to = action==='remove' ? i : i+(action==='up'?-1:1)
       if (action==='remove') draft.items.splice(i,1)
-      else reorder(draft.items,i,i+(action==='up'?-1:1))
-      dirty = true
+      else reorder(draft.items,i,to)
+      changed()
       draw()
+      focusRow(Math.max(0,Math.min(to,draft.items.length-1)),'[data-action='+action+']')
     }
     form.querySelector('[data-add]').onclick = () => {
       const choice = available.find(x => x.id === form.elements.add.value)
       if (!choice || draft.items.length>=50) { alert.textContent = 'Choose an available exercise. Limit 50 movements.'; return }
       draft.items.push(newItem(choice))
-      dirty = true
+      changed()
       draw()
     }
     const dialog = panel.querySelector('dialog')
@@ -147,14 +184,14 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
         form.elements.add.innerHTML = options()
         form.elements.add.value = result.id
         draft.items.push(newItem(result))
-        dirty = true
+        changed()
         draw()
         dialog.close()
         rows.lastElementChild.querySelector('select').focus()
       })
       dialog.showModal()
     }
-    form.querySelector('[data-discard]').onclick = () => onReturn?onReturn(plan):overview(plan ?? first)
+    form.querySelector('[data-discard]').onclick = () => { store.clear(); onReturn?onReturn(plan):overview(plan ?? first) }
     form.elements.namedItem('name').focus()
     let previous, key
     async function save(archive) {
@@ -169,6 +206,7 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
       busy = form.inert = true
       try {
         const result = await ctx.request(...planCommand(plan,data,key))
+        store.clear()
         if (plan) items[items.indexOf(plan)] = result
         else items.push(result)
         if (onReturn) onReturn(result)

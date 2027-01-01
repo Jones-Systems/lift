@@ -1,6 +1,6 @@
 import { civil, historyPath } from './calendar.mjs'
 import { canonicalLoad, dayLabel, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { catalog, exerciseName, frozenNames } from './exercises.mjs'
+import { exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { setCommand } from './workouts.mjs'
 
 const pageSize = 8
@@ -115,8 +115,7 @@ function filter(name,label,choices) {
 }
 
 export async function historyView(root,ctx) {
-  const library = ctx.exercises ?? await catalog(ctx).catch(() => [])
-  const names = new Map(library.map(item => [item.id,item.name]))
+  const names = await exerciseNames(ctx)
   const sessions = [], months = new Map(), plans = new Map(), exercises = new Map()
   const cursors = new Set()
   let before

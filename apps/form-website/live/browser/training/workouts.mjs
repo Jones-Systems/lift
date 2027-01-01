@@ -222,9 +222,9 @@ function logger(root,ctx,session,library) {
     <nav class="tr-progress" aria-label="Movements"></nav>
     <div class="tr-session"><section class="tr-card tr-stage"><div data-heading class="tr-stack"></div><div data-cues></div></section>
     <section class="tr-card tr-logger"><h3>${h(session.planSnapshot.name)}</h3>
-      <div class="tr-row tr-between"><button data-prev>Previous set</button><button data-forward>Next set</button></div>
       <p role="status" aria-live="polite" data-feedback></p><div data-pending aria-live="polite"></div>
       <p role="alert" id="workout-status"></p><div data-entry></div>
+      <div class="tr-row tr-between"><button data-prev>Previous set</button><button data-forward>Next set</button></div>
       <div class="tr-card tr-rest"></div><div data-sets></div>
       <small>Enter confirms · Shift+Enter saves a draft · Only confirmed sets count toward your stats.</small>
       <button data-finish aria-describedby="workout-status">Finish workout</button></section>
@@ -339,13 +339,14 @@ function logger(root,ctx,session,library) {
     stop()
     const diff = computeWorkoutDiff(session)
     root.innerHTML = `<p role="alert"></p><div data-pending>${pendingRows()}</div>
-      <section class="tr-card tr-summary"><h2>Workout finished</h2><h3>${h(session.planSnapshot.name)}</h3>
+      <section class="tr-card tr-summary"><h2 tabindex="-1">Workout finished</h2><h3>${h(session.planSnapshot.name)}</h3>
       <div class="tr-row"><strong>${diff.confirmed} saved</strong><strong>${diff.planned} planned</strong><strong>${diff.remaining} remaining</strong></div>
       ${sessionDetails(session,ctx,ctx.names)}
       <div class="tr-row"><button data-review>See this workout</button><a href="/app/reports/">See progress</a><a href="/app/home/">Done</a></div></section>`
     find('[data-review]').onclick = () => { find('details').open = true; find('summary').focus() }
     find('[data-pending]').onclick = onPending
     alert = find('[role=alert]')
+    find('h2').focus?.()
   }
   function drawRows() {
     if (session.status==='completed') {

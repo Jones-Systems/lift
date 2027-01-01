@@ -1,6 +1,6 @@
 import { buildSvgBarChart, dayLabel, displayedLoad, escape as h, formatWeight } from './charts.mjs'
 import { historyPath, sessionList } from './calendar.mjs'
-import { catalog, exerciseName, frozenNames } from './exercises.mjs'
+import { exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { defaultUiConfig } from '../studio/schema.mjs'
 import { renderBlocks } from './pieces.mjs'
 
@@ -122,10 +122,8 @@ export function report(node,ctx,settings) {
           const ids = new Set(data.records.items.filter(row => row.exerciseId.startsWith('cx_')).map(row => row.sessionId))
           await Promise.all([...ids].map(async id => records.set(id,await frozenNames(ctx,id))))
         }
-        if ((strength || type === 'personal_records') && !ctx.names) {
-          const library = ctx.exercises ?? await catalog(ctx).catch(() => [])
-          ctx.names = new Map(library.map(x => [x.id,x.name]))
-        }
+        if ((strength || type === 'personal_records') && !ctx.names)
+          ctx.names = await exerciseNames(ctx)
         let finishedWeeks = 0
         if (Object.hasOwn(metrics,type) && settings.viewMode !== 'compact' &&
             (strength || data.series.items.filter(row => row.completedSessions > 0).length >= 2)) {
