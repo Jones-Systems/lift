@@ -31,6 +31,22 @@
       "path": "?gallery=1&page=app&chrome=0"
     },
     {
+      "title": "First launch: a talk with the coach",
+      "path": "?gallery=1&page=app&chrome=0&first=on3"
+    },
+    {
+      "title": "First launch: questions first",
+      "path": "?gallery=1&page=app&chrome=0&first=on4"
+    },
+    {
+      "title": "First launch: every answer explains itself",
+      "path": "?gallery=1&page=app&chrome=0&first=on6"
+    },
+    {
+      "title": "First launch: easy to see",
+      "path": "?gallery=1&page=app&chrome=0&first=on7"
+    },
+    {
       "title": "Plan",
       "path": "?gallery=1&page=app&chrome=0&at=plan"
     },
@@ -41,10 +57,6 @@
     {
       "title": "One workout in the plan",
       "path": "?gallery=1&page=app&chrome=0&at=day&open=b-goblet-squat"
-    },
-    {
-      "title": "Move to another day",
-      "path": "?gallery=1&page=app&chrome=0&at=move-day"
     },
     {
       "title": "Workout: see the movement",
@@ -63,14 +75,6 @@
       "path": "?gallery=1&page=app&chrome=0&at=warm-up"
     },
     {
-      "title": "A timed hold",
-      "path": "?gallery=1&page=app&chrome=0&at=workout&state=timed"
-    },
-    {
-      "title": "Paused",
-      "path": "?gallery=1&page=app&chrome=0&at=pause"
-    },
-    {
       "title": "Change the workout",
       "path": "?gallery=1&page=app&chrome=0&at=change"
     },
@@ -79,16 +83,8 @@
       "path": "?gallery=1&page=app&chrome=0&at=finish"
     },
     {
-      "title": "Today, when it's done",
-      "path": "?gallery=1&page=app&chrome=0&at=today&state=done"
-    },
-    {
       "title": "Progress",
       "path": "?gallery=1&page=app&chrome=0&at=progress"
-    },
-    {
-      "title": "A past workout",
-      "path": "?gallery=1&page=app&chrome=0&at=session"
     },
     {
       "title": "One movement over time",
@@ -107,24 +103,12 @@
       "path": "?gallery=1&page=app&chrome=0&at=movement"
     },
     {
-      "title": "Learn",
-      "path": "?gallery=1&page=app&chrome=0&at=learn"
-    },
-    {
       "title": "People",
       "path": "?gallery=1&page=app&chrome=0&at=people"
     },
     {
       "title": "Your group",
       "path": "?gallery=1&page=app&chrome=0&at=group"
-    },
-    {
-      "title": "What a group sees",
-      "path": "?gallery=1&page=app&chrome=0&at=group-manage"
-    },
-    {
-      "title": "Start or join a group",
-      "path": "?gallery=1&page=app&chrome=0&at=find-group"
     },
     {
       "title": "Trainer or therapist",
@@ -151,20 +135,8 @@
       "path": "?gallery=1&page=app&chrome=0&at=limits"
     },
     {
-      "title": "A sore spot",
-      "path": "?gallery=1&page=app&chrome=0&at=spot&state=careful"
-    },
-    {
       "title": "Not feeling well",
       "path": "?gallery=1&page=app&chrome=0&at=unwell"
-    },
-    {
-      "title": "When to get help",
-      "path": "?gallery=1&page=app&chrome=0&at=get-help"
-    },
-    {
-      "title": "Health numbers",
-      "path": "?gallery=1&page=app&chrome=0&at=health"
     },
     {
       "title": "Body weight",
@@ -187,14 +159,6 @@
       "path": "?gallery=1&page=app&chrome=0&at=settings"
     },
     {
-      "title": "Today, largest text",
-      "path": "?gallery=1&page=app&chrome=0&text=ax2"
-    },
-    {
-      "title": "Workout, largest text",
-      "path": "?gallery=1&page=app&chrome=0&at=workout&state=cues&text=ax2"
-    },
-    {
       "title": "Today, by body part",
       "path": "?gallery=1&page=app&chrome=0&at=week-body"
     },
@@ -205,10 +169,6 @@
     {
       "title": "Goal check-in",
       "path": "?gallery=1&page=app&chrome=0&at=check-in"
-    },
-    {
-      "title": "Form on your home screen",
-      "path": "?gallery=1&page=app&chrome=0&at=home-screen"
     },
     {
       "title": "Membership",
@@ -225,6 +185,62 @@
     {
       "title": "Sign-in buttons",
       "path": "?gallery=1&page=app&chrome=0&at=sign-in-set"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=app&chrome=0&at=move-day"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=timed"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=app&chrome=0&at=pause"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=app&chrome=0&at=today&state=done"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=app&chrome=0&at=session"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=app&chrome=0&at=learn"
+    },
+    {
+      "title": "What a group sees",
+      "path": "?gallery=1&page=app&chrome=0&at=group-manage"
+    },
+    {
+      "title": "Start or join a group",
+      "path": "?gallery=1&page=app&chrome=0&at=find-group"
+    },
+    {
+      "title": "A sore spot",
+      "path": "?gallery=1&page=app&chrome=0&at=spot&state=careful"
+    },
+    {
+      "title": "When to get help",
+      "path": "?gallery=1&page=app&chrome=0&at=get-help"
+    },
+    {
+      "title": "Health numbers",
+      "path": "?gallery=1&page=app&chrome=0&at=health"
+    },
+    {
+      "title": "Today, largest text",
+      "path": "?gallery=1&page=app&chrome=0&text=ax2"
+    },
+    {
+      "title": "Workout, largest text",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=cues&text=ax2"
+    },
+    {
+      "title": "Form on your home screen",
+      "path": "?gallery=1&page=app&chrome=0&at=home-screen"
     },
     {
       "title": "Sign-in: waiting",
@@ -245,22 +261,6 @@
     {
       "title": "Movements for someone with limits",
       "path": "?gallery=1&page=app&chrome=0&at=library&hard=floor,balance:help,bend:rather&sore=knee"
-    },
-    {
-      "title": "First launch: a talk with the coach",
-      "path": "?gallery=1&page=app&chrome=0&first=on3"
-    },
-    {
-      "title": "First launch: questions first",
-      "path": "?gallery=1&page=app&chrome=0&first=on4"
-    },
-    {
-      "title": "First launch: every answer explains itself",
-      "path": "?gallery=1&page=app&chrome=0&first=on6"
-    },
-    {
-      "title": "First launch: easy to see",
-      "path": "?gallery=1&page=app&chrome=0&first=on7"
     }
   ],
   "placeholders": true
