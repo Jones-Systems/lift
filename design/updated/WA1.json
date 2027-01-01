@@ -262,5 +262,6 @@
       "title": "First launch: easy to see",
       "path": "?gallery=1&page=app&chrome=0&first=on7"
     }
-  ]
+  ],
+  "placeholders": true
 }

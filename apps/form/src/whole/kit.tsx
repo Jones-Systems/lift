@@ -8,7 +8,7 @@ import { lastTime, saySet, nameOf } from './core/facts';
 import { sayDay } from './core/dates';
 import { useForm } from './core/store';
 import type { SetGoal } from './core/types';
-import { makeStyles, motion, size, space, useLook, type Palette } from './look';
+import { makeStyles, motion, size, space, useLook, wordsWide, type Palette } from './look';
 import { useSpot } from './place';
 import { part } from './tokens';
 
@@ -126,9 +126,9 @@ export function Chips({ children, label }: { children: ReactNode; label?: string
 }
 /** A few choices where exactly one is on. */
 export function Segments<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testID?: string }) {
-  const styles = useStyles(), { roomy } = useLook();
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.segments, roomy && styles.segmentsTall]}>
-    {options.map((o) => <Tap key={o.id} role="radio" testID={testID ? `${testID}-${o.id}` : undefined} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={[styles.segment, !roomy && styles.fill, o.id === value && styles.segmentOn]}><Txt role={o.id === value ? 'bodyStrong' : 'body'} tone={o.id === value ? 'ink' : 'soft'} numberOfLines={1}>{o.label}</Txt></Tap>)}
+  const styles = useStyles(), { roomy, scale, width } = useLook(), tall = roomy || options.some((o) => wordsWide(o.label, scale) + space.s16 > (width - size.gutter * 2 - space.s8) / options.length);
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.segments, tall && styles.segmentsTall]}>
+    {options.map((o) => <Tap key={o.id} role="radio" testID={testID ? `${testID}-${o.id}` : undefined} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={[styles.segment, !tall && styles.fill, o.id === value && styles.segmentOn]}><Txt role={o.id === value ? 'bodyStrong' : 'body'} tone={o.id === value ? 'ink' : 'soft'} numberOfLines={1}>{o.label}</Txt></Tap>)}
   </View>;
 }
 export function Toggle({ title, sub, on, onChange, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; testID?: string }) {
