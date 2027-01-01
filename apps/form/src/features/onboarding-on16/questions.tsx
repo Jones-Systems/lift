@@ -152,7 +152,7 @@ function DayStop({ name, short, on, onPress, testID }: { name: string; short: st
   const grow = useAnimatedStyle(() => ({ transform: [{ scale: 0.42 + k.value * 0.58 }] })), pip = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, k.value)) }));
   return (
     <Pressable testID={testID} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={name} onPress={onPress} style={s.dayStop}>
-      <Reanimated.View style={[s.dayMark, { backgroundColor: on ? tone.mark : tone.room, borderColor: on ? tone.mark : tone.soft }, grow]}><Reanimated.View style={pip}><Icon name="check" size={18} color={tone.dark ? tone.room : '#ffffff'} /></Reanimated.View></Reanimated.View>
+      <Reanimated.View style={[s.dayMark, { backgroundColor: on ? tone.mark : tone.room, borderColor: on ? tone.mark : tone.soft }, grow]}><Reanimated.View style={pip}><Icon name="check" size={18} color={tone.onAction} /></Reanimated.View></Reanimated.View>
       <Txt role={on ? 'smallStrong' : 'small'} cap soft={!on} align="center">{big || narrow ? short.slice(0, 1) : short}</Txt>
     </Pressable>
   );

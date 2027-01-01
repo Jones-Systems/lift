@@ -50,22 +50,21 @@ function Light({ tone, id, x }: { tone: Tone; id: string; x: number }) {
     </Svg>
   );
 }
-const TONE_IDS: readonly ToneId[] = ['paper', 'mist', 'sand', 'deep'];
-/** The light changes slowly from one room to the next, and moves a little to the right as the flow goes on. Between a
- * light and a dark room the color itself changes at once, so words can be read from the first frame; then the light comes up. */
+const TONE_IDS: readonly ToneId[] = ['paper', 'mist', 'sand', 'sage'];
+/** The light changes slowly from one room to the next, and moves a little to the right as the flow goes on. */
 export function Room({ tone, look, along, calm }: { tone: ToneId; look: LookId; along: number; calm: boolean }) {
   const drift = useSharedValue(along);
   useEffect(() => { drift.value = calm ? along : withTiming(along, { duration: ms.light * 1.6, easing: Easing.inOut(Easing.cubic) }); }, [along, calm, drift]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateX: `${(drift.value - 0.5) * 34}%` }] }));
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip, { backgroundColor: toneOf(tone, look).room }]}>
-      <Reanimated.View style={[s.wide, move]}>{TONE_IDS.map((id) => <Layer key={id} on={id === tone} quick={(id === 'deep') !== (tone === 'deep')} calm={calm}><Light tone={toneOf(id, look)} id={`on16-${id}`} x={0.5} /></Layer>)}</Reanimated.View>
+      <Reanimated.View style={[s.wide, move]}>{TONE_IDS.map((id) => <Layer key={id} on={id === tone} calm={calm}><Light tone={toneOf(id, look)} id={`on16-${id}`} x={0.5} /></Layer>)}</Reanimated.View>
     </View>
   );
 }
-function Layer({ on, quick, calm, children }: { on: boolean; quick: boolean; calm: boolean; children: ReactNode }) {
+function Layer({ on, calm, children }: { on: boolean; calm: boolean; children: ReactNode }) {
   const seen = useSharedValue(on ? 1 : 0);
-  useEffect(() => { if (!on && (quick || calm)) seen.value = 0; else seen.value = withTiming(on ? 1 : 0, { duration: calm ? 0 : ms.light, easing: Easing.inOut(Easing.quad) }); }, [on, quick, calm, seen]);
+  useEffect(() => { if (!on && calm) seen.value = 0; else seen.value = withTiming(on ? 1 : 0, { duration: calm ? 0 : ms.light, easing: Easing.inOut(Easing.quad) }); }, [on, calm, seen]);
   const style = useAnimatedStyle(() => ({ opacity: seen.value }));
   return <Reanimated.View style={[StyleSheet.absoluteFill, style]}>{children}</Reanimated.View>;
 }
@@ -75,7 +74,7 @@ function Layer({ on, quick, calm, children }: { on: boolean; quick: boolean; cal
 export type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'soft' | 'plain'; icon?: IconName; disabled?: boolean; note?: string | null; testID?: string; a11y?: string; fill?: boolean; style?: StyleProp<ViewStyle> };
 export function Button({ label, onPress, kind = 'main', icon, disabled, note, testID, a11y, fill, style }: ButtonProps) {
   const { tone } = useEnv(), main = kind === 'main';
-  const fg = disabled ? tone.soft : main ? tone.onAction : kind === 'plain' ? (tone.dark ? tone.ink : tone.action) : tone.ink;
+  const fg = disabled ? tone.soft : main ? tone.onAction : kind === 'plain' ? (tone.action) : tone.ink;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={a11y ?? (disabled && note ? `${label}. ${note}` : label)} aria-disabled={!!disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.button, kind === 'plain' && s.plain, fill && s.fill, { backgroundColor: disabled ? tone.lift : main ? (pressed ? tone.actionDown : tone.action) : kind === 'soft' ? (pressed ? tone.liftOn : tone.lift) : pressed ? tone.lift : 'transparent' }, style]}>
@@ -98,7 +97,7 @@ export function Help({ title, children, testID }: { title: string; children: str
 }
 /** Undo sits beside the thing that changed. */
 export function Undo({ onPress, label = 'Undo', testID }: { onPress: () => void; label?: string; testID?: string }) {
-  const { tone } = useEnv(), fg = tone.dark ? tone.ink : tone.action;
+  const { tone } = useEnv(), fg = tone.action;
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => [s.undo, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="undo-2" size={18} color={fg} /><Txt role="smallStrong" color={fg}>{label}</Txt></Pressable>;
 }
 
@@ -137,7 +136,7 @@ export function Stops<T extends string>({ options, value, onChange, label, testI
           </View>
         );
       })}
-      <Reanimated.View pointerEvents="none" style={[s.mark, { backgroundColor: tone.mark }, mark]}><View style={[s.pip, { backgroundColor: tone.dark ? tone.room : '#ffffff' }]} /></Reanimated.View>
+      <Reanimated.View pointerEvents="none" style={[s.mark, { backgroundColor: tone.mark }, mark]}><View style={[s.pip, { backgroundColor: tone.onAction }]} /></Reanimated.View>
     </View>
   );
 }
@@ -224,7 +223,7 @@ export function FactSheetBody({ id }: { id: FactId }) {
   );
 }
 export function SourceButton({ id, label = 'See the source', testID }: { id: FactId; label?: string; testID?: string }) {
-  const { tone, openSheet } = useEnv(), fg = tone.dark ? tone.ink : tone.action;
+  const { tone, openSheet } = useEnv(), fg = tone.action;
   return <Pressable testID={testID ?? `source-${id}`} accessibilityRole="button" accessibilityLabel={`${label}: ${fact(id).says}`} onPress={() => openSheet({ title: 'Where this comes from', body: <FactSheetBody id={id} />, testID: 'fact-sheet' })} style={({ pressed }) => [s.source, { opacity: pressed ? 0.6 : 1 }]}><Txt role="smallStrong" color={fg} style={{ textDecorationLine: 'underline' }}>{label}</Txt></Pressable>;
 }
 

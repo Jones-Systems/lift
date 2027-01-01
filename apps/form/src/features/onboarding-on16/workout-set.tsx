@@ -22,7 +22,7 @@ export function SetView({ glides, session, send, onPlace, onRunning, paused, onB
   const note = session.note ? <NoteLine key={session.note.text} plain={!noted} text={session.note.text} onUndo={() => send({ type: 'undo' })} /> : null;
   const person = (
     <View pointerEvents="box-none" style={big ? { height: Math.max(170, height * 0.21) } : s.fill} onLayout={(e) => report(e.nativeEvent.layout)}>
-      {glides ? null : <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} scene={move.scene} load={row.load !== null} tone="deep" person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={s.person} />}
+      {glides ? null : <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} scene={move.scene} load={row.load !== null} tone="paper" person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={s.person} />}
       {noted ? <Arrive y={10} style={s.note}>{note}</Arrive> : hint ? <Txt role="small" soft align="center" style={s.hint} pointerEvents="none">Drag to turn</Txt> : null}
     </View>
   );
@@ -48,7 +48,7 @@ export function SetView({ glides, session, send, onPlace, onRunning, paused, onB
 
 export function NoteLine({ text, onUndo, label, plain, testID = 'on16-workout-undo' }: { text: string; onUndo: () => void; label?: string; /** Without a surface of its own, where it stands between other lines. */ plain?: boolean; testID?: string }) {
   const { tone } = useEnv();
-  return <View style={[s.noteLine, plain ? s.notePlain : { backgroundColor: tone.id === 'deep' ? '#0c2723d9' : tone.lift }]} accessibilityLiveRegion="polite"><Txt role="small" style={s.shrink}>{text}</Txt>{label ? <Button kind="plain" label={label} onPress={onUndo} testID={testID} /> : <Undo onPress={onUndo} testID={testID} />}</View>;
+  return <View style={[s.noteLine, plain ? s.notePlain : { backgroundColor: tone.id === 'sage' ? '#fcfbf7e6' : tone.lift }]} accessibilityLiveRegion="polite"><Txt role="small" style={s.shrink}>{text}</Txt>{label ? <Button kind="plain" label={label} onPress={onUndo} testID={testID} /> : <Undo onPress={onUndo} testID={testID} />}</View>;
 }
 
 /** The movement's name and what to think about in this set. It stays in view while the numbers change. */

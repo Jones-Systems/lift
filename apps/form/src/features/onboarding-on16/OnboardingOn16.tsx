@@ -192,7 +192,7 @@ function Welcome() {
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.welcome, { paddingTop: insets.top + gap.s16, paddingBottom: insets.bottom + gap.s12 }]} showsVerticalScrollIndicator={false} testID="on16-welcome">
       <Txt role="heading" accessibilityLabel="form" style={{ fontFamily: dim.shell.inline.fontFamily, fontSize: dim.shell.inline.fontSize2, lineHeight: dim.shell.inline.lineHeight2 }}>form</Txt>
-      {room > 90 ? <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="three" turnable zoom={1} reduceMotion={calm} label="A person standing at ease" style={{ height: Math.min(420, room), marginHorizontal: -size.gutter }} /> : null}
+      {room > 90 ? <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="paper" person="three" turnable zoom={1} reduceMotion={calm} label="A person standing at ease" style={{ height: Math.min(420, room), marginHorizontal: -size.gutter }} /> : null}
       <View style={s.welcomeText}>
         <Txt role="hero" accessibilityRole="header">Know your starting point</Txt>
         <Txt soft>A few questions and three short check-ins, if you want them. Then a strength plan with a reason for every part.</Txt>

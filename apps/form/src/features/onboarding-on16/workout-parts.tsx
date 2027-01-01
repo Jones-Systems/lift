@@ -140,8 +140,8 @@ export function Stage({ home, away, small, ...person }: ComponentProps<typeof Pe
 /* ---------------- light and arrival ---------------- */
 
 const BREATH = 5000;
-/** Lamp light at the floor that thins out into the green of the room, without an edge anywhere. */
-const GLOW = [[0, '#f3cf8f', 0.5], [0.12, '#eac98f', 0.38], [0.24, '#d3c08f', 0.29], [0.36, '#b4b897', 0.225], [0.48, '#9bb39e', 0.175], [0.6, '#8ab0a1', 0.11], [0.72, '#7fae9f', 0.06], [0.84, '#7fae9f', 0.025], [0.93, '#7fae9f', 0.008], [1, '#7fae9f', 0]] as const;
+/** Lamp light at the floor that thins out into the room, without an edge anywhere. */
+const GLOW = [[0, '#ffdf9f', 0.8], [0.12, '#ffe3aa', 0.66], [0.24, '#ffe8ba', 0.54], [0.36, '#ffedc8', 0.43], [0.48, '#fff1d3', 0.32], [0.6, '#fff3d6', 0.2], [0.72, '#fff3d6', 0.11], [0.84, '#fff3d6', 0.045], [0.93, '#fff3d6', 0.015], [1, '#fff3d6', 0]] as const;
 /** While resting, the room's own light rises from the floor for five seconds and sinks for five. */
 export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boolean; onTurn: (inward: boolean) => void }) {
   const { calm, look } = useEnv(), k = useSharedValue(0.35), seen = useSharedValue(on ? 1 : 0), turn = useRef(onTurn); turn.current = onTurn;

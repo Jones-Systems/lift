@@ -81,7 +81,7 @@ export function CheckReady({ id }: { id: CheckId }) {
         <Txt role="small" soft>{nearby(c.how, answers)}</Txt>
       </View>
       {small ? <>{safety([stop])}{height_}{version}{safety(c.safe.slice(0, -1))}</> : null}
-      {small && !reach ? null : <Person move={c.move} mode={reach || calm ? 'still' : 'play'} at={reach ? REACH_LEVELS[level]?.at ?? 0 : 1} tone="deep" easier={easier} person="one" scene={id === 'balance' ? besideOf(answers) : undefined} turnable reduceMotion={calm} label={`${c.name}, shown by a person${easier ? `, ${c.easier.on.toLowerCase()}` : ''}`} style={{ height: tall, marginHorizontal: -size.gutter, marginVertical: -gap.s8 }} />}
+      {small && !reach ? null : <Person move={c.move} mode={reach || calm ? 'still' : 'play'} at={reach ? REACH_LEVELS[level]?.at ?? 0 : 1} tone="paper" easier={easier} person="one" scene={id === 'balance' ? besideOf(answers) : undefined} turnable reduceMotion={calm} label={`${c.name}, shown by a person${easier ? `, ${c.easier.on.toLowerCase()}` : ''}`} style={{ height: tall, marginHorizontal: -size.gutter, marginVertical: -gap.s8 }} />}
       {small ? null : <>{height_}{version}{safety(c.safe)}</>}
       {reach ? <Txt role="small" soft accessibilityLiveRegion="polite">{level < 0 ? 'Choose the height that matches. Lower counts as much as higher.' : readingChange('reach', { how: 'now', value: level, easier, feel: null }, answers)}</Txt> : null}
     </CheckPage>

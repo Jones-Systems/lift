@@ -7,7 +7,7 @@ import type { LookId, ToneId } from './settings';
 /* ---------------- screens ---------------- */
 
 export const SCREENS = [
-  { id: 'welcome', part: 'Welcome', tone: 'deep' },
+  { id: 'welcome', part: 'Welcome', tone: 'sage' },
   { id: 'aim', part: 'You', tone: 'paper' },
   { id: 'experience', part: 'You', tone: 'paper' },
   { id: 'expect', part: 'You', tone: 'mist' },
@@ -15,12 +15,12 @@ export const SCREENS = [
   { id: 'week', part: 'Your week', tone: 'sand' },
   { id: 'rules', part: 'Your week', tone: 'mist' },
   { id: 'care', part: 'Taking care', tone: 'paper' },
-  { id: 'checks', part: 'Check-ins', tone: 'deep' },
+  { id: 'checks', part: 'Check-ins', tone: 'sage' },
   { id: 'start', part: 'Your starting point', tone: 'sand' },
   { id: 'weight', part: 'One optional detail', tone: 'paper' },
   { id: 'plan', part: 'Your first plan', tone: 'paper' },
   { id: 'keep', part: 'Keeping it', tone: 'mist' },
-  { id: 'ready', part: 'First workout', tone: 'deep' },
+  { id: 'ready', part: 'First workout', tone: 'sage' },
 ] as const satisfies readonly { id: string; part: string; tone: ToneId }[];
 export type ScreenId = (typeof SCREENS)[number]['id'];
 export const SCREEN_IDS: readonly ScreenId[] = SCREENS.map((s) => s.id);

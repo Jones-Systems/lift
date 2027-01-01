@@ -65,9 +65,9 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
   const glides = !big && frame.height >= 640, [home, setHome] = useState<Place | null>(null), [away, setAway] = useState<Place | null>(null), [running, setRunning] = useState(false), { move } = session.parts[session.at.part];
   const along = useMemo(() => 0.2 + (session.at.part / Math.max(1, session.parts.length - 1)) * 0.6, [session.at.part, session.parts.length]);
   return (
-    <EnvProvider tone={finished ? 'sand' : 'deep'} look={look} openSheet={openSheet}>
+    <EnvProvider tone={finished ? 'sand' : 'sage'} look={look} openSheet={openSheet}>
       <FrameContext.Provider value={frame}><View style={s.fill} testID="on16-workout" onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setFrame((old) => (old.width === width && old.height === height ? old : { width, height })); }}>
-        <Room tone={finished ? 'sand' : 'deep'} look={look} along={finished ? 0.5 : along} calm={calm} />
+        <Room tone={finished ? 'sand' : 'sage'} look={look} along={finished ? 0.5 : along} calm={calm} />
         <BreathLight on={resting} moving={!paused} onTurn={setInward} />
         {finished ? <Finished session={session} seconds={clock.seconds} onBack={() => send(session.note ? { type: 'undo' } : { type: 'reopen' })} onDone={() => { kept = null; ended = logged ? { session: { ...session, note: null }, seconds: clock.seconds } : null; onLeave(); }} /> : (
           <View style={[s.fill, { paddingTop: insets.top + gap.s4 }]}>
@@ -75,7 +75,7 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
             <Rail session={session} onGo={(to) => act({ type: 'go', to })} />
             {resumed ? <View style={s.resumed}><NoteLine text="You’re back where you left off" label="Start over" testID="on16-start-over" onUndo={() => openSheet({ title: 'Start this workout over?', testID: 'over-sheet', body: <Ask text={logged === 1 ? 'The set you logged is erased.' : `The ${logged} sets you logged are erased.`} yes="Erase and start over" no="Keep them" onNo={close} onYes={then(() => { kept = null; clock.setSeconds(0); clock.setLeft(0); send({ type: 'reset', to: newSession(answers) }); setResumed(false); })} /> })} /></View> : null}
             <View style={s.fill} onLayout={(e) => { const { width, height: tall } = e.nativeEvent.layout; setHome((old) => old ?? { x: 0, y: 84, width, height: tall * 0.52 }); }}>
-              {glides && home ? <Stage home={home} away={away} small={resting} move={move.figure} mode={calm || (running && !resting) ? 'still' : 'play'} at={1} easier={move.easier} scene={move.scene} load={rowAt(session).load !== null} tone="deep" person="two" turnable={!resting} reduceMotion={calm} label={`${move.name}, shown by a person.${resting ? '' : ' Drag sideways to turn.'}`} testID="on16-workout-person" /> : null}
+              {glides && home ? <Stage home={home} away={away} small={resting} move={move.figure} mode={calm || (running && !resting) ? 'still' : 'play'} at={1} easier={move.easier} scene={move.scene} load={rowAt(session).load !== null} tone="paper" person="two" turnable={!resting} reduceMotion={calm} label={`${move.name}, shown by a person.${resting ? '' : ' Drag sideways to turn.'}`} testID="on16-workout-person" /> : null}
               {resting ? <RestView glides={glides} onPlace={setAway} session={session} send={act} clock={clock} inward={inward} onSkip={() => send({ type: 'rested' })} />
               : <SetView glides={glides} onPlace={setHome} onRunning={setRunning} session={session} send={act} paused={paused} onBack={stepBack} onNext={() => act({ type: 'on', resting: clock.left > 0 })} />}
             </View>

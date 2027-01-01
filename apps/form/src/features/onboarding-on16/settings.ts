@@ -10,9 +10,9 @@ export const TYPEFACES = {
 export const TYPEFACE: keyof typeof TYPEFACES = 'measured';
 export const face = { ...TYPEFACES[TYPEFACE], body: 'AtkinsonNext400', bodyStrong: 'AtkinsonNext600', bodyBold: 'AtkinsonNext700' };
 
-export type ToneId = 'deep' | 'paper' | 'mist' | 'sand';
+export type ToneId = 'sage' | 'paper' | 'mist' | 'sand';
 export type Tone = Readonly<{
-  id: ToneId; dark: boolean;
+  id: ToneId;
   /** The still room, and the soft light that falls into it. */ room: string; light: string; glow: number;
   ink: string; soft: string; line: string; faint: string;
   /** A quiet surface that lifts a group off the room without a border. */ lift: string; liftOn: string;
@@ -20,23 +20,20 @@ export type Tone = Readonly<{
 }>;
 
 const light = {
-  dark: false, ink: '#193d38', soft: '#4a655f', line: '#b9cac3', faint: '#dfe7e1', action: '#0b6957', onAction: '#ffffff', actionDown: '#084f42',
+  ink: '#193d38', soft: '#4a655f', line: '#b9cac3', faint: '#dfe7e1', action: '#0b6957', onAction: '#ffffff', actionDown: '#084f42',
   mark: '#0b6957', sheet: '#fcfbf7', notice: '#fff3d6',
 } as const;
 
 const TONES: Record<ToneId, Tone> = {
-  deep: {
-    id: 'deep', dark: true, room: '#12332e', light: '#3f7468', glow: 0.72, ink: '#fbf8ef', soft: '#c9dad2', line: '#5f877c', faint: '#2f574e',
-    lift: '#ffffff12', liftOn: '#ffffff26', action: '#fff3d6', onAction: '#163a34', actionDown: '#ecdcb4', mark: '#ffe3a0', sheet: '#fcfbf7', notice: '#ffffff1c',
-  },
+  sage: { id: 'sage', room: '#dbe8e1', light: '#f8f8ec', glow: 0.9, lift: '#eaf2ed', liftOn: '#c4ddd2', ...light, soft: '#3f5d56', line: '#9fb9af', faint: '#c3d5cc' },
   paper: { id: 'paper', room: '#fcfbf7', light: '#fff3d6', glow: 0.95, lift: '#f0f2ea', liftOn: '#dcebe4', ...light },
   mist: { id: 'mist', room: '#f3f8f6', light: '#d3ebeb', glow: 0.9, lift: '#e5efec', liftOn: '#cfe5de', ...light },
   sand: { id: 'sand', room: '#faf5e9', light: '#ffe9bd', glow: 0.8, lift: '#f1ead9', liftOn: '#dfe8d9', ...light },
 };
 
-/** Easier to see: larger letters, near-black on plain white or cream on near-black, thicker marks and firm outlines. */
+/** Easier to see: larger letters, near-black on white or the palest sage, thicker marks and firm outlines. */
 const EASY: Record<ToneId, Partial<Tone>> = {
-  deep: { room: '#0a211d', light: '#16403a', glow: 0.5, ink: '#ffffff', soft: '#f0f5f1', line: '#a9c6bc', faint: '#4f7a6f', lift: '#ffffff1c', liftOn: '#ffffff38', mark: '#ffe08f' },
+  sage: { room: '#e6f1ec', light: '#ffffff', glow: 0.6, lift: '#f8fbf9' },
   paper: { room: '#ffffff', light: '#fffaf0', glow: 0.6 }, mist: { room: '#ffffff', light: '#edf7f6', glow: 0.6 }, sand: { room: '#ffffff', light: '#fff8e8', glow: 0.6 },
 };
 const EASY_LIGHT: Partial<Tone> = { ink: '#0b2521', soft: '#26443e', line: '#5f7d75', faint: '#aebfb9', lift: '#eaf0ed', liftOn: '#c6e0d7', action: '#07493d', mark: '#07493d', actionDown: '#04332a' };
@@ -44,7 +41,7 @@ const EASY_LIGHT: Partial<Tone> = { ink: '#0b2521', soft: '#26443e', line: '#5f7
 export type LookId = 'standard' | 'easy';
 export function toneOf(id: ToneId, look: LookId): Tone {
   if (look === 'standard') return TONES[id];
-  return { ...TONES[id], ...(id === 'deep' ? {} : EASY_LIGHT), ...EASY[id] };
+  return { ...TONES[id], ...EASY_LIGHT, ...EASY[id] };
 }
 
 export const type = {
