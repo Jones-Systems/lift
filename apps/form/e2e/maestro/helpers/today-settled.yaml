@@ -1,10 +1,9 @@
 appId: com.jonessystems.form.private
-# After a launch, Today shows "Create a plan" until the stored plan loads; the
-# plan summary and Start then push every row below them down. Wait for the
-# loaded plan so a tap aimed below it cannot land on Start.
+# After a launch, Today shows a skeleton until the schedule and plans load; the card and the rows below it then
+# settle and push everything under them down. Wait for the loaded card (`a-today-card`, not the skeleton and not any
+# weekday-dependent text) so a tap aimed below it cannot land on the card's primary action.
 ---
 - extendedWaitUntil:
     visible:
-      id: a-today-primary
-      text: "Start"
+      id: a-today-card
     timeout: 30000

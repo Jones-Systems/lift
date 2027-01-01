@@ -3,68 +3,84 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
-import { OnboardingOn4 } from '../features/onboarding-on4/OnboardingOn4';
-import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
-import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
+import { BodyGalleryPage } from '../body/BodyGalleryPage';
+import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
-import type { DirectionId } from '../types';
-import { galleryColor as C, galleryFont as F, galleryLayout as L, galleryType as T } from './tokens';
-
-/** What the shell passes every page: the review bar's direction (skinnable pages restyle) and `&state=`. */
-export type GalleryPageProps = { direction?: DirectionId; state?: string };
+import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
+import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
+import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
   id: string;
   title: string;
   description: string;
-  Component: ComponentType<GalleryPageProps>;
-  /** True when the page restyles for the review bar's Direction control. */
-  skinnable?: boolean;
-  /** True when `&chrome=0` shows this page alone, without the review bar. */
-  bare?: boolean;
+  Component: ComponentType;
 }>;
-
-function OnboardingV4Page({ state }: GalleryPageProps) {
-  return <OnboardingV4 initialBeat={state} />;
-}
-
-function OnboardingOn4Page({ state }: GalleryPageProps) {
-  return <OnboardingOn4 initialStep={state} />;
-}
 
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
     title: 'Foundation',
     description: 'Motion, toasts, inline errors, light layers, icons and a still paper figure.',
-    Component: FoundationGallery,
+    Component: framedGalleryPage({
+      id: 'foundation', title: 'Foundation preview', subtitle: 'Shared motion, feedback, light and icons · synthetic copy',
+      captionLead: 'Foundation', Page: FoundationGallery,
+      limits: 'Synthetic copy and inert actions. Toasts sit in the device column. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.',
+    }),
   },
   {
     id: 'figure',
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
-    Component: FigureGallery,
+    Component: framedGalleryPage({
+      id: 'figure', title: 'Paper figure preview', subtitle: 'Authored loops, key poses and the finish moment',
+      captionLead: 'Paper figure', Page: FigureGallery,
+      limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
+    }),
   },
   {
-    id: 'onboarding-v4',
-    title: 'Onboarding V4',
-    description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
-    Component: OnboardingV4Page,
+    id: 'shell-schedule',
+    title: 'Shell and schedule',
+    description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
+    Component: ShellScheduleGallery,
   },
   {
-    id: 'onboarding-on4',
-    title: 'Onboarding ON4 · Move first, ask later',
-    description: 'One guided minute with an easier choice comes first; seven short questions reshape the stripe it made into a first plan.',
-    Component: OnboardingOn4Page,
-    bare: true,
+    id: 'workout-delight',
+    title: 'Workout delight',
+    description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
+    Component: WorkoutDelightGallery,
   },
   {
-    id: 'workout-controls',
-    title: 'Workout controls',
-    description: 'Weight wheel, cue selector, reschedule sheet, paired actions, inline toast with Retry and the progress ledger.',
-    Component: WorkoutControlsGallery,
-    skinnable: true,
+    id: 'onboarding-v3',
+    title: 'Onboarding v3',
+    description: 'Walk v3 onboarding from Welcome to Ready with a synthetic account, at any text size, with or without Reduce Motion.',
+    Component: OnboardingV3Gallery,
+  },
+  {
+    id: 'body-assessment',
+    title: 'Body assessment',
+    description: 'The Body Measure page with rejected answers and the Results page with a ratio card and a gap card, from invented measurements, at any text size and motion setting.',
+    Component: BodyGalleryPage,
+  },
+  {
+    id: 'activity-voice',
+    title: 'Activity and voice',
+    description: 'The Activity calendar with a streak, a week of plan days and recorded entries, and the voice coach’s listening, transcript check and reply, from invented days and words.',
+    Component: ActivityVoiceGallery,
+  },
+  {
+    id: 'membership-health',
+    title: 'Membership and health',
+    description: 'Membership with a placeholder plan or an active sample member, and the Apple Health connection before and after connecting, over stand-in ports.',
+    Component: MembershipHealthGallery,
+  },
+  {
+    id: 'community-feedback',
+    title: 'Community and feedback',
+    description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
+    Component: CommunityFeedbackGallery,
   },
 ];
 
@@ -83,16 +99,16 @@ export function galleryReachable(os: string = Platform.OS, dev: boolean = typeof
 }
 
 /** Renders a registered page, or the page list when `id` is unknown or empty. */
-export function GalleryPageView({ id, onOpen, direction, state }: { id: string; onOpen: (id: string) => void } & GalleryPageProps) {
+export function GalleryPageView({ id, onOpen }: { id: string; onOpen: (id: string) => void }) {
   const page = findGalleryPage(id);
   if (!page) return <GalleryPageIndex requested={id} onOpen={onOpen} />;
   const Page = page.Component;
-  return <Page direction={direction} state={state} />;
+  return <Page />;
 }
 
 export function GalleryPageIndex({ requested, onOpen }: { requested?: string; onOpen: (id: string) => void }) {
   return (
-    <ScrollView testID="gallery-page-index" style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView testID="gallery-page-index" contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>Gallery pages</Text>
       {requested ? <Text style={styles.note}>No page is registered as “{requested}”. Choose one:</Text> : null}
       {galleryPages.map((page) => (
@@ -108,17 +124,13 @@ export function GalleryPageIndex({ requested, onOpen }: { requested?: string; on
   );
 }
 
-// Gallery chrome shares GalleryShell's studio tokens (src/gallery/tokens.ts), outside the product tokens.
+// Gallery chrome matches GalleryShell's hub, which is development chrome outside the product tokens.
 const styles = StyleSheet.create({
-  screen: { backgroundColor: C.page },
-  content: { padding: L.hubPadding, gap: L.hubCardGap, maxWidth: L.hubMaxWidth, width: '100%', alignSelf: 'center' },
-  title: { fontSize: T.hubTitle.fontSize, lineHeight: T.hubTitle.lineHeight, fontFamily: F.bold, color: C.ink },
-  note: { fontSize: T.body.fontSize, lineHeight: T.body.lineHeight, fontFamily: F.regular, color: C.muted },
-  page: {
-    gap: L.hairline * 4, minHeight: L.choiceMinHeight, padding: L.hubCardPadding, borderRadius: L.hubRadius,
-    borderWidth: L.hairline, borderColor: C.border, backgroundColor: C.card,
-  },
-  pressed: { backgroundColor: C.pressed },
-  pageTitle: { fontSize: T.page.fontSize, lineHeight: T.page.lineHeight, fontFamily: F.semibold, color: C.ink },
-  spacer: { height: L.hubPadding },
+  content: { padding: 24, gap: 12, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  title: { fontSize: 28, fontFamily: 'AtkinsonNext700', color: '#1A1A1A' },
+  note: { fontSize: 16, lineHeight: 22, fontFamily: 'AtkinsonNext400', color: '#4A4A4A' },
+  page: { gap: 4, minHeight: 44, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#C9C9C4', backgroundColor: '#FFFFFF' },
+  pressed: { backgroundColor: '#EDEDE9' },
+  pageTitle: { fontSize: 18, fontFamily: 'AtkinsonNext600', color: '#1A1A1A' },
+  spacer: { height: 24 },
 });

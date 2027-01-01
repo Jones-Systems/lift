@@ -3,6 +3,7 @@ import { DomainError } from '../errors.js';
 import type { BodyAccountContext } from './schemas.js';
 
 export * from './schemas.js';
+export { createBodyScans, bodyScanOwnedTables, type BodyScans, type SavedBodyScan } from './scans.js';
 
 export const bodyOperations = [
   'upload_photo', 'infer_assessment', 'save_manual_measurement', 'save_assessment',
@@ -19,9 +20,11 @@ function unavailable(reason: BodyUnavailableReason) {
   return { status: 'unavailable' as const, qualification: 'unqualified' as const, reason };
 }
 
-export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetentionEnabled = false) {
+export function bodyCapabilities(manualMeasurementsEnabled = false, manualRetentionEnabled = false, derivedScansEnabled = false) {
   return {
     schema: 'form.body-capabilities/v1' as const,
+    // Saved Body Scan results are derived ratios only. Photos are never accepted: see photoUpload.
+    derivedScanPersistence: derivedScansEnabled,
     manualRetention: { schema: MANUAL_RETENTION_CAPABILITY_SCHEMA, protocol: MANUAL_RETENTION_PROTOCOL,
       status: manualMeasurementsEnabled && manualRetentionEnabled ? 'available' as const : 'unavailable' as const,
       statement: MANUAL_RETENTION_STATEMENT_BINDING,

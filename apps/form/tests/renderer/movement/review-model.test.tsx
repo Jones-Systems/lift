@@ -1,0 +1,242 @@
+import { describe, expect, test } from '@jest/globals';
+import { MC } from '../../../src/features/movement/copy';
+import {
+  assessmentFingerprint, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
+} from '../../../src/features/movement/review';
+import { toLiftSetInput } from '../../../src/native/movementVision';
+import { EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
+import { collectStrings } from '../../../src/pose/copy';
+import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, liveRep, record } from './harness';
+
+const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
+const link = { workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId: 'set-1', setRevision: 2 };
+
+describe('every reviewed lift, end to end through the pose core', () => {
+  test.each(EXERCISE_KINDS.map(k => [k]))('%s sample: reviewed, scored and blocked from saving', (exercise: ExerciseKind) => {
+    const review = reviewFromInput(sampleInput(exercise, null, null), { captureMode: 'post_clip', sample: true });
+    expect(review.status).toBe('reviewed');
+    expect(review.reps.length).toBeGreaterThan(0);
+    expect(review.scores.overall).not.toBeNull();
+    // A hack squat has no free bar, so there is no path to draw and no bar path score.
+    if (exercise === 'hack_squat') expect([review.replay?.paths.length, review.scores.barPath]).toEqual([0, null]);
+    else expect(review.replay?.paths.length).toBeGreaterThan(0);
+    expect(review.sample).toBe(true);
+    expect(review.saveInput).toBeNull();
+    expect(review.saveBlocked).toBe(MC.saveSampleBlocked);
+  });
+
+  test.each(EXERCISE_KINDS.map(k => [k]))('%s on-device result: the save payload passes the API contract', (exercise: ExerciseKind) => {
+    const input = toLiftSetInput(clipResult(CLIP, exercise, true) as never, coreProportions(SAVED_PROPORTIONS));
+    const review = reviewFromInput(input, { captureMode: 'post_clip', link, bodyScanId: SAVED_PROPORTIONS.scanId });
+    expect(review.saveBlocked).toBeNull();
+    const saved = record('a1', review.saveInput!);
+    expect(saved.captureProtocol.protocolFingerprint).toMatch(FINGERPRINT);
+    expect(saved.captureProtocol.plateCalibrated).toBe(true);
+    expect(saved.captureProtocol.plateDiameterMm).toBe(450);
+    expect(saved).toMatchObject(link);
+    expect(saved.barPathSummary!.length).toBeLessThanOrEqual(120);
+    if (exercise !== 'hack_squat') expect(saved.barPathSummary!.length).toBeGreaterThan(0);
+  });
+});
+
+describe('derived-only, calibration-honest payloads', () => {
+  test('nothing media-like is ever in the payload', () => {
+    const input = toLiftSetInput(clipResult(CLIP, 'squat', true) as never, null);
+    const payload = reviewFromInput(input, { captureMode: 'post_clip' }).saveInput!;
+    const keys = JSON.stringify(payload).match(/"([A-Za-z]+)":/g)!.map(k => k.slice(1, -2));
+    for (const key of keys) {
+      if (key === 'validFrameRatio') continue;
+      expect(key).not.toMatch(/video|frame|image|photo|pixel|uri|url|landmark|joint|skeleton|media|recording/i);
+    }
+    expect(JSON.stringify(payload)).not.toMatch(/file:\/\//);
+  });
+
+  test('without a confirmed plate: no centimetres, no velocity, anywhere', () => {
+    const input = toLiftSetInput(clipResult(CLIP, 'squat', false) as never, null);
+    const review = reviewFromInput(input, { captureMode: 'post_clip' });
+    expect(review.calibration).toEqual({ calibrated: false, plateDiameterMm: null });
+    expect(review.reps.every(r => r.driftCm === null && r.velocityMps === null)).toBe(true);
+    const p = review.saveInput!;
+    expect(p.captureProtocol).toMatchObject({ plateCalibrated: false, plateDiameterMm: null });
+    expect(p.summary.maxHorizontalDriftCm).toBeNull();
+    expect(p.summary.meanConcentricVelocityMs).toBeNull();
+    expect(p.reps.every(r => r.horizontalDriftCm === null && r.meanVelocityMs === null)).toBe(true);
+    expect(() => record('a2', p)).not.toThrow();
+  });
+
+  test('with a confirmed plate: velocity per rep and a different protocol fingerprint', () => {
+    const cal = reviewFromInput(toLiftSetInput(clipResult(CLIP, 'squat', true) as never, null), { captureMode: 'post_clip' });
+    const uncal = reviewFromInput(toLiftSetInput(clipResult(CLIP, 'squat', false) as never, null), { captureMode: 'post_clip' });
+    expect(cal.reps.some(r => r.velocityMps !== null)).toBe(true);
+    expect(cal.saveInput!.summary.meanConcentricVelocityMs).not.toBeNull();
+    expect(cal.saveInput!.captureProtocol.protocolFingerprint).not.toBe(uncal.saveInput!.captureProtocol.protocolFingerprint);
+  });
+
+  test('Body Scan proportions adapt the review and link the scan; reference proportions do not', () => {
+    const adapted = reviewFromInput(toLiftSetInput(clipResult(CLIP, 'squat', false) as never, coreProportions(SAVED_PROPORTIONS)),
+      { captureMode: 'post_clip', bodyScanId: 'scan-1' });
+    const plain = reviewFromInput(toLiftSetInput(clipResult(CLIP, 'squat', false) as never, null), { captureMode: 'post_clip', bodyScanId: 'scan-1' });
+    expect(adapted.proportionAdjusted).toBe(true);
+    expect(adapted.saveInput!.critique.proportionAdjusted).toBe(true);
+    expect(adapted.saveInput!.bodyScanId).toBe('scan-1');
+    expect(plain.proportionAdjusted).toBe(false);
+    expect(plain.saveInput!.bodyScanId).toBeUndefined();
+    expect(adapted.saveInput!.captureProtocol.protocolFingerprint).not.toBe(plain.saveInput!.captureProtocol.protocolFingerprint);
+  });
+
+  test('native proportions stay inside the bridge range', () => {
+    expect(nativeProportions(SAVED_PROPORTIONS)).toEqual({ torsoToLeg: 0.55, femurToTibia: 1.15 });
+    expect(nativeProportions({ ...SAVED_PROPORTIONS, torsoToLegMidpoint: 3, femurToTibiaRatio: 0.1 })).toBeNull();
+    expect(nativeProportions(null)).toBeNull();
+  });
+
+  test('fingerprints keep the API alphabet and length', () => {
+    const fp = assessmentFingerprint('engine:2|lift:overhead_press|view:side|bar:pose_proxy|proportions:body_scan|tempo:1.5-3', 450);
+    expect(fp).toMatch(FINGERPRINT);
+    expect(fp).toBe('v1.2.overhead_press.side.pose_proxy.body_scan.1.5-3.p450');
+    expect(assessmentFingerprint('engine:2|lift:squat|view:side|bar:none|proportions:reference|tempo:none', null))
+      .toBe('v1.2.squat.side.none.reference.none.p0');
+  });
+});
+
+describe('other review sources', () => {
+  test('a saved record reads back with its derived bar path and no skeleton', () => {
+    const input = toLiftSetInput(clipResult(CLIP, 'squat', true) as never, null);
+    const saved = record('a3', reviewFromInput(input, { captureMode: 'live' }).saveInput!);
+    const review = reviewFromRecord(saved);
+    expect(review).toMatchObject({ source: 'saved', savedId: 'a3', captureMode: 'live', saveInput: null });
+    expect(review.replay?.frames).toHaveLength(0);
+    expect(review.replay?.paths.length).toBeGreaterThan(0);
+    expect(review.reps).toHaveLength(saved.summary.repCount);
+  });
+
+  test('a clip with no reps abstains and cannot be saved', () => {
+    const still = sampleInput('squat', null, null);
+    const review = reviewFromInput({ ...still, frames: still.frames.slice(0, 10), bar: null }, { captureMode: 'post_clip' });
+    expect(review.status).toBe('abstained');
+    expect(review.saveInput).toBeNull();
+    expect(review.saveBlocked).toBe(MC.saveAbstained);
+  });
+});
+
+/** Every key anywhere in a payload, to prove no media or landmark field can ride along. */
+const allKeys = (value: unknown, out: string[] = []): string[] => {
+  if (Array.isArray(value)) value.forEach(item => allKeys(item, out));
+  else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value)) { out.push(key); allKeys(item, out); }
+  return out;
+};
+const MEDIA_KEY = /video|clip|uri|image|photo|frames|landmark|joint|pose|thumbnail|recording|replay/i;
+const liveOnly = (exercise: ExerciseKind, calibration: unknown, reps: unknown[], overrides: Record<string, unknown> = {}) =>
+  ({ ...emptySummary(exercise, calibration, reps), ...overrides }) as never;
+
+describe('a live set with no replay recording', () => {
+  const uncalibrated = calibrationFor(null, false);
+  const two = [liveRep(0), liveRep(1, { reachedTargetZone: false })];
+
+  test('with completed reps it saves directly as a live assessment: derived numbers only, nothing from the camera', () => {
+    const review = reviewFromLiveSummary(liveOnly('squat', uncalibrated, two), {
+      proportionAdjusted: true, link, bodyScanId: SAVED_PROPORTIONS.scanId, exerciseLabel: 'Back squat',
+    });
+    expect(review).toMatchObject({ source: 'live_summary', captureMode: 'live', status: 'reviewed', sample: false, saveBlocked: null, replay: null });
+    const input = review.saveInput!;
+    expect(input).toMatchObject({ schemaVersion: 1, exerciseKind: 'squat', exerciseLabel: 'Back squat', captureMode: 'live', ...link,
+      bodyScanId: SAVED_PROPORTIONS.scanId, barPathSummary: [] });
+    expect(input.summary.repCount).toBe(2);
+    expect(input.summary.validFrameRatio).toBe(1);
+    expect(input.captureProtocol).toMatchObject({ cameraView: 'side', trackerMode: 'pose_only', plateCalibrated: false, plateDiameterMm: null });
+    expect(input.captureProtocol.protocolFingerprint).toMatch(FINGERPRINT);
+    expect(input.captureProtocol.protocolFingerprint).toBe('v1.2-live.squat.side.none.body_scan.2-3.p0');
+    expect(input.reps.map(r => [r.repIndex, r.status])).toEqual([[1, 'pass'], [2, 'warn']]);
+    expect(input.critique.issues).toEqual([expect.objectContaining({ code: 'target_zone', severity: 'medium', reps: [2] })]);
+    expect(input.critique.strengths.length).toBeGreaterThan(0);
+    for (const key of ['overallScore', 'depthConsistency', 'tempoControl', 'romScore'] as const) {
+      expect(input.capability[key]).toBeGreaterThanOrEqual(0);
+      expect(input.capability[key]).toBeLessThanOrEqual(100);
+    }
+    // No bar path was tracked in the live count, so none is invented.
+    expect(input.capability.barPathEfficiency).toBeNull();
+    expect(allKeys(input).filter(key => MEDIA_KEY.test(key))).toEqual([]);
+    // The real API decoder accepts exactly this payload.
+    expect(record('live-1', input)).toMatchObject({ id: 'live-1', captureMode: 'live' });
+  });
+
+  test('an unconfirmed plate withholds centimetres and metres per second everywhere, even if the tracker reported them', () => {
+    const forged = [liveRep(0, { barDriftMaxM: 0.04, meanConcentricVelocityMps: 0.55, rangeOfMotionM: 0.5 }),
+      liveRep(1, { barDriftMaxM: 0.05, meanConcentricVelocityMps: 0.5 })];
+    for (const calibration of [uncalibrated, { ...calibrationFor(sampleClipFor('squat'), true), pixelsPerMeter: null }]) {
+      const review = reviewFromLiveSummary(liveOnly('squat', calibration, forged, { maxBarDriftM: 0.05, meanConcentricVelocityMps: 0.52, velocityLossFraction: 0.1 }),
+        { proportionAdjusted: false });
+      const input = review.saveInput!;
+      expect(review.calibration).toEqual({ calibrated: false, plateDiameterMm: null });
+      expect(input.captureProtocol).toMatchObject({ plateCalibrated: false, plateDiameterMm: null });
+      expect(input.summary).toMatchObject({ maxHorizontalDriftCm: null, meanConcentricVelocityMs: null, velocityLossPct: null });
+      expect(input.reps.every(r => r.horizontalDriftCm === null && r.meanVelocityMs === null)).toBe(true);
+      expect(review.reps.every(r => r.driftCm === null && r.velocityMps === null)).toBe(true);
+      expect(input.captureProtocol.protocolFingerprint.endsWith('.p0')).toBe(true);
+      expect(review.notes).toContain(POSE_COPY.review.speedWithheld);
+      expect(record('live-uncalibrated', input).captureProtocol.plateCalibrated).toBe(false);
+    }
+  });
+
+  test('a confirmed plate keeps its physical units, and the cohort fingerprint carries the plate', () => {
+    const calibration = calibrationFor(sampleClipFor('squat'), true);
+    const reps = [liveRep(0, { barDriftMaxM: 0.04, meanConcentricVelocityMps: 0.55 }), liveRep(1, { barDriftMaxM: 0.06, meanConcentricVelocityMps: 0.5 })];
+    const review = reviewFromLiveSummary(liveOnly('squat', calibration, reps, { velocityLossFraction: 0.09 }), { proportionAdjusted: false });
+    const input = review.saveInput!;
+    expect(input.captureProtocol).toMatchObject({ plateCalibrated: true, plateDiameterMm: 450, trackerMode: 'pose_and_plate' });
+    expect(input.captureProtocol.protocolFingerprint).toBe('v1.2-live.squat.side.none.reference.2-3.p450');
+    expect(input.summary).toMatchObject({ maxHorizontalDriftCm: 6, meanConcentricVelocityMs: 0.53, velocityLossPct: 9 });
+    expect(input.reps.map(r => [r.horizontalDriftCm, r.meanVelocityMs])).toEqual([[4, 0.55], [6, 0.5]]);
+    expect(record('live-calibrated', input).captureProtocol.plateDiameterMm).toBe(450);
+  });
+
+  test('no completed rep, or too little of the person seen, abstains and cannot be saved', () => {
+    const none = reviewFromLiveSummary(liveOnly('squat', uncalibrated, []), { proportionAdjusted: false });
+    expect(none).toMatchObject({ status: 'abstained', saveInput: null, saveBlocked: MC.saveAbstained, reps: [], summary: POSE_COPY.withheld.no_reps });
+    const unseen = reviewFromLiveSummary(liveOnly('squat', uncalibrated, two, { framesEvaluated: 300, framesWithPose: 120 }), { proportionAdjusted: false });
+    expect(unseen).toMatchObject({ status: 'abstained', saveInput: null, saveBlocked: MC.saveAbstained, reps: [], scores: { overall: null } });
+    expect(unseen.summary).toBe(withheldSentence('joints_not_seen'));
+    const blind = reviewFromLiveSummary(liveOnly('squat', uncalibrated, two, { framesEvaluated: 0, framesWithPose: 0 }), { proportionAdjusted: false });
+    expect(blind).toMatchObject({ status: 'abstained', saveInput: null });
+    // Reps the tracker barely saw can't be graded, so there is nothing honest to score or save.
+    const faint = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0, { meanPoseConfidence: 0.2 })]), { proportionAdjusted: false });
+    expect(faint).toMatchObject({ status: 'abstained', saveInput: null, saveBlocked: MC.saveAbstained, scores: { overall: null } });
+    // One faint rep among good ones leaves the set-wide scores unmeasured, so there is nothing honest to save either.
+    const mixed = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0), liveRep(1, { meanPoseConfidence: 0.2 })]), { proportionAdjusted: false });
+    expect(mixed).toMatchObject({ status: 'reviewed', saveInput: null, saveBlocked: MC.saveAbstained, scores: { overall: null } });
+    expect(mixed.reps.map(r => r.status)).toEqual(['pass', 'withheld']);
+  });
+
+  test('is deterministic and covers every lift with a payload the API accepts', () => {
+    for (const exercise of EXERCISE_KINDS) {
+      const summary = liveOnly(exercise, uncalibrated, [liveRep(0, { minElbowDeg: 80, maxElbowDeg: 175 }), liveRep(1, { eccentricSec: 0.8, maxHipDeg: 150, minElbowDeg: 90, maxElbowDeg: 150 })]);
+      const a = reviewFromLiveSummary(summary, { proportionAdjusted: false, link });
+      const b = reviewFromLiveSummary(summary, { proportionAdjusted: false, link });
+      expect(a).toEqual(b);
+      expect(a.status).toBe('reviewed');
+      expect(record(`live-${exercise.replace(/_/g, '-')}`, a.saveInput!).exerciseKind).toBe(exercise);
+      for (const text of [a.summary, ...a.strengths, ...a.issues.flatMap(i => [i.title, i.cue, i.seen ?? '', i.note ?? '']), ...a.notes]) {
+        expect([text, findProhibitedClaims(text)]).toEqual([text, []]);
+      }
+    }
+  });
+
+  test('a fast lowering and a short lockout show up as graded issues with cues', () => {
+    const review = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0, { eccentricSec: 0.7, maxHipDeg: 140 }), liveRep(1)]), { proportionAdjusted: false });
+    expect(review.issues.map(i => [i.code, i.severity, i.reps])).toEqual([['eccentric_tempo', 'issue', [1]], ['lockout', 'issue', [1]]]);
+    expect(review.reps.map(r => r.status)).toEqual(['issue', 'pass']);
+    expect(review.issues.every(i => i.cue.length > 0)).toBe(true);
+    expect(review.saveInput!.critique.issues.map(i => i.severity)).toEqual(['high', 'high']);
+  });
+});
+
+test('Form Check copy and generated reviews make no prohibited claims', () => {
+  const texts = [...collectStrings(MC), ...Object.values(MC as Record<string, unknown>)
+    .filter((v): v is (...a: unknown[]) => string => typeof v === 'function')
+    .map(f => String(f(2, 3)))];
+  for (const exercise of EXERCISE_KINDS) {
+    const review = reviewFromInput(sampleInput(exercise, 450, coreProportions(SAVED_PROPORTIONS)), { captureMode: 'post_clip', sample: true });
+    texts.push(...review.strengths, ...review.issues.flatMap(i => [i.title, i.cue, i.seen ?? '', i.note ?? '']), ...review.notes, review.summary);
+  }
+  for (const text of texts) expect([text, findProhibitedClaims(text)]).toEqual([text, []]);
+});

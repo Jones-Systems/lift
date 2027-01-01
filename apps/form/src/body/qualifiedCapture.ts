@@ -2,9 +2,9 @@ import { requireNativeView } from 'expo';
 import type { ComponentType, RefObject } from 'react';
 import type { ViewProps } from 'react-native';
 import { bindFormNativeModule } from '../native/runtime';
-import { BODY_CAPABILITIES } from './capabilities';
+import { BODY_CAPABILITIES, isUsable } from './capabilities';
 import {
-  PHOTO_CAPTURE_QUALIFICATION, createPhotoCapturePort, type CaptureCleanup, type PhotoCapturePort,
+  createPhotoCapturePort, photoCaptureEnabled, type CaptureCleanup, type PhotoCapturePort,
   type PhotoCapturePreviewRenderer,
 } from './capture';
 
@@ -22,10 +22,10 @@ export type PhotoPreviewProps = ViewProps & { ref: RefObject<PhotoCapturePreview
 export type PhotoBinding = Readonly<{ port: PhotoCapturePort; Preview: ComponentType<PhotoPreviewProps> }>;
 
 // Tests substitute this resolver. Neither host props nor a native module can set the synthetic exemption.
+// Without the iOS native module (web, Android, Expo Go, older builds) this returns null and Body keeps manual entry.
 export function qualifiedCapture(): PhotoBinding | null {
-  if (BODY_CAPABILITIES.cameraCapture.status !== 'qualified'
-    || BODY_CAPABILITIES.automaticEstimates.status !== 'qualified'
-    || !Object.values(PHOTO_CAPTURE_QUALIFICATION).every(Boolean)) return null;
+  if (!isUsable(BODY_CAPABILITIES.cameraCapture) || !isUsable(BODY_CAPABILITIES.automaticEstimates)
+    || !photoCaptureEnabled()) return null;
   try {
     const { module } = bindFormNativeModule<PhotoCapturePort>('FormPhotoCapture');
     if (!module || module.synthetic !== undefined || !module.permissionStatus || !module.requestPermission

@@ -1,7 +1,7 @@
 import { createPhotoCapturePort, UNAVAILABLE_PHOTO_CAPTURE_PORT } from './native';
 import { snapshotCaptureChoice, snapshotCaptureScope } from './choices';
 import { measurePhotoPair } from './analysis';
-import { PHOTO_CAPTURE_QUALIFICATION, type PhotoAnalysisConsent, type PhotoAnalysisResult } from './types';
+import { photoCaptureEnabled, type PhotoAnalysisConsent, type PhotoAnalysisResult } from './types';
 import type { CaptureChoice, CaptureCleanup, CaptureContext, CaptureFence, CaptureFrame,
   CaptureCloseReason, CaptureLease, CaptureReadiness, CaptureState, CaptureView, PhotoCapturePort,
   CapturePermission, CapturePermissionOperation, CapturePermissionRetirement, CapturePreview, CaptureRetakeResult, CaptureScope, PhotoCaptureGuidancePort } from './types';
@@ -156,7 +156,7 @@ export class FormPhotoCaptureAdapter {
     if (this.phase !== 'active' || !lease?.operationId || !scope || !analyze || !this.port.isAnalysisCurrent) {
       throw new PhotoCaptureError('analysis_unavailable');
     }
-    if (this.port.synthetic !== true && !Object.values(PHOTO_CAPTURE_QUALIFICATION).every(Boolean)) {
+    if (this.port.synthetic !== true && !photoCaptureEnabled()) {
       throw new PhotoCaptureError('analysis_unqualified');
     }
     const front = this.frames.find(f => f.view === 'front'), side = this.frames.find(f => f.view === 'side');
