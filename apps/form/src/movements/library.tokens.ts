@@ -30,7 +30,8 @@ export const k = {
   icon: 20, iconSmall: 16, stroke: 2, hair: 1, pressed: 0.96, faded: 0.5,
   areaMark: 38, mark: 18, rowArt: 64, rowMark: 60, stepArt: 60, tileLift: 6, badge: 30,
   barWide: 4, barGap: 2, barLow: 5, barStep: 3, toggle: 92, number: 28, lineWide: 2, dot: 14,
-  hero: 0.43, heroLeast: 250, heroMost: 400, works: 250, picker: 0.46, sheet: 0.86, shape: 0.94,
+  hero: 0.4, heroLeast: 250, heroMost: 400, works: 250, picker: 0.46, sheet: 0.86, shape: 0.94,
+  /** Below this width the longer hints do not fit. */ narrow: 360,
   /** From this text size up, things that sit side by side go under each other. */ roomy: 1.35,
   /** Type inside fixed shapes grows only this far. */ tight: 1.4, sheetMs: 220, /** Longest wait for a measurement, in milliseconds. */ patience: 120,
 } as const;

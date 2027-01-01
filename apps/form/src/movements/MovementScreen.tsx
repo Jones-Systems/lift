@@ -25,12 +25,12 @@ export function MovementScreen({ host, id }: { host: LibraryHost; id: string }) 
 function Page({ host, item }: { host: LibraryHost; item: MovementItem }) {
   const { keep, setKeep, insets, calm } = host, look = useLook(), { height } = useWindowDimensions(), scroll = useRef<ScrollView>(null), works = useRef<View>(null), ground = useRef<View>(null);
   const planned = host.today.includes(item.id), favorite = keep.favorites.includes(item.id), [undo, setUndo] = useState<(() => void) | null>(null), [muscles, setMuscles] = useState(false);
-  const h = Math.round(Math.max(k.heroLeast, Math.min(k.heroMost, Math.min(height, 956) * k.hero)));
+  const h = Math.round(Math.max(k.heroLeast, Math.min(k.heroMost, (Math.min(height, 956) - insets.bottom) * k.hero)));
   const toWorks = () => { if (works.current && ground.current) works.current.measureLayout(ground.current, (_x, y) => scroll.current?.scrollTo({ y: y - space.s8, animated: !calm }), () => {}); };
   useEffect(() => { if (!planned) setUndo(null); }, [planned]);
   return <View style={[s.screen, { backgroundColor: look.page, paddingTop: insets.top }]} testID={`movement-${item.id}`}>
     <View style={s.bar}>
-      <IconButton icon="back" label={host.during ? 'Back to your set' : 'Back'} bare onPress={host.back} testID="movement-back" />
+      <IconButton icon="back" label={host.during ? 'Back to your set' : 'Back'} onPress={host.back} testID="movement-back" />
       <View style={s.fill}>{host.during ? <Txt role="bodyStrong" style={{ color: look.ink }}>Back to your set</Txt> : null}</View>
       <IconButton icon="heart" bare filled={favorite} on={favorite} label={favorite ? 'Remove from favorites' : 'Add to favorites'} testID="favorite"
         onPress={() => setKeep({ favorites: favorite ? keep.favorites.filter(x => x !== item.id) : [...keep.favorites, item.id] })} />
@@ -80,7 +80,7 @@ function Missing({ host }: { host: LibraryHost }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1 }, fill: { flex: 1 }, bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s8 }, body: { paddingHorizontal: k.gutter, gap: space.s8 },
+  screen: { flex: 1 }, fill: { flex: 1 }, bar: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: k.gutter }, body: { paddingHorizontal: k.gutter, gap: space.s8 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s20, rowGap: space.s4, marginTop: space.s8 }, title: { marginTop: space.s24 }, small: { marginTop: space.s8 },
   added: { borderRadius: k.field, paddingHorizontal: space.s16, paddingTop: space.s12 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 }, care: { borderRadius: k.field, paddingHorizontal: space.s16, paddingVertical: space.s12 },
   step: { flexDirection: 'row', gap: space.s12, paddingVertical: space.s2 }, number: { width: k.number, height: k.number, borderRadius: k.radius, alignItems: 'center', justifyContent: 'center' },

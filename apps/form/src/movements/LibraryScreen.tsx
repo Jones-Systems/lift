@@ -20,7 +20,7 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
   const { keep, setKeep, insets, calm } = host, look = useLook(), roomy = useRoomy(), window = useWindowDimensions(), input = useInputType('body');
   const { filters, favorites } = usePlace(), [sheet, setSheet] = useState<LibraryChoiceName | null>(null), open = (what: LibraryChoiceName) => host.choose ? host.choose(what) : setSheet(what);
   const [wide, setWide] = useState(Math.min(window.width, 402)), [still, setStill] = useState(false), [typing, setTyping] = useState(false);
-  const scroll = useRef<ScrollView>(null), content = useRef<View>(null), y = useRef(depth.y), items = useRef(new Map<string, View>()), goal = useRef<{ id: string; off: number } | null>(null);
+  const scroll = useRef<ScrollView>(null), content = useRef<View>(null), y = useRef(depth.y), items = useRef(new Map<string, View>()), at = useRef({ results: 0, bar: 0 }), goal = useRef<{ id: string; off: number } | null>(null);
   const playing = !calm && !still && host.showing !== false, pictures = keep.view === 'pictures';
   const found = useMemo(() => find(filters, favorites, keep), [filters, favorites, keep]);
   const groups = useMemo(() => grouped(found, keep.sort, !!filters.query.trim()), [found, keep.sort, filters.query]);
@@ -29,6 +29,7 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
   // Comes back to where it was, once.
   useLayoutEffect(() => { const from = y.current; if (from) { const id = requestAnimationFrame(() => scroll.current?.scrollTo({ y: from, animated: false })); return () => cancelAnimationFrame(id); } return undefined; }, []);
 
+  /** How far down the results a movement is. */
   const placeOf = (id: string) => new Promise<number | null>(done => {
     const node = items.current.get(id), ground = content.current;
     if (!node || !ground) { done(null); return; }
@@ -39,8 +40,8 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
   /** Pictures or a list: the movement at the top of the screen stays at the top of the screen. */
   const show = async (view: 'pictures' | 'list') => {
     if (view === keep.view) return;
-    const order = groups.flatMap(group => group.items.map(item => item.id)), tops = await Promise.all(order.map(placeOf)), edge = y.current + k.control * 2;
-    const first = y.current < k.control ? -1 : tops.findIndex(top => top !== null && top >= edge);
+    const order = groups.flatMap(group => group.items.map(item => item.id)), tops = await Promise.all(order.map(placeOf)), edge = y.current + at.current.bar;
+    const first = y.current < k.control ? -1 : tops.findIndex(top => top !== null && top + at.current.results + k.control >= edge);
     goal.current = first < 0 ? null : { id: order[first], off: (tops[first] ?? 0) - y.current };
     setKeep({ view });
   };
@@ -55,18 +56,18 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
   const put = (id: string) => (node: View | null) => { if (node) items.current.set(id, node); else items.current.delete(id); };
   const columns = roomy ? 1 : 2, tile = (wide - k.gutter * 2 - k.gap * (columns - 1)) / columns, count = (n: number) => `${n} ${n === 1 ? 'movement' : 'movements'}`;
 
-  return <View style={[s.screen, { backgroundColor: look.page, paddingTop: insets.top }]} onLayout={event => setWide(event.nativeEvent.layout.width)} testID="library">
+  return <View style={[s.screen, { backgroundColor: look.page, paddingTop: insets.top }]} onLayout={event => { const { width } = event.nativeEvent.layout; /* Hidden under another screen, it has no width. */ if (width) setWide(width); }} testID="library">
     <ScrollView ref={scroll} style={s.fill} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} showsVerticalScrollIndicator={false}
       onScroll={event => { y.current = event.nativeEvent.contentOffset.y; depth.y = y.current; }} contentContainerStyle={{ paddingBottom: insets.bottom + space.s24 }}>
       <View style={s.head}>
         <View style={s.title}>
-          <IconButton icon="back" label="Back" bare onPress={host.back} testID="library-back" />
+          <IconButton icon="back" label="Back" onPress={host.back} testID="library-back" />
           <Txt role="exerciseTitle" accessibilityRole="header" style={[s.fill, { color: look.ink }]}>Movements</Txt>
           <IconButton icon="heart" filled={favorites} label={favorites ? 'Show all movements' : 'Show only favorites'} on={favorites} bare={favorites} onPress={() => onlyFavorites(!favorites)} testID="only-favorites" />
         </View>
         <View style={[s.search, { backgroundColor: look.quiet, borderColor: typing ? look.ink : look.quiet }]}>
           <Icon name="search" color={look.soft} />
-          <TextInput value={filters.query} onChangeText={query => change({ query })} placeholder="Search, or say what you want to do" placeholderTextColor={look.soft} accessibilityLabel="Search movements"
+          <TextInput value={filters.query} onChangeText={query => change({ query })} placeholder={roomy || wide < k.narrow ? 'Search movements' : 'Search, or say what you want to do'} placeholderTextColor={look.soft} accessibilityLabel="Search movements"
             returnKeyType="search" autoCorrect={false} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} {...input.scaling} style={[input.style, s.input, noRing, { color: look.ink }]} testID="search" />
           {filters.query ? <IconButton icon="close" label="Clear the search" bare onPress={() => change({ query: '' })} /> : null}
         </View>
@@ -90,7 +91,7 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
         </View>
       </View>
 
-      <View style={[s.bar, { backgroundColor: look.page, borderBottomColor: look.line }]}>
+      <View onLayout={event => { at.current.bar = event.nativeEvent.layout.height || at.current.bar; }} style={[s.bar, { backgroundColor: look.page, borderBottomColor: look.line }]}>
         <View style={s.barLine}>
           <View style={s.fill} accessibilityLiveRegion="polite"><Txt role="bodyStrong" style={{ color: look.ink }} testID="summary">{active.length ? summary(found.length, filters, favorites) : count(found.length)}</Txt></View>
           <View style={[s.toggle, { backgroundColor: look.quiet }]} accessibilityRole="radiogroup" accessibilityLabel="Show as">
@@ -106,7 +107,7 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
         </View>
       </View>
 
-      <View ref={content} collapsable={false} style={s.results}>
+      <View ref={content} onLayout={event => { at.current.results = event.nativeEvent.layout.y || at.current.results; }} collapsable={false} style={s.results}>
         {groups.map(group => <View key={group.key} style={s.group}>
           {group.family ? <View style={s.groupHead} accessibilityRole="header"><AreaTag area={group.family} /></View> : null}
           {group.level ? <View style={s.groupHead} accessibilityRole="header"><LevelTag level={group.level} strong /><Txt role="meta" style={{ color: look.soft }}>{levelMeans[group.level]}</Txt></View> : null}
@@ -149,7 +150,7 @@ function Nothing({ filters, favorites, host, drop, clear, gentle }: { filters: F
 
 const s = StyleSheet.create({
   screen: { flex: 1 }, fill: { flex: 1 }, center: { textAlign: 'center' },
-  head: { paddingHorizontal: k.gutter }, title: { flexDirection: 'row', alignItems: 'center', marginLeft: -space.s12, gap: space.s4, paddingVertical: space.s4 },
+  head: { paddingHorizontal: k.gutter }, title: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s4 },
   search: { minHeight: k.control, borderRadius: k.radius, borderWidth: k.stroke, flexDirection: 'row', alignItems: 'center', paddingLeft: space.s16, gap: space.s8 }, input: { flex: 1, minWidth: 0, paddingVertical: space.s8 },
   label: { marginTop: space.s12, marginBottom: space.s4 },
   areas: { flexDirection: 'row', marginHorizontal: -space.s4 }, areasRoomy: { flexWrap: 'wrap' }, area: { flex: 1, minWidth: 0, alignItems: 'center', gap: space.s4, paddingVertical: space.s8, borderRadius: k.field, borderWidth: k.stroke }, areaRoomy: { flexBasis: '33%', flexGrow: 0 },
