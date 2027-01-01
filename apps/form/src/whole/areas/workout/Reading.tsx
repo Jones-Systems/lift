@@ -1,0 +1,91 @@
+// What there is to read while someone trains: the cues, a rest, a timed hold, and a movement that may not suit them today.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { helpFor } from '../../core/care';
+import { cuesFor, moreRest, nameOf, skipMove, swapNow } from '../../core/facts';
+import { useForm } from '../../core/store';
+import type { Live } from '../../core/types';
+import { Button, Icon, Segments, Txt } from '../../kit';
+import { makeStyles, size, space, useLook } from '../../look';
+import { answerTry, lastLogged, readyFor, standFor, wentUp, type Tried } from './moves';
+import { clock, loadParts, SetRow } from './parts';
+import { grown, sizes, spokenStart, WORDY } from './tokens';
+import { canSpeak, readAloud, type Spoken } from './voice';
+
+/** What only the workout keeps: how cues are read, whether it listens, answers about a first weight, and movements someone chose to keep. */
+export type Kept = { voice: Spoken; listening: boolean; felt: Record<string, Tried>; keep: string[]; tried: string[]; warm: boolean };
+export const keptStart: Kept = { voice: spokenStart, listening: false, felt: {}, keep: [], tried: [], warm: false };
+export const useKept = () => useForm().mine<Kept>('workout', keptStart);
+
+/* ---------------- cues ---------------- */
+
+export function useReader(lines: readonly string[], key: string, aloud: boolean) {
+  const [kept] = useKept(), [on, setOn] = useState<number | null>(null), stop = useRef<(() => void) | null>(null), now = useRef({ lines, voice: kept.voice }); now.current = { lines, voice: kept.voice };
+  const halt = useCallback(() => { stop.current?.(); stop.current = null; }, []), play = useCallback(() => { halt(); stop.current = readAloud(now.current.lines, now.current.voice, setOn); }, [halt]);
+  // Read by itself only for someone who turned that on.
+  useEffect(() => { if (aloud && canSpeak()) play(); return halt; }, [aloud, halt, key, play]);
+  return { on, play, halt };
+}
+export function CueHead({ id, reading, onPlay, onStop }: { id: string; reading: boolean; onPlay: () => void; onStop: () => void }) {
+  const { go } = useForm(), styles = useStyles(), { short, roomy } = useLook();
+  return <View style={styles.cueHead}>{short ? null : <Txt role="sectionTitle" accessibilityRole="header">Your cues</Txt>}
+    <View style={styles.links}><Button small kind="plain" icon="pencil" label={short || roomy ? 'Edit' : 'Edit cues'} spoken="Edit your cues" testID="edit-cues" onPress={() => go('cues', { id })} style={styles.link} />
+      {canSpeak() ? <Button small kind="plain" icon={reading ? 'volume-x' : 'volume-2'} label={reading ? 'Stop' : 'Hear'} spoken={reading ? 'Stop reading' : 'Hear your cues'} testID="hear-cues" onPress={reading ? onStop : onPlay} style={styles.link} /> : null}</View></View>;
+}
+export function CueLines({ lines, on }: { lines: readonly string[]; on: number | null }) {
+  const styles = useStyles(), { scale, short } = useLook(), many = lines.length > 3 || lines.some((x) => x.length > 60);
+  if (!lines.length) return <Txt tone="soft">You’ve hidden every cue for this movement. Edit cues brings them back.</Txt>;
+  return <View testID="cue-list" style={styles.lines}>{lines.map((text, i) => <View key={`${i}-${text}`} style={[styles.line, !i && styles.lineFirst]}><Txt role="button" tone={on === i ? 'action' : 'ink'} style={short ? undefined : grown(many ? sizes.cueMany : sizes.cue, scale)}>{text}</Txt></View>)}</View>;
+}
+
+/* ---------------- a rest ---------------- */
+
+export function RestHead({ left }: { left: number }) {
+  const styles = useStyles(), { scale, short, roomy } = useLook();
+  return <View style={styles.restHead}>{short ? null : <Txt role="bodyStrong">Rest</Txt>}
+    <Txt testID="rest-clock" role="stat" digits accessibilityLabel={`Rest, ${Math.ceil(left / 1000)} seconds left`} style={grown(short ? sizes.clockShort : sizes.clock, short ? 1 : Math.min(scale, 1.2))}>{clock(left + 999)}</Txt>
+    {short || roomy ? null : <RestTime />}</View>;
+}
+/** A little less or a little more rest. When room is short it comes after what to do next. */
+function RestTime() {
+  const { set } = useForm(), styles = useStyles(), { short, scale } = useLook(), few = short || scale > WORDY;
+  return <View style={styles.links}><Button small kind="quiet" label={few ? '−15' : '−15 sec'} spoken="15 seconds less" testID="less-rest" onPress={() => set((f) => moreRest(f, -15))} style={styles.pill} /><Button small kind="quiet" label={few ? '+30' : '+30 sec'} spoken="30 seconds more" testID="more-rest" onPress={() => set((f) => moreRest(f, 30))} style={styles.pill} /></View>;
+}
+const feels: readonly { id: Tried; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'right', label: 'Good' }, { id: 'heavy', label: 'Hard' }];
+export function RestBody({ live }: { live: Live }) {
+  const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), [kept, keep] = useKept(), m = live.moves[live.at], units = s.profile.units, just = lastLogged(live), fresh = live.set === 0, help = helpFor(s, m.id);
+  const cues = cuesFor(s, m.id).filter((x) => !x.hidden).map((x) => x.text), ready = readyFor(s, cues), slot = `${m.key}-${live.set}`, felt = kept.felt[slot], find = !!m.find && !fresh && !!just?.set.load;
+  const done = just ? live.done[just.key] : [], of = just ? live.moves[just.at]?.sets.length ?? done.length : 0, up = just && fresh ? wentUp(s, just.id, done, units) : null;
+  const tell = (how: Tried) => { keep({ felt: { ...kept.felt, [slot]: how } }); set((f) => answerTry(f, how)); };
+  const again = find && just!.set.load ? loadParts(just!.set.load, m.id, units).join(' ') : '', next = live.draft.load ? loadParts(live.draft.load, m.id, units).join(' ') : 'no weight';
+  return <View style={[styles.rest, find && styles.close]}>
+    {find ? <View style={styles.ready}><Txt role={short ? 'bodyStrong' : 'sectionTitle'}>{!felt ? `How was ${again}?` : felt === 'right' ? `${next} is your weight` : `Next set is ${next}`}</Txt><Segments testID="try" label={`How was ${again}?`} options={feels} value={(felt ?? '') as Tried} onChange={tell} /></View>
+      : <View style={styles.ready} testID="ready"><Txt role="sectionTitle">{fresh ? `Next, ${ready.title.toLowerCase()}` : ready.title}</Txt>{short ? <RestTime /> : null}<Txt role={short ? 'body' : 'button'}>{ready.sub}</Txt>{fresh && help ? <Txt role="bodyStrong" tone="action" testID="rest-help">{help}</Txt> : null}</View>}
+    {(short && find) || (roomy && !short) ? <RestTime /> : null}
+    {just ? <View style={styles.today}><View style={styles.todayHead}><Txt role="caption">{fresh ? `${nameOf(just.id)}, today` : 'Today'}</Txt>{up ? <View style={styles.up}><Icon name="trending-up" tone="action" box={size.iconSmall} /><Txt role="caption" tone="action">{up}</Txt></View> : roomy ? null : <Txt role="caption" tone="soft">Tap a set to correct it</Txt>}</View>
+      <SetRow onStage id={just.id} sets={Array.from({ length: Math.max(of, done.length) }, (_, i) => done[i] ?? null)} now={fresh ? undefined : live.set} onPress={(i) => go('change', { part: 'sets', key: just.key, set: `${i}` })} /></View> : null}
+  </View>;
+}
+
+/* ---------------- a timed hold ---------------- */
+
+export function HoldHead({ ready, left }: { /** Seconds until it begins, 0 once it has. */ ready: number; left: number }) {
+  const styles = useStyles(), { scale, short } = useLook();
+  return <View style={styles.restHead} accessibilityLiveRegion="polite"><Txt role="bodyStrong">{ready ? 'Get into place' : 'Hold'}</Txt><Txt testID="hold-clock" role="stat" digits style={grown(short ? sizes.clockShort : sizes.big, short ? 1 : Math.min(scale, 1.2))}>{`${ready || left}`}</Txt>{short ? null : <Txt>{ready ? 'It starts by itself' : 'seconds left'}</Txt>}</View>;
+}
+
+/* ---------------- a movement that may not suit ---------------- */
+
+export function CheckBody({ live, choose }: { live: Live; /** They may still do it if they like. */ choose: boolean }) {
+  const { s, change } = useForm(), { short, roomy } = useLook(), styles = useStyles(), [kept, keep] = useKept(), m = live.moves[live.at], other = standFor(s, m.id, live.moves.map((x) => x.id)), name = nameOf(m.id), skip = () => change(`Skipped ${name}.`, skipMove);
+  return <View style={styles.rest} testID="check">{short || roomy ? null : <Txt role="button">{other ? 'Here’s something close that suits you better today.' : 'Nothing close suits you today, so it’s fine to leave this one out.'}</Txt>}
+    <View style={styles.choices}>{other ? <Button testID="check-swap" label={`Do ${nameOf(other).toLowerCase()} instead`} onPress={() => change(`${nameOf(other)} instead of ${name}.`, (f) => swapNow(f, other))} /> : <Button testID="check-skip" label="Skip it" onPress={skip} />}
+      {choose ? <Button kind="quiet" style={styles.onStage} testID="check-keep" label="I’ll do this one" onPress={() => keep({ keep: [...kept.keep, m.key] })} /> : other ? <Button kind="quiet" style={styles.onStage} testID="check-skip" label="Skip it" onPress={skip} /> : null}</View></View>;
+}
+
+const useStyles = makeStyles(({ c, short, narrow, roomy }) => ({
+  cueHead: { gap: space.s4, alignItems: 'flex-start' as const }, links: { flexDirection: 'row', gap: narrow ? space.s8 : space.s16, flexWrap: 'wrap' as const }, link: { paddingHorizontal: 0 }, pill: { backgroundColor: c.panel, paddingHorizontal: short ? space.s12 : space.s16 },
+  lines: { paddingTop: short ? 0 : space.s4 }, line: { borderTopWidth: size.line, borderTopColor: c.stageDeep, paddingVertical: short ? space.s8 : space.s12 }, lineFirst: { borderTopWidth: 0, ...(short && { paddingTop: 0 }) },
+  restHead: { alignItems: 'flex-start' as const }, rest: { flexGrow: 1, gap: short || roomy ? space.s12 : space.s16, paddingTop: short ? 0 : space.s4 }, ready: { gap: space.s8 }, today: { marginTop: 'auto' as const, gap: space.s4 }, todayHead: { flexDirection: roomy ? 'column' as const : 'row' as const, justifyContent: 'space-between', gap: space.s8 }, up: { flexDirection: 'row', gap: space.s4, alignItems: 'center' },
+  close: { gap: space.s8 }, choices: { gap: space.s8 }, onStage: { backgroundColor: c.panel },
+}));

@@ -143,7 +143,7 @@ describe('every control does something', () => {
   test('limits and sore spots are health answers: listed, copied and erased', async () => {
     await open('permissions', 'health'); expect(screen.getByTestId('health-answers').props.accessibilityLabel).toMatch(/5$/); await tap('health-answers');
     for (const x of [/Getting down to the floor and up again, Can’t do it/, /Kneeling, Fine with help/, /Reaching overhead, Would rather not/, /Left knee, Hurts when used/, /Told to avoid, Heavy lifting above my head/]) expect(screen.getByText(x)).toBeTruthy();
-    await tap('copy-make'); expect(screen.getByText('form-health.csv')).toBeTruthy(); await tap('health-change'); expect(screen.getByTestId('body')).toBeTruthy();
+    await tap('copy-make'); expect(screen.getByText('form-health.csv')).toBeTruthy(); await tap('health-change'); expect(screen.getByTestId('limits')).toBeTruthy();
     const base = sample(), gone = erase({ ...base, profile: { ...base.profile, limits: ['floor'], helped: ['kneel'], rather: ['overhead'], onHold: true }, areas: { ...base.areas, body: { sore: ['knee'], avoid: 'Heavy lifting' } } });
     expect(healthLines(gone)).toEqual([]); expect([gone.profile.limits, gone.profile.helped, gone.profile.rather, gone.areas.body]).toEqual([[], [], [], undefined]);
   });

@@ -33,7 +33,7 @@ belong to the app's coordinator.
 | Folder | Area | Screens |
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
-| `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
+| `workout` | Doing a workout | `workout` `warm-up` `change` `weight` `reps` `seconds` `hands-free` `pause` `cues` `finish` |
 | `learn` | Learning a movement, alignment, progress over time | `progress` `history` `session` `trend` `movements-done` `body-weight` `goals` `goal` `check-in` `felt` `alignment` `align-check` `learn` `practice` `article` |
 | `body` | Body and health | `body` `sore` `spot` `unwell` `health` `weigh` `reads` `safety` `seen` `limits` `get-help` |
 | `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` and Coach |
@@ -65,6 +65,7 @@ everything under People, and More with everything in `account`.
 | Your group at a glance (`CrewGlance` in `people/Crew.tsx`): who has started, one tap to cheer, or the way to a first group | `people` | Today, People |
 | Typing and talking (`Composer`, `Talking`, `Words` in `people/Composer.tsx`): the voice, whether someone is heard, and their words to fix | `people` | Coach, chats, a trainer, first launch |
 | What Coach knows about you (`about-you`) | `people` | Coach, and a row in More or Settings |
+| How a goal feels now: offered when a check-in is due (`workout/CheckInSpot.tsx`, from `learn/data.ts`) | `learn`, `workout` | The first set of a workout, and Change |
 | The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
 | Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
 | Everything someone should leave alone (`core/care.ts`) | `body` | Every suggestion, swap, goal and short session |

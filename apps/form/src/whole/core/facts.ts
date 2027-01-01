@@ -105,7 +105,8 @@ const settle = (live: Live): Live => (allDone(live) ? live : { ...live, draft: {
 export const logSet = (facts: Facts, now: number): Facts => withLive(facts, (live) => {
   const m = live.moves[live.at]; if (!m || live.phase !== 'move') return live;
   const done = { ...live.done, [m.key]: [...(live.done[m.key] ?? []), { ...live.draft }] }, last = live.set + 1 >= m.sets.length;
-  const next = { ...live, done, at: last ? live.at + 1 : live.at, set: last ? 0 : live.set + 1 }, kept = live.draft.load;
+  // Once a set is logged the movement counts as seen, however it was logged, so later sets open on the cues.
+  const next = { ...live, done, seen: live.seen.includes(m.key) ? live.seen : [...live.seen, m.key], at: last ? live.at + 1 : live.at, set: last ? 0 : live.set + 1 }, kept = live.draft.load;
   if (allDone(next)) return { ...next, phase: 'move', restEnds: null };
   // The weight someone chose stays for the next set of the same movement, unless the plan asks for a different one.
   const goal = goalNow(next), planned = m.sets[live.set]?.load, draft = last || goal.load !== planned ? { ...goal } : { ...goal, load: kept };
@@ -140,12 +141,19 @@ export const fewerNow = (facts: Facts): Facts => withLive(facts, (live) => {
 });
 export const minutesOf = (live: Live, now: number) => Math.max(1, Math.round(((live.pausedAt ?? now) - live.startedAt) / 60_000));
 /** What was really logged, in order. */
-export const doneMoves = (live: Live): DoneMove[] => live.moves.flatMap((m) => { const sets = live.done[m.key]; return sets?.length ? [{ id: m.id, sets }] : []; });
+export function doneMoves(live: Live): DoneMove[] {
+  const out: DoneMove[] = [];
+  // A movement left and picked up again later is still one movement in the log.
+  for (const m of live.moves) { const sets = live.done[m.key], same = out.find((x) => x.id === m.id); if (same && sets) same.sets = [...same.sets, ...sets]; else if (sets?.length) out.push({ id: m.id, sets }); }
+  return out;
+}
 /** Saves what was logged as a session. With nothing logged, there is nothing to save. */
 export function finishWorkout(facts: Facts, now: number): Facts {
   const { live } = facts; if (!live) return facts; const moves = doneMoves(live); if (!moves.length) return { ...facts, live: null };
   const session: Session = { id: `s-new-${facts.sessions.length}`, date: TODAY, name: live.name, minutes: minutesOf(live, now), moves, snack: live.snack };
-  return { ...facts, live: null, sessions: [session, ...facts.sessions], workouts: facts.workouts.map((w) => (w.id === live.workoutId ? { ...w, done: session.id } : w)) };
+  // A weight found today is where the next workouts start.
+  const found = (m: PlannedMove): PlannedMove => { const load = m.find ? moves.find((x) => x.id === m.id)?.sets.at(-1)?.load : undefined; return load ? { ...m, find: undefined, sets: m.sets.map((s) => ({ ...s, load })) } : m; };
+  return { ...facts, live: null, sessions: [session, ...facts.sessions], workouts: facts.workouts.map((w) => (w.id === live.workoutId ? { ...w, done: session.id } : w.done ? w : { ...w, moves: w.moves.map(found) })) };
 }
 /** Saves something done away from the workout screen, such as sets told to a group. It counts as a short session. */
 export const logDone = (facts: Facts, name: string, moves: DoneMove[], minutes: number): Facts => (moves.length ? { ...facts, sessions: [{ id: `s-new-${facts.sessions.length}`, date: TODAY, name, minutes, moves, snack: true }, ...facts.sessions] } : facts);
