@@ -1,98 +1,139 @@
 {
   "code": "ON7",
   "new": true,
-  "title": "Onboarding: Easy to see from the first screen",
+  "title": "Onboarding: Easy to see, one question at a time",
   "state": "draft",
-  "summary": "A first run that is easy on the eyes: choose the word size and the light by looking at them, and every page after that follows.",
+  "summary": "First launch inside the whole app: choose the word size and the light by looking, answer one clear question a page, and land on Today with the plan you just made.",
   "changes": [
-    "The first page asks for the word size by growing its own words, and the second asks for the light by showing three real pages.",
-    "Every page and picture after that follows those two choices, and the eye button changes them at any time.",
-    "Each question has one large picture that answers back: plates slide onto a bar, the week fills with training days, and the shelf shows what you have.",
-    "Anything sore passes a check before the plan, and moves that load it rest until it has been looked at.",
-    "The plan gives its reasons in your own answers, shows every set, and opens to a moving figure, cues and a swap.",
-    "Nothing starts by itself: the last page offers one move to try, the whole workout after a confirmation, or a day to save it for."
+    "Every page starts with its question, with the answer right under it. More detail opens from a question people really have, such as “How much is enough?”.",
+    "About you is now separate steps: name, then weight, height and age. Each says why it is asked. Apple Health can fill them in, and a quiet “I’d rather not say” explains what gets less accurate.",
+    "Weight is in pounds, with a small lb and kg switch right beside it.",
+    "A new page asks what is hard or not possible, and what a doctor said to avoid. The plan shows what it changed because of it.",
+    "Any question can be tapped, typed or spoken, with a moving wave, a clear “We can hear you”, and words you can correct in place. The voice here is a silent sample.",
+    "Choose any number of reasons, and home, gym and outdoors in any mix, each with a fuller list of equipment.",
+    "It is now part of the whole app: the same person, colors and buttons. Your word size and light carry on, and it ends on the real Today page with your plan. Nobody is asked to exercise along the way."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
     {
-      "title": "Hello and word size",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0"
+      "title": "First launch, from the start",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample"
     },
     {
-      "title": "Choose the light",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=light"
+      "title": "Which page is easiest on your eyes?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=light"
     },
     {
-      "title": "What sounds good",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=goal"
+      "title": "What should we call you?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=name"
     },
     {
-      "title": "Experience",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=start"
+      "title": "What would you like strength to do for you?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=goal"
     },
     {
-      "title": "Days and minutes",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=week"
+      "title": "How much strength training have you done?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=start"
     },
     {
-      "title": "Place and equipment",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=kit"
+      "title": "Fill in from Apple Health?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=health"
     },
     {
-      "title": "Anything sore",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care"
+      "title": "What do you weigh?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=weight"
     },
     {
-      "title": "New, severe or getting worse",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-check"
+      "title": "Saying your weight",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=weight-talk"
     },
     {
-      "title": "Get it checked first",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-pause"
+      "title": "When we can’t hear you",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=weight-quiet"
     },
     {
-      "title": "About you",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=you"
+      "title": "How tall are you?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=tall"
     },
     {
-      "title": "Your first plan",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan"
+      "title": "How old are you?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=age"
+    },
+    {
+      "title": "Are these right?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=details"
+    },
+    {
+      "title": "Is anything sore or injured?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=care"
+    },
+    {
+      "title": "New, severe or getting worse?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=care-check"
+    },
+    {
+      "title": "Let’s get that checked first",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=care-pause"
+    },
+    {
+      "title": "Are any of these hard for you?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=limits"
+    },
+    {
+      "title": "Has a doctor told you to avoid anything?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=doctor-note"
+    },
+    {
+      "title": "Which days suit you?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=week"
+    },
+    {
+      "title": "How long should a workout be?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=time"
+    },
+    {
+      "title": "Where would you like to train?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=place"
+    },
+    {
+      "title": "What do you have at home?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=kit-home"
+    },
+    {
+      "title": "What does your gym have?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=kit-gym"
+    },
+    {
+      "title": "What can you use outdoors?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=kit-outdoors"
+    },
+    {
+      "title": "Your first workout",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=plan"
     },
     {
       "title": "One move opened",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-open"
-    },
-    {
-      "title": "Ready when you are",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready"
-    },
-    {
-      "title": "Try one move",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-try"
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=plan-open"
     },
     {
       "title": "A plan with moves resting",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-resting"
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=plan-resting"
     },
     {
-      "title": "Nice work",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-done"
+      "title": "Waiting until you’ve been seen",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=plan-waiting"
     },
     {
-      "title": "Before the whole workout",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-start"
+      "title": "Would you like a reminder?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=remind-time"
     },
     {
-      "title": "Saved for a day",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-save"
+      "title": "Where should we keep your plan?",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=save"
     },
     {
-      "title": "See you then",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-bye"
-    },
-    {
-      "title": "Waiting to be checked",
-      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-waiting"
+      "title": "You’re all set",
+      "path": "?gallery=1&page=app&first=on7&chrome=0&voice=sample&state=save-signed"
     }
   ]
 }

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Say, useLook } from '../look';
 import { buildPlan, DAY_KEYS, DAY_NAMES, dropDay, listed, MINUTE_CHOICES, toggle, type DayKey } from '../model';
 import { Choice, Panel, Question, TextButton, Tick, Wonder } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { ENOUGH, questionOf, TWENTY } from '../questions';
 import { M, person as P, week as W } from '../tokens';
 import type { StepProps } from '../types';
@@ -46,7 +46,7 @@ export function WeekStep({ a, set, ask }: StepProps) {
 
 /** The people doing the moves of a plan, side by side. */
 export function MoveLine({ moves }: { moves: ReturnType<typeof buildPlan>['moves'] }) {
-  return <View style={s.line} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{moves.map((move) => move.pose ? <View key={move.name} style={s.lap}><Person pose={move.pose} size={P.moves} /></View> : null)}</View>;
+  return <View style={s.line} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{moves.map((move) => <View key={move.name} style={s.lap}><Person pose={move.pose} size={P.moves} /></View>)}</View>;
 }
 
 export function TimeStep({ a, set, ask }: StepProps) {
@@ -61,7 +61,6 @@ export function TimeStep({ a, set, ask }: StepProps) {
         ))}
       </View>
       <Wonder label="Is 20 minutes worth it?" onPress={() => ask(TWENTY)} testID="ets-ask-twenty" />
-      <Credit />
     </View>
   );
 }

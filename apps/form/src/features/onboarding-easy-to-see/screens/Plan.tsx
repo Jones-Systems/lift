@@ -2,12 +2,13 @@
 // which opens to the person doing it, what to do, and a way to swap it.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { turnOf } from '../../../whole/core/facts';
 import { Either } from '../controls/Switch';
 import { PLACES, type Place } from '../gear';
 import { Say, useLook } from '../look';
-import { buildPlan, loadLabel, setsLabel, SLOTS, soreWords, type Change, type PlanMove } from '../model';
+import { buildPlan, DAY_KEYS, DAY_NAMES, listed, loadLabel, setsLabel, soreWords, type Answers, type Change, type PlanMove } from '../model';
 import { Glyph, Panel, Push, Question, RoundButton, TextButton } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { partNames, questionOf } from '../questions';
 import { M, person as P, sets as S } from '../tokens';
 import type { StepProps } from '../types';
@@ -26,6 +27,7 @@ export function PlanStep({ a, set, ask, go, open, view }: StepProps) {
     <View style={s.page}>
       <Question title={questionOf('plan', a)}>{`About ${plan.minutes} minutes, ${plan.moves.length} ${plan.moves.length === 1 ? 'move' : 'moves'}. Change anything you like.`}</Question>
       {a.places.length > 1 ? <Either label="Where" testID="ets-plan-place" value={place} options={PLACES.filter((item) => a.places.includes(item.id)).map((item) => ({ id: item.id, label: item.title }))} onChange={(next) => { setPlace(next); setOpened(null); }} /> : null}
+      {a.places.length > 1 ? <Say testID="ets-turns">{turnWords(a)}</Say> : null}
       {plan.changes.length ? (
         <View style={s.group} testID="ets-changes">
           <Say role="head" accessibilityRole="header">Changed to suit you</Say>
@@ -46,17 +48,25 @@ export function PlanStep({ a, set, ask, go, open, view }: StepProps) {
         <Say role="head" accessibilityRole="header">Why these moves</Say>
         {plan.because.map((item) => <View key={item.id} style={[s.because, { borderColor: c.line }]}><Say role="small" soft>{item.said}</Say><Say>{item.so}</Say></View>)}
       </View>
-      <Credit />
     </View>
   );
 }
+
+/** Someone who trains in more than one place gets them in turn through the week. */
+function turnWords(a: Answers): string {
+  const days = a.days.length ? a.days : DAY_KEYS.filter((day) => day === 'wed' || day === 'fri');
+  const each = a.places.map((place, i) => ({ place, on: days.filter((day) => turnOf(days, day, a.places.length) === i).map((day) => DAY_NAMES[day]) })).filter((item) => item.on.length);
+  const said = each.map((item) => `${AT[item.place]} on ${listed(item.on)}`).join(', ');
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}. You can move any day later.`;
+}
+const AT: Readonly<Record<Place, string>> = { home: 'at home', gym: 'at the gym', outdoors: 'outdoors' };
 
 function Changed({ change }: { change: Change }) {
   const look = useLook();
   const { c } = look;
   return (
-    <View testID={`ets-change-${change.slot}`} style={[s.change, { backgroundColor: c.quiet, borderColor: c.line, borderWidth: c.quiet === c.tile ? c.lineWidth : 0 }]}>
-      {change.toPose && change.fromPose ? (
+    <View testID={`ets-change-${change.slot}`} style={[s.change, { backgroundColor: c.quiet }]}>
+      {change.toPose ? (
         <View style={s.swap}>
           <View style={s.old}><Person pose={change.fromPose} size={P.changeThumb} /></View>
           <Glyph name="arrow" color={c.action} />
@@ -75,7 +85,7 @@ function Move({ move, open, onToggle, onSwap, onSets, onSuggested }: { move: Pla
   return (
     <View style={[s.move, { backgroundColor: c.tile, borderColor: open ? c.chosenEdge : c.line, borderWidth: open ? M.chosenRing : c.lineWidth }]}>
       <Pressable testID={`ets-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${setsLabel(move)}. ${loadLabel(move.tool)}`} onPress={onToggle} style={({ pressed }) => [s.row, pressed && s.pressed]}>
-        {move.pose && !open && !(look.roomy && look.small) ? <Person pose={move.pose} size={P.planThumb} /> : null}
+        {!open && !look.roomy ? <Person pose={move.pose} size={P.planThumb} /> : null}
         <View style={s.fill}>
           <Say role="strong">{move.name}</Say>
           <Say role="small">{setsLabel(move)}</Say>
@@ -85,7 +95,7 @@ function Move({ move, open, onToggle, onSwap, onSets, onSuggested }: { move: Pla
       </Pressable>
       {open ? (
         <View style={s.inside} testID={`ets-open-${move.slot}`}>
-          {move.pose ? <View style={s.middle}><Person pose={move.pose} size={P.planOpen} play label={`A person doing a ${move.name.toLowerCase()}`} /></View> : <Say role="small" soft>We don’t have a picture of this one yet.</Say>}
+          <View style={s.middle}><Person pose={move.pose} size={P.planOpen} play label={`${move.name}, shown by a person`} /></View>
           {move.cues.map((cue, i) => <View key={cue} style={s.cue}><View style={[s.number, { backgroundColor: c.quiet }]}><Say role="strong">{String(i + 1)}</Say></View><Say style={s.fill}>{cue}</Say></View>)}
           <Say soft>{`You’ll feel it in: ${move.feel.toLowerCase()}.`}</Say>
           {move.care ? <Panel tone="care"><Say role="strong" color={c.onCare}>{move.care}</Say></Panel> : null}
@@ -140,7 +150,6 @@ function Waiting({ title, sore, ask, onChange }: { title: string; sore: string; 
     </View>
   );
 }
-export { SLOTS };
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, page: { gap: M.gap }, group: { gap: M.gap - M.hair }, pressed: { opacity: M.faded }, middle: { alignItems: 'center' }, old: { opacity: M.faded },

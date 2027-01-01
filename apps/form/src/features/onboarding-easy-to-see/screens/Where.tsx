@@ -5,7 +5,7 @@ import { GEAR, GEAR_BY_PLACE, PLACES, USUAL_GYM, type Place } from '../gear';
 import { Say, useLook } from '../look';
 import { buildPlan, listed, toggle } from '../model';
 import { Chip, Chips, Choice, Panel, Question, Wonder } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { NO_KIT, questionOf } from '../questions';
 import { M, person as P } from '../tokens';
 import type { StepProps } from '../types';
@@ -24,7 +24,6 @@ export function PlaceStep({ a, set }: StepProps) {
       <View style={s.list}>
         {PLACES.map((place) => <Choice key={place.id} role="checkbox" title={place.title} detail={place.detail} on={a.places.includes(place.id)} onPress={() => pick(place.id)} testID={`ets-place-${place.id}`} art={look.roomy && look.small ? null : <Person pose={place.pose} size={P.level} play={a.places.includes(place.id)} />} />)}
       </View>
-      <Credit />
     </View>
   );
 }
@@ -55,10 +54,9 @@ function Kit({ place, a, set, ask }: StepProps & { place: Place }) {
         <Say role="strong">{names.length ? `So you’ll start with ${listed(names.slice(0, 3))}.` : 'So you’ll start with moves that need nothing.'}</Say>
         <MoveLine moves={plan.moves} />
         {warm.length ? <Say>{`Warm up on your ${listed(warm.slice(0, 2))}.`}</Say> : null}
-        {later.length ? <Say>{`Your ${listed(later)} can come in once the first workouts show your strength.`}</Say> : null}
+        {later.length ? <Say>{`Your ${listed(later)} can come in after your first workouts.`}</Say> : null}
       </Panel>
       {place === 'gym' ? null : <Wonder label="Can I do it without equipment?" onPress={() => ask(NO_KIT)} testID="ets-ask-kit" />}
-      <Credit />
     </View>
   );
 }

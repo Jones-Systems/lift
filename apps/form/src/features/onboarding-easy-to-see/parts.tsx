@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { Say, useLook } from './look';
+import { Say, useInsets, useLook } from './look';
 import { M, motion } from './tokens';
 
 /** Arrives a touch too big and settles. Always visible. */
@@ -39,24 +39,22 @@ export function RoundButton({ glyph, label, onPress, testID, off, size = M.targe
   const { c } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off }} aria-disabled={!!off} onPress={off ? undefined : onPress}
-      style={({ pressed }) => [s.round, off && s.off, pressed && s.pressed, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.quiet, borderColor: c.quietLip, borderWidth: c.lineWidth }]}>
+      style={({ pressed }) => [s.round, off && s.off, pressed && s.pressed, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.quiet }]}>
       <Glyph name={glyph} color={c.ink} />
     </Pressable>
   );
 }
 
-/** The app's button: its face sinks into its lip while a finger is down. */
+/** The app's button. */
 export function Push({ label, onPress, testID, quiet, glyph, style, off }: { label: string; onPress: () => void; testID?: string; quiet?: boolean; glyph?: GlyphName; style?: StyleProp<ViewStyle>; off?: boolean }) {
   const { c } = useLook();
   const ink = quiet ? c.ink : c.onAction;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off }} aria-disabled={!!off} onPress={off ? undefined : onPress} style={style}>
       {({ pressed }) => (
-        <View style={[s.lip, { backgroundColor: quiet ? c.quietLip : c.lip }, off && s.off]}>
-          <View style={[s.face, { backgroundColor: quiet ? c.quiet : c.action, borderColor: c.quietLip, borderWidth: quiet && c.quiet === c.tile ? c.lineWidth : 0 }, pressed && s.sunk]}>
-            {glyph ? <Glyph name={glyph} color={ink} /> : null}
-            <Say role="strong" color={ink} align="center" style={s.shrink}>{label}</Say>
-          </View>
+        <View style={[s.face, { backgroundColor: quiet ? (pressed ? c.quietDown : c.quiet) : pressed ? c.actionDown : c.action }, off && s.off]}>
+          {glyph ? <Glyph name={glyph} color={ink} /> : null}
+          <Say role="strong" color={ink} align="center" style={s.shrink}>{label}</Say>
         </View>
       )}
     </Pressable>
@@ -115,7 +113,7 @@ export const Chips = ({ children, role }: { children: ReactNode; role?: 'radiogr
 /** What the app does with the answer, in view for everyone. */
 export function Panel({ children, tone = 'quiet', testID }: { children: ReactNode; tone?: 'quiet' | 'care'; testID?: string }) {
   const { c } = useLook();
-  return <View testID={testID} accessibilityLiveRegion="polite" style={[s.panel, { backgroundColor: tone === 'care' ? c.care : c.quiet, borderColor: c.line, borderWidth: c.quiet === c.tile ? c.lineWidth : 0 }]}>{children}</View>;
+  return <View testID={testID} accessibilityLiveRegion="polite" style={[s.panel, { backgroundColor: tone === 'care' ? c.care : c.quiet }]}>{children}</View>;
 }
 
 export type Explain = Readonly<{ title: string; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; /** A second way on, such as leaving a question out. */ other?: { label: string; onPress: () => void; testID: string }; source?: { text: string; url: string } }>;
@@ -135,6 +133,7 @@ export function Wonder({ label, onPress, testID }: { label: string; onPress: () 
 export function Sheet({ visible, title, onClose, children, testID, closeLabel = 'Got it', onDone, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string; closeLabel?: string; /** What the main button does when it is more than closing. */ onDone?: () => void; footer?: ReactNode }) {
   const look = useLook();
   const { c } = look;
+  const { bottom } = useInsets();
   if (!visible) return null;
   const inner = (
     <View style={s.layer} testID={testID} accessibilityViewIsModal>
@@ -146,7 +145,7 @@ export function Sheet({ visible, title, onClose, children, testID, closeLabel = 
             <RoundButton glyph="close" label="Close" onPress={onClose} testID={testID ? `${testID}-close` : undefined} />
           </View>
           <ScrollView contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-          <View style={s.sheetFoot}>
+          <View style={[s.sheetFoot, { paddingBottom: bottom + M.gap }]}>
             <Push label={closeLabel} onPress={onDone ?? onClose} testID={testID ? `${testID}-done` : undefined} />
             {footer}
           </View>
@@ -190,7 +189,6 @@ function Source({ text, url }: { text: string; url: string }) {
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, line: { textDecorationLine: 'underline' }, off: { opacity: M.off }, faded: { opacity: M.faded }, pressed: { transform: [{ scale: M.pressed }] },
   round: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  lip: { borderRadius: M.radius, paddingBottom: M.lipHeight }, sunk: { transform: [{ translateY: M.lipHeight }] },
   face: { minHeight: M.button, borderRadius: M.radius, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: M.tight, paddingHorizontal: M.gutter, paddingVertical: M.tight },
   text: { minHeight: M.target, justifyContent: 'center', alignSelf: 'flex-start' }, centre: { alignSelf: 'center' },
   question: { gap: M.tight, paddingBottom: M.gap },
@@ -200,6 +198,6 @@ const s = StyleSheet.create({
   wonder: { flexDirection: 'row', alignItems: 'center', gap: M.hair, minHeight: M.target, alignSelf: 'flex-start' },
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', zIndex: M.gutter }, scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   sheet: { borderTopLeftRadius: M.sheet, borderTopRightRadius: M.sheet, paddingTop: M.gutter }, sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: M.gap, paddingHorizontal: M.gutter, paddingBottom: M.tight },
-  sheetBody: { paddingHorizontal: M.gutter, paddingVertical: M.tight, gap: M.gap }, sheetFoot: { paddingHorizontal: M.gutter, paddingTop: M.tight, paddingBottom: M.wide, gap: M.hair },
+  sheetBody: { paddingHorizontal: M.gutter, paddingVertical: M.tight, gap: M.gap }, sheetFoot: { paddingHorizontal: M.gutter, paddingTop: M.tight, gap: M.hair },
   point: { flexDirection: 'row', gap: M.gap, alignItems: 'flex-start' }, dot: { width: M.tight, height: M.tight, borderRadius: M.hair, marginTop: M.tight },
 });

@@ -37,7 +37,7 @@ export function Sizer({ size, onChange }: { size: SizeStep; onChange: (size: Siz
           accessibilityActions={[{ name: 'increment', label: 'Bigger words' }, { name: 'decrement', label: 'Smaller words' }]} onAccessibilityAction={(e) => choose(size + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}>
           {track ? (
             <Svg width={track} height={S.height}>
-              <Path d={`M${half} ${mid - S.thin / 2}L${track - half} ${mid - S.thick / 2}V${mid + S.thick / 2}L${half} ${mid + S.thin / 2}Z`} fill={c.quietLip} stroke={c.quietLip} strokeWidth={S.thin} strokeLinejoin="round" />
+              <Path d={`M${half} ${mid - S.thin / 2}L${track - half} ${mid - S.thick / 2}V${mid + S.thick / 2}L${half} ${mid + S.thin / 2}Z`} fill={c.quietDown} stroke={c.quietDown} strokeWidth={S.thin} strokeLinejoin="round" />
               {SIZE_STEPS.map((n) => <Path key={n} d={`M${half + n * gap} ${mid - S.thick}v${S.thick * 2}`} stroke={c.soft} strokeWidth={M.ring} strokeLinecap="round" />)}
             </Svg>
           ) : null}

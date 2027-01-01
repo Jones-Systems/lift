@@ -6,7 +6,7 @@ import { Ruler } from '../controls/Ruler';
 import { Say, useLook } from '../look';
 import { heightLabel, seatWords, weightIn, weightKgOf, type Answers, type PoseId, type StepId, type Unit } from '../model';
 import { Choice, Glyph, Panel, Question, TextButton, Wonder } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { questionOf, ratherNot, SIGN_IN_GETS } from '../questions';
 import { PROVIDER_NAMES, SAMPLE_NAME, SignInButtons } from '../signIn';
 import { drop, heightFrom, keep, weightFrom, numbersIn } from '../talk/hear';
@@ -66,15 +66,12 @@ const Rather = ({ item, a, ask, next, noun }: Pick<StepProps, 'a' | 'ask' | 'nex
 function ForYou({ pose, children }: { pose: PoseId; children: string }) {
   const look = useLook();
   return (
-    <>
-      <Panel testID="ets-for-you"><View style={look.roomy ? s.tallFor : s.for}><Person pose={pose} size={P.show} play /><Say style={look.roomy ? null : s.fill}>{children}</Say></View></Panel>
-      <Credit />
-    </>
+    <Panel testID="ets-for-you"><View style={look.roomy ? s.tallFor : s.for}><Person pose={pose} size={P.show} play /><Say style={look.roomy ? null : s.fill}>{children}</Say></View></Panel>
   );
 }
 /** With hands on a bench, a push-up lifts roughly half of someone's weight. */
 const pushUpWords = (kg: number, unit: Unit) => `A push-up on a bench lifts about half of you. At ${weightIn(kg, unit)} ${unit}, that’s around ${Math.round(weightIn(kg, unit) / 10) * 5} ${unit} every time.`;
-const ageWords = (age: number) => age >= 65 ? `At ${age}, standing heel raises are in every workout. They steady you on stairs and uneven ground.` : `At ${age}, two workouts a week help you keep the muscle and bone that the years would otherwise take.`;
+const ageWords = (age: number) => age >= 65 ? `At ${age}, calf raises are in every workout. They steady you on stairs and uneven ground.` : `At ${age}, two workouts a week help you keep the muscle and bone that the years would otherwise take.`;
 
 export function WeightStep({ a, set, ask, next }: StepProps) {
   const kg = a.unit === 'kg', shown = a.weightKg === null ? null : weightIn(a.weightKg, a.unit);
@@ -148,6 +145,6 @@ export function DetailsStep({ a, go }: StepProps) {
 const s = StyleSheet.create({
   for: { flexDirection: 'row', alignItems: 'center', gap: M.tight }, tallFor: { alignItems: 'center', gap: M.tight },
   fill: { flex: 1 }, page: { gap: M.gap }, group: { gap: M.gap - M.hair, paddingTop: M.tight }, list: { gap: M.gap - M.hair }, pressed: { opacity: M.faded },
-  field: { flexDirection: 'row', alignItems: 'center', borderRadius: M.tile, borderWidth: M.chosenRing, paddingHorizontal: M.gap, gap: M.tight }, input: { flex: 1, minHeight: M.row, minWidth: 0 },
+  field: { flexDirection: 'row', alignItems: 'center', borderRadius: M.tile, borderWidth: M.chosenRing, paddingHorizontal: M.gap, gap: M.tight }, input: { flex: 1, minHeight: M.row, minWidth: 0, outlineWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: M.gap, borderRadius: M.tile, padding: M.gap },
 });

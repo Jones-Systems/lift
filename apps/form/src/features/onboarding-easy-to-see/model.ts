@@ -1,5 +1,6 @@
 // Easy to see (ON7): the answers, the steps and the pure rules that turn answers into a first plan. Safety wording
 // and the "new, severe or getting worse" check follow features/onboarding. Fictional and local: nothing is sent.
+import { movementById } from '../../movements/data/movements';
 import { AREAS, areasPhrase, type InjuryArea } from '../onboarding/model';
 import { GEAR, toolsOf, type Gear, type Place } from './gear';
 import { avoids, limitOf, limitsIn, type LimitId, type Limits, type Need } from './limits';
@@ -116,7 +117,10 @@ export function route(a: Answers): readonly StepId[] {
   if (a.areas.length) { out.push('care-check'); if (needsCheck(a)) out.push('care-pause'); }
   out.push('limits', 'doctor', 'week', 'time', 'place');
   for (const place of ['home', 'gym', 'outdoors'] as const) if (a.places.includes(place)) out.push(`kit-${place}`);
-  out.push('plan', 'remind', 'save');
+  out.push('plan');
+  // With nothing safe to do yet there is no workout to be reminded of.
+  if (!waiting(a)) out.push('remind');
+  out.push('save');
   return out;
 }
 
@@ -145,53 +149,53 @@ export function answered(step: StepId, a: Answers): boolean {
 /* ---------------- the first plan ---------------- */
 
 export type SlotId = 'legs' | 'push' | 'pull' | 'hinge' | 'middle' | 'calves' | 'carry';
-/** Which picture of the person shows the move. Null where there is no true picture of it: then no person is shown. */
+/** The movement in the app's library, which also gives its name and the person doing it. */
 export type PoseId = 'bodyweight-squat' | 'goblet-squat' | 'sit-to-stand' | 'step-up' | 'glute-bridge' | 'hip-hinge' | 'dumbbell-hinge' | 'floor-press' | 'wall-push-up' | 'incline-push-up' | 'overhead-press'
-  | 'supported-row' | 'calf-raise' | 'standing-march' | 'suitcase-carry' | 'bird-dog' | 'dead-bug' | 'side-leg-lift' | 'reverse-lunge' | 'split-squat' | 'bicep-curl' | 'single-leg-calf-raise' | 'bent-over-row';
-export type Tool = 'none' | 'chair' | 'step' | 'bench' | 'dumbbells' | 'kettlebell' | 'bands' | 'cable';
+  | 'supported-row' | 'calf-raise' | 'standing-march' | 'suitcase-carry' | 'bird-dog' | 'dead-bug' | 'side-leg-lift' | 'reverse-lunge' | 'split-squat' | 'bicep-curl' | 'single-leg-calf-raise' | 'bent-over-row' | 'back-lift';
+export type Tool = 'none' | 'chair' | 'step' | 'bench' | 'dumbbells' | 'kettlebell';
 /** `adds` are the sore areas this version loads on top of the ones every version of the slot loads. `needs` is what the body has to be able to do. */
-type Option = Readonly<{ name: string; pose: PoseId | null; tool: Tool; or?: Tool; adds?: readonly InjuryArea[]; needs?: readonly Need[]; cues: readonly [string, string]; feel: string; seconds?: number }>;
+type Option = Readonly<{ name: string; pose: PoseId; tool: Tool; or?: Tool; /** Needed as well as the tool. */ beside?: Tool; adds?: readonly InjuryArea[]; needs?: readonly Need[]; cues: readonly [string, string]; feel: string; seconds?: number }>;
 const HELD: readonly InjuryArea[] = ['shoulder', 'upper-back', 'elbow-wrist'];
 
 /** Each part of the workout, from its most loaded version to its gentlest. `loads` are the areas no version of it spares. */
-export const SLOTS: Readonly<Record<SlotId, { plain: string; loads: readonly InjuryArea[]; options: readonly Option[] }>> = {
+const PARTS: Readonly<Record<SlotId, { plain: string; loads: readonly InjuryArea[]; options: readonly Omit<Option, 'name'>[] }>> = {
   legs: { plain: 'Legs', loads: ['knee', 'hip', 'ankle-foot'], options: [
-    { name: 'Goblet squat', pose: 'goblet-squat', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back'], needs: ['grip'], cues: ['Hold the weight close to your chest.', 'Sit down between your feet, then stand tall.'], feel: 'Front of your thighs' },
-    { name: 'Step-up', pose: 'step-up', tool: 'step', needs: ['balance'], cues: ['Put your whole foot on the step.', 'Push through that foot and stand up tall.'], feel: 'Thighs and seat' },
-    { name: 'Small squat', pose: 'bodyweight-squat', tool: 'none', cues: ['Feet a little wider than your hips.', 'Sit down as far as feels easy, then stand tall.'], feel: 'Front of your thighs' },
-    { name: 'Sit to stand', pose: 'sit-to-stand', tool: 'chair', cues: ['Feet flat, a little behind your knees.', 'Lean forward, then stand up tall.'], feel: 'Thighs and seat' },
+    { pose: 'goblet-squat', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back'], needs: ['grip'], cues: ['Hold the weight close to your chest.', 'Sit down between your feet, then stand tall.'], feel: 'Front of your thighs' },
+    { pose: 'step-up', tool: 'step', needs: ['balance'], cues: ['Put your whole foot on the step.', 'Push through that foot and stand up tall.'], feel: 'Thighs and seat' },
+    { pose: 'bodyweight-squat', tool: 'none', cues: ['Feet a little wider than your hips.', 'Sit down as far as feels easy, then stand tall.'], feel: 'Front of your thighs' },
+    { pose: 'sit-to-stand', tool: 'chair', cues: ['Feet flat, a little behind your knees.', 'Lean forward, then stand up tall.'], feel: 'Thighs and seat' },
   ] },
   push: { plain: 'Pushing', loads: ['shoulder', 'elbow-wrist', 'neck'], options: [
-    { name: 'Overhead press', pose: 'overhead-press', tool: 'dumbbells', adds: ['upper-back', 'lower-back'], needs: ['overhead', 'grip'], cues: ['Start with the weights at your shoulders.', 'Press up until your arms are long, then lower slowly.'], feel: 'Shoulders and arms' },
-    { name: 'Floor press', pose: 'floor-press', tool: 'dumbbells', needs: ['floor', 'lying', 'grip'], cues: ['Lie down, knees bent, elbows on the floor.', 'Press up, then lower slowly.'], feel: 'Chest and arms' },
-    { name: 'Bench push-up', pose: 'incline-push-up', tool: 'bench', needs: ['bend'], cues: ['Hands on the bench, body in one long line.', 'Lower your chest toward it, then push away.'], feel: 'Chest and arms' },
-    { name: 'Wall push-up', pose: 'wall-push-up', tool: 'none', cues: ['Hands on the wall at chest height.', 'Bend your elbows, then push the wall away.'], feel: 'Chest and arms' },
+    { pose: 'overhead-press', tool: 'dumbbells', adds: ['upper-back', 'lower-back'], needs: ['overhead', 'grip'], cues: ['Start with the weights at your shoulders.', 'Press up until your arms are long, then lower slowly.'], feel: 'Shoulders and arms' },
+    { pose: 'floor-press', tool: 'dumbbells', needs: ['floor', 'lying', 'grip'], cues: ['Lie down, knees bent, elbows on the floor.', 'Press up, then lower slowly.'], feel: 'Chest and arms' },
+    { pose: 'incline-push-up', tool: 'bench', needs: ['bend'], cues: ['Hands on the bench, body in one long line.', 'Lower your chest toward it, then push away.'], feel: 'Chest and arms' },
+    { pose: 'wall-push-up', tool: 'none', cues: ['Hands on the wall at chest height.', 'Bend your elbows, then push the wall away.'], feel: 'Chest and arms' },
   ] },
   pull: { plain: 'Pulling', loads: ['shoulder', 'upper-back', 'elbow-wrist', 'neck'], options: [
-    { name: 'Cable row', pose: null, tool: 'cable', needs: ['grip'], cues: ['Set the handle at chest height and step back.', 'Pull your elbows back, slow on the way out.'], feel: 'Between your shoulder blades' },
-    { name: 'One-arm row', pose: 'supported-row', tool: 'dumbbells', or: 'kettlebell', adds: ['lower-back'], needs: ['grip', 'bend'], cues: ['One hand on a bench or a sturdy chair, back long.', 'Pull your elbow up past your ribs.'], feel: 'Between your shoulder blades' },
-    { name: 'Band row', pose: null, tool: 'bands', needs: ['grip'], cues: ['Fix the band somewhere solid at chest height.', 'Pull your elbows back, slow on the way out.'], feel: 'Between your shoulder blades' },
-    { name: 'Elbow squeeze', pose: null, tool: 'none', cues: ['Sit or stand tall with your arms out in front.', 'Pull both elbows back and hold for two breaths.'], feel: 'Between your shoulder blades' },
+    { pose: 'bent-over-row', tool: 'dumbbells', adds: ['lower-back'], needs: ['grip', 'bend'], cues: ['Lean forward from your hips, back long.', 'Pull both elbows up past your ribs, then lower slowly.'], feel: 'Between your shoulder blades' },
+    { pose: 'supported-row', tool: 'dumbbells', or: 'kettlebell', beside: 'bench', adds: ['lower-back', 'knee'], needs: ['grip', 'bend', 'kneeling'], cues: ['One hand and one knee on the bench, back long.', 'Pull your elbow up past your ribs.'], feel: 'Between your shoulder blades' },
+    { pose: 'back-lift', tool: 'none', adds: ['lower-back'], needs: ['floor', 'lying'], cues: ['Lie face down, arms by your sides.', 'Lift your chest just off the floor, pause, then lower.'], feel: 'Along your upper back' },
   ] },
   hinge: { plain: 'Back of the legs', loads: ['lower-back', 'hip'], options: [
-    { name: 'Dumbbell deadlift', pose: 'dumbbell-hinge', tool: 'dumbbells', adds: HELD, needs: ['bend', 'grip'], cues: ['Push your hips back, as if closing a door.', 'Keep the weights close to your legs.'], feel: 'Back of your thighs' },
-    { name: 'Kettlebell deadlift', pose: null, tool: 'kettlebell', adds: HELD, needs: ['bend', 'grip'], cues: ['Stand over the kettlebell. Push your hips back.', 'Hold it with both hands and stand up tall.'], feel: 'Back of your thighs' },
-    { name: 'Glute bridge', pose: 'glute-bridge', tool: 'none', adds: ['neck'], needs: ['floor', 'lying'], cues: ['Lie on your back, knees bent, feet flat.', 'Lift your hips until your body makes one line, then lower.'], feel: 'Seat and back of your thighs' },
-    { name: 'Hip hinge', pose: 'hip-hinge', tool: 'none', needs: ['bend'], cues: ['Hands on hips. Push your hips back.', 'Stop when you feel a gentle stretch, then stand.'], feel: 'Back of your thighs' },
+    { pose: 'dumbbell-hinge', tool: 'dumbbells', adds: HELD, needs: ['bend', 'grip'], cues: ['Push your hips back, as if closing a door.', 'Keep the weights close to your legs.'], feel: 'Back of your thighs' },
+    { pose: 'glute-bridge', tool: 'none', adds: ['neck'], needs: ['floor', 'lying'], cues: ['Lie on your back, knees bent, feet flat.', 'Lift your hips until your body makes one line, then lower.'], feel: 'Seat and back of your thighs' },
+    { pose: 'hip-hinge', tool: 'none', needs: ['bend'], cues: ['Hands on hips. Push your hips back.', 'Stop when you feel a gentle stretch, then stand.'], feel: 'Back of your thighs' },
   ] },
   middle: { plain: 'Middle and hips', loads: ['lower-back'], options: [
-    { name: 'Bird dog', pose: 'bird-dog', tool: 'none', adds: ['knee', 'shoulder', 'elbow-wrist', 'hip'], needs: ['floor', 'kneeling'], cues: ['On hands and knees, back flat.', 'Reach one arm and the other leg long, then swap.'], feel: 'Your middle and seat' },
-    { name: 'Dead bug', pose: 'dead-bug', tool: 'none', adds: ['neck', 'hip'], needs: ['floor', 'lying'], cues: ['Lie on your back, arms and knees up.', 'Lower one arm and the other leg, then swap.'], feel: 'Your middle' },
-    { name: 'Side leg lift', pose: 'side-leg-lift', tool: 'none', adds: ['hip', 'ankle-foot', 'knee'], needs: ['balance'], cues: ['Stand tall, one hand on a wall if you like.', 'Lift one leg out to the side, then lower slowly.'], feel: 'The side of your hips' },
+    { pose: 'bird-dog', tool: 'none', adds: ['knee', 'shoulder', 'elbow-wrist', 'hip'], needs: ['floor', 'kneeling'], cues: ['On hands and knees, back flat.', 'Reach one arm and the other leg long, then swap.'], feel: 'Your middle and seat' },
+    { pose: 'dead-bug', tool: 'none', adds: ['neck', 'hip'], needs: ['floor', 'lying'], cues: ['Lie on your back, arms and knees up.', 'Lower one arm and the other leg, then swap.'], feel: 'Your middle' },
+    { pose: 'side-leg-lift', tool: 'none', adds: ['hip', 'ankle-foot', 'knee'], needs: ['balance'], cues: ['Stand tall, one hand on a wall if you like.', 'Lift one leg out to the side, then lower slowly.'], feel: 'The side of your hips' },
   ] },
   calves: { plain: 'Ankles and calves', loads: ['ankle-foot'], options: [
-    { name: 'Heel raise', pose: 'calf-raise', tool: 'none', cues: ['One hand on a wall or the back of a chair.', 'Rise onto your toes, then lower slowly.'], feel: 'Your calves' },
+    { pose: 'calf-raise', tool: 'none', cues: ['One hand on a wall or the back of a chair.', 'Rise onto your toes, then lower slowly.'], feel: 'Your calves' },
   ] },
   carry: { plain: 'Carrying and marching', loads: ['hip', 'knee', 'ankle-foot'], options: [
-    { name: 'Suitcase walk', pose: 'suitcase-carry', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back', 'neck'], needs: ['grip', 'standing'], cues: ['One weight at your side, like a suitcase.', 'Walk slowly without leaning.'], feel: 'Your sides and grip', seconds: 30 },
-    { name: 'Slow march', pose: 'standing-march', tool: 'none', needs: ['balance'], cues: ['Hold a chair or the wall if you want to.', 'Lift one knee, pause, then the other.'], feel: 'Hips and middle', seconds: 30 },
+    { pose: 'suitcase-carry', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back', 'neck'], needs: ['grip', 'standing'], cues: ['One weight at your side, like a suitcase.', 'Walk slowly without leaning.'], feel: 'Your sides and grip', seconds: 30 },
+    { pose: 'standing-march', tool: 'none', needs: ['balance'], cues: ['Hold a chair or the wall if you want to.', 'Lift one knee, pause, then the other.'], feel: 'Hips and middle', seconds: 30 },
   ] },
 };
+/** Every move is in the app's library and goes by its name there, so a move reads the same here, on Today and in a workout. */
+export const SLOTS = Object.fromEntries(Object.entries(PARTS).map(([id, part]) => [id, { ...part, options: part.options.map((option) => ({ ...option, name: movementById[option.pose].name })) }])) as unknown as Readonly<Record<SlotId, { plain: string; loads: readonly InjuryArea[]; options: readonly Option[] }>>;
 
 const ORDER: readonly SlotId[] = ['legs', 'push', 'pull', 'hinge', 'middle', 'calves', 'carry'];
 /** The part each reason puts first. "Get stronger" looks for one that uses a weight; see `weighted`. */
@@ -199,9 +203,9 @@ const FOCUS: Readonly<Record<Goal, SlotId>> = { steady: 'calves', carry: 'carry'
 
 /** How many times, or how many seconds, one set is. Weights are never asked or guessed here: the first workout finds them. */
 export type PlanSet = number;
-export type PlanMove = Readonly<{ slot: SlotId; part: string; name: string; pose: PoseId | null; tool: Tool; cues: readonly [string, string]; feel: string; sets: readonly PlanSet[]; unit: 'times' | 'seconds'; focus: boolean; care: string | null; help: string | null; fit: string | null; swapCount: number }>;
+export type PlanMove = Readonly<{ slot: SlotId; part: string; name: string; pose: PoseId; tool: Tool; cues: readonly [string, string]; feel: string; sets: readonly PlanSet[]; unit: 'times' | 'seconds'; /** Done on one side, then the other. */ sides: boolean; focus: boolean; care: string | null; help: string | null; fit: string | null; swapCount: number }>;
 /** One thing the plan does differently because of a movement limit. `to` is null when that part is left out. */
-export type Change = Readonly<{ slot: SlotId; from: string; fromPose: PoseId | null; to: string | null; toPose: PoseId | null; why: string }>;
+export type Change = Readonly<{ slot: SlotId; from: string; fromPose: PoseId; to: string | null; toPose: PoseId | null; why: string }>;
 export type Because = Readonly<{ id: 'goal' | 'start' | 'care' | 'kit' | 'time' | 'age'; said: string; so: string }>;
 /** `minutes` follows the moves that are left; with none left there is nothing to start until the sore area has been checked. */
 export type Plan = Readonly<{ title: string; place: Place; minutes: number; moves: readonly PlanMove[]; resting: readonly SlotId[]; changes: readonly Change[]; because: readonly Because[] }>;
@@ -216,6 +220,9 @@ export function soreWords(areas: readonly InjuryArea[]): string {
 export function needsCheck(a: Answers): boolean {
   return a.areas.length > 0 && (a.worsening === 'yes' || a.worsening === 'unsure');
 }
+
+/** True when resting the sore area leaves nothing to do anywhere. */
+export const waiting = (a: Answers): boolean => needsCheck(a) && (a.places.length ? a.places : (['home'] as const)).every((place) => !buildPlan(a, place).moves.length);
 
 /** Movements named in a doctor's advice. They are left out just as firmly as a "can't". */
 export function doctorLimits(a: Pick<Answers, 'doctor' | 'doctorNote'>): readonly LimitId[] {
@@ -236,6 +243,7 @@ function draft(a: Answers, place: Place): Draft {
   const rest = needsCheck(a);
   const toolFor = (option: Option): Tool | null => {
     const near = (tool: Tool) => tool === 'none' || tools.includes(tool);
+    if (option.beside && !near(option.beside)) return null;
     return near(option.tool) ? option.tool : option.or && near(option.or) ? option.or : null;
   };
   // "Something else" gives no area to work around, so an unchecked problem there rests everything.
@@ -251,7 +259,7 @@ function draft(a: Answers, place: Place): Draft {
     if (!usable.length) return null;
     // Sore areas, easier bending as a reason, and first-timers' legs and presses begin with the gentlest version; Swap offers the others.
     const gentle = loadsSlot(slot) || (start === 'new' && (slot === 'legs' || (slot === 'hinge' && a.goals.includes('ease'))));
-    const ranked = gentle ? [...usable].reverse() : slot === 'push' ? [...usable.filter((o) => o.name !== 'Overhead press'), ...usable.filter((o) => o.name === 'Overhead press')] : usable;
+    const ranked = gentle ? [...usable].reverse() : slot === 'push' ? [...usable.filter((o) => o.pose !== 'overhead-press'), ...usable.filter((o) => o.pose === 'overhead-press')] : usable;
     // What needs no help comes before what needs some.
     const easiest = [...ranked.filter((option) => !hard(option).length), ...ranked.filter((option) => hard(option).length)];
     return { pick: easiest[swap % easiest.length], swapCount: easiest.length };
@@ -259,7 +267,7 @@ function draft(a: Answers, place: Place): Draft {
   const weighted = (['legs', 'push', 'hinge', 'pull'] as const).find((slot) => {
     const found = pickFor(slot, 0);
     const tool = found && toolFor(found.pick);
-    return !loadsSlot(slot) && (tool === 'dumbbells' || tool === 'kettlebell' || tool === 'cable');
+    return !loadsSlot(slot) && (tool === 'dumbbells' || tool === 'kettlebell');
   });
   const focusSlots = goals.map((goal) => (goal === 'strong' ? weighted ?? FOCUS.strong : FOCUS[goal]));
   // From 65 the general guidance adds balance to strength, so ankles and calves come near the front.
@@ -275,10 +283,11 @@ function draft(a: Answers, place: Place): Draft {
     const tool = toolFor(pick) ?? 'none';
     const isFocus = focusSlots.includes(slot);
     const setCount = (start === 'new' ? 2 : 3) + (start !== 'new' && isFocus && !sore && focusSlots.length < 3 && (a.minutes ?? 30) > 20 ? 1 : 0);
-    const sets = Array.from({ length: setCount }, (_, i): PlanSet => pick.seconds ?? (i === setCount - 1 && setCount > 2 ? 8 : 10));
+    const sides = !!movementById[pick.pose].perSide, full = sides ? 8 : 10;
+    const sets = Array.from({ length: setCount }, (_, i): PlanSet => pick.seconds ?? (i === setCount - 1 && setCount > 2 ? full - 2 : full));
     const care = sore ? `Kept small and slow for your ${soreWords(a.areas.filter((area) => area === 'other' || SLOTS[slot].loads.includes(area)))}. Stop if it hurts.` : null;
     const help = [...hard(pick), ...(limitOf(limits, 'standing') ? (['standing'] as const) : [])].map((need) => HELP[need]).filter((words, i, all) => all.indexOf(words) === i).join(' ') || null;
-    return [{ slot, part: SLOTS[slot].plain, name: pick.name, pose: pick.pose, tool, cues: pick.cues, feel: pick.feel, sets: a.edits[pick.name] ?? sets, unit: pick.seconds ? 'seconds' : 'times', focus: isFocus, care, help, fit: tool === 'chair' ? seatWords(a.heightCm, a.unit) : null, swapCount }];
+    return [{ slot, part: SLOTS[slot].plain, name: pick.name, pose: pick.pose, tool, cues: pick.cues, feel: pick.feel, sets: a.edits[pick.name] ?? sets, unit: pick.seconds ? 'seconds' : 'times', sides, focus: isFocus, care, help, fit: tool === 'chair' ? seatWords(a.heightCm, a.unit) : null, swapCount }];
   }).slice(0, count);
   return { moves, resting, order };
 }
@@ -350,14 +359,14 @@ export function buildPlan(a: Answers, place: Place = a.places[0] ?? 'home'): Pla
 }
 
 const PLACE_SAID: Readonly<Record<Place, string>> = { home: 'At home', gym: 'At the gym', outdoors: 'Outdoors' };
-const TOOL_WORD: Readonly<Record<Exclude<Tool, 'none'>, string>> = { chair: 'chair', step: 'step', bench: 'bench', dumbbells: 'dumbbells', kettlebell: 'kettlebell', bands: 'band', cable: 'cable machine' };
+const TOOL_WORD: Readonly<Record<Exclude<Tool, 'none'>, string>> = { chair: 'chair', step: 'step', bench: 'bench', dumbbells: 'dumbbells', kettlebell: 'kettlebell' };
 export const listed = (words: readonly string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0] ?? '');
 
 /** What the equipment does in these very moves, and why any of it is left out. */
 function kitWords(a: Answers, place: Place, moves: readonly PlanMove[]): string {
   const used = [...new Set(moves.map((move) => move.tool))].filter((tool): tool is Exclude<Tool, 'none'> => tool !== 'none');
   const later = a.gear[place].filter((id) => GEAR[id].later);
-  const wait = later.length ? ` Your ${listed(later.slice(0, 2).map((id) => GEAR[id].word))} can come in once we know your starting strength.` : '';
+  const wait = later.length ? ` Your ${listed(later.slice(0, 2).map((id) => GEAR[id].word))} can come in after your first workouts.` : '';
   if (!used.length) return `Just you, nothing to buy.${wait}`;
   return `Uses ${place === 'gym' ? 'the' : 'your'} ${listed(used.map((tool) => TOOL_WORD[tool]))}${moves.some((move) => move.tool === 'none') ? ', and just you for the rest' : ''}.${wait}`;
 }
@@ -377,7 +386,7 @@ function reasons(a: Answers, place: Place, moves: readonly PlanMove[], resting: 
   const start = a.start ?? 'new';
   out.push({ id: 'start', said: STARTS.find((s) => s.id === start)?.title ?? 'New to it', so: start === 'new' ? 'Two sets of most moves, so you finish with some left.' : start === 'returning' ? 'Three sets of most moves, easing back in.' : 'Three sets or more, and the fuller version of each move.' });
   out.push({ id: 'kit', said: PLACE_SAID[place], so: kitWords(a, place, moves) });
-  if ((a.age ?? 0) >= 65 && moves.some((move) => move.slot === 'calves')) out.push({ id: 'age', said: `You’re ${a.age}`, so: 'Standing heel raises are in every time. They help with balance.' });
+  if ((a.age ?? 0) >= 65 && moves.some((move) => move.slot === 'calves')) out.push({ id: 'age', said: `You’re ${a.age}`, so: 'Calf raises are in every time. They help with balance.' });
   const wanted = a.minutes ?? 30;
   out.push({ id: 'time', said: `${wanted} minutes`, so: minutes >= wanted ? `${moves.length} ${moves.length === 1 ? 'move fits' : 'moves fit'}, with time to rest.` : `These ${moves.length} take about ${minutes}, so rest as long as you like.` });
   return out;
@@ -386,13 +395,13 @@ function reasons(a: Answers, place: Place, moves: readonly PlanMove[], resting: 
 /* ---------------- small helpers ---------------- */
 
 export const LB = 2.2046226;
-/** "3 sets of 10", "3 sets: 10, 10 and 8", "2 sets of 30 seconds". */
-export function setsLabel({ sets, unit }: Pick<PlanMove, 'sets' | 'unit'>): string {
-  const n = `${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`, last = sets[sets.length - 1], what = unit === 'seconds' ? ' seconds' : '';
+/** "3 sets of 10", "3 sets: 10, 10 and 8", "2 sets of 30 seconds each side". */
+export function setsLabel({ sets, unit, sides }: Pick<PlanMove, 'sets' | 'unit' | 'sides'>): string {
+  const n = `${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`, last = sets[sets.length - 1], what = `${unit === 'seconds' ? ' seconds' : ''}${sides ? ' each side' : ''}`;
   return sets.every((count) => count === last) ? `${n} of ${last}${what}` : `${n}: ${listed(sets.map(String))}${what}`;
 }
 export function loadLabel(tool: Tool): string {
-  return tool === 'bands' ? 'With your band' : tool === 'dumbbells' || tool === 'kettlebell' || tool === 'cable' ? 'You’ll find your weight in the first workout' : 'Your own body weight';
+  return tool === 'dumbbells' || tool === 'kettlebell' ? 'You’ll find your weight in the first workout' : 'Your own body weight';
 }
 
 /** Days between two weekdays, the short way round. */

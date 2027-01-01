@@ -3,8 +3,7 @@
 // until "Use this answer".
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Say, useLook } from '../look';
+import { Say, useInsets, useLook } from '../look';
 import type { Answers, StepId } from '../model';
 import { Panel, Push, RoundButton, TextButton, Tick } from '../parts';
 import { M, wave as W, words as F } from '../tokens';
@@ -19,7 +18,7 @@ const TIPS = ['Move a little closer to your phone.', 'Check that nothing covers 
 export function TalkView({ step, question, a, onUse, onClose, silent: first }: { step: StepId; question: string; a: Answers; onUse: (patch: Partial<Answers>) => void; onClose: () => void; silent?: boolean }) {
   const look = useLook();
   const { c } = look;
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [silent, setSilent] = useState(!!first);
   const sample = SAMPLE_WORDS[step] ?? '';
   const { state, levels, words, setWords, pause, resume, again, isSample } = useListening({ sample, silent });

@@ -72,7 +72,7 @@ export const DIFFERS: Explain = {
 };
 export const NO_KIT: Explain = {
   title: 'Can I do it without equipment?',
-  body: ['Yes. Small squats, wall push-ups, hip hinges and heel raises need nothing but a wall and some floor.', 'When you get something new, add it here and the plan will use it.'],
+  body: ['Yes. Squats, wall push-ups, hip hinges and calf raises need nothing but a wall and some floor.', 'When you get something new, add it here and the plan will use it.'],
 };
 export const WHO_SEES: Explain = {
   title: 'Who can see this?',

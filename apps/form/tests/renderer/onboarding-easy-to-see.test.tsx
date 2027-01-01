@@ -2,14 +2,25 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { EasyToSee, parseLook, parseState } from '../../src/features/onboarding-easy-to-see/Flow';
 import { LIMITS, limitsIn } from '../../src/features/onboarding-easy-to-see/limits';
-import { resolveLook, textScaleOf } from '../../src/features/onboarding-easy-to-see/look';
+import { resolveLook } from '../../src/features/onboarding-easy-to-see/look';
 import {
   addDay, answered, buildPlan, dropDay, heightLabel, INITIAL, insteadOf, needsCheck, route, SAMPLE, setsLabel, SLOTS, soreWords, STEP_IDS, timeLabel, toggleGoal, weightIn, type Answers, type Gear, type SlotId,
 } from '../../src/features/onboarding-easy-to-see/model';
 import { questionOf } from '../../src/features/onboarding-easy-to-see/questions';
 import { hear, heightFrom, nameFrom, numbersIn, SAMPLE_WORDS, timeFrom } from '../../src/features/onboarding-easy-to-see/talk/hear';
-import { LIGHT_IDS, lights, SIZE_STEPS } from '../../src/features/onboarding-easy-to-see/tokens';
+import { firstResult } from '../../src/features/onboarding-easy-to-see/result';
+import { APP_PALETTE, APP_TEXT, LIGHT_IDS, lights, SIZE_STEPS, typeSize } from '../../src/features/onboarding-easy-to-see/tokens';
 import { contrastRatio } from '../../src/features/shared/contrast';
+import { movementById } from '../../src/movements';
+import { fits } from '../../src/whole/core/care';
+import { fromFirst, todays } from '../../src/whole/core/facts';
+import { sample } from '../../src/whole/core/sample';
+import { launch } from '../../src/whole/core/store';
+import { palettes, textScale } from '../../src/whole/look';
+import { WholeApp } from '../../src/whole/Shell';
+
+// The small moving pictures need a frame clock the test runtime does not have.
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 
 // The sheet's gesture root needs the native module; a plain view stands in for it here.
 jest.mock('react-native-gesture-handler', () => ({ ...(jest.requireActual('react-native-gesture-handler') as object), GestureHandlerRootView: (jest.requireActual('react-native') as { View: unknown }).View }));
@@ -39,8 +50,8 @@ describe('easy to see: the look', () => {
       for (const step of SIZE_STEPS.slice(1)) expect(at(step).px(role)).toBeGreaterThan(at((step - 1) as 0).px(role));
     }
     expect(at(0, 2).px('body')).toBeGreaterThanOrEqual(34);
-    expect(textScaleOf(0)).toBe(1);
-    expect(textScaleOf(3)).toBeGreaterThan(1.6);
+    for (const step of SIZE_STEPS) expect(typeSize.body[step]).toBe(Math.round(17 * textScale[APP_TEXT[step]]));
+    for (const id of LIGHT_IDS) expect(lights[id]).toMatchObject({ page: palettes[APP_PALETTE[id]].page, action: palettes[APP_PALETTE[id]].action });
     expect(resolveLook({ size: 1, light: 'clear', moving: false }, { width: 390, height: 844, systemScale: 1, reduceMotion: false }).still).toBe(true);
   });
 });
@@ -62,7 +73,7 @@ describe('easy to see: movement limits', () => {
 
   test('someone who can’t get to the floor sees what they get instead, and why', () => {
     const plan = buildPlan(answers({ home: ['chair', 'dumbbells'], limits: { floor: 'cannot' } }));
-    expect(plan.changes).toEqual([expect.objectContaining({ from: 'Floor press', to: 'Wall push-up', why: 'You can’t get down to the floor, so this takes its place.' })]);
+    expect(plan.changes).toEqual([expect.objectContaining({ from: 'Dumbbell floor press', to: 'Wall push-up', why: 'You can’t get down to the floor, so this takes its place.' })]);
     expect(plan.moves.map((move) => move.name)).toContain('Wall push-up');
     expect(insteadOf(answers({ home: ['dumbbells'] }), 'floor')).toMatchObject({ to: 'Wall push-up' });
   });
@@ -78,23 +89,23 @@ describe('easy to see: movement limits', () => {
   test('“with help” keeps a movement within reach, after easier ones, and says what helps', () => {
     const a = answers({ home: ['dumbbells'], minutes: 45, limits: { floor: 'help' } });
     expect(names(a)).toContain('Wall push-up');
-    expect(reachable(a)).toContain('Floor press');
-    expect(buildPlan({ ...a, swaps: { push: reachable(a).includes('Overhead press') ? 2 : 1 } }).moves.find((move) => move.name === 'Floor press')?.help).toMatch(/sturdy chair beside you/);
+    expect(reachable(a)).toContain('Dumbbell floor press');
+    expect(buildPlan({ ...a, swaps: { push: reachable(a).includes('Overhead press') ? 2 : 1 } }).moves.find((move) => move.name === 'Dumbbell floor press')?.help).toMatch(/sturdy chair beside you/);
     expect(buildPlan(answers({ limits: { standing: 'cannot' } })).moves.every((move) => move.help?.includes('Sit down between sets.'))).toBe(true);
   });
 });
 
 describe('easy to see: the first plan', () => {
   test('each reason puts its own move first, and answers decide sets and length', () => {
-    expect(names(answers({ goals: ['steady'] }))[0]).toBe('Heel raise');
-    expect(names(answers({ goals: ['carry'], home: ['dumbbells'] }))[0]).toBe('Suitcase walk');
+    expect(names(answers({ goals: ['steady'] }))[0]).toBe('Calf raise');
+    expect(names(answers({ goals: ['carry'], home: ['dumbbells'] }))[0]).toBe('Suitcase carry');
     expect(buildPlan(answers({ minutes: 20 })).moves).toHaveLength(4);
     expect(buildPlan(answers({ minutes: 45 })).moves).toHaveLength(6);
     expect(buildPlan(answers({ start: 'new' })).moves.every((move) => move.sets.length === 2)).toBe(true);
     expect(buildPlan(answers({ minutes: 45 })).moves.every((move) => move.tool === 'none')).toBe(true);
-    expect(setsLabel({ sets: [10, 10, 8], unit: 'times' })).toBe('3 sets: 10, 10 and 8');
-    expect(setsLabel({ sets: [30, 30], unit: 'seconds' })).toBe('2 sets of 30 seconds');
-    expect(names(answers({ age: 70, goals: ['unsure'], minutes: 20 }))).toContain('Heel raise');
+    expect(setsLabel({ sets: [10, 10, 8], unit: 'times', sides: false })).toBe('3 sets: 10, 10 and 8');
+    expect(setsLabel({ sets: [30, 30], unit: 'seconds', sides: true })).toBe('2 sets of 30 seconds each side');
+    expect(names(answers({ age: 70, goals: ['unsure'], minutes: 20 }))).toContain('Calf raise');
   });
 
   test('a sore area gets the gentlest version and a care note', () => {
@@ -128,11 +139,12 @@ describe('easy to see: the first plan', () => {
   test('each place uses only what is there', () => {
     const tools = (home: readonly Gear[]) => buildPlan(answers({ home, minutes: 45 })).moves;
     expect(tools(['kettlebell']).filter((move) => move.tool !== 'none').every((move) => move.tool === 'kettlebell')).toBe(true);
-    expect(tools(['dumbbells', 'bands']).map((move) => move.name)).toContain('One-arm row');
-    expect(tools(['tower']).map((move) => move.name)).toContain('Cable row');
-    const both = answers({ places: ['home', 'gym'], gear: { home: [], gym: ['cable', 'dumbbells'], outdoors: [] } });
+    expect(tools(['dumbbells', 'bands']).map((move) => move.name)).toContain('Bent-over row');
+    expect(buildPlan(answers({ home: ['dumbbells', 'bench'], swaps: { pull: 1 } })).moves.map((move) => move.name)).toContain('One-arm row');
+    expect(buildPlan(answers({ home: ['tower'] })).because.find((item) => item.id === 'kit')?.so).toMatch(/home gym can come in after your first workouts/);
+    const both = answers({ places: ['home', 'gym'], gear: { home: [], gym: ['cable', 'dumbbells', 'bench'], outdoors: [] } });
     expect(buildPlan(both, 'home').moves.every((move) => move.tool === 'none')).toBe(true);
-    expect(buildPlan(both, 'gym').moves.map((move) => move.name)).toContain('Cable row');
+    expect(buildPlan(both, 'gym').moves.some((move) => move.tool === 'dumbbells')).toBe(true);
   });
 
   test('a trimmed plan gives the time it really takes, and an unnamed sore spot is a sore area', () => {
@@ -234,7 +246,7 @@ describe('easy to see: the flow', () => {
     await press('ets-bigger');
     await press('ets-next');
     const title = screen.getByText(questionOf('light', INITIAL));
-    expect((reactNative.StyleSheet.flatten(title.props.style) as { fontSize: number }).fontSize).toBe(36);
+    expect((reactNative.StyleSheet.flatten(title.props.style) as { fontSize: number }).fontSize).toBe(typeSize.title[2]);
     await press('ets-next');
     await press('ets-next');
     expect(screen.getByTestId('ets-step-name')).toBeTruthy();
@@ -303,5 +315,54 @@ describe('easy to see: the flow', () => {
     await render(<EasyToSee initialState="save" look="clear-2" onDone={onDone} />);
     await press('ets-next');
     expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ name: SAMPLE.name, size: 2, light: 'clear', days: SAMPLE.days }));
+  });
+});
+
+describe('easy to see: in the app', () => {
+  beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+
+  test('every move is in the library, and the app’s plan is the one that was shown, set by set', () => {
+    for (const { options } of Object.values(SLOTS)) for (const option of options) expect(movementById[option.pose]?.name).toBe(option.name);
+    const a = { ...SAMPLE, edits: { 'Calf raise': [12, 11, 9] } }, shown = buildPlan(a), facts = fromFirst(sample(), firstResult(a)), today = todays(facts)!;
+    expect(today.moves.map((move) => move.id)).toEqual(shown.moves.map((move) => move.pose));
+    expect(today.moves.map((move) => move.sets.map((set) => set.reps ?? set.secs))).toEqual(shown.moves.map((move) => [...move.sets]));
+    expect(today.moves.every((move) => move.sets.every((set) => set.load === null))).toBe(true);
+    expect(today.moves.find((move) => move.id === 'wall-push-up')?.why).toBe('You can’t get down to the floor, so this takes its place.');
+  });
+
+  test('two places take turns through the week, and every day keeps its place', () => {
+    const facts = fromFirst(sample(), firstResult({ ...SAMPLE, places: ['home', 'gym'], gear: { ...SAMPLE.gear, gym: ['dumbbells', 'bench'] } }));
+    expect(facts.workouts.map((workout) => workout.name)).toEqual(['Home workout', 'Gym workout', 'Home workout', 'Home workout', 'Gym workout']);
+  });
+
+  test('limits, sore spots, the reminder and the look go with someone', () => {
+    const result = firstResult({ ...SAMPLE, limits: { kneeling: 'rather', balance: 'help' }, doctor: 'yes', doctorNote: 'nothing overhead', remind: 'yes', remindAt: 570, size: 3, light: 'evening', moving: false });
+    expect(result).toMatchObject({ limits: ['kneeling', 'overhead'], sore: ['knee'], remindAt: 570, textSize: 'largest', palette: 'evening', calm: true });
+    const facts = fromFirst(sample(), result);
+    expect(facts.prefs).toMatchObject({ palette: 'evening', text: 'largest', calm: true });
+    expect(facts.areas.snacks).toMatchObject({ workout: true, at: 570 });
+    expect(facts.areas.body).toMatchObject({ sore: ['knee'] });
+    for (const id of ['overhead-press', 'bird-dog']) expect(fits(facts, id)).toBe(false);
+    for (const limit of LIMITS) for (const option of Object.values(SLOTS).flatMap((slot) => slot.options)) if (limit.id !== 'standing' && option.needs?.includes(limit.id)) expect(fits({ areas: {}, profile: { ...facts.profile, limits: [limit.id] } }, option.pose)).toBe(false);
+  });
+
+  test('with nothing safe to do yet, the app holds every workout and asks for no reminder', () => {
+    const a: Answers = { ...SAMPLE, areas: ['other'], worsening: 'yes', remind: 'yes', remindAt: 570 }, facts = fromFirst(sample(), firstResult(a));
+    expect(route(a)).not.toContain('remind');
+    expect(facts.workouts).toEqual([]);
+    expect(facts.profile.onHold).toBe(true);
+    expect(facts.areas.snacks?.workout).not.toBe(true);
+    expect(firstResult({ ...SAMPLE, worsening: 'yes' }).onHold).toBe(false);
+  });
+
+  test('the last button opens the real Today page with this plan', async () => {
+    const shown = buildPlan(SAMPLE);
+    await render(<WholeApp first="on7" start={() => launch(null, null, true)} />);
+    expect(screen.getByTestId('ets-step-hello')).toBeTruthy();
+    await press('ets-returning');
+    await press('ets-apple');
+    expect(screen.getByTestId('tab-today')).toBeTruthy();
+    expect(screen.getByTestId('start').props.accessibilityLabel).toBe(`Start Full body, ${shown.minutes} minutes`);
+    for (const move of shown.moves) expect(screen.getByTestId(`today-${move.pose}`)).toBeTruthy();
   });
 });

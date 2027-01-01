@@ -3,10 +3,11 @@
 // its answer right below. Any question can be tapped, typed or spoken; only Next moves on; nobody is asked to exercise.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LookProvider, Say, useLook } from './look';
+import { announceScreen } from '../../gallery/announce';
+import type { PaletteId, TextSize } from '../../whole/look';
+import { InsetsProvider, LookProvider, Say, useInsets, useLook } from './look';
 import { LookSheet } from './LookSheet';
-import { answered, INITIAL, route, SAMPLE, STEP_IDS, STEP_LABELS, type Answers, type StepId } from './model';
+import { answered, buildPlan, INITIAL, route, SAMPLE, STEP_IDS, STEP_LABELS, type Answers, type StepId } from './model';
 import { ExplainSheet, Glyph, Push, RoundButton, Sheet, TextButton, type Explain } from './parts';
 import { questionOf, ratherNot } from './questions';
 import { CareCheckStep, CarePauseStep, CareStep } from './screens/Care';
@@ -21,7 +22,7 @@ import { AgeStep, DetailsStep, HealthStep, HeightStep, NameStep, WeightStep } fr
 import { SAMPLE_NAME, SignInButtons } from './signIn';
 import { keep, SAMPLE_WORDS } from './talk/hear';
 import { TalkView } from './talk/TalkView';
-import { LIGHT_IDS, M, SIZE_STEPS } from './tokens';
+import { APP_PALETTE, APP_TEXT, LIGHT_IDS, M, SIZE_STEPS } from './tokens';
 import type { StepProps } from './types';
 
 const BODY: Readonly<Record<StepId, (props: StepProps) => ReactNode>> = {
@@ -42,6 +43,11 @@ export function parseLook(value: string | null): Partial<Answers> {
   return { ...(id ? { light: id } : null), ...(step === undefined ? null : { size: step }) };
 }
 
+/** Setting up again starts from the look the app already has. A new phone starts one size up from standard. */
+export function startingLook({ palette, text, calm }: { palette: PaletteId; text: TextSize; calm: boolean }): Partial<Answers> {
+  return { light: LIGHT_IDS.find((id) => APP_PALETTE[id] === palette) ?? 'daylight', size: text === 'standard' ? 1 : SIZE_STEPS.find((step) => APP_TEXT[step] === text) ?? 1, moving: !calm };
+}
+
 function sampleFor({ step, open }: { step: StepId; open?: string }): Answers {
   const places = step === 'kit-gym' ? (['gym'] as const) : step === 'kit-outdoors' ? (['outdoors'] as const) : SAMPLE.places;
   const gear = step === 'kit-gym' ? { ...SAMPLE.gear, gym: ['dumbbells', 'bench', 'cable', 'legpress', 'bike'] as const } : step === 'kit-outdoors' ? { ...SAMPLE.gear, outdoors: ['parkbench', 'steps'] as const } : SAMPLE.gear;
@@ -57,17 +63,15 @@ function sampleFor({ step, open }: { step: StepId; open?: string }): Answers {
 }
 const EMPTY: Readonly<Partial<Record<StepId, keyof Answers>>> = { name: 'name', goal: 'goals', start: 'start', health: 'health', weight: 'weightKg', tall: 'heightCm', age: 'age', care: 'areas', 'care-check': 'worsening', limits: 'limits', doctor: 'doctor', week: 'days', time: 'minutes', place: 'places', remind: 'remind' };
 
-export type EasyToSeeProps = { initialState?: string; look?: string | null; /** Everything someone chose. The app opens its Today page with it. */ onDone?: (answers: Answers) => void };
+export type EasyToSeeProps = {
+  initialState?: string; look?: string | null; /** The look to open in, before anything is chosen. */ start?: Partial<Answers>;
+  /** Room for the phone's own bars. */ insets?: { top: number; bottom: number }; /** Everything someone chose. The app opens its Today page with it. */ onDone?: (answers: Answers) => void;
+};
 
-export function EasyToSee({ initialState, look, onDone }: EasyToSeeProps) {
+export function EasyToSee({ initialState, look, start, insets, onDone }: EasyToSeeProps) {
   const [first] = useState(() => parseState(initialState));
-  const [answers, setAnswers] = useState<Answers>(() => ({ ...(STEP_IDS.indexOf(first.step) > 1 ? sampleFor(first) : INITIAL), ...parseLook(look ?? null) }));
-  return <LookProvider choice={answers}><Shell first={first} a={answers} setAll={setAnswers} onDone={onDone} /></LookProvider>;
-}
-
-function report(screen: string) {
-  if (Platform.OS !== 'web' || typeof window === 'undefined' || window.parent === window) return;
-  window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
+  const [answers, setAnswers] = useState<Answers>(() => ({ ...(STEP_IDS.indexOf(first.step) > 1 ? sampleFor(first) : INITIAL), ...start, ...parseLook(look ?? null) }));
+  return <InsetsProvider value={insets}><LookProvider choice={answers}><Shell first={first} a={answers} setAll={setAnswers} onDone={onDone} /></LookProvider></InsetsProvider>;
 }
 
 /** What Next says when the question is still open, and the way past it. */
@@ -85,7 +89,7 @@ function nudgeFor(step: StepId): { text: string; skip: string } {
 function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: string }; a: Answers; setAll: (change: (was: Answers) => Answers) => void; onDone?: (answers: Answers) => void }) {
   const look = useLook();
   const { c } = look;
-  const insets = useSafeAreaInsets();
+  const insets = useInsets();
   const [step, setStep] = useState(first.step);
   const [open, setOpen] = useState(first.open);
   const [explain, setExplain] = useState<Explain | null>(null);
@@ -101,7 +105,8 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
   const at = useRef({ y: 0, view: 0, content: 0 });
   const steps = route(a), index = Math.max(0, steps.indexOf(step));
 
-  useEffect(() => { report(talking ? `${step}-talk` : sub ?? open ?? step); }, [step, sub, open, talking]);
+  // A moment later than the app, which names its own screen ("first") in the same turn.
+  useEffect(() => { const timer = setTimeout(() => announceScreen(talking ? `${step}-talk` : sub ?? open ?? step), 0); return () => clearTimeout(timer); }, [step, sub, open, talking]);
 
   const set = useCallback((patch: Partial<Answers>) => { setAll((was) => ({ ...was, ...patch })); setNudge(false); }, [setAll]);
   const show = useCallback((next: StepId) => {
@@ -137,9 +142,9 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
       <View style={[s.header, { paddingTop: insets.top + M.tight }]}>
         {index > 0 ? <RoundButton glyph="back" label="Back" onPress={back} testID="ets-back" size={M.header} /> : <View style={s.spacer} />}
         <View style={s.fill} accessible accessibilityRole="progressbar" accessibilityLabel={`Question ${index + 1} of ${steps.length}, ${STEP_LABELS[step]}`} accessibilityValue={{ min: 1, max: steps.length, now: index + 1 }} testID="ets-progress">
-          <View style={[s.track, { backgroundColor: c.quietLip }]}><View style={[s.done, { backgroundColor: c.action, width: `${((index + 1) / steps.length) * 100}%` }]} /></View>
+          <View style={[s.track, { backgroundColor: c.quietDown }]}><View style={[s.done, { backgroundColor: c.action, width: `${((index + 1) / steps.length) * 100}%` }]} /></View>
         </View>
-        <Pressable testID="ets-look" accessibilityRole="button" accessibilityLabel="Change word size and light" onPress={() => setLooking({ size: a.size, light: a.light, moving: a.moving })} style={({ pressed }) => [s.eye, { backgroundColor: c.quiet, borderColor: c.quietLip, borderWidth: c.quiet === c.tile ? c.lineWidth : 0 }, pressed && s.pressed]}>
+        <Pressable testID="ets-look" accessibilityRole="button" accessibilityLabel="Change word size and light" onPress={() => setLooking({ size: a.size, light: a.light, moving: a.moving })} style={({ pressed }) => [s.eye, { backgroundColor: c.quiet }, pressed && s.pressed]}>
           <Say role="title" style={s.letters}>Aa</Say>
         </Pressable>
       </View>
@@ -157,7 +162,7 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
           ) : null}
           <View style={s.buttons}>
             {SAMPLE_WORDS[step] ? (
-              <Pressable testID="ets-mic" accessibilityRole="button" accessibilityLabel="Say or type your answer" onPress={() => setTalking(true)} style={({ pressed }) => [s.mic, { backgroundColor: c.quiet, borderColor: c.quietLip, borderWidth: c.lineWidth }, pressed && s.pressed]}><Glyph name="mic" size={M.label} color={c.action} /></Pressable>
+              <Pressable testID="ets-mic" accessibilityRole="button" accessibilityLabel="Say or type your answer" onPress={() => setTalking(true)} style={({ pressed }) => [s.mic, { backgroundColor: c.quiet, borderColor: c.quietDown, borderWidth: c.lineWidth }, pressed && s.pressed]}><Glyph name="mic" size={M.label} color={c.action} /></Pressable>
             ) : null}
             <Push label={nextLabel(step, a)} onPress={() => next()} testID="ets-next" style={s.fill} />
           </View>
@@ -177,7 +182,7 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
 }
 
 function nextLabel(step: StepId, a: Answers): string {
-  if (step === 'plan') return 'Keep this plan';
+  if (step === 'plan') return buildPlan(a).moves.length ? 'Keep this plan' : 'Next';
   if (step === 'save') return a.signedIn ? 'Go to Today' : 'Keep it on this phone';
   if (step === 'details') return 'Yes, they’re right';
   return 'Next';

@@ -89,7 +89,7 @@ export function Ruler({ label, testID, value, start, min, max, step = 1, major, 
             {width ? (
               <Svg width={width} height={R.height}>
                 {marks.map((n) => <Path key={n} d={`M${width / 2 + (n - at) * R.step} ${R.top}v${mark(n)}`} stroke={c.soft} strokeWidth={R.width} strokeLinecap="round" />)}
-                {marks.filter((n) => n % major === 0).map((n) => <SvgText key={n} x={width / 2 + (n - at) * R.step} y={R.labelDrop} fontSize={R.label} fontFamily={face.body} fill={c.soft} textAnchor="middle">{markLabel(n * step)}</SvgText>)}
+                {marks.filter((n) => n % major === 0).map((n) => <SvgText key={n} x={width / 2 + (n - at) * R.step} y={R.labelDrop} fontSize={Math.min(R.labelMost, look.px('small'))} fontFamily={face.body} fill={c.soft} textAnchor="middle">{markLabel(n * step)}</SvgText>)}
                 <Path d={`M${width / 2} 1v${R.needleTall}`} stroke={value === null ? c.soft : c.action} strokeWidth={R.needle} strokeLinecap="round" />
               </Svg>
             ) : null}
@@ -103,6 +103,6 @@ export function Ruler({ label, testID, value, start, min, max, step = 1, major, 
 }
 
 const s = StyleSheet.create({
-  all: { gap: M.gap - M.hair }, top: { flexDirection: 'row', alignItems: 'center', gap: M.gap }, value: { flex: 1, borderBottomWidth: M.chosenRing }, input: { width: '100%', padding: 0 },
+  all: { gap: M.gap - M.hair }, top: { flexDirection: 'row', alignItems: 'center', gap: M.gap }, value: { flex: 1, borderBottomWidth: M.chosenRing }, input: { width: '100%', padding: 0, outlineWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: M.tight }, ruler: { flex: 1, height: R.height, borderRadius: M.tile, overflow: 'hidden' },
 });

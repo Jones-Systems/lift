@@ -6,7 +6,7 @@ import { M } from '../tokens';
 export function Either<T extends string>({ value, options, onChange, label, testID, stacked, tight }: { value: T | null; options: readonly { id: T; label: string; spoken?: string }[]; onChange: (value: T) => void; label: string; testID: string; stacked?: boolean; /** Smaller words, to keep three choices on one line. */ tight?: boolean }) {
   const { c } = useLook();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.all, stacked && s.stacked, { backgroundColor: c.quiet, borderColor: c.quietLip, borderWidth: c.lineWidth }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.all, stacked && s.stacked, { backgroundColor: c.quiet, borderColor: c.quietDown, borderWidth: c.lineWidth }]}>
       {options.map((option) => {
         const on = option.id === value;
         return (

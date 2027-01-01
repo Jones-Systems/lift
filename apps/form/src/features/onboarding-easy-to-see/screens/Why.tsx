@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Say, useLook } from '../look';
 import { GOALS, STARTS, toggleGoal, type Goal, type PoseId, type Start } from '../model';
 import { Choice, Question, Wonder } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { questionOf, TOO_LATE, WHAT_COUNTS } from '../questions';
 import { M, person as P } from '../tokens';
 import type { StepProps } from '../types';
@@ -23,7 +23,6 @@ export function GoalStep({ a, set, ask }: StepProps) {
         })}
       </View>
       <Wonder label="Is it too late to start?" onPress={() => ask(TOO_LATE)} testID="ets-ask-late" />
-      <Credit />
     </View>
   );
 }
@@ -38,7 +37,6 @@ export function StartStep({ a, set, ask }: StepProps) {
       </View>
       <Wonder label="What counts as strength training?" onPress={() => ask(WHAT_COUNTS)} testID="ets-ask-counts" />
       <Say soft>Strength training keeps muscle and bone that we otherwise lose a little of each year from our thirties on.</Say>
-      <Credit />
     </View>
   );
 }

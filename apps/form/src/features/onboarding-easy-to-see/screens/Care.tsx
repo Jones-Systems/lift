@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Say, useLook } from '../look';
 import { AREAS, buildPlan, SLOTS, soreWords, toggle, type InjuryArea } from '../model';
 import { Chip, Chips, Choice, Panel, Push, Question, Settle, Wonder } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { checkedFirst, questionOf, WHO_SEES } from '../questions';
 import { M, person as P, spotAt, spots } from '../tokens';
 import type { StepProps } from '../types';
@@ -43,7 +43,6 @@ export function CareStep({ a, set, ask }: StepProps) {
       <Question title={questionOf('care', a)}>Old injuries and surgeries count too. We’ll choose gentler moves there, and keep them small and slow.</Question>
       {column ? <View style={s.beside}><Marked areas={a.areas} size={look.small ? P.bodySmall : P.bodyTall} /><View style={s.fill}>{chips}</View></View> : chips}
       <Wonder label="Who can see this?" onPress={() => ask(WHO_SEES)} testID="ets-ask-care" />
-      {column ? <Credit /> : null}
     </View>
   );
 }

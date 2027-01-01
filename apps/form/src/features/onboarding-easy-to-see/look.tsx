@@ -2,6 +2,7 @@
 // takes whichever is larger, the size someone picked here or their phone's own text setting.
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Text, useWindowDimensions, type TextProps, type TextStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextScale } from '../../variants/a/theme';
 import { useReduceMotion } from '../shared/motionProvider';
 import { face, lights, M, typeBase, typeLeading, typeMax, typeSize, type LightId, type LightPalette, type SizeStep, type TextRole } from './tokens';
@@ -40,8 +41,6 @@ export function resolveLook(choice: LookChoice, env: { width: number; height: nu
   };
 }
 
-/** How much larger than the app's own size the chosen words are, for the rest of the app to follow. */
-export const textScaleOf = (size: SizeStep) => typeSize.body[size] / typeSize.body[0];
 
 export function LookProvider({ choice, children }: { choice: LookChoice; children: ReactNode }) {
   const { width, height } = useWindowDimensions();
@@ -51,6 +50,11 @@ export function LookProvider({ choice, children }: { choice: LookChoice; childre
   const look = useMemo(() => resolveLook(choice, { width: Math.min(width, M.frameWidth), height: Math.min(height, M.frameHeight), systemScale: fontScale, reduceMotion }), [choice, width, height, fontScale, reduceMotion]);
   return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
 }
+
+/** Room for the phone's own bars: what the app gives, or the phone's. */
+const InsetsContext = createContext<{ top: number; bottom: number } | undefined>(undefined);
+export const InsetsProvider = InsetsContext.Provider;
+export function useInsets(): { top: number; bottom: number } { const phone = useSafeAreaInsets(); return useContext(InsetsContext) ?? phone; }
 
 /** A small piece of the page shown in a light of its own, for choosing between them. */
 export function LookIn({ light, children }: { light: LightId; children: ReactNode }) {

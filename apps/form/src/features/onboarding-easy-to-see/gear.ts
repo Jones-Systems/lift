@@ -1,5 +1,5 @@
-// What people really have, by place. Each thing says what it lets the first plan do; the big machines wait until the
-// app knows someone's starting strength, and that is said rather than hidden.
+// What people really have, by place. Each thing says what it lets the first plan do; bands and machines come in
+// after the first workouts, once the library has them, and that is said rather than hidden.
 import type { PoseId, Tool } from './model';
 
 export type Place = 'home' | 'gym' | 'outdoors';
@@ -20,14 +20,14 @@ export const GEAR: Readonly<Record<Gear, Readonly<{ label: string; word: string;
   kettlebell: { label: 'Kettlebell', word: 'kettlebell', tool: 'kettlebell' },
   barbell: { label: 'Barbell and plates', word: 'barbell', later: true },
   cuffs: { label: 'Ankle or wrist weights', word: 'ankle weights', later: true },
-  bands: { label: 'Resistance bands', word: 'bands', tool: 'bands' },
+  bands: { label: 'Resistance bands', word: 'bands', later: true },
   straps: { label: 'Suspension straps', word: 'suspension straps', later: true },
   pullup: { label: 'Pull-up bar', word: 'pull-up bar', later: true },
   bench: { label: 'Weight bench', word: 'bench', tool: 'bench' },
-  tower: { label: 'Weight-stack home gym', word: 'home gym', tool: 'cable' },
-  cable: { label: 'Cable machine', word: 'cable machine', tool: 'cable' },
-  trainer: { label: 'Full-body trainer', word: 'full-body trainer', tool: 'cable' },
-  smart: { label: 'Wall-mounted smart trainer', word: 'wall trainer', tool: 'cable' },
+  tower: { label: 'Weight-stack home gym', word: 'home gym', later: true },
+  cable: { label: 'Cable machine', word: 'cable machine', later: true },
+  trainer: { label: 'Full-body trainer', word: 'full-body trainer', later: true },
+  smart: { label: 'Wall-mounted smart trainer', word: 'wall trainer', later: true },
   legpress: { label: 'Leg press', word: 'leg press', later: true },
   rack: { label: 'Squat rack', word: 'squat rack', later: true },
   bike: { label: 'Exercise bike', word: 'bike', warm: 'exercise bike' },

@@ -6,7 +6,7 @@ import { Say, useLook } from '../look';
 import { LEVELS, LIMITS, limitsIn, type Level, type LimitId } from '../limits';
 import { insteadOf, listed, type Answers } from '../model';
 import { Choice, Panel, Question, Tick, Wonder } from '../parts';
-import { Credit, Person } from '../Person';
+import { Person } from '../Person';
 import { DIFFERS, questionOf } from '../questions';
 import { M, person as P, words as W } from '../tokens';
 import type { StepProps } from '../types';
@@ -42,7 +42,6 @@ export function LimitsStep({ a, set, ask }: StepProps) {
         })}
       </View>
       <Wonder label="What if it changes from day to day?" onPress={() => ask(DIFFERS)} testID="ets-ask-differs" />
-      <Credit />
     </View>
   );
 }

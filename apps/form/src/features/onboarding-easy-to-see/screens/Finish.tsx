@@ -37,7 +37,7 @@ export function RemindStep({ a, set }: StepProps) {
 export function SaveStep({ a, set, ask }: StepProps) {
   const look = useLook();
   const { c } = look;
-  const plan = buildPlan(a), first = plan.moves.find((move) => move.pose);
+  const plan = buildPlan(a), first = plan.moves[0];
   const rows = [
     ['Workouts', a.days.length ? listed(a.days.map((day) => DAY_NAMES[day])) : 'Whenever you like'],
     ['First workout', plan.moves.length ? `${plan.moves.length} ${plan.moves.length === 1 ? 'move' : 'moves'}, about ${plan.minutes} minutes` : 'Waiting until you’ve been seen'],
@@ -55,13 +55,13 @@ export function SaveStep({ a, set, ask }: StepProps) {
       )}
       <View style={[s.summary, { backgroundColor: c.tile, borderColor: c.line, borderWidth: c.lineWidth }]}>
         <View style={s.top}>
-          {first?.pose && !look.roomy ? <Person pose={first.pose} size={P.level} /> : null}
+          {first && !look.roomy ? <Person pose={first.pose} size={P.level} /> : null}
           <Say role="head" style={s.fill}>{a.name.trim() ? `${a.name.trim()}’s plan` : 'Your plan'}</Say>
         </View>
         {rows.map(([label, value]) => <View key={label} style={s.row}><Say role="small" soft>{label}</Say><Say role="strong">{value}</Say></View>)}
       </View>
       {a.signedIn ? <Panel><Say>Sample sign-in: this preview opens no account and sends nothing.</Say></Panel> : null}
-      {first?.pose && !look.roomy ? <Credit /> : null}
+      <Credit />
     </View>
   );
 }
