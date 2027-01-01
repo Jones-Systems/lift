@@ -38,7 +38,7 @@ describe('nothing logged is lost', () => {
   });
   test('signing out saves an open workout first and keeps what was not sent', async () => {
     await open('sign-out', 'offline'); await tap('sign-out-yes'); expect(screen.getByText(/waiting on this phone/)).toBeTruthy();
-    await tap('sign-in-google'); await tap('phone-yes'); expect(screen.getByText(/sent to your account/)).toBeTruthy(); expect(screen.getByText('Done for today')).toBeTruthy();
+    await tap('sign-in-google'); await tap('phone-yes'); expect(screen.getByText(/sent to your account/)).toBeTruthy(); expect(screen.getAllByText('Done today')[0]).toBeTruthy();
   });
   test('a screen that breaks says so and opens again', async () => {
     const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined); let bad = true; const Bad = () => { if (bad) throw new Error('sample'); return <Text>Fine now</Text>; };
@@ -75,7 +75,7 @@ describe('settings', () => {
     await tap('text-largest'); expect(screen.getByText('Text is now largest.')).toBeTruthy(); await tap('undo'); expect(screen.getByTestId('text-standard').props.accessibilityState.checked).toBe(true);
     await tap('settings-reset'); expect(screen.getByTestId('sample-load')).toHaveTextContent('25');
   });
-  test('parts of Today turn off, and the picture follows', async () => { await open('today-parts'); await tap('show-group'); expect(screen.getByTestId('mini').props.accessibilityLabel).toBe('Today would show your workout, a short session, last time you did this'); });
+  test('parts of Today turn off, and the picture follows', async () => { await open('today-parts'); await tap('show-group'); expect(screen.getByTestId('mini').props.accessibilityLabel).toBe('Today would show your workout, a short session, your week by body part'); });
 });
 
 describe('permissions', () => {

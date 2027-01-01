@@ -69,6 +69,7 @@ everything in `account`.
 | The line that says there is no internet or a set is not sent yet (`account/Trouble.tsx`) | `account` | The foot of every screen and of a workout, drawn by `Shell.tsx` |
 | The reason before the phone asks (`usePermission` in `account/Permissions.tsx`) | `account` | Where the camera, microphone, Apple Health or notifications are first needed |
 | Parts someone turned off (`prefs.hide`, read with `shows`) | `account` | Today and the workout |
+| Every way to sign in (`src/whole/SignIn.tsx`, from `src/sign-in`) | shared | First launch, signed out, getting back in, settings. No screen draws its own button. See each moment at `&at=sign-in-set&state=…` |
 | Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
 
 Made by one area, shown in another: the maker exports a component; the other area only places it.

@@ -5,7 +5,7 @@ import { movementById } from '../../../movements/data/movements';
 import { nameOf, sayAmount, sayLoad, saySet, todays } from '../../core/facts';
 import { useForm } from '../../core/store';
 import type { Part, Prefs, SetGoal } from '../../core/types';
-import { Arrive, Button, Icon, Page, Row, Rows, Section, Segments, Slide, Stack, Tap, Toggle, Txt } from '../../kit';
+import { Arrive, Button, Icon, Page, Row, Rows, Section, Segments, Slide, Stack, Tap, Toggle, Txt, type IconName } from '../../kit';
 import { makeStyles, palettes, size, space, useLook, type PaletteId, type TextSize } from '../../look';
 import { Pic } from '../../person';
 import { picks } from './facts';
@@ -47,7 +47,7 @@ export function Settings() {
       <Rows><Toggle testID="calm" title="Less motion" sub="People hold still and screens fade" on={prefs.calm} onChange={(calm) => pref({ calm })} /></Rows>
     </Section>
     <Rows>
-      <Row icon="house" testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'last-time'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />
+      <Row icon="house" testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'body-week'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />
       <Row icon="bell" title="Reminders" sub="Pick the time, or none" onPress={() => go('reminders')} />
       <Row icon="lock" testID="settings-permissions" title="Permissions" sub="Camera, microphone, health" onPress={() => go('permissions')} />
     </Rows>
@@ -83,8 +83,8 @@ function Sample() {
 
 /* ---------------- what shows on Today ---------------- */
 
-const parts: { id: Part; title: string; sub: string; icon: 'users-round' | 'zap' | 'clock-3' }[] = [
-  { id: 'group', title: 'Your group', sub: 'Who has started, and a tap to cheer', icon: 'users-round' }, { id: 'short-session', title: 'A short session', sub: 'A few minutes, any time', icon: 'zap' }, { id: 'last-time', title: 'Last time you did this', sub: 'Your sets from before', icon: 'clock-3' },
+const parts: { id: Part; title: string; sub: string; icon: IconName }[] = [
+  { id: 'group', title: 'Your group', sub: 'Who has started, and a tap to cheer', icon: 'users-round' }, { id: 'short-session', title: 'A short session', sub: 'A few minutes, any time', icon: 'zap' }, { id: 'body-week', title: 'Your week by body part', sub: 'What you worked, and what is left', icon: 'person-standing' },
 ];
 export function TodayParts() {
   const { s, set, go } = useForm(), { prefs } = s, styles = useStyles(), w = todays(s);
