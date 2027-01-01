@@ -23,37 +23,34 @@ export const color = {
   greenPressed: '#08503f',
   pale: '#ddf3f5',
   sun: '#fff3d6',
-  onDeep: '#fcfbf7',
-  onDeepSoft: '#cfe0da',
-  onDeepAccent: '#f4e3b4',
   care: '#7a4a12',
   undo: '#dcebe3',
   scrim: '#0a211e',
 } as const;
 
 /** One tone fills the whole screen. `glow` is the light that moves slowly across it. */
-export type Tone = Readonly<{ base: string; glow: string; strength: number; deep: boolean; x: number; y: number }>;
+export type Tone = Readonly<{ base: string; glow: string; strength: number; x: number; y: number }>;
 
 export const tones = {
-  dusk: { base: '#12332e', glow: '#5f8f78', strength: 0.62, deep: true, x: 0.92, y: 0.06 },
-  read: { base: '#f3f3ec', glow: '#ffffff', strength: 0.9, deep: false, x: 0.2, y: 0.1 },
-  want: { base: '#f7f0df', glow: '#fffdf6', strength: 0.95, deep: false, x: 0.85, y: 0.12 },
-  life: { base: '#1b3f36', glow: '#b79f62', strength: 0.32, deep: true, x: 0.1, y: 0.95 },
-  experience: { base: '#e6efe9', glow: '#fcfbf7', strength: 0.95, deep: false, x: 0.1, y: 0.2 },
-  days: { base: '#ddeef0', glow: '#fbfdfb', strength: 0.95, deep: false, x: 0.5, y: 0.35 },
-  minutes: { base: '#e2ece6', glow: '#fff8e6', strength: 0.95, deep: false, x: 0.9, y: 0.3 },
-  study: { base: '#12363f', glow: '#4f8f97', strength: 0.55, deep: true, x: 0.9, y: 0.95 },
-  place: { base: '#eef0e4', glow: '#fffdf6', strength: 0.95, deep: false, x: 0.15, y: 0.75 },
-  careful: { base: '#e8eeee', glow: '#fdfcf8', strength: 0.95, deep: false, x: 0.8, y: 0.15 },
-  check: { base: '#f5ecdc', glow: '#fffdf8', strength: 0.95, deep: false, x: 0.2, y: 0.15 },
-  age: { base: '#e0ecef', glow: '#fffaf0', strength: 0.95, deep: false, x: 0.15, y: 0.9 },
-  honest: { base: '#163a34', glow: '#7fa28e', strength: 0.45, deep: true, x: 0.5, y: 0.5 },
-  plan: { base: '#f8f3e6', glow: '#ffffff', strength: 0.95, deep: false, x: 0.75, y: 0.08 },
-  save: { base: '#e3eff0', glow: '#fdfcf8', strength: 0.95, deep: false, x: 0.2, y: 0.2 },
-  first: { base: '#0f4a40', glow: '#8fb48f', strength: 0.3, deep: true, x: 0.95, y: 0.1 },
-  workout: { base: '#f3f3ec', glow: '#ffffff', strength: 0.95, deep: false, x: 0.5, y: 0.1 },
-  rest: { base: '#173f4a', glow: '#8fb9bd', strength: 0.5, deep: true, x: 0.5, y: 0.6 },
-  done: { base: '#174137', glow: '#d0b26c', strength: 0.36, deep: true, x: 0.5, y: 1 },
+  dusk: { base: '#dbe8e1', glow: '#f8f8ec', strength: 0.95, x: 0.92, y: 0.06 },
+  read: { base: '#f3f3ec', glow: '#ffffff', strength: 0.9, x: 0.2, y: 0.1 },
+  want: { base: '#f7f0df', glow: '#fffdf6', strength: 0.95, x: 0.85, y: 0.12 },
+  life: { base: '#dfe9dc', glow: '#fff6dc', strength: 0.9, x: 0.1, y: 0.95 },
+  experience: { base: '#e6efe9', glow: '#fcfbf7', strength: 0.95, x: 0.1, y: 0.2 },
+  days: { base: '#ddeef0', glow: '#fbfdfb', strength: 0.95, x: 0.5, y: 0.35 },
+  minutes: { base: '#e2ece6', glow: '#fff8e6', strength: 0.95, x: 0.9, y: 0.3 },
+  study: { base: '#d8e7ea', glow: '#f6fbfb', strength: 0.95, x: 0.9, y: 0.95 },
+  place: { base: '#eef0e4', glow: '#fffdf6', strength: 0.95, x: 0.15, y: 0.75 },
+  careful: { base: '#e8eeee', glow: '#fdfcf8', strength: 0.95, x: 0.8, y: 0.15 },
+  check: { base: '#f5ecdc', glow: '#fffdf8', strength: 0.95, x: 0.2, y: 0.15 },
+  age: { base: '#e0ecef', glow: '#fffaf0', strength: 0.95, x: 0.15, y: 0.9 },
+  honest: { base: '#dce9e3', glow: '#f6faf3', strength: 0.95, x: 0.5, y: 0.5 },
+  plan: { base: '#f8f3e6', glow: '#ffffff', strength: 0.95, x: 0.75, y: 0.08 },
+  save: { base: '#e3eff0', glow: '#fdfcf8', strength: 0.95, x: 0.2, y: 0.2 },
+  first: { base: '#d8e8df', glow: '#f8f8ea', strength: 0.95, x: 0.95, y: 0.1 },
+  workout: { base: '#f3f3ec', glow: '#ffffff', strength: 0.95, x: 0.5, y: 0.1 },
+  rest: { base: '#cfe2e5', glow: '#f2f9f8', strength: 0.95, x: 0.5, y: 0.6 },
+  done: { base: '#dbe8d8', glow: '#fff3d6', strength: 0.95, x: 0.5, y: 1 },
 } as const satisfies Record<string, Tone>;
 export type ToneId = keyof typeof tones;
 
@@ -118,12 +115,7 @@ export const motion = {
   /** The new tone crossing the screen, top to bottom going forward and bottom to top going back. */
   wash: 1000,
   washBack: 800,
-  /** Between light and deep the crossing is quicker, so words never wait for their background. */
-  flip: 700,
-  flipFrom: 0.45,
   grow: 200,
-  veil: 0.72,
-  veilIn: 200,
   washFrom: 0.22,
   washFromBack: 0.36,
   /** How much of the wash is a soft edge, as a share of the screen height. */

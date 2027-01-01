@@ -6,7 +6,7 @@ import Reanimated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useShar
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { motion, tones, type Tone, type ToneId } from './tokens';
 
-type Layer = { id: number; tone: Tone; forward: boolean; /** Dark follows light, or light follows dark. */ flips: boolean };
+type Layer = { id: number; tone: Tone; forward: boolean };
 
 export function Light({ tone, forward, still, flat, lean = 0, breathing = 0 }: {
   tone: ToneId; forward: boolean; still: boolean;
@@ -17,14 +17,13 @@ export function Light({ tone, forward, still, flat, lean = 0, breathing = 0 }: {
   /** Seconds of rest: the light rises through the whole rest and is brightest as it ends. */
   breathing?: number;
 }) {
-  const [layers, setLayers] = useState<Layer[]>([{ id: 0, tone: tones[tone], forward: true, flips: false }]);
+  const [layers, setLayers] = useState<Layer[]>([{ id: 0, tone: tones[tone], forward: true }]);
   const last = useRef<ToneId>(tone);
   const next = useRef(1);
   useLayoutEffect(() => {
     if (last.current === tone) return;
-    const flips = tones[last.current].deep !== tones[tone].deep;
     last.current = tone;
-    const layer = { id: next.current, tone: tones[tone], forward, flips };
+    const layer = { id: next.current, tone: tones[tone], forward };
     next.current += 1;
     setLayers((all) => [...all.slice(-1), layer]);
   }, [tone, forward]);
@@ -42,20 +41,17 @@ function Wash({ layer, first, still, flat, lean, breathing, onSettled }: {
   layer: Layer; first: boolean; still: boolean; flat: boolean; lean: number; breathing: number; onSettled: (id: number) => void;
 }) {
   const { width, height } = useWindowDimensions();
-  const { tone, forward, id, flips } = layer;
+  const { tone, forward, id } = layer;
   const edge = height * motion.feather;
   // It starts part of the way across, so the first words land on their own light and not on the last screen's.
-  const t = useSharedValue(first ? 1 : still ? 0 : flips ? motion.flipFrom : forward ? motion.washFrom : motion.washFromBack);
+  const t = useSharedValue(first ? 1 : still ? 0 : forward ? motion.washFrom : motion.washFromBack);
   const glow = useSharedValue(first || still ? 1 : 0);
-  const veil = useSharedValue(0);
   const shift = useSharedValue(lean);
   const breath = useSharedValue(0);
   const dawn = useSharedValue(0);
   useEffect(() => {
     if (first) return;
-    t.value = withTiming(1, { duration: still ? motion.reduced : flips ? motion.flip : forward ? motion.wash : motion.washBack, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(onSettled)(id); });
-    // When dark follows light, the whole room dims at once under the sweep, so words are never lost on the old light.
-    if (flips && !still) veil.value = withTiming(motion.veil, { duration: motion.veilIn, easing: Easing.out(Easing.quad) });
+    t.value = withTiming(1, { duration: still ? motion.reduced : forward ? motion.wash : motion.washBack, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(onSettled)(id); });
     glow.value = still ? 1 : withDelay(motion.wash * 0.3, withTiming(1, { duration: motion.drift, easing: Easing.out(Easing.cubic) }));
     // Each layer plays its own arrival once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -86,11 +82,9 @@ function Wash({ layer, first, still, flat, lean, breathing, onSettled }: {
       { scale: 1 + breath.value * 0.32 },
     ],
   }));
-  const dim = useAnimatedStyle(() => ({ opacity: veil.value }));
   const base = { position: 'absolute', left: 0, width, height } as const;
   return (
     <View style={StyleSheet.absoluteFill}>
-    {flips && !still ? <Reanimated.View style={[base, { top: 0, backgroundColor: tone.base }, dim]} /> : null}
     <Reanimated.View style={[base, { top: 0 }, wash]}>
       <View style={[base, { top: 0, backgroundColor: tone.base }]} />
       {still ? null : (

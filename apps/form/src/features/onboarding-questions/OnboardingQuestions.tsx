@@ -84,7 +84,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
   const onTone = useCallback((next: ToneId, breathing: number) => { setForward(next !== 'workout'); setOverride({ tone: next, breathing }); }, []);
 
   return (
-    <LookProvider clear={clear} deep={tones[tone].deep}>
+    <LookProvider clear={clear}>
       <View style={[s.root, { backgroundColor: tones[tone].base }]} testID="onboarding-questions">
         <LightBehind tone={tone} forward={forward} clear={clear} lean={lean} breathing={override?.breathing ?? 0} />
         <Page key={step} step={step} answers={answers} update={update} edits={edits} setEdits={setEdits} go={go} setLean={setLean} setSheet={setSheet} onTone={onTone}

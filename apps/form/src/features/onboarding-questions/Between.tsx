@@ -1,4 +1,4 @@
-// The three deep screens between the questions. Each says one thing, and each asks for a tap before it says the rest.
+// The three screens between the questions. Each says one thing, and each asks for a tap before it says the rest.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Arrive, Say, Set, useLook } from './look';

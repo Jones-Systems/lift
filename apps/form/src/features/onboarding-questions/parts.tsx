@@ -68,7 +68,7 @@ export function Help({ label, onPress, testID }: { label: string; onPress: () =>
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={g.s4} style={({ pressed }) => [s.help, pressed && s.pressed]}>
       <View style={[s.helpMark, look.grow > 1 && round(g.helpMark * look.grow), { backgroundColor: look.accent }]}>
-        <Say role="small" style={[s.helpText, look.grow > 1 && { fontSize: g.s16 * look.grow, lineHeight: g.s20 * look.grow }, { color: look.deep ? color.ink : color.paper }]}>?</Say>
+        <Say role="small" style={[s.helpText, look.grow > 1 && { fontSize: g.s16 * look.grow, lineHeight: g.s20 * look.grow }, { color: color.paper }]}>?</Say>
       </View>
     </Pressable>
   );
@@ -80,7 +80,7 @@ function Mark({ on, square }: { on: boolean; square?: boolean }) {
   const look = useLook();
   return (
     <View style={[square ? s.markSquare : s.mark, look.grow > 1 && round((square ? g.markSmall : g.mark) * look.grow, square), { borderColor: on ? look.accent : look.line, backgroundColor: on ? look.accent : undefined }]}>
-      {on ? <Glyph name="check" size="inline" color={look.deep ? color.ink : color.paper} /> : null}
+      {on ? <Glyph name="check" size="inline" color={color.paper} /> : null}
     </View>
   );
 }
@@ -91,15 +91,14 @@ function Fall({ on, id }: { on: boolean; id: string }) {
   const t = useSharedValue(on ? 1 : 0);
   useEffect(() => { t.value = withTiming(on ? 1 : 0, { duration: look.still ? 0 : on ? motion.sweep : motion.reduced, easing: Easing.out(Easing.cubic) }); }, [on, look.still, t]);
   const style = useAnimatedStyle(() => ({ opacity: Math.min(1, t.value * 3), transform: [{ scaleX: 0.3 + 0.7 * t.value }] }));
-  const glow = look.deep ? color.onDeepAccent : '#ffffff';
   return (
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fall, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 10" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={`fall-${id}`} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={glow} stopOpacity={look.deep ? 0.22 : 0.95} />
-            <Stop offset="0.72" stopColor={glow} stopOpacity={look.deep ? 0.14 : 0.8} />
-            <Stop offset="1" stopColor={glow} stopOpacity={look.deep ? 0.07 : 0.62} />
+            <Stop offset="0" stopColor="#ffffff" stopOpacity={0.95} />
+            <Stop offset="0.72" stopColor="#ffffff" stopOpacity={0.8} />
+            <Stop offset="1" stopColor="#ffffff" stopOpacity={0.62} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="10" fill={`url(#fall-${id})`} />
@@ -248,9 +247,9 @@ export function Undo({ text, onUndo, onClose, quiet }: { text: string; onUndo: (
   useEffect(() => { if (!quiet) rescueFocus('q-undo'); return () => rescueFocus('q-title'); }, [quiet]);
   return (
     <Arrive soon>
-      <View style={[s.undo, { backgroundColor: look.deep ? look.wash : color.undo }]} accessibilityLiveRegion="polite" testID="q-undo-line">
+      <View style={[s.undo, { backgroundColor: color.undo }]} accessibilityLiveRegion="polite" testID="q-undo-line">
         <Say role="body" style={look.reading > 1.5 ? s.undoWide : s.fill}>{text}</Say>
-        <TextButton label="Undo" tone={look.deep ? 'ink' : undefined} onPress={onUndo} testID="q-undo" />
+        <TextButton label="Undo" onPress={onUndo} testID="q-undo" />
         {onClose ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Keep this change" onPress={onClose} style={s.close}><Glyph name="x" size="standard" color={look.ink} /></Pressable>
         ) : null}
@@ -262,7 +261,7 @@ export function Undo({ text, onUndo, onClose, quiet }: { text: string; onUndo: (
 /* ---------------- sheet ---------------- */
 
 export function Sheet({ title, onClose, children, testID, clear }: { title: string; onClose: () => void; children: ReactNode; testID?: string; clear: boolean }) {
-  return <LookProvider clear={clear} deep={false}><SheetBody title={title} onClose={onClose} testID={testID}>{children}</SheetBody></LookProvider>;
+  return <LookProvider clear={clear}><SheetBody title={title} onClose={onClose} testID={testID}>{children}</SheetBody></LookProvider>;
 }
 function SheetBody({ title, onClose, children, testID }: { title: string; onClose: () => void; children: ReactNode; testID?: string }) {
   const look = useLook();

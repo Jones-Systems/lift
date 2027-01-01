@@ -1,4 +1,4 @@
-// The page's setting: lettering, reading size, and whether the screen behind is deep or light. Text, buttons and
+// The page's setting: lettering, reading size, and which ink the page takes. Text, buttons and
 // marks read everything from here, so one choice restyles the whole flow at once.
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { Platform, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -8,7 +8,7 @@ import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewE
 import { CLEAR_SCALE, color, DEFAULT_FACE, faces, g, motion, type, type Face, type TypeRole } from './tokens';
 
 export type LookValue = Readonly<{
-  face: Face; clear: boolean; deep: boolean; still: boolean; scale: number; /** Reading size with the phone's own text setting. */ reading: number; /** How far marks and icons grow with it. */ grow: number; narrow: boolean; squeeze: number; gutter: number;
+  face: Face; clear: boolean; still: boolean; scale: number; /** Reading size with the phone's own text setting. */ reading: number; /** How far marks and icons grow with it. */ grow: number; narrow: boolean; squeeze: number; gutter: number;
   ink: string; soft: string; accent: string; fill: string; fillPressed: string; onFill: string; wash: string; /** Edges of controls. */ line: string; /** Tracks that only support a number beside them. */ faint: string;
 }>;
 const LookContext = createContext<LookValue | null>(null);
@@ -19,7 +19,7 @@ function chosenFace(): Face {
   return asked === 'house' || asked === 'serif' ? asked : DEFAULT_FACE;
 }
 
-export function LookProvider({ clear, deep, children }: { clear: boolean; deep: boolean; children: ReactNode }) {
+export function LookProvider({ clear, children }: { clear: boolean; children: ReactNode }) {
   const reduce = useReduceMotion();
   const previewReduce = usePreviewReducedMotion();
   const previewScale = usePreviewTextScale() ?? 1;
@@ -28,18 +28,18 @@ export function LookProvider({ clear, deep, children }: { clear: boolean; deep: 
   const scale = Math.max(previewScale, clear ? CLEAR_SCALE : 1) * (previewScale > 1 && clear ? 1.05 : 1);
   const reading = scale * (fontScale || 1);
   const value = useMemo<LookValue>(() => ({
-    face, clear, deep, still: reduce || previewReduce, scale, reading, grow: Math.min(g.markGrow, Math.max(1, reading)),
+    face, clear, still: reduce || previewReduce, scale, reading, grow: Math.min(g.markGrow, Math.max(1, reading)),
     narrow: width < g.narrowBelow, squeeze: height < g.shortBelow || width < g.narrowBelow ? g.shortScale : 1, gutter: width < g.narrowBelow ? g.gutterNarrow : g.gutter,
-    ink: deep ? color.onDeep : clear ? color.inkClear : color.ink,
-    soft: deep ? (clear ? color.onDeep : color.onDeepSoft) : clear ? color.softClear : color.soft,
-    accent: deep ? color.onDeepAccent : clear ? color.greenClear : color.green,
-    fill: deep ? color.paper : clear ? color.inkClear : color.ink,
-    fillPressed: deep ? color.onDeepSoft : color.greenPressed,
-    onFill: deep ? color.ink : color.paper,
-    wash: deep ? 'rgba(252,251,247,0.16)' : 'rgba(255,255,255,0.86)',
-    line: deep ? 'rgba(252,251,247,0.5)' : clear ? 'rgba(10,33,30,0.7)' : 'rgba(25,61,56,0.58)',
-    faint: deep ? 'rgba(252,251,247,0.3)' : 'rgba(25,61,56,0.24)',
-  }), [face, clear, deep, reduce, previewReduce, scale, reading, width, height]);
+    ink: clear ? color.inkClear : color.ink,
+    soft: clear ? color.softClear : color.soft,
+    accent: clear ? color.greenClear : color.green,
+    fill: clear ? color.inkClear : color.ink,
+    fillPressed: color.greenPressed,
+    onFill: color.paper,
+    wash: 'rgba(255,255,255,0.86)',
+    line: clear ? 'rgba(10,33,30,0.7)' : 'rgba(25,61,56,0.58)',
+    faint: 'rgba(25,61,56,0.24)',
+  }), [face, clear, reduce, previewReduce, scale, reading, width, height]);
   return <LookContext.Provider value={value}>{children}</LookContext.Provider>;
 }
 export function useLook(): LookValue {
@@ -69,7 +69,7 @@ export function Say({ role = 'body', tone = 'ink', style, children, header, line
   role?: TypeRole; tone?: InkTone; style?: StyleProp<TextStyle>; children: ReactNode; header?: boolean; lines?: number; testID?: string; label?: string; live?: boolean; center?: boolean;
 }) {
   const look = useLook();
-  const ink = tone === 'care' ? (look.deep ? color.onDeepAccent : color.care) : look[tone];
+  const ink = tone === 'care' ? color.care : look[tone];
   return (
     <Text testID={testID} numberOfLines={lines} accessibilityLabel={label} accessibilityRole={header ? 'header' : undefined}
       accessibilityLiveRegion={live ? 'polite' : undefined} maxFontSizeMultiplier={type[role].cap}
