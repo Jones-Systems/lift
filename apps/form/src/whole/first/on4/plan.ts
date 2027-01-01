@@ -66,7 +66,7 @@ const INSTEAD: Partial<Record<Pattern, readonly { kit: Kit; words: string; asks?
 /** Everything a kind of movement works. An area that still has to be checked keeps all of them out. */
 const TOUCHES: Record<Pattern, readonly Area[]> = {
   legs: ['knees', 'hips', 'back', 'ankles'], push: ['shoulders', 'wrists', 'elbows', 'neck'], pull: ['shoulders', 'elbows', 'wrists', 'back', 'neck'], hinge: ['back', 'hips', 'knees'],
-  step: ['knees', 'hips', 'ankles', 'back'], calf: ['ankles', 'knees'], press: ['shoulders', 'neck', 'elbows', 'wrists', 'back'], arms: ['elbows', 'wrists', 'shoulders'],
+  step: ['knees', 'hips', 'ankles', 'back'], calf: ['ankles', 'knees', 'hips'], press: ['shoulders', 'neck', 'elbows', 'wrists', 'back'], arms: ['elbows', 'wrists', 'shoulders', 'neck'],
 };
 const PATTERN_WORDS: Record<Pattern, string> = { legs: 'leg strength', push: 'pushing exercises', pull: 'pulling exercises', hinge: 'bending and lifting', step: 'stepping and balance', calf: 'heel raises', press: 'overhead work', arms: 'arm work' };
 const ORDER: Record<Goal, readonly Pattern[]> = {
@@ -133,6 +133,8 @@ export function sessionFor(a: Answers, effort: Effort, place: Place): Session {
   let sets = full, count = Math.round(((a.minutes - 4) * 60) / each(sets));
   if (count < 3) { sets = Math.max(1, sets - 1); count = Math.round(((a.minutes - 4) * 60) / each(sets)); }
   count = Math.min(6, Math.max(3, count));
+  // A lighter day is about a third shorter: one set fewer of everything, or with only one or two sets, fewer movements.
+  if (effort === 'lighter') { if (sets > 2) sets -= 1; else count = Math.max(2, Math.round(count * 0.67)); }
   const moves: PlanMove[] = [];
   for (const pattern of patterns(a)) {
     if (moves.length >= count) break;
@@ -141,7 +143,7 @@ export function sessionFor(a: Answers, effort: Effort, place: Place): Session {
     const o = c.option, seat = seatInches(a), start = movementById[o.id].start, sore = careOf(a).filter((x) => TOUCHES[pattern].includes(x));
     const why = `${o.kinder ? `${o.kinder} your ${areaWords(sore)}.` : o.why}${o.id === 'sit-to-stand' && seat ? ` A seat about ${seat + (o.kinder ? 3 : 0)} inches high suits you.` : ''}`;
     const other = (INSTEAD[pattern] ?? []).find((x) => kit.includes(x.kit) && !blockedBy(x, a) && !x.strain.some((y) => careOf(a).includes(y)));
-    moves.push({ pattern, id: o.id, name: nameOf(o.id), how: o.how ?? null, why, sets: effort === 'harder' ? sets : Math.max(1, sets - 1), amount: start.seconds ?? start.reps ?? 8, unit: start.seconds ? 'seconds' : 'reps', loaded: !!o.loaded, or: other?.words ?? null, instead: c.instead });
+    moves.push({ pattern, id: o.id, name: nameOf(o.id), how: o.how ?? null, why, sets, amount: start.seconds ?? start.reps ?? 8, unit: start.seconds ? 'seconds' : 'reps', loaded: !!o.loaded, or: other?.words ?? null, instead: c.instead });
   }
   const l = limitsOf(a);
   return {

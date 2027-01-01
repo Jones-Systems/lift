@@ -36,7 +36,7 @@ export const useHello: Screen = ({ next, go }) => { const s = useS();
       <>
         <View style={s.gap8}><Txt role="hero" accessibilityRole="header">Strength training that fits you</Txt><Txt>Tell us about you, and Form builds a plan around it. It takes about four minutes, and there’s no exercise today.</Txt></View>
         <View style={s.example} accessibilityLiveRegion="polite">
-          <Stage id={x.move} height={ui.height < 800 ? size.helloShort : size.hello} />
+          <Stage id={x.move} height={ui.height < 900 ? size.helloShort : size.hello} />
           <View style={s.gap4}><Txt role="heading">{x.said}</Txt><Txt>{x.does}</Txt></View>
         </View>
         <Segments label="Examples" items={[{ id: 0, title: 'Sore knee' }, { id: 1, title: 'No floor' }, { id: 2, title: 'Dumbbells' }]} value={at} onChange={setAt} testID="on4-example" />

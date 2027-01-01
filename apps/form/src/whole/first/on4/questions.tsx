@@ -157,10 +157,10 @@ export function MovesQ({ a, set }: Q) { const s = useS(), color = useColor();
 }
 
 /** Where each place is on the standing figure, as shares of the picture. */
-const SPOTS: Record<(typeof AREAS)[number]['id'], readonly (readonly [number, number])[]> = { neck: [[0.5, 0.155]], shoulders: [[0.25, 0.21], [0.75, 0.21]], elbows: [[0.14, 0.38], [0.86, 0.38]], wrists: [[0.075, 0.485], [0.925, 0.485]], back: [[0.5, 0.415]], hips: [[0.33, 0.5], [0.67, 0.5]], knees: [[0.36, 0.72], [0.65, 0.72]], ankles: [[0.34, 0.925], [0.67, 0.925]] };
+const SPOTS: Record<(typeof AREAS)[number]['id'], readonly (readonly [number, number])[]> = { neck: [[0.5, 0.165]], shoulders: [[0.17, 0.24], [0.83, 0.24]], elbows: [[0.12, 0.37], [0.88, 0.37]], wrists: [[0.14, 0.5], [0.86, 0.5]], back: [[0.5, 0.46]], hips: [[0.27, 0.54], [0.73, 0.54]], knees: [[0.33, 0.745], [0.67, 0.745]], ankles: [[0.29, 0.945], [0.71, 0.945]] };
 export function CareQ({ a, set }: Q) { const s = useS();
   // The lower back is shown from behind; everything else is in the same place from both sides.
-  const ui = useUi(), [last, setLast] = useState<string | null>(null), behind = a.care.includes('back') && (last === 'back' || a.care.length === 1), pick = (id: (typeof AREAS)[number]['id']) => { setLast(id); put(id); }, put = (id: (typeof AREAS)[number]['id']) => set({ care: toggle(a.care, id), careNone: false, worsening: null }), high = ui.short ? size.figure * 0.8 : size.figure, wide = high * (196 / 562);
+  const ui = useUi(), [last, setLast] = useState<string | null>(null), behind = a.care.includes('back') && (last === 'back' || a.care.length === 1), pick = (id: (typeof AREAS)[number]['id']) => { setLast(id); put(id); }, put = (id: (typeof AREAS)[number]['id']) => set({ care: toggle(a.care, id), careNone: false, worsening: null }), high = ui.short ? size.figure * 0.8 : size.figure, wide = high * (292 / 900);
   return (
     <>
       <View style={[s.care, ui.large && s.stack]}>

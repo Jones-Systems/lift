@@ -101,7 +101,7 @@ export function Figure({ id, box, style, quiet }: { id: string; box: number; sty
   return <View style={style} accessible={!quiet} accessibilityRole={quiet ? undefined : 'image'} accessibilityLabel={quiet ? undefined : `A person doing a ${nameOf(id).toLowerCase()}`}><Pic id={id} box={box} plain /></View>;
 }
 /** The large person on the app's calm stage, with words over the quiet part when there are any. */
-export function Stage({ id, height }: { id: string; height: number }) { const s = useS(); return <View style={[s.stage, { height }]}><Person id={id} /></View>; }
+export function Stage({ id, height }: { id: string; height: number }) { const s = useS(); return <View style={[s.stage, { height }]}><Person key={id} id={id} /></View>; }
 
 /* ---------------- the one sheet ---------------- */
 
