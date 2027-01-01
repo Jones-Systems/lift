@@ -6,7 +6,7 @@ import { AddMove, AddWorkout } from './Add';
 import { Day } from './Day';
 import { MoveDay } from './MoveDay';
 import { Plan } from './Plan';
-import { openDay, place } from './changes';
+import { goTo, openDay, place } from './changes';
 import { Today } from './Today';
 
 const done = (f: Facts): Facts => { const w = f.workouts.find((x) => x.date === TODAY)!, id = 's-today'; return { ...f, workouts: f.workouts.map((x) => (x === w ? { ...x, done: id } : x)), sessions: [{ id, date: TODAY, name: w.name, minutes: 34, moves: w.moves.map((m) => ({ id: m.id, sets: m.sets })) }, ...f.sessions] }; };
@@ -18,15 +18,19 @@ const first = (f: Facts): Facts => fromFirst(f, { name: 'Kai', planName: 'Full b
 const floor = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, limits: ['floor'] } });
 const rather = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, rather: ['lie'], helped: ['bend', 'grip'] } });
 const sore = (f: Facts): Facts => ({ ...f, areas: { ...f.areas, body: { sore: ['knee'] } } });
+const other = (ids: string[], sets = 3) => ids.map((id) => ({ id, sets, amount: 10, unit: 'reps' as const }));
+/** Someone who trains in three places, and the same person after choosing the gym for today. */
+const places = (f: Facts): Facts => ({ ...f, areas: { ...f.areas, first: { place: 'At home', places: [{ name: 'At a gym', moves: other(['goblet-squat', 'floor-press', 'bent-over-row', 'dumbbell-hinge', 'overhead-press']) }, { name: 'Outdoors', moves: other(['step-up', 'incline-push-up', 'reverse-lunge', 'hip-hinge', 'calf-raise'], 2) }] } } });
+const gym = (f: Facts): Facts => goTo(places(f), 'w1-full', 'At a gym');
 const hold = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, onHold: true } });
 const long = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, name: 'Maximiliana-Josephine' }, workouts: f.workouts.map((w) => (w.date === TODAY ? { ...w, name: 'Full body strength and balance', moves: w.moves.map((m, i) => ({ ...m, id: ['single-leg-calf-raise', 'single-leg-sit', 'overhead-triceps', 'long-arm-back-lift', 'triceps-kickback'][i] ?? m.id })) } : w)) });
 /** Opens Plan on a day, counted from today. */
 const at = (days: number, after: (f: Facts) => Facts = (f) => f) => (f: Facts) => openDay(after(f), addDays(TODAY, days));
 
 export const screens: Screens = {
-  today: { title: 'Today', Component: Today, place: 'tab', states: { done, off, missed, near, live, first, floor, sore, rather, hold, long, empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
+  today: { title: 'Today', Component: Today, place: 'tab', states: { done, off, missed, near, live, first, floor, sore, rather, places, gym, hold, long, empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
   plan: { title: 'Plan', Component: Plan, place: 'tab', states: { done, live, hold, floor, missed: at(-2, missed), friday: at(2), rest: at(1), monday: at(-2), empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
-  day: { title: 'Workout', Component: Day, place: 'page', tab: 'plan', sample: { id: 'w1-full' }, states: { done, live, hold, floor, sore, rather } },
+  day: { title: 'Workout', Component: Day, place: 'page', tab: 'plan', sample: { id: 'w1-full' }, states: { done, live, hold, floor, sore, rather, places, gym } },
   'move-day': { title: 'Move to another day', Component: MoveDay, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { near, missed } },
   'add-move': { title: 'Choose a movement', Component: AddMove, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { floor, rather, sore, hold } },
   'add-workout': { title: 'Add a workout', Component: AddWorkout, place: 'sheet', tab: 'plan', under: 'plan', sample: { date: addDays(TODAY, 1) }, states: { empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
