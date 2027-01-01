@@ -8,7 +8,7 @@ import type { Screens } from '../../core/screen';
 import { useForm } from '../../core/store';
 import type { Facts, Params } from '../../core/types';
 import { Button, LastTime, Section } from '../../kit';
-import { useLook } from '../../look';
+import { size, useLook } from '../../look';
 import { useSpot } from '../../place';
 
 type Mine = Omit<LibraryKeep, 'favorites' | 'limits'> & { /** Chosen in the library. Until then it follows what the person told the app. */ limits: boolean | null };
@@ -26,7 +26,7 @@ function useHost(): LibraryHost {
   const { s, set, go, back, mine } = useForm(), { calm } = useLook(), spot = useSpot(), [kept, keep] = mine('library', first), w = todays(s);
   const closed = s.profile.onHold ? 'Your workouts are on hold until you have talked with a professional.' : s.live ? 'You can add this after the workout you have open.' : w?.done ? 'Today’s workout is done.' : w ? undefined : 'There is no workout today. You can add it to another day in Plan.';
   return {
-    today: w?.moves.map((m) => m.id) ?? [], calm, showing: spot.showing, during: spot.place === 'cover' && !!s.live, insets: { top: spot.top, bottom: spot.bottom },
+    today: w?.moves.map((m) => m.id) ?? [], calm, showing: spot.showing, during: spot.place === 'cover' && !!s.live, insets: { top: spot.top, bottom: spot.bottom, corner: spot.place === 'page' ? size.coach : 0 },
     keep: { view: kept.view, sort: kept.sort, favorites: s.favorites, limits: kept.limits ?? s.profile.limits.length > 0 },
     setKeep: ({ favorites, ...rest }) => { if (favorites) set((facts) => ({ ...facts, favorites: [...favorites] })); if (Object.keys(rest).length) keep(rest); },
     cannotAdd: (id) => closed ?? whyNot(s, id), add: closed || !w ? undefined : (id) => {
@@ -48,9 +48,9 @@ const Movement = ({ p }: { p: Params }) => <Colors><MovementScreen host={useHost
 const choice = (what: LibraryChoiceName) => function Choice() { const host = useHost(); return <Colors><LibraryChoice host={host} what={what} done={host.back} /></Colors>; };
 
 export const screens: Screens = {
-  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more' },
+  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more', states: { list: (facts) => ({ ...facts, areas: { ...facts.areas, library: { ...facts.areas.library, view: 'list' } } }) } },
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'more', sample: { id: 'goblet-squat' } },
-  [sheetName.muscle]: { title: choiceTitle.muscle, Component: choice('muscle'), place: 'sheet', tab: 'more' },
-  [sheetName.level]: { title: choiceTitle.level, Component: choice('level'), place: 'sheet', tab: 'more' },
-  [sheetName.sort]: { title: choiceTitle.sort, Component: choice('sort'), place: 'sheet', tab: 'more' },
+  [sheetName.muscle]: { title: choiceTitle.muscle, Component: choice('muscle'), place: 'sheet', tab: 'more', under: 'library' },
+  [sheetName.level]: { title: choiceTitle.level, Component: choice('level'), place: 'sheet', tab: 'more', under: 'library' },
+  [sheetName.sort]: { title: choiceTitle.sort, Component: choice('sort'), place: 'sheet', tab: 'more', under: 'library' },
 };

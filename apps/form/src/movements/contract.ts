@@ -54,7 +54,7 @@ export type LibraryHost = {
   /** Adds to today's workout. Returns a function that undoes exactly this, or nothing when the host offers Undo itself. Left out when nothing can be added now. */ add?(id: string): (() => void) | void;
   /** Why this one cannot be added now, in a sentence. */ cannotAdd?(id: string): string | undefined;
   openWorkout(): void; openMovement(id: string): void; back(): void;
-  insets: { top: number; bottom: number };
+  insets: { top: number; bottom: number; /** Width of a button the host keeps over the lower right corner. Cautions stay clear of it. */ corner?: number };
   keep: LibraryKeep; setKeep(next: Partial<LibraryKeep>): void;
   /** Less motion was asked for. Nothing then moves until it is tapped. */ calm: boolean;
   /** Opens one of the library's choices in the host's own sheet, which shows `<LibraryChoice host what done />`. Without it the library draws the sheet. */ choose?(what: LibraryChoiceName): void;
