@@ -39,8 +39,12 @@ belong to the app's coordinator.
 | `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
 | `account` | Membership, settings, permissions, trouble | `more` `membership` `settings` `permissions` `help` `trouble` |
-| `library` | Movements (from `src/movements`) | `library` `movement` |
+| `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
+
+## Designed, or holding a place
+`core/standIns.ts` lists every screen that is only a stand-in, one line for each area. Everything else is designed. Take a screen off
+your line when it is truly finished. Today: designed are Today, the workout, rest, cues and the finish, and the movement library.
 
 ## How an area plugs in
 - Export `screens` from `areas/<name>/index.tsx`. Each has a title, a component and a place: `tab`, `page`, `cover` or `sheet`.
@@ -51,7 +55,7 @@ belong to the app's coordinator.
 - Colors, type and spacing come from `look.tsx`; controls from `kit.tsx`. No colors or font sizes of your own. Exact sizes
   go in your folder's `tokens.ts` (`npm run check:tokens`).
 - Pictures of people come from `person.tsx`: `Pic` in rows and corners, one `Person` large on a page.
-- Before suggesting a movement, ask `fits()` in `core/care.ts`.
+- What is hard or sore for someone has one home, `core/care.ts`. Before suggesting a movement ask `fits()`, or `answerFor()` for the whole answer. Can’t and “it hurts” are never offered. “I’d rather not” and an old spot are never suggested, but stay theirs to choose. “I can with help” is offered with `helpFor()` said beside it. Words for sore spots come from `soreNames()`. See it with `&hard=floor,balance:help,bend:rather&sore=knee`.
 - What someone did is always listed as a log: movement, date, each set with reps and weight (`LastTime`, `SetLines`).
 
 ## Parts that cross areas

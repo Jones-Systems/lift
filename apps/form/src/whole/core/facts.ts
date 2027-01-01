@@ -1,5 +1,6 @@
 // What can happen to the shared facts, as plain functions. No screen changes a workout or a session in its own way.
 import { movementById } from '../../movements/data/movements';
+import { spotsFrom } from './care';
 import { addDays, daysBetween, dayIds, monday, shortDate, TODAY } from './dates';
 import type { Cue, DoneMove, Facts, FirstResult, Live, PlannedMove, Session, SetGoal, Workout } from './types';
 
@@ -76,7 +77,7 @@ export function shiftMove(facts: Facts, workout: string, key: string, by: -1 | 1
   return edit(facts, workout, (w) => { const at = w.moves.findIndex((m) => m.key === key), to = at + by; if (at < 0 || to < 0 || to >= w.moves.length) return w; const moves = [...w.moves]; [moves[at], moves[to]] = [moves[to], moves[at]]; return { ...w, moves }; });
 }
 /** A movement someone has done before starts from the weight they used last. */
-function carryLoad(facts: Facts, m: PlannedMove): PlannedMove {
+export function carryLoad(facts: Facts, m: PlannedMove): PlannedMove {
   const last = lastTime(facts, m.id); if (!last) return m;
   return { ...m, find: undefined, sets: m.sets.map((s, i) => ({ ...s, load: last.sets[Math.min(i, last.sets.length - 1)].load })) };
 }
@@ -85,6 +86,9 @@ export const shorten = (facts: Facts, id: string) => edit(facts, id, (w) => ({ .
 
 /* ---------------- a workout under way ---------------- */
 
+/** A short session rests 30 seconds at most, so it stays about a set a minute. */
+export const SHORT_REST = 30;
+const restOf = (facts: Facts, live: Live) => (live.snack ? Math.min(SHORT_REST, facts.prefs.rest) : facts.prefs.rest);
 const goalNow = (live: Live): SetGoal => { const m = live.moves[live.at]; return m?.sets[Math.min(live.set, m.sets.length - 1)] ?? { reps: 8, load: null }; };
 export const beginWorkout = (facts: Facts, w: Pick<Workout, 'name' | 'moves'> & { id: string | null; snack?: boolean }, now: number): Facts => {
   if (facts.live || facts.profile.onHold || !w.moves.length) return facts;
@@ -105,7 +109,7 @@ export const logSet = (facts: Facts, now: number): Facts => withLive(facts, (liv
   if (allDone(next)) return { ...next, phase: 'move', restEnds: null };
   // The weight someone chose stays for the next set of the same movement, unless the plan asks for a different one.
   const goal = goalNow(next), planned = m.sets[live.set]?.load, draft = last || goal.load !== planned ? { ...goal } : { ...goal, load: kept };
-  return { ...next, draft, phase: 'rest', restFor: facts.prefs.rest, restEnds: now + facts.prefs.rest * 1000 };
+  return { ...next, draft, phase: 'rest', restFor: restOf(facts, live), restEnds: now + restOf(facts, live) * 1000 };
 });
 export const endRest = (facts: Facts): Facts => withLive(facts, (live) => ({ ...live, phase: 'move', restEnds: null }));
 export const moreRest = (facts: Facts, seconds: number): Facts => withLive(facts, (live) => (live.restEnds === null ? live : { ...live, restFor: live.restFor + seconds, restEnds: live.restEnds + seconds * 1000 }));
@@ -169,5 +173,5 @@ export function fromFirst(facts: Facts, r: FirstResult): Facts {
   const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY);
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
   const workouts = dates.map((date, i): Workout => ({ id: `first-${i}`, name: r.planName, date, minutes: r.minutes, moves: moves(`first-${i}`) }));
-  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], onHold: r.onHold }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
+  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], helped: r.helped ?? [], rather: r.rather ?? [], onHold: r.onHold }, areas: { body: { sore: spotsFrom(r.sore ?? [], r.onHold), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' } }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
 }

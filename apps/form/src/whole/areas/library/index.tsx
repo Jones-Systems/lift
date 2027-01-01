@@ -1,43 +1,56 @@
-// Movements: find one, learn it, add it to today.
-import { useState } from 'react';
-import { View } from 'react-native';
-import { levelName, movementById, movements, searchMovements, type Family } from '../../../movements';
-import { addMove, cuesFor, nameOf, todays } from '../../core/facts';
+// Movements: find one, learn it, add it to today. The screens are the library's own (src/movements). This file hands them the
+// app's facts, colors and sheets, so the library keeps no second copy of anything.
+import { useMemo, type ReactNode } from 'react';
+import { choiceTitle, LibraryChoice, libraryLook, LibraryScreen, LookContext, MovementScreen, type LibraryChoiceName, type LibraryHost, type LibraryKeep } from '../../../movements';
+import { answerFor, soreSpots } from '../../core/care';
+import { addMove, cuesFor, removeMove, todays } from '../../core/facts';
 import type { Screens } from '../../core/screen';
 import { useForm } from '../../core/store';
-import type { Params } from '../../core/types';
-import { Button, Buttons, Chip, Chips, Empty, Field, Icon, IconButton, LastTime, Note, Page, Row, Rows, Section, Stack, Txt } from '../../kit';
-import { makeStyles, size, space } from '../../look';
-import { Person, Pic } from '../../person';
-import { part } from '../../tokens';
+import type { Facts, Params } from '../../core/types';
+import { Button, LastTime, Note, Section } from '../../kit';
+import { size, useLook } from '../../look';
+import { useSpot } from '../../place';
 
-const families: [Family, string][] = [['legs', 'Legs'], ['hips', 'Hips'], ['chest', 'Chest'], ['back', 'Back'], ['arms', 'Arms'], ['middle', 'Middle']];
-function Library() {
-  const { s, go } = useForm(), [query, setQuery] = useState(''), [family, setFamily] = useState<Family | null>(null), [bare, setBare] = useState(false);
-  const found = searchMovements(movements, { query, family: family ?? undefined, gear: bare ? 'none' : undefined }), stars = new Set(s.favorites), list = query ? found : [...found].sort((a, b) => Number(stars.has(b.id)) - Number(stars.has(a.id)));
-  return <Page testID="library" title="Movements">
-    <Stack gap="s12"><Field label="Search movements" hideLabel placeholder="Search movements" value={query} onChangeText={setQuery} />
-      <Chips label="Part of the body">{families.map(([id, label]) => <Chip key={id} testID={`family-${id}`} label={label} on={family === id} onPress={() => setFamily(family === id ? null : id)} />)}<Chip label="No equipment" on={bare} onPress={() => setBare(!bare)} /></Chips></Stack>
-    {list.length ? <Rows>{list.map((m) => <Row key={m.id} testID={`open-${m.id}`} left={<Pic id={m.id} />} title={m.name} sub={`${levelName[m.level]}. ${m.everyday}`} spoken={`${m.name}, ${levelName[m.level]}${stars.has(m.id) ? ', favorite' : ''}`} right={stars.has(m.id) ? <Icon name="star" tone="action" box={size.iconSmall} /> : undefined} onPress={() => go('movement', { id: m.id })} />)}</Rows> : <Empty title="Nothing matches" action="Show all" onAction={() => { setQuery(''); setFamily(null); setBare(false); }}>Try fewer filters or another word.</Empty>}
-  </Page>;
+type Mine = Omit<LibraryKeep, 'favorites' | 'limits'> & { /** Chosen in the library. Until then it follows what the person told the app. */ limits: boolean | null };
+const first: Mine = { view: 'pictures', sort: 'area', limits: null };
+const sheetName: Record<LibraryChoiceName, string> = { muscle: 'library-muscle', level: 'library-level', sort: 'library-sort' };
+
+/** Why a movement cannot be added for this person, in their own terms. What they would rather skip stays theirs to choose. */
+function cannot(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | undefined {
+  const { is, why } = answerFor(facts, id); return is === 'never' ? `${why}, so Form leaves it out for now. You can change that in Body and health.` : undefined;
 }
-function Movement({ p }: { p: Params }) {
-  const { s, set, go, change } = useForm(), styles = useStyles(), m = movementById[p.id], w = todays(s); if (!m) return <Page title="Movement"><Empty title="This movement isn't in the library" action="All movements" onAction={() => go('library')} /></Page>;
-  const star = s.favorites.includes(m.id), inToday = !!w?.moves.some((x) => x.id === m.id), can = !!w && !w.done && !s.live && !s.profile.onHold;
-  return <Page testID="movement" title={m.name} kicker={levelName[m.level]} trailing={<IconButton icon="star" on={star} tone={star ? 'action' : 'ink'} label={star ? 'Take out of favorites' : 'Add to favorites'} testID="favorite" onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} />}>
-    <View style={styles.person}><Person id={m.id} /></View>
-    <Txt>{m.everyday}</Txt>
-    {can ? <Button kind={inToday ? 'quiet' : 'main'} icon={inToday ? 'check' : 'plus'} testID="add-today" label={inToday ? "In today's workout" : 'Add to today'} disabled={inToday} onPress={() => change(`${m.name} is in today's workout.`, (f) => addMove(f, w!.id, m.id))} /> : null}
-    <Section title="How to do it"><Stack gap="s12">{m.steps.map((text, i) => <View key={text} style={styles.step}><Txt role="bodyStrong" tone="action" digits>{i + 1}</Txt><Txt style={styles.grow}>{text}</Txt></View>)}</Stack></Section>
-    <Section title="Cues" action="Edit" onAction={() => go('cues', { id: m.id })}><Stack gap="s8">{cuesFor(s, m.id).filter((x) => !x.hidden).map((x) => <Txt key={x.text}>{x.text}</Txt>)}</Stack></Section>
-    <Note kind="care" icon="shield-check">{m.care}</Note>
-    <Section title="Your sets" action="Over time" onAction={() => go('trend', { id: m.id })}><LastTime id={m.id} /></Section>
-    {m.easier || m.harder ? <Section title="Easier and harder"><Rows>{([['Easier', m.easier], ['Harder', m.harder]] as const).map(([word, step]) => step ? <Row key={word} left={<Pic id={step.id} />} title={nameOf(step.id)} sub={`${word}. ${step.how}`} onPress={() => go('movement', { id: step.id })} /> : null)}</Rows></Section> : null}
-    <Buttons><Button fill kind="quiet" icon="activity" label="Check my alignment" onPress={() => go('alignment', { id: m.id })} /></Buttons>
-  </Page>;
+/** Said beside a movement that is theirs to choose, but not one Form would pick. */
+function beside(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | null { const { is, why, help } = answerFor(facts, id); return is === 'help' ? help! : is === 'rather' ? `${why}, so Form doesn’t suggest this one. You can still add it.` : null; }
+
+function useHost(): LibraryHost {
+  const { s, set, go, back, mine } = useForm(), { calm } = useLook(), spot = useSpot(), [kept, keep] = mine('library', first), w = todays(s);
+  const closed = s.profile.onHold ? 'Your workouts are on hold until you have talked with a professional.' : s.live ? 'You can add this after the workout you have open.' : w?.done ? 'Today’s workout is done.' : w ? undefined : 'There is no workout today. You can add it to another day in Plan.';
+  return {
+    today: w?.moves.map((m) => m.id) ?? [], calm, showing: spot.showing, during: spot.place === 'cover' && !!s.live, insets: { top: spot.top, bottom: spot.bottom, corner: spot.place === 'page' ? size.coach : 0 },
+    keep: { view: kept.view, sort: kept.sort, favorites: s.favorites, limits: kept.limits ?? [s.profile.limits, s.profile.helped ?? [], s.profile.rather ?? [], soreSpots(s)].some((x) => x.length > 0) },
+    setKeep: ({ favorites, ...rest }) => { if (favorites) set((facts) => ({ ...facts, favorites: [...favorites] })); if (Object.keys(rest).length) keep(rest); },
+    cannotAdd: (id) => closed ?? cannot(s, id), add: closed || !w ? undefined : (id) => {
+      set((facts) => addMove(facts, w.id, id));
+      return () => set((facts) => { const added = todays(facts)?.moves.filter((m) => m.id === id).at(-1); return added ? removeMove(facts, w.id, added.key) : facts; });
+    },
+    openWorkout: () => { if (w) go('day', { id: w.id }); }, openMovement: (id) => go('movement', { id }), back,
+    choose: (what) => go(sheetName[what]), cues: (id) => cuesFor(s, id).filter((cue) => !cue.hidden).map((cue) => cue.text), editCues: (id) => go('cues', { id }),
+    own: (id) => <>{beside(s, id) ? <Note kind="care" icon="shield-check">{beside(s, id)}</Note> : null}<Section title="Your sets" action="Over time" onAction={() => go('trend', { id })}><LastTime id={id} /><Button kind="quiet" icon="activity" label="Check my alignment" onPress={() => go('alignment', { id })} /></Section></>,
+  };
 }
+/** The app's colors, with the library's own body-part colors and muscle color added. */
+function Colors({ children }: { children: ReactNode }) {
+  const { c } = useLook(), look = useMemo(() => ({ ...libraryLook, page: c.page, ink: c.ink, soft: c.soft, line: c.line, quiet: c.quiet, action: c.action, onAction: c.onAction, scrim: c.scrim }), [c]);
+  return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
+}
+const Library = () => <Colors><LibraryScreen host={useHost()} /></Colors>;
+const Movement = ({ p }: { p: Params }) => <Colors><MovementScreen host={useHost()} id={p.id} /></Colors>;
+const choice = (what: LibraryChoiceName) => function Choice() { const host = useHost(); return <Colors><LibraryChoice host={host} what={what} done={host.back} /></Colors>; };
+
 export const screens: Screens = {
-  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more' },
+  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more', states: { list: (facts) => ({ ...facts, areas: { ...facts.areas, library: { ...facts.areas.library, view: 'list' } } }) } },
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'more', sample: { id: 'goblet-squat' } },
+  [sheetName.muscle]: { title: choiceTitle.muscle, Component: choice('muscle'), place: 'sheet', tab: 'more', under: 'library' },
+  [sheetName.level]: { title: choiceTitle.level, Component: choice('level'), place: 'sheet', tab: 'more', under: 'library' },
+  [sheetName.sort]: { title: choiceTitle.sort, Component: choice('sort'), place: 'sheet', tab: 'more', under: 'library' },
 };
-const useStyles = makeStyles(({ c }) => ({ person: { ...part.picture, borderRadius: size.radius, backgroundColor: c.stage, overflow: 'hidden' }, step: { flexDirection: 'row', gap: space.s12 }, grow: { flex: 1 } }));

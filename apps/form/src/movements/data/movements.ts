@@ -1,4 +1,4 @@
-import type { Family, Gear, Level, MovementItem, Muscle } from '../contract';
+import type { Family, Filters, Gear, Level, MovementItem, Muscle } from '../contract';
 import { inPart } from './muscles';
 import { stepsFrom } from './paths';
 
@@ -698,31 +698,20 @@ function entriesOf(item: MovementItem) {
   return entries;
 }
 
-export type SearchOptions = {
-  query?: string;
-  family?: Family | null;
-  /** What someone has. Anything needing more is left out. 'none' means bodyweight only. */
-  gear?: (Gear | 'none')[] | Gear | 'none' | null;
-  level?: Level | null;
-  /** Keep only these ids. */
-  favourites?: string[] | null;
-};
+const hurting = new Set('sore soreness pain pains painful painfree hurt hurts hurting ache aches aching achy injury injured injuries arthritis sciatica tendonitis tendinitis torn sprain sprained rehab'.split(' '));
+/** Someone wrote about something that hurts. The library cannot know what is safe for that, so it must not answer with movements. */
+export const aboutPain = (query: string) => plain(query).split(' ').some(word => hurting.has(word));
 
 /** Filters first, then the best matches in order. With nothing typed, the library's own order stays. */
-export function searchMovements(items: MovementItem[], options: SearchOptions = {}): MovementItem[] {
-  const { query = '', family, level, favourites } = options;
-  const chosen = options.gear ? [options.gear].flat() : [];
-  const has = chosen.filter((g): g is Gear => g !== 'none');
+export function searchMovements(items: readonly MovementItem[], { query = '', gear, family, muscle, level }: Partial<Filters> = {}): MovementItem[] {
   const kept = items.filter(item =>
     (!family || item.family === family)
     && (!level || item.level === level)
-    && (!favourites || favourites.includes(item.id))
-    && (!chosen.length || item.gear.every(g => has.includes(g))));
+    && (!muscle || item.main.includes(muscle) || item.also.includes(muscle))
+    && (!gear || (gear === 'none' ? !item.gear.includes('dumbbells') : item.gear.includes(gear))));
 
   const typed = plain(query).split(' ').filter(Boolean);
-  // Things that use what someone picked come before things that need nothing.
-  const uses = (item: MovementItem) => Number(item.gear.some(g => has.includes(g)));
-  if (!typed.length) return has.length ? kept.sort((a, b) => uses(b) - uses(a)) : kept;
+  if (!typed.length) return kept;
 
   const meaningful = typed.filter(word => !filler.has(word));
   const asked = meaningful.length ? meaningful : typed;
