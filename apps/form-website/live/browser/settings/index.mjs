@@ -9,6 +9,8 @@ const lookOptions = {
   figure: { illustrated: 'Illustrated', anatomy: 'Anatomy' },
   lettering: { casual: 'Casual', formal: 'Formal' },
 };
+// Early versions save and apply. Nothing draws the detailed muscle figure yet.
+const lookNotes = { muted: 'Early version', clinical: 'Early version', anatomy: 'Coming soon' };
 
 export function membershipDetail({ entitlements, hasFormPlus }) {
   if (!hasFormPlus) return 'No active membership';
@@ -24,7 +26,8 @@ const edit = (title, detail, field, controls) => `<details><summary>${title}<spa
   <form method="post" data-action="${field}">${controls}<button class="btn btn--compact">Save</button></form></details>`;
 function choices(field, options, selected) {
   return `<div class="settings-options">${Object.entries(options).map(([key, label]) =>
-    `<button class="pill" data-field="${field}" value="${key}" aria-pressed="${key === selected}">${label}</button>`).join('')}</div>`;
+    `<button class="pill" data-field="${field}" value="${key}" aria-pressed="${key === selected}"${
+      key === 'anatomy' ? ' aria-disabled="true"' : ''}>${label}${Object.hasOwn(lookNotes, key) ? ' · ' + lookNotes[key] : ''}</button>`).join('')}</div>`;
 }
 
 function look(ctx) {
@@ -117,6 +120,8 @@ export async function mountSettingsView(root, ctx) {
       const message = await task();
       status.textContent = message ?? 'Saved.';
     } catch (error) {
+      if (['exit', 'password'].includes(action)) await ctx.reconnect?.().catch(() => {});
+      if (signal.aborted) return;
       status.textContent = actionError(error, ({
         delete: 'Deletion could not be confirmed. Check your account status before trying again.',
         export: 'Export stopped. Start a new export.',
@@ -129,8 +134,7 @@ export async function mountSettingsView(root, ctx) {
       root.removeAttribute('aria-busy');
     }
   }
-  // A native hash change triggers the shell's route transition. Keep
-  // section jumps local so open forms and in-progress edits survive.
+  // Keep section jumps out of the browser history and move focus with them.
   function jump(hash) {
     const section = [...root.querySelectorAll('section')].find(item => '#' + item.id === hash);
     if (!section) return;
@@ -148,7 +152,7 @@ export async function mountSettingsView(root, ctx) {
       return;
     }
     const button = event.target.closest('[data-field]');
-    if (!button || button.matches('[aria-pressed=true]')) return;
+    if (!button || button.matches('[aria-disabled=true], [aria-pressed=true]')) return;
     void run('choice', async () => {
       await save(button.dataset.field, button.value);
       for (const item of button.parentElement.children) item.setAttribute('aria-pressed', String(item === button));

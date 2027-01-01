@@ -1,5 +1,5 @@
 import { createExport, deleteAccount } from '../account-actions.mjs';
-import { notifyTabs } from '../session.mjs';
+import { maySignOut, notifyTabs } from '../session.mjs';
 
 const password = `<label>Current password<input type="password" name="password" autocomplete="current-password" required></label>`;
 const button = (name, text) => `<button class="btn btn--quiet btn--compact" name="${name}">${text}</button>`;
@@ -38,6 +38,7 @@ export function privacyActions(root, { api, me, session, signal }) {
     const password = data.get('password');
     form.reset();
     if (action === 'exit') {
+      if (!maySignOut()) return 'You’re still signed in.';
       if (submitter?.name === 'everywhere') {
         const result = await session.change(() => api.post('/api/auth/revoke-sessions', {}));
         if (result.status !== true) throw new Error();

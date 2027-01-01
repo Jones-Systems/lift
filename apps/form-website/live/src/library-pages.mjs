@@ -3,7 +3,7 @@ import { catalogue } from '../browser/library/index.mjs';
 import { reader } from '../browser/library/reader.mjs';
 
 function document(title, body) {
-  return page(title, `<div class="wrap library">${body}</div>`, { script: 'library-public' })
+  return page(title, `<div class="wrap library">${body}</div>`, { script: 'library-public', active: 'library' })
     .replace('</head>', '<link rel="stylesheet" href="/assets/styles/library.css"></head>');
 }
 

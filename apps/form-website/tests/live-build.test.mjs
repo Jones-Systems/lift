@@ -29,7 +29,7 @@ function htmlCheck(html, manifest) {
       ids.add(id);
     }
     const path = attrs.match(/\s(?:src|href)="(\/[^"#]*)/)?.[1];
-    if (path === '/app/exercises/') assert.equal(manifest.routes['/app/*'], 'app/index.html');
+    if (['/app/exercises/', '/app/library/'].includes(path)) assert.equal(manifest.routes['/app/*'], 'app/index.html');
     else if (path) assert.ok(manifest.routes[path] || manifest.files.includes(path.slice(1)), path);
   }
   assert.deepEqual(stack, []);
@@ -115,6 +115,9 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   }
   for (const alias of ['/studio/*', '/app/*']) assert.equal(manifest.routes[alias], 'app/index.html');
   const shell = await read('app/index.html');
+  // No menu sends people to an empty library.
+  assert.equal((await read('index.html')).match(/data-library hidden/g).length, 3);
+  assert.match(shell, /id="library" href="[^"]+" hidden/);
   assert.match(await read('library/index.html'), /The first articles are still being checked\./);
   assert.ok(!manifest.files.some(file => file.startsWith('library/sample-') || file.endsWith('.json')));
   assert.ok(shell.includes('./library/index.mjs'));
@@ -155,6 +158,9 @@ test('opt-in sample articles are complete CSP-clean documents, with no JSON asse
   assert.ok(!manifest.files.some(file => file.endsWith('.json')));
   const pages = manifest.files.filter(file => file.startsWith('library/') && file.endsWith('.html'));
   assert.equal(pages.length, 4);
+  const home = await readFile(join(output, 'index.html'), 'utf8');
+  assert.equal(home.split('href="/library/"').length, 4);
+  assert.doesNotMatch(home, /data-library/);
   for (const file of pages) {
     const html = await readFile(join(output, file), 'utf8');
     htmlCheck(html, manifest);

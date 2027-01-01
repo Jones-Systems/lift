@@ -1,6 +1,6 @@
 import './public-interactions.mjs';
 import { api } from './transport.mjs';
-import { session, notifyTabs } from './session.mjs';
+import { maySignOut, session, notifyTabs } from './session.mjs';
 import { accountActions } from './account-actions.mjs';
 
 const configured = (value) =>
@@ -329,6 +329,7 @@ export async function billing({ member, access, onActive, signal } = {}) {
   if ($('#signout')) {
     $('#signout').hidden = false;
     $('#signout').onclick = async () => {
+      if (!maySignOut()) return;
       try {
         await session.signOut();
         notifyTabs();

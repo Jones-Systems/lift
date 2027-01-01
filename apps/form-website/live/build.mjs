@@ -79,6 +79,8 @@ export async function buildLiveSite({ output, sourceRoot = website, env = {}, li
 
   async function page(path, html, ...aliases) {
     const file = path ? path + '/index.html' : 'index.html';
+    // Visitors see library links only when this build publishes articles.
+    if (library.length) html = html.replaceAll(' data-library hidden', '');
     await emit(file, html);
     for (const slug of [path, ...aliases]) {
       routes['/' + slug] = file;

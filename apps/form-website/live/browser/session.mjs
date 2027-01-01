@@ -81,6 +81,11 @@ if (typeof window !== 'undefined') {
     }
   });
 }
+// Work that only this browser holds, such as unsent sets, can cancel this event to keep the person signed in.
+// Ask once per sign-out, before anything closes.
+export function maySignOut(page = globalThis.window) {
+  return page?.dispatchEvent?.(new Event('form:before-sign-out', { cancelable: true })) ?? true;
+}
 export function notifyTabs() {
   try {
     localStorage.setItem('form.session.event', crypto.randomUUID());

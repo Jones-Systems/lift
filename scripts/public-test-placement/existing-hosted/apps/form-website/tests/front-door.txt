@@ -1,1 +1,2 @@
 apps/form-website/tests/front-door/setup.test.mjs
+apps/form-website/tests/front-door/shell.test.mjs

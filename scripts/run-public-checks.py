@@ -29,6 +29,7 @@ SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
 GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report", "web-api", "web-live")
 WEB_LIVE_TESTS = (
+    "tests/front-door/setup.test.mjs", "tests/front-door/shell.test.mjs",
     "tests/library/library.test.mjs",
     "tests/live-auth.test.mjs",
     "tests/live-build.test.mjs",

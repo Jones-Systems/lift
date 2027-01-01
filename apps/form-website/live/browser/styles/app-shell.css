@@ -83,6 +83,17 @@
   min-width: 0;
   margin-bottom: calc(var(--form-space-96) + env(safe-area-inset-bottom));
 }
+#app .app-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--form-space-12);
+  margin-bottom: var(--app-gap);
+  padding: var(--form-space-12) var(--form-space-20);
+  background: var(--form-selection);
+  border-radius: var(--form-radius-card);
+}
 #workspace[data-quiet-focus]:focus {
   outline: none;
 }

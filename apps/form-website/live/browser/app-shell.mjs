@@ -1,5 +1,5 @@
 import { api } from './transport.mjs';
-import { session, notifyTabs } from './session.mjs';
+import { maySignOut, session, notifyTabs } from './session.mjs';
 import { billing, hasFormPlus, nextPath } from './auth-billing.mjs';
 import { createCustomizationSync, saveAppMode, validUiConfig } from './customization.mjs';
 import { mix, resolveUiTheme } from './studio/theme.mjs';
@@ -112,6 +112,18 @@ function message(root, text, label, url) {
   panel.append(title, link);
   root.replaceChildren(panel);
 }
+function layoutNotice(retry) {
+  const notice = document.createElement('div'), text = document.createElement('p'), button = document.createElement('button');
+  notice.className = 'app-notice';
+  notice.setAttribute('role', 'alert');
+  text.textContent = 'We couldn’t load your saved look and layout, so this may look different. Your choices are still saved.';
+  button.type = 'button';
+  button.className = 'btn btn--quiet btn--compact';
+  button.textContent = 'Try again';
+  button.onclick = retry;
+  notice.append(text, button);
+  return notice;
+}
 export function workspaceRoute(path) {
   if (nextPath(path) !== path) return null;
   if (/^\/studio\/?$/.test(path)) return { name: 'studio' };
@@ -123,9 +135,20 @@ export function workspaceRoute(path) {
 export function start() {
   const app = document.querySelector('#app'), root = document.querySelector('#workspace');
   const tabs = document.querySelector('#tabs'), exit = document.querySelector('#exit');
-  const studioLink = document.querySelector('#studio');
+  const studioLink = document.querySelector('#studio'), libraryLink = document.querySelector('#library');
   const lifetime = new AbortController();
-  let active, modules, sync, accountId, generation;
+  let active, modules, sync, accountId, generation, shown;
+  const here = () => location.pathname + (location.search ?? '');
+  let libraryReady;
+  // Link to the library only when it has something to read. Never hold up the workspace for it.
+  async function hasArticles() {
+    try {
+      return Boolean((await api.get('/v1/library/articles', { signal: lifetime.signal }))?.articles?.length);
+    } catch {
+      libraryReady = undefined;
+      return false;
+    }
+  }
   function unmount() {
     const previous = active;
     active = undefined;
@@ -136,6 +159,7 @@ export function start() {
     lifetime.abort();
     unmount();
     studioLink.hidden = tabs.hidden = true;
+    if (libraryLink) libraryLink.hidden = true;
   }
   addEventListener('pagehide', cleanup, { once: true });
   addEventListener('subscriptionrequired', () => {
@@ -148,6 +172,7 @@ export function start() {
     message(root, 'Your session expired.', 'Sign in', '/login/?next=' + encodeURIComponent(location.pathname));
   }, { signal: lifetime.signal });
   exit.onclick = async () => {
+    if (!maySignOut()) return;
     cleanup();
     root.textContent = 'Signing out…';
     try {
@@ -172,17 +197,23 @@ export function start() {
     event.preventDefault();
     void go(link.pathname);
   }, { signal: lifetime.signal });
-  addEventListener('popstate', () => void transition(), { signal: lifetime.signal });
+  addEventListener('popstate', () => {
+    // A jump inside the open view, such as the skip link, only moves focus.
+    if (location.hash && here() === shown) return;
+    void transition();
+  }, { signal: lifetime.signal });
 
   async function transition(forceGate = false) {
     if (lifetime.signal.aborted) return;
     unmount();
+    shown = here();
     const route = active = { controller: new AbortController(), gate: forceGate };
     const { signal } = route.controller;
     const { name, screenId } = workspaceRoute(location.pathname) ?? {};
     root.classList.remove?.('subscription');
     root.textContent = 'Opening your workspace…';
     tabs.hidden = studioLink.hidden = true;
+    if (libraryLink) libraryLink.hidden = true;
     try {
       const me = await session.refresh({ signal });
       signal.throwIfAborted();
@@ -193,7 +224,7 @@ export function start() {
         return;
       }
       exit.hidden = false;
-      const ticket = api.generation();
+      let ticket = api.generation();
       function check() {
         signal.throwIfAborted();
         api.assertCurrent(ticket);
@@ -214,18 +245,24 @@ export function start() {
         return;
       }
       modules ??= loadModules(app.dataset.modules.split(' '));
+      let layoutFailed = false;
       const [customization, capabilities] = await Promise.all([
         plus ? sync.load({ signal }).catch(error => {
           check();
           if (error.status === 401 || error.status === 402) throw error;
+          layoutFailed = true;
           return sync.current;
         }) : undefined,
-        api.get('/v1/capabilities', { signal }), modules,
+        api.get('/v1/capabilities', { signal }),
+        modules,
       ]);
       check();
       let preferences = me.preferences;
       const studio = name === 'studio';
       studioLink.hidden = !plus;
+      if (plus && libraryLink) void (libraryReady ??= hasArticles()).then(ready => {
+        if (!signal.aborted) libraryLink.hidden = !ready;
+      });
       studioLink.textContent = studio ? 'Back to app' : 'Studio';
       studioLink.href = studio ? '/app/' : '/studio/';
       function applyCustomization(value) {
@@ -264,14 +301,14 @@ export function start() {
         zone: me.preferences?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone });
       // Isolate late writes by an asynchronous mount in its detached container.
       const container = document.createElement('div');
-      root.replaceChildren(container);
+      root.replaceChildren(...(layoutFailed ? [layoutNotice(() => transition())] : []), container);
       // Move screen readers to the new view without outlining all of it. The skip link still shows its focus.
       root.dataset.quietFocus = '';
       root.onblur = () => { delete root.dataset.quietFocus; };
       root.focus();
       const legacy = mount === legacyStudio && sync.serverSupportsV2;
-      const routeSync = sync;
-      const handle = await mount(container, {
+      let routeSync = sync;
+      const context = {
         api, request: api, transport: api, session, me, account: me, preferences: me.preferences,
         capabilities, entitlements, hasFormPlus: plus, signal, screenId,
         // Only Coach gets these up front. Other views see undefined and read what they need.
@@ -301,7 +338,21 @@ export function start() {
           if (!plus) return transition(true);
           return api.post('/v1/plans/first', body, { ...options, signal });
         },
-      });
+        // A refused password change or sign-out leaves the person signed in, but fences this view's
+        // requests. Confirm the same account, then let the view carry on.
+        async reconnect() {
+          const again = await session.refresh({ signal });
+          signal.throwIfAborted();
+          if (again?.accountId !== me.accountId) return transition();
+          ticket = generation = api.generation();
+          context.customizationSync = undefined;
+          routeSync = sync = createCustomizationSync(api);
+          if (!plus) return;
+          await routeSync.load({ signal });
+          context.customizationSync = routeSync;
+        },
+      };
+      const handle = await mount(container, context);
       route.dispose = typeof handle === 'function' ? handle : () => handle?.destroy?.();
       if (signal.aborted) route.dispose();
     } catch (error) {

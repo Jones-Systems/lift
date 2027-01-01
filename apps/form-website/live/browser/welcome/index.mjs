@@ -1,5 +1,5 @@
 import { escape as h } from '../training/charts.mjs';
-import { annualTime, equipment, experience, firstWeek, goals, labels, movement, movementNoted, resumeStep, reveal } from './plan.mjs';
+import { annualTime, equipment, experience, firstWeek, goals, labels, movement, movementNoted, resumeStep, reveal, saveRotation } from './plan.mjs';
 
 const path = '/v1/me/onboarding';
 const steps = ['welcome', 'goals', 'background', 'time', 'equipment', 'injuries', 'review'];
@@ -108,9 +108,9 @@ export async function mountWelcomeView(root, ctx) {
       <a class="link" href="/app/exercises/">Look through the exercises</a></div>`);
     root.querySelector('[data-edit]').onclick = () => draw(limits || !person?.injuryHistory ? 'injuries' : 'goals');
   }
-  async function openWeek(build) {
+  async function openWeek() {
     try {
-      const week = await firstWeek(ctx, build, (profile, preferences) => {
+      const week = await firstWeek(ctx, (profile, preferences) => {
         person = profile;
         prefs = preferences;
       });
@@ -118,13 +118,29 @@ export async function mountWelcomeView(root, ctx) {
       if (week) {
         show(reveal(week, person, prefs));
         const ready = root.querySelector('[data-ready]');
-        if (ready) ready.onclick = () => ctx.navigate('workouts');
-      } else if (build) handoff();
-      else return false;
+        const note = root.querySelector('[role=alert]'), key = crypto.randomUUID();
+        if (ready) ready.onclick = async () => {
+          if (ready.disabled) return;
+          if (week.rotation) {
+            ready.disabled = true;
+            note.textContent = 'Saving your weekly schedule…';
+            try {
+              await saveRotation(ctx, week, key);
+            } catch (error) {
+              if (signal.aborted) return;
+              ready.disabled = false;
+              note.innerHTML = `${error.status === 409 ? 'Your schedule changed elsewhere.' : 'We couldn’t confirm your weekly schedule.'}
+                <a href="/app/welcome/">Check it again</a> or <a href="/app/workouts/">see your workouts</a>.`;
+              return;
+            }
+            signal.throwIfAborted();
+          }
+          return ctx.navigate('workouts');
+        };
+      } else handoff();
     } catch (error) {
-      if (signal.aborted) return true;
+      if (signal.aborted) return;
       if (error.status === 402) handoff();
-      else if (!build) throw error;
       else if (error.status === 422) declined(error);
       else {
         show(`<div class="welcome-copy"><h1 class="t-section">We couldn't build your plan yet. Your answers are saved.</h1>
@@ -132,7 +148,6 @@ export async function mountWelcomeView(root, ctx) {
         root.querySelector('[data-edit]').onclick = () => draw('goals');
       }
     }
-    return true;
   }
 
   function draw(step) {
@@ -180,7 +195,7 @@ export async function mountWelcomeView(root, ctx) {
         if (step === 'review') {
           if (!completed) draft = await api.post(path + '/complete', { expectedRevision: draft.revision }, { signal });
           signal.throwIfAborted();
-          await openWeek(true);
+          await openWeek();
           return;
         }
         const next = steps[index + 1];
@@ -207,7 +222,9 @@ export async function mountWelcomeView(root, ctx) {
     const step = resumeStep(draft, me.profile);
     person = step === 'build' ? me.profile : { ...me.profile, ...draft.answers };
     prefs = step === 'build' ? me.preferences : { ...me.preferences, ...draft.preferences };
-    if (!await openWeek(step === 'build')) draw(step);
+    // A plan can exist before setup is finished. The remaining questions still come first.
+    if (step === 'build') await openWeek();
+    else draw(step);
   } catch {
     if (!signal.aborted) show('<div><h1 class="t-card">We couldn’t load your answers.</h1><a href="/app/welcome/">Try again</a></div>');
   }
