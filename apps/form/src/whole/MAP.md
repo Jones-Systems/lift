@@ -34,7 +34,7 @@ belong to the app's coordinator.
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
 | `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
-| `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` `goals` `check-in` |
+| `learn` | Learning a movement, alignment, progress over time | `progress` `history` `session` `trend` `movements-done` `body-weight` `goals` `goal` `check-in` `felt` `alignment` `align-check` `learn` `practice` `article` |
 | `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
 | `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
