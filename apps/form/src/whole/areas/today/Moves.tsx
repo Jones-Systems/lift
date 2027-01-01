@@ -1,7 +1,7 @@
 // What is in a planned workout, and every way to change it. Plan and a workout's own page both show this.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { answerFor, helpFor } from '../../core/care';
+import { helpFor, mayChoose } from '../../core/care';
 import { TODAY } from '../../core/dates';
 import { cuesFor, nameOf, perSide, plural, removeMove, sayAmount, sayLoad, sayMove, saySet, setSets } from '../../core/facts';
 import { useWorkout } from '../../core/live';
@@ -46,7 +46,7 @@ export function WorkoutPlan({ w, opened }: { w: Workout; /** A movement that is 
 /** Shown only when something in the workout does not suit this person: what it is, why, and one tap to change it. */
 export function Around({ w }: { w: Workout }) {
   const { s, go, change } = useForm(), { roomy } = useLook(), swaps = swapsFor(s, w); if (!swaps.length) return null;
-  const many = swaps.length > 1, any = swaps.some((x) => x.to), stuck = !any && w.moves.length === 1, theirs = swaps.every((x) => answerFor(s, x.m.id).is === 'rather'), it = many ? 'them' : 'it';
+  const many = swaps.length > 1, any = swaps.some((x) => x.to), stuck = !any && w.moves.length === 1, theirs = swaps.every((x) => mayChoose(s, x.m.id)), it = many ? 'them' : 'it';
   const line = ({ m, why, to }: (typeof swaps)[number]) => `${many ? `${nameOf(m.id)}: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : why}. ${to ? `${nameOf(to)} could take its place.` : stuck ? 'You could choose another.' : 'You could leave it out for now.'}`;
   return <Note kind="care" icon="shield-check" title={many ? `${swaps.length} movements may not suit you now` : `${nameOf(swaps[0].m.id)} may not suit you now`}><Stack gap="s12">
     <Stack gap="s4">{swaps.map((x) => <Txt key={x.m.key} tone="care">{line(x)}</Txt>)}</Stack>

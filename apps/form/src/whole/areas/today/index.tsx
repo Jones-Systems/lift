@@ -28,6 +28,6 @@ export const screens: Screens = {
   plan: { title: 'Plan', Component: Plan, place: 'tab', states: { done, live, hold, floor, missed: at(-2, missed), friday: at(2), rest: at(1), monday: at(-2), empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
   day: { title: 'Workout', Component: Day, place: 'page', tab: 'plan', sample: { id: 'w1-full' }, states: { done, live, hold, floor, sore, rather } },
   'move-day': { title: 'Move to another day', Component: MoveDay, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { near, missed } },
-  'add-move': { title: 'Choose a movement', Component: AddMove, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { floor, rather } },
+  'add-move': { title: 'Choose a movement', Component: AddMove, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { floor, rather, sore, hold } },
   'add-workout': { title: 'Add a workout', Component: AddWorkout, place: 'sheet', tab: 'plan', under: 'plan', sample: { date: addDays(TODAY, 1) }, states: { empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
 };

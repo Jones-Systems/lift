@@ -115,6 +115,12 @@ describe('Plan', () => {
   });
   test('the order changes with the arrows', async () => { await open('plan'); await fireEvent.press(screen.getAllByLabelText('Change order')[0]); await tap('down-goblet-squat'); await fireEvent.press(screen.getAllByLabelText('Done')[0]); expect(screen.getAllByTestId(/^move-/).map((x) => x.props.testID)[0]).toBe('move-supported-row'); });
   test('a free day takes a workout', async () => { await open('plan'); await tap(`plan-day-${TOMORROW}`); await tap('plan-add'); await tap('add-Legs and press'); expect(label(`plan-day-${TOMORROW}`)).toContain('Legs and press'); });
+  test('adding says what is left out, and why', async () => {
+    await open('add-move'); expect(screen.queryByTestId('left-out')).toBeNull(); await cleanup();
+    await open('add-move', 'floor'); expect(screen.getByTestId('left-out')).toHaveTextContent(/movements left out: they ask for something you can't do/); await tap('part-hips'); expect(screen.queryByTestId('pick-glute-bridge')).toBeNull(); expect(screen.queryByText('Yours to choose')).toBeNull(); await cleanup();
+    await open('add-move', 'rather'); expect(screen.getByTestId('left-out')).toHaveTextContent("To see ones you'd rather skip, search or pick a part of the body."); await cleanup();
+    await open('add-move', 'hold'); expect(screen.getByText('On hold for now')).toBeTruthy(); expect(screen.queryByTestId('left-out')).toBeNull();
+  });
   test('a movement they would rather skip shows only when looked for, and then stays', async () => {
     await open('add-move', 'rather'); expect(screen.queryByTestId('pick-glute-bridge')).toBeNull(); await tap('part-hips'); expect(screen.getByText('Yours to choose')).toBeTruthy(); await tap('pick-glute-bridge'); expect(screen.getByText('Dead bug may not suit you now')).toBeTruthy();
   });
