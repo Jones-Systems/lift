@@ -11,7 +11,7 @@ export const people = {
 /** The light round the person, per page colour. `shade` is how dark the soft shadow under the feet is. */
 export const lights = {
   light: { shadow: '#0d2622', shade: 0.24, rim: '#ffffff', rimShare: 0.1, dark: '#8b8785', flesh: '#a97c6c' },
-  deep: { shadow: '#03120f', shade: 0.5, rim: '#cfe6df', rimShare: 0.3, dark: '#7f8584', flesh: '#a07768' },
+  deep: { shadow: '#0d2622', shade: 0.26, rim: '#ffffff', rimShare: 0.1, dark: '#8b8785', flesh: '#a97c6c' },
 } as const;
 
 /** Plain weights, a plain bench, and plain wood for a chair or a table. */

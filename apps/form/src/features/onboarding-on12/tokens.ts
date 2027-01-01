@@ -14,7 +14,7 @@ export type FaceId = keyof typeof FACES;
 export type Face = (typeof FACES)[FaceId];
 export const DEFAULT_FACE: FaceId = 'press';
 
-/** The two grounds. A question is asked by day; a look ahead is shown with the lights lowered. */
+/** The two grounds. A question is asked by day; a look ahead is shown on a deeper, still light green. */
 export type GroundId = 'light' | 'deep';
 export type Tone = {
   top: string; bottom: string; glow: string; ink: string; soft: string; action: string; onAction: string; actionPressed: string;
@@ -31,15 +31,15 @@ export const TONES: Record<GroundId, Tone> = {
     mark: '#4f8478', markStrong: '#0b6957', spread: '#f2c470', thread: '#a67f34', level: '#7f9a93', column: '#ffffff', gold: '#b9801f', warn: '#fbe9cf', warnInk: '#6a3f08',
   },
   deep: {
-    top: '#0d302b', bottom: '#1c4c43', glow: '#3a6a5e', ink: '#fdf8ea', soft: '#c3d8d0', action: '#fff3d6', onAction: '#153c35', actionPressed: '#f0dfb4',
-    rest: '#255a50', press: '#2f685d', chosen: '#fff3d6', onChosen: '#153c35', chosenSoft: '#326b5f', line: 'transparent', edge: '#4a7d71', help: '#37705f', onHelp: '#fdf8ea',
-    mark: '#8fbcae', markStrong: '#fff3d6', spread: '#fff0c9', thread: '#ffe9b0', level: '#7ea69a', column: '#8fc4b4', gold: '#ffcf70', warn: '#4a4326', warnInk: '#ffe9c2',
+    top: '#c3dbd2', bottom: '#dcebe4', glow: '#f7f5e4', ink: '#193d38', soft: '#3b5953', action: '#0b6957', onAction: '#ffffff', actionPressed: '#084f42',
+    rest: '#f8fbf8', press: '#e6f1ee', chosen: '#0b6957', onChosen: '#ffffff', chosenSoft: '#cbe0d8', line: 'transparent', edge: '#9dbdb1', help: '#f1f7f3', onHelp: '#0b5546',
+    mark: '#4a7e72', markStrong: '#0b6957', spread: '#f0bd60', thread: '#8a6624', level: '#5f7f77', column: '#ffffff', gold: '#a8700f', warn: '#fbe9cf', warnInk: '#6a3f08',
   },
 };
 /** Easier to see: the same two grounds with the greatest contrast. */
 export const CLEAR_TONES: Record<GroundId, Tone> = {
   light: { ...TONES.light, top: '#ffffff', bottom: '#ffffff', glow: '#ffffff', ink: '#0c2723', soft: '#1f423b', action: '#07493c', actionPressed: '#05372d', chosen: '#07493c', edge: '#4c6d65', line: '#4c6d65', mark: '#2f6a5d', markStrong: '#053b30', thread: '#7a5610', spread: '#e2a63c', level: '#3c5e56', chosenSoft: '#d5e9e3' },
-  deep: { ...TONES.deep, top: '#082420', bottom: '#0d302b', glow: '#0d302b', ink: '#ffffff', soft: '#e9f3ef', edge: '#9ac3b7', line: '#9ac3b7', mark: '#c5e2d8', level: '#bcd8cf' },
+  deep: { ...TONES.deep, top: '#d9eae3', bottom: '#e9f3ee', glow: '#e9f3ee', ink: '#0c2723', soft: '#1f423b', action: '#07493c', actionPressed: '#05372d', chosen: '#07493c', edge: '#4c6d65', line: '#4c6d65', mark: '#2f6a5d', markStrong: '#053b30', thread: '#7a5610', spread: '#e2a63c', level: '#3c5e56' },
 };
 
 /** Spacing scale. */

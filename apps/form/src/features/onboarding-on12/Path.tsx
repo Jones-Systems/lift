@@ -70,10 +70,10 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
         <Svg width={wide} height={tall} pointerEvents="none">
           <Defs>
             <LinearGradient id="on12spread" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor={c('spread')} stopOpacity={0} /><Stop offset="0.45" stopColor={c('spread')} stopOpacity={0.12 + dark * 0.02} /><Stop offset="1" stopColor={c('spread')} stopOpacity={0.42 - dark * 0.1} />
+              <Stop offset="0" stopColor={c('spread')} stopOpacity={0} /><Stop offset="0.45" stopColor={c('spread')} stopOpacity={0.12} /><Stop offset="1" stopColor={c('spread')} stopOpacity={0.42} />
             </LinearGradient>
             <LinearGradient id="on12column" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={c('column')} stopOpacity={0} /><Stop offset="1" stopColor={c('column')} stopOpacity={0.9 - dark * 0.62} />
+              <Stop offset="0" stopColor={c('column')} stopOpacity={0} /><Stop offset="1" stopColor={c('column')} stopOpacity={0.9} />
             </LinearGradient>
             <LinearGradient id="on12habit" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor={c('markStrong')} stopOpacity={1} /><Stop offset="0.6" stopColor={c('markStrong')} stopOpacity={0.8} /><Stop offset="1" stopColor={c('markStrong')} stopOpacity={0.15} /></LinearGradient>
           </Defs>

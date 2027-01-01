@@ -172,7 +172,7 @@ function restingCaption(screen: ScreenName, a: Answers, sessions: number): strin
   }
 }
 
-/** The full-screen colour. A look ahead lowers the lights; a soft light follows the week being talked about. */
+/** The full-screen colour. A look ahead deepens the green a little; a soft light follows the week being talked about. */
 function Ground({ ground, clear, still, at, width }: { ground: GroundId; clear: boolean; still: boolean; at: number; width: number }) {
   const [dark] = useState(() => new Animated.Value(ground === 'deep' ? 1 : 0)), [x] = useState(() => new Animated.Value(at));
   useEffect(() => { Animated.timing(dark, { toValue: ground === 'deep' ? 1 : 0, duration: still ? 0 : T.lights, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start(); }, [dark, ground, still]);
