@@ -3,6 +3,7 @@ import { movements } from '../../../movements/data/movements';
 import { addDays, longDay, TODAY } from '../../core/dates';
 import { lighterNow, moveWorkout, nameOf, nextWorkout, sayLast, shorten, skipMove, todays, workoutOn } from '../../core/facts';
 import type { Facts } from '../../core/types';
+import { keep, tell } from '../../first/on20/keep';
 
 export type Answer = { text: string; /** Changes the app, with these words in the notice. */ change?: [words: string, update: (f: Facts) => Facts]; go?: [name: string, p?: Record<string, string>]; options?: string[] };
 export const openers = (f: Facts): string[] => (f.live ? ['Make this lighter', 'Skip this one', 'What did I do last time?'] : todays(f) && !todays(f)!.done ? ['Make today shorter', 'Move today to tomorrow', 'What did I do last time?'] : ['What is next?', 'Show my progress']);
@@ -17,4 +18,6 @@ const WORDS: [RegExp, (f: Facts, said: string) => Answer][] = [
   [/progress|stronger/i, () => ({ text: 'Here are your numbers.', go: ['progress'] })],
   [/next|plan/i, (f) => { const n = nextWorkout(f); return n ? { text: `${n.name} on ${longDay(n.date)}, ${n.minutes} minutes.`, go: ['day', { id: n.id }] } : { text: 'Nothing is planned after today.' }; }],
 ];
-export function answer(f: Facts, said: string): Answer { const hit = WORDS.find(([words]) => words.test(said)); return hit ? hit[1](f, said) : { text: 'I can change your plan, answer what you did last time, or show you around. Try one of these.', options: openers(f) }; }
+/** Something about themselves: kept with everything else Coach knows, and the plan follows. */
+const heard = (f: Facts, said: string): Answer | null => { const told = tell(f, said), known = told.known; return known ? { text: told.reply, change: [told.reply, (x) => keep(x, known)], options: openers(f) } : null; };
+export function answer(f: Facts, said: string): Answer { const hit = WORDS.find(([words]) => words.test(said)); return hit ? hit[1](f, said) : heard(f, said) ?? { text: 'I can change your plan, answer what you did last time, or show you around. Try one of these.', options: openers(f) }; }

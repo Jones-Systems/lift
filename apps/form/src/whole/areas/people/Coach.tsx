@@ -17,6 +17,7 @@ export function Coach() {
     if (a.change) change(...a.change); if (a.go) { const [name, p] = a.go; go(name, p); coach(true); }
   };
   return <View testID="coach" style={styles.room}>
+    <Button small kind="plain" icon="user-round" label="What I know about you" testID="coach-about" onPress={() => go('about-you')} style={styles.about} />
     <ScrollView ref={scroll} style={styles.grow} contentContainerStyle={styles.lines} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>{lines.map((x, i) => <View key={i} style={x.you ? styles.you : styles.coach}><Txt tone={x.you ? 'onAction' : 'ink'}>{x.text}</Txt></View>)}
       {last.options && !hearing ? <Chips label="Answers">{last.options.map((x) => <Chip key={x} label={x} onPress={() => say(x)} />)}</Chips> : null}</ScrollView>
     <View style={[styles.foot, { paddingBottom: bottom + space.s8 }]}>{hearing ? <Hearing onDone={(text) => { setHearing(false); if (text) say(text); }} />
@@ -33,6 +34,6 @@ function Hearing({ onDone }: { onDone: (text: string | null) => void }) {
     <View style={styles.row}><Button fill small label="Send" testID="coach-heard" disabled={heard < words.length} onPress={() => onDone(sample)} /><Button fill small kind="quiet" label="Cancel" onPress={() => onDone(null)} /></View></View>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  room: { flex: 1 }, grow: { flex: 1 }, lines: { paddingHorizontal: size.gutter, gap: space.s12, paddingBottom: space.s16 }, you: { alignSelf: 'flex-end', ...sizes.you, backgroundColor: c.action, borderRadius: size.card, paddingHorizontal: space.s16, paddingVertical: space.s12 }, coach: { alignSelf: 'flex-start', ...sizes.coach, backgroundColor: c.quiet, borderRadius: size.card, paddingHorizontal: space.s16, paddingVertical: space.s12 },
+  room: { flex: 1 }, about: { alignSelf: 'flex-start', marginLeft: space.s12 }, grow: { flex: 1 }, lines: { paddingHorizontal: size.gutter, gap: space.s12, paddingBottom: space.s16 }, you: { alignSelf: 'flex-end', ...sizes.you, backgroundColor: c.action, borderRadius: size.card, paddingHorizontal: space.s16, paddingVertical: space.s12 }, coach: { alignSelf: 'flex-start', ...sizes.coach, backgroundColor: c.quiet, borderRadius: size.card, paddingHorizontal: space.s16, paddingVertical: space.s12 },
   foot: { flexDirection: 'row', gap: space.s8, alignItems: 'center', paddingHorizontal: size.gutter, paddingTop: space.s8 }, hearing: { flex: 1, gap: space.s12 }, wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }, waveBar: { ...sizes.waveBar, backgroundColor: c.action }, row: { flexDirection: 'row', gap: space.s12 },
 }));

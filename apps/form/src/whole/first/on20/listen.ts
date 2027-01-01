@@ -2,8 +2,8 @@
 // everything is looked for every time, whatever was asked. This is sample understanding that runs on the device: rules, not
 // an AI. It only reports what was said. Days, lengths, experience, sore spots and the "get help now" list come from the
 // understanding already written and tested for the talk with the coach (onboarding-talk/understand).
-import { EMPTY, type Answers, type Care, type Goal } from '../onboarding-talk/model';
-import { understand } from '../onboarding-talk/understand';
+import { EMPTY, type Answers, type Care, type Goal } from '../../../features/onboarding-talk/model';
+import { understand } from '../../../features/onboarding-talk/understand';
 import { MOVES, fromKilos, type Can, type CareArea, type Condition, type Known, type Limit, type MoveId, type Pass, type Place, type Side, type Sore, type Want } from './model';
 import { plain, quoted, type Clause, type Plain } from './words';
 

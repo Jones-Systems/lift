@@ -155,12 +155,12 @@ export const setCues = (facts: Facts, id: string, cues: Cue[] | null): Facts => 
 
 /** Turns an onboarding answer into the shared person and two weeks of plan. Weights stay open until the first workout. */
 export function fromFirst(facts: Facts, r: FirstResult): Facts {
-  const moves = (w: string): PlannedMove[] => r.moves.filter((m) => movementById[m.id]).map((m) => ({
+  const moves = (w: string, from = r.moves): PlannedMove[] => from.filter((m) => movementById[m.id]).map((m) => ({
     key: `${w}-${m.id}`, id: m.id, why: m.why, find: !/body/i.test(movementById[m.id].loadLabel) || undefined,
     sets: Array.from({ length: m.sets }, () => (m.unit === 'seconds' ? { secs: m.amount, load: null } : { reps: m.amount, load: null })),
   }));
   const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY);
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
-  const workouts = dates.map((date, i): Workout => ({ id: `first-${i}`, name: r.planName, date, minutes: r.minutes, moves: moves(`first-${i}`) }));
-  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], onHold: r.onHold }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
+  const workouts = dates.map((date, i): Workout => (r.second && i % 2 ? { id: `first-${i}`, name: r.second.name, date, minutes: r.minutes, moves: moves(`first-${i}`, r.second.moves) } : { id: `first-${i}`, name: r.planName, date, minutes: r.minutes, moves: moves(`first-${i}`) }));
+  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], avoid: r.avoid, onHold: r.onHold }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text, rest: r.rest ?? facts.prefs.rest }, areas: r.about ? { ...facts.areas, about: r.about } : facts.areas, workouts, sessions: [], live: null, favorites: [], cues: {} };
 }

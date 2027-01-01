@@ -9,7 +9,7 @@ function More() {
   const { go } = useForm();
   return <Page testID="more" title="More">
     <Rows><Row icon="dumbbell" testID="more-library" title="Movements" sub="Find one, learn it, add it to today" onPress={() => go('library')} /><Row icon="book-open" testID="more-learn" title="Learn" sub="Short reads and practice" onPress={() => go('learn')} /></Rows>
-    <Rows><Row icon="heart" testID="more-body" title="Body and health" sub="Sore, unwell, health numbers" onPress={() => go('body')} /><Row icon="zap" testID="more-snacks" title="Short sessions" sub="Three to five minutes" onPress={() => go('snacks')} /><Row icon="bell" title="Reminders" onPress={() => go('reminders')} /></Rows>
+    <Rows><Row icon="message-circle" testID="more-about" title="About you" sub="What you've told Coach" onPress={() => go('about-you')} /><Row icon="heart" testID="more-body" title="Body and health" sub="Sore, unwell, health numbers" onPress={() => go('body')} /><Row icon="zap" testID="more-snacks" title="Short sessions" sub="Three to five minutes" onPress={() => go('snacks')} /><Row icon="bell" title="Reminders" onPress={() => go('reminders')} /></Rows>
     <Rows><Row icon="star" title="Membership" onPress={() => go('membership')} /><Row icon="settings" testID="more-settings" title="Settings" onPress={() => go('settings')} /><Row icon="circle-question-mark" title="Help" onPress={() => go('help')} /></Rows>
   </Page>;
 }

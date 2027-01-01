@@ -22,7 +22,7 @@ export type Live = {
 };
 
 export type Cue = { text: string; hidden?: boolean; own?: boolean };
-export type Profile = { name: string; units: 'lb' | 'kg'; /** Cannot get down to the floor, for example. */ limits: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
+export type Profile = { name: string; units: 'lb' | 'kg'; /** Cannot get down to the floor, for example. */ limits: string[]; /** Movements to leave alone, by library id. */ avoid?: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
 export type Prefs = { palette: PaletteId; text: TextSize; calm: boolean; rest: number; spoken: boolean };
 
 export type TabId = 'today' | 'plan' | 'progress' | 'people' | 'more';
@@ -34,7 +34,8 @@ export type Nav = { tab: TabId; stacks: Record<TabId, Route[]>; /** Full-screen 
 export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
   moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
-  onHold: boolean; limits?: string[]; textSize?: TextSize; palette?: PaletteId;
+  /** A second workout that takes turns with the first. */ second?: { name: string; moves: FirstResult['moves'] }; /** Seconds between sets. */ rest?: number;
+  onHold: boolean; limits?: string[]; /** Movements to leave alone, by library id. */ avoid?: string[]; /** What Coach learned, kept in `areas.about`. */ about?: Record<string, unknown>; textSize?: TextSize; palette?: PaletteId;
 };
 
 /** The facts a change can touch, and Undo puts back. */

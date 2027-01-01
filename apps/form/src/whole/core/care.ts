@@ -8,7 +8,7 @@ const onFloor = new Set(['glute-bridge', 'single-leg-bridge', 'side-leg-lift', '
 export const soreSpots = (f: Pick<Facts, 'areas'>) => (f.areas.body?.sore as string[] | undefined) ?? [];
 export function fits(f: Pick<Facts, 'areas' | 'profile'>, id: string): boolean {
   const m = movementById[id]; if (!m || f.profile.onHold) return false;
-  return !(f.profile.limits.includes('floor') && onFloor.has(id)) && !soreSpots(f).some((spot) => spots[spot]?.includes(m.family));
+  return !f.profile.avoid?.includes(id) && !(f.profile.limits.includes('floor') && onFloor.has(id)) && !soreSpots(f).some((spot) => spots[spot]?.includes(m.family));
 }
 /** Movements that are fine to suggest. */
 export const suitable = (f: Pick<Facts, 'areas' | 'profile'>): MovementItem[] => movements.filter((m) => fits(f, m.id));
