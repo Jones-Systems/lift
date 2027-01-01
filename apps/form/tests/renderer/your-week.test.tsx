@@ -26,7 +26,7 @@ afterEach(async () => { await cleanup(); });
 /** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
 async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = [], target?: WeekTarget) {
   const week = base(); edit(week);
-  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | { effectiveFrom: string })[] = [];
+  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | 'first-change' | { effectiveFrom: string })[] = [];
   const receipts = new Map<string, unknown>();
   let reads = 0, readFails: ApiError | null = null;
   let resume: (state: 'active') => void = () => {};
@@ -39,7 +39,8 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
     if (reply instanceof ApiError) throw reply;
     const expected = method === 'DELETE' ? Number(/expectedRevision=(\d+)/.exec(path)![1]) : (body as { expectedRevision: number }).expectedRevision;
     if (expected !== week.revision) throw new ApiError(409, 'stale_revision', 'stale');
-    week.revision++;
+    // The first change replaces a suggested week's stand-in revision with the first stored one.
+    week.revision = reply === 'first-change' ? 1 : week.revision + 1;
     const { expectedRevision: _revision, zone: _zone, ...fields } = (body ?? {}) as Record<string, unknown>;
     const stored = change('new-change', fields.kind === 'putBack' ? { ...fields, fromDate: week.today } : fields);
     const receipt = method === 'PUT' ? { revision: week.revision, zone: week.zone, template: fields.template,
@@ -392,6 +393,31 @@ test('Undo uses the revision of its own change after a failed refresh, and goes 
   f.week.revision++;
   await f.resume();
   await waitFor(() => expect(screen.queryByTestId('a-week-undo')).toBeNull());
+});
+
+test('Undo goes when another device already undid the first change to a suggested week', async () => {
+  const f = await open(week => { week.derived = true; });
+  await press('a-week-row-2027-03-03');
+  f.week.derived = false;
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  expect(screen.getByTestId('a-week-undo')).toBeTruthy();
+  f.week.derived = true; f.week.revision++;
+  await f.resume();
+  await waitFor(() => expect(screen.queryByTestId('a-week-undo')).toBeNull());
+});
+
+test('Undo stays after the first change to a suggested week when the week cannot be read again', async () => {
+  const f = await open(week => { week.derived = true; week.revision = 1_000_000_007; });
+  await press('a-week-row-2027-03-03');
+  f.failReads(new ApiError(503, 'unavailable', 'down'));
+  f.replies.push('first-change');
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  await screen.findByTestId('a-week-error');
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes[1].path).toContain('expectedRevision=1&');
 });
 
 test('a success that cannot be read is repeated with the same key, never as a second session', async () => {

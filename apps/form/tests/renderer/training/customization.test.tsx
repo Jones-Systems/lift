@@ -640,3 +640,26 @@ test('an active workout keeps Resume and never offers a direct Move', async () =
   expect(screen.getByText('Resume workout')).toBeTruthy();
   expect(screen.queryByTestId('a-today-move')).toBeNull();
 });
+
+test.each([
+  ['today', '2027-03-03', '2027-03-04'],
+  ['tomorrow', '2027-03-04', '2027-03-05'],
+])('after Undo of a move from %s, Today looks and acts exactly as it did before', async (_when, date, toDate) => {
+  const row = { planId: plan.id, planName: plan.name, sessionId: `t:${date}:${plan.id}`, status: 'planned' as const };
+  const suggested: Schedule = { ...savedWeek(), derived: true, revision: 1_000_000_007, days: [{ ...row, date }] };
+  let week = suggested;
+  const view = await open(null, [plan, second], 'basic', [exercise], finishedBackend(), async () => week);
+  const show = async (next: Schedule) => { await view.cover(true); week = next; await view.cover(false); await settle(); };
+  const before = JSON.stringify(screen.toJSON());
+  expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+
+  await show({ ...suggested, derived: false, revision: 1, days: [{ ...row, date: toDate, movedFrom: date }] });
+  expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
+  // The server calls the week suggested again once its only change is undone, and keeps the stored revision.
+  await show({ ...suggested, revision: 2 });
+  expect(JSON.stringify(screen.toJSON())).toBe(before);
+  await tap('a-today-move');
+  expect(view.openWeek).toHaveBeenLastCalledWith({ revision: 2, sessionId: row.sessionId, date, planId: plan.id });
+  await press('Start');
+  expect(screen.getByTestId(`a-start-plan-${plan.id}`)).toBeChecked();
+});

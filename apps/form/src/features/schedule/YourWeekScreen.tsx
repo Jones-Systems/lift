@@ -159,7 +159,8 @@ export function YourWeekScreen({ store, loadPlans, target, backLabel, onBack, on
   // One write at a time: until it is settled, nothing else on this screen can start another.
   const busy = locked(state);
   const result = banner ?? (view && !loadError && !open && state.status === 'idle' ? latestMove(view) : null);
-  const undoable = result?.undo && !busy && !(view && !view.derived && view.revision > result.undo.revision) ? result.undo : null;
+  // A suggested week kept from before the change has a stand-in revision. One read since then means the change is already undone.
+  const undoable = result?.undo && !busy && !(view && (!view.derived || !loadError) && view.revision > result.undo.revision) ? result.undo : null;
   const opens = (next: Open) => busy ? undefined : () => show(next);
   return (
     <Screen testID="screen-your-week" nav={<Nav back={backLabel} onBack={onBack} />}>

@@ -87,6 +87,20 @@ export function createScheduleService(domain: Domain, options: Readonly<{
     return { revision: 0, derived: true, document: derive(accountId, assertTimeZone(zone ?? 'UTC')) };
   };
 
+  /**
+   * Whether a stored schedule still says only what the suggestion said. The first dated change stores the suggested week
+   * with it, so undoing that change must not read as a week the person saved. Older documents could hold a saved week
+   * without `saves`; those began with that week, or hold another one than they began with.
+   */
+  const onlySuggested = (accountId: string, { template, changes, saves }: ScheduleDocument): boolean => {
+    if (changes.length || saves?.length) return false;
+    const first = db.prepare('SELECT revision,data FROM document_revisions WHERE account_id=? AND kind=? AND revision=1')
+      .get(accountId, scheduleDocumentKind) as Row | undefined;
+    if (!first) return false;
+    const began = decode(first);
+    return began.changes.length > 0 && JSON.stringify(began.template) === JSON.stringify(template);
+  };
+
   const write = (accountId: string, state: Current, next: ScheduleDocument): number => {
     assertAccountActive(db, accountId);
     if (!db.inTransaction) throw new DomainError(503, 'schedule_transaction_required');
@@ -190,7 +204,8 @@ export function createScheduleService(domain: Domain, options: Readonly<{
       days = [...earlier, ...records, ...open].sort((a, b) => a.date.localeCompare(b.date) || position(a) - position(b)
         || (a.movedFrom ?? a.date).localeCompare(b.movedFrom ?? b.date) || a.planId.localeCompare(b.planId));
     }
-    return { revision: options.http && state.derived ? derivedRevision(document.template) : state.revision, derived: state.derived, zone, today: today(zone),
+    return { revision: options.http && state.derived ? derivedRevision(document.template) : state.revision,
+      derived: state.derived || onlySuggested(accountId, document), zone, today: today(zone),
       template: save?.template ?? document.template, ...(save ? { effectiveFrom: save.effectiveFrom } : {}), changes, days };
   }
 
