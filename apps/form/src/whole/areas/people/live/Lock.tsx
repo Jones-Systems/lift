@@ -29,7 +29,7 @@ export function LiveLock() {
           <View style={styles.grow} accessibilityLiveRegion="polite"><Txt testID="lock-sign" role="bodyStrong">{mic === 'hold' ? 'Unlock to talk' : hearsWords[hears.why]}</Txt></View>
           {mic === 'always' && hears.why !== 'refused' ? <Button small kind="quiet" icon={narrow ? undefined : unmuted ? 'mic-off' : 'mic'} testID="lock-mute" label={unmuted ? 'Mute' : 'Unmute'} onPress={() => coach.setMuted(unmuted)} /> : null}</View>
       </View> : null}
-    </LiveCard> : null}<Txt role="caption" tone="soft" style={styles.center}>A sample locked phone. Tap the workout to unlock it.</Txt></>} />
+    </LiveCard> : null}<Txt role="caption" tone="soft" style={styles.center}>Sample locked phone. Tap the card to open Form.</Txt></>} />
   </TextScaleOverride></View>;
 }
 const useStyles = makeStyles(({ c }) => ({

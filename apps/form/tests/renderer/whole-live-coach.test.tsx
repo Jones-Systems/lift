@@ -64,6 +64,13 @@ describe('what it does with what it hears', () => {
     expect(replyTo(working(), 'Did you remember to call your sister?', [], true)).toEqual({ line: null }); const unsure = replyTo(working(), 'he said this is too heavy', [], true); expect(unsure.ask).toContain('Was that for me?'); expect(unsure.change).toBeUndefined();
     expect(replyTo(working(), 'This feels heavy, can we go lighter?', [], true).change).toBeTruthy(); expect(replyTo(working(), 'Did you remember to call your sister?').line).toContain('didn’t catch');
   });
+  test('everything the guide says to try works', () => { for (const open of [true, false]) { const f = working(), said = (x: string) => replyTo(f, x, [], open); expect(said('How do I do this?').walk).toBe(true); expect(said('This feels heavy').change).toBeTruthy(); expect(said('Swap this one').picks!.length).toBeGreaterThan(0); expect(said('What did I do last time?').line).toMatch(/^On /); } });
+  test('the set and the rest under way: log, ready, more rest, what comes next', () => {
+    const f = working(), log = replyTo(f, 'I’m done', [], true, T0), rest = log.change![1](f); expect(log.line).toContain('set 1'); expect(rest.live!.phase).toBe('rest'); expect(replyTo(f, 'I’m done with my phone', [], true, T0).change).toBeUndefined();
+    expect(replyTo(rest, 'I’m ready', [], true, T0).change![1](rest).live!.phase).toBe('move'); expect(replyTo(rest, 'I need more rest', [], true, T0).change![1](rest).live!.restEnds! - rest.live!.restEnds!).toBe(30_000);
+    expect(replyTo(rest, 'How long do I rest?', [], true, T0).line).toContain(`${rest.live!.restFor} seconds`); expect(replyTo(f, 'How long do I rest?', [], true, T0).line).toContain('75 seconds'); expect(replyTo(f, 'What’s next?', [], true, T0).line).toContain('and then it’s'); expect(replyTo(f, 'Talk me through it').walk).toBe(true);
+  });
+  test('heavy means lighter, and too light doesn’t', () => { const f = working(), load = f.live!.draft.load!, after = (x: string) => replyTo(f, x).change?.[1](f).live!.draft.load; expect(after('This feels heavy')).toBe(load - 5); expect(after('This is too light')).toBe(load + 5); expect(after('That’s not heavy')).toBeUndefined(); });
   test('the past is said as a sentence', () => { expect(replyTo(working(), 'What did I do last time?').line).toMatch(/^On .+ you did .+ reps.+\.$/); });
 });
 
