@@ -56,7 +56,7 @@ function nextId(k: Known, tries: Session['tries']): AskId | null {
   return null;
 }
 export const missing = (k: Known) => (['age', 'weight', 'height'] as const).filter((id) => !k[id] && !has(k, id));
-const NUMBER_WORD = { age: 'your age', weight: 'your weight', height: 'your height' } as const;
+
 
 /** Two days to take out, spread through the week. */
 export const spare = (days: readonly DayKey[]): readonly DayKey[] => (['sun', 'wed', 'sat'] as const).filter((d) => days.includes(d)).slice(0, days.length - 5);
@@ -83,15 +83,15 @@ export function askFor(id: AskId, k: Known, units: Units, again = false): Ask {
     case 'days': return q('Which days suit you?', 'I’d leave at least two days free. Your muscles get stronger while you rest.', ['Monday and Thursday', 'Three days, you choose', 'Weekends']);
     case 'fewer': return q(`That’s ${k.days.length === 7 ? 'every day' : 'six days'}. Shall I keep ${daysLine(spare(k.days))} free for rest?`, 'Muscles get stronger between workouts, so I’d suggest at least two days off. It’s your choice.', ['Yes, good idea', 'No, keep them all'], { canPass: false });
     case 'minutes': return q('How long would you like a workout to be?', 'Short and regular works. We can always change it.', ['About 20 minutes', 'Half an hour', 'An hour']);
-    case 'numbers': { const left = missing(k); return q(left.length === 3 ? 'How old are you, how tall, and what do you weigh?' : left.length === 1 && left[0] === 'age' ? 'How old are you?' : left.length === 1 && left[0] === 'weight' ? 'What do you weigh?' : left.length === 1 ? 'How tall are you?' : `What are ${list(left.map((l) => NUMBER_WORD[l]))}?`,
+    case 'numbers': { const left = missing(k); return q(left.length === 3 ? 'How old are you, how tall, and what do you weigh?' : left.length === 1 && left[0] === 'age' ? 'How old are you?' : left.length === 1 && left[0] === 'weight' ? 'What do you weigh?' : left.length === 1 ? 'How tall are you?' : `What are ${list(left.map((l) => `your ${l}`))}?`,
       NUMBER_WHY(left), left.length === 3 ? [units === 'kg' ? 'I’m 61, 168 cm and 72 kg' : 'I’m 61, 5 foot 6, 160 pounds'] : []); }
     case 'sure': { const from = (['age', 'weight', 'height'] as const).filter((m) => k[m] && !k[m]!.sure), say = { age: `you’re ${Math.round(k.age?.value ?? 0)}`, weight: `you weigh ${weightLine(k.weight?.value ?? 0, units)}`, height: `you’re ${heightLine(k.height?.value ?? 0, units)} tall` } as const; return q(`Apple Health says ${list(from.map((m) => say[m]))}. Is that right?`, 'If something’s out of date, tell me the right number.', ['Yes, that’s right'], { canPass: false }); }
     case 'name': return k.name ? q(`Last thing. Shall I call you ${k.name}?`, k.nameFrom === 'said' ? 'You can change it whenever you like.' : `It’s the name ${k.nameFrom ?? 'your account'} gave me.`, [`Yes, ${k.name} is fine`], { canPass: false }) : q('Last thing. What shall I call you?', 'Just the name you like to go by.', [], { canPass: false });
   }
 }
 function NUMBER_WHY(left: readonly ('age' | 'weight' | 'height')[]): string {
-  const for_ = { age: 'age sets your warm-up and rests', weight: 'weight gives us a place to start from', height: 'height sets how far to step and reach' } as const;
-  return left.length ? `${upper(`your ${list(left.map((l) => for_[l]))}`)}.` : '';
+  const use = (l: (typeof left)[number]) => (l === 'age' ? 'age sets your warm-up and rests' : l === 'weight' ? 'weight gives us a place to start from' : 'height sets how far to step and reach');
+  return left.length ? `${upper(`your ${list(left.map(use))}`)}.` : '';
 }
 
 /** What gets less exact when someone would rather not say. Shown before moving on, and never with any pressure. */

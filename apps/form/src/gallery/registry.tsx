@@ -8,6 +8,7 @@ import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { ChatOnboardingGallery } from '../features/onboarding-chat/ChatOnboardingGallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
@@ -57,6 +58,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding v3',
     description: 'Walk v3 onboarding from Welcome to Ready with a synthetic account, at any text size, with or without Reduce Motion.',
     Component: OnboardingV3Gallery,
+  },
+  {
+    id: 'onboarding-chat',
+    title: 'Chat onboarding',
+    description: 'First launch as a conversation: talk or type, see what was understood, check your health and movement, and get a plan that quotes you. Understanding is a set of rules on this device, not an AI. The microphone is off and nothing is sent.',
+    Component: ChatOnboardingGallery,
   },
   {
     id: 'body-assessment',
