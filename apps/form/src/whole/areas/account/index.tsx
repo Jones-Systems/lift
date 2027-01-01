@@ -1,47 +1,56 @@
-// More, membership, settings, permissions, help, and when things go wrong.
-import { useForm } from '../../core/store';
-import type { Screens } from '../../core/screen';
-import type { PaletteId, TextSize } from '../../look';
-import { bodyCredit, figureCredit } from '../../person';
-import { Button, Note, Page, Row, Rows, Section, Segments, Slide, Stack, Toggle, Txt } from '../../kit';
+// More, the account, membership, settings, permissions, help, and when things go wrong.
+import { addDays, TODAY } from '../../core/dates';
+import { beginWorkout, endRest, finishWorkout, logSet, todays } from '../../core/facts';
+import { spotAt } from '../../core/care';
+import type { ScreenDef, Screens } from '../../core/screen';
+import type { Facts } from '../../core/types';
+import { AccountPage, Deleted, DeleteAccount, DeleteLast, SignedOut, SignInSheet, SignOut, YourData } from './Account';
+import { accountOf, loseNet, withAccount, type Account, type Answer, type Ask, type Plus } from './facts';
+import { Help } from './Help';
+import { CancelPlan, ChangePlan, Membership, PaySheet, PlusCode, Restore } from './Membership';
+import { More } from './More';
+import { askSheet, Permissions } from './Permissions';
+import { Settings, TodayParts } from './Settings';
+import { Broken, OldVersion, TellUs, Trouble, Waiting } from './Trouble';
 
-function More() {
-  const { go } = useForm();
-  return <Page testID="more" title="More">
-    <Rows><Row icon="dumbbell" testID="more-library" title="Movements" sub="Find one, learn it, add it to today" onPress={() => go('library')} /><Row icon="book-open" testID="more-learn" title="Learn" sub="Short reads and practice" onPress={() => go('learn')} /></Rows>
-    <Rows><Row icon="heart" testID="more-body" title="Body and health" sub="Sore, unwell, health numbers" onPress={() => go('body')} /><Row icon="zap" testID="more-snacks" title="Short sessions" sub="Three to five minutes" onPress={() => go('snacks')} /><Row icon="bell" title="Reminders" onPress={() => go('reminders')} /></Rows>
-    <Rows><Row icon="star" title="Membership" onPress={() => go('membership')} /><Row icon="settings" testID="more-settings" title="Settings" onPress={() => go('settings')} /><Row icon="circle-question-mark" title="Help" onPress={() => go('help')} /></Rows>
-  </Page>;
-}
-const palettes: { id: PaletteId; label: string }[] = [{ id: 'day', label: 'Daylight' }, { id: 'clear', label: 'Bold' }, { id: 'evening', label: 'Soft evening' }];
-const texts: { id: TextSize; label: string }[] = [{ id: 'standard', label: 'Standard' }, { id: 'medium', label: 'Large' }, { id: 'large', label: 'Larger' }, { id: 'largest', label: 'Largest' }];
-function Settings() {
-  const { s, set, go, startFirst } = useForm(), { prefs, profile } = s, pref = (patch: Partial<typeof prefs>) => set((f) => ({ ...f, prefs: { ...f.prefs, ...patch } }));
-  return <Page testID="settings" title="Settings">
-    <Section title="Reading"><Stack gap="s16"><Segments label="Text size" testID="text" options={texts} value={prefs.text} onChange={(text) => pref({ text })} /><Segments label="Colors" testID="palette" options={palettes} value={prefs.palette} onChange={(palette) => pref({ palette })} /></Stack></Section>
-    <Section title="Workouts"><Rows><Toggle title="Less motion" sub="People hold still and screens fade" on={prefs.calm} onChange={(calm) => pref({ calm })} testID="calm" /><Toggle title="Speak cues" sub="Only after you start a workout" on={prefs.spoken} onChange={(spoken) => pref({ spoken })} /></Rows>
-      <Txt role="bodyStrong">{`Rest between sets: ${prefs.rest} seconds`}</Txt><Slide label="Rest between sets" value={prefs.rest} min={30} max={180} step={15} say={(v) => `${v} seconds`} onChange={(rest) => pref({ rest })} />
-      <Segments label="Weights in" testID="units" options={[{ id: 'lb', label: 'Pounds' }, { id: 'kg', label: 'Kilograms' }]} value={profile.units} onChange={(units) => set((f) => ({ ...f, profile: { ...f.profile, units } }))} /></Section>
-    <Rows><Row icon="lock" title="Permissions" sub="Camera, microphone, health" onPress={() => go('permissions')} /><Row icon="rotate-ccw" title="Set up again" sub="Answer the first questions once more" onPress={startFirst} /></Rows>
-  </Page>;
-}
-function Membership() {
-  const { go } = useForm();
-  return <Page testID="membership" title="Membership"><Note icon="check" title="Form Plus">Sample membership. Renews Feb 1. Cancel any time in your phone's settings.</Note><Section title="Yours without paying"><Txt>Your plan, logging, every past workout, and every safety screen stay free.</Txt></Section><Rows><Row icon="circle-question-mark" title="Billing help" onPress={() => go('help')} /></Rows></Page>;
-}
-function Permissions() {
-  const { mine } = useForm(), [p, keep] = mine('account', { camera: false, mic: false, health: false });
-  return <Page testID="permissions" title="Permissions"><Txt tone="soft">Form works without any of these. Turn on only what you want.</Txt><Rows><Toggle title="Camera" sub="Checks your alignment. Video stays on your phone." on={p.camera} onChange={(camera) => keep({ camera })} /><Toggle title="Microphone" sub="Lets you talk to Coach" on={p.mic} onChange={(mic) => keep({ mic })} /><Toggle title="Apple Health" sub="Reads sleep and heart rate" on={p.health} onChange={(health) => keep({ health })} /></Rows></Page>;
-}
-function Help() {
-  const { go, coach } = useForm();
-  return <Page testID="help" title="Help"><Rows><Row icon="message-circle" title="Ask Coach" sub="About your plan or a movement" onPress={() => coach(true)} /><Row icon="wifi-off" title="Something isn't working" onPress={() => go('trouble')} /><Row icon="shield-check" tone="stop" title="When to get medical help" onPress={() => go('get-help')} /></Rows><Section title="About"><Txt role="meta" tone="soft">{bodyCredit}</Txt><Txt role="meta" tone="soft">{figureCredit}</Txt></Section></Page>;
-}
-function Trouble() {
-  const { say } = useForm();
-  return <Page testID="trouble" title="Something isn't working"><Note icon="wifi-off" title="You're offline (sample)">Your workout still works. Sets are kept on this phone and sent when you're back online.</Note><Button kind="quiet" icon="rotate-cw" label="Try again" onPress={() => say('Still offline. Nothing is lost.')} /></Page>;
-}
+export { PlusLine } from './Membership';
+export { usePermission } from './Permissions';
+export { shows } from './Settings';
+export { SignIn } from './parts';
+export { Kept } from './Trouble';
+
+/* ---------------- ready-made moments ---------------- */
+
+type Make = (f: Facts) => Facts;
+const now = () => Date.now(), put = (patch: Partial<Account>): Make => (f) => withAccount(f, patch), plus = (kind: Plus['kind'], days: number, pay: Plus['pay'] = 'year') => put({ plus: { kind, pay, date: addDays(TODAY, days) } });
+const fresh: Make = (f) => ({ ...f, sessions: [], workouts: f.workouts.map((w) => ({ ...w, done: undefined })), favorites: [] });
+const open: Make = (f) => (f.live || !todays(f) ? f : beginWorkout(f, todays(f)!, now() - 4 * 60_000)), log = (n: number): Make => (f) => { let x = f; for (let i = 0; i < n; i += 1) x = endRest(logSet(x, now())); return x; };
+/** One set sent, then no connection, then two more. */
+const offline: Make = (f) => log(2)(loseNet(log(1)(open(f)))), after: Make = (f) => finishWorkout(log(20)(loseNet(open(f))), now());
+const failed: Make = (f) => { const x = offline(f); return withAccount(x, { offline: false, failed: true }); };
+const hold: Make = (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), sore: Make = (f) => ({ ...f, areas: { ...f.areas, body: { sore: ['knee'] } } }), floor: Make = (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'] } });
+/** Each of the three answers, a sore spot, and a doctor's advice. */
+const told: Make = (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'], helped: ['kneel'], rather: ['overhead'] }, areas: { ...f.areas, body: { sore: [spotAt('knee', 'hurts', 'left')], avoid: 'Heavy lifting above my head' } } });
+const long: Make = (f) => ({ ...f, profile: { ...f.profile, name: 'Alexandrina Montgomery-Featherstone' } }), guest = put({ way: null, email: '', tablet: false });
+const answered = (what: Ask, a: Answer): Make => (f) => withAccount(f, { asks: { ...accountOf(f).asks, [what]: a } });
+const ask = (what: Ask, title: string): ScreenDef => ({ title, Component: askSheet(what), place: 'sheet', tab: 'more', under: 'permissions', states: { no: answered(what, 'off'), on: answered(what, 'on') } });
+const page = (title: string, C: ScreenDef['Component'], states?: ScreenDef['states']): ScreenDef => ({ title, Component: C, place: 'page', tab: 'more', states });
+const sheet = (title: string, C: ScreenDef['Component'], under: string, more: Partial<ScreenDef> = {}): ScreenDef => ({ title, Component: C, place: 'sheet', tab: 'more', under, ...more });
+const cover = (title: string, C: ScreenDef['Component'], more: Partial<ScreenDef> = {}): ScreenDef => ({ title, Component: C, place: 'cover', tab: 'more', ...more });
+
 export const screens: Screens = {
-  more: { title: 'More', Component: More, place: 'tab' }, settings: { title: 'Settings', Component: Settings, place: 'page', tab: 'more' }, membership: { title: 'Membership', Component: Membership, place: 'page', tab: 'more' },
-  permissions: { title: 'Permissions', Component: Permissions, place: 'page', tab: 'more' }, help: { title: 'Help', Component: Help, place: 'page', tab: 'more' }, trouble: { title: 'Trouble', Component: Trouble, place: 'page', tab: 'more' },
+  more: { title: 'More', Component: More, place: 'tab', states: { new: (f) => guest(fresh(f)), hold, sore, floor, long, workout: (f) => log(2)(open(f)), offline, unpaid: plus('unpaid', 10), old: put({ old: 'soon' }) } },
+  account: page('Your account', AccountPage, { guest, offline, long, new: fresh }), 'your-data': page('Your data', YourData, { new: fresh, health: told }),
+  'sign-in': sheet('Sign in', SignInSheet, 'account', { sample: { way: 'email' }, states: { start: guest } }), 'sign-out': sheet('Sign out?', SignOut, 'account', { states: { workout: (f) => log(2)(open(f)), offline } }),
+  'signed-out': cover('Signed out', SignedOut, { states: { start: put({ way: null }), waiting: (f) => withAccount(after(f), { way: null }) } }),
+  'delete-account': page('Delete account', DeleteAccount, { plus: plus('on', 120) }), 'delete-last': sheet('Last step', DeleteLast, 'delete-account'), deleted: cover('Deleted', Deleted),
+  membership: page('Membership', Membership, { trial: plus('trial', 7), plus: plus('on', 120), ending: plus('ending', 120), unpaid: plus('unpaid', 10), ended: plus('ended', -2), hold, new: fresh, floor, sore }),
+  pay: sheet('Confirm', PaySheet, 'membership', { sample: { pay: 'year' } }), 'change-plan': sheet('How you pay', ChangePlan, 'membership', { states: { start: plus('on', 120) } }), 'cancel-plan': sheet('Cancel Plus?', CancelPlan, 'membership', { states: { start: plus('on', 120), trial: plus('trial', 7) } }),
+  restore: sheet('Find my membership', Restore, 'membership', { states: { found: plus('ended', -2) } }), 'plus-code': sheet('Use a code', PlusCode, 'membership'),
+  settings: page('Settings', Settings, { clear: (f) => ({ ...f, prefs: { ...f.prefs, palette: 'clear' } }), sore, floor }), 'today-parts': page('What shows on Today', TodayParts),
+  permissions: page('Permissions', Permissions, { health: told, mixed: (f) => answered('alerts', 'on')(answered('camera', 'off')(f)) }),
+  'ask-camera': ask('camera', 'Use the camera?'), 'ask-mic': ask('mic', 'Use the microphone?'), 'ask-health': ask('health', 'Read Apple Health?'), 'ask-alerts': ask('alerts', 'Send you reminders?'),
+  help: page('Help', Help), trouble: page('Something isn’t working', Trouble, { offline, failed, after }), 'tell-us': sheet('Write to us', TellUs, 'help', { states: { offline: loseNet } }),
+  waiting: sheet('Where your sets are', Waiting, 'trouble', { states: { start: offline, failed, after } }), 'old-version': cover('Update Form', OldVersion, { states: { start: put({ old: 'soon' }), now: (f) => withAccount(after(f), { offline: false, old: 'now' }) } }),
+  broken: cover('Something broke', () => <Broken />, { states: { workout: (f) => log(2)(open(f)) } }),
 };
