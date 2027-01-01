@@ -114,5 +114,6 @@ describe('on a screen', () => {
 describe('the guide and the three ways to hear', () => {
   const by = (id: string) => screen.getByTestId(id, { includeHiddenElements: true }), tap = (id: string) => fireEvent.press(by(id)), open = (at: string, state?: string) => render(<WholeApp start={() => launch(at, state)} />);
   test('the guide can be skipped, and leads to the choices and back', async () => { await open('live-guide'); await tap('live-guide-mic'); expect(by('live-mic')).toBeTruthy(); await tap('live-mic-guide'); expect(by('live-guide')).toBeTruthy(); await tap('live-guide-done'); expect(screen.queryByTestId('live-guide', { includeHiddenElements: true })).toBeNull(); });
+  test('on a locked phone, one tap mutes, and holding says to unlock', async () => { await open('live-lock'); await act(async () => { jest.advanceTimersByTime(500); }); expect(by('lock-sign').props.children).toBe('Listening'); await tap('lock-mute'); expect(by('lock-sign').props.children).toBe('Muted'); await cleanup(); await open('live-lock', 'hold'); expect(by('lock-sign').props.children).toBe('Unlock to talk'); expect(screen.queryByTestId('lock-mute')).toBeNull(); });
   test('choosing one is kept', async () => { await open('live-mic'); await tap('live-mic-always'); expect(by('live-mic-always').props.accessibilityState).toMatchObject({ checked: true }); });
 });

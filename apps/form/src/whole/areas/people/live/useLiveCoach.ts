@@ -98,7 +98,7 @@ export function useLiveCoach(): LiveCoach {
     talk: () => { if (x.on && x.mic !== 'off' && !x.refused && !allowed()) return; st.picks = []; act(S.talk(st.x, sampleSaid(s, st.x.turn, false), Date.now())); },
     stopTalk: () => { const was = st.x.held, [next, said] = S.stopTalk(st.x); act(next); if (said) heard(st, said, false); else if (was) act(S.show(st.x, 'I didn’t hear anything. Hold, and then talk.')); },
     say: (words) => { st.picks = []; act({ ...S.hush(st.x), ask: null }); heard(st, words, false); },
-    setLocked: (locked) => act({ ...st.x, locked, held: false, voice: null, words: '' }), interrupt: () => act(S.interrupt(st.x)),
+    setLocked: (locked) => act(S.lock(st.x, locked)), interrupt: () => act(S.interrupt(st.x)),
     guideDone: () => { if (!keptOf(st.form.s).guideSeen) keep(st, { guideSeen: true }); },
     callOut: (call) => { if (st.x.on && !st.x.held) act(S.speak(S.hush(st.x), call.long ?? call.words, Date.now())); },
     walk: w ? { id: w.id, cue: w.steps[w.i].cue, words: w.steps[w.i].words, step: w.i, of: w.steps.length, paused: w.paused } : null,

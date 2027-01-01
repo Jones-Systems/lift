@@ -48,6 +48,8 @@ export const talk = (x: Session, sample: string, now: number): Session => (!x.on
 export const stopTalk = (x: Session): [Session, string] => (x.held ? [{ ...x, held: false, voice: null, words: '', quietFrom: x.at, turn: x.words ? x.turn + 1 : x.turn, lines: x.words ? [...x.lines, { who: 'you', words: x.words }] : x.lines }, x.words] : [x, '']);
 export const setMic = (x: Session, mic: Mic): Session => ({ ...x, mic, held: false, voice: null, words: '', interrupted: false, muted: false, quietFrom: x.at });
 export const setMuted = (x: Session, muted: boolean): Session => ({ ...x, muted, interrupted: muted ? x.interrupted : false, held: false, voice: null, words: '', quietFrom: x.at });
+/** With the phone locked, holding can't work, and it says so. */
+export const lock = (x: Session, locked: boolean): Session => ({ ...x, locked, held: false, voice: null, words: '', line: x.on && x.mic === 'hold' && locked && !x.speaking ? 'I can’t hear you while your phone is locked. Unlock it to talk.' : x.line });
 /** A call, or another app, took the microphone. It never comes back on by itself. */
 export const interrupt = (x: Session): Session => (x.on && x.mic !== 'off' ? { ...hush(x), held: false, voice: null, words: '', interrupted: true, muted: x.mic === 'always' || x.muted, line: x.mic === 'always' ? 'Something else used the microphone, so I muted it. Unmute when you’re ready.' : 'Something else used the microphone. Hold to talk when you’re ready.' } : x);
 export const END: Record<Ended, string> = {

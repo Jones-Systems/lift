@@ -19,7 +19,7 @@ export const scripts: Record<string, Script> = {
     open: 'All right, let’s go through the supported row. Get yourself settled, and we’ll take it a step at a time.',
     lines: {
       'Draw your elbow toward your hip.': 'When you pull, think about bringing your elbow back toward your hip.',
-      'Keep your torso still.': 'Only your arm is working here, so try not to let your body move with it.',
+      'Keep your torso still.': 'While your arm moves, the rest of you stays right where it is.',
       'Lower the weight slowly.': 'Then take your time letting the weight back down.',
     },
     close: 'That’s the whole row. Go ahead when you feel set.',
@@ -38,7 +38,7 @@ export const scripts: Record<string, Script> = {
     lines: {
       'Reach back with your hips.': 'You’re going to start by sending your hips back behind you.',
       'Keep the weights close.': 'As you lean over, let the weights stay close to you the whole way.',
-      'Keep your neck in line with your back.': 'And don’t lift your head to look up, so your neck stays in one line with your back.',
+      'Keep your neck in line with your back.': 'And let your neck carry on in the same line as your back.',
     },
     close: 'That’s all there is to it. Start when you’re ready.',
   },
@@ -54,9 +54,9 @@ export const scripts: Record<string, Script> = {
   'split-squat': {
     open: 'Okay, let’s go through the split squat. Step into place, one foot in front, and I’ll talk you through it.',
     lines: {
-      'Sink straight down.': 'You’re not stepping forward on this one, so just let yourself drop straight down.',
+      'Sink straight down.': 'You’re not stepping forward on this one, so just let yourself go straight down.',
       'Keep your front heel grounded.': 'As you go down and come up, your front heel stays on the floor.',
-      'Give your feet space for balance.': 'If you feel wobbly, set your feet a little wider apart so you have room to balance.',
+      'Give your feet space for balance.': 'And leave some space between your feet, so it’s easier to balance.',
     },
     close: 'That’s your split squat. Go ahead when you feel steady.',
   },
@@ -101,7 +101,7 @@ export const scripts: Record<string, Script> = {
     lines: {
       'Keep your ribs over your hips.': 'Before you press, line yourself up so your ribs are right above your hips.',
       'Reach straight up.': 'Now when you press, send your hands straight up toward the ceiling.',
-      'Keep wrists steady.': 'And as the weights go up and down, don’t let your wrists bend.',
+      'Keep wrists steady.': 'And hold your wrists nice and steady as the weights go up and down.',
     },
     close: 'That’s your press. Go when you’re ready.',
   },
@@ -127,7 +127,7 @@ export const scripts: Record<string, Script> = {
     open: 'All right, let’s go through the bird dog. Come onto your hands and knees, and I’ll take you through it.',
     lines: {
       'Reach long before you reach high.': 'When you reach out, think about getting longer first, and only then about lifting.',
-      'Keep your back level.': 'Your back should stay flat and even, like a table.',
+      'Keep your back level.': 'The whole time, your back should stay level, like a table.',
       'Move slowly between sides.': 'And when you change sides, there’s no rush at all.',
     },
     close: 'That’s your bird dog. Take your time with it.',

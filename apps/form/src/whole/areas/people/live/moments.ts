@@ -19,6 +19,7 @@ export const liveStates: Record<string, (f: Facts) => Facts> = {
   'live-talking': at(saying(hello('hold'))), 'live-hold': at({ ...said(hello('hold')), held: true, words: 'This feels heavy, can we go' }),
   'live-always': at({ ...said(hello('always')), mic: 'always' }), 'live-muted': at({ ...said(hello('always')), mic: 'always', muted: true }), 'live-mic-off': at({ ...said(hello('off')), mic: 'off' }),
   'live-ask': at({ ...said(hello('always')), mic: 'always', ask: 'I heard “Can you turn it down?”. Was that for me?' }),
+  'live-hold-wait': at(said(hello('hold'))), 'live-always-rest': at({ ...said('Take your rest. I’m still listening.'), mic: 'always' }, (f) => logSet(open(f), now())),
   'live-rest': at(said('Take your rest. I’ll still hear you if you hold to talk.'), (f) => logSet(open(f), now())),
   'live-call': at({ mic: 'always', muted: true, interrupted: true, line: 'Something else used the microphone, so I muted it. Unmute when you’re ready.' }),
   'live-time': at({ ...saying('We have about five minutes left together.'), used: LIMIT - 290, told: [300] }), 'live-over': at({ on: false, used: LIMIT, ended: 'time', line: END.time }),
