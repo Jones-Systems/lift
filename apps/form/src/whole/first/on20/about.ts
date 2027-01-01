@@ -14,7 +14,7 @@ export type Row = Readonly<{
 
 const CANS: readonly (readonly [Can, string])[] = [['fine', 'Fine'], ['help', 'Can with help'], ['rather', 'Would rather not'], ['cant', 'Can’t']];
 const without = <T extends object, K extends keyof T>(x: T, key: K): T => { const next = { ...x }; delete next[key]; return next; };
-const limitDoes = (id: MoveId, k: Known): string => { const l = k.limits[id]; return avoids(id, l) ? (id === 'floor' ? 'Nothing in your plan uses the floor.' : 'Left out of your plan.') : supported(id, l) ? (id === 'stand' ? 'Your plan mixes sitting and standing.' : id === 'floor' ? 'Used sparingly, with a chair beside you.' : 'Stays in, with something to hold.') : 'Nothing held back.'; };
+const limitDoes = (id: MoveId, k: Known): string => { const l = k.limits[id]; return avoids(id, l) ? (id === 'floor' ? 'Nothing in your plan uses the floor.' : 'Left out of your plan.') : supported(id, l) ? (id === 'stand' ? 'Short sets, so you can sit down in between.' : id === 'floor' ? 'Used sparingly, with a chair beside you.' : 'Stays in, with something to hold.') : 'Nothing held back.'; };
 const canChoices = (id: MoveId, k: Known): Choices => ({ name: MOVE_NAME[id], options: CANS.map(([c, label]) => ({ id: c, label, on: k.limits[id]?.can === c })), pick: (x, c) => ({ ...x, limits: { ...x.limits, [id]: { said: x.limits[id]?.said ?? null, can: c as Can } } }) });
 
 export function rowsOf(k: Known, units: Units): Row[] {

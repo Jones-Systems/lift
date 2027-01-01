@@ -27,9 +27,9 @@ export function PlanMade({ plan, known, top, bottom, onBack, onAbout, onStart }:
     <ScrollView style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
       <View style={[s.top, { paddingTop: top + space.s4 }]}>
         <View style={s.head}><IconButton icon="chevron-left" label="Back to check what I know" onPress={onBack} testID="on20-plan-back" /><Button small kind="plain" label="About you" onPress={onAbout} testID="on20-plan-about" /></View>
-        <Txt role="meta" tone="soft">{`Your plan to`}</Txt>
-        <Txt role="display" accessibilityRole="header" testID="on20-plan-title">{known.wants.length ? lower(known.wants[0].said) : 'get stronger'}</Txt>
-        {known.wants.length > 1 ? <Txt tone="soft">{`And ${list(known.wants.slice(1, 3).map((w) => lower(w.said)))}.`}</Txt> : null}
+        <Txt role="meta" tone="soft">{known.wants.length ? 'Your first plan. You want to' : 'Your first plan'}</Txt>
+        <Txt role="display" accessibilityRole="header" testID="on20-plan-title">{known.wants.length ? `“${lower(known.wants[0].said)}”` : 'A steady start'}</Txt>
+        {known.wants.length > 1 ? <Txt tone="soft">{`and ${list(known.wants.slice(1, 3).map((w) => `“${lower(w.said)}”`))}`}</Txt> : null}
         <View style={s.week} accessible accessibilityLabel={`Your days: ${list(plan.days.map((d) => LONG_DAY[d]))}`}>{DAY_KEYS.map((d) => <View key={d} style={s.day}><View style={[s.disc, plan.days.includes(d) && s.discOn]}><Txt role="caption" tone={plan.days.includes(d) ? 'onAction' : 'soft'} maxFontSizeMultiplier={1}>{SHORT_DAY[d].slice(0, 2)}</Txt></View></View>)}</View>
       </View>
       <View style={s.body}>

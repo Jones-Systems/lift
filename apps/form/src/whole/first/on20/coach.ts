@@ -117,7 +117,7 @@ const CAN_LINE = { fine: 'no trouble', help: 'with some help', hard: 'hard', rat
 export function notesBetween(a: Known, b: Known, units: Units): Note[] {
   const out: Note[] = [], add = (id: string, part: Part, label: string, value: string) => out.push({ id, part, label, value });
   if (b.name !== a.name) add('name', 'name', 'Name', b.name);
-  for (const w of b.wants) if (!a.wants.some((o) => o.said === w.said)) add(`want:${w.said}`, 'wants', 'You want to', w.said);
+  const wants = b.wants.filter((w) => !a.wants.some((o) => o.said === w.said)); if (wants.length) add(`want:${wants[0].said}`, 'wants', 'You want to', list(wants.map((w) => w.said)));
   const moved = MOVES.filter((m) => b.limits[m] && (a.limits[m]?.can !== b.limits[m]!.can || a.limits[m]?.part !== b.limits[m]!.part));
   for (const m of moved.filter((id) => b.limits[id]!.can !== 'fine')) { const l = b.limits[m]!; add(`move:${m}`, 'moves', upper(m === 'balance' ? 'balance' : MOVE_WORD[m]), m === 'floor' && l.part === 'up' && l.can !== 'cant' ? `back up is ${l.can === 'help' ? 'possible with help' : 'hard'}` : CAN_LINE[l.can]); }
   const fine = moved.filter((m) => b.limits[m]!.can === 'fine'); if (fine.length) add(fine.length === 1 ? `move:${fine[0]}` : 'moves', 'moves', fine.length > 2 ? 'Other movements' : upper(list(fine.map((m) => MOVE_WORD[m]))), 'no trouble');
@@ -155,7 +155,7 @@ function answerTo(h: Heard, before: Known, asked: Ask, tries: number): string {
   else if (newCond.length) say.push('Thank you for telling me.');
   if (asked.id === 'worse' && k.sore.every((s) => s.worse !== null)) say.push(k.sore.some((s) => s.worse === 'yes' || s.worse === 'unsure') ? `I’ll leave your ${list(k.sore.filter((s) => s.worse !== 'no').map(soreName))} out of it until it’s been checked.` : `Good to know. I’ll go easy on your ${list(k.sore.map(soreName))}.`);
   else if (newSore.length && !say.length) say.push(`I’m sorry about your ${list(newSore.map(soreName))}. I’ll work around ${newSore.length > 1 ? 'them' : 'it'}.`);
-  if (floorNew) say.push(floor.can === 'cant' ? 'That’s all right. Nothing in your plan will need the floor.' : floor.can === 'rather' ? 'Then we’ll leave the floor out.' : floor.can === 'help' ? 'Then there’ll always be something to hold beside you.' : floor.can === 'unsure' ? 'Then we’ll leave the floor out for now. You can tell me if that changes.' : floor.can === 'hard' ? 'That’s common, and it’s something we can work on.' : 'Good. That gives us more to choose from.');
+  if (floorNew) say.push(floor.can === 'cant' ? 'That’s all right. Nothing in your plan will need the floor.' : floor.can === 'rather' ? 'Then we’ll leave the floor out.' : floor.can === 'help' ? 'Near the floor, you’ll always have something to hold.' : floor.can === 'unsure' ? 'Then we’ll leave the floor out for now. You can tell me if that changes.' : floor.can === 'hard' ? 'That’s common, and it’s something we can work on.' : 'Good. That gives us more to choose from.');
   if (limited.length && say.length < 2) {
     const out = limited.filter((m) => avoids(m, k.limits[m])).map((m) => MOVE_WORD[m]), held = limited.filter((m) => m !== 'stand' && !avoids(m, k.limits[m])).map((m) => MOVE_WORD[m]), seat = limited.includes('stand') && !avoids('stand', k.limits.stand);
     const does = [...(out.length ? [`keep ${list(out)} out of your plan`] : []), ...(held.length ? [`give you something to hold for ${list(held)}`] : []), ...(seat ? ['keep each set short, so you can sit down in between'] : [])];

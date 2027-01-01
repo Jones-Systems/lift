@@ -186,7 +186,7 @@ export function makePlan(k: Known): Plan {
   const long = older || age === null || k.experience !== 'regular';
   return {
     title: k.wants[0]?.said ?? 'get stronger', days, dayCount: days.length, minutes, warmup: long ? 5 : 3, rest: older || age === null ? 90 : regular && goal !== 'muscle' ? 120 : 60, moves, second, left: all, gaps,
-    week: { said: k.weekSaid, line: k.days.length ? `${upper(daysLine(days))}${days.length < 6 ? `, with ${7 - days.length} days to rest` : ''}.` : `${upper(daysLine(days))}, until you choose.`, topic: 'week' },
+    week: { said: words(k.weekSaid), line: k.days.length ? `${upper(daysLine(days))}${days.length < 6 ? `, with ${7 - days.length} days to rest` : ''}.` : `${upper(daysLine(days))}, until you choose.`, topic: 'week' },
     time: { said: null, line: k.minutes ? `${minutes} minutes, because that’s what you can spare.` : 'About 20 minutes, until you choose.', topic: 'week' },
     sit: stand && stand.can !== 'fine' ? { said: words(stand.said), line: 'Each set takes less than a minute on your feet, and you can sit down between sets.', topic: 'moves' } : null,
     pace: { said: null, line: age !== null && older ? `At ${Math.round(age)}, a longer warm-up and a minute and a half between sets.` : age === null ? 'The longer warm-up and rests, to be on the safe side.' : 'A warm-up first, and rest between sets.', topic: 'numbers' },

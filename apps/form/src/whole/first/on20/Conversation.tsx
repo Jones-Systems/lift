@@ -32,7 +32,7 @@ export function Prompts({ draft }: { draft: string }) {
   </View>; })}</View>;
 }
 
-const MOST_NOTES = 5;
+const MOST_NOTES = 3;
 function Notes({ notes, onAbout }: { notes: readonly Note[]; onAbout: (id?: string) => void }) {
   const s = useStyles(), { roomy } = useLook(); if (!notes.length) return null;
   const shown = notes.length > MOST_NOTES + 1 ? notes.slice(0, MOST_NOTES) : notes;
@@ -52,14 +52,13 @@ function Past({ turn }: { turn: Turn }) {
 
 /** Your last words. Tap them and they can be changed right there; everything is then understood again. */
 function LastWords({ turn, onReword }: { turn: Turn; onReword: (words: string) => void }) {
-  const s = useStyles(), [edit, setEdit] = useState<string | null>(null), [whole, setWhole] = useState(false), long = turn.words.length > z.long, fixed = turn.passed && turn.words === 'I’d rather not say';
+  const s = useStyles(), [edit, setEdit] = useState<string | null>(null), long = turn.words.length > z.long, fixed = turn.passed && turn.words === 'I’d rather not say';
   const save = () => { if (edit?.trim() && edit !== turn.words) onReword(edit); setEdit(null); };
   if (edit !== null) return <View style={s.editing}><Words testID="on20-reword" value={edit} onChange={setEdit} label="Change what you said" autoFocus onSubmit={save} />
     <View style={s.ends}><Button small label="Done" onPress={save} testID="on20-reword-done" /><Button small kind="plain" label="Leave it" onPress={() => setEdit(null)} /></View></View>;
   return <View style={s.said}>
-    <Txt role="meta" tone="soft">{fixed ? 'You said' : 'You said. Tap to change it.'}</Txt>
-    <Tap testID="on20-last-words" disabled={fixed} label={`You said: ${turn.words}`} hint="Opens your words to change them" onPress={() => setEdit(turn.words)}><Lit words={turn.words} lights={turn.lights} lines={long && !whole ? z.wordsMost : undefined} /></Tap>
-    {long ? <Button small kind="plain" label={whole ? 'Show less' : 'Show all of it'} onPress={() => setWhole(!whole)} style={s.start} /> : null}
+    <Txt role="meta" tone="soft">{fixed ? 'You said' : long ? 'You said. Tap to see it all or change it.' : 'You said. Tap to change it.'}</Txt>
+    <Tap testID="on20-last-words" disabled={fixed} label={`You said: ${turn.words}`} hint="Opens your words to change them" onPress={() => setEdit(turn.words)}><Lit words={turn.words} lights={turn.lights} lines={long ? z.wordsMost : undefined} /></Tap>
   </View>;
 }
 
@@ -126,7 +125,7 @@ export function Conversation({ session, draft, typing, onDraft, onFixed, onPass,
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   fill: { flex: 1, minWidth: 0 }, small: { marginTop: space.s8 }, start: { alignSelf: 'flex-start', paddingHorizontal: 0 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: size.gutter, paddingBottom: space.s8, backgroundColor: c.page }, about: { minHeight: size.target, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s16, borderRadius: size.radius, backgroundColor: c.quiet }, aboutDown: { backgroundColor: c.quietDown },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: size.gutter, paddingBottom: space.s8, backgroundColor: c.page }, about: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s16, borderRadius: size.radius, backgroundColor: c.quiet }, aboutDown: { backgroundColor: c.quietDown },
   page: { paddingHorizontal: size.gutter, paddingBottom: space.s24 }, nameRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s8, marginTop: space.s8 }, name: { flexGrow: 1, flexBasis: size.mini, borderBottomWidth: z.edge, borderBottomColor: c.stageDeep, marginBottom: space.s8 }, intro: { marginVertical: space.s16 },
   prompts: { marginTop: space.s16, gap: space.s12 }, prompt: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, tick: { ...z.tick, borderWidth: z.line, borderColor: c.soft, alignItems: 'center', justifyContent: 'center' }, tickOn: { backgroundColor: c.action, borderColor: c.action },
   past: { gap: space.s4, paddingVertical: space.s12, borderBottomWidth: size.line, borderBottomColor: c.line }, said: { gap: space.s4, paddingTop: space.s12 }, editing: { marginTop: space.s12, backgroundColor: c.panel, borderRadius: size.card, borderWidth: z.edge, borderColor: c.action, padding: space.s16, gap: space.s12 }, ends: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s12 },
