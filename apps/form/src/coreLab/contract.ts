@@ -7,6 +7,8 @@ export type Theme = {
   paper: string; card: string; ink: string; muted: string; line: string;
   action: string; onAction: string; soft: string; accent: string;
   display: string; body: string; bold: string; radius: number;
+  /** The dimmed page behind a sheet, where a design wants its own. */
+  scrim?: string;
 };
 export type Goal = 'everyday' | 'strength' | 'consistency' | 'balance';
 export type Profile = {

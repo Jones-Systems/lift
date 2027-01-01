@@ -70,7 +70,7 @@ export function Legend({ workouts, snacks }: { workouts: string; snacks: string 
   const ground = useGround();
   return (
     <View style={s.legend}>
-      {([['Workouts', workouts, ground.mark], ['Exercise snacks', snacks, ground.name === 'deep' ? g.snack.deep : g.snack.leaf]] as const).map(([name, text, color]) => (
+      {([['Workouts', workouts, ground.mark], ['Exercise snacks', snacks, g.snack]] as const).map(([name, text, color]) => (
         <View key={name} accessible accessibilityLabel={`${name}, ${text}`} style={s.key}>
           <View style={[s.swatch, { backgroundColor: color }]} />
           <Txt role="small">{`${name}, ${text}`}</Txt>

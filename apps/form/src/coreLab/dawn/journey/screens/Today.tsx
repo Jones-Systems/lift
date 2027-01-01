@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../../../../features/shared/icons';
 import type { Move, Session } from '../../../contract';
 import { liftedKg, weeklyTotal } from '../../../demoStore';
 import { unbroken } from '../../../kit';
+import { useStudioFontScale } from '../../../typeScale';
 import { countOf, standing, type DayMark } from '../model';
 import { DawnScroll, Rise, Tap, useCount } from '../motion';
 import { minutesOf, minutesText } from '../progress/data';
@@ -32,6 +33,7 @@ export function Today() {
   /** Where the words and buttons end at large text. The person joins only if most of them fits below. */
   const [end, setEnd] = useState(0);
   const large = useLarge();
+  const scale = useStudioFontScale();
   const gutter = useGutter();
   const inset = { paddingHorizontal: gutter };
   const close = () => show(undefined);
@@ -47,7 +49,7 @@ export function Today() {
   const person = stopping ? undefined : move;
   const [next] = upcoming;
   const short = page.height < t.short;
-  const brief = large && page.width < t.narrow;
+  const brief = large && page.width < t.narrow * Math.max(1, scale / 1.5);
   /** The words and buttons keep this much of the width, so the person has the rest to themselves. */
   const column = Math.round((page.width - gutter * 2) * t.hero.words);
   /** On a short screen the name takes one line, and the person stands below the words. */
@@ -117,7 +119,7 @@ export function Today() {
           <View style={[inset, s.stacked]} onLayout={({ nativeEvent: { layout } }) => setEnd(layout.y + layout.height)}>{words}{actions}</View>
         ) : (
           <View style={[inset, s.hero, { minHeight: height }]}>
-            <Person move={person} open={() => show({ move: person })} paused={!!open}
+            <Person move={person} open={() => show({ move: person })} paused={!!open} fade={!flat}
               style={[s.person, { top: flat ? told : 0, left: gutter + column + t.hero.gap, right: -t.hero.aside, bottom: -t.hero.over }]} />
             <View pointerEvents="box-none" style={s.beside}>
               <View pointerEvents="none" style={s.beside} onLayout={event => setTold(event.nativeEvent.layout.height)}>{words}</View>

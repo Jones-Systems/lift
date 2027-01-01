@@ -46,7 +46,7 @@ function Length({ theme, label, detail, value, change, error, id }: {
           onChangeText={change} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onSubmitEditing={Keyboard.dismiss}
           style={[s.input, { color: theme.ink, fontFamily: theme.bold }]} />
-        <Type theme={theme} color={theme.muted}>cm</Type>
+        <Type theme={theme} color={theme.muted} style={{ flexShrink: 0 }}>cm</Type>
       </View>
       {error && <View style={s.error} accessibilityRole="alert">
         <Icon name="circle-alert" color={theme.ink} size={20} />
@@ -176,6 +176,6 @@ const s = StyleSheet.create({
   full: { flexBasis: '100%' },
   field: { gap: v3.space.s6 },
   inputRow: { minHeight: v3.size.pt56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: v3.space.s16, gap: v3.space.s8, borderWidth: v3.stroke.focus },
-  input: { flex: 1, minHeight: v3.size.pt52, fontSize: v3.typeSize.pt24, paddingVertical: v3.space.s8, fontVariant: ['tabular-nums'] },
+  input: { flex: 1, minWidth: 0, minHeight: v3.size.pt52, fontSize: v3.typeSize.pt24, paddingVertical: v3.space.s8, fontVariant: ['tabular-nums'] },
   error: { flexDirection: 'row', gap: v3.space.s8, alignItems: 'center' },
 });

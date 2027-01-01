@@ -132,5 +132,5 @@ const s = StyleSheet.create({
   side: { alignItems: 'center', justifyContent: 'center' },
   off: { opacity: v3.alpha.a50 },
   value: { flexGrow: 1, flexShrink: 1, minHeight: w.stepper.side, minWidth: w.stepper.value, alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: w.stepper.side + d.gap.xxl, borderWidth: v3.stroke.focus, borderRadius: d.round.lg, fontFamily: face.medium, textAlign: 'center' },
+  input: { minHeight: w.stepper.side + d.gap.xxl, borderWidth: v3.stroke.focus, borderRadius: d.round.lg, fontFamily: face.display, textAlign: 'center' },
 });

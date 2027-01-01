@@ -156,10 +156,10 @@ function TimeSplit({ active, extra, workouts, snacks }: { active: number; extra:
     <View style={s.split} accessible accessibilityLabel={`${minutesText(all)} in total. Workouts, ${minutesText(active)}. Exercise snacks, ${minutesText(extra)}.`}>
       <View style={s.whole}>
         {!!active && <Fill share={1} color={ground.mark} back={ground.track} height={g.bar} style={[s.part, { flexGrow: active }]} />}
-        {!!extra && <Fill share={1} color={g.snack.leaf} back={ground.track} height={g.bar} wait={g.time.move} style={[s.part, { flexGrow: extra }]} />}
+        {!!extra && <Fill share={1} color={g.snack} back={ground.track} height={g.bar} wait={g.time.move} style={[s.part, { flexGrow: extra }]} />}
       </View>
       {!!workouts && <Key color={ground.mark} name={countOf(workouts, 'workout')} text={minutesText(active)} />}
-      {!!snacks && <Key color={g.snack.leaf} name={countOf(snacks, 'exercise snack')} text={minutesText(extra)} />}
+      {!!snacks && <Key color={g.snack} name={countOf(snacks, 'exercise snack')} text={minutesText(extra)} />}
     </View>
   );
 }

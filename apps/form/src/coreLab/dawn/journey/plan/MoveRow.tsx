@@ -121,7 +121,7 @@ export function Chevron({ open }: { open: boolean }) {
   return <Animated.View style={motion}><Icon name="chevron-down" size={d.icon.row} color={ground.muted} /></Animated.View>;
 }
 
-/** The person showing the movement, in soft light on the deep tone. It is there from the start, moves once the row lies open and rests out of sight. */
+/** The person showing the movement, in soft light. It is there from the start, moves once the row lies open and rests out of sight. */
 function Stage({ move, turning, covered }: { move: Move; turning: boolean; covered?: boolean }) {
   const awake = useAppActive();
   const short = useWindowDimensions().height < p.short;
@@ -134,7 +134,7 @@ function Stage({ move, turning, covered }: { move: Move; turning: boolean; cover
     return () => clearTimeout(timer);
   }, [turning]);
   return (
-    <On ground="deep">
+    <On ground="field">
       <View ref={ref} collapsable={false} style={[s.stage, { height: short ? p.stage.short : p.stage.height }]}>
         {turning && <Turnable move={move} playing={awake && seen && !covered} label={`${move.name} demonstration`} style={StyleSheet.absoluteFill} />}
         {!taken && <View aria-hidden pointerEvents="none" style={StyleSheet.absoluteFill}><StillInPlace id={turnsOf(move) ?? 'stand'} /></View>}

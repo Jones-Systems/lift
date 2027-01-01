@@ -31,6 +31,7 @@ function Column({ bar, order, top, plot, wide, step, words, lit, quiet, begun, p
 }) {
   const ground = useGround();
   const reduced = useReduceMotion();
+  const scale = useStudioFontScale(), size = d.type.strong.fontSize * Math.min(c.top, scale) / scale;
   const extra = bar.value - bar.main, both = bar.main > 0 && extra > 0;
   const tall = (value: number) => top && value > 0 ? Math.max(c.stub, value / top * plot) : 0;
   const number = lit && bar.value > 0;
@@ -61,9 +62,9 @@ function Column({ bar, order, top, plot, wide, step, words, lit, quiet, begun, p
           return number && value > 0 && above >= all && above < all + c.number ? null
             : <View key={value} style={[s.rule, { bottom: above, backgroundColor: value ? ground.line : ground.muted }]} />;
         })}
-        {number && <Txt role="strong" center lines={1} style={{ width: step * 1.7 }}>{compact(bar.value)}</Txt>}
+        {number && <Txt role="strong" center lines={1} style={{ width: step * 1.7, fontSize: size }}>{compact(bar.value)}</Txt>}
         <View style={[s.stack, { width: wide }]}>
-          <Animated.View style={[s.tip, { backgroundColor: quiet ? g.quiet.snack : g.snack.deep }, highStyle]} />
+          <Animated.View style={[s.tip, { backgroundColor: quiet ? g.quiet.snack : g.snack }, highStyle]} />
           {both && <View style={{ height: c.gap }} />}
           <Animated.View style={[!extra && s.tip, { backgroundColor: quiet ? g.quiet.main : ground.mark }, lowStyle]} />
         </View>

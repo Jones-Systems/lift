@@ -13,7 +13,7 @@ import { Changed, useChanged } from '../today/Changed';
 import { daysText } from '../today/days';
 import { t } from '../today/tokens';
 import { BodyCredit } from '../Turnable';
-import { Button, d, Done, Head, Leaf, Row, Sheet, Txt, useGround, useGutter } from '../ui';
+import { Button, d, Done, Head, Leaf, Row, Sheet, Txt, useGround, useGutter, useLarge } from '../ui';
 import { face } from '../tokens';
 
 type Key = 'goal' | 'experience' | 'equipment' | 'avoid' | 'unit' | 'name';
@@ -95,7 +95,7 @@ function NameField({ value, onChange, done }: { value: string; onChange(value: s
   const ground = useGround();
   return (
     <TextInput autoFocus value={value} onChangeText={onChange} maxLength={24} onSubmitEditing={done} returnKeyType="done"
-      accessibilityLabel="Nickname, optional" style={[s.input, { borderColor: ground.action, backgroundColor: ground.panel, color: ground.ink }]} />
+      accessibilityLabel="Nickname, optional" style={[s.input, { borderColor: ground.action, backgroundColor: ground.panel, color: ground.ink, outlineColor: ground.action }]} />
   );
 }
 
@@ -144,11 +144,12 @@ export function Settings() {
 /** The training week comes first and largest, because it is what people change most. */
 function WeekRow({ days, detail, gutter, press }: { days: string; detail: string; gutter: number; press(): void }) {
   const ground = useGround();
+  const large = useLarge();
   return (
     <Tap accessibilityLabel={`Schedule. ${detail}. ${days}`} onPress={press} style={[s.week, { paddingHorizontal: gutter }]}>
       <View style={s.grow}>
         <Txt tone="accent" role="strong">Schedule</Txt>
-        <Txt role="big">{days}</Txt>
+        <Txt role={large ? 'title' : 'big'}>{days}</Txt>
         <Txt tone="muted">{detail}</Txt>
       </View>
       <Icon name="chevron-right" size={d.icon.row} color={ground.ink} />

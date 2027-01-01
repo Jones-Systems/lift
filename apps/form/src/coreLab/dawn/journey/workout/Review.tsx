@@ -51,7 +51,7 @@ export function Review({ state, session, note, calm, goBack }: {
           </Leaf>
         )}
       </ScrollView>
-      <On ground={count ? 'leaf' : 'deep'}>
+      <On ground={count ? 'leaf' : 'field'}>
       <View testID="workout-actions" style={[s.dock, { paddingHorizontal: gutter }, count > 0 && s.light]}>
         {state.saveFailed && (
           <View testID="workout-save-failed" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.failed}>

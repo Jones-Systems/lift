@@ -48,7 +48,7 @@ export function SetPath({ plan, entries, onMove, compact }: SetPathProps) {
             <Mark number={i + 1} size={size} current={i === now && waiting >= 0} done={done >= move.sets} />
             {Array.from({ length: bars }, (_, set) => (
               <Fill key={set} share={set < done ? 1 : 0} height={d.track.bar} color={ground.mark}
-                back={i === now && set === done ? ground.muted : ground.track} style={s.bar} />
+                back={i === now && set === done ? ground.calm : ground.track} style={s.bar} />
             ))}
           </>
         );
@@ -82,7 +82,7 @@ function Mark({ number, size, current, done }: { number: number; size: number; c
   return (
     <Animated.View style={[s.mark, { width: size, height: size, borderRadius: size / 2, backgroundColor: done ? ground.mark : current ? ground.ink : ground.track }, motion]}>
       {done ? <Icon name="check" size={size * 0.62} color={ground.onMark} />
-        : <Txt role="strong" center color={current ? (ground.name === 'deep' ? ground.onAction : ground.onMark) : ground.ink}>{number}</Txt>}
+        : <Txt role="strong" center color={current ? ground.onMark : ground.ink}>{number}</Txt>}
     </Animated.View>
   );
 }

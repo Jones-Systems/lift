@@ -3,6 +3,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Session } from '../../../contract';
+import { useStudioFontScale } from '../../../typeScale';
 import { lift } from '../motion';
 import { Txt, useGround, useLarge } from '../ui';
 import type { Span } from './best';
@@ -20,6 +21,8 @@ export function SetBars({ session, earlier, best, height }: { session: Session; 
   const { entries, plan } = session;
   const { width } = useWindowDimensions();
   const big = useLarge();
+  // A long name keeps its words whole under a narrow group of bars.
+  const scale = useStudioFontScale(), name = big && { fontSize: d.type.credit.fontSize * Math.min(1.35, scale) / scale };
   const large = big || width < w.narrow;
   const most = Math.max(1, ...entries.map(entry => entry.reps), ...(earlier?.entries.map(entry => entry.reps) ?? []));
   let order = -1;
@@ -39,7 +42,7 @@ export function SetBars({ session, earlier, best, height }: { session: Session; 
               })}
               {Array.from({ length: open }, (_, i) => <Bar key={`open-${i}`} height={w.finish.barLeast / 2} room={height} order={0} />)}
             </View>
-            <Txt role={big ? 'credit' : 'small'} tone="muted" center lines={2}>{move.name}</Txt>
+            <Txt role={big ? 'credit' : 'small'} tone="muted" center lines={2} style={name}>{move.name}</Txt>
           </View>
         );
       })}
@@ -64,7 +67,7 @@ function Bar({ reps, past, height, room, order, lit }: { /** How high last timeâ
       {!!past && <View style={[s.bar, s.past, { height: past, backgroundColor: ground.ring }]} />}
       <View style={[s.slot, { height: room + w.finish.number }]}>
       {reps !== undefined && <Animated.View style={ridden}><Txt role="small" center figures>{reps}</Txt></Animated.View>}
-      <Animated.View style={[s.bar, { backgroundColor: reps === undefined ? ground.track : lit ? ground.mark : ground.muted }, grown]} />
+      <Animated.View style={[s.bar, { backgroundColor: reps === undefined ? ground.track : lit ? ground.mark : ground.calm }, grown]} />
       </View>
     </View>
   );

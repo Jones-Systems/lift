@@ -38,7 +38,7 @@ export function Calendar({ workouts, snacks, now, go }: { workouts: readonly Sav
           const mark = (
             <View style={[s.day, { width: size, height: size }, isToday && { backgroundColor: ground.panelOn }, own > 0 && { backgroundColor: ground.mark }]}>
               <Txt role={own ? 'strong' : 'small'} center lines={1} style={d.type.small} color={own ? ground.onMark : bites || isToday ? ground.ink : ground.muted}>{i + 1}</Txt>
-              {bites > 0 && <View style={[s.dot, { backgroundColor: own ? ground.onMark : g.snack.deep }]} />}
+              {bites > 0 && <View style={[s.dot, { backgroundColor: own ? ground.onMark : g.snack }]} />}
             </View>
           );
           return own + bites > 0 ? (

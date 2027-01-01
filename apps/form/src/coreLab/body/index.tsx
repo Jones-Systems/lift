@@ -4,6 +4,7 @@ import { AppState, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import type { BodyProps } from '../contract';
 import { Type } from '../kit';
+import { Plain } from '../plain';
 import { Tape } from './Artwork';
 import { Manual } from './Manual';
 import { Check, LinkRow, Page, type Navigation } from './Page';
@@ -120,8 +121,10 @@ export function Body(props: BodyProps) {
     <View style={[s.fill, { backgroundColor: props.design.theme.paper }]}>
       <View style={[s.fill, hidden && s.hidden]}>
         {visibility !== 'background' && (
-          <Session {...props} key={`${props.design.theme.id}-${generation}`} cleared={generation > 0}
-            back={() => leave(props.back)} done={() => leave(props.done)} />
+          <Plain.Provider value={props.design.plain ? props.design : undefined}>
+            <Session {...props} key={`${props.design.theme.id}-${generation}`} cleared={generation > 0}
+              back={() => leave(props.back)} done={() => leave(props.done)} />
+          </Plain.Provider>
         )}
       </View>
       {hidden && <Type theme={props.design.theme} style={s.center}>Private preview paused</Type>}

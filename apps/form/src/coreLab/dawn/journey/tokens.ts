@@ -26,17 +26,17 @@ export const d = {
 } as const;
 
 /**
- * The color behind the app follows the day's training. It starts as a deep, cool teal and warms with every set that is
- * logged, through moss to bronze. Each stop is one full-screen tone, a little lighter where the light comes from.
+ * The color behind the app follows the day's training. It starts as a pale, cool blue-grey and warms with every set that is
+ * logged, through a soft grey-green to warm paper. Always light: each stop is one full-screen tone that clears towards the foot.
  */
 export const field = {
-  cool: { light: '#2a5257', mid: '#1f4046', deep: '#17333a' },
-  half: { light: '#4a5336', mid: '#3d462c', deep: '#313a26' },
-  warm: { light: '#784d20', mid: '#64411b', deep: '#4a3018' },
+  cool: { light: '#dce7ea', mid: '#e7eef0', clear: '#f0f4f4' },
+  half: { light: '#e4ebdf', mid: '#edf2e9', clear: '#f4f7f1' },
+  warm: { light: '#f5e9d2', mid: '#f9f1e1', clear: '#fcf8ef' },
 } as const;
 
 export type Ground = {
-  name: 'deep' | 'leaf';
+  name: 'field' | 'leaf';
   ink: string; muted: string; line: string;
   /** A quiet surface that groups things, and one step stronger for whatever is chosen or current. */
   panel: string; panelOn: string;
@@ -45,29 +45,31 @@ export type Ground = {
   accent: string; mark: string; onMark: string;
   /** The empty part of a bar, and the edge of an empty ring. */
   track: string; ring: string;
+  /** A filled mark that steps back beside the main one: the set that comes next, or the other bars. */
+  calm: string;
   /** Behind a set that is done. */
   done: string;
 };
 export const grounds: Record<Ground['name'], Ground> = {
   /** On the full-screen color. */
-  deep: {
-    name: 'deep', ink: '#f7f3ea', muted: '#d3d8ce', line: 'rgba(247, 243, 234, 0.18)', panel: 'rgba(247, 243, 234, 0.09)', panelOn: 'rgba(247, 243, 234, 0.17)',
-    action: '#f3dcb3', onAction: '#1c2c2d', soft: 'rgba(247, 243, 234, 0.15)', onSoft: '#f7f3ea', accent: '#f0c98a', mark: '#e6b468', onMark: '#1c2c2d', track: 'rgba(247, 243, 234, 0.24)',
-    ring: 'rgba(247, 243, 234, 0.55)', done: 'rgba(230, 180, 104, 0.24)',
+  field: {
+    name: 'field', ink: '#193d38', muted: '#48625c', line: 'rgba(25, 61, 56, 0.14)', panel: '#ffffff', panelOn: '#cfe3db',
+    action: '#0b6957', onAction: '#ffffff', soft: 'rgba(25, 61, 56, 0.10)', onSoft: '#193d38', accent: '#0b6957', mark: '#0b6957', onMark: '#ffffff', track: 'rgba(25, 61, 56, 0.18)',
+    ring: '#6c7d76', calm: '#86aea2', done: '#e0eae6',
   },
-  /** On the light surface that holds lists, charts and forms. */
+  /** On the paper that holds lists, charts and forms. */
   leaf: {
-    name: 'leaf', ink: '#1c2c2d', muted: '#515f5d', line: '#d8dcd4', panel: '#ffffff', panelOn: '#dfe8e4',
-    action: '#1f4a50', onAction: '#ffffff', soft: '#e1e7e1', onSoft: '#1f4a50', accent: '#84571b', mark: '#b0772a', onMark: '#ffffff', track: '#d9ded6',
-    ring: '#7d8783', done: '#f0e2c8',
+    name: 'leaf', ink: '#193d38', muted: '#4b665f', line: '#d8e1dc', panel: '#eff3f0', panelOn: '#dcebe4',
+    action: '#0b6957', onAction: '#ffffff', soft: '#e6efeb', onSoft: '#0b6957', accent: '#0b6957', mark: '#0b6957', onMark: '#ffffff', track: '#d9e3de',
+    ring: '#6c7d76', calm: '#86aea2', done: '#eaf1ee',
   },
 };
-export const leaf = { back: '#f1f2ee' } as const;
+export const leaf = { back: '#fcfbf7' } as const;
+export const shade = { soft: 'rgba(25, 61, 56, 0.10)', scrim: 'rgba(25, 61, 56, 0.24)' } as const;
 /** The same colors for screens this design shares with others. */
 export const shared = {
-  paper: leaf.back, card: grounds.leaf.panel, ink: grounds.leaf.ink, muted: grounds.leaf.muted, line: grounds.leaf.line, action: grounds.leaf.action,
-  onAction: grounds.leaf.onAction, soft: grounds.leaf.soft, accent: grounds.leaf.accent, radius: 20,
-  display: 'SchibstedGrotesk_600SemiBold', body: 'SchibstedGrotesk_400Regular', bold: 'SchibstedGrotesk_600SemiBold',
+  paper: leaf.back, card: '#ffffff', ink: grounds.leaf.ink, muted: grounds.leaf.muted, line: grounds.leaf.line, action: grounds.leaf.action,
+  onAction: grounds.leaf.onAction, soft: grounds.leaf.soft, accent: grounds.leaf.accent, radius: 20, scrim: shade.scrim,
+  display: 'Bricolage700', body: 'AtkinsonNext400', bold: 'AtkinsonNext700',
 } as const;
-export const face = { regular: 'SchibstedGrotesk_400Regular', medium: 'SchibstedGrotesk_500Medium', strong: 'SchibstedGrotesk_600SemiBold' } as const;
-export const shade = { soft: 'rgba(24, 38, 38, 0.10)', scrim: 'rgba(14, 26, 28, 0.62)' } as const;
+export const face = { regular: 'AtkinsonNext400', strong: 'AtkinsonNext700', display: 'Bricolage700' } as const;

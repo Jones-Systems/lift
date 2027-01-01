@@ -1,10 +1,11 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import type { ScreenProps, Theme } from '../contract';
 import { Action, Type } from '../kit';
+import { Plain } from '../plain';
 import { useStudioFontScale } from '../typeScale';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
@@ -77,6 +78,7 @@ function Featured({ theme, room, open }: { theme: Theme; room: Room; open(): voi
   const { width } = useWindowDimensions();
   const fontScale = useStudioFontScale();
   const compact = width < 385 * fontScale;
+  const plain = !!useContext(Plain);
   const shown = listedAliases(room);
   const count = visiblePosts(room).length;
   const summary = room.muted ? 'Muted' : count === 0 ? 'Be the first to say hello' : count === 1 ? '1 post' : `${count} posts`;
@@ -89,7 +91,7 @@ function Featured({ theme, room, open }: { theme: Theme; room: Room; open(): voi
           <Type theme={theme} role="title">{room.group.title}</Type>
           <Caption theme={theme} icon={room.muted ? 'bell-off' : 'circle-check'}>Joined · {summary}</Caption>
         </View>
-        {shown.length > 0 && <View style={[styles.stack, compact && styles.raised]}>
+        {shown.length > 0 && !(compact && plain) && <View style={[styles.stack, compact && styles.raised]}>
           {shown.slice(0, 3).map(name => (
             <View key={name} style={[styles.frame, { borderColor: theme.paper }]}>
               <Face who={name} size={36} />

@@ -9,11 +9,11 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { webChoice } from '../../../features/shared/webChoice';
 import { useStudioFontScale } from '../../typeScale';
 import { theme } from '../common';
-import { Deep, Field, Leaf, On, useGround } from './ground';
+import { Field, Leaf, On, Pane, useGround } from './ground';
 import { hop, lift, settle, Tap } from './motion';
 import { d, face, leaf, shade } from './tokens';
 
-export { theme, d, Deep, Field, Leaf, On, useGround };
+export { theme, d, Field, Leaf, On, Pane, useGround };
 
 /** True when the person reads at a larger text setting. Rows stack and side-by-side pairs open out. */
 export const useLarge = () => useStudioFontScale() > 1.25;
@@ -22,16 +22,15 @@ export function useGutter() {
 }
 
 type Role = keyof typeof d.type;
-const strong: readonly Role[] = ['strong', 'title', 'big'];
-const medium: readonly Role[] = ['huge', 'clock'];
+const display: readonly Role[] = ['title', 'big', 'huge', 'clock'];
 
-/** Words in this design's one typeface. The color follows the ground they stand on. */
+/** Titles and large numbers wear the display face, everything else the reading face. The color follows the ground they stand on. */
 export function Txt({ children, role = 'body', tone = 'ink', color, center, header, style, lines, figures }: {
   children: ReactNode; role?: Role; tone?: 'ink' | 'muted' | 'action' | 'accent' | 'onAction'; color?: string;
   center?: boolean; header?: boolean; style?: StyleProp<TextStyle>; lines?: number; /** Digits of one width, for numbers that change in place. */ figures?: boolean;
 }) {
   const ground = useGround();
-  const fontFamily = strong.includes(role) ? face.strong : medium.includes(role) ? face.medium : face.regular;
+  const fontFamily = display.includes(role) ? face.display : role === 'strong' ? face.strong : face.regular;
   const even = figures || role === 'clock';
   // Digits keep one width so a running time stands still, but the colon between them stays narrow.
   const [before, after] = even && typeof children === 'string' ? children.split(':') : [];

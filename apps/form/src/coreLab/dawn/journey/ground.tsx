@@ -7,7 +7,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { d, field, grounds, leaf, type Ground } from './tokens';
 
-const Context = createContext<Ground>(grounds.deep);
+const Context = createContext<Ground>(grounds.field);
 export const useGround = () => useContext(Context);
 
 export function On({ ground, children }: { ground: Ground['name']; children: ReactNode }) {
@@ -29,7 +29,7 @@ function Tone({ tone, warmth, from }: { tone: keyof typeof field; warmth: Shared
           <LinearGradient id={id} x1="0.15" y1="0" x2="0.5" y2="1">
             <Stop offset="0" stopColor={field[tone].light} />
             <Stop offset="0.55" stopColor={field[tone].mid} />
-            <Stop offset="1" stopColor={field[tone].deep} />
+            <Stop offset="1" stopColor={field[tone].clear} />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
@@ -56,12 +56,12 @@ export function Field({ level }: { level: number }) {
 }
 
 /** A piece of the full-screen color inside a light page, for the person in good light. */
-export function Deep({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <On ground="deep"><View style={[s.deep, style]}>{children}</View></On>;
+export function Pane({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <On ground="field"><View style={[s.pane, style]}>{children}</View></On>;
 }
 
 const s = StyleSheet.create({
-  deep: { backgroundColor: field.cool.mid, borderRadius: d.round.xl, overflow: 'hidden' },
+  pane: { backgroundColor: field.cool.mid, borderRadius: d.round.xl, overflow: 'hidden' },
   leaf: { backgroundColor: leaf.back },
   panel: { borderRadius: d.round.xl },
   rise: { flexGrow: 1, borderTopLeftRadius: d.round.xl, borderTopRightRadius: d.round.xl, paddingTop: d.gap.xl, paddingBottom: d.gap.xxl },

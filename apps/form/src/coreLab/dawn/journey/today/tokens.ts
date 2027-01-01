@@ -2,7 +2,7 @@
 export const t = {
   /** Shorter than this, the first screen gives its spare height back to the words and the main action. */
   short: 640,
-  /** Narrower than this, large words need the short name of the day beside the two ways in. */
+  /** Narrower than this, and sooner with the largest text, large words need the short name of the day beside the two ways in. */
   narrow: 380,
   /** Seven days side by side, each a full target. `least` is what a very small phone gives them. */
   week: { target: 48, least: 44, column: 80, mark: 20, dot: 8, dotInside: 6, large: 64 },

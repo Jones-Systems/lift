@@ -8,7 +8,7 @@ import { Rise } from '../motion';
 import { minutesOf, minutesText } from '../progress/data';
 import { useDawn } from '../state';
 import { BodyCredit, Still, Turnable } from '../Turnable';
-import { Button, Card, d, Sheet, Txt, useGround } from '../ui';
+import { Button, Card, d, Sheet, Txt, useGround, useLarge } from '../ui';
 import { longDate, shortDate, type Coming } from './days';
 import { Part } from './Part';
 import { spentText } from './spent';
@@ -18,6 +18,7 @@ import { t } from './tokens';
 export function MoveSheet({ move, close, edit }: { move: Move; close(): void; edit(): void }) {
   const { profile, cues } = useDawn();
   const active = useAppActive();
+  const large = useLarge();
   const short = useWindowDimensions().height < t.live.tall;
   const main = cues[move.id] ?? move.cue;
   const others = (move.cues ?? []).filter(cue => cue !== main);
@@ -30,7 +31,7 @@ export function MoveSheet({ move, close, edit }: { move: Move; close(): void; ed
       <Txt role="title">{main}</Txt>
       <View style={s.sets}>
         {targetsOf(move).map((set, i) => (
-          <Card key={i} style={s.set}>
+          <Card key={i} style={[s.set, large && s.whole]}>
             <View accessible accessibilityLabel={`Set ${i + 1}, ${countOf(set.reps, 'rep')}, ${loadText(set.kg, profile.unit)}`}>
               <Txt role="small" tone="muted">{`Set ${i + 1}`}</Txt>
               <Txt role="strong">{countOf(set.reps, 'rep')}</Txt>
@@ -113,6 +114,8 @@ export function DaySheet({ day, close }: { day: DayMark; close(): void }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   cues: { gap: d.gap.xs },
+  /** With larger words each set has a line of its own. */
+  whole: { flexBasis: '100%' },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.xs + d.gap.hair },
   set: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: t.sheet.least, paddingVertical: d.gap.md, paddingHorizontal: d.gap.sm },
   part: { gap: d.gap.md, marginBottom: d.gap.lg },

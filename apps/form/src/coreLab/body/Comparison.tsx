@@ -1,5 +1,5 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { PaperFigure } from '../../features/shared/illustration';
@@ -7,6 +7,7 @@ import { Entrance } from '../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Theme } from '../contract';
 import { Action, Type } from '../kit';
+import { Plain } from '../plain';
 import { Page, type Navigation } from './Page';
 
 type Reading = { label: string; from?: number; to: number };
@@ -56,14 +57,17 @@ export function Comparison({ theme, readings }: { theme: Theme; readings: Readin
 }
 
 export function Exercise({ theme, back, done }: Navigation) {
+  const plain = useContext(Plain);
+  const reduced = useReduceMotion();
   const [wall, setWall] = useState(true);
   const name = wall ? 'Wall push-up' : 'Floor push-up';
   return (
     <Page theme={theme} id="exercise-preview" context="Sample only" title={name} back={back} done={done} exitLabel="Done"
       detail={wall ? 'In this example, the hands rest against a wall.' : 'Here the same movement starts with hands on the floor.'}
       art={
-        <View style={s.figure}>
-          <PaperFigure movement={wall ? 'wallpush' : 'push'} size={240} label={name} />
+        <View style={plain ? s.scene : s.figure}>
+          {plain ? <plain.Scene kind="practice" movement={wall ? 'wallpush' : 'push'} height={240} reduced={reduced} />
+            : <PaperFigure movement={wall ? 'wallpush' : 'push'} size={240} label={name} />}
         </View>
       }
       actions={
@@ -86,4 +90,5 @@ const s = StyleSheet.create({
   label: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: v3.space.s8, alignItems: 'baseline' },
   number: { fontVariant: ['tabular-nums'] },
   figure: { alignItems: 'center' },
+  scene: { alignSelf: 'stretch' },
 });

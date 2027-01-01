@@ -27,7 +27,7 @@ export function Compare({ now, before, noun, back, names, exercise, unit }: {
         return (
           <View key={label} accessible accessibilityLabel={`${label}. ${names[0]}, ${text(a)}. ${names[1]}, ${text(b)}.`} style={s.pair}>
             <Txt role="strong">{label}</Txt>
-            {([[names[0], a, ground.mark], [names[1], b, ground.muted]] as const).map(([name, value, color], i) => (
+            {([[names[0], a, ground.mark], [names[1], b, ground.calm]] as const).map(([name, value, color], i) => (
               <View key={name} style={s.line}>
                 <View style={s.words}>
                   <Txt role="small" tone={i ? 'muted' : 'ink'} style={s.name}>{name}</Txt>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MotionProvider } from '../../features/shared/motionProvider';
 import type { GroupsProps } from '../contract';
+import { Plain } from '../plain';
 import { Directory } from './Directory';
 import { GroupRoom } from './Room';
 import { Share } from './Share';
@@ -12,7 +13,9 @@ type Receipt = { recap: string; groupId: string; postId: number };
 export function Groups(props: GroupsProps) {
   return (
     <MotionProvider reduceMotion={props.reduced || undefined}>
-      <LocalGroups key={props.fresh ? 'guest' : 'sample'} {...props} />
+      <Plain.Provider value={props.design.plain ? props.design : undefined}>
+        <LocalGroups key={props.fresh ? 'guest' : 'sample'} {...props} />
+      </Plain.Provider>
     </MotionProvider>
   );
 }

@@ -63,8 +63,8 @@ export function Log({ state, set, draft, session, history, main, note, short, co
       {first && controls}
       {(!tiny || large) && <SetTiles move={move} entries={session.entries} unit={unit} draft={draft} />}
       {note ? <Changed {...note} /> : (last || session.entries.length > 0) && (
-        <View style={s.line}>
-          <Txt role="small" tone="muted" style={s.quiet}>{last ? `Last time: ${last.kg === draft.kg ? countOf(last.reps, 'rep') : setLabel(last, unit)}` : 'You can change any set.'}</Txt>
+        <View style={[s.line, large && s.lineLarge]}>
+          <Txt role="small" tone="muted" style={large ? s.whole : s.quiet}>{last ? `Last time: ${last.kg === draft.kg ? countOf(last.reps, 'rep') : setLabel(last, unit)}` : 'You can change any set.'}</Txt>
           {latest && <Txt role="small">{latest}</Txt>}
           {session.entries.length > 0 && (
             <Tap accessibilityLabel="Undo" accessibilityHint="Goes back to the last set and keeps its numbers" onPress={state.undo} style={s.undo}>
@@ -106,6 +106,9 @@ const s = StyleSheet.create({
   panel: { gap: d.gap.md, paddingTop: d.gap.sm },
   panelShort: { gap: d.gap.xs, paddingTop: 0 },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: d.gap.sm, minHeight: d.gap.xl },
+  // Larger words get a line for last time and a line for the set that Undo takes back.
+  lineLarge: { flexWrap: 'wrap', rowGap: d.gap.md },
+  whole: { flexBasis: '100%' },
   quiet: { flex: 1 },
   // The link keeps a full touch height without making the line taller: it reaches up over the sets.
   undo: { minHeight: d.touch, marginVertical: -d.gap.md, minWidth: d.touch, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.xs, paddingHorizontal: d.gap.xs },

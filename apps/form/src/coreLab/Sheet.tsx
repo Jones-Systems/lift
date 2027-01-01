@@ -19,7 +19,7 @@ export function Sheet({ theme, title, detail, trailing, children, footer, onClos
   const compact = useStudioFontScale() > 1.3;
   return (
     <View style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={onClose}>
-      <Pressable accessible={false} importantForAccessibility="no" onPress={onClose} style={[StyleSheet.absoluteFill, s.scrim]} />
+      <Pressable accessible={false} importantForAccessibility="no" onPress={onClose} style={[StyleSheet.absoluteFill, s.scrim, !!theme.scrim && { backgroundColor: theme.scrim }]} />
       <View style={[s.panel, { backgroundColor: theme.paper, borderTopLeftRadius: curve, borderTopRightRadius: curve, borderColor: theme.line }]}>
         <View style={s.head}>
           <View style={s.titles}>

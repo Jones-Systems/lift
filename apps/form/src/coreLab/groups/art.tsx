@@ -1,6 +1,9 @@
-import { View } from 'react-native';
+import { useContext } from 'react';
+import { Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import { Icon } from '../../features/shared/icons';
 import type { Theme } from '../contract';
+import { Plain } from '../plain';
 import type { Identity, Landscape } from './model';
 
 const skies = {
@@ -36,9 +39,16 @@ function MorningTrail({ theme }: { theme: Theme }) {
 
 // The square directory print is a crop of the same scene that opens the room.
 export function Print({ theme, art, size }: { theme: Theme; art: Landscape; size?: number }) {
+  const plain = useContext(Plain);
   const { sky, sun, far, near, ink } = skies[theme.id];
   const night = art === 'moon';
   const sea = art === 'tide';
+  if (plain) return size ? (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: theme.soft, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="users-round" size={size * 0.44} color={theme.action} />
+    </View>
+  ) : null;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[{ overflow: 'hidden', borderRadius: size ? theme.radius * 0.65 : theme.radius },
@@ -107,8 +117,15 @@ const portraits = {
 };
 
 export function Face({ who, size = 48 }: { who: Identity; size?: number }) {
+  const plain = useContext(Plain)?.theme;
   const { skin, hair, shirt, sky, style } = portraits[who];
   const line = '#30242B';
+  if (plain) return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: plain.soft, alignItems: 'center', justifyContent: 'center' }}>
+      <Text allowFontScaling={false} style={{ color: plain.action, fontFamily: plain.bold, fontSize: size * 0.42, lineHeight: size * 0.56 }}>{who[0]}</Text>
+    </View>
+  );
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
       style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: sky, overflow: 'hidden' }}>

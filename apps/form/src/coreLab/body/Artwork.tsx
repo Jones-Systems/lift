@@ -1,9 +1,10 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { Theme } from '../contract';
 import { Type } from '../kit';
+import { Plain } from '../plain';
 
 // Art inks stay separate from the colors for actions and selection.
 const inks = {
@@ -11,6 +12,8 @@ const inks = {
   pace: { mat: '#B5E4EB', light: '#FFDBBF', sun: '#FFCE56', shirt: '#F57448', seam: '#AC4227', pants: '#375878' },
   grove: { mat: '#C6DCC2', light: '#F5E6BC', sun: '#F9C863', shirt: '#E98655', seam: '#A4472C', pants: '#33645B' },
 };
+/** Muted clothes on a quiet floor, for a design without drawn scenery. */
+const quiet = { mat: '#DFE8E5', light: '#F1F5F4', sun: '#DFE8E5', shirt: '#B9C2A8', seam: '#8D977C', pants: '#6F7F8A' };
 type Ink = (typeof inks)[keyof typeof inks];
 
 function Setting({ theme }: { theme: Theme }) {
@@ -137,7 +140,8 @@ export function PoseArt({ theme, pose, marks = false, cropped = false, lowerElbo
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
   const labelFits = (width || 288) >= 265 * fontScale;
-  const palette = inks[theme.id];
+  const plain = !!useContext(Plain);
+  const palette = plain ? quiet : inks[theme.id];
   const Person = pose === 'front' ? Front : Right;
   const offset = marks && labelFits ? 46 : 0;
   return (
@@ -150,7 +154,7 @@ export function PoseArt({ theme, pose, marks = false, cropped = false, lowerElbo
       ].filter(Boolean).join('. ')}>
       <Svg width="100%" height="100%" viewBox="0 0 336 292">
         <G transform={`translate(${offset} 0)`}>
-          <G transform="translate(35 20) scale(.79 1.12)"><Setting theme={theme} /></G>
+          {!plain && <G transform="translate(35 20) scale(.79 1.12)"><Setting theme={theme} /></G>}
           <Path fill={palette.mat} d="M44 258L235 246L291 270L99 288Z" />
           <Ellipse fill={theme.ink} opacity={0.17} cx={172} cy={269} rx={61} ry={5} />
           <Person palette={palette} ink={theme.ink} />

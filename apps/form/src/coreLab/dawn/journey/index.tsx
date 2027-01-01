@@ -280,7 +280,7 @@ function Layer({ visible, paper, children }: { visible: boolean; paper?: boolean
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, width: '100%', backgroundColor: field.cool.deep },
+  page: { flex: 1, minHeight: 0, width: '100%', backgroundColor: field.cool.clear },
   paper: { flex: 1, minHeight: 0, borderRadius: 0 },
   sheet: { backgroundColor: leaf.back },
   fill: { flex: 1, minHeight: 0 },

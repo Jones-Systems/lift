@@ -26,7 +26,7 @@ export const w = {
   noteWords: 148,
 } as const;
 
-/** The swell of light behind a rest and across a finish: the app's own light color, see-through. */
-export const swell = { color: '#f3dcb3', rest: 0.24, finish: 0.26 } as const;
+/** The swell of light behind a rest and across a finish: a soft green, see-through. */
+export const swell = { color: '#bcd6cd', rest: 0.6, finish: 0.5 } as const;
 
 export { d };
