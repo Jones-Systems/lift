@@ -3,6 +3,7 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { limitIds, sayLimit, spotAt, type LimitId, type LimitWord } from '../../src/whole/core/care';
 import { addDays, TODAY } from '../../src/whole/core/dates';
 import { countSets, fromFirst, totalLifted } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
@@ -11,7 +12,7 @@ import type { Facts } from '../../src/whole/core/types';
 import { FormProvider } from '../../src/whole/core/store';
 import { WholeApp } from '../../src/whole/Shell';
 import { CheckInOffer } from '../../src/whole/areas/learn/CheckInOffer';
-import { checkedIn, dueGoals, keptOf, nextCheckIn, pickGoal, putAt, worrying } from '../../src/whole/areas/learn/data';
+import { answerOf, canOffer, canTry, checkedIn, dueGoals, keptOf, nextCheckIn, pickGoal, putAt, things, worrying } from '../../src/whole/areas/learn/data';
 import { doneMovements, look, measures, sayStory, within } from '../../src/whole/areas/learn/numbers';
 
 jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
@@ -54,14 +55,35 @@ describe('goals and check-ins', () => {
     const back = { ...won, ...putAt(won, 'chair', 'effort') }; expect(back.reached.some((x) => x.id === 'chair')).toBe(false); expect(pickGoal(back, 'chair').goals).toContain('chair');
   });
   test('a check-in comes round after its days, and waits when moved or off', () => {
-    const f = sample(), k = keptOf(f), put = (patch: object): Facts => ({ ...f, areas: { ...f.areas, learn: { ...k, ...patch } } }); expect(ids(f)).toEqual(['chair', 'box', 'socks']); expect(nextCheckIn(k)).toBe(TODAY);
+    const f = sample(), k = keptOf(f), put = (patch: object): Facts => ({ ...f, areas: { ...f.areas, learn: { ...k, ...patch } } }); expect(ids(f)).toEqual(['chair', 'box', 'socks']); expect(nextCheckIn(f)).toBe(TODAY);
     expect(ids(put({ every: 28 }))).toEqual([]); expect(ids(put({ every: 0 }))).toEqual([]); expect(ids(put({ notBefore: addDays(TODAY, 7) }))).toEqual([]);
   });
   test('a workout asks only about what it trains', () => { expect(ids(sample(), ['legs'])).toEqual(['chair']); expect(ids(sample(), ['chest'])).toEqual([]); });
   test('nothing sore, on hold or out of reach is asked for', () => {
-    expect(ids(sore(sample(), 'knee'))).toEqual(['box', 'socks']); expect(ids({ ...sample(), profile: { ...sample().profile, onHold: true } })).toEqual([]);
+    expect(ids(sore(sample(), 'knee'))).toEqual(['box']); expect(ids({ ...sample(), profile: { ...sample().profile, onHold: true } })).toEqual([]);
     const f = sample(), k = keptOf(f), floor = { ...f, profile: { ...f.profile, limits: ['floor'] }, areas: { learn: { ...k, goals: ['floor'], began: { floor: { date: addDays(TODAY, -30), place: 'not' } } } } } as Facts; expect(ids(floor)).toEqual([]);
     expect(worrying('it hurts since my surgery')).toBe(true); expect(worrying('carry my grandson')).toBe(false);
+  });
+  const says = (f: Facts, said: Partial<Record<LimitId, LimitWord>>): Facts => ({ ...f, profile: Object.entries(said).reduce((p, [id, word]) => sayLimit(p, id as LimitId, word), f.profile) }), goals = (f: Facts, list: string[]): Facts => ({ ...f, areas: { ...f.areas, learn: { ...keptOf(f), goals: list, began: Object.fromEntries(list.map((id) => [id, { date: addDays(TODAY, -30), place: 'effort' }])), felt: [] } } });
+  const thing = (id: string) => things.find((t) => t.id === id)!;
+  test.each(limitIds)('what someone says about %s decides what is offered, kept and asked', (id) => {
+    const all = things.map((t) => t.id), f = goals(sample(), all), touched = things.filter((t) => answerOf(says(f, { [id]: 'cant' }), t).is === 'never').map((t) => t.id), rest = all.filter((x) => !touched.includes(x));
+    expect(ids(says(f, { [id]: 'cant' }))).toEqual(rest); expect(ids(says(f, { [id]: 'rather' }))).toEqual(all); expect(ids(says(f, { [id]: 'help' }))).toEqual(all);
+    for (const x of touched) { expect(canOffer(says(f, { [id]: 'rather' }), thing(x))).toBe(false); expect(canTry(says(f, { [id]: 'rather' }), thing(x))).toBe(true); expect(canOffer(says(f, { [id]: 'help' }), thing(x))).toBe(true); }
+  });
+  test('help is said where it is needed, and never argues with what to do', () => {
+    expect(answerOf(says(sample(), { balance: 'help' }), thing('socks'))).toEqual({ is: 'help', help: 'With a counter to hold the whole time.' }); expect(answerOf(says(sample(), { grip: 'help' }), thing('box'))).toEqual({ is: 'yes' }); expect(answerOf(says(sample(), { grip: 'cant' }), thing('box')).is).toBe('never');
+  });
+  test('a sore goal waits and keeps its place', async () => {
+    const f = goals(sample(), ['chair']), hurt = { ...f, areas: { ...f.areas, body: { sore: [spotAt('knee', 'hurts', 'left')] } } }; expect(nextCheckIn(f)! <= TODAY).toBe(true); expect(nextCheckIn(hurt)).toBeNull(); expect(keptOf(hurt).goals).toEqual(['chair']);
+    await open('goals', 'careful'); expect(screen.getByTestId('goal-chair').props.accessibilityLabel).toBe('Get up from a low chair, Waiting for now. Leans on your left knee');
+  });
+  test('a check-in shows the help, and does not ask to try what someone would rather skip', async () => {
+    await open('check-in', 'careful'); expect(screen.getByText('You’d rather skip bending forward. This one is up to you.')).toBeTruthy(); expect(screen.getByText(/No need to try it now/)).toBeTruthy(); await press('ask-skip'); expect(screen.getByText('With a counter to hold the whole time.')).toBeTruthy();
+  });
+  test('practice and alignment stop for what hurts, and not for what is up to them', async () => {
+    await open('practice', 'careful', { id: 'goblet-squat' }); expect(screen.queryByTestId('practice-next')).toBeNull(); await cleanup(); await open('practice', 'careful', { id: 'hip-hinge' }); expect(screen.getByTestId('practice-next')).toBeTruthy(); expect(screen.getByTestId('beside')).toBeTruthy();
+    await cleanup(); await open('alignment', 'careful', { id: 'goblet-squat' }); expect(screen.queryByTestId('align-start')).toBeNull(); await cleanup(); await open('alignment', 'careful', { id: 'hip-hinge' }); expect(screen.getByTestId('align-start')).toBeTruthy();
   });
   test('each answer is kept as it is given, with last time beside it', async () => {
     await open('check-in'); expect(screen.getByText('No hands, but slow.')).toBeTruthy(); expect(screen.getByTestId('ask-next').props.accessibilityState.disabled).toBe(true);

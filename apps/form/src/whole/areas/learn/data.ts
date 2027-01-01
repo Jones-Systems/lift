@@ -2,7 +2,7 @@
 // Everything starts empty. The sample person's own entries are in sample.ts.
 import { movementById } from '../../../movements/data/movements';
 import type { Family } from '../../../movements/contract';
-import { fits } from '../../core/care';
+import { answerFor, limitIds, limits, limitWord, soreNames, type Answer as Said, type LimitId } from '../../core/care';
 import { addDays, TODAY } from '../../core/dates';
 import { useForm } from '../../core/store';
 import type { Facts } from '../../core/types';
@@ -14,18 +14,18 @@ export const places: readonly { id: Place; label: string }[] = [{ id: 'not', lab
 export const placeName = (id: Place) => places.find((x) => x.id === id)!.label;
 export type Thing = {
   id: string; name: string; /** The gentle movement that shows it and that someone tries. */ move: string; /** Movements that build it. */ helps: string[];
-  /** What to do before saying how it feels. Always something small, or just remembering. */ ask: string; /** Starts or ends on the floor. */ floor?: boolean; own?: boolean;
+  /** What to do before saying how it feels. Always something small, or just remembering. */ ask: string; /** What doing it asks for, besides what the movement does. */ asks?: readonly LimitId[]; /** Its own words for what helps. Empty when trying it does not need that. */ help?: Partial<Record<LimitId, string>>; own?: boolean;
 };
 export const things: readonly Thing[] = [
   { id: 'chair', name: 'Get up from a low chair', move: 'sit-to-stand', helps: ['goblet-squat', 'split-squat'], ask: 'Try a few from a steady chair.' },
-  { id: 'box', name: 'Pick up a heavy box', move: 'hip-hinge', helps: ['dumbbell-hinge', 'bent-over-row'], ask: 'Try a few with empty hands.' },
-  { id: 'stairs', name: 'Carry groceries upstairs', move: 'step-up', helps: ['step-up', 'split-squat'], ask: 'Try a few on a low step, near a wall.' },
-  { id: 'shelf', name: 'Put a pan on a high shelf', move: 'overhead-press', helps: ['overhead-press', 'calf-raise'], ask: 'Reach up a few times with empty hands.' },
-  { id: 'socks', name: 'Put on socks standing up', move: 'standing-march', helps: ['split-squat', 'calf-raise'], ask: 'Stand near a wall and lift one foot, then the other.' },
-  { id: 'bag', name: 'Carry a heavy bag in one hand', move: 'suitcase-carry', helps: ['supported-row', 'dead-bug'], ask: 'Carry a light bag across the room.' },
+  { id: 'box', name: 'Pick up a heavy box', move: 'hip-hinge', helps: ['dumbbell-hinge', 'bent-over-row'], ask: 'Try a few with empty hands.', asks: ['grip'], help: { grip: '' } },
+  { id: 'stairs', name: 'Carry groceries upstairs', move: 'step-up', helps: ['step-up', 'split-squat'], ask: 'Try a few on a low step, near a wall.', asks: ['grip'], help: { grip: '', balance: 'a rail or counter to hold the whole time' } },
+  { id: 'shelf', name: 'Put a pan on a high shelf', move: 'overhead-press', helps: ['overhead-press', 'calf-raise'], ask: 'Reach up a few times with empty hands.', help: { grip: '' } },
+  { id: 'socks', name: 'Put on socks standing up', move: 'standing-march', helps: ['split-squat', 'calf-raise'], ask: 'Stand beside something solid and lift one foot, then the other.', asks: ['balance'] },
+  { id: 'bag', name: 'Carry a heavy bag in one hand', move: 'suitcase-carry', helps: ['supported-row', 'dead-bug'], ask: 'Carry a light bag across the room.', help: { grip: 'a light bag and a wide handle' } },
   { id: 'door', name: 'Push open a heavy door', move: 'wall-push-up', helps: ['incline-push-up', 'floor-press'], ask: 'Try a few against a wall.' },
-  { id: 'bin', name: 'Pull a full bin to the curb', move: 'supported-row', helps: ['supported-row', 'bent-over-row'], ask: 'Think of the last time you did it.' },
-  { id: 'floor', name: 'Get up off the floor', move: 'split-squat', helps: ['split-squat', 'glute-bridge'], ask: 'Think of the last time. Only try it with something solid beside you.', floor: true },
+  { id: 'bin', name: 'Pull a full bin to the curb', move: 'supported-row', helps: ['supported-row', 'bent-over-row'], ask: 'Think of the last time you did it.', help: { grip: '' } },
+  { id: 'floor', name: 'Get up off the floor', move: 'split-squat', helps: ['split-squat', 'glute-bridge'], ask: 'Think of the last time. Only try it with something solid beside you.', asks: ['floor'] },
 ];
 
 /* ---------------- what is kept ---------------- */
@@ -53,17 +53,29 @@ export const useLearn = () => useForm().mine<Kept>('learn', nothing);
 export const thingOf = (k: Kept, id: string): Thing | undefined => things.find((x) => x.id === id) ?? k.own.find((x) => x.id === id);
 export const everything = (k: Kept): Thing[] => [...things, ...k.own];
 type Person = Pick<Facts, 'areas' | 'profile'>;
-/** Fine to try today: nothing sore, nothing this person said they can't do. */
-export const canTry = (f: Person, t: Thing) => fits(f, t.move) && !(t.floor && f.profile.limits.includes('floor'));
-/** Fine to suggest at all. Something sore today is still worth wanting. */
-export const canWant = (f: Person, t: Thing) => !(t.floor && f.profile.limits.includes('floor'));
+/** The shared answer in core/care.ts, for an everyday thing: what its movement asks for, and what the thing itself does. */
+export function answerOf(f: Person, t: Thing): Said {
+  const m = answerFor(f, t.move), item = movementById[t.move], asks = limitIds.filter((x) => t.asks?.includes(x) || (item && limits[x].out(item))), first = (word: 'cant' | 'rather') => asks.find((x) => limitWord(f, x) === word);
+  const cant = first('cant'), rather = first('rather'); if (cant) return { is: 'never', why: limits[cant].why }; if (m.is === 'never') return m;
+  if (rather) return { is: 'rather', why: `You’d rather skip ${limits[rather].said}` }; if (m.is === 'rather') return m;
+  const help = asks.filter((x) => limitWord(f, x) === 'help').map((x) => t.help?.[x] ?? limits[x].help).filter(Boolean); return help.length ? { is: 'help', help: `With ${help.join(', and ')}.` } : { is: 'yes' };
+}
+/** A goal someone picked can be checked today. It waits while it hurts, or when they can't. What they would rather skip is still theirs. */
+export const canTry = (f: Person, t: Thing) => !f.profile.onHold && answerOf(f, t).is !== 'never';
+/** Fine to suggest. */
+export const canOffer = (f: Person, t: Thing) => ['yes', 'help'].includes(answerOf(f, t).is);
+/** Not suggested, but theirs to choose. */
+export const upToThem = (f: Person, t: Thing) => answerOf(f, t).is === 'rather';
+/** "Left knee and lower back": where it is sore now. */
+export const soreNow = (f: Person) => { const x = soreNames(f).join(' and '); return x && `${x[0].toUpperCase()}${x.slice(1)}`; };
 export const feltOf = (k: Kept, of: string) => k.felt.filter((x) => x.of === of).sort((a, b) => b.date.localeCompare(a.date));
 export const nextCheck = (k: Kept, id: string): string | null => {
   if (!k.every) return null;
   const last = feltOf(k, id)[0]?.date ?? k.began[id]?.date ?? TODAY, due = addDays(last, k.every);
   return k.notBefore && k.notBefore > due ? k.notBefore : due;
 };
-export const nextCheckIn = (k: Kept): string | null => k.goals.map((id) => nextCheck(k, id)).filter((x): x is string => !!x).sort()[0] ?? null;
+/** The next day a check-in comes round. Goals that wait are not counted, so nothing is ever missed. */
+export const nextCheckIn = (f: Person, k: Kept = keptOf(f)): string | null => k.goals.filter((id) => { const t = thingOf(k, id); return t && canTry(f, t); }).map((id) => nextCheck(k, id)).filter((x): x is string => !!x).sort()[0] ?? null;
 /** Goals whose check-in has come round and that are fine to try today. With `parts`, only those that use a part trained that day. */
 export function dueGoals(f: Person, parts?: readonly Family[]): Thing[] {
   const k = keptOf(f); if (f.profile.onHold) return [];

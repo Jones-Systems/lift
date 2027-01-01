@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { movementById } from '../../../movements/data/movements';
-import { fits, suitable } from '../../core/care';
+import { answerFor, fits, helpFor, mayChoose, suitable, whyNot } from '../../core/care';
 import { cuesFor, nameOf, plural, timesDone, todays } from '../../core/facts';
 import { TODAY } from '../../core/dates';
 import { useForm } from '../../core/store';
@@ -10,6 +10,7 @@ import type { Params } from '../../core/types';
 import { Button, Empty, Icon, Note, Page, Row, Rows, Section, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Person, Pic } from '../../person';
+import { Beside } from './Beside';
 import { Cover } from './Cover';
 import { useLearn } from './data';
 import { sizes } from './tokens';
@@ -20,10 +21,10 @@ const reads: Record<string, { title: string; minutes: number; id: string; words:
   rest: { title: 'Why rest days count', minutes: 1, id: 'glute-bridge', words: ['You get stronger between workouts, while your body repairs. Most people do well with a day between lifting days.', 'A walk, some stretching or a five minute session is fine on a rest day.'] },
 };
 export function Learn() {
-  const { s, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), [k] = useLearn(), w = todays(s), ids = [...new Set([...(w && !w.done ? w.moves.map((m) => m.id) : []), ...s.favorites])].filter((id) => fits(s, id)), list = (ids.length ? ids : suitable(s).filter((m) => m.level === 1).map((m) => m.id)).slice().sort((a, b) => timesDone(s, a).length - timesDone(s, b).length).slice(0, 4), [first, ...rest] = list;
+  const { s, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), [k] = useLearn(), w = todays(s), ids = [...new Set([...(w && !w.done ? w.moves.map((m) => m.id) : []), ...s.favorites])].filter((id) => fits(s, id)), list = (ids.length ? ids : suitable(s).filter((m) => m.level === 1).map((m) => m.id)).slice().sort((a, b) => Number(!!helpFor(s, a)) - Number(!!helpFor(s, b)) || timesDone(s, a).length - timesDone(s, b).length).slice(0, 4), [first, ...rest] = list;
   return <Page testID="learn" title="Learn">
-    {first ? <View style={styles.card}>{roomy ? null : <View style={styles.cardPerson}><Person id={first} /></View>}<View><Txt role="meta" tone="soft">{w?.moves.some((m) => m.id === first) && !w.done ? "In today's workout" : 'A good one to practice'}</Txt><Txt role="sectionTitle">{nameOf(first)}</Txt></View><View style={styles.start}><Button icon="play" testID="practice-first" label={short ? 'Practice' : 'Practice, 2 minutes'} onPress={() => go('practice', { id: first })} /></View></View> : s.profile.onHold ? <Note kind="care" icon="shield-check" title="On hold for now">Check with a doctor before you practice. You can still read.</Note> : null}
-    {rest.length ? <Section title="Or practice"><Rows>{rest.map((id) => <Row key={id} testID={`practice-${id}`} left={<Pic id={id} />} title={nameOf(id)} sub={movementById[id]?.everyday} onPress={() => go('practice', { id })} />)}</Rows></Section> : null}
+    {first ? <View style={styles.card}>{roomy ? null : <View style={styles.cardPerson}><Person id={first} /></View>}<View><Txt role="meta" tone="soft">{w?.moves.some((m) => m.id === first) && !w.done ? "In today's workout" : 'A good one to practice'}</Txt><Txt role="sectionTitle">{nameOf(first)}</Txt></View><Beside plain said={answerFor(s, first)} /><View style={styles.start}><Button icon="play" testID="practice-first" label={short ? 'Practice' : 'Practice, 2 minutes'} onPress={() => go('practice', { id: first })} /></View></View> : s.profile.onHold ? <Note kind="care" icon="shield-check" title="On hold for now">Check with a doctor before you practice. You can still read.</Note> : null}
+    {rest.length ? <Section title="Or practice"><Rows>{rest.map((id) => <Row key={id} testID={`practice-${id}`} left={<Pic id={id} />} title={nameOf(id)} sub={helpFor(s, id) ?? movementById[id]?.everyday} onPress={() => go('practice', { id })} />)}</Rows></Section> : null}
     <Section title="Worth a minute"><Rows>{Object.entries(reads).map(([id, r]) => <Row key={id} testID={`read-${id}`} title={r.title} right={k.read.includes(id) ? 'Read' : undefined} onPress={() => go('article', { id })} />)}</Rows></Section>
     <Rows><Row icon="dumbbell" title="All movements" sub="Find one by name, body part or equipment" onPress={() => go('library')} /><Row icon="person-standing" title="Alignment" sub="See how a movement lines up" onPress={() => go('alignment')} /></Rows>
   </Page>;
@@ -37,11 +38,11 @@ export function Article({ p }: { p: Params }) {
 /** Watch it, take it a step at a time, then try a few slow ones. Nothing is logged. */
 export function Practice({ p }: { p: Params }) {
   const { s, go, back } = useForm(), styles = useStyles(), [at, setAt] = useState(0), m = movementById[p.id]; if (!m) return <Cover testID="practice" tall><Empty title="This movement isn't in the library" action="Close" onAction={back} /></Cover>;
-  if (!fits(s, m.id)) return <Cover testID="practice" tall><Empty title="Leave this one for now" action="Close" onAction={back}>{s.profile.onHold ? 'Check with a doctor first.' : 'It uses a part you said is sore, or something that is hard for you.'}</Empty></Cover>;
+  if (!mayChoose(s, m.id)) return <Cover testID="practice" tall><Empty title="Leave this one for now" action="Close" onAction={back}>{s.profile.onHold ? 'Check with a doctor first.' : `${whyNot(s, m.id)}. It can wait.`}</Empty></Cover>;
   const steps = m.steps.length, last = at === steps + 1, amount = m.start.seconds ? 'Hold it for ten seconds' : m.perSide ? 'Try three slow ones on each side' : 'Try five slow ones';
   return <Cover testID="practice" id={m.id} where={`${at + 1} of ${steps + 2}`} onBack={at ? () => setAt(at - 1) : undefined} footer={last ? <><Button testID="practice-done" label="Done" onPress={back} /><Button small kind="plain" testID="practice-felt" label="Say how it felt" onPress={() => { back(); go('felt', { id: m.id, date: TODAY }); }} /></> : <Button testID="practice-next" label={at ? 'Next' : 'Show me the steps'} onPress={() => setAt(at + 1)} />}>
-    {at === 0 ? <><Txt role="sectionTitle" accessibilityRole="header">{m.name}</Txt><Txt>{m.everyday}</Txt><Txt tone="soft">{`${plural(steps, 'step')}, then a few slow tries. Use a light weight, or none.`}</Txt></>
-      : last ? <><Txt role="sectionTitle" accessibilityRole="header">{amount}</Txt>{cuesFor(s, m.id).filter((x) => !x.hidden).slice(0, 3).map((x) => <View key={x.text} style={styles.cue}><Icon name="check" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" style={styles.grow}>{x.text}</Txt></View>)}<Txt role="meta" tone="care">{m.care}</Txt></>
+    {at === 0 ? <><Txt role="sectionTitle" accessibilityRole="header">{m.name}</Txt><Beside said={answerFor(s, m.id)} /><Txt>{m.everyday}</Txt><Txt tone="soft">{`${plural(steps, 'step')}, then a few slow tries. Use a light weight, or none.`}</Txt></>
+      : last ? <><Txt role="sectionTitle" accessibilityRole="header">{amount}</Txt><Beside said={answerFor(s, m.id)} />{cuesFor(s, m.id).filter((x) => !x.hidden).slice(0, 3).map((x) => <View key={x.text} style={styles.cue}><Icon name="check" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" style={styles.grow}>{x.text}</Txt></View>)}<Txt role="meta" tone="care">{m.care}</Txt></>
       : <View accessibilityLiveRegion="polite" style={styles.step}><Txt role="meta" tone="soft">{`Step ${at}`}</Txt><Txt role="sectionTitle">{m.steps[at - 1]}</Txt></View>}
   </Cover>;
 }
