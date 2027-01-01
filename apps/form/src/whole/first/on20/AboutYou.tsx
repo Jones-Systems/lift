@@ -8,7 +8,7 @@ import { makeStyles, size, space } from '../../look';
 import { passedRows, reworded, rowsOf, type Row } from './about';
 import { settle, type Session } from './coach';
 import { MOVES, MOVE_NAME, TOPICS, TOPIC_NAME, list, needsClearing, topicDone, topicsLeft, waiting, type Known, type Topic } from './model';
-import { AboutRow, Changed, Part } from './parts';
+import { AboutRow, Changed, Clock, Part } from './parts';
 
 export type Edited = (next: Session, said: string) => void;
 type Common = { session: Session; top: number; onChange: Edited; /** What just changed, with its Undo. */ notice: string | null; onUndo: () => void };
@@ -34,21 +34,21 @@ export const ABOUT_LINE = 'This is what I’ve understood, and what it does to y
 
 export function AboutYou({ session, top, focus, notice, onUndo, onChange, onClose }: Common & { focus?: string | null; onClose: () => void }) {
   const s = useStyles(), { known } = session, scroll = useRef<ScrollView | null>(null), list0 = useRef(0), any = rowsOf(known, session.units).length + passedRows(known).length > 0;
-  return <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[s.page, { paddingTop: top + space.s4 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-about-page">
+  return <View style={s.fill}><ScrollView ref={scroll} style={s.fill} contentContainerStyle={[s.page, { paddingTop: top + space.s4 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-about-page">
     <IconButton icon="chevron-left" label="Back to the conversation" onPress={onClose} testID="on20-about-close" />
     <Txt role="pageTitle" accessibilityRole="header" style={s.title}>{known.name ? `About you, ${known.name}` : 'About you'}</Txt>
     <Txt tone="soft">{any ? ABOUT_LINE : 'Nothing yet. As we talk, this page fills in with what you’ve told me.'}</Txt>
     {notice ? <Changed text={notice} onUndo={onUndo} /> : null}
     <View onLayout={(e) => { list0.current = e.nativeEvent.layout.y; }}><AboutList session={session} focus={focus} onChange={onChange} asking onFocusAt={(y) => setTimeout(() => scroll.current?.scrollTo({ y: list0.current + y, animated: false }), 0)} /></View>
     <Button kind="quiet" label={topicsLeft(known).length ? 'Carry on' : 'Back'} onPress={onClose} testID="on20-carry-on" />
-  </ScrollView>;
+  </ScrollView><Clock top={top} /></View>;
 }
 
 /** Before any plan: everything about health and movement, shown back and confirmed by hand. */
 export function Review({ session, top, notice, onUndo, onChange, onBack, onConfirm, onUrgent }: Common & { onBack: () => void; onConfirm: () => void; onUrgent: () => void }) {
   const s = useStyles(), { known, units } = session, rows = [...rowsOf(known, units), ...passedRows(known)], [openId, setOpen] = useState<string | null>(null), of = (x: Topic) => rows.filter((r) => r.topic === x), lists = { session, openId, setOpen, onChange };
   const unsaid = MOVES.filter((m) => !known.limits[m]), stuck = known.unclear.length > 0, open = known.sore.some((x) => x.worse === null) || (needsClearing(known) && known.cleared === null), hold = needsClearing(known), care = waiting(known).length > 0;
-  return <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: top + space.s4 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-review-page">
+  return <View style={s.fill}><ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: top + space.s4 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-review-page">
     <IconButton icon="chevron-left" label="Back to the conversation" onPress={onBack} testID="on20-review-back" />
     <Txt role="pageTitle" accessibilityRole="header" style={s.title}>Is this right?</Txt>
     <Txt tone="soft">Your plan is built around these two things, so please check them. Tap anything to change it, or just tell me.</Txt>
@@ -62,6 +62,6 @@ export function Review({ session, top, notice, onUndo, onChange, onBack, onConfi
       <Button small kind="plain" label="When to get help now" onPress={onUrgent} />
       <Txt role="meta" tone="soft" style={s.note}>Form is not a doctor and can’t check symptoms.</Txt>
     </View>
-  </ScrollView>;
+  </ScrollView><Clock top={top} /></View>;
 }
 const useStyles = makeStyles(() => ({ fill: { flex: 1 }, page: { paddingHorizontal: size.gutter, paddingBottom: space.s24, gap: space.s4 }, title: { marginTop: space.s4 }, end: { minHeight: space.s24 }, ends: { marginTop: space.s24, gap: space.s12 }, note: { textAlign: 'center' } }));

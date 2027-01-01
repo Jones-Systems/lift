@@ -17,12 +17,12 @@ export const factOf = (id: FactId): Fact => FACTS[id];
 export type Note = Readonly<{ id: string; part: Part; label: string; value: string }>;
 export type Turn = Readonly<{
   id: number; asked: Ask; words: string; how: 'typed' | 'said'; lights: readonly Light[]; notes: readonly Note[];
-  reply: string; fact: FactId | null; /** They chose not to answer. */ passed: boolean;
+  reply: string; fact: FactId | null; /** The wish the fact belongs to, when it is told a little later. */ about: string | null; /** They chose not to answer. */ passed: boolean;
 }>;
 export type Ask = Readonly<{ id: AskId; line: string; why: string; /** Examples that fill the box. They never send by themselves. */ examples: readonly string[]; /** A short list to look down, shown under the question. */ items?: readonly string[]; /** Questions about safety have fixed answers as well. */ fixed?: readonly string[]; /** Can be left out. */ canPass: boolean }>;
 export type Interruption = 'urgent' | 'checked' | null;
 export type Session = Readonly<{
-  known: Known; turns: readonly Turn[]; ask: Ask; units: Units; /** How often each question has come round. */ tries: Readonly<Partial<Record<AskId, number>>>; facts: readonly FactId[];
+  known: Known; turns: readonly Turn[]; ask: Ask; units: Units; /** How often each question has come round. */ tries: Readonly<Partial<Record<AskId, number>>>; facts: readonly FactId[]; /** A fact that had to wait because there was already plenty to read. */ owed: Readonly<{ id: FactId; about: string | null }> | null;
   interruption: Interruption; /** The words that set it off. */ trigger: string | null; /** Nothing is left to ask. */ done: boolean; /** One step back. */ past: Session | null;
 }>;
 
@@ -177,13 +177,14 @@ function answerTo(h: Heard, before: Known, asked: Ask, tries: number): string {
   return h.question ? 'I can’t answer that yet. Let’s finish your plan, and you can ask me again later.' : 'I didn’t quite follow. Could you say it another way?';
 }
 
+const WISH = /\b(?:floor|ground|chair|get(?:ting)? up|up and down|garden\w*|own (?:house|home)|independen\w*)\b/i;
 function factFor(h: Heard, before: Known, told: readonly FactId[], all: string): FactId | null {
   const k = h.known, fresh = (id: FactId) => !told.includes(id), newWant = k.wants.length > before.wants.length;
   if (h.urgent || h.question === 'private') return null;
   if (fresh('knees') && /\b(?:arthritis|arthritic)\b/i.test(all) && k.sore.some((s) => s.area === 'knees') && !before.sore.some((s) => s.area === 'knees')) return 'knees';
   const unsteady = k.limits.balance && k.limits.balance.can !== 'fine' && (!before.limits.balance || before.limits.balance.can === 'fine');
   if (fresh('falls') && (unsteady || (newWant && k.wants.some((w) => w.goal === 'steady')))) return 'falls';
-  if (fresh('chair') && (h.question === 'late' || (newWant && k.wants.some((w) => /\b(?:floor|ground|chair|get(?:ting)? up|up and down|garden\w*|own (?:house|home)|independen\w*)\b/i.test(w.said))))) return 'chair';
+  if (fresh('chair') && (h.question === 'late' || (newWant && k.wants.some((w) => WISH.test(w.said))))) return 'chair';
   if (fresh('week') && k.days.length > before.days.length && k.days.length <= 3 && k.experience !== 'regular') return 'week';
   return null;
 }
@@ -192,7 +193,7 @@ function factFor(h: Heard, before: Known, told: readonly FactId[], all: string):
 
 export function begin(name: string, from: Known['nameFrom'], units: Units = 'lb'): Session {
   const known: Known = { ...NOTHING, name, nameFrom: name ? from : null };
-  return { known, turns: [], ask: askFor('open', known, units), units, tries: {}, facts: [], interruption: null, trigger: null, done: false, past: null };
+  return { known, turns: [], ask: askFor('open', known, units), units, tries: {}, facts: [], owed: null, interruption: null, trigger: null, done: false, past: null };
 }
 function moveOn(s: Session, known: Known): Session {
   const id = nextId(known, s.tries);
@@ -208,16 +209,16 @@ export function answer(s: Session, words: string, how: Turn['how']): Session {
   // Warning words leave a mark: the plan waits until a doctor or nurse has agreed, whatever else is said.
   if (heard.urgent) { const words_ = heard.urgent; known = { ...known, cleared: null, conditions: [...known.conditions.filter((c) => !c.warning), { words: words_, said: words_, warning: true }], sore: known.sore.filter((x) => s.known.sore.some((o) => o.area === x.area)) }; }
   if (s.ask.id === 'floorhow' && count >= 3 && floorOpen(known)) known = { ...known, passed: [...known.passed, 'floorhow'] };
-  const fact = factFor({ ...heard, known }, s.known, s.facts, text), toCheck = known.sore.some((x) => (x.worse === 'yes' || x.worse === 'unsure') && !s.known.sore.some((o) => o.area === x.area && o.worse === x.worse));
-  const turn: Turn = { id: s.turns.length + 1, asked: s.ask, words: text, how, lights: heard.lights, notes: notesBetween(s.known, known, s.units), reply: answerTo({ ...heard, known }, s.known, s.ask, count), fact, passed: heard.passed.length > 0 && !heard.parts.length };
-  return { ...moveOn({ ...s, tries }, known), turns: [...s.turns, turn], facts: fact ? [...s.facts, fact] : s.facts, interruption: heard.urgent ? 'urgent' : toCheck ? 'checked' : null, trigger: heard.urgent, past: s };
+  const found = factFor({ ...heard, known }, s.known, s.facts, text), notes = notesBetween(s.known, known, s.units), owed = found ? { id: found, about: null } : s.owed, room = notes.length <= 2 && !heard.urgent && !heard.question, fact = room ? owed?.id ?? null : null, want = known.wants.find((w) => WISH.test(w.said)) ?? known.wants[0], toCheck = known.sore.some((x) => (x.worse === 'yes' || x.worse === 'unsure') && !s.known.sore.some((o) => o.area === x.area && o.worse === x.worse));
+  const turn: Turn = { id: s.turns.length + 1, asked: s.ask, words: text, how, lights: heard.lights, notes, reply: answerTo({ ...heard, known }, s.known, s.ask, count), fact, about: room ? owed?.about ?? null : null, passed: heard.passed.length > 0 && !heard.parts.length };
+  return { ...moveOn({ ...s, tries }, known), turns: [...s.turns, turn], facts: found ? [...s.facts, found] : s.facts, owed: room || !owed ? null : { id: owed.id, about: owed.about ?? want?.said ?? null }, interruption: heard.urgent ? 'urgent' : toCheck ? 'checked' : null, trigger: heard.urgent, past: s };
 }
 const PASSES: Readonly<Partial<Record<AskId, readonly Pass[]>>> = { wants: ['wants'], floor: ['floorhow'], floorhow: ['floorhow'], rest: ['rest'], restwhich: ['rest'], health: ['health'], experience: ['experience'], place: ['place'], gear: ['gear'], gymgear: ['gymgear'], days: ['days'], minutes: ['minutes'], name: ['name'] };
 /** "I'd rather not say", after seeing what it costs. */
 export function passOn(s: Session): Session {
   const ids: readonly Pass[] = s.ask.id === 'numbers' ? missing(s.known) : PASSES[s.ask.id] ?? [];
   const known = { ...s.known, passed: [...new Set([...s.known.passed, ...ids])] };
-  const turn: Turn = { id: s.turns.length + 1, asked: s.ask, words: 'I’d rather not say', how: 'typed', lights: [], notes: [], reply: 'That’s fine.', fact: null, passed: true };
+  const turn: Turn = { id: s.turns.length + 1, asked: s.ask, words: 'I’d rather not say', how: 'typed', lights: [], notes: [], reply: 'That’s fine.', fact: null, about: null, passed: true };
   return { ...moveOn({ ...s, tries: { ...s.tries, [s.ask.id]: (s.tries[s.ask.id] ?? 0) + 1 } }, known), turns: [...s.turns, turn], past: s, interruption: null };
 }
 /** The last words, changed: everything understood from them is understood again. */

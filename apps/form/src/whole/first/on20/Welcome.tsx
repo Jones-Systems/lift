@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { Button, Rows, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Person, Pic } from '../../person';
-import { Lit } from './parts';
+import { Clock, Lit } from './parts';
 import { SignIn, type Account } from './SignIn';
 import { z } from './tokens';
 
@@ -12,7 +12,7 @@ const WORDS = '“I can’t get down on the floor, and I want to get up from my 
 
 export function Welcome({ top, bottom, onSignIn, onExisting }: { top: number; bottom: number; onSignIn: (x: Account) => void; onExisting: () => void }) {
   const s = useStyles(), { roomy } = useLook();
-  return <ScrollView style={s.page} contentContainerStyle={{ paddingBottom: bottom }} showsVerticalScrollIndicator={false} testID="on20-welcome">
+  return <View style={s.page}><ScrollView style={s.page} contentContainerStyle={{ paddingBottom: bottom }} showsVerticalScrollIndicator={false} testID="on20-welcome">
     <View style={[s.hero, { paddingTop: top }]}>
       {roomy ? null : <View style={s.person}><Person id="sit-to-stand" /></View>}
       <View style={roomy ? s.wide : s.words}><Txt role="display" accessibilityRole="header">Tell me about you</Txt><Txt tone="soft">Talk or type. I’ll make a strength plan that fits.</Txt></View>
@@ -28,7 +28,7 @@ export function Welcome({ top, bottom, onSignIn, onExisting }: { top: number; bo
         <Button small kind="plain" label="I already have an account" onPress={onExisting} testID="on20-existing" />
       </View>
     </View>
-  </ScrollView>;
+  </ScrollView><Clock top={top} stage /></View>;
 }
 const useStyles = makeStyles(({ c, roomy, short }) => ({
   page: { flex: 1, backgroundColor: c.page }, fill: { flex: 1, minWidth: 0 }, small: { marginTop: space.s8 },

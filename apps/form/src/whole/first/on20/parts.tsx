@@ -87,6 +87,8 @@ export function Bullets({ lines, tone }: { lines: readonly string[]; tone?: 'sto
   const s = useStyles();
   return <View style={s.bullets}>{lines.map((x) => <View key={x} style={s.bulletLine}><View style={[s.bullet, tone === 'stop' && s.bulletStop]} /><Txt style={s.fill}>{x}</Txt></View>)}</View>;
 }
+/** A plain strip behind the clock, so what scrolls up never runs through it. */
+export function Clock({ top, stage }: { top: number; stage?: boolean }) { const s = useStyles(); return <View pointerEvents="none" style={[s.clock, { height: top - space.s4 }, stage && s.clockStage]} />; }
 /** What just changed, with the way to put it back. */
 export function Changed({ text, onUndo }: { text: string; onUndo: () => void }) {
   const s = useStyles();
@@ -118,6 +120,7 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   edit: { backgroundColor: c.panel, borderRadius: size.small + space.s4, borderWidth: z.line, borderColor: c.soft, paddingHorizontal: space.s16, paddingVertical: space.s12 }, choice: { gap: space.s8 }, ends: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s12 },
   part: { gap: space.s12, marginTop: space.s24 }, bullets: { gap: space.s8 }, bulletLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.s12 }, bullet: { ...z.bullet, backgroundColor: c.action }, bulletStop: { backgroundColor: c.stop },
   changed: { flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.chosen, borderRadius: size.card, paddingLeft: space.s16, paddingRight: space.s8, paddingVertical: space.s8, marginTop: space.s12 }, undo: { backgroundColor: c.panel },
+  clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.page }, clockStage: { backgroundColor: c.stage },
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, scrim: { flex: 1, backgroundColor: c.scrim },
   sheet: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: size.gutter, paddingRight: space.s12, paddingVertical: space.s12 }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.gutter, paddingBottom: space.s48, gap: space.s12 },
 }));

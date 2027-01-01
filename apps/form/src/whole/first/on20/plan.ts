@@ -71,7 +71,7 @@ const RULES: readonly Rule[] = [
 ];
 const nameOf = (id: string) => movementById[id].name, weighs = (id: string) => !/body/i.test(movementById[id].loadLabel);
 
-export type Because = Readonly<{ /** Their own words, or null when they answered yes or no. */ said: string | null; /** The reason in the coach's words. */ line: string; topic: 'wants' | 'moves' | 'health' | 'experience' | 'place' | 'week' | 'numbers' }>;
+export type Because = Readonly<{ /** Their own words, or null when they answered yes or no. */ said: string | null; /** The reason in the coach's words. */ line: string; /** The kind of movement it is about. */ move?: MoveId; topic: 'wants' | 'moves' | 'health' | 'experience' | 'place' | 'week' | 'numbers' }>;
 export type PlanMove = Readonly<{
   id: string; name: string; pattern: Pattern; sets: number; count: number; unit: 'reps' | 'seconds'; /** "10 reps each side". */ amount: string; weighted: boolean; /** Done on a chair. */ sitting: boolean;
   why: Because; /** What this replaces, when something they said ruled out the usual choice. */ instead: string | null;
@@ -95,7 +95,7 @@ const SERVES: Readonly<Partial<Record<Pattern, readonly (readonly [RegExp, strin
   legs: [[/\b(?:floor|ground|pick\w*|grand\w*|kids?|garden\w*)\b/i, 'Getting down low and standing up again starts with your legs.'], [/\b(?:own (?:house|home)|independen\w*|chair)\b/i, 'Getting up from a chair by yourself is where that starts.'], [/\b(?:stairs|hills?|walk\w*|hik\w*|carry\w*|suitcase|shopping)\b/i, 'Your legs do most of that work.']],
   steady: [[/\b(?:stairs|steps|hills?|walk\w*|hik\w*)\b/i, 'Your calves and ankles push you up every step.'], [/\b(?:balance|stead\w*|fall\w*|own (?:house|home)|independen\w*)\b/i, 'Strong ankles make the small corrections that keep you steady.']],
   pull: [[/\b(?:pick\w*|hold\w*|carry\w*|lift\w*|suitcase|shopping|garden\w*|dig\w*)\b/i, 'Your back and arms do the lifting and holding.']],
-  hips: [[/\b(?:pick\w*|lift\w*|carry\w*|suitcase|shopping|garden\w*)\b/i, 'This is how you lift something from low down.']],
+  hips: [[/\b(?:pick\w*|lift\w*|carry\w*|suitcase|shopping|garden\w*)\b/i, 'Strong hips help you lift from low down.']],
   push: [[/\b(?:floor|ground)\b/i, 'Your arms help push you back up.']],
   carry: [[/\b(?:carry\w*|suitcase|shopping|pick\w*|bags?)\b/i, 'This is carrying, practiced.']],
   middle: [[/\b(?:balance|stead\w*|fall\w*|own (?:house|home))\b/i, 'A moment on one leg, with something to hold close by.']],
@@ -110,7 +110,9 @@ function kitOf(k: Known): Set<Kit> {
 }
 
 const words = (x: string | null) => (x && x.split(' ').length > 2 ? x : null);
-const told = (k: Known, id: MoveId): Because => { const l = k.limits[id], what = MOVE_WORD[id] === 'your balance' ? 'balance work' : MOVE_WORD[id]; return { said: words(l?.said ?? null), line: l?.can === 'rather' ? `You’d rather leave ${what} out.` : l?.can === 'unsure' ? `You weren’t sure about ${what}, so it waits.` : l?.can === 'hard' ? `${upper(what)} is hard for you now.` : `${upper(what)} isn’t possible for you now.`, topic: 'moves' }; };
+const told = (k: Known, id: MoveId): Because => { const l = k.limits[id], what = MOVE_WORD[id] === 'your balance' ? 'balance work' : MOVE_WORD[id]; return { said: words(l?.said ?? null), line: l?.can === 'rather' ? `You’d rather leave ${what} out.` : l?.can === 'unsure' ? `You weren’t sure about ${what}, so it waits.` : l?.can === 'hard' ? `${upper(what)} is hard for you now.` : `${upper(what)} isn’t possible for you now.`, move: id, topic: 'moves' }; };
+/** Said beside what they get instead. */
+const swapped = (b: Because, to: Rule): Because => (b.move === 'overhead' ? { ...b, line: 'This one never goes above your shoulders.' } : b.move && ['floor', 'lie', 'kneel'].includes(b.move) && !to.needs?.some((n) => ['floor', 'lie', 'kneel'].includes(n)) ? { ...b, line: 'So this one is done standing up.' } : b);
 
 /** What stops one movement for this person, or null when nothing does. */
 function blocked(x: Rule, k: Known): Because | null {
@@ -153,7 +155,7 @@ export function makePlan(k: Known): Plan {
       if (!pick) { const first = choices[0]; if (first && !pass) left.push({ what: nameOf(first.id), why: blocked(first, k)! }); continue; }
       const next = RULES.filter((x) => able(x, ready + 1)), before = pass || named.some((n) => n.id === pick.id) ? [] : next.slice(0, next.indexOf(pick)), given = (x: Rule) => moves.some((m) => m.instead && m.why.line === blocked(x, k)?.line),
         // Something a little beyond them is only worth naming when its reason hasn't been said yet.
-        passedOver = before.find((x) => (x.from ?? 0) <= ready && blocked(x, k)) ?? before.find((x) => blocked(x, k) && !given(x)), reason = passedOver ? blocked(passedOver, k) : null, item = movementById[pick.id];
+        passedOver = before.find((x) => (x.from ?? 0) <= ready && blocked(x, k)) ?? before.find((x) => blocked(x, k) && !given(x)), reason = passedOver ? swapped(blocked(passedOver, k)!, pick) : null, item = movementById[pick.id];
       const serves = (SERVES[pattern] ?? []).flatMap(([re, line]) => k.wants.filter((w) => re.test(w.said)).map((w) => ({ said: w.said, line })))[0], asked = named.find((n) => n.id === pick.id), tools = pick.kit?.find((need) => need.every((id) => kit.has(id)))?.filter((id) => id !== 'chair');
       const why: Because = asked ? { said: asked.w.said, line: kit.has('barbell') ? 'This is the closest the app has today.' : 'This is the one you asked for, so it comes first.', topic: 'wants' } : reason ?? (serves ? { ...serves, topic: 'wants' }
         : tools?.length ? { said: null, line: `${BALANCE[pattern]} It uses your ${k.places.includes('gym') && k.places.length === 1 ? 'gym’s ' : ''}${list(tools.map((t) => KIT_WORD[t]))}.`, topic: 'place' }
@@ -193,7 +195,7 @@ export function makePlan(k: Known): Plan {
     sessions: days.map((day, i) => ({ day, workout: split && i % 2 ? 'second' : 'first', easy: days.length > 5 && i >= days.length - 2 })), hold: needsClearing(k) ? 'clear' : onHold(k) ? 'check' : null,
   };
 }
-const BALANCE: Readonly<Record<Pattern, string>> = { legs: 'Your legs are the biggest muscles you have.', hips: 'For lifting things safely from low down.', push: 'For pushing doors, and yourself up.', pull: 'It balances the pushing and helps you stand tall.', shoulders: 'For reaching and lifting.', steady: 'For stairs, hills and steady feet.', middle: 'It steadies everything else.', carry: 'For your grip and your posture.' };
+const BALANCE: Readonly<Record<Pattern, string>> = { legs: 'Your legs are the biggest muscles you have.', hips: 'Strong hips help you stand tall, climb and lift.', push: 'For pushing doors, and yourself up.', pull: 'It balances the pushing and helps you stand tall.', shoulders: 'For reaching and lifting.', steady: 'For stairs, hills and steady feet.', middle: 'It steadies everything else.', carry: 'For your grip and your posture.' };
 /** Kinds of movement that wait while a sore place is new, severe or getting worse. */
 const PATTERNS_FOR: Readonly<Record<CareArea, readonly Pattern[]>> = {
   knees: ['legs', 'steady', 'carry'], back: ['hips', 'carry', 'legs', 'pull'], shoulders: ['push', 'pull', 'shoulders', 'carry'], hips: ['legs', 'hips', 'carry', 'middle'], wrists: ['push', 'pull', 'shoulders', 'carry'], neck: ['push', 'pull', 'shoulders', 'carry'], ankles: ['steady', 'carry', 'legs'], balance: [], other: ['legs', 'hips', 'push', 'pull', 'steady', 'carry', 'middle', 'shoulders'],

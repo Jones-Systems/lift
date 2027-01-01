@@ -4,7 +4,7 @@ import { Button, IconButton, Note, Rows, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { LONG_DAY, SHORT_DAY, DAY_KEYS, list, lower, soreName, waiting, type Known } from './model';
-import { Part, Yours } from './parts';
+import { Clock, Part, Yours } from './parts';
 import type { Because, Plan, PlanMove } from './plan';
 import { z } from './tokens';
 
@@ -42,7 +42,7 @@ export function PlanMade({ plan, known, top, bottom, onBack, onAbout, onStart }:
         {plan.left.length ? <Part title="Left out, for you"><Rows>{plan.left.map((l) => <View key={l.what} style={s.left}><Txt role="bodyStrong">{l.what}</Txt><Why because={l.why} /></View>)}</Rows></Part> : null}
         {plan.gaps.length ? <Part title="Good to know"><View style={s.gaps}>{plan.gaps.map((g) => <Txt key={g} tone="soft">{g}</Txt>)}</View></Part> : null}
       </View>
-    </ScrollView>
+    </ScrollView><Clock top={top} stage />
     <View style={[s.foot, { paddingBottom: bottom + space.s8 }]}><Button label={plan.hold === 'clear' ? 'Keep this plan' : 'Looks good'} onPress={onStart} testID="on20-start" /><Txt role="meta" tone="soft" style={s.centre}>{plan.hold === 'clear' ? 'Nothing starts until they’ve agreed.' : 'You can change any of it later.'}</Txt></View>
   </View>;
 }

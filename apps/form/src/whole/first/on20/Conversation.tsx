@@ -62,9 +62,9 @@ function LastWords({ turn, onReword }: { turn: Turn; onReword: (words: string) =
   </View>;
 }
 
-function FactNote({ id }: { id: NonNullable<Turn['fact']> }) {
+function FactNote({ id, about }: { id: NonNullable<Turn['fact']>; about: string | null }) {
   const s = useStyles(), fact = factOf(id);
-  return <View style={s.fact} testID="on20-fact"><Txt>{fact.line}</Txt><Tap role="link" label={`Source: ${fact.source}`} onPress={() => { void Linking.openURL(fact.url); }} style={s.source}><Txt role="meta" tone="action">{fact.source}</Txt></Tap></View>;
+  return <View style={s.fact} testID="on20-fact">{about ? <Txt role="meta" tone="soft">{`About “${about}”`}</Txt> : null}<Txt>{fact.line}</Txt><Tap role="link" label={`Source: ${fact.source}`} onPress={() => { void Linking.openURL(fact.url); }} style={s.source}><Txt role="meta" tone="action">{fact.source}</Txt></Tap></View>;
 }
 
 /** Questions about safety have fixed answers, chosen and then confirmed. */
@@ -79,11 +79,15 @@ function Fixed({ options, onAnswer }: { options: readonly string[]; onAnswer: (x
 export function Conversation({ session, draft, typing, onDraft, onFixed, onPass, onAbout, onReword, onHealth, onName, onUnits, onReview, onUrgent }: {
   session: Session; draft: string; /** The keyboard is up, so the question should stay in view. */ typing: boolean; onDraft: (x: string) => void; onFixed: (x: string) => void; onPass: () => void; onAbout: (id?: string) => void; onReword: (words: string) => void; onHealth: () => void; onName: (name: string) => void; onUnits: () => void; onReview: () => void; onUrgent: () => void;
 }) {
-  const s = useStyles(), { calm } = useLook(), { turns, ask, known } = session, last = turns[turns.length - 1], scroll = useRef<ScrollView | null>(null), [from, setFrom] = useState(0), [question, setQuestion] = useState(0), [room, setRoom] = useState(0), placed = useRef(-1);
-  // The newest turn starts at the top of the page; older ones are a scroll away. While you type, the question leads.
-  const settle = (y: number) => scroll.current?.scrollTo({ y, animated: !calm && placed.current >= 0 });
-  useEffect(() => { if (from && placed.current !== turns.length) { settle(from); placed.current = turns.length; } }, [from, turns.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (typing && question) settle(from + question - space.s12); }, [typing, room]); // eslint-disable-line react-hooks/exhaustive-deps
+  const s = useStyles(), { calm, scale } = useLook(), { turns, ask, known } = session, last = turns[turns.length - 1], scroll = useRef<ScrollView | null>(null), [from, setFrom] = useState(0), [question, setQuestion] = useState(0), [room, setRoom] = useState(0), placed = useRef({ turns: -1, until: 0 }), asks = useRef('');
+  // The newest turn starts at the top of the page, as far as its question still shows; older ones are a scroll away. While
+  // you type, the question leads. Heights arrive one by one, so the place is found again for a moment after each turn.
+  useEffect(() => {
+    const key = `${turns.length}:${ask.id}:${typing}:${room}`; if (asks.current !== key) { asks.current = key; placed.current.until = Date.now() + 700; }
+    if (!question || Date.now() > placed.current.until) return;
+    const y = typing ? from + question - space.s12 : Math.max(from, from + question - Math.max(room * z.askAt, room - z.askRoom * scale));
+    scroll.current?.scrollTo({ y, animated: !calm && placed.current.turns >= 0 }); placed.current.turns = turns.length;
+  }, [from, question, room, typing, turns.length, ask.id, calm, scale]);
   const [name, setName] = useState(known.name);
   useEffect(() => setName(known.name), [known.name]);
   if (ask.id === 'open' && !last) return <ScrollView style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-open">
@@ -101,7 +105,7 @@ export function Conversation({ session, draft, typing, onDraft, onFixed, onPass,
         <LastWords key={`${last.id}:${last.words}`} turn={last} onReword={onReword} />
         <Notes key={`n${last.id}:${last.words}`} notes={last.notes} onAbout={onAbout} />
         <Txt accessibilityLiveRegion="polite" testID="on20-reply" style={s.reply}>{last.reply}</Txt>
-        {last.fact ? <FactNote id={last.fact} /> : null}
+        {last.fact ? <FactNote id={last.fact} about={last.about} /> : null}
       </> : null}
       <View onLayout={(e) => setQuestion(e.nativeEvent.layout.y)} style={s.ask}>
         {session.done ? <>
