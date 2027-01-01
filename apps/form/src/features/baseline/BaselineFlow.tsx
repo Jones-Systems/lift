@@ -460,7 +460,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
               captureId="a-interrupted" announce action={again ? { label: 'Start again', onPress: () => setup(step.id) } : null} /> : null}
             {result.source === 'camera' ? <Notice kind="info" text={`The camera counted ${result.amount}. Change it if that’s not right.`} captureId="a-camera-count" announce /> : null}
             <Fields>
-              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : 'How many'} testID="a-amount" value={result.amount === null ? '—' : String(result.amount)}
+              <StepperField full disabled={result.way === null} label={step.kind === 'hold' ? 'Seconds held' : 'How many'} testID="a-amount" value={result.amount === null ? '—' : String(result.amount)}
                 onStep={(d) => { const amount = amountFor(step, (result.amount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
             </Fields>
             <View style={s.group}>

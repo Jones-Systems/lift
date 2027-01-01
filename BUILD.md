@@ -383,6 +383,22 @@ linked `expo-file-system` references photo library APIs.
 Use `expo prebuild --clean`. Reusing an `ios` directory from a development build
 keeps its removed Info.plist entries.
 
+### Check a release candidate
+
+In `apps/form`, run `npm run check:release` with the public build settings
+available to the build process. Include `FORM_SITE_URL` for the privacy,
+terms and support pages. This command reports all missing or incompatible
+settings together. A missing setting makes it exit with status 1. Review
+items, including an unverified API, do not change the exit status.
+
+To include server readiness, pass only the sanitized JSON output of the API's
+`--check-config` command on standard input to
+`npm run check:release -- --server-check`. Keep the API environment separate.
+The check reads no overlay or signing files and makes no network requests.
+It reports configuration only. Confirm website reachability, recovery,
+first-plan creation, access to workouts and deletion on a test account, and
+inspect the final archive separately.
+
 ### Privacy manifest
 
 No tracking and no tracking domains.
@@ -470,9 +486,9 @@ ignored label events cannot cancel an active qualifying run. Manual dispatch
 can test a pushed source SHA even when PR path filters exclude the change.
 
 It builds the exact source SHA once, installs it on one owned iPhone 17
-simulator, and runs five ordered Maestro journeys against the real local API.
+simulator, and runs six ordered Maestro journeys against the real local API.
 The fixture uses deliberately public synthetic credentials, real HTTP auth and
-SQLite, and deterministic first-plan preparation with existing catalog IDs.
+SQLite, and the built-in starter to save a week from the answers given in the app.
 It installs API dependencies once in the archived scratch tree (in parallel with
 app dependencies) and runs the TypeScript fixture directly; it does not build
 private research projections. E2E uses the verified source checkout for the

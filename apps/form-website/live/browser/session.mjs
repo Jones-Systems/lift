@@ -20,16 +20,16 @@ export function createSession(client = api) {
     queue = next.catch(() => undefined);
     return next;
   }
-  async function refresh() {
+  async function refresh({ signal } = {}) {
     const ticket = client.generation();
     try {
-      const session = await client.get('/api/auth/get-session');
+      const session = await client.get('/api/auth/get-session', { signal });
       client.assertCurrent(ticket);
       if (!session?.user) {
         invalidate();
         return null;
       }
-      const me = await client.get('/v1/me', { sessionProbe: true });
+      const me = await client.get('/v1/me', { sessionProbe: true, signal });
       client.assertCurrent(ticket);
       if (!me?.accountId) throw new ApiError(0, 'invalid_account');
       if (account && account.accountId !== me.accountId) invalidate();

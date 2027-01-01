@@ -84,7 +84,9 @@ describe('font loading', () => {
   test('every family a design names is loaded before that design renders', () => {
     const app = Object.keys(appFonts);
     const gallery = [...app, ...Object.keys(galleryFonts)];
-    expect(new Set(families(tokensA))).toEqual(new Set(app));
+    const formal = ['SchibstedGrotesk_400Regular', 'SchibstedGrotesk_700Bold'];
+    expect(new Set([...families(tokensA), ...formal])).toEqual(new Set(app));
+    for (const family of formal) expect(Object.keys(galleryFonts)).not.toContain(family);
     for (const tokens of [tokensB, tokensC]) {
       expect(families(tokens).length).toBeGreaterThan(0);
       expect(families(tokens).filter((family) => !gallery.includes(family))).toEqual([]);

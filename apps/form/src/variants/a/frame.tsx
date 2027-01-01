@@ -9,7 +9,7 @@ import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } fro
 import { StatusGlyph } from './art';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { NavigationItem } from '../../api/uiCustomization';
-import { defaultDestinations, destinations, type DestinationId } from '../../features/shared/customization/defaults';
+import { defaultDestinations, destinations, targetFor, type DestinationId } from '../../features/shared/customization/defaults';
 import { useUiCustomization } from '../../features/shared/customization/provider';
 import { focusElement, useCapture } from './capture';
 import { Txt } from './primitives';
@@ -18,14 +18,19 @@ import type { ScreenId } from '../../types';
 
 /* ---------------- tab bar ---------------- */
 
-export type TabId = ScreenId | 'calendar' | 'exercises' | 'profile';
+export type CustomTab = `screen:${string}`;
+export type TabId = ScreenId | CustomTab | 'history' | 'calendar' | 'exercises' | 'profile';
 export const tabIds = {
   home: 'today', workouts: 'workout', reports: 'progress', coach: 'coach', plans: 'plan',
-  exercises: 'exercises', calendar: 'calendar', profile: 'profile',
-} as const satisfies Record<DestinationId, TabId>;
+  history: 'history', exercises: 'exercises', calendar: 'calendar', profile: 'profile',
+} as const;
+export function tabId(destination: DestinationId): TabId {
+  return isCustomTab(destination) ? destination : tabIds[destination];
+}
+export function isCustomTab(id: string): id is CustomTab { return id.startsWith('screen:'); }
 type TabSpec = { id: TabId; label: string; icon: IconName };
 const TABS = defaultDestinations.map(destination => ({ id: tabIds[destination], ...destinations[destination] }));
-type TabProps = { current: ScreenId; bottomInset: number; register?: boolean };
+type TabProps = { current: TabId; bottomInset: number; register?: boolean };
 
 export function TabBar(props: TabProps & { items?: undefined; onSelect(id: ScreenId): void }): ReactNode;
 export function TabBar(props: TabProps & { items?: readonly NavigationItem[]; onSelect(id: TabId): void }): ReactNode;
@@ -33,10 +38,11 @@ export function TabBar({ current, bottomInset, onSelect, register = true, items 
   items?: readonly NavigationItem[]; onSelect(id: TabId): void;
 }) {
   const ref = useCapture(register ? 'a-tabbar' : undefined);
-  const { theme } = useUiCustomization();
-  const tabs = items?.map(({ destination, label, icon }) => ({
-    id: tabIds[destination], label: label ?? destinations[destination].label, icon: icon ?? destinations[destination].icon,
-  })) ?? TABS;
+  const { theme, screens } = useUiCustomization();
+  const tabs = items?.flatMap(({ destination, label, icon }) => {
+    const target = targetFor(destination, screens);
+    return target ? [{ id: tabId(destination), label: label ?? target.label, icon: icon ?? target.icon }] : [];
+  }) ?? TABS;
   return (
     <View ref={ref} testID={register ? 'a-tabbar' : undefined} accessibilityRole="tablist"
       style={[s.tabbar, { paddingBottom: bottomInset }, items ? s.flexibleBar : { height: L.frame.tabHeight + bottomInset },

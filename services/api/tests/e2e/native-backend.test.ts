@@ -124,7 +124,7 @@ test('native backend validates scope before creating scratch and never adopts an
   assert.equal(readFileSync(join(f.options.root, 'sentinel'), 'utf8'), 'preserve');
 }));
 
-test('real no-Origin auth, onboarding, legacy plan, edited/voided workout, profile, revoke and SIGTERM cleanup', () => fixture(async f => {
+test('real no-Origin auth, onboarding, saved starter week, edited/voided workout, profile, revoke and SIGTERM cleanup', () => fixture(async f => {
   const sibling = join(f.parent, 'unrelated'); mkdirSync(sibling); writeFileSync(join(sibling, 'sentinel'), 'preserve');
   const child = f.launch(), ready = await f.ready(child);
   assert.match(ready.origin, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
@@ -147,15 +147,21 @@ test('real no-Origin auth, onboarding, legacy plan, edited/voided workout, profi
   const token = signup.headers.get('set-auth-token'); assert.ok(token);
   assert.equal((await request(ready.origin, '/v1/me', token)).status, 200);
   const draft = await request<{ revision: number }>(ready.origin, '/v1/me/onboarding', token,
-    { expectedRevision: 0, step: 'review', answers: { goals: ['Build strength'], trainingBackground: 'new', injuryHistory: 'None' },
-      preferences: { coachVoice: 'calm', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: ['Dumbbells'] } }, 'PATCH');
+    { expectedRevision: 0, step: 'review', answers: { age: 30, goals: ['stronger'], trainingBackground: 'new',
+      injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: '' }) },
+      preferences: { coachVoice: 'calm', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: ['dumbbells'] } }, 'PATCH');
   assert.equal(draft.status, 200);
   assert.equal((await request(ready.origin, '/v1/me/onboarding/complete', token, { expectedRevision: draft.body.revision })).status, 200);
-  const generated = await request<FirstPlanReceipt>(ready.origin, '/v1/plans/first', token, { profileRevision: 1, preferencesRevision: 1 });
+  const generated = await request<FirstPlanReceipt>(ready.origin, '/v1/plans/first', token, { profileRevision: 1, preferencesRevision: 1, workouts: 'rotation-v1' });
   assert.equal(generated.status, 201);
   assert.equal('schema' in generated.body.plan, false);
-  assert.equal(generated.body.plan.name, 'Native E2E plan');
-  assert.equal(generated.body.plan.items.length, 1);
+  assert.equal(generated.body.plan.name, 'Full body A');
+  assert.equal(generated.body.plan.items.length, 5);
+  assert.ok(generated.body.provenance.sources.some(source => source.id === 'form-generic-starter'));
+  const saved = await request<{ items: { id: string; name: string }[] }>(ready.origin, '/v1/plans', token);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.items.map(plan => plan.name).sort(), ['Full body A', 'Full body B']);
+  assert.ok(saved.body.items.some(plan => plan.id === generated.body.plan.id));
   const item = generated.body.plan.items[0]!;
   assert.ok('exerciseId' in item); assert.equal(item.exerciseId, 'goblet-squat'); assert.equal(item.setTarget, 2);
   const started = await request<Session>(ready.origin, '/v1/workout-sessions', token,
@@ -185,7 +191,7 @@ test('real no-Origin auth, onboarding, legacy plan, edited/voided workout, profi
   assert.equal((await control('/assert-final-state', { ...expected, loadUnit: 'kg' })).status, 409);
   const final = await control('/assert-final-state', expected);
   assert.equal(final.status, 200);
-  assert.deepEqual(final.body, { plans: 1, completedWorkouts: 1, activeSets: 1, voidedSets: 1 });
+  assert.deepEqual(final.body, { plans: 2, completedWorkouts: 1, activeSets: 1, voidedSets: 1 });
   const revoked = await control('/revoke-sessions'); assert.equal(revoked.status, 200);
   assert.deepEqual(revoked.body, { revokedSessions: 1 });
   assert.equal((await request(ready.origin, '/v1/me', token)).status, 401);

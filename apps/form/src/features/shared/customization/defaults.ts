@@ -13,7 +13,15 @@ export const destinations = {
   calendar:  { kind: 'action', label: 'Calendar',  icon: 'calendar' },
   profile:   { kind: 'action', label: 'You',       icon: 'user-round' },
 } as const;
-export type DestinationId = keyof typeof destinations;
+export type DestinationId = keyof typeof destinations | 'history' | `screen:${string}`;
+export const v2SchemaId = 'form.ui-customization/v2';
+export const defaultAppearance = { experience: 'friendly', figure: 'illustrated', lettering: 'casual' } as const;
+export function targetFor(id: DestinationId, screens: UiCustomizationConfig['screens']) {
+  if (id === 'history') return { kind: 'screen', label: 'History', icon: 'list-checks' } as const;
+  if (Object.hasOwn(destinations, id)) return destinations[id as keyof typeof destinations];
+  const screen = screens?.find(screen => 'screen:' + screen.id === id);
+  return screen && { kind: 'screen' as const, label: screen.title, icon: screen.icon };
+}
 export const defaultDestinations = ['home', 'plans', 'workouts', 'coach', 'reports'] as const;
 
 export function defaultUiConfig(appMode: 'basic' | 'advanced'): UiCustomizationConfig {

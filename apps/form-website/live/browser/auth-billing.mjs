@@ -7,7 +7,7 @@ const configured = (value) =>
   ['configured_unverified', 'verified', 'configured'].includes(value?.status ?? value);
 const hosts = { google: 'accounts.google.com', apple: 'appleid.apple.com', facebook: 'www.facebook.com' };
 export function nextPath(path) {
-  return /^\/(?:app(?:\/(?:workouts|home|coach|reports|exercises|plans|calendar))?|account|studio|pricing)\/?$/.test(
+  return typeof path === 'string' && /^\/(?:app(?:\/(?:workouts|home|coach|reports|exercises|plans|calendar|settings|welcome|history|library|s_[a-z0-9]{1,16}))?|account|studio|pricing)\/?$/.test(
     path,
   )
     ? path
@@ -75,7 +75,8 @@ function submit(selector, handler, output, failure) {
     try {
       await handler(Object.fromEntries(new FormData(form)));
     } catch (error) {
-      output.textContent = error.status === 429 ? 'Too many tries. Wait a minute and try again.' : failure;
+      output.textContent = error.status === 429 ? 'Too many tries. Wait a minute and try again.' :
+        typeof failure === 'function' ? failure(error) : failure;
     } finally {
       button.disabled = false;
     }
@@ -89,15 +90,32 @@ function passwordControls() {
       b.textContent = field.type === 'password' ? 'Show password' : 'Hide password';
     };
 }
+export function authError(error, signup) {
+  if (error.status === 429) return 'Too many tries. Wait a minute and try again.';
+  if (error.code === 'network_error') return 'Could not reach Form. Check your connection and try again.';
+  if (error.status >= 500) return 'Form is having trouble. Try again later.';
+  if (error.code === 'registration_closed') return 'Registration is closed.';
+  if (error.code === 'registration_unavailable') return 'Use the email address on your invitation.';
+  if (['USER_ALREADY_EXISTS', 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', 'EMAIL_ALREADY_EXISTS'].includes(error.code))
+    return 'That email already has an account. Sign in instead.';
+  if (!signup && (error.status === 401 || ['INVALID_EMAIL_OR_PASSWORD', 'INVALID_PASSWORD'].includes(error.code)))
+    return 'Check your email and password or reset your password.';
+  return signup ? 'Could not create your account. Check your details.' : 'Could not sign in. Try again.';
+}
+
 async function auth() {
   const message = $('#message'),
     signup = $('[data-auth]').dataset.auth === 'signup';
   const params = new URLSearchParams(location.search);
   const next = nextPath(params.get('next') ?? '/app/');
   passwordControls();
+  const notice = signup && $('#credentials > p a')?.previousSibling;
+  if (notice) notice.textContent = 'Checking registration… ';
   const capabilities = await api.get('/v1/capabilities');
   const email = capabilities.authentication.emailPassword;
-  const ready = configured(email) && (!signup || email.registration === 'allowlist');
+  const ready = configured(email) && (!signup || ['open', 'allowlist'].includes(email.registration));
+  if (notice) notice.textContent = !ready ? '' : email.registration === 'open'
+    ? 'Registration is open. ' : 'Use the email address on your invitation. ';
   $('#email fieldset').disabled = !ready;
   const recovery = configured(email.passwordRecovery);
   function mode() {
@@ -151,9 +169,7 @@ async function auth() {
       location.assign(next);
     },
     message,
-    signup
-      ? 'Could not create your account. Check your invitation and email.'
-      : 'Check your email and password or reset your password.',
+    error => authError(error, signup),
   );
   let address;
   submit(
@@ -257,6 +273,7 @@ export async function billing({ member, access, onActive, signal } = {}) {
     displayedPlan,
     attempt;
   function update() {
+    if (signal?.aborted) return;
     const plan = form.elements.plan.value;
     if (plan !== displayedPlan) {
       form.elements.consent.checked = false;
@@ -381,6 +398,7 @@ export async function billing({ member, access, onActive, signal } = {}) {
       notifyTabs();
       if (!onActive) location.replace('/app/');
     }, signal);
+    if (signal?.aborted) return;
     if (offered) {
       if (active) preview.hidden = true;
       update();
@@ -390,6 +408,7 @@ export async function billing({ member, access, onActive, signal } = {}) {
   // An unconfigured server does not mount the test checkout routes.
   if (active || entitlements.purchases?.status === 'unconfigured') return;
   catalog = await api.get('/v1/purchases/web/catalog').catch(() => null);
+  if (signal?.aborted) return;
   if (catalog?.resume && Object.hasOwn(rates, catalog.resume)) form.elements.plan.value = catalog.resume;
   update();
   submit(

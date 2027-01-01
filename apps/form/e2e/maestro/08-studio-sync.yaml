@@ -1,0 +1,29 @@
+appId: ${E2E_APP_ID}
+name: 08-studio-sync
+---
+- runFlow: helpers/ensure-home.yaml
+- assertNotVisible: "Numbers"
+- pressKey: Home
+- runScript: helpers/studio-save.js
+- launchApp:
+    stopApp: false
+    permissions: {}
+- extendedWaitUntil:
+    visible: "Numbers"
+    timeout: 30000
+- tapOn: "Numbers"
+- extendedWaitUntil:
+    visible: "Studio summary"
+    timeout: 30000
+- assertVisible: "Ask Coach"
+- takeScreenshot: 08-studio-sync
+- tapOn: "History"
+- extendedWaitUntil:
+    visible:
+      id: screen-history
+    timeout: 30000
+- tapOn: "Today"
+- extendedWaitUntil:
+    visible:
+      id: screen-today
+    timeout: 30000

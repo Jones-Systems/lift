@@ -49,7 +49,10 @@ function validationWindow(document: ScheduleDocument, now: string) {
  * Streaks and statistics never read this document: they count finished workouts only, so moving,
  * skipping or shifting a planned session cannot change them.
  */
-export function createScheduleService(domain: Domain, options: Readonly<{ clock?: () => number }> = {}) {
+export function createScheduleService(domain: Domain, options: Readonly<{
+  clock?: () => number;
+  registerArchiveHook?: boolean;
+}> = {}) {
   const db = domain.db, clock = options.clock ?? Date.now;
 
   const activePlans = (accountId: string): Map<string, ResolvePlan & { legacy: boolean; updatedAt: string }> =>
@@ -152,6 +155,14 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     throw known ? new DomainError(409, 'plan_archived') : new DomainError(422, 'unknown_schedule_plan');
   };
 
+  function templateFrom(accountId: string, template: readonly TemplateEntry[], zone: string) {
+    const row = db.prepare(`SELECT a.created_at AS accountDate, min(p.created_at) AS planDate
+      FROM form_accounts a LEFT JOIN plans p ON p.account_id=a.id AND p.id IN (SELECT value FROM json_each(?))
+      WHERE a.id=? GROUP BY a.id`).get(JSON.stringify(template.map(entry => entry.planId)), accountId) as
+      { accountDate: string; planDate: string | null };
+    return latest(localDate(row.accountDate, zone), localDate(row.planDate ?? row.accountDate, zone));
+  }
+
   function read(accountId: string, query: ScheduleQuery, options: WriteOptions = {}): ScheduleView {
     const from = assertCivilDate(query.from), to = assertCivilDate(query.to);
     if (to < from) throw new DomainError(422, 'invalid_schedule_range');
@@ -160,11 +171,13 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const state = current(accountId, query.zone), { document } = state, { zone, changes } = document, plans = activePlans(accountId), fixed = settled(accountId, document, plans);
     const save = document.saves?.at(-1);
     let days: ScheduleDay[];
-    if (!fixed) days = resolveSchedule({ ...document, plans, workouts: workoutsOn(accountId, zone, from, to), from, to, shared: true });
+    if (!fixed) days = resolveSchedule({ ...document, plans, templateFrom: templateFrom(accountId, document.template, zone),
+      workouts: workoutsOn(accountId, zone, from, to), from, to, shared: true });
     else {
       const all = new Map<string, ResolvePlan>(domain.plans(accountId).map(plan => [plan.id, { name: plan.name }]));
       const beforeTo = earliest(to, daysFrom(fixed.from, -1)), openFrom = latest(from, daysFrom(fixed.through, 1));
       const earlier = from > beforeTo ? [] : resolveSchedule({ template: fixed.before, changes: [], plans: all,
+        templateFrom: templateFrom(accountId, fixed.before, fixed.zone),
         workouts: workoutsOn(accountId, fixed.zone, from, beforeTo), from, to: beforeTo, shared: true });
       const records = fixed.sessions.filter(session => session.date >= from && session.date <= to).map((session): ScheduleDay => {
         const { workoutId, skipped, ...day } = session as FixedDays['sessions'][number] & Pick<ScheduleDay, 'added'>;
@@ -219,9 +232,14 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const first = daysFrom(now, 1 - scheduleRangeMaxDays);
     const past = fixed.sessions.filter(session => session.date >= first).map(session => dayNumber(session.date));
     // Before the first fixed record, reads still include the old weekly plan, even for archived plans.
-    const weekdays = new Set(fixed.before.map(entry => entry.weekday));
-    for (let day = dayNumber(first), end = dayNumber(fixed.from); day < end; day++) {
-      if (weekdays.has(weekdayOf(day))) past.push(day);
+    if (first < fixed.from && fixed.before.length) {
+      const floor = templateFrom(accountId, fixed.before, fixed.zone);
+      const prior = first < floor ? workoutsOn(accountId, fixed.zone, first, daysFrom(earliest(floor, fixed.from), -1)) : [];
+      const weekdays = new Map(fixed.before.map(entry => [entry.weekday, entry.planId]));
+      for (let day = dayNumber(first), end = dayNumber(fixed.from); day < end; day++) {
+        const planId = weekdays.get(weekdayOf(day)), date = civilFromDay(day);
+        if (planId && (date >= floor || prior.some(row => row.date === date && row.planId === planId))) past.push(day);
+      }
     }
     const rows = (slots: readonly Slot[]) => fullestRead([...past, ...openSessions(opened, slots).map(slot => slot.date)].sort((a, b) => a - b));
     const count = rows(after);
@@ -234,7 +252,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
   }
 
   /** Archiving a plan takes its sessions off the open days, so earlier days are kept first and older requests go stale. */
-  domain.beforePlanArchive = (accountId, planId) => {
+  function beforePlanArchive(accountId: string, planId: string) {
     const row = stored(accountId);
     if (!row?.data.includes(planId)) return;
     const state = current(accountId), opened = openLog(accountId, state.document, activePlans(accountId));
@@ -242,7 +260,8 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const recorded = new Set(opened.fixed.sessions.map(session => session.sessionId));
     const after = opened.before.filter(slot => slot.planId !== planId || recorded.has(idOf(slot)));
     store(accountId, state, opened, state.document, after);
-  };
+  }
+  if (options.registerArchiveHook !== false) domain.beforePlanArchive = beforePlanArchive;
 
   /** A derived schedule has no stored revision. Requests that name only a date must show which suggestion they saw. */
   const checkRevision = (state: Current, expected: number, options: WriteOptions, dateOnly = false) => {

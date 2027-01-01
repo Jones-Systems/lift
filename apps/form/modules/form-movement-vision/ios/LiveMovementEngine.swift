@@ -66,14 +66,17 @@ enum LiveFrameGovernor {
 final class LiveClipRecorder: @unchecked Sendable {
   static let maximumDurationSec = ClipAnalysisOptions.maximumDurationSec
 
+  // The shared engine can be rebound to a new module while the old recording finishes.
+  let store: MovementClipStore
   let clip: MovementClipStore.Clip
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
   private var firstTime: CMTime?
   private(set) var truncated = false
 
-  init(clip: MovementClipStore.Clip) {
-    self.clip = clip
+  init(store: MovementClipStore) throws {
+    self.store = store
+    clip = try store.makeClip(fileExtension: "mov")
   }
 
   /// Appends one camera frame. Called on the capture queue only.
@@ -138,12 +141,14 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   private let captureQueue = DispatchQueue(label: "form.movement-vision.live.capture", qos: .userInitiated)
   private let analysisQueue = DispatchQueue(label: "form.movement-vision.live.analysis", qos: .userInitiated)
 
-  /// Set once by the module before use.
-  var emit: ((String, [String: Any]) -> Void)?
-  var clipStore: MovementClipStore?
-
   private let lock = NSLock()
+  // The engine is shared across module reloads. A store belongs to exactly one module.
+  private var clipStore: MovementClipStore?
+  private var generation: UUID?
+  // Only sessionQueue touches the waiters, including when a writer finishes on another queue.
+  private var stopping: [String: [(Result<[String: Any], Error>) -> Void]] = [:]
   private var active: ActiveSession?
+  private var preview: PreviewSession?
   private var configured = false
   private var analysisBusy = false
   private var observers: [NSObjectProtocol] = []
@@ -158,6 +163,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   private final class ActiveSession {
     let id: String
     let options: LiveSessionOptions
+    var emit: ((String, [String: Any]) -> Void)?
     let detector = MovementPoseDetector()
     let kinematics: LiveKinematicsEngine
     var tracker: PlateTracker?
@@ -175,6 +181,33 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       kinematics = LiveKinematicsEngine(kind: options.kind, proportions: options.proportions)
       pendingAnchor = options.anchor
       self.recorder = recorder
+      if let recorder { recorder.store.beginRecording(id, clipId: recorder.clip.id) }
+    }
+  }
+
+  /// State is protected by the engine lock. Only the analysis queue uses the detector.
+  private final class PreviewSession {
+    let id: String
+    let emit: (String, [String: Any]) -> Void
+    let detector = MovementPoseDetector()
+    let wakeTimer: DispatchSourceTimer
+    var firstTimestamp: Double?
+    var lastClock = -Double.infinity
+    var clockFailed = false
+    var lastSample: Double?
+    var sequence = 0
+    var mailbox = PosePreviewMailbox<[String: Any]>()
+
+    init(id: String, emit: @escaping (String, [String: Any]) -> Void, queue: DispatchQueue) {
+      self.id = id
+      self.emit = emit
+      wakeTimer = DispatchSource.makeTimerSource(queue: queue)
+    }
+
+    func scheduleWake(now: Double) {
+      if let next = mailbox.nextActionAt {
+        wakeTimer.schedule(deadline: .now() + max(0, next - now))
+      }
     }
   }
 
@@ -223,7 +256,44 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     return active?.id
   }
 
-  func start(_ options: LiveSessionOptions, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+  func bind(_ store: MovementClipStore) {
+    lock.lock(); defer { lock.unlock() }
+    if clipStore !== store { invalidateLocked(reason: "destroyed") }
+    clipStore = store
+    generation = UUID()
+  }
+
+  func foreground(_ store: MovementClipStore) {
+    lock.lock(); defer { lock.unlock() }
+    if clipStore === store && generation == nil { generation = UUID() }
+  }
+
+  func stopIfActive(owner: MovementClipStore, reason: String) {
+    lock.lock(); defer { lock.unlock() }
+    guard clipStore === owner else { return }
+    invalidateLocked(reason: reason)
+    if reason == "destroyed" { clipStore = nil }
+  }
+
+  /// Prevent pending starts immediately. Enqueue stops for the exact sessions that won activation.
+  private func invalidateLocked(reason: String) {
+    generation = nil
+    if let preview { stopPosePreview(sessionId: preview.id, reason: reason) }
+    if let active { stop(sessionId: active.id, reason: reason) { _ in } }
+  }
+
+  private func currentGeneration(_ owner: MovementClipStore) -> UUID? {
+    lock.lock(); defer { lock.unlock() }
+    return clipStore === owner ? generation : nil
+  }
+
+  private static var ended: MovementVisionFailure {
+    MovementVisionFailure("session_ended", "The camera session has ended.")
+  }
+
+  func start(_ options: LiveSessionOptions, owner: MovementClipStore, emit: @escaping (String, [String: Any]) -> Void,
+    completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    guard let ticket = currentGeneration(owner) else { completion(.failure(Self.ended)); return }
     let availability = Self.liveAvailability()
     guard availability.available else {
       completion(.failure(MovementVisionFailure(availability.reason == "simulator" ? "unsupported_on_simulator" : availability.reason,
@@ -236,40 +306,143 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     }
     sessionQueue.async {
       do {
+        guard self.currentGeneration(owner) == ticket else { throw Self.ended }
+        self.endPreview(reason: "live_started")
         try self.configureIfNeeded()
+      } catch let failure {
+        completion(.failure(failure))
+        return
+      }
+      // Check again after configuration. A close either cancels the start or sees the active ID.
+      let activation = Result {
+        self.lock.lock(); defer { self.lock.unlock() }
+        guard self.generation == ticket, self.clipStore === owner else { throw Self.ended }
+        guard self.active == nil else { throw MovementVisionFailure("busy", "A live session is already running.") }
         var recorder: LiveClipRecorder?
         if options.record, let store = self.clipStore {
-          recorder = LiveClipRecorder(clip: try store.makeClip(fileExtension: "mov"))
+          recorder = try LiveClipRecorder(store: store)
         }
         let session = ActiveSession(id: UUID().uuidString.lowercased(), options: options, recorder: recorder)
-        self.lock.lock()
-        if self.active != nil {
-          self.lock.unlock()
-          if let clip = recorder?.clip { try? FileManager.default.removeItem(at: clip.directory) }
-          throw MovementVisionFailure("busy", "A live session is already running.")
-        }
+        session.emit = emit
         self.active = session
         self.analysisBusy = false
-        self.lock.unlock()
+        return session
+      }
+      switch activation {
+      case .failure(let error):
+        completion(.failure(error))
+      case .success(let session):
         DispatchQueue.main.async { self.surface?.resetHUD() }
         if !self.captureSession.isRunning { self.captureSession.startRunning() }
-        completion(.success(["sessionId": session.id, "recording": recorder != nil,
+        completion(.success(["sessionId": session.id, "recording": session.recorder != nil,
                              "thermalState": LiveFrameGovernor.name(ProcessInfo.processInfo.thermalState)]))
+      }
+    }
+  }
+
+  func startPosePreview(sessionId: String, owner: MovementClipStore, emit: @escaping (String, [String: Any]) -> Void,
+    completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    guard let ticket = currentGeneration(owner) else { completion(.failure(Self.ended)); return }
+    sessionQueue.async {
+      do {
+        let availability = Self.liveAvailability()
+        guard availability.available else {
+          throw MovementVisionFailure(availability.reason == "simulator" ? "unsupported_on_simulator" : availability.reason,
+            "Camera pose preview is unavailable on this device.")
+        }
+        guard Self.cameraPermission() == "granted" else {
+          throw MovementVisionFailure("camera_permission_required", "Camera access has not been granted.")
+        }
+        self.lock.lock()
+        let busy = self.preview != nil || self.active != nil
+        self.lock.unlock()
+        guard !busy else { throw MovementVisionFailure("busy", "The movement camera is already in use.") }
+        try self.configureIfNeeded()
+        self.lock.lock()
+        guard self.generation == ticket else { self.lock.unlock(); throw Self.ended }
+        let session = PreviewSession(id: sessionId, emit: emit, queue: self.sessionQueue)
+        self.preview = session
+        self.lock.unlock()
+        session.wakeTimer.setEventHandler { [weak self, weak session] in
+          guard let self, let session else { return }
+          self.wakePreview(session)
+        }
+        session.wakeTimer.resume()
+        self.captureSession.startRunning()
+        guard self.captureSession.isRunning else {
+          self.endPreview(sessionId: sessionId, reason: "runtime_error")
+          throw MovementVisionFailure("camera_unavailable", "The preview camera could not start.")
+        }
+        completion(.success(["sessionId": sessionId]))
       } catch {
         completion(.failure(error))
       }
     }
   }
 
-  /// Stops capture and returns the final summary. `sessionId` nil stops whatever is running.
-  func stop(sessionId: String?, reason: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+  func stopPosePreview(sessionId: String, reason: String = "stopped", completion: (() -> Void)? = nil) {
     sessionQueue.async {
+      self.endPreview(sessionId: sessionId, reason: reason)
+      completion?()
+    }
+  }
+
+  func takePosePreview(sessionId: String) -> [String: Any]? {
+    lock.lock(); defer { lock.unlock() }
+    guard let session = preview, session.id == sessionId, !session.clockFailed,
+      let latest = session.mailbox.take(now: CACurrentMediaTime()) else { return nil }
+    return ["event": latest.sample, "ageSec": latest.ageSec]
+  }
+
+  /// Session-queue only. Drain the old pipeline before assigning the camera to a real set.
+  private func endPreview(sessionId: String? = nil, reason: String) {
+    lock.lock()
+    guard let session = preview, sessionId == nil || sessionId == session.id else {
+      lock.unlock()
+      return
+    }
+    preview = nil
+    session.mailbox = PosePreviewMailbox()
+    lock.unlock()
+    session.wakeTimer.cancel()
+    if captureSession.isRunning { captureSession.stopRunning() }
+    captureQueue.sync {}
+    analysisQueue.sync {}
+    session.emit("onPosePreviewEnded", ["sessionId": session.id, "reason": reason])
+  }
+
+  /// Session-queue only. The one-shot timer also expires an unread sample if capture stalls.
+  private func wakePreview(_ session: PreviewSession) {
+    lock.lock()
+    guard preview === session, !session.clockFailed else { lock.unlock(); return }
+    let now = CACurrentMediaTime()
+    let wake = session.mailbox.wake(now: now)
+    session.scheduleWake(now: now)
+    lock.unlock()
+    if wake { session.emit("onPreviewPose", ["sessionId": session.id]) }
+  }
+
+  /// An interruption, backgrounding and the screen can all stop the same capture.
+  func stop(sessionId: String, reason: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+    sessionQueue.async {
+      if self.stopping[sessionId] != nil {
+        self.stopping[sessionId]?.append(completion)
+        return
+      }
       self.lock.lock()
-      guard let session = self.active, sessionId == nil || sessionId == session.id else {
+      let store = self.clipStore
+      self.lock.unlock()
+      if let result = store?.recordingResult(sessionId) {
+        completion(.success(result))
+        return
+      }
+      self.lock.lock()
+      guard let session = self.active, session.id == sessionId else {
         self.lock.unlock()
         completion(.failure(MovementVisionFailure("session_not_found", "No matching live session is running.")))
         return
       }
+      self.stopping[sessionId] = [completion]
       self.active = nil
       self.lock.unlock()
       if self.captureSession.isRunning { self.captureSession.stopRunning() }
@@ -279,22 +452,34 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       let summary = self.analysisQueue.sync { session.kinematics.finalSummary() }
       DispatchQueue.main.async { self.surface?.resetHUD() }
       self.finishRecording(session) { recording in
-        var payload: [String: Any] = ["sessionId": session.id, "reason": reason, "summary": summary]
-        payload["recordedClip"] = recording ?? NSNull()
-        self.emit?("onLiveSessionFinished", payload)
-        completion(.success(payload))
+        self.sessionQueue.async {
+          var payload: [String: Any] = ["sessionId": session.id, "reason": reason, "summary": summary]
+          payload["recordedClip"] = recording ?? NSNull()
+          if let recorder = session.recorder {
+            if recording == nil {
+              recorder.store.discardRecording(sessionId)
+            } else if !recorder.store.finishRecording(sessionId, result: payload) {
+              recorder.store.dispose(recorder.clip.id)
+              payload["recordedClip"] = NSNull()
+            }
+          }
+          let waiters = self.stopping.removeValue(forKey: sessionId) ?? []
+          session.emit?("onLiveSessionFinished", payload)
+          for resolve in waiters { resolve(.success(payload)) }
+        }
       }
     }
   }
 
   private func finishRecording(_ session: ActiveSession, completion: @escaping ([String: Any]?) -> Void) {
-    guard let recorder = session.recorder, let store = clipStore else {
+    guard let recorder = session.recorder else {
       completion(nil)
       return
     }
+    let store = recorder.store
     recorder.finish { written in
-      guard written else {
-        try? FileManager.default.removeItem(at: recorder.clip.directory)
+      guard written, store.wantsRecording(session.id) else {
+        store.removeDirectory(recorder.clip.directory)
         completion(nil)
         return
       }
@@ -334,6 +519,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]
     output.setSampleBufferDelegate(self, queue: captureQueue)
     guard captureSession.canAddOutput(output) else {
+      captureSession.removeInput(input)
       throw MovementVisionFailure("camera_unavailable", "The camera output could not be added.")
     }
     captureSession.addOutput(output)
@@ -353,24 +539,32 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   private func observeInterruptions() {
     let center = NotificationCenter.default
     observers.append(center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: captureSession,
-      queue: nil) { [weak self] _ in self?.stopIfActive(reason: "runtime_error") })
+      queue: nil) { [weak self] _ in self?.stopInterruptedOwner(reason: "runtime_error") })
     observers.append(center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: captureSession,
-      queue: nil) { [weak self] _ in self?.stopIfActive(reason: "interrupted") })
+      queue: nil) { [weak self] _ in self?.stopInterruptedOwner(reason: "interrupted") })
   }
 
-  /// Ends any running session (backgrounding, interruption, teardown) and reports it through the finished event.
-  func stopIfActive(reason: String) {
-    guard activeSessionId != nil else { return }
-    stop(sessionId: nil, reason: reason) { _ in }
+  private func stopInterruptedOwner(reason: String) {
+    lock.lock()
+    let previewId = preview?.id
+    let liveId = active?.id
+    lock.unlock()
+    if let previewId { stopPosePreview(sessionId: previewId, reason: reason) }
+    if let liveId { stop(sessionId: liveId, reason: reason) { _ in } }
   }
 
   // MARK: - Frames
 
   func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
     lock.lock()
+    let preview = preview
     let session = active
     let busy = analysisBusy
     lock.unlock()
+    if let preview {
+      capturePreview(sampleBuffer, session: preview)
+      return
+    }
     guard let session else { return }
     session.recorder?.append(sampleBuffer)
 
@@ -392,6 +586,53 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         self.lock.lock(); self.analysisBusy = false; self.lock.unlock()
       }
       self.analyze(pixels, time: time, thermal: thermal, interval: interval, session: session)
+    }
+  }
+
+  private func capturePreview(_ sample: CMSampleBuffer, session: PreviewSession) {
+    let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+    let capturedAt = CACurrentMediaTime()
+    lock.lock()
+    guard preview === session, !session.clockFailed else { lock.unlock(); return }
+    guard time.isFinite, time > session.lastClock else {
+      session.clockFailed = true
+      lock.unlock()
+      stopPosePreview(sessionId: session.id, reason: "invalid_clock")
+      return
+    }
+    session.lastClock = time
+    if session.firstTimestamp == nil { session.firstTimestamp = time }
+    let t = time - (session.firstTimestamp ?? time)
+    let gap = time - (session.lastSample ?? time)
+    if session.lastSample == nil { session.lastSample = time }
+    guard !analysisBusy, gap >= PosePreviewMailbox<[String: Any]>.interval,
+      let pixels = CMSampleBufferGetImageBuffer(sample) else { lock.unlock(); return }
+    session.lastSample = time
+    session.sequence += 1
+    let sequence = session.sequence
+    analysisBusy = true
+    lock.unlock()
+
+    analysisQueue.async {
+      let size = MovementOrientation.uprightSize(width: CVPixelBufferGetWidth(pixels),
+        height: CVPixelBufferGetHeight(pixels), orientation: Self.orientation)
+      let observed = session.detector.detectForPreview(pixels, orientation: Self.orientation, timestampSec: t)
+      let frame: [String: Any] = ["t": t, "aspectRatio": Double(size.width / size.height),
+                                  "joints": observed.pose.joints.mapValues { $0.dictionary }]
+      let event: [String: Any] = [
+        "schema": "movement.preview-pose/v1", "sessionId": session.id, "sequence": sequence, "frame": frame,
+        "signals": ["footPoints": false, "supportPlane": false, "plateTracker": false],
+        "bar": NSNull(), "singleSubject": observed.singleSubject.map { $0 as Any } ?? NSNull(),
+        "actualFps": 1 / gap, "view": "unknown",
+      ]
+      self.lock.lock()
+      if self.preview === session, !session.clockFailed {
+        let now = CACurrentMediaTime()
+        session.mailbox.offer(event, capturedAt: capturedAt, now: now)
+        session.scheduleWake(now: now)
+      }
+      self.analysisBusy = false
+      self.lock.unlock()
     }
   }
 
@@ -420,17 +661,18 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       session.tracker = tracker
       session.kinematics.updateCalibration(tracker.calibration)
       session.kinematics.resetLoadSignal()
-      emit?("onLivePlateAnchored", ["sessionId": session.id, "calibration": tracker.calibration.dictionary])
+      session.emit?("onLivePlateAnchored", ["sessionId": session.id, "calibration": tracker.calibration.dictionary])
     } else if let tracker = session.tracker {
       tracker.trackingLevel = LiveFrameGovernor.trackingLevel(thermal)
       bar = tracker.track(pixels, orientation: orientation, timestampSec: t)
     }
 
     let sessionId = session.id
-    let evaluated = session.kinematics.evaluate(pose, bar: bar, uprightSize: uprightSize) { [weak self] rep in
+    let emit = session.emit
+    let evaluated = session.kinematics.evaluate(pose, bar: bar, uprightSize: uprightSize) { rep in
       var payload = rep.dictionary
       payload["sessionId"] = sessionId
-      self?.emit?("onLiveRepCompleted", payload)
+      emit?("onLiveRepCompleted", payload)
     }
     let overlay = evaluated.overlay
     DispatchQueue.main.async { [weak self] in
@@ -451,6 +693,6 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       payload["processingFps"] = NSNull()
     }
     payload["calibrated"] = session.tracker?.calibration.calibrated ?? false
-    emit?("onLiveFrameSummary", payload)
+    session.emit?("onLiveFrameSummary", payload)
   }
 }

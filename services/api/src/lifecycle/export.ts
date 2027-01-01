@@ -284,8 +284,8 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           else if (operation === plusPreviewOperation) {
             parsed = previewReceipt(parsed, context.accountId);
             shape = undefined;
-          } else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
-            parsed = projectUiCustomizationReceipt(parsed);
+          } else if (typeof operation === 'string' && /^ui-customization\.(v2\.)?(put|patch|reset)$/.test(operation)) {
+            parsed = projectUiCustomizationReceipt(parsed, operation);
             shape = undefined;
           } else if (operation === 'custom-exercise.create' || (typeof operation === 'string' &&
             (operation.startsWith('custom-exercise.patch:') || operation.startsWith('custom-exercise.retire:')))) {

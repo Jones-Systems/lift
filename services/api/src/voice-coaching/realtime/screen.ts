@@ -42,7 +42,7 @@ export class LiveScreen {
   }
 
   get hasEmergency() {
-    return this.active?.priority === 2;
+    return this.active?.priority === 3;
   }
 
   finishInput() {
@@ -53,8 +53,12 @@ export class LiveScreen {
   append(speaker: 'input' | 'output', delta: string, startMs: number, endMs: number, id: string) {
     if (speaker === 'input') {
       // Late fragments can still escalate a warning until it is acknowledged.
-      if (!this.active && (this.delegationComplete || startMs >= this.outputBoundaryMs)) this.input = '';
-      this.delegationComplete = false;
+      // Input starting no later than what was already heard is the delayed end of the answered question.
+      const answered = this.delegationComplete && startMs > this.inputThrough;
+      if (!this.active && (answered || startMs >= this.outputBoundaryMs)) {
+        this.input = '';
+        this.delegationComplete = false;
+      }
       this.inputThrough = Math.max(this.inputThrough, endMs);
       // A delayed fragment spanning the assistant's start makes that caption overlapping speech.
       if (this.inputThrough >= this.outputBoundaryMs) this.outputBoundaryMs = Infinity;

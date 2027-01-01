@@ -36,7 +36,7 @@ export function readCoachContext(domain: Domain, accountId: string, input: Coach
     const activeSession = domain.activeSession(accountId);
     // The stored schedule zone wins. Include both sides of UTC midnight before selecting its local dates.
     const utc = localDate(now, 'UTC');
-    const schedule = createScheduleService(domain, { clock: () => now }).read(accountId, {
+    const schedule = createScheduleService(domain, { clock: () => now, registerArchiveHook: false }).read(accountId, {
       from: addCalendarDays(utc, -1), to: addCalendarDays(utc, 15), zone: input.zone,
     });
     const upcoming = schedule.days.filter(day => day.date >= schedule.today && day.status === 'planned');

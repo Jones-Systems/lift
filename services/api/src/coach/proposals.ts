@@ -96,7 +96,7 @@ function parseTargets(clauses: string[], unit: 'kg' | 'lb'): Target[] | null {
   return targets.length ? targets : null;
 }
 
-function targets(parsed: Target[], item: PlanItem) {
+function targets(parsed: Target[], item: PlanItem, unit: 'kg' | 'lb') {
   const change: Extract<CoachOperation, { kind: 'update_item' }> = { kind: 'update_item', itemId: item.id };
   const changed: string[] = [];
   for (const { kind, amount, high, direction } of parsed) {
@@ -110,7 +110,8 @@ function targets(parsed: Target[], item: PlanItem) {
       changed.push(`${item.repMin}–${item.repMax} → ${change.repMin}–${change.repMax} reps`);
     } else {
       change.targetKg = Math.round(next(item.targetKg) * 1000) / 1000;
-      changed.push(`${item.targetKg} → ${change.targetKg} kg`);
+      const display = (kg: number) => unit === 'lb' ? Number((kg / kilogramsPerPound).toFixed(2)) : kg;
+      changed.push(`${display(item.targetKg)} → ${display(change.targetKg)} ${unit}`);
     }
   }
   return { change, changed };
@@ -159,7 +160,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
     if (!exercise) return replacement;
     const summary = `Replace ${name(item)} with ${exercise.name}.`;
     return proposed(context, plan, [{ kind: 'swap_exercise', itemId: item.id, exerciseId: exercise.id, newItemId: randomUUID() }],
-      summary, ['Position, set count and rep range.'], [summary, 'Reset the target load to 0 kg.'],
+      summary, ['Position, set count and rep range.'], [summary, `Reset the target load to 0 ${context.preferences.loadUnit}.`],
       'The new exercise takes the same slot. Choose its load separately because the original weight may not transfer.');
   }
   if (move) {
@@ -194,7 +195,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
       /\b(every exercise|all exercises)\b/.test(text);
     const selected = item ? [item] : all || plan.items.length === 1 ? plan.items : [];
     if (!selected.length) return identify;
-    const updates = selected.map(target => targets(parsed, target));
+    const updates = selected.map(target => targets(parsed, target, context.preferences.loadUnit));
     const changed = updates.map((update, i) => `${name(selected[i]!)} — ${update.changed.join(', ')}.`);
     return proposed(context, plan, updates.map(update => update.change), changed.length === 1 ? changed[0]! : `Update targets for ${changed.length} exercises.`,
       ['Exercise order, time and any targets you did not change.'], changed, 'Use your requested targets for future workouts. Logged sets stay as recorded.');
@@ -205,7 +206,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
     if (!exercise) return replacement;
     const item = { id: randomUUID(), exerciseId: exercise.id, setTarget: 2, repMin: 8, repMax: 10, targetKg: 0 };
     return proposed(context, plan, [{ kind: 'add_item', item }], `Add ${exercise.name}.`, ['All existing exercises and targets.'],
-      [`Append ${exercise.name} for 2 sets of 8–10 reps at 0 kg.`], 'Start with a separate target so you can choose the load before training.');
+      [`Append ${exercise.name} for 2 sets of 8–10 reps at 0 ${context.preferences.loadUnit}.`], 'Start with a separate target so you can choose the load before training.');
   }
   const item = find(remove![1]!, input.itemId);
   if (!item) return identify;

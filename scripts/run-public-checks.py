@@ -54,7 +54,8 @@ APP_TESTS = {
     "native-e2e-app": ("src/integration/tests/account-switch-session.test.cjs",
                        "src/integration/tests/settings-mode-http.test.cjs",
                        "src/integration/tests/manual-progress-session.test.cjs",
-                       "src/integration/tests/runtime-lifecycle-composition.test.cjs"),
+                       "src/integration/tests/runtime-lifecycle-composition.test.cjs",
+                       "tests/live-loopback/ui-customization.test.cjs"),
     "form196": ("src/features/feature-board/tests/controller.test.cjs",),
     "form203": ("src/api/tests/community-group-role-controller.test.cjs", "src/community/matching/__tests__/controller.test.cjs"),
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
@@ -68,6 +69,7 @@ API_TESTS = {
         "tests/integration/persistent-test-commerce.test.ts",
         "tests/integration/web-host.test.ts",
         "tests/integration/form-web-backend-e2e.test.ts",
+        "tests/library/routes.test.ts",
     ),
     "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
@@ -269,7 +271,7 @@ def selection(root, requested):
                  "package-lock.json"])
             test = "scripts/app-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
-                [test, "app.config.js", "plugins/without-form-health.js"])
+                [test, "app.config.js", "scripts/check-release.cjs", "plugins/without-form-health.js"])
             add(group, APP, ["npm", "run", "typecheck"])
             add(group, APP, ["npm", "run", "check:tokens"])
             tokens = "scripts/check-token-styles.test.cjs"

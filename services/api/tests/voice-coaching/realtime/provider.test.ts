@@ -393,6 +393,39 @@ test('a split emergency replaces a weaker warning, wakes the poll and requires a
   assert.equal((await f.status('resume', -1, 'chest')).warning, null);
 });
 
+test('a medical warning escalates to an injury and then an emergency, and never steps back down', async t => {
+  const f = fixture(t), socket = await f.start();
+  const medical = safetyReply('I am pregnant'), injury = safetyReply('My knee hurts'), emergency = safetyReply('chest pain');
+  assert.equal(new Set([medical, injury, emergency]).size, 3);
+  socket.input('I am pregnant', { event_id: 'medical' });
+  assert.deepEqual((await f.status()).warning, { id: 'medical', reply: medical });
+  socket.input(' and my knee hurts', { event_id: 'injury' });
+  assert.deepEqual((await f.status('resume', -1, 'medical')).warning, { id: 'injury', reply: injury });
+  socket.input(' and I am on medication', { event_id: 'later' });
+  assert.deepEqual((await f.status()).warning, { id: 'injury', reply: injury });
+  socket.input(' and I have chest pain', { event_id: 'emergency' });
+  assert.deepEqual((await f.status('resume', -1, 'injury')).warning, { id: 'emergency', reply: emergency });
+  socket.input(' after surgery');
+  assert.deepEqual((await f.status()).warning, { id: 'emergency', reply: emergency });
+});
+
+test('the delayed end of an answered question still completes an emergency, and the next question stays separate', async t => {
+  for (const [late, warns] of [[' feels tight', true], [' day', false]] as const) {
+    const f = fixture(t), socket = await f.start();
+    socket.input('My chest', { start_ms: 10, end_ms: 100 });
+    socket.delegate('first');
+    await flush();
+    assert.equal(socket.sent.at(-1)?.delegation_id, 'first');
+    socket.input(late, { start_ms: 100, end_ms: 200 });
+    assert.equal((await f.status()).warning?.reply, warns ? safetyReply('chest pain') : undefined);
+    if (warns) continue;
+    socket.input('What about protein timing?', { start_ms: 300, end_ms: 400 });
+    socket.delegate('second');
+    await flush();
+    assert.equal(f.state.transcripts.at(-1), 'What about protein timing?');
+  }
+});
+
 test('late input can escalate an active warning even if the assistant was still speaking', async t => {
   const f = fixture(t), socket = await f.start();
   socket.input('I have pain', { event_id: 'first' });

@@ -1,19 +1,12 @@
 import type { PlanningContext } from '../../planning/first-plan/index.js';
-import { strictJson } from '../../runtime-modules/configuration.js';
+import { noWorkAround } from './work-around.js';
 
 const goals: Readonly<Record<string, string>> = { 'less-pain': 'moving with less pain' };
 type Reason = (context: PlanningContext) => readonly string[];
 
-function nothingNoted(history: string): boolean {
-  try {
-    const answer = strictJson(history) as { areas?: unknown; worsening?: unknown; note?: unknown } | null;
-    return !!answer && Array.isArray(answer.areas) && !answer.areas.length && !answer.worsening && !answer.note;
-  } catch { return false; } // An older free-text answer.
-}
-
 function injuryReason(history: string): readonly string[] {
   if (!history) return ['You skipped the question about injuries, and a starter plan needs an answer to it.'];
-  return nothingNoted(history) ? [] : ['You told us about something to work around, and starter plans can’t adjust for that yet.'];
+  return noWorkAround(history) ? [] : ['You told us about something to work around, and starter plans can’t adjust for that yet.'];
 }
 
 const reasons: Readonly<Record<string, Reason>> = {
@@ -26,7 +19,7 @@ const reasons: Readonly<Record<string, Reason>> = {
     ...(profile.trainingContext ? ['You added a note about your training, and starter plans can’t take notes into account yet.'] : [])],
   equipment_unknown: ({ preferences }) => [preferences.equipment.length
     ? 'Starter plans can’t use your mix of equipment.' : 'You didn’t choose any equipment, and a starter plan needs an answer to that.'],
-  equipment_missing: () => ['Starter plans use dumbbells or body weight, and your equipment answer has neither.'],
+  equipment_missing: () => ['This starter plan needs equipment you didn’t select.'],
   time_exceeded: () => ['The shortest starter plan is longer than the session you asked for.'],
 };
 
