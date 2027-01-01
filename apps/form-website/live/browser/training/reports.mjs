@@ -1,5 +1,5 @@
 import { buildSvgBarChart, dayLabel, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { historyPath, sessionList } from './calendar.mjs'
+import { counted, historyPath, sessionList } from './calendar.mjs'
 import { exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { defaultUiConfig } from '../studio/schema.mjs'
 import { renderBlocks } from './pieces.mjs'
@@ -40,6 +40,26 @@ function sum(items, key) {
 const format = (value, unit) => value == null ? (unit ? 'No measured weight' : 'Not shown') :
   [value.toLocaleString('en-US',{ maximumFractionDigits:2 }), unit].filter(Boolean).join(' ')
 
+/**
+ * The figure a report card shows for a range: 'weekly' (4 weeks), '90d' (13 weeks), 'monthly' (6 months), 'year' or 'all'.
+ * `data` is the reply to `trendsPath(zone, range)`; a reply for a shorter range has no total. Estimated strength is the
+ * latest workout's estimate, and streak is in weeks. Records and balance are lists, so they have no single figure.
+ */
+export function reportTotal(data, type, range = 'weekly', unit = 'kg') {
+  if (type === 'streak') {
+    const { weeks } = data.series.streak
+    return { value:weeks, unit:weeks === 1 ? 'week' : 'weeks', text:counted(weeks,'week') }
+  }
+  if (!Object.hasOwn(metrics,type)) return null
+  const key = metrics[type][1], [,,count] = periods[range]
+  const weighed = type === 'estimated_strength' || type === 'volume'
+  const items = data.series?.items ?? []
+  const total = type === 'estimated_strength' ? data.exercise?.items.at(-1)?.e1rm?.e1rmKg :
+    range === 'all' ? data.series.allTime[key] : items.length < count ? null : sum(items.slice(-count),key)
+  const value = total == null ? null : weighed ? displayedLoad(total,unit) : total
+  return { value, unit:weighed ? unit : '', text:format(value,weighed ? unit : '') }
+}
+
 function summary(title, value, caption = '') {
   return `<h3>${h(title)}</h3><strong class="report-number">${h(value)}</strong>${caption ? `<small>${h(caption)}</small>` : ''}`
 }
@@ -59,7 +79,7 @@ export function metric(data, type, settings, ctx, width, records = new Map()) {
   const name = (id,sessionId) => h(exerciseName(id,sessionId && id.startsWith('cx_') ? records.get(sessionId) : ctx.names))
   const plot = (points, title, unit, kind, bucket) =>
     buildSvgBarChart(points,{ title, unit, kind, bucket, width, tableLabel:'Show table' })
-  if (type === 'streak') return summary('Streak',data.series.streak.weeks+(data.series.streak.weeks===1?' week':' weeks'))
+  if (type === 'streak') return summary('Streak',reportTotal(data,type).text)
   if (type === 'personal_records') return '<h3>Recent personal records</h3>'+ (data.records.items.map(row =>
     `<p>${name(row.exerciseId,row.sessionId)} · ${h(dayLabel(row.date))} · ${row.kind==='weight'?'Heaviest ':'Estimated 1RM '}${formatWeight(row.kind==='weight'?row.weightKg:row.e1rmKg,ctx.unit)}</p>`).join('') || 'No records yet')
   if (type === 'movement_balance') {
@@ -74,9 +94,7 @@ export function metric(data, type, settings, ctx, width, records = new Map()) {
   const unit = strength || type === 'volume' ? ctx.unit : ''
   const [period,bucket,count] = periods[range]
   const items = data.series.items
-  const total = range === 'all' ? data.series.allTime[key] : sum(items.slice(-count),key)
-  const value = strength ? points.at(-1)?.value : total == null ? null : unit ? displayedLoad(total,unit) : total
-  const reading = format(value,unit)
+  const { value, text:reading } = reportTotal(data,type,range,ctx.unit)
   const current = range === 'year' ? 'Past 12 months · This month in progress' :
     bucket === 'month' ? 'This month in progress' : 'This week in progress'
   const caption = strength ? 'Latest of up to 12 workouts · Estimate only' : range === 'all' ? 'All time' :
