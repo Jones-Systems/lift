@@ -325,7 +325,7 @@ test('report history and calendar use each session’s frozen custom names witho
 
 async function openLogger(t,send,storage = new Map(),session = workout()) {
   const { workoutStarter } = await import('../live/browser/training/workouts.mjs')
-  const calls = [], prompts = [], elements = new Map()
+  const calls = [], prompts = [], visited = [], elements = new Map()
   session.occurrences[0].target = {setTarget:1,repMin:6,repMax:8,targetKg:20}
   const form = {elements:{reps:{value:'8',focus() {}},weight:{value:'20'}},reportValidity:() => true,querySelector:() => ({})}
   const find = selector => {
@@ -350,6 +350,7 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
   const ctx = {account:{accountId:'member'},unit:'kg',zone:'UTC',signal:controller.signal,
     config:{workouts:{session:{showCues:false,showRestTimer:false}}},
     load:(_,task) => { ready = task() }, get:async () => ({items:[{id:'x',name:'Press'},{id:'y',name:'Row'}]}),
+    navigate:to => visited.push(to),
     request:async (...args) => {
       if (!calls.length) { calls.push(args); return session }
       calls.push(args)
@@ -370,7 +371,7 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
     find('[data-finish]').onclick()
     if (find('dialog').open) return find(confirm?'dialog [data-confirm]':'dialog [data-keep]').onclick()
   }
-  return {session,calls,prompts,storage,get pending() { return find('[data-pending]') },click,save,finish,find,root}
+  return {session,calls,prompts,visited,storage,get pending() { return find('[data-pending]') },click,save,finish,find,root}
 }
 
 test('a revision gap blocks completion until a full session refresh includes concurrent sets',async t => {
@@ -541,7 +542,7 @@ test('network and server failures keep the exact command and idempotency key for
   }
   assert.equal(f.storage.size,0)
   await f.finish()
-  assert.match(f.prompts[0],/1 confirmed sets/)
+  assert.match(f.prompts[0],/1 confirmed set\. 2 planned sets still unlogged/)
 })
 
 test('a reloaded uncertain command keeps its key and a 422 rejection removes it from subsequent retries',async t => {
@@ -631,6 +632,63 @@ test('empty completion requires an explicit second action and Keep logging prese
   await f.finish()
   assert.deepEqual(f.calls[1].slice(0,3),['/v1/workout-sessions/s1/complete','POST',{expectedRevision:1}])
   assert.match(f.root.innerHTML,/Workout finished.*0 saved.*See this workout/s)
+})
+
+test('a workout started by accident can be discarded from the page or the finish prompt, and only while it has no sets',async t => {
+  for (const from of ['page','finish']) {
+    const f = await openLogger(t,async () => ({sessionId:'s1',discarded:true}))
+    assert.equal(f.find('[data-abandon]').hidden,false)
+    if (from==='page') {
+      f.find('[data-abandon]').onclick()
+      assert.match(f.prompts[0],/Discard this workout\?.*won’t appear in your history.*Keep logging.*Discard workout/s)
+      await f.find('dialog [data-confirm]').onclick()
+    } else {
+      f.find('[data-finish]').onclick()
+      assert.match(f.prompts[0],/Started by accident\? Discard it and nothing is saved.*Discard workout.*Save empty workout/s)
+      await f.find('dialog [data-drop]').onclick()
+    }
+    assert.deepEqual(f.calls[1].slice(0,3),['/v1/workout-sessions/s1/discard','POST',{}])
+    assert.deepEqual(f.visited,['workouts'])
+  }
+  const removed = {id:'r',occurrenceId:'a',setNumber:1,revision:2,status:'voided',reps:8,weightKg:20}
+  const f = await openLogger(t,() => assert.fail('Unexpected write'),undefined,{...workout(),sets:[removed],revision:3})
+  assert.equal(f.find('[data-abandon]').hidden,true)
+  await f.finish(false)
+  assert.doesNotMatch(f.prompts[0],/Discard/)
+})
+
+test('an unconfirmed discard retries under the same key and blocks logging until it is answered',async t => {
+  let online = false
+  const f = await openLogger(t,async () => { if (!online) throw new Error('offline'); return {sessionId:'s1',discarded:true} })
+  f.find('[data-abandon]').onclick()
+  await f.find('dialog [data-confirm]').onclick()
+  assert.match(f.find('[role=alert]').textContent,/Discard unconfirmed/)
+  assert.equal(f.find('[data-entry]').inert,true)
+  assert.equal(f.find('[data-finish]').disabled,true)
+  assert.deepEqual(f.visited,[])
+  online = true
+  await f.find('[data-abandon]').onclick()
+  assert.equal(f.calls[2][3],f.calls[1][3])
+  assert.deepEqual(f.visited,['workouts'])
+})
+
+test('a set saved on another device keeps the workout and shows it, and a workout discarded there says so',async t => {
+  const set = {id:'other',occurrenceId:'a',setNumber:1,revision:1,status:'confirmed',reps:8,weightKg:20}
+  const f = await openLogger(t,async (path,method) => {
+    if (method==='POST') throw Object.assign(new Error(),{status:409,code:'session_has_sets'})
+    return {...workout(),sets:[set],revision:2}
+  })
+  f.find('[data-abandon]').onclick()
+  await f.find('dialog [data-confirm]').onclick()
+  assert.match(f.pending.innerHTML,/Workout not discarded\. Sets were saved on another device/)
+  assert.match(f.find('[data-sets]').innerHTML,/Set 1/)
+  assert.equal(f.find('[data-abandon]').hidden,true)
+  assert.equal(f.find('[data-entry]').inert,false)
+  assert.deepEqual(f.visited,[])
+  const gone = await openLogger(t,async () => { throw Object.assign(new Error(),{status:404,code:'not_found'}) })
+  await gone.save()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(gone.find('[role=alert]').innerHTML,/discarded on another device.*Back to workouts/)
 })
 
 test('a pending addition cannot double-submit or fill a mark before a confirmed receipt',async t => {

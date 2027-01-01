@@ -4,7 +4,7 @@ import { assertAccountActive, assertPrincipalActive } from './lifecycle/guards.j
 import type { Exercise } from './catalog.js';
 import { CUSTOM_EXERCISE_REF_ID, isCustomDocument } from './custom-exercises/schemas.js';
 import { catalogExercise, freezeSessionExercises, frozenDefinitions, frozenSessionReferences, isCustomId, isRetainedCustomItem, logicalExerciseSql,
-  physicalExerciseId, retainCustomItem, retainedExerciseId, type CatalogExercise } from './custom-exercises/resolution.js';
+  physicalExerciseId, releaseSessionExercises, retainCustomItem, retainedExerciseId, type CatalogExercise } from './custom-exercises/resolution.js';
 import { listCustomExercises, readCustomExercise } from './custom-exercises/service.js';
 import { DomainError, notFound, revision } from './errors.js';
 import { planFields, planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, storedPlanFields, storedPlanRevisionFields, savedPlan, savedLegacyPlan, savedSourcePlan, savedPlanRevision, savedSet, sourcePerformance, sourceSetCreate, sourceSetPatch, setCreate, setPatch, nextSetCreate, nextSourceSetCreate,
@@ -496,6 +496,19 @@ export class Domain {
     if (row.status !== 'active') throw new DomainError(409, 'session_completed');
     this.db.prepare('UPDATE workout_sessions SET status=\'completed\',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?').run(this.now(), accountId, id);
     return this.session(accountId, id);
+  }
+  /**
+   * Takes back a workout nothing was logged in, as if it had not been started. Runs inside the caller's write
+   * transaction, so a set from another device is either here already and refuses this, or finds no workout.
+   */
+  discardSession(accountId: string, id: string): void {
+    if (this.sessionRow(accountId, id).status !== 'active') throw new DomainError(409, 'session_completed');
+    // A removed set still counts: its history is kept with the workout.
+    if (this.db.prepare('SELECT 1 FROM performed_sets WHERE account_id=? AND session_id=? LIMIT 1').get(accountId, id))
+      throw new DomainError(409, 'session_has_sets', 'This workout has logged sets.');
+    releaseSessionExercises(this.db, accountId, id);
+    this.db.prepare('DELETE FROM session_occurrences WHERE account_id=? AND session_id=?').run(accountId, id);
+    this.db.prepare('DELETE FROM workout_sessions WHERE account_id=? AND id=?').run(accountId, id);
   }
   history(accountId: string, limit: number, before?: string) {
     assertAccountActive(this.db, accountId);

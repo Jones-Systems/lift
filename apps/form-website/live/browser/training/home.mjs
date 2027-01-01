@@ -1,6 +1,6 @@
 import { renderBlocks } from './pieces.mjs'
 import { dayLabel, escape as h } from './charts.mjs'
-import { buildCalendarGrid, calendar, civil, historyPath, schedulePath, withWorkouts } from './calendar.mjs'
+import { buildCalendarGrid, calendar, civil, counted, historyPath, schedulePath, withWorkouts } from './calendar.mjs'
 import { history, report } from './reports.mjs'
 import { catalog, exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { defaultUiConfig, webShortcuts } from '../studio/schema.mjs'
@@ -140,8 +140,8 @@ export function todayPanel(state, names) {
   if (kind === 'finished') {
     const sets = confirmed(session)
     const reps = sets.map(set => set.reps ?? set.performance?.reps)
-    return `<h2>${h(session.planSnapshot.name)} · Finished</h2><div class="tr-row"><strong>${sets.length} sets</strong>
-      ${reps.every(Number.isFinite) ? `<strong>${reps.reduce((a,b) => a+b,0)} reps</strong>` : ''}</div>
+    return `<h2>${h(session.planSnapshot.name)} · Finished</h2><div class="tr-row"><strong>${counted(sets.length,'set')}</strong>
+      ${reps.every(Number.isFinite) ? `<strong>${counted(reps.reduce((a,b) => a+b,0),'rep')}</strong>` : ''}</div>
       <a class="tr-primary pill" href="/app/history/#${encodeURIComponent(session.id)}">See this workout</a>
       ${plan ? `<p>Also planned today: ${h(plan.name)}</p><button data-ready>See workout</button>` : ''}`
   }
@@ -153,7 +153,7 @@ export function todayPanel(state, names) {
 function workoutReady(root, plan, names, start) {
   root.innerHTML = `<div class="tr-stack"><a href="/app/">Back to Today</a>
     <h1 class="report-title" tabindex="-1">Workout ready</h1><h2>${h(plan.name)}</h2>
-    <ol>${plan.items.map(item => `<li>${h(exerciseName(item.exerciseId,names))} · ${target(item)} sets</li>`).join('')}</ol>
+    <ol>${plan.items.map(item => `<li>${h(exerciseName(item.exerciseId,names))} · ${counted(target(item),'set')}</li>`).join('')}</ol>
     <button class="tr-primary">Start workout</button></div>`
   root.querySelector('h1').focus()
   root.querySelector('button').onclick = () => start(plan,false)
@@ -190,7 +190,7 @@ async function todayHero(node,root,ctx,start,greeting) {
   button.onclick = () => workoutReady(root,plan,names,start)
   const fact = node.querySelector('[data-fact]')
   if (!fact) return
-  const facts = [plan.minutes && plan.minutes+' min',plan.items.reduce((n,item) => n+target(item),0)+' sets',
+  const facts = [plan.minutes && plan.minutes+' min',counted(plan.items.reduce((n,item) => n+target(item),0),'set'),
     plan.items.length+' exercises'].filter(Boolean)
   let index = 0
   fact.textContent = facts[0]

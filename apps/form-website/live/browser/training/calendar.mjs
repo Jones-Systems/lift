@@ -51,7 +51,7 @@ export function withWorkouts(days, sessions, zone) {
 }
 
 export function setLabel(set, unit) {
-  const label = `Set ${h(set.setNumber)} · ${h(set.reps)} reps · ${formatWeight(set.weightKg,unit)}`
+  const label = `Set ${h(set.setNumber)} · ${h(counted(set.reps,'rep'))} · ${formatWeight(set.weightKg,unit)}`
   return (set.status === 'voided' ? `<s>${label}</s> · Removed` : label + (set.status === 'confirmed' ? ' · Confirmed' : ' · Not confirmed'))
     + (set.revision > 1 ? ` <small>${set.status === 'voided' ? 'Removed' : 'Edited'} ${h(Number.isFinite(Date.parse(set.updatedAt)) ? new Date(set.updatedAt).toLocaleString() : set.updatedAt)}</small>` : '')
 }
@@ -69,11 +69,12 @@ export function sessionDetails(session, ctx, frozen) {
   const volume = confirmed.every(s => Number.isFinite(s.weightKg)) ? confirmed.reduce((sum,s) => sum + s.reps*s.weightKg,0) : null
   return `<details><summary>${h(session.planSnapshot.name)} · ${dateLabel(civil(session.startedAt,ctx.zone),true)} ·
     ${session.completedAt ? Math.round((Date.parse(session.completedAt)-Date.parse(session.startedAt))/60000)+' min' : 'Not finished'}</summary>
-    <p>${confirmed.length} confirmed sets · Volume ${volume === 0 ? '0 '+ctx.unit : formatWeight(volume,ctx.unit)}</p>
+    <p>${counted(confirmed.length,'confirmed set')} · Volume ${volume === 0 ? '0 '+ctx.unit : formatWeight(volume,ctx.unit)}</p>
     ${session.occurrences.map(o => `<strong>${h(exerciseName(o.exerciseId,o.exerciseId.startsWith('cx_') ? frozen : ctx.names))}</strong>
     ${session.sets.filter(s => s.occurrenceId === o.id).map(s => `<p>${setLabel(s,ctx.unit)}</p>`).join('') || '<p>No sets logged</p>'}`).join('')}</details>`
 }
 
+export const counted = (n,word) => n+' '+word+(n===1?'':'s')
 export const dateLabel = (date,year = false) => new Date(date).toLocaleDateString('en-US',
   {weekday:'short',month:'short',day:'numeric',year:year?'numeric':undefined,timeZone:'UTC'})
 
