@@ -1,7 +1,7 @@
 // What this area knows about someone: how they sign in, what they pay, what the phone lets Form use, and what has been sent.
 // Everything is made up. Prices, the free week and what Plus adds are samples until they are decided.
 import { movementById } from '../../../movements/data/movements';
-import { fits } from '../../core/care';
+import { fits, limitIds, limits, limitWord, soreSpots, titlePlace, type LimitWord, type Spot } from '../../core/care';
 import { addDays, shortDate, TODAY } from '../../core/dates';
 import { countSets, doneMoves } from '../../core/facts';
 import { useForm } from '../../core/store';
@@ -76,5 +76,15 @@ export function waiting(f: Pick<Facts, 'areas' | 'sessions' | 'live'>): { sessio
 
 /** Every logged set as a line of a spreadsheet, newest first. */
 export const copyLines = (f: Pick<Facts, 'sessions' | 'profile'>, name: (id: string) => string) => f.sessions.flatMap((s) => s.moves.flatMap((m) => m.sets.map((x, i) => [s.date, name(m.id), `${i + 1}`, x.secs !== undefined ? `${x.secs} sec` : `${x.reps ?? 0}`, x.load ? `${f.profile.units === 'kg' ? Math.round(x.load / 2.205) : x.load} ${f.profile.units}` : ''])));
+const words: Record<LimitWord, string> = { cant: 'Can’t do it', help: 'Fine with help', rather: 'Would rather not' };
+const feels: Record<Spot['feel'], string> = { sore: 'Sore', hurts: 'Hurts when used', wait: 'Waiting to be looked at', careful: 'Be careful with it' };
+/** What someone said is hard or sore. These are health answers, so they are shown, copied and deleted as such. */
+export function healthLines(f: Pick<Facts, 'areas' | 'profile'>): string[][] {
+  const { other, avoid } = (f.areas.body ?? {}) as { other?: boolean; avoid?: string };
+  return [
+    ...limitIds.flatMap((id) => { const word = limitWord(f, id); return word ? [[limits[id].name, words[word]]] : []; }), ...soreSpots(f).map((x) => [titlePlace(x), feels[x.feel]]),
+    ...(other ? [['Another sore spot', 'Be careful with it']] : []), ...(avoid?.trim() ? [['Told to avoid', avoid.trim()]] : []), ...(f.profile.onHold ? [['Workouts', 'On hold until you check with someone']] : []),
+  ];
+}
 /** Nothing of someone's stays. How the screen looks is kept, so the last page can still be read. */
-export const erase = (f: Facts): Facts => ({ ...f, profile: { name: '', units: f.profile.units, limits: [], onHold: false }, workouts: [], sessions: [], live: null, favorites: [], cues: {}, areas: { account: { way: null, email: '', tablet: false } } });
+export const erase = (f: Facts): Facts => ({ ...f, profile: { name: '', units: f.profile.units, limits: [], helped: [], rather: [], onHold: false }, workouts: [], sessions: [], live: null, favorites: [], cues: {}, areas: { account: { way: null, email: '', tablet: false } } });

@@ -1,6 +1,7 @@
 // More, the account, membership, settings, permissions, help, and when things go wrong.
 import { addDays, TODAY } from '../../core/dates';
 import { beginWorkout, endRest, finishWorkout, logSet, todays } from '../../core/facts';
+import { spotAt } from '../../core/care';
 import type { ScreenDef, Screens } from '../../core/screen';
 import type { Facts } from '../../core/types';
 import { AccountPage, Deleted, DeleteAccount, DeleteLast, SignedOut, SignInSheet, SignOut, YourData } from './Account';
@@ -28,6 +29,8 @@ const open: Make = (f) => (f.live || !todays(f) ? f : beginWorkout(f, todays(f)!
 const offline: Make = (f) => log(2)(loseNet(log(1)(open(f)))), after: Make = (f) => finishWorkout(log(20)(loseNet(open(f))), now());
 const failed: Make = (f) => { const x = offline(f); return withAccount(x, { offline: false, failed: true }); };
 const hold: Make = (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), sore: Make = (f) => ({ ...f, areas: { ...f.areas, body: { sore: ['knee'] } } }), floor: Make = (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'] } });
+/** Each of the three answers, a sore spot, and a doctor's advice. */
+const told: Make = (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'], helped: ['kneel'], rather: ['overhead'] }, areas: { ...f.areas, body: { sore: [spotAt('knee', 'hurts', 'left')], avoid: 'Heavy lifting above my head' } } });
 const long: Make = (f) => ({ ...f, profile: { ...f.profile, name: 'Alexandrina Montgomery-Featherstone' } }), guest = put({ way: null, email: '', tablet: false });
 const answered = (what: Ask, a: Answer): Make => (f) => withAccount(f, { asks: { ...accountOf(f).asks, [what]: a } });
 const ask = (what: Ask, title: string): ScreenDef => ({ title, Component: askSheet(what), place: 'sheet', tab: 'more', under: 'permissions', states: { no: answered(what, 'off'), on: answered(what, 'on') } });
@@ -37,7 +40,7 @@ const cover = (title: string, C: ScreenDef['Component'], more: Partial<ScreenDef
 
 export const screens: Screens = {
   more: { title: 'More', Component: More, place: 'tab', states: { new: (f) => guest(fresh(f)), hold, sore, floor, long, workout: (f) => log(2)(open(f)), offline, unpaid: plus('unpaid', 10), old: put({ old: 'soon' }) } },
-  account: page('Your account', AccountPage, { guest, offline, long, new: fresh }), 'your-data': page('Your data', YourData, { new: fresh }),
+  account: page('Your account', AccountPage, { guest, offline, long, new: fresh }), 'your-data': page('Your data', YourData, { new: fresh, health: told }),
   'sign-in': sheet('Sign in', SignInSheet, 'account', { sample: { way: 'email' }, states: { start: guest } }), 'sign-out': sheet('Sign out?', SignOut, 'account', { states: { workout: (f) => log(2)(open(f)), offline } }),
   'signed-out': cover('Signed out', SignedOut, { states: { start: put({ way: null }), waiting: (f) => withAccount(after(f), { way: null }) } }),
   'delete-account': page('Delete account', DeleteAccount, { plus: plus('on', 120) }), 'delete-last': sheet('Last step', DeleteLast, 'delete-account'), deleted: cover('Deleted', Deleted),
@@ -45,7 +48,7 @@ export const screens: Screens = {
   pay: sheet('Confirm', PaySheet, 'membership', { sample: { pay: 'year' } }), 'change-plan': sheet('How you pay', ChangePlan, 'membership', { states: { start: plus('on', 120) } }), 'cancel-plan': sheet('Cancel Plus?', CancelPlan, 'membership', { states: { start: plus('on', 120), trial: plus('trial', 7) } }),
   restore: sheet('Find my membership', Restore, 'membership', { states: { found: plus('ended', -2) } }), 'plus-code': sheet('Use a code', PlusCode, 'membership'),
   settings: page('Settings', Settings, { clear: (f) => ({ ...f, prefs: { ...f.prefs, palette: 'clear' } }), sore, floor }), 'today-parts': page('What shows on Today', TodayParts),
-  permissions: page('Permissions', Permissions, { mixed: (f) => answered('alerts', 'on')(answered('camera', 'off')(f)) }),
+  permissions: page('Permissions', Permissions, { health: told, mixed: (f) => answered('alerts', 'on')(answered('camera', 'off')(f)) }),
   'ask-camera': ask('camera', 'Use the camera?'), 'ask-mic': ask('mic', 'Use the microphone?'), 'ask-health': ask('health', 'Read Apple Health?'), 'ask-alerts': ask('alerts', 'Send you reminders?'),
   help: page('Help', Help), trouble: page('Something isn’t working', Trouble, { offline, failed, after }), 'tell-us': sheet('Write to us', TellUs, 'help', { states: { offline: loseNet } }),
   waiting: sheet('Where your sets are', Waiting, 'trouble', { states: { start: offline, failed, after } }), 'old-version': cover('Update Form', OldVersion, { states: { start: put({ old: 'soon' }), now: (f) => withAccount(after(f), { offline: false, old: 'now' }) } }),

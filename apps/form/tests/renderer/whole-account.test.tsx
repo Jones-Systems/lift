@@ -5,7 +5,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 import { screens } from '../../src/whole/areas';
-import { accountOf, copyLines, erase, loseNet, nextUp, sendAll, waiting } from '../../src/whole/areas/account/facts';
+import { accountOf, copyLines, erase, healthLines, loseNet, nextUp, sendAll, waiting } from '../../src/whole/areas/account/facts';
 import { Catch } from '../../src/whole/areas/account/Trouble';
 import { beginWorkout, endRest, finishWorkout, logSet, nameOf, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
@@ -125,5 +125,12 @@ describe('every control does something', () => {
   test('More says what is sore and when a reminder comes', async () => {
     await open('more', 'sore'); expect(screen.getByText('Going easy: knee')).toBeTruthy(); await cleanup();
     await open('reminders'); await tap('remind-workout'); await tap('tab-more'); expect(screen.getByText('Workouts, 7:00 AM')).toBeTruthy();
+  });
+  test('limits and sore spots are health answers: listed, copied and erased', async () => {
+    await open('permissions', 'health'); expect(screen.getByTestId('health-answers').props.accessibilityLabel).toMatch(/5$/); await tap('health-answers');
+    for (const x of [/Getting down to the floor and up again, Can’t do it/, /Kneeling, Fine with help/, /Reaching overhead, Would rather not/, /Left knee, Hurts when used/, /Told to avoid, Heavy lifting above my head/]) expect(screen.getByText(x)).toBeTruthy();
+    await tap('copy-make'); expect(screen.getByText('form-health.csv')).toBeTruthy(); await tap('health-change'); expect(screen.getByTestId('body')).toBeTruthy();
+    const base = sample(), gone = erase({ ...base, profile: { ...base.profile, limits: ['floor'], helped: ['kneel'], rather: ['overhead'], onHold: true }, areas: { ...base.areas, body: { sore: ['knee'], avoid: 'Heavy lifting' } } });
+    expect(healthLines(gone)).toEqual([]); expect([gone.profile.limits, gone.profile.helped, gone.profile.rather, gone.areas.body]).toEqual([[], [], [], undefined]);
   });
 });

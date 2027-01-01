@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useForm } from '../../core/store';
 import type { Params } from '../../core/types';
-import { Button, Note, Page, Row, Rows, Stack, Txt, type IconName } from '../../kit';
-import { useAccount, type Answer, type Ask } from './facts';
+import { Button, Note, Page, Row, Rows, Section, Stack, Txt, type IconName } from '../../kit';
+import { healthLines, useAccount, type Answer, type Ask } from './facts';
 import { PhoneAsks, Points, SheetPage, Steps } from './parts';
 
 type About = { name: string; icon: IconName; when: string; why: string; facts: string[]; asks: string; yes: string; no: string; on: string; /** Without it. */ without: string; go: string; open: (form: ReturnType<typeof useForm>, p: Params) => void };
@@ -23,10 +23,11 @@ const say = (what: Ask, a: Answer) => (a === 'unasked' ? 'Not asked' : what === 
 export function usePermission(what: Ask) { const { go } = useForm(), [{ asks }] = useAccount(); return { on: asks[what] === 'on', ask: (p?: Params) => go(`ask-${what}`, p) }; }
 
 export function Permissions() {
-  const { go } = useForm(), [{ asks }] = useAccount();
+  const { s, go } = useForm(), [{ asks }] = useAccount(), told = healthLines(s).length;
   return <Page testID="permissions" title="Permissions">
     <Txt>Form works without any of these. It asks for each one only when it would help.</Txt>
     <Rows>{ASKS.map((x) => <Row key={x} testID={`permission-${x}`} icon={about[x].icon} title={about[x].name} sub={about[x].when} right={say(x, asks[x])} onPress={() => go(`ask-${x}`)} />)}</Rows>
+    <Section title="What you told Form"><Rows><Row icon="heart" testID="health-answers" title="Health answers" sub={told ? 'What is hard or sore. Used to pick movements that suit you' : 'Nothing is marked as hard or sore'} right={told ? `${told}` : undefined} onPress={() => go('your-data', { pick: 'health' })} /></Rows></Section>
     <Note icon="lock" title="Your phone has the last word">You can change any of these later here, or in your phone’s own settings.</Note>
   </Page>;
 }

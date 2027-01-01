@@ -9,7 +9,7 @@ import type { Params } from '../../core/types';
 import { Button, Chip, Chips, Empty, Field, Icon, Note, Page, Row, Rows, Section, Stack, Toggle, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { useSpot } from '../../place';
-import { copyLines, erase, hasPlus, sendAll, useAccount, waiting, wayName, type Way } from './facts';
+import { copyLines, erase, hasPlus, healthLines, sendAll, useAccount, waiting, wayName, type Way } from './facts';
 import { Face } from './More';
 import { PhoneAsks, Points, SheetPage, SignIn } from './parts';
 import { Kept } from './Trouble';
@@ -76,17 +76,18 @@ export function SignedOut({ p }: { p: Params }) {
 
 /* ---------------- a copy ---------------- */
 
-export function YourData() {
-  const { s, go, say } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [pick, setPick] = useState<'workouts' | 'plan' | 'cues'>('workouts'), [ready, setReady] = useState(false), lines = copyLines(s, nameOf), sets = lines.length, first = s.sessions.at(-1);
+export function YourData({ p }: { p: Params }) {
+  const { s, go, say } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [pick, setPick] = useState<'workouts' | 'plan' | 'cues' | 'health'>(p.pick === 'health' ? 'health' : 'workouts'), [ready, setReady] = useState(false), lines = copyLines(s, nameOf), sets = lines.length, first = s.sessions.at(-1);
   const plan = s.workouts.filter((w) => !w.done).flatMap((w) => w.moves.map((m) => [w.date, w.name, nameOf(m.id), `${m.sets.length} sets`])), cues = Object.entries(s.cues).flatMap(([id, list]) => list.map((x) => [nameOf(id), x.text]));
-  const table = { workouts: { head: ['Date', 'Movement', 'Set', 'Reps', 'Weight'], lines }, plan: { head: ['Date', 'Workout', 'Movement', 'Sets'], lines: plan }, cues: { head: ['Movement', 'Your cue'], lines: cues } }[pick];
+  const table = { workouts: { head: ['Date', 'Movement', 'Set', 'Reps', 'Weight'], lines }, plan: { head: ['Date', 'Workout', 'Movement', 'Sets'], lines: plan }, cues: { head: ['Movement', 'Your cue'], lines: cues }, health: { head: ['What is hard or sore', 'Your answer'], lines: healthLines(s) } }[pick], dated = pick === 'workouts' || pick === 'plan', some = pick === 'health' ? table.lines.length : roomy || narrow ? 3 : 5;
   return <Page testID="your-data" title="Your data">
     {first ? <Txt>{`${plural(s.sessions.length, 'workout')} and ${plural(sets, 'set')} since ${shortDate(first.date)}. They are yours to keep, with or without an account.`}</Txt> : <Txt>Nothing is logged yet. What you log will show here, and you can take a copy any time.</Txt>}
     <Section title="Take a copy">
-      <Chips label="What to copy">{([['workouts', 'Workouts'], ['plan', 'Plan'], ['cues', 'Your cues']] as const).map(([id, label]) => <Chip key={id} role="radio" testID={`copy-${id}`} label={label} on={pick === id} onPress={() => { setPick(id); setReady(false); }} />)}</Chips>
-      {table.lines.length ? <View style={styles.table}>{roomy || narrow ? table.lines.slice(0, 3).map((line, i) => <View key={i} style={styles.tableLine}><Txt role="meta" digits style={styles.grow}>{line.filter(Boolean).map((x, n) => (n === 0 && pick !== 'cues' ? shortDate(x) : pick === 'workouts' && n === 2 ? `set ${x}` : pick === 'workouts' && n === 3 && /^\d+$/.test(x) ? `${x} reps` : x)).join(', ')}</Txt></View>)
-        : [table.head, ...table.lines.slice(0, 5)].map((line, i) => <View key={i} style={styles.tableLine}>{line.map((x, n) => <Txt key={n} role="caption" tone={i ? 'ink' : 'soft'} digits numberOfLines={1} style={[styles.cell, /Movement|Workout|cue/.test(table.head[n]) && styles.cellWide]}>{n === 0 && i && pick !== 'cues' ? shortDate(x) : x}</Txt>)}</View>)}
-        {table.lines.length > 5 ? <Txt role="caption" tone="soft" style={styles.more}>{`and ${plural(table.lines.length - (roomy || narrow ? 3 : 5), 'more line', 'more lines')}`}</Txt> : null}</View> : <Empty title="Nothing here yet">{pick === 'cues' ? 'Cues you change show up here.' : pick === 'plan' ? 'Workouts you plan show up here.' : 'Your first workout will show up here.'}</Empty>}
+      <Chips label="What to copy">{([['workouts', 'Workouts'], ['plan', 'Plan'], ['cues', 'Your cues'], ['health', 'Health answers']] as const).map(([id, label]) => <Chip key={id} role="radio" testID={`copy-${id}`} label={label} on={pick === id} onPress={() => { setPick(id); setReady(false); }} />)}</Chips>
+      {table.lines.length ? <View style={styles.table}>{roomy || narrow ? table.lines.slice(0, some).map((line, i) => <View key={i} style={styles.tableLine}><Txt role="meta" digits style={styles.grow}>{line.filter(Boolean).map((x, n) => (n === 0 && dated ? shortDate(x) : pick === 'workouts' && n === 2 ? `set ${x}` : pick === 'workouts' && n === 3 && /^\d+$/.test(x) ? `${x} reps` : x)).join(', ')}</Txt></View>)
+        : [table.head, ...table.lines.slice(0, some)].map((line, i) => <View key={i} style={styles.tableLine}>{line.map((x, n) => <Txt key={n} role="caption" tone={i ? 'ink' : 'soft'} digits numberOfLines={pick === 'health' ? undefined : 1} style={[styles.cell, /Movement|Workout|cue/.test(table.head[n]) && styles.cellWide]}>{n === 0 && i && dated ? shortDate(x) : x}</Txt>)}</View>)}
+        {table.lines.length > some ? <Txt role="caption" tone="soft" style={styles.more}>{`and ${plural(table.lines.length - some, 'more line', 'more lines')}`}</Txt> : null}</View> : <Empty title="Nothing here yet">{pick === 'health' ? 'If you say something is hard or sore, it shows up here.' : pick === 'cues' ? 'Cues you change show up here.' : pick === 'plan' ? 'Workouts you plan show up here.' : 'Your first workout will show up here.'}</Empty>}
+      {pick === 'health' && table.lines.length ? <><Txt role="meta" tone="soft">Form uses these to pick movements that suit you. A copy is an ordinary file anyone can open, so keep it somewhere private.</Txt><Button kind="plain" small testID="health-change" label="Change these answers" onPress={() => go('body')} /></> : null}
       {ready ? <Rows><Row icon="check" testID="copy-save" title={`form-${pick}.csv`} sub="Ready. Opens in any spreadsheet" right="Save" onPress={() => say('Your phone asks where to save it. (Sample, no file is made.)')} /></Rows> : <Button kind="quiet" icon="copy" testID="copy-make" label="Make the copy" disabled={!table.lines.length} onPress={() => setReady(true)} />}
     </Section>
     <Rows><Row icon="lock" title="What the phone lets Form use" sub="Camera, microphone, health" onPress={() => go('permissions')} /><Row icon="trash-2" tone="stop" title="Delete my account" onPress={() => go('delete-account')} /></Rows>
@@ -98,7 +99,7 @@ export function YourData() {
 export function DeleteAccount() {
   const { s, go } = useForm(), [a] = useAccount(), [sure, setSure] = useState(false), sets = countSets(s.sessions.flatMap((x) => x.moves));
   return <Page testID="delete-account" title={a.way ? 'Delete your account' : 'Delete everything'}>
-    <Section title="What goes, for good"><Points icon="x" list={[s.sessions.length ? `${plural(s.sessions.length, 'workout')} and ${plural(sets, 'set')}` : 'Anything you have logged', 'Your plan, goals and cues', 'Your name and how you sign in', 'Your place in your groups, and your messages there']} /></Section>
+    <Section title="What goes, for good"><Points icon="x" list={[s.sessions.length ? `${plural(s.sessions.length, 'workout')} and ${plural(sets, 'set')}` : 'Anything you have logged', 'Your plan, goals and cues', 'Your health answers: what is hard, and what is sore', 'Your name and how you sign in', 'Your place in your groups, and your messages there']} /></Section>
     <Section title="What doesn’t"><Points icon="info" list={['Apple Health keeps its own numbers.', hasPlus(a) ? 'Apple keeps charging for Plus until you cancel it.' : 'You have no membership, so there is nothing to cancel.']} />{hasPlus(a) && a.plus.kind !== 'ending' ? <Button kind="quiet" testID="delete-cancel" label="Cancel Plus first" onPress={() => go('cancel-plan')} /> : null}</Section>
     {s.sessions.length ? <Rows><Row icon="save" title="Keep a copy first" sub="Every set, in a file you can open" onPress={() => go('your-data')} /></Rows> : null}
     <Stack gap="s12"><Rows><Toggle testID="delete-sure" title="I know this can’t be undone" on={sure} onChange={setSure} /></Rows><Button kind="stop" testID="delete-next" label="Go to the last step" disabled={!sure} onPress={() => go('delete-last')} /></Stack>
