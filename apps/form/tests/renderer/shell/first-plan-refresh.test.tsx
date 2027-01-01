@@ -51,7 +51,7 @@ const newAccount = (accountId: string): Account => ({
 });
 const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); });
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await settle(); };
-const tryAgain = async () => { await fireEvent.press(screen.getByRole('button', { name: 'Try again' })); await settle(); };
+const tryAgain = async (name = 'Try again') => { await fireEvent.press(screen.getByRole('button', { name })); await settle(); };
 
 /** Ada opens the app on the last step of setup, or with setup finished. The next answers to a route come from `next`, in order. */
 async function openSetup({ finished = false, preview = false } = {}) {
@@ -547,9 +547,10 @@ test.each(['answered', 'failed'] as const)('the new plan is gone after signing o
   expect(screen.queryByText('Starter session', { includeHiddenElements: true })).toBeNull();
 });
 
-test.each([
+  { what: 'the plans', lost: ['plans'], retry: 'Try again' },
+  { what: 'the plans and the open workout', lost: ['plans', 'workout-sessions/active'], retry: 'Check again for a workout' },
   { what: 'the plans', lost: ['plans'] }, { what: 'the plans and the open workout', lost: ['plans', 'workout-sessions/active'] },
-])('Today and Workout do not say there is no plan when $what could not be read', async ({ lost }) => {
+])('Today and Workout do not say there is no plan when $what could not be read', async ({ lost, retry }) => {
   const server = await openSetup({ finished: true });
   server.plans = [starter];
   for (const route of lost) server.lose(`GET /v1/${route}`);
@@ -560,7 +561,7 @@ test.each([
   await fireEvent.press(screen.getByRole('tab', { name: 'Workout' })); await settle();
   expect(screen.queryByText('No plans yet.')).toBeNull();
   expect(screen.queryByText('Create a plan')).toBeNull();
-  await tryAgain();
+  await tryAgain(retry);
   expect(screen.getByTestId('a-start-plan-starter')).toHaveTextContent('Starter session', { exact: false });
 
   await fireEvent.press(screen.getByRole('tab', { name: 'Today' })); await settle();
