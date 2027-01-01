@@ -214,7 +214,7 @@ test('a finished deletion says so, lists what was kept and offers nothing more t
   const f = fixture();
   const kept = ['purchase_proofs', 'backups'];
   const done: DeletionReceipt = { ...disabled, phase: 'complete', localPurged: true, complete: true,
-    steps: [...disabled.steps, { category: 'bodyScans', status: 'pending', retain_until_ms: null }, { category: 'movementAssessments', status: 'pending', retain_until_ms: null }]
+    steps: [...disabled.steps, { category: 'coach', status: 'pending', retain_until_ms: null }, { category: 'bodyScans', status: 'pending', retain_until_ms: null }, { category: 'movementAssessments', status: 'pending', retain_until_ms: null }]
       .map(step => ({ ...step, status: kept.includes(step.category) ? 'retained' : step.category === 'community' ? 'not_applicable' : 'complete' })) };
   f.context.api.confirm = async () => { f.effects.push('confirm'); return done; };
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} />);
@@ -224,7 +224,7 @@ test('a finished deletion says so, lists what was kept and offers nothing more t
   await press(confirm);
   expect(await screen.findByText('Your account is deleted.')).toBeTruthy();
   expect(screen.getByText('Account deleted.')).toBeTruthy();
-  for (const line of ['Name, email and sign-in · Deleted', 'Body scans · Deleted', 'Form checks · Deleted', 'Community · Nothing saved',
+  for (const line of ['Name, email and sign-in · Deleted', 'Body scans · Deleted', 'Form checks · Deleted', 'Coach · Deleted', 'Community · Nothing saved',
     'Purchase records · Kept', 'Older server backups · Kept']) expect(screen.getByText(line)).toBeTruthy();
   expect(screen.queryByTestId('lifecycle-status-check')).toBeNull();
   expect(screen.queryByTestId('lifecycle-confirm')).toBeNull();

@@ -131,7 +131,7 @@ const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept'
 const categories = new Map(Object.entries({
   form_training_history: 'Profile, plans and workouts', phone_challenges: 'Phone codes',
   purchase_proofs: 'Purchase records', auth_identity: 'Name, email and sign-in', backups: 'Older server backups',
-  providers: 'Sign-in link in Form', bodyScans: 'Body scans', movementAssessments: 'Form checks', activity: 'Activity', community: 'Community', body: 'Body measurements',
+  providers: 'Sign-in link in Form', bodyScans: 'Body scans', movementAssessments: 'Form checks', activity: 'Activity', coach: 'Coach', community: 'Community', body: 'Body measurements',
   bugIntake: 'Issue reports', progressComparison: 'Progress comparisons', trainingFeedback: 'Training feedback',
   usage_limits: 'Usage records', wearables: 'Apple Health data',
 }));
