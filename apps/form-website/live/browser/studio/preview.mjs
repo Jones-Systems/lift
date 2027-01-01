@@ -205,10 +205,6 @@ function blockContent(block, context) {
   }
 }
 
-/** The website keeps today's workout and greeting at the top of Today, whatever the saved order. */
-export const leads = (block, { config, screen }) => screen === 'home' && (block.type === 'greeting' ||
-  block === config.home.blocks.find(item => item.type === 'workout' && item.settings.viewMode === 'today_card' && (!item.hidden || item === block)));
-
 function renderBlock(block, index, context) {
   const { id, type, hidden } = block;
   const { edit, screen, config, selectedTarget } = context;
@@ -226,7 +222,7 @@ function renderBlock(block, index, context) {
       ${button('move', icon('up'), -1, `aria-label="Move up" title="Move up" ${index ? '' : 'disabled'}`)}
       ${button('move', icon('down'), 1, `aria-label="Move down" title="Move down" ${index === page(config, screen).blocks.length - 1 ? 'disabled' : ''}`)}
     </div>
-    ${hidden ? `<p>Hidden${type === 'workout' && leads(block, context) ? ' in the phone app. The website still opens with today’s workout.' : ' · Select to show'}</p>` : `<div class="card" inert>${content}</div>`}
+    ${hidden ? `<p>Hidden · Select to show</p>` : `<div class="card" inert>${content}</div>`}
   </section>`;
 }
 

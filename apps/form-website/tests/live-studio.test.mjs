@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultUiConfig, validateUiConfig, layoutPresets, layoutConfig, createBlock, screenRules, uiConfigMaxBytes } from '../live/browser/studio/schema.mjs';
@@ -641,8 +642,9 @@ const editor = () => new StudioModel({ config: v2(), revision: 2 });
 
 test('v2 keeps independent looks out of v1 and detail out of both wire documents', () => {
   const m = editor(), ui = { step: 0, target: { screen: 'home' } };
-  assert.equal((renderPanel(m, ui).match(/Coming soon/g) ?? []).length, 3);
-  assert.doesNotMatch(renderPanel(model(), ui), /Coming soon|data-act="detail"/);
+  assert.equal((renderPanel(m, ui).match(/Early version/g) ?? []).length, 2);
+  assert.equal((renderPanel(m, ui).match(/Coming soon/g) ?? []).length, 1);
+  assert.doesNotMatch(renderPanel(model(), ui), /Early version|Coming soon|data-act="detail"/);
   assert.doesNotMatch(renderPanel(model(), { ...ui, step: 1 }), /New page|History/);
   assert.match(renderPanel(m, { ...ui, step: 1 }), /New page/);
   for (const [key, value] of Object.entries({ experience: 'clinical', lettering: 'formal', figure: 'anatomy' })) {
@@ -890,7 +892,7 @@ test('account pieces use exercise and plan names, and samples never stand in for
   assert.doesNotMatch(text, />goblet-squat|Full body A|Strength foundations/);
 });
 
-test('the Web preview opens Today like the website and says which controls only change the phone app', async () => {
+test('the Web preview opens Today like the website, and the undrawn figure can’t be chosen', async () => {
   const { numbers } = await account();
   const m = editor();
   Object.assign(m.flow, { numbers, sample: 'real', surface: 'web' });
@@ -900,8 +902,12 @@ test('the Web preview opens Today like the website and says which controls only 
   m.setHidden('home', 'workout', true);
   assert.match(today(), /class="card lead".*<h2>Today<\/h2>/s);
   assert.doesNotMatch(today(), /Welcome/);
-  m.setMode('edit');
-  assert.match(html(m), /The website still opens with today’s workout/);
-  assert.match(renderInspector(m, { screen: 'home', id: 'workout' }), /changes the phone app/);
   assert.match(renderPanel(m, { step: 0, target: { screen: 'home' } }), /data-val="anatomy"[^>]*disabled/);
+});
+
+test('the chosen text size starts inside the preview, where the app look can’t override it', () => {
+  const css = readFileSync(new URL('../live/browser/styles/studio-preview.css', import.meta.url), 'utf8');
+  const look = readFileSync(new URL('../live/browser/styles/app-look.css', import.meta.url), 'utf8');
+  assert.match(look, /:is\(#app, ?\.form-look\)\[data-lettering\] \{[^}]*font:/);
+  assert.match(css, /\.device > \* \{ font: 400 var\(--base\)/);
 });

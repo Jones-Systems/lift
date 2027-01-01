@@ -17,7 +17,8 @@
     --accent: var(--form-selection); --onAccent: var(--form-ink); --focus: var(--form-focus);
     --atmosphere: var(--form-atmosphere); --chart: var(--form-chart);
   }
-  .device.form-look[data-lettering] { font: 400 var(--base)/1.35 var(--font); }
+  /* app-look.css sets the device font with #app strength, so text size has to start one level inside it. */
+  .device > * { font: 400 var(--base)/1.35 var(--font); }
   .device[data-detail="advanced"] .stats strong { font-variant-numeric: tabular-nums; }
   .figure { width: 36%; flex: none; }
   .card:has(.greeting) { background: linear-gradient(115deg, var(--atmosphere), var(--paper)); }
