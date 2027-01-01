@@ -9,7 +9,7 @@ const files = '../../assets/welcome';
 const pages = [
   {id: 'takeover', script: 'takeover.mjs', name: 'The gentle takeover', tone: '#fcfbf7'},
   {id: 'section', script: 'inpage.mjs', name: 'Part of the page', tone: '#eaf2ef'},
-  {id: 'coach', script: 'coach.mjs', name: 'The coach asks', tone: '#f3ecdf'}
+  {id: 'coach', script: 'coach.mjs', name: 'The coach asks', tone: '#fcfbf7'}
 ];
 const menu = [['app', 'The app'], ['coach', 'The coach'], ['week', 'Your week'], ['care', 'Straight answers']];
 

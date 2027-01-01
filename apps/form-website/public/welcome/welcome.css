@@ -1,5 +1,5 @@
 /* The three welcome pages. One set of sections, three moods: paper with one warm sheet of light (takeover),
-   a deep tone that follows the answer (section), and a stone page with a margin for the coach (coach). */
+   a deep tone that follows the answer (section), and a light page on paper and quiet blue-grey with a margin for the coach (coach). */
 @font-face{font-family:"Bricolage";src:url("Bricolage700.ttf") format("truetype");font-weight:700;font-display:swap}
 @font-face{font-family:"Atkinson Next";src:url("../AtkinsonNext400.ttf") format("truetype");font-weight:400;font-display:swap}
 @font-face{font-family:"Atkinson Next";src:url("../AtkinsonNext600.ttf") format("truetype");font-weight:600;font-display:swap}
@@ -393,19 +393,19 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 
 @media(min-width:60.01rem) and (max-height:56rem){.s-question{padding-block:3rem 2rem}.s-question .q-pick{min-height:4.1rem;padding-block:.4rem}}
 
-/* WQ3: a quiet stone page, with the coach in the corner */
-.w-coach{--page:#f3ecdf}
-/* It opens on one deep tone with a short exchange. Its button stays in the header. */
-.w-coach .w-open{background:var(--deep);color:#fbf7ec;--fg:#fbf7ec;--soft:#cfddd4;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3}
+/* WQ3: a light page with the coach in the corner. Paper and one quiet blue-grey take turns, and green is the only accent. */
+.w-coach{--page:var(--paper);--quiet:#e4ecee;--card:#fffefb}
+/* It opens on the quiet tone with a short exchange. Its button stays in the header. */
+.w-coach .w-open{background:var(--quiet);--fg:var(--ink);--soft:#47635d}
 .w-coach .w-open h1{max-width:10ch}
 /* While the coach asks over it, the example steps aside instead of showing through at the edges. */
-.w-open-talk{--panel:#1f574b;transition:opacity .2s,visibility .2s}.is-under .w-open-talk{opacity:0;visibility:hidden}
+.w-open-talk{--panel:var(--card);transition:opacity .2s,visibility .2s}.is-under .w-open-talk{opacity:0;visibility:hidden}
 .w-open-talk .t-change{margin-top:1.2rem;padding:1.2rem 1.4rem;gap:.8rem 1.6rem;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
 .w-open-talk .t-line dt{font-size:1rem}.w-open-talk .t-line dd{font-size:clamp(1.25rem,1.9vw,1.6rem)}
-.w-open-talk .t-coach dd{color:var(--glow)}
+.w-open-talk .t-coach dd{color:var(--green)}
 .w-open-talk>p{margin-top:1.6rem;color:var(--soft);font-size:1.125rem}
 .w-coach .w-chip{display:none}
-.w-ask{background:var(--deep);color:#fbf7ec;box-shadow:none}
+.w-ask{background:var(--green);color:#fff;box-shadow:none}
 @media(min-width:60.01rem){
   .w-coach .w-open{padding-block:clamp(2.5rem,5.4vw,6.5rem) clamp(3rem,5.4vw,6rem)}
   .w-coach .w-open-in{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);column-gap:clamp(2rem,5vw,5rem)}
@@ -418,11 +418,9 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .w-open-talk{order:1;margin-top:1.8rem}.w-open-talk .t-log{gap:.8rem}.w-open-talk>p{margin-top:1rem}.w-coach .w-open-side{order:2;margin:1.8rem 0 0}
   .w-coach .w-open-side>p:first-child{font-size:1.1875rem;color:var(--soft)}.w-coach .w-open-act{margin-top:1.4rem}
 }
-.w-coach .w-sec{--panel:#fdf9f0}
-.w-coach [data-slot="2"]{--bg:#eae1cf;--panel:#f8f2e5}
-.w-coach [data-slot="4"]{--bg:#e3ebe5;--panel:#f7faf7}
-.w-coach [data-slot="5"]{--bg:#fcfbf7;--panel:#f3ecdf}
-.w-coach [data-slot="6"]{--bg:#f6e3bf;--soft:#3f5a50}
+.w-coach .w-sec{--panel:#eef3f3}
+.w-coach :is([data-slot="2"],[data-slot="4"],[data-slot="6"]){--bg:var(--quiet);--panel:var(--card)}
+.w-coach .p-tabs{background:#eef3f3}.w-coach .p-tabs [aria-pressed=true]{background:var(--green)}.w-coach .p-figure{background:#eef3f3}
 /* One reading column. On a wide screen the margin beside it belongs to the coach, so it never covers the words. */
 @media(min-width:60.01rem){
   .w-coach .s-day .w-body,.w-coach .s-app .w-body,.w-coach .s-record .w-body,.w-coach .s-care .w-body,.w-coach .talk,.w-coach .s-week .w-head{grid-template-columns:minmax(0,1fr)}
@@ -452,7 +450,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .corner>*{pointer-events:auto}
 .corner.is-away .corner-panel{opacity:0;visibility:hidden}
 @media(prefers-reduced-motion:no-preference){.corner[data-mode=note] .corner-panel{transition:opacity .2s,visibility .2s}}
-.corner-panel{width:min(27.5rem,100vw - 2rem);max-height:calc(100dvh - var(--bar) - 2.5rem);overflow:auto;padding:1.1rem 1.5rem 1.3rem;border-radius:2rem;background:var(--deep);--fg:#fbf7ec;--soft:#cfddd4;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3;color:var(--fg);box-shadow:0 0 0 1px rgb(251 247 236/.16),0 1.8rem 4rem -1.2rem rgb(11 38 33/.65)}
+.corner-panel{width:min(27.5rem,100vw - 2rem);max-height:calc(100dvh - var(--bar) - 2.5rem);overflow:auto;padding:1.1rem 1.5rem 1.3rem;border-radius:2rem;background:var(--card);--fg:var(--ink);--soft:#47635d;color:var(--fg);box-shadow:0 0 0 1px rgb(25 61 56/.16),0 1.6rem 3.4rem -1.2rem rgb(25 61 56/.4)}
 .corner-top{display:flex;align-items:center;justify-content:space-between}
 .corner-top h2{font-size:1.25rem}
 .corner-close{min-height:3rem;padding:0 .9rem;margin-right:-.9rem;border-radius:1.5rem;font-weight:600}
@@ -462,17 +460,17 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .corner .t-you dd{font-weight:400;color:var(--soft)}
 .corner-act{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.1rem}
 .c-picks{display:flex;flex-wrap:wrap;gap:.5rem;width:100%}
-.c-picks button{min-height:3.125rem;padding:.55rem 1.15rem;border-radius:1.5rem;background:#1f574b;text-align:left;line-height:1.25;font-weight:600;transition:background-color .2s}
-.c-picks [aria-pressed=true]{background:var(--glow);color:var(--ink)}
+.c-picks button{min-height:3.125rem;padding:.55rem 1.15rem;border-radius:1.5rem;background:var(--quiet);text-align:left;line-height:1.25;font-weight:600;transition:background-color .2s}
+.c-picks [aria-pressed=true]{background:var(--green);color:#fff}
 .corner-act .w-btn{min-height:3.125rem;padding:.5rem 1.25rem}
 .corner-row{display:flex;flex-wrap:wrap;gap:.6rem}
 .corner:not(.is-brief) [data-coach-do=more],.is-brief .c-picks,.is-brief .corner-note{display:none}
 .corner-note{margin-top:1rem;font-size:1rem;color:var(--soft)}
-@media(hover:hover){.c-picks button:not([aria-pressed=true]):hover{background:#29675a}}
+@media(hover:hover){.c-picks button:not([aria-pressed=true]):hover{background:#d3dfe1}}
 @media(min-width:75rem){
   .corner{right:max(var(--gut),calc((100vw - 76rem)/2));bottom:2rem;width:24rem}
   .corner-panel{width:100%}
-  .corner[data-mode=note] .corner-panel{background:none;box-shadow:none;border-radius:0;padding:0;overflow:visible;--fg:var(--ink);--soft:#47635d;--act:var(--green);--act-text:#fff;--ring:#0b6957}
+  .corner[data-mode=note] .corner-panel{background:none;box-shadow:none;border-radius:0;padding:0;overflow:visible}
   .corner[data-mode=note] .corner-note{display:none}
   .corner[data-mode=note] .t-line dd{font-size:1.4375rem;line-height:1.38;font-weight:400}
 }
@@ -514,6 +512,9 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .how-key{display:flex;flex-wrap:wrap;gap:.2rem 1.4rem}.how-bar :is(button,.how-key span){white-space:nowrap}
 .how-key span::before{content:"";display:inline-block;width:1.3rem;height:.8rem;margin-right:.45rem;border:3px solid #f2c75c;border-radius:.3rem;vertical-align:-.05em}
 .how-key .k-fit::before{border-color:#7fdcc2}.how-key .k-ahead::before{border-style:dashed}
+/* On the coach's page this line is light too, and its key has the colors of the outlines. */
+.w-coach .how-bar{background:var(--card);color:var(--ink);--ring:#0b6957;box-shadow:0 0 0 1px rgb(25 61 56/.16)}
+.w-coach .how-key span::before{border-color:#8a6a1f}.w-coach .how-key .k-fit::before{border-color:#0b8a70}
 
 @media(max-width:70rem){.week-days{grid-template-columns:1fr;gap:.35rem}.d-day{display:grid;grid-template-columns:7.5rem minmax(0,1fr) auto;align-items:center;min-height:4.125rem;padding:.35rem .5rem .35rem 1.2rem;gap:.8rem}.d-what,.d-free{margin:0}.d-day button{margin:0;padding:0 1.2rem}@keyframes w-settle{from{transform:translateY(-1.8rem);opacity:.2}}}
 @media(max-width:74.99rem){
@@ -574,7 +575,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .bar-long{display:none}.bar-short{display:inline}
   .fitbar{gap:.5rem;line-height:1.3;font-size:1rem;min-height:3.5rem;padding-block:.25rem}.fitbar button{padding:0 .85rem}.fitbar-act{margin-right:-.85rem}
   .corner{right:.8rem;left:.8rem;bottom:.8rem}
-  .corner-panel{width:100%;max-height:min(34rem,72dvh);padding:.7rem 1.2rem 1.1rem}
+  .corner-panel{width:100%;max-height:min(38rem,78dvh);padding:.7rem 1.2rem 1.1rem}
   .corner .t-line dd{font-size:1.1875rem}
   .corner-act{margin-top:.8rem}
   .c-picks{gap:.45rem}.c-picks button{padding-inline:1rem}
@@ -596,4 +597,27 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .fitbar{position:static;flex-direction:column;align-items:stretch}.fitbar-act{flex-wrap:wrap;margin-right:0}
   .s-question .q-pick{margin-inline:0;width:100%;padding-inline:.4rem}.q-next a{margin-inline:0;padding-inline:0}
   .corner{left:.6rem;right:.6rem;width:auto}.corner-panel{min-width:0;overflow-wrap:anywhere;max-height:80dvh}
+}
+/* On the coach's page the line that explains the page never covers the headline, and its round buttons stay round in large text. */
+.w-coach .w-step button{width:max(44px,1.9rem);height:max(44px,1.9rem)}
+@media(min-width:17.01rem){:is([data-how-on].w-coach,[data-how-on] .w-coach) .w-open{padding-top:calc(3.5rem + clamp(2.4rem,5.4vw,6.5rem))}}
+@media(max-width:23rem){
+  :is([data-how-on].w-coach,[data-how-on] .w-coach) .w-open{padding-top:7.4rem}
+  .w-coach .p-sets{grid-auto-flow:row}.w-coach .p-sets li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 .6rem}
+}
+/* The coach's page at that size: long words fit the screen, choices stand under each other, and the menu opens in the page. */
+@media(max-width:17rem){
+  html:has(.w-coach){scroll-padding-top:1rem}:is([data-how-on].w-coach,[data-how-on] .w-coach) .w-open{padding-top:2.4rem}
+  .w-coach .w-header{position:relative;z-index:25}.w-coach .w-nav a,.w-coach .w-how{white-space:normal}
+  .w-coach .w-open h1{font-size:min(2.9rem,19.5vw)}.w-coach .w-head h2{font-size:min(2.1rem,14.5vw)}.w-coach .s-end h2{font-size:min(2.6rem,16vw)}
+  .w-coach .t-change{grid-template-columns:minmax(0,1fr)}.w-coach .t-act{flex-wrap:wrap}
+  /* The unit stands above its number, so it never squeezes the bar it belongs to. */
+  .w-coach .r-value{position:relative}.w-coach .r-value small{position:absolute;right:0;bottom:100%;white-space:nowrap}
+  .w-coach .w-choice{flex-direction:column;align-items:stretch}.w-coach .w-choice button{flex:none}
+  .w-coach .phone-screen{padding-inline:.8rem}.w-coach .p-body{min-width:0}.w-coach .p-last{flex-wrap:wrap}
+  [data-how-on] .w-coach .w-tag,[data-how-on].w-coach .w-tag{position:static;margin-bottom:1.5rem}
+  .w-coach .p-tabs button{flex:1 1 auto;font-size:1rem}
+  .w-coach .p-person[data-figure]{width:100%;margin:0 auto}
+  .w-coach .w-step button{width:56px;height:56px}
+  .w-coach .how-bar{top:auto;bottom:0;max-height:60dvh;overflow:auto}.w-coach .how-key span{white-space:normal}.w-coach .how-act{margin-left:-.6rem}.w-coach .how-more{padding-left:0}
 }

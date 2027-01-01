@@ -6,6 +6,8 @@
   "state": "ready",
   "summary": "The page opens with a short exchange with the coach. Later the coach asks one question and shapes the parts of the page ahead of you.",
   "changes": [
+    "The page is now light from top to bottom: paper and one quiet blue-grey take turns behind dark words, green is the only accent, and the opening, the coach's panel and the line that explains the page are no longer dark.",
+    "With very large text on a phone, headings, choices, sets and the menu now fit the screen.",
     "The opening exchange works: accept the coach's change, and the app screen and the week show it too. Undo takes it back everywhere, and a reload keeps it.",
     "After some reading the coach asks its one question, without taking over the keyboard. On a wide screen it has a margin of its own, and it folds away once you read on.",
     "On a phone it first shows one short question at the bottom, and opens the answers only if you want them.",
