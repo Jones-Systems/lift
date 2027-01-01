@@ -16,8 +16,8 @@ const HAND: readonly Kit[] = ['dumbbells', 'kettlebell'];
 
 const OPTIONS: Record<Pattern, readonly Option[]> = {
   legs: [
-    { id: 'goblet-squat', needs: [HAND], asks: ['grip', 'balance'], strain: ['knees', 'hips', 'back'], level: 'some', loaded: true, why: 'Strong thighs and hips for lifting and carrying.' },
-    { id: 'bodyweight-squat', strain: ['knees', 'hips'], level: 'some', why: 'Sitting down and standing up, without the chair.' },
+    { id: 'goblet-squat', needs: [HAND], asks: ['grip', 'balance', 'stand'], strain: ['knees', 'hips', 'back'], level: 'some', loaded: true, why: 'Strong thighs and hips for lifting and carrying.' },
+    { id: 'bodyweight-squat', asks: ['stand'], strain: ['knees', 'hips'], level: 'some', why: 'Sitting down and standing up, without the chair.' },
     { id: 'sit-to-stand', strain: ['knees', 'hips'], why: 'Getting up, stairs and low sofas all use this one.' },
     { id: 'sit-to-stand', how: 'From a higher seat', why: 'The same strength, with a shorter way up.', kinder: 'A higher seat asks less of' },
   ],
@@ -43,9 +43,9 @@ const OPTIONS: Record<Pattern, readonly Option[]> = {
   step: [
     { id: 'step-up', needs: [['step', 'stairs']], asks: ['balance'], strain: ['knees', 'hips', 'ankles'], why: 'Exactly what stairs and curbs ask for.' },
     { id: 'reverse-lunge', asks: ['balance'], strain: ['knees', 'hips', 'ankles'], level: 'regular', why: 'Strength on one leg at a time.' },
-    { id: 'standing-march', asks: ['balance'], strain: ['hips'], why: 'Steadiness while one foot is off the floor.' },
-    { id: 'standing-march', how: 'With a hand on the counter', strain: ['hips'], why: 'Steadier feet, with something solid beside you.' },
-    { id: 'standing-march', how: 'Low knees, a hand on the counter', why: 'Steadier feet in a smaller range.', kinder: 'Keeping your knees low asks less of' },
+    { id: 'standing-march', asks: ['balance', 'stand'], strain: ['hips'], why: 'Steadiness while one foot is off the floor.' },
+    { id: 'standing-march', how: 'With a hand on the counter', asks: ['stand'], strain: ['hips'], why: 'Steadier feet, with something solid beside you.' },
+    { id: 'standing-march', how: 'Low knees, a hand on the counter', asks: ['stand'], why: 'Steadier feet in a smaller range.', kinder: 'Keeping your knees low asks less of' },
   ],
   calf: [
     { id: 'calf-raise', asks: ['balance'], strain: ['ankles'], why: 'A springier step on hills and stairs.' },
@@ -98,7 +98,8 @@ export type PlanMove = Readonly<{
 }>;
 export type Session = Readonly<{ effort: Effort; minutes: number; moves: readonly PlanMove[]; rest: number; feel: string; cool: string }>;
 
-export const limitsOf = (a: Answers): Partial<Record<Limit, 'cant' | 'help' | 'rather'>> => ({ ...Object.fromEntries(a.doctorLimits.map((l) => [l, 'cant'])), ...a.limits });
+/** What a doctor said wins over what someone says about it. */
+export const limitsOf = (a: Answers): Partial<Record<Limit, 'cant' | 'help' | 'rather'>> => ({ ...a.limits, ...Object.fromEntries(a.doctorLimits.map((l) => [l, 'cant'])) });
 const careOf = (a: Answers): Area[] => [...new Set([...a.care, ...a.doctorAreas])];
 const meets = (o: Option, kit: readonly Kit[]): boolean => (o.needs ?? []).every((group) => group.some((k) => kit.includes(k)));
 const knows = (o: Option, start: Start | null): boolean => !o.level || (o.level === 'some' ? start === 'returning' || start === 'regular' : start === 'regular');
@@ -108,7 +109,11 @@ function blockedBy(o: Pick<Option, 'asks'>, a: Answers): Limit | null { const l 
 function choose(pattern: Pattern, a: Answers, kit: readonly Kit[]): { option: Option; instead: PlanMove['instead'] } | { gone: string } | null {
   const held = isHeld(a) ? a.care : [];
   if (TOUCHES[pattern].some((x) => held.includes(x))) return { gone: `No ${PATTERN_WORDS[pattern]} until you’ve had your ${areaWords(TOUCHES[pattern].filter((x) => held.includes(x)))} checked.` };
-  const care = careOf(a), able = OPTIONS[pattern].filter((o) => meets(o, kit) && knows(o, a.start) && (o.only?.(a) ?? true));
+  // What a doctor named is left alone altogether, not only made easier.
+  if (TOUCHES[pattern].some((x) => a.doctorAreas.includes(x))) return { gone: `No ${PATTERN_WORDS[pattern]}, because a doctor told you to protect your ${areaWords(TOUCHES[pattern].filter((x) => a.doctorAreas.includes(x)))}.` };
+  // Holding a weight loads the wrists in every kind of movement.
+  const wrists = [...held, ...a.doctorAreas].includes('wrists');
+  const care = careOf(a), able = OPTIONS[pattern].filter((o) => meets(o, kit) && knows(o, a.start) && (o.only?.(a) ?? true) && !(wrists && o.loaded));
   const best = able.find((o) => !o.kinder), option = able.find((o) => !blockedBy(o, a) && !(o.strain ?? []).some((x) => care.includes(x)));
   if (!best) return null;
   const limit = blockedBy(best, a), sore = (best.strain ?? []).filter((x) => care.includes(x));
@@ -170,7 +175,7 @@ export function swapFor(a: Answers, limit: Limit): { from: string; to: string; h
 }
 export const LIMIT_EFFECT: Record<Limit, string> = {
   floor: 'Nothing on the floor. Push-ups use a wall, and stretches are standing or seated.', kneel: 'No kneeling in any exercise or stretch.', lie: 'Nothing lying down, in any exercise or stretch.', overhead: 'Arms stay at shoulder height or below.',
-  bend: 'No bent-over rows or hip hinges. Your hips work another way.', grip: 'Nothing heavy to hold. Your own weight does the work.', stand: 'You sit down for every rest between sets.', balance: 'Something solid to hold whenever one foot is off the floor.',
+  bend: 'No bent-over rows or hip hinges. Your hips work another way.', grip: 'Nothing heavy to hold. Your own weight does the work.', stand: 'Less time on your feet, and you sit down for every rest.', balance: 'Something solid to hold whenever one foot is off the floor.',
 };
 const said = (o: Option) => `${nameOf(o.id).toLowerCase()}${o.how ? `, ${o.how.charAt(0).toLowerCase()}${o.how.slice(1)},` : ''}`;
 export function careEffect(a: Answers, area: Area): string {

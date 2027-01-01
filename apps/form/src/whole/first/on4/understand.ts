@@ -156,7 +156,7 @@ export function understand(step: Step, raw: string, base: Answers): Heard {
     const { limits, named } = readLimits(text, {}), areas = pickAll(text, AREA_WORDS, []).named, lifting = /\b(heavy|lift\w*|strain\w*|blood pressure|heart|pressure|surgery|replac\w*|avoid|told me|said|shouldn'?t|careful)\b/.test(text);
     if (!named.length && !areas.length && !lifting) return /\b(no|nope|nothing|none|never)\b/.test(text) ? ok(['No'], { doctor: 'no', doctorNote: '', doctorLimits: [], doctorAreas: [] }) : /\b(yes|yeah)\b/.test(text) ? ok(['Yes'], { doctor: 'yes' }) : NONE;
     const list = (Object.keys(limits) as Limit[]).filter((l) => named.includes(l));
-    return ok([...list.map((l) => `Avoid ${LIMITS.find((x) => x.id === l)!.words}`), ...(areas.length ? [`Go easy on: ${areas.map((x) => AREAS.find((y) => y.id === x)!.noun).join(', ')}`] : []), ...(list.length || areas.length ? [] : ['Saved in your words'])], { doctor: 'yes', doctorNote: raw.trim(), doctorLimits: list, doctorAreas: areas });
+    return ok([...list.map((l) => `Avoid ${LIMITS.find((x) => x.id === l)!.words}`), ...(areas.length ? [`Avoid loading your ${areas.map((x) => AREAS.find((y) => y.id === x)!.noun).join(', ')}`] : []), ...(list.length || areas.length ? [] : ['Saved in your words'])], { doctor: 'yes', doctorNote: raw.trim(), doctorLimits: list, doctorAreas: areas });
   }
   if (step === 'days') {
     let days: DayKey[] = [...base.days], fresh = false; const tweaks = { ...base.tweaks }, patch: { minutes?: Minutes; time?: number } = {}, found: string[] = [], changed: string[] = []; let hit = false;

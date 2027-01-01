@@ -77,6 +77,21 @@ describe('the plan', () => {
       expect(leftOut(a).some((x) => /checked/.test(x))).toBe(true);
     }
   });
+  test('everything the app is given passes its own rule: sore places, a doctor’s words, and help or rather not', () => {
+    const passes = (a: Answers, label: string) => { const facts = fromFirst(sample(), resultFor(a)); for (const w of facts.workouts) for (const m of w.moves) expect([label, m.id, fits(facts, m.id)]).toEqual([label, m.id, true]); return facts; };
+    for (const kit of kits) for (const start of ['new', 'returning', 'regular'] as Start[]) {
+      const base: Answers = { ...DEMO_ANSWERS, start, care: [], limits: {}, kit: { home: kit, gym: [], outdoors: [] }, minutes: 45, goals: ['stronger', 'balance'] };
+      for (const { id } of AREAS) {
+        passes({ ...base, care: [id], worsening: 'no' }, `careful ${id}`);
+        const told = { ...base, doctor: 'yes' as const, doctorNote: `protect my ${id}`, doctorAreas: [id] };
+        expect(passes(told, `doctor ${id}`).areas.body).toMatchObject({ sore: [{ feel: 'wait' }], avoid: `protect my ${id}` });
+        expect(leftOut(told).some((x) => /a doctor told you/.test(x))).toBe(true);
+      }
+      for (const { id } of LIMITS) for (const level of ['cant', 'help', 'rather'] as const) expect(passes({ ...base, limits: { [id]: level } }, `${level} ${id}`).profile[({ cant: 'limits', help: 'helped', rather: 'rather' } as const)[level]]).toEqual([id]);
+    }
+    // A doctor’s “no” is never softened by what someone says about it.
+    expect(resultFor({ ...DEMO_ANSWERS, limits: { overhead: 'help' }, doctor: 'yes', doctorLimits: ['overhead'] })).toMatchObject({ limits: ['overhead'], helped: [] });
+  });
   test('age changes rest, and every goal changes the plan', () => {
     expect(restFor({ ...DEMO_ANSWERS, age: 70 })).toBeGreaterThan(restFor({ ...DEMO_ANSWERS, age: 40 }));
     expect(restFor({ ...DEMO_ANSWERS, age: null })).toBe(90);
