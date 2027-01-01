@@ -1,6 +1,7 @@
 // What Coach knows about you, from the first conversation and everything said since. Read it, change it, or tell Coach more.
 // The list, the box and the talking page are the same ones first launch uses.
 import { useState } from 'react';
+import { View } from 'react-native';
 import { useForm } from '../../core/store';
 import type { Screens } from '../../core/screen';
 import { carryOn, keep, keptOf, tell } from '../../first/on20/keep';
@@ -22,9 +23,10 @@ function About() {
     <AboutList session={carryOn(kept)} onChange={(next, said) => change(said === 'Changed.' ? 'Changed. Your plan follows.' : said, (f) => keep(f, next.known))} />
   </Page>;
 }
+const fill = { flex: 1 } as const;
 function Tell() {
   const { s, back } = useForm(), { top, bottom } = useSpot(), session = carryOn(keptOf(s)), telling = useTell();
-  return <Talking ask={session.ask} known={session.known} units={session.units} speech="My right wrist is sore too." who="Sample voice" top={top} bottom={bottom} onDone={(words) => { back(); telling(words); }} onType={back} onWho={() => undefined} />;
+  return <View testID="tell-coach" style={fill}><Talking ask={session.ask} known={session.known} units={session.units} speech="My right wrist is sore too." who="Sample voice" top={top} bottom={bottom} onDone={(words) => { back(); telling(words); }} onType={back} onWho={() => undefined} /></View>;
 }
 export const screens: Screens = {
   'about-you': { title: 'About you', Component: About, place: 'page', tab: 'more', lift: 76 },
