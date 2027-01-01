@@ -19,6 +19,12 @@ export async function catalog(ctx, sessionId) {
   return [...standard.items.filter(item => !item.id.startsWith('cx_')),...own.items]
 }
 
+// Display names for every exercise this member can see.
+export async function exerciseNames(ctx) {
+  const items = ctx.exercises ?? await catalog(ctx).catch(() => [])
+  return new Map(items.map(item => [item.id,item.name]))
+}
+
 export function customCommand(item, fields, key = crypto.randomUUID()) {
   const path = custom + (item ? '/' + encodeURIComponent(item.id) : '')
   if (!item) return [path,'POST',fields,key]
@@ -203,7 +209,7 @@ export async function exercises(root,ctx) {
     })
     root.querySelector('output').textContent = matches.length+(matches.length===1?' exercise':' exercises')
     list.innerHTML = matches.map((x,i) => `<button data-id="${h(x.id)}" data-index="${i}" aria-pressed="${current===x}">
-      ${h(x.name)}<small>${h(exerciseTags(x).equipment.join(', '))} ${x.id.startsWith('cx_')?'· Yours':''}${x.retired?' · Retired':''}</small></button>`).join('') ||
+      ${h(x.name)}<small>${h([exerciseTags(x).equipment.join(', '),x.id.startsWith('cx_') && 'Yours',x.retired && 'Retired'].filter(Boolean).join(' · '))}</small></button>`).join('') ||
       '<p>No matching exercises. Try a different name or clear the filters.</p>'
     if (!panel.querySelector('form.tr-stack') && !matches.includes(current)) open(matches[0],false)
     list.onclick = e => {

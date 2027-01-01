@@ -1,7 +1,7 @@
 import { webShortcuts } from '../studio/schema.mjs';
 import { chartInteractions, escape as h, formatWeight, dayLabel } from './charts.mjs';
-import { catalog, exerciseName } from './exercises.mjs';
-import { dashboard } from './home.mjs';
+import { exerciseName, exerciseNames } from './exercises.mjs';
+import { activePath, dashboard } from './home.mjs';
 import { civil } from './calendar.mjs';
 import { plans } from './plans.mjs';
 import { history, report, trendsPath } from './reports.mjs';
@@ -71,25 +71,26 @@ export async function totals(node, ctx, byMovement) {
   const summary = row => [count(row.confirmedSets, 'set'), count(row.repetitions, 'rep'),
     row.volumeKg === 0 ? '0 ' + ctx.unit : formatWeight(row.volumeKg, ctx.unit)].join(' · ');
   if (byMovement) {
-    const names = new Map((ctx.exercises ?? await catalog(ctx).catch(() => [])).map(item => [item.id, item.name]));
+    const names = await exerciseNames(ctx);
     node.innerHTML = '<h2>By movement</h2>' + (stats.byExercise.map(row =>
       '<p>' + h(exerciseName(row.exerciseId, names)) + ' · ' + summary(row) + '</p>').join('') || 'No sets yet');
   } else node.innerHTML = '<h2>All time</h2><strong class="report-number">' +
     count(stats.completedSessions, 'workout') + '</strong><p>' + summary(stats) + '</p>';
-  if (stats.includesActiveConfirmedSets)
-    node.insertAdjacentHTML('beforeend', '<p>Includes confirmed sets from active workouts.</p>');
+  // The flag describes the totals in general. Only mention it while a workout is open.
+  if (stats.includesActiveConfirmedSets && (await ctx.get(activePath).catch(() => null))?.session)
+    node.insertAdjacentHTML('beforeend', '<p>Includes sets from your workout in progress.</p>');
 }
 
 function piece(node, block, ctx) {
   const { type, settings = {} } = block;
   switch (type) {
     case 'report': return report(node, ctx, { ...settings, viewMode: node.dataset.size });
-    case 'recent_workouts': return history(node, ctx, settings.count);
+    case 'recent_workouts': return exerciseNames(ctx).then(names => history(node, { ...ctx, names }, settings.count));
     case 'form_checks': return checks(node, ctx);
     case 'totals':
     case 'by_movement': return totals(node, ctx, type === 'by_movement');
     case 'trends_link':
-      node.innerHTML = '<button>Explore trends</button>';
+      node.innerHTML = '<h2>Trends</h2><p>See how your training changes over time.</p><button>Explore trends</button>';
       node.querySelector('button').onclick = () => {
         node.dataset.size = 'chart';
         report(node, ctx, { range: 'weekly', viewMode: 'chart',

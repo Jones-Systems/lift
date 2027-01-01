@@ -1,6 +1,6 @@
 import { civil, historyPath } from './calendar.mjs'
 import { canonicalLoad, dayLabel, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { catalog, exerciseName, frozenNames } from './exercises.mjs'
+import { exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { setCommand } from './workouts.mjs'
 
 const pageSize = 8
@@ -115,8 +115,7 @@ function filter(name,label,choices) {
 }
 
 export async function historyView(root,ctx) {
-  const library = ctx.exercises ?? await catalog(ctx).catch(() => [])
-  const names = new Map(library.map(item => [item.id,item.name]))
+  const names = await exerciseNames(ctx)
   const sessions = [], months = new Map(), plans = new Map(), exercises = new Map()
   const cursors = new Set()
   let before
@@ -145,11 +144,12 @@ export async function historyView(root,ctx) {
   const find = selector => root.querySelector(selector)
   const form = find('form'), list = find('.history-list'), more = find('[data-more]')
   const split = find('.history-browser'), detail = find('[data-detail]')
+  form.hidden = !sessions.length
   let limit = pageSize, filtered = sessions, selected
   function drawList() {
     find('[role=status]').textContent = filtered.length+' workout'+(filtered.length === 1 ? '' : 's')
     list.innerHTML = historyList(filtered.slice(0,limit),ctx.zone,selected?.id) ||
-      (sessions.length ? 'No workouts match these filters.' : 'Your workouts will appear here.')
+      (sessions.length ? 'No workouts match these filters.' : '<p>Your workouts will appear here.</p><a href="/app/workouts/">Choose a workout</a>')
     more.hidden = limit >= filtered.length
     find('.history-detail').hidden = !selected
   }

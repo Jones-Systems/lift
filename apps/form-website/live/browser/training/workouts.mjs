@@ -1,5 +1,5 @@
 import { canonicalLoad, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { civil, historyPath, schedulePath, sessionDetails, setLabel } from './calendar.mjs'
+import { civil, counted, historyPath, schedulePath, sessionDetails, setLabel } from './calendar.mjs'
 import { catalog, constraints, cueEditor, customPath, exerciseFigure, exerciseName } from './exercises.mjs'
 import { movementList, plans, planSummary } from './plans.mjs'
 import { activePath, dashboard, visibleBlocks } from './home.mjs'
@@ -94,6 +94,7 @@ const reason = error => ({
   set_limit_reached:'This movement already has 100 sets.',
   stale_revision:'The workout changed on another device.',
   session_completed:'The workout has already ended.',
+  session_has_sets:'Sets were saved on another device.',
   invalid_request:'Check the set details.'
 })[error.code] ?? 'The server declined this change.'
 
@@ -161,7 +162,7 @@ export async function workouts(root,ctx,preferred) {
   if (blocks.length) dashboard(root.querySelector('[data-more]'),{...ctx,config:{...ctx.config,workouts:{blocks}}},'workouts',start)
   if (session) {
     ready.innerHTML = `<div class="tr-card tr-mat"><small>In progress</small><h2>${h(session.planSnapshot.name)}</h2>
-      <p>${computeWorkoutDiff(session).confirmed} sets saved</p><button class="tr-primary">Resume workout</button></div>`
+      <p>${counted(computeWorkoutDiff(session).confirmed,'set')} saved</p><button class="tr-primary">Resume workout</button></div>`
     ready.querySelector('button').onclick = () => start(session,true)
     return
   }
@@ -222,12 +223,13 @@ function logger(root,ctx,session,library) {
     <nav class="tr-progress" aria-label="Movements"></nav>
     <div class="tr-session"><section class="tr-card tr-stage"><div data-heading class="tr-stack"></div><div data-cues></div></section>
     <section class="tr-card tr-logger"><h3>${h(session.planSnapshot.name)}</h3>
-      <div class="tr-row tr-between"><button data-prev>Previous set</button><button data-forward>Next set</button></div>
       <p role="status" aria-live="polite" data-feedback></p><div data-pending aria-live="polite"></div>
       <p role="alert" id="workout-status"></p><div data-entry></div>
+      <div class="tr-row tr-between"><button data-prev>Previous set</button><button data-forward>Next set</button></div>
       <div class="tr-card tr-rest"></div><div data-sets></div>
       <small>Enter confirms · Shift+Enter saves a draft · Only confirmed sets count toward your stats.</small>
-      <button data-finish aria-describedby="workout-status">Finish workout</button></section>
+      <button data-finish aria-describedby="workout-status">Finish workout</button>
+      <button data-abandon hidden>Discard workout</button></section>
       <button class="tr-primary tr-mobile-save" form="tr-active-entry">Confirm set</button></div>
       <dialog class="tr-dialog"></dialog></div>`
   const find = selector => root.querySelector(selector)
@@ -246,12 +248,14 @@ function logger(root,ctx,session,library) {
     find('[data-elapsed]').textContent = clockText(seconds)
   }
   function stop() { timer?.stop(); clearInterval(clock) }
-  function ask(title,message,action,confirmAction) {
+  function ask(title,message,action,confirmAction,offerDiscard = false) {
     dialog.innerHTML = `<div class="tr-stack"><h2>${title}</h2><p>${message}</p>
-      <button data-keep autofocus>Keep logging</button><button data-confirm>${action}</button></div>`
+      <button data-keep autofocus>Keep logging</button>${offerDiscard?'<button data-drop>Discard workout</button>':''}
+      <button data-confirm>${action}</button></div>`
     dialog.setAttribute('aria-label',title)
     dialog.querySelector('[data-keep]').onclick = () => dialog.close()
     dialog.querySelector('[data-confirm]').onclick = () => { dialog.close(); return confirmAction() }
+    if (offerDiscard) dialog.querySelector('[data-drop]').onclick = () => { dialog.close(); return discard() }
     dialog.showModal()
   }
   find('[data-back]').onclick = () => {
@@ -296,7 +300,7 @@ function logger(root,ctx,session,library) {
     index = i
     editing = null
     const o = selected(), exercise = library.get(o.exerciseId)
-    find('[data-heading]').innerHTML = `<h2>${name(o)}</h2><p>${h(o.target.setTarget)} sets · ${h(o.target.repMin)}–${h(o.target.repMax)} reps · ${h(exercise?.loadLabel)}</p>
+    find('[data-heading]').innerHTML = `<h2>${name(o)}</h2><p>${h(counted(o.target.setTarget,'set'))} · ${h(o.target.repMin)}–${h(o.target.repMax)} reps · ${h(exercise?.loadLabel)}</p>
       ${exerciseFigure(exercise)}${exercise ? constraints(exercise) : '<p>Movement unavailable. Check safety notes before logging.</p>'}`
     if (!cues.hidden) {
       cues.replaceChildren()
@@ -339,14 +343,17 @@ function logger(root,ctx,session,library) {
     stop()
     const diff = computeWorkoutDiff(session)
     root.innerHTML = `<p role="alert"></p><div data-pending>${pendingRows()}</div>
-      <section class="tr-card tr-summary"><h2>Workout finished</h2><h3>${h(session.planSnapshot.name)}</h3>
+      <section class="tr-card tr-summary"><h2 tabindex="-1">Workout finished</h2><h3>${h(session.planSnapshot.name)}</h3>
       <div class="tr-row"><strong>${diff.confirmed} saved</strong><strong>${diff.planned} planned</strong><strong>${diff.remaining} remaining</strong></div>
       ${sessionDetails(session,ctx,ctx.names)}
       <div class="tr-row"><button data-review>See this workout</button><a href="/app/reports/">See progress</a><a href="/app/home/">Done</a></div></section>`
     find('[data-review]').onclick = () => { find('details').open = true; find('summary').focus() }
     find('[data-pending]').onclick = onPending
     alert = find('[role=alert]')
+    find('h2').focus?.()
   }
+  // Any set, even a removed one, keeps the workout: the server refuses to discard it.
+  const untouched = () => !session.sets.length && !pending.size && !requiredRevision && !completionKey
   function drawRows() {
     if (session.status==='completed') {
       if (!requiredRevision) return summary()
@@ -356,6 +363,7 @@ function logger(root,ctx,session,library) {
         ${s.status==='voided' ? '' : `<button data-edit="${h(s.id)}">Edit</button><button data-void="${h(s.id)}">Remove</button>`}</div>`).join('')
     }
     find('[data-pending]').innerHTML = pendingRows()
+    if (session.status!=='completed') find('[data-abandon]').hidden = !untouched()
   }
   find('[data-sets]').onclick = e => {
     const {edit,void:id} = e.target.dataset
@@ -409,8 +417,13 @@ function logger(root,ctx,session,library) {
       if (current.id!==session.id || !Array.isArray(current.sets) || !(current.revision>=requiredRevision))
         throw new Error('Stale workout')
       Object.assign(session,current)
-    } catch {
+    } catch (error) {
       if (ticket!==refreshTicket || ctx.signal.aborted) return
+      if (error?.status===404) {
+        stop()
+        alert.innerHTML = 'This workout was discarded on another device. <a href="/app/workouts/">Back to workouts</a>'
+        return
+      }
       alert.innerHTML = 'Couldn’t refresh workout. <button>Retry refresh</button>'
       alert.querySelector('button').onclick = () => refresh()
       return
@@ -577,14 +590,41 @@ function logger(root,ctx,session,library) {
     if (completionKey) return complete()
     const diff = computeWorkoutDiff(session)
     ask(diff.confirmed?'Finish workout?':'No sets confirmed',
-      diff.confirmed ? diff.confirmed+' confirmed sets. '+diff.remaining+' planned sets remain unlogged.' :
-        'This will save an empty workout in your history. Draft and removed sets won’t count.',
-      diff.confirmed?'Finish workout':'Save empty workout',complete)
+      diff.confirmed ? counted(diff.confirmed,'confirmed set')+'. '+(diff.remaining ? counted(diff.remaining,'planned set')+' still unlogged.' : 'Everything planned is logged.') :
+        (untouched()?'Started by accident? Discard it and nothing is saved. Or save':'This will save')+
+        ' an empty workout in your history. Draft and removed sets won’t count.',
+      diff.confirmed?'Finish workout':'Save empty workout',complete,untouched())
+  }
+  const abandon = find('[data-abandon]')
+  let discardKey
+  abandon.onclick = () => discardKey ? discard() :
+    ask('Discard this workout?','Nothing has been logged. It won’t appear in your history, and you can start again any time.','Discard workout',discard)
+  async function discard() {
+    if (!untouched() || abandon.disabled) return
+    discardKey ??= crypto.randomUUID()
+    abandon.disabled = finish.disabled = true
+    lockEntry(true)
+    try {
+      await ctx.request(path(session)+'/discard','POST',{},discardKey)
+      stop()
+      ctx.navigate('workouts')
+    } catch (error) {
+      if (ctx.signal.aborted) return
+      abandon.disabled = false
+      if (rejected(error)) {
+        rejections.set(discardKey,`Workout not discarded. ${reason(error)} (${error.code ?? error.status})`)
+        discardKey = undefined
+        return refresh()
+      }
+      // It may be gone already, so nothing can be logged until the answer is known.
+      alert.textContent = 'Discard unconfirmed. Choose Discard workout again to confirm.'
+    }
   }
   async function complete() {
     if (requiredRevision || pending.size || finish.disabled) return
     completionKey ??= crypto.randomUUID()
     finish.disabled = true
+    abandon.hidden = true
     lockEntry(true)
     try {
       const result = await ctx.request(path(session)+'/complete','POST',{expectedRevision:session.revision},completionKey)

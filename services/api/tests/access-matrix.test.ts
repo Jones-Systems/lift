@@ -153,6 +153,7 @@ const everyday: Row[] = [
     body: w => ({ occurrenceId: w.occurrenceId, setNumber: 1, expectedRevision: 1, reps: 8, weightKg: 43.21, status: 'confirmed' }), owner: 201,
     save: (w, v) => { w.setId = v.set.id; } },
   { route: 'GET /v1/workout-sessions/active', owner: 200 },
+  { route: 'POST /v1/workout-sessions/:sessionId/discard', path: w => `/v1/workout-sessions/${w.sessionId}/discard`, body: () => ({}), owner: 409 },
   { route: 'GET /v1/workout-sessions/:sessionId', path: w => `/v1/workout-sessions/${w.sessionId}`, owner: 200, save: (w, v) => { w.sessionRevision = v.revision; } },
   { route: 'PATCH /v1/workout-sessions/:sessionId/sets/:setId', path: w => `/v1/workout-sessions/${w.sessionId}/sets/${w.setId}`,
     body: () => ({ expectedRevision: 1, reps: 9, weightKg: 43.21, status: 'confirmed' }), owner: 200, last: true },

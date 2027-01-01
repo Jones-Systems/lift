@@ -53,7 +53,8 @@
   background: linear-gradient(120deg,var(--form-atmosphere),var(--form-surface));
 }
 .report-grid .report-piece[data-size=chart], .report-grid .tr-chart article { min-block-size: 17.5rem }
-.report-grid .report-piece.report-embedded { padding: 0; background: transparent; min-block-size: 0 }
+/* An embedded workout or calendar sizes itself to its own piece, not to the whole screen. */
+.report-grid .report-piece.report-embedded { container: training / inline-size; padding: 0; background: transparent; min-block-size: 0 }
 .report-grid .report-number {
   font: var(--form-type-section-title);
   letter-spacing: var(--form-track-section-title);
@@ -64,6 +65,7 @@
 .report-grid .tr-chart .report-heading { justify-content: flex-start }
 .report-grid .tr-chart .report-heading > :last-child { margin-inline-start: auto }
 .report-grid .tr-chart .report-heading .report-number { font: var(--form-type-card-title) }
+[data-block=recent_workouts] > div { display: grid; gap: var(--form-space-8) }
 .report-grid .report-mini { width: 9rem; max-width: 100% }
 .report-grid .report-checks { max-height: 16rem; overflow-y: auto }
 .report-grid .report-checks li { padding-block: var(--form-space-8) }
@@ -170,6 +172,7 @@
   .today-split { grid-template-columns: 7fr 5fr }
   .report-grid .report-piece, .report-grid .report-metrics article { grid-column: span 4 }
   .report-grid .report-piece[data-size=compact], .report-grid .tr-compact article { grid-column: span 3 }
+  .report-grid .report-piece.report-embedded:has(.tr-calendar) { grid-column: 1/-1 }
   .report-grid .report-piece[data-size=chart], .report-grid .tr-chart article { grid-column: span 8 }
   .report-grid .report-piece[data-size=cards]:has(+ [data-size=chart]) { grid-column: span 5 }
   .report-grid [data-size=cards]:has(+ [data-size=chart]) .tr-cards article:only-child { grid-column: span 5 }
