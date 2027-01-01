@@ -78,7 +78,7 @@ export type FormAccountAppProps = {
   onMemberships?: () => void;
   onOpenSystemSettings?: () => void;
   /** Notification permission port. Absent: the reminders toggle is hidden (server effect is preference-only). */
-  notifications?: { request(): Promise<'granted' | 'denied'> };
+  notifications?: { request(): Promise<ReminderPermission> };
   /**
    * Root-owned session revocation transport (paths from AccountSettings.capabilities). Must keep the Keychain session
    * when the result is unknown. After revokeAllSessions is saved the shell returns to sign-in.

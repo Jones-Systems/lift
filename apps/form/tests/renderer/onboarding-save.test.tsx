@@ -21,7 +21,7 @@ type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'pr
 async function mountInjury() { return mountOnboarding('injuries', 'injury'); }
 
 async function mountOnboarding(step: Onboarding['step'], expected: string, answers: Onboarding['answers'] = {},
-  preferences: Onboarding['preferences'] = {}) {
+  preferences: Onboarding['preferences'] = {}, notifications?: React.ComponentProps<typeof OnboardingFlow>['notifications']) {
   const account: Account = {
     accountId: 'synthetic-onboarding', appAccountToken: 'synthetic-token',
     onboarding: { revision: 4, step, answers, preferences, status: 'draft', completedAt: null },
@@ -45,13 +45,15 @@ async function mountOnboarding(step: Onboarding['step'], expected: string, answe
     });
   });
   let current = true;
+  const onOpenSystemSettings = jest.fn();
   const onAccount = jest.fn(), onUnauthenticated = jest.fn(), onDone = jest.fn();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await render(<OnboardingFlow resources={new FormResources(api)} account={account} speech={speech}
+    notifications={notifications} onOpenSystemSettings={onOpenSystemSettings}
     isCurrentSession={() => current} onAccount={onAccount} onUnauthenticated={onUnauthenticated} onDone={onDone} />);
   expect(screen.getByTestId(`screen-onboarding-${expected}`)).toBeTruthy();
   return {
-    requests, onAccount, onUnauthenticated, onDone,
+    requests, onAccount, onUnauthenticated, onDone, onOpenSystemSettings,
     async reject(status: number, code: string) {
       await act(async () => { requests.at(-1)!.resolve(json({ error: { code, message: 'Synthetic rejection' } }, status)); });
     },
@@ -346,4 +348,61 @@ test('Back and Skip go while a save has no answer, and Back returns on the next 
   await f.acknowledge(2);
   expect(screen.getByTestId('screen-onboarding-outcome-pain')).toBeTruthy();
   expect(screen.getByTestId('a-back')).toBeTruthy();
+});
+
+
+const reminders = (on: boolean) => fireEvent(screen.getByLabelText('Workout reminders'), 'valueChange', on);
+const coach = (notifications?: React.ComponentProps<typeof OnboardingFlow>['notifications']) =>
+  mountOnboarding('injuries', 'coach', { injuryHistory: history([], null) }, {}, notifications);
+
+test('without the notification component setup leaves the saved preference alone', async () => {
+  const f = await coach();
+  expect(screen.queryByTestId('a-reminders')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[0].body.preferences).not.toHaveProperty('remindersEnabled');
+});
+
+test.each(['granted', 'provisional', 'denied', 'unsupported', 'error'] as const)('workout reminders require a deliberate choice and permission (%s)', async answer => {
+  const request = jest.fn(async () => {
+    if (answer === 'error') throw new Error('Unavailable');
+    return answer;
+  });
+  const f = await coach({ request });
+  expect(request).not.toHaveBeenCalled();
+  await reminders(true);
+  expect(request).toHaveBeenCalledTimes(1);
+  const enabled = answer === 'granted' || answer === 'provisional';
+  expect(screen.getByLabelText('Workout reminders').props.value).toBe(enabled);
+  if (answer === 'denied') {
+    await fireEvent.press(screen.getByText('Open Settings'));
+    expect(f.onOpenSystemSettings).toHaveBeenCalledTimes(1);
+  } else if (!enabled) expect(screen.getByText(/Reminders are unavailable/)).toBeTruthy();
+  expect(f.requests).toHaveLength(0);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[0].body.preferences?.remindersEnabled).toBe(enabled);
+});
+
+test('a prompt holds Continue, ignores a duplicate and cannot change a later session', async () => {
+  const pending = Promise.withResolvers<'granted'>();
+  const request = jest.fn(() => pending.promise);
+  const f = await coach({ request });
+  await reminders(true);
+  await reminders(true);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests).toHaveLength(0);
+  expect(request).toHaveBeenCalledTimes(1);
+  f.expire();
+  await act(async () => { pending.resolve('granted'); });
+  expect(screen.getByLabelText('Workout reminders').props.value).toBe(false);
+  expect(f.requests).toHaveLength(0);
+});
+
+test('switching off again needs no system prompt', async () => {
+  const request = jest.fn(async () => 'granted' as const);
+  const f = await coach({ request });
+  await reminders(true);
+  await reminders(false);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[0].body.preferences?.remindersEnabled).toBe(false);
+  expect(request).toHaveBeenCalledTimes(1);
 });
