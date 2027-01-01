@@ -26,7 +26,7 @@ export function resultFor(a: Answers): FirstResult {
     name: a.name.trim(), planName: 'Full body', minutes: a.minutes, days: week.map((d) => d.day), units: a.unit, moves: full,
     // One for each day, from the next one on, so a day keeps its own effort, length and time.
     turns: [...week].sort((x, y) => ahead(x.day) - ahead(y.day)).map((d) => ({ planName: d.effort === 'harder' ? 'Full body' : 'Lighter full body', minutes: d.minutes, time: clock(d.time), moves: d.effort === 'harder' ? full : moves('lighter') })),
-    places: a.places.filter((x) => x !== place).map((x) => ({ name: PLACES.find((y) => y.id === x)!.title, moves: moves('harder', x) })), rest: restFor(a),
+    place: PLACES.find((y) => y.id === place)!.title, places: a.places.filter((x) => x !== place).map((x) => ({ name: PLACES.find((y) => y.id === x)!.title, moves: moves('harder', x) })), rest: restFor(a),
     // With everything left out until it has been checked, there is nothing to start yet.
     onHold: !full.length, limits: at('cant'), helped: at('help'), rather: at('rather'),
     areas: {

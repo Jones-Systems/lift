@@ -1,3 +1,4 @@
+import { putWeights } from '../../core/weights';
 import type { Screens } from '../../core/screen';
 import type { Facts } from '../../core/types';
 import { sayLimit, spotAt } from '../../core/care';
@@ -28,7 +29,7 @@ export const screens: Screens = {
   trend: { title: 'Over time', Component: Trend, place: 'page', tab: 'progress', sample: { id: 'goblet-squat' }, states: { empty: fresh } },
   'movements-done': { title: 'Your movements', Component: MovementsDone, place: 'page', tab: 'progress' },
   'choose-movement': { title: 'Show one movement', Component: ChooseMovement, place: 'sheet', tab: 'progress', sample: { for: 'chart' } },
-  'body-weight': { title: 'Body weight', Component: BodyWeight, place: 'page', tab: 'progress', states: { empty: (f) => mine(f, { weights: [] }) } },
+  'body-weight': { title: 'Body weight', Component: BodyWeight, place: 'page', tab: 'progress', states: { empty: (f) => putWeights(f, { weights: [] }), off: (f) => putWeights(f, { weightOff: true }) } },
   goals: { title: 'Goals', Component: Goals, place: 'page', tab: 'progress', states: { empty: fresh, hold, careful } },
   goal: { title: 'Goal', Component: Goal, place: 'page', tab: 'progress', sample: { id: 'chair' }, states: { careful } },
   'sort-goals': { title: 'Choose goals', Component: SortGoals, place: 'cover', tab: 'progress', states: { start: (f) => mine(f, { where: {}, goals: [], reached: [] }), again: (f) => f, careful } },

@@ -1,5 +1,6 @@
 // What this area knows about someone: how they sign in, what they pay, what the phone lets Form use, and what has been sent.
 // Everything is made up. Prices, the free week and what Plus adds are samples until they are decided.
+import type { Way } from '../../../sign-in';
 import { movementById } from '../../../movements/data/movements';
 import { fits, limitIds, limits, limitWord, soreSpots, titlePlace, type LimitWord, type Spot } from '../../core/care';
 import { addDays, shortDate, TODAY } from '../../core/dates';
@@ -9,7 +10,6 @@ import type { DoneMove, Facts, Session, SetGoal } from '../../core/types';
 
 /* ---------------- kept by this area ---------------- */
 
-export type Way = 'apple' | 'google' | 'facebook' | 'email';
 export type Pay = 'year' | 'month';
 export type Plus = { kind: 'free' | 'trial' | 'on' | 'ending' | 'unpaid' | 'ended'; pay: Pay; /** The day something happens: a payment, or the end. */ date: string };
 export type Ask = 'camera' | 'mic' | 'health' | 'alerts';

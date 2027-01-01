@@ -1,4 +1,4 @@
-// What this area knows: everyday goals, how things felt, checks of how a movement lines up, and body weight.
+// What this area knows: everyday goals, how things felt, and checks of how a movement lines up. Body weight is in core/weights.ts.
 // Everything starts empty. The sample person's own entries are in sample.ts.
 import { movementById } from '../../../movements/data/movements';
 import type { Family } from '../../../movements/contract';
@@ -41,10 +41,10 @@ export type Kept = {
   /** Where each everyday thing is, by id. */ where: Record<string, Place>; own: Thing[];
   goals: string[]; /** When each goal was picked, and where it was then. */ began: Record<string, { date: string; place: Place }>; reached: { id: string; date: string }[];
   felt: Felt[]; /** Days between check-ins. 0 is off. */ every: number; /** Not before this day. */ notBefore?: string;
-  checks: Check[]; weights: { date: string; lb: number }[]; hideWeight?: boolean; read: string[];
+  checks: Check[]; read: string[];
   /** The one movement the chart is about, and the one past workouts are about. */ only?: string; past?: string;
 };
-export const nothing: Kept = { where: {}, own: [], goals: [], began: {}, reached: [], felt: [], every: 14, checks: [], weights: [], read: [] };
+export const nothing: Kept = { where: {}, own: [], goals: [], began: {}, reached: [], felt: [], every: 14, checks: [], read: [] };
 export const keptOf = (f: Pick<Facts, 'areas'>): Kept => ({ ...nothing, ...(f.areas.learn as Partial<Kept> | undefined) });
 export const useLearn = () => useForm().mine<Kept>('learn', nothing);
 

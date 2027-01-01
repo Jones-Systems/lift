@@ -66,11 +66,11 @@ export function leans(id: string, place: Place): 0 | 1 | 2 {
 export type LimitId = 'floor' | 'kneel' | 'lie' | 'overhead' | 'bend' | 'grip' | 'stand' | 'balance';
 /** `cant`: never offered, never in a plan. `rather`: never offered, but theirs to choose. `help`: offered, with the help said beside it. */
 export type LimitWord = 'cant' | 'help' | 'rather';
-const LYING = ['floor-press', 'glute-bridge', 'single-leg-bridge', 'bridge-march', 'toe-taps', 'dead-bug', 'back-lift', 'long-arm-back-lift'], KNEELING = ['knee-push-up', 'bird-dog', 'knee-plank'];
+const LYING = ['floor-press', 'glute-bridge', 'single-leg-bridge', 'bridge-march', 'toe-taps', 'dead-bug', 'back-lift', 'long-arm-back-lift'], KNEELING = ['knee-push-up', 'bird-dog', 'knee-plank'], /** Not on the knees, but one comes close to the floor. */ NEAR_KNEELING = ['split-squat', 'reverse-lunge'];
 /** Every limit: how it is asked, how it is said in a sentence, why a movement is left out, what helps, and which movements ask for it. */
 export const limits: Record<LimitId, { name: string; said: string; why: string; help: string; out: (m: MovementItem) => boolean }> = {
   floor: { name: 'Getting down to the floor and up again', said: 'getting down to the floor', why: 'Starts on the floor', help: 'a chair beside you to get down and up', out: (m) => [...LYING, ...KNEELING, 'push-up', 'one-arm-push-up', 'forearm-plank', 'plank-leg-lift'].includes(m.id) },
-  kneel: { name: 'Kneeling', said: 'kneeling', why: 'Done on your knees', help: 'a folded towel under your knees', out: (m) => KNEELING.includes(m.id) },
+  kneel: { name: 'Kneeling', said: 'kneeling', why: 'On your knees, or nearly', help: 'a folded towel where your knee comes down', out: (m) => [...KNEELING, ...NEAR_KNEELING].includes(m.id) },
   lie: { name: 'Lying down', said: 'lying down', why: 'Done lying down', help: 'a pillow, and time to sit up between sets', out: (m) => LYING.includes(m.id) },
   overhead: { name: 'Reaching overhead', said: 'reaching overhead', why: 'Reaches overhead', help: 'one arm at a time, only as high as feels easy', out: (m) => ['overhead-press', 'overhead-triceps', 'long-arm-back-lift'].includes(m.id) },
   bend: { name: 'Bending forward', said: 'bending forward', why: 'Bends you forward', help: 'a smaller bend, with no weight at first', out: (m) => [...BENT_OVER, 'hip-hinge', 'reverse-fly', 'triceps-kickback'].includes(m.id) && !LYING.includes(m.id) },
@@ -121,6 +121,15 @@ const asked: Record<InjuryArea, readonly Place[]> = { neck: ['neck'], shoulder: 
 /** The spots named in set-up. `check` when one is getting worse or has not been looked at yet. */
 export const spotsFrom = (areas: readonly InjuryArea[], check: boolean): Spot[] => areas.flatMap((a) => asked[a]).map((place) => spotAt(place, check ? 'wait' : 'careful'));
 
+/* ---------------- what a doctor or therapist said ---------------- */
+
+/** What they were told to avoid, in their own words. */
+export const toldToAvoid = (f: Pick<Facts, 'areas'>): string => String(f.areas.body?.avoid ?? '').trim();
+/** Movements they took out because of it. */
+export const takenOut = (f: Pick<Facts, 'areas'>): string[] => (toldToAvoid(f) ? ((f.areas.body?.leave as string[] | undefined) ?? []) : []);
+/** Coach goes through those words before the very first workout, as set-up promises. New words are gone through again. */
+export const toGoThrough = (f: Pick<Facts, 'areas' | 'profile' | 'sessions' | 'live'>): boolean => !!toldToAvoid(f) && f.areas.body?.through !== toldToAvoid(f) && !f.live && !f.profile.onHold && !f.sessions.some((x) => !x.snack);
+
 /* ---------------- the answer ---------------- */
 
 export type Answer = { is: 'yes' | 'help' | 'rather' | 'never'; /** Why it is left out, in a few words. */ why?: string; /** "With a folded towel under your knees." */ help?: string };
@@ -128,6 +137,7 @@ export function answerFor(f: Who, id: string): Answer {
   const m = movementById[id]; if (!m) return { is: 'never', why: 'Not in the library' };
   const asks = limitIds.filter((x) => limits[x].out(m)), cant = asks.find((x) => limitWord(f, x) === 'cant'); if (cant) return { is: 'never', why: limits[cant].why };
   const spots = soreSpots(f).filter((x) => leftOutBy(x, id)), hurts = spots.find((x) => x.feel !== 'careful'); if (hurts) return { is: 'never', why: `Leans on ${yourPlace(hurts)}` };
+  if (takenOut(f).includes(id)) return { is: 'rather', why: 'You took it out because of what you were told to avoid' };
   const rather = asks.find((x) => limitWord(f, x) === 'rather'); if (rather) return { is: 'rather', why: `You’d rather skip ${limits[rather].said}` };
   if (spots[0]) return { is: 'rather', why: `Asks a lot of ${yourPlace(spots[0])}` };
   const help = asks.filter((x) => limitWord(f, x) === 'help').map((x) => limits[x].help); return help.length ? { is: 'help', help: `With ${help.join(', and ')}.` } : { is: 'yes' };

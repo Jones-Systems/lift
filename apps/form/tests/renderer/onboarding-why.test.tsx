@@ -30,6 +30,10 @@ test('what they can’t do is swapped, and the plan says why', () => {
   expect(grip.moves.some((m) => /^Instead of the /.test(m.instead ?? ''))).toBe(true);
 });
 
+test('someone who can’t kneel gets nothing that lowers a knee to the floor', () => {
+  for (const experience of ['new', 'some', 'regular'] as const) { const moves = ids({ ...clear, experience, goals: ['sport', 'stairs'], limits: { kneel: 'cant' }, limitsNone: false, minutes: 45, places: ['gym'], gear: { home: [], gym: ['none'], outdoors: [] } }); expect(moves).not.toContain('split-squat'); expect(moves).not.toContain('reverse-lunge'); }
+});
+
 test('a long-standing sore area never gets the movements that load it most', () => {
   const back = ids({ ...clear, areas: ['lower-back'], areasNone: false, worsening: 'no', minutes: 45 }); for (const id of ['back-lift', 'bent-over-row', 'dumbbell-hinge', 'suitcase-carry', 'forearm-plank']) expect(back).not.toContain(id);
   const knee = ids({ ...SAMPLE, experience: 'regular', areas: ['knee'], worsening: 'no', minutes: 45 }); expect(knee).not.toContain('split-squat'); expect(knee).not.toContain('reverse-lunge'); expect(back.length).toBeGreaterThanOrEqual(4);

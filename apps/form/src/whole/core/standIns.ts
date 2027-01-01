@@ -2,10 +2,10 @@
 // Everything not listed here is a designed screen.
 export const standIns = {
   today: [],
-  workout: ['change', 'pause'],
+  workout: [],
   learn: [],
-  body: ['body', 'sore', 'unwell', 'health', 'get-help'],
-  people: ['people', 'group', 'share', 'trainer', 'coach'],
+  body: [],
+  people: [],
   snacks: [],
   account: [],
   library: [],
