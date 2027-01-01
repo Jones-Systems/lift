@@ -57,6 +57,9 @@ function coachFields(coach) {
     checklist('Quick prompts', 'quickChips', coach.quickChips, coachChips);
 }
 
+const iconNames = { house: 'Home', activity: 'Pulse', timer: 'Stopwatch', 'calendar-days': 'Calendar with days', 'calendar-check': 'Calendar with check',
+  'list-checks': 'Checklist', 'clipboard-list': 'Clipboard', 'message-circle': 'Speech bubble', 'chart-no-axes-combined': 'Chart',
+  'trending-up': 'Rising line', zap: 'Lightning bolt', 'user-round': 'Person' };
 function navigation(model) {
   const destinations = targets(model.draft);
   const { items } = model.draft.navigation;
@@ -78,7 +81,7 @@ function navigation(model) {
         </div>
         ${select('Destination', 'destination', destination, [destination, ...choices], Object.fromEntries(Object.entries(destinations).map(([k, v]) => [k, v.label])))}
         <label>Label · up to 10 characters<input data-field="label" placeholder="${esc(item.label)}" value="${esc(label ?? '')}"></label>
-        ${select('Icon', 'icon', glyph ?? '', ['', ...iconIds], { '': 'Default · ' + item.icon })}
+        ${select('Icon', 'icon', glyph ?? '', ['', ...iconIds], { ...iconNames, '': 'Default · ' + (iconNames[item.icon] ?? title(item.icon)) })}
       </fieldset>`;
     }).join('')}</div>
     <div class="row">${unused.map(key => btn('add-tab', '+ ' + esc(destinations[key].label), key,
@@ -136,13 +139,13 @@ function pages(model, ui) {
     ${draft.screens ? `<h3>Your pages</h3>${draft.screens.map(({ id, title, icon: glyph }, i) =>
       `<fieldset data-screen="screen:${id}"><legend>${open('screen:' + id)}</legend>
         <label>Page name<input data-field="page-title" value="${esc(title)}"></label>
-        ${select('Icon', 'page-icon', glyph, iconIds)}
+        ${select('Icon', 'page-icon', glyph, iconIds, iconNames)}
         <div class="row">${btn('page-move', icon('up'), -1, 'aria-label="Move page up" ' + disabled(!i, 'First page'))}
         ${btn('page-move', icon('down'), 1, 'aria-label="Move page down" ' + disabled(i === draft.screens.length - 1, 'Last page'))}
         ${btn('delete-page', 'Delete page')}</div></fieldset>`).join('')}
       ${ui.newPage ? `<fieldset><legend>New page</legend>
         <label>Page name · 1–20 characters<input data-field="new-title" value="${esc(ui.newPage.title)}"></label>
-        ${select('Icon', 'new-icon', ui.newPage.icon, iconIds)}
+        ${select('Icon', 'new-icon', ui.newPage.icon, iconIds, iconNames)}
         ${select('Start with', 'new-starter', ui.newPage.starter, ['blank', 'numbers', 'week'], { week: 'My week' })}
         ${btn('create-page', 'Create page') + btn('new-page', 'Cancel')}</fieldset>` :
         btn('new-page', '+ New page', '', disabled(draft.screens.length >= 4, 'Four custom pages maximum'))}` : ''}
@@ -182,6 +185,7 @@ export function renderInspector(model, { screen, id }) {
       ${btn('remove', 'Remove', '', disabled(!removable, 'Required piece'))}
     </div>
     ${removable && Object.keys(destinations).length ? select('Move to another page', 'transfer', '', ['', ...Object.keys(destinations)], { '': 'Choose page', ...destinations }) : ''}
+    ${selected.hidden ? note('This piece is hidden. Choose Show to see your changes.') : ''}
     ${blockFields(selected, !!config.screens)}
     ${session ? `<fieldset><legend>During a workout</legend>
       ${toggle('Show rest timer', 'showRestTimer', session.showRestTimer)}

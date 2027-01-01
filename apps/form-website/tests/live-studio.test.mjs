@@ -911,3 +911,17 @@ test('the chosen text size starts inside the preview, where the app look can’t
   assert.match(look, /:is\(#app, ?\.form-look\)\[data-lettering\] \{[^}]*font:/);
   assert.match(css, /\.device > \* \{ font: 400 var\(--base\)/);
 });
+
+test('a hidden piece explains why its settings don’t show in the preview', () => {
+  const m = editor(), inspector = () => renderInspector(m, { screen: 'home', id: 'workout' });
+  assert.doesNotMatch(inspector(), /This piece is hidden/);
+  m.setHidden('home', 'workout', true);
+  assert.match(inspector(), /This piece is hidden\. Choose Show/);
+});
+
+test('icon menus use plain names', () => {
+  const m = editor(), ui = { step: 1, target: { screen: 'home' }, newPage: { title: '', icon: 'zap', starter: 'blank' } };
+  const menus = renderPanel(m, ui).match(/<select[^>]*data-field="(?:icon|new-icon)"[\s\S]*?<\/select>/g);
+  assert.ok(menus.length > 5);
+  for (const menu of menus) assert.doesNotMatch(menu, />[^<]*\w-\w[^<]*<\/option>/);
+});
