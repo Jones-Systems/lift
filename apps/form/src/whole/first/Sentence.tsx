@@ -23,6 +23,7 @@ export function resultOf({ told, large, place }: Made): FirstResult {
     name: told.name.trim(), planName: plan.title, minutes: plan.minutes, days: dayIds.filter((d) => told.days.includes(d)), units: told.units, moves: moves(plan.moves), onHold: checkFirst(answers) || plan.onHold, rest: plan.restSeconds,
 limits: said('cant'), helped: said('help'), rather: said('rather'), sore: soreAreas(told.care), check: waits(told.care), ...(told.limits.how.doctor && { avoid: told.limits.doctor || 'What a doctor or therapist said to avoid' }),
     ...(large && { textSize: 'large' as const, palette: 'clear' as const }), ...(told.remind?.on && { remind: told.remind.at }),
+    place: AT[place],
     ...(told.places.length > 1 && { places: told.places.filter((p) => p !== place).map((p) => ({ name: AT[p], moves: moves(firstPlan(forPlace(told, p)).moves) })) }),
   };
 }

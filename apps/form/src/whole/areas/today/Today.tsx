@@ -16,8 +16,8 @@ import { Crew } from '../people/Crew';
 import { groups, peopleStart } from '../people/groups';
 import { BodyWeek } from '../snacks/BodyWeek';
 import { Hero, HeroList, Quiet } from './Hero';
-import { Around } from './Moves';
-import { canGo, canShorten, capital, dayIs, dayWord, leaveOut, loggedOn, modeOf, onDay, sayOver, sayShifts, setMode, SHORT, shiftsFor, place, waiting, weekDone } from './changes';
+import { Around, Places } from './Moves';
+import { canGo, canShorten, capital, dayIs, dayWord, leaveOut, loggedOn, modeOf, onDay, sayOver, sayShifts, setMode, SHORT, shiftsFor, place, placeOf, placesOf, waiting, weekDone } from './changes';
 import { sizes } from './tokens';
 import { Weeks, type Over } from './Weeks';
 
@@ -45,7 +45,7 @@ export function Today() {
     if (today && next) quick = <Tap testID="next" label={`Next, ${next.name}, ${dayWord(next.date)}`} onPress={() => setDay(next.date)} style={styles.next}><Txt tone="soft">{`Next: ${next.name} ${onDay(next.date)}`}</Txt></Tap>;
   } else if (w) {
     const view = { moves: w.moves, onOpen: open }, mode = modeOf(s, w.id), shorter = mode === 'short' || canShorten(w);
-    middle = <Hero key={w.id} above={first && today ? `Your first workout${name ? `, ${name}` : ''}` : is === 'missed' ? `${capital(dayWord(day))}, still here for you` : when} title={w.name} facts={sizeOf(w, narrow && !roomy)} {...view} />; list = <HeroList {...view} />;
+    middle = <Hero key={`${w.id}-${placeOf(s, w.id)}`} above={first && today ? `Your first workout${name ? `, ${name}` : ''}` : is === 'missed' ? `${capital(dayWord(day))}, still here for you` : when} title={w.name} facts={sizeOf(w, narrow && !roomy)} {...view} />; list = <HeroList {...view} />;
     main = hold ? null : today ? <Button testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={() => start(w)} />
       : canGo(s, w.id, TODAY) ? <Button testID="do-today" kind="quiet" style={styles.light} label="Do it today" onPress={() => { move(w.id, TODAY); setDay(TODAY); }} /> : null;
     quick = hold ? null : <View style={roomy ? styles.stack : styles.quick}>
@@ -72,10 +72,11 @@ export function Today() {
     <Weeks from={monday(TODAY)} picked={day} onPick={setDay} onMove={move} onOver={setOver} />
     <View style={styles.middle}>{middle}{over && short && today ? <View style={styles.overLine}><Txt role="bodyStrong" accessibilityLiveRegion="polite">{sayOver(s, over.id, over.date)}</Txt></View> : null}</View>
     {hold ? <Note kind="care" icon="shield-check" title="Check with a doctor first">{`One of your health answers means it's safest to ask before you start. ${now ? 'You can read your plan in the meantime.' : 'Your plan is made around it once you have been seen.'}`}</Note> : null}
-    {short && main ? <View style={styles.besideCoach}>{main}</View> : main}{quick}
+    {w && today && is === 'planned' && !short ? <Places w={w} /> : null}
+    {short && main ? <View style={styles.besideCoach}>{main}</View> : main}{w && today && is === 'planned' && short ? <Places w={w} /> : null}{quick}
   </View>}>
     {roomy && list ? <Section title={is === 'done' ? 'What you did' : going ? 'Your workout' : "What you'll do"}>{list}</Section> : null}
-    {now && !now.done && !live ? <Around w={now} /> : null}
+    {w && is !== 'done' && !live ? <Around key={w.id} w={w} left={today && placesOf(s).length > 0} /> : null}
     {first && now && !hold && now.moves.some((m) => m.find) ? <Note icon="dumbbell" title="Start light">Pick a weight you could lift a few more times. Form remembers it for next time.</Note> : null}
     {late && day !== late.date && !hold ? <Rows><Row testID="waiting" left={<Pic id={late.moves[0]?.id ?? ''} />} title={`${late.name} is still here`} sub={`From ${dayWord(late.date)}. Do it when it suits you, or let it go.`} onPress={() => setDay(late.date)} /></Rows> : null}
     {crew && shows(s.prefs, 'group') ? <Section title={crew.name} action="Open" onAction={() => go('group', { id: crew.id })}><Crew group={crew} /></Section> : null}
