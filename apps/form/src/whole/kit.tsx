@@ -77,7 +77,7 @@ export function Page({ title, kicker, trailing, top, children, footer, testID, s
       <View style={styles.content}>{children}</View>
     </ScrollView>
     {under === 'none' ? null : <View pointerEvents="none" style={[styles.clock, { height: spot.top - space.s4, backgroundColor: under === 'top' ? c.stage : c.page }]} />}
-    {footer ? <View style={[styles.footer, { paddingBottom: spot.bottom - size.coach - space.s12 }]}>{footer}</View> : null}
+    {footer ? <View style={[styles.footer, { paddingBottom: spot.place === 'cover' ? spot.bottom : spot.bottom - size.coach - space.s12 }]}>{footer}</View> : null}
   </View>;
 }
 /** What goes inside a sheet. The shell draws the sheet and its title. */
