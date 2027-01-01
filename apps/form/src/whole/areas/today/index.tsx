@@ -16,6 +16,7 @@ const near = (f: Facts): Facts => place(f, [{ id: 'w1-hips', name: 'Hips and bac
 const live = (f: Facts): Facts => { const now = Date.now(); let x = beginWorkout(f, f.workouts.find((w) => w.date === TODAY)!, now - 9 * 60_000); for (let i = 0; i < 4; i += 1) x = endRest(logSet(x, now)); return x; };
 const first = (f: Facts): Facts => fromFirst(f, { name: 'Kai', planName: 'Full body', minutes: 20, days: ['wed', 'sat'], units: 'lb', onHold: false, moves: ['goblet-squat', 'supported-row', 'wall-push-up', 'glute-bridge'].map((id) => ({ id, sets: 2, amount: 8, unit: 'reps' as const })) });
 const floor = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, limits: ['floor'] } });
+const rather = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, rather: ['lie'], helped: ['bend', 'grip'] } });
 const sore = (f: Facts): Facts => ({ ...f, areas: { ...f.areas, body: { sore: ['knee'] } } });
 const hold = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, onHold: true } });
 const long = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, name: 'Maximiliana-Josephine' }, workouts: f.workouts.map((w) => (w.date === TODAY ? { ...w, name: 'Full body strength and balance', moves: w.moves.map((m, i) => ({ ...m, id: ['single-leg-calf-raise', 'single-leg-sit', 'overhead-triceps', 'long-arm-back-lift', 'triceps-kickback'][i] ?? m.id })) } : w)) });
@@ -23,10 +24,10 @@ const long = (f: Facts): Facts => ({ ...f, profile: { ...f.profile, name: 'Maxim
 const at = (days: number, after: (f: Facts) => Facts = (f) => f) => (f: Facts) => openDay(after(f), addDays(TODAY, days));
 
 export const screens: Screens = {
-  today: { title: 'Today', Component: Today, place: 'tab', states: { done, off, missed, near, live, first, floor, sore, hold, long, empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
+  today: { title: 'Today', Component: Today, place: 'tab', states: { done, off, missed, near, live, first, floor, sore, rather, hold, long, empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
   plan: { title: 'Plan', Component: Plan, place: 'tab', states: { done, live, hold, floor, missed: at(-2, missed), friday: at(2), rest: at(1), monday: at(-2), empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
-  day: { title: 'Workout', Component: Day, place: 'page', tab: 'plan', sample: { id: 'w1-full' }, states: { done, live, hold, floor, sore } },
+  day: { title: 'Workout', Component: Day, place: 'page', tab: 'plan', sample: { id: 'w1-full' }, states: { done, live, hold, floor, sore, rather } },
   'move-day': { title: 'Move to another day', Component: MoveDay, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { near, missed } },
-  'add-move': { title: 'Choose a movement', Component: AddMove, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { floor } },
+  'add-move': { title: 'Choose a movement', Component: AddMove, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { floor, rather } },
   'add-workout': { title: 'Add a workout', Component: AddWorkout, place: 'sheet', tab: 'plan', under: 'plan', sample: { date: addDays(TODAY, 1) }, states: { empty: (f) => ({ ...f, workouts: [], sessions: [] }) } },
 };

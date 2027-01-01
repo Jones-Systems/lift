@@ -1,7 +1,7 @@
 // What is in a planned workout, and every way to change it. Plan and a workout's own page both show this.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { soreSpots } from '../../core/care';
+import { answerFor, helpFor } from '../../core/care';
 import { TODAY } from '../../core/dates';
 import { cuesFor, nameOf, perSide, plural, removeMove, sayAmount, sayLoad, sayMove, saySet, setSets } from '../../core/facts';
 import { useWorkout } from '../../core/live';
@@ -13,7 +13,7 @@ import { Person, Pic } from '../../person';
 import { useShowing } from '../../place';
 import { Log } from './Log';
 import { Order } from './Order';
-import { canGo, capital, dayIs, dayWord, edit, leaveOut, loggedOn, modeOf, place, sayShifts, setMode, setOrder, shiftsFor, SHORT, standIn, unfit, workAround, type Mode } from './changes';
+import { canGo, capital, dayIs, dayWord, edit, keepAnyway, leaveOut, loggedOn, modeOf, place, sayShifts, setMode, setOrder, shiftsFor, SHORT, swapsFor, workAround, type Mode } from './changes';
 import { sizes } from './tokens';
 
 const MOST = 6, CUE = 4200;
@@ -43,13 +43,17 @@ export function WorkoutPlan({ w, opened }: { w: Workout; /** A movement that is 
   </Stack>;
 }
 
-/** Shown only when something in the workout does not suit this person: what it is, and one tap to change it. */
+/** Shown only when something in the workout does not suit this person: what it is, why, and one tap to change it. */
 export function Around({ w }: { w: Workout }) {
-  const { s, change } = useForm(), out = unfit(s, w); if (!out.length) return null;
-  const sore = soreSpots(s), have = new Set(w.moves.map((m) => m.id)), names = out.map((m) => nameOf(m.id)), swaps = out.map((m) => { const next = standIn(s, m.id, have); if (next) have.add(next.id); return next?.name; }).filter(Boolean);
-  return <Note kind="care" icon="shield-check" title={sore.length ? `Going easy on your ${sore.join(' and ')}` : 'Without getting on the floor'}><Stack gap="s12">
-    <Txt tone="care">{`${names.join(', ')}. ${swaps.length ? `You could do ${swaps.join(' and ')} instead.` : 'You could leave this out for now.'}`}</Txt>
-    <Button small kind="quiet" testID="work-around" label={out.length > 1 ? 'Swap them' : 'Swap it'} onPress={() => change(`${w.name} now works around that.`, (f) => edit(f, w.id, (x) => workAround(x, w.id)))} /></Stack></Note>;
+  const { s, go, change } = useForm(), { roomy } = useLook(), swaps = swapsFor(s, w); if (!swaps.length) return null;
+  const many = swaps.length > 1, any = swaps.some((x) => x.to), stuck = !any && w.moves.length === 1, theirs = swaps.every((x) => answerFor(s, x.m.id).is === 'rather'), it = many ? 'them' : 'it';
+  const line = ({ m, why, to }: (typeof swaps)[number]) => `${many ? `${nameOf(m.id)}: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : why}. ${to ? `${nameOf(to)} could take its place.` : stuck ? 'You could choose another.' : 'You could leave it out for now.'}`;
+  return <Note kind="care" icon="shield-check" title={many ? `${swaps.length} movements may not suit you now` : `${nameOf(swaps[0].m.id)} may not suit you now`}><Stack gap="s12">
+    <Stack gap="s4">{swaps.map((x) => <Txt key={x.m.key} tone="care">{line(x)}</Txt>)}</Stack>
+    {/* Kept to the left, clear of the round Coach button. */}
+    <View style={{ flexDirection: roomy ? 'column' : 'row', alignItems: 'flex-start', gap: space.s8 }}>
+      <Button small kind="quiet" testID="work-around" label={stuck ? 'Choose another' : any ? `Swap ${it}` : `Take ${it} out`} onPress={() => (stuck ? go('add-move', { id: w.id, key: swaps[0].m.key }) : change(`${w.name} now works around that.`, (f) => edit(f, w.id, (x) => workAround(x, w.id))))} />
+      {theirs ? <Button small kind="quiet" testID="keep-anyway" label={`Keep ${it}`} onPress={() => change(`${many ? 'They stay' : 'It stays'} in your plan.`, (f) => keepAnyway(f, swaps.map((x) => x.m.id)))} /> : null}</View></Stack></Note>;
 }
 
 function Move({ w, m, open, locked, onOpen }: { w: Workout; m: PlannedMove; open: boolean; locked: boolean; onOpen: () => void }) {
@@ -73,6 +77,7 @@ function Opened({ w, m, locked }: { w: Workout; m: PlannedMove; locked: boolean 
     </View>
     {set && editing !== null ? <SetEditor key={editing} id={m.id} set={set} number={editing + 1} many={m.sets.length} find={!!m.find} onSave={(next, all) => { setEditing(null); save(m.sets.map((x, i) => (all || i === editing ? { ...x, ...next } : x)), all ? `${name}: every set is ${saySet(next, m.id, units)}.` : `${name}, set ${editing + 1}: ${saySet(next, m.id, units)}.`); }} /> : null}
     <CueLine id={m.id} />
+    {helpFor(s, m.id) ? <Note kind="care" icon="shield-check">{helpFor(s, m.id)}</Note> : null}
     {m.why ? <Txt tone="soft">{m.why}</Txt> : null}
     {locked ? null : <>
       <View style={styles.count}><Txt role="bodyStrong" style={styles.grow}>Sets</Txt><View style={styles.counter}><Stepper testID="sets" label={`sets of ${name}`} value={`${m.sets.length}`} downOff={m.sets.length <= 1} upOff={m.sets.length >= MOST}

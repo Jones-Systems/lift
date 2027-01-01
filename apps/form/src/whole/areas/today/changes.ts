@@ -1,7 +1,6 @@
 // What moving, adding and easing a workout really does, as plain functions. The screens show the outcome first, then apply it.
 import { movementById } from '../../../movements/data/movements';
-import type { Family, MovementItem } from '../../../movements/contract';
-import { fits, soreSpots, suitable } from '../../core/care';
+import { answerFor, fits, insteadOf, whyNot } from '../../core/care';
 import { addDays, daysBetween, longDay, monday, shortDate, TODAY } from '../../core/dates';
 import { countSets, plannedFrom, shorten, swapMove, workoutOn } from '../../core/facts';
 import type { Facts, PlannedMove, Session, SetGoal, Workout } from '../../core/types';
@@ -92,8 +91,8 @@ export function sayOver(f: Facts, id: string, date: string | null): string {
 export type Mode = 'plan' | 'light' | 'short';
 /** What a workout was before it was eased, so it can always go back. */
 type Was = { how: Mode; minutes: number; sets: Record<string, SetGoal[]>; cut: PlannedMove[] };
-export type TodayKept = { was: Record<string, Was>; /** The day open on Plan. */ day: string };
-export const todayStart: TodayKept = { was: {}, day: '' };
+export type TodayKept = { was: Record<string, Was>; /** The day open on Plan. */ day: string; /** Movements kept although they would rather skip them. */ own: string[] };
+export const todayStart: TodayKept = { was: {}, day: '', own: [] };
 const kept = (f: Facts): TodayKept => ({ ...todayStart, ...(f.areas.today as Partial<TodayKept> | undefined) });
 const keep = (f: Facts, patch: Partial<TodayKept>): Facts => ({ ...f, areas: { ...f.areas, today: { ...f.areas.today, ...patch } } });
 export const modeOf = (f: Facts, id: string): Mode => kept(f).was[id]?.how ?? 'plan';
@@ -145,22 +144,20 @@ export function addWeeks(f: Facts): Facts {
 
 /* ---------------- around a limit or a sore spot ---------------- */
 
-const reason = (f: Facts) => { const sore = soreSpots(f); return sore.length ? `Easier on your ${sore.join(' and ')}.` : 'No getting down on the floor.'; };
-/** Movements in a workout this person should leave alone. On hold, the whole plan waits instead. */
-export const unfit = (f: Facts, w: Pick<Workout, 'moves'>) => (f.profile.onHold ? [] : w.moves.filter((m) => !fits(f, m.id)));
-/** Parts of the body that share much of their work. */
-const kin: Record<Family, Family[]> = { legs: ['hips'], hips: ['legs'], chest: ['arms'], back: ['arms', 'hips'], arms: ['chest', 'back'], middle: ['hips'] };
-/** The closest movement that suits them: the same part first, then one that shares the work, and the gentler of two. Never a harder one. */
-export function standIn(f: Facts, id: string, have: ReadonlySet<string>): MovementItem | undefined {
-  const was = movementById[id]; if (!was) return undefined;
-  const score = (m: MovementItem) => (m.family === was.family ? 4 : kin[was.family].includes(m.family) ? 2 : 0) + m.main.filter((x) => was.main.includes(x)).length * 2 + m.also.filter((x) => was.main.includes(x)).length - m.level / 2;
-  return suitable(f).filter((m) => !have.has(m.id) && m.level <= was.level).sort((a, b) => score(b) - score(a))[0];
+/** Something they would rather skip, kept because they said so. Form stops asking about it. */
+export const keepAnyway = (f: Facts, ids: readonly string[]): Facts => keep(f, { own: [...new Set([...kept(f).own, ...ids])] });
+/** Movements in a workout that are not right for this person now. On hold, the whole plan waits instead. */
+export const unfit = (f: Facts, w: Pick<Workout, 'moves'>) => (f.profile.onHold ? [] : w.moves.filter((m) => { const { is } = answerFor(f, m.id); return is === 'never' || (is === 'rather' && !kept(f).own.includes(m.id)); }));
+/** What would go in for each of them. Undefined when nothing is close. */
+export function swapsFor(f: Facts, w: Pick<Workout, 'moves'>): { m: PlannedMove; why: string; to?: string }[] {
+  const taken = w.moves.map((m) => m.id);
+  return unfit(f, w).map((m) => { const to = insteadOf(f, m.id, taken) ?? undefined; if (to) taken.push(to); return { m, why: whyNot(f, m.id) ?? '', to }; });
 }
-/** Swaps every movement that does not suit them. One with nothing close is taken out. */
+/** Makes those swaps. A movement with nothing close to it is taken out, unless it is the only one. */
 export function workAround(f: Facts, id: string): Facts {
   const w = f.workouts.find((x) => x.id === id); if (!w) return f;
-  return unfit(f, w).reduce((x, m) => {
-    const now = x.workouts.find((y) => y.id === id)!, next = standIn(x, m.id, new Set(now.moves.map((y) => y.id)));
-    return next ? swapMove(x, id, m.key, next.id, `${reason(f)} In place of ${movementById[m.id]?.name.toLowerCase() ?? 'another movement'}.`) : now.moves.length > 1 ? change(x, id, (y) => ({ ...y, moves: y.moves.filter((z) => z.key !== m.key) })) : x;
+  return swapsFor(f, w).reduce((x, { m, why, to }) => {
+    if (to) return swapMove(x, id, m.key, to, `In place of ${movementById[m.id]?.name.toLowerCase() ?? 'another movement'}: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`);
+    return change(x, id, (y) => (y.moves.length > 1 ? { ...y, moves: y.moves.filter((z) => z.key !== m.key) } : y));
   }, f);
 }

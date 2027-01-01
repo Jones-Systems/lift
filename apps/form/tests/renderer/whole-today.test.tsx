@@ -3,7 +3,8 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { addWeeks, addWorkout, canGo, dayIs, dayWord, edit, kinds, modeOf, near, nextFree, place, sayOver, sayShifts, setMode, setOrder, shiftsFor, standIn, unfit, waiting, workAround } from '../../src/whole/areas/today/changes';
+import { movementById } from '../../src/movements/data/movements';
+import { addWeeks, addWorkout, canGo, dayIs, dayWord, edit, keepAnyway, kinds, modeOf, near, nextFree, place, sayOver, sayShifts, setMode, setOrder, shiftsFor, swapsFor, unfit, waiting, workAround } from '../../src/whole/areas/today/changes';
 import { screens } from '../../src/whole/areas';
 import { addDays, TODAY } from '../../src/whole/core/dates';
 import { beginWorkout, countSets, nameOf, setSets, todays, workoutOn } from '../../src/whole/core/facts';
@@ -53,9 +54,14 @@ describe('changing a workout', () => {
   });
   test('minutes follow the sets', () => { const f = sample(), m = todays(f)!.moves[0], less = edit(f, 'w1-full', (x) => setSets(x, 'w1-full', m.key, m.sets.slice(0, 1))); expect(todays(less)!.minutes).toBe(30); });
   test('a new order keeps every movement', () => { const f = sample(), keys = todays(f)!.moves.map((m) => m.key).reverse(); expect(todays(setOrder(f, 'w1-full', keys))!.moves.map((m) => m.key)).toEqual(keys); });
+  test('what they would rather skip can stay in the plan, and then it is not asked again', () => {
+    const f = screens.today.states!.rather(sample()), w = todays(f)!, out = unfit(f, w).map((m) => m.id); expect(out.length).toBeGreaterThan(0); expect(unfit(keepAnyway(f, out), w)).toEqual([]);
+    expect(unfit({ ...keepAnyway(f, out), profile: { ...f.profile, limits: ['lie'] } }, w).length).toBeGreaterThan(0);
+  });
   test('floor movements give way to standing ones, and a sore knee is left alone', () => {
-    const floor = screens.today.states!.floor(sample()); expect(unfit(floor, todays(floor)!).map((m) => m.id)).toEqual(['dead-bug']); const after = workAround(floor, 'w1-full'); expect(unfit(after, todays(after)!)).toEqual([]); expect(todays(after)!.moves).toHaveLength(5); expect(todays(after)!.moves[4].why).toContain('No getting down on the floor.');
-    const sore = screens.today.states!.sore(sample()), eased = workAround(sore, 'w1-full'); expect(unfit(eased, todays(eased)!)).toEqual([]); expect(new Set(todays(eased)!.moves.map((m) => m.id)).size).toBe(5); expect(standIn(sore, 'goblet-squat', new Set())).toBeTruthy();
+    const floor = screens.today.states!.floor(sample()); expect(unfit(floor, todays(floor)!).map((m) => m.id)).toEqual(['dead-bug']); const after = workAround(floor, 'w1-full'); expect(unfit(after, todays(after)!)).toEqual([]); expect(todays(after)!.moves).toHaveLength(5); expect(todays(after)!.moves[4].why).toBe('In place of dead bug: starts on the floor.');
+    const sore = screens.today.states!.sore(sample()), eased = workAround(sore, 'w1-full'); expect(unfit(eased, todays(eased)!)).toEqual([]); expect(new Set(todays(eased)!.moves.map((m) => m.id)).size).toBe(5);
+    for (const x of [...swapsFor(floor, todays(floor)!), ...swapsFor(sore, todays(sore)!)]) { expect(x.why).not.toBe(''); if (x.to) expect(movementById[x.to].level).toBeLessThanOrEqual(movementById[x.m.id].level); }
   });
   test('an added workout is its own copy, and two more weeks repeat the last one', () => {
     const f = sample(), more = addWorkout(f, kinds(f)[0], TOMORROW), w = workoutOn(more, TOMORROW)!; expect(w.done).toBeUndefined(); expect(w.moves[0].sets).not.toBe(f.workouts[0].moves[0].sets); expect(new Set(more.workouts.flatMap((x) => x.moves.map((m) => m.key))).size).toBe(countSets(more.workouts.map((x) => ({ sets: x.moves }))));
@@ -68,7 +74,7 @@ describe('Today', () => {
   test('says what is today, every movement in it, and the group', async () => {
     await open('today'); expect(label('start')).toBe('Start Full body, 35 minutes'); expect(screen.getByText('35 min, 5 movements, 13 sets')).toBeTruthy(); for (const m of todays(sample())!.moves) expect(screen.getByText(nameOf(m.id))).toBeTruthy(); expect(screen.getByTestId('crew')).toBeTruthy();
   });
-  test.each([['done', 'Nicely done, Alex'], ['off', 'Rest day'], ['empty', 'Nothing planned yet'], ['first', 'Your first workout, Kai'], ['hold', 'Check with a doctor first'], ['missed', 'Legs and press is still here'], ['live', 'Under way'], ['floor', 'Without getting on the floor'], ['sore', 'Going easy on your knee']])('%s has its own words', async (state, words) => {
+  test.each([['done', 'Nicely done, Alex'], ['off', 'Rest day'], ['empty', 'Nothing planned yet'], ['first', 'Your first workout, Kai'], ['hold', 'Check with a doctor first'], ['missed', 'Legs and press is still here'], ['live', 'Under way'], ['floor', 'Dead bug may not suit you now'], ['sore', 'Goblet squat may not suit you now'], ['rather', 'Keep it']])('%s has its own words', async (state, words) => {
     await open('today', state); expect(screen.getByText(words)).toBeTruthy(); if (state === 'hold' || state === 'done' || state === 'off') expect(screen.queryByTestId('start')).toBeNull();
   });
   test('another day opens in place, and comes to today with one tap', async () => {
@@ -109,5 +115,8 @@ describe('Plan', () => {
   });
   test('the order changes with the arrows', async () => { await open('plan'); await fireEvent.press(screen.getAllByLabelText('Change order')[0]); await tap('down-goblet-squat'); await fireEvent.press(screen.getAllByLabelText('Done')[0]); expect(screen.getAllByTestId(/^move-/).map((x) => x.props.testID)[0]).toBe('move-supported-row'); });
   test('a free day takes a workout', async () => { await open('plan'); await tap(`plan-day-${TOMORROW}`); await tap('plan-add'); await tap('add-Legs and press'); expect(label(`plan-day-${TOMORROW}`)).toContain('Legs and press'); });
+  test('a movement they would rather skip shows only when looked for, and then stays', async () => {
+    await open('add-move', 'rather'); expect(screen.queryByTestId('pick-glute-bridge')).toBeNull(); await tap('part-hips'); expect(screen.getByText('Yours to choose')).toBeTruthy(); await tap('pick-glute-bridge'); expect(screen.getByText('Dead bug may not suit you now')).toBeTruthy();
+  });
   test('a done day shows the log, set by set', async () => { await open('plan'); await tap(`plan-day-${MONDAY}`); expect(screen.getByText('Dumbbell floor press')).toBeTruthy(); expect(screen.getAllByLabelText('Set 1, 10 reps, 20 lb each').length).toBeGreaterThan(0); });
 });

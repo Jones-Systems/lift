@@ -13,6 +13,7 @@ import { Pic } from '../../person';
 import { useSpot } from '../../place';
 import { Crew } from '../people/Crew';
 import { groups, peopleStart } from '../people/groups';
+import { BodyWeek } from '../snacks/BodyWeek';
 import { Hero, HeroList, Quiet } from './Hero';
 import { Around } from './Moves';
 import { canGo, canShorten, capital, dayIs, dayWord, leaveOut, loggedOn, modeOf, onDay, sayOver, sayShifts, setMode, SHORT, shiftsFor, place, waiting, weekDone } from './changes';
@@ -77,7 +78,7 @@ export function Today() {
     {first && now && !hold && now.moves.some((m) => m.find) ? <Note icon="dumbbell" title="Start light">Pick a weight you could lift a few more times. Form remembers it for next time.</Note> : null}
     {late && day !== late.date && !hold ? <Rows><Row testID="waiting" left={<Pic id={late.moves[0]?.id ?? ''} />} title={`${late.name} is still here`} sub={`From ${dayWord(late.date)}. Do it when it suits you, or let it go.`} onPress={() => setDay(late.date)} /></Rows> : null}
     {crew ? <Section title={crew.name} action="Open" onAction={() => go('group', { id: crew.id })}><Crew group={crew} /></Section> : null}
-    {/* The week by body part goes here, made by the short sessions area. */}
+    <BodyWeek />
     {hold || (today && is === 'free' && !!next) ? null : <Rows><Row left={<Pic id={['glute-bridge', 'sit-to-stand', 'standing-march'].find((id) => fits(s, id)) ?? 'standing-march'} />} title="Got five minutes?" sub="Short sessions for any time of day" onPress={() => go('snacks')} testID="today-snack" /></Rows>}
     {crew ? null : <Rows><Row icon="users-round" title="Work out with people you know" sub="Start a group or join one" onPress={() => go('people')} /></Rows>}
   </Page>;
