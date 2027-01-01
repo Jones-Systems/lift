@@ -2,9 +2,10 @@
 // only through the shared functions. Warning signs are looked for first, so nothing else can hide them.
 import type { Family } from '../../../movements/contract';
 import { movementById, movements } from '../../../movements/data/movements';
-import { fits, helpFor, insteadOf, mayChoose, soreNames, suitable, whyNot } from '../../core/care';
+import { fits, helpFor, insteadOf, mayChoose, soreNames, suitable, toGoThrough, whyNot } from '../../core/care';
 import { addDays, longDay, monday, sayDay, TODAY, weekday } from '../../core/dates';
 import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, plural, sayLoad, sayMove, setDraft, setSets, shorten, skipMove, swapMove, swapNow, timesDone, todays, workoutOn } from '../../core/facts';
+import { aboutTold, beforeFirst } from './told';
 import type { DoneMove, Facts, Live, Params, PlannedMove, Workout } from '../../core/types';
 
 export type Where = { name: string; p: Params };
@@ -14,8 +15,8 @@ export type Log = { name: string; date: string; moves: DoneMove[] };
 export type Answer = {
   text: string; logs?: Log[]; lines?: string[]; picks?: Pick[];
   /** Changes the app, with these words in the notice. */ change?: [words: string, update: (f: Facts) => Facts]; /** Where the change can be seen, when the screen in view does not show it. */ show?: To;
-  links?: { label: string; to: To; /** Holds the workout first. */ pause?: boolean; stop?: boolean }[];
-  /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** Something to keep in About you. */ remember?: string; undo?: boolean;
+  links?: { label: string; to: To; /** Holds the workout first. */ pause?: boolean; /** Begins this workout. */ start?: Workout; stop?: boolean }[];
+  /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** Something to keep in About you. */ remember?: string; undo?: boolean; /** Kept quietly, with nothing to undo. */ keep?: (f: Facts) => Facts;
 };
 const pick = (say: string, label = say): Pick => ({ label, say });
 const low = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
@@ -72,6 +73,7 @@ export function opening(f: Facts, at: Where): Answer & { context?: string } {
   if (f.live && !live) return { context: f.live.name, text: 'Every set is done. Anything else?', picks: [pick('What is next?')] };
   if (f.live && live) return { context: `${nameOf(live.id)}, set ${f.live.set + 1} of ${live.sets.length}`, text: 'What should change?', picks: [...(f.live.draft.load ? [pick('Make this lighter')] : []), pick('Swap this one'), pick('I’m too tired for the rest'), pick('What did I do last time?')] };
   if (f.profile.onHold) return { text: 'Your workouts are on hold for now. What would you like to know?', picks: [pick('Why am I on hold?'), pick('What is in my plan?')] };
+  if (toGoThrough(f)) return beforeFirst(f);
   if (at.name === 'movement' && at.p.id) return { context: nameOf(at.p.id), text: 'What would help?', picks: [...(today && !today.done && !today.moves.some((m) => m.id === at.p.id) && fits(f, at.p.id) ? [pick('Add this to today')] : []), pick('When did I last do this?'), pick('How do I do this well?')] };
   if (at.name === 'library') return { text: 'What are you looking for?', picks: [pick('Something for my back'), pick('Something for my legs'), pick('Something without weights')] };
   if (at.name === 'progress' || at.name === 'trend' || at.name === 'session') return { text: 'What would you like to know?', picks: [pick('Am I getting stronger?'), pick('What did I do last time?')] };
@@ -90,7 +92,7 @@ export function sampleWords(f: Facts, at: Where): string {
 
 const NOW = /chest (pain|pressure|hurt|feel|is tight|tight)|(pain|pressure|tight\w*) in my chest|\bfaint|pass(ed|ing)? out|black(ed|ing)? out|dizz|light.?headed|can.?t (breathe|catch my breath)|short(ness)? of breath|trouble (breathing|speaking)|hard to breathe|sudden(ly)?( \w+)? weak|slurr|heart (is )?(racing and|pounding and)|stroke|heart attack/i;
 const SEE = /\bsharp\b|stabb|getting worse|swell|swollen|\bnumb|tingl|popped|snapped|can.?t put weight|wakes me/i;
-const HURTS = /hurts?\b|pain|\bsore\b|\bache|aching|twinge|doesn.?t feel right/i;
+const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
 const SICK = /\bsick\b|fever|flu\b|unwell|not feeling well|don.?t feel (well|good)|nause/i;
 const swapWords = /\bswap|instead|replace|different (one|move|exercise)|something else|easier (one|version)|\buse\b.*\bfor\b/i;
 
@@ -149,6 +151,7 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   if (/just sore|only sore|no, (it.?s )?(just )?sore/i.test(said) && live) return { text: 'Then let’s go around it. What would feel better?', picks: [pick('Make this lighter'), pick('Swap this one'), pick('Skip this movement')], links: [{ label: 'Say where it is sore', to: ['sore', { from: 'workout', id: live.id }] }] };
   if (HURTS.test(said)) return live ? { text: `Stop ${low(nameOf(live.id))} for now. Is it sharp, or getting worse?`, picks: [pick('Yes, it’s sharp', 'Yes, sharp or getting worse'), pick('No, just sore')] } : { text: 'Sorry it’s sore. Mark the spot, and I’ll leave out what works it.', links: [{ label: 'Show where it is sore', to: ['sore'] }, { label: 'When to get help', to: ['get-help'], stop: true }] };
   if (SICK.test(said)) return { text: 'Then rest. Missing a day costs you nothing, and your plan waits.', picks: f.live || !today || today.done ? undefined : [pick('Move today to tomorrow'), pick('Make today shorter')], links: [{ label: 'I don’t feel well', to: ['unwell', f.live ? { from: 'workout' } : {}] }] };
+  const told = aboutTold(f, said); if (told) return told;
   // About Coach and real people.
   if (/are you (a )?(real|human|person|ai|robot|bot|computer)|who are you|what are you/i.test(said)) return { text: 'I’m an AI, not a person. I know your plan and what you’ve logged. I can’t see you, and I can be wrong.', links: [{ label: 'What I know about you', to: ['about-you'] }, { label: 'Get a real trainer', to: ['trainer'] }] };
   if (/(real|human|actual) (person|trainer|coach)|talk to (a |my )?(person|someone|trainer|therapist|human)|physical therapist/i.test(said)) return { text: 'A trainer or therapist you know can follow your plan and suggest changes. You choose what they see.', links: [{ label: 'Trainer or therapist', to: ['trainer'] }] };

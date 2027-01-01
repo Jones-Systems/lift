@@ -2,7 +2,7 @@
 // nothing they suggest happens until it is approved.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { mayChoose, whyNot } from '../../core/care';
+import { helpFor, mayChoose, whyNot } from '../../core/care';
 import { addDays, longDay, sayDay, shortDate, TODAY } from '../../core/dates';
 import { nameOf, sayMove, setSets, swapMove } from '../../core/facts';
 import { useForm } from '../../core/store';
@@ -33,9 +33,9 @@ export function Trainer() {
 /** What they may read. Always the same three, so it looks the same before and after. */
 function SeesPro() {
   const { pro, keep } = usePro();
-  return <Rows><Toggle testID="pro-plan" title="Your plan" sub="Needed for suggestions" on={pro.plan} onChange={(plan) => keep({ plan })} /><Toggle testID="pro-workouts" title="Your workouts" sub="Every set, with reps and weight" on={pro.workouts} onChange={(workouts) => keep({ workouts })} /><Toggle testID="pro-sore" title="What you say is sore" on={pro.sore} onChange={(sore) => keep({ sore })} /></Rows>;
+  return <Rows><Toggle testID="pro-plan" title="Your plan" sub="Needed for suggestions" on={pro.plan} onChange={(plan) => keep({ plan })} /><Toggle testID="pro-workouts" title="Your workouts" sub="Every set, with reps and weight" on={pro.workouts} onChange={(workouts) => keep({ workouts })} /><Toggle testID="pro-sore" title="What is hard or sore for you" sub="And what you were told to avoid" on={pro.sore} onChange={(sore) => keep({ sore })} /></Rows>;
 }
-const Never = () => <Note icon="lock" title="They never see">Your group chats, your talks with Coach, or your health answers.</Note>;
+const Never = () => <Note icon="lock" title="They never see">Your group chats, your talks with Coach, or your other health answers.</Note>;
 
 function Before() {
   const { say } = useForm(), { pro, keep } = usePro(), styles = useStyles(), sent = pro.stage === 'sent';
@@ -61,8 +61,9 @@ function With() {
     {ideas.length ? <Section title={`${PRO.name} suggests`}><Stack gap="s16">{ideas.map(({ idea, w, m }) => { const next = idea.now(m, s); return <View key={idea.id} testID={`idea-${idea.id}`} style={styles.idea}>
       <Txt role="meta" tone="soft">{`${w.name}, ${w.date === TODAY ? 'today' : longDay(w.date)}`}</Txt><Txt>{`“${idea.why}”`}</Txt>
       <View style={styles.pair}><Side label="Now" name={nameOf(m.id)} words={sayMove(m, s.profile.units)} />{next ? <Side on label={PRO.name} name={next.says.includes('Glute') ? 'Glute bridge' : nameOf(m.id)} words={next.says.replace('Glute bridge, ', '')} /> : null}</View>
+      {next && idea.to && (helpFor(s, idea.to) ?? whyNot(s, idea.to)) ? <Txt tone="soft">{helpFor(s, idea.to) ?? `${whyNot(s, idea.to)}. It’s still yours to choose.`}</Txt> : null}
       {next ? <Buttons><Button fill small label="Use it" testID={`use-${idea.id}`} onPress={() => yes(idea, w, next)} /><Button fill small kind="quiet" label="No thanks" testID={`leave-${idea.id}`} onPress={() => keep({ answers: { ...pro.answers, [idea.id]: 'left' } }, 'Left as it was.')} /></Buttons>
-        : <><Txt tone="care">{`Left out for now. ${whyNot(s, idea.to ?? idea.move) ?? 'It doesn’t suit you right now'}.`}</Txt><Button small kind="quiet" label={`Tell ${PRO.name}`} testID={`tell-${idea.id}`} onPress={() => keep({ answers: { ...pro.answers, [idea.id]: 'left' }, notes: [...pro.notes, { id: `n-${pro.notes.length + 2}`, from: YOU, day: TODAY, time: 'Now', text: 'That one doesn’t work for me right now. Is there a standing version?' }] })} style={styles.start} /></>}
+        : <><Txt tone="care">{`Left out for now. ${whyNot(s, idea.to ?? idea.move) ?? 'It doesn’t suit you right now'}.${pro.sore ? '' : ` ${PRO.name} can’t see this.`}`}</Txt><Button small kind="quiet" label={`Tell ${PRO.name}`} testID={`tell-${idea.id}`} onPress={() => keep({ answers: { ...pro.answers, [idea.id]: 'left' }, notes: [...pro.notes, { id: `n-${pro.notes.length + 2}`, from: YOU, day: TODAY, time: 'Now', text: 'That one doesn’t suit me right now. Is there another?' }] })} style={styles.start} /></>}
     </View>; })}</Stack></Section> : <Section title="Suggestions"><Txt tone="soft">{pro.plan ? `Nothing waits for you.${answered.length ? ` You answered ${answered.length}.` : ''}` : 'Turn on Your plan below to get suggestions.'}</Txt></Section>}
     <Section title={`You and ${PRO.name}`}><Stack gap="s8">{notes.map((n) => <View key={n.id} style={[styles.note, n.from === YOU && styles.mine]}><Txt role="caption" tone="soft">{`${n.from}, ${sayDay(n.day).toLowerCase()}`}</Txt><Txt>{n.text}</Txt></View>)}</Stack>
       {talking ? <Talking testID="pro" sample="The squats felt steady this time" onSend={write} onClose={() => setTalking(false)} /> : <Composer testID="pro" label={`Write to ${PRO.name}`} value={words} onChange={setWords} onSend={write} onTalk={() => setTalking(true)} />}</Section>

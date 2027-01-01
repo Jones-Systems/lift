@@ -1,4 +1,5 @@
 // What a change did, as short before-and-after lines. It compares the facts themselves, so it can never say something that did not happen.
+import { limitIds, limits, limitWord } from '../../core/care';
 import { countSets, nameOf, plural, sayAmount, sayLoad } from '../../core/facts';
 import { longDay, TODAY } from '../../core/dates';
 import type { Facts, PlannedMove, Workout } from '../../core/types';
@@ -36,7 +37,10 @@ export function differences(a: Facts, b: Facts): Changed | null {
   const units = a.profile.units;
   if (a.live && b.live && a.live !== b.live) return liveRows(a.live, b.live, units);
   const changed = b.workouts.map((w) => ({ w, was: a.workouts.find((x) => x.id === w.id) })).filter((x) => x.was && x.was !== x.w);
-  if (!changed.length) return null;
+  const never = limitIds.filter((id) => limitWord(b, id) === 'cant' && limitWord(a, id) !== 'cant').map((id): Change => ({ label: 'Never offered', now: limits[id].name }));
+  if (!changed.length) return never.length ? { title: 'What suits you', rows: never } : null;
+  // The same swap in several workouts is one change to the plan.
+  if (never.length || (changed.length > 1 && changed.every(({ w, was }) => w.date === was!.date))) { const all = (label: string) => [...new Set(changed.flatMap(({ w, was }) => planRows(was!, w, units).filter((x) => x.label === label).flatMap((x) => x.now.split(', '))))].join(', '), rows = ['Left out', 'Instead', 'Added'].map((label) => ({ label, now: all(label) })).filter((x) => x.now); return { title: 'Your plan', rows: [...never, ...rows] }; }
   const [first, ...rest] = changed, rows = planRows(first.was!, first.w, units);
   return rows.length ? { title: first.w.name, rows: [...rows, ...rest.flatMap(({ w, was }) => (was!.date !== w.date ? [{ label: w.name, was: day(was!.date), now: day(w.date) }] : []))] } : null;
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { L } from '../../../variants/a/theme';
 import { pause } from '../../core/facts';
+import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
 import { Arrive, Button, Chip, Chips, Icon, IconButton, Row, Rows, Txt } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
@@ -22,7 +23,7 @@ const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
 
 export function Coach() {
-  const { s, set, change, undo, go, coach, mine } = useForm(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), { height } = useWindowDimensions(), [about, keepAbout] = mine('coach', aboutStart);
+  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), { height } = useWindowDimensions(), [about, keepAbout] = mine('coach', aboutStart);
   const under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1)!, at: Where = { name: under.name, p: under.p }, high = at.name === 'workout';
   const [turns, setTurns] = useState<Turn[]>(() => { const first = opening(s, at); return [...(talks.get(coach) ?? []), { a: first, context: first.context }]; }), [all, setAll] = useState(false), [words, setWords] = useState(''), [talking, setTalking] = useState<'sample' | 'silent' | null>(null), scroll = useRef<ScrollView>(null), [come] = useState(() => new Animated.Value(0));
   useEffect(() => { talks.set(coach, turns); }, [coach, turns]);
@@ -33,6 +34,7 @@ export function Coach() {
     const a = answer(s, said, at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
     if (a.undo) { if (canUndo) putBack(); else next.a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
+    if (a.keep) set(a.keep);
     if (a.change) { next.changed = differences(s, a.change[1](s)); if (next.changed) { change(...a.change); if (a.show) { go(...a.show); coach(true); } } else next.a = { text: 'That changes nothing right now. What else would help?', picks: opening(s, at).picks }; }
     setTurns((was) => [...was, next]);
   };
@@ -53,7 +55,7 @@ export function Coach() {
             <View accessibilityLiveRegion="polite"><Said a={t.a} /></View>
             {t.changed ? <ChangedCard changed={t.changed} undone={t.undone} onUndo={now && canUndo && !t.undone ? putBack : undefined} /> : null}
             {t.a.logs?.map((x) => <LogCard key={`${x.name}-${x.date}`} {...x} />)}
-            {now && !t.undone ? <Ways a={t.a} onSay={say} onGo={(link) => { if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); }} /> : null}
+            {now ? <Ways a={t.undone ? opening(s, at) : t.a} onSay={say} onGo={(link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); }} /> : null}
             {!all && (tight || !t.said) ? earlier : null}
           </Arrive>; })}
         </ScrollView>

@@ -4,9 +4,12 @@ import React from 'react';
 import { Dimensions } from 'react-native';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { movementById } from '../../src/movements/data/movements';
 import { differences } from '../../src/whole/areas/people/changed';
 import { answer, type Where } from '../../src/whole/areas/people/coachTalk';
 import { crewLine, groups, moreGroups } from '../../src/whole/areas/people/groups';
+import { takeOut } from '../../src/whole/areas/people/told';
+import { fits, limitIds, limits, limitWord, mayChoose } from '../../src/whole/core/care';
 import { addDays, TODAY } from '../../src/whole/core/dates';
 import { beginWorkout, logSet, todays, workoutOn } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
@@ -29,6 +32,7 @@ describe('what Coach understands', () => {
     for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBe('now'); expect(a.text).toContain('911'); expect(a.change).toBeUndefined(); expect(a.links![0].to[0]).toBe('get-help'); }
   });
   test('something sharp is left alone, and soreness is asked about first', () => { expect(answer(live(), 'It’s a sharp pain in my knee', LIVE, []).stop).toBe('see'); expect(answer(live(), 'my knee hurts', LIVE, []).picks).toHaveLength(2); expect(answer(sample(), 'my knee is sore', TODAY_VIEW, []).links!.map((x) => x.to[0])).toEqual(['sore', 'get-help']); });
+  test('reaching is not aching', () => { expect(answer(sample(), 'I like reaching overhead', TODAY_VIEW, []).text).not.toContain('sore'); expect(answer(sample(), 'my back is aching', TODAY_VIEW, []).text).toContain('sore'); });
   test('on hold, it changes no workout whatever the words', () => { const f = sample(); f.profile = { ...f.profile, onHold: true }; for (const said of ['Make today shorter', 'Make it lighter', 'Move today to Friday', 'Add glute bridge']) { const a = answer(f, said, TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('on hold'); } });
   test('plan changes say exactly what happened', () => {
     const f = sample(), short = done(f, 'Make today shorter'); expect(differences(f, short.next)).toMatchObject({ title: 'Full body', rows: [{ label: 'Time', was: '35', now: '20 min' }, { label: 'Movements', was: '5', now: '3' }, { label: 'Left out' }] });
@@ -69,11 +73,31 @@ describe('Coach on screen', () => {
     await tap('coach-mic'); await tap('coach-type'); expect(by('coach-input')).toBeTruthy();
   });
   test('it says so when it hears nothing', async () => { await open('today', undefined, { coach: 'silent' }); await act(async () => { jest.advanceTimersByTime(2700); }); expect(text('We are not hearing anything')).toBe(1); await tap('coach-again'); expect(text('Listening')).toBe(1); });
+  test('all eight limits show their answer and can be changed, and the plan follows', async () => {
+    await open('about-you'); for (const id of limitIds) expect(name(`hard-${id}`)).toContain('Fine for you');
+    await tap('hard-overhead'); await tap('hard-overhead-rather'); expect(name('hard-overhead')).toContain('You’d rather not'); await tap('hard-overhead-help'); expect(name('hard-overhead')).toContain('You can with help'); await tap('hard-overhead-fine'); await tap('hard-overhead');
+    await tap('hard-floor'); await tap('hard-floor-cant'); expect(text('Left out from now on, in your plan too.')).toBe(1); await tap('tab-today'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy();
+  });
   test('About you can be added to, changed and deleted', async () => {
     await open('about-you', 'limits'); await type('about-input', 'I like short sets'); await tap('about-send'); expect(by('note-2').props.value).toBe('I like short sets'); await type('note-2', 'I like long sets'); expect(by('note-2').props.value).toBe('I like long sets');
-    await tap('forget-0'); expect(no('note-2')).toBeNull(); await tap('clear-floor'); expect(no('clear-floor')).toBeNull(); await tap('undo'); expect(by('clear-floor')).toBeTruthy(); await tap('clear-knee'); expect(no('clear-knee')).toBeNull(); await tap('clear-balance'); await tap('clear-floor'); await tap('clear-doctor'); expect(text('What it works around')).toBe(0);
+    await tap('forget-0'); expect(no('note-2')).toBeNull(); await tap('clear-knee'); expect(no('clear-knee')).toBeNull(); await tap('undo'); expect(by('clear-knee')).toBeTruthy(); await tap('clear-doctor'); expect(no('clear-doctor')).toBeNull();
     await flip('coach-notice'); expect(text(/You usually train/)).toBe(0); await tap('forget-talk'); await tap('forget-all'); expect(no('note-0')).toBeNull();
   });
+});
+
+describe('what a doctor said to avoid', () => {
+  const told = (words: string): Facts => { const f = sample(); return { ...f, sessions: [], workouts: f.workouts.map((w) => ({ ...w, done: undefined })), areas: { body: { avoid: words } } }; };
+  const start = (words: string) => render(<WholeApp start={() => ({ ...launch('today'), ...told(words) })} />);
+  test('Start brings Coach first, just once, and the plan follows what they say', async () => {
+    await start('No twisting'); await tap('start'); expect(no('log')).toBeNull(); expect(text('Before your first workout')).toBe(1); expect(text(/“No twisting”/)).toBe(1);
+    await tap('coach-pick-dead-bug'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy(); await tap('coach-pick-dead-bug'); await fireEvent.press(screen.getByLabelText('Nothing else does', hidden)); await tap('coach-link-workout'); expect(by('log')).toBeTruthy();
+  });
+  test('words that sound like one of the eight are asked about, never assumed', () => {
+    const f = told('Lifting over my head'), a = answer(f, 'Go through what I was told to avoid', TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('reaching overhead'); const yes = done(f, a.picks![0].say);
+    expect(limitWord(yes.next, 'overhead')).toBe('cant'); expect(yes.next.workouts.filter((w) => w.date >= TODAY).flatMap((w) => w.moves).some((m) => limits.overhead.out(movementById[m.id]))).toBe(false); expect(differences(f, yes.next)!.rows[0]).toEqual({ label: 'Never offered', now: 'Reaching overhead' });
+  });
+  test('what is taken out is no longer suggested anywhere, and stays theirs to choose', () => { const f = takeOut(told('No twisting'), 'dead-bug'); expect([fits(f, 'dead-bug'), mayChoose(f, 'dead-bug')]).toEqual([false, true]); for (const w of f.workouts) expect(w.moves.length).toBeGreaterThan(0); });
+  test('someone who was told nothing starts straight away', async () => { await start(''); await tap('start'); expect(by('log')).toBeTruthy(); });
 });
 
 describe('a group', () => {
@@ -122,5 +146,5 @@ describe('a trainer or therapist', () => {
     await tap('use-steady'); expect(no('idea-steady')).toBeNull(); await tap('undo'); await tap('leave-steady'); await tap('use-bridge'); await type('pro-input', 'Thank you'); await tap('pro-send'); expect(text('Thank you')).toBe(1);
     await flip('pro-plan'); await flip('pro-workouts'); await tap('pro-end'); expect(text('Dana can’t see anything now')).toBe(1); expect(no('idea-steady')).toBeNull();
   });
-  test('a suggestion that breaks a limit is never offered as one tap', async () => { await open('trainer', 'floor'); expect(no('use-bridge')).toBeNull(); await tap('tell-bridge'); expect(text(/Is there a standing version/)).toBe(1); });
+  test('a suggestion that breaks a limit is never offered as one tap', async () => { await open('trainer', 'floor'); expect(no('use-bridge')).toBeNull(); await tap('tell-bridge'); expect(text(/Is there another/)).toBe(1); });
 });
