@@ -105,7 +105,8 @@ const settle = (live: Live): Live => (allDone(live) ? live : { ...live, draft: {
 export const logSet = (facts: Facts, now: number): Facts => withLive(facts, (live) => {
   const m = live.moves[live.at]; if (!m || live.phase !== 'move') return live;
   const done = { ...live.done, [m.key]: [...(live.done[m.key] ?? []), { ...live.draft }] }, last = live.set + 1 >= m.sets.length;
-  const next = { ...live, done, at: last ? live.at + 1 : live.at, set: last ? 0 : live.set + 1 }, kept = live.draft.load;
+  // Once a set is logged the movement counts as seen, however it was logged, so later sets open on the cues.
+  const next = { ...live, done, seen: live.seen.includes(m.key) ? live.seen : [...live.seen, m.key], at: last ? live.at + 1 : live.at, set: last ? 0 : live.set + 1 }, kept = live.draft.load;
   if (allDone(next)) return { ...next, phase: 'move', restEnds: null };
   // The weight someone chose stays for the next set of the same movement, unless the plan asks for a different one.
   const goal = goalNow(next), planned = m.sets[live.set]?.load, draft = last || goal.load !== planned ? { ...goal } : { ...goal, load: kept };
