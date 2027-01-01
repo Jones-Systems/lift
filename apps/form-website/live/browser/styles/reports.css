@@ -1,0 +1,180 @@
+.training .report-title {
+  font: var(--form-type-page-title);
+  letter-spacing: var(--form-track-page-title);
+}
+.training > .report-title, .training > .report-heading { margin-block-end: var(--form-space-24) }
+.report-heading, .history-detail li, .history-detail form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--form-space-12);
+}
+.training a.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+#app .training a.pill.tr-primary {
+  background: var(--form-action);
+  color: var(--form-on-action);
+  min-height: var(--form-size-button);
+}
+.training select.pill { width: auto; max-width: 100% }
+.training.report-grid {
+  display: grid;
+  grid-template-columns: repeat(12,minmax(0,1fr));
+  gap: var(--form-space-12);
+  align-items: start;
+  --tr-chart: var(--form-surface);
+  --tr-chart-text: var(--form-ink);
+}
+.report-grid .report-metrics, .report-grid .report-piece:has(> .report-metrics) { display: contents }
+.report-grid .report-piece, .report-grid .report-metrics article {
+  display: grid;
+  align-content: start;
+  gap: var(--form-space-8);
+  grid-column: span 12;
+  min-block-size: 10.5rem;
+  border-radius: var(--form-radius-card);
+  padding: var(--form-space-16);
+  background: var(--form-surface);
+}
+.report-grid .report-piece[data-size=compact], .report-grid .tr-compact article {
+  grid-column: span 6;
+  min-block-size: 5.5rem;
+  background: transparent;
+  padding: var(--form-space-8);
+  gap: var(--form-space-2);
+}
+.report-grid .report-piece:is([data-block=totals],[data-block=form_checks]),
+.report-grid .tr-cards article:nth-child(even) {
+  background: linear-gradient(120deg,var(--form-atmosphere),var(--form-surface));
+}
+.report-grid .report-piece[data-size=chart], .report-grid .tr-chart article { min-block-size: 17.5rem }
+.report-grid .report-piece.report-embedded { padding: 0; background: transparent; min-block-size: 0 }
+.report-grid .report-number {
+  font: var(--form-type-section-title);
+  letter-spacing: var(--form-track-section-title);
+}
+.report-grid .tr-compact h3, .report-grid .tr-compact small { font: var(--form-type-caption) }
+.report-grid .tr-compact .report-number { font: var(--form-type-card-title) }
+.report-grid .tr-chart article { container-type: inline-size }
+.report-grid .tr-chart .report-heading { justify-content: flex-start }
+.report-grid .tr-chart .report-heading > :last-child { margin-inline-start: auto }
+.report-grid .tr-chart .report-heading .report-number { font: var(--form-type-card-title) }
+.report-grid .report-mini { width: 9rem; max-width: 100% }
+.report-grid .report-checks { max-height: 16rem; overflow-y: auto }
+.report-grid .report-checks li { padding-block: var(--form-space-8) }
+.training .report-grid figure.report-plot {
+  padding: 0;
+  color: var(--form-ink);
+  background: var(--form-surface);
+}
+.training .report-grid figure.report-plot svg { margin: 0 }
+@container (min-width: 30rem) {
+  .report-plot { position: relative }
+  .report-plot output { margin-inline-end: 10rem }
+  .report-plot details > summary { position: absolute; inset-inline-end: 0; inset-block-start: auto; translate: 0 -100% }
+}
+@container (max-width: 22rem) {
+  .report-grid .tr-chart .report-heading { gap: var(--form-space-4) var(--form-space-8) }
+  #app .report-grid [data-period] { padding-inline: var(--form-space-8); font: var(--form-type-meta) }
+}
+.report-plot figcaption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.training figure.report-plot text { fill: var(--form-ink) }
+#app .report-plot [data-point][data-selected=true] { color: var(--form-chart-selected) }
+.report-plot [data-selected=true] .report-mark { fill: var(--form-chart-selected) }
+.report-plot [data-point] { cursor: pointer }
+.training figure.report-plot output {
+  block-size: var(--form-size-target);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.report-plot summary { width: fit-content }
+.report-plot th { text-align: start }
+.report-plot td, .report-plot th { padding-block: var(--form-space-8); border-bottom: 1px solid var(--form-line) }
+.report-welcome {
+  background: linear-gradient(115deg,var(--form-atmosphere),var(--form-surface));
+  border-radius: var(--form-radius-stage);
+  padding: var(--form-space-24);
+}
+.today-week {
+  display: grid;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  margin-block-start: var(--form-space-20);
+  max-width: var(--form-size-measure);
+}
+.today-week li {
+  display: grid;
+  text-align: center;
+  font: var(--form-type-caption);
+  padding-block: var(--form-space-8);
+  border-radius: var(--form-radius-day);
+}
+.today-week strong { font: var(--form-type-small-title) }
+.today-week li[aria-current=date] { background: var(--form-surface); text-decoration: none; box-shadow: var(--form-e1) }
+.today-week li span:last-child { min-height: var(--form-space-20) }
+.today-split, .history-split, .today-action, .today-split aside {
+  display: grid;
+  align-items: start;
+  gap: var(--form-space-16);
+}
+.today-split, .history-split { margin-block-start: var(--form-space-24) }
+.today-split > * { padding: var(--form-space-20); justify-items: start }
+.today-split aside { border-inline-start: var(--form-space-4) solid var(--form-chart) }
+.training .today-action h2 { font: var(--form-type-section-title) }
+.today-action .tr-primary { width: 100% }
+.history-list h2 { margin-block: var(--form-space-16) }
+.history-list button[data-session] {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: start;
+  gap: var(--form-space-4) var(--form-space-12);
+  font: var(--form-type-meta);
+  padding: var(--form-space-12);
+  border: 0;
+  border-radius: var(--form-radius-field);
+  margin-block-end: var(--form-space-4);
+}
+.history-list button strong { grid-row: 2; font: var(--form-type-button) }
+.history-list button span:nth-of-type(n+2) { text-align: end }
+.history-detail {
+  padding: var(--form-space-20);
+  border-radius: var(--form-radius-card);
+  background: var(--form-surface);
+}
+.history-detail h3 { margin-block-start: var(--form-space-24) }
+.history-detail h2 { margin-block: var(--form-space-12) }
+.history-detail li { padding-block: var(--form-space-12); border-bottom: 1px solid var(--form-line) }
+.history-detail small { display: block }
+.history-detail form label { flex: 1 1 7rem }
+@container training (max-width: 51.999rem) {
+  .history-browser:not(.is-open) .history-detail,
+  .history-browser.is-open .history-split > div,
+  .history-browser.is-open .history-index > form { display: none }
+}
+@container training (min-width: 52rem) {
+  .history-detail [data-back] { display: none }
+  .history-split { grid-template-columns: 5fr 7fr }
+  .today-split { grid-template-columns: 7fr 5fr }
+  .report-grid .report-piece, .report-grid .report-metrics article { grid-column: span 4 }
+  .report-grid .report-piece[data-size=compact], .report-grid .tr-compact article { grid-column: span 3 }
+  .report-grid .report-piece[data-size=chart], .report-grid .tr-chart article { grid-column: span 8 }
+  .report-grid .report-piece[data-size=cards]:has(+ [data-size=chart]) { grid-column: span 5 }
+  .report-grid [data-size=cards]:has(+ [data-size=chart]) .tr-cards article:only-child { grid-column: span 5 }
+  .report-grid [data-size=cards] + [data-size=chart] .tr-chart article:first-child { grid-column: span 7 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .report-grid *, .history-browser *, .today-split * { transition: none; animation: none }
+}
