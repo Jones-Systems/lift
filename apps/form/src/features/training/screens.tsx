@@ -325,7 +325,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
       <Gutter><Title text="Workout" testID="a-workout-start-title" /></Gutter>
       <Section>
         {failedCheck ? <Notice kind="error" announce text="We couldn’t check for a workout in progress."
-          action={{ label: TC.tryAgain, captureId: 'a-workout-retry-active', onPress: onRetryLoad }} />
+          action={{ label: TC.checkActive, captureId: 'a-workout-retry-active', onPress: onRetryLoad }} />
           : checking ? <LoadingSkeleton /> : null}
         {resume ? (
           <>

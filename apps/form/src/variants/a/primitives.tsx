@@ -2,7 +2,7 @@
 // CMP-A05 PlainAction, CMP-A12 Notice, CMP-A15 PromptChoice and the metadata line.
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
 import { useState, type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { formalFonts } from '../../features/shared/customization/tokens';
 import { useUiCustomization } from '../../features/shared/customization/provider';
@@ -11,21 +11,22 @@ import { useScreenTitle } from '../../features/shared/screenFocus';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
-import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
+import { L, liveMultiplier, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, type ColorRole, type TypeRole } from './theme';
 
 /* ---------------- text ---------------- */
 
 export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string; ref?: Ref<Text> };
 
 /** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
-export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given, ...rest }: TxtProps) {
+export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given, maxFontSizeMultiplier = maxMultiplier(role), ...rest }: TxtProps) {
+  const { fontScale } = useWindowDimensions();
   const captured = useCapture(captureId);
   const { theme, appearance } = useUiCustomization();
   const spec = t.type[role];
   const color = theme && (tone === 'action' ? theme.actionText : tone === 'ink' || tone === 'secondary'
     || tone === 'onAction' || tone === 'error' || tone === 'warning' || tone === 'success' ? theme[tone] : undefined);
   return (
-    <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
+    <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={liveMultiplier(fontScale, maxFontSizeMultiplier)} {...rest}
       style={[typeStyles[role], tones[tone], theme && {
         color: color ?? tones[tone].color, fontSize: spec.fontSize * theme.fontScale, lineHeight: spec.lineHeight * theme.fontScale,
       }, style, appearance.lettering === 'formal' && {

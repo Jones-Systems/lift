@@ -120,6 +120,7 @@ test.each([false, true])('Workout blocks a new start until the active check succ
   expect(server.starts).toHaveLength(0);
   server.offline = false;
   server.add();
+  expect(screen.getByRole('button', { name: 'Check again for a workout' })).toBe(screen.getByTestId('a-workout-retry-active'));
   await press('a-workout-retry-active');
   await press('a-resume');
   expect(opened()).toBe(true);

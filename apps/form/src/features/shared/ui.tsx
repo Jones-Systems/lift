@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpenMatArt } from '../../variants/a/art';
 import { MetaLine, Notice, PlainAction, PrimaryAction, Txt } from '../../variants/a/primitives';
-import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/theme';
+import { typeStyles, useEssentialOutline, useTextScale, wordFitMultiplier, type TypeRole } from '../../variants/a/theme';
 import { useFitText } from './fitText';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
@@ -100,8 +100,16 @@ export function Gutter({ children, style }: { children: ReactNode; style?: Style
   return <View style={[s.gutter, style]}>{children}</View>;
 }
 
+/** A page heading grows with the phone's text size until its longest word fills the line. `beside` is the width other things take from that line. */
+export function useHeadingCap(text: string, role: TypeRole, beside = 0): number {
+  const { width } = useWindowDimensions();
+  const { theme } = useUiCustomization();
+  return wordFitMultiplier(text, t.type[role].fontSize * (theme?.fontScale ?? 1), width - 2 * L.frame.gutter - beside);
+}
+
 export function Title({ text, display, testID }: { text: string; display?: boolean; testID?: string }) {
-  return <Txt ref={useScreenTitle()} maxFontSizeMultiplier={0} role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
+  const role = display ? 'display' : 'pageTitle';
+  return <Txt ref={useScreenTitle()} maxFontSizeMultiplier={useHeadingCap(text, role)} role={role} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
 }
 
 /** The one line of a page that only waits. VoiceOver goes to it, because there is no title. */
@@ -511,6 +519,7 @@ export function Sheet({ visible, title, onClose, children, actions, closeTestID,
   const insets = useSafeAreaInsets();
   const reduced = useReduceMotion();
   const focus = useSheetFocus(visible);
+  const titleCap = useHeadingCap(title, 'sectionTitle', L.sheet.closeTarget + t.space.s12);
   return (
     <Modal visible={visible} animationType={reduced ? 'none' : 'slide'} presentationStyle={large ? 'pageSheet' : 'formSheet'}
       onShow={focus.onShow} onDismiss={focus.onDismiss} onRequestClose={onClose}>
@@ -518,7 +527,7 @@ export function Sheet({ visible, title, onClose, children, actions, closeTestID,
         accessibilityViewIsModal onAccessibilityEscape={onClose} keyboardShouldPersistTaps="handled">
         <View style={s.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={s.sheetHead}>
-          <Txt ref={focus.title} maxFontSizeMultiplier={0} role="sectionTitle" accessibilityRole="header" style={s.sheetTitle}>{title}</Txt>
+          <Txt ref={focus.title} maxFontSizeMultiplier={titleCap} role="sectionTitle" accessibilityRole="header" style={s.sheetTitle}>{title}</Txt>
           <Pressable testID={closeTestID} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.close}>
             <Icon name="x" size={L.icon.standard} color={t.color.ink} />
           </Pressable>

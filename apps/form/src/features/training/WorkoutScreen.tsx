@@ -16,7 +16,7 @@ import { Icon } from '../shared/icons';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
-  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useReduceMotion, useScreenTitle, useShowWorkoutCues,
+  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useHeadingCap, useReduceMotion, useScreenTitle, useShowWorkoutCues,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
@@ -354,7 +354,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
 }
 
 function ExerciseTitle({ text }: { text: string }) {
-  return <Txt ref={useScreenTitle()} maxFontSizeMultiplier={0} role="exerciseTitle" accessibilityRole="header" style={s.title}>{text}</Txt>;
+  return <Txt ref={useScreenTitle()} maxFontSizeMultiplier={useHeadingCap(text, 'exerciseTitle')} role="exerciseTitle" accessibilityRole="header" style={s.title}>{text}</Txt>;
 }
 
 function firstOpen(session: WorkoutSession): string | null {

@@ -12,7 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Imported by every product screen
 - Reachable: Shipped
 - Source: [features/shared/ui.tsx](../src/features/shared/ui.tsx), [features/shared/customization/resolver.ts](../src/features/shared/customization/resolver.ts)
-- States: screen; nav; footer; rows; sheet; fields; notice; account theme, spacing, corners and font scale; selected choice with secondary detail on a tinted surface; footer scrolls with the page at large text sizes
+- States: screen; nav; footer; rows; sheet; fields; notice; account theme, spacing, corners and font scale; selected choice with secondary detail on a tinted surface; footer scrolls with the page at large text sizes; headings grow with the text size until their longest word fills the line
 - Test ids: `a-back` `a-wordmark` `a-question` `a-step` `a-open-mat-art` `a-footer` `a-continue` `a-footer-secondary` `a-mic` `a-source` `a-sources`
 
 ## Training parts (parts.tsx)
