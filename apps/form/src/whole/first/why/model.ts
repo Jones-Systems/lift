@@ -1,7 +1,8 @@
 // ON6: the questions, the answers, and the plain rules that turn answers into a first plan. Nothing here saves, sends or
 // starts anything. Movements are the app's own library; the areas and the health steps follow features/onboarding.
-import { movementById } from '../../movements';
-import { AREAS, areasPhrase, type InjuryArea } from '../onboarding/model';
+import { movementById } from '../../../movements';
+import type { FirstResult } from '../../core/types';
+import { AREAS, areasPhrase, type InjuryArea } from '../../../features/onboarding/model';
 
 export { AREAS, areasPhrase };
 export type { InjuryArea };
@@ -180,13 +181,13 @@ export function weekSays(days: readonly DayKey[]): string {
   const rest = `${COUNT[n]} days to train, ${COUNT[7 - n].toLowerCase()} to rest.`;
   if (!pair) return `${rest} Every workout has a day off after it, when your muscles rebuild.`;
   const name = (d: DayKey) => DAYS.find((x) => x.id === d)!.name;
-  return `${rest} ${name(pair[0])} and ${name(pair[1])} touch, so the second will work different muscles.`;
+  return `${rest} ${name(pair[0])} and ${name(pair[1])} are back to back. A day between them gives your muscles longer to rebuild.`;
 }
 /** What one day is for, next to the days around it. */
 export function daySays(day: DayKey, days: readonly DayKey[]): { name: string; train: boolean; says: string } {
   const i = DAYS.findIndex((d) => d.id === day), before = DAYS[(i + 6) % 7], after = DAYS[(i + 1) % 7], train = days.includes(day);
   return { name: DAYS[i].name, train, says: train
-    ? days.includes(after.id) ? `There’s a workout on ${after.name} too, so that one goes easy on what you train today.` : `${after.name} is a rest day, so your muscles get time to rebuild.`
+    ? days.includes(after.id) ? `There’s a workout on ${after.name} too. Go easier that day if you’re still sore.` : `${after.name} is a rest day, so your muscles get time to rebuild.`
     : days.includes(before.id) ? `The muscles you trained on ${before.name} are rebuilding. A walk is still good.` : 'A free day. Walking, stretching and sport all fit here.' };
 }
 
@@ -196,18 +197,18 @@ export type Planned = { id: string; name: string; sets: number; amount: number; 
 export type Plan = { name: string; minutes: Minutes; rest: number; moves: readonly Planned[]; leftOut: readonly { name: string; why: string }[]; onHold: boolean };
 
 type Pattern = 'squat' | 'hinge' | 'push' | 'pull' | 'step' | 'shoulders' | 'carry' | 'balance' | 'core' | 'arms';
-type Choice = { id: string; asks?: readonly LimitId[]; loads: readonly InjuryArea[]; from?: Experience };
+type Choice = { id: string; asks?: readonly LimitId[]; /** Areas it works, so it starts gentler. */ loads: readonly InjuryArea[]; /** Areas it is never given to, however gently. */ never?: readonly InjuryArea[]; from?: Experience };
 /** For each kind of movement, the choices from hardest to gentlest. The first one that fits the answers goes in. */
 const CHOICES: Record<Pattern, readonly Choice[]> = {
   squat: [{ id: 'goblet-squat', asks: ['grip', 'stand'], loads: ['knee', 'hip', 'lower-back', 'elbow-wrist'], from: 'some' }, { id: 'bodyweight-squat', asks: ['stand'], loads: ['knee', 'hip', 'ankle-foot'], from: 'some' }, { id: 'sit-to-stand', loads: ['knee', 'hip'] }],
-  hinge: [{ id: 'dumbbell-hinge', asks: ['bend', 'grip'], loads: ['lower-back', 'upper-back', 'hip', 'elbow-wrist'], from: 'some' }, { id: 'glute-bridge', asks: ['floor', 'lie'], loads: ['hip', 'lower-back'] }, { id: 'hip-hinge', asks: ['bend'], loads: ['lower-back', 'hip'] }, { id: 'side-leg-lift', asks: ['balance'], loads: ['hip'] }],
-  push: [{ id: 'push-up', asks: ['floor'], loads: ['shoulder', 'elbow-wrist', 'neck', 'lower-back'], from: 'regular' }, { id: 'floor-press', asks: ['floor', 'lie', 'grip'], loads: ['shoulder', 'elbow-wrist'] }, { id: 'incline-push-up', asks: [], loads: ['shoulder', 'elbow-wrist', 'neck'], from: 'some' }, { id: 'wall-push-up', loads: ['shoulder', 'elbow-wrist'] }],
-  pull: [{ id: 'bent-over-row', asks: ['bend', 'grip'], loads: ['lower-back', 'upper-back', 'shoulder', 'elbow-wrist', 'neck'], from: 'some' }, { id: 'supported-row', asks: ['grip'], loads: ['shoulder', 'elbow-wrist', 'upper-back'] }, { id: 'back-lift', asks: ['floor'], loads: ['lower-back', 'upper-back', 'neck'] }],
-  step: [{ id: 'reverse-lunge', asks: ['balance'], loads: ['knee', 'hip', 'ankle-foot'], from: 'regular' }, { id: 'step-up', asks: [], loads: ['knee', 'hip', 'ankle-foot'] }, { id: 'split-squat', asks: ['balance'], loads: ['knee', 'hip'] }],
-  shoulders: [{ id: 'overhead-press', asks: ['overhead', 'grip'], loads: ['shoulder', 'neck', 'elbow-wrist', 'lower-back'] }, { id: 'side-raise', asks: ['grip'], loads: ['shoulder', 'neck', 'elbow-wrist'] }],
-  carry: [{ id: 'suitcase-carry', asks: ['grip', 'stand'], loads: ['lower-back', 'shoulder', 'elbow-wrist', 'ankle-foot'] }, { id: 'standing-march', asks: ['stand'], loads: ['hip', 'ankle-foot'] }],
-  balance: [{ id: 'single-leg-calf-raise', asks: ['balance'], loads: ['ankle-foot'] }, { id: 'calf-raise', loads: ['ankle-foot'] }],
-  core: [{ id: 'forearm-plank', asks: ['floor'], loads: ['shoulder', 'lower-back'], from: 'regular' }, { id: 'dead-bug', asks: ['floor', 'lie'], loads: ['lower-back', 'neck'] }, { id: 'standing-march', asks: ['stand'], loads: ['hip', 'ankle-foot'] }],
+  hinge: [{ id: 'dumbbell-hinge', asks: ['bend', 'grip'], loads: ['lower-back', 'upper-back', 'hip', 'elbow-wrist'], never: ['lower-back'], from: 'some' }, { id: 'glute-bridge', asks: ['floor', 'lie'], loads: ['hip', 'lower-back'] }, { id: 'hip-hinge', asks: ['bend'], loads: ['lower-back', 'hip'] }, { id: 'side-leg-lift', asks: ['balance'], loads: ['hip'] }],
+  push: [{ id: 'push-up', asks: ['floor'], loads: ['shoulder', 'elbow-wrist', 'neck', 'lower-back'], never: ['shoulder', 'elbow-wrist'], from: 'regular' }, { id: 'floor-press', asks: ['floor', 'lie', 'grip'], loads: ['shoulder', 'elbow-wrist'] }, { id: 'incline-push-up', asks: [], loads: ['shoulder', 'elbow-wrist', 'neck'], from: 'some' }, { id: 'wall-push-up', loads: ['shoulder', 'elbow-wrist'] }],
+  pull: [{ id: 'bent-over-row', asks: ['bend', 'grip'], loads: ['lower-back', 'upper-back', 'shoulder', 'elbow-wrist', 'neck'], never: ['lower-back'], from: 'some' }, { id: 'supported-row', asks: ['grip'], loads: ['shoulder', 'elbow-wrist', 'upper-back'] }, { id: 'back-lift', asks: ['floor'], loads: ['lower-back', 'upper-back', 'neck'], never: ['lower-back', 'neck'] }],
+  step: [{ id: 'reverse-lunge', asks: ['balance'], loads: ['knee', 'hip', 'ankle-foot'], never: ['knee'], from: 'regular' }, { id: 'step-up', asks: [], loads: ['knee', 'hip', 'ankle-foot'] }, { id: 'split-squat', asks: ['balance'], loads: ['knee', 'hip'], never: ['knee'] }],
+  shoulders: [{ id: 'overhead-press', asks: ['overhead', 'grip'], loads: ['shoulder', 'neck', 'elbow-wrist', 'lower-back'], never: ['shoulder', 'neck'] }, { id: 'side-raise', asks: ['grip'], loads: ['shoulder', 'neck', 'elbow-wrist'] }],
+  carry: [{ id: 'suitcase-carry', asks: ['grip', 'stand'], loads: ['lower-back', 'shoulder', 'elbow-wrist', 'ankle-foot'], never: ['lower-back'] }, { id: 'standing-march', asks: ['stand'], loads: ['hip', 'ankle-foot'] }],
+  balance: [{ id: 'single-leg-calf-raise', asks: ['balance'], loads: ['ankle-foot'], never: ['ankle-foot'] }, { id: 'calf-raise', loads: ['ankle-foot'] }],
+  core: [{ id: 'forearm-plank', asks: ['floor'], loads: ['shoulder', 'lower-back'], never: ['shoulder', 'lower-back'], from: 'regular' }, { id: 'dead-bug', asks: ['floor', 'lie'], loads: ['lower-back', 'neck'] }, { id: 'standing-march', asks: ['stand'], loads: ['hip', 'ankle-foot'] }],
   arms: [{ id: 'bicep-curl', asks: ['grip'], loads: ['elbow-wrist'] }],
 };
 const WANTS: Record<GoalId, readonly Pattern[]> = {
@@ -236,7 +237,7 @@ export function buildPlan(a: Answers, minutes: Minutes = a.minutes ?? 30): Plan 
   const used = new Set<string>();
   const pick = (pattern: Pattern): Planned | null => {
     const within = CHOICES[pattern].filter((c) => has(owned, c.id) || (c.id === 'sit-to-stand' && a.places.includes('home'))).filter((c) => RANK[c.from ?? 'new'] <= RANK[level] && !used.has(c.id));
-    const fits = within.filter((c) => !(c.asks ?? []).some(cannot)), safe = hold ? fits.filter((c) => !sore(c)) : fits;
+    const fits = within.filter((c) => !(c.asks ?? []).some(cannot) && (hold || !(c.never ?? []).some((x) => a.areas.includes(x)))), safe = hold ? fits.filter((c) => !sore(c)) : fits;
     if (hold && fits.length && !safe.length) { leftOut.push({ name: movementById[fits[0].id].name, why: `Left out until your ${areasPhrase(a.areas)} has been checked.` }); return null; }
     const chosen = safe.find((c) => !sore(c)) ?? safe[safe.length - 1]; if (!chosen) return null;
     const first = within[0], blocked = (first.asks ?? []).find(cannot), area = sore(chosen), item = movementById[chosen.id], goal = a.goals.find((g) => WANTS[g].includes(pattern));
@@ -246,7 +247,7 @@ export function buildPlan(a: Answers, minutes: Minutes = a.minutes ?? 30): Plan 
       id: chosen.id, name: item.name, sets: level === 'regular' && minutes > 20 ? 3 : 2, amount: item.start.reps ?? item.start.seconds ?? 8, unit: item.start.seconds ? 'seconds' : 'reps', perSide: !!item.perSide,
       why: goal ? `You chose ${goalOf(goal).echo}. ${DOES[pattern]}` : DOES[pattern],
       instead: blocked && first.id !== chosen.id ? `Instead of the ${movementById[first.id].name.toLowerCase()}, because ${limitOf(blocked).echo} ${a.limits[blocked] === 'cant' ? 'is hard for you' : 'isn’t for you'}.` : helped ? `With ${limitOf(helped).help}.` : null,
-      gentler: area ? AREA_GENTLER[area] : null, weighted: item.gear.includes('dumbbells'),
+      gentler: area ? `For your ${areasPhrase([area])}: ${AREA_GENTLER[area].charAt(0).toLowerCase()}${AREA_GENTLER[area].slice(1)}` : null, weighted: item.gear.includes('dumbbells'),
       swaps: safe.filter((c) => c.id !== chosen.id).map((c) => c.id),
     };
   };
@@ -269,13 +270,9 @@ export function planName(a: Answers): string {
 export const amountOf = (m: Planned) => `${m.sets} sets of ${m.amount}${m.unit === 'seconds' ? ' seconds' : ''}${m.perSide ? ' each side' : ''}`;
 
 /** What the app gets when someone finishes. Weights stay empty: they come from the assessment and the first workouts. */
-export type FirstResult = {
-  name: string; planName: string; minutes: Minutes; days: DayKey[]; units: Units; textSize: number; onHold: boolean;
-  moves: { id: string; name: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why: string; instead?: string }[];
-};
-export function resultOf(a: Answers, textSize: number): FirstResult {
-  const plan = buildPlan(a);
-  return { name: a.name, planName: plan.name, minutes: plan.minutes, days: inOrder(a.days.length ? a.days : ['mon', 'thu']), units: a.units, textSize, onHold: plan.onHold, moves: plan.moves.map((m) => ({ id: m.id, name: m.name, sets: m.sets, amount: m.amount, unit: m.unit, why: m.why, ...(m.instead ? { instead: m.instead } : null) })) };
+export function resultOf(a: Answers): FirstResult {
+  const plan = buildPlan(a), limits = (Object.keys(a.limits) as LimitId[]).filter((id) => a.limits[id] !== 'help');
+  return { name: a.name.trim(), planName: plan.name, minutes: plan.minutes, days: inOrder(a.days.length ? a.days : ['mon', 'thu']), units: a.units, onHold: plan.onHold, limits, moves: plan.moves.map((m) => ({ id: m.id, name: m.name, sets: m.sets, amount: m.amount, unit: m.unit, why: [m.why, m.instead, m.gentler].filter(Boolean).join(' '), ...(m.instead ? { instead: m.instead } : null) })) };
 }
 
 /* ---------------- getting around ---------------- */

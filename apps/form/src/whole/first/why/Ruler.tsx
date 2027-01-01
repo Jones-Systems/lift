@@ -2,11 +2,12 @@
 import { useRef, useState } from 'react';
 import { PanResponder, Pressable, View } from 'react-native';
 import Svg, { Line, Text as SvgText } from 'react-native-svg';
-import { c, n, z } from './look.tokens';
+import { n, useC, useZ } from './tokens';
 import { Icon } from './parts';
 
 const ADJUST = [{ name: 'increment' as const }, { name: 'decrement' as const }];
 export function Ruler({ value, range, unit, onChange }: { value: number; range: readonly [number, number]; unit: string; onChange: (value: number) => void }) {
+  const z = useZ(), c = useC();
   const [wide, setWide] = useState(0), from = useRef(0), now = useRef({ value, range, onChange }); now.current = { value, range, onChange };
   const put = (v: number) => { const [lo, hi] = now.current.range, next = Math.round(Math.min(hi, Math.max(lo, v))); if (next !== now.current.value) now.current.onChange(next); };
   const pan = useRef(PanResponder.create({
@@ -28,5 +29,6 @@ export function Ruler({ value, range, unit, onChange }: { value: number; range: 
   );
 }
 export function Nudge({ by, label, onPress }: { by: 'minus' | 'plus'; label: string; onPress: () => void }) {
+  const z = useZ(), c = useC();
   return <Pressable testID={`on6-weight-${by}`} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [z.nudge, pressed && z.pressed]}><Icon name={by} size={n.iconBig} color={c.ink} /></Pressable>;
 }

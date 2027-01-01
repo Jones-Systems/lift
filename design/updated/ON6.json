@@ -1,74 +1,104 @@
 {
   "code": "ON6",
   "new": true,
-  "title": "Onboarding: Why movement matters",
-  "state": "draft",
-  "summary": "A first run made like a well-crafted pop-up book for adults, where every question comes with one moving picture of why it matters in daily life.",
+  "title": "Onboarding: Every answer explains itself",
+  "state": "ready",
+  "summary": "The first launch of the whole Form app. Each question has one picture that changes with the answer, and a sentence that says what the answer does to your plan. It ends on the real Today page with that plan.",
   "changes": [
-    "Each question fills the screen with one calm, detailed picture of ordinary life: a hallway, a kitchen, a street in the evening.",
-    "A small paper tab moves each picture, so people can see for themselves why stairs, shopping, rest or a box held close matter.",
-    "Answers change the picture: the scale takes your kettle or suitcase, and the houses light up on your training days.",
-    "Question marks open short explanations that say who is talking and name the source.",
-    "The first plan gives a reason for each movement, every set, a way to swap, and the next three workouts.",
-    "Nothing starts by itself: the first workout is named and listed before anyone says yes."
+    "It is now part of the whole app: the same person, colors, type and controls. Finishing opens Today with the plan you just made.",
+    "The houses, the scale, the Pull tab and the lone question marks are gone. Pictures move gently by themselves and hold still when less motion is asked for.",
+    "Every picture is about its question: your goal as a movement, your sore spot on the body, your days as training and rest, your plan as the person doing it.",
+    "Nobody guesses a weight. The plan says a short assessment and the first workouts find it.",
+    "Home, gym and outdoors can be combined, each with its own equipment list, home machines included, plus anything else typed or said.",
+    "At least two rest days are suggested, with the reason in view. Six or seven days is questioned kindly and still yours to keep.",
+    "A new question asks what you can’t do, can do with help, or would rather not do. The plan shows what you get instead and why.",
+    "Every question can be answered by tapping, typing or talking. The health steps are as strict as before."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
   "screens": [
     {
       "title": "Welcome",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=welcome"
+      "path": "?gallery=1&page=app&chrome=0&first=on6"
     },
     {
-      "title": "What should feel easier",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=goal"
+      "title": "What you want",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=goals"
     },
     {
       "title": "Experience",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=experience"
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=experience"
     },
     {
-      "title": "A first weight",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=you"
+      "title": "Age and weight",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=about"
     },
     {
-      "title": "Place and equipment",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=gear"
-    },
-    {
-      "title": "Your week",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=week"
-    },
-    {
-      "title": "Time",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=time"
+      "title": "Hard movements",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=limits"
     },
     {
       "title": "Being careful",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=careful"
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=careful"
     },
     {
       "title": "Is it getting worse",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=check"
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=check"
     },
     {
       "title": "Get it checked first",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=pause"
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=pause&with=hold"
     },
     {
-      "title": "Standard or easier to see",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=look"
+      "title": "Places",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=places"
+    },
+    {
+      "title": "Equipment at home",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=gear-home"
+    },
+    {
+      "title": "Equipment at the gym",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=gear-gym&with=everywhere"
+    },
+    {
+      "title": "Equipment outdoors",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=gear-outdoors"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=week"
+    },
+    {
+      "title": "Six days",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=week&with=six"
+    },
+    {
+      "title": "Time",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=time"
     },
     {
       "title": "Your first plan",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=plan"
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=plan"
+    },
+    {
+      "title": "Plan on hold",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=plan&with=hold"
     },
     {
       "title": "Keep your plan",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=save"
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=save"
     },
     {
-      "title": "A gentle first workout",
-      "path": "?gallery=1&page=onboarding-why&chrome=0&state=first"
+      "title": "Your name",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=name"
+    },
+    {
+      "title": "Talking",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=goals&talk=1"
+    },
+    {
+      "title": "When we can’t hear you",
+      "path": "?gallery=1&page=app&chrome=0&first=on6&step=goals&talk=silent"
     }
   ]
 }

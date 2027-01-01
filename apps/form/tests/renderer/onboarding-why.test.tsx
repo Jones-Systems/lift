@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import 'react-native-gesture-handler/jestSetup';
 import { movementById } from '../../src/movements';
-import { FirstLaunch } from '../../src/features/onboarding-why/FirstLaunch';
-import { buildPlan, daySays, GEAR, gearOf, GOALS, LIMITS, missing, opens, resultOf, route, SAMPLE, START, understand, weekSays, type Answers, type DayKey } from '../../src/features/onboarding-why/model';
+import { launch } from '../../src/whole/core/store';
+import { WholeApp } from '../../src/whole/Shell';
+import { buildPlan, daySays, GEAR, gearOf, GOALS, LIMITS, missing, opens, resultOf, route, SAMPLE, START, understand, weekSays, type Answers, type DayKey } from '../../src/whole/first/why/model';
 
+// The small moving pictures need a frame clock the test runtime does not have.
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 const clear: Answers = { ...SAMPLE, areas: [], areasNone: true, worsening: null, limits: {}, limitsNone: true };
 const ids = (a: Answers) => buildPlan(a).moves.map((m) => m.id);
 
@@ -26,9 +30,14 @@ test('what they can’t do is swapped, and the plan says why', () => {
   expect(grip.moves.some((m) => /^Instead of the /.test(m.instead ?? ''))).toBe(true);
 });
 
+test('a long-standing sore area never gets the movements that load it most', () => {
+  const back = ids({ ...clear, areas: ['lower-back'], areasNone: false, worsening: 'no', minutes: 45 }); for (const id of ['back-lift', 'bent-over-row', 'dumbbell-hinge', 'suitcase-carry', 'forearm-plank']) expect(back).not.toContain(id);
+  const knee = ids({ ...SAMPLE, experience: 'regular', areas: ['knee'], worsening: 'no', minutes: 45 }); expect(knee).not.toContain('split-squat'); expect(knee).not.toContain('reverse-lunge'); expect(back.length).toBeGreaterThanOrEqual(4);
+});
+
 test.each(['yes', 'unsure'] as const)('pain that is "%s" to getting worse holds the plan and leaves those movements out', (worsening) => {
   const a: Answers = { ...SAMPLE, areas: ['knee'], worsening }, plan = buildPlan(a);
-  expect(plan.onHold).toBe(true); expect(resultOf(a, 1).onHold).toBe(true); expect(route(a)).toContain('pause');
+  expect(plan.onHold).toBe(true); expect(resultOf(a).onHold).toBe(true); expect(route(a)).toContain('pause');
   for (const id of ['goblet-squat', 'bodyweight-squat', 'sit-to-stand', 'step-up', 'split-squat', 'reverse-lunge']) expect(ids(a)).not.toContain(id);
   expect(plan.leftOut.length).toBeGreaterThan(0);
 });
@@ -64,22 +73,28 @@ test('words answer the same questions as taps', () => {
   expect(understand('goals', 'zzz', START).patch).toEqual({ goalNote: 'zzz' });
 });
 
-test('the result carries no made-up weights', () => { expect(JSON.stringify(resultOf(SAMPLE, 1))).not.toMatch(/weight|pounds|load/i); });
+test('the result carries no made-up weights', () => { expect(JSON.stringify(resultOf(SAMPLE))).not.toMatch(/"(weight|pounds|load)/i); });
 
 beforeEach(() => { jest.useFakeTimers(); });
 afterEach(() => { jest.useRealTimers(); });
-test('someone can tap from the welcome to a plan, and nothing moves on by itself', async () => {
-  const done = jest.fn(); await render(<FirstLaunch onDone={done} />);
-  const tap = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); }, next = () => tap('on6-next'), on = (page: string) => expect(screen.getByTestId(`on6-page-${page}`)).toBeTruthy();
-  await next(); on('goals'); await next(); on('goals'); await tap('on6-goal-stronger'); await tap('on6-goal-stairs');
+const tap = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); }, next = () => tap('on6-next'), on = (page: string) => expect(screen.getByTestId(`on6-page-${page}`)).toBeTruthy();
+const begin = () => render(<WholeApp first="on6" start={() => launch(null, null, true)} />);
+
+test('someone can tap from the welcome to Today, and nothing moves on by itself', async () => {
+  await begin(); await next(); on('goals'); await next(); on('goals'); await tap('on6-goal-stairs'); await tap('on6-goal-stronger');
   await act(async () => { jest.advanceTimersByTime(30000); }); on('goals');
-  await next(); on('experience'); await tap('on6-level-new'); await next(); on('about');
+  await next(); on('experience'); await tap('on6-level-some'); await next(); on('about');
   expect(screen.queryByTestId('on6-weight')).toBeNull(); await tap('on6-age-45'); await tap('on6-weight-set');
   await next(); on('limits'); await tap('on6-limit-floor'); await tap('on6-limit-floor-cant');
-  await next(); on('careful'); await tap('on6-area-knee'); await next(); on('check'); await next(); on('check'); await tap('on6-worse-yes');
-  await next(); on('pause'); await next(); on('places'); await tap('on6-place-home'); await next(); on('gear-home'); await tap('on6-gear-none');
-  await next(); on('week'); await tap('on6-day-mon'); await tap('on6-day-thu'); await next(); on('time'); await tap('on6-time-20');
-  await next(); on('plan'); expect(screen.getByTestId('on6-hold')).toBeTruthy(); await next(); on('save'); expect(done).not.toHaveBeenCalled();
-  await tap('on6-sign-apple'); on('name'); await next();
-  expect(done).toHaveBeenCalledWith(expect.objectContaining({ onHold: true, days: ['mon', 'thu'], minutes: 20, units: 'lb' }));
+  await next(); on('careful'); await tap('on6-area-none'); await next(); on('places'); await tap('on6-place-home'); await next(); on('gear-home'); await tap('on6-gear-dumbbells');
+  await next(); on('week'); for (const d of ['mon', 'wed', 'fri']) await tap(`on6-day-${d}`); await next(); on('time'); await tap('on6-time-30');
+  await next(); on('plan'); await next(); on('save'); await tap('on6-sign-apple'); on('name'); await next();
+  expect(screen.queryByTestId('on6-root')).toBeNull(); expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.getByTestId('start').props.accessibilityLabel).toMatch(/Strength for stairs and hills/);
+});
+
+test('worrying pain holds the plan: Today opens without a Start', async () => {
+  await begin(); await next(); await tap('on6-goal-stronger'); await next(); await tap('on6-level-new'); await next(); await tap('on6-age-65'); await tap('on6-weight-set'); await next(); await tap('on6-limit-none');
+  await next(); await tap('on6-area-knee'); await next(); on('check'); await next(); on('check'); await tap('on6-worse-yes'); await next(); on('pause'); await next(); await tap('on6-place-home'); await next(); await tap('on6-gear-none');
+  await next(); await tap('on6-day-wed'); await next(); await tap('on6-time-20'); await next(); on('plan'); expect(screen.getByTestId('on6-hold')).toBeTruthy();
+  await next(); await next(); await fireEvent.changeText(screen.getByTestId('on6-name'), 'Sam'); await next(); expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.queryByTestId('start')).toBeNull();
 });

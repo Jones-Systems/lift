@@ -1,11 +1,10 @@
 // Welcome, what you want, how much you have trained, and your age and weight.
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Hill } from '../../variants/d/ui';
-import { movementById } from '../../movements';
+import { movementById } from '../../../movements';
 import { Credits, Person } from './figure';
 import { useFlow } from './flow';
-import { z } from './look.tokens';
+import { useZ } from './tokens';
 import { AGES, ageBand, EXPERIENCES, GOALS, goalOf, HEALTH_SAMPLE, KG, showWeight, toggle, WEIGHT_RANGE, type GoalId } from './model';
 import { Ask, Chip, Frame, Link, Mic, Push, Tick, Txt, useCalm, useRoomy } from './parts';
 import { Nudge, Ruler } from './Ruler';
@@ -19,6 +18,7 @@ function useTurns(length: number, ms: number, on = true): [number, (i: number) =
 
 const SHOWN = ['goblet-squat', 'suitcase-carry', 'step-up', 'bent-over-row'] as const;
 export function Welcome({ onAccount }: { onAccount?: () => void }) {
+  const z = useZ();
   const flow = useFlow(), roomy = useRoomy(), [i] = useTurns(SHOWN.length, 7000);
   const words = (
     <View style={[z.welcome, { paddingBottom: flow.bottom + 8 }]}>
@@ -33,15 +33,15 @@ export function Welcome({ onAccount }: { onAccount?: () => void }) {
   const stage = (
     <View style={z.stage}>
       <Person big move={SHOWN[i]} style={z.stagePic} testID="on6-person" />
-      <Hill style={z.hill} />
-      <View style={z.tag}><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{movementById[SHOWN[i]].name}</Txt></View>
+      {roomy ? null : <View style={z.tag}><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{movementById[SHOWN[i]].name}</Txt></View>}
     </View>
   );
-  return <View style={z.fill} testID="on6-page-welcome">{roomy ? <ScrollView>{stage}{words}</ScrollView> : <>{stage}{words}</>}</View>;
+  return <View style={z.fill} testID="on6-page-welcome"><ScrollView contentContainerStyle={z.grown} showsVerticalScrollIndicator={false}>{stage}{words}</ScrollView></View>;
 }
 
 /** The list and the person are one picture: the person is doing the thing just chosen. */
 export function Goals() {
+  const z = useZ();
   const { a, set } = useFlow(), roomy = useRoomy(), [last, setLast] = useState<GoalId | null>(null), pool = a.goals.length ? a.goals : GOALS.map((g) => g.id), [turn, setTurn] = useTurns(pool.length, 9000);
   const shown = last && a.goals.includes(last) ? last : pool[turn], goal = goalOf(shown);
   // A tap shows its movement at once; after a while the person goes on round everything chosen.
@@ -67,6 +67,7 @@ const StrengthAsk = () => <Ask testID="on6-ask-strength" ask="Is it too late for
 
 /** Three people, three places to begin. The answer is the kind of training shown in its own row. */
 export function ExperiencePage() {
+  const z = useZ();
   const { a, set } = useFlow(), roomy = useRoomy(), chosen = EXPERIENCES.find((e) => e.id === a.experience);
   return (
     <Frame title="How much strength training have you done?" why="This sets where you begin: which version of each exercise, and how many sets." says={chosen?.back}>
@@ -86,6 +87,7 @@ export function ExperiencePage() {
 
 /** Age, then weight. Each says what it changes, and each can be passed. */
 export function About() {
+  const z = useZ();
   const { a, set, open, close } = useFlow(), roomy = useRoomy(), skip = (what: 'age' | 'weight') => open({ title: what === 'age' ? 'Leave out your age?' : 'Leave out your weight?', body: (
     <View style={z.group}>
       <Txt role="body">{what === 'age' ? 'That’s fine. We’ll begin with 75 seconds of rest between sets, and your coach will adjust it with you.' : 'That’s fine. We’ll begin with the easiest version of sit-to-stands and push-ups, and find your level in your first workout.'}</Txt>

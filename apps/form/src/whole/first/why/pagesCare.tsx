@@ -1,15 +1,16 @@
 // What is hard, what hurts, and the two strict health steps. The health wording follows features/onboarding.
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { movementById } from '../../movements';
+import { movementById } from '../../../movements';
 import { Person } from './figure';
 import { useFlow } from './flow';
-import { c, n, z } from './look.tokens';
+import { n, useC, useZ } from './tokens';
 import { AREAS, areasPhrase, LIMIT_WORDS, limitOf, LIMITS, toggle, type InjuryArea, type LimitId } from './model';
 import { Chip, Choice, Field, Frame, Icon, Link, Push, Txt, useRoomy } from './parts';
 
 /** Each row opens on the movement itself. The answer changes the picture to what they get instead. */
 export function Limits() {
+  const z = useZ(), c = useC();
   const { a, set } = useFlow(), roomy = useRoomy(), [open, setOpen] = useState<LimitId | null>(() => (Object.keys(a.limits)[0] as LimitId) ?? null), last = open && a.limits[open] ? limitOf(open) : null;
   const says = a.limitsNone ? 'Good. Every kind of exercise is open to you, and you can tell your coach any time that changes.' : last ? (a.limits[last.id] === 'help' ? `We’ll keep it, with ${last.help}.` : `The ${movementById[last.move].name.toLowerCase()} is out. You get the ${movementById[last.instead].name.toLowerCase()}, which ${last.why}.`) : null;
   return (
@@ -51,6 +52,7 @@ const FACING = 60, BEHIND = 240;
 const labelOf = (key: InjuryArea) => AREAS.find((x) => x.key === key)!.label;
 /** The places on the body are the answers. */
 export function Careful() {
+  const z = useZ();
   const { a, set, open, close } = useFlow(), roomy = useRoomy(), isBack = (key?: InjuryArea) => !!SPOTS.find((s) => s.key === key)?.behind, [behind, setBehind] = useState(() => isBack(a.areas[a.areas.length - 1]));
   // Choosing part of the back turns the person round to show it.
   const press = (key: InjuryArea) => { setBehind(isBack(key)); set((x) => ({ areas: toggle(x.areas, key), areasNone: false, areasPrivate: false, worsening: null })); };
@@ -80,6 +82,7 @@ export function Careful() {
 
 const WORSE = [{ id: 'no', label: 'No, it’s been like this a while' }, { id: 'yes', label: 'Yes' }, { id: 'unsure', label: 'I’m not sure' }] as const;
 export function Check() {
+  const z = useZ();
   const { a, set } = useFlow();
   return (
     <Frame title="Is any of it new, severe or getting worse?" why={`About your ${areasPhrase(a.areas)}. If it is, we’ll suggest getting it checked first.`} says={a.worsening === 'no' ? `Then we’ll train around your ${areasPhrase(a.areas)}, gently to begin with.` : a.worsening ? 'Then the next page matters. Please read it.' : null}>
@@ -90,6 +93,7 @@ export function Check() {
 }
 const RED_FLAGS = ['Chest pain or pressure, severe or unusual shortness of breath, or fainting', 'Sudden weakness or numbness in your face, arm or leg, or trouble speaking', 'New numbness around your groin or buttocks, or new bladder or bowel problems', 'Severe or unexpected muscle pain, marked weakness, or dark tea- or cola-colored urine', 'A limb that looks deformed, or is cold, pale or numb'] as const;
 function Urgent() {
+  const z = useZ();
   const { open } = useFlow();
   return <Link label="When to get urgent care" testID="on6-urgent" onPress={() => open({ title: 'Get help now', body: (
     <View style={z.group}>
@@ -100,6 +104,7 @@ function Urgent() {
   ) })} />;
 }
 export function Pause() {
+  const z = useZ();
   const { a } = useFlow(), areas = areasPhrase(a.areas);
   return (
     <Frame title="Let’s get that checked first." next="Go on" bare ready>

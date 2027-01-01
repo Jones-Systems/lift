@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FirstLaunch } from '../../features/onboarding-why/FirstLaunch';
-import { firstAddress } from '../../features/onboarding-why/address';
 import { haptic } from '../../features/shared/motion';
 import type { ScreenId, VariantProps } from '../../types';
 import { SheetLayer, SimulatedChrome, type SheetClose } from '../a/frame';
@@ -29,7 +27,6 @@ export default function OpenMat3D({ initialScreen = 'today', initialState, showc
   const [state, setState] = useState<State>(() => launchState(initialScreen, initialState)), [now, setNow] = useState(() => Date.now()), [size, setSize] = useState<{ width: number; height: number }>({ width: L.viewport.width, height: L.viewport.height });
   const current = useRef(state), scroll = useRef<ScrollView | null>(null), offsets = useRef<Partial<Record<ScreenId, number>>>({}), restored = useRef<ScreenId | null>(null), closer = useRef<SheetClose | null>(null), calm = useRef(prefs.reduceMotion);
   calm.current = prefs.reduceMotion;
-  const [first, setFirst] = useState(() => (showcase ? null : firstAddress()));
 
   const act = useCallback((action: Action) => {
     const prev = current.current, next = reducer(prev, action); if (next === prev) return;
@@ -49,8 +46,7 @@ export default function OpenMat3D({ initialScreen = 'today', initialState, showc
     tick(); const id = setInterval(tick, REST_TICK_MS); return () => clearInterval(id);
   }, [ticking, ends, act]);
 
-  const [firstPage, setFirstPage] = useState('Welcome');
-  const overlay = showcase ? 'Design system' : first ? firstPage : state.party ? 'Finish' : state.moves ? 'Movements' : null;
+  const overlay = showcase ? 'Design system' : state.party ? 'Finish' : state.moves ? 'Movements' : null;
   useEffect(() => { onOverlayChange?.(overlay); }, [overlay, onOverlayChange]);
   useEffect(() => { if (!state.sheet) closer.current = null; }, [state.sheet]);
 
@@ -59,7 +55,7 @@ export default function OpenMat3D({ initialScreen = 'today', initialState, showc
     <PrefsContext.Provider value={prefs}><CalmContext.Provider value={prefs.reduceMotion}><ApiContext.Provider value={api}>
       <View testID="d-variant-root" style={s.root} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setSize((was) => (was.width === width && was.height === height ? was : { width, height })); }}>
         <StatusBar barStyle="dark-content" />
-        {showcase ? <Showcase /> : first ? <FirstLaunch {...first} top={top} bottom={bottom} onPage={setFirstPage} onAccount={() => setFirst(null)} onDone={() => { setFirst(null); }} /> : (
+        {showcase ? <Showcase /> : (
           <>
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
               {Screen ? (

@@ -1,16 +1,17 @@
 // Where, with what, on which days and for how long; then the plan itself, keeping it, and your name.
 import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { movementById } from '../../movements';
+import { movementById } from '../../../movements';
 import { Credits, Person } from './figure';
 import { useFlow } from './flow';
 import { kitArt } from './kitArt';
-import { c, n, z } from './look.tokens';
-import { amountOf, areasPhrase, buildPlan, dayMoves, DAYS, GEAR, gearOf, goalOf, daySays, inOrder, list, MOVES_IN, onHold, opens, placeOf, PLACES, sentence, SUGGESTED, toggle, weekSays, type DayKey, type Minutes, type Place } from './model';
+import { n, useC, useZ } from './tokens';
+import { amountOf, buildPlan, dayMoves, DAYS, GEAR, gearOf, goalOf, daySays, inOrder, list, MOVES_IN, onHold, opens, placeOf, PLACES, sentence, SUGGESTED, toggle, weekSays, type DayKey, type Minutes, type Place } from './model';
 import { Ask, Chip, Choice, Field, Frame, Icon, Link, Push, Switch, Tick, Txt, useRoomy } from './parts';
 
 const PLACE_ART: Record<Place, string> = { home: 'home', gym: 'gym', outdoors: 'parkbench' };
 export function Places() {
+  const z = useZ();
   const { a, set } = useFlow(), roomy = useRoomy(), at = a.places.map((p) => placeOf(p).at);
   const says = a.places.length > 1 ? `Your plan can move between them. Train ${at.slice(0, -1).join(', ')} or ${at[at.length - 1]}, and the exercises change to fit.` : a.places.length ? `Next, tell us what you have ${at[0]}. An empty list still makes a good plan.` : null;
   return (
@@ -32,6 +33,7 @@ export function Places() {
 }
 
 export function Gear({ place }: { place: Place }) {
+  const z = useZ();
   const { a, set, talk } = useFlow(), roomy = useRoomy(), [last, setLast] = useState<string | null>(null), mine = a.gear[place], none = mine.includes('none'), item = last && mine.includes(last) ? gearOf(last) : mine.length && !none ? gearOf(mine[mine.length - 1]) : null;
   const put = (next: readonly string[]) => set((x) => ({ gear: { ...x.gear, [place]: next } }));
   const press = (id: string) => { put(toggle(mine.filter((x) => x !== 'none'), id)); setLast(id); };
@@ -61,10 +63,11 @@ export function Gear({ place }: { place: Place }) {
 
 /** The week itself is the answer: a training day has someone training in it, and a rest day has someone sitting down. */
 export function Week() {
+  const z = useZ();
   const { a, set } = useFlow(), roomy = useRoomy(), many = a.days.length >= 6, order = inOrder(a.days), [last, setLast] = useState<DayKey | null>(null), shown = last ?? order[0], about = shown ? daySays(shown, a.days) : null;
   const press = (id: DayKey) => { set((x) => ({ days: inOrder(toggle(x.days, id)), keepDays: false })); setLast(id); };
   return (
-    <Frame title="Which days suit you?" why="Tap a day to train on it. We suggest at least two rest days a week, because your muscles rebuild between workouts." says={many && a.keepDays ? 'Your week, your call. We’ll make some of those days light, and your coach will ask how you feel.' : weekSays(a.days)}>
+    <Frame title="Which days suit you?" why="Tap a day to train on it. We suggest at least two rest days a week, because your muscles rebuild between workouts." says={many && a.keepDays ? 'Your week, your call. Worn out one day? Skip it or tell your coach, and the plan carries on.' : weekSays(a.days)}>
       <View style={roomy ? z.group : z.week}>
         {DAYS.map((d) => {
           const on = a.days.includes(d.id), move = on ? dayMoves[order.indexOf(d.id)] : 'sit-to-stand', label = `${d.name}, ${on ? 'training' : 'rest'}`;
@@ -79,7 +82,7 @@ export function Week() {
       {many && !a.keepDays ? (
         <View style={z.note} testID="on6-week-many">
           <Txt role="body">{a.days.length === 7 ? 'Seven days is a lot of training.' : 'Six days is a lot of training.'} Walking, stretching and sport still fit on rest days.</Txt>
-          <Push small tone="quiet" label="Make it five days" onPress={() => { set({ days: SUGGESTED }); setLast(null); }} testID="on6-week-five" />
+          <Push small label="Make it five days" onPress={() => { set({ days: SUGGESTED }); setLast(null); }} testID="on6-week-five" />
           <Link label={`Keep all ${a.days.length === 7 ? 'seven' : 'six'}`} onPress={() => set({ keepDays: true })} testID="on6-week-keep" />
         </View>
       ) : null}
@@ -98,6 +101,7 @@ export function Week() {
 const TIMES: readonly Minutes[] = [20, 30, 45];
 /** The time is shown as what fits in it: the very exercises, one by one. */
 export function Time() {
+  const z = useZ();
   const { a, set } = useFlow(), roomy = useRoomy(), minutes = a.minutes ?? 30, plan = buildPlan(a, minutes), before = minutes === 20 ? [] : buildPlan(a, minutes === 30 ? 20 : 30).moves.map((m) => m.id), added = plan.moves.filter((m) => !before.includes(m.id));
   const says = !a.minutes ? null : minutes === 20 ? 'The ones that matter most to you come first, so a short day still counts.' : added.length ? `The extra time adds ${list(added.map((m) => `the ${m.name.toLowerCase()}`))}.` : 'The extra time gives you longer rests and no rush.';
   return (
@@ -114,9 +118,10 @@ export function Time() {
 
 /** The plan as it is, in order. The one being looked at opens, with the person doing it. */
 export function PlanPage() {
+  const z = useZ(), c = useC();
   const { a, set } = useFlow(), roomy = useRoomy(), plan = buildPlan(a), [open, setOpen] = useState<string | null>(plan.moves[0]?.id ?? null), [swap, setSwap] = useState(false);
   const days = inOrder(a.days).map((d) => DAYS.find((x) => x.id === d)!.name);
-  const made = [a.goals.length ? `led by ${goalOf(a.goals[0]).echo}` : null, a.places.length ? `for training ${a.places.map((p) => placeOf(p).at).join(' and ')}` : null].filter(Boolean).join(', ');
+  const made = [a.goals.length ? `led by ${goalOf(a.goals[0]).echo}` : null, a.places.length ? `for training ${list(a.places.map((p) => placeOf(p).at))}` : null].filter(Boolean).join(', ');
   return (
     <Frame title={plan.name} why={`${days.length ? `${list(days)}, ` : ''}${plan.minutes} minutes each. ${made ? `${sentence(made)}.` : ''}`} next={plan.onHold ? 'Keep this plan for later' : 'Keep this plan'} bare ready>
       {plan.onHold ? <View style={z.warn} testID="on6-hold"><Txt role="bodyStrong">Get checked before you start</Txt><Txt role="body">You can read this plan now. It won’t offer to start until you tell us a clinician has seen you.</Txt>{plan.leftOut.map((l) => <Txt key={l.name} role="body">{`${l.name}: ${l.why.charAt(0).toLowerCase()}${l.why.slice(1)}`}</Txt>)}</View> : null}
@@ -134,7 +139,7 @@ export function PlanPage() {
               </View>
               <View style={z.planMore}>
                 {x.instead ? <Txt role="body" style={z.green}>{x.instead}</Txt> : null}
-                {x.gentler ? <Txt role="body" style={z.green}>{`For your ${a.areas.length ? areasPhrase(a.areas) : 'body'}: ${x.gentler.charAt(0).toLowerCase()}${x.gentler.slice(1)}`}</Txt> : null}
+                {x.gentler ? <Txt role="body" style={z.green}>{x.gentler}</Txt> : null}
                 {x.swaps.length ? swap ? <><Txt role="bodyStrong">Swap it for</Txt><View style={z.pills}>{x.swaps.map((to) => <Chip key={to} label={movementById[to].name} on={false} onPress={() => { set((was) => { const swaps = { ...was.swaps }; if (to === original) delete swaps[original]; else swaps[original] = to; return { swaps }; }); setSwap(false); setOpen(to); }} testID={`on6-swap-${to}`} />)}</View></> : <Link label="Swap this one" onPress={() => setSwap(true)} testID="on6-swap" /> : null}
               </View>
             </> : null}
@@ -154,8 +159,14 @@ export function PlanPage() {
 const BUTTONS = [
   { id: 'apple', label: 'Continue with Apple', art: require('./assets/continue-with-apple.png'), ratio: 660 / 132 }, { id: 'google', label: 'Sign in with Google', art: require('./assets/sign-in-with-google.png'), ratio: 564 / 132 }, { id: 'facebook', label: 'Continue with Facebook', art: require('./assets/continue-with-facebook.png'), ratio: 568 / 124 },
 ] as const;
+/** Each company's own button, as it supplies it. */
+export function SignIn({ onDone }: { onDone: (id: (typeof BUTTONS)[number]['id']) => void }) {
+  const z = useZ();
+  return <View style={z.signIn}>{BUTTONS.map((b) => <Pressable key={b.id} testID={`on6-sign-${b.id}`} accessibilityRole="button" accessibilityLabel={b.label} onPress={() => onDone(b.id)} style={({ pressed }) => (pressed ? z.pressed : null)}><Image source={b.art} style={{ width: n.official, height: Math.round(n.official / b.ratio) }} resizeMode="contain" accessible={false} /></Pressable>)}<Txt role="body" style={[z.soft, z.centre]}>This preview doesn’t sign you in or save anything.</Txt></View>;
+}
 export function Save() {
-  const { a, set, next } = useFlow(), hold = onHold(a), health = a.areas.length > 0 || Object.keys(a.limits).length > 0 || !!a.avoid;
+  const z = useZ();
+  const { a, set, next } = useFlow(), hold = onHold(a), health = a.areas.length > 0 || !!a.avoid;
   return (
     <Frame title="Keep your plan" why="Sign in and your plan, your workouts and your coach follow you to any phone. We get your name and email, nothing else." next="Look around first" tone="quiet" ready bare>
       {health ? (
@@ -165,8 +176,7 @@ export function Save() {
           <Txt role="body" style={z.soft}>{a.keepHealth ? 'It will be saved.' : hold ? 'If it’s off, your plan still waits until you’ve been seen.' : 'If it’s off, we use it for this plan and then forget it.'}</Txt>
         </View>
       ) : null}
-      <View style={z.signIn}>{BUTTONS.map((b) => <Pressable key={b.id} testID={`on6-sign-${b.id}`} accessibilityRole="button" accessibilityLabel={b.label} onPress={() => { set({ signedIn: b.id, name: a.name || 'Alex' }); next(); }} style={({ pressed }) => (pressed ? z.pressed : null)}><Image source={b.art} style={{ width: n.official, height: Math.round(n.official / b.ratio) }} resizeMode="contain" accessible={false} /></Pressable>)}</View>
-      <Txt role="body" style={[z.soft, z.centre]}>This preview doesn’t sign you in or save anything.</Txt>
+      <SignIn onDone={(id) => { set({ signedIn: id, name: a.name || 'Alex' }); next(); }} />
     </Frame>
   );
 }
