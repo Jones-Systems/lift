@@ -25,7 +25,7 @@ export function Weeks({ from, rows = 1, picked, onPick, onMove, onOver, facts, m
   const [wide, setWide] = useState(Math.max(1, window - size.gutter * 2)), [lift, setLift] = useState<Over | null>(null);
   const rowTall = roomy ? size.step + space.s12 : short ? sizes.rowShort : sizes.row, cell = wide / COLUMNS, days = Array.from({ length: rows * COLUMNS }, (_, i) => addDays(from, i)), last = days[days.length - 1];
   const spot = (date: string) => { const at = daysBetween(from, date); return { x: (at % COLUMNS) * cell + cell / 2, y: Math.floor(at / COLUMNS) * rowTall + rowTall / 2 }; };
-  const places = useRef(new Map<string, Animated.ValueXY>()).current, room = useRef<View>(null), pressed = useRef<string | null>(null), held = useRef<{ id: string; x: number; y: number; over: string | null } | null>(null), sliding = useRef(false), strayed = useRef(false), gap = useRef({ x: 0, y: 0 });
+  const places = useRef(new Map<string, Animated.ValueXY>()).current, room = useRef<View>(null), pressed = useRef<string | null>(null), held = useRef<{ id: string; x: number; y: number; over: string | null } | null>(null), sliding = useRef(false), strayed = useRef(false), gap = useRef({ x: 0, y: 0 }), since = useRef(0);
 
   const now = useRef({ spot, onMove, onOver, onPick, cell, rowTall, rows, from, f, calm }); now.current = { spot, onMove, onOver, onPick, cell, rowTall, rows, from, f, calm };
   const raise = (id: string) => {
@@ -43,9 +43,10 @@ export function Weeks({ from, rows = 1, picked, onPick, onMove, onOver, facts, m
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponderCapture: (e, g) => {
       // A mouse needs no hold: pressing a workout and pulling it is clear enough.
-      if (!held.current && pressed.current && Platform.OS === 'web' && /^mouse/.test(String((e.nativeEvent as unknown as { type?: string }).type)) && Math.hypot(g.dx, g.dy) > MOUSE) raise(pressed.current);
-      // A finger that travels before the hold is up is scrolling.
-      if (!held.current && Math.hypot(g.dx, g.dy) > MOUSE) strayed.current = true;
+      const mouse = Platform.OS === 'web' && /^mouse/.test(String((e.nativeEvent as unknown as { type?: string }).type));
+      if (!held.current && pressed.current && mouse && Math.hypot(g.dx, g.dy) > MOUSE) raise(pressed.current);
+      // A finger that travels before the hold is up is scrolling. The touch's own clock decides, because a busy phone can run the timer first.
+      if (!strayed.current && !sliding.current && Math.hypot(g.dx, g.dy) > MOUSE && !mouse && (!held.current || e.nativeEvent.timestamp - since.current < HOLD)) { strayed.current = true; settle(false); }
       gap.current = { x: g.dx, y: g.dy }; return !!held.current;
     },
     onPanResponderTerminationRequest: () => false,
@@ -79,11 +80,11 @@ export function Weeks({ from, rows = 1, picked, onPick, onMove, onOver, facts, m
         const w = workoutOn(f, d), is = dayIs(f, d), no = off?.(d), on = lift ? lift.date === d : picked === d, strong = lift ? on : !!w && w.id === moving, name = w?.name ?? loggedOn(f, d)?.name;
         const words = [`${longDay(d)}, ${shortDate(d)}${d === TODAY ? ', today' : ''}`, is === 'done' ? `${name}, done` : is === 'free' ? 'No workout' : is === 'missed' ? `${name}, not done` : name, say?.(d)].filter(Boolean).join('. ');
         return <Pressable key={d} testID={`${testID}-${d}`} accessibilityRole="button" accessibilityLabel={words} accessibilityHint={onMove && is !== 'done' && w ? 'Hold and slide to move it' : undefined} accessibilityState={{ selected: picked === d, disabled: !!no }} disabled={no || !onPick}
-          delayLongPress={HOLD} onPressIn={() => { strayed.current = false; pressed.current = w && is !== 'done' ? w.id : null; }} onLongPress={onMove && w && is !== 'done' ? () => raise(w.id) : undefined}
+          delayLongPress={HOLD} onPressIn={(e) => { strayed.current = false; since.current = e.nativeEvent.timestamp; pressed.current = w && is !== 'done' ? w.id : null; }} onLongPress={onMove && w && is !== 'done' ? () => raise(w.id) : undefined}
           onPressOut={() => { pressed.current = null; setTimeout(() => { if (held.current && !sliding.current) settle(false); }, 0); }} onPress={() => onPick?.(d)}
           style={[styles.cell, { width: cell, height: rowTall, left: (i % COLUMNS) * cell, top: Math.floor(i / COLUMNS) * rowTall }]}>
           <View pointerEvents="none" style={[styles.ring, on && styles.ringOn, on && lift && w?.id !== lift.id && !canGo(f, lift.id, d) && styles.ringNo]} />
-          {is === 'done' ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : <Txt role={w || d === TODAY ? 'bodyStrong' : 'body'} digits maxFontSizeMultiplier={1.3} tone={strong ? 'onAction' : d === TODAY ? 'action' : w ? 'ink' : 'soft'} style={no && styles.past}>{dateNumber(d)}</Txt>}
+          {is === 'done' ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : <Txt role={w || d === TODAY ? 'bodyStrong' : rows > 1 && dateNumber(d) === 1 ? 'caption' : 'body'} digits maxFontSizeMultiplier={1.3} tone={strong ? 'onAction' : d === TODAY ? 'action' : w ? 'ink' : 'soft'} style={no && styles.past}>{rows > 1 && dateNumber(d) === 1 && !w ? shortDate(d) : dateNumber(d)}</Txt>}
           {d === TODAY && rows > 1 && !on ? <View pointerEvents="none" style={[styles.now, (strong || is === 'done') && styles.nowOn]} /> : null}
         </Pressable>;
       })}

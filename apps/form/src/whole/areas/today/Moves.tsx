@@ -22,8 +22,10 @@ const said: Record<Mode, (name: string) => string> = { plan: (n) => `${n} is bac
 
 /** Everything about one workout below its title. */
 export function WorkoutPlan({ w, opened }: { w: Workout; /** A movement that is open from the start. */ opened?: string }) {
-  const { s, go, change } = useForm(), { start } = useWorkout(), [open, setOpen] = useState<string | null>(opened ?? null), [order, setOrdering] = useState(false), log = w.done ? loggedOn(s, w.date) : undefined, hold = s.profile.onHold, today = w.date === TODAY, mode = modeOf(s, w.id), going = s.live?.workoutId === w.id, missed = dayIs(s, w.date) === 'missed';
+  const { s, go, change } = useForm(), { start } = useWorkout(), { roomy } = useLook(), [open, setOpen] = useState<string | null>(opened ?? null), [order, setOrdering] = useState(false), log = w.done ? loggedOn(s, w.date) : undefined, hold = s.profile.onHold, today = w.date === TODAY, mode = modeOf(s, w.id), going = s.live?.workoutId === w.id, missed = dayIs(s, w.date) === 'missed';
   if (log) return <Stack gap="s20"><Log moves={log.moves} /><Button kind="quiet" label="Open it in Progress" testID="open-log" onPress={() => go('session', { id: log.id })} /></Stack>;
+  // Beside the title there is no room for this at large text.
+  const turn = going || w.moves.length < 2 ? undefined : order ? 'Done' : 'Change order', flip = () => { setOrdering(!order); setOpen(null); };
   const bring = () => { const shifts = shiftsFor(s, w.id, TODAY); change(sayShifts(shifts), (f) => place(f, shifts)); };
   return <Stack gap="s24">
     {hold ? <Note kind="care" icon="shield-check" title="Check with a doctor first">You can read your plan and move days in the meantime.</Note> : null}
@@ -32,7 +34,8 @@ export function WorkoutPlan({ w, opened }: { w: Workout; /** A movement that is 
       <Button fill kind="quiet" icon="calendar-days" testID="day-move" label="Move" spoken={`Move ${w.name} to another day`} onPress={() => go('move-day', { id: w.id })} /></>}</Buttons>
     {going ? null : <Around w={w} />}
     {going || hold ? null : <Segments testID="mode" label="How much" options={modes} value={mode} onChange={(how) => change(said[how](w.name), (f) => setMode(f, w.id, how))} />}
-    <Section title={plural(w.moves.length, 'movement')} action={going || w.moves.length < 2 ? undefined : order ? 'Done' : 'Change order'} onAction={() => { setOrdering(!order); setOpen(null); }}>
+    <Section title={plural(w.moves.length, 'movement')} action={roomy ? undefined : turn} onAction={flip}>
+      {roomy && turn ? <Button small kind="quiet" label={turn} onPress={flip} /> : null}
       {order ? <Order moves={w.moves} onOrder={(keys, words) => change(words, (f) => setOrder(f, w.id, keys))} /> : <Rows>{w.moves.map((m) => <Move key={m.key} w={w} m={m} open={open === m.key} locked={going} onOpen={() => setOpen(open === m.key ? null : m.key)} />)}</Rows>}
       {going ? <Txt tone="soft">This one is under way, so change it from the workout itself.</Txt> : order ? null : <Button kind="quiet" icon="plus" testID="day-add" label="Add a movement" onPress={() => go('add-move', { id: w.id })} />}
     </Section>
@@ -46,7 +49,7 @@ export function Around({ w }: { w: Workout }) {
   const sore = soreSpots(s), have = new Set(w.moves.map((m) => m.id)), names = out.map((m) => nameOf(m.id)), swaps = out.map((m) => { const next = standIn(s, m.id, have); if (next) have.add(next.id); return next?.name; }).filter(Boolean);
   return <Note kind="care" icon="shield-check" title={sore.length ? `Going easy on your ${sore.join(' and ')}` : 'Without getting on the floor'}><Stack gap="s12">
     <Txt tone="care">{`${names.join(', ')}. ${swaps.length ? `You could do ${swaps.join(' and ')} instead.` : 'You could leave this out for now.'}`}</Txt>
-    <Button small kind="quiet" testID="work-around" label={out.length > 1 ? 'Change them' : 'Change it'} onPress={() => change(`${w.name} now works around that.`, (f) => edit(f, w.id, (x) => workAround(x, w.id)))} /></Stack></Note>;
+    <Button small kind="quiet" testID="work-around" label={out.length > 1 ? 'Swap them' : 'Swap it'} onPress={() => change(`${w.name} now works around that.`, (f) => edit(f, w.id, (x) => workAround(x, w.id)))} /></Stack></Note>;
 }
 
 function Move({ w, m, open, locked, onOpen }: { w: Workout; m: PlannedMove; open: boolean; locked: boolean; onOpen: () => void }) {
