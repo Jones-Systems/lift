@@ -36,7 +36,7 @@ export const talkStroke = { hair: 1, strong: 1.5, bold: 2 } as const;
 export const talkLayout = {
   gutter: size.gutter, maxWidth: 560, target: size.target, chipHeight: size.target, mic: 58, buttonHeight: size.button, dot: 28, pic: size.thumb, picSmall: size.step, box: 20, icon: 18, iconTick: 14, sheetMax: '88%',
   /** Widths as shares of the row; the room seven day names need at the usual text size; the official sign-in buttons. */
-  full: '100%', word: 44, wordTalk: 40, dayRoom: 330, letter: 9.4, fade: 28, signIn: { width: 321, ratio: 5.95 }, standing: 118, stage: 0.36, stageLeast: 250,
+  full: '100%', word: 44, wordTalk: 40, dayRoom: 330, letter: 9.4, fade: 28, standing: 118, stage: 0.36, stageLeast: 250,
   ruler: 76, rulerGap: 10, tickTall: 30, tickShort: 16, needle: 42, needleWide: 4, rulerLabel: 16, wave: 56, waveLeast: 1.5, frame: 358, dayWord: 13,
   /** Type inside a fixed circle never grows. */ num: { fontSize: 15, lineHeight: 20 },
   radius: { look: size.card, chip: size.chip, button: size.radius, sheet: size.radius, word: 6, tile: size.card },
