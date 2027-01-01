@@ -583,6 +583,25 @@ test('Coach choices lead to real swap and rest-day previews, logging instruction
   assert.equal(f.current().revision, 1);
 });
 
+test('a rest day request says plainly that Coach can’t change the calendar', async t => {
+  const f = setup(t);
+  for (const message of ['Make today a rest day', 'Skip today’s workout.', 'Can I take a rest day tomorrow?', 'Please cancel my workout today']) {
+    const answer = await f.turn(message);
+    assert.match(answer.reply, /can’t change your calendar.*haven’t changed anything/, message);
+    assert.equal(answer.proposal, null);
+  }
+  assert.doesNotMatch((await f.turn('Is today a rest day?')).reply, /can’t change your calendar/);
+  assert.equal(f.current().revision, 1);
+});
+
+test('swap choices leave out exercises the plan already has', async t => {
+  const f = setup(t);
+  const swap = await f.turn('Swap an exercise');
+  const offered = (await f.turn('Swap this exercise', { planId: f.plan.id, itemId: swap.choices![0]!.itemId })).choices!;
+  assert.ok(offered.length);
+  for (const item of f.plan.items) assert.ok(!offered.some(choice => choice.message.endsWith(' ' + item.exerciseId)), item.exerciseId);
+});
+
 test('apply rechecks a workout started after preview, with load comparisons in the preferred unit', async t => {
   const f = setup(t), account = f.one.accountId;
   const write = <T>(fn: () => T) => f.writer.lifecycle.withActiveWrite(f.one, fn);

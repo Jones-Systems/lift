@@ -1,5 +1,6 @@
 import type { CoachContext } from './context.js';
 import type { CoachTurn, CoachTurnRequest } from './contracts.js';
+import { words } from './context.js';
 import { mentionedExercise } from './proposals.js';
 
 type Choice = NonNullable<CoachTurn['choices']>[number];
@@ -41,6 +42,10 @@ export function followUp(input: CoachTurnRequest, context: CoachContext) {
     return prompt(`${schedule.days.some(day => day.date === schedule.today && day.status === 'done') ? 'You’ve finished today’s workouts.' : 'Today is a rest day.'} Shorten the next planned workout, ${next.planName} on ${next.date}? This changes the saved plan.`,
       [{ label: 'Preview a shorter workout', message: 'Shorten this plan', planId: next.planId }]);
   }
+  if (/^(?:please |can (?:you|i|we) |could (?:you|i|we) |i (?:want|need) )?(?:to )?(?:(?:make|set|turn) (?:today|tomorrow) (?:into |as )?(?:a |my )?rest(?: day)?|(?:have|take|give me) a rest day(?: today| tomorrow)?|(?:skip|cancel) (?:today|tomorrow|(?:today|tomorrow)['’]s (?:workout|session)|my (?:workout|session) (?:today|tomorrow)))$/.test(text)) {
+    return prompt('I can’t change your calendar. Open Calendar, choose the workout and skip it there. You can put it back later. I haven’t changed anything.',
+      [{ label: 'Check my schedule', message: 'Show my schedule' }]);
+  }
   const swap = text.match(/^(?:please )?(?:swap|replace|substitute)(?: (.*))?$/);
   if (!swap || /\b(for|with|to)\b/.test(text)) return null;
   if (!plan) return prompt(context.plans.length ? 'Which plan should we use?' : 'Create a plan before swapping an exercise.',
@@ -53,8 +58,12 @@ export function followUp(input: CoachTurnRequest, context: CoachContext) {
     label: context.exerciseName(item.exerciseId), message: 'Swap this exercise', planId: plan.id, itemId: item.id,
   })));
   const name = context.exerciseName(selected.exerciseId);
+  // Offer similar movements first, and nothing the plan already has.
+  const wanted = new Set(words(name).split(' '));
+  const shared = (other: string) => words(other).split(' ').filter(word => wanted.has(word)).length;
   return prompt(`What should replace ${name}? Ask me to swap ${name} for an exercise from your list.`,
-    context.exercises.filter(ex => ex.id !== selected.exerciseId).slice(0, 5).map(ex => ({
+    context.exercises.filter(ex => !plan.items.some(item => item.exerciseId === ex.id))
+      .sort((a, b) => shared(b.name) - shared(a.name)).slice(0, 5).map(ex => ({
       label: ex.name, message: `Swap it for ${ex.id}`, planId: plan.id, itemId: selected.id,
     })));
 }
