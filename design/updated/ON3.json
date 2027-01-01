@@ -1,0 +1,178 @@
+{
+  "code": "ON3",
+  "new": true,
+  "title": "Onboarding: one growing sentence, inside the app",
+  "state": "draft",
+  "summary": "The app’s first launch. You answer by tapping, typing or talking, your answers build one sentence, and it ends on the app’s own Today page with the plan it made.",
+  "changes": [
+    "It is part of the whole app now: same type, buttons, colors and 3D person, and it finishes on the real Today page with the usual tabs.",
+    "Nothing moves on by itself. A tap chooses, a second tap clears, and Next is always in the same place.",
+    "Choose any number of goals, and say which comes first only if you want to.",
+    "Talking has its own clear view that stays on between questions. It shows that it can hear you, your words as they arrive, and whether your answer was received.",
+    "If the microphone is silent, muted or not allowed, it says so and says what to try.",
+    "Choose any mix of home, gym and outdoors. Each has its own equipment list and its own plan.",
+    "Movements you can’t do, need help with or would rather not do are left out or swapped, and the plan says so.",
+    "Apple Health can fill in age, height and weight. You check every number, and only what is missing is asked.",
+    "Weight is in pounds, with a small switch to kilograms. Nobody is asked what they can lift.",
+    "The health condition and “get it checked first” steps are kept."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first"
+    },
+    {
+      "title": "Account",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-account"
+    },
+    {
+      "title": "Your name",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-name"
+    },
+    {
+      "title": "What you want strength for",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-goal"
+    },
+    {
+      "title": "Which comes first",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-first"
+    },
+    {
+      "title": "Comfortable to read",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-look"
+    },
+    {
+      "title": "Strength work lately",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-experience"
+    },
+    {
+      "title": "What to be careful with",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-care"
+    },
+    {
+      "title": "Is it new or worse",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-check"
+    },
+    {
+      "title": "Get it checked first",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-pause"
+    },
+    {
+      "title": "A health condition",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-condition"
+    },
+    {
+      "title": "Movements that are hard",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-limits"
+    },
+    {
+      "title": "How each one is for you",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-how"
+    },
+    {
+      "title": "Apple Health",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-health"
+    },
+    {
+      "title": "Apple’s own sheet (sample)",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-health-sheet"
+    },
+    {
+      "title": "Everything came in",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-body"
+    },
+    {
+      "title": "Only some came in",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-body-some"
+    },
+    {
+      "title": "Nothing came in",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-body-none"
+    },
+    {
+      "title": "Age",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-age"
+    },
+    {
+      "title": "Height",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-height"
+    },
+    {
+      "title": "Weight",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-weight"
+    },
+    {
+      "title": "I’d rather not say",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-weight-private"
+    },
+    {
+      "title": "Where you train",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-place"
+    },
+    {
+      "title": "What you have at home",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-gear-home"
+    },
+    {
+      "title": "What your gym has",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-gear-gym"
+    },
+    {
+      "title": "What you can use outdoors",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-gear-outdoors"
+    },
+    {
+      "title": "Which days",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-days"
+    },
+    {
+      "title": "How much is enough?",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-days-enough"
+    },
+    {
+      "title": "How long",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-minutes"
+    },
+    {
+      "title": "Talking: we can hear you",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-goal-talk"
+    },
+    {
+      "title": "Talking: not hearing anything",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-goal-talk-silent"
+    },
+    {
+      "title": "Talking: microphone muted",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-goal-talk-muted"
+    },
+    {
+      "title": "Talking: microphone not allowed",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-goal-talk-refused"
+    },
+    {
+      "title": "Talking: paused",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-goal-talk-paused"
+    },
+    {
+      "title": "Is this right?",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-recap"
+    },
+    {
+      "title": "Your first plan",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-plan"
+    },
+    {
+      "title": "A plan that waits for your doctor",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-plan-wait"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-remind"
+    },
+    {
+      "title": "Save your plan",
+      "path": "?gallery=1&direction=d&screen=today&chrome=0&state=first-save"
+    }
+  ]
+}

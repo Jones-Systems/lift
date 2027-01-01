@@ -5,6 +5,7 @@ import type { ScreenId } from '../../types';
 import type { DayId, HistoryRecord, PlanVariant } from '../a/components';
 import { fixtures } from '../a/generatedfixtures';
 import { MS_PER_SECOND, type ScrollIntent } from '../a/model';
+import type { Made } from './first';
 import type { MoveId } from './moves';
 
 export type PlanMove = { id: MoveId; name: string; full: number; short: number; reps: string; defReps: number; kg: number; each: boolean; step: number };
@@ -33,6 +34,7 @@ export type State = {
   session: Session | null; draft: { reps: number; kg: number }; logged: Logged[]; history: HistoryRecord[]; /** The sets of workouts saved in this visit. */ kept: Record<string, Entry[]>; historyOpen: string | null; showAll: boolean;
   notice: { tab: ScreenId; text: string; undo: boolean } | null; chat: { who: 'user' | 'coach'; text: string }[]; composer: string; week: number;
   /** What was just saved, while the finish is celebrated. */ party: Party | null; empty: boolean;
+  /** The first launch, while it is open: the question it starts on. */ first: string | null; /** The plan the first launch made. Null for the sample account. */ mine: Made | null;
 };
 
 export const setsOf = (m: PlanMove, plan: PlanVariant) => (plan === 'short' ? m.short : m.full);
@@ -56,12 +58,14 @@ const FIXTURE_ELAPSED = 372;
 function initialState(): State {
   return {
     tab: 'today', selectedDay: 'wed', plan: 'full', sheet: null, sheetFrom: null, moves: null, session: null, draft: { reps: PLAN[0].defReps, kg: PLAN[0].kg }, logged: [],
-    history: fixtures.history.map((h) => ({ ...h })), kept: {}, historyOpen: null, showAll: false, notice: null, chat: [], composer: '', week: fixtures.thisWeek, party: null, empty: false,
+    history: fixtures.history.map((h) => ({ ...h })), kept: {}, historyOpen: null, showAll: false, notice: null, chat: [], composer: '', week: fixtures.thisWeek, party: null, empty: false, first: null, mine: null,
   };
 }
 /** Preview states, by address: `&state=resting`. An unknown one opens the screen as it normally starts. */
 export function launchState(screen: ScreenId, fixture?: string, now = Date.now()): State {
   const s = initialState(); s.tab = screen;
+  // `state=first` opens the app as a new person meets it; `state=first-goal` opens one of its questions.
+  if (fixture === 'first' || fixture?.startsWith('first-')) { s.tab = 'today'; s.first = fixture.slice('first-'.length) || 'welcome'; s.history = []; s.empty = true; }
   // Opening Workout never starts one: it shows what would start. `state=active` opens a workout under way.
   if (screen === 'workout' && fixture === 'active') s.session = newSession(now);
   if (fixture === 'in-progress') { s.logged = [{ move: 0, set: 1, reps: 10, kg: 40 }]; s.session = { ...newSession(now - FIXTURE_ELAPSED * MS_PER_SECOND), set: 2 }; }
@@ -95,7 +99,7 @@ export type Action =
   | { type: 'tab' | 'go'; to: ScreenId; now?: number } | { type: 'party-over'; see?: boolean } | { type: 'select-day' | 'today-day'; id: DayId } | { type: 'open-adjust'; from: ScreenId } | { type: 'close-sheet'; now?: number } | { type: 'apply-short' } | { type: 'undo-short' }
   | { type: 'begin'; now: number } | { type: 'pause'; now: number } | { type: 'resume'; now?: number } | { type: 'lighter' } | { type: 'skip-move' } | { type: 'ask-coach'; now: number } | { type: 'answer'; ask: string; reply: string } | { type: 'step'; field: 'reps' | 'kg'; direction: -1 | 1 } | { type: 'log-set'; now: number } | { type: 'end-rest' } | { type: 'next-set' }
   | { type: 'open-sheet'; sheet: 'finish' | 'list' | 'unwell' | 'hard' | 'crew' } | { type: 'open-history'; id: string } | { type: 'save'; now: number } | { type: 'end-without-saving' } | { type: 'explain' } | { type: 'composer'; text: string } | { type: 'send' }
-  | { type: 'select-week'; week: number } | { type: 'toggle-history' } | { type: 'open-moves'; id: MoveId } | { type: 'close-moves' };
+  | { type: 'select-week'; week: number } | { type: 'toggle-history' } | { type: 'open-moves'; id: MoveId } | { type: 'close-moves' } | { type: 'settle-in'; made: Made } | { type: 'answers' };
 
 /** Going on after a pause: every clock moves up by the time you were away. */
 function goOn(n: Session, now: number): Session {
@@ -164,6 +168,9 @@ export function reducer(s: State, a: Action): State {
     case 'composer': return { ...s, composer: a.text };
     case 'send': return s.composer.trim() === '' || s.composer.length > COMPOSER_LIMIT ? s : { ...s, composer: '', chat: [...s.chat, { who: 'user', text: s.composer }, { who: 'coach', text: COACH_REPLY }] };
     case 'select-week': return s.week === a.week ? s : { ...s, week: a.week };
+    // The first launch ends on Today with the plan it made. Nothing has been logged yet, so Progress starts empty.
+    case 'settle-in': return { ...go(s, 'today'), first: null, mine: a.made, notice: null };
+    case 'answers': return s.mine ? { ...s, first: 'recap' } : s;
     case 'toggle-history': return { ...s, showAll: !s.showAll };
     default: return s;
   }
