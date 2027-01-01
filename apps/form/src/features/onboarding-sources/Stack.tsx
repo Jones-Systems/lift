@@ -19,18 +19,18 @@ export function Stack({ room, bare }: { room: number; /** The edges alone, witho
       {w ? (
         <Svg width={w} height={room} style={StyleSheet.absoluteFill}>
           <Defs>
-            <LinearGradient id="sources-edge" gradientUnits="userSpaceOnUse" x1={0} y1={room - tall} x2={0} y2={room}><Stop offset="0" stopColor={c.ink} stopOpacity={1} /><Stop offset="0.35" stopColor={c.ink} stopOpacity={0.82} /><Stop offset="1" stopColor={c.ink} stopOpacity={0.34} /></LinearGradient>
-            <LinearGradient id="sources-between" gradientUnits="userSpaceOnUse" x1={0} y1={room - tall} x2={0} y2={room}><Stop offset="0" stopColor={c.markQuiet} stopOpacity={0.85} /><Stop offset="1" stopColor={c.markQuiet} stopOpacity={0.12} /></LinearGradient>
+            <LinearGradient id="sources-edge" gradientUnits="userSpaceOnUse" x1={0} y1={room - tall} x2={0} y2={room}><Stop offset="0" stopColor={c.pick} stopOpacity={1} /><Stop offset="0.35" stopColor={c.pick} stopOpacity={0.94} /><Stop offset="1" stopColor={c.pick} stopOpacity={0.7} /></LinearGradient>
+            <LinearGradient id="sources-between" gradientUnits="userSpaceOnUse" x1={0} y1={room - tall} x2={0} y2={room}><Stop offset="0" stopColor={c.mark} stopOpacity={0.85} /><Stop offset="1" stopColor={c.mark} stopOpacity={0.5} /></LinearGradient>
           </Defs>
           <Rect x={side + 3} y={room - laid * gap} width={Math.max(0, w - side * 2 - 6)} height={laid * gap} fill="url(#sources-between)" />
           {edges.map((d, i) => (d ? <Path key={i} d={d} stroke="url(#sources-edge)" strokeOpacity={i === 0 ? 0.55 : 1} strokeWidth={gap * (i === 0 ? 0.55 : 0.78)} /> : null))}
         </Svg>
       ) : null}
       {w && !bare ? (
-        <View style={[s.leaf, { left: side, right: side, height: leaf, bottom: 1 + laid * gap, backgroundColor: c.ink, transform: [{ perspective: SIZE.perspective }, { rotateX: `${SIZE.pageTilt}deg` }] }]}>
-          <Label role="heading" color={c.page} style={{ fontSize: TYPE.title.size * k, lineHeight: TYPE.title.line * k }}>What strength training changed in healthy adults</Label>
-          <View style={[s.leafRule, { backgroundColor: c.page }]} />
-          {small ? null : <Label role="tick" color={c.page} style={{ fontSize: TYPE.lead.size, lineHeight: TYPE.lead.line }}>Strength, power, balance and walking speed all improved.</Label>}
+        <View style={[s.leaf, { left: side, right: side, height: leaf, bottom: 1 + laid * gap, backgroundColor: c.pick, borderColor: c.markQuiet, transform: [{ perspective: SIZE.perspective }, { rotateX: `${SIZE.pageTilt}deg` }] }]}>
+          <Label role="heading" color={c.onPick} style={{ fontSize: TYPE.title.size * k, lineHeight: TYPE.title.line * k }}>What strength training changed in healthy adults</Label>
+          <View style={[s.leafRule, { backgroundColor: c.mark }]} />
+          {small || leaf < LINE_FROM ? null : <Label role="tick" color={c.onPickSoft} style={{ fontSize: TYPE.lead.size, lineHeight: TYPE.lead.line }}>Strength, power, balance and walking speed all improved.</Label>}
         </View>
       ) : null}
     </View>
@@ -39,8 +39,10 @@ export function Stack({ room, bare }: { room: number; /** The edges alone, witho
 const REVIEWS = 137;
 /** The page is seen at a slant, so it is drawn longer than the room it takes. */
 const PAGE_DEPTH = 1.3;
+/** The page's second line only stands where it has room, never over the edges below. */
+const LINE_FROM = 200;
 const jitter = (n: number) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
 
 const s = StyleSheet.create({
-  leaf: { position: 'absolute', transformOrigin: 'bottom', borderTopLeftRadius: S.s6, borderTopRightRadius: S.s6, paddingHorizontal: S.s24, paddingTop: S.s20, gap: S.s10 }, leafRule: { height: SIZE.stroke, width: S.s48 },
+  leaf: { position: 'absolute', transformOrigin: 'bottom', borderTopLeftRadius: S.s6, borderTopRightRadius: S.s6, borderWidth: S.hair, paddingHorizontal: S.s24, paddingTop: S.s20, gap: S.s10 }, leafRule: { height: SIZE.stroke, width: S.s48 },
 });

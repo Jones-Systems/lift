@@ -1,4 +1,4 @@
-// Onboarding, "Show your sources". Paper is the reader's side; deep green is the research under it. Opening a study
+// Onboarding, "Show your sources". Paper is the reader's side; pale sage is the research under it. Opening a study
 // lifts the page like a cover, shows the study beneath, and keeps the page's lower edge in view to bring it back.
 // Fictional and local: nothing is saved or sent, and the first workout opens only after it has been confirmed.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -12,7 +12,7 @@ import { BeginStep, Check, ConfirmStart, KeepSheet, PlanStep } from './PlanPages
 import { AgeStep, CareStep, GoalStep, PlaceStep, PlanLine, Reading, SafetyStep, StartStep, WeekStep, type StepProps } from './questions';
 import { Ahead, Method, MissedStep, Welcome } from './research';
 import { Library, StudyPage, type Under } from './StudyPages';
-import { EDGE, R, S, SHADE, SIZE, STUDY, TIME } from './tokens';
+import { EDGE, R, S, SHADE, SHADOW, SIZE, STUDY, TIME } from './tokens';
 import { Button, EdgeBelow, Reveal, type Box, Ground, Icon, Label, Light, PageMark, SourceOpener, Txt, useLook, useSourceFonts } from './ui';
 import { Workout } from './Workout';
 
@@ -24,13 +24,19 @@ const PEEKS: Partial<Record<StepId, (a: Answers) => SourceId | null>> = {
 /** On the web, a covered layer cannot be reached by keyboard. Phones use the accessibility props beside it. */
 const setInert = (view: unknown, on: boolean) => { if (Platform.OS === 'web') (view as { toggleAttribute?: (name: string, on: boolean) => void } | null)?.toggleAttribute?.('inert', on); };
 function useInert(on: boolean) { const ref = useRef<View | null>(null); useEffect(() => { setInert(ref.current, on); }); return ref; }
+/** Moves focus without drawing the browser's ring, which is for someone who got there by keyboard. It is back once focus moves on. */
+function focusQuietly(node: HTMLElement | null) {
+  if (!node?.focus) return;
+  if (node.style) { node.style.outline = 'none'; node.addEventListener?.('blur', () => { node.style.outline = ''; }, { once: true }); }
+  node.focus({ preventScroll: true });
+}
 /** Moves the keyboard into a layer when it opens, and back to where it was when the layer closes. */
 function useFocusInside() {
   const ref = useRef<View | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
     const before = document.activeElement as HTMLElement | null, node = ref.current as unknown as HTMLElement | null;
-    node?.setAttribute?.('tabindex', '-1'); node?.focus?.({ preventScroll: true });
+    node?.setAttribute?.('tabindex', '-1'); focusQuietly(node);
     return () => { setTimeout(() => before?.focus?.({ preventScroll: true }), 0); };
   }, []);
   return ref;
@@ -102,7 +108,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
   const isUnder = Boolean(under);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || !document.getElementById) return;
-    if (isUnder) { setTimeout(() => document.querySelector<HTMLElement>('[data-testid="sources-back-to-page"]')?.focus({ preventScroll: true }), 0); }
+    if (isUnder) { setTimeout(() => focusQuietly(document.querySelector<HTMLElement>('[data-testid="sources-back-to-page"]')), 0); }
     else if (beforeUnder.current) { const node = beforeUnder.current; beforeUnder.current = null; setTimeout(() => node.focus?.({ preventScroll: true }), 60); }
   }, [isUnder]);
   // Each new page is read from its title, so the keyboard and a screen reader never fall back to the top of the window.
@@ -306,8 +312,8 @@ const s = StyleSheet.create({
   stripButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8, paddingHorizontal: S.s24 }, stripText: { flexShrink: 1 },
   strip: { position: 'absolute', left: 0, right: 0, overflow: 'hidden', borderBottomLeftRadius: R.sheet, borderBottomRightRadius: R.sheet }, pageShort: { flex: 1, overflow: 'hidden', borderBottomLeftRadius: R.sheet, borderBottomRightRadius: R.sheet },
   peek: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' }, peekRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s24 }, peekBig: { maxWidth: SIZE.peekFigure },
-  shade: { backgroundColor: STUDY.page }, moving: { overflow: 'hidden' },
-  rise: { justifyContent: 'flex-end' }, riseIn: { flexShrink: 1, outlineWidth: 0, outlineColor: 'transparent' }, veil: { backgroundColor: STUDY.page },
+  shade: { backgroundColor: SHADOW }, moving: { overflow: 'hidden' },
+  rise: { justifyContent: 'flex-end' }, riseIn: { flexShrink: 1, outlineWidth: 0, outlineColor: 'transparent' }, veil: { backgroundColor: SHADOW },
   header: { paddingHorizontal: S.s12 }, headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: SIZE.target }, icon: { width: SIZE.target, height: SIZE.target, alignItems: 'center', justifyContent: 'center' }, name: { paddingLeft: S.s12 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: S.s10, paddingHorizontal: S.s6 }, progress: { flex: 1, height: SIZE.progress, borderRadius: R.full }, progressFill: { height: '100%', borderRadius: R.full },
   scroll: { flexGrow: 1, paddingBottom: S.s16 }, content: { flexGrow: 1, paddingHorizontal: SIZE.gutter, paddingTop: S.s12, gap: S.s20 },

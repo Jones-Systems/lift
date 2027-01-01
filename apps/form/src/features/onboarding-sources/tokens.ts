@@ -1,5 +1,5 @@
 // Design values for "Show your sources". One rule runs through all of it: paper is the reader's side (questions,
-// answers, plan); deep green is the research underneath. `FONT_SET` is the single place to swap the lettering.
+// answers, plan); pale sage is the research underneath. `FONT_SET` is the single place to swap the lettering.
 
 export type FontSet = Readonly<{ display: string; displayText: string; text: string; strong: string }>;
 
@@ -25,19 +25,21 @@ export const PAPER: Palette = {
   accent: '#0B6957', onAccent: '#FFFFFF', accentPressed: '#085244', pick: '#163F38', onPick: '#FCFBF7', onPickSoft: '#C6DAD4', pickPressed: '#10332D',
   mark: '#0B6957', markQuiet: '#A9C6BD', ghost: '#DCE4DD', notice: '#FFF3D6', onNotice: '#4A3A12',
 };
-/** The research side. */
+/** The research side: the same daylight on a pale sage. What has been chosen or logged turns to paper. */
 export const DEEP: Palette = {
-  page: '#12352F', wash: '#1D4A42', raised: '#1B443C', pressed: '#24544A', ink: '#FBF8EF', soft: '#BFD5CE', line: '#2F5C53', ring: '#8DB3A8',
-  accent: '#FFF3D6', onAccent: '#163A34', accentPressed: '#EFDDB0', pick: '#FBF8EF', onPick: '#163A34', onPickSoft: '#456059', pickPressed: '#E9E5D6',
-  mark: '#F6DFA4', markQuiet: '#8FB9AE', ghost: '#2C594F', notice: '#1D4A42', onNotice: '#FBF8EF',
+  page: '#E0ECE6', wash: '#F3F8F4', raised: '#CFE0D8', pressed: '#C5D9CF', ink: '#193D38', soft: '#3C5A53', line: '#B0C8BD', ring: '#5A7A70',
+  accent: '#0B6957', onAccent: '#FFFFFF', accentPressed: '#085244', pick: '#FEFDFA', onPick: '#193D38', onPickSoft: '#4B655F', pickPressed: '#E1ECE6',
+  mark: '#0B6957', markQuiet: '#4F8576', ghost: '#BBD1C7', notice: '#FFF3D6', onNotice: '#4A3A12',
 };
 /** One step further down: the page a study is laid out on. */
-export const STUDY: Palette = { ...DEEP, page: '#0B2925', wash: '#153B34', raised: '#133730', pressed: '#1C473F', line: '#24504699', ghost: '#214B42' };
+export const STUDY: Palette = { ...DEEP, page: '#D2E3DA', wash: '#E4EFE9', raised: '#C7DAD0', pressed: '#BAD0C5', line: '#9DB9AD99', ghost: '#AEC8BC' };
+/** What falls on a page while another one moves over it. */
+export const SHADOW = '#0B2925';
 
 /** "Easier to see" keeps the same family and pushes every quiet tone further from its ground. */
 export const EASY: { paper: Partial<Palette>; deep: Partial<Palette> } = {
   paper: { page: '#FFFFFF', ink: '#0C2622', soft: '#2B453F', line: '#9FB0A9', ring: '#3E5A53', accent: '#075042', markQuiet: '#7FA89C', ghost: '#CBD6CF' },
-  deep: { page: '#0A2622', soft: '#E4EFEB', line: '#5F897F', ring: '#C6DED7', markQuiet: '#B4D3CA' },
+  deep: { page: '#EBF4F0', ink: '#0C2622', soft: '#213F38', line: '#6E8F84', ring: '#3E5A53', accent: '#075042', mark: '#075042', markQuiet: '#3F7466' },
 };
 export const EASY_SCALE = 1.2;
 
@@ -67,7 +69,7 @@ export const SIZE = {
 /** Milliseconds. `lift` is the signature move: the page rises like a cover and shows the research under it. */
 export const TIME = { lift: 480, turn: 360, grow: 1100, open: 280, calm: 160, light: 2200 } as const;
 /** The edge a page casts on what lies beneath it while it moves. Gone the moment it is still. */
-export const EDGE = { boxShadow: '0px 6px 28px rgba(5, 24, 21, 0.34)' } as const;
+export const EDGE = { boxShadow: '0px 6px 28px rgba(5, 24, 21, 0.2)' } as const;
 /** Where two like results end on a study chart. */
 export const LEVEL_AT = '86%' as const;
-export const SHADE = 0.32;
+export const SHADE = 0.16;

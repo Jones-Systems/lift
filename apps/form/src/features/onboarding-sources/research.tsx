@@ -13,7 +13,7 @@ import { R, S, SIZE, TIME } from './tokens';
 import { Icon, Label, Open, PageMark, Settle, SourceLink, Tabs, Txt, UndoLine, useGrow, useLook, useOpenSource } from './ui';
 
 export function Welcome({ height, onAccount }: { height: number; onAccount: () => void }) {
-  const { palette: c, large, scale } = useLook(), open = useOpenSource(), room = Math.round(Math.min(330, Math.max(150, height * (height < 640 ? 0.29 : scale > 1 ? 0.3 : 0.37))));
+  const { palette: c, large, scale } = useLook(), open = useOpenSource(), room = Math.round(Math.min(330, Math.max(150, height * (height < 700 ? 0.29 : scale > 1 ? 0.3 : 0.37))));
   const link = <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>Open the study of 137 reviews</Label></Pressable>;
   return (
     <View style={s.welcome}>
