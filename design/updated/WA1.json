@@ -251,6 +251,10 @@
       "path": "?gallery=1&page=app&chrome=0&first=on3"
     },
     {
+      "title": "First launch: questions first",
+      "path": "?gallery=1&page=app&chrome=0&first=on4"
+    },
+    {
       "title": "First launch: every answer explains itself",
       "path": "?gallery=1&page=app&chrome=0&first=on6"
     },
