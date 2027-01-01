@@ -8,14 +8,14 @@ import {WEEKS, total, hoursText, weeksText, count} from './adds-up-model.mjs';
 /** A waking day from 6:30 in the morning to 10:30 at night. `at` is hours after getting up. */
 export const DAY_HOURS = 16;
 export const MOMENTS = [
-  {id: 'kettle', at: 0.5, clock: '7:00', time: '7:00 AM', name: 'While the kettle boils', short: 'Kettle boiling', brief: 'Kettle', suits: 5},
+  {id: 'coffee', at: 0.5, clock: '7:00', time: '7:00 AM', name: 'While the coffee brews', short: 'As coffee brews', brief: 'Coffee', suits: 5},
   {id: 'breakfast', at: 2, clock: '8:30', time: '8:30 AM', name: 'After breakfast', short: 'After breakfast', brief: 'Breakfast', suits: 10},
   {id: 'out', at: 4, clock: '10:30', time: '10:30 AM', name: 'Before going out', short: 'Before going out', brief: 'Going out', suits: 10},
   {id: 'lunch', at: 6.5, clock: '1:00', time: '1:00 PM', name: 'After lunch', short: 'After lunch', brief: 'Lunch', suits: 10},
-  {id: 'laundry', at: 8.5, clock: '3:00', time: '3:00 PM', name: 'While the laundry runs', short: 'Laundry running', brief: 'Laundry', suits: 20},
-  {id: 'dinner', at: 10.5, clock: '5:00', time: '5:00 PM', name: 'While dinner is in the oven', short: 'Dinner in the oven', brief: 'Dinner', suits: 15},
+  {id: 'laundry', at: 8.5, clock: '3:00', time: '3:00 PM', name: 'While the laundry runs', short: 'As laundry runs', brief: 'Laundry', suits: 20},
+  {id: 'dinner', at: 10.5, clock: '5:00', time: '5:00 PM', name: 'While dinner is in the oven', short: 'As dinner cooks', brief: 'Dinner', suits: 15},
   {id: 'news', at: 12, clock: '6:30', time: '6:30 PM', name: 'Before the news', short: 'Before the news', brief: 'News', suits: 10},
-  {id: 'bed', at: 15, clock: '9:30', time: '9:30 PM', name: 'Before bed', short: 'Before bed', brief: 'Bed', suits: 5},
+  {id: 'bed', at: 15, clock: '9:30', time: '9:30 PM', name: 'Before bed', short: 'Before bed', brief: 'Bedtime', suits: 5},
 ];
 export const momentOf = id => MOMENTS.find(moment => moment.id === id);
 export const SIZES = [5, 10, 15, 20, 25, 30];
@@ -48,8 +48,18 @@ export const minutesBy = (plan, week) => weekMinutes(plan) * keptByWeek(plan.mis
 export const dayMinutes = plan => sum(placedList(plan).map(one => one.minutes));
 
 export const momentSum = (one, missed) => `${one.minutes} minutes × ${one.days} ${one.days === 1 ? 'day' : 'days'} × ${WEEKS - missed} weeks = ${hoursText(momentYear(one, missed))}`;
-export const yearSum = plan => `${count(weekMinutes(plan))} minutes a week ×\u00a0${WEEKS - plan.missed}\u00a0weeks`;
+export const weekText = plan => `${count(weekMinutes(plan))} minutes a week`;
+export const keptText = plan => `×\u00a0${WEEKS - plan.missed}\u00a0weeks`;
+/** Says why the year has fewer than 52 weeks. Nothing when none is missed. */
+export const awayText = plan => plan.missed ? `(${plan.missed}\u00a0missed)` : '';
+export const yearSum = plan => [weekText(plan), keptText(plan), awayText(plan)].filter(Boolean).join(' ');
 export const missedText = missed => missed === 0 ? 'none' : weeksText(missed);
+/** What the missed weeks come to altogether, not only the last step. */
+export function missedGap(plan) {
+  const full = yearMinutes({...plan, missed: 0});
+  if (!full) return plan.missed ? `${weeksText(plan.missed)} missed. Nothing is placed in the day yet.` : 'No weeks missed.';
+  return plan.missed ? `${hoursText(full - yearMinutes(plan))} less than a full year.` : 'A full year again.';
+}
 export const missedNote = missed => missed ? 'Missed weeks are normal. Each leaves a gap, and the year carries on.' : 'Missed weeks are normal. Add a few and the year still climbs.';
 
 /** "20 minutes is about 2 percent of a 16-hour waking day." */
@@ -64,7 +74,7 @@ export function compareText(minutes) {
   const hours = minutes / 60, near = Math.round(hours / 40), close = Math.abs(hours - near * 40) <= Math.max(4, hours * .04), weeks = close ? near : Math.floor(hours / 40);
   if (hours < 1.5) return '';
   if (hours < 76) return `about the same time as ${Math.round(hours)} one-hour appointments`;
-  return `${close ? 'about as long as' : 'longer than'} ${WORDS[weeks] ?? count(weeks)} working weeks of 40 hours`;
+  return `${close ? 'about as long as' : 'longer than'} ${WORDS[weeks] ?? count(weeks)} 40-hour workweeks`;
 }
 /** Says how the hours were reached, and only calls it a few minutes when that is so. */
 export function endTitle(plan) {
@@ -81,7 +91,7 @@ export function endText(plan) {
 }
 
 /** The height of the year picture in hours. It stays the same until the plan no longer fits. */
-export const SCALES = [125, 200, 300, 450, 650, 1000, 1500];
+export const SCALES = [125, 200, 300, 450, 650, 1000, 1700];
 export const scaleFor = minutes => SCALES.find(hours => minutes / 60 <= hours) ?? SCALES.at(-1);
 export const weeklyOf = plan => Object.fromEntries(MOMENTS.map(({id}) => [id, plan.placed[id] ? momentWeek(plan.placed[id]) : 0]));
 
