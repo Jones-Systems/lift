@@ -489,6 +489,7 @@ function TrainingHome(ctx: TrainingProps) {
     ...(ctx.openContextConfirmation ? [{ label: 'New plan from your details', onPress: ctx.openContextConfirmation, testID: 'a-entry-context-review' }] : []),
     ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, shortcut: 'activity', testID: 'a-entry-activity' }] : []),
     ...(ctx.openCommunity ? [{ label: 'Community', onPress: ctx.openCommunity, shortcut: 'community', testID: 'a-entry-community' }] : []),
+    ...(ctx.openArticles ? [{ label: 'Articles', onPress: ctx.openArticles, testID: 'a-entry-articles' }] : []),
     ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, shortcut: 'body', testID: 'a-entry-body' }] : []),
   ];
   const route = progress[progress.length - 1];

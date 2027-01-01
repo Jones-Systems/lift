@@ -61,6 +61,8 @@ export type FormAccountAppProps = {
   renderCommunity?: (ctx: FeatureSlotContext) => ReactNode;
   /** Activity lane (logging/catalog/streaks). Navigation seam only; absent means no entry point. */
   renderActivity?: (ctx: FeatureSlotContext) => ReactNode;
+  /** Articles. Navigation seam only; absent means no entry point. */
+  renderArticles?: (ctx: FeatureSlotContext) => ReactNode;
   /**
    * Feature requests board (B5, Community-owned module and screens). Navigation seam only: when present, Settings shows
    * one "Feature requests" row in its grouped list. Absent means no entry point. No new tab.
@@ -237,6 +239,7 @@ export type HomeSlotContext = {
   openBodyScan?: () => void;
   openCommunity?: () => void;
   openActivity?: () => void;
+  openArticles?: () => void;
   reload(): Promise<void>;
 };
 

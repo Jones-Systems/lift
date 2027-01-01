@@ -7,9 +7,16 @@ type Kind = typeof kinds[number];
 type Metadata = {
   schemaVersion: 1; slug: string; title: string; summary: string; area: string; contentHash: string;
 };
-export type LibrarySummary = Metadata & { kinds: Kind[] };
+export type LibraryBlock = { type: 'findings'; finding: string; study: string; who: string; limits: string }
+  | { type: 'interactive'; fallback: string };
+/** Reading details the website keeps beside an article. They are optional here, and are not part of its content hash. */
+type Presentation = {
+  form?: string; minutes?: number; updated?: string; answer?: string[]; clinicianReview?: string | null;
+  sourceYears?: number[]; blocks?: LibraryBlock[];
+};
+export type LibrarySummary = Metadata & Presentation & { kinds: Kind[] };
 export type LibraryIndex = { schemaVersion: 1; articles: LibrarySummary[] };
-export type LibraryArticle = Metadata & {
+export type LibraryArticle = Metadata & Presentation & {
   sections: { heading: string; paragraphs: string[]; checklist?: string[] }[];
   sources: { kind: Kind; title: string; url: string; publisher?: string; accessed?: string; supports?: string }[];
 };
@@ -31,8 +38,24 @@ function list(v: unknown, max: number, valid: (entry: unknown) => boolean) {
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Invalid library response');
 }
+const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) &&
+  Number.isFinite(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+const integer = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const block = (v: unknown) => (fields(v, ['type', 'fallback']) && v.type === 'interactive' && text(v.fallback, 2400)) ||
+  (fields(v, ['type', 'finding', 'study', 'who', 'limits']) && v.type === 'findings' &&
+    [v.finding, v.study, v.who, v.limits].every(part => text(part, 800)));
+// The website's limits for the same fields (apps/form-website/live/src/library.mjs).
+const details: Record<keyof Presentation, (v: unknown) => boolean> = {
+  form: v => text(v, 80), minutes: v => integer(v, 1, 999), updated: date, answer: v => list(v, 3, p => text(p, 2400)),
+  clinicianReview: v => v === null || date(v), sourceYears: v => list(v, 32, year => integer(year, 1000, 9999)),
+  blocks: v => list(v, 24, block),
+};
+const isDetail = (key: string): key is keyof Presentation => Object.hasOwn(details, key);
+const detailsOf = (v: object): Presentation => Object.fromEntries(Object.entries(v).filter(([key]) => isDetail(key)));
+
 function metadata(v: unknown, extra: string[]): v is Metadata & Record<string, unknown> {
-  return fields(v, ['schemaVersion', 'slug', 'title', 'summary', 'area', 'contentHash', ...extra]) &&
+  return fields(v, ['schemaVersion', 'slug', 'title', 'summary', 'area', 'contentHash', ...Object.keys(details), ...extra]) &&
+    Object.entries(v).every(([key, value]) => !isDetail(key) || details[key](value)) &&
     v.schemaVersion === 1 && validSlug(v.slug) && segment(v.area) && text(v.title, 180) && text(v.summary, 600) &&
     typeof v.contentHash === 'string' && /^[a-f0-9]{64}$/.test(v.contentHash);
 }
@@ -53,13 +76,13 @@ function source(v: unknown) {
   const url = new URL(v.url);
   return url.protocol === 'https:' && !url.username && !url.password &&
     (v.publisher === undefined || text(v.publisher, 160)) && (v.supports === undefined || text(v.supports, 800)) &&
-    (v.accessed === undefined || (typeof v.accessed === 'string' && /^\d{4}-\d\d-\d\d$/.test(v.accessed) &&
-      Number.isFinite(Date.parse(v.accessed)) && new Date(v.accessed).toISOString().startsWith(v.accessed)));
+    (v.accessed === undefined || date(v.accessed));
 }
+// Plain code order, so the hash does not depend on the phone's language.
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
   if (value !== null && typeof value === 'object') return '{' + Object.entries(value)
-    .sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
+    .sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
   return JSON.stringify(value);
 }
 async function parseArticle(value: unknown, summary: LibrarySummary) {
@@ -70,10 +93,19 @@ async function parseArticle(value: unknown, summary: LibrarySummary) {
     list(s.paragraphs, 12, p => text(p, 2400)) &&
     (s.checklist === undefined || list(s.checklist, 12, p => text(p, 400)))) && list(value.sources, 32, source));
   const article = value as LibraryArticle;
-  const { contentHash, ...content } = article;
+  const content = Object.fromEntries(Object.entries(article).filter(([key]) => key !== 'contentHash' && !isDetail(key)));
   check([...new Set(article.sources.map(s => s.kind))].join() === summary.kinds.join() &&
-    await digest(canonical(content)) === contentHash);
+    await digest(canonical(content)) === article.contentHash);
   return article;
+}
+/** The index is read each time, so its reading details are newer than a saved article's. */
+function withDetails(article: LibraryArticle, summary: LibrarySummary): LibraryArticle {
+  const whole = { ...article, ...detailsOf(summary) }, count = article.sources.length;
+  check(!whole.sourceYears || whole.sourceYears.length === count);
+  for (const [, refs] of JSON.stringify(whole).matchAll(/\[\[(s\d+(?:,s\d+)*)\]\]/g)) {
+    check(refs!.split(',').every(ref => integer(Number(ref.slice(1)), 1, count)));
+  }
+  return whole;
 }
 
 async function read<T>(file: File, validate: (value: unknown) => T | Promise<T>): Promise<Cached<T> | undefined> {
@@ -104,16 +136,16 @@ function serial<T>(work: () => Promise<T>) {
 
 export function createLibraryClient(base = API_BASE, request = fetch) {
   const endpoint = base.replace(/\/$/, '') + '/v1/library/articles';
-  const prefix = digest(endpoint);
-  const cache = async (key: string) => new File(Paths.cache, `library-${await prefix}-${key}.json`);
-  async function get<T>(path: string, cached: Cached<T> | undefined, parse: (data: unknown) => T | Promise<T>) {
+  let prefix: Promise<string> | undefined;
+  const cache = async (key: string) => new File(Paths.cache, `library-${await (prefix ??= digest(endpoint))}-${key}.json`);
+  async function get<T>(path: string, cached: Cached<T> | undefined, parse: (data: unknown) => T | Promise<T>, onSaved?: () => void) {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (cached?.etag) headers['If-None-Match'] = cached.etag;
     let response: Response;
     try {
       response = await request(endpoint + path, { method: 'GET', headers, credentials: 'omit', cache: 'no-store' });
     } catch (error) {
-      if (cached) return cached;
+      if (cached) { onSaved?.(); return cached; }
       throw error;
     }
     if (response.status === 304 && cached?.etag) return cached;
@@ -121,10 +153,10 @@ export function createLibraryClient(base = API_BASE, request = fetch) {
     if (response.status !== 200) throw new Error('Library unavailable');
     return { value: await parse(await response.json()), etag: response.headers.get('etag') };
   }
-  async function refresh() {
+  async function refresh(onSaved?: () => void) {
     const file = await cache('index');
     const old = await read(file, parseIndex);
-    const next = await get('', old, parseIndex);
+    const next = await get('', old, parseIndex, onSaved);
     check(next);
     if (next !== old) {
       const approved = new Map(next.value.articles.map(a => [a.slug, a.contentHash]));
@@ -138,13 +170,14 @@ export function createLibraryClient(base = API_BASE, request = fetch) {
     }
     return next.value;
   }
+  // `onSaved` is called when Form could not be reached and the answer is the copy saved on this phone.
   return {
-    list(filters: LibraryFilters = {}): Promise<LibraryIndex> {
+    list(filters: LibraryFilters = {}, onSaved?: () => void): Promise<LibraryIndex> {
       return serial(async () => {
         check(fields(filters, ['area', 'kind', 'q']) && (filters.area === undefined || segment(filters.area)) &&
           (filters.kind === undefined || kind(filters.kind)) &&
           (filters.q === undefined || (typeof filters.q === 'string' && filters.q.trim().length <= 200)));
-        const index = await refresh();
+        const index = await refresh(onSaved);
         const q = filters.q?.trim().toLowerCase();
         const articles = index.articles.filter(a => (!filters.area || a.area === filters.area) &&
           (!filters.kind || a.kinds.includes(filters.kind)));
@@ -157,6 +190,7 @@ export function createLibraryClient(base = API_BASE, request = fetch) {
         try {
           response = await request(endpoint + '?' + query, { method: 'GET', credentials: 'omit', cache: 'no-store' });
         } catch {
+          onSaved?.();
           const matches = [];
           for (const a of articles) {
             const cached = await read(await cache(a.slug), v => parseArticle(v, a));
@@ -172,16 +206,16 @@ export function createLibraryClient(base = API_BASE, request = fetch) {
         return result;
       });
     },
-    article(slug: string): Promise<LibraryArticle | null> {
+    article(slug: string, onSaved?: () => void): Promise<LibraryArticle | null> {
       return serial(async () => {
         check(validSlug(slug));
-        const index = await refresh();
+        const index = await refresh(onSaved);
         const summary = index.articles.find(a => a.slug === slug);
         if (!summary) return null;
         const file = await cache(slug);
         const parse = (v: unknown) => parseArticle(v, summary);
         const old = await read(file, parse);
-        const next = await get('/' + slug, old, parse);
+        const next = await get('/' + slug, old, parse, onSaved);
         if (!next) {
           if (file.exists) file.delete();
           save(await cache('index'), { etag: null, value: { schemaVersion: 1,
@@ -189,8 +223,9 @@ export function createLibraryClient(base = API_BASE, request = fetch) {
           return null;
         }
         if (next !== old) save(file, next);
-        return next.value;
+        return withDetails(next.value, summary);
       });
     },
   };
 }
+export type LibraryClient = ReturnType<typeof createLibraryClient>;

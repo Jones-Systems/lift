@@ -175,6 +175,17 @@
       "gotchas": []
     },
     {
+      "id": "library",
+      "title": "Articles",
+      "doc": "apps/form/ui-map/library.md",
+      "mounted": "yes",
+      "intro": "Published articles: a list with search and topics, and a reader with numbered sources. They come from the public `/v1/library/articles` feed.",
+      "gotchas": [
+        "There is no way in while no articles are published. Only the **Articles** row under Today opens the list.",
+        "Articles are saved on the phone once read. Without a connection the saved copy shows with a notice."
+      ]
+    },
+    {
       "id": "activity-community-board",
       "title": "Activity, community, feature board and other code",
       "doc": "apps/form/ui-map/activity-community-board.md",
@@ -249,7 +260,8 @@
         "feature-requests": "feature-board.lane",
         "baseline": "onboarding.baseline",
         "calendar": "shell.calendar",
-        "week": "week.main"
+        "week": "week.main",
+        "articles": "library.list"
       },
       "excluded": []
     },
@@ -404,6 +416,10 @@
         "apps/form/src/features/cues/CuesScreen.tsx": [
           "cues.editor",
           "cues.leave-sheet"
+        ],
+        "apps/form/src/features/library/LibraryScreens.tsx": [
+          "library.list",
+          "library.article"
         ],
         "apps/form/src/features/movement/MovementCaptureFlow.tsx": [
           "movement.setup",
@@ -631,6 +647,12 @@
           "cues.editor",
           "cues.leave-sheet"
         ],
+        "apps/form/src/features/library/LibraryScreens.tsx": [
+          "library.list",
+          "library.withdrawn",
+          "library.article",
+          "library.source-sheet"
+        ],
         "apps/form/src/features/movement/MovementCaptureFlow.tsx": [
           "movement.setup",
           "movement.saved-review"
@@ -709,6 +731,7 @@
           "progress.trends"
         ],
         "apps/form/src/features/training/keptSets.tsx": [
+          "workout.kept-sets",
           "workout.kept-sets"
         ],
         "apps/form/src/features/training/leaving.tsx": [
@@ -2829,6 +2852,10 @@
           "file": "apps/form/src/features/training/TrainingSlot.tsx"
         },
         {
+          "testID": "a-entry-articles",
+          "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
           "testID": "a-entry-body",
           "file": "apps/form/src/features/training/TrainingSlot.tsx"
         },
@@ -2852,6 +2879,7 @@
       ],
       "states": [
         "body only (shipped)",
+        "articles and body (while articles are published)",
         "new plan and body (with the new-plan switch)",
         "activity and body (with the activity switch)",
         "community (unmounted)"
@@ -2864,7 +2892,7 @@
       "mounted": "partial",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
-      "notes": "The default layout supplies `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
+      "notes": "The default layout supplies `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on. `a-entry-articles` shows only while articles are published."
     },
     {
       "id": "today.short-session",
@@ -3474,6 +3502,10 @@
         },
         {
           "path": "apps/form/src/features/training/keptSets.tsx",
+          "symbol": "function OrphanedSets"
+        },
+        {
+          "path": "apps/form/src/features/training/keptSets.tsx",
           "symbol": "export function RefusedSets"
         },
         {
@@ -3496,6 +3528,10 @@
         },
         {
           "testID": "a-kept-discard",
+          "file": "apps/form/src/features/training/keptSets.tsx"
+        },
+        {
+          "testID": "a-orphan-sheet",
           "file": "apps/form/src/features/training/keptSets.tsx"
         }
       ],
@@ -7674,6 +7710,242 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/voice-coaching.md",
       "notes": "The standard engine’s panel is `coach.spoken`, which nothing wires up. GPT-Live has no native binding or screen. Its host exposes time, control and safety state only when configured."
+    },
+    {
+      "id": "library.list",
+      "kind": "surface",
+      "title": "Articles",
+      "area": "library",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "export function LibrarySlot"
+        },
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "function ArticleList"
+        },
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "export function LibraryHomeEntry"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-articles",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-articles-search",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-topic-*",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-articles-more-topics",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-articles-count",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-articles-clear",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-articles-saved",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-article-*",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Search articles",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "name": "Clear search and topics",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Today > Articles"
+      ],
+      "states": [
+        "loading",
+        "could not load",
+        "list",
+        "saved copy",
+        "no match",
+        "empty"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/library.md",
+      "screen": true
+    },
+    {
+      "id": "library.article",
+      "kind": "surface",
+      "title": "Article",
+      "area": "library",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "function ArticlePage"
+        },
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "function ArticleBody"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-article",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-article-title",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-article-answer",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-article-review",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-article-saved",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-source-*",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-source-error",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Articles > an article"
+      ],
+      "states": [
+        "loading",
+        "could not load",
+        "article",
+        "saved copy"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/library.md",
+      "screen": true
+    },
+    {
+      "id": "library.withdrawn",
+      "kind": "surface",
+      "title": "This article is no longer available",
+      "area": "library",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "function ArticlePage"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-article-all",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "All articles",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Articles > an article withdrawn since the list was read"
+      ],
+      "states": [
+        "withdrawn"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/library.md",
+      "screen": true
+    },
+    {
+      "id": "library.source-sheet",
+      "kind": "surface",
+      "title": "Source",
+      "area": "library",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/library/LibraryScreens.tsx",
+          "symbol": "function ArticleBody"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-source-sheet",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-source-close",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        },
+        {
+          "testID": "a-source-open",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Open in browser",
+          "file": "apps/form/src/features/library/LibraryScreens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Article > a citation number"
+      ],
+      "states": [
+        "source",
+        "could not open"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/library.md",
+      "screen": true
     },
     {
       "id": "activity.screen",

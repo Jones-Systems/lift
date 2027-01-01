@@ -10,6 +10,7 @@ import { FormRuntime } from './src/FormRuntime';
 import { HealthAutoSync, renderHealth } from './src/health';
 import { SettingsSlot } from './src/settings';
 import { ActivityHomeEntry, createActivityRenderer } from './src/activity/presentation';
+import { LibraryHomeEntry, LibrarySlot } from './src/features/library/LibraryScreens';
 import { TrainingSlot } from './src/features/training';
 import { ContextReviewScreen } from './src/features/training/context-review/ContextReviewScreen';
 import { AccountSecurityScreen } from './src/features/credentials/account-security/AccountSecurityScreen';
@@ -56,9 +57,10 @@ export default function App() {
         renderSettings={ctx => <SettingsSlot {...ctx} />}
         {...(process.env.EXPO_PUBLIC_FORM_NEW_PLAN === '1' ? { renderContextConfirmation } : {})}
         renderAccountSecurity={renderAccountSecurity}
-        renderHome={ctx => <>{process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? <HealthAutoSync ctx={ctx} /> : null}<ActivityHomeEntry ctx={ctx} render={home => <TrainingSlot {...home}
+        renderArticles={ctx => <LibrarySlot onClose={ctx.close} />}
+        renderHome={ctx => <>{process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? <HealthAutoSync ctx={ctx} /> : null}<ActivityHomeEntry ctx={ctx} render={entries => <LibraryHomeEntry ctx={entries} render={home => <TrainingSlot {...home}
           adaptiveCoach={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_COACH === '1'}
-          adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />} /></>}
+          adaptiveChanges={process.env.EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES === '1'} />} />} /></>}
       />) : <View style={styles.fill} />}
     </SafeAreaProvider>
   );

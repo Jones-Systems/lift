@@ -122,3 +122,42 @@ test('concurrent clients cannot restore a withdrawn article with a late response
   assert.equal(disk.size, 1);
   assert.equal(await open().article(article.slug), null);
 });
+
+test('a saved copy is reported only when Form cannot be reached', async () => {
+  const { client, open } = fixture(json(index), json(article), hit(), hit());
+  let saved = 0;
+  const count = () => { saved++; };
+  await client.article(article.slug, count);
+  await client.article(article.slug, count);
+  assert.equal(saved, 0);
+  assert.deepEqual(await open().article(article.slug, count), article);
+  assert.ok(saved > 0);
+  for (const filters of [{}, { q: 'sort by use' }]) {
+    saved = 0;
+    assert.deepEqual(await open().list(filters, count), index);
+    assert.ok(saved > 0);
+  }
+});
+test('the website\'s reading details are accepted from the index or the article, outside the content hash', async () => {
+  const details = { form: 'Sample guide', minutes: 3, updated: '2026-01-16', answer: ['Pack less. [[s1]]'], clinicianReview: null,
+    sourceYears: sources.map(() => 2025), blocks: [{ type: 'interactive', fallback: 'Plain words.' }] };
+  const listed = { ...index, articles: [{ ...summary, ...details }] };
+  const fromIndex = fixture(json(listed), json(article));
+  assert.deepEqual(await fromIndex.client.article(article.slug), { ...article, ...details });
+  assert.deepEqual(await fromIndex.open().article(article.slug), { ...article, ...details });
+  assert.deepEqual(await fixture(json(index), json({ ...article, ...details })).client.article(article.slug), { ...article, ...details });
+  // A review recorded since the copy was saved shows at once.
+  const reviewed = { ...index, articles: [{ ...summary, ...details, clinicianReview: '2026-02-01' }] };
+  const later = fixture(json(index), json({ ...article, ...details }), json(reviewed), hit());
+  await later.client.article(article.slug);
+  assert.equal((await later.client.article(article.slug)).clinicianReview, '2026-02-01');
+});
+test('bad reading details and citations without a source are refused', async () => {
+  for (const bad of [{ minutes: 0 }, { minutes: '3' }, { clinicianReview: 'yes' }, { answer: [] }, { updated: '2026-02-30' },
+    { blocks: [{ type: 'unknown', fallback: 'Words' }] }, { blocks: [{ type: 'interactive' }] }]) {
+    await assert.rejects(fixture(json({ ...index, articles: [{ ...summary, ...bad }] })).client.list(), JSON.stringify(bad));
+  }
+  for (const bad of [{ sourceYears: [...sources.map(() => 2025), 2024] }, { answer: ['Made up. [[s99]]'] }]) {
+    await assert.rejects(fixture(json(index), json({ ...article, ...bad })).client.article(article.slug), JSON.stringify(bad));
+  }
+});

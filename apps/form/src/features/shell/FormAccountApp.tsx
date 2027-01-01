@@ -56,6 +56,7 @@ type Route =
   | { name: 'body'; entry?: 'scan' }
   | { name: 'community' }
   | { name: 'activity' }
+  | { name: 'articles' }
   | { name: 'context-confirmation' }
   | { name: 'feature-requests' };
 
@@ -927,6 +928,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } } : {}),
     ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
     ...(props.renderActivity ? { openActivity: () => push({ name: 'activity' }) } : {}),
+    ...(props.renderArticles ? { openArticles: () => push({ name: 'articles' }) } : {}),
     reload: scopedReload,
   };
   const openSystemSettings = props.onOpenSystemSettings;
@@ -1172,6 +1174,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'activity':
       screen = props.renderActivity ? props.renderActivity(featureCtx) : null;
+      break;
+    case 'articles':
+      screen = props.renderArticles ? props.renderArticles(featureCtx) : null;
       break;
     case 'feature-requests':
       screen = props.renderFeatureRequests ? props.renderFeatureRequests(featureCtx) : null;

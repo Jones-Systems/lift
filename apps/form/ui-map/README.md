@@ -21,6 +21,7 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 - [Body assessment and Body Scan](body.md)
 - [Settings, account and form access](settings-account.md)
 - [Voice answers and voice coaching](voice-coaching.md)
+- [Articles](library.md)
 - [Activity, community, feature board and other code](activity-community-board.md)
 - [Membership](membership.md)
 - [Apple Health](wearables-health.md)

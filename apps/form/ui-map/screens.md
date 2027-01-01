@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in the shipped setup, 37 need a switch, 13 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 137 in all. 85 are in the shipped setup, 37 need a switch, 13 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -175,6 +175,15 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Change email: enter the code | Change email > Email me a code | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
 | Email changed | Enter the code, after it succeeds | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
 | Email change unconfirmed | Enter the code, when the answer is lost | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
+
+## [Articles](library.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Articles | Today > Articles | [features/library/LibraryScreens.tsx](../src/features/library/LibraryScreens.tsx) | Shipped |
+| Article | Articles > an article | [features/library/LibraryScreens.tsx](../src/features/library/LibraryScreens.tsx) | Shipped |
+| This article is no longer available | Articles > an article withdrawn since the list was read | [features/library/LibraryScreens.tsx](../src/features/library/LibraryScreens.tsx) | Shipped |
+| Source | Article > a citation number | [features/library/LibraryScreens.tsx](../src/features/library/LibraryScreens.tsx) | Shipped |
 
 ## [Activity, community, feature board and other code](activity-community-board.md)
 
