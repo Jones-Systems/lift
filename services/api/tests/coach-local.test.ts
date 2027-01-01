@@ -530,6 +530,27 @@ test('medical and joint symptoms override edits, ordinary soreness gets calm gui
   assert.equal(f.db.prepare('SELECT count(*) FROM coach_turns WHERE proposal_id IS NOT NULL').pluck().get(), 0);
 });
 
+test('a sore or hurting joint gets an answer about that joint and exercise, without a cause or clearance', async t => {
+  const f = setup(t);
+  for (const [message, ...expected] of [
+    ['Can I squat with sore knees?', /Leave out squats/, /soreness in your knees/],
+    ['sore kneees', /soreness in your knees/],
+    ['are lunges ok when my ankle and hip are sore', /Leave out lunges/, /your ankle and hip/],
+    ['my lower back is sore, can I deadlift', /Leave out deadlifts/, /your lower back/],
+    ['my knee hurts when I squat', /^Stop exercising/, /problem with your knee\./],
+    ['severe soreness in my shoulder', /^Stop exercising/, /your shoulder\./],
+  ] as [string, ...RegExp[]][]) {
+    const turn = await f.turn(message);
+    assert.equal(turn.safetyHold, true, message);
+    assert.equal(turn.proposal, null, message);
+    for (const pattern of expected) assert.match(turn.reply, pattern);
+    assert.match(turn.reply, /healthcare professional|medical evaluation/);
+    assert.match(turn.reply, /can’t (?:tell what is causing it|diagnose)/);
+  }
+  for (const message of ['sore legs, when can I get back to training', 'severe soreness from shoulder presses'])
+    assert.doesNotMatch((await f.turn(message)).reply, /your (?:back|shoulder)/, message);
+});
+
 test('Coach choices lead to real swap and rest-day previews, logging instructions and an honest fallback', async t => {
   const f = setup(t);
   const choose = ({ message, planId, itemId }: { message: string; planId?: string | undefined; itemId?: string | undefined }) =>

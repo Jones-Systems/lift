@@ -6,6 +6,23 @@ import type { CoachContext } from './context.js';
 import { mentionedExercise } from './proposals.js';
 
 const soreWords = /\b(?:sore+|soreness|doms)\b/i;
+// "Back to training" and "hip thrust" name no painful area. Leave those out of the reply, never out of the safety check.
+const notBodyPart = /\b(?:(?:get|getting|go|going|come|coming|ease|easing) back|back (?:to|at|in|into|on|squats?|rows?|extensions?)|shoulder (?:press(?:es)?|raises?)|hip (?:thrusts?|hinges?)|(?:wrist|neck) curls?)\b/g;
+const movement = /\b(squat|deadlift|lunge|press|row|hinge|step up|push up|pull up|run)(?:s|es|ning|ting)?\b/;
+
+function joined(items: string[]) {
+  return items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
+}
+
+/** Names only what the person wrote, so the answer is about their question. It never guesses a cause. */
+function concern(text: string) {
+  const parts = text.replace(notBodyPart, ' ')
+    .match(/\b(?:kne+s?|elbows?|wrists?|ankles?|hips?|shoulders?|lower back|back|neck|spine)\b/g) ?? [];
+  const areas = [...new Set(parts.map(part => part.replace(/^kne+/, 'knee')))];
+  const named = text.match(movement)?.[1];
+  return { area: areas.length ? 'your ' + joined(areas) : '',
+    exercise: !named ? 'exercises that use that area' : named === 'run' ? 'running' : named === 'press' ? 'presses' : named + 's' };
+}
 
 export function safetyReply(message: string): string | null {
   const text = message.toLowerCase()
@@ -26,9 +43,15 @@ export function safetyReply(message: string): string | null {
   const joint = /\b(?:kne+s?|joints?|elbows?|wrists?|ankles?|hips?|shoulders?|back|neck|spine|tendons?)\b/;
   const soreness = soreWords.test(text);
   const routine = /\b(?:doms|normal|ordinary|mild|muscles?|quads?|hamstrings?|glutes?|biceps?|triceps?|calves|after (?:my |a )?(?:workout|lifting|training|leg day)|post workout)\b/.test(text);
-  if ((soreness && (joint.test(text) || !routine || /\b(severe|extreme|unbearable|worse|worsening)\b/.test(text))) ||
-      /\b(pain\w*|aches?|aching|sharp|radiat\w+|shooting|diz\w*|light ?headed\w*|faint\w*|numb\w*|tingl\w*|hurts?|hurting|injur\w*|diagnos\w*|torn|tear|tore|sprain\w*|fractur\w*|strain(?:ed)?|swelling|swollen|dislocat\w*|did i break|broken)\b/.test(text))
-    return 'Stop exercising and get to a safe resting position. Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.';
+  const symptom = /\b(pain\w*|aches?|aching|sharp|radiat\w+|shooting|diz\w*|light ?headed\w*|faint\w*|numb\w*|tingl\w*|hurts?|hurting|injur\w*|diagnos\w*|torn|tear|tore|sprain\w*|fractur\w*|strain(?:ed)?|swelling|swollen|dislocat\w*|did i break|broken)\b/.test(text);
+  const severe = /\b(severe|extreme|unbearable|worse|worsening)\b/.test(text);
+  const { area, exercise } = concern(text);
+  if (soreness && area && !symptom && !severe)
+    return `Not today. Leave out ${exercise} while you have soreness in ${area}. I can’t tell what is causing it or whether training is safe for you. ` +
+      `Rest ${area} and skip anything that makes the soreness worse. Check with a healthcare professional before you train that area again. ` +
+      'Get medical help promptly for swelling, numbness, a joint that gives way or trouble putting weight on it. Your plan is unchanged.';
+  if (symptom || (soreness && (joint.test(text) || !routine || severe)))
+    return `Stop exercising and get to a safe resting position.${area ? ` Don’t train through a problem with ${area}.` : ''} Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.`;
   return null;
 }
 
