@@ -12,6 +12,7 @@ import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGaller
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { FirstLaunch } from '../features/onboarding-on4/FirstLaunch';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { WholeAppPage } from '../whole';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -21,6 +22,12 @@ export type GalleryPage = Readonly<{
 }>;
 
 export const galleryPages: readonly GalleryPage[] = [
+  {
+    id: 'app',
+    title: 'Form, the whole app',
+    description: 'Every part of Form in one working app with one sample person, plan and history. Add `at=<screen>` to start on a screen.',
+    Component: WholeAppPage,
+  },
   {
     id: 'foundation',
     title: 'Foundation',
