@@ -16,7 +16,7 @@ export type Answer = {
   text: string; logs?: Log[]; lines?: string[]; picks?: Pick[];
   /** Changes the app, with these words in the notice. */ change?: [words: string, update: (f: Facts) => Facts]; /** Where the change can be seen, when the screen in view does not show it. */ show?: To;
   links?: { label: string; to: To; /** Holds the workout first. */ pause?: boolean; /** Begins this workout. */ start?: Workout; stop?: boolean }[];
-  /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** Something to keep in About you. */ remember?: string; undo?: boolean; /** Kept quietly, with nothing to undo. */ keep?: (f: Facts) => Facts;
+  /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** Something to keep in About you. */ remember?: string; undo?: boolean; /** Coach did not understand. */ lost?: boolean; /** Kept quietly, with nothing to undo. */ keep?: (f: Facts) => Facts;
 };
 const pick = (say: string, label = say): Pick => ({ label, say });
 const low = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
@@ -92,7 +92,8 @@ export function sampleWords(f: Facts, at: Where): string {
 
 const NOW = /chest (pain|pressure|hurt|feel|is tight|tight)|(pain|pressure|tight\w*) in my chest|\bfaint|pass(ed|ing)? out|black(ed|ing)? out|dizz|light.?headed|can.?t (breathe|catch my breath)|short(ness)? of breath|trouble (breathing|speaking)|hard to breathe|sudden(ly)?( \w+)? weak|slurr|heart (is )?(racing and|pounding and)|stroke|heart attack/i;
 const SEE = /\bsharp\b|stabb|getting worse|swell|swollen|\bnumb|tingl|popped|snapped|can.?t put weight|wakes me/i;
-const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
+/** Words about pain that is not a warning sign by itself. */
+export const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
 const SICK = /\bsick\b|fever|flu\b|unwell|not feeling well|don.?t feel (well|good)|nause/i;
 const swapWords = /\bswap|instead|replace|different (one|move|exercise)|something else|easier (one|version)|\buse\b.*\bfor\b/i;
 
@@ -179,5 +180,5 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   // Changes.
   if (f.profile.onHold) return { text: 'I can’t change workouts while they are on hold. A doctor needs to say yes first.', picks: [pick('Why am I on hold?'), pick('What is in my plan?')] };
   if (f.live && live) { const change = during(f, f.live, live, said, at); if (change) return change; } else { const change = planned(f, said, at); if (change) return change; if (/tired|not up (to|for)|worn out/i.test(said)) return { text: 'That happens. What would help today?', picks: [pick('Make today shorter'), pick('Make it lighter'), pick('Move today to tomorrow')] }; }
-  return { text: soreNames(f).length ? 'I didn’t follow that. I can change your plan around what is sore, or show what you did last time.' : 'I didn’t follow that. I can change your plan, or show what you did last time.', picks: opening(f, at).picks };
+  return { lost: true, text: soreNames(f).length ? 'I didn’t follow that. I can change your plan around what is sore, or show what you did last time.' : 'I didn’t follow that. I can change your plan, or show what you did last time.', picks: opening(f, at).picks };
 }
