@@ -56,6 +56,8 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
   const put = (id: string) => (node: View | null) => { if (node) items.current.set(id, node); else items.current.delete(id); };
   const columns = roomy ? 1 : 2, tile = (wide - k.gutter * 2 - k.gap * (columns - 1)) / columns, count = (n: number) => `${n} ${n === 1 ? 'movement' : 'movements'}`;
 
+  const pause = calm ? null : <TextButton label={still ? 'Play' : 'Pause'} spoken={still ? 'Play the pictures' : 'Pause the pictures'} onPress={() => setStill(!still)} testID="still" />;
+
   return <View style={[s.screen, { backgroundColor: look.page, paddingTop: insets.top }]} onLayout={event => { const { width } = event.nativeEvent.layout; /* Hidden under another screen, it has no width. */ if (width) setWide(width); }} testID="library">
     <ScrollView ref={scroll} style={s.fill} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} showsVerticalScrollIndicator={false}
       onScroll={event => { y.current = event.nativeEvent.contentOffset.y; depth.y = y.current; }} contentContainerStyle={{ paddingBottom: insets.bottom + space.s24 }}>
@@ -72,7 +74,6 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
           {filters.query ? <IconButton icon="close" label="Clear the search" bare onPress={() => change({ query: '' })} /> : null}
         </View>
 
-        <Txt role="bodyStrong" style={[s.label, { color: look.ink }]}>Body part</Txt>
         <View style={[s.areas, roomy && s.areasRoomy]} accessibilityRole="radiogroup" accessibilityLabel="Body part">
           {families.map(family => { const on = filters.family === family; return (
             <Tap key={family} role="radio" checked={on} label={familyName[family]} onPress={() => change({ family: on ? null : family })} testID={`area-${family}`}
@@ -88,23 +89,24 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
         <View style={s.more}>
           <Pill role="button" menu label={filters.muscle ? muscles[filters.muscle].short : 'Muscle'} spoken={filters.muscle ? `Muscle: ${muscles[filters.muscle].name}. Change` : 'Choose by muscle'} on={!!filters.muscle} onPress={() => open('muscle')} testID="open-muscle" />
           <Pill role="button" menu label={filters.level ? levelName[filters.level] : 'How hard'} spoken={filters.level ? `How hard: ${levelName[filters.level]}. Change` : 'Choose how hard'} on={!!filters.level} onPress={() => open('level')} testID="open-level" />
+          {filters.query.trim() ? null : <Pill role="button" menu label="Sort" spoken={`Sorted by ${sortName[keep.sort].toLowerCase()}. Change`} on={false} onPress={() => open('sort')} testID="open-sort" />}
         </View>
       </View>
 
       <View onLayout={event => { at.current.bar = event.nativeEvent.layout.height || at.current.bar; }} style={[s.bar, { backgroundColor: look.page, borderBottomColor: look.line }]}>
         <View style={s.barLine}>
           <View style={s.fill} accessibilityLiveRegion="polite"><Txt role="bodyStrong" style={{ color: look.ink }} testID="summary">{active.length ? summary(found.length, filters, favorites) : count(found.length)}</Txt></View>
+          {roomy ? null : pause}
           <View style={[s.toggle, { backgroundColor: look.quiet }]} accessibilityRole="radiogroup" accessibilityLabel="Show as">
             {(['pictures', 'list'] as const).map(view => { const on = keep.view === view; return (
               <Tap key={view} role="radio" checked={on} label={view === 'pictures' ? 'Pictures' : 'List'} onPress={() => void show(view)} testID={`view-${view}`} style={[s.half, on && { backgroundColor: look.ink }]}>
                 <Icon name={view} color={on ? look.page : look.ink} /></Tap>); })}
           </View>
         </View>
-        <View style={s.barLinks}>
+        {active.length || roomy ? <View style={s.barLinks}>
           {active.length ? <TextButton label="Clear all" onPress={clearPlace} testID="clear" /> : null}
-          {filters.query.trim() ? null : <TextButton label={`Sort: ${sortName[keep.sort].toLowerCase()}`} icon="down" onPress={() => open('sort')} testID="open-sort" />}
-          {calm ? null : <View style={s.end}><TextButton label={still ? 'Play' : 'Pause'} spoken={still ? 'Play the pictures' : 'Pause the pictures'} onPress={() => setStill(!still)} testID="still" /></View>}
-        </View>
+          {roomy ? <View style={s.end}>{pause}</View> : null}
+        </View> : null}
       </View>
 
       <View ref={content} onLayout={event => { at.current.results = event.nativeEvent.layout.y || at.current.results; }} collapsable={false} style={s.results}>
@@ -152,11 +154,10 @@ const s = StyleSheet.create({
   screen: { flex: 1 }, fill: { flex: 1 }, center: { textAlign: 'center' },
   head: { paddingHorizontal: k.gutter }, title: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s4 },
   search: { minHeight: k.control, borderRadius: k.radius, borderWidth: k.stroke, flexDirection: 'row', alignItems: 'center', paddingLeft: space.s16, gap: space.s8 }, input: { flex: 1, minWidth: 0, paddingVertical: space.s8 },
-  label: { marginTop: space.s12, marginBottom: space.s4 },
-  areas: { flexDirection: 'row', marginHorizontal: -space.s4 }, areasRoomy: { flexWrap: 'wrap' }, area: { flex: 1, minWidth: 0, alignItems: 'center', gap: space.s4, paddingVertical: space.s8, borderRadius: k.field, borderWidth: k.stroke }, areaRoomy: { flexBasis: '33%', flexGrow: 0 },
+  areas: { flexDirection: 'row', marginHorizontal: -space.s4, marginTop: space.s8 }, areasRoomy: { flexWrap: 'wrap' }, area: { flex: 1, minWidth: 0, alignItems: 'center', gap: space.s4, paddingVertical: space.s8, borderRadius: k.field, borderWidth: k.stroke }, areaRoomy: { flexBasis: '33%', flexGrow: 0 },
   bleed: { marginHorizontal: -k.gutter, marginTop: space.s8 }, pills: { paddingHorizontal: k.gutter, gap: space.s8 }, more: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8, marginTop: space.s8 },
-  bar: { paddingHorizontal: k.gutter, paddingTop: space.s12, borderBottomWidth: k.hair }, barLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, barLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s20 }, end: { marginLeft: 'auto' },
+  bar: { paddingHorizontal: k.gutter, paddingVertical: space.s8, borderBottomWidth: k.hair }, barLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, barLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s20 }, end: { marginLeft: 'auto' },
   toggle: { flexDirection: 'row', borderRadius: k.radius, width: k.toggle, height: k.target }, half: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: k.radius },
-  results: { paddingHorizontal: k.gutter }, group: { paddingTop: space.s16 }, groupHead: { gap: space.s4, paddingBottom: space.s8 }, tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: k.gap },
+  results: { paddingHorizontal: k.gutter }, group: { paddingTop: space.s12 }, groupHead: { gap: space.s4, paddingBottom: space.s8 }, tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: k.gap },
   nothing: { gap: space.s12, paddingVertical: space.s24 }, credit: { paddingHorizontal: k.gutter, paddingTop: space.s24 },
 });
