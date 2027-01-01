@@ -7,6 +7,8 @@ import { leftOut, restFor, restIdea, sessionFor, suggestHarder, weekFor, weekWhy
 import { ASKS, digits, timeIn, understand } from '../../src/whole/first/on4/understand';
 import { resultFor } from '../../src/whole/first/on4/result';
 import { movementById } from '../../src/movements/data/movements';
+import { keepOf } from '../../src/whole/areas/snacks/keep';
+import { comingUp, dayOf } from '../../src/whole/areas/snacks/pings';
 import { fits } from '../../src/whole/core/care';
 import { fromFirst, todays } from '../../src/whole/core/facts';
 import { launch } from '../../src/whole/core/store';
@@ -243,6 +245,13 @@ describe('the screens', () => {
     await press('on4-goal-bones'); await press('on4-next'); on('plan');
     await press('on4-back'); on('goals');
     expect(screen.getByTestId('on4-goal-bones').props.accessibilityState).toMatchObject({ checked: true });
+  });
+  test('the app’s own reminder list shows the time and the days that were chosen, and nothing when they are off', () => {
+    const week = (a: Partial<Answers>) => { const f = fromFirst(sample(), resultFor({ ...DEMO_ANSWERS, care: [], days: ['mon', 'wed', 'thu', 'fri'], ...a })); return comingUp(f, keepOf(f)).map((x) => [x.kind, dayOf(x.date), x.at]); };
+    expect(week({ remind: 'on', remindAt: 17 * 60, remindDays: ['thu', 'fri'] })).toEqual([['workout', 'thu', 1020], ['workout', 'fri', 1020]]);
+    expect(week({ remind: 'on', remindAt: 17 * 60, remindDays: null })).toHaveLength(4);
+    expect(week({ remind: 'off' })).toEqual([]);
+    expect(week({ remind: 'refused' })).toEqual([]);
   });
   test('finishing hands the app the answers, and only when it is tapped', async () => {
     const done = jest.fn<(a: Answers) => void>();

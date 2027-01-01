@@ -27,7 +27,7 @@ export function resultFor(a: Answers): FirstResult {
     onHold: !full.length, limits: at('cant'), helped: at('help'), rather: at('rather'),
     areas: {
       body: { sore: spots(a), other: false, avoid: a.doctor === 'yes' ? a.doctorNote.trim() : '' },
-      snacks: a.remind === 'on' ? { workout: true, at: remindTime(a) } : { workout: false },
+      snacks: a.remind === 'on' ? { workout: true, workoutAt: remindTime(a), most: Math.max(1, remindDays(a).length), quiet: week.map((d) => d.day).filter((d) => !remindDays(a).includes(d)) } : { workout: false, blocked: a.remind === 'refused' },
       first: { goals: a.goals, goalNote: a.goalNote, start: a.start, age: a.age, heightIn: a.heightIn, weightLb: a.weightLb, places: a.places, kit: a.kit, kitNote: a.kitNote, care: a.care, doctorNote: a.doctorNote, remindDays: a.remind === 'on' ? remindDays(a) : [] },
     },
   };
