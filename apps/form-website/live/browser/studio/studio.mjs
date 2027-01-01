@@ -212,7 +212,7 @@ export async function mountStudio(container, context = {}) {
     find('footer').innerHTML = footer(ui);
     if (!keepInspector) inspector.innerHTML = renderPanel(model, ui);
     inspector.scrollTop = inspectorScroll;
-    canvas.innerHTML = renderPreview({ config: draft, flow, selectedTarget: ui.inspect ? ui.target : null, detail: model.detail });
+    canvas.innerHTML = renderPreview({ config: draft, flow, selectedTarget: ui.inspect ? ui.target : null, detail: model.detail, name: me?.profile?.name });
     context.applyLook?.(canvas.querySelector('.device'), draft.theme, draft.appearance, model.detail);
     scale();
     const stack = preview.querySelector('.stack');

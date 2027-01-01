@@ -2,12 +2,13 @@ import { targets, page, ruleFor, canRemoveBlock } from './model.mjs';
 import { metricNames, measurement } from './numbers.mjs';
 import { layoutPresets, iconIds, coachChips, densities, ranges, views, shortcuts, reportTypes } from './schema.mjs';
 import { contrastPairs, themePresets, resolveUiTheme } from './theme.mjs';
-import { escapeHtml as esc, icon, shortcutLabel, title, figure, pieceName } from './preview.mjs';
+import { escapeHtml as esc, icon, shortcutLabel, title, figure, leads, pieceName } from './preview.mjs';
 
 const sections = {
   home: 'Home', workouts: 'Workouts', reports: 'Reports', coach: 'Coach', plans: 'Plans',
   navigation: 'Tabs', theme: 'Look', appearance: 'Look', screens: 'Pages',
 };
+const note = text => `<p class="note">${text}</p>`;
 const btn = (act, text, val = '', attrs = '') =>
   `<button type="button" data-act="${act}" data-val="${esc(val)}" ${attrs}>${text}</button>`;
 const pressed = active => `aria-pressed="${active}"`;
@@ -108,9 +109,11 @@ const stepNames = ['Look', 'Pages', 'Pieces', 'Try it'];
 const soon = '<small>Coming soon</small>';
 function look(model) {
   const { theme, appearance } = model.draft;
+  // No client draws this figure yet, so choosing it would change nothing.
+  const unavailable = value => value === 'anatomy' && appearance?.figure !== value ? 'disabled title="Not drawn yet"' : '';
   const choices = (label, key, content, current = appearance?.[key]) =>
     `<h3>${label}</h3><div class="${key === 'detail' ? 'segments' : 'tiles'}">${Object.entries(content).map(([value, html]) =>
-      btn(key, html, value, pressed(current === value))).join('')}</div>`;
+      btn(key, html, value, pressed(current === value) + ' ' + unavailable(value))).join('')}</div>`;
   const version = name => `<span class="mini form-look" data-experience="${name}" data-form-theme="daylight">
     <b>Today</b>${icon('sun')}<i></i><i></i><em></em></span>${title(name)}${name === 'friendly' ? '' : soon}`;
   return `<h2>Make it yours</h2>${appearance ?
@@ -118,7 +121,8 @@ function look(model) {
     choices('Figure', 'figure', { illustrated: figure(false) + 'Illustrated person', anatomy: figure(true) + 'Detailed 3D muscles' + soon }) +
     choices('Lettering', 'lettering', { casual: '<b class="casual">Good morning</b>Casual',
       formal: '<b class="formal">Good morning</b>Formal' }) +
-    choices('Detail', 'detail', { basic: 'Basic', advanced: 'Advanced' }, model.detail) : ''}
+    choices('Detail', 'detail', { basic: 'Basic', advanced: 'Advanced' }, model.detail) +
+    note('How much detail the phone app shows. The website looks the same either way.') : ''}
     ${themeFields(theme, !appearance || appearance.experience === 'friendly')}
     ${appearance && appearance.experience !== 'friendly' && contrastPairs(theme).some(p => p.ratio < p.required)
       ? btn('fix', 'Fix hard-to-read Friendly colors') : ''}`;
@@ -179,6 +183,7 @@ export function renderInspector(model, { screen, id }) {
       ${btn('remove', 'Remove', '', disabled(!removable, 'Required piece'))}
     </div>
     ${removable && Object.keys(destinations).length ? select('Move to another page', 'transfer', '', ['', ...Object.keys(destinations)], { '': 'Choose page', ...destinations }) : ''}
+    ${leads(selected, { config, screen }) ? note('The website always opens Today with today’s workout and its greeting. Moving either one changes the phone app.') : ''}
     ${blockFields(selected, !!config.screens)}
     ${session ? `<fieldset><legend>During a workout</legend>
       ${toggle('Show rest timer', 'showRestTimer', session.showRestTimer)}

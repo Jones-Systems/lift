@@ -10,6 +10,8 @@ import { createStudioSync, mountStudioView, mountStudio } from '../live/browser/
 import { v2SchemaId, validUiConfig, createCustomizationSync } from '../live/browser/customization.mjs';
 import { draftStorage } from '../live/browser/studio/sync.mjs';
 import { loadNumbers, measurement } from '../live/browser/studio/numbers.mjs';
+import { metric, trendsPath } from '../live/browser/training/reports.mjs';
+import { buildCalendarGrid } from '../live/browser/training/calendar.mjs';
 
 const config = () => defaultUiConfig('advanced');
 const saved = () => ({ revision: 7, config: config() });
@@ -830,4 +832,76 @@ test('empty history selects samples, transport failures propagate and missing me
   assert.equal(measurement(flow, 'confirmed_sets').display, '31');
   assert.equal(measurement(flow, 'volume').display, '—');
   assert.match(renderToolbar({ flow: { sample: 'error' } }, {}), /Couldn't load your numbers.*Try again.*Use samples/);
+});
+
+// Made-up account: one workout in the oldest week, two in each later week.
+async function account() {
+  const monday = Date.parse(buildCalendarGrid(new Date().toISOString().slice(0, 10), 'calendar_week')[0]);
+  const weeks = Array.from({ length: 104 }, (_, i) => {
+    const n = i ? 2 : 1;
+    return { start: new Date(monday - (103 - i) * 7 * 86400000).toISOString().slice(0, 10),
+      completedSessions: n, confirmedSets: n * 10, repetitions: n * 80, volumeKg: n * 500 };
+  });
+  const series = { streak: { weeks: 9 }, allTime: {} };
+  const trends = path => {
+    const count = Number(new URLSearchParams(path.split('?')[1]).get('count'));
+    return { series: { ...series, items: weeks.slice(-count) }, records: { items: [] }, groups: { items: [] },
+      exercises: [{ exerciseId: 'goblet-squat' }], exercise: { exerciseId: 'goblet-squat',
+        items: [{ date: '2026-01-05', status: 'completed', e1rm: { e1rmKg: 30 } }, { date: '2026-01-12', status: 'completed', e1rm: { e1rmKg: 33 } }] } };
+  };
+  const stats = { completedSessions: 207, confirmedSets: 2070, repetitions: 16560, volumeKg: 103500,
+    byExercise: [{ exerciseId: 'goblet-squat', confirmedSets: 2070, repetitions: 16560, volumeKg: 103500 }] };
+  const plan = { id: 'p', name: 'Made-up plan', minutes: 35, items: [{ exerciseId: 'goblet-squat' }] };
+  const get = async path => path.startsWith('/v1/stats/trends') ? trends(path) : path === '/v1/stats' ? stats :
+    path.startsWith('/v1/history') ? { items: [] } : path === '/v1/plans' ? { items: [plan] } :
+    path.startsWith('/v1/schedule') ? { days: [] } : path.startsWith('/v1/workout-sessions/active') ? { session: null } :
+    path === '/v1/exercises' ? { items: [{ id: 'goblet-squat', name: 'Goblet squat' }] } : { items: [] };
+  return { trends, numbers: await loadNumbers({ get, stats: () => get('/v1/stats') }, { zone: 'UTC' }) };
+}
+
+test('the preview shows the same report readings as Progress for every period and size', async () => {
+  const { numbers, trends } = await account();
+  const m = editor(), key = m.addScreen('Numbers', 'star', 'blank');
+  const id = m.addMetric(key, 'volume');
+  Object.assign(m.flow, { numbers, sample: 'real', currentScreen: key });
+  const clean = text => text.replace(/<select.*?<\/select>|<b class="picked">.*?<\/b>/gs, '');
+  for (const range of ['weekly', '90d']) for (const viewMode of ['cards', 'compact', 'chart']) {
+    for (const type of ['volume', 'confirmed_sets', 'workouts_completed', 'repetitions']) {
+      m.updateSettings(key, id, { reportTypes: [type], range, viewMode });
+      const data = trends(trendsPath('UTC', range, undefined, viewMode === 'chart'));
+      const finishedWeeks = data.series.items.length - 1;
+      const real = clean(metric({ ...data, finishedWeeks }, type, { range, viewMode }, { unit: 'kg', names: new Map() }, 320));
+      assert.ok(clean(html(m)).includes(real), [type, range, viewMode].join(' '));
+    }
+  }
+  assert.equal(measurement(m.flow, 'volume').display, '4,000 kg');
+  assert.equal(measurement(m.flow, 'volume', '90d').display, '13,000 kg');
+});
+
+test('account pieces use exercise and plan names, and samples never stand in for them', async () => {
+  const { numbers } = await account();
+  const m = editor(), key = m.addScreen('Mine', 'star', 'blank');
+  for (const type of ['totals', 'by_movement', 'plan_summary', 'workout']) assert.ok(m.addBlock(key, type));
+  Object.assign(m.flow, { numbers, sample: 'real', currentScreen: key });
+  const text = html(m);
+  assert.match(text, /207 workouts/);
+  assert.match(text, /Goblet squat · 2070 sets/);
+  assert.match(text, /Made-up plan/);
+  assert.doesNotMatch(text, />goblet-squat|Full body A|Strength foundations/);
+});
+
+test('the Web preview opens Today like the website and says which controls only change the phone app', async () => {
+  const { numbers } = await account();
+  const m = editor();
+  Object.assign(m.flow, { numbers, sample: 'real', surface: 'web' });
+  const today = () => { m.setMode('try_flow'); return renderPreview({ config: m.draft, flow: m.flow, name: '<Sam>' }); };
+  assert.match(today(), /class="card lead".*Welcome, &lt;Sam&gt;.*Rest day\./s);
+  m.setHidden('home', 'greeting', true);
+  m.setHidden('home', 'workout', true);
+  assert.match(today(), /class="card lead".*<h2>Today<\/h2>/s);
+  assert.doesNotMatch(today(), /Welcome/);
+  m.setMode('edit');
+  assert.match(html(m), /The website still opens with today’s workout/);
+  assert.match(renderInspector(m, { screen: 'home', id: 'workout' }), /changes the phone app/);
+  assert.match(renderPanel(m, { step: 0, target: { screen: 'home' } }), /data-val="anatomy"[^>]*disabled/);
 });

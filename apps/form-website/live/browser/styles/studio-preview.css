@@ -98,15 +98,31 @@
   .links button { flex: auto; font-size: var(--small); }
   .days, .stats { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--xs); text-align: center; }
   .days span { padding-block: var(--xs); font-size: var(--small); }
+  .days span small { display: block; }
   .planned { background: var(--accent); color: var(--onAccent); border-radius: var(--button); }
-  .stats { grid-template-columns: 1fr 1fr; gap: var(--sm); text-align: left; font-size: .9em; }
-  .stats strong { font-size: var(--heading); display: block; }
+  .stats { grid-template-columns: 1fr 1fr; gap: var(--gap); text-align: left; }
+  .stats :is(h3, .report-number) { font-size: 1em; letter-spacing: 0; }
   .stats.chart, .stats:has(> :only-child) { grid-template-columns: 1fr; }
-  .stats.compact { grid-template-columns: 1fr; }
-  .stats.compact strong { display: inline; font-size: inherit; }
-  .stats.cards > div { padding: var(--gap); background: var(--atmosphere); border-radius: var(--radius); }
-  .bars { display: flex; align-items: end; height: 5em; gap: var(--xs); }
-  .bars i { height: var(--bar); flex: 1; background: var(--chart); border-radius: var(--button) var(--button) 0 0; }
+  .stats.cards > article { padding: var(--gap); background: var(--atmosphere); border-radius: var(--radius); }
+  .stats article { display: grid; align-content: start; gap: var(--xs); }
+  .report-number { font: 700 var(--heading)/1.15 var(--display); display: block; }
+  .stats.cards .report-number { font-size: var(--title); }
+  .stats.compact .report-number { font-size: var(--heading); }
+  .report-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sm); }
+  .report-heading .report-number { font-size: var(--heading); }
+  .picked { font-size: var(--small); border: 1px solid var(--controlBorder); border-radius: var(--round); padding: var(--xs) var(--gap); }
+  .report-heading .picked { margin-left: auto; }
+  .report-mini { width: 9em; max-width: 100%; }
+  .report-plot { margin: 0; }
+  .report-plot svg { display: block; width: 100%; overflow: visible; margin-block: var(--gap); }
+  .report-plot text { fill: var(--ink); font: 600 var(--small) var(--font); }
+  .report-plot figcaption { display: none; }
+  .report-plot summary { min-height: var(--hit,var(--target)); display: list-item; align-content: center; cursor: pointer; color: var(--actionText); font-weight: 700; }
+  .report-plot table { width: 100%; text-align: left; font-size: var(--small); }
+  .report-plot th { font-weight: 400; }
+  .lead { background: linear-gradient(115deg, var(--atmosphere), var(--surface)); }
+  .lead-figure { width: 80px; flex: none; }
+  .day-list { display: grid; gap: var(--sm); }
   .stepper button { width: var(--hit,var(--target)); }
   nav { display: flex; background: var(--surface); border-top: 1px solid var(--line); padding: var(--sm) var(--sm) var(--pad); }
   nav button { display: flex; align-items: center; justify-content: center; gap: var(--xs); flex-direction: column;

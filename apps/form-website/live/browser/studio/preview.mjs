@@ -1,4 +1,6 @@
-import { metricNames, measurement } from './numbers.mjs';
+import { metricNames, reading } from './numbers.mjs';
+import { buildCalendarGrid, dayStatus } from '../training/calendar.mjs';
+import { dayLabel } from '../training/charts.mjs';
 import { ranges, views, webShortcuts } from './schema.mjs';
 import { createFlow, page, ruleFor, targets } from './model.mjs';
 import { resolveUiTheme } from './theme.mjs';
@@ -9,6 +11,8 @@ const labels = {
   '90d': '13 weeks', today_card: 'Today', calendar_week: 'Week', calendar_month: 'Month',
   shorter_today: 'Shorter today', swap_movement: 'Swap a movement', explain_plan: 'Explain my plan', log_help: 'Help me log a set',
 };
+// The website's Coach words these prompts its own way.
+const webPrompts = { shorter_today: 'Shorten today', swap_movement: 'Swap an exercise', log_help: 'Help me log' };
 export const title = value => labels[value] ?? String(value).replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
 export const shortcutLabel = id => Object.hasOwn(webShortcuts, id) ? webShortcuts[id] : title(id) + ' (mobile only)';
 
@@ -72,76 +76,138 @@ export function figure(anatomy) {
 
 const sessions = ['Full body A', 'Upper body', 'Lower body', 'Core & carry', 'Full body B'];
 const longSession = 'Full-body strength with single-leg balance and shoulder stability';
+const planLine = plan => `${plan.minutes} min · ${plan.items.length} movement${plan.items.length === 1 ? '' : 's'}`;
+const startButton = ({ flow, edit }) => button('start', flow.workoutState.status === 'active' ? 'Resume workout' :
+  edit ? 'Start workout' : 'Try a workout', '', 'class="primary"');
 
-function workout({ settings, id }, { screen, flow, edit, sample }) {
-  const view = (!edit && flow.calendarViewOverrides[screen + ':' + id]) || settings.viewMode;
+function days(dates, { today, entries }, list) {
+  const month = new Date(today).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const rows = dates.map(date => ({ date, items: entries.filter(item => item.date === date) }));
+  if (list) return `<h3>${month}</h3><div class="day-list">${rows.map(({ date, items }) => {
+    const label = dayLabel(date, { weekday: 'short', month: 'short', day: 'numeric' });
+    return `<p><b>${label}</b> ${items.map(item => dayStatus(item, today) + ' · ' + escapeHtml(item.planName)).join(', ') || dayStatus(null, today)}</p>`;
+  }).join('')}</div>`;
+  return `<h3>${month}</h3><div class="days">${[...'MTWTFSS'].map(day => `<small>${day}</small>`).join('')}
+    ${rows.map(({ date, items }) => `<span class="${items.some(item => item.status !== 'skipped') ? 'planned' : ''}" ${date === today ? 'aria-current="date"' : ''}>${Number(date.slice(-2))}
+      <small>${items.length ? items.map(item => dayStatus(item, today)[0]).join('') : '–'}</small></span>`).join('')}</div>`;
+}
+const sampleDay = () => new Date().toISOString().slice(0, 10);
+// Samples train on Monday, Wednesday and Friday.
+const sampleEntries = dates => dates.filter(date => [1, 3, 5].includes(new Date(date).getUTCDay()))
+  .map((date, i) => ({ date, planName: sessions[i % sessions.length], status: date < sampleDay() ? 'done' : 'planned' }));
+
+// The same choice Form makes: an open workout, then today's plan, then the first saved plan.
+function nextWorkout(numbers) {
+  if (numbers.active) return { label: '', plan: numbers.active.planSnapshot, active: true };
+  const planned = numbers.days.find(day => day.date === numbers.date && day.status === 'planned');
+  const plan = numbers.plans.find(item => item.id === planned?.planId) ?? numbers.plans[0];
+  return plan && { label: planned?.planId === plan.id ? 'Today’s workout' : 'Available plan', plan };
+}
+
+function workoutCard(context) {
+  const { flow, sample } = context;
   if (sample === 'real') {
-    const label = view === 'list' ? 'Next ' + settings.listDays + ' days' : title(view);
-    return switcher(views, view, settings.viewMode, edit) + '<h3>Your workout</h3>' +
-      (view === 'list' ? '<p>' + label + '</p>' : '') + button('start', 'Try a workout', '', 'class="primary"');
+    const next = nextWorkout(flow.numbers);
+    if (!next) return '<h3>No plan yet</h3><p>Create a plan to see it here.</p>';
+    return `${next.label ? `<small>${next.label}</small>` : ''}<h3>${escapeHtml(next.plan.name)}</h3>
+      ${next.active ? '<p>Workout in progress</p>' : `<p>${planLine(next.plan)}</p>`}${startButton(context)}`;
   }
-  const session = sample === 'long_names' ? longSession : sessions[0];
-  let content = '';
-  if (view.startsWith('calendar')) {
-    const days = view === 'calendar_week' ? 7 : 30;
-    content = `<div class="days">${[...'MTWTFSS'].map(day => `<small>${day}</small>`).join('')}
-      ${Array.from({ length: days }, (_, i) => `<span class="${i % 3 === 1 ? 'planned' : ''}">${i + 1}</span>`).join('')}</div>`;
-  } else if (view === 'list') {
-    content = `<p>Next ${settings.listDays} days</p>${Array.from({ length: settings.listDays / 7 * 2 }, (_, i) =>
-      `<p>Day ${i * 3 + 1} · ${sessions[i % sessions.length]}</p>`).join('')}`;
-  }
-  return `${switcher(views, view, settings.viewMode, edit)}
-    ${sample === 'new_account' ? '<p>No workouts scheduled yet.</p>' : content}
-    <h3>${sample === 'new_account' ? 'Your first workout' : session}</h3>
-    <p>4 movements · 35 min</p>${button('start', flow.workoutState.status === 'active' ? 'Resume workout' : 'Start workout', '', 'class="primary"')}`;
+  const empty = sample === 'new_account';
+  return `<h3>${empty ? 'Your first workout' : sample === 'long_names' ? longSession : sessions[0]}</h3>
+    <p>35 min · 4 movements</p>${startButton(context)}`;
+}
+
+function workout({ settings, id }, context) {
+  const { screen, flow, edit, sample } = context;
+  const view = (!edit && flow.calendarViewOverrides[screen + ':' + id]) || settings.viewMode;
+  const switches = switcher(views, view, settings.viewMode, edit);
+  if (view === 'today_card') return switches + workoutCard(context);
+  if (sample === 'new_account') return switches + '<p>No workouts scheduled yet.</p>';
+  const today = sample === 'real' ? flow.numbers.date : sampleDay();
+  const dates = buildCalendarGrid(today, view, settings.listDays);
+  return switches + days(dates, { today, entries: sample === 'real' ? flow.numbers.days : sampleEntries(dates) }, view === 'list');
 }
 
 function report({ settings, id }, { screen, flow, edit, sample }) {
   const range = (!edit && flow.reportRangeOverrides[screen + ':' + id]) || settings.range;
-  const stats = settings.reportTypes.slice(0, settings.maxReports).map(type => {
-    const { display, chart } = measurement(flow, type, range);
-    return `<div><strong>${escapeHtml(display)}</strong> ${metricNames[type]}${settings.viewMode === 'chart' ? chart : ''}</div>`;
-  });
   const choices = settings.reportTypes.includes('movement_balance') ? ['weekly'] : ranges;
-  return `<h3>Training summary</h3>${switcher(choices, range, settings.range, edit)}
-    ${sample === 'new_account' ? '<p>Log your first set to see progress.</p>' :
-      `<div class="stats ${escapeHtml(settings.viewMode)}">${stats.join('')}</div>`}`;
+  if (sample === 'new_account') return '<p>Log your first set to see progress.</p>';
+  const stats = settings.reportTypes.slice(0, settings.maxReports).map(type =>
+    `<article>${reading(flow, type, { range, viewMode: settings.viewMode }, flow.surface === 'web' ? 640 : 320)}</article>`);
+  return `${switcher(choices, range, settings.range, edit)}<div class="stats ${escapeHtml(settings.viewMode)}">${stats.join('')}</div>`;
+}
+
+// The website always opens Today with this panel. Its greeting piece only changes the heading and picture.
+function todayLead(config, { flow, sample, name }) {
+  const visible = config.home.blocks.filter(block => !block.hidden);
+  const greeting = visible.find(block => block.type === 'greeting');
+  const picture = '<svg class="lead-figure" viewBox="0 0 80 56" aria-hidden="true"><circle cx="41" cy="28" r="26" fill="var(--form-glow-sun)"/><path d="M15 17L38 31L63 16M38 31L42 43H62M42 43L17 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="5"/><circle cx="38" cy="17" r="6" fill="currentColor"/></svg>';
+  const state = sample === 'real' ? flow.numbers.today : { kind: sample === 'new_account' ? 'new' : 'training', plan: { name: sessions[0] } };
+  const [title, note = ''] = {
+    new: () => ['Your first plan takes about 3 minutes'],
+    rest: () => ['Rest day.' + (state.next ? ` Next: ${state.next.planName}, ${dayLabel(state.next.date, { weekday: 'long' })}` : '')],
+    active: () => [state.session.planSnapshot.name, state.next ? `Set ${state.number} of ${state.total}` : 'All planned sets logged'],
+    finished: () => [state.session.planSnapshot.name + ' · Finished'],
+    returning: () => [state.plan.name, 'Good to see you. Pick up where you left off, or start lighter.'],
+    training: () => [state.plan.name],
+  }[state.kind]();
+  const today = sample === 'real' ? flow.numbers.date : sampleDay();
+  return `<section class="card lead"><div class="greeting"><h2>${greeting && name ? 'Welcome, ' + escapeHtml(name) : 'Today'}</h2>
+    ${greeting?.settings.showIllustration ? picture : ''}</div>
+    <h3>${escapeHtml(title)}</h3>${note ? `<p>${escapeHtml(note)}</p>` : ''}
+    <p>${dayLabel(today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+    ${button('start', 'Try a workout', '', 'class="primary"')}</section>`;
 }
 
 function blockContent(block, context) {
   const { sample, flow } = context, { settings } = block;
   const empty = sample === 'new_account';
+  const web = flow.surface === 'web';
   if (sample === 'real') {
-    const { stats, recent } = flow.numbers;
+    const { recent, totals, movements, plans, names, checks } = flow.numbers, [plan] = plans;
     switch (block.type) {
-      case 'recent_workouts': return '<h3>Recent workouts</h3>' + recent.slice(0, settings.count).map(s => '<p>' + escapeHtml(s) + '</p>').join('');
-      case 'totals': return `<h3>All time</h3>${stats.completedSessions} workouts · ${stats.confirmedSets} sets`;
-      case 'by_movement': return '<h3>By movement</h3>' + stats.byExercise.map(row =>
-        `<p>${escapeHtml(row.exerciseId)} · ${escapeHtml(row.confirmedSets)} sets</p>`).join('');
-      case 'plan_summary': return '<h3>Your plan</h3>' + (settings.showMovements ? '<p>Planned movements</p>' : '') + button('open', 'View plan', 'plans');
-      case 'plan_list': return '<h3>Your plans</h3>' + button('start', 'Try a workout');
+      case 'recent_workouts': return '<h3>Recent workouts</h3>' + (recent.slice(0, settings.count).map(s => '<p>' + escapeHtml(s) + '</p>').join('') || '<p>No workouts yet</p>');
+      case 'totals': return totals;
+      case 'by_movement': return movements;
+      case 'form_checks': return '<h3>Form checks</h3><p>' + (checks == null ? 'Form checks are unavailable here. Open the mobile app to check your results.' :
+        checks ? checks + (checks === 1 ? ' saved form check' : ' saved form checks') : 'No form checks yet. Save one in the app to see it here.') + '</p>';
+      case 'plan_summary': {
+        if (!plan) return '<h3>No plan yet</h3>' + button('open', 'View plans', 'plans');
+        const shown = nextWorkout({ ...flow.numbers, active: null }).plan;
+        return `<small>Plan</small><h3>${escapeHtml(shown.name)}</h3><p>${planLine(shown)}</p>
+          ${settings.showMovements ? shown.items.map(item => '<p>' + escapeHtml(names.get(item.exerciseId) ?? item.exerciseId) + '</p>').join('') : ''}${button('open', 'View plans', 'plans')}`;
+      }
+      case 'plan_list': return '<h3>Your plans</h3>' + (plans.map(item => `<p>${escapeHtml(item.name)} · ${planLine(item)}</p>`).join('') || '<p>No plan yet.</p>') +
+        startButton(context);
     }
   }
   switch (block.type) {
-    case 'greeting': return `<div class="greeting"><div><small>${sample === 'long_names' ? longSession : 'Today'}</small><h2>Good morning</h2></div>
-      ${settings.showIllustration ? figure(context.config.appearance?.figure === 'anatomy') : ''}</div>`;
+    case 'greeting': return `<div class="greeting"><div><small>${sample === 'long_names' ? longSession : 'Today'}</small><h2>${web ? 'Welcome' + (context.name ? ', ' + escapeHtml(context.name) : '') : 'Good morning'}</h2></div>
+      ${settings.showIllustration ? figure(!web && context.config.appearance?.figure === 'anatomy') : ''}</div>`;
     case 'workout': return workout(block, context);
-    case 'workout_start': return `<h3>${sample === 'long_names' ? longSession : 'Today’s session'}</h3><p>Squat · Press · Row · Carry</p>
-      ${button('start', flow.workoutState.status === 'active' ? 'Resume workout' : 'Start workout', '', 'class="primary"')}`;
+    case 'workout_start': return workoutCard(context);
     case 'report': return report(block, context);
     case 'recent_workouts': return `<h3>Recent workouts</h3>${empty ? '<p>No sessions yet.</p>' :
       sessions.slice(0, settings.count).map((name, i) => `<p>${name} · ${i ? (i * 2 + 1) + ' days ago' : 'Yesterday'}</p>`).join('')}`;
     case 'plan_summary': return `<h3>Strength foundations</h3><p>Week 3 of 8 · 3 days a week</p>
-      ${settings.showMovements ? '<p>Squat, press, row and carry</p>' : ''}${button('open', 'View plan', 'plans')}`;
-    case 'coach_prompt': return `${settings.style === 'banner' ? '<h3>How are you feeling today?</h3>' : ''}${button('open', 'Ask Coach', 'coach')}`;
-    case 'shortcuts': return `<div class="links">${settings.items.map(item => button('open', escapeHtml(shortcutLabel(item)), item)).join('')}</div>`;
+      ${settings.showMovements ? '<p>Squat, press, row and carry</p>' : ''}${button('open', 'View plans', 'plans')}`;
+    case 'coach_prompt': return `${settings.style === 'banner' ? '<h3>How did training feel?</h3>' : ''}${button('open', 'Ask Coach', 'coach')}`;
+    case 'shortcuts': {
+      const items = settings.items.filter(item => !web || Object.hasOwn(webShortcuts, item));
+      if (!items.length) return '<p>These links are in the phone app only. Add Plans, Exercises or Calendar to show links here.</p>';
+      return `<div class="links">${items.map(item => button('open', escapeHtml(shortcutLabel(item)), item)).join('')}</div>`;
+    }
     case 'totals': return `<h3>All time</h3><p>${empty ? 'No training logged yet.' : '36 workouts · 287 sets'}</p>`;
     case 'by_movement': return `<h3>By movement</h3><p>${empty ? 'No sets yet.' : 'Squat 12 · Pull 10 · Press 8'}</p>`;
-    case 'trends_link': return button('open', 'Trends and records →', 'trends');
+    case 'trends_link': return button('open', 'Explore trends', 'trends');
     case 'form_checks': return '<h3>Form checks</h3><p>No checks waiting.</p>';
-    case 'plan_list': return `<h3>Your plans</h3><p>${empty ? 'No plan yet.' : 'Strength foundations · Week 3'}</p>${button('start', 'Try a workout')}`;
+    case 'plan_list': return `<h3>Your plans</h3><p>${empty ? 'No plan yet.' : 'Strength foundations · Week 3'}</p>${startButton(context)}`;
   }
 }
+
+/** The website keeps today's workout and greeting at the top of Today, whatever the saved order. */
+export const leads = (block, { config, screen }) => screen === 'home' && (block.type === 'greeting' ||
+  block === config.home.blocks.find(item => item.type === 'workout' && item.settings.viewMode === 'today_card' && (!item.hidden || item === block)));
 
 function renderBlock(block, index, context) {
   const { id, type, hidden } = block;
@@ -160,7 +226,7 @@ function renderBlock(block, index, context) {
       ${button('move', icon('up'), -1, `aria-label="Move up" title="Move up" ${index ? '' : 'disabled'}`)}
       ${button('move', icon('down'), 1, `aria-label="Move down" title="Move down" ${index === page(config, screen).blocks.length - 1 ? 'disabled' : ''}`)}
     </div>
-    ${hidden ? '<p>Hidden · Select to show</p>' : `<div class="card" inert>${content}</div>`}
+    ${hidden ? `<p>Hidden${type === 'workout' && leads(block, context) ? ' in the phone app. The website still opens with today’s workout.' : ' · Select to show'}</p>` : `<div class="card" inert>${content}</div>`}
   </section>`;
 }
 
@@ -169,8 +235,11 @@ function renderCoach(config, flow, edit) {
   const prompt = flow.coachState.prompt;
   return `<div class="card" ${edit ? 'data-act="inspect-coach"' : ''}><h3>What’s on your mind?</h3>
     <div ${edit ? 'inert' : ''}>
-    ${coach.showPlanBanner ? (flow.numbers ? '<p class="banner">Your plan</p>' : '<p class="banner">Strength foundations · Week 3</p>') : ''}
-    ${coach.showQuickChips ? `<div class="links">${coach.quickChips.map(chip => button('ask', title(chip), title(chip))).join('')}</div>` : ''}
+    ${coach.showPlanBanner ? (flow.numbers ? '<p class="banner">' + (flow.numbers.plans[0] ? 'Using ' + escapeHtml(flow.numbers.plans[0].name) : 'No plan yet') + '</p>' : '<p class="banner">Using Strength foundations</p>') : ''}
+    ${coach.showQuickChips ? `<div class="links">${coach.quickChips.map(chip => {
+      const label = (flow.surface === 'web' && webPrompts[chip]) || title(chip);
+      return button('ask', label, label);
+    }).join('')}</div>` : `<div class="links">${button('ask', 'Plan actions', 'Plan actions')}</div>`}
     ${prompt ? `<p class="banner">${escapeHtml(prompt)}</p><p>Let’s look at your next session together. You can adjust the plan before you start.</p>` : ''}
     <div class="switch">${['text', 'voice'].map(key => button('input', title(key), key, `aria-pressed="${key === input}"`)).join('')}</div>
     ${input === 'text' ? '<label>Try a prompt<input data-prompt maxlength="240" placeholder="Can we do a shorter session?"></label>' :
@@ -180,16 +249,16 @@ function renderCoach(config, flow, edit) {
 }
 
 function session(flow, { showRestTimer, showCues }) {
-  const w = flow.workoutState;
+  const w = flow.workoutState, unit = flow.numbers?.unit ?? 'kg';
   if (w.status === 'finished') return `<section class="card"><h2>Workout complete</h2><p>${w.sets.length} sets logged in preview</p>${button('back', 'Done')}</section>`;
   const stepper = (key, unit, amount) => `<div class="stepper">
     ${button('adjust', '−', key + ':' + -amount, `aria-label="Decrease ${key}"`)}
     <strong>${w[key]} ${unit}</strong>${button('adjust', '+', key + ':' + amount, `aria-label="Increase ${key}"`)}</div>`;
   return `<section class="card"><small>Practice only · Nothing logged</small><h2>Goblet squat</h2>${showCues ? '<p>Sample cue · Steady tempo</p>' : ''}
-    ${stepper('reps', 'reps', 1)}${stepper('weight', 'kg', 2.5)}
+    ${stepper('reps', 'reps', 1)}${stepper('weight', unit, 2.5)}
     ${button('log', 'Log set', '', 'class="primary"')}
     ${showRestTimer && w.restSeconds ? `<p class="banner">Rest · <span data-rest>${w.restSeconds}</span>s ${button('skip-rest', 'Skip')}</p>` : ''}
-    ${w.sets.map((set, i) => `<p>Set ${i + 1} · ${set.reps} reps × ${set.weight} kg</p>`).join('')}
+    ${w.sets.map((set, i) => `<p>Set ${i + 1} · ${set.reps} reps × ${set.weight} ${unit}</p>`).join('')}
     ${button('finish', 'Finish workout')}</section>`;
 }
 
@@ -209,7 +278,10 @@ function renderScreen(context) {
   }
   if (screen === 'history') return blockContent({ type: 'recent_workouts', settings: { count: 5 } }, context);
   if (page(config, screen)?.blocks) {
-    return page(config, screen).blocks.map((b, i) => renderBlock(b, i, context)).join('') +
+    const lead = screen === 'home' && flow.surface === 'web' && !edit;
+    const pinned = lead && page(config, screen).blocks.find(b => !b.hidden && b.type === 'workout' && b.settings.viewMode === 'today_card');
+    return (lead ? todayLead(config, context) : '') + page(config, screen).blocks.map((b, i) =>
+      lead && (b === pinned || b.type === 'greeting') ? '' : renderBlock(b, i, context)).join('') +
       (edit ? button('library', '+ Add piece', '', 'class="add"') : '');
   }
   const info = {
@@ -222,7 +294,7 @@ function renderScreen(context) {
 }
 
 export function renderPreview({ config, resolvedTheme = resolveUiTheme(config.theme), flow = createFlow(config),
-  surface = flow.surface, mode = flow.mode, selectedTarget, detail = 'basic', sample = flow.sample }) {
+  surface = flow.surface, mode = flow.mode, selectedTarget, detail = 'basic', sample = flow.sample, name = '' }) {
   const edit = mode === 'edit', web = surface === 'web';
   const screen = flow.overlay ?? flow.currentScreen;
   const density = screen === 'coach' && config.coach.density !== 'theme' ? config.coach.density : config.theme.density;
@@ -234,12 +306,12 @@ export function renderPreview({ config, resolvedTheme = resolveUiTheme(config.th
     return button('tab', icon(custom ?? item.icon) + `<span>${escapeHtml(label ?? item.label)}</span>`, destination,
       active ? 'aria-current="page"' : '');
   }).join('');
-  const content = renderScreen({ config, flow, screen, edit, sample, selectedTarget });
+  const content = renderScreen({ config, flow, screen, edit, sample, selectedTarget, name });
   const { experience = 'friendly', figure = 'illustrated', lettering = 'casual' } = config.appearance ?? {};
   return `<div data-experience="${experience}" data-figure="${figure}" data-lettering="${lettering}" data-detail="${detail}" class="device ${web ? 'web' : 'iphone'} ${escapeHtml(config.theme.corners)} ${escapeHtml(density)} ${escapeHtml(config.theme.fontScale)} form-look" style="${experience === 'friendly' ? vars : ''}">
     <div class="canvas">
       <header>${flow.overlay && !edit ? button('back', '‹ Back') : '<strong>form<span>.</span></strong>'}
-        <span>${escapeHtml(targets(config)[screen]?.label ?? title(screen))}${detail === 'advanced' ? ' · Advanced' : ''}</span></header>
+        <span>${escapeHtml(targets(config)[screen]?.label ?? title(screen))}${detail === 'advanced' && !web ? ' · Advanced' : ''}</span></header>
       <div class="stack" tabindex="0" aria-label="Preview content">${content}</div>
     </div>
     <nav aria-label="Form tabs">${web ? '<strong>form.</strong>' : ''}${nav}</nav>
