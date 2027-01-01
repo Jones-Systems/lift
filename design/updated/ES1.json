@@ -1,0 +1,92 @@
+{
+  "code": "ES1",
+  "new": true,
+  "title": "Form, one step at a time",
+  "state": "draft",
+  "summary": "The same Form with much less on each screen, for anyone who finds apps hard to read or wants it simple. Normal-sized, grown-up, and one setting away from the full app. Builds on N1-5 and N1-6.",
+  "changes": [
+    "From N1-5, one clear next step stays. The giant numbers, poster colors, flat figures and extra tap after every set are gone.",
+    "From N1-6, the normal order stays, with the rest folded away behind plain names like “See the exercises” and “Not today”.",
+    "It is a setting, not a separate app. The last question of first launch shows both ways side by side: “One step at a time” or “Everything together”. Nobody is told which is easier, and it can be changed any day.",
+    "Three tabs instead of five, each button has a word on it, and Coach says “Ask Coach”.",
+    "In a workout you follow one sentence, such as “10 times with 25 lb”, then tap Done. The person and the cues work the same way as in the full app.",
+    "Nothing moves on by itself after a rest. It waits and says “Ready when you are”.",
+    "Listen reads the page in natural sentences, only after you tap it.",
+    "Progress answers three things in words: how often, how much stronger, and your last workouts.",
+    "Designed here: the first-launch question, Today, its two sheets, My week, the workout, rest, pause, changing numbers, finish, Progress and More. Everything opened from More is the full app’s own page."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "First launch, from the start",
+      "path": "?gallery=1&page=app&first=steps&chrome=0&voice=sample"
+    },
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=app&chrome=0&steps=1"
+    },
+    {
+      "title": "See the exercises",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=steps-list"
+    },
+    {
+      "title": "Not today",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=steps-later"
+    },
+    {
+      "title": "Workout: see the movement",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=workout"
+    },
+    {
+      "title": "Workout: how to do it",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=workout&state=rest"
+    },
+    {
+      "title": "Rest, before a new exercise",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=workout&state=rest-new"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=workout&state=timed"
+    },
+    {
+      "title": "Change the numbers",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=steps-numbers"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=pause"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=finish"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=today&state=done"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=progress"
+    },
+    {
+      "title": "My week",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=steps-week"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=more"
+    },
+    {
+      "title": "How much on each screen",
+      "path": "?gallery=1&page=app&chrome=0&steps=1&at=how-much"
+    }
+  ]
+}

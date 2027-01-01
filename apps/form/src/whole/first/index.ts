@@ -5,7 +5,8 @@ import { SentenceFirst } from './Sentence';
 import { EasyToSeeFirst } from './EasyToSee';
 import { FirstLaunch as On4 } from './on4';
 import { Simple } from './Simple';
+import { StepsFirst } from './Steps';
 import { FirstLaunch as Why } from './why/FirstLaunch';
 
 export type FirstLaunchProps = { onDone: (result: FirstResult) => void };
-export const firstLaunches: Record<string, ComponentType<FirstLaunchProps>> = { simple: Simple, on3: SentenceFirst, on4: On4, on6: Why, on7: EasyToSeeFirst };
+export const firstLaunches: Record<string, ComponentType<FirstLaunchProps>> = { simple: Simple, on3: SentenceFirst, on4: On4, on6: Why, on7: EasyToSeeFirst, steps: StepsFirst };

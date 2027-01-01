@@ -11,6 +11,7 @@ import { Pic } from '../../person';
 import { picks } from './facts';
 import { useSpot } from '../../place';
 import { Calm } from './parts';
+import { stepsOn } from '../steps/on';
 import { sizes } from './tokens';
 
 const texts: { id: TextSize; label: string }[] = [{ id: 'standard', label: 'Standard' }, { id: 'medium', label: 'Large' }, { id: 'large', label: 'Larger' }, { id: 'largest', label: 'Largest' }];
@@ -49,7 +50,8 @@ export function Settings() {
       <Rows><Toggle testID="calm" title="Less motion" sub="People hold still and screens fade" on={prefs.calm} onChange={(calm) => pref({ calm })} /></Rows>
     </Section>
     <Rows>
-      <Row icon="house" testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'body-week'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />
+      <Row icon="list" testID="settings-how-much" title="How much on each screen" sub={stepsOn(s) ? 'One step at a time' : 'Everything together'} onPress={() => go('how-much')} />
+      {stepsOn(s) ? null : <Row icon="house" testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'body-week'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />}
       <Row icon="bell" title="Reminders" sub="Pick the time, or none" onPress={() => go('reminders')} />
       <Row icon="lock" testID="settings-permissions" title="Permissions" sub="Camera, microphone, health" onPress={() => go('permissions')} />
     </Rows>

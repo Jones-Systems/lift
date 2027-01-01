@@ -7,6 +7,7 @@ import { screens } from './areas';
 import { Catch, TroubleLine, troubleRoom } from './areas/account/Trouble';
 import { Coach } from './areas/people/Coach';
 import { noOneYet } from './areas/people/groups';
+import { stepsOn } from './areas/steps/on';
 import { allDone, nameOf } from './core/facts';
 import { FormProvider, TAB_IDS, useForm } from './core/store';
 import type { Route, State, TabId } from './core/types';
@@ -21,6 +22,8 @@ import { part } from './tokens';
 const tabs: Record<TabId, { label: string; icon: IconName }> = {
   today: { label: 'Today', icon: 'house' }, plan: { label: 'Plan', icon: 'calendar-days' }, progress: { label: 'Progress', icon: 'chart-no-axes-combined' }, people: { label: 'People', icon: 'users-round' }, more: { label: 'More', icon: 'ellipsis' },
 };
+/** One step at a time keeps three tabs, with Coach by name beside them instead of floating over the page. Plan and People open from More, so More stays lit there. */
+const FEW: readonly TabId[] = ['today', 'progress', 'more'];
 const SAFE_TOP = L.viewport.safeTop, SAFE_BOTTOM = L.viewport.safeBottom;
 
 export function WholeApp({ start, first, onScreen }: { start: () => State; /** Which first launch to show. */ first?: string; /** Told the name of the screen in view. */ onScreen?: (name: string) => void }) {
@@ -51,7 +54,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
       {strip ? <Strip up={trouble} /> : null}
       {trouble && !covered ? <View style={[styles.trouble, { bottom: size.tabs + SAFE_BOTTOM }]}><TroubleLine height={trouble} /></View> : null}
       <Tabs />
-      <View style={[styles.coachSpot, { bottom: Math.max(dock, pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
+      {stepsOn(s) ? null : <View style={[styles.coachSpot, { bottom: Math.max(dock, pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>}
     </Behind>
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 + trouble }} />{trouble ? <View style={[styles.trouble, styles.troubleFoot]}><TroubleLine height={trouble} /></View> : null}</Behind> : null}
     {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
@@ -76,13 +79,15 @@ function Behind({ hidden, cover, children }: { hidden: boolean; cover?: boolean;
 }
 
 function Tabs() {
-  const { s, home, go } = useForm(), styles = useStyles(), { scale } = useLook();
-  return <View accessibilityRole="tablist" style={styles.tabs}>{TAB_IDS.map((id) => {
-    const on = s.nav.tab === id;
-    return <Tap key={id} role="tab" testID={`tab-${id}`} label={tabs[id].label} chosen={on} onPress={() => (on ? go(id) : home(id))} style={styles.tab}>
+  const { s, home, go, coach } = useForm(), styles = useStyles(), { scale } = useLook(), few = stepsOn(s);
+  const ask = <Tap key="coach" testID="coach-button" label="Ask Coach. Talk or type" onPress={() => coach(true)} style={styles.tab}><View style={styles.tabMark}><Icon name="message-circle" tone="soft" /></View><TextScaleOverride fontScale={Math.min(scale, 1.3)}><Txt role="tab" tone="soft" numberOfLines={1}>Ask Coach</Txt></TextScaleOverride></Tap>;
+  return <View accessibilityRole="tablist" style={styles.tabs}>{(few ? FEW : TAB_IDS).flatMap((id) => {
+    const on = s.nav.tab === id || (few && id === 'more' && !FEW.includes(s.nav.tab));
+    const tab = <Tap key={id} role="tab" testID={`tab-${id}`} label={tabs[id].label} chosen={on} onPress={() => (s.nav.tab === id ? go(id) : home(id))} style={styles.tab}>
       <View style={[styles.tabMark, on && styles.tabOn]}><Icon name={tabs[id].icon} tone={on ? 'action' : 'soft'} /></View>
       <TextScaleOverride fontScale={Math.min(scale, 1.3)}><Txt role="tab" tone={on ? 'action' : 'soft'} numberOfLines={1}>{tabs[id].label}</Txt></TextScaleOverride>
     </Tap>;
+    return few && id === 'progress' ? [tab, ask] : [tab];
   })}</View>;
 }
 /** The workout under way, on every screen with tabs. */
