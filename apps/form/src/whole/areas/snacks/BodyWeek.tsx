@@ -13,6 +13,7 @@ import { Pic } from '../../person';
 import { BodyLarge, BodyPair, Meter } from './Figure';
 import { first, type Pace } from './keep';
 import { sizes } from './tokens';
+import { limits } from '../../core/care';
 import { allParts, goalOf, loggedThisWeek, logFor, lowName, MOST, nothingFor, partName, quickFor, quickMove, quickSession, roomFor, sayCount, sayPart, sayState, sideOf, sides, soreFor, weekParts, type Part } from './week';
 
 /** A movement that starts at once. */
@@ -36,8 +37,8 @@ function Room({ parts, most = 3 }: { parts: readonly Part[]; most?: number }) {
 }
 /** What a part that can't be worked now needs someone to know. */
 function why(s: Facts, p: Part, fresh: boolean): string | null {
-  const sore = soreFor(s, p.id);
-  return sore ? `Resting while your ${sore} is sore. Nothing is missing.` : p.state === 'out' ? 'You left this part out. It has no goal.' : p.state === 'none' ? (nothingFor(s, p.id) === 'floor' ? 'The movements for this part are done on the floor, so it has no goal for you.' : 'The movements for this part need a weight, so it has no goal until you use one.') : fresh ? 'Worked since yesterday. It can rest until tomorrow, or do a little more if it feels fresh.' : null;
+  const sore = soreFor(s, p.id), hard = nothingFor(s, p.id);
+  return sore ? `Resting while your ${sore} is sore. Nothing is missing.` : p.state === 'out' ? 'You left this part out. It has no goal.' : p.state === 'none' ? (hard !== 'gear' ? `The movements for this part ask for ${limits[hard].said}, so it has no goal for you.` : 'The movements for this part need a weight, so it has no goal until you use one.') : fresh ? 'Worked since yesterday. It can rest until tomorrow, or do a little more if it feels fresh.' : null;
 }
 
 /** For low on Today: the whole week on the body, and what would be good to pick up. */

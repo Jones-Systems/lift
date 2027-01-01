@@ -1,5 +1,6 @@
 // What can happen to the shared facts, as plain functions. No screen changes a workout or a session in its own way.
 import { movementById } from '../../movements/data/movements';
+import { spotsFrom } from './care';
 import { addDays, daysBetween, dayIds, monday, shortDate, TODAY } from './dates';
 import type { Cue, DoneMove, Facts, FirstResult, Live, PlannedMove, Session, SetGoal, Workout } from './types';
 
@@ -165,5 +166,5 @@ export function fromFirst(facts: Facts, r: FirstResult): Facts {
   const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY);
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
   const workouts = dates.map((date, i): Workout => ({ id: `first-${i}`, name: r.planName, date, minutes: r.minutes, moves: moves(`first-${i}`) }));
-  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], onHold: r.onHold }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
+  return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], helped: r.helped ?? [], rather: r.rather ?? [], onHold: r.onHold }, areas: { body: { sore: spotsFrom(r.sore ?? [], r.onHold), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' } }, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text }, workouts, sessions: [], live: null, favorites: [], cues: {} };
 }

@@ -5,15 +5,16 @@ import { nameOf, moveWorkout, removeMove, shorten, skipMove, todays } from '../.
 import { addDays, TODAY } from '../../core/dates';
 import type { Screens } from '../../core/screen';
 import { useForm } from '../../core/store';
+import { soreNames } from '../../core/care';
 import type { Params } from '../../core/types';
 import { Button, Chip, Chips, Note, Page, Row, Rows, Section, Segments, Stack, Txt } from '../../kit';
 
 const spots: [string, string, Family[]][] = [['knee', 'Knee', ['legs']], ['hip', 'Hip', ['legs', 'hips']], ['back', 'Lower back', ['hips', 'back']], ['shoulder', 'Shoulder', ['chest', 'arms', 'back']], ['wrist', 'Wrist', ['chest']], ['neck', 'Neck', ['arms']]];
 const start = { sore: [] as string[] };
 function Body() {
-  const { go, mine } = useForm(), [kept] = mine('body', start);
+  const { s, go } = useForm();
   return <Page testID="body" title="Body and health">
-    <Rows><Row icon="person-standing" title="Something is sore" sub={kept.sore.length ? `Going easy on: ${kept.sore.join(', ')}` : 'Change a workout around it'} onPress={() => go('sore')} /><Row icon="heart" title="I don't feel well" sub="Move or shorten a workout" onPress={() => go('unwell')} /></Rows>
+    <Rows><Row icon="person-standing" title="Something is sore" sub={soreNames(s).length ? `Going easy on: ${soreNames(s).join(', ')}` : 'Change a workout around it'} onPress={() => go('sore')} /><Row icon="heart" title="I don't feel well" sub="Move or shorten a workout" onPress={() => go('unwell')} /></Rows>
     <Section title="Keep track"><Rows><Row icon="activity" title="Health numbers" sub="Body weight, sleep, heart rate" onPress={() => go('health')} /></Rows></Section>
     <Section title="Know when to stop"><Rows><Row icon="shield-check" tone="stop" title="When to get help" onPress={() => go('get-help')} /></Rows></Section>
   </Page>;

@@ -2,7 +2,7 @@
 import { muscles } from '../../../movements/data/muscles';
 import type { MovementItem, Muscle } from '../../../movements/contract';
 import { movementById, movements } from '../../../movements/data/movements';
-import { fits, soreSpots, suitable } from '../../core/care';
+import { avoids, fits, limitIds, limits, sayPlace, soreSpots, suitable, type LimitId, type Place } from '../../core/care';
 import { addDays, TODAY, weekOf } from '../../core/dates';
 import { carryLoad, doneMoves, plannedFrom } from '../../core/facts';
 import type { DoneMove, Facts, PlannedMove, Workout } from '../../core/types';
@@ -25,8 +25,9 @@ export const MOST = 20;
 export const goalOf = (f: Pick<Facts, 'areas'>, m: Muscle) => { const k = keepOf(f); return k.goals[m] ?? Math.round((start[m] ?? 4) * share[k.aim]); };
 
 /** What to leave alone while a spot is sore. */
-const rests: Record<string, Muscle[]> = { knee: ['front-thighs', 'calves'], hip: ['glutes', 'front-thighs', 'back-thighs'], 'lower back': ['lower-back', 'back-thighs'], shoulder: ['shoulders', 'chest', 'upper-back'], wrist: ['chest', 'front-arms', 'back-arms'], neck: ['shoulders'] };
-export const soreFor = (f: Pick<Facts, 'areas'>, m: Muscle) => soreSpots(f).find((spot) => rests[spot]?.includes(m));
+const rests: Partial<Record<Place, Muscle[]>> = { knee: ['front-thighs', 'calves'], shin: ['calves'], ankle: ['calves'], hip: ['glutes', 'front-thighs', 'back-thighs'], 'lower-back': ['lower-back', 'back-thighs'], shoulders: ['shoulders', 'chest', 'upper-back'], elbow: ['front-arms', 'back-arms'], wrist: ['chest', 'front-arms', 'back-arms'], neck: ['shoulders'] };
+/** The sore spot a part rests for, in words. An old spot to be careful with only leaves out what is hard for it. */
+export const soreFor = (f: Pick<Facts, 'areas'>, m: Muscle): string | undefined => { const spot = soreSpots(f).find((x) => x.feel !== 'careful' && x.stage === 0 && (x.place === m || rests[x.place]?.includes(m))); return spot && sayPlace(spot); };
 
 type Logged = { id: string; date: string; name: string; moves: DoneMove[] };
 /** This week's sessions, oldest first, with the sets of a workout still under way. */
@@ -65,8 +66,8 @@ export function quickFor(f: Facts, m: Muscle): MovementItem[] {
   const have = gearOf(f), before = new Set(f.sessions.flatMap((s) => s.moves.map((x) => x.id))), cost = (x: MovementItem) => (x.gear.some((g) => g !== 'chair' && g !== 'wall') ? 3 : 0) + (before.has(x.id) ? 0 : 1) + x.level;
   return suitable(f).filter((x) => x.main.includes(m) && gentle(f, x.id) && x.gear.every((g) => have.has(g)) && (x.level <= 2 || (x.level === 3 && before.has(x.id)))).sort((a, b) => cost(a) - cost(b)).slice(0, 3);
 }
-/** Why a part has nothing to offer: everything for it is done on the floor, or needs something they don't have. */
-export const nothingFor = (f: Facts, m: Muscle): 'floor' | 'gear' => (movements.some((x) => x.main.includes(m) && x.level <= 2 && fits({ ...f, profile: { ...f.profile, limits: [] } }, x.id) && !fits(f, x.id)) ? 'floor' : 'gear');
+/** Why a part has nothing to offer: everything for it asks for something they avoid, or needs something they don't have. */
+export const nothingFor = (f: Facts, m: Muscle): LimitId | 'gear' => limitIds.find((id) => avoids(f, id) && movements.some((x) => x.main.includes(m) && x.level <= 2 && limits[id].out(x))) ?? 'gear';
 /** Two sets, from the weight used last time. */
 export function quickMove(f: Facts, id: string): PlannedMove { const m = carryLoad(f, plannedFrom(id)), one = m.sets[0]; return { ...m, sets: m.sets.length > 1 ? m.sets.slice(0, 2) : [one, { ...one }] }; }
 export const quickSession = (f: Facts, m: Muscle, id: string): Pick<Workout, 'name' | 'moves'> & { id: null; snack: true } => ({ id: null, name: `Two sets for your ${lowName(m)}`, moves: [quickMove(f, id)], snack: true });

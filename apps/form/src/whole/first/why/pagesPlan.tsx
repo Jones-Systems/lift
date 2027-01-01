@@ -173,7 +173,7 @@ export function Save() {
         <View style={z.note}>
           <View style={z.consent}><View style={z.fill}><Txt role="bodyStrong">Save what I need to be careful with, too</Txt></View><Switch on={a.keepHealth} onPress={() => set((x) => ({ keepHealth: !x.keepHealth }))} label="Save what I need to be careful with, too" testID="on6-consent" /></View>
           <Txt role="body">Form keeps it privately in your account to prepare and explain your training choices. It isn’t advertised with, sold or shared. It doesn’t provide medical clearance.</Txt>
-          <Txt role="body" style={z.soft}>{a.keepHealth ? 'It will be saved.' : hold ? 'If it’s off, your plan still waits until you’ve been seen.' : 'If it’s off, we use it for this plan and then forget it.'}</Txt>
+          <Txt role="body" style={z.soft}>{a.keepHealth ? 'It will be saved.' : hold ? 'If it’s off, it stays on this phone. Your plan still waits until you’ve been seen.' : 'If it’s off, it stays on this phone, so Form can still leave out what’s hard or sore.'}</Txt>
         </View>
       ) : null}
       <SignIn onDone={(id) => { set({ signedIn: id, name: a.name || 'Alex' }); next(); }} />
