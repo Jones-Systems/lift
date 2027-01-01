@@ -6,8 +6,8 @@
   font-variant-numeric: tabular-nums;
   --tr-gap: var(--form-space-16);
   --tr-edge: var(--form-space-24);
-  --tr-chart: #ffffff;
-  --tr-chart-text: #182f2a;
+  --tr-chart: var(--form-surface);
+  --tr-chart-text: var(--form-ink);
 }
 .training * { box-sizing:border-box; min-inline-size:0 }
 .training [hidden] { display:none }
@@ -37,14 +37,13 @@
   container-type:inline-size; padding:var(--tr-edge); background:var(--form-surface);
   border-radius:var(--form-radius-card); box-shadow:var(--form-e0);
 }
-.training .tr-row,.training .tr-session nav { display:flex; flex-wrap:wrap; align-items:center; gap:var(--form-space-8) }
+.training .tr-row { display:flex; flex-wrap:wrap; align-items:center; gap:var(--form-space-8) }
 .training .tr-mat,.training [data-block=coach_prompt]:has(h2) {
   background:linear-gradient(105deg,var(--form-glow-sun),var(--form-atmosphere) 62%); justify-items:start;
 }
 .training .tr-mat h2 { font:var(--form-type-section-title) }
 .training .tr-resume { position:sticky; top:var(--form-space-8); z-index:2; width:100%; margin-bottom:var(--tr-gap) }
 .training .tr-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center }
-.training .tr-days button { border:0; padding:0; border-radius:var(--form-radius-field); min-height:3.25rem }
 .training [aria-current=date] { font-weight:700; text-decoration:underline }
 .training [data-date] small { display:block; color:var(--form-action); min-height:1em }
 .training figure.tr-chart { background:var(--tr-chart); color:var(--tr-chart-text); border-radius:var(--form-radius-field); padding:var(--form-space-8) }
@@ -58,22 +57,17 @@
 .training figure.tr-chart output { display:block; font:var(--form-type-meta) }
 .training .tr-cards strong,.training .tr-rest strong { font:var(--form-type-stat) }
 .training .tr-cards svg { max-height:6rem }
-.training .tr-fields,.training .tr-entry { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--form-space-8) }
+.training .tr-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--form-space-8) }
 .training .tr-entry { padding:var(--form-space-12); background:var(--form-selection); border-radius:var(--form-radius-field); align-items:end }
-.training .tr-entry strong,.training .tr-entry .tr-primary { grid-column:1/-1 }
 .training .tr-entry input { font:var(--form-type-card-title); padding-inline:var(--form-space-8) }
 .training .tr-rest { background:var(--form-glow-sun) }
 .training progress { width:100%; accent-color:var(--form-action) }
-.training .tr-session nav { flex-wrap:nowrap; overflow:auto; padding:var(--form-space-4) }
-.training .tr-session nav button { flex:none }
 .training [data-sets] .tr-row { padding-block:var(--form-space-8); border-bottom:1px solid var(--form-line) }
 @container (min-width: 25rem) {
   .training .tr-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
 @container (min-width: 35rem) {
   .training .tr-fields { grid-template-columns:repeat(4,minmax(0,1fr)) }
-  .training .tr-entry { grid-template-columns:auto 1fr 1fr auto }
-  .training .tr-entry strong,.training .tr-entry .tr-primary { grid-column:auto }
 }
 @container (min-width: 48rem) {
   .training .tr-metrics.tr-chart { grid-template-columns:repeat(2,minmax(0,1fr)) }
@@ -81,18 +75,8 @@
 @container (min-width: 57rem) {
   .training .tr-cards { grid-template-columns:repeat(4,minmax(0,1fr)) }
 }
-@container training (min-width: 45rem) {
-  .training .tr-session { grid-template-columns:minmax(0,1fr) 19rem }
-  .training .tr-session nav { grid-column:1/-1 }
-}
-@container training (min-width: 67.5rem) {
-  .training .tr-split { grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:start }
-  .training .tr-session { grid-template-columns:13.5rem minmax(0,1fr) 19rem; align-items:start }
-  .training .tr-session nav { grid-column:auto; display:grid; overflow:visible }
-}
 @container training (max-width: 30rem) {
   .training :is(.tr-card,.tr-metrics article) { --tr-edge:var(--form-space-12); --tr-gap:var(--form-space-12) }
-  .training .tr-rest { position:sticky; bottom:var(--form-space-8) }
 }
 @media (prefers-reduced-motion:reduce) {
   .training progress { transition:none; animation:none }
@@ -106,4 +90,118 @@
 .training .tr-cards summary { padding-inline:var(--form-space-4) }
 @container (max-width: 19rem) {
   .training .tr-cards { grid-template-columns:1fr }
+}
+.training .tr-between { justify-content:space-between }
+.training .tr-dialog {
+  background:var(--form-surface); color:var(--form-ink); width:min(92%,var(--form-size-form-measure));
+  max-height:88dvh; padding:var(--tr-edge); border:none; border-radius:var(--form-radius-sheet); box-shadow:var(--form-e3);
+}
+.training .tr-dialog::backdrop { background:var(--form-scrim) }
+.training .tr-dialog label:has(input[type=radio]),.training [data-ready] label:has(input[type=checkbox]) {
+  display:flex; gap:var(--form-space-8); align-items:center; min-height:var(--form-size-target); cursor:pointer;
+}
+.training .tr-calendar,.training .tr-ready,.training .tr-week {
+  display:grid; gap:var(--tr-gap); grid-template-columns:minmax(0,1fr); align-items:start;
+}
+.training .tr-period>div { margin-inline-start:auto }
+.training .tr-period select { width:auto }
+.training .tr-days { gap:var(--form-space-4) }
+.training .tr-days button {
+  display:flex; flex-direction:column; align-items:center; gap:var(--form-space-4); border:none;
+  min-height:var(--form-space-64); padding:var(--form-space-8) var(--form-space-2);
+  border-radius:var(--form-radius-day); box-shadow:var(--form-e0);
+}
+.training .tr-days button[aria-pressed=true] { box-shadow:inset 0 0 0 var(--form-stroke-selection) var(--form-action) }
+.training .tr-days small { font:var(--form-type-caption); width:100% }
+.training .tr-days small span { display:none }
+.training .tr-days [draggable] { background:var(--form-surface-tint); border-radius:var(--form-radius-small); cursor:grab }
+.training .tr-days [data-drop],.training .tr-list [data-drop] { background:var(--form-atmosphere) }
+.training [data-drop]:hover { outline:var(--form-stroke-selection) solid var(--form-action) }
+.training .tr-list small span+span { display:block }
+.training .tr-day-panel article { border-block-end:var(--form-stroke-divider) solid var(--form-line); padding-bottom:var(--tr-gap) }
+.training .tr-week { gap:var(--form-space-8); align-items:stretch }
+.training .tr-week>div { background:var(--form-surface); border-radius:var(--form-radius-day); padding:var(--form-space-12) }
+.training .tr-week>div[aria-current] { background:var(--form-glow-sun); text-decoration:none }
+.training .tr-week small { display:block }
+.training .tr-movement { display:grid; grid-template-columns:28% 1fr; align-items:center; gap:var(--tr-gap) }
+.training .tr-figure { background:linear-gradient(155deg,var(--form-glow-sun),var(--form-surface-tint)); border-radius:var(--form-radius-field) }
+.training .tr-figure svg { width:100%; height:auto; display:block }
+.training .pill { border-radius:var(--form-radius-capsule); width:auto; min-height:var(--form-size-target) }
+.training .tr-results { gap:var(--form-space-8); max-height:60dvh; overflow:auto; padding:var(--form-space-4) }
+.training .tr-results button { text-align:start; background:var(--form-surface); border-color:var(--form-line) }
+.training .tr-results button:is(:hover,[aria-pressed=true]) { background:var(--form-selection) }
+.training .tr-results small { display:block }
+.training .tr-focus-bar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:var(--form-space-8) }
+.training .tr-focus-bar button:first-child { justify-self:start }
+.training .tr-focus-bar button:last-child { justify-self:end }
+.training .tr-focus-bar strong { font:var(--form-type-card-title) }
+.training .tr-progress {
+  display:flex; gap:var(--form-space-8); overflow:auto; padding:var(--form-space-4);
+  --tr-mark:calc(var(--form-space-24) + var(--form-space-4));
+}
+.training .tr-progress button { display:flex; flex:none; align-items:center; gap:var(--form-space-8); border:0; padding:var(--form-space-8) }
+.training .tr-progress :is(i,b) { border-radius:50%; background:var(--form-line) }
+.training .tr-progress b { display:grid; place-items:center; width:var(--tr-mark); height:var(--tr-mark) }
+.training .tr-progress i { width:var(--form-space-8); height:var(--form-space-8) }
+.training .tr-progress :is(.tr-filled,[aria-current=true] b) { background:var(--form-action); color:var(--form-on-action) }
+.training .tr-stage [data-cues]>div { display:grid; gap:var(--form-space-8) }
+.training .tr-session { align-items:start }
+.training .tr-stepper {
+  display:grid; grid-template-columns:var(--form-size-button) minmax(0,1fr) var(--form-size-button);
+  align-items:center; gap:var(--form-space-4);
+}
+.training .tr-stepper label { grid-column:1/-1 }
+.training .tr-stepper :is(input,button) { min-height:var(--form-size-button); text-align:center; padding-inline:var(--form-space-4) }
+.training .tr-stepper button { font:var(--form-type-card-title) }
+.training .tr-logger :is([data-feedback],[data-pending],[data-sets],[data-last],[data-load-note]):empty { display:none }
+.training [data-feedback] { color:var(--form-success); font:var(--form-type-button) }
+.training [data-feedback] svg {
+  width:var(--form-space-24); height:var(--form-space-24); vertical-align:middle; fill:none;
+  stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .training [data-feedback] path { animation:tr-check var(--form-motion-confirm) var(--form-motion-ease-out) }
+}
+@keyframes tr-check { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+.training .tr-ring { display:grid; place-items:center; width:var(--form-space-96); flex-shrink:0 }
+.training .tr-ring>* { grid-area:1/1 }
+.training .tr-ring svg { width:100%; transform:rotate(-90deg); fill:none; stroke:var(--form-action); stroke-width:6 }
+.training .tr-ring strong { font:var(--form-type-small-title) }
+.training .tr-summary { background:linear-gradient(120deg,var(--form-glow-sun),var(--form-atmosphere)) }
+.training .tr-summary strong { font:var(--form-type-small-title) }
+.training .tr-summary>.tr-row>strong { background:var(--form-surface); border-radius:var(--form-radius-day); padding:var(--tr-gap) }
+@container training (min-width: 40rem) {
+  .training .tr-ready { grid-template-columns:minmax(0,5fr) minmax(0,7fr) }
+  .training .tr-week { grid-template-columns:repeat(7,minmax(0,1fr)) }
+  .training .tr-days small span:first-child { display:inline }
+  .training .tr-days small span+span { display:block; color:var(--form-ink) }
+  .training .tr-days button { min-height:var(--form-space-96) }
+}
+@container training (min-width: 53rem) {
+  .training .tr-session { grid-template-columns:minmax(0,1fr) 26.25rem }
+  .training .tr-calendar { grid-template-columns:minmax(0,1fr) 20rem }
+  .training .tr-split { grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:start }
+}
+@container training (min-width: 69rem) {
+  .training .tr-session { grid-template-columns:minmax(0,7fr) minmax(0,5fr) }
+  .training .tr-calendar { grid-template-columns:minmax(0,1fr) 22.5rem }
+}
+.training .tr-mobile-save { display:none }
+@media (max-width: 51.99rem) {
+  .training .tr-entry .tr-primary { display:none }
+  .training .tr-mobile-save:not([hidden]) {
+    display:block; min-height:var(--form-space-64); position:sticky; z-index:2;
+    bottom:calc(var(--form-space-96) + env(safe-area-inset-bottom)); box-shadow:var(--form-e2);
+  }
+  .training .tr-results { max-height:36dvh }
+  .training .tr-session :is(button,input,summary) { scroll-margin-block-end:calc(var(--form-space-96) + var(--form-space-80)) }
+  .training .tr-mobile-save:disabled { background:var(--form-disabled-surface); color:var(--form-secondary) }
+  .training .tr-week>div { display:flex; gap:var(--form-space-8); flex-wrap:wrap; align-items:center }
+  .training .tr-week>div strong { margin-inline-end:auto }
+  .training .tr-week { grid-template-columns:minmax(0,1fr) }
+  .training .tr-progress { flex-wrap:wrap }
+  .training .tr-progress button { gap:var(--form-space-4); max-width:100%; flex-wrap:wrap }
+  .training .tr-movement { grid-template-columns:32% 1fr }
+  .training .tr-focus-bar button { padding-inline:var(--form-space-8) }
+  .training .tr-period>div { margin-inline-start:0 }
 }
