@@ -25,6 +25,7 @@ export function MovementScreen({ host, id }: { host: LibraryHost; id: string }) 
 function Page({ host, item }: { host: LibraryHost; item: MovementItem }) {
   const { keep, setKeep, insets, calm } = host, look = useLook(), { height } = useWindowDimensions(), scroll = useRef<ScrollView>(null), works = useRef<View>(null), ground = useRef<View>(null);
   const planned = host.today.includes(item.id), favorite = keep.favorites.includes(item.id), [undo, setUndo] = useState<(() => void) | null>(null), [muscles, setMuscles] = useState(false);
+  const clear = insets.corner ? { paddingRight: insets.corner + space.s16 } : null;
   const reason = host.cannotAdd?.(item.id);
   const h = Math.round(Math.max(k.heroLeast, Math.min(k.heroMost, (Math.min(height, 956) - insets.bottom) * k.hero)));
   const toWorks = () => { if (works.current && ground.current) works.current.measureLayout(ground.current, (_x, y) => scroll.current?.scrollTo({ y: y - space.s8, animated: !calm }), () => {}); };
@@ -44,13 +45,13 @@ function Page({ host, item }: { host: LibraryHost; item: MovementItem }) {
           <Txt role="body" style={{ color: look.soft }}>{item.everyday}</Txt>
           <View style={s.facts}><AreaTag area={item.family} /><LevelTag level={item.level} strong /><Txt role="bodyStrong" style={{ color: look.ink }}>{gearLine(item.gear)}</Txt></View>
           <Txt role="meta" style={{ color: look.soft }} testID="level-means">{levelMeans[item.level]}</Txt>
-          {item.level === 4 ? <View style={[s.care, { backgroundColor: look.quiet }]} testID="extreme-care"><Txt role="body" style={{ color: look.ink }}>{extremeCare}</Txt>{item.easier ? <TextButton label={`See the step before: ${movementById[item.easier.id].name}`} icon="next" onPress={() => host.openMovement(item.easier!.id)} /> : null}</View> : null}
+          {item.level === 4 ? <View style={[s.care, { backgroundColor: look.quiet }, clear]} testID="extreme-care"><Txt role="body" style={{ color: look.ink }}>{extremeCare}</Txt>{item.easier ? <TextButton label={`See the step before: ${movementById[item.easier.id].name}`} icon="next" onPress={() => host.openMovement(item.easier!.id)} /> : null}</View> : null}
 
           {host.during ? null : planned
             ? <View style={[s.added, { backgroundColor: look.quiet }]} accessibilityLiveRegion="polite" testID="in-workout"><Txt role="bodyStrong" style={{ color: look.ink }}>It is in today’s workout.</Txt>
               <View style={s.links}><TextButton label="See the workout" onPress={host.openWorkout} testID="see-workout" />{undo ? <TextButton label="Undo" onPress={() => { undo(); setUndo(null); }} testID="undo-add" /> : null}</View></View>
             : host.add && !reason ? <Button label="Add to today’s workout" icon="plus" onPress={() => { const back = host.add?.(item.id); setUndo(() => back ?? null); }} testID="add" />
-              : reason ? <Txt role="body" style={[s.care, { color: look.ink, backgroundColor: look.quiet }]} testID="cannot-add">{reason}</Txt> : null}
+              : reason ? <Txt role="body" style={[s.care, { color: look.ink, backgroundColor: look.quiet }, clear]} testID="cannot-add">{reason}</Txt> : null}
 
           <Title text="How to do it" />
           {item.steps.map((step, i) => <View key={step} style={s.step}>
