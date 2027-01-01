@@ -1,7 +1,7 @@
 // Every color, type role and size of the whole app. Change the look here and every screen follows.
 // Screens read it through `useLook()` or `makeStyles`, never from constants, so a palette or text size can change live.
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { StyleSheet, type TextStyle, type ImageStyle, type ViewStyle } from 'react-native';
+import { StyleSheet, useWindowDimensions, type TextStyle, type ImageStyle, type ViewStyle } from 'react-native';
 import { t, TextScaleOverride } from '../variants/a/theme';
 
 export type Palette = {
@@ -42,12 +42,13 @@ export const ROOMY = 1.4;
 export type TextSize = 'standard' | 'large' | 'largest';
 export const textScale: Record<TextSize, number> = { standard: 1, large: 1.35, largest: 1.94 };
 
-export type Look = { c: Palette; palette: PaletteId; scale: number; roomy: boolean; /** Less motion asked for. */ calm: boolean };
-const LookContext = createContext<Look>({ c: palettes.day, palette: 'day', scale: 1, roomy: false, calm: false });
+export type Look = { c: Palette; palette: PaletteId; scale: number; roomy: boolean; /** A small phone: little height, little width. */ short: boolean; narrow: boolean; /** Less motion asked for. */ calm: boolean };
+const LookContext = createContext<Look>({ c: palettes.day, palette: 'day', scale: 1, roomy: false, short: false, narrow: false, calm: false });
 export const useLook = () => useContext(LookContext);
 
 export function LookProvider({ palette, scale, calm, children }: { palette: PaletteId; scale: number; calm: boolean; children: ReactNode }) {
-  const look = useMemo<Look>(() => ({ c: palettes[palette], palette, scale, roomy: scale >= ROOMY, calm }), [palette, scale, calm]);
+  const { width, height } = useWindowDimensions(), short = height < 700, narrow = width < 360;
+  const look = useMemo<Look>(() => ({ c: palettes[palette], palette, scale, roomy: scale >= ROOMY, short, narrow, calm }), [palette, scale, short, narrow, calm]);
   return <LookContext.Provider value={look}><TextScaleOverride fontScale={scale === 1 ? null : scale}>{children}</TextScaleOverride></LookContext.Provider>;
 }
 
@@ -56,7 +57,7 @@ type Styles<T> = { [K in keyof T]: ViewStyle | TextStyle | ImageStyle };
 export function makeStyles<T extends Styles<T>>(make: (look: Look) => T): () => T {
   const made = new Map<string, T>();
   return () => {
-    const look = useLook(), key = `${look.palette}|${look.scale}|${look.calm}`;
+    const look = useLook(), key = `${look.palette}|${look.scale}|${look.calm}|${look.short}|${look.narrow}`;
     let styles = made.get(key);
     if (!styles) { styles = StyleSheet.create(make(look) as never) as T; made.set(key, styles); }
     return styles;

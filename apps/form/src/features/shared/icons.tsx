@@ -34,6 +34,16 @@ const added = {
     { tag: 'path', d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' },
     { tag: 'path', d: 'M3 3v5h5' },
   ],
+  'arrow-up': [{ tag: 'path', d: 'm5 12 7-7 7 7' }, { tag: 'path', d: 'M12 19V5' }],
+  'arrow-down': [{ tag: 'path', d: 'M12 5v14' }, { tag: 'path', d: 'm19 12-7 7-7-7' }],
+  'chevrons-right': [{ tag: 'path', d: 'm6 17 5-5-5-5' }, { tag: 'path', d: 'm13 17 5-5-5-5' }],
+  'maximize-2': [{ tag: 'path', d: 'M15 3h6v6' }, { tag: 'path', d: 'm21 3-7 7' }, { tag: 'path', d: 'm3 21 7-7' }, { tag: 'path', d: 'M9 21H3v-6' }],
+  'book-open': [{ tag: 'path', d: 'M12 7v14' }, { tag: 'path', d: 'M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z' }],
+  moon: [{ tag: 'path', d: 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401' }],
+  camera: [
+    { tag: 'path', d: 'M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z' },
+    { tag: 'circle', cx: 12, cy: 13, r: 3 },
+  ],
 } as const satisfies Record<string, readonly LucideNode[]>;
 
 export type IconName = OpenMatIconName | keyof typeof added | LucideIconName;

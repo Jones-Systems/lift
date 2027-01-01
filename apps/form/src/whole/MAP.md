@@ -13,9 +13,9 @@ One app, one sample person, one plan, one history. Every screen below is part of
 ## The tabs
 | Tab | Its one job | Lives here | Not here |
 | --- | --- | --- | --- |
-| **Today** | What do I do now? The home page. | The week in one row, today's workout listed, Start, a shorter version, one quiet line from your group, one short session | Editing, charts, settings, reading |
+| **Today** | What do I do now? The home page. | The week in one row, today's workout listed, Start, a shorter version, your group at a glance with one-tap cheers, one short session, and lower down the week by body part | Editing, charts, settings, reading |
 | **Plan** | What is coming, and can I change it? | This week and next, each day's movements with every set, move to another day, swap, add, remove, reorder | Doing a workout, past numbers |
-| **Progress** | Is it working? | Weight lifted, sets, minutes and workouts over time, each movement, alignment over time, body weight, past workouts as logs | Advice, plan changes |
+| **Progress** | Is it working? | Weight lifted, sets, minutes and workouts over time, each movement, movement goals and check-ins, alignment over time, body weight, past workouts as logs | Advice, plan changes |
 | **People** | Who is with me? | Groups, chat, sharing a workout, a trainer or therapist, safety tools | The AI coach |
 | **More** | Everything you need now and then | Movements (the library), Learn, Body and health, Short sessions, Reminders, Membership, Settings, Help | Anything needed every day |
 
@@ -34,10 +34,10 @@ belong to the app's coordinator.
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
 | `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
-| `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` |
+| `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` `goals` `check-in` |
 | `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
 | `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
-| `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` |
+| `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
 | `account` | Membership, settings, permissions, trouble | `more` `membership` `settings` `permissions` `help` `trouble` |
 | `library` | Movements (from `src/movements`) | `library` `movement` |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
@@ -48,8 +48,22 @@ belong to the app's coordinator.
 - Read and change the shared person, week, workout and history with `useForm()`. Use `change(words, update)` for anything
   someone may regret: it shows what changed and offers Undo.
 - Keep anything only your area needs in `mine('<name>')`.
-- Colors, type and spacing come from `look.tsx`; controls from `kit.tsx`. No colors or font sizes of your own.
+- Colors, type and spacing come from `look.tsx`; controls from `kit.tsx`. No colors or font sizes of your own. Exact sizes
+  go in your folder's `tokens.ts` (`npm run check:tokens`).
+- Pictures of people come from `person.tsx`: `Pic` in rows and corners, one `Person` large on a page.
+- Before suggesting a movement, ask `fits()` in `core/care.ts`.
 - What someone did is always listed as a log: movement, date, each set with reps and weight (`LastTime`, `SetLines`).
+
+## Parts that cross areas
+| Part | Made by | Shown in |
+| --- | --- | --- |
+| Your group at a glance (`people/Crew.tsx`): who has started, one tap to cheer | `people` | Today, People |
+| The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
+| Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
+| Everything someone should leave alone (`core/care.ts`) | `body` | Every suggestion, swap, goal and short session |
+| Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
+
+Made by one area, shown in another: the maker exports a component; the other area only places it.
 
 ## Decisions
 - Coach is a button, not a tab, so it is on every screen.

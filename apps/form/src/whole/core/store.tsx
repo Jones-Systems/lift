@@ -31,6 +31,7 @@ export function launch(at?: string | null, state?: string | null, first?: boolea
   const def = at ? screens[at] : undefined; if (!at || !def) return s;
   const ready = def.states?.[state ?? 'start'] ?? def.states?.start; if (ready) s = { ...s, ...ready(factsOf(s)) };
   if (def.place !== 'tab' && def.tab) s = { ...s, nav: { ...s.nav, tab: def.tab } };
+  if (def.under) s = { ...s, nav: opened(s.nav, def.under, { ...screens[def.under]?.sample, ...p }) };
   return { ...s, nav: opened(s.nav, at, { ...def.sample, ...p }) };
 }
 
