@@ -19,7 +19,7 @@ import { TimeStep, WeekStep } from './screens/When';
 import { GymStep, HomeStep, OutdoorsStep, PlaceStep } from './screens/Where';
 import { GoalStep, StartStep } from './screens/Why';
 import { AgeStep, DetailsStep, HealthStep, HeightStep, NameStep, WeightStep } from './screens/You';
-import { SAMPLE_NAME, SignInButtons } from './signIn';
+import { SignIn, type SignedIn } from './signIn';
 import { keep, SAMPLE_WORDS } from './talk/hear';
 import { TalkView } from './talk/TalkView';
 import { APP_PALETTE, APP_TEXT, LIGHT_IDS, M, SIZE_STEPS } from './tokens';
@@ -96,6 +96,7 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
   const [talking, setTalking] = useState(!!first.open?.match(/-(talk|quiet)$/));
   const [looking, setLooking] = useState<Pick<Answers, 'size' | 'light' | 'moving'> | null>(first.open?.endsWith('-look') ? { size: a.size, light: a.light, moving: a.moving } : null);
   const [returning, setReturning] = useState(first.open === 'hello-account');
+  const [byEmail, setByEmail] = useState(false);
   const [nudge, setNudge] = useState(false);
   const [sub, setSub] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -113,6 +114,9 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
     setStep(next); setOpen(undefined); setSub(null); setExplain(null); setNudge(false); setTalking(false);
     at.current.y = 0; scroll.current?.scrollTo({ y: 0, animated: false });
   }, []);
+  // Signing in changes what the page holds, so it starts again from its heading.
+  const emailing = !!sub?.endsWith('-email');
+  useEffect(() => { at.current.y = 0; scroll.current?.scrollTo({ y: 0, animated: false }); }, [emailing, a.signedIn]);
   const go = useCallback((next: StepId) => { setBackTo(step); show(next); }, [show, step]);
   const next = (patch?: Partial<Answers>) => {
     let merged: Answers = { ...a, ...patch };
@@ -132,7 +136,7 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
     else if (step === 'name') setExplain(ratherNot('name', () => next({ name: '' })));
     else next(step === 'remind' ? { remind: 'no', remindAt: null } : step === 'doctor' && !a.doctorNote.trim() ? { doctor: null } : {});
   };
-  const signBackIn = () => { setReturning(false); onDone?.({ ...SAMPLE, ...{ size: a.size, light: a.light, moving: a.moving }, name: SAMPLE_NAME, signedIn: 'apple' }); };
+  const signBackIn = (who: SignedIn) => { setReturning(false); onDone?.({ ...SAMPLE, ...{ size: a.size, light: a.light, moving: a.moving }, name: who.name ?? SAMPLE.name, signedIn: who.by }); };
 
   const checkMore = () => setMore(at.current.content - at.current.view - at.current.y > M.more);
   const Body = BODY[step];
@@ -149,11 +153,11 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
         </Pressable>
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.fill}>
-        <ScrollView ref={scroll} testID="ets-scroll" style={s.fill} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+        <ScrollView ref={scroll} testID="ets-scroll" style={s.fill} contentContainerStyle={[s.content, emailing && { paddingBottom: insets.bottom + M.wide }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
           onScroll={(e) => { at.current.y = e.nativeEvent.contentOffset.y; checkMore(); }} onLayout={(e) => { at.current.view = e.nativeEvent.layout.height; checkMore(); }} onContentSizeChange={(_w, h) => { at.current.content = h; checkMore(); }}>
           <View key={step} testID={`ets-step-${step}`}><Body a={a} set={set} ask={setExplain} next={next} go={go} view={setSub} open={open} /></View>
         </ScrollView>
-        <View style={[s.footer, { paddingBottom: insets.bottom + M.gap, backgroundColor: c.page, borderTopColor: more ? c.line : c.page }]}>
+        {emailing ? null : <View style={[s.footer, { paddingBottom: insets.bottom + M.gap, backgroundColor: c.page, borderTopColor: more ? c.line : c.page }]}>
           {nudge ? (
             <View testID="ets-nudge" accessibilityLiveRegion="polite" style={[s.nudge, { backgroundColor: c.care }]}>
               <Say role="strong" color={c.onCare}>{waiting.text}</Say>
@@ -167,14 +171,13 @@ function Shell({ first, a, setAll, onDone }: { first: { step: StepId; open?: str
             <Push label={nextLabel(step, a)} onPress={() => next()} testID="ets-next" style={s.fill} />
           </View>
           {step === 'hello' ? <TextButton align="center" label="I already have an account" onPress={() => setReturning(true)} testID="ets-returning" /> : null}
-        </View>
+        </View>}
       </KeyboardAvoidingView>
       {talking && SAMPLE_WORDS[step] ? <TalkView key={step} step={step} question={questionOf(step, a)} a={a} silent={open?.endsWith('-quiet')} onClose={() => setTalking(false)} onUse={(patch) => { set(patch); setTalking(false); }} /> : null}
       <LookSheet visible={!!looking} a={a} set={set} onKeep={() => setLooking(null)} onClose={() => { if (looking) set(looking); setLooking(null); }} />
-      <Sheet visible={returning} title="Welcome back" onClose={() => setReturning(false)} closeLabel="Not now" testID="ets-returning-sheet">
-        <Say>Use the account you signed in with before, and your plan comes back.</Say>
-        <SignInButtons onPick={signBackIn} />
-        <Say role="small" soft>This preview opens no account. It goes to the app with a sample plan.</Say>
+      <Sheet visible={returning} title="Welcome back" onClose={() => { setReturning(false); setByEmail(false); }} closeLabel="Not now" testID="ets-returning-sheet" view={byEmail ? 'email' : 'ways'}>
+        {byEmail ? null : <Say>Use the account you signed in with before, and your plan comes back.</Say>}
+        <SignIn onDone={signBackIn} onEmail={setByEmail} />
       </Sheet>
       <ExplainSheet item={explain} onClose={() => setExplain(null)} />
     </View>

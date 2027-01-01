@@ -5,7 +5,7 @@ import { TODAY, weekOf } from '../../core/dates';
 import { useForm } from '../../core/store';
 import type { Facts } from '../../core/types';
 import { Button, Icon, IconButton, Section, Tap, Txt } from '../../kit';
-import { makeStyles, size, space, useLook } from '../../look';
+import { makeStyles, size, space, useLook, wordsWide } from '../../look';
 import { Face } from './Face';
 import { crewLine, friendsOf, fully, inLines, movedToday, myGroups, peopleStart, sayNames, shortly, YOU, type Friend, type Group } from './groups';
 import { sizes } from './tokens';
@@ -22,7 +22,7 @@ export function useCheer() {
 }
 
 export function Crew({ group }: { group: Group }) {
-  const { s, go, mine } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), box = narrow ? 'snug' : 'large', [kept] = mine('people', peopleStart), { sent, cheer } = useCheer(), me = you(s), friends = friendsOf(kept, group);
+  const { s, go, mine } = useForm(), styles = useStyles(), { roomy: big, narrow, scale, width } = useLook(), roomy = big || wordsWide('Private', scale, 6.6) > (width - size.gutter * 2) / (MOST + 1), box = narrow ? 'snug' : 'large', [kept] = mine('people', peopleStart), { sent, cheer } = useCheer(), me = you(s), friends = friendsOf(kept, group);
   const room = friends.length > MOST ? MOST - 1 : MOST, shown = friends.slice(0, room), more = friends.length - shown.length, all = () => go('group', { id: group.id });
   return <View testID="crew" style={styles.crew}>
     <CrewWords group={group} friends={friends} me={me} />
