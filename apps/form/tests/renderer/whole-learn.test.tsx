@@ -1,4 +1,5 @@
 // Progress, goals, check-ins and alignment: the numbers add up, only the person moves a goal, and nothing sore is ever tested.
+import { weightsOf } from '../../src/whole/core/weights';
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
@@ -99,5 +100,5 @@ describe('goals and check-ins', () => {
     await cleanup(); await render(<FormProvider start={() => launch()}><CheckInOffer moves={[{ id: 'push-up' }]} /></FormProvider>); expect(screen.queryByTestId('check-in-offer')).toBeNull();
   });
   test('sorting never moves on by itself', async () => { await open('sort-goals'); await press('sort-effort'); expect(screen.getByText('1 of 9')).toBeTruthy(); await press('sort-next'); expect(screen.getByText('2 of 9')).toBeTruthy(); });
-  test('someone new starts with nothing of the sample person', () => { const f = fromFirst(sample(), { name: 'Kai', planName: 'Full body', minutes: 20, days: ['wed'], units: 'lb', moves: [], onHold: false }); expect(keptOf(f).goals).toEqual([]); expect(keptOf(f).weights).toEqual([]); });
+  test('someone new starts with nothing of the sample person', () => { const f = fromFirst(sample(), { name: 'Kai', planName: 'Full body', minutes: 20, days: ['wed'], units: 'lb', moves: [], onHold: false }); expect(keptOf(f).goals).toEqual([]); expect(weightsOf(f)).toEqual([]); });
 });

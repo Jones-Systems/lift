@@ -451,6 +451,7 @@
         "apps/form/tests/renderer/sign-in.test.tsx",
         "apps/form/tests/renderer/whole-learn.test.tsx",
         "apps/form/tests/renderer/whole-today.test.tsx",
+        "apps/form/tests/renderer/whole-body.test.tsx",
         "apps/form/tests/renderer/whole-snacks.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"
       ]

@@ -1,4 +1,4 @@
-// The made-up person's goals, check-ins, camera checks and body weight. Nothing here is real.
+// The made-up person's goals, check-ins, and camera checks. Nothing here is real.
 import { addDays, TODAY } from '../../core/dates';
 import type { Kept } from './data';
 
@@ -21,5 +21,4 @@ export const learnSample: Kept = {
     { id: 'c5', move: 'goblet-squat', date: ago(7), reps: 10, good: [10, 8, 9] }, { id: 'c4', move: 'goblet-squat', date: ago(28), reps: 10, good: [9, 7, 9] }, { id: 'c3', move: 'goblet-squat', date: ago(56), reps: 10, good: [8, 4, 8] },
     { id: 'c2', move: 'dumbbell-hinge', date: ago(14), reps: 10, good: [8, 7, 9] }, { id: 'c1', move: 'dumbbell-hinge', date: ago(42), reps: 10, good: [7, 8, 6] },
   ],
-  weights: [172, 171.5, 171.8, 170.9, 170.6, 171, 169.8, 169.5, 169.9, 168.8, 168.4, 168].map((lb, i) => ({ date: ago((11 - i) * 7 + 1), lb })).reverse(),
 };
