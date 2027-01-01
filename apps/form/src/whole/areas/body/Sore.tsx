@@ -10,6 +10,8 @@ import { FADES, insteadOf, leans, placeName, places, sided, soreSpots, titlePlac
 import { Arrive, Button, Chip, Chips, Icon, IconButton, Note, Page, Row, Rows, Section, Segments, Stack, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
+import type { Muscle } from '../../../movements/contract';
+import { muscles } from '../../../movements/data/muscles';
 import { Figure, type Where } from './Figure';
 import { addSpot, keptOf, newSpot, putAway, settleLive } from './plan';
 import { signsFor, strongest } from './signs';
@@ -17,6 +19,8 @@ import { sizes } from './tokens';
 
 type How = Spot['how'];
 const say = (text: string) => text[0].toUpperCase() + text.slice(1);
+/** Muscles go by the library's short names. */
+const chipName = (x: Place) => (x in muscles ? muscles[x as Muscle].short : placeName(x));
 /** The parts this movement asks most of, for a quick pick in the middle of a set. */
 const likely = (id: string): Place[] => places.filter((x) => leans(id, x) === 2).slice(0, 5);
 
@@ -43,7 +47,7 @@ export function Sore({ p }: { p: Params }) {
     const quick = during ? likely(id) : [];
     body = <>
       {during ? <Txt>Put the weight down. Your place is kept.</Txt> : <Txt tone="soft">Tap the spot on the body, or pick it by name.</Txt>}
-      {quick.length ? <Section title={`${nameOf(id)} uses these`}><Chips label="Likely places">{quick.map((x) => <Chip key={x} role="radio" testID={`quick-${x}`} label={placeName(x)} on={where?.place === x} onPress={() => choose({ place: x })} />)}</Chips></Section> : null}
+      {quick.length ? <Section title={`${nameOf(id)} uses these`}><Chips label="Likely places">{quick.map((x) => <Chip key={x} role="radio" testID={`quick-${x}`} label={chipName(x)} on={where?.place === x} onPress={() => choose({ place: x })} />)}</Chips></Section> : null}
     </>;
     footer = foot(where ? `Next: ${titlePlace(where).toLowerCase()}` : 'Pick a spot first', next, !where);
   } else if (step === 1 && where) {
@@ -102,7 +106,7 @@ function Which({ where, onPick }: { where: Where; onPick: (x: Where) => void }) 
 function Names({ where, open, onOpen, onPick }: { where: Where | null; open: boolean; onOpen: () => void; onPick: (x: Where) => void }) {
   const styles = useStyles();
   return <View style={styles.names}><Button small kind="plain" icon={open ? 'chevron-up' : 'chevron-down'} testID="by-name" label={open ? 'Hide the names' : 'Pick it by name'} onPress={onOpen} />
-    {open ? <Chips label="Places on the body">{places.map((x) => <Chip key={x} role="radio" testID={`place-${x}`} label={placeName(x)} on={where?.place === x} onPress={() => onPick({ place: x })} />)}</Chips> : null}</View>;
+    {open ? <Chips label="Places on the body">{places.map((x) => <Chip key={x} role="radio" testID={`place-${x}`} label={chipName(x)} on={where?.place === x} onPress={() => onPick({ place: x })} />)}</Chips> : null}</View>;
 }
 /** What to do, in order. */
 export function Steps({ of }: { of: readonly string[] }) {

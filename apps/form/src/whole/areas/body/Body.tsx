@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { daysBetween, longDay, TODAY } from '../../core/dates';
 import { useForm } from '../../core/store';
-import { limits, soreSpots, titlePlace, yourPlace, type LimitId } from '../../core/care';
+import { limitIds, limits, limitWord, soreSpots, titlePlace, yourPlace } from '../../core/care';
 import { Button, Icon, Note, Page, Row, Rows, Section, Stack } from '../../kit';
 import { size, useLook } from '../../look';
 import { Figure, type Where } from './Figure';
@@ -22,12 +22,12 @@ export function BodyNow() {
 
 export function Body() {
   const { s, go } = useForm(), [where, setWhere] = useState<Where | null>(null), { short } = useLook(), kept = keptOf(s), spots = soreSpots(s), weight = kept.weightOff ? undefined : weightsOf(s)[0], known = where && spots.find((x) => x.place === where.place && x.side === where.side);
-  const hard = s.profile.limits.map((x) => limits[x as LimitId]?.name).filter(Boolean), asking = s.profile.onHold || !!kept.away || !!quietFor(s) || spots.some(due);
+  const hard = limitIds.filter((x) => limitWord(s, x)).map((x) => limits[x].name), asking = s.profile.onHold || !!kept.away || !!quietFor(s) || spots.some(due);
   return <Page testID="body" title="Body and health">
     {asking ? <BodyNow /> : null}
     <Stack gap="s12"><Figure testID="figure" tall={short ? sizes.hubShort : sizes.hub} kept={spots} picked={where} onPick={setWhere} />
       <Button testID="tell-sore" kind={where || !asking ? 'main' : 'quiet'} label={known ? `See ${yourPlace(known)}` : where ? `Tell us about ${yourPlace(where)}` : 'Something is sore'} onPress={() => { if (known) go('spot', { spot: known.id }); else go('sore', where ? { place: where.place, ...(where.side && { side: where.side }) } : {}); setWhere(null); }} /></Stack>
-    {spots.length ? <Section title="Going easy on"><Rows>{spots.map((x) => <Row key={x.id} testID={`spot-${x.place}`} title={titlePlace(x)} sub={spotLine(x)} right={due(x) ? <Icon name="message-circle" tone="care" box={size.iconSmall} /> : undefined} onPress={() => go('spot', { spot: x.id })} />)}</Rows></Section> : null}
+    {spots.length || kept.other ? <Section title="Going easy on"><Rows>{kept.other ? <Row testID="other-spot" title="Something else is sore" sub="Show us where, so we can leave it alone" onPress={() => go('sore')} /> : null}{spots.map((x) => <Row key={x.id} testID={`spot-${x.place}`} title={titlePlace(x)} sub={spotLine(x)} right={due(x) ? <Icon name="message-circle" tone="care" box={size.iconSmall} /> : undefined} onPress={() => go('spot', { spot: x.id })} />)}</Rows></Section> : null}
     <Rows>{s.profile.onHold ? null : <Row icon="moon" testID="go-unwell" title={kept.away ? 'Come back from your break' : 'I don’t feel well'} sub={kept.away ? 'Lighter at first' : 'Make today lighter, move it, or rest'} onPress={() => go('unwell')} />}
       <Row icon="shield-alert" tone="stop" testID="go-help" title="When to get help" sub="Chest pain, fainting, trouble breathing" onPress={() => go('get-help')} /></Rows>
     <Section title="About you"><Rows>

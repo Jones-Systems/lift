@@ -1,10 +1,13 @@
-// The person, standing still, to point at. Front and back turn into each other, and a ring marks each place.
+// The person, standing still, to point at. Drag to turn, or tap Front and Back, as in the movement library. A ring marks each place.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
-import { makeTurn, movementById, Mover } from '../../../movements';
+import { movementById, Mover } from '../../../movements';
+import type { Muscle } from '../../../movements/contract';
+import { muscles } from '../../../movements/data/muscles';
 import type { Point } from '../../../movements/figure/athlete/contract';
 import { camera, project } from '../../../movements/figure/athlete/space';
 import { clipFor } from '../../../movements/figure/clips';
+import { spotOf, useTurn } from '../../../movements/useTurn';
 import { sided, titlePlace, type Place, type Side } from '../../core/care';
 import { Chip } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
@@ -12,7 +15,9 @@ import { sizes } from './tokens';
 
 /** Standing tall with the arms down, seen straight on. */
 const STANDING = 'calf-raise', item = movementById[STANDING], clip = clipFor(STANDING), pose = clip.pose(0);
-const FRONT = 90 - clip.azimuth, BACK = FRONT + 180;
+/** The same front and back as the week by body part. */
+const VIEW = { front: 62, back: -118 } as const;
+const isMuscle = (x: Place): x is Muscle => x in muscles;
 export type Facing = 'front' | 'back';
 export type Where = { place: Place; side?: Side };
 type Mark = Where & { at: Point; faces: Facing | 'both' };
@@ -38,36 +43,43 @@ export function Figure({ kept = [], picked, onPick, near, tall, testID }: {
   /** Places already being looked after. */ kept?: readonly Where[]; picked?: Where | null; /** Makes the body something to point at. */ onPick?: (where: Where) => void;
   /** Comes close to the picked place, in a frame this high. */ near?: number; tall: number; testID?: string;
 }) {
-  const styles = useStyles(), { calm } = useLook(), [facing, setFacing] = useState<Facing>(() => facingOf(picked ?? kept[0])), [wide, setWide] = useState(0), [still, setStill] = useState(true);
-  const [turn] = useState(() => makeTurn(facing === 'front' ? FRONT : BACK)), [spin] = useState(() => new Animated.Value(turn.value)), [zoom] = useState(() => new Animated.Value(near ? 1 : 0)), first = useRef(true);
-  useEffect(() => { const id = spin.addListener(({ value }) => turn.set(value)); return () => spin.removeListener(id); }, [spin, turn]);
+  const styles = useStyles(), { calm } = useLook(), [facing, setFacing] = useState<Facing>(() => facingOf(picked ?? kept[0])), [wide, setWide] = useState(0), [square, setSquare] = useState(true);
+  const turning = useTurn(calm, undefined, VIEW[facing]), { turn, face } = turning, pick = useRef<((x: number, y: number) => Muscle | null) | null>(null), [zoom] = useState(() => new Animated.Value(near ? 1 : 0));
+  useEffect(() => { face(VIEW[facing]); }, [facing, face]);
+  // Turned by hand, the nearer side comes round once the finger rests. The rings wait until the person faces front or back.
   useEffect(() => {
-    if (first.current) { first.current = false; return undefined; } const to = facing === 'front' ? FRONT : BACK; if (calm) { spin.setValue(to); return undefined; }
-    setStill(false); const run = Animated.timing(spin, { toValue: to, duration: motion.move * 1.6, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(({ finished }) => { if (finished) setStill(true); }); return () => run.stop();
-  }, [facing, calm, spin]);
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const moved = () => {
+      const off = (((turn.value - VIEW.front) % 360) + 360) % 360, side: Facing = off < 90 || off > 270 ? 'front' : 'back', gap = side === 'front' ? Math.min(off, 360 - off) : Math.abs(off - 180);
+      setSquare(gap < 1); clearTimeout(rest); rest = setTimeout(() => { setFacing(side); if (gap >= 1) face(VIEW[side]); }, sizes.settle.wait);
+    };
+    turn.watch.add(moved); return () => { clearTimeout(rest); turn.watch.delete(moved); };
+  }, [turn, face]);
   // A place picked by name may be on the other side.
   useEffect(() => { if (!picked) return; const m = marks.find((x) => same(x, picked)); if (m && !shows(m, facing)) setFacing(facingOf(picked)); }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const run = Animated.timing(zoom, { toValue: near ? 1 : 0, duration: calm ? 0 : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [near, calm, zoom]);
   // The drawing keeps its full height and the frame closes round it, so coming near never redraws the person.
   const full = tall, close = useRef(near ?? tall); if (near) close.current = near;
   const spots = useMemo(() => {
-    if (!wide) return []; const view = camera(clip, wide / full, facing === 'front' ? FRONT : BACK);
+    if (!wide) return []; const view = camera(clip, wide / full, VIEW[facing]);
     return marks.filter((m) => shows(m, facing)).map((m) => { const [x, y] = project(view, m.at); return { ...m, x: (x + 1) / 2 * wide, y: (1 - y) / 2 * full }; });
   }, [wide, full, facing]);
   const on = picked ? spots.filter((m) => same(m, picked)) : [], here = spots.filter((m) => !on.includes(m) && kept.some((k) => same(m, k)));
+  // A joint right under the finger comes first, then the muscle the library finds there, then whatever is nearest.
   const tap = (e: GestureResponderEvent) => {
-    const n = e.nativeEvent as unknown as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number }, x = n.offsetX ?? n.locationX, y = n.offsetY ?? n.locationY; if (x === undefined || y === undefined || !still) return;
-    const [best] = spots.map((m) => ({ m, off: Math.hypot(m.x - x, m.y - y) })).sort((a, b) => a.off - b.off); if (best && best.off < sizes.reach.width) onPick?.({ place: best.m.place, side: best.m.side });
+    if (turning.wasDrag(e) || !square) return; const [x, y] = spotOf(e), list = spots.map((m) => ({ m, off: Math.hypot(m.x - x, m.y - y) })).sort((a, b) => a.off - b.off), joint = list.find((a) => !isMuscle(a.m.place) && a.off < full * sizes.reach.joint), muscle = joint ? null : pick.current?.(x, y);
+    const best = joint ?? list.find((a) => a.m.place === muscle) ?? list.find((a) => a.off < sizes.reach.width); if (best) onPick?.({ place: best.m.place, side: best.m.side });
   };
   const scale = sizes.near.scale, aims = on.length ? on : here.slice(0, 1), aim = aims.length ? { x: aims.reduce((n, m) => n + m.x, 0) / aims.length, y: aims.reduce((n, m) => n + m.y, 0) / aims.length } : undefined, from = (full - close.current) / 2;
   const move = { transform: [{ translateX: zoom.interpolate({ inputRange: [0, 1], outputRange: [0, aim ? (wide / 2 - aim.x) * scale : 0] }) }, { translateY: zoom.interpolate({ inputRange: [0, 1], outputRange: [0, aim ? (full / 2 - aim.y) * scale - from : 0] }) }, { scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, aim ? scale : 1] }) }] };
-  const words = picked && on.length ? titlePlace(picked) : '';
+  // The library paints both sides, so one side alone keeps to its ring.
+  const words = picked && on.length ? titlePlace(picked) : '', paint = picked && isMuscle(picked.place) && !picked.side ? picked.place : null;
   return <Animated.View testID={testID} style={[styles.frame, LIVE && { height: zoom.interpolate({ inputRange: [0, 1], outputRange: [full, close.current] }) }]} onLayout={(e) => setWide(e.nativeEvent.layout.width)}>
-    {LIVE ? <Animated.View style={[styles.full, { height: full }, move]}>
-      {wide ? <Mover item={item} hero playing={false} phase={0} turn={turn} label={`A person standing, seen from the ${facing}${words ? `. ${words} marked` : ''}`} /> : null}
-      {still ? here.map((m) => <View key={`${m.place}-${m.side}`} pointerEvents="none" style={[styles.ring, { left: m.x, top: m.y }]}><View style={styles.core} /></View>) : null}
-      {still ? on.map((m) => <Animated.View key={`on-${m.place}-${m.side}`} pointerEvents="none" style={[styles.ring, styles.on, { left: m.x, top: m.y, transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, sizes.near.mark] }) }] }]}><View style={styles.core} /></Animated.View>) : null}
-      {onPick ? <Pressable testID="figure-touch" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" onPress={tap} style={styles.touch} /> : null}
+    {LIVE ? <Animated.View style={[styles.full, { height: full }, move]} {...(onPick ? turning.handlers : null)}>
+      {wide ? <Mover item={item} hero playing={false} phase={0} turn={turn} pick={pick} warm={paint ? sizes.paint.warm : 0} focus={paint} label={`A person standing, seen from the ${facing}${words ? `. ${words} marked` : ''}`} /> : null}
+      {square ? here.map((m) => <View key={`${m.place}-${m.side}`} pointerEvents="none" style={[styles.ring, { left: m.x, top: m.y }]}><View style={styles.core} /></View>) : null}
+      {square && !paint ? on.map((m) => <Animated.View key={`on-${m.place}-${m.side}`} pointerEvents="none" style={[styles.ring, styles.on, { left: m.x, top: m.y, transform: [{ scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, sizes.near.mark] }) }] }]}><View style={styles.core} /></Animated.View>) : null}
+      {onPick ? <Pressable testID="figure-touch" accessible={false} aria-hidden importantForAccessibility="no-hide-descendants" onPressIn={turning.onPressIn} onPress={tap} style={styles.touch} /> : null}
     </Animated.View> : null}
     {LIVE && !near ? <View accessibilityRole="radiogroup" accessibilityLabel="Side of the body" style={styles.turn}><Chip role="radio" testID="front" label="Front" on={facing === 'front'} onPress={() => setFacing('front')} /><Chip role="radio" testID="back-side" label="Back" on={facing === 'back'} onPress={() => setFacing('back')} /></View> : null}
   </Animated.View>;

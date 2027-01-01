@@ -1,22 +1,24 @@
 // How the plan changes around a sore spot, a limit, an unwell day or time off, as plain functions, and how it changes back.
 import { addDays, daysBetween, TODAY } from '../../core/dates';
 import { doneMoves, finishWorkout, lighterNow, moveWorkout, swapMove } from '../../core/facts';
-import { insteadOf, leans, soreSpots, whyNot, yourPlace, type Spot } from '../../core/care';
+import { insteadOf, leans, leftOutBy, limitIds, limits, limitWord, sayLimit, soreSpots, yourPlace, type LimitId, type Spot } from '../../core/care';
+import { movementById } from '../../../movements/data/movements';
 import type { Facts, PlannedMove, SetGoal, Workout } from '../../core/types';
 
 /** What was planned, and what stands there now, so it can be given back. */
-export type Change = { workout: string; key: string; at: number; was: PlannedMove; now: PlannedMove | null };
+export type Change = { workout: string; key: string; at: number; was: PlannedMove; now: PlannedMove | null; /** Swapped because they would rather not. */ rather?: boolean };
 export type Hold = { from: 'sign' | 'answers'; items: string[]; since: string; /** They asked, and it is still no. */ said?: 'not-yet' | 'unclear' };
 export type Away = { since: string; ill: boolean; why: string };
 export type Kept = {
   sore: Spot[]; changes: Change[]; hold: Hold | null; away: Away | null;
   /** Safety answers, and the day they were given. */ answers: string[] | null; answered: string | null;
   /** Body weight in pounds, newest first. Missing means the sample's own. */ weights?: { date: string; lb: number }[]; weightOff: boolean;
+  /** What a doctor or therapist said to avoid, in their own words. */ avoid: string; /** Set-up heard of a sore spot it has no name for. */ other: boolean;
   /** The day they started again after time off. */ back?: string;
   /** What this person chose to let the phone read. */ reads: string[];
 };
-export const start: Kept = { sore: [], changes: [], hold: null, away: null, answers: null, answered: null, weightOff: false, reads: [] };
-export const keptOf = (f: Pick<Facts, 'areas'>): Kept => ({ ...start, ...(f.areas.body as Partial<Kept> | undefined) });
+export const start: Kept = { sore: [], changes: [], hold: null, away: null, answers: null, answered: null, weightOff: false, reads: [], avoid: '', other: false };
+export const keptOf = (f: Pick<Facts, 'areas'>): Kept => ({ ...start, ...(f.areas.body as Partial<Kept> | undefined), sore: soreSpots(f) });
 export const keep = (f: Facts, patch: Partial<Kept>): Facts => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, ...patch } } });
 
 /* ---------------- lighter ---------------- */
@@ -30,16 +32,14 @@ const same = (a: PlannedMove, b: PlannedMove) => a.id === b.id && JSON.stringify
 
 /* ---------------- around what is sore or hard ---------------- */
 
-/** One movement as it should stand for this person now: itself, lighter, another one, or nothing. */
-function fitted(f: Facts, w: Workout, was: PlannedMove, taken: readonly string[]): PlannedMove | null {
-  const spots = soreSpots(f).filter((x) => x.how !== 'keep' && leans(was.id, x.place) && (x.feel !== 'sore' || daysBetween(w.date, x.ask) >= 0)), why = whyNot(f, was.id), hurting = spots.find((x) => x.feel !== 'sore');
-  if (!why || (why.startsWith('Leans on') && !spots.some((x) => leans(was.id, x.place) === 2 || x.stage === 0))) {
-    const easy = spots.find((x) => x.stage > 0); return easy ? { ...was, sets: ease(was.sets), why: `Lighter while ${yourPlace(easy)} settles` } : was;
-  }
-  if (why.startsWith('Leans on') && !spots.length) return was;
-  if (spots.length && !hurting && spots.every((x) => x.how === 'light')) return { ...was, sets: ease(was.sets), why: `Lighter while ${yourPlace(spots[0])} is sore` };
-  const id = spots.some((x) => x.how === 'out') ? null : insteadOf(f, was.id, taken); if (!id) return null;
-  const words = spots.length ? `Leaves ${yourPlace(spots[0])} alone` : why, made = swapMove({ ...f, workouts: [{ ...w, moves: [was] }] }, w.id, was.key, id, words).workouts[0].moves[0];
+/** One movement as it should stand for this person now: itself, lighter, another one, or nothing. `rather` also swaps what they would rather not do, which otherwise stays theirs to choose. */
+function fitted(f: Facts, w: Workout, was: PlannedMove, taken: readonly string[], rather = false): PlannedMove | null {
+  const m = movementById[was.id], asks = (word: 'cant' | 'rather') => (m ? limitIds.find((x) => limitWord(f, x) === word && limits[x].out(m)) : undefined), hard = asks('cant') ?? (rather ? asks('rather') : undefined);
+  const spots = soreSpots(f).filter((x) => x.feel !== 'careful' && x.how !== 'keep' && leans(was.id, x.place) && (x.feel !== 'sore' || daysBetween(w.date, x.ask) >= 0)), out = spots.filter((x) => leftOutBy(x, was.id));
+  if (!hard && !out.length) { const easy = spots.find((x) => x.stage > 0); return easy ? { ...was, sets: ease(was.sets), why: `Lighter while ${yourPlace(easy)} settles` } : was; }
+  if (!hard && out.every((x) => x.feel === 'sore' && x.how === 'light')) return { ...was, sets: ease(was.sets), why: `Lighter while ${yourPlace(out[0])} is sore` };
+  const id = out.some((x) => x.how === 'out') ? null : insteadOf(f, was.id, taken); if (!id) return null;
+  const words = out.length ? `Leaves ${yourPlace(out[0])} alone` : limits[hard!].why, made = swapMove({ ...f, workouts: [{ ...w, moves: [was] }] }, w.id, was.key, id, words).workouts[0].moves[0];
   return { ...made, sets: made.sets.slice(0, Math.max(1, was.sets.length)) };
 }
 /** Puts back what was planned, except where someone has changed it since. */
@@ -52,14 +52,14 @@ function original(w: Workout, changes: readonly Change[]): PlannedMove[] {
   return moves;
 }
 /** Goes through every workout still to come and makes it fit what is sore and what is hard, starting from what was planned. */
-export function settle(f: Facts): Facts {
+export function settle(f: Facts, rather: readonly LimitId[] = []): Facts {
   const before = keptOf(f).changes, changes: Change[] = [];
   const workouts = f.workouts.map((w) => {
     if (w.done || w.date < TODAY || f.live?.workoutId === w.id) { changes.push(...before.filter((c) => c.workout === w.id)); return w; }
     const planned = original(w, before), taken = planned.map((m) => m.id), moves: PlannedMove[] = [];
     planned.forEach((was, at) => {
-      const now = fitted(f, w, was, [...taken, ...moves.map((m) => m.id)]);
-      if (now !== was) changes.push({ workout: w.id, key: was.key, at, was, now });
+      const swap = before.some((c) => c.rather && c.workout === w.id && c.key === was.key) || (!!movementById[was.id] && rather.some((x) => limits[x].out(movementById[was.id]))), now = fitted(f, w, was, [...taken, ...moves.map((m) => m.id)], swap);
+      if (now !== was) changes.push({ workout: w.id, key: was.key, at, was, now, ...(swap && { rather: true }) });
       if (now) moves.push(now);
     });
     // A workout never ends up empty. With nothing left, the plan keeps the day and says so.
@@ -78,19 +78,19 @@ export function settleLive(f: Facts): Facts {
 
 /* ---------------- a sore spot over time ---------------- */
 
-export type Answer = 'gone' | 'better' | 'same' | 'worse';
-export const answerWord: Record<Answer, string> = { gone: 'Gone', better: 'Better', same: 'About the same', worse: 'Worse' };
+export type Answer = 'gone' | 'better' | 'same' | 'worse' | 'again';
+export const answerWord: Record<Answer, string> = { gone: 'Gone', better: 'Better', same: 'About the same', worse: 'Worse', again: 'It hurts again' };
 let made = 0;
 /** How long before Form asks again: the day after tomorrow's training for soreness, three days for something that hurts. */
-export const ASK = { sore: 2, hurts: 3, wait: 7 } as const;
+export const ASK = { sore: 2, hurts: 3, wait: 7, careful: 14 } as const;
 export const newSpot = (x: Pick<Spot, 'place' | 'side' | 'feel'> & Partial<Spot>): Spot => ({ id: `spot-${(made += 1)}`, since: TODAY, ask: addDays(TODAY, ASK[x.feel]), how: x.feel === 'sore' ? 'light' : 'swap', stage: 0, log: [{ date: TODAY, word: feelWord[x.feel] }], ...x });
-export const feelWord: Record<Spot['feel'], string> = { sore: 'Sore or stiff', hurts: 'Hurts when used', wait: 'Waiting to be looked at' };
+export const feelWord: Record<Spot['feel'], string> = { sore: 'Sore or stiff', hurts: 'Hurts when used', wait: 'Waiting to be looked at', careful: 'An old spot' };
 const isSame = (a: Spot, b: Spot) => a.place === b.place && a.side === b.side;
 /** Adds a spot, or replaces what was said about the same place before. One that waits to be looked at keeps waiting, whatever is said later. */
 export function addSpot(f: Facts, spot: Spot): Facts {
   const list = keptOf(f).sore, old = list.find((x) => isSame(x, spot));
   if (old?.feel === 'wait' && spot.feel !== 'wait') return changeSpot(f, old.id, { log: [...spot.log, ...old.log] });
-  return settle(keep(f, { sore: [old ? { ...spot, signs: [...new Set([...(spot.signs ?? []), ...(old.signs ?? [])])], id: old.id, since: old.since, log: [...spot.log, ...old.log] } : spot, ...list.filter((x) => x !== old)] }));
+  return settle(keep(f, { other: false, sore: [old ? { ...spot, signs: [...new Set([...(spot.signs ?? []), ...(old.signs ?? [])])], id: old.id, since: old.since, log: [...spot.log, ...old.log] } : spot, ...list.filter((x) => x !== old)] }));
 }
 export const dropSpot = (f: Facts, id: string): Facts => settle(keep(f, { sore: keptOf(f).sore.filter((x) => x.id !== id) }));
 export const changeSpot = (f: Facts, id: string, patch: Partial<Spot>): Facts => settle(keep(f, { sore: keptOf(f).sore.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
@@ -98,8 +98,9 @@ export const changeSpot = (f: Facts, id: string, patch: Partial<Spot>): Facts =>
 export function answerSpot(f: Facts, spot: Spot, said: Answer): Facts {
   const log = [{ date: TODAY, word: answerWord[said] }, ...spot.log];
   if (said === 'worse') return changeSpot(f, spot.id, { feel: 'wait', stage: 0, how: spot.how === 'out' ? 'out' : 'swap', signs: [...(spot.signs ?? []), 'worse'], ask: addDays(TODAY, ASK.wait), log });
-  if (said === 'same') return changeSpot(f, spot.id, { ask: addDays(TODAY, ASK.hurts), since: spot.since, log });
-  if (spot.feel === 'sore' || (spot.stage === 2 && said === 'gone')) return dropSpot(f, spot.id);
+  if (said === 'again') return changeSpot(f, spot.id, { feel: 'hurts', stage: 0, how: 'swap', since: TODAY, ask: addDays(TODAY, ASK.hurts), log });
+  if (said === 'same') return changeSpot(f, spot.id, { ask: addDays(TODAY, spot.feel === 'careful' ? ASK.careful : ASK.hurts), log });
+  if (spot.feel === 'sore' || spot.feel === 'careful' || (spot.stage === 2 && said === 'gone')) return dropSpot(f, spot.id);
   const stage = said === 'gone' ? 2 : (Math.min(2, spot.stage + 1) as 1 | 2);
   return changeSpot(f, spot.id, { stage, ask: addDays(TODAY, ASK.hurts + 1), log });
 }
@@ -117,12 +118,14 @@ export function putAway(f: Facts, hold: Omit<Hold, 'since'>, now: number): Facts
 /** A spot someone was told is fine to train comes back lighter first. */
 export const cleared = (x: Spot): Partial<Spot> => ({ feel: 'hurts', stage: 1, signs: [], ask: addDays(TODAY, 4), log: [{ date: TODAY, word: 'Seen. They said go ahead' }, ...x.log] });
 export type Said = 'go' | 'limits' | 'not-yet' | 'unclear';
+/** What someone was told to leave out counts as not possible for now. */
+export const leaving = (profile: Facts['profile'], out: readonly string[]) => out.reduce((p, x) => sayLimit(p, x as LimitId, 'cant'), profile);
 /** What they were told. Form repeats it and never says it itself. */
-export function seen(f: Facts, said: Said, limits: readonly string[] = []): Facts {
+export function seen(f: Facts, said: Said, out: readonly string[] = []): Facts {
   const k = keptOf(f); if (said === 'not-yet' || said === 'unclear') return keep(f, { hold: { from: 'answers', items: [], since: TODAY, ...k.hold, said } });
   // The same yes covers the spot that started the hold.
-  const sore = k.sore.map((x) => (x.feel === 'wait' && x.signs?.some((id) => k.hold?.items.includes(id)) ? { ...x, ...cleared(x) } : x));
-  const open: Facts = { ...keep(f, { sore }), profile: { ...f.profile, onHold: false, limits: [...new Set([...f.profile.limits, ...limits])] } };
+  const sore = k.sore.map((x) => (x.feel === 'wait' && (k.hold ? x.signs?.some((id) => k.hold?.items.includes(id)) : !x.signs?.length) ? { ...x, ...cleared(x) } : x));
+  const open: Facts = { ...keep(f, { sore }), profile: { ...leaving(f.profile, out), onHold: false } };
   return settle(k.hold?.from === 'sign' ? comeBack(keep(open, { hold: null }), TODAY, 'easy', 1) : keep(open, { hold: null }));
 }
 

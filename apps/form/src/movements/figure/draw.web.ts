@@ -1,4 +1,4 @@
-// Draws the pictures kept with the app again. Open the web build with `&draw=1` and run scripts/draw-movements.cjs against it
+// Draws the pictures kept with the app again. Open the web build with `&draw=1` and run scripts/draw-form-movements.cjs against it
 // after anything that changes how a person looks or moves. Without that address this file does nothing.
 import { movements } from '../data/movements';
 import { stillPhase } from './clips';

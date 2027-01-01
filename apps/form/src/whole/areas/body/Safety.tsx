@@ -4,10 +4,10 @@ import { View } from 'react-native';
 import { addDays, sayDay, TODAY } from '../../core/dates';
 import { useForm } from '../../core/store';
 import type { Facts, Params } from '../../core/types';
-import { limitIds, limits, yourPlace } from '../../core/care';
-import { Arrive, Button, Chip, Chips, Note, Page, Row, Rows, Section, SheetBody, Stack, Txt } from '../../kit';
+import { limitIds, limits, limitWord, sayLimit, sayPlace, yourPlace, type LimitId, type LimitWord } from '../../core/care';
+import { Arrive, Button, Chip, Chips, Field, Note, Page, Row, Rows, Section, SheetBody, Stack, Txt } from '../../kit';
 import { makeStyles, size, space } from '../../look';
-import { changeSpot, cleared, keep, keptOf, putAway, seen, settle, type Said } from './plan';
+import { changeSpot, cleared, keep, keptOf, leaving, putAway, seen, settle, type Said } from './plan';
 import { signById, topicById, topics, waitsFor } from './signs';
 
 export function Safety() { const { s } = useForm(); return s.profile.onHold ? <Waiting /> : <Questions />; }
@@ -34,7 +34,7 @@ function Asked({ id, yes, onChange }: { id: string; yes: boolean; onChange: (yes
 
 /** Why workouts wait, what to ask, and what stays open. */
 function Waiting() {
-  const { s, go, home } = useForm(), styles = useStyles(), { hold } = keptOf(s), monday = addDays(TODAY, 5), week = s.workouts.filter((w) => !w.done && w.date >= monday && w.date < addDays(monday, 7)), said = (hold?.items ?? []).map((x) => topicById(x)?.mine ?? (signById(x) ? `I stopped because of this: ${signById(x)!.name.toLowerCase()}.` : '')).filter(Boolean), urgent = hold?.from === 'sign' ? signById(hold.items[0]) : undefined;
+  const { s, go, home } = useForm(), styles = useStyles(), { hold } = keptOf(s), monday = addDays(TODAY, 5), week = s.workouts.filter((w) => !w.done && w.date >= monday && w.date < addDays(monday, 7)), said = (hold ? [] : keptOf(s).sore.filter((x) => x.feel === 'wait').map((x) => `I’ve had trouble with my ${sayPlace(x).replace('your ', '')}, and it may be getting worse.`)).concat((hold?.items ?? []).map((x) => topicById(x)?.mine ?? (signById(x) ? `I stopped because of this: ${signById(x)!.name.toLowerCase()}.` : '')).filter(Boolean)), urgent = hold?.from === 'sign' ? signById(hold.items[0]) : undefined;
   return <Page testID="hold" title="See someone first" footer={<Button testID="been-seen" label="I’ve been seen" onPress={() => go('seen')} />}>
     <Stack gap="s24"><Txt>{hold?.said === 'not-yet' ? 'They said not yet, so your workouts stay closed. Nothing is lost.' : hold?.said === 'unclear' ? 'You didn’t get a clear answer. It’s fine to ask again, with the questions below.' : 'Something you told us means it’s safest to talk to a doctor before you train. Your plan is kept just as it is.'}</Txt>
       {urgent ? <Rows><Row icon="shield-alert" tone="stop" testID="hold-help" title="Is it happening now?" sub="See what to do" onPress={() => go('get-help', { sign: urgent.id })} /></Rows> : null}</Stack>
@@ -54,7 +54,7 @@ export function Seen({ p }: { p: Params }) {
   const save = () => {
     if (!said) return; back();
     if (spot) {
-      const again = (f: Facts) => changeSpot({ ...f, profile: { ...f.profile, limits: [...new Set([...f.profile.limits, ...out])] } }, spot.id, opens ? cleared(spot) : { ask: addDays(TODAY, 7), log: [{ date: TODAY, word: said === 'not-yet' ? 'Seen. They said not yet' : 'Seen. No clear answer' }, ...spot.log] });
+      const again = (f: Facts) => changeSpot({ ...f, profile: leaving(f.profile, out) }, spot.id, opens ? cleared(spot) : { ask: addDays(TODAY, 7), log: [{ date: TODAY, word: said === 'not-yet' ? 'Seen. They said not yet' : 'Seen. No clear answer' }, ...spot.log] });
       change(opens ? `Good. Movements for ${yourPlace(spot)} come back, lighter first.` : `We’ll keep leaving ${yourPlace(spot)} alone.`, again); return;
     }
     if (opens) { home('today'); set((f) => seen(f, said, out)); } else set((f) => seen(f, said));
@@ -67,12 +67,19 @@ export function Seen({ p }: { p: Params }) {
   </SheetBody>;
 }
 
-/** What is hard or not possible. The plan leaves it out and shows what it does instead. */
+const words: readonly [LimitWord, string][] = [['cant', 'I can’t'], ['help', 'I can with help'], ['rather', 'I’d rather not']];
+const wordFor = (x?: LimitWord | null) => words.find(([id]) => id === x)?.[1];
+/** What is hard, in the same three answers as set-up. Each one says what it does to the plan. */
 export function Limits() {
-  const { s, back, change } = useForm(), [on, setOn] = useState<string[]>(s.profile.limits), same = on.length === s.profile.limits.length && on.every((x) => s.profile.limits.includes(x));
-  return <SheetBody testID="limits" footer={<Button testID="save-limits" label="Save" disabled={same} onPress={() => { back(); change('Your plan fits that now.', (f) => settle({ ...f, profile: { ...f.profile, limits: on } })); }} />}>
-    <Txt tone="soft">Turn on anything that’s hard, not possible, or that you’d rather not do. Your plan swaps in something else.</Txt>
-    <Rows>{limitIds.map((x) => <Row key={x} role="checkbox" testID={`limit-${x}`} title={limits[x].name} chosen={on.includes(x)} onPress={() => setOn(on.includes(x) ? on.filter((y) => y !== x) : [...on, x])} />)}</Rows>
+  const { s, back, change } = useForm(), styles = useStyles(), [profile, setProfile] = useState(s.profile), [open, setOpen] = useState<LimitId | null>(null), [avoid, setAvoid] = useState(keptOf(s).avoid), draft = { profile }, same = limitIds.every((x) => limitWord(draft, x) === limitWord(s, x)) && avoid === keptOf(s).avoid;
+  const effect = (x: LimitId) => { const word = limitWord(draft, x); return word === 'cant' ? 'Left out of your plan. We swap in something else.' : word === 'help' ? `Kept, with ${limits[x].help}.` : word === 'rather' ? 'Swapped and not suggested. You can still choose it yourself.' : 'Pick one, or leave it if it’s fine.'; };
+  const save = () => { const fresh = limitIds.filter((x) => limitWord(draft, x) === 'rather' && limitWord(s, x) !== 'rather'); back(); change('Your plan fits that now.', (f) => settle(keep({ ...f, profile: { ...f.profile, limits: profile.limits, helped: profile.helped, rather: profile.rather } }, { avoid: avoid.trim() }), fresh)); };
+  return <SheetBody testID="limits" footer={<Button testID="save-limits" label="Save" disabled={same} onPress={save} />}>
+    <Txt tone="soft">Tap anything that’s hard for you. Your plan works around it.</Txt>
+    <Rows>{limitIds.map((x) => <View key={x}><Row testID={`limit-${x}`} title={limits[x].name} sub={wordFor(limitWord(draft, x))} open={open === x} onPress={() => setOpen(open === x ? null : x)} />
+      {open === x ? <View style={styles.asked}><Chips label={limits[x].name}>{words.map(([id, name]) => <Chip key={id} role="radio" testID={`limit-${x}-${id}`} label={name} on={limitWord(draft, x) === id} onPress={() => setProfile(sayLimit(profile, x, limitWord(draft, x) === id ? null : id))} />)}</Chips><Txt role="meta" tone="soft">{effect(x)}</Txt></View> : null}</View>)}</Rows>
+    <Field label="Has a doctor or therapist told you to avoid anything?" testID="avoid" multiline value={avoid} onChangeText={setAvoid} placeholder="In your own words" />
+    {avoid.trim() ? <Txt role="meta" tone="soft">Form can’t check your plan against this. Skip anything that goes against it.</Txt> : null}
   </SheetBody>;
 }
 const useStyles = makeStyles(({ c }) => ({ asked: { gap: space.s8, paddingLeft: space.s16, paddingBottom: space.s16 }, paper: { backgroundColor: c.stage, borderRadius: size.card, padding: space.s20, gap: space.s16 }, ask: { flexDirection: 'row', gap: space.s12 }, grow: { flex: 1 } }));

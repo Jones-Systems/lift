@@ -17,9 +17,9 @@ import { strongest } from './signs';
 import { sizes } from './tokens';
 
 /** "Hurts when used, since Monday" */
-export const spotLine = (x: Spot) => `${x.stage ? 'Coming back, lighter' : feelWord[x.feel]}. ${daysBetween(x.since, TODAY) ? `Day ${daysBetween(x.since, TODAY) + 1}` : 'Since today'}`;
-const sub: Record<Answer, string> = { gone: 'Movements come back', better: 'A few come back, lighter', same: 'Keep leaving it alone', worse: 'Stop, and see who can look at it' };
-const answers: Answer[] = ['gone', 'better', 'same', 'worse'];
+export const spotLine = (x: Spot) => x.feel === 'careful' ? 'An old spot. We keep it gentle' : `${x.stage ? 'Coming back, lighter' : feelWord[x.feel]}. ${daysBetween(x.since, TODAY) ? `Day ${daysBetween(x.since, TODAY) + 1}` : 'Since today'}`;
+const sub: Record<Answer, string> = { gone: 'Movements come back', better: 'A few come back, lighter', same: 'Keep leaving it alone', worse: 'Stop, and see who can look at it', again: 'Leave it alone, and ask me in a few days' };
+const answers = (x: Spot): Answer[] => (x.feel === 'careful' ? ['gone', 'same', 'again', 'worse'] : ['gone', 'better', 'same', 'worse']);
 
 export function SpotPage({ p }: { p: Params }) {
   const { s, go, back, change } = useForm(), styles = useStyles(), { short } = useLook(), [said, setSaid] = useState<Answer | null>(null), [all, setAll] = useState(false), [again, setAgain] = useState(false), kept = keptOf(s), spot = kept.sore.find((x) => x.id === p.spot), asks = !!spot && (again || due(spot));
@@ -29,23 +29,23 @@ export function SpotPage({ p }: { p: Params }) {
   const save = () => {
     if (!said) return; setAgain(false);
     if (said === 'worse') { change(`We’ll leave ${mine} alone.`, (f) => answerSpot(f, spot, said)); setSaid(null); return; }
-    const over = said !== 'same' && (spot.feel === 'sore' || (spot.stage === 2 && said === 'gone')); if (over) back(); else setSaid(null);
-    change(over ? `Good. Everything for ${mine} is back.` : said === 'same' ? `Noted. We’ll ask again on ${longDay(nextAsk())}.` : said === 'gone' ? 'Good. Movements are back, lighter at first.' : 'Good. A few movements are back, lighter.', (f) => answerSpot(f, spot, said));
+    const over = said !== 'same' && said !== 'again' && (spot.feel === 'sore' || spot.feel === 'careful' || (spot.stage === 2 && said === 'gone')); if (over) back(); else setSaid(null);
+    change(over ? `Good. Everything for ${mine} is back.` : said === 'same' ? (spot.feel === 'careful' ? 'Noted. We’ll keep it gentle there.' : `Noted. We’ll ask again on ${longDay(nextAsk())}.`) : said === 'again' ? `We’ll leave ${mine} alone.` : said === 'gone' ? 'Good. Movements are back, lighter at first.' : 'Good. A few movements are back, lighter.', (f) => answerSpot(f, spot, said));
   };
   const nextAsk = () => addDays(TODAY, ASK.hurts);
-  return <Page testID="spot" kicker={spot.since === TODAY ? 'Since today' : `Since ${longDay(spot.since)}, ${shortDate(spot.since)}`} footer={spot.feel === 'wait' ? <Button testID="been-seen" label="I’ve been seen" onPress={() => go('seen', { spot: spot.id })} /> : !asks ? <Button kind="quiet" testID="ask-again" label="Something changed" onPress={() => setAgain(true)} /> : <Button testID="save-answer" label={said ? 'Save' : 'Pick how it is first'} disabled={!said} onPress={save} />} title={titlePlace(spot)}>
+  return <Page testID="spot" kicker={spot.since === TODAY ? 'Since today' : `Since ${longDay(spot.since)}, ${shortDate(spot.since)}`} footer={spot.feel === 'wait' ? <Button testID="been-seen" label="I’ve been seen" onPress={() => go('seen', { spot: spot.id })} /> : !asks ? <Button kind="quiet" testID="ask-again" label="It changed" onPress={() => setAgain(true)} /> : <Button testID="save-answer" label={said ? 'Save' : 'Pick how it is first'} disabled={!said} onPress={save} />} title={titlePlace(spot)}>
     <Figure tall={sizes.pick} near={short ? sizes.closeShort : sizes.close} picked={spot} />
-    {spot.feel === 'wait' ? <Section title={sign?.urgency === 'today' ? 'See someone today' : 'See someone about this'}>{sign ? <Steps of={sign.steps} /> : null}</Section>
-      : !asks ? <Note icon="calendar-days" title={spotLine(spot)}>{`We’ll ask again on ${longDay(spot.ask)}.`}</Note> : <Section title="How is it today?">
+    {spot.feel === 'wait' ? <Section title={sign?.urgency === 'today' ? 'See someone today' : 'See someone about this'}>{sign ? <Steps of={sign.steps} /> : <Txt>{`You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Txt>}</Section>
+      : !asks ? <Note icon="calendar-days" title={spotLine(spot)}>{spot.feel === 'careful' ? `We’ll ask again on ${shortDate(spot.ask)}.` : `We’ll ask again on ${longDay(spot.ask)}.`}</Note> : <Section title="How is it today?">
         {long(spot) ? <Note kind="care" icon="shield-check" title="Two weeks is long enough to ask">{`If ${mine} isn’t getting better, have a doctor or physical therapist look at it.`}</Note> : null}
-        <Rows label="How it is">{answers.map((x) => <Row key={x} role="radio" testID={`is-${x}`} title={answerWord[x]} sub={sub[x]} chosen={said === x} onPress={() => setSaid(x)} />)}</Rows></Section>}
-    <Section title={spot.stage ? 'Coming back' : 'What we’re leaving alone'}>
-      {spot.stage ? <Txt tone="soft">{spot.stage === 2 ? 'Everything is back, a little lighter. When it still feels fine, your usual weights return.' : 'What asks a little of it is back, lighter. What leans on it hard can wait.'}</Txt> : <Txt tone="soft">{`These lean on ${mine}. They come back a few at a time.`}</Txt>}
+        <Rows label="How it is">{answers(spot).map((x) => <Row key={x} role="radio" testID={`is-${x}`} title={answerWord[x]} sub={spot.feel === 'careful' && x === 'same' ? 'Keep it gentle there' : spot.feel === 'careful' && x === 'gone' ? 'Stop being careful with it' : sub[x]} chosen={said === x} onPress={() => setSaid(x)} />)}</Rows></Section>}
+    <Section title={spot.stage ? 'Coming back' : spot.feel === 'careful' ? 'What we don’t suggest' : 'What we’re leaving alone'}>
+      {spot.stage ? <Txt tone="soft">{spot.stage === 2 ? 'Everything is back, a little lighter. When it still feels fine, your usual weights return.' : 'What asks a little of it is back, lighter. What leans on it hard can wait.'}</Txt> : <Txt tone="soft">{spot.feel === 'careful' ? `Harder movements that lean on ${mine}. You can still choose them yourself.` : `These lean on ${mine}. They come back a few at a time.`}</Txt>}
       {changed.length ? <Rows>{changed.map((c) => <Row key={c.key} left={<Pic id={c.was.id} playing={false} />} title={nameOf(c.was.id)} sub={c.now ? (c.now.id === c.was.id ? `Lighter for now: ${sayMove(c.now, s.profile.units)}` : `${nameOf(c.now.id)} for now`) : 'Left out for now'} onPress={() => go('movement', { id: c.was.id })} />)}</Rows> : <Txt>Nothing in your plan had to change.</Txt>}
-      {also.length ? <Stack gap="s8"><Button small kind="plain" label={all ? 'Hide the rest' : `${plural(also.length, 'other movement')} we won’t suggest`} icon={all ? 'chevron-up' : 'chevron-down'} onPress={() => setAll(!all)} style={styles.start} />{all ? <Txt tone="soft">{`${listed(also.map((m) => m.name))}.`}</Txt> : null}</Stack> : null}
+      {also.length ? <Stack gap="s8"><Button small kind="plain" label={all ? 'Hide the rest' : `${plural(also.length, changed.length ? 'other movement' : 'movement')} we won’t suggest`} icon={all ? 'chevron-up' : 'chevron-down'} onPress={() => setAll(!all)} style={styles.start} />{all ? <Txt tone="soft">{`${listed(also.map((m) => m.name))}.`}</Txt> : null}</Stack> : null}
     </Section>
-    <Section title="What you’ve told us"><View style={styles.log}>{spot.log.map((x, i) => <View key={`${x.date}-${i}`} accessible style={styles.line}><Txt tone="soft" style={styles.when}>{sayDay(x.date)}</Txt><Txt role="bodyStrong" style={styles.grow}>{x.word}</Txt></View>)}</View></Section>
-    {spot.feel === 'wait' ? null : <Button kind="quiet" testID="drop-spot" label="It’s fine. Put everything back" onPress={() => { back(); change(`Everything for your ${sayPlace(spot).replace('your ', '')} is back.`, (f) => dropSpot(f, spot.id)); }} />}
+    {spot.log.length ? <Section title="What you’ve told us"><View style={styles.log}>{spot.log.map((x, i) => <View key={`${x.date}-${i}`} accessible style={styles.line}><Txt tone="soft" style={styles.when}>{sayDay(x.date)}</Txt><Txt role="bodyStrong" style={styles.grow}>{x.word}</Txt></View>)}</View></Section> : null}
+    {spot.feel === 'wait' ? null : <Button kind="quiet" testID="drop-spot" label={spot.feel === 'careful' ? 'It’s fine now' : 'It’s fine. Put everything back'} onPress={() => { back(); change(`Everything for your ${sayPlace(spot).replace('your ', '')} is back.`, (f) => dropSpot(f, spot.id)); }} />}
   </Page>;
 }
 const useStyles = makeStyles(({ roomy }) => ({ log: { gap: space.s12 }, line: { flexDirection: roomy ? 'column' : 'row', gap: roomy ? 0 : space.s12 }, when: roomy ? {} : sizes.when, grow: { flex: roomy ? undefined : 1 }, start: { alignSelf: 'flex-start', paddingHorizontal: 0 } }));
