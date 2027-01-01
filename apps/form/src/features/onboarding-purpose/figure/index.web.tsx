@@ -15,7 +15,7 @@ export type { FigureMove, MoveFigureProps } from './contract';
 const MODEL = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** Call it on a page before the first figure, so the figure is there at once. It works in idle moments and never holds the page up. */
 export function warmFigure(): void {
-  for (const pair of Object.values(STILLS)) for (const id of [pair.light, pair.deep]) new window.Image().src = Asset.fromModule(id).uri;
+  for (const pair of Object.values(STILLS)) new window.Image().src = Asset.fromModule(pair.light).uri;
   void warm(MODEL).catch(() => undefined);
 }
 const QUIET = { light: PAPER.soft, deep: GROUNDS.welcome.soft } as const;

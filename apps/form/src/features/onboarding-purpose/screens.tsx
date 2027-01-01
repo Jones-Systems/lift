@@ -116,7 +116,7 @@ export function Asks(p: StepProps) {
       <MomentTabs ids={a.moments} value={id} onChange={(x) => { setId(x); setAt(0); }} />
       <Settle key={`${id}${at}`}><Txt as="heading" testID="purpose-demand">{m.asks[at][1]}</Txt></Settle>
       <View style={l.stage}>
-        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall + (a.moments.length < 2 ? S.x64 : 0)} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={version.id === 'carry' ? 'A person standing with two dumbbells' : `A person doing: ${version.name}`} /> : null}
+        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall + (a.moments.length < 2 ? S.x64 : 0)} playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={version.id === 'carry' ? 'A person standing with two dumbbells' : `A person doing: ${version.name}`} /> : null}
         {calm ? null : <Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={[s.round, l.play]} testID="purpose-figure-toggle"><Glyph name={playing ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap>}
       </View>
       <View style={l.stageCap}><Txt as="small" tone="soft">One way: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt><Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2], `The figure: ${FIGURE_CREDIT}`], facts: ['overview'] })} /></View>

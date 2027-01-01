@@ -33,12 +33,10 @@ export function Txt({ as = 'body', tone = 'ink', color, header, center, style, c
 export function LightField({ step, shift = 0 }: { step: StepId; shift?: number }) {
   const { g, calm, easy } = useSkin(), { width, height } = useWindowDimensions(), index = STEP_IDS.indexOf(step);
   const [layers, setLayers] = useState<{ from: Ground; to: Ground }>({ from: g, to: g });
-  const shown = useRef(g), fade = useRef(new Animated.Value(1)).current, at = useRef(new Animated.ValueXY({ x: LIGHT_PATH[index][0] * width, y: LIGHT_PATH[index][1] * height })).current;
+  const fade = useRef(new Animated.Value(1)).current, at = useRef(new Animated.ValueXY({ x: LIGHT_PATH[index][0] * width, y: LIGHT_PATH[index][1] * height })).current;
   useLayoutEffect(() => {
-    // Words change colour at once, so a page that goes from light to deep has to change its tone almost as fast to stay readable.
-    const flip = shown.current.deep !== g.deep; shown.current = g;
-    setLayers((now) => (now.to === g ? now : { from: now.to, to: g })); fade.setValue(calm ? 1 : flip ? 0.5 : 0);
-    if (!calm) Animated.timing(fade, { toValue: 1, duration: flip ? MOTION.flip : MOTION.light, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    setLayers((now) => (now.to === g ? now : { from: now.to, to: g })); fade.setValue(calm ? 1 : 0);
+    if (!calm) Animated.timing(fade, { toValue: 1, duration: MOTION.light, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
   }, [g, calm, fade]);
   useEffect(() => {
     const [x, y] = LIGHT_PATH[index], to = { x: Math.min(1, x + shift * 0.4) * width, y: Math.max(0, y - shift * 0.05) * height };
@@ -178,7 +176,7 @@ export function Chip({ label, on, onPress, testID }: { label: string; on: boolea
 export function Help({ about, onPress, testID }: { about: string; onPress: () => void; testID?: string }) {
   const { g, scale } = useSkin();
   const size = S.help * Math.min(1.6, scale);
-  return <Tap onPress={onPress} testID={testID} accessibilityLabel={`About ${about}`} style={s.helpTarget}><View style={[s.help, { backgroundColor: g.accent, width: size, height: size }]}><Txt as="smallStrong" color={g.deep ? g.base : PAPER.base}>?</Txt></View></Tap>;
+  return <Tap onPress={onPress} testID={testID} accessibilityLabel={`About ${about}`} style={s.helpTarget}><View style={[s.help, { backgroundColor: g.accent, width: size, height: size }]}><Txt as="smallStrong" color={PAPER.base}>?</Txt></View></Tap>;
 }
 
 /** Undo sits next to the thing that changed and says what it was. */

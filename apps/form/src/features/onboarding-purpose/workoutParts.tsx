@@ -49,14 +49,14 @@ export function useAim(first: string): (id: string) => void {
 /* ---------------- light ---------------- */
 
 /** One soft level of light across the whole screen. It is full when a rest begins and has sunk away when the rest is over. */
-export function LevelLight({ level, tone, on, breathing }: { level: Animated.Value; tone: keyof typeof LIGHT; /** While on, the room behind it is a little darker, so the level can be read. */ on: boolean; breathing: boolean }) {
-  const { g, calm, easy } = useSkin(), { width, height } = useWindowDimensions(), breath = useRef(new Animated.Value(1)).current, { from, to, dark } = LIGHT[tone], dim = useRef(new Animated.Value(on ? dark : 0)).current, id = `workout-level-${tone}`;
+export function LevelLight({ level, tone, on, breathing }: { level: Animated.Value; tone: keyof typeof LIGHT; /** While on, the room behind it steps back a little, so the level can be read. */ on: boolean; breathing: boolean }) {
+  const { g, calm, easy } = useSkin(), { width, height } = useWindowDimensions(), breath = useRef(new Animated.Value(1)).current, { from, to, veil } = LIGHT[tone], dim = useRef(new Animated.Value(on ? veil : 0)).current, id = `workout-level-${tone}`;
   useEffect(() => {
     if (calm || !breathing) { breath.setValue(1); return undefined; }
     const loop = Animated.loop(Animated.sequence([timing(breath, BEAT.breathLow, BEAT.breathOut, Easing.inOut(Easing.sin)), timing(breath, 1, BEAT.breathIn, Easing.inOut(Easing.sin))]));
     loop.start(); return () => loop.stop();
   }, [breathing, calm, breath]);
-  useEffect(() => { if (calm) dim.setValue(on ? dark : 0); else timing(dim, on ? dark : 0, BEAT.rise).start(); }, [on, dark, calm, dim]);
+  useEffect(() => { if (calm) dim.setValue(on ? veil : 0); else timing(dim, on ? veil : 0, BEAT.rise).start(); }, [on, veil, calm, dim]);
   if (easy) return null;
   const tall = height * W.waves;
   return (
