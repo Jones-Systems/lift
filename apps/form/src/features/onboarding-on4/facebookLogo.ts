@@ -1,0 +1,3 @@
+// The f logo exactly as Meta publishes it in its iOS SDK (facebook-ios-sdk, _FBLogo.swift). Copyright (c) Meta Platforms, Inc.
+// and affiliates. Used only on the Continue with Facebook button. Do not redraw or recolor it.
+export const FB_LOGO = { box: '0 0 1366 1366', path: 'M1365.33 682.67C1365.33 305.64 1059.69 0 682.67 0C305.64 0 0 305.64 0 682.67C0 1023.41 249.64 1305.83 576 1357.04L576 880L402.67 880L402.67 682.67L576 682.67L576 532.27C576 361.17 677.92 266.67 833.85 266.67C908.54 266.67 986.67 280 986.67 280L986.67 448L900.58 448C815.78 448 789.33 500.62 789.33 554.61L789.33 682.67L978.67 682.67L948.4 880L789.33 880L789.33 1357.04C1115.69 1305.83 1365.33 1023.41 1365.33 682.67Z' } as const;

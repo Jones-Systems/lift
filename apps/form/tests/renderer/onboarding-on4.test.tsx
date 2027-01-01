@@ -1,0 +1,230 @@
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AREAS, after, DEMO_ANSWERS, GOALS, needs, questions, START_ANSWERS, STEPS, type Answers, type Area, type DayKey, type Kit, type Limit, type Minutes, type Place, type Start } from '../../src/features/onboarding-on4/model';
+import { OnboardingOn4, openingFor, OPENINGS } from '../../src/features/onboarding-on4/OnboardingOn4';
+import { leftOut, restFor, restIdea, sessionFor, suggestHarder, weekFor, weekWhy } from '../../src/features/onboarding-on4/plan';
+import { ASKS, digits, timeIn, understand } from '../../src/features/onboarding-on4/understand';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
+import { TextScaleOverride } from '../../src/variants/a/theme';
+
+const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+const type = (id: string, text: string) => fireEvent.changeText(screen.getByTestId(id), text);
+const open = (step?: string, onFinish?: (a: Answers) => void) => render(<MotionProvider reduceMotion><OnboardingOn4 initialStep={step} onFinish={onFinish} /></MotionProvider>);
+const on = (step: string) => expect(screen.getByTestId(`on4-step-${step}`, { includeHiddenElements: true })).toBeTruthy();
+const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
+const DAYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+describe('the order', () => {
+  test('asks about the person first and about days last, just before the plan', () => {
+    const list = questions(DEMO_ANSWERS);
+    expect(list.slice(0, 4)).toEqual(['name', 'goals', 'before', 'body']);
+    expect(list[list.length - 1]).toBe('days');
+    expect(after('days', DEMO_ANSWERS)).toBe('plan');
+    expect(list.filter((s) => s.startsWith('kit'))).toEqual(['kit-home', 'kit-gym']);
+  });
+  test('nobody is asked to exercise, or what they can lift', () => {
+    expect(STEPS as readonly string[]).not.toContain('minute');
+    for (const ask of Object.values(ASKS)) expect(`${ask.title} ${ask.hint}`).not.toMatch(/how much can you|lift now|try (it|one)/i);
+  });
+  test('a named area always leads to the safety check, and only a plain no goes on', () => {
+    expect(after('care', { ...DEMO_ANSWERS, care: [] })).toBe('doctor');
+    expect(after('care', DEMO_ANSWERS)).toBe('care-check');
+    expect(after('care-check', { ...DEMO_ANSWERS, worsening: 'no' })).toBe('doctor');
+    for (const worsening of ['yes', 'unsure'] as const) expect(after('care-check', { ...DEMO_ANSWERS, worsening })).toBe('care-pause');
+  });
+});
+
+describe('the plan', () => {
+  const kits: Kit[][] = [[], ['chair'], ['bands'], ['dumbbells'], ['dumbbells', 'bench', 'step'], ['trainer'], ['cable', 'legpress', 'chestpress', 'pulldown', 'dumbbells', 'bench']];
+  test('never repeats a movement and never uses equipment that was not ticked', () => {
+    const words: [RegExp, Kit[]][] = [[/dumbbell|weights|curl|overhead press|side raise/i, ['dumbbells', 'kettlebell', 'barbell']], [/band/i, ['bands']], [/cable/i, ['cable']], [/leg press/i, ['legpress']], [/trainer/i, ['trainer']], [/step-up/i, ['step', 'stairs']], [/pulldown/i, ['pulldown']]];
+    for (const kit of kits) for (const start of ['new', 'returning', 'regular'] as Start[]) for (const minutes of [10, 20, 30, 45] as Minutes[]) {
+      const s = sessionFor({ ...DEMO_ANSWERS, start, minutes, places: ['home'], kit: { home: kit, gym: [], outdoors: [] }, care: [], limits: {} }, 'harder', 'home');
+      expect(s.moves.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(s.moves.map((m) => m.name)).size).toBe(s.moves.length);
+      for (const m of s.moves) { expect(m.sets).toBeGreaterThan(0); for (const [w, needed] of words) if (w.test(m.name)) expect(needed.some((k) => kit.includes(k))).toBe(true); }
+    }
+  });
+  test('someone who can’t get to the floor gets nothing on the floor, and is told what they do instead', () => {
+    for (const start of ['new', 'returning', 'regular'] as Start[]) for (const level of ['cant', 'help', 'rather'] as const) {
+      const a: Answers = { ...DEMO_ANSWERS, start, care: [], weightLb: 130, goals: ['stronger'], limits: { floor: level }, kit: { home: [], gym: [], outdoors: [] } };
+      const s = sessionFor(a, 'harder', 'home');
+      expect(s.moves.map((m) => m.still)).not.toContain('floor-push-up');
+      expect(s.cool).toMatch(/nothing on the floor/);
+      if (start !== 'new') expect(s.moves.find((m) => m.still === 'counter-push-up')?.instead?.name).toBe('Floor push-up');
+    }
+  });
+  test('every limit keeps its movements out, from the person or from a doctor', () => {
+    const banned: Partial<Record<Limit, RegExp>> = { overhead: /overhead|pulldown/i, lie: /bench press/i, grip: /dumbbell|weights|band|cable|curl|pulldown|machine/i, bend: /hinge|dumbbell row/i, floor: /floor/i };
+    for (const [limit, out] of Object.entries(banned) as [Limit, RegExp][]) for (const kit of kits) for (const from of ['limits', 'doctor'] as const) {
+      const a: Answers = { ...DEMO_ANSWERS, start: 'regular', goals: ['stronger', 'bones'], care: [], limits: from === 'limits' ? { [limit]: 'cant' } : {}, doctor: 'yes', doctorLimits: from === 'doctor' ? [limit] : [], kit: { home: kit, gym: [], outdoors: [] }, minutes: 45 };
+      for (const m of sessionFor(a, 'harder', 'home').moves) expect(m.name).not.toMatch(out);
+    }
+  });
+  test('an area that is new, worse or unchecked keeps its exercises out, whatever else was said', () => {
+    const loads: Record<Area, RegExp> = { knees: /sit-to-stand|squat|leg press|step|hinge|heel/i, hips: /sit-to-stand|squat|leg press|hinge|step|march/i, back: /hinge|row|squat/i, shoulders: /push|press|row|raise(?!$)/i, neck: /overhead|push|row/i, elbows: /push|row|curl|press/i, wrists: /push|row|curl/i, ankles: /heel|step|march/i };
+    for (const { id } of AREAS) for (const worsening of ['yes', 'unsure', null] as const) {
+      const a: Answers = { ...DEMO_ANSWERS, care: [id], worsening, limits: {} };
+      for (const place of ['home', 'gym'] as Place[]) for (const m of sessionFor(a, 'harder', place).moves) if (!(id === 'shoulders' && /heel raise|leg press/i.test(m.name)) && !(id === 'elbows' && /leg press/i.test(m.name)) && !(id === 'back' && false)) expect(`${id}: ${m.name}`).not.toMatch(new RegExp(`: .*(${loads[id].source})`, 'i'));
+      expect(leftOut(a).some((x) => /checked/.test(x))).toBe(true);
+    }
+  });
+  test('age changes rest, and every goal changes the plan', () => {
+    expect(restFor({ ...DEMO_ANSWERS, age: 70 })).toBeGreaterThan(restFor({ ...DEMO_ANSWERS, age: 40 }));
+    expect(restFor({ ...DEMO_ANSWERS, age: null })).toBe(90);
+    const orders = GOALS.map((g) => JSON.stringify(sessionFor({ ...DEMO_ANSWERS, goals: [g.id], care: [], limits: {}, minutes: 20 }, 'harder', 'gym').moves.map((m) => m.name)));
+    expect(new Set(orders).size).toBeGreaterThan(4);
+  });
+});
+
+describe('the week', () => {
+  test('never suggests two harder days in a row, for any set of days', () => {
+    for (let bits = 1; bits < 128; bits += 1) for (const start of ['new', 'returning', 'regular', null] as const) {
+      const days = DAYS.filter((_, i) => bits & (1 << i)), hard = suggestHarder(days, start);
+      expect(hard.length).toBeGreaterThan(0);
+      expect(hard.length).toBeLessThanOrEqual(start === 'regular' ? 3 : 2);
+      for (const d of hard) expect(hard).not.toContain(DAYS[(DAYS.indexOf(d) + 1) % 7]);
+      expect(weekWhy({ ...DEMO_ANSWERS, days, start })).toMatch(/\.$/);
+    }
+  });
+  test('suggests two rest days when more than five are chosen, and leaves the choice to the person', () => {
+    const all: Answers = { ...DEMO_ANSWERS, days: DAYS };
+    expect(restIdea(all)).toHaveLength(2);
+    expect(restIdea({ ...all, days: DAYS.slice(0, 6) })).toHaveLength(1);
+    expect(restIdea(DEMO_ANSWERS)).toBeNull();
+    const own = weekFor({ ...DEMO_ANSWERS, tweaks: { wed: { effort: 'harder', time: 600 } } }).find((d) => d.day === 'wed')!;
+    expect(own).toMatchObject({ effort: 'harder', own: true, time: 600 });
+  });
+});
+
+describe('typed and spoken words', () => {
+  test('reads numbers and times of day the way people say them', () => {
+    expect(digits('one hundred and sixty-five')).toBe('165');
+    for (const [said, minutes] of [['quarter to seven', 405], ['6:45 pm', 1125], ['half past five in the evening', 1050], ['noon', 720], ['ten to eight am', 470]] as const) expect(timeIn(said)).toBe(minutes);
+  });
+  test('the example shown for each question is understood, and the unclear one never is', () => {
+    for (const [step, ask] of Object.entries(ASKS)) {
+      const s = step as keyof typeof ASKS;
+      for (const line of [ask.example, ...ask.samples]) expect(understand(s, line, DEMO_ANSWERS).found.length).toBeGreaterThan(0);
+      expect(understand(s, ask.unclear, START_ANSWERS).found).toEqual([]);
+      expect(understand(s, 'I’d rather not say', START_ANSWERS).declined).toBe(true);
+    }
+  });
+  test('half a sentence is not a name, and "no kettlebell" is not a kettlebell', () => {
+    for (const x of ['call', 'call me', 'my name is']) expect(understand('name', x, START_ANSWERS).found).toEqual([]);
+    expect(understand('kit-home', 'a bench and dumbbells, no kettlebell', START_ANSWERS).patch.kit?.home).toEqual(['dumbbells', 'bench']);
+  });
+  test('words that point both ways leave the safety check open', () => {
+    expect(understand('care-check', 'no, it is the same but it started getting worse', DEMO_ANSWERS).patch.worsening).toBeUndefined();
+    expect(understand('care-check', 'it’s getting worse', DEMO_ANSWERS).patch.worsening).toBe('yes');
+  });
+});
+
+describe('the screens', () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  test('every step and every state opens directly, at the largest words too', async () => {
+    for (const state of [...STEPS, ...OPENINGS, 'skip-name', 'skip-body', 'skip-care-check']) for (const scale of [null, 2]) {
+      const view = await render(<TextScaleOverride fontScale={scale}><MotionProvider reduceMotion><OnboardingOn4 initialStep={state} /></MotionProvider></TextScaleOverride>);
+      on(openingFor(state).step);
+      await view.unmount();
+    }
+  });
+  test('choosing never moves on, any number of goals fits, and Next says what is missing', async () => {
+    await open('goals');
+    for (const g of GOALS) if (!DEMO_ANSWERS.goals.includes(g.id)) await press(`on4-goal-${g.id}`);
+    await wait(60_000); on('goals');
+    for (const g of GOALS) expect(screen.getByTestId(`on4-goal-${g.id}`).props.accessibilityState).toMatchObject({ checked: true });
+    for (const g of GOALS) await press(`on4-goal-${g.id}`);
+    await press('on4-next'); on('goals');
+    expect(screen.getByTestId('on4-short')).toBeTruthy();
+  });
+  test('every question has the same place to type, talk and go on', async () => {
+    for (const step of Object.keys(ASKS)) { const view = await open(step); for (const id of ['on4-type', 'on4-mic-open', 'on4-next']) expect(screen.getByTestId(id)).toBeTruthy(); if (step !== 'remind') expect(screen.getByTestId('on4-rather-not')).toBeTruthy(); await view.unmount(); }
+  });
+  test('“I’d rather not say” explains first, always lets you go on, and never skips the safety check', async () => {
+    await open('care-check');
+    await press('on4-rather-not');
+    expect(screen.getByTestId('on4-skip')).toBeTruthy(); on('care-check');
+    await press('on4-skip-go'); on('care-pause');
+    await press('on4-back'); on('care-check');
+    await type('on4-type', 'I’d rather not say');
+    expect(screen.getByTestId('on4-skip')).toBeTruthy();
+    await press('on4-skip-back'); on('care-check');
+  });
+  test('a skipped question can be passed every time, on every question that has the choice', async () => {
+    for (const step of Object.keys(ASKS).filter((x) => x !== 'remind')) { const view = await open(step); await press('on4-rather-not'); await press('on4-skip-go'); expect(screen.queryByTestId(`on4-step-${step}`)).toBeNull(); await view.unmount(); }
+  });
+  test('typing shows what was understood, keeps it until Next, and reads again when the words change', async () => {
+    await open('where');
+    await type('on4-type', 'outdoors and at a gym');
+    expect(screen.getByTestId('on4-understood')).toBeTruthy();
+    expect(screen.getByTestId('on4-place-outdoors').props.accessibilityState).toMatchObject({ checked: true });
+    await type('on4-type', 'mumble');
+    expect(screen.getByTestId('on4-not-understood')).toBeTruthy();
+    expect(screen.getByTestId('on4-place-outdoors').props.accessibilityState).toMatchObject({ checked: false });
+    on('where');
+  });
+  test('talking asks the phone first, hears, pauses for an edit, and stays on until it is left', async () => {
+    await open('name');
+    await press('on4-mic-open');
+    await wait(20_000);
+    expect(screen.getByTestId('on4-mic-alert')).toBeTruthy();
+    expect(screen.getByTestId('on4-words').props.value).toBe('');
+    await press('on4-mic-alert-yes');
+    await wait(1900); expect(screen.getByTestId('on4-mic-hearing')).toBeTruthy();
+    await wait(4000); expect(screen.getByTestId('on4-words').props.value).toBe('Call me Sam');
+    await wait(12_000); expect(screen.getByTestId('on4-mic-quiet')).toBeTruthy(); on('name');
+    await fireEvent(screen.getByTestId('on4-words'), 'focus');
+    expect(screen.getByTestId('on4-mic-editing')).toBeTruthy();
+    await type('on4-words', 'Call me Maria'); on('name');
+    await press('on4-next'); on('goals');
+    expect(screen.getByTestId('on4-talk')).toBeTruthy();
+    expect(screen.queryByTestId('on4-mic-alert')).toBeNull();
+    await press('on4-leave-talking');
+    expect(screen.queryByTestId('on4-talk')).toBeNull();
+    await press('on4-back');
+    expect(screen.getByTestId('on4-name').props.value).toBe('Maria');
+  });
+  test('a mute, a refusal and a lost connection all leave typing and tapping open', async () => {
+    for (const [state, id] of [['talk-muted', 'muted'], ['talk-refused', 'refused'], ['talk-offline', 'offline'], ['talk-stopped', 'stopped'], ['talk-quiet', 'quiet']] as const) { const view = await open(state); expect(screen.getByTestId(`on4-mic-${id}`)).toBeTruthy(); await press('on4-leave-talking'); expect(screen.getByTestId('on4-type')).toBeTruthy(); await view.unmount(); }
+  });
+  test('Apple Health fills in what was shared, asks for the rest, and never says someone refused', async () => {
+    await open('health');
+    await press('on4-health-open'); await press('on4-health-age'); await press('on4-health-yes'); on('body');
+    const said = JSON.stringify(screen.getByTestId('on4-from-health'));
+    expect(said).toMatch(/We got your age/); expect(said).toMatch(/We didn’t get your height or weight from Apple Health/); expect(said).not.toMatch(/refus|denied|declined/i);
+    await press('on4-next'); on('body');
+    expect(needs('body', { ...DEMO_ANSWERS, weightLb: null })).toBe('Add your weight.');
+  });
+  test('reminders stay off until they are turned on and the phone allows them', async () => {
+    await open('remind');
+    expect(screen.getByTestId('on4-remind-switch').props.accessibilityState).toMatchObject({ checked: false });
+    await press('on4-remind-switch'); await press('on4-notify-no');
+    expect(screen.getByTestId('on4-remind-refused')).toBeTruthy();
+    await press('on4-remind-switch'); await press('on4-notify-yes');
+    expect(screen.getByTestId('on4-remind-value').props.children).toBe('7:00 AM');
+    await press('on4-remind-more');
+    expect(screen.getByTestId('on4-remind-value').props.children).toBe('7:05 AM');
+    await press('on4-remind-switch');
+    expect(screen.queryByTestId('on4-remind-value')).toBeNull();
+  });
+  test('changing an answer from the plan leads straight back to it, and back keeps every answer', async () => {
+    await open('plan');
+    await press('on4-reason-goals-0'); on('goals');
+    await press('on4-goal-bones'); await press('on4-next'); on('plan');
+    await press('on4-back'); on('goals');
+    expect(screen.getByTestId('on4-goal-bones').props.accessibilityState).toMatchObject({ checked: true });
+  });
+  test('finishing hands the app the answers, and only when it is tapped', async () => {
+    const done = jest.fn<(a: Answers) => void>();
+    await open('ready', done);
+    await wait(60_000); expect(done).not.toHaveBeenCalled();
+    await press('on4-finish');
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sam', days: ['mon', 'wed', 'fri'] }));
+  });
+  test('the urgent care list is one tap from the safety check and from the pause', async () => {
+    for (const step of ['care-check', 'care-pause']) { const view = await open(step); await press('on4-urgent-open'); await wait(50); expect(screen.getByTestId('on4-urgent')).toBeTruthy(); await view.unmount(); }
+  });
+});

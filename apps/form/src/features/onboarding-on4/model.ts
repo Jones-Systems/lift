@@ -1,7 +1,8 @@
 // ON4 model: the order of screens, the answers, and the small rules that read them. Pure data and functions.
 // The person comes first; days come last, just before the plan. Nothing is stored or sent, and nobody exercises here.
-import { DAY_KEYS, DAY_NAMES, type DayKey } from '../shared/controls/model';
-export { DAY_KEYS, DAY_NAMES, type DayKey };
+export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+export type DayKey = (typeof DAY_KEYS)[number];
+export const DAY_NAMES: Record<DayKey, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 
 export const STEPS = ['hello', 'signin', 'name', 'goals', 'before', 'health', 'body', 'where', 'kit-home', 'kit-gym', 'kit-outdoors', 'moves', 'care', 'care-check', 'care-pause', 'doctor', 'days', 'plan', 'save', 'remind', 'ready'] as const;
 export type Step = (typeof STEPS)[number];
@@ -23,7 +24,7 @@ export type Provider = 'apple' | 'google' | 'facebook';
 export type HealthResult = 'all' | 'some' | 'none' | 'skipped';
 export type DayTweak = Readonly<{ effort?: Effort; time?: number }>;
 /** Questions someone chose not to answer. Each opened the pop-up first. */
-export type Passed = 'name' | 'age' | 'body' | 'moves' | 'care' | 'doctor' | 'goals' | 'before' | 'where' | 'kit' | 'days';
+export type Passed = 'name' | 'goals' | 'before' | 'body' | 'where' | 'kit' | 'moves' | 'care' | 'care-check' | 'doctor' | 'days';
 
 export type Answers = Readonly<{
   name: string; nameFrom: Provider | null; signedIn: Provider | null;
@@ -36,13 +37,13 @@ export type Answers = Readonly<{
   doctor: 'no' | 'yes' | null; doctorNote: string; doctorLimits: readonly Limit[]; doctorAreas: readonly Area[];
   days: readonly DayKey[]; minutes: Minutes; /** Usual start, in minutes after midnight. */ time: number; tweaks: Readonly<Partial<Record<DayKey, DayTweak>>>;
   remind: 'off' | 'on' | 'refused'; remindAt: number | null; remindDays: readonly DayKey[] | null; remindEach: Readonly<Partial<Record<DayKey, number>>>;
-  passed: readonly Passed[]; easier: boolean;
+  passed: readonly Passed[];
 }>;
 
 export const START_ANSWERS: Answers = {
   name: '', nameFrom: null, signedIn: null, goals: [], goalNote: '', start: null, age: null, heightIn: null, weightLb: null, unit: 'lb', health: null, fromHealth: [],
   places: [], kit: { home: [], gym: [], outdoors: [] }, kitNone: {}, kitNote: {}, limits: {}, limitsNone: false, care: [], careNone: false, worsening: null,
-  doctor: null, doctorNote: '', doctorLimits: [], doctorAreas: [], days: [], minutes: 30, time: 7 * 60 + 30, tweaks: {}, remind: 'off', remindAt: null, remindDays: null, remindEach: {}, passed: [], easier: false,
+  doctor: null, doctorNote: '', doctorLimits: [], doctorAreas: [], days: [], minutes: 30, time: 7 * 60 + 30, tweaks: {}, remind: 'off', remindAt: null, remindDays: null, remindEach: {}, passed: [],
 };
 /** What a reviewer sees when a later screen is opened directly. An invented person. */
 export const DEMO_ANSWERS: Answers = {
@@ -155,9 +156,11 @@ export function onward(trail: readonly Step[], a: Answers): Step {
   const more = to === 'care-check' || to === 'care-pause' || (placeOf(to) !== null && (step === 'where' || placeOf(step) !== null));
   return trail.includes('plan') && asked && !more ? 'plan' : to;
 }
+export const passKey = (step: Step): Passed | null => (placeOf(step) ? 'kit' : (['name', 'goals', 'before', 'body', 'where', 'moves', 'care', 'care-check', 'doctor', 'days'] as readonly string[]).includes(step) ? (step as Passed) : null);
 /** What is still needed before Next, in kind words; null when the answer can be confirmed. */
 export function needs(step: Step, a: Answers): string | null {
-  const place = placeOf(step);
+  const place = placeOf(step), passed = passKey(step);
+  if (passed && a.passed.includes(passed)) return null;
   if (step === 'name') return a.name.trim() ? null : 'Tell us your name first.';
   if (step === 'goals') return a.goals.length || a.goalNote ? null : 'Choose at least one.';
   if (step === 'before') return a.start ? null : 'Choose the closest one.';

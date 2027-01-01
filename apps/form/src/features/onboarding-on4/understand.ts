@@ -62,7 +62,7 @@ const GOAL_WORDS: Record<Goal, RegExp> = {
   balance: /\b(balance|steady|steadier|fall|falls|falling|footing|trip\w*)\b/, joints: /\b(joints?|arthritis|stiff\w*)\b/, bones: /\b(bones?|osteo(porosis|penia)|density)\b/, comeback: /\b(back into|come ?back|getting back|get back|after (a|an|my) (break|surgery|illness|injury)|restart\w*|start again)\b/,
 };
 const KIT_WORDS: Record<Kit, RegExp> = {
-  dumbbells: /\b(dumb ?bells?|hand weights?|free weights?)\b/, bands: /\b(resistance bands?|bands?|tubes?|therabands?)\b/, kettlebell: /\bkettle ?bells?\b/, barbell: /\b(bar ?bells?|weight plates?)\b/, rack: /\b(squat rack|power rack|rack|cage)\b/, bench: /\b(weight bench|workout bench|bench(?! press))\b/, chair: /\b(chairs?|stool)\b/, step: /\b(low step|step(?! ?ups?)|stepper|aerobic step)\b/, mat: /\bmats?\b/, pullup: /\b(pull ?-?ups? bar|chin ?-?up bar|monkey bars?)\b/, straps: /\b(straps?|trx|suspension|rings)\b/,
+  dumbbells: /\b(dumb ?bells?|hand weights?|free weights?)\b/, bands: /\b(resistance bands?|bands?|tubes?|therabands?)\b/, kettlebell: /\bkettle ?bells?\b/, barbell: /\b(bar ?bells?|weight plates?)\b/, rack: /\b(squat rack|power rack|rack|cage)\b/, bench: /\b(weight bench|workout bench|(?<!park )bench(?! press))\b/, chair: /\b(chairs?|stool)\b/, step: /\b(low step|step(?! ?ups?)|stepper|aerobic step)\b/, mat: /\bmats?\b/, pullup: /\b(pull ?-?ups? bar|chin ?-?up bar|monkey bars?)\b/, straps: /\b(straps?|trx|suspension|rings)\b/,
   trainer: /\b(full[- ]body (trainer|machine)|home gym|all[- ]in[- ]one|bowflex|total gym|multi ?-?gym)\b/, cable: /\b(cables?|pulleys?|functional trainer)\b/, pulldown: /\b(lat )?pull ?-?downs?\b/, legpress: /\bleg press\b/, chestpress: /\bchest press\b/, rower: /\b(rower|rowing machine|erg)\b/, bike: /\b(bikes?|treadmill|elliptical|cross ?trainer)\b/, stairs: /\b(stairs?|steps|bleachers)\b/, parkbench: /\b(park bench|benches)\b/,
 };
 const LIMIT_WORDS: Record<Limit, RegExp> = {
@@ -101,7 +101,7 @@ export function understand(step: Step, raw: string, base: Answers): Heard {
 
   if (step === 'name') {
     const m = /(?:my name is|my name's|i am|i'm|im|call me|it's|it is|this is|name is)\s+([a-zà-ÿ'-]+(?: (?!and|but|or|please|thanks)[a-zà-ÿ'-]+)?)/i.exec(text), said1 = (m ? m[1] : text).replace(/[^a-zà-ÿ' -]/gi, '').trim(), words = said1.split(' ');
-    if (!said1 || words.length > 3 || /\b(um|what|why|hello|yes|no|the|not|sure)\b/.test(said1)) return NONE;
+    if (!said1 || words.length > 3 || /^(call|call me|my name|my name is|my|name|i'm|i am|i|it's|this is)$/.test(said1) || /\b(um|what|why|hello|yes|no|the|not|sure)\b/.test(said1)) return NONE;
     const name = /[A-Z]/.test(raw) && !m ? raw.replace(/[^\p{L}' -]/gu, '').trim() : title(said1); return ok([name], { name, nameFrom: null });
   }
   if (step === 'goals') {

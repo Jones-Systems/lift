@@ -58,7 +58,7 @@ const TOUCHES: Record<Pattern, readonly Area[]> = {
   legs: ['knees', 'hips', 'back', 'ankles'], push: ['shoulders', 'wrists', 'elbows', 'neck'], pull: ['shoulders', 'elbows', 'wrists', 'back', 'neck'], hinge: ['back', 'hips', 'knees'],
   step: ['knees', 'hips', 'ankles', 'back'], calf: ['ankles', 'knees'], press: ['shoulders', 'neck', 'elbows', 'wrists', 'back'], arms: ['elbows', 'wrists', 'shoulders'],
 };
-const PATTERN_WORDS: Record<Pattern, string> = { legs: 'leg strength', push: 'pushing', pull: 'pulling', hinge: 'bending and lifting', step: 'stepping and balance', calf: 'heel raises', press: 'overhead work', arms: 'arm work' };
+const PATTERN_WORDS: Record<Pattern, string> = { legs: 'leg strength', push: 'pushing exercises', pull: 'pulling exercises', hinge: 'bending and lifting', step: 'stepping and balance', calf: 'heel raises', press: 'overhead work', arms: 'arm work' };
 const ORDER: Record<Goal, readonly Pattern[]> = {
   everyday: ['legs', 'pull', 'hinge', 'push', 'step', 'calf'], stronger: ['legs', 'push', 'pull', 'hinge', 'press', 'arms'], active: ['step', 'legs', 'pull', 'push', 'hinge', 'calf'], balance: ['step', 'legs', 'calf', 'pull', 'push'],
   joints: ['legs', 'pull', 'push', 'hinge', 'calf'], bones: ['legs', 'hinge', 'press', 'push', 'pull', 'step'], comeback: ['legs', 'push', 'pull', 'step', 'hinge'],
@@ -94,7 +94,7 @@ function blockedBy(o: Option, a: Answers): Limit | null { const l = limitsOf(a);
 
 function choose(pattern: Pattern, a: Answers, kit: readonly Kit[]): { option: Option; instead: PlanMove['instead'] } | { gone: string } | null {
   const held = isHeld(a) ? a.care : [];
-  if (TOUCHES[pattern].some((x) => held.includes(x))) return { gone: `${capital(PATTERN_WORDS[pattern])} waits until your ${areaWords(TOUCHES[pattern].filter((x) => held.includes(x)))} ${held.length > 1 ? 'have' : 'has'} been checked.` };
+  if (TOUCHES[pattern].some((x) => held.includes(x))) return { gone: `No ${PATTERN_WORDS[pattern]} until you’ve had your ${areaWords(TOUCHES[pattern].filter((x) => held.includes(x)))} checked.` };
   const care = careOf(a), able = OPTIONS[pattern].filter((o) => meets(o, kit) && knows(o, a.start) && (o.only?.(a) ?? true));
   const best = able.find((o) => !o.kinder), option = able.find((o) => !blockedBy(o, a) && !(o.strain ?? []).some((x) => care.includes(x)));
   if (!best) return null;
@@ -126,7 +126,7 @@ export function sessionFor(a: Answers, effort: Effort, place: Place): Session {
     const c = choose(pattern, a, kit);
     if (!c || 'gone' in c) continue;
     const o = c.option, seat = seatInches(a), cue = o.still === 'sit-to-stand' && seat ? `${o.cue} A seat near ${seat + (o.kinder ? 3 : 0)} inches high suits you.` : o.cue;
-    moves.push({ pattern, name: o.name, still: o.still ?? null, machine: o.machine ?? null, why: o.kinder ? `${o.kinder} your ${areaWords(careOf(a).filter((x) => TOUCHES[pattern].includes(x)))}.` : o.why, cue, sets: effort === 'harder' ? sets : Math.max(1, sets - 1), reps: pattern === 'step' && o.held ? '20 seconds each side' : '8 to 10', loaded: !!o.loaded, instead: c.instead });
+    moves.push({ pattern, name: o.name, still: o.still ?? null, machine: o.machine ?? null, why: o.kinder ? `${o.kinder} your ${areaWords(careOf(a).filter((x) => TOUCHES[pattern].includes(x)))}.` : o.why, cue, sets: effort === 'harder' ? sets : Math.max(1, sets - 1), reps: pattern === 'step' ? (o.held ? '20 seconds each side' : '8 to 10 each side') : '8 to 10', loaded: !!o.loaded, instead: c.instead });
   }
   const l = limitsOf(a);
   return {
@@ -165,7 +165,7 @@ export const KIT_ADDS: Partial<Record<Kit, string>> = {
   chair: 'sit-to-stands', bands: 'band rows for your back', dumbbells: 'rows, squats and hip hinges with weight', kettlebell: 'rows and hip hinges with weight', barbell: 'hip hinges with weight', bench: 'a bench press, with dumbbells', step: 'step-ups', stairs: 'step-ups', parkbench: 'sit-to-stands',
   trainer: 'a seated press and row', cable: 'cable rows', pulldown: 'lat pulldowns', legpress: 'the leg press', chestpress: 'the chest press',
 };
-export const kitAdds = (kit: Kit): string => (KIT_ADDS[kit] ? `${KIT_NAMES[kit]} marked. That adds ${KIT_ADDS[kit]}.` : `${KIT_NAMES[kit]} marked. We’ll keep it for later workouts.`);
+export const kitAdds = (kit: Kit): string => (KIT_ADDS[kit] ? `${KIT_NAMES[kit]} ticked. That adds ${KIT_ADDS[kit]}.` : `${KIT_NAMES[kit]} ticked. We’ll keep it for later workouts.`);
 
 /* ---------------- harder and lighter days ---------------- */
 
@@ -211,10 +211,18 @@ export function reasonsFor(a: Answers): Reason[] {
   if (a.goals.length || a.goalNote) out.push({ step: 'goals', because: a.goals.length ? `You want ${listWords(a.goals.map((g) => WANTS[g]))}` : `You said: ${a.goalNote}`, so: `${capital(PATTERN_WORDS[order[0]])} and ${PATTERN_WORDS[order[1]]} come first` });
   if (a.start) out.push({ step: 'before', because: a.start === 'new' ? 'You’re new to strength work' : a.start === 'returning' ? 'You’ve done some before' : 'You train most weeks', so: `${setsFor(a) === 3 ? 'Three' : 'Two'} sets on harder days` });
   if (a.age !== null) out.push({ step: 'body', because: `You’re ${a.age}`, so: `${restFor(a)} seconds of rest between sets${a.age >= 65 ? ', and balance work every time' : ''}` });
-  if (a.weightLb !== null) out.push({ step: 'body', because: 'A floor push-up moves about two thirds of your weight', so: a.start === 'new' || heavyPush(a) ? 'You start push-ups at a counter' : 'You can start on the floor if it suits you' });
+  if (a.weightLb !== null) out.push({ step: 'body', because: 'A floor push-up moves about two thirds of your weight', so: a.start === 'new' || heavyPush(a) || limitsOf(a).floor ? 'You start push-ups at a counter' : 'Push-ups can start on the floor' });
   if (l.length) out.push({ step: 'moves', because: `${capital(listWords(LIMITS.filter((x) => a.limits[x.id]).map((x) => x.words)))} ${l.length > 1 ? 'are' : 'is'} hard for you`, so: LIMIT_EFFECT[LIMITS.find((x) => a.limits[x.id])!.id] });
   if (a.care.length) out.push({ step: 'care', because: `Gentle with your ${areaWords(a.care)}`, so: isHeld(a) ? 'Those movements are left out until it’s checked' : careEffect(a, AREAS.find((x) => a.care.includes(x.id))!.id) });
   if (a.doctor === 'yes' && a.doctorNote) out.push({ step: 'doctor', because: `A doctor said: “${a.doctorNote.trim()}”`, so: a.doctorLimits.length || a.doctorAreas.length ? `We keep clear of ${listWords([...a.doctorLimits.map((x) => LIMITS.find((y) => y.id === x)!.words), ...(a.doctorAreas.length ? [`loading your ${areaWords(a.doctorAreas)}`] : [])])}` : 'We can’t read that into the plan ourselves. Show them this plan before you start' });
   if (a.places.length) out.push({ step: 'where', because: `You train ${listWords(a.places.map((p) => PLACES.find((x) => x.id === p)!.at))}`, so: a.places.length > 1 ? 'A version for each place, using what you have there' : 'Only things you told us you have' });
   return out;
+}
+/** When more than five days are chosen: the lighter days to give back to rest, until five are left. */
+export function restIdea(a: Answers): DayKey[] | null {
+  const over = a.days.length - 5; if (over <= 0) return null;
+  const week = weekFor(a), easy = [...week.filter((d) => d.effort === 'lighter').map((d) => d.day)];
+  // Apart from each other, so neither stretch of training gets long.
+  if (over === 2 && easy.length > 1) { const gap = (x: DayKey, y: DayKey) => { const d = Math.abs(DAY_KEYS.indexOf(x) - DAY_KEYS.indexOf(y)); return Math.min(d, 7 - d); }; let best: DayKey[] = easy.slice(-2); for (const x of easy) for (const y of easy) if (gap(x, y) > gap(best[0], best[1])) best = [x, y]; return sortedDays(best); }
+  return sortedDays((easy.length ? easy : a.days.slice()).slice(-over));
 }
