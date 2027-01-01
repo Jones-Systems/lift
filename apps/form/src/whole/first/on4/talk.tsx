@@ -17,7 +17,7 @@ function Wave({ levels, live, on }: { levels: readonly number[]; live: boolean; 
   return <View style={s.wave} accessible accessibilityRole="image" accessibilityLabel={live ? 'Sound level: we can hear a voice' : on ? 'Sound level: quiet' : 'Sound level: the microphone is off'}><Svg width="100%" height={size.wave} viewBox={`0 0 ${size.bars * size.pitch} ${size.wave}`} preserveAspectRatio="none"><Path d={d} stroke={live ? color.accent : on ? color.edge : color.line} strokeWidth={size.bar} strokeLinecap="round" /></Svg></View>;
 }
 type Say = { icon: IconName; tone: Tone; title: string; help?: string };
-function status(v: Voice, got: boolean): Say {
+function status(v: Voice, got: boolean, large: boolean): Say {
   const words = v.text.trim().length > 0;
   const fixed: Partial<Record<Mic, Say>> = {
     ask: { icon: 'mic', tone: 'ink', title: 'Waiting for your OK to use the microphone' },
@@ -30,17 +30,17 @@ function status(v: Voice, got: boolean): Say {
   if (fixed[v.mic]) return fixed[v.mic]!;
   if (v.hearing) return { icon: 'mic', tone: 'accent', title: 'We can hear you' };
   if (v.quiet) return { icon: 'mic', tone: 'warn', title: 'We’re not hearing anything', help: got ? 'If you’re done, press Next. To add more, hold the phone a little closer.' : 'Hold the phone a little closer, check that nothing covers the bottom edge, or speak a bit louder.' };
-  return { icon: 'mic', tone: 'accent', title: words ? 'Listening. Say more, or press Next' : 'Listening. Go ahead' };
+  return { icon: 'mic', tone: 'accent', title: words ? (large ? 'Still listening' : 'Listening. Say more, or press Next') : 'Listening. Go ahead' };
 }
 /** Whether the words were an answer, in words. The same lines serve typing. */
-export function Understood({ heard, text, step, busy }: { heard: Heard; text: string; step: Step; busy?: boolean }) { const s = useS();
+export function Understood({ heard, text, step, busy }: { heard: Heard; text: string; step: Step; busy?: boolean }) { const s = useS(), ui = useUi();
   const ask = ASKS[step]; if (!text.trim() || !ask) return null;
-  if (heard.found.length) return <View style={s.got} accessibilityLiveRegion="polite" testID="on4-understood"><View style={s.gotHead}><Mark on round /><Txt role="smallStrong">{busy ? 'So far we understood' : 'Got it. We understood'}</Txt></View><View style={s.chips}>{heard.found.map((x) => <View key={x} style={s.found}><Txt role="strong">{x}</Txt></View>)}</View></View>;
+  if (heard.found.length) return <View style={s.got} accessibilityLiveRegion="polite" testID="on4-understood"><View style={s.gotHead}><Mark on round /><Txt role="smallStrong">{busy ? 'So far we understood' : ui.large ? 'We understood' : 'Got it. We understood'}</Txt></View><View style={s.chips}>{heard.found.map((x) => <View key={x} style={s.found}><Txt role="strong">{x}</Txt></View>)}</View></View>;
   return busy ? null : <View style={s.miss} accessibilityLiveRegion="polite" testID="on4-not-understood"><Txt role="smallStrong">We have your words, but couldn’t find an answer in them.</Txt><Txt role="small" tone="soft">{`Try something like “${ask.example}”.`}</Txt></View>;
 }
 
 export function TalkView({ step, voice, heard, answered, compact }: { step: Step; compact?: boolean; voice: Voice; heard: Heard; /** What was already answered here, before any words. */ answered: readonly string[] }) { const s = useS(), color = useColor();
-  const ui = useUi(), ask = ASKS[step]!, got = heard.found.length > 0, now = status(voice, got), field = useType('spoken'), [focus, setFocus] = useState(false), input = useRef<TextInput | null>(null), live = voice.mic === 'listening';
+  const ui = useUi(), ask = ASKS[step]!, got = heard.found.length > 0, now = status(voice, got, ui.large), field = useType('spoken'), [focus, setFocus] = useState(false), input = useRef<TextInput | null>(null), live = voice.mic === 'listening';
   const words = useMemo(() => ({ value: voice.text }), [voice.text]);
   useEffect(() => { setFocus(false); }, [step]);
   // With very large words, what was heard would sit below the fold, so the page moves to it as the first word arrives.
@@ -55,7 +55,7 @@ export function TalkView({ step, voice, heard, answered, compact }: { step: Step
         {voice.mic === 'refused' ? null : <Wave levels={voice.levels} live={voice.hearing} on={live} />}
         {voice.mic === 'refused' ? null : (
           <View style={s.gap4}>
-            <Txt role="tiny" tone="soft">{voice.text ? 'Your words. Tap them to change anything.' : 'Your words will show here'}</Txt>
+            <Txt role="tiny" tone="soft">{voice.text ? ui.large ? 'Tap your words to change them' : 'Your words. Tap them to change anything.' : 'Your words will show here'}</Txt>
             <View>
             <Txt role="spoken" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.words, s.sizer, { minHeight: field.lineHeight! * 2 + sp.s20 }]}>{`${voice.text} `}</Txt>
             <TextInput ref={input} testID="on4-words" accessibilityLabel="Your words" accessibilityHint="Edit them here. Listening stops while you do." multiline scrollEnabled={false} allowFontScaling={false} value={words.value} placeholder={answered.length ? `Now: ${answered.join(', ')}` : '…'} placeholderTextColor={color.soft}
@@ -93,6 +93,6 @@ const useS = makeStyles(({ c }) => { const color = paint(c); return {
   card: { backgroundColor: color.card, borderRadius: round.l, borderWidth: size.line, borderColor: color.line, padding: sp.s16, gap: sp.s12 }, status: { flexDirection: 'row', alignItems: 'center', gap: sp.s10 }, wave: { height: size.wave, overflow: 'hidden' },
   /** Hidden words of the same size make the box as tall as what was said. */
   sizer: { opacity: 0 }, over: { ...StyleSheet.absoluteFill }, words: { color: color.ink, borderRadius: round.s, borderWidth: size.edge, borderColor: color.line, paddingHorizontal: sp.s12, paddingVertical: sp.s8, backgroundColor: color.sunk, textAlignVertical: 'top' }, editing: { borderColor: color.accent, backgroundColor: color.card },
-  got: { gap: sp.s8 }, gotHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 }, found: { backgroundColor: color.tint, borderRadius: round.s, paddingHorizontal: sp.s12, paddingVertical: sp.s6 }, miss: { backgroundColor: color.warnTint, borderRadius: round.s, padding: sp.s12, gap: sp.s2 },
+  got: { gap: sp.s8 }, gotHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 }, found: { maxWidth: '100%', backgroundColor: color.tint, borderRadius: round.s, paddingHorizontal: sp.s12, paddingVertical: sp.s6 }, miss: { backgroundColor: color.warnTint, borderRadius: round.s, padding: sp.s12, gap: sp.s2 },
   preview: { gap: sp.s8, borderTopWidth: size.line, borderTopColor: color.line, paddingTop: sp.s12 }, controls: { flexDirection: 'row', gap: sp.s8 }, control: { flexGrow: 1, paddingHorizontal: sp.s12 }, controlWide: { flexGrow: 1, paddingHorizontal: sp.s12 }, faint: { opacity: see.half },
 }; });

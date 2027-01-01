@@ -1,0 +1,146 @@
+{
+  "code": "ON4",
+  "new": false,
+  "title": "Onboarding: Tap, type or talk",
+  "state": "ready",
+  "summary": "The first launch of the whole Form app. You answer by tapping, typing or talking, each answer says what it changes, and you finish on the real Today page with the plan you made.",
+  "changes": [
+    "It is now part of the whole app: the same look, person and movements. Finishing opens Today with your plan, your times and the normal tabs. No exercise is asked for.",
+    "Questions about you come first. Days come last, just before the plan.",
+    "Every question can be answered by tapping, typing or talking from the same place. You see what was understood and can fix your words. Nothing moves on until you press Next.",
+    "Talking has its own view with a live sound wave, and says plainly when it can’t hear you, is muted, was refused or has no connection.",
+    "Your days are suggested as harder or lighter, with the reason. Change any day’s effort or time with one tap. At least two rest days are suggested.",
+    "Tick what you have at home, at a gym and outdoors, in any combination, with home machines and “Something else”.",
+    "A new question asks which movements are hard for you. The plan shows what you do instead, and why.",
+    "“I’d rather not say” always explains what changes first. Sensitive questions say why they are asked. The safety check is as strict as before.",
+    "Reminders use a slider and a large time, can differ by day, and stay off until you turn them on.",
+    "Apple Health is explained before the phone asks. Only what’s missing is asked for. Pounds come first, with a small switch to kilograms."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Opening",
+      "path": "?gallery=1&page=app&chrome=0&first=on4"
+    },
+    {
+      "title": "Your name",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=name"
+    },
+    {
+      "title": "What you want",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=goals"
+    },
+    {
+      "title": "Strength work before",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=before"
+    },
+    {
+      "title": "Apple Health, explained first",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=health"
+    },
+    {
+      "title": "Age, height and weight",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=body"
+    },
+    {
+      "title": "Where you train",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=where"
+    },
+    {
+      "title": "What you have at home",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=kit-home"
+    },
+    {
+      "title": "What your gym has",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=kit-gym"
+    },
+    {
+      "title": "What you can use outdoors",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=kit-outdoors"
+    },
+    {
+      "title": "Movements that are hard",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=moves"
+    },
+    {
+      "title": "Gentle with",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=care"
+    },
+    {
+      "title": "Is it new or worse?",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=care-check"
+    },
+    {
+      "title": "Getting it checked first",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=care-pause"
+    },
+    {
+      "title": "A doctor’s advice",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=doctor"
+    },
+    {
+      "title": "Your days",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=days"
+    },
+    {
+      "title": "Every day chosen",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=days-every-day"
+    },
+    {
+      "title": "Your plan",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=plan"
+    },
+    {
+      "title": "Plan with something held back",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=plan-held"
+    },
+    {
+      "title": "Keep your plan",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=save"
+    },
+    {
+      "title": "Reminders, off",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=remind"
+    },
+    {
+      "title": "Reminders, on",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=remind-on"
+    },
+    {
+      "title": "A different time each day",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=remind-each"
+    },
+    {
+      "title": "Phone said no to reminders",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=remind-refused"
+    },
+    {
+      "title": "All set, then Today",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=ready"
+    },
+    {
+      "title": "Talking",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=talk"
+    },
+    {
+      "title": "Talking: not hearing you",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=talk-quiet"
+    },
+    {
+      "title": "Talking: microphone off",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=talk-refused"
+    },
+    {
+      "title": "Talking: no connection",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=talk-offline"
+    },
+    {
+      "title": "I’d rather not say",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=skip-body"
+    },
+    {
+      "title": "Your plan, largest text",
+      "path": "?gallery=1&page=app&chrome=0&first=on4&state=plan&text=ax2"
+    }
+  ]
+}
