@@ -99,7 +99,7 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {}, cancel: async () => {} }; } },
     '../account/AccountScreens': names, '../cues/CuesScreen': names, '../movements/MovementLibraryScreen': names, '../onboarding/OnboardingFlow': names,
-    '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, ...shellMocks(names),
+    '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names, '../../sign-in/Buttons': names, ...shellMocks(names),
     '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names, '../features/shared/shellChrome': { ReturnAnchor: 'ReturnAnchor' },
     '../features/schedule/useSchedule': { useSchedule: () => ({ view: { status: 'loading' }, command: null, busy: false }) },
     '../variants/a/components': names, '../variants/a/theme': { useTextScale: () => ({ large: false }) },
