@@ -1,12 +1,13 @@
 // The last two pages: a reminder, off until someone turns it on and at any time they like, and where the plan is kept.
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ruler } from '../controls/Ruler';
 import { Say, useLook } from '../look';
 import { buildPlan, DAY_NAMES, listed, timeLabel } from '../model';
-import { Choice, Panel, Question, Wonder } from '../parts';
+import { Choice, Question, Wonder } from '../parts';
 import { Credit, Person } from '../Person';
 import { questionOf, SIGN_IN_GETS } from '../questions';
-import { PROVIDER_NAMES, SignInButtons } from '../signIn';
+import { accountName, SignIn } from '../signIn';
 import { timeFrom } from '../talk/hear';
 import { LIGHT_NAMES, M, person as P, SIZE_NAMES } from '../tokens';
 import type { StepProps } from '../types';
@@ -34,8 +35,9 @@ export function RemindStep({ a, set }: StepProps) {
   );
 }
 
-export function SaveStep({ a, set, ask }: StepProps) {
+export function SaveStep({ a, set, ask, view }: StepProps) {
   const look = useLook();
+  const [email, setEmail] = useState(false);
   const { c } = look;
   const plan = buildPlan(a), first = plan.moves[0];
   const rows = [
@@ -46,22 +48,21 @@ export function SaveStep({ a, set, ask }: StepProps) {
   ];
   return (
     <View style={s.page}>
-      {a.signedIn ? <Question title={questionOf('save', a)}>{`Your plan is kept with your ${PROVIDER_NAMES[a.signedIn]} account, and is waiting on your Today page.`}</Question> : (
+      {a.signedIn ? <Question title={questionOf('save', a)}>{`Your plan is kept with your ${accountName(a.signedIn)} account, and is waiting on your Today page.`}</Question> : (
         <View>
-          <Question title={questionOf('save', a)}>With an account, your plan is safe if you change or lose your phone. Or keep it on this phone only.</Question>
-          <SignInButtons onPick={(signedIn) => set({ signedIn })} />
-          <Wonder label="What do they share with us?" onPress={() => ask(SIGN_IN_GETS)} testID="ets-ask-share" />
+          {email ? null : <Question title={questionOf('save', a)}>With an account, your plan is safe if you change or lose your phone. Or keep it on this phone only.</Question>}
+          <SignIn fresh onDone={(who) => { setEmail(false); view(null); set({ signedIn: who.by }); }} onEmail={(on) => { setEmail(on); view(on ? 'save-email' : null); }} />
+          {email ? null : <Wonder label="What do they share with us?" onPress={() => ask(SIGN_IN_GETS)} testID="ets-ask-share" />}
         </View>
       )}
-      <View style={[s.summary, { backgroundColor: c.tile, borderColor: c.line, borderWidth: c.lineWidth }]}>
+      {email ? null : <View style={[s.summary, { backgroundColor: c.tile, borderColor: c.line, borderWidth: c.lineWidth }]}>
         <View style={s.top}>
           {first && !look.roomy ? <Person pose={first.pose} size={P.level} /> : null}
           <Say role="head" style={s.fill}>{a.name.trim() ? `${a.name.trim()}’s plan` : 'Your plan'}</Say>
         </View>
         {rows.map(([label, value]) => <View key={label} style={s.row}><Say role="small" soft>{label}</Say><Say role="strong">{value}</Say></View>)}
-      </View>
-      {a.signedIn ? <Panel><Say>Sample sign-in: this preview opens no account and sends nothing.</Say></Panel> : null}
-      <Credit />
+      </View>}
+      {email ? null : <Credit />}
     </View>
   );
 }

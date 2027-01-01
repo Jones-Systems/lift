@@ -129,9 +129,12 @@ export function questions(a: Answers): Step[] {
   const kits = (['home', 'gym', 'outdoors'] as const).filter((p) => a.places.includes(p)).map((p) => KIT_STEP[p]);
   return ['name', 'goals', 'before', 'body', 'where', ...(kits.length ? kits : ['kit-home' as Step]), 'moves', 'care', 'doctor', 'days'];
 }
+/** The questions as they are counted on screen. */
+export const numbered = (a: Answers): Step[] => questions(a).flatMap((s, i, all) => (!placeOf(s) ? [s] : placeOf(all[i - 1]) ? [] : ['kit-home' as Step]));
 export function questionNumber(step: Step, a: Answers): number {
   const at: Step = step === 'care-check' || step === 'care-pause' ? 'care' : step === 'health' ? 'body' : step;
-  return questions(a).indexOf(at) + 1;
+  // What someone has is one step, however many places it is asked for, so the total never grows on the way.
+  return numbered(a).indexOf(placeOf(at) ? 'kit-home' : at) + 1;
 }
 export function after(step: Step, a: Answers): Step {
   const kits = questions(a).filter((s) => placeOf(s));

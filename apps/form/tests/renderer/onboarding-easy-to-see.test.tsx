@@ -221,8 +221,29 @@ describe('easy to see: words into answers', () => {
 const reactNative = require('react-native') as typeof import('react-native');
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
 
+/** The shared set waits a moment, as a company's own window would. */
+const signIn = async (by: string) => { jest.useFakeTimers(); try { await press(`sign-in-${by}`); await act(async () => { jest.advanceTimersByTime(1000); }); } finally { jest.useRealTimers(); } };
+
 describe('easy to see: the flow', () => {
   beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+
+  test('a name that comes with an account is there to confirm, and an email asks for one', async () => {
+    const view = await render(<EasyToSee initialState="name-empty" />);
+    await signIn('google');
+    expect(screen.getByText('Is this what we should call you?')).toBeTruthy();
+    expect(screen.getByTestId('ets-name').props.value).toBe('Alex');
+    await view.unmount();
+    await render(<EasyToSee initialState="name-empty" />);
+    await press('sign-in-email');
+    expect(screen.getByTestId('sign-in-create')).toBeTruthy();
+    expect(screen.queryByTestId('ets-next')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('sign-in-email-field'), 'sam@example.com');
+    await fireEvent.changeText(screen.getByTestId('sign-in-password-field'), 'a long passphrase');
+    await signIn('send');
+    expect(screen.getByText('What should we call you?')).toBeTruthy();
+    expect(screen.getByTestId('ets-name').props.value).toBe('');
+    expect(screen.getByTestId('ets-next')).toBeTruthy();
+  });
 
   test('the address opens a step, one of its sub-views, or a look', () => {
     expect(parseState(undefined)).toEqual({ step: 'hello', open: undefined });
@@ -369,7 +390,7 @@ describe('easy to see: in the app', () => {
     await render(<WholeApp first="on7" start={() => launch(null, null, true)} />);
     expect(screen.getByTestId('ets-step-hello')).toBeTruthy();
     await press('ets-returning');
-    await press('ets-apple');
+    await signIn('apple');
     expect(screen.getByTestId('tab-today')).toBeTruthy();
     expect(screen.getByTestId('start').props.accessibilityLabel).toBe(`Start Full body, ${shown.minutes} minutes`);
     for (const move of shown.moves) expect(screen.getByTestId(`today-${move.pose}`)).toBeTruthy();

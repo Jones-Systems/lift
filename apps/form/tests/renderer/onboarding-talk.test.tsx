@@ -182,6 +182,12 @@ describe('what the app keeps', () => {
   });
 });
 
+test('"Easier to see" never makes larger text smaller', () => {
+  const made = { told: SAMPLE, large: true, place: 'home' } as const;
+  expect(resultOf(made)).toMatchObject({ textSize: 'large', palette: 'clear' });
+  expect(resultOf(made, 1.94).textSize).toBeUndefined();
+});
+
 describe('movements someone cannot or would rather not do', () => {
   const limited = (how: Told['limits']['how']): Told => ({ ...SAMPLE, minutes: 45, limits: { state: 'some', how, doctor: '' } });
   test('change the plan, in every place', () => {

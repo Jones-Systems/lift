@@ -12,7 +12,7 @@ export type StepProps = {
   go: (step: StepId) => void;
   /** Sub-view asked for in the address, such as `plan-open`. */
   open?: string;
-  /** Names a sub-view for the page that frames a review, or null when it closes. */
+  /** Names a sub-view for the page that frames a review, or null when it closes. One ending in `-email` has its own button, so Next steps aside. */
   view: (name: string | null) => void;
 };
 

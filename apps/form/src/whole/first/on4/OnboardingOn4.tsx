@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useW
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../../features/shared/icons';
 import { SystemAlert } from './alerts';
-import { before, DEMO_ANSWERS, needs, onward, passKey, questionNumber, questions, START_ANSWERS, STEP_NAMES, STEPS, type Answers, type Passed, type Step } from './model';
+import { before, DEMO_ANSWERS, needs, onward, passKey, questionNumber, numbered, START_ANSWERS, STEP_NAMES, STEPS, type Answers, type Passed, type Step } from './model';
 import { SCREENS, type P, type Parts } from './plan-screens';
 import { BeforeQ, BodyQ, CareCheckQ, CareQ, DoctorQ, GoalsQ, KitQ, MovesQ, NameQ, PortalHost, WhereQ, type Q } from './questions';
 import { TalkControls, TalkView, Understood } from './talk';
@@ -109,7 +109,7 @@ function Flow({ opening, onScreen, onFinish }: { opening: Opening; onScreen?: (n
   const [granted, setGranted] = useState(opening.answers.remind === 'on');
   const confirm = () => { if (leaving && !granted) { setAsking(true); return; } next(); };
 
-  const toPlan = trail.slice(0, -1).includes('plan') && questionNumber(step, a) > 0, at = questionNumber(step, a), all = questions(a).length, Question = QUESTIONS[step], missing = ask ? needs(step, a) : null;
+  const toPlan = trail.slice(0, -1).includes('plan') && questionNumber(step, a) > 0, at = questionNumber(step, a), all = numbered(a).length, Question = QUESTIONS[step], missing = ask ? needs(step, a) : null;
   const q: Q = { step, a, set, go }, screen = SCREENS[step];
   const skipping = skip ? skipWords(step, a) : null;
   return (

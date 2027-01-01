@@ -5,6 +5,7 @@ import { SimulatedChrome } from '../variants/a/frame';
 import { L, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../variants/a/theme';
 import { screens } from './areas';
 import { Catch, TroubleLine, troubleRoom } from './areas/account/Trouble';
+import { isStandIn } from './core/standIns';
 import { Coach } from './areas/people/Coach';
 import { noOneYet } from './areas/people/groups';
 import { allDone, nameOf } from './core/facts';
@@ -41,7 +42,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
   if (s.first) {
     const First = (first && firstLaunches[first]) || firstLaunches.simple;
-    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => { const next = fromFirst(facts, result); return { ...next, areas: { ...next.areas, coach: { notes: [], ...next.areas.coach }, people: { ...noOneYet, ...next.areas.people } } }; })} /><SimulatedChrome /></View>;
+    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => { const next = fromFirst(facts, result); return { ...next, areas: { ...next.areas, coach: { notes: [], ...next.areas.coach }, people: { ...noOneYet, ...next.areas.people } } }; })} />{First === firstLaunches.simple ? <Placeholder /> : null}<SimulatedChrome /></View>;
   }
   const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered, trouble = troubleRoom(s, scale);
   const dock = size.tabs + SAFE_BOTTOM + trouble + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
@@ -61,7 +62,9 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
   </View>;
 }
 
-const Screen = ({ route }: { route: Route }) => { const { Component } = screens[route.name]; return <Catch><Component p={route.p} /></Catch>; };
+const Screen = ({ route }: { route: Route }) => { const { Component } = screens[route.name]; return <Catch><Component p={route.p} />{isStandIn(route.name) ? <Placeholder /> : null}</Catch>; };
+/** Draws nothing. The review page looks for it and marks the screen as one that only holds a place. */
+const Placeholder = () => <View testID="placeholder-screen" pointerEvents="none" />;
 
 /** Every screen stays as it was left, so going back finds the same scroll and the same open rows. */
 function Stack({ routes, showing, spot, cover, pin }: { routes: Route[]; showing: boolean; cover?: boolean; pin?: (key: string, height: number) => void; spot: Omit<Spot, 'showing' | 'canBack' | 'pin'> }) {
