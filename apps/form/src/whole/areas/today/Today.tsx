@@ -10,6 +10,7 @@ import { Person, Pic } from '../../person';
 import { useSpot } from '../../place';
 import { Crew } from '../people/Crew';
 import { groups, peopleStart } from '../people/groups';
+import { BodyWeek } from '../snacks/BodyWeek';
 import { Week } from './Week';
 import { sizes } from './tokens';
 
@@ -43,6 +44,7 @@ export function Today() {
         </Buttons>}
       </Section> : null}
     {crew ? <Section title={crew.name} action="Open" onAction={() => go('group', { id: crew.id })}><Crew group={crew} /></Section> : null}
+    <BodyWeek />
     <Rows><Row icon="zap" title="Five minutes for hips" sub="A short session, any time" onPress={() => go('snacks')} testID="today-snack" />
       {crew ? null : <Row icon="users-round" title="Work out with people you know" sub="Start a group or join one" onPress={() => go('people')} />}</Rows>
     {w && !done && lastTime(s, w.moves[0].id) ? <Section title="Last time you did this"><Stack gap="s20">{w.moves.slice(0, 2).map((m) => <LastTime key={m.key} id={m.id} named />)}</Stack></Section> : null}

@@ -3,7 +3,8 @@
 import { movementById } from '../../movements/data/movements';
 import { AREAS, areasPhrase, type InjuryArea } from '../onboarding/model';
 import { GEAR, toolsOf, type Gear, type Place } from './gear';
-import { avoids, limitOf, limitsIn, type LimitId, type Limits, type Need } from './limits';
+import { answerFor, limitIds, limits as appLimits, spotsFrom } from '../../whole/core/care';
+import { avoids, limitOf, limitsIn, type LimitId, type Level, type Limits, type Need } from './limits';
 import type { LightId, SizeStep } from './tokens';
 
 export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -167,35 +168,35 @@ const PARTS: Readonly<Record<SlotId, { plain: string; loads: readonly InjuryArea
   ] },
   push: { plain: 'Pushing', loads: ['shoulder', 'elbow-wrist', 'neck'], options: [
     { pose: 'overhead-press', tool: 'dumbbells', adds: ['upper-back', 'lower-back'], needs: ['overhead', 'grip'], cues: ['Start with the weights at your shoulders.', 'Press up until your arms are long, then lower slowly.'], feel: 'Shoulders and arms' },
-    { pose: 'floor-press', tool: 'dumbbells', needs: ['floor', 'lying', 'grip'], cues: ['Lie down, knees bent, elbows on the floor.', 'Press up, then lower slowly.'], feel: 'Chest and arms' },
+    { pose: 'floor-press', tool: 'dumbbells', needs: ['floor', 'lie', 'grip'], cues: ['Lie down, knees bent, elbows on the floor.', 'Press up, then lower slowly.'], feel: 'Chest and arms' },
     { pose: 'incline-push-up', tool: 'bench', needs: ['bend'], cues: ['Hands on the bench, body in one long line.', 'Lower your chest toward it, then push away.'], feel: 'Chest and arms' },
     { pose: 'wall-push-up', tool: 'none', cues: ['Hands on the wall at chest height.', 'Bend your elbows, then push the wall away.'], feel: 'Chest and arms' },
   ] },
   pull: { plain: 'Pulling', loads: ['shoulder', 'upper-back', 'elbow-wrist', 'neck'], options: [
     { pose: 'bent-over-row', tool: 'dumbbells', adds: ['lower-back'], needs: ['grip', 'bend'], cues: ['Lean forward from your hips, back long.', 'Pull both elbows up past your ribs, then lower slowly.'], feel: 'Between your shoulder blades' },
-    { pose: 'supported-row', tool: 'dumbbells', or: 'kettlebell', beside: 'bench', adds: ['lower-back', 'knee'], needs: ['grip', 'bend', 'kneeling'], cues: ['One hand and one knee on the bench, back long.', 'Pull your elbow up past your ribs.'], feel: 'Between your shoulder blades' },
-    { pose: 'back-lift', tool: 'none', adds: ['lower-back'], needs: ['floor', 'lying'], cues: ['Lie face down, arms by your sides.', 'Lift your chest just off the floor, pause, then lower.'], feel: 'Along your upper back' },
+    { pose: 'supported-row', tool: 'dumbbells', or: 'kettlebell', beside: 'bench', adds: ['lower-back', 'knee'], needs: ['grip', 'bend', 'kneel'], cues: ['One hand and one knee on the bench, back long.', 'Pull your elbow up past your ribs.'], feel: 'Between your shoulder blades' },
+    { pose: 'back-lift', tool: 'none', adds: ['lower-back'], needs: ['floor', 'lie'], cues: ['Lie face down, arms by your sides.', 'Lift your chest just off the floor, pause, then lower.'], feel: 'Along your upper back' },
   ] },
   hinge: { plain: 'Back of the legs', loads: ['lower-back', 'hip'], options: [
     { pose: 'dumbbell-hinge', tool: 'dumbbells', adds: HELD, needs: ['bend', 'grip'], cues: ['Push your hips back, as if closing a door.', 'Keep the weights close to your legs.'], feel: 'Back of your thighs' },
-    { pose: 'glute-bridge', tool: 'none', adds: ['neck'], needs: ['floor', 'lying'], cues: ['Lie on your back, knees bent, feet flat.', 'Lift your hips until your body makes one line, then lower.'], feel: 'Seat and back of your thighs' },
+    { pose: 'glute-bridge', tool: 'none', adds: ['neck'], needs: ['floor', 'lie'], cues: ['Lie on your back, knees bent, feet flat.', 'Lift your hips until your body makes one line, then lower.'], feel: 'Seat and back of your thighs' },
     { pose: 'hip-hinge', tool: 'none', needs: ['bend'], cues: ['Hands on hips. Push your hips back.', 'Stop when you feel a gentle stretch, then stand.'], feel: 'Back of your thighs' },
   ] },
   middle: { plain: 'Middle and hips', loads: ['lower-back'], options: [
-    { pose: 'bird-dog', tool: 'none', adds: ['knee', 'shoulder', 'elbow-wrist', 'hip'], needs: ['floor', 'kneeling'], cues: ['On hands and knees, back flat.', 'Reach one arm and the other leg long, then swap.'], feel: 'Your middle and seat' },
-    { pose: 'dead-bug', tool: 'none', adds: ['neck', 'hip'], needs: ['floor', 'lying'], cues: ['Lie on your back, arms and knees up.', 'Lower one arm and the other leg, then swap.'], feel: 'Your middle' },
+    { pose: 'bird-dog', tool: 'none', adds: ['knee', 'shoulder', 'elbow-wrist', 'hip'], needs: ['floor', 'kneel'], cues: ['On hands and knees, back flat.', 'Reach one arm and the other leg long, then swap.'], feel: 'Your middle and seat' },
+    { pose: 'dead-bug', tool: 'none', adds: ['neck', 'hip'], needs: ['floor', 'lie'], cues: ['Lie on your back, arms and knees up.', 'Lower one arm and the other leg, then swap.'], feel: 'Your middle' },
     { pose: 'side-leg-lift', tool: 'none', adds: ['hip', 'ankle-foot', 'knee'], needs: ['balance'], cues: ['Stand tall, one hand on a wall if you like.', 'Lift one leg out to the side, then lower slowly.'], feel: 'The side of your hips' },
   ] },
   calves: { plain: 'Ankles and calves', loads: ['ankle-foot'], options: [
     { pose: 'calf-raise', tool: 'none', cues: ['One hand on a wall or the back of a chair.', 'Rise onto your toes, then lower slowly.'], feel: 'Your calves' },
   ] },
   carry: { plain: 'Carrying and marching', loads: ['hip', 'knee', 'ankle-foot'], options: [
-    { pose: 'suitcase-carry', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back', 'neck'], needs: ['grip', 'standing'], cues: ['One weight at your side, like a suitcase.', 'Walk slowly without leaning.'], feel: 'Your sides and grip', seconds: 30 },
+    { pose: 'suitcase-carry', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back', 'neck'], needs: ['grip', 'stand'], cues: ['One weight at your side, like a suitcase.', 'Walk slowly without leaning.'], feel: 'Your sides and grip', seconds: 30 },
     { pose: 'standing-march', tool: 'none', needs: ['balance'], cues: ['Hold a chair or the wall if you want to.', 'Lift one knee, pause, then the other.'], feel: 'Hips and middle', seconds: 30 },
   ] },
 };
-/** Every move is in the app's library and goes by its name there, so a move reads the same here, on Today and in a workout. */
-export const SLOTS = Object.fromEntries(Object.entries(PARTS).map(([id, part]) => [id, { ...part, options: part.options.map((option) => ({ ...option, name: movementById[option.pose].name })) }])) as unknown as Readonly<Record<SlotId, { plain: string; loads: readonly InjuryArea[]; options: readonly Option[] }>>;
+/** Every move is in the app's library, goes by its name there and asks for at least what the app says it asks for, so a move reads the same here, on Today and in a workout. */
+export const SLOTS = Object.fromEntries(Object.entries(PARTS).map(([id, part]) => [id, { ...part, options: part.options.map((option) => ({ ...option, name: movementById[option.pose].name, needs: limitIds.filter((id) => option.needs?.includes(id) || appLimits[id].out(movementById[option.pose])) })) }])) as unknown as Readonly<Record<SlotId, { plain: string; loads: readonly InjuryArea[]; options: readonly Option[] }>>;
 
 const ORDER: readonly SlotId[] = ['legs', 'push', 'pull', 'hinge', 'middle', 'calves', 'carry'];
 /** The part each reason puts first. "Get stronger" looks for one that uses a weight; see `weighted`. */
@@ -228,6 +229,11 @@ export const waiting = (a: Answers): boolean => needsCheck(a) && (a.places.lengt
 export function doctorLimits(a: Pick<Answers, 'doctor' | 'doctorNote'>): readonly LimitId[] {
   return a.doctor === 'yes' ? limitsIn(a.doctorNote) : [];
 }
+/** The same answers in the app's words: its three lists, with a doctor's advice as firm as a "can't". */
+export function saidFor(a: Answers) {
+  const all = allLimits(a), said = (level: Level) => limitIds.filter((id) => all[id] === level);
+  return { limits: said('cannot'), helped: said('help'), rather: said('rather') };
+}
 /** What the person said and what their doctor said, together. The stricter one counts. */
 function allLimits(a: Answers): Limits {
   return { ...a.limits, ...Object.fromEntries(doctorLimits(a).map((id) => [id, 'cannot' as const])) };
@@ -252,10 +258,13 @@ function draft(a: Answers, place: Place): Draft {
   const adds = (option: Option) => !!option.adds?.some((area) => a.areas.includes(area));
   const ruledOut = (option: Option) => !!option.needs?.some((need) => avoids(limits, need));
   const hard = (option: Option) => (option.needs ?? []).filter((need) => limitOf(limits, need) === 'help');
+  // The rest of the app asks this before it offers anything, so the first plan holds nothing it would leave out.
+  const who = { profile: { name: '', units: a.unit, onHold: false, ...saidFor(a) }, areas: { body: { sore: spotsFrom(a.areas, rest) } } };
+  const suits = (option: Option) => { const { is } = answerFor(who, option.pose); return is === 'yes' || is === 'help'; };
   /** The version a slot opens with, or the one Swap has reached. None when nothing in it suits this body. */
   const pickFor = (slot: SlotId, swap: number): { pick: Option; swapCount: number } | null => {
     // A version that loads a sore area, or asks for something this body can't do, is never offered, not even by Swap.
-    const usable = SLOTS[slot].options.filter((option) => toolFor(option) && !adds(option) && !ruledOut(option));
+    const usable = SLOTS[slot].options.filter((option) => toolFor(option) && !adds(option) && !ruledOut(option) && suits(option));
     if (!usable.length) return null;
     // Sore areas, easier bending as a reason, and first-timers' legs and presses begin with the gentlest version; Swap offers the others.
     const gentle = loadsSlot(slot) || (start === 'new' && (slot === 'legs' || (slot === 'hinge' && a.goals.includes('ease'))));
@@ -286,7 +295,7 @@ function draft(a: Answers, place: Place): Draft {
     const sides = !!movementById[pick.pose].perSide, full = sides ? 8 : 10;
     const sets = Array.from({ length: setCount }, (_, i): PlanSet => pick.seconds ?? (i === setCount - 1 && setCount > 2 ? full - 2 : full));
     const care = sore ? `Kept small and slow for your ${soreWords(a.areas.filter((area) => area === 'other' || SLOTS[slot].loads.includes(area)))}. Stop if it hurts.` : null;
-    const help = [...hard(pick), ...(limitOf(limits, 'standing') ? (['standing'] as const) : [])].map((need) => HELP[need]).filter((words, i, all) => all.indexOf(words) === i).join(' ') || null;
+    const help = [...hard(pick), ...(limitOf(limits, 'stand') ? (['stand'] as const) : [])].map((need) => HELP[need]).filter((words, i, all) => all.indexOf(words) === i).join(' ') || null;
     return [{ slot, part: SLOTS[slot].plain, name: pick.name, pose: pick.pose, tool, cues: pick.cues, feel: pick.feel, sets: a.edits[pick.name] ?? sets, unit: pick.seconds ? 'seconds' : 'times', sides, focus: isFocus, care, help, fit: tool === 'chair' ? seatWords(a.heightCm, a.unit) : null, swapCount }];
   }).slice(0, count);
   return { moves, resting, order };
@@ -301,18 +310,18 @@ export function seatWords(heightCm: number | null, unit: Unit): string | null {
 
 /** What makes a movement someone can do with help possible in this plan. */
 const HELP: Readonly<Record<Need, string>> = {
-  floor: 'Have a sturdy chair beside you, or someone with you, to get down and up.', kneeling: 'Put a folded towel or cushion under your knees.', lying: 'Put a pillow under your head, and roll to your side to get up.',
+  floor: 'Have a sturdy chair beside you, or someone with you, to get down and up.', kneel: 'Put a folded towel or cushion under your knees.', lie: 'Put a pillow under your head, and roll to your side to get up.',
   overhead: 'Go only as high as feels easy.', bend: 'Keep a chair in front of you to hold on to.', grip: 'Use the lightest one, and put it down whenever you like.',
-  standing: 'Sit down between sets.', balance: 'Keep one hand on a wall or a sturdy chair.',
+  stand: 'Sit down between sets.', balance: 'Keep one hand on a wall or a sturdy chair.',
 };
 
 const DOCTOR_SAID: Readonly<Record<LimitId, string>> = {
-  floor: 'getting down to the floor', kneeling: 'kneeling', lying: 'lying down', overhead: 'reaching overhead', bend: 'bending forward', grip: 'gripping', standing: 'standing for long', balance: 'balancing on one leg',
+  floor: 'getting down to the floor', kneel: 'kneeling', lie: 'lying down', overhead: 'reaching overhead', bend: 'bending forward', grip: 'gripping', stand: 'standing for long', balance: 'balancing on one leg',
 };
 const SAID: Readonly<Record<Need, Readonly<Record<'cannot' | 'rather', string>>>> = {
-  floor: { cannot: 'You can’t get down to the floor', rather: 'You’d rather not get down to the floor' }, kneeling: { cannot: 'You can’t kneel', rather: 'You’d rather not kneel' }, lying: { cannot: 'You can’t lie down for this', rather: 'You’d rather not lie down' },
+  floor: { cannot: 'You can’t get down to the floor', rather: 'You’d rather not get down to the floor' }, kneel: { cannot: 'You can’t kneel', rather: 'You’d rather not kneel' }, lie: { cannot: 'You can’t lie down for this', rather: 'You’d rather not lie down' },
   overhead: { cannot: 'You can’t reach overhead', rather: 'You’d rather not reach overhead' }, bend: { cannot: 'You can’t bend forward', rather: 'You’d rather not bend forward' },
-  grip: { cannot: 'You can’t grip a weight', rather: 'You’d rather not grip a weight' }, standing: { cannot: 'You can’t stand for long', rather: 'You’d rather not stand for long' }, balance: { cannot: 'You can’t balance on one leg', rather: 'You’d rather not balance on one leg' },
+  grip: { cannot: 'You can’t grip a weight', rather: 'You’d rather not grip a weight' }, stand: { cannot: 'You can’t stand for long', rather: 'You’d rather not stand for long' }, balance: { cannot: 'You can’t balance on one leg', rather: 'You’d rather not balance on one leg' },
 };
 
 const optionNamed = (slot: SlotId, name: string) => SLOTS[slot].options.find((option) => option.name === name);
@@ -337,8 +346,8 @@ function changesIn(a: Answers, place: Place, now: Draft): Change[] {
   });
 }
 const NEED_HELP: Readonly<Record<Need, string>> = {
-  floor: 'Getting down to the floor takes some help', kneeling: 'Kneeling takes some help', lying: 'Lying down takes some help', overhead: 'Reaching overhead takes some help', bend: 'Bending takes some help',
-  grip: 'Gripping takes some help', standing: 'Standing for long takes some help', balance: 'Balancing takes some help',
+  floor: 'Getting down to the floor takes some help', kneel: 'Kneeling takes some help', lie: 'Lying down takes some help', overhead: 'Reaching overhead takes some help', bend: 'Bending takes some help',
+  grip: 'Gripping takes some help', stand: 'Standing for long takes some help', balance: 'Balancing takes some help',
 };
 
 /** The gentler or different version someone with this limit gets, for showing it beside the question. */

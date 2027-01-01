@@ -13,8 +13,8 @@ import type { StepProps } from '../types';
 
 /** What changes for this person because of one limit, in one line. */
 function soWhat(a: Answers, id: LimitId, level: Level): string {
-  if (id === 'standing') return 'We’ll have you sit down between sets.';
   const change = insteadOf(a, id);
+  if (id === 'stand') return level !== 'help' && change?.to ? `You’ll get ${change.to.toLowerCase()} instead of ${change.from.toLowerCase()}, and sit down between sets.` : 'We’ll have you sit down between sets.';
   if (level === 'help') return change?.to ? `${change.to} comes before ${change.from.toLowerCase()}, and harder ones say what helps.` : 'Easier moves come first, and harder ones say what helps.';
   return change?.to ? `You’ll get ${change.to.toLowerCase()} instead of ${change.from.toLowerCase()}.` : 'No move in your plan will ask for it.';
 }

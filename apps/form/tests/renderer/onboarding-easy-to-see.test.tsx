@@ -12,7 +12,7 @@ import { firstResult } from '../../src/features/onboarding-easy-to-see/result';
 import { APP_PALETTE, APP_TEXT, LIGHT_IDS, lights, SIZE_STEPS, typeSize } from '../../src/features/onboarding-easy-to-see/tokens';
 import { contrastRatio } from '../../src/features/shared/contrast';
 import { movementById } from '../../src/movements';
-import { fits } from '../../src/whole/core/care';
+import { fits, limits } from '../../src/whole/core/care';
 import { fromFirst, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
@@ -58,7 +58,7 @@ describe('easy to see: the look', () => {
 
 describe('easy to see: movement limits', () => {
   test('a plan never asks for what someone can’t do, would rather not do, or was told to avoid', () => {
-    for (const { id } of LIMITS.filter((item) => item.id !== 'standing')) {
+    for (const { id } of LIMITS) {
       for (const said of [{ limits: { [id]: 'cannot' as const } }, { limits: { [id]: 'rather' as const } }]) {
         const a = answers({ home: ALL, minutes: 45, start: 'regular', ...said });
         const barred = Object.values(SLOTS).flatMap((slot) => slot.options).filter((option) => option.needs?.includes(id)).map((option) => option.name);
@@ -91,7 +91,7 @@ describe('easy to see: movement limits', () => {
     expect(names(a)).toContain('Wall push-up');
     expect(reachable(a)).toContain('Dumbbell floor press');
     expect(buildPlan({ ...a, swaps: { push: reachable(a).includes('Overhead press') ? 2 : 1 } }).moves.find((move) => move.name === 'Dumbbell floor press')?.help).toMatch(/sturdy chair beside you/);
-    expect(buildPlan(answers({ limits: { standing: 'cannot' } })).moves.every((move) => move.help?.includes('Sit down between sets.'))).toBe(true);
+    expect(buildPlan(answers({ limits: { stand: 'cannot' } })).moves.every((move) => move.help?.includes('Sit down between sets.'))).toBe(true);
   });
 });
 
@@ -199,7 +199,7 @@ describe('easy to see: words into answers', () => {
   });
 
   test('limits keep "can’t", "with help" and "rather not" apart, and worsening never guesses', () => {
-    expect(hear('limits', 'I can’t kneel, I’d rather not lie down and I need help to balance', a)?.patch.limits).toEqual({ kneeling: 'cannot', lying: 'rather', balance: 'help' });
+    expect(hear('limits', 'I can’t kneel, I’d rather not lie down and I need help to balance', a)?.patch.limits).toEqual({ kneel: 'cannot', lie: 'rather', balance: 'help' });
     expect(hear('limits', 'None of these', a)?.patch.limitsNone).toBe(true);
     expect(limitsIn('no bending or twisting')).toEqual(['bend']);
     expect(hear('care-check', 'It’s getting worse', a)?.patch.worsening).toBe('yes');
@@ -336,14 +336,23 @@ describe('easy to see: in the app', () => {
   });
 
   test('limits, sore spots, the reminder and the look go with someone', () => {
-    const result = firstResult({ ...SAMPLE, limits: { kneeling: 'rather', balance: 'help' }, doctor: 'yes', doctorNote: 'nothing overhead', remind: 'yes', remindAt: 570, size: 3, light: 'evening', moving: false });
-    expect(result).toMatchObject({ limits: ['kneeling', 'overhead'], sore: ['knee'], remindAt: 570, textSize: 'largest', palette: 'evening', calm: true });
+    const result = firstResult({ ...SAMPLE, limits: { kneel: 'rather', balance: 'help' }, doctor: 'yes', doctorNote: 'nothing overhead', remind: 'yes', remindAt: 570, size: 3, light: 'evening', moving: false });
+    expect(result).toMatchObject({ limits: ['overhead'], rather: ['kneel'], helped: ['balance'], sore: ['knee'], unchecked: false, avoid: 'nothing overhead', remindAt: 570, textSize: 'largest', palette: 'evening', calm: true });
     const facts = fromFirst(sample(), result);
     expect(facts.prefs).toMatchObject({ palette: 'evening', text: 'largest', calm: true });
-    expect(facts.areas.snacks).toMatchObject({ workout: true, at: 570 });
-    expect(facts.areas.body).toMatchObject({ sore: ['knee'] });
+    expect(facts.areas.snacks).toMatchObject({ workout: true, workoutAt: 570 });
+    expect(facts.areas.body).toMatchObject({ sore: [{ place: 'knee', feel: 'careful' }], avoid: 'nothing overhead' });
+    expect(fromFirst(sample(), firstResult({ ...SAMPLE, worsening: 'yes' })).areas.body).toMatchObject({ sore: [{ place: 'knee', feel: 'wait' }] });
     for (const id of ['overhead-press', 'bird-dog']) expect(fits(facts, id)).toBe(false);
-    for (const limit of LIMITS) for (const option of Object.values(SLOTS).flatMap((slot) => slot.options)) if (limit.id !== 'standing' && option.needs?.includes(limit.id)) expect(fits({ areas: {}, profile: { ...facts.profile, limits: [limit.id] } }, option.pose)).toBe(false);
+    for (const limit of LIMITS) for (const option of Object.values(SLOTS).flatMap((slot) => slot.options)) if (limits[limit.id].out(movementById[option.pose])) expect(option.needs).toContain(limit.id);
+  });
+
+  test('the app itself would offer every move in the first plan, whatever is hard or sore', () => {
+    const areas = ['knee', 'hip', 'lower-back', 'shoulder', 'elbow-wrist', 'neck', 'upper-back', 'ankle-foot'] as const, places = { ...SAMPLE, places: ['home', 'gym'] as const, gear: { ...SAMPLE.gear, home: ALL, gym: ALL }, minutes: 45 as const, start: 'regular' as const };
+    for (const area of areas) for (const worsening of ['no', 'yes'] as const) for (const { id } of LIMITS) for (const level of ['cannot', 'help', 'rather'] as const) {
+      const facts = fromFirst(sample(), firstResult({ ...places, areas: [area], worsening, limits: { [id]: level } }));
+      for (const move of facts.workouts.flatMap((workout) => workout.moves)) expect({ area, worsening, id, level, move: move.id, offered: fits(facts, move.id) }).toMatchObject({ offered: true });
+    }
   });
 
   test('with nothing safe to do yet, the app holds every workout and asks for no reminder', () => {
