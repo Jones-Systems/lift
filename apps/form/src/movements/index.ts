@@ -1,5 +1,5 @@
 // The movement library: what it knows about each movement, and the person who shows it. See README.md.
-export type { Family, Gear, Level, LibraryChoiceName, LibraryHost, LibraryKeep, MovementItem, Muscle, Step } from './contract';
+export type { Family, Gear, Level, LibraryChoiceName, LibraryHost, LibraryKeep, MovementItem, Muscle, Said, Step } from './contract';
 export { extremeCare, levelMeans, levelName, levels } from './data/levels';
 export { movementById, movements, searchMovements } from './data/movements';
 export { difference, muscles, partName, parts, works } from './data/muscles';
