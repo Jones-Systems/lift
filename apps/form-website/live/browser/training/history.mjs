@@ -144,11 +144,12 @@ export async function historyView(root,ctx) {
   const find = selector => root.querySelector(selector)
   const form = find('form'), list = find('.history-list'), more = find('[data-more]')
   const split = find('.history-browser'), detail = find('[data-detail]')
+  form.hidden = !sessions.length
   let limit = pageSize, filtered = sessions, selected
   function drawList() {
     find('[role=status]').textContent = filtered.length+' workout'+(filtered.length === 1 ? '' : 's')
     list.innerHTML = historyList(filtered.slice(0,limit),ctx.zone,selected?.id) ||
-      (sessions.length ? 'No workouts match these filters.' : 'Your workouts will appear here.')
+      (sessions.length ? 'No workouts match these filters.' : '<p>Your workouts will appear here.</p><a href="/app/workouts/">Choose a workout</a>')
     more.hidden = limit >= filtered.length
     find('.history-detail').hidden = !selected
   }

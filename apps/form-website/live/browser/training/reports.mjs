@@ -59,11 +59,11 @@ export function metric(data, type, settings, ctx, width, records = new Map()) {
   const name = (id,sessionId) => h(exerciseName(id,sessionId && id.startsWith('cx_') ? records.get(sessionId) : ctx.names))
   const plot = (points, title, unit, kind, bucket) =>
     buildSvgBarChart(points,{ title, unit, kind, bucket, width, tableLabel:'Show table' })
-  if (type === 'streak') return summary('Streak',data.series.streak.weeks+' weeks')
+  if (type === 'streak') return summary('Streak',data.series.streak.weeks+(data.series.streak.weeks===1?' week':' weeks'))
   if (type === 'personal_records') return '<h3>Recent personal records</h3>'+ (data.records.items.map(row =>
     `<p>${name(row.exerciseId,row.sessionId)} · ${h(dayLabel(row.date))} · ${row.kind==='weight'?'Heaviest ':'Estimated 1RM '}${formatWeight(row.kind==='weight'?row.weightKg:row.e1rmKg,ctx.unit)}</p>`).join('') || 'No records yet')
   if (type === 'movement_balance') {
-    const points = data.groups.items.map(row => ({label:row.group,value:row.confirmedSets}))
+    const points = data.groups.items.map(row => ({label:row.group[0].toUpperCase()+row.group.slice(1),value:row.confirmedSets}))
     return (chart ? '<h3>Muscle groups this week</h3>'+plot(points,'Muscle groups this week','sets','balance') :
       '<h3>Sets this week</h3>'+points.map(p => h(p.label)+' '+h(p.value)).join(' · ')) +
       '<small>One set can count for several groups.</small>'

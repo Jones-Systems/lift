@@ -7,7 +7,7 @@ import { setLabel, sessionDetails, civil, historyPath, schedulePath } from '../l
 import { reportPoints, trendsPath } from '../live/browser/training/reports.mjs'
 import { canonicalLoad, displayedLoad, escape } from '../live/browser/training/charts.mjs'
 import { constraints, exerciseFields, exerciseForm, cuePatch, customCommand, catalog } from '../live/browser/training/exercises.mjs'
-import { planDraft, newItem, reorder, planCommand } from '../live/browser/training/plans.mjs'
+import { draftStore, planDraft, newItem, reorder, planCommand } from '../live/browser/training/plans.mjs'
 
 const { buildCalendarGrid, buildSvgBarChart, formatWeight, computeWorkoutDiff, createRestTimerState } = training
 const attack = '"><img src=x onerror="alert(1)"> &\''
@@ -715,4 +715,30 @@ test('calendar keeps every same-day session and offers actions only on the edita
   assert.doesNotMatch(cards[0][2],/<button/)
   assert.match(cards[1][2],/Move.*Change time.*Skip this workout.*Put back/s)
   assert.doesNotMatch(details.innerHTML,/\d{4}-\d{2}-\d{2}/)
+})
+
+test('an unsaved plan draft stays per account, survives bad storage and clears',() => {
+  const values = new Map()
+  const storage = {getItem:k => values.get(k) ?? null,setItem:(k,v) => values.set(k,v),removeItem:k => values.delete(k)}
+  const mine = draftStore('one',storage), draft = {name:'Legs',minutes:30,items:[newItem({id:'x'})]}
+  mine.keep({id:'p',revision:3},draft)
+  assert.deepEqual(mine.read(),{planId:'p',revision:3,draft})
+  assert.equal(draftStore('two',storage).read(),null)
+  values.set('form.plan-draft.one','{broken')
+  assert.equal(mine.read(),null)
+  mine.clear()
+  assert.equal(values.size,0)
+  const blocked = draftStore('one',{getItem() { throw new Error('blocked') },setItem() { throw new Error('blocked') }})
+  blocked.keep(null,draft)
+  assert.equal(blocked.read(),null)
+})
+
+test('the "workout in progress" note on totals appears only while a workout is open',async () => {
+  const { totals } = await import('../live/browser/training/pieces.mjs')
+  for (const session of [null,workout()]) {
+    const node = {insertAdjacentHTML(_,html) { this.innerHTML += html }}
+    await totals(node,{unit:'kg',get:async path => path==='/v1/stats' ? {completedSessions:1,confirmedSets:1,repetitions:1,volumeKg:0,
+      includesActiveConfirmedSets:true} : {session}},false)
+    assert.equal(/in progress/.test(node.innerHTML),Boolean(session))
+  }
 })

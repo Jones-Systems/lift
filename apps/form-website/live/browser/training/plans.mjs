@@ -70,12 +70,13 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
     const current = source?.revision===saved.revision ? source : null
     const note = document.createElement('div')
     note.className = 'tr-card tr-mat'
+    note.dataset.unsaved = ''
     note.innerHTML = `<h3>You have unsaved changes to “${h(saved.draft.name || 'New plan')}”</h3>
       ${saved.planId && !current ? '<p>The saved plan has changed since, so this will open as a new plan.</p>' : ''}
       <div class="tr-row"><button class="tr-primary" data-keep>Keep editing</button><button data-drop>Discard changes</button></div>`
     note.querySelector('[data-keep]').onclick = () => edit(current,false,saved.draft)
     note.querySelector('[data-drop]').onclick = () => { store.clear(); note.remove(); panel.querySelector('h2')?.focus() }
-    panel.prepend(note)
+    header.before(note)
   }
   function overview(plan) {
     dirty = false
@@ -108,12 +109,13 @@ export async function plans(root,ctx,{editPlan,onReturn} = {}) {
     if (busy || !e.target.matches('button') || (dirty && !confirm('Discard unsaved changes?'))) return
     if (e.target.hasAttribute('data-exercises')) ctx.navigate('exercises')
     else if (e.target.hasAttribute('data-new')) { store.clear(); edit() }
-    else { store.clear(); overview(items[e.target.dataset.plan]); panel.querySelector('h2').focus() }
+    else { store.clear(); root.querySelector('[data-unsaved]')?.remove(); overview(items[e.target.dataset.plan]); panel.querySelector('h2').focus() }
   }
   if (editPlan) { list.hidden = true; panel.parentElement.classList.remove('tr-split'); edit(editPlan) }
   else { overview(first); unsaved() }
   function edit(source, duplicate = false, restored) {
     dirty = Boolean(restored)
+    root.querySelector('[data-unsaved]')?.remove()
     const plan = duplicate ? null : source
     const draft = restored ?? planDraft(source,duplicate)
     const changed = () => { dirty = true; store.keep(plan,draft) }
