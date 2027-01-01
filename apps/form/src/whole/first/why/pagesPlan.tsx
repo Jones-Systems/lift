@@ -5,6 +5,7 @@ import { movementById } from '../../../movements';
 import { Credits, Person } from './figure';
 import { useFlow } from './flow';
 import { kitArt } from './kitArt';
+import { SignIn } from '../../SignIn';
 import { n, useC, useZ } from './tokens';
 import { amountOf, buildPlan, dayMoves, DAYS, GEAR, gearOf, goalOf, daySays, inOrder, list, MOVES_IN, onHold, opens, placeOf, PLACES, sentence, SUGGESTED, toggle, weekSays, type DayKey, type Minutes, type Place } from './model';
 import { Ask, Chip, Choice, Field, Frame, Icon, Link, Push, Switch, Tick, Txt, useRoomy } from './parts';
@@ -156,14 +157,6 @@ export function PlanPage() {
   );
 }
 
-const BUTTONS = [
-  { id: 'apple', label: 'Continue with Apple', art: require('./assets/continue-with-apple.png'), ratio: 660 / 132 }, { id: 'google', label: 'Sign in with Google', art: require('./assets/sign-in-with-google.png'), ratio: 564 / 132 }, { id: 'facebook', label: 'Continue with Facebook', art: require('./assets/continue-with-facebook.png'), ratio: 568 / 124 },
-] as const;
-/** Each company's own button, as it supplies it. */
-export function SignIn({ onDone }: { onDone: (id: (typeof BUTTONS)[number]['id']) => void }) {
-  const z = useZ();
-  return <View style={z.signIn}>{BUTTONS.map((b) => <Pressable key={b.id} testID={`on6-sign-${b.id}`} accessibilityRole="button" accessibilityLabel={b.label} onPress={() => onDone(b.id)} style={({ pressed }) => (pressed ? z.pressed : null)}><Image source={b.art} style={{ width: n.official, height: Math.round(n.official / b.ratio) }} resizeMode="contain" accessible={false} /></Pressable>)}<Txt role="body" style={[z.soft, z.centre]}>This preview doesn’t sign you in or save anything.</Txt></View>;
-}
 export function Save() {
   const z = useZ();
   const { a, set, next } = useFlow(), hold = onHold(a), health = a.areas.length > 0 || !!a.avoid;
@@ -176,14 +169,14 @@ export function Save() {
           <Txt role="body" style={z.soft}>{a.keepHealth ? 'It will be saved.' : hold ? 'If it’s off, it stays on this phone. Your plan still waits until you’ve been seen.' : 'If it’s off, it stays on this phone, so Form can still leave out what’s hard or sore.'}</Txt>
         </View>
       ) : null}
-      <SignIn onDone={(id) => { set({ signedIn: id, name: a.name || 'Alex' }); next(); }} />
+      <SignIn fresh onDone={({ by, name }) => { set({ signedIn: by, name: a.name || name || '' }); next(); }} />
     </Frame>
   );
 }
 export function Name() {
-  const { a, set } = useFlow();
+  const { a, set } = useFlow(), [given] = useState(!!a.signedIn && !!a.name);
   return (
-    <Frame title={a.signedIn ? `Shall we call you ${a.name || '…'}?` : 'What should we call you?'} why={a.signedIn ? 'This came from your sign-in. Change it here if you go by something else.' : 'Your coach uses it to talk to you.'} next="Open my plan">
+    <Frame title={given ? `Shall we call you ${a.name || '…'}?` : 'What should we call you?'} why={given ? 'This came from your sign-in. Change it here if you go by something else.' : 'Your coach uses it to talk to you.'} next="Open my plan">
       <Field value={a.name} onChangeText={(name) => set({ name })} placeholder="Your first name" autoCapitalize="words" autoComplete="given-name" accessibilityLabel="Your name" testID="on6-name" />
     </Frame>
   );

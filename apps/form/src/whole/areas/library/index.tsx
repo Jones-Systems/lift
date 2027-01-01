@@ -29,6 +29,7 @@ function useHost(): LibraryHost {
     today: w?.moves.map((m) => m.id) ?? [], calm, showing: spot.showing, during: spot.place === 'cover' && !!s.live, insets: { top: spot.top, bottom: spot.bottom, corner: spot.place === 'page' ? size.coach : 0 },
     keep: { view: kept.view, sort: kept.sort, favorites: s.favorites, limits: kept.limits ?? [s.profile.limits, s.profile.helped ?? [], s.profile.rather ?? [], soreSpots(s)].some((x) => x.length > 0) },
     setKeep: ({ favorites, ...rest }) => { if (favorites) set((facts) => ({ ...facts, favorites: [...favorites] })); if (Object.keys(rest).length) keep(rest); },
+    said: (id) => { const { is, why, help } = answerFor(s, id); return is === 'yes' ? undefined : is === 'never' ? { never: true, words: why! } : { words: (is === 'help' ? help : why)! }; },
     cannotAdd: (id) => closed ?? cannot(s, id), add: closed || !w ? undefined : (id) => {
       set((facts) => addMove(facts, w.id, id));
       return () => set((facts) => { const added = todays(facts)?.moves.filter((m) => m.id === id).at(-1); return added ? removeMove(facts, w.id, added.key) : facts; });

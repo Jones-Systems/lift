@@ -4,7 +4,7 @@ import { answerFor, limitIds, limitWord, soreSpots, spotAt, type LimitId, type L
 import { fromFirst } from '../../core/facts';
 import type { Facts, FirstResult } from '../../core/types';
 import { answer, askFor, begin, type Session } from './coach';
-import { NOTHING, avoids, supported, type CareArea, type Known, type Limit, type Sore, type Units } from './model';
+import { NOTHING, avoids, supported, waiting, type CareArea, type Known, type Limit, type Sore, type Units } from './model';
 import { leaveAlone, makePlan, type Because, type PlanMove } from './plan';
 
 /** Kept in `areas.about`. `planned` is set when the plan in the app was made from this. */
@@ -24,8 +24,8 @@ export function resultOf(known: Known, units: Units): FirstResult {
   const who = { profile: { name: known.name, units, onHold: false, ...care }, areas: { body: { sore: spots } } };
   return {
     name: known.name, planName: plan.second ? 'Legs and balance' : 'Full body', minutes: plan.minutes, days: [...plan.days], units, rest: plan.rest,
-    moves: moved(plan.moves), second: plan.second ? { name: 'Upper body', moves: moved(plan.second) } : undefined,
-    onHold: plan.hold === 'clear', ...care, spots, sore: known.sore.some((x) => x.area === 'other') ? ['other'] : [], avoid: known.avoid.join('. '), about,
+    moves: moved(plan.moves), turns: plan.second ? [{ planName: 'Legs and balance', minutes: plan.minutes, moves: moved(plan.moves) }, { planName: 'Upper body', minutes: plan.minutes, moves: moved(plan.second) }] : undefined,
+    onHold: plan.hold === 'clear', ...care, spots, sore: known.sore.some((x) => x.area === 'other') ? ['other'] : [], check: waiting(known).length > 0, avoid: known.avoid.join('. '), about,
     // The app works out the rest from the words above. These are left out for a reason only the conversation knows.
     leaveOut: leaveAlone(known).filter((id) => ['yes', 'help'].includes(answerFor(who, id).is)),
   };
@@ -53,7 +53,7 @@ export function keep(f: Facts, known: Known): Facts {
     ...f, profile: { ...f.profile, name: known.name || f.profile.name, limits: result.limits ?? [], helped: result.helped, rather: result.rather, leaveOut: was.planned ? result.leaveOut : f.profile.leaveOut, onHold: was.planned ? result.onHold : f.profile.onHold || result.onHold },
     areas: { ...f.areas, about, body: { ...f.areas.body, sore: spotsFor(f, was.known, known), avoid: result.avoid || f.areas.body?.avoid } },
   };
-  const plan = (r: FirstResult) => JSON.stringify([r.moves, r.second, r.days, r.minutes]);
+  const plan = (r: FirstResult) => JSON.stringify([r.moves, r.turns, r.days, r.minutes]);
   if (!was.planned || plan(resultOf(was.known, was.units)) === plan(result)) return next;
   const done = f.workouts.filter((w) => w.done || w.id === f.live?.workoutId), taken = new Set(done.map((w) => w.date)), stamp = f.workouts.length;
   return { ...next, workouts: [...done, ...fromFirst(f, result).workouts.filter((w) => !taken.has(w.date)).map((w) => ({ ...w, id: `${w.id}-${stamp}${done.length}` }))] };

@@ -21,6 +21,10 @@ borders to the body's own creases. The latissimus dorsi, rectus abdominis and
 some other borders are Form-authored and are not part of BodyParts3D. Any screen that shows the model must show the credit stored in
 `anatomy.json` and `figure.json`.
 
+The sign-in button images in `apps/form/assets/signin` are cropped pictures of the
+official Apple, Google and Facebook buttons, not redrawn. They belong to Apple Inc., Google LLC and
+Meta Platforms, Inc., and are here only to show where each sign-in goes.
+
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).
 Dependency licenses remain with their respective packages. Existing licenses
 apply to their covered portions; this snapshot adds no project-wide license.

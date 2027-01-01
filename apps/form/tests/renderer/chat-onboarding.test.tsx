@@ -2,7 +2,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { answerFor, fits, helpFor, sayLimit, soreNames } from '../../src/whole/core/care';
 import { fromFirst } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
@@ -72,7 +72,7 @@ describe('in the app', () => {
   });
   test('typing a whole conversation ends on Today with the plan', async () => {
     await render(<WholeApp first="on20" start={() => launch(null, null, true)} />); const dan = personOf('dan')!;
-    await fireEvent.press(screen.getByTestId('on20-apple')); await fireEvent.changeText(screen.getByTestId('on20-name'), 'Dan'); await fireEvent(screen.getByTestId('on20-name'), 'blur');
+    await fireEvent.press(screen.getByTestId('sign-in-apple')); await waitFor(() => screen.getByTestId('on20-name')); await fireEvent.changeText(screen.getByTestId('on20-name'), 'Dan'); await fireEvent(screen.getByTestId('on20-name'), 'blur');
     for (const ask of ['open', 'floor', 'rest', 'health', 'experience', 'place', 'gear', 'days', 'minutes', 'numbers', 'name'] as const) {
       await fireEvent.changeText(screen.getByTestId('on20-type'), dan.says[ask]!); await fireEvent.press(screen.getByTestId('on20-send'));
       if (ask === 'open') await fireEvent.press(screen.getByTestId('on20-allow-no'));
