@@ -15,7 +15,7 @@ function loader(mocks = {}) {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
       if (name === './client') return { ...load('api/transport.ts'), formApi: null };
-      return load(path.relative(root, path.resolve(path.dirname(file), name + '.ts')));
+      return load(path.relative(root, path.resolve(path.dirname(file), name.endsWith('.ts') ? name : name + '.ts')));
     }, module, module.exports);
     return module.exports;
   }
