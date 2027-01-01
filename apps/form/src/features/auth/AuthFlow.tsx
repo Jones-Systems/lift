@@ -1,7 +1,7 @@
 // sign-in, email and phone (form-onboarding v1). Providers appear only when the server reports them configured
 // AND a client port exists; nothing is simulated. Every success comes from a stored server session.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Keyboard, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
 import { ApiError } from '../../api/client';
 import { phoneChallengeEnd } from '../../api/phoneSignIn';
@@ -14,7 +14,7 @@ import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
 import { isDisabledApiBase } from '../shared/BuildInfo';
 import {
-  Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
+  Art, FieldError, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
 import { PolicyConsent } from '../shared/policyLinks';
 import type { SignInButtons } from './NativeSignInButtons';
@@ -197,6 +197,7 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refusedEmail, setRefusedEmail] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
   const create = mode === 'create';
   const registration = capabilities?.authentication.emailPassword.registration;
@@ -221,6 +222,12 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
       else await auth.signIn(email.trim(), password);
       onAuthenticated();
     } catch (e) {
+      // The form already meets the server's other rules, so only the address can be what it refused.
+      if (e instanceof ApiError && e.code === 'invalid_request') {
+        Keyboard.dismiss(); // On a small phone the keyboard can cover the email field.
+        setRefusedEmail(email.trim());
+        return;
+      }
       if (e instanceof ApiError && (e.code === 'registration_closed' || e.code === 'reserved_email' || e.status === 429)) {
         setError({ text: e.status === 429 ? 'Too many attempts. Please wait before trying again.' :
           e.code === 'registration_closed' ? 'New account registration is closed.' : 'Use a different email address.', field: false });
@@ -248,6 +255,9 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
         ) : null}
         <TextAnswer label="Email" value={email} onChangeText={setEmail} testID="a-email-field" keyboardType="email-address"
           autoComplete="email" textContentType="username" autoCapitalize="none" maxLength={254} />
+        {refusedEmail === email.trim() ? (
+          <View style={{ marginTop: -t.space.s20 }}><FieldError message={COPY.invalidEmail} testID="a-email-field-error" /></View>
+        ) : null}
         <TextAnswer label="Password" value={password} onChangeText={setPassword} testID="a-password-field" secure={!show}
           autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
           autoCapitalize="none" maxLength={128} error={!!error?.field} onSubmitEditing={() => void submit()}
@@ -305,10 +315,7 @@ const PHONE_COPY: Record<string, string> = {
 };
 
 function phoneErrorCopy(error: unknown): string {
-  const known = error instanceof ApiError ? PHONE_COPY[error.code] : undefined;
-  if (known) return known;
-  const text = errorCopy(error);
-  return /^\w+$/.test(text) ? 'That didn’t work. Try again.' : text;
+  return (error instanceof ApiError ? PHONE_COPY[error.code] : undefined) ?? errorCopy(error);
 }
 
 type PhoneOperation = { phase: 'pending' } | { phase: 'retry'; intent: string };

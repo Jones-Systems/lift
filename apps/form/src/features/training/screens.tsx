@@ -206,7 +206,7 @@ export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name,
             ) : activePlan && activeCheck ? (
               block !== firstCard ? null : activeCheck === 'checking' ? <LoadingSkeleton /> :
                 <Notice kind="error" announce text="We couldn’t check for a workout in progress."
-                  action={{ label: TC.tryAgain, captureId: 'a-today-retry-active', onPress: activeCheck.retry }} />
+                  action={{ label: TC.checkActive, captureId: 'a-today-retry-active', onPress: activeCheck.retry }} />
             ) : activePlan ? (
               <>
                 <SessionSummary title={activePlan.name} meta={short
