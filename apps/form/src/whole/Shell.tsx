@@ -53,7 +53,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 }} /></Behind> : null}
     {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
-    {nav.coach ? <Sheet title="Coach" light tall><Coach /></Sheet> : null}
+    {nav.coach ? <Coach /> : null}
     <SimulatedChrome />
   </View>;
 }
@@ -98,12 +98,12 @@ export function CoachButton({ small }: { small?: boolean }) {
   return <Tap testID="coach-button" label="Coach. Talk or type" onPress={() => coach(true)} style={[styles.coach, small && styles.coachSmall]}><Icon name="message-circle" tone={small ? 'ink' : 'onAction'} box={small ? size.icon : 26} /></Tap>;
 }
 
-function Sheet({ title, light, tall, children }: { title: string; /** Lets the screen behind stay readable, because it changes. */ light?: boolean; tall?: boolean; children: ReactNode }) {
+function Sheet({ title, children }: { title: string; children: ReactNode }) {
   const { s, back } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), [at] = useState(() => new Animated.Value(0));
   useEffect(() => { const run = Animated.timing(at, { toValue: 1, duration: motion.settle, useNativeDriver: false }); run.start(); return () => run.stop(); }, [at]);
   return <View style={styles.over} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
-    <Animated.View style={[styles.fill, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} style={[styles.scrim, light && styles.scrimLight]} down={null}><View /></Tap></Animated.View>
-    <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE_TOP - size.sheetTop }, tall && { height: Math.round(height * 0.62) }, { opacity: calm ? at : 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] }) }] }]}>
+    <Animated.View style={[styles.fill, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} style={styles.scrim} down={null}><View /></Tap></Animated.View>
+    <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE_TOP - size.sheetTop }, { opacity: calm ? at : 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] }) }] }]}>
       <View style={styles.sheetHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
       <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE_BOTTOM }}>{children}</SpotContext.Provider>
     </Animated.View>
@@ -126,7 +126,7 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', ...part.tab }, tabMark: { ...part.tabMark, alignItems: 'center', justifyContent: 'center' }, tabOn: { backgroundColor: c.chosen },
   strip: { position: 'absolute', left: space.s12, right: space.s12, bottom: size.tabs + SAFE_BOTTOM + space.s8, minHeight: size.strip + (roomy ? size.strip / 2 : 0), borderRadius: size.radius, backgroundColor: c.stage, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s8, paddingRight: space.s8, borderWidth: size.line, borderColor: c.stageDeep }, stripGo: { ...part.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
   coachSpot: { position: 'absolute', right: size.gutter }, coach: { width: size.coach, height: size.coach, borderRadius: size.coach / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', shadowColor: c.ink, ...part.lifted }, coachSmall: { width: size.target, height: size.target, backgroundColor: c.panel, ...part.flat },
-  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, scrimLight: part.veil,
+  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim },
   sheet: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: size.gutter, paddingRight: space.s12, paddingTop: space.s12, paddingBottom: space.s12 },
   noticeSpot: { position: 'absolute', left: size.gutter, right: size.gutter }, notice: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12, minHeight: size.coach, backgroundColor: c.ink, borderRadius: size.radius, paddingLeft: space.s20, paddingRight: space.s8, paddingVertical: space.s8 },
 }));
