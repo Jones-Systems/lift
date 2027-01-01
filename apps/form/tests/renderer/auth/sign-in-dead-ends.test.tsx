@@ -227,7 +227,7 @@ async function openEmail(api: FormTransport, create: boolean) {
   return onAuthenticated;
 }
 
-test.each([['sign-in', false], ['sign-up', true]] as const)('%s with an incomplete email explains it at the email field', async (_, create) => {
+test.each<[string, boolean]>([['sign-in', false], ['sign-up', true]])('%s with an incomplete email explains it at the email field', async (_, create) => {
   const onAuthenticated = await openEmail(refusing('invalid_request'), create);
   await fill('a-email-field', 'invited@');
   await press(create ? 'Create account' : 'Sign in');
@@ -240,7 +240,7 @@ test.each([['sign-in', false], ['sign-up', true]] as const)('%s with an incomple
   expect(screen.queryByText(guidance)).toBeNull();
 });
 
-test.each([['sign-in', false], ['sign-up', true]] as const)('%s never shows a code the app doesn’t know', async (_, create) => {
+test.each<[string, boolean]>([['sign-in', false], ['sign-up', true]])('%s never shows a code the app doesn’t know', async (_, create) => {
   await openEmail(refusing('a_refusal_added_later', 409), create);
   await fill('a-email-field', email);
   await press(create ? 'Create account' : 'Sign in');
