@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { mountHistoryView, mountScreenView, renderBlocks } from '../../live/browser/training/index.mjs'
 import { home, todayPanel, todayState } from '../../live/browser/training/home.mjs'
 import { detailMarkup, historyList, historyView, matches } from '../../live/browser/training/history.mjs'
-import { reports, metric, trendsPath } from '../../live/browser/training/reports.mjs'
+import { reports, metric, reportTotal, trendsPath } from '../../live/browser/training/reports.mjs'
 import { screenView } from '../../live/browser/training/screen.mjs'
 import { withWorkouts, workoutsSince } from '../../live/browser/training/calendar.mjs'
 import { mountHomeView } from '../../live/browser/training/index.mjs'
@@ -255,4 +255,24 @@ test('a second workout planned today stays reachable after the first is finished
   const state = todayState({today:'2026-01-06',zone:'UTC',plans:[plan,{...plan,id:'p2',name:'Core'}],recent:[workout],
     days:[{date:'2026-01-06',status:'done',planId:'p1'},{date:'2026-01-06',status:'planned',planId:'p2'}]})
   assert.match(todayPanel(state),/Finished.*Also planned today: Core.*See workout/s)
+})
+
+test('one exported total gives each range the figure its report card shows',() => {
+  const rows = n => Array.from({length:n},(_,i) => ({start:'2026-01-05',completedSessions:1,confirmedSets:i+1,repetitions:10,volumeKg:100,
+    ...(i === 0 && {volumeKg:n === 13 ? null : 100})}))
+  const data = n => ({finishedWeeks:0,series:{items:rows(n),streak:{weeks:1},allTime:{completedSessions:40,confirmedSets:90,repetitions:900,volumeKg:5000}},
+    exercise:{exercises:[],items:[{e1rm:{e1rmKg:40}},{e1rm:{e1rmKg:50}}]},exercises:[]})
+  // Twice the periods are read for a comparison. Only the newest ones count.
+  for (const [range,count,sets] of [['weekly',4,10],['weekly',8,26],['monthly',6,21],['90d',13,91],['year',12,78]]) {
+    assert.deepEqual(reportTotal(data(count),'confirmed_sets',range),{value:sets,unit:'',text:String(sets)})
+    assert.match(metric(data(count),'confirmed_sets',{range,viewMode:'cards'},{unit:'kg'},320),new RegExp(`>${sets}</strong>`))
+  }
+  assert.equal(reportTotal(data(4),'volume').text,'400 kg')
+  assert.equal(reportTotal(data(4),'volume','weekly','lb').unit,'lb')
+  assert.equal(reportTotal(data(4),'workouts_completed','all').value,40)
+  assert.equal(reportTotal(data(13),'volume','90d').value,null,'an unmeasured week leaves no total')
+  assert.equal(reportTotal(data(4),'confirmed_sets','90d').value,null,'four weeks are never passed off as thirteen')
+  assert.equal(reportTotal(data(4),'estimated_strength').text,'50 kg')
+  assert.deepEqual(reportTotal(data(4),'streak'),{value:1,unit:'week',text:'1 week'})
+  assert.equal(reportTotal(data(4),'personal_records'),null)
 })
