@@ -284,6 +284,11 @@ function TrainingHome(ctx: TrainingProps) {
   // Membership may unlock these reads while Today stays mounted behind Payment.
   const hasPlus = ctx.entitlements?.active.includes('form_plus') ?? false;
   useEffect(() => { refreshAll(); }, [refreshAll, hasPlus]);
+  // A workout may have been started or finished on another device. One open here looks after itself.
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => { if (state === 'active' && !inWorkout.current) refreshAll(); });
+    return () => listener.remove();
+  }, [refreshAll]);
 
   /** Shown from what is already known, so a read that fails or arrives late cannot hide or replace it. */
   const showFinished = (session: StoredWorkoutSession | WorkoutSession) => {
