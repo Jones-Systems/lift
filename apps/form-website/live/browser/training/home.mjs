@@ -1,8 +1,8 @@
 import { renderBlocks } from './pieces.mjs'
 import { dayLabel, escape as h } from './charts.mjs'
-import { buildCalendarGrid, calendar, civil, historyPath, schedulePath } from './calendar.mjs'
+import { buildCalendarGrid, calendar, civil, historyPath, schedulePath, withWorkouts } from './calendar.mjs'
 import { history, report } from './reports.mjs'
-import { catalog, exerciseName, frozenNames } from './exercises.mjs'
+import { catalog, exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { defaultUiConfig, webShortcuts } from '../studio/schema.mjs'
 
 const illustration = '<svg width="80" height="56" viewBox="0 0 80 56" aria-hidden="true"><circle cx="41" cy="28" r="26" fill="var(--form-glow-sun)"/><path d="M15 17L38 31L63 16M38 31L42 43H62M42 43L17 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="5"/><circle cx="38" cy="17" r="6" fill="currentColor"/></svg>'
@@ -44,8 +44,8 @@ async function startPanel(node,ctx,settings,start) {
     <h2>${h(plan.name)}</h2><p>${h(plan.minutes)} min · ${plan.items.length} movement${plan.items.length===1?'':'s'}</p>
     ${settings.showMovements ? plan.items.map(x => '<p>'+h(moves.find(m => m.id===x.exerciseId)?.name ?? x.exerciseId)+'</p>').join('') : ''}
     ${summary ? '<button data-nav="plans">View plans</button>' :
-      '<button class="tr-primary" data-id="'+h(plan.id)+'">Start workout</button>' +
-      (start && available.length>1 ? '<details><summary>Start another plan</summary>'+available.filter(p => p!==plan)
+      '<button class="tr-primary" data-id="'+h(plan.id)+'">See workout</button>' +
+      (start && available.length>1 ? '<details><summary>Choose another plan</summary>'+available.filter(p => p!==plan)
         .map(p => `<button data-id="${h(p.id)}">${h(p.name)}</button>`).join('')+'</details>' : '')}`
   for (const button of node.querySelectorAll('[data-id]')) button.onclick = () => start ?
     start(available.find(p => p.id===button.dataset.id),false) : ctx.navigate('workouts')
@@ -80,7 +80,7 @@ export function dashboard(root,ctx,screen,start) {
       } else if (type==='workout' || type==='workout_start' || type==='plan_summary') {
         if (type!=='plan_summary') node.classList.add('tr-mat')
         return startPanel(node,ctx,type==='plan_summary'?{...settings,viewMode:'summary'}:settings,start)
-      } else if (type==='recent_workouts') return history(node,ctx,settings.count)
+      } else if (type==='recent_workouts') return history(node,{...ctx,names:await exerciseNames(ctx)},settings.count)
       else if (type==='report') return report(node,ctx,settings)
       else if (type==='greeting') {
         const name = ctx.profile?.name ?? ctx.preferences.name ?? ctx.account?.profile?.name
@@ -109,11 +109,11 @@ export function todayState({ today, zone, session, plans, days, recent }) {
     return { kind:'active', session, next, total, number:Math.min(total,sets.length+1) }
   }
   const last = recent.filter(item => item.completedAt).sort((a,b) => Date.parse(b.completedAt)-Date.parse(a.completedAt))[0]
-  if (last && civil(last.completedAt,zone) === today) return { kind:'finished', session:last }
   const available = plans.filter(item => !item.archived)
-  if (!available.length) return { kind:'new' }
   const planned = days.find(d => d.status === 'planned' && d.date === today)
   const plan = available.find(item => item.id === planned?.planId)
+  if (last && civil(last.completedAt,zone) === today) return { kind:'finished', session:last, plan }
+  if (!available.length) return { kind:'new' }
   if (last && Date.parse(today)-Date.parse(civil(last.completedAt,zone)) >= 14*86400000)
     return { kind:'returning', plan:plan ?? available.find(p => p.id === last.planId) ?? available[0] }
   if (!plan) return { kind:'rest', next:days.find(d => d.status === 'planned' && d.date > today) }
@@ -125,7 +125,7 @@ function weekStrip(today, dates, days) {
     const entries = days.filter(item => item.date === date)
     const status = entries.some(d => d.status === 'done') ? 'Done' : entries.some(d => d.status === 'planned') ? 'Planned' : ''
     return `<li ${date === today ? 'aria-current="date"' : ''}><span>${dayLabel(date,{weekday:'short'})}</span>
-      <strong>${Number(date.slice(-2))}</strong><span aria-label="${status}">${status === 'Done' ? '✓' : status ? '○' : ''}</span></li>`
+      <strong>${Number(date.slice(-2))}</strong><span ${status ? `role="img" aria-label="${status}"` : ''}>${status === 'Done' ? '✓' : status ? '○' : ''}</span></li>`
   }).join('')}</ol>`
 }
 
@@ -142,7 +142,8 @@ export function todayPanel(state, names) {
     const reps = sets.map(set => set.reps ?? set.performance?.reps)
     return `<h2>${h(session.planSnapshot.name)} · Finished</h2><div class="tr-row"><strong>${sets.length} sets</strong>
       ${reps.every(Number.isFinite) ? `<strong>${reps.reduce((a,b) => a+b,0)} reps</strong>` : ''}</div>
-      <a class="tr-primary pill" href="/app/history/#${encodeURIComponent(session.id)}">See this workout</a>`
+      <a class="tr-primary pill" href="/app/history/#${encodeURIComponent(session.id)}">See this workout</a>
+      ${plan ? `<p>Also planned today: ${h(plan.name)}</p><button data-ready>See workout</button>` : ''}`
   }
   return `${kind === 'returning' ? '<p>Good to see you. Pick up where you left off, or start lighter.</p>' : ''}
     <h2>${h(plan.name)}</h2><button class="pill" data-fact aria-live="polite" title="Show next workout fact"></button>
@@ -166,8 +167,9 @@ async function todayHero(node,root,ctx,start,greeting) {
     ctx.get(schedulePath(dates[0],buildCalendarGrid(today,'list',28).at(-1),ctx.zone)),
     ctx.get(historyPath())
   ])
+  const days = withWorkouts(schedule.days,recent.items,schedule.zone ?? ctx.zone)
   const state = todayState({ today,zone:ctx.zone,session:active.session,plans,days:schedule.days,recent:recent.items })
-  const names = new Map((ctx.exercises ?? await catalog(ctx).catch(() => [])).map(item => [item.id,item.name]))
+  const names = await exerciseNames(ctx)
   if (state.next?.exerciseId?.startsWith('cx_')) {
     names.delete(state.next.exerciseId)
     for (const [id,name] of await frozenNames(ctx,state.session.id)) names.set(id,name)
@@ -176,22 +178,23 @@ async function todayHero(node,root,ctx,start,greeting) {
   node.innerHTML = `<div class="report-welcome">
     <div class="report-heading"><h1 class="report-title">${greeting && name ? 'Welcome, '+h(name) : 'Today'}</h1>
       ${greeting?.settings?.showIllustration ? illustration : ''}</div>
-    ${weekStrip(today,dates,schedule.days)}</div>
+    ${weekStrip(today,dates,days)}</div>
     <section class="today-split"><div class="today-action">${todayPanel(state,names)}</div>
     <aside><h3>${dayLabel(today,{weekday:'long',month:'long',day:'numeric'})}</h3>
-      ${schedule.days.filter(d => d.date === today).map(d => `<p>${h(d.planName)} · ${h(d.status)}</p>`).join('')}
+      ${days.filter(d => d.date === today).map(d => `<p>${h(d.planName)} · ${h(d.status)}</p>`).join('')}
       <a href="/app/calendar/">See calendar</a></aside></section>`
   if (state.kind === 'active') node.querySelector('[data-continue]').onclick = () => start(state.session,true)
   const button = node.querySelector('[data-ready]')
   if (!button) return
   const { plan } = state
+  button.onclick = () => workoutReady(root,plan,names,start)
+  const fact = node.querySelector('[data-fact]')
+  if (!fact) return
   const facts = [plan.minutes && plan.minutes+' min',plan.items.reduce((n,item) => n+target(item),0)+' sets',
     plan.items.length+' exercises'].filter(Boolean)
   let index = 0
-  const fact = node.querySelector('[data-fact]')
   fact.textContent = facts[0]
   fact.onclick = () => { fact.textContent = facts[++index % facts.length] }
-  button.onclick = () => workoutReady(root,plan,names,start)
 }
 
 export function home(root,ctx,start) {
@@ -200,7 +203,9 @@ export function home(root,ctx,start) {
   const blocks = (ctx.config.home?.blocks ?? defaultUiConfig(ctx.preferences.appMode).home.blocks).filter(b => !b.hidden)
   const greeting = blocks.find(b => b.type === 'greeting')
   const today = blocks.find(b => b.type === 'workout' && b.settings.viewMode === 'today_card')
-  const saved = blocks.filter(b => b !== greeting && b !== today)
+  // A shortcuts piece with only mobile destinations has nothing to open here.
+  const saved = blocks.filter(b => b !== greeting && b !== today &&
+    (b.type !== 'shortcuts' || b.settings.items.some(item => Object.hasOwn(webShortcuts,item))))
   root.innerHTML = '<div class="tr-stack"><div data-today></div><div data-saved></div></div>'
   root.addEventListener('click', event => {
     const nav = event.target.closest('[data-nav]')

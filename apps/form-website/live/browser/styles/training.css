@@ -3,7 +3,6 @@
   font: var(--form-type-body);
   color: var(--form-ink);
   overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
   --tr-gap: var(--form-space-16);
   --tr-edge: var(--form-space-24);
   --tr-chart: var(--form-surface);
@@ -11,16 +10,18 @@
 }
 .training * { box-sizing:border-box; min-inline-size:0 }
 .training [hidden] { display:none }
+/* Equal-width figures also widen commas and periods, so keep them to readings that line up or tick. */
+.training :is([role=timer],input[type=number],td,.tr-days) { font-variant-numeric:tabular-nums }
 .training :where(h2,h3,p,figure) { margin:0 }
 .training h2 { font:var(--form-type-card-title); letter-spacing:var(--form-track-card-title) }
 .training :is(h3,legend,figcaption) { font:var(--form-type-small-title) }
 .training small { font:var(--form-type-meta); color:var(--form-secondary) }
-.training :where(button,input:not([type=checkbox]),select,textarea,summary) {
+.training :where(button,input:not([type=checkbox],[type=radio]),select,textarea,summary) {
   font:inherit; color:inherit; background:var(--form-surface); min-block-size:var(--form-size-target);
   padding:var(--form-space-8) var(--form-space-16); max-width:100%;
   border:var(--form-stroke-control) solid var(--form-secondary); border-radius:var(--form-radius-field);
 }
-.training :where(input:not([type=checkbox]),textarea,select) { width:100%; display:block }
+.training :where(input:not([type=checkbox],[type=radio]),textarea,select) { width:100%; display:block }
 .training :where(button,summary) { cursor:pointer; font:var(--form-type-button); border-radius:var(--form-radius-chip) }
 .training :where(button,summary):hover { background:var(--form-surface-tint); color:var(--form-ink) }
 .training :is([aria-pressed=true],[aria-current=true]) { background:var(--form-selection); box-shadow:inset 0 0 0 2px var(--form-action) }
@@ -127,7 +128,7 @@
 .training .tr-figure { background:linear-gradient(155deg,var(--form-glow-sun),var(--form-surface-tint)); border-radius:var(--form-radius-field) }
 .training .tr-figure svg { width:100%; height:auto; display:block }
 .training .pill { border-radius:var(--form-radius-capsule); width:auto; min-height:var(--form-size-target) }
-.training .tr-results { gap:var(--form-space-8); max-height:60dvh; overflow:auto; padding:var(--form-space-4) }
+.training .tr-results { grid-auto-rows:max-content; gap:var(--form-space-8); max-height:60dvh; overflow:auto; padding:var(--form-space-4) }
 .training .tr-results button { text-align:start; background:var(--form-surface); border-color:var(--form-line) }
 .training .tr-results button:is(:hover,[aria-pressed=true]) { background:var(--form-selection) }
 .training .tr-results small { display:block }
@@ -154,7 +155,13 @@
 .training .tr-stepper :is(input,button) { min-height:var(--form-size-button); text-align:center; padding-inline:var(--form-space-4) }
 .training .tr-stepper button { font:var(--form-type-card-title) }
 .training .tr-logger :is([data-feedback],[data-pending],[data-sets],[data-last],[data-load-note]):empty { display:none }
-.training [data-feedback] { color:var(--form-success); font:var(--form-type-button) }
+.training .tr-dialog ul { padding-inline-start:var(--form-space-20) }
+.training .tr-dialog input[type=radio] { flex:none; width:var(--form-space-20); height:var(--form-space-20); accent-color:var(--form-action) }
+.training [data-feedback]:not(:empty) {
+  display:flex; align-items:center; gap:var(--form-space-8); width:fit-content;
+  color:var(--form-success); background:var(--form-atmosphere); font:var(--form-type-button);
+  border-radius:var(--form-radius-capsule); padding:var(--form-space-8) var(--form-space-16);
+}
 .training [data-feedback] svg {
   width:var(--form-space-24); height:var(--form-space-24); vertical-align:middle; fill:none;
   stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1;
@@ -193,6 +200,16 @@
     display:block; min-height:var(--form-space-64); position:sticky; z-index:2;
     bottom:calc(var(--form-space-96) + env(safe-area-inset-bottom)); box-shadow:var(--form-e2);
   }
+  /* Keep the numbers and the saved message on the first screen; cues follow the entry. */
+  .training .tr-session { display:flex; flex-direction:column; align-items:stretch; gap:var(--form-space-12) }
+  .training .tr-stage { display:contents }
+  .training .tr-stage [data-cues] { order:1; padding:var(--form-space-12); background:var(--form-surface); border-radius:var(--form-radius-card) }
+  .training .tr-mobile-save { order:2 }
+  .training .tr-stage [data-heading] { display:grid; grid-template-columns:minmax(0,1fr) 34%; gap:var(--form-space-4) var(--form-space-12); align-items:start }
+  .training .tr-stage [data-heading]>* { grid-column:1/-1 }
+  .training .tr-stage [data-heading]>:is(h2,h2+p) { grid-column:1 }
+  .training .tr-stage [data-heading]>.tr-figure { grid-column:2; grid-row:1/3 }
+  .training .tr-logger>h3 { display:none }
   .training .tr-results { max-height:36dvh }
   .training .tr-session :is(button,input,summary) { scroll-margin-block-end:calc(var(--form-space-96) + var(--form-space-80)) }
   .training .tr-mobile-save:disabled { background:var(--form-disabled-surface); color:var(--form-secondary) }

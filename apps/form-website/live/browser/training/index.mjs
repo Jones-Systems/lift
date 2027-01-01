@@ -34,7 +34,8 @@ function mount(view) {
     const data = options.reportData ?? createReportDataAdapter({ get:path => request(path) }, { signal })
     const get = data.get
     const load = (node, task) => loadSection(node, task, signal)
-    const context = { ...options, preferences, config:uiConfig.config ?? uiConfig, signal, get, request, load,
+    // The shell hands non-Coach views empty placeholder lists, so these views read their own plans and exercises.
+    const context = { ...options, plans:undefined, exercises:undefined, preferences, config:uiConfig.config ?? uiConfig, signal, get, request, load,
       zone:preferences.zone || Intl.DateTimeFormat().resolvedOptions().timeZone, unit:preferences.loadUnit === 'lb' ? 'lb' : 'kg' }
     chartInteractions(root, signal)
     load(root, () => view(root, context))
@@ -42,7 +43,11 @@ function mount(view) {
   }
 }
 
-export const mountHomeView = mount((root,ctx) => home(root,ctx,workoutStarter(root,ctx)))
+export const mountHomeView = mount((root,ctx) => {
+  // Today shows its own preview first, so its Start button really starts.
+  const start = workoutStarter(root,ctx)
+  return home(root,ctx,(plan,resume) => start(plan,resume,true))
+})
 export const mountWorkoutsView = mount(workouts)
 export const mountReportsView = mount(reports)
 export const mountHistoryView = mount(historyView)
