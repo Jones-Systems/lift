@@ -1,4 +1,4 @@
-// The sheets behind the small moving pictures, small for lists and large for tiles. Drawn by scripts/draw-movements.cjs.
+// The sheets behind the small moving pictures, small for lists and large for tiles. Drawn by scripts/draw-form-movements.cjs.
 export const sheets: Record<string, [small: number, large: number]> = {
   'back-lift': [require('../../../assets/figure/loops/back-lift-small.webp'), require('../../../assets/figure/loops/back-lift.webp')],
   'bent-over-row': [require('../../../assets/figure/loops/bent-over-row-small.webp'), require('../../../assets/figure/loops/bent-over-row.webp')],
