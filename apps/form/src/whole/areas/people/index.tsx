@@ -11,7 +11,7 @@ import { AboutYou } from './AboutYou';
 import { Crew, NoCrew } from './Crew';
 import { Face } from './Face';
 import { FindGroup, Group, Join, Manage, MessageSheet, Person, usePeople } from './Group';
-import { friendsOf, groups, isIn, messagesOf, moreGroups, movedToday, myGroups, peopleStart, proStart, type Group as GroupType, type PeopleKept } from './groups';
+import { friendsOf, groups, isIn, messagesOf, moreGroups, movedToday, myGroups, peopleStart, proStart, type Group as GroupType, type PeopleKept, noOneYet } from './groups';
 import { ChatAdd, ChatLog, Share } from './Share';
 import { PRO, Trainer, waiting } from './Trainer';
 
@@ -30,7 +30,7 @@ function ChatRow({ group }: { group: GroupType }) {
 }
 
 const kept = (patch: Partial<PeopleKept>) => (f: Facts): Facts => ({ ...f, areas: { ...f.areas, people: { ...peopleStart, ...f.areas.people, ...patch } } });
-const on = { ...proStart, stage: 'on' as const }, alone = { left: groups.map((g) => g.id), declined: moreGroups.map((g) => g.id) };
+const on = { ...proStart, stage: 'on' as const }, alone = noOneYet;
 const working = (f: Facts) => (todays(f) ? beginWorkout(f, todays(f)!, Date.now() - 4 * 60_000) : f);
 /** A new person's first look: a group with nobody in it yet. */
 const own: GroupType = { id: 'own-1', name: 'The Wednesday walkers and lifters of Maple Street', friends: [], messages: [] };

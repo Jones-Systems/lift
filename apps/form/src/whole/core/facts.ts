@@ -182,7 +182,8 @@ export function fromFirst(facts: Facts, r: FirstResult): Facts {
   const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY), turns = r.turns?.length ? r.turns : [r];
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
   // A day keeps its place from one week to the next. With nothing safe to do yet, there is no workout rather than an empty one.
-  const workouts = dates.map((date, i): Workout => { const turn = turns[turnOf(days, dayIds[daysBetween(first, date) % 7], turns.length)]; return { id: `first-${i}`, name: turn.planName, date, minutes: turn.minutes, moves: movesFrom(`first-${i}`, turn.moves) }; }).filter((w) => w.moves.length);
+  const workouts = dates.map((date, i): Workout => { const turn = turns[turnOf(days, dayIds[daysBetween(first, date) % 7], turns.length)]; return { id: `first-${i}`, name: turn.planName, date, minutes: turn.minutes, ...('time' in turn && turn.time ? { time: turn.time } : null), moves: movesFrom(`first-${i}`, turn.moves) }; }).filter((w) => w.moves.length);
   const areas: Facts['areas'] = { body: { sore: spotsFrom(r.sore ?? [], r.onHold || !!r.check), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' }, ...(r.remind === undefined ? null : { snacks: { workout: true, workoutAt: r.remind } }), ...(r.places ? { first: { place: r.place, places: r.places } } : null) };
+  for (const [name, more] of Object.entries(r.areas ?? {})) areas[name] = { ...areas[name], ...more };
   return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], helped: r.helped ?? [], rather: r.rather ?? [], onHold: r.onHold }, areas, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text, calm: r.calm ?? facts.prefs.calm, rest: r.rest ?? facts.prefs.rest }, workouts, sessions: [], live: null, favorites: [], cues: {} };
 }

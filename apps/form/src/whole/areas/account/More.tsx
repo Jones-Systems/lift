@@ -23,7 +23,7 @@ export function More() {
     <View style={styles.group}>
       <Tap testID="more-library" label={`Movements. ${movements.length} to look through`} onPress={() => go('library')} style={styles.wide}>
         <View style={styles.grow}><Txt role="sectionTitle">Movements</Txt><Txt tone="soft">{`${movements.length} to learn or add`}</Txt></View>
-        {roomy ? null : <View style={styles.pics}>{faces.map((id) => <View key={id} style={styles.pic}><Pic id={id} box={narrow ? 52 : 64} plain /></View>)}</View>}
+        {roomy ? null : <View style={styles.pics}>{faces.map((id) => <View key={id} style={styles.pic}><Pic id={id} box={narrow ? 52 : 56} plain /></View>)}</View>}
       </Tap>
       <View style={styles.tiles}>
         <Tile icon="zap" testID="more-snacks" title="Short sessions" sub="3 to 5 minutes" onPress={() => go('snacks')} />
