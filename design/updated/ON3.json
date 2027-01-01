@@ -2,7 +2,7 @@
   "code": "ON3",
   "new": true,
   "title": "Onboarding: one growing sentence, inside the app",
-  "state": "draft",
+  "state": "ready",
   "summary": "The app’s first launch. You answer by tapping, typing or talking, your answers build one sentence, and it ends on the app’s own Today with the plan it made.",
   "changes": [
     "It is part of the whole app now: same type, buttons, colors and 3D person. It finishes on the real Today with the usual tabs, and Start opens the first workout.",
