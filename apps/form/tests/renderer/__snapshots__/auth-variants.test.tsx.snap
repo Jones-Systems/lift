@@ -745,6 +745,7 @@ exports[`with no variant the entry renders exactly as it did at the base commit 
             </View>
           </View>
           <View
+            accessibilityLabel="Continue with email"
             accessibilityRole="button"
             accessibilityState={
               {
@@ -778,66 +779,153 @@ exports[`with no variant the entry renders exactly as it did at the base commit 
             style={
               [
                 {
-                  "alignSelf": "stretch",
+                  "alignItems": "center",
+                  "backgroundColor": "#ffffff",
+                  "borderRadius": 999,
+                  "flexDirection": "row",
+                  "justifyContent": "center",
+                  "minHeight": 67,
+                  "paddingLeft": 63.599999999999994,
+                  "paddingRight": 44,
                 },
-                undefined,
+                false,
+                {
+                  "paddingVertical": 10,
+                },
+                false,
               ]
             }
             testID="a-signin-email"
           >
             <View
+              aria-hidden={true}
+              importantForAccessibility="no-hide-descendants"
               style={
-                [
-                  {
-                    "alignItems": "center",
-                    "backgroundColor": "#0b6957",
-                    "borderColor": "#0b6957",
-                    "borderCurve": "continuous",
-                    "borderRadius": 28,
-                    "borderWidth": 1,
-                    "flexDirection": "row",
-                    "gap": 8,
-                    "justifyContent": "center",
-                    "minHeight": 56,
-                    "paddingHorizontal": 24,
-                    "paddingVertical": 16,
-                  },
-                  false,
-                  false,
-                  {
-                    "backgroundColor": undefined,
-                    "borderColor": undefined,
-                  },
-                ]
+                {
+                  "bottom": 0,
+                  "justifyContent": "center",
+                  "left": 18,
+                  "position": "absolute",
+                  "top": 0,
+                }
               }
             >
-              <Text
+              <RNSVGSvgView
+                accessibilityElementsHidden={true}
+                align="xMidYMid"
+                bbHeight={33.599999999999994}
+                bbWidth={33.599999999999994}
+                fill="none"
+                focusable={false}
+                height={33.599999999999994}
+                importantForAccessibility="no-hide-descendants"
+                meetOrSlice={0}
+                minX={0}
+                minY={0}
+                stroke="#1f1f1f"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
                 style={
                   [
                     {
-                      "fontFamily": "AtkinsonNext700",
-                      "fontSize": 18,
-                      "letterSpacing": 0,
-                      "lineHeight": 24,
+                      "backgroundColor": "transparent",
+                      "borderWidth": 0,
                     },
                     {
-                      "color": "#193d38",
+                      "flex": 0,
+                      "height": 33,
+                      "width": 33,
                     },
-                    [
-                      {
-                        "flexShrink": 1,
-                        "textAlign": "center",
-                      },
-                      {
-                        "color": "#ffffff",
-                      },
-                    ],
                   ]
+                }
+                vbHeight={24}
+                vbWidth={24}
+                width={33.599999999999994}
+              >
+                <RNSVGGroup
+                  fill={null}
+                  propList={
+                    [
+                      "fill",
+                      "stroke",
+                      "strokeWidth",
+                      "strokeLinecap",
+                      "strokeLinejoin",
+                    ]
+                  }
+                  stroke={
+                    {
+                      "payload": 4280229663,
+                      "type": 0,
+                    }
+                  }
+                  strokeLinecap={1}
+                  strokeLinejoin={1}
+                  strokeWidth={2}
+                >
+                  <RNSVGPath
+                    d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"
+                    fill={
+                      {
+                        "payload": 4278190080,
+                        "type": 0,
+                      }
+                    }
+                  />
+                  <RNSVGPath
+                    d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"
+                    fill={
+                      {
+                        "payload": 4278190080,
+                        "type": 0,
+                      }
+                    }
+                  />
+                </RNSVGGroup>
+              </RNSVGSvgView>
+            </View>
+            <View
+              style={
+                {
+                  "flexShrink": 1,
+                }
+              }
+            >
+              <Text
+                allowFontScaling={false}
+                style={
+                  {
+                    "color": "#1f1f1f",
+                    "fontFamily": "GoogleSans_500Medium",
+                    "fontSize": 32,
+                    "lineHeight": 41.6,
+                    "textAlign": "center",
+                  }
                 }
               >
                 Continue with email
               </Text>
             </View>
+            <View
+              pointerEvents="none"
+              style={
+                [
+                  {
+                    "borderColor": "#747775",
+                    "borderRadius": 999,
+                    "bottom": 0,
+                    "left": 0,
+                    "position": "absolute",
+                    "right": 0,
+                    "top": 0,
+                  },
+                  {
+                    "borderWidth": 1,
+                  },
+                ]
+              }
+            />
           </View>
         </View>
         <Text

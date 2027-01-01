@@ -35,7 +35,7 @@ export type Answers = Readonly<{
   places: readonly Place[]; gear: Record<Place, readonly string[]>; gearNote: Record<Place, string>;
   days: readonly DayKey[]; /** They saw the advice about rest and chose six or seven days anyway. */ keepDays: boolean;
   minutes: Minutes | null; swaps: Record<string, string>; /** Consent to keep the health answers. Off until they turn it on. */ keepHealth: boolean;
-  signedIn: 'apple' | 'google' | 'facebook' | null; name: string;
+  signedIn: 'apple' | 'google' | 'facebook' | 'email' | null; name: string;
 }>;
 export type Update = (patch: Partial<Answers> | ((a: Answers) => Partial<Answers>)) => void;
 export const START: Answers = {
