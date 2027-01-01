@@ -1,6 +1,7 @@
 // A few easy movements before the first set, one at a time, for the parts today's workout uses. Nothing here is logged or timed.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { helpFor } from '../../core/care';
 import { cuesFor, nameOf } from '../../core/facts';
 import { useForm } from '../../core/store';
 import { Button, Empty, Icon, Tap, Txt } from '../../kit';
@@ -25,7 +26,7 @@ function Easy() {
       <View style={styles.person}><Person key={now.id} id={now.id} playing={showing} /></View>
     </View>
     <View style={[styles.panel, { paddingBottom: bottom }]}>
-      <View><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{nameOf(now.id)}</Txt><Txt tone="soft">{now.why}</Txt></View>
+      <View><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{nameOf(now.id)}</Txt><Txt tone="soft">{now.why}</Txt>{helpFor(s, now.id) ? <Txt role="bodyStrong" tone="action" testID="warm-help">{helpFor(s, now.id)}</Txt> : null}</View>
       <View style={styles.times} accessible accessibilityLabel={`${now.reps} ${now.id === 'standing-march' ? 'steps' : 'times'}, nice and slow`}><Txt role="stat" digits style={grown(short ? sizes.clockShort : sizes.clock, 1)}>{now.reps}</Txt><View style={styles.grow}><Txt role="button">{now.id === 'standing-march' ? 'steps, nice and slow' : 'times, nice and slow'}</Txt>{short ? null : <Txt tone="soft">{cuesFor(s, now.id)[0]?.text ?? ''}</Txt>}</View></View>
       <Button testID="warm-next" icon={after ? undefined : 'play'} label={after ? 'Next' : `Start ${nameOf(first.id).toLowerCase()}`} spoken={after ? `Next, ${nameOf(after.id)}` : undefined} onPress={() => (after ? setAt(at + 1) : setOver(true))} />
     </View>

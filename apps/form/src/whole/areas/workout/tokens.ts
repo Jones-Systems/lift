@@ -15,6 +15,8 @@ export const sizes = {
   spark: { width: 6, borderRadius: 3, left: -3 }, sparks: { left: 90, top: 42 },
   tile: { minWidth: '47%' }, faint: { opacity: 0.55 }, count: { width: 30, height: 30, borderRadius: 15 },
 } as const;
+/** Above this text size, small places say less. */
+export const WORDY = 1.15;
 /** The largest a size of our own grows to. */
 const MOST = 1.5;
 export const grown = (type: { fontSize: number; lineHeight: number }, scale: number): TextStyle => { const by = Math.min(scale, MOST); return { fontSize: type.fontSize * by, lineHeight: type.lineHeight * by }; };

@@ -22,8 +22,9 @@ type Props = {
   id: string; moveKey: string; mode: StageMode; /** Something covers it, so the first showing waits. */ held: boolean;
   /** Beside the square. */ head: ReactNode; /** Under it. */ children: ReactNode;
   /** What the square shows while the person is large, and how a screen reader names it. */ peek: ReactNode; peekLabel: string;
+  /** Something to know before the set, said beside the square while the person is large. */ note?: string | null;
 };
-export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel }: Props) {
+export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel, note }: Props) {
   const { s, set } = useForm(), styles = useStyles(), { calm, short } = useLook(), seen = !!s.live?.seen.includes(moveKey), opens = mode === 'cues' && !seen;
   // A new part of the workout opens on its own view: a new movement on the person, everything else on what there is to read.
   const [view, setView] = useState({ mode, big: opens, byHand: false }), now = view.mode === mode ? view : { mode, big: opens, byHand: false }; if (now !== view) setView(now);
@@ -65,7 +66,7 @@ export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel
     <Pressable testID={big ? 'peek' : 'person'} accessibilityRole="button" accessibilityLabel={big ? peekLabel : `Show ${name} large`} onPress={() => show(!big, true)} style={({ pressed }) => [styles.square, styles.clear, pressed && part.dim]}>
       <Animated.View aria-hidden={!big} style={[styles.peek, { opacity: at.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 0, 0] }) }]}>{peek}{first ? <View style={styles.told}><Animated.View style={[styles.toldIn, { width: told.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /></View> : null}</Animated.View>
     </Pressable>
-    {big && !short && !calm ? <View pointerEvents="none" style={styles.hint}><Txt role="caption" tone="soft">Drag to turn</Txt></View> : null}
+    {big && note ? <View pointerEvents="none" style={styles.note} testID="stage-help"><Txt role={short ? 'meta' : 'bodyStrong'} tone="action">{note}</Txt></View> : big && !short && !calm ? <View pointerEvents="none" style={styles.hint}><Txt role="caption" tone="soft">Drag to turn</Txt></View> : null}
   </View>;
 }
 /** Out of sight is out of reach too: for fingers, the keyboard and screen readers. */
@@ -78,5 +79,5 @@ const useStyles = makeStyles(({ c, short }) => { const mini = short ? sizes.mini
   peek: { flex: 1, padding: short ? space.s8 : space.s12, gap: space.s4 }, told: { position: 'absolute', left: space.s12, right: space.s12, bottom: space.s8, ...sizes.peekLine, backgroundColor: c.stageDeep, overflow: 'hidden' }, toldIn: { height: '100%', backgroundColor: c.action },
   main: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, head: { marginLeft: size.gutter + mini + space.s16, marginRight: size.gutter, ...sizes.head, justifyContent: 'center' },
   under: { flex: 1, marginTop: space.s8 }, underIn: { paddingHorizontal: size.gutter, paddingBottom: space.s12, flexGrow: 1 }, beside: { flex: 1, marginLeft: size.gutter + mini + space.s12 }, besideIn: { paddingRight: size.gutter, paddingBottom: space.s12, gap: space.s4 },
-  hint: { position: 'absolute', right: size.gutter, top: space.s4 },
+  note: { position: 'absolute', left: size.gutter + mini + space.s12, right: size.gutter, top: space.s4 }, hint: { position: 'absolute', right: size.gutter, top: space.s4 },
 }; });

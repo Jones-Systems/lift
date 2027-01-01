@@ -4,8 +4,9 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { screens } from '../../src/whole/areas';
-import { answerTry, laterNow, moreNow, notToday, warmUpFor } from '../../src/whole/areas/workout/moves';
+import { answerTry, instead, laterNow, moreNow, notToday, warmUpFor, yours } from '../../src/whole/areas/workout/moves';
 import { resultsOf } from '../../src/whole/areas/workout/results';
+import { answerFor } from '../../src/whole/core/care';
 import { beginWorkout, endRest, finishWorkout, logSet, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
@@ -51,7 +52,12 @@ describe('during a set', () => {
   });
   test('something the person cannot do today is asked about first', async () => { await open('workout', 'floor'); expect(screen.getByTestId('check')).toBeTruthy(); expect(screen.queryByTestId('check-keep')).toBeNull(); await cleanup(); await open('workout', 'rather'); await tap('check-keep'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
   test('the movement’s name opens its page, and Back returns to the same set', async () => { await open('workout', 'cues'); await tap('reps-up'); await tap('movement-link'); expect(screen.getByLabelText('Back to your set')).toBeTruthy(); await tap('movement-back'); expect(number('set-now')).toBe('Set 2 of 3'); expect(number('reps')).toBe('9'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
-  test('help they asked for is said with the cues', async () => { await open('workout', 'help'); expect(words('help')).toEqual(['With light weights with thicker handles.']); });
+  test('help they asked for is said before the set, in both views', async () => { await open('workout', 'help'); expect(words('help')).toEqual(['With light weights with thicker handles.']); await tap('person'); expect(words('stage-help')).toEqual(['With light weights with thicker handles.']); });
+  test('the last set opens the finish however it is logged, and skipping stops to check first', async () => {
+    await open('workout', 'last'); await tap('log'); expect(screen.getByTestId('finish-total')).toBeTruthy(); await cleanup();
+    await open('workout', 'last'); await tap('change'); await tap('hands-row'); await tap('listen'); await tap('say-done'); expect(screen.getByTestId('finish-total')).toBeTruthy(); expect(screen.queryByTestId('undo')).toBeNull(); await cleanup();
+    await open('workout', 'last'); await tap('change'); await tap('skip'); expect(screen.queryByTestId('finish-total')).toBeNull(); await tap('finish'); expect(screen.getByTestId('finish-total')).toBeTruthy();
+  });
   test('a lighter weight shows at once and can be undone', async () => { await open('workout', 'cues'); await tap('change'); await tap('lighter'); expect(number('load')).toBe('25'); await tap('undo'); expect(number('load')).toBe('30'); });
 });
 
@@ -63,6 +69,15 @@ describe('the steps behind it', () => {
   test('doing it later keeps every set and every movement', () => { const f = did(started(), 1), next = laterNow(f).live!; expect(next.moves[next.at].id).toBe('supported-row'); expect(next.moves.map((m) => m.id).filter((id) => id === 'goblet-squat').length).toBeGreaterThan(0); expect(Object.values(next.done).flat()).toHaveLength(1); });
   test('one set more is one set more', () => { const f = started(); expect(moreNow(f).live!.moves[0].sets).toHaveLength(f.live!.moves[0].sets.length + 1); });
   test('floor work is named for someone who cannot get down, and never in the warm-up', () => { const f = sample(), low: Facts = { ...f, profile: { ...f.profile, limits: ['floor'] } }; expect(notToday(low, 'dead-bug')).toEqual({ why: 'Starts on the floor', choose: false }); expect(notToday(f, 'dead-bug')).toBeNull(); for (const x of warmUpFor(low, started(low).live!.moves)) expect(notToday(low, x.id)).toBeNull(); });
+});
+
+describe('swaps follow what they said', () => {
+  const f = sample(), careful: Facts = { ...f, profile: { ...f.profile, limits: ['floor'], helped: ['balance'], rather: ['bend'] } };
+  test('never, up to you, and with help', () => {
+    for (const id of ['goblet-squat', 'dumbbell-hinge', 'incline-push-up', 'dead-bug']) { for (const x of instead(careful, id)) expect(answerFor(careful, x.id).is).toMatch(/yes|help/); for (const x of yours(careful, id)) expect(answerFor(careful, x.id).is).toBe('rather'); }
+    expect(yours(careful, 'dumbbell-hinge').map((x) => x.why)).toContain('You’d rather skip bending forward.'); const help = instead(careful, 'split-squat').map((x) => answerFor(careful, x.id).is); expect(help).toContain('help');
+    for (const id of ['split-squat', 'goblet-squat']) { const order = instead(careful, id).map((x) => Number(answerFor(careful, x.id).is === 'help')); expect(order).toEqual([...order].sort()); }
+  });
 });
 
 describe('the finish', () => {

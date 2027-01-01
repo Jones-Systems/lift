@@ -25,7 +25,7 @@ export function Panel({ live, holding, timed, onLog, onStart, onHold, onStop }: 
   return <View testID="panel" style={[styles.panel, { paddingBottom: bottom }]}>
     <View style={short || roomy ? styles.titleShort : undefined}><Tap testID="movement-link" label={`${nameOf(m.id)}. See how it’s done`} disabled={busy} onPress={() => go('movement', { id: m.id })} style={styles.name}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} numberOfLines={2} style={styles.nameWords}>{nameOf(m.id)}</Txt>{busy ? null : <Icon name="chevron-right" tone="soft" />}</Tap>
       <View style={styles.where}><Txt role={short ? 'bodyStrong' : 'button'} digits testID="set-now">{`Set ${n} of ${m.sets.length}`}</Txt>{perSide(m.id) && !short && !roomy ? <Txt tone="soft">, each side</Txt> : null}{roomy || short ? null : <Txt role="meta" tone="soft" digits style={styles.count}>{`Movement ${live.at + 1} of ${live.moves.length}`}</Txt>}</View></View>
-    <LastRow id={m.id} now={live.set} />
+    {s.prefs.hide.includes('set-by-set') ? null : <LastRow id={m.id} now={live.set} />}
     <View style={styles.dials}>
       {secs !== undefined ? <Dial testID="secs" label="seconds" value={`${holding ?? secs}`} unit="seconds" off={busy} downOff={secs <= 5} onDown={() => set((f) => setDraft(f, { secs: Math.max(5, secs - 5) }))} onUp={() => set((f) => setDraft(f, { secs: secs + 5 }))} onOpen={() => go('seconds')} />
         : <Dial testID="reps" label="reps" value={`${draft.reps ?? 0}`} unit="reps" downOff={(draft.reps ?? 0) <= 1} onDown={() => set((f) => setDraft(f, { reps: Math.max(1, (f.live?.draft.reps ?? 1) - 1) }))} onUp={() => set((f) => setDraft(f, { reps: (f.live?.draft.reps ?? 0) + 1 }))} onOpen={() => go('reps')} />}

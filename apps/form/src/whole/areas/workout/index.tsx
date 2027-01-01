@@ -30,7 +30,7 @@ export const screens: Screens = {
     start: open, cues: later, rest: (f) => resting(f, 0), same: (f) => resting(f, 1), 'rest-new': (f) => resting(f, 2), timed: (f) => seen(plank(f)), body: (f) => did(seen(open(f)), 6), long: (f) => seen(only(f, 'single-leg-sit', [{ reps: 5, load: null }, { reps: 5, load: null }])), many: (f) => did(seen(only(f, 'goblet-squat', Array.from({ length: 6 }, () => ({ reps: 8, load: 30 })))), 3),
     first: firstDay, 'first-cues': (f) => seen(firstDay(f)), 'first-rest': (f) => logSet(tryOne(seen(firstDay(f))), now()),
     floor: (f) => did(seen(open({ ...f, profile: { ...f.profile, limits: ['floor'] } })), 11), sore: (f) => seen(open({ ...f, areas: { ...f.areas, body: { sore: ['knee'] } } })), help: (f) => seen(open({ ...f, profile: { ...f.profile, helped: ['grip'] } })), rather: (f) => seen(open({ ...f, profile: { ...f.profile, rather: ['grip'] } })),
-    listening: (f) => kept(later(f), { listening: true }), skipped: (f) => live(later(f), (x) => ({ ...x, at: x.moves.length, set: 0 })), hold: (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), none: (f) => f,
+    last: (f) => did(seen(open(f)), 12), listening: (f) => kept(later(f), { listening: true }), skipped: (f) => live(later(f), (x) => ({ ...x, at: x.moves.length, set: 0 })), hold: (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), none: (f) => f,
   } },
   'warm-up': { title: 'Warm up', Component: WarmUp, place: 'cover', under: 'workout', states: { start: open } },
   change: { title: 'Change this workout', Component: Change, place: 'sheet', under: 'workout', states: { start: later } },

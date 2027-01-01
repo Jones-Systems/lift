@@ -1,6 +1,7 @@
 // What there is to read while someone trains: the cues, a rest, a timed hold, and a movement that may not suit them today.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { helpFor } from '../../core/care';
 import { cuesFor, moreRest, nameOf, skipMove, swapNow } from '../../core/facts';
 import { useForm } from '../../core/store';
 import type { Live } from '../../core/types';
@@ -8,7 +9,7 @@ import { Button, Icon, Segments, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { answerTry, lastLogged, readyFor, standFor, wentUp, type Tried } from './moves';
 import { clock, loadParts, SetRow } from './parts';
-import { grown, sizes, spokenStart } from './tokens';
+import { grown, sizes, spokenStart, WORDY } from './tokens';
 import { canSpeak, readAloud, type Spoken } from './voice';
 
 /** What only the workout keeps: how cues are read, whether it listens, answers about a first weight, and movements someone chose to keep. */
@@ -47,19 +48,19 @@ export function RestHead({ left }: { left: number }) {
 }
 /** A little less or a little more rest. When room is short it comes after what to do next. */
 function RestTime() {
-  const { set } = useForm(), styles = useStyles(), { short, roomy } = useLook(), few = short || roomy;
+  const { set } = useForm(), styles = useStyles(), { short, scale } = useLook(), few = short || scale > WORDY;
   return <View style={styles.links}><Button small kind="quiet" label={few ? '−15' : '−15 sec'} spoken="15 seconds less" testID="less-rest" onPress={() => set((f) => moreRest(f, -15))} style={styles.pill} /><Button small kind="quiet" label={few ? '+30' : '+30 sec'} spoken="30 seconds more" testID="more-rest" onPress={() => set((f) => moreRest(f, 30))} style={styles.pill} /></View>;
 }
 const feels: readonly { id: Tried; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'right', label: 'Good' }, { id: 'heavy', label: 'Hard' }];
 export function RestBody({ live }: { live: Live }) {
-  const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), [kept, keep] = useKept(), m = live.moves[live.at], units = s.profile.units, just = lastLogged(live), fresh = live.set === 0;
+  const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), [kept, keep] = useKept(), m = live.moves[live.at], units = s.profile.units, just = lastLogged(live), fresh = live.set === 0, help = helpFor(s, m.id);
   const cues = cuesFor(s, m.id).filter((x) => !x.hidden).map((x) => x.text), ready = readyFor(s, cues), slot = `${m.key}-${live.set}`, felt = kept.felt[slot], find = !!m.find && !fresh && !!just?.set.load;
   const done = just ? live.done[just.key] : [], of = just ? live.moves[just.at]?.sets.length ?? done.length : 0, up = just && fresh ? wentUp(s, just.id, done, units) : null;
   const tell = (how: Tried) => { keep({ felt: { ...kept.felt, [slot]: how } }); set((f) => answerTry(f, how)); };
   const again = find && just!.set.load ? loadParts(just!.set.load, m.id, units).join(' ') : '', next = live.draft.load ? loadParts(live.draft.load, m.id, units).join(' ') : 'no weight';
   return <View style={[styles.rest, find && styles.close]}>
     {find ? <View style={styles.ready}><Txt role={short ? 'bodyStrong' : 'sectionTitle'}>{!felt ? `How was ${again}?` : felt === 'right' ? `${next} is your weight` : `Next set is ${next}`}</Txt><Segments testID="try" label={`How was ${again}?`} options={feels} value={(felt ?? '') as Tried} onChange={tell} /></View>
-      : <View style={styles.ready} testID="ready"><Txt role="sectionTitle">{fresh ? `Next, ${ready.title.toLowerCase()}` : ready.title}</Txt>{short ? <RestTime /> : null}<Txt role={short ? 'body' : 'button'}>{ready.sub}</Txt></View>}
+      : <View style={styles.ready} testID="ready"><Txt role="sectionTitle">{fresh ? `Next, ${ready.title.toLowerCase()}` : ready.title}</Txt>{short ? <RestTime /> : null}<Txt role={short ? 'body' : 'button'}>{ready.sub}</Txt>{fresh && help ? <Txt role="bodyStrong" tone="action" testID="rest-help">{help}</Txt> : null}</View>}
     {(short && find) || (roomy && !short) ? <RestTime /> : null}
     {just ? <View style={styles.today}><View style={styles.todayHead}><Txt role="caption">{fresh ? `${nameOf(just.id)}, today` : 'Today'}</Txt>{up ? <View style={styles.up}><Icon name="trending-up" tone="action" box={size.iconSmall} /><Txt role="caption" tone="action">{up}</Txt></View> : roomy ? null : <Txt role="caption" tone="soft">Tap a set to correct it</Txt>}</View>
       <SetRow onStage id={just.id} sets={Array.from({ length: Math.max(of, done.length) }, (_, i) => done[i] ?? null)} now={fresh ? undefined : live.set} onPress={(i) => go('change', { part: 'sets', key: just.key, set: `${i}` })} /></View> : null}

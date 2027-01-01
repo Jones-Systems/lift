@@ -18,20 +18,22 @@ import { Panel } from './Panel';
 import { clock, Fitted, useNow } from './parts';
 import { CheckBody, CueHead, CueLines, HoldHead, RestBody, RestHead, useKept, useReader } from './Reading';
 import { Stage, type StageMode } from './Stage';
-import { sizes } from './tokens';
+import { sizes, WORDY } from './tokens';
 
 /** Time to get down and settled before a hold begins to count. */
 const LEAD = 5;
 
 export function Workout() {
-  const { s, home } = useForm(), styles = useStyles(), { top } = useSpot();
+  const { s, home } = useForm(), styles = useStyles(), { top, showing } = useSpot();
   if (s.live) return <Fitted><Under live={s.live} /></Fitted>;
+  // Under the finish there is nothing to say.
+  if (!showing) return <View testID="workout" style={styles.stage} />;
   return <View testID="workout" style={[styles.stage, styles.none, { paddingTop: top }]}>{s.profile.onHold ? <><Note kind="care" icon="shield-check" title="Check with a doctor first">One of your health answers means it is safest to ask before you start. Your plan waits for you.</Note><Button label="Go to Today" onPress={() => home('today')} /></>
     : <Empty title="No workout is open" action="Go to Today" onAction={() => home('today')}>Start one from Today or your plan.</Empty>}</View>;
 }
 
 function Under({ live }: { live: Live }) {
-  const { s, set, go } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy } = useLook(), [kept, keep] = useKept();
+  const { s, set, go, hush } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy, scale } = useLook(), [kept, keep] = useKept();
   const held = !!s.nav.sheet || s.nav.coach, paused = live.pausedAt !== null, now = useNow(showing && !paused), away = live.pausedAt ?? now, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], slot = `${m.key}-${live.set}`, count = setsDone(live);
 
   // Coming back from a pause, by any way, starts both clocks again.
@@ -49,9 +51,10 @@ function Under({ live }: { live: Live }) {
   useEffect(() => { if (held || paused || !showing) setHold(null); }, [held, paused, showing]);
   const stop = () => { const secs = goal - left; if (secs > 0) { set((f) => setDraft(f, { secs })); setTimed(slot); } setHold(null); };
 
-  // The last set goes straight to the finish. Skipping past the end does not: there may still be something to correct.
-  const ending = useRef(false); useEffect(() => { if (done && ending.current) { ending.current = false; finish(); } }, [done, finish]);
-  const log = () => { haptic('success'); ending.current = live.at === live.moves.length - 1 && live.set >= m.sets.length - 1; setTimed(''); set((f) => logSet(f, Date.now())); };
+  // One ending: once the last set is logged, in any way, the finish opens. Skipping past the end stops here first, as there may be something to correct.
+  const last = live.moves[live.moves.length - 1], whole = done && (live.done[last.key]?.length ?? 0) >= last.sets.length;
+  useEffect(() => { if (whole && showing && !held) { hush(); finish(); } }, [whole, showing, held, hush, finish]);
+  const log = () => { haptic('success'); setTimed(''); set((f) => logSet(f, Date.now())); };
 
   const why = !done && live.phase === 'move' && !kept.keep.includes(m.key) && !live.done[m.key]?.length ? notToday(s, m.id) : null, help = done ? null : helpFor(s, m.id);
   const mode: StageMode = live.phase === 'rest' ? 'rest' : holdOn ? 'hold' : why ? 'check' : 'cues', lines = cuesFor(s, m.id).filter((x) => !x.hidden).map((x) => x.text), reader = useReader(lines, slot, s.prefs.spoken && mode === 'cues' && showing && !held);
@@ -69,11 +72,12 @@ function Under({ live }: { live: Live }) {
       {done ? <View style={styles.end}><Txt role="display">{count ? 'That’s everything' : 'Nothing logged yet'}</Txt><Txt role="button">{count ? `${plural(count, 'set')} logged in ${live.name.toLowerCase()}.` : 'You skipped every movement. That’s all right.'}</Txt></View>
         : <Stage key={m.key} id={m.id} moveKey={m.key} mode={mode} held={held || paused || !showing}
           head={mode === 'rest' ? <RestHead left={rest} /> : mode === 'hold' ? <HoldHead ready={ready} left={left} /> : mode === 'check' ? <Txt role="sectionTitle">{why?.why}</Txt> : <CueHead id={m.id} reading={reader.on !== null} onPlay={reader.play} onStop={reader.halt} />}
-          peek={mode === 'rest' || mode === 'hold' ? <><Txt role="caption">{mode === 'rest' ? 'Rest' : 'Hold'}</Txt><Txt role={short || roomy ? 'bodyStrong' : 'value'} digits>{mode === 'rest' ? clock(rest + 999) : `${ready || left}`}</Txt></> : <><Txt role="bodyStrong">Cues</Txt>{roomy || short ? null : <Txt role="caption" numberOfLines={3}>{lines[0] ?? 'None showing'}</Txt>}</>}
+          peek={mode === 'rest' || mode === 'hold' ? <><Txt role="caption">{mode === 'rest' ? 'Rest' : 'Hold'}</Txt><Txt role={short || roomy ? 'bodyStrong' : 'value'} digits>{mode === 'rest' ? clock(rest + 999) : `${ready || left}`}</Txt></> : <><Txt role="bodyStrong">Cues</Txt>{roomy || short || s.prefs.hide.includes('cue-corner') ? null : <Txt role="caption" numberOfLines={scale > WORDY ? 2 : 3}>{lines[0] ?? 'None showing'}</Txt>}</>}
+          note={mode === 'cues' && !live.set ? help : null}
           peekLabel={mode === 'rest' ? 'Back to your rest' : mode === 'hold' ? 'Back to the timer' : `Show your cues. ${lines[0] ?? ''}`}>
           {mode === 'rest' ? <RestBody live={live} /> : mode === 'check' && why ? <CheckBody live={live} choose={why.choose} /> : <>{m.find && !live.set && mode === 'cues' ? <View style={styles.find} testID="find"><Txt role="bodyStrong">{`Let’s find your weight. Try ${live.draft.load ? 'this light one' : 'it with no weight'} first, then tell us how it felt.`}</Txt></View> : help && !live.set && mode === 'cues' ? <View style={styles.find} testID="help"><Txt role="bodyStrong" tone="action">{help}</Txt></View> : null}<CueLines lines={lines} on={reader.on} /></>}
         </Stage>}
-      {offers ? <View style={styles.offers}><CheckInSpot id={m.id} />{warm.length && !kept.warm ? <Button small kind="quiet" icon="activity" testID="warm-offer" label={roomy ? 'Warm up first' : `Warm up first, ${warmMinutes(warm)} min`} onPress={() => go('warm-up')} style={styles.offer} /> : null}</View> : null}
+      {offers ? <View style={styles.offers}>{warm.length && !kept.warm ? <Button small kind="quiet" icon="activity" testID="warm-offer" label={scale > WORDY ? 'Warm up' : `Warm up, ${warmMinutes(warm)} min`} onPress={() => go('warm-up')} style={styles.offer} /> : null}{roomy ? null : <CheckInSpot brief={scale > WORDY} />}</View> : null}
     </View>
     {done ? <End count={count} planned={countSets(live.moves)} onFinish={finish} /> : <Panel live={live} holding={holdOn ? left : null} timed={timed === slot} onLog={log} onStart={() => set(endRest)} onHold={() => setHold({ slot, from: Date.now() })} onStop={stop} />}
   </View>;
@@ -100,6 +104,6 @@ const useStyles = makeStyles(({ c, short, narrow }) => ({
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: space.s8, paddingRight: size.gutter }, barEnd: { flexDirection: 'row', gap: space.s8, alignItems: 'center' }, change: { backgroundColor: c.panel }, hear: { minHeight: size.buttonSmall, minWidth: size.buttonSmall, paddingHorizontal: narrow ? space.s8 : space.s12, borderRadius: size.radius, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
   clock: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s12 }, pause: { flexDirection: 'row', ...sizes.pause }, pauseBar: { ...sizes.pauseBar, backgroundColor: c.ink },
   trail: { flexDirection: 'row', gap: space.s8, paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s8, paddingBottom: short ? space.s8 : space.s12 }, part: { flex: 1, flexDirection: 'row', gap: sizes.trail.gap, height: sizes.trail.height, borderRadius: sizes.trail.borderRadius, overflow: 'hidden' }, past: sizes.faint, piece: { flex: 1, backgroundColor: c.stageDeep }, pieceNow: { backgroundColor: c.onAction }, fill: { height: '100%', backgroundColor: c.action },
-  find: { paddingBottom: space.s8 }, offers: { minHeight: sizes.offer, paddingHorizontal: size.gutter, paddingBottom: space.s8, alignItems: 'center', justifyContent: 'flex-end', gap: space.s8 }, offer: { backgroundColor: c.panel },
+  find: { paddingBottom: space.s8 }, offers: { minHeight: sizes.offer, paddingHorizontal: size.gutter, paddingBottom: space.s8, flexDirection: 'row', flexWrap: 'wrap' as const, alignItems: 'flex-end' as const, justifyContent: 'center', gap: space.s8 }, offer: { backgroundColor: c.panel },
   end: { flex: 1, justifyContent: 'center', padding: size.gutter, gap: space.s8 }, endPanel: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, padding: size.gutter, gap: space.s12 },
 }));

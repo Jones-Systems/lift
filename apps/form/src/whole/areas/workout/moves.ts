@@ -1,6 +1,6 @@
 // What someone can do to a workout under way, beyond logging and resting, as plain functions. No screen code in here.
 import { movementById } from '../../../movements/data/movements';
-import { answerFor, fits, helpFor, insteadOf, limits } from '../../core/care';
+import { answerFor, fits, helpFor, insteadOf, limits, mayChoose, whyNot } from '../../core/care';
 import { shortDate } from '../../core/dates';
 import { lastTime, nameOf, sayLoad } from '../../core/facts';
 import type { Facts, Live, PlannedMove, SetGoal } from '../../core/types';
@@ -64,9 +64,16 @@ export function instead(f: Who, id: string, taken: readonly string[] = [], bare 
   const near: Other[] = [...(m.easier ? [{ id: m.easier.id, why: `Easier. ${m.easier.how}` }] : []), ...(m.harder ? [{ id: m.harder.id, why: `Harder. ${m.harder.how}` }] : [])];
   const rest = Object.values(movementById).filter((x) => x.family === m.family && x.level <= Math.max(2, m.level)).sort((a, b) => a.level - b.level).map((x) => ({ id: x.id, why: x.everyday }));
   const all = [...near, ...rest, ...['standing-march', 'suitcase-carry', 'calf-raise'].map((x) => ({ id: x, why: movementById[x].everyday }))];
-  const ok = all.filter((x, i) => x.id !== id && !taken.includes(x.id) && all.findIndex((y) => y.id === x.id) === i && fits(f, x.id) && (!bare || !movementById[x.id].gear.length));
+  const ok = all.filter((x, i) => x.id !== id && !taken.includes(x.id) && all.findIndex((y) => y.id === x.id) === i && fits(f, x.id) && (!bare || !movementById[x.id].gear.length)).slice(0, 6);
   // What they can do with a little help comes last, with the help said.
-  return [...ok.filter((x) => !helpFor(f, x.id)), ...ok.filter((x) => helpFor(f, x.id)).map((x) => ({ ...x, why: helpFor(f, x.id)! }))].slice(0, 6);
+  return [...ok.filter((x) => !helpFor(f, x.id)), ...ok.filter((x) => helpFor(f, x.id)).map((x) => ({ ...x, why: helpFor(f, x.id)! }))];
+}
+
+/** Close movements Form would not pick for them, but that are theirs to choose, each with the reason. */
+export function yours(f: Who, id: string, taken: readonly string[] = [], bare = false): Other[] {
+  const m = movementById[id]; if (!m) return [];
+  const close = [m.easier?.id, m.harder?.id, ...Object.values(movementById).filter((x) => x.family === m.family && x.level <= m.level).sort((a, b) => a.level - b.level).map((x) => x.id)].filter((x): x is string => !!x);
+  return [...new Set(close)].filter((x) => x !== id && !taken.includes(x) && !fits(f, x) && mayChoose(f, x) && (!bare || !movementById[x].gear.length)).slice(0, 3).map((x) => ({ id: x, why: `${whyNot(f, x)}.` }));
 }
 
 /* ---------------- words for a rest ---------------- */

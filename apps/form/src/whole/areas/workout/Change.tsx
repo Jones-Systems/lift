@@ -8,7 +8,8 @@ import type { Facts, Live, Params, SetGoal } from '../../core/types';
 import { Button, Chip, Empty, Icon, Row, Rows, Section, SetLines, SheetBody, Stack, Txt, type IconName } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
-import { bringNow, canWait, instead, lastLogged, laterNow, moreNow, takesWeight, unlog, warmMinutes, warmUpFor } from './moves';
+import { bringNow, canWait, instead, lastLogged, laterNow, moreNow, takesWeight, unlog, warmMinutes, warmUpFor, yours, type Other } from './moves';
+import { CheckInRow } from './CheckInSpot';
 import { clock, Dial, loadParts } from './parts';
 import { sizes } from './tokens';
 
@@ -28,7 +29,7 @@ function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () 
     ...(live.draft.load ? [{ id: 'lighter', icon: 'weight' as const, label: `${loadParts(5, m.id, units).join(' ')} lighter`, on: act(`${name}: ${sayLoad({ load: 5 }, m.id, units)} lighter.`, (f) => lighterNow(f)) }] : []),
     { id: 'swap', icon: 'repeat', label: 'Swap it', on: onSwap },
     ...(canWait(live) ? [{ id: 'later', icon: 'clock-3' as const, label: 'Do it later', on: act(`${name} comes later. ${nameOf(live.moves[live.at + 1].id)} is now.`, laterNow) }] : []),
-    { id: 'fewer', icon: 'minus', label: 'One set fewer', on: act(live.set >= m.sets.length - 1 ? `That’s enough ${name.toLowerCase()}.` : `${name}: ${plural(m.sets.length - 1, 'set')} now.`, fewerNow) },
+    { id: 'fewer', icon: 'minus', label: 'One set fewer', on: act(live.set >= m.sets.length - 1 ? `That’s enough ${name.toLowerCase()}.` : `${name}: ${plural(m.sets.length - 1, 'set')} now.`, live.at === live.moves.length - 1 && live.set && live.set >= m.sets.length - 1 ? skipMove : fewerNow) },
     ...(m.sets.length < 6 ? [{ id: 'more', icon: 'plus' as const, label: 'One set more', on: act(`${name}: ${plural(m.sets.length + 1, 'set')} now.`, moreNow) }] : []),
     { id: 'skip', icon: 'chevrons-right', label: 'Skip it', on: act(`Skipped ${name}.`, skipMove) },
   ] : [];
@@ -37,6 +38,7 @@ function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () 
   return <SheetBody testID="change-sheet">{whole ? [list, now] : [now, list]}
     <Section title="This workout"><Rows>
       {!count && warm.length ? <Row icon="activity" testID="warm-row" title="Warm up first" sub={`${warmMinutes(warm)} minutes, ${plural(warm.length, 'easy movement')}`} onPress={() => go('warm-up')} /> : null}
+      {count ? null : <CheckInRow />}
       <Row icon="mic" testID="hands-row" title="Hands-free" sub="Say “done”, or hear your cues" onPress={() => go('hands-free')} />
       <View style={styles.rest}><View style={styles.grow}><Txt role="bodyStrong">Rest between sets</Txt></View><View style={styles.restDial}><Dial testID="rest-length" label="rest between sets" value={clock(s.prefs.rest * 1000)} unit="minutes" downOff={s.prefs.rest <= 15} onDown={() => set((f) => ({ ...f, prefs: { ...f.prefs, rest: Math.max(15, f.prefs.rest - 15) } }))} onUp={() => set((f) => ({ ...f, prefs: { ...f.prefs, rest: Math.min(300, f.prefs.rest + 15) } }))} /></View></View>
     </Rows></Section>
@@ -53,10 +55,12 @@ function Whole({ live, onNow }: { live: Live; onNow: (index: number) => void }) 
 }
 
 function Swap({ live, onKeep }: { live: Live; onKeep: () => void }) {
-  const { s, back, change } = useForm(), [bare, setBare] = useState(false), m = live.moves[live.at], name = nameOf(m.id), list = instead(s, m.id, live.moves.map((x) => x.id), bare);
+  const { s, back, change } = useForm(), [bare, setBare] = useState(false), m = live.moves[live.at], name = nameOf(m.id), taken = live.moves.map((x) => x.id), list = instead(s, m.id, taken, bare), own = yours(s, m.id, taken, bare);
+  const row = (x: Other) => <Row key={x.id} testID={`now-${x.id}`} left={<Pic id={x.id} />} title={nameOf(x.id)} sub={x.why} plain onPress={() => { back(); change(`${nameOf(x.id)} instead of ${name}.`, (f) => swapNow(f, x.id)); }} />;
   return <SheetBody testID="change-sheet"><Txt tone="soft">{`These can stand in for ${name.toLowerCase()} today.${live.set ? ' Sets you’ve done stay as they are.' : ''}`}</Txt>
     <View><Chip testID="bare" role="checkbox" label="Nothing to hold or lean on" on={bare} onPress={() => setBare(!bare)} /></View>
-    {list.length ? <Rows>{list.map((x) => <Row key={x.id} testID={`now-${x.id}`} left={<Pic id={x.id} />} title={nameOf(x.id)} sub={x.why} plain onPress={() => { back(); change(`${nameOf(x.id)} instead of ${name}.`, (f) => swapNow(f, x.id)); }} />)}</Rows> : <Empty title="Nothing fits both">Try it with equipment, or skip this one.</Empty>}
+    {list.length ? <Rows>{list.map(row)}</Rows> : <Empty title="Nothing fits both">Try it with equipment, or skip this one.</Empty>}
+    {own.length ? <Section title="Up to you" testID="yours"><Txt tone="soft">We wouldn’t suggest these, from what you told us.</Txt><Rows>{own.map(row)}</Rows></Section> : null}
     <Button kind="quiet" testID="swap-keep" label={`Keep ${name.toLowerCase()}`} onPress={onKeep} /></SheetBody>;
 }
 
