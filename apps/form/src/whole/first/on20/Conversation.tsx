@@ -93,7 +93,7 @@ export function Conversation({ session, draft, typing, onDraft, onFixed, onPass,
   const [name, setName] = useState(known.name);
   useEffect(() => setName(known.name), [known.name]);
   if (ask.id === 'open' && !last) return <ScrollView ref={scroll} {...touch} onLayout={(e) => setRoom(e.nativeEvent.layout.height)} style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-open">
-    <View style={s.nameRow}><Txt role="pageTitle">Hello,</Txt><View style={s.name}><Words role="pageTitle" value={name} onChange={setName} onBlur={() => onName(name)} onSubmit={() => onName(name)} label="Your name" placeholder="your name" testID="on20-name" /></View></View>
+    <View style={s.nameRow}><Txt role="pageTitle">Hello,</Txt><View style={s.name}><Words role="pageTitle" value={name} onChange={setName} onBlur={() => onName(name)} onSubmit={() => onName(name)} label="Your name" placeholder="name" testID="on20-name" /></View></View>
     <Txt role="meta" tone="soft">{known.nameFrom && known.nameFrom !== 'said' ? `Your name came from ${known.nameFrom}. Tap it to change it.` : known.name ? 'Tap your name to change it.' : 'What shall I call you? You can also tell me later.'}</Txt>
     <Txt style={s.intro}>I’m your coach, and I’m an AI. Tell me what you can, and I’ll ask about the rest.</Txt>
     <View onLayout={(e) => setQuestion(e.nativeEvent.layout.y)}><Txt role="sectionTitle" accessibilityRole="header" testID="on20-question">{ask.line}</Txt></View>

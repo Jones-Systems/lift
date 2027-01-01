@@ -34,6 +34,6 @@ export function Welcome({ top, bottom, onSignIn, onExisting }: { top: number; bo
 const useStyles = makeStyles(({ c, roomy, short }) => ({
   page: { flex: 1, backgroundColor: c.page }, fill: { flex: 1, minWidth: 0 }, small: { marginTop: space.s8 },
   hero: { backgroundColor: c.stage, borderBottomLeftRadius: size.radius, borderBottomRightRadius: size.radius, paddingHorizontal: size.gutter, overflow: 'hidden', justifyContent: 'center', ...(roomy ? { paddingBottom: space.s24 } : short ? z.heroShort : z.hero) }, person: { position: 'absolute', right: -size.gutter, ...z.heroPerson }, words: { ...z.heroWords, gap: space.s8 }, wide: { gap: space.s8 },
-  body: { paddingHorizontal: size.gutter, paddingTop: space.s16, gap: space.s20 }, demo: { gap: space.s4 }, get: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s12, paddingVertical: space.s8 },
-  buttons: { gap: space.s12 },
+  body: { paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s16 }, demo: { gap: space.s4 }, get: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s12, paddingVertical: space.s8 },
+  buttons: { gap: space.s4 },
 }));

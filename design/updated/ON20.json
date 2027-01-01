@@ -11,10 +11,10 @@
     "It asks early about the floor, kneeling, lying down, overhead, bending, grip, standing, balance and stairs, and keeps can't, can with help and would rather not apart.",
     "The plan shows what you get instead and why. Someone who can't get to the floor gets nothing on the floor.",
     "Warning signs bring up the fixed Get help now page at once. Health and movement are read back for a clear yes before any plan is made, and a health condition holds every workout until a doctor or nurse has agreed.",
-    "What you told it stays in the app: Coach and More both open About you, and telling Coach something new changes the workouts still to come.",
+    "What you told it stays in the app: Coach and More both open About you, and telling Coach something new changes the workouts still to come. Body and health uses the same answers, so the two never disagree.",
     "How this preview understands people: word rules on the device, not an AI. The microphone is off, invented people speak for you without sound, and nothing is sent anywhere. It knows common ways of saying things in English. It can miss unusual wording, and then it says so and asks.",
     "Plans use only the movements already in the app, so there are no barbell, machine, band or seated exercises yet. The plan says so when that matters.",
-    "Designed here: first launch, About you, and talking to Coach from About you. The sign-in buttons are a placeholder for the shared set. Every other page is the whole app's own."
+    "Designed here: first launch, About you, and talking to Coach from About you. Placeholders: the name of the AI company, Apple's own Health permission page, and signing in, which uses the app's shared buttons but signs nobody in. Every other page is the whole app's own."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
