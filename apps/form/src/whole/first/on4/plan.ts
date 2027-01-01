@@ -1,7 +1,8 @@
 // The rules that turn answers into a first plan. Pure and local. Starting weights are never guessed or asked for here:
 // they are found in the first workouts. Nothing here is medical advice.
-import { allKit, AREAS, areaWords, capital, DAY_KEYS, DAY_NAMES, isHeld, KIT_NAMES, LIMITS, listWords, PLACES, sortedDays, type Answers, type Area, type DayKey, type Effort, type Goal, type Kit, type Limit, type Place, type Start } from './model';
+import { allKit, AREAS, areaWords, capital, DAY_KEYS, DAY_NAMES, isHeld, KIT_NAMES, LIMITS, listWords, PLACES, sortedDays, type Answers, type Area, type DayKey, type Effort, type Goal, type Kit, type Level, type Limit, type Place, type Start } from './model';
 import { movementById } from '../../../movements/data/movements';
+import { answerFor, spotAt, type Place as Spot } from '../../core/care';
 import { nameOf } from '../../core/facts';
 
 /** Every movement comes from the app's library, so the plan here reads the same on Today. */
@@ -42,7 +43,7 @@ const OPTIONS: Record<Pattern, readonly Option[]> = {
   ],
   step: [
     { id: 'step-up', needs: [['step', 'stairs']], asks: ['balance'], strain: ['knees', 'hips', 'ankles'], why: 'Exactly what stairs and curbs ask for.' },
-    { id: 'reverse-lunge', asks: ['balance'], strain: ['knees', 'hips', 'ankles'], level: 'regular', why: 'Strength on one leg at a time.' },
+    { id: 'reverse-lunge', asks: ['balance', 'kneel'], strain: ['knees', 'hips', 'ankles'], level: 'regular', why: 'Strength on one leg at a time.' },
     { id: 'standing-march', asks: ['balance', 'stand'], strain: ['hips'], why: 'Steadiness while one foot is off the floor.' },
     { id: 'standing-march', how: 'With a hand on the counter', asks: ['stand'], strain: ['hips'], why: 'Steadier feet, with something solid beside you.' },
     { id: 'standing-march', how: 'Low knees, a hand on the counter', asks: ['stand'], why: 'Steadier feet in a smaller range.', kinder: 'Keeping your knees low asks less of' },
@@ -101,6 +102,14 @@ export type Session = Readonly<{ effort: Effort; minutes: number; moves: readonl
 /** What a doctor said wins over what someone says about it. */
 export const limitsOf = (a: Answers): Partial<Record<Limit, 'cant' | 'help' | 'rather'>> => ({ ...a.limits, ...Object.fromEntries(a.doctorLimits.map((l) => [l, 'cant'])) });
 const careOf = (a: Answers): Area[] => [...new Set([...a.care, ...a.doctorAreas])];
+/** The app's names for the places it can leave alone. */
+const SORE: Record<Area, Spot> = { knees: 'knee', hips: 'hip', back: 'lower-back', shoulders: 'shoulders', elbows: 'elbow', wrists: 'wrist', neck: 'neck', ankles: 'ankle' };
+/** Places to be careful with, as the app keeps them. Anything new, worse, unchecked, or that a doctor named waits. */
+export const spotsOf = (a: Answers) => careOf(a).map((x) => spotAt(SORE[x], (isHeld(a) && a.care.includes(x)) || a.doctorAreas.includes(x) ? 'wait' : 'careful'));
+/** What is hard, as the app keeps it. */
+export function asked(a: Answers) { const said = Object.entries(limitsOf(a)), at = (level: Level) => said.filter(([, x]) => x === level).map(([id]) => id); return { limits: at('cant'), helped: at('help'), rather: at('rather') }; }
+/** The app's own rule has the last word on every movement. Why it leaves one out, or null when it is fine. */
+const appSays = (a: Answers) => { const who = { areas: { body: { sore: spotsOf(a) } }, profile: { name: '', units: a.unit, onHold: false, ...asked(a) } }; return (id: string): string | null => answerFor(who, id).why ?? null; };
 const meets = (o: Option, kit: readonly Kit[]): boolean => (o.needs ?? []).every((group) => group.some((k) => kit.includes(k)));
 const knows = (o: Option, start: Start | null): boolean => !o.level || (o.level === 'some' ? start === 'returning' || start === 'regular' : start === 'regular');
 /** The first limit that rules a version out. */
@@ -114,11 +123,11 @@ function choose(pattern: Pattern, a: Answers, kit: readonly Kit[]): { option: Op
   // Holding a weight loads the wrists in every kind of movement.
   const wrists = [...held, ...a.doctorAreas].includes('wrists');
   const care = careOf(a), able = OPTIONS[pattern].filter((o) => meets(o, kit) && knows(o, a.start) && (o.only?.(a) ?? true) && !(wrists && o.loaded));
-  const best = able.find((o) => !o.kinder), option = able.find((o) => !blockedBy(o, a) && !(o.strain ?? []).some((x) => care.includes(x)));
+  const why = appSays(a), best = able.find((o) => !o.kinder), option = able.find((o) => !why(o.id) && !blockedBy(o, a) && !(o.strain ?? []).some((x) => care.includes(x)));
   if (!best) return null;
   const limit = blockedBy(best, a), sore = (best.strain ?? []).filter((x) => care.includes(x));
   const level = limit ? limitsOf(a)[limit] : null, words = limit ? LIMITS.find((l) => l.id === limit)!.words : '';
-  const because = limit ? (a.doctorLimits.includes(limit) ? `a doctor said to avoid ${words}` : level === 'rather' ? `you would rather avoid ${words}` : level === 'help' ? `${words} needs help` : `${words} isn’t possible for you`) : `it asks less of your ${areaWords(sore)}`;
+  const because = limit ? (a.doctorLimits.includes(limit) ? `a doctor said to avoid ${words}` : level === 'rather' ? `you would rather avoid ${words}` : level === 'help' ? `${words} needs help` : `${words} isn’t possible for you`) : sore.length ? `it asks less of your ${areaWords(sore)}` : (why(best.id) ?? '').toLowerCase();
   if (!option) return { gone: `No ${PATTERN_WORDS[pattern]} for now, because ${because.replace('it asks less of', 'we have no version that is easy on')}.` };
   return { option, instead: option === best ? null : { id: best.id, name: nameOf(best.id), because } };
 }
@@ -235,7 +244,7 @@ export function reasonsFor(a: Answers): Reason[] {
   if (a.weightLb !== null) out.push({ step: 'body', because: 'A floor push-up moves about two thirds of your weight', so: floorPush(a) ? 'Push-ups can start on the floor' : 'You start push-ups standing up' });
   if (l.length) out.push({ step: 'moves', because: `${capital(listWords(LIMITS.filter((x) => a.limits[x.id]).map((x) => x.words)))} ${l.length > 1 ? 'are' : 'is'} hard for you`, so: LIMIT_EFFECT[LIMITS.find((x) => a.limits[x.id])!.id] });
   if (a.care.length) out.push({ step: 'care', because: `Gentle with your ${areaWords(a.care)}`, so: isHeld(a) ? 'Those movements are left out until it’s checked' : careEffect(a, AREAS.find((x) => a.care.includes(x.id))!.id) });
-  if (a.doctor === 'yes' && a.doctorNote) out.push({ step: 'doctor', because: `A doctor said: “${a.doctorNote.trim()}”`, so: a.doctorLimits.length || a.doctorAreas.length ? `We keep clear of ${listWords([...a.doctorLimits.map((x) => LIMITS.find((y) => y.id === x)!.words), ...(a.doctorAreas.length ? [`loading your ${areaWords(a.doctorAreas)}`] : [])])}` : 'We can’t read that into the plan ourselves. Show them this plan before you start' });
+  if (a.doctor === 'yes' && a.doctorNote) out.push({ step: 'doctor', because: `A doctor said: “${a.doctorNote.trim()}”`, so: a.doctorLimits.length || a.doctorAreas.length ? `We keep clear of ${listWords([...a.doctorLimits.map((x) => LIMITS.find((y) => y.id === x)!.words), ...(a.doctorAreas.length ? [`loading your ${areaWords(a.doctorAreas)}`] : [])])}` : 'Coach goes through this with you before your first workout, and you choose what to leave out' });
   if (a.places.length) out.push({ step: 'where', because: `You train ${listWords(a.places.map((p) => PLACES.find((x) => x.id === p)!.at))}`, so: a.places.length > 1 ? 'A version for each place, using what you have there' : 'Only things you told us you have' });
   return out;
 }
