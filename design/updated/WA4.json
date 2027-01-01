@@ -1,0 +1,114 @@
+{
+  "code": "WA4",
+  "new": true,
+  "title": "At a glance",
+  "state": "draft",
+  "summary": "The whole workout sits on one page, and you log any set right where it stands.",
+  "changes": [
+    "Every set is a round mark with its reps inside. Tap a mark and the bar at the bottom changes it or logs it. It works the same on Today, in the workout, on the plan and in the log.",
+    "No bottom tabs. Today, Plan, Numbers and People are words along the top: tap one or swipe. Coach and Menu are always at the top right.",
+    "The workout runs on the same page. The movement you're on opens, the others fold to one line, and you can tap any of them to do it now.",
+    "A new movement plays twice, then the cues lead and the person goes small. Last time sits right under them as a log.",
+    "Rest is a pale green that rises behind the page, so the workout never leaves the screen.",
+    "Numbers holds every movement with its best set, a small line and the change, above the totals.",
+    "First pass. Today, the plan, the workout, the finish, numbers, a movement's page, the menu and Coach are designed. People and what the menu opens are still stand-ins."
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=plan"
+    },
+    {
+      "title": "One workout in the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=day"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=move-day"
+    },
+    {
+      "title": "Workout: see the movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout"
+    },
+    {
+      "title": "Workout: read the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=rest"
+    },
+    {
+      "title": "Workout: halfway",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=middle"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=timed"
+    },
+    {
+      "title": "Change the workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=change"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=pause"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=finish"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=today&state=done"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=progress"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=trend"
+    },
+    {
+      "title": "One movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=movement"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=more"
+    },
+    {
+      "title": "People (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=people"
+    },
+    {
+      "title": "Movement library (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=library"
+    },
+    {
+      "title": "Short sessions (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=snacks"
+    },
+    {
+      "title": "Body and health (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=body"
+    },
+    {
+      "title": "Settings (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=settings"
+    },
+    {
+      "title": "Today, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&text=ax2"
+    },
+    {
+      "title": "Workout, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=cues&text=ax2"
+    }
+  ]
+}
