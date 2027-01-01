@@ -67,6 +67,7 @@ your line when it is truly finished. Today: designed are Today, the workout, res
 | The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
 | Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
 | Everything someone should leave alone (`core/care.ts`) | `body` | Every suggestion, swap, goal and short session |
+| What a doctor or therapist said to avoid (`toldToAvoid`, `takenOut` in `core/care.ts`): Coach goes through it before the first workout, whichever Start is used. Add `&told=<words>` to an address to see it | `people` | Coach, every Start, every suggestion |
 | Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
 
 Made by one area, shown in another: the maker exports a component; the other area only places it.

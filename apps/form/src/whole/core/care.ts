@@ -121,6 +121,15 @@ const asked: Record<InjuryArea, readonly Place[]> = { neck: ['neck'], shoulder: 
 /** The spots named in set-up. `check` when one is getting worse or has not been looked at yet. */
 export const spotsFrom = (areas: readonly InjuryArea[], check: boolean): Spot[] => areas.flatMap((a) => asked[a]).map((place) => spotAt(place, check ? 'wait' : 'careful'));
 
+/* ---------------- what a doctor or therapist said ---------------- */
+
+/** What they were told to avoid, in their own words. */
+export const toldToAvoid = (f: Pick<Facts, 'areas'>): string => String(f.areas.body?.avoid ?? '').trim();
+/** Movements they took out because of it. */
+export const takenOut = (f: Pick<Facts, 'areas'>): string[] => (toldToAvoid(f) ? ((f.areas.body?.leave as string[] | undefined) ?? []) : []);
+/** Coach goes through those words before the very first workout, as set-up promises. New words are gone through again. */
+export const toGoThrough = (f: Pick<Facts, 'areas' | 'profile' | 'sessions' | 'live'>): boolean => !!toldToAvoid(f) && f.areas.body?.through !== toldToAvoid(f) && !f.live && !f.profile.onHold && !f.sessions.some((x) => !x.snack);
+
 /* ---------------- the answer ---------------- */
 
 export type Answer = { is: 'yes' | 'help' | 'rather' | 'never'; /** Why it is left out, in a few words. */ why?: string; /** "With a folded towel under your knees." */ help?: string };
@@ -128,6 +137,7 @@ export function answerFor(f: Who, id: string): Answer {
   const m = movementById[id]; if (!m) return { is: 'never', why: 'Not in the library' };
   const asks = limitIds.filter((x) => limits[x].out(m)), cant = asks.find((x) => limitWord(f, x) === 'cant'); if (cant) return { is: 'never', why: limits[cant].why };
   const spots = soreSpots(f).filter((x) => leftOutBy(x, id)), hurts = spots.find((x) => x.feel !== 'careful'); if (hurts) return { is: 'never', why: `Leans on ${yourPlace(hurts)}` };
+  if (takenOut(f).includes(id)) return { is: 'rather', why: 'You took it out because of what you were told to avoid' };
   const rather = asks.find((x) => limitWord(f, x) === 'rather'); if (rather) return { is: 'rather', why: `You’d rather skip ${limits[rather].said}` };
   if (spots[0]) return { is: 'rather', why: `Asks a lot of ${yourPlace(spots[0])}` };
   const help = asks.filter((x) => limitWord(f, x) === 'help').map((x) => limits[x].help); return help.length ? { is: 'help', help: `With ${help.join(', and ')}.` } : { is: 'yes' };
