@@ -6,7 +6,7 @@ export const standIns = {
   learn: ['progress', 'session', 'trend', 'learn', 'article', 'alignment'],
   body: ['body', 'sore', 'unwell', 'health', 'get-help'],
   people: ['people', 'group', 'share', 'trainer', 'coach'],
-  snacks: ['snacks', 'reminders', 'home-screen'],
+  snacks: [],
   account: [],
   library: [],
   first: ['first'],

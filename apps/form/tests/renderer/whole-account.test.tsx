@@ -122,4 +122,8 @@ describe('every control does something', () => {
     await open('your-data'); await tap('copy-make'); await tap('copy-save'); expect(screen.getByTestId('notice')).toBeTruthy(); await tap('copy-cues'); expect(screen.getByText('Nothing here yet')).toBeTruthy(); await cleanup();
     await open('account'); await tap('tablet'); expect(screen.queryByTestId('tablet')).toBeNull(); await tap('undo'); expect(screen.getByTestId('tablet')).toBeTruthy();
   });
+  test('More says what is sore and when a reminder comes', async () => {
+    await open('more', 'sore'); expect(screen.getByText('Going easy: knee')).toBeTruthy(); await cleanup();
+    await open('reminders'); await tap('remind-workout'); await tap('tab-more'); expect(screen.getByText('Workouts, 7:00 AM')).toBeTruthy();
+  });
 });

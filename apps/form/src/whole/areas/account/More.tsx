@@ -1,19 +1,20 @@
 // The calm place for everything someone needs now and then. Pictures for the big thing, tiles that say how things stand, then the person.
 import { View } from 'react-native';
 import { movements } from '../../../movements';
-import { soreSpots } from '../../core/care';
+import { soreNames } from '../../core/care';
 import { plural } from '../../core/facts';
 import { useForm } from '../../core/store';
 import { Icon, Page, Row, Rows, Tap, Txt, type IconName } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
+import { keepOf } from '../snacks/keep';
+import { sayClock } from '../snacks/pings';
 import { picks, sayPlus, useAccount, wayName } from './facts';
 import { sizes } from './tokens';
 
-const clock = (v: number) => { const h = Math.floor(v / 60); return `${((h + 11) % 12) + 1}:${String(v % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 
 export function More() {
-  const { s, go, mine } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [a] = useAccount(), [r] = mine('snacks', { workout: false, snack: false, at: 450 }), sore = soreSpots(s), { profile, prefs } = s;
+  const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [a] = useAccount(), r = keepOf(s), sore = soreNames(s), { profile, prefs } = s;
   const faces = picks(s, [...s.favorites, 'overhead-press', 'sit-to-stand', 'bicep-curl'], narrow ? 2 : 3);
   const body = profile.onHold ? 'Workouts are on hold' : sore.length ? `Going easy: ${sore.join(', ')}` : 'Sore or unwell';
   const sizeWord = prefs.text === 'standard' ? 'Text size, rest, pounds or kilograms' : `${prefs.text === 'large' ? 'Large' : 'Largest'} text, rest, ${profile.units === 'kg' ? 'kilograms' : 'pounds'}`;
@@ -27,7 +28,7 @@ export function More() {
         <Tile icon="zap" testID="more-snacks" title="Short sessions" sub="3 to 5 minutes" onPress={() => go('snacks')} />
         <Tile icon="heart" testID="more-body" title="Body and health" sub={body} care={profile.onHold || sore.length > 0} onPress={() => go('body')} />
         <Tile icon="book-open" testID="more-learn" title="Learn" sub="Short reads" onPress={() => go('learn')} />
-        <Tile icon="bell" testID="more-reminders" title="Reminders" sub={r.workout ? `Workouts, ${clock(r.at)}` : r.snack ? 'Short sessions' : 'Off'} onPress={() => go('reminders')} />
+        <Tile icon="bell" testID="more-reminders" title="Reminders" sub={r.workout ? `Workouts, ${sayClock(r.workoutAt)}` : r.snack ? `Short sessions, ${sayClock(r.snackAt)}` : 'Off'} onPress={() => go('reminders')} />
       </View>
     </View>
     <Rows>
