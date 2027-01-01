@@ -13,7 +13,7 @@ import { CLEAR_SCALE } from '../../features/onboarding-talk/tokens';
 import { ApiContext, type Api } from './app';
 import { FirstFigure, MyCoach, MyPlan, MyToday, MyWorkout, TODAY } from './first';
 import { launchState, reducer, scrollIntent, type Action, type State } from './model';
-import { MovesView } from './Moves';
+import { MovesView } from './MovesView';
 import { PartyView } from './Party';
 import { CoachComposer, CoachScreen, PlanScreen, ProgressScreen, TodayScreen } from './screens';
 import { sheetFor } from './sheets';

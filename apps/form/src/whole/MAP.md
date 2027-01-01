@@ -1,0 +1,74 @@
+# The whole Form app: what lives where
+
+One app, one sample person, one plan, one history. Every screen below is part of it. Open it at
+`?gallery=1&page=app&chrome=0`. Add `&at=<screen>` to start somewhere else with the normal navigation showing.
+
+## Always there
+| Piece | Job |
+| --- | --- |
+| Five tabs: Today, Plan, Progress, People, More | The only way around. They show on every screen except a workout, first launch and full-screen camera steps. |
+| Coach button, bottom right | Talk or type on any screen. Coach opens over the screen, changes it in view, and offers Undo. Coach has no tab. |
+| Workout under way | While a workout is open, a strip above the tabs brings you back to the same set. |
+
+## The tabs
+| Tab | Its one job | Lives here | Not here |
+| --- | --- | --- | --- |
+| **Today** | What do I do now? The home page. | The week in one row, today's workout listed, Start, a shorter version, your group at a glance with one-tap cheers, one short session, and lower down the week by body part | Editing, charts, settings, reading |
+| **Plan** | What is coming, and can I change it? | This week and next, each day's movements with every set, move to another day, swap, add, remove, reorder | Doing a workout, past numbers |
+| **Progress** | Is it working? | Weight lifted, sets, minutes and workouts over time, each movement, movement goals and check-ins, alignment over time, body weight, past workouts as logs | Advice, plan changes |
+| **People** | Who is with me? | Groups, chat, sharing a workout, a trainer or therapist, safety tools | The AI coach |
+| **More** | Everything you need now and then | Movements (the library), Learn, Body and health, Short sessions, Reminders, Membership, Settings, Help | Anything needed every day |
+
+## Full-screen moments
+| Moment | Opens from | Leads to |
+| --- | --- | --- |
+| First launch | The very first open | Today |
+| Workout | Start on Today or Plan, or a short session | Finish |
+| Finish | The last set, or stopping early | Today, or the saved workout in Progress |
+
+## Who owns what
+Folders are in `areas/`. An owner changes only their folder. Shared files (`core/`, `kit.tsx`, `look.tsx`, `Shell.tsx`)
+belong to the app's coordinator.
+
+| Folder | Area | Screens |
+| --- | --- | --- |
+| `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
+| `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
+| `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` `goals` `check-in` |
+| `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
+| `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
+| `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
+| `account` | Membership, settings, permissions, trouble | `more` `membership` `settings` `permissions` `help` `trouble` |
+| `library` | Movements (from `src/movements`) | `library` `movement` |
+| `first` | First launch (one folder per design) | chosen with `&first=<name>` |
+
+## How an area plugs in
+- Export `screens` from `areas/<name>/index.tsx`. Each has a title, a component and a place: `tab`, `page`, `cover` or `sheet`.
+- Move with `go(name, params)` and `back()`. Never draw your own tab bar, back button, sheet or coach button.
+- Read and change the shared person, week, workout and history with `useForm()`. Use `change(words, update)` for anything
+  someone may regret: it shows what changed and offers Undo.
+- Keep anything only your area needs in `mine('<name>')`.
+- Colors, type and spacing come from `look.tsx`; controls from `kit.tsx`. No colors or font sizes of your own. Exact sizes
+  go in your folder's `tokens.ts` (`npm run check:tokens`).
+- Pictures of people come from `person.tsx`: `Pic` in rows and corners, one `Person` large on a page.
+- Before suggesting a movement, ask `fits()` in `core/care.ts`.
+- What someone did is always listed as a log: movement, date, each set with reps and weight (`LastTime`, `SetLines`).
+
+## Parts that cross areas
+| Part | Made by | Shown in |
+| --- | --- | --- |
+| Your group at a glance (`people/Crew.tsx`): who has started, one tap to cheer | `people` | Today, People |
+| The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
+| Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
+| Everything someone should leave alone (`core/care.ts`) | `body` | Every suggestion, swap, goal and short session |
+| Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
+
+Made by one area, shown in another: the maker exports a component; the other area only places it.
+
+## Decisions
+- Coach is a button, not a tab, so it is on every screen.
+- Workout is not a tab. Today lists the workout; Start goes straight into it.
+- Exercises use pounds unless someone changes it. Body weight and timed sets never show "0 lb".
+- One calm grey-green stage is the only full-screen color: Today's top, the workout and the finish.
+- One accent: green. Amber is only for "take care" and red only for "stop".
+- The person is the library's 3D person everywhere, in small pictures too.
