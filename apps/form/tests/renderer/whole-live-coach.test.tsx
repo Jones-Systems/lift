@@ -8,7 +8,7 @@ import { callOutAt, liveAs, liveStates, slowFor, slowLength, useLiveCoach, type 
 import { replyTo } from '../../src/whole/areas/people/live/reply';
 import { scripts, walkFor } from '../../src/whole/areas/people/live/scripts';
 import * as S from '../../src/whole/areas/people/live/session';
-import { beginWorkout, cuesFor, logSet, originalCues, todays } from '../../src/whole/core/facts';
+import { beginWorkout, cuesFor, logSet, originalCues, skipMove, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { FormProvider, launch, useForm, type Form } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
@@ -64,14 +64,26 @@ describe('what it does with what it hears', () => {
     expect(replyTo(working(), 'Did you remember to call your sister?', [], true)).toEqual({ line: null }); const unsure = replyTo(working(), 'he said this is too heavy', [], true); expect(unsure.ask).toContain('Was that for me?'); expect(unsure.change).toBeUndefined();
     expect(replyTo(working(), 'This feels heavy, can we go lighter?', [], true).change).toBeTruthy(); expect(replyTo(working(), 'Did you remember to call your sister?').line).toContain('didn’t catch');
   });
-  test('everything the guide says to try works', () => { for (const open of [true, false]) { const f = working(), said = (x: string) => replyTo(f, x, [], open); expect(said('How do I do this?').walk).toBe(true); expect(said('This feels heavy').change).toBeTruthy(); expect(said('Swap this one').picks!.length).toBeGreaterThan(0); expect(said('What did I do last time?').line).toMatch(/^On /); } });
+  test('everything the guide says to try works', () => { for (const open of [true, false]) { const f = working(), said = (x: string) => replyTo(f, x, [], open); expect(said('How do I do this?').walk).toBe(true); expect(said('This feels heavy').change).toBeTruthy(); expect(said('Swap this one').picks!.length).toBeGreaterThan(0); expect(said('What did I do last time?').line).toMatch(/^Last /); } });
   test('the set and the rest under way: log, ready, more rest, what comes next', () => {
     const f = working(), log = replyTo(f, 'I’m done', [], true, T0), rest = log.change![1](f); expect(log.line).toContain('set 1'); expect(rest.live!.phase).toBe('rest'); expect(replyTo(f, 'I’m done with my phone', [], true, T0).change).toBeUndefined();
     expect(replyTo(rest, 'I’m ready', [], true, T0).change![1](rest).live!.phase).toBe('move'); expect(replyTo(rest, 'I need more rest', [], true, T0).change![1](rest).live!.restEnds! - rest.live!.restEnds!).toBe(30_000);
     expect(replyTo(rest, 'How long do I rest?', [], true, T0).line).toContain(`${rest.live!.restFor} seconds`); expect(replyTo(f, 'How long do I rest?', [], true, T0).line).toContain('75 seconds'); expect(replyTo(f, 'What’s next?', [], true, T0).line).toContain('and then it’s'); expect(replyTo(f, 'Talk me through it').walk).toBe(true);
   });
   test('heavy means lighter, and too light doesn’t', () => { const f = working(), load = f.live!.draft.load!, after = (x: string) => replyTo(f, x).change?.[1](f).live!.draft.load; expect(after('This feels heavy')).toBe(load - 5); expect(after('This is too light')).toBe(load + 5); expect(after('That’s not heavy')).toBeUndefined(); });
-  test('the past is said as a sentence', () => { expect(replyTo(working(), 'What did I do last time?').line).toMatch(/^On .+ you did .+ reps.+\.$/); });
+  test('the past is said as a sentence', () => { expect(replyTo(working(), 'What did I do last time?').line).toMatch(/^Last Wednesday you did .+ reps.+\.$/); });
+});
+
+describe('everything it says is a sentence', () => {
+  const asks = ['How many sets are left?', 'What did I do last time?', 'This feels heavy', 'This is too light', 'I’m tired', 'I’m tired, one set fewer please', 'Swap this one', 'Use bodyweight squat instead', 'Skip this movement', 'use 15 lb', 'make it 6 reps', 'What’s next?', 'What is in my plan?', 'next week', 'Why this one?', 'Am I getting stronger?', 'When did I last do glute bridge?', 'I feel sick', 'my knee hurts', 'I feel dizzy', 'I only have ten minutes', 'Finish early', 'Are you a real person?', 'What can you do?', 'undo that', 'What do you know about me?', 'remember I like mornings', 'blah blah', 'How long have I been going?', 'pause', 'thank you', 'I’m done', 'How long do I rest?', 'more rest', 'I’m ready'];
+  const whole = (x: string) => { expect(x).toMatch(/^[A-Z].*[.?]$/); expect(x).not.toMatch(/\blbs?\b|\bkg\b|:|—|\. \./); for (const part of x.split(/(?<=[.?]) /)) expect([x, /^(Done|Set|Skipped|Put|Builds|Works|Only|\d)/.test(part), part.split(' ').length > 1]).toEqual([x, false, true]); };
+  const first = working(), body = skipMove(skipMove(first)), rest = logSet(first, T0), helped = { ...first, profile: { ...first.profile, units: 'kg' as const, limits: ['floor' as const] } }; let over = first; while (over.live!.at < over.live!.moves.length) over = skipMove(over);
+  test.each([['with weights', first], ['with no weights', body], ['resting', rest], ['in kilos', helped], ['with every set done', over]] as [string, Facts][])('%s', (_, f) => { for (const ask of asks) { const { line } = replyTo(f, ask, [], false, T0 + 60_000); if (line) whole(line); } });
+  test('so are the call-outs, the time left and every ending', () => { for (const s of [10, 20, 25, 30]) whole(callOutAt({ secs: 30 }, s)!.long!); for (const x of Object.values(S.END)) whole(x); for (const m of ['hold', 'always', 'off'] as const) whole(S.hello(m)); });
+  test('the same set done three times is said once, and last week is never taken for today', () => { expect(replyTo(body, 'What did I do last time?').line).toBe('Last Wednesday you did 3 sets of 8 reps.'); expect(replyTo(first, 'When did I last do dumbbell deadlift?').line).toBe('On Friday you did 10 reps, 10 reps, then 9 reps, all with 30 pounds in each hand.'); });
+  test('“this one” is the movement in front of someone', () => { expect(replyTo(first, 'Why this one?').line).toContain('stairs and chairs'); });
+  test('what someone asks it to remember is kept', () => { expect(replyTo(first, 'remember I like mornings').remember).toBe('I like mornings'); });
+  test('a number of reps and fewer sets are done, and a weight is never put on a push-up', () => { expect(replyTo(first, 'make it 6 reps').change![1](first).live!.draft.reps).toBe(6); expect(replyTo(first, 'I’m tired, one set fewer please').change).toBeTruthy(); expect(replyTo(body, 'use 15 lb').change).toBeUndefined(); });
 });
 
 describe('its own words', () => {

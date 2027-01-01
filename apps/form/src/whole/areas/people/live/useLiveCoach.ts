@@ -64,8 +64,10 @@ function heard(st: Store, said: string, open: boolean) {
   if (r.help) { st.put(S.speak(S.stopWalk(x), r.line!, now)); form.set((f) => pause(f, now)); form.go(r.help, { from: 'workout' }); return; }
   if (r.undo) { if (form.s.notice?.before) form.undo(); else r.line = 'There’s nothing to put back.'; }
   if (r.change) form.change(...r.change);
+  if (r.keep) form.set(r.keep);
+  if (r.remember) { const about = { ...aboutStart, ...(form.s.areas.coach as Partial<typeof aboutStart> | undefined) }, { remember } = r; form.set((f) => ({ ...f, areas: { ...f.areas, coach: { ...f.areas.coach, notes: [...about.notes.filter((n) => n !== remember), remember] } } })); }
   if (r.walk) { const id = form.s.live.moves[form.s.live.at]?.id, steps = id ? walkFor(form.s, id) : null; x = steps ? S.startWalk(x, id!, steps) : S.speak(x, `The cues for ${nameOf(id ?? '').toLowerCase()} are on your screen. Take them one at a time.`, now); }
-  if (r.line) x = S.speak(x, r.line, now); st.put(x);
+  if (r.line) x = S.speak(x, r.line, now); st.put(x); if (r.go) form.go(r.go);
 }
 
 export function useLiveCoach(): LiveCoach {

@@ -1,7 +1,7 @@
 // What the coach does with words said during a workout. It uses the same understanding as the Coach button, so the two never
 // disagree, and turns the answer into something a person would say out loud.
-import { longDay } from '../../../core/dates';
-import { endRest, logSet, moreRest, nameOf, perSide, plural, SHORT_REST } from '../../../core/facts';
+import { daysBetween, longDay, shortDate, TODAY } from '../../../core/dates';
+import { endRest, logSet, moreRest, nameOf, pause, perSide, plural, sayLoad, SHORT_REST } from '../../../core/facts';
 import type { Facts, SetGoal } from '../../../core/types';
 import { answer, HURTS, type Answer, type Pick } from '../coachTalk';
 
@@ -9,10 +9,22 @@ export type Reply = {
   /** What the coach says. Null when the words were not for it. */ line: string | null; /** Shown, never said: the coach is not sure it was meant. */ ask?: string;
   /** Changes the workout, with these words in the notice and Undo. */ change?: Answer['change']; picks?: Pick[]; undo?: boolean;
   /** Holds the workout and opens help. */ help?: 'unwell' | 'get-help'; /** Starts the walk-through. */ walk?: boolean;
+  /** Something to keep in About you. */ remember?: string; keep?: Answer['keep']; /** Opens this sheet. */ go?: 'change';
 };
 const AT = { name: 'workout', p: {} };
 const join = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')}, then ${x.at(-1)}`);
-const saySpoken = (x: SetGoal, kg: boolean) => `${x.secs !== undefined ? `${x.secs} seconds` : `${x.reps} reps`}${x.load ? ` with ${kg ? `${Math.round(x.load / 2.205)} kilos` : `${x.load} pounds`}` : ''}`;
+/** Short forms are for reading. Out loud a weight is in pounds or kilos. */
+const sayUnits = (x: string) => x.replace(/\blb\b/g, 'pounds').replace(/\bkg\b/g, 'kilos').replace(/(pounds|kilos) each\b/g, '$1 in each hand');
+const many = (x: SetGoal) => (x.secs !== undefined ? `${x.secs} seconds` : plural(x.reps ?? 0, 'rep'));
+/** "3 sets of 12 reps", or each set when they were not the same. */
+function saySets(sets: readonly SetGoal[], id: string, units: 'lb' | 'kg'): string {
+  const weight = (x: SetGoal) => { const w = sayUnits(sayLoad(x, id, units)); return w ? ` with ${w}` : ''; }, [a] = sets;
+  if (sets.length > 1 && sets.every((x) => many(x) === many(a) && weight(x) === weight(a))) return `${sets.length} sets of ${many(a)}${weight(a)}`;
+  if (sets.length > 1 && weight(a) && sets.every((x) => weight(x) === weight(a))) return `${join(sets.map(many))}, all${weight(a)}`;
+  return join(sets.map((x) => `${many(x)}${weight(x)}`));
+}
+/** The day, so "last Wednesday" is never taken for today. */
+const sayWhen = (date: string) => { const ago = daysBetween(date, TODAY); return ago < 1 ? 'Earlier today' : ago === 1 ? 'Yesterday' : ago < 7 ? `On ${longDay(date)}` : ago === 7 ? `Last ${longDay(date)}` : `On ${longDay(date)}, ${shortDate(date)},`; };
 /** Words that are plainly for someone else in the room. */
 const OTHERS = /\b(he|she|they|him|her|mom|dad|dinner|lunch|dog|cat|kids?|phone|door|sister|brother|tv|call (me|him|her|you))\b/i;
 const LONG = 12;
@@ -26,7 +38,12 @@ function inTheMoment(f: Facts, said: string, now: number): Reply | null {
   if (/(more|longer|extra) (rest|time)|rest (more|longer)|not ready/i.test(said)) return resting ? { line: 'Sure, take another 30 seconds.', change: ['30 more seconds of rest.', (x) => moreRest(x, 30)] } : { line: 'You can rest as long as you like after this set.' };
   if (/how (long|much).*\brest|rest.*how long/i.test(said)) return { line: resting && live.restEnds !== null ? `You have about ${Math.max(0, Math.ceil((live.restEnds - now) / 1000))} seconds of rest left.` : `You get ${live.snack ? Math.min(SHORT_REST, f.prefs.rest) : f.prefs.rest} seconds of rest after this set.` };
   if (resting && /^(ok(ay)?,? )?(i.?m )?(ready|let.?s go)\b|start (the )?next set/i.test(said)) return { line: `All right, here’s set ${live.set + 1}.`, change: ['Rest ended.', endRest] };
-  if (!resting && (/^(ok(ay)?,? )?(i.?m |that.?s )?(all )?(done|finished)( with (this|that|it)( set| one)?)?[.!]?$/i.test(said) || /\blog (it|this|that|the set)\b/i.test(said))) { const more = logSet(f, now).live?.phase === 'rest'; return { line: more ? `That’s set ${live.set + 1} done. Take your rest.` : 'That’s the last one. You’ve done every set.', change: [`Logged set ${live.set + 1} of ${low(m.id)}.`, (x) => logSet(x, now)] }; }
+  const done = /^(ok(ay)?,? )?(i.?m |that.?s )?(all )?(done|finished)( with (this|that|it)( set| one)?)?[.!]?$/i.test(said) || /\blog (it|this|that|the set)\b/i.test(said);
+  if (done && resting) return { line: 'That set is already logged, so take your rest.' };
+  if (done) { const more = logSet(f, now).live?.phase === 'rest'; return { line: more ? `That’s set ${live.set + 1} done. Take your rest.` : 'That’s the last one. You’ve done every set.', change: [`Logged set ${live.set + 1} of ${low(m.id)}.`, (x) => logSet(x, now)] }; }
+  if (/^(please )?(pause|hold on)\b/i.test(said)) return { line: 'Okay, I’ve paused it. Tap when you’re ready to carry on.', change: ['Workout paused.', (x) => pause(x, now)] };
+  if (/how long have i|how long (has|is) (it|this)/i.test(said)) return { line: `You’ve been going for about ${plural(Math.max(1, Math.round((now - live.startedAt) / 60_000)), 'minute')}.` };
+  if (/(finish|end|stop) (early|now|here|the workout|my workout)/i.test(said)) return { line: 'That’s fine. I’ve opened it, so you can finish there.', go: 'change' };
   return null;
 }
 /** `open` is always listening, where other people can be heard too. */
@@ -39,11 +56,16 @@ export function replyTo(f: Facts, said: string, notes: readonly string[] = [], o
     if (a.lost || (OTHERS.test(said) && !a.change)) return { line: null };
     if (OTHERS.test(said) || said.split(/\s+/).length > LONG) return { line: null, ask: `I heard “${said}”. Was that for me?`, picks: [{ label: 'Yes', say: said }, { label: 'No', say: '' }] };
   }
+  const over = !f.live || f.live.at >= f.live.moves.length;
+  if (/^(thank you|thanks)\b/i.test(said)) return { line: open ? null : 'You’re welcome.' };
+  if (/what can you do|help me with/i.test(said)) return { line: 'I can walk you through a movement, make it lighter, swap it, log your sets, and tell you what you did last time.' };
+  if (over && (a.change || a.picks) && !a.logs) return { line: 'You’ve done every set, so all that’s left is to finish.' };
   if (a.lost) return { line: 'I didn’t catch that. You can ask me to make it lighter, swap it, or tell you what’s left.' };
   if (a.undo) return { line: 'Okay, it’s back how it was.', undo: true };
-  if (a.lines) return /^For /.test(a.text) ? { line: null, walk: true } : { line: `${a.text} ${a.lines.join('. ')}.` };
-  if (a.logs?.[0]) { const { date, moves, name } = a.logs[0], m = moves[0]; return { line: `On ${longDay(date)} you did ${join(m.sets.map((x) => saySpoken(x, f.profile.units === 'kg')))}${perSide(m.id) ? ', on each side' : ''}.`, picks: name ? undefined : a.picks }; }
-  return { line: a.text, change: a.change, picks: a.picks };
+  if (a.lines && /^For /.test(a.text)) return { line: null, walk: true };
+  if (a.aloud) return { line: sayUnits(a.aloud), change: a.change, picks: a.picks, remember: a.remember };
+  if (a.logs?.[0]) { const { date, moves, name } = a.logs[0], m = moves[0]; return { line: moves.length > 1 ? `${sayWhen(date)} you did ${name.toLowerCase()}, with ${plural(moves.length, 'movement')}.` : `${sayWhen(date)} you did ${saySets(m.sets, m.id, f.profile.units)}${perSide(m.id) ? ', on each side' : ''}.` }; }
+  return { line: sayUnits(a.text), change: a.change, picks: a.picks, remember: a.remember, keep: a.keep };
 }
 /** What this preview pretends to hear, in turn. The second one is someone else in the room, for always listening. */
 export function sampleSaid(f: Facts, turn: number, open: boolean): string {
