@@ -2,20 +2,11 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { check, fields, text, date, list, metadata, segment, validateArticle } from '../browser/library/schema.mjs';
+import { canonical, check, fields, text, date, list, metadata, segment, validateArticle } from '../browser/library/schema.mjs';
 import { citations } from '../browser/library/reader.mjs';
 import { sanitizeBody, sanitizeFigure } from './library-markup.mjs';
 
 const blocked = /^(?:src|source|backups?|bak|sqlite3?|db|map|ts|tsx)$/;
-function canonical(value) {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  if (value !== null && typeof value === 'object') {
-    return '{' + Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
-  }
-  return JSON.stringify(value);
-}
-
 // JSON.parse validates the grammar but collapses duplicate object members.
 function parse(input) {
   const value = JSON.parse(input);

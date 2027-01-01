@@ -1,4 +1,4 @@
-import { indexArticles, kinds, slug, validateArticle } from './schema.mjs';
+import { indexArticles, kinds, slug, verifyArticle } from './schema.mjs';
 import { escape, reader, topic } from './reader.mjs';
 
 const endpoint = '/v1/library/articles';
@@ -117,7 +117,7 @@ export async function mountLibraryView(container, { api, signal, page = window }
     let body;
     if (key !== null) {
       if (!slug(key)) throw new Error('Invalid article');
-      const article = validateArticle(await api.get(endpoint + '/' + key, { signal }));
+      const article = await verifyArticle(await api.get(endpoint + '/' + key, { signal }));
       if (article.slug !== key) throw new Error('Unexpected article');
       body = reader(article, base);
     } else {

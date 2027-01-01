@@ -28,6 +28,16 @@ export function secureLink(value) {
     return url.protocol === 'https:' && !url.username && !url.password;
   } catch { return false; }
 }
+// The API, the build and this page hash the same text. Plain code order keeps the result independent of a reader's language.
+export function canonical(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  if (value !== null && typeof value === 'object') {
+    return '{' + Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)
+      .map(([k, v]) => JSON.stringify(k) + ':' + canonical(v)).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
 const common = ['schemaVersion', 'slug', 'area', 'title', 'summary', 'contentHash'];
 export const metadata = item => slug(item.slug) && segment(item.area) && text(item.title, 180) &&
   text(item.summary, 600) && typeof item.contentHash === 'string' && /^[a-f0-9]{64}$/.test(item.contentHash);
@@ -54,5 +64,16 @@ export function validateArticle(item) {
     typeof s.kind === 'string' && Object.hasOwn(kinds, s.kind) && text(s.title, 240) && secureLink(s.url) &&
     (s.publisher === undefined || text(s.publisher, 160)) && (s.accessed === undefined || date(s.accessed)) &&
     (s.supports === undefined || text(s.supports, 800))));
+  return item;
+}
+
+/** Refuses an article whose text no longer matches its published hash. */
+export async function verifyArticle(item, subtle = globalThis.crypto?.subtle) {
+  const { contentHash, ...content } = validateArticle(item);
+  // Browsers only hash on a secure page. The API has already checked the file, so a plain http preview still opens.
+  if (subtle) {
+    const digest = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(canonical(content))));
+    check([...digest].map(byte => byte.toString(16).padStart(2, '0')).join('') === contentHash);
+  }
   return item;
 }

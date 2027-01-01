@@ -101,6 +101,13 @@ test('member mount reads only the API projection and handles withdrawal and canc
   assert.match(container.innerHTML, /Accessed 2026 · Other/);
   assert.doesNotMatch(container.innerHTML, /has not had a clinician review/);
   assert.equal(calls[0], '/v1/library/articles/sample-kit');
+  const altered = structuredClone(item);
+  altered.sections[0].paragraphs[0] = 'Put everything in. [[s1]]';
+  for (const refused of [altered, { ...item, schemaVersion: 2 }, { ...item, slug: 'sample-training-log' }]) {
+    await mountLibraryView(container, { api: { get: async () => refused }, page });
+    assert.match(container.innerHTML, /role="alert">The library couldn’t load/);
+    assert.doesNotMatch(container.innerHTML, /Put everything in|Pack a smaller/);
+  }
   api.get = async () => { throw Object.assign(new Error(), { status: 404 }); };
   await mountLibraryView(container, { api, page });
   assert.match(container.innerHTML, /no longer available/);
