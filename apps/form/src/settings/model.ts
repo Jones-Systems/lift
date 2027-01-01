@@ -126,6 +126,63 @@ export function settingsFacts(ctx: SettingsScreenProps): SettingsFacts {
   };
 }
 
+/* ---------------- presentation helpers (pure; the screen renders exactly these values) ---------------- */
+
+/** True only while THIS preference field's write is in flight; every other control is merely held (disabled). */
+export function preferenceSaving(snapshot: Pick<SettingsModelSnapshot, 'preferenceWrite'>, field: PreferenceField): boolean {
+  return snapshot.preferenceWrite?.field === field && snapshot.preferenceWrite.state.status === 'pending';
+}
+
+/** The Reminders row: a value preview plus an honest one-line status; the group footnote carries the full policy. */
+export function reminderPreview(facts: Pick<SettingsFacts, 'reminders'>): { value: string; detail: string } {
+  const { value } = facts.reminders;
+  if (value === null) return { value: 'Not available yet', detail: 'Reminders aren’t set up for this account yet.' };
+  return { value: value ? 'On' : 'Off', detail: 'Saved as an account preference' };
+}
+
+export type SessionCopy = {
+  /** The row and confirm-button label. */
+  action: string;
+  /** The confirmation sheet title: one short question. */
+  title: string;
+  /** Exactly what happens, on which devices. */
+  detail: string;
+  /** The confirm button's accessible busy label while the command is in flight. */
+  pending: string;
+  /** The effect may have happened; only the retained retry confirms it. */
+  unknown: string;
+  /** Definitely not applied; a new request is safe. */
+  failed: string;
+};
+
+/** Sign-out and session revocation copy. Every command says which devices it affects and what stays. */
+export const SESSION_COPY: Readonly<Record<SessionCommand, SessionCopy>> = Object.freeze({
+  signOut: {
+    action: 'Sign out', title: 'Sign out of Form on this iPhone?',
+    detail: 'Your plans, workouts and settings stay in your account. Sign in again to see them.',
+    pending: 'Signing out…',
+    unknown: 'We couldn’t confirm you were signed out. You may still be signed in here.',
+    failed: 'You’re still signed in. Check your connection and try again.',
+  },
+  revokeOtherSessions: {
+    action: 'Sign out of other devices', title: 'Sign out of your other devices?',
+    detail: 'Every other iPhone, iPad or browser signed in to this account will need to sign in again. You’ll stay signed in here.',
+    pending: 'Signing out your other devices…',
+    unknown: 'We couldn’t confirm your other devices were signed out.',
+    failed: 'Your other devices are still signed in. Check your connection and try again.',
+  },
+  revokeAllSessions: {
+    action: 'Sign out everywhere', title: 'Sign out of Form everywhere?',
+    detail: 'Every device signed in to this account, including this iPhone, will need to sign in again.',
+    pending: 'Signing out everywhere…',
+    unknown: 'You may still be signed in on some devices. Check your connection and try again.',
+    failed: 'Nothing was signed out. Check your connection and try again.',
+  },
+});
+
+/** Shown with every session confirmation: what a Form session action never claims to do. */
+export const SESSION_LIMITS = 'Signing out of Form doesn’t sign you out of Apple or Google, and it doesn’t cancel a membership.';
+
 export type SettingsModelSnapshot = {
   active: boolean; account: SettingsSlotContext['account'] | null; facts: SettingsFacts | null;
   settings: Remote<AccountSettings>; busy: boolean; command: CommandState;

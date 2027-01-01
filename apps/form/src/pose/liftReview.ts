@@ -1,0 +1,707 @@
+// Deterministic lift analysis from a side-view landmark series (and bar positions when tracked):
+// camera-setup checks, rep segmentation with phase timing, per-rep joint angles and bar metrics, and
+// pass / warn / issue checks. Every result is computed by the rules below; nothing is generated or
+// inferred by a model. Anything that cannot be measured honestly is withheld with its reason.
+// Side view only: back rounding, knees from the front and left–right differences are not assessed.
+import {
+  barCoverage, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, type RepBarContext,
+} from './barPath';
+import {
+  allSeen, angleAboveLevel, angleAt, angleFromVertical, coefficientOfVariation, coverage, distance, fillGaps, median,
+  midpoint, seen, smooth, weakest,
+} from './geometry';
+import {
+  BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
+  DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
+  HEEL_RISE_WARN_SHARE_OF_SHIN, HIGH_CONFIDENCE_COVERAGE, HIGH_CONFIDENCE_JOINT, HINGE_ISSUE_FACTOR, HINGE_KNEE_TO_HIP_MAX,
+  HIPS_FIRST_ASCENT_WINDOW, HIPS_FIRST_ISSUE_DEG, HIPS_FIRST_LOOKBACK_S, HIPS_FIRST_LEAN_INCREASE_DEG, JOINT_CONFIDENCE_GATE, LOCKOUT_ELBOW_MIN_DEG,
+  LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG, LOCKOUT_KNEE_MIN_DEG, LOCKOUT_WINDOW_S, MAX_EDGE_FRAME_SHARE,
+  MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT, MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_LEG, MIN_BODY_SHARE_OF_FRAME, MIN_CLIP_SECONDS,
+  MIN_TRACKED_FRAME_SHARE, NOSE_TO_ANKLE_SHARE_OF_HEIGHT, PHASE_MOTION_SPEED_SHARE, PRESS_DEPTH_MAX_SHARE_OF_ARM,
+  PROPORTION_FEMUR_TO_TIBIA_RANGE, PROPORTION_TORSO_TO_LEG_RANGE, REFERENCE_FEMUR_TO_TIBIA, REFERENCE_TORSO_TO_LEG,
+  REP_DOWN_SHARE, REP_FRAME_COVERAGE_GATE, REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_SMOOTHING_FRAMES, REP_START_END_SHARE,
+  REP_START_WINDOW_S, REP_UP_SHARE, SIDE_MAX_SHOULDER_TO_TORSO, TEMPO_CONSISTENCY_MAX_CV, TEMPO_CONSISTENCY_MIN_REPS,
+  TEMPO_ISSUE_SHARE_OF_MIN, TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG, VELOCITY_LOSS_ISSUE_PCT,
+  VELOCITY_LOSS_WARN_PCT,
+} from './thresholds';
+import type {
+  BarSource, BarTrackPoint, BodyProportionsInput, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint,
+  LiftSetAnalysis, PlateCalibration, PoseFrame, ProportionSource, Rep, RepAnalysis, RepCheck, RepMeasures, RepStart,
+  SetCheck, SetupIssue, SmoothedBarPoint, TempoTarget, WithheldReason,
+} from './types';
+
+type Side = 'left' | 'right';
+type Chain = { shoulder: Joint; elbow: Joint; wrist: Joint; hip: Joint; knee: Joint; ankle: Joint; heel: Joint; toe: Joint };
+const chainOf = (side: Side): Chain => ({
+  shoulder: `${side}Shoulder` as Joint, elbow: `${side}Elbow` as Joint, wrist: `${side}Wrist` as Joint,
+  hip: `${side}Hip` as Joint, knee: `${side}Knee` as Joint, ankle: `${side}Ankle` as Joint,
+  heel: `${side}Heel` as Joint, toe: `${side}Toe` as Joint,
+});
+
+type Family = 'squat' | 'hinge' | 'press';
+type ExerciseSpec = {
+  family: Family;
+  start: RepStart;
+  /** Landmark followed for reps when no bar tracker is present. */
+  signal: 'hip' | 'shoulder' | 'wrist';
+  /** Landmark that stands in for the bar when no tracker is present; null when there is no bar. */
+  barProxy: 'shoulder' | 'wrist' | null;
+  /** Per-rep checks, in display order. */
+  checks: readonly CheckId[];
+};
+
+const SPECS: Readonly<Record<ExerciseKind, ExerciseSpec>> = Object.freeze({
+  squat: { family: 'squat', start: 'top', signal: 'hip', barProxy: 'shoulder',
+    checks: ['depth', 'eccentricTempo', 'torsoLean', 'hipsFirst', 'heelLift', 'barOverMidfoot', 'lockout'] },
+  hack_squat: { family: 'squat', start: 'top', signal: 'hip', barProxy: null,
+    checks: ['depth', 'eccentricTempo', 'heelLift', 'lockout'] },
+  rdl: { family: 'hinge', start: 'top', signal: 'shoulder', barProxy: 'wrist',
+    checks: ['hingeKnees', 'eccentricTempo', 'barOverMidfoot', 'lockout'] },
+  deadlift: { family: 'hinge', start: 'bottom', signal: 'shoulder', barProxy: 'wrist',
+    checks: ['hingeKnees', 'hipsFirst', 'barOverMidfoot', 'lockout'] },
+  bench_press: { family: 'press', start: 'top', signal: 'wrist', barProxy: 'wrist',
+    checks: ['pressDepth', 'eccentricTempo', 'barPath', 'lockout'] },
+  overhead_press: { family: 'press', start: 'bottom', signal: 'wrist', barProxy: 'wrist',
+    checks: ['pressDepth', 'eccentricTempo', 'barPath', 'lockout'] },
+});
+
+const SET_CHECKS: readonly CheckId[] = Object.freeze(['tempoConsistency', 'velocityLoss']);
+
+/** Checks reported for each lift: per-rep checks in display order, then the set-level ones. */
+const listChecks = (exercise: ExerciseKind): readonly CheckId[] => Object.freeze([...SPECS[exercise].checks, ...SET_CHECKS]);
+export const LIFT_CHECKS: Readonly<Record<ExerciseKind, readonly CheckId[]>> = Object.freeze({
+  squat: listChecks('squat'), hack_squat: listChecks('hack_squat'), rdl: listChecks('rdl'), deadlift: listChecks('deadlift'),
+  bench_press: listChecks('bench_press'), overhead_press: listChecks('overhead_press'),
+});
+
+export function exerciseStart(exercise: ExerciseKind): RepStart {
+  return SPECS[exercise].start;
+}
+
+const legJoints = (c: Chain): Joint[] => [c.shoulder, c.hip, c.knee, c.ankle];
+const armJoints = (c: Chain): Joint[] => [c.shoulder, c.elbow, c.wrist];
+const sideJoints = (exercise: ExerciseKind, c: Chain): Joint[] => (SPECS[exercise].family === 'press' ? armJoints(c) : legJoints(c));
+
+/** Joints a check needs seen in a frame. Bar-only and timing checks need none. */
+function checkJoints(id: CheckId, exercise: ExerciseKind, c: Chain): Joint[] {
+  switch (id) {
+    case 'depth': return [c.hip, c.knee, c.ankle];
+    case 'torsoLean': case 'hingeKnees': return legJoints(c);
+    case 'hipsFirst': return [c.shoulder, c.hip];
+    case 'heelLift': return [c.ankle];
+    case 'lockout': return SPECS[exercise].family === 'press' ? armJoints(c) : SPECS[exercise].family === 'hinge' ? legJoints(c) : [c.hip, c.knee, c.ankle];
+    case 'pressDepth': return armJoints(c);
+    default: return [];
+  }
+}
+
+/** The side whose chain for this lift is seen best across the clip. */
+export function nearSideOfClip(frames: readonly PoseFrame[], exercise: ExerciseKind = 'squat'): Side {
+  const score = (side: Side) => frames.reduce((sum, frame) => sum + weakest(frame, sideJoints(exercise, chainOf(side))), 0);
+  return score('left') >= score('right') ? 'left' : 'right';
+}
+
+/** Problems with how the clip was filmed. An empty list means it can be reviewed. */
+export function checkClipSetup(frames: readonly PoseFrame[], exercise: ExerciseKind = 'squat'): SetupIssue[] {
+  if (frames.length < 2 || frames[frames.length - 1]!.t - frames[0]!.t < MIN_CLIP_SECONDS) return ['too_short'];
+  if (frames.some(frame => !Number.isFinite(frame.aspectRatio) || frame.aspectRatio <= 0)) return ['frame_shape_unknown'];
+  const issues: SetupIssue[] = [];
+  const chain = chainOf(nearSideOfClip(frames, exercise));
+  const joints = sideJoints(exercise, chain);
+  if (coverage(frames, joints) < MIN_TRACKED_FRAME_SHARE) issues.push('hard_to_see');
+  const edge = frames.filter(frame => [...joints, 'nose' as Joint].some(joint => {
+    const l = frame.joints[joint];
+    return l && l.confidence >= JOINT_CONFIDENCE_GATE
+      && (l.x < FRAME_EDGE_MARGIN || l.x > 1 - FRAME_EDGE_MARGIN || l.y < FRAME_EDGE_MARGIN || l.y > 1 - FRAME_EDGE_MARGIN);
+  })).length;
+  if (edge > frames.length * MAX_EDGE_FRAME_SHARE) issues.push('body_cut_off');
+  const widths = frames.map(frame => {
+    const ls = seen(frame, 'leftShoulder'); const rs = seen(frame, 'rightShoulder');
+    const s = seen(frame, chain.shoulder); const h = seen(frame, chain.hip);
+    return ls && rs && s && h ? distance(ls, rs) / distance(s, h) : Number.NaN;
+  });
+  if (median(widths) > SIDE_MAX_SHOULDER_TO_TORSO) issues.push('not_side_on');
+  const extents = frames.map(frame => {
+    const nose = seen(frame, 'nose'); const ankle = seen(frame, chain.ankle);
+    return nose && ankle ? distance(nose, ankle) / NOSE_TO_ANKLE_SHARE_OF_HEIGHT : Number.NaN;
+  }).filter(Number.isFinite);
+  if (extents.length && Math.max(...extents) < MIN_BODY_SHARE_OF_FRAME) issues.push('too_far');
+  return issues;
+}
+
+// Rep segmentation ---------------------------------------------------------------------------
+
+type Signal = { t: number[]; y: number[] };
+
+function landmarkSignal(frames: readonly PoseFrame[], joint: Joint): Signal | null {
+  if (coverage(frames, [joint]) < MIN_TRACKED_FRAME_SHARE) return null;
+  const raw = frames.map(frame => seen(frame, joint)?.y ?? Number.NaN);
+  return { t: frames.map(f => f.t), y: smooth(fillGaps(raw), REP_SMOOTHING_FRAMES) };
+}
+
+function barSignal(track: readonly SmoothedBarPoint[]): Signal | null {
+  if (barCoverage(track) < BAR_COVERAGE_GATE) return null;
+  const kept = track.filter(p => p.status !== 'gap');
+  return { t: kept.map(p => p.t), y: kept.map(p => p.y) };
+}
+
+/** Time where a series falls through a threshold between samples i and i + 1 (linear). */
+function crossingTime(t: readonly number[], v: readonly number[], i: number, threshold: number): number {
+  const a = v[i]!; const b = v[i + 1]!;
+  if (a === b) return t[i]!;
+  return t[i]! + ((a - threshold) / (a - b)) * (t[i + 1]! - t[i]!);
+}
+
+/** Where motion at the given speeds starts before, and stops after, the peak index (within bounds). */
+function motionBounds(t: readonly number[], speed: readonly number[], from: number, to: number): { startT: number; endT: number } {
+  let peak = from;
+  for (let i = from; i <= to; i += 1) if (speed[i]! > speed[peak]!) peak = i;
+  const threshold = PHASE_MOTION_SPEED_SHARE * speed[peak]!;
+  let s = peak;
+  while (s > from && speed[s - 1]! >= threshold) s -= 1;
+  const startT = s > from ? crossingTime(t, speed, s - 1, threshold) : t[s]!;
+  let e = peak;
+  while (e < to && speed[e + 1]! >= threshold) e += 1;
+  const endT = e < to ? crossingTime(t, speed, e, threshold) : t[e]!;
+  return { startT: Math.min(startT, t[peak]!), endT: Math.max(endT, t[peak]!) };
+}
+
+/**
+ * Reps from a vertical signal (y grows downward). The lift starts at the top or bottom as the clip's
+ * first moments show, falling back to the lift's usual start. A rep is counted when the excursion
+ * passes REP_DOWN_SHARE of the travel and comes back under REP_UP_SHARE (hysteresis); phase times are
+ * where the speed crosses PHASE_MOTION_SPEED_SHARE of each phase's peak.
+ */
+export function segmentReps(signal: Signal, preferred: RepStart, minTravel: number): Rep[] {
+  const { t, y } = signal;
+  if (t.length < 3) return [];
+  const top = Math.min(...y); const bottom = Math.max(...y); const travel = bottom - top;
+  if (!(travel >= minTravel) || !(travel > 0)) return [];
+  const startLevel = median(y.filter((_, i) => t[i]! <= t[0]! + REP_START_WINDOW_S));
+  const startShare = (startLevel - top) / travel;
+  const start: RepStart = startShare <= REP_START_END_SHARE ? 'top' : startShare >= 1 - REP_START_END_SHARE ? 'bottom' : preferred;
+  const excursion = y.map(v => (start === 'top' ? (v - top) / travel : (bottom - v) / travel));
+  // Rate of excursion: positive while moving away from the resting position.
+  const rate = excursion.map((_, i) => {
+    const a = Math.max(0, i - 1); const b = Math.min(excursion.length - 1, i + 1);
+    return b > a ? (excursion[b]! - excursion[a]!) / (t[b]! - t[a]!) : 0;
+  });
+  const raw: { from: number; turn: number; to: number }[] = [];
+  let out = false; let lastRest = 0; let from = 0; let turn = 0;
+  excursion.forEach((e, i) => {
+    if (!out) {
+      if (e <= REP_UP_SHARE) lastRest = i;
+      else if (e >= REP_DOWN_SHARE) { out = true; from = lastRest; turn = i; }
+    } else {
+      if (e > excursion[turn]!) turn = i;
+      if (e <= REP_UP_SHARE) { raw.push({ from, turn, to: i }); out = false; lastRest = i; }
+    }
+  });
+  const away = rate.map(v => Math.max(0, v));
+  const back = rate.map(v => Math.max(0, -v));
+  return raw.map((r, index) => {
+    // Search back to the previous turnaround and on to the next, so slow starts and finishes count.
+    const lower = index > 0 ? raw[index - 1]!.turn : 0;
+    const upper = index < raw.length - 1 ? raw[index + 1]!.turn : t.length - 1;
+    const outward = motionBounds(t, away, lower, r.turn);
+    const inward = motionBounds(t, back, r.turn, upper);
+    const turnT = t[r.turn]!;
+    const outEnd = Math.min(outward.endT, inward.startT);
+    const inStart = Math.max(inward.startT, outEnd);
+    const leaving = { startT: outward.startT, endT: outEnd };
+    const returning = { startT: inStart, endT: inward.endT };
+    const pause = { startT: outEnd, endT: inStart };
+    const eccentric = start === 'top' ? leaving : returning;
+    const concentric = start === 'top' ? returning : leaving;
+    return {
+      index, startT: leaving.startT, endT: returning.endT, turnT, start,
+      eccentricS: eccentric.endT - eccentric.startT, pauseS: pause.endT - pause.startT, concentricS: concentric.endT - concentric.startT,
+      phases: { eccentric, pause, concentric },
+    };
+  });
+}
+
+function torsoLength(frames: readonly PoseFrame[], chain: Chain): number {
+  return median(frames.map(frame => {
+    const s = seen(frame, chain.shoulder); const h = seen(frame, chain.hip);
+    return s && h ? distance(s, h) : Number.NaN;
+  }));
+}
+
+/**
+ * Reps for a lift. Uses the bar track when it is given and seen well enough, otherwise the lift's
+ * landmark (hips for squats, shoulders for hinges, wrists for presses). Returns null when that cannot
+ * be followed in enough frames; [] when it never travels far enough to be a rep.
+ */
+export function findReps(
+  frames: readonly PoseFrame[], exercise: ExerciseKind, options: { bar?: readonly SmoothedBarPoint[] | null } = {},
+): Rep[] | null {
+  const spec = SPECS[exercise];
+  const chain = chainOf(nearSideOfClip(frames, exercise));
+  const signal = (options.bar && barSignal(options.bar)) || landmarkSignal(frames, chain[spec.signal]);
+  if (!signal) return null;
+  const torso = torsoLength(frames, chain);
+  if (!Number.isFinite(torso)) return [];
+  return segmentReps(signal, spec.start, REP_MIN_TRAVEL_SHARE_OF_TORSO * torso);
+}
+
+// Body proportions ---------------------------------------------------------------------------
+
+export type ResolvedProportions = { source: ProportionSource; torsoToLeg: number; femurToTibia: number };
+
+const within = (v: number | null, [low, high]: readonly [number, number]) => v !== null && Number.isFinite(v) && v >= low && v <= high;
+
+/** Saved Body Scan ratios when usable (medium or high confidence, plausible), otherwise the reference ones. */
+export function resolveProportions(input: BodyProportionsInput | null | undefined): ResolvedProportions {
+  const reference: ResolvedProportions = { source: 'reference', torsoToLeg: REFERENCE_TORSO_TO_LEG, femurToTibia: REFERENCE_FEMUR_TO_TIBIA };
+  if (!input || input.confidence === 'low') return reference;
+  const torso = within(input.torsoToLeg, PROPORTION_TORSO_TO_LEG_RANGE);
+  const femur = within(input.femurToTibia, PROPORTION_FEMUR_TO_TIBIA_RANGE);
+  if (!torso && !femur) return reference;
+  return {
+    source: 'body_scan',
+    torsoToLeg: torso ? input.torsoToLeg! : REFERENCE_TORSO_TO_LEG,
+    femurToTibia: femur ? input.femurToTibia! : REFERENCE_FEMUR_TO_TIBIA,
+  };
+}
+
+const degrees = (radians: number) => (radians * 180) / Math.PI;
+const radians = (deg: number) => (deg * Math.PI) / 180;
+
+/**
+ * Torso lean (degrees from vertical) that keeps the shoulders over mid-foot for the thigh and shin
+ * angles (degrees from vertical) measured at the bottom, with segment lengths from the ratios. Longer
+ * thighs relative to the shins and torso need more lean for the same depth.
+ */
+export function expectedSquatLeanDeg(props: ResolvedProportions, thighFromVerticalDeg: number, shinFromVerticalDeg: number): number {
+  const thigh = props.femurToTibia / (1 + props.femurToTibia);
+  const shin = 1 / (1 + props.femurToTibia);
+  const reach = thigh * Math.sin(radians(thighFromVerticalDeg)) - shin * Math.sin(radians(shinFromVerticalDeg))
+    + MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_LEG;
+  return degrees(Math.asin(Math.max(0, Math.min(1, reach / props.torsoToLeg))));
+}
+
+// Per-rep measures ---------------------------------------------------------------------------
+
+type Ctx = {
+  exercise: ExerciseKind;
+  frames: readonly PoseFrame[];
+  chain: Chain;
+  props: ResolvedProportions;
+  tempo: TempoTarget;
+};
+
+const inSpan = (frames: readonly PoseFrame[], startT: number, endT: number) => frames.filter(f => f.t >= startT && f.t <= endT);
+const at = (frame: PoseFrame, joint: Joint) => seen(frame, joint)!;
+const maxOf = (values: number[]) => (values.length ? Math.max(...values) : null);
+const minOf = (values: number[]) => (values.length ? Math.min(...values) : null);
+
+function bend(frame: PoseFrame, a: Joint, b: Joint, c: Joint): number {
+  return angleAt(at(frame, a), at(frame, b), at(frame, c));
+}
+
+function lockoutFrames(frames: readonly PoseFrame[], rep: Rep): PoseFrame[] {
+  const top = rep.phases.concentric.endT;
+  const until = rep.start === 'top' ? top : rep.phases.eccentric.startT;
+  return inSpan(frames, top - LOCKOUT_WINDOW_S, until + LOCKOUT_WINDOW_S);
+}
+
+/**
+ * Lean increase early in the lift up: the hips rising before the chest. The reference is the lean just
+ * before the load starts up, so hips that shoot up before the bar leaves the floor still count.
+ */
+function hipsRiseFirst(frames: readonly PoseFrame[], rep: Rep, c: Chain): number | null {
+  const span = rep.phases.concentric;
+  const lean = (frame: PoseFrame) => angleFromVertical(at(frame, c.hip), at(frame, c.shoulder));
+  const windowEnd = span.startT + HIPS_FIRST_ASCENT_WINDOW * (span.endT - span.startT);
+  const from = Math.max(rep.start === 'top' ? rep.turnT : span.startT - HIPS_FIRST_LOOKBACK_S, span.startT - HIPS_FIRST_LOOKBACK_S);
+  const early = inSpan(frames, from, windowEnd).filter(f => allSeen(f, [c.shoulder, c.hip]));
+  if (early.length < 2) return null;
+  return Math.max(0, Math.max(...early.map(lean)) - lean(early[0]!));
+}
+
+function measureRep(ctx: Ctx, rep: Rep): RepMeasures & { bottomShinDeg: number | null; bottomThighFromVerticalDeg: number | null } {
+  const { chain: c, exercise } = ctx;
+  const family = SPECS[exercise].family;
+  const frames = inSpan(ctx.frames, rep.startT, rep.endT);
+  const legs = frames.filter(f => allSeen(f, legJoints(c)));
+  const lower = frames.filter(f => allSeen(f, [c.hip, c.knee, c.ankle]));
+  const arms = frames.filter(f => allSeen(f, armJoints(c)));
+  const out: RepMeasures & { bottomShinDeg: number | null; bottomThighFromVerticalDeg: number | null } = {
+    minKneeAngleDeg: null, bottomThighAngleDeg: null, bottomTorsoLeanDeg: null, hipsRiseFirstDeg: null,
+    heelRiseShareOfShin: null, hingeKneeBendDeg: null, hingeHipBendDeg: null, hingeKneeToHipRatio: null,
+    minElbowAngleDeg: null, pressBottomShareOfArm: null, lockoutKneeAngleDeg: null, lockoutHipAngleDeg: null, lockoutElbowAngleDeg: null,
+    bottomShinDeg: null, bottomThighFromVerticalDeg: null,
+  };
+  const top = lockoutFrames(ctx.frames, rep);
+  if (family !== 'press') {
+    out.lockoutKneeAngleDeg = maxOf(top.filter(f => allSeen(f, [c.hip, c.knee, c.ankle])).map(f => bend(f, c.hip, c.knee, c.ankle)));
+    out.lockoutHipAngleDeg = maxOf(top.filter(f => allSeen(f, legJoints(c))).map(f => bend(f, c.shoulder, c.hip, c.knee)));
+  } else {
+    out.lockoutElbowAngleDeg = maxOf(top.filter(f => allSeen(f, armJoints(c))).map(f => bend(f, c.shoulder, c.elbow, c.wrist)));
+    out.minElbowAngleDeg = minOf(arms.map(f => bend(f, c.shoulder, c.elbow, c.wrist)));
+    if (arms.length) {
+      const lowest = arms.reduce((low, f) => (at(f, c.wrist).y > at(low, c.wrist).y ? f : low));
+      const armLength = median(arms.map(f => distance(at(f, c.shoulder), at(f, c.elbow)) + distance(at(f, c.elbow), at(f, c.wrist))));
+      if (armLength > 0) out.pressBottomShareOfArm = (at(lowest, c.shoulder).y - at(lowest, c.wrist).y) / armLength;
+    }
+  }
+  if (family === 'squat' && lower.length) {
+    const thigh = (f: PoseFrame) => angleAboveLevel(at(f, c.knee), at(f, c.hip));
+    const deepest = lower.reduce((best, f) => (thigh(f) < thigh(best) ? f : best));
+    out.minKneeAngleDeg = Math.min(...lower.map(f => bend(f, c.hip, c.knee, c.ankle)));
+    out.bottomThighAngleDeg = thigh(deepest);
+    out.bottomThighFromVerticalDeg = angleFromVertical(at(deepest, c.knee), at(deepest, c.hip));
+    out.bottomShinDeg = angleFromVertical(at(deepest, c.ankle), at(deepest, c.knee));
+    if (allSeen(deepest, [c.shoulder])) out.bottomTorsoLeanDeg = angleFromVertical(at(deepest, c.hip), at(deepest, c.shoulder));
+  }
+  if (exercise === 'squat' || exercise === 'deadlift') out.hipsRiseFirstDeg = hipsRiseFirst(ctx.frames, rep, c);
+  if (family === 'hinge' && legs.length) {
+    let best = { hip: -Infinity, knee: 0 };
+    for (const f of legs) {
+      const hip = 180 - bend(f, c.shoulder, c.hip, c.knee);
+      const knee = 180 - bend(f, c.hip, c.knee, c.ankle);
+      if (hip > best.hip) best = { hip, knee };
+    }
+    out.hingeHipBendDeg = best.hip; out.hingeKneeBendDeg = best.knee;
+    out.hingeKneeToHipRatio = best.hip > 0 ? best.knee / best.hip : null;
+  }
+  if (family === 'squat') out.heelRiseShareOfShin = heelRise(ctx.frames, frames, rep, c);
+  return out;
+}
+
+/** Highest rise of the heel (ankle when heels are not seen) over the rep, as a share of shin length. */
+function heelRise(all: readonly PoseFrame[], frames: readonly PoseFrame[], rep: Rep, c: Chain): number | null {
+  const heelSeen = coverage(frames, [c.heel]) >= REP_FRAME_COVERAGE_GATE;
+  const joint = heelSeen ? c.heel : c.ankle;
+  const before = inSpan(all, rep.startT - LOCKOUT_WINDOW_S, rep.startT).map(f => seen(f, joint)?.y ?? Number.NaN);
+  const base = median(before.length ? before : [seen(frames[0]!, joint)?.y ?? Number.NaN]);
+  const shin = median(frames.map(f => {
+    const k = seen(f, c.knee); const a = seen(f, c.ankle);
+    return k && a ? distance(k, a) : Number.NaN;
+  }));
+  const highest = minOf(frames.map(f => seen(f, joint)?.y ?? Number.NaN).filter(Number.isFinite));
+  if (!Number.isFinite(base) || !Number.isFinite(shin) || shin <= 0 || highest === null) return null;
+  return Math.max(0, (base - highest) / shin);
+}
+
+// Checks -------------------------------------------------------------------------------------
+
+type Graded = { status: Exclude<CheckStatus, 'withheld'>; value: number };
+const grade = (value: number, warnAbove: number, issueAbove: number): Graded =>
+  ({ status: value > issueAbove ? 'issue' : value > warnAbove ? 'warn' : 'pass', value });
+const gradeBelow = (value: number, warnBelow: number, issueBelow: number): Graded =>
+  ({ status: value < issueBelow ? 'issue' : value < warnBelow ? 'warn' : 'pass', value });
+
+type RepInputs = {
+  rep: Rep;
+  measures: ReturnType<typeof measureRep>;
+  bar: RepAnalysis['bar'];
+};
+
+/** Lean envelope (degrees) for a rep's bottom angles with given proportions. */
+function leanLimit(props: ResolvedProportions, m: RepInputs['measures']): number | null {
+  if (m.bottomThighFromVerticalDeg === null || m.bottomShinDeg === null) return null;
+  return expectedSquatLeanDeg(props, m.bottomThighFromVerticalDeg, m.bottomShinDeg) + TORSO_LEAN_TOLERANCE_DEG;
+}
+
+function evaluate(id: CheckId, ctx: Ctx, input: RepInputs): Graded | WithheldReason {
+  const m = input.measures; const exercise = ctx.exercise;
+  switch (id) {
+    case 'depth':
+      return m.bottomThighAngleDeg === null ? 'joints_not_seen'
+        : grade(m.bottomThighAngleDeg, DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG);
+    case 'eccentricTempo': {
+      const target = ctx.tempo;
+      if (!target) return 'no_reps';
+      return gradeBelow(input.rep.eccentricS, target.eccentricMinS, target.eccentricMinS * TEMPO_ISSUE_SHARE_OF_MIN);
+    }
+    case 'torsoLean': {
+      const limit = leanLimit(ctx.props, m);
+      if (limit === null || m.bottomTorsoLeanDeg === null) return 'joints_not_seen';
+      return grade(m.bottomTorsoLeanDeg - limit, 0, TORSO_LEAN_ISSUE_EXTRA_DEG);
+    }
+    case 'hipsFirst':
+      return m.hipsRiseFirstDeg === null ? 'joints_not_seen' : grade(m.hipsRiseFirstDeg, HIPS_FIRST_LEAN_INCREASE_DEG, HIPS_FIRST_ISSUE_DEG);
+    case 'heelLift':
+      return m.heelRiseShareOfShin === null ? 'joints_not_seen'
+        : grade(m.heelRiseShareOfShin, HEEL_RISE_WARN_SHARE_OF_SHIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN);
+    case 'lockout': {
+      const family = SPECS[exercise].family;
+      const pairs: [number | null, number][] = family === 'press' ? [[m.lockoutElbowAngleDeg, LOCKOUT_ELBOW_MIN_DEG]]
+        : family === 'hinge' ? [[m.lockoutKneeAngleDeg, LOCKOUT_KNEE_MIN_DEG], [m.lockoutHipAngleDeg, LOCKOUT_HIP_MIN_DEG]]
+          : [[m.lockoutKneeAngleDeg, LOCKOUT_KNEE_MIN_DEG]];
+      if (pairs.some(([v]) => v === null)) return 'joints_not_seen';
+      const shortfall = Math.max(...pairs.map(([v, min]) => min - v!));
+      return grade(shortfall, 0, LOCKOUT_ISSUE_SHORTFALL_DEG);
+    }
+    case 'barOverMidfoot': {
+      const offset = input.bar?.midfootOffsetMaxShareOfHeight ?? null;
+      if (offset === null) return 'bar_not_seen';
+      return { ...grade(Math.abs(offset), BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT), value: offset };
+    }
+    case 'hingeKnees': {
+      if (m.hingeKneeToHipRatio === null) return 'joints_not_seen';
+      const max = HINGE_KNEE_TO_HIP_MAX[exercise === 'rdl' ? 'rdl' : 'deadlift'];
+      return grade(m.hingeKneeToHipRatio, max, max * HINGE_ISSUE_FACTOR);
+    }
+    case 'pressDepth': {
+      if (m.pressBottomShareOfArm === null) return 'joints_not_seen';
+      const limits = PRESS_DEPTH_MAX_SHARE_OF_ARM[exercise === 'overhead_press' ? 'overhead_press' : 'bench_press'];
+      return grade(m.pressBottomShareOfArm, limits.pass, limits.warn);
+    }
+    case 'barPath': {
+      if (!input.bar) return 'bar_not_seen';
+      if (exercise === 'bench_press') {
+        // Positive shift is towards the head (the usual J-curve); towards the feet is noted.
+        const towardFeet = -input.bar.concentricShiftShareOfTravel;
+        return { ...grade(towardFeet, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL, 2 * BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL), value: input.bar.concentricShiftShareOfTravel };
+      }
+      const lockout = input.bar.midfootOffsetTurnShareOfHeight;
+      if (lockout === null) return 'bar_not_seen';
+      return { ...grade(Math.abs(lockout), BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT), value: lockout };
+    }
+    default:
+      return 'no_reps';
+  }
+}
+
+const STATUS_ORDER: Record<CheckStatus, number> = { pass: 0, warn: 1, issue: 2, withheld: 3 };
+
+/** Confidence of a check from its joints' coverage and strength across the reps. */
+function checkConfidence(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[]): 'high' | 'medium' {
+  const joints = checkJoints(id, ctx.exercise, ctx.chain);
+  const required = joints.length ? joints : sideJoints(ctx.exercise, ctx.chain);
+  const spans = reps.map(rep => inSpan(ctx.frames, rep.startT, rep.endT));
+  const minCoverage = Math.min(...spans.map(frames => coverage(frames, required)));
+  const strength = median(spans.flatMap(frames => frames.map(frame => weakest(frame, required))));
+  return minCoverage >= HIGH_CONFIDENCE_COVERAGE && strength >= HIGH_CONFIDENCE_JOINT ? 'high' : 'medium';
+}
+
+function withheldCheck(id: CheckId, reason: WithheldReason): SetCheck {
+  return { id, status: 'withheld', confidence: 'low', reps: [], min: null, max: null, reason, adaptedByProportions: false };
+}
+
+function aggregate(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[], adapted: boolean): SetCheck {
+  const results = reps.map(rep => rep.checks.find(c => c.id === id)!);
+  const blocked = results.find(r => r.status === 'withheld');
+  if (blocked) return withheldCheck(id, blocked.reason ?? 'joints_not_seen');
+  const worst = results.reduce((w, r) => (STATUS_ORDER[r.status] > STATUS_ORDER[w] ? r.status : w), 'pass' as CheckStatus);
+  const flagged = reps.filter((_, i) => results[i]!.status !== 'pass').map(r => r.index);
+  const values = results.map(r => r.value).filter((v): v is number => v !== null);
+  return {
+    id, status: worst as 'pass' | 'warn' | 'issue', confidence: checkConfidence(id, ctx, reps),
+    reps: worst === 'pass' ? reps.map(r => r.index) : flagged,
+    min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null,
+    reason: null, adaptedByProportions: adapted,
+  };
+}
+
+// Set analysis -------------------------------------------------------------------------------
+
+export type LiftSetInput = {
+  exercise: ExerciseKind;
+  frames: readonly PoseFrame[];
+  /** Bar tracker points; when absent a landmark stands in for the bar where the lift has one. */
+  bar?: readonly BarTrackPoint[] | null;
+  protocol?: Partial<CaptureProtocol>;
+  calibration?: PlateCalibration | null;
+  proportions?: BodyProportionsInput | null;
+  /** Replaces the lift's default eccentric target; null turns the tempo check off. */
+  tempoTarget?: TempoTarget;
+};
+
+function nominalFps(frames: readonly PoseFrame[]): number {
+  const steps = frames.slice(1).map((f, i) => f.t - frames[i]!.t).filter(dt => dt > 0);
+  const step = median(steps);
+  return Number.isFinite(step) && step > 0 ? Math.round(1 / step) : 0;
+}
+
+/** Image direction (+1 right, −1 left) the lifter faces, or the head points for a bench press. */
+function facingOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain): 1 | -1 {
+  const sign = (pairs: [Joint, Joint]) => median(frames.map(f => {
+    const a = seen(f, pairs[0]); const b = seen(f, pairs[1]);
+    return a && b ? Math.sign(a.x - b.x) : Number.NaN;
+  }));
+  const vote = exercise === 'bench_press' ? sign(['nose', c.hip])
+    : Number.isFinite(sign([c.toe, c.heel])) ? sign([c.toe, c.heel]) : sign(['nose', c.shoulder]);
+  return vote < 0 ? -1 : 1;
+}
+
+/** Standing height in frame heights from the tallest nose-to-ankle reach, or null (presses lying down). */
+function statureOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain): number | null {
+  if (exercise === 'bench_press') return null;
+  const reach = frames.map(f => {
+    const nose = seen(f, 'nose'); const ankle = seen(f, c.ankle);
+    return nose && ankle ? (ankle.y - nose.y) / NOSE_TO_ANKLE_SHARE_OF_HEIGHT : Number.NaN;
+  }).filter(Number.isFinite);
+  return reach.length ? Math.max(...reach) : null;
+}
+
+/** Mid-foot x in frame heights: between heel and toe when seen, else ahead of the ankle; null if unseen. */
+function midfootOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain, facing: 1 | -1, stature: number | null): number | null {
+  if (exercise === 'bench_press') return null;
+  const feet = frames.map(f => {
+    const heel = seen(f, c.heel); const toe = seen(f, c.toe);
+    return heel && toe ? midpoint(heel, toe).x : Number.NaN;
+  });
+  if (coverage(frames, [c.heel, c.toe]) >= MIN_TRACKED_FRAME_SHARE) return median(feet);
+  const ankle = median(frames.map(f => seen(f, c.ankle)?.x ?? Number.NaN));
+  if (!Number.isFinite(ankle) || stature === null) return null;
+  return ankle + facing * MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT * stature;
+}
+
+/** Stand-in bar positions from a landmark on the near side (shoulder for squats, wrist otherwise). */
+export function barTrackFromPose(frames: readonly PoseFrame[], exercise: ExerciseKind): BarTrackPoint[] {
+  const proxy = SPECS[exercise].barProxy;
+  if (!proxy) return [];
+  const joint = chainOf(nearSideOfClip(frames, exercise))[proxy];
+  return frames.map(f => {
+    const l = f.joints[joint];
+    return l ? { t: f.t, x: l.x, y: l.y, confidence: l.confidence } : { t: f.t, x: Number.NaN, y: Number.NaN, confidence: 0 };
+  });
+}
+
+function emptyAnalysis(base: Omit<LiftSetAnalysis, 'reps' | 'checks' | 'abstained' | 'bar' | 'velocity' | 'leanEnvelope'>,
+  reason: WithheldReason): LiftSetAnalysis {
+  return {
+    ...base, abstained: reason, reps: [], checks: LIFT_CHECKS[base.exercise].map(id => withheldCheck(id, reason)),
+    bar: { source: null, coverage: 0, track: [], segments: [] },
+    velocity: { status: 'withheld', bestMeanMps: null, lastMeanMps: null, lossPct: null, reason },
+    leanEnvelope: null,
+  };
+}
+
+/** Analyse one set. Frames (and bar points) must be in time order. */
+export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
+  const { exercise, frames } = input;
+  const spec = SPECS[exercise];
+  const protocol: CaptureProtocol = {
+    mode: input.protocol?.mode ?? 'offline', view: input.protocol?.view ?? 'side',
+    nominalFps: input.protocol?.nominalFps ?? nominalFps(frames),
+  };
+  const side = nearSideOfClip(frames, exercise);
+  const chain = chainOf(side);
+  const props = resolveProportions(input.proportions);
+  const tempo = input.tempoTarget === undefined ? TEMPO_TARGETS[exercise] : input.tempoTarget;
+  const metres = metresPerFrameHeight(input.calibration);
+  const setup = checkClipSetup(frames, exercise);
+  const facing = frames.length ? facingOf(frames, exercise, chain) : 1;
+  const base = {
+    schema: 'lift.pose-analysis/v2' as const, exercise, protocol, side, facing, setup,
+    coverage: coverage(frames, sideJoints(exercise, chain)),
+    calibration: { calibrated: metres !== null, metresPerFrameHeight: metres },
+    proportions: { ...props },
+    tempoTarget: tempo,
+  };
+  if (protocol.view !== 'side' || setup.includes('not_side_on')) return emptyAnalysis(base, 'camera_angle');
+  if (setup.length) return emptyAnalysis(base, 'setup');
+  if (base.coverage < MIN_TRACKED_FRAME_SHARE) return emptyAnalysis(base, 'joints_not_seen');
+
+  const aspectRatio = frames[0]!.aspectRatio;
+  const tracked = input.bar && input.bar.length ? input.bar : null;
+  const barSource: BarSource | null = tracked ? 'tracker' : spec.barProxy ? 'pose_proxy' : null;
+  const rawBar = tracked ?? (barSource ? barTrackFromPose(frames, exercise) : []);
+  const track = rawBar.length ? smoothBarTrack(rawBar, { aspectRatio }) : [];
+  const trackCoverage = barCoverage(track);
+  const barUsable = track.length > 0 && trackCoverage >= BAR_COVERAGE_GATE;
+
+  const reps = findReps(frames, exercise, { bar: barSource === 'tracker' && barUsable ? track : null });
+  if (reps === null) return emptyAnalysis(base, 'joints_not_seen');
+  if (reps.length === 0) return emptyAnalysis(base, 'no_reps');
+
+  const ctx: Ctx = { exercise, frames, chain, props, tempo };
+  const stature = statureOf(frames, exercise, chain);
+  const midfoot = midfootOf(frames, exercise, chain, facing, stature);
+  const barCtx: RepBarContext = {
+    aspectRatio, source: barSource ?? 'pose_proxy', stature, midfootX: midfoot === null ? null : () => midfoot,
+    forward: facing, metresPerFrameHeight: metres,
+  };
+  const reference: ResolvedProportions = resolveProportions(null);
+  const perRepChecks = spec.checks.filter(id => id !== 'eccentricTempo' || tempo !== null);
+  let adaptedLean = false;
+  const shins: number[] = [];
+
+  const analysed: RepAnalysis[] = reps.map(rep => {
+    const repFrames = inSpan(frames, rep.startT, rep.endT);
+    const measures = measureRep(ctx, rep);
+    const bar = barUsable ? measureRepBar(track, rep, barCtx) : null;
+    const velocity = barUsable ? measureRepVelocity(track, rep, aspectRatio, metres)
+      : { status: 'withheld' as const, meanConcentricMps: null, peakConcentricMps: null, stickingSlowdown: null, lossVsBestPct: null,
+        reason: (metres === null ? 'not_calibrated' : 'bar_not_seen') as WithheldReason };
+    const inputs: RepInputs = { rep, measures, bar };
+    const checks: RepCheck[] = perRepChecks.map(id => {
+      const joints = checkJoints(id, exercise, chain);
+      if (joints.length && coverage(repFrames, joints) < REP_FRAME_COVERAGE_GATE) {
+        return { id, status: 'withheld', value: null, reason: 'joints_not_seen' };
+      }
+      const result = evaluate(id, ctx, inputs);
+      if (typeof result === 'string') return { id, status: 'withheld', value: null, reason: result };
+      if (id === 'torsoLean' && props.source === 'body_scan') {
+        const referenceResult = evaluate(id, { ...ctx, props: reference }, inputs);
+        if (typeof referenceResult !== 'string' && referenceResult.status !== result.status) adaptedLean = true;
+      }
+      const value = id === 'torsoLean' ? measures.bottomTorsoLeanDeg : result.value;
+      return { id, status: result.status, value, reason: null };
+    });
+    const { bottomShinDeg, bottomThighFromVerticalDeg: _thigh, ...publicMeasures } = measures;
+    if (bottomShinDeg !== null) shins.push(bottomShinDeg);
+    return { ...rep, coverage: coverage(repFrames, sideJoints(exercise, chain)), measures: publicMeasures, bar, velocity, checks };
+  });
+
+  // Velocity loss against the fastest rep, only when every rep has a measured speed.
+  const speeds = analysed.map(r => (r.velocity.status === 'measured' ? r.velocity.meanConcentricMps : null));
+  const velocityBlocked = analysed.find(r => r.velocity.status === 'withheld');
+  let velocity: LiftSetAnalysis['velocity'];
+  if (velocityBlocked) {
+    velocity = { status: 'withheld', bestMeanMps: null, lastMeanMps: null, lossPct: null, reason: velocityBlocked.velocity.reason ?? 'bar_not_seen' };
+  } else {
+    const best = Math.max(...(speeds as number[]));
+    analysed.forEach(r => { if (r.velocity.status === 'measured') r.velocity.lossVsBestPct = best > 0 ? ((best - r.velocity.meanConcentricMps) / best) * 100 : 0; });
+    const last = speeds[speeds.length - 1]!;
+    velocity = { status: 'measured', bestMeanMps: best, lastMeanMps: last, lossPct: best > 0 ? ((best - last) / best) * 100 : 0, reason: null };
+  }
+
+  const checks: SetCheck[] = perRepChecks.map(id => aggregate(id, ctx, analysed, id === 'torsoLean' && adaptedLean));
+  // Lowering-time consistency across the set.
+  if (analysed.length < TEMPO_CONSISTENCY_MIN_REPS) checks.push(withheldCheck('tempoConsistency', 'too_few_reps'));
+  else {
+    const cv = coefficientOfVariation(analysed.map(r => r.eccentricS));
+    const graded = grade(cv, TEMPO_CONSISTENCY_MAX_CV, 2 * TEMPO_CONSISTENCY_MAX_CV);
+    checks.push({ id: 'tempoConsistency', status: graded.status, confidence: checkConfidence('tempoConsistency', ctx, analysed),
+      reps: analysed.map(r => r.index), min: cv, max: cv, reason: null, adaptedByProportions: false });
+  }
+  if (velocity.status === 'withheld' || analysed.length < 2) {
+    checks.push(withheldCheck('velocityLoss', velocity.status === 'withheld' ? velocity.reason : 'too_few_reps'));
+  } else {
+    const graded = grade(velocity.lossPct, VELOCITY_LOSS_WARN_PCT, VELOCITY_LOSS_ISSUE_PCT);
+    const slow = analysed.filter(r => (r.velocity.lossVsBestPct ?? 0) > VELOCITY_LOSS_WARN_PCT).map(r => r.index);
+    checks.push({ id: 'velocityLoss', status: graded.status, confidence: checkConfidence('velocityLoss', ctx, analysed),
+      reps: graded.status === 'pass' ? analysed.map(r => r.index) : slow, min: velocity.lossPct, max: velocity.lossPct, reason: null,
+      adaptedByProportions: false });
+  }
+
+  let leanEnvelope: LiftSetAnalysis['leanEnvelope'] = null;
+  if (exercise === 'squat') {
+    const thighs = analysed.map(r => r.measures.bottomThighAngleDeg).filter((v): v is number => v !== null);
+    if (thighs.length && shins.length) {
+      const thighFromVertical = 90 - median(thighs); const shin = median(shins);
+      const expectedDeg = expectedSquatLeanDeg(props, thighFromVertical, shin);
+      leanEnvelope = {
+        expectedDeg, maxDeg: expectedDeg + TORSO_LEAN_TOLERANCE_DEG,
+        referenceMaxDeg: expectedSquatLeanDeg(reference, thighFromVertical, shin) + TORSO_LEAN_TOLERANCE_DEG,
+      };
+    }
+  }
+
+  return {
+    ...base, abstained: null, reps: analysed, checks,
+    bar: { source: barUsable ? barSource : null, coverage: trackCoverage, track: barUsable ? track : [], segments: barUsable ? splitBarPath(track, reps) : [] },
+    velocity, leanEnvelope,
+  };
+}
+
+/** Helper for tests and callers: the per-lift spec facts that matter outside this module. */
+export function exerciseFamily(exercise: ExerciseKind): Family {
+  return SPECS[exercise].family;
+}

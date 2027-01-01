@@ -43,6 +43,10 @@ export const motionDuration = {
   toastError: 7000,
   /** Minimum time an actionable but non-persistent toast stays visible. */
   toastActionMin: 10000,
+  /** One leg of the skeleton pulse (dim, then back); the loop is ambient, so it is static under Reduce Motion. */
+  pulse: 1000,
+  /** Soft keyboard travel when the platform does not report its own duration (Android, web). */
+  keyboard: 250,
 } as const;
 
 /** Travel distances in points. Small amplitude for an audience reading between sets. */
@@ -65,6 +69,16 @@ export const motionScale = {
   enterCard: 0.98,
 } as const;
 
+/** Opacity steps for feedback that is not travel, so it stays under Reduce Motion. */
+export const motionOpacity = {
+  /** Press dip that replaces the scale under Reduce Motion. */
+  pressed: 0.85,
+  /** The faint dip that accompanies the press scale with full motion, so a tap reads even on a small target. */
+  pressDim: 0.94,
+  /** Low point of the skeleton pulse. */
+  skeletonLow: 0.5,
+} as const;
+
 /** Tween easings (Reanimated easing functions). Springs below are preferred for position/size. */
 export const motionEasing = {
   /** Default for entering, responding, fades and exits (Open Mat `motion.easeOut`). */
@@ -73,6 +87,10 @@ export const motionEasing = {
   standard: Easing.bezier(0.2, 0, 0, 1),
   /** iOS-like sheet curve. */
   sheet: Easing.bezier(0.32, 0.72, 0, 1),
+  /** Exits accelerate away (they leave the user's focus, so they never decelerate into it). */
+  exit: Easing.bezier(0.4, 0, 1, 1),
+  /** Approximates the iOS soft-keyboard curve so content riding above the keyboard moves with it. */
+  keyboard: Easing.bezier(0.38, 0.7, 0.125, 1),
   /** Only for progress tied to a clock (rest timer drain) and indeterminate spinners. */
   linear: Easing.linear,
 } as const;
@@ -81,48 +99,90 @@ type SpringPhysics = { stiffness: number; damping: number; mass: number };
 
 /**
  * Spring presets (physics form, mass 1). Names match the Open Mat motion presets so screens cite names,
- * not numbers. `press`, `standard` and `gentle` are the three every screen needs; the rest are specialised.
+ * not numbers. The six roles every screen needs are `press`, `settle`, `reveal`, `sheet`, `gentle` and
+ * `celebrate`; the rest are kept for existing consumers. Role values are derived from a response time and a
+ * bounce (stiffness = (2π / response)², damping = 4π · (1 − bounce) / response): utilitarian roles are
+ * critically damped and clamped (zero overshoot), and only `celebrate` (milestones) and the small-element
+ * pops (`snappy`, `lively`) are allowed to overshoot.
  */
 export const motionSpring = {
-  /** Press release, drag catch-up, rubber-band return (critically damped, ~180 ms). */
+  /** Press release, drag catch-up, rubber-band return (critically damped, ~120 ms). */
   instant: { stiffness: 1755, damping: 83.8, mass: 1 },
-  /** Small elements: chips, toggles, tab pill, toast enter, value ticks, row insert. */
+  /** Role: press release and small control settle. Response 220 ms, no bounce. */
+  press: { stiffness: 815.7, damping: 57.1, mass: 1 },
+  /** Role: incoming small content (toasts, banners, chips) arrives briskly. Response 300 ms, no bounce. */
+  reveal: { stiffness: 438.6, damping: 41.9, mass: 1 },
+  /** Role: position/size settling after a gesture or a retarget. Response 360 ms, no bounce. */
+  settle: { stiffness: 304.6, damping: 34.9, mass: 1 },
+  /** Role: milestone moments only (completion badge, ring close). Response 320 ms, bounce 0.35 (~7% overshoot). */
+  celebrate: { stiffness: 385.5, damping: 25.5, mass: 1 },
+  /** Small elements: chips, toggles, tab pill, value ticks, row insert, scale pops. */
   snappy: { stiffness: 520, damping: 38, mass: 1 },
   /** Content entrances, crossfades, tab content, cards. */
   smooth: { stiffness: 260, damping: 30, mass: 1 },
-  /** Number roll, progress fill, figure settle, celebration settle. */
+  /** Role: number roll, progress fill, figure settle, celebration settle. */
   gentle: { stiffness: 170, damping: 24, mass: 1 },
   /** The single completion pop on small elements only (check badge, ring close). Low overshoot. */
   lively: { stiffness: 386, damping: 29.5, mass: 1 },
   /** Push/pop and depth. */
   page: { stiffness: 340, damping: 36, mass: 1 },
-  /** Sheet rise and settle. */
+  /** Role: sheet rise and settle. */
   sheet: { stiffness: 300, damping: 32, mass: 1 },
   /** Shared-element (continuity) morph. */
   morph: { stiffness: 280, damping: 32, mass: 1 },
 } as const satisfies Record<string, SpringPhysics>;
 
-export type SpringPreset = keyof typeof motionSpring | 'press' | 'standard' | 'bouncy';
+export type SpringPreset = keyof typeof motionSpring | 'standard' | 'bouncy';
 
-const ALIAS: Record<'press' | 'standard' | 'bouncy', keyof typeof motionSpring> = {
-  press: 'snappy',
+const ALIAS: Record<'standard' | 'bouncy', keyof typeof motionSpring> = {
   standard: 'smooth',
   bouncy: 'lively',
 };
 
+/**
+ * Presets that must never travel past their target: everything that moves utilitarian UI (position, size,
+ * progress, containers). Scale pops and milestone moments are left free to overshoot.
+ */
+const CLAMPED: ReadonlySet<keyof typeof motionSpring> = new Set([
+  'instant', 'press', 'reveal', 'settle', 'smooth', 'gentle', 'page', 'sheet', 'morph',
+]);
+
+function presetName(preset: SpringPreset): keyof typeof motionSpring {
+  return preset === 'standard' || preset === 'bouncy' ? ALIAS[preset] : preset;
+}
+
 function physics(preset: SpringPreset): SpringPhysics {
-  return preset in ALIAS ? motionSpring[ALIAS[preset as keyof typeof ALIAS]] : motionSpring[preset as keyof typeof motionSpring];
+  return motionSpring[presetName(preset)];
+}
+
+/** Damping ratio ζ of a preset: 1 is critically damped, below 1 overshoots. */
+export function springDampingRatio(preset: SpringPreset): number {
+  const { stiffness, damping, mass } = physics(preset);
+  return damping / (2 * Math.sqrt(stiffness * mass));
+}
+
+/**
+ * Fraction of the travel a preset overshoots its target when released from rest (0 for clamped or critically
+ * damped presets). Used by tests and the foundation gallery to keep the utilitarian/celebratory split honest.
+ */
+export function springOvershoot(preset: SpringPreset): number {
+  if (CLAMPED.has(presetName(preset))) return 0;
+  const zeta = springDampingRatio(preset);
+  if (zeta >= 1) return 0;
+  return Math.exp((-Math.PI * zeta) / Math.sqrt(1 - zeta * zeta));
 }
 
 /**
  * Reanimated spring config for a preset. The caller's live Reduce Motion value is passed explicitly so a
  * system change made while the app runs is honoured (Reanimated alone only reads the launch-time value).
  * Under Reduce Motion the spring completes immediately; animate opacity with `fadeTiming` instead.
+ * Utilitarian presets are clamped so they never overshoot, even when released with velocity.
  */
 export function springConfig(preset: SpringPreset, reduceMotion: boolean, velocity?: number): WithSpringConfig {
   return {
     ...physics(preset),
-    ...(velocity === undefined ? null : { velocity }),
+    ...(velocity === undefined || !Number.isFinite(velocity) ? null : { velocity }),
+    ...(CLAMPED.has(presetName(preset)) ? { overshootClamping: true } : null),
     reduceMotion: reduceMotion ? ReduceMotion.Always : ReduceMotion.Never,
   };
 }

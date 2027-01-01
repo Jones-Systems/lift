@@ -3,28 +3,36 @@
 // (color, type, controls, feedback, data) opens exactly as app/showcase.js draws it; the detailed
 // system documentation and live interactive specimens follow below it, and three further
 // sections (system, components, pages) cover thesis, sources, all 20 components and page flow.
+// A ninth section (polish) shows D4 polish states — Progress drilldown, movement picker and About,
+// plan reorder, Body results and errors, and the sign-in code step — built from the same pieces.
 // Labels such as "Pressed" annotate this surface only and never appear on product routes.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { codeCellModel, type CodeCell } from '../../features/auth/authForm';
+import { MC } from '../../features/movements/copy';
+import { PLAN_COPY } from '../../features/plans/planCopy';
+import { TC } from '../../features/training/copy';
+import { BODY_COPY, DRAFT_ERROR_COPY } from '../../body/copy';
 import { CheckMark, Icon, OpenMatArt } from './art';
 import { icons, type IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
 import {
   ChatMessage, Composer, Cue, DayPicker, EmptyBlock, ErrorBlock, FieldError, HistoryRow, kgLabel, LoadingSkeleton, MovementRow, NumericField,
-  ProposalBlock, RestPanel, SessionSummary, SetChips, WeeklyChart, COMPOSER_LIMIT, type ChipState, type DayId, type FieldState,
+  ProposalBlock, RestPanel, SessionSummary, SetChips, setWord, WeeklyChart, COMPOSER_LIMIT, type ChipState, type DayId, type FieldState,
 } from './components';
 import { Compare, SheetActions, SheetLayer, SheetRow, SheetSection, SheetSpecimen, TabBar, type SheetClose, type SheetSpec } from './frame';
 import { fixtures } from './generatedfixtures';
 import { guide } from './generatedguide';
 import {
-  clock, COACH_REPLY, EXPLAIN_REPLY, FIXTURE_REST_SECONDS, MOVES, MS_PER_SECOND, planMoves, planTotals, REST_TICK_MS, restName, secondsLeft,
-  stepValue, validate, weekCounts,
+  BODY_SAMPLE, bodySampleRatio, clock, COACH_REPLY, drilldownPreview, EXPLAIN_REPLY, FIXTURE_REST_SECONDS, moveItem, MOVES, MS_PER_SECOND,
+  pickerRows, planMoves, planTotals, REST_TICK_MS, restName, secondsLeft, stepValue, validate, weekCounts, type PickerBadge, type PickerFilter,
 } from './model';
 import { MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
-import { colorAt, DISPLAY_ROLES, L, t, useTextScale, type TypeRole } from './theme';
+import { Reveal, RevealScope, revealPlan } from './screens';
+import { colorAt, DISPLAY_ROLES, L, t, tabular, useTextScale, type TypeRole } from './theme';
 
-type SectionKey = 'color' | 'type' | 'controls' | 'feedback' | 'data' | 'system' | 'components' | 'pages';
-const ORDER: readonly SectionKey[] = ['system', 'color', 'type', 'data', 'controls', 'feedback', 'components', 'pages'];
+type SectionKey = 'color' | 'type' | 'controls' | 'feedback' | 'data' | 'system' | 'components' | 'pages' | 'polish';
+const ORDER: readonly SectionKey[] = ['system', 'color', 'type', 'data', 'controls', 'feedback', 'components', 'pages', 'polish'];
 // Built from tuples so no style-named object key (e.g. "color") carries a string literal.
 const TITLES = Object.fromEntries([
   ['color', 'Color and signature'],
@@ -35,6 +43,7 @@ const TITLES = Object.fromEntries([
   ['system', 'Thesis and sources'],
   ['components', 'Components A01–A20'],
   ['pages', 'Pages, flow and states'],
+  ['polish', 'D4 polish states'],
 ] as const) as Record<SectionKey, string>;
 const isSection = (value: unknown): value is SectionKey => typeof value === 'string' && (ORDER as readonly string[]).includes(value);
 
@@ -59,6 +68,16 @@ function Heading({ title, sub }: { title: string; sub?: string }) {
 
 function SectionBox({ children }: { children: ReactNode }) {
   return <View style={s.sectionBox}>{children}</View>;
+}
+
+/** Calm specimen surface: a white card on the canvas with a hairline edge, holding one state of one flow. */
+function SpecimenCard({ label, children, testID }: { label: string; children: ReactNode; testID?: string }) {
+  return (
+    <View testID={testID} style={s.card}>
+      <Label>{label}</Label>
+      {children}
+    </View>
+  );
 }
 
 function Swatch({ color, radius, border }: { color: string; radius?: number; border?: string }) {
@@ -272,6 +291,21 @@ function MotionReplay({ reduceMotion }: { reduceMotion: boolean }) {
   );
 }
 
+function RevealReplay({ reduceMotion }: { reduceMotion: boolean }) {
+  const [run, setRun] = useState(0);
+  const plan = revealPlan(reduceMotion);
+  return (
+    <Spec name={reduceMotion
+      ? `Live · state-swap reveal under Reduce Motion: ${plan.fadeMs} ms fade, no travel`
+      : `Live · state-swap reveal: ${plan.fadeMs} ms fade with a ${plan.distance} pt rise on the smooth spring`}>
+      <Reveal revealKey={run} reduceMotion={reduceMotion} testID="a-ds-reveal-specimen">
+        <Notice kind="success" captureId={null} text={`Set ${(run % 3) + 1} recorded: 10 reps at 12 kg.`} />
+      </Reveal>
+      <PlainAction label="Replay" chevron={null} onPress={() => setRun((n) => n + 1)} />
+    </Spec>
+  );
+}
+
 function LiveSheet({ open }: { open: (spec: SheetSpec) => void }) {
   const cur = planTotals('full');
   const pro = planTotals('short');
@@ -440,9 +474,11 @@ function FeedbackReference() {
       </SectionBox>
       <SectionBox>
         <Heading title="Empty, error, loading" sub="CMP-A20. Deterministic local specimens, no invented outage." />
-        <EmptyBlock title="No recorded workouts yet." body="Confirm a set during a workout and save it here." action="Go to workout" />
-        <ErrorBlock />
-        <Spec name="Loading skeleton · measured to the loaded session block"><LoadingSkeleton /></Spec>
+        <SpecimenCard label="Empty · art, one sentence of what to do, one action">
+          <EmptyBlock title="No recorded workouts yet." body="Confirm a set during a workout and save it here." action="Go to workout" />
+        </SpecimenCard>
+        <SpecimenCard label="Error · what failed, what is safe, Try again"><ErrorBlock /></SpecimenCard>
+        <SpecimenCard label="Loading skeleton · measured to the loaded session block; still, never shimmering"><LoadingSkeleton /></SpecimenCard>
       </SectionBox>
     </>
   );
@@ -455,6 +491,15 @@ const RADII: readonly [keyof typeof t.radius, string][] = [
 ];
 const ICON_ROW: readonly IconName[] = ['house', 'calendar-days', 'dumbbell', 'message-circle', 'chart-no-axes-combined', 'check', 'x', 'chevron-right',
   'chevron-down', 'plus', 'minus', 'send', 'clock-3', 'circle-question-mark', 'undo-2', 'circle-check', 'circle-alert', 'triangle-alert'];
+/** Motion and interaction polish applied across the five roots (detail; the reference table above is unchanged). */
+const MOTION_POLISH: readonly string[] = [
+  'State swaps (Workout active → resting → ready → complete, a new movement, a chosen day, week or plan, a new notice, a coach reply, an inline error, rows a disclosure adds) reveal the new block once: opacity over motion.confirm with an 8 pt rise on the smooth spring.',
+  'Reduce Motion: the same reveals become a motion.reduced fade with no travel. Turning it on mid-flight cancels every running reveal and shows its end state at once; an animated return-to-top jumps to the top.',
+  'Tab switches reveal the incoming root only; each root keeps its own scroll offset. Re-selecting the current tab returns it to the top, and a root that has just received a notice opens at the top so the notice is in view.',
+  'Haptics: a light impact on confirm, apply and save; a selection tick when the day or week changes. Steppers, rest expiry, Undo, sheets and tabs are silent, and a haptic is never the only signal.',
+  'Large text: sheet rows stack value under label, metadata stacks, and digits stay tabular so counts and loads never jitter as they change.',
+];
+
 const MOTION: readonly [string, string][] = [
   ['First confirmed set', 'Check draws in the done chip, 220 ms ease-out; number stays still. Reduce Motion: 120 ms fade.'],
   ['Primary press', 'Instant pressed color, 100 ms return. No scale.'],
@@ -644,7 +689,9 @@ function DataDetail({ reduceMotion }: { reduceMotion: boolean }) {
       <SectionBox>
         <Heading title="Motion" />
         <MotionReplay reduceMotion={reduceMotion} />
+        <RevealReplay reduceMotion={reduceMotion} />
         <Bullets items={guide.motion} />
+        <Bullets items={MOTION_POLISH} />
         <Para>{guide.motionVoice[0]}</Para>
       </SectionBox>
       <SectionBox>
@@ -904,11 +951,11 @@ function ComponentSpecimen({ id, reduceMotion, open }: { id: string; reduceMotio
       return <LiveRest />;
     case 'CMP-A20':
       return (
-        <Spec name="Empty · error with retry · loading skeleton">
-          <EmptyBlock title="No recorded workouts yet." body="Confirm a set during a workout and save it here." action="Go to workout" />
-          <ErrorBlock />
-          <LoadingSkeleton />
-        </Spec>
+        <>
+          <SpecimenCard label="Empty"><EmptyBlock title="No recorded workouts yet." body="Confirm a set during a workout and save it here." action="Go to workout" /></SpecimenCard>
+          <SpecimenCard label="Error with retry"><ErrorBlock /></SpecimenCard>
+          <SpecimenCard label="Loading skeleton"><LoadingSkeleton /></SpecimenCard>
+        </>
       );
     default:
       return null;
@@ -939,7 +986,7 @@ const PLATFORM_NOTES: readonly string[] = [
   'Status bar, island and home indicator: drawn by the OS natively; the web preview draws the mockup’s simulated chrome.',
   'Icons: the package’s Lucide 1.34.0 SVG nodes rendered with react-native-svg (lucide-react-native is not installed).',
   'Dynamic Type: React Native’s uniform text scale with the display cap; the large-text layout switches at text scale ×2.0.',
-  'Haptics: optional light impact on confirm, apply and save; selection on day change (expo-haptics, native only).',
+  'Haptics: optional light impact on confirm, apply and save; selection on day or week change (the shared haptic intents, iOS only).',
   'Data: fixed fictional fixtures and a canned local Demo coach. Nothing is saved beyond this session or sent anywhere.',
 ];
 
@@ -999,6 +1046,386 @@ function PagesSection() {
   );
 }
 
+/* ---------------- D4 polish states ---------------- */
+
+const RANGE = TC.rangeOption['4w'];
+
+/** Short tag under a row title (Current, In this plan, Demo). Ink on selection, so it reads at 4.5:1 or better. */
+function Badge({ text }: { text: string }) {
+  return <View style={s.badge}><Txt role="caption">{text}</Txt></View>;
+}
+
+/** A row of PromptChoice chips that picks one specimen state. */
+function StateChoice<K extends string>({ options, value, onChange }: {
+  options: readonly (readonly [K, string])[]; value: K; onChange: (key: K) => void;
+}) {
+  return (
+    <View style={s.wrapRow12}>
+      {options.map(([key, label]) => <PromptChoice key={key} label={label} selected={key === value} onPress={() => onChange(key)} />)}
+    </View>
+  );
+}
+
+type DrillState = 'loaded' | 'loading' | 'error' | 'empty';
+const DRILL_STATES: readonly (readonly [DrillState, string])[] = [['loaded', 'Loaded'], ['loading', 'Loading'], ['error', 'Couldn’t load'], ['empty', 'Nothing logged']];
+
+/**
+ * Mini trend of the heaviest set per workout; the newest bar carries the 2 pt selection edge. Values print under
+ * each bar; at large text, where eight values cannot share one row without clipping, the first and newest values
+ * print as one line under the bars instead.
+ */
+function TrendBars({ points, best }: { points: readonly { id: string; day: string; kg: number }[]; best: number }) {
+  const { large } = useTextScale();
+  const label = TC.trendLabel(TC.trendHeaviest, points.map((p) => `${p.kg} kg`).join(', '), `Heaviest: ${best} kg.`);
+  const first = points[0];
+  const last = points[points.length - 1];
+  return (
+    <View style={s.tight8}>
+      <View accessible accessibilityRole="image" accessibilityLabel={label} style={s.trend}>
+        {points.map((p, i) => (
+          <View key={p.id} style={s.trendCol}>
+            <View style={s.trendTrack}>
+              <View style={[s.trendBar, { height: best > 0 ? (p.kg / best) * L.chart.unitHeight * 2 : t.space.s0 }, i === points.length - 1 && s.trendBarLatest]} />
+            </View>
+            {large ? null : <Txt role="caption" tone="secondary" style={tabular}>{String(p.kg)}</Txt>}
+          </View>
+        ))}
+      </View>
+      {large && first && last ? (
+        <Txt role="meta" tone="secondary" style={tabular} importantForAccessibility="no" accessibilityElementsHidden>
+          {`${first.day}: ${first.kg} kg · ${last.day}: ${last.kg} kg`}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+function DrilldownSpecimen({ reduceMotion }: { reduceMotion: boolean }) {
+  const [state, setState] = useState<DrillState>('loaded');
+  const preview = drilldownPreview();
+  const name = preview.move.name;
+  let body: ReactNode;
+  if (state === 'loading') {
+    body = (
+      <>
+        <Txt role="meta" tone="secondary">{TC.rangeLoading}</Txt>
+        <LoadingSkeleton />
+      </>
+    );
+  } else if (state === 'error') {
+    body = <Notice kind="error" captureId={null} text={TC.rangeLoadFailed(RANGE)} action={{ label: 'Try again', onPress: () => setState('loaded') }} />;
+  } else if (state === 'empty') {
+    body = (
+      <>
+        <Txt role="body">{TC.movementEmpty(name, RANGE)}</Txt>
+        <PlainAction label={TC.showAllTime} chevron={null} onPress={() => setState('loaded')} />
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <View accessible accessibilityLabel={`${preview.best} kg, ${TC.heaviestSet}`} style={s.metric}>
+          <Txt role="stat">{String(preview.best)}</Txt>
+          <Txt role="body" style={s.shrink}>{`kg ${TC.heaviestSet}`}</Txt>
+        </View>
+        {preview.since ? (
+          <Txt role="meta" tone="secondary" style={tabular}>{`${preview.change >= 0 ? '+' : '−'}${Math.abs(preview.change)} kg since ${preview.since}`}</Txt>
+        ) : null}
+        <Txt role="bodyStrong" accessibilityRole="header">{TC.trendHeaviest}</Txt>
+        <TrendBars points={preview.points} best={preview.best} />
+      </>
+    );
+  }
+  return (
+    <Spec name="Live · Progress drilldown preview: one movement, its heaviest set and trend; loading, error and empty keep the same frame">
+      <StateChoice options={DRILL_STATES} value={state} onChange={setState} />
+      <SpecimenCard label={`Drilldown · ${DRILL_STATES.find(([key]) => key === state)?.[1] ?? ''}`} testID="a-ds-drilldown">
+        <Txt role="meta" tone="secondary">{TC.byMovement}</Txt>
+        <Txt role="sectionTitle" accessibilityRole="header">{name}</Txt>
+        <MetaLine items={[TC.movementCoverage(`${preview.points.length} workouts`, RANGE)]} />
+        <Reveal revealKey={state} reduceMotion={reduceMotion} style={s.cardBody}>{body}</Reveal>
+      </SpecimenCard>
+    </Spec>
+  );
+}
+
+const PICKER_FILTERS: readonly (readonly [PickerFilter, string])[] = [['all', MC.filterAll], ['plan', MC.filterPlan], ['demo', MC.filterDemo]];
+const BADGE_WORD: Record<PickerBadge, string> = { current: MC.current, 'in-plan': MC.inPlan, demo: MC.demo };
+
+function PickerSpecimen({ reduceMotion }: { reduceMotion: boolean }) {
+  const [filter, setFilter] = useState<PickerFilter>('all');
+  const [about, setAbout] = useState<string | null>(null);
+  const current = MOVES[0];
+  const rows = pickerRows(filter, current.id);
+  const open = about ? MOVES.find((m) => m.id === about) ?? null : null;
+  const hasDemo = open ? pickerRows('demo', current.id).some((row) => row.move.id === open.id) : false;
+  return (
+    <Spec name="Live · movement picker (Swap): filters, at most two badges under the name, the current movement disabled; a row opens About">
+      <SpecimenCard label={open ? 'About' : 'Picker'} testID="a-ds-picker">
+        <Reveal revealKey={open ? open.id : 'list'} reduceMotion={reduceMotion} style={s.cardBody}>
+          {open ? (
+            <>
+              <PlainAction label={MC.back} lead="chevron-left" chevron={null} onPress={() => setAbout(null)} />
+              <Txt role="sectionTitle" accessibilityRole="header">{MC.about(open.name)}</Txt>
+              {hasDemo ? (
+                <View style={s.tight}>
+                  <View style={s.center}><OpenMatArt variant="workout" /></View>
+                  <Txt role="meta" tone="secondary">{MC.demoCaption}</Txt>
+                </View>
+              ) : <Txt role="meta" tone="secondary">No demo for this movement yet.</Txt>}
+              <View style={s.tight}>
+                <Txt role="bodyStrong" accessibilityRole="header">{MC.alwaysShown}</Txt>
+                <Txt role="body">{open.cue}</Txt>
+              </View>
+              <View style={s.tight}>
+                <Txt role="bodyStrong" accessibilityRole="header">{MC.yourCues}</Txt>
+                <PlainAction label={MC.chooseCues} />
+              </View>
+              <PrimaryAction label={MC.swapIn} />
+            </>
+          ) : (
+            <>
+              <Txt role="sectionTitle" accessibilityRole="header">{MC.pickerSwap(current.name)}</Txt>
+              <StateChoice options={PICKER_FILTERS} value={filter} onChange={setFilter} />
+              <View>
+                {rows.map((row, i) => {
+                  const isCurrent = row.badges.includes('current');
+                  const words = row.badges.map((b) => BADGE_WORD[b]).join(', ');
+                  return (
+                    <Pressable key={row.move.id} accessibilityRole="button" disabled={isCurrent} accessibilityState={{ disabled: isCurrent }}
+                      accessibilityLabel={`${row.move.name}${words ? `, ${words}` : ''}`} accessibilityHint={isCurrent ? undefined : MC.rowHintSwap}
+                      onPress={() => setAbout(row.move.id)}
+                      style={({ pressed }) => [s.pickRow, i === rows.length - 1 && s.rowLast, pressed && !isCurrent && s.pressed]}>
+                      <View style={s.pickText}>
+                        <Txt role="bodyStrong" tone={isCurrent ? 'secondary' : 'ink'}>{row.move.name}</Txt>
+                        <MetaLine items={[`${row.move.reps} reps`, kgLabel(row.move, row.move.kg)]} />
+                        {row.badges.length ? <View style={s.badges}>{row.badges.map((b) => <Badge key={b} text={BADGE_WORD[b]} />)}</View> : null}
+                      </View>
+                      {isCurrent ? null : <View style={s.chev}><Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /></View>}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          )}
+        </Reveal>
+      </SpecimenCard>
+      <SpecimenCard label="Search with no match · says what was searched and offers one way back">
+        <Txt role="body">{MC.noMatch('lunge')}</Txt>
+        <PlainAction label={MC.clearSearch} chevron={null} />
+      </SpecimenCard>
+    </Spec>
+  );
+}
+
+function StepButton({ icon, label, disabled, onPress }: { icon: 'chevron-up' | 'chevron-down'; label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [s.step, disabled && s.stepDisabled, pressed && !disabled && s.stepPressed]}>
+      <Icon name={icon} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} />
+    </Pressable>
+  );
+}
+
+function ReorderSpecimen({ reduceMotion }: { reduceMotion: boolean }) {
+  const [order, setOrder] = useState<readonly string[]>(() => planMoves('full').map((m) => m.id));
+  const [reordering, setReordering] = useState(false);
+  const count = order.length;
+  const move = (from: number, to: number) => {
+    const next = moveItem(order, from, to);
+    if (next === order) return;
+    setOrder(next);
+    const name = MOVES.find((m) => m.id === order[from])?.name ?? '';
+    AccessibilityInfo.announceForAccessibility(PLAN_COPY.moved(name, to + 1, count));
+  };
+  return (
+    <Spec name="Live · plan reorder: Reorder reveals Move up / Move down (44 pt, also VoiceOver actions); a moved row re-reveals in place">
+      <SpecimenCard label={reordering ? 'Reordering' : 'Plan movements'} testID="a-ds-reorder">
+        <View style={s.reorderHead}>
+          <Txt role="bodyStrong" accessibilityRole="header">{PLAN_COPY.movements}</Txt>
+          <PlainAction label={reordering ? PLAN_COPY.reorderDone : PLAN_COPY.reorder} placement="trailing" chevron={null}
+            accessibilityLabel={reordering ? PLAN_COPY.reorderDoneA11y : PLAN_COPY.reorderA11y} onPress={() => setReordering((v) => !v)} />
+        </View>
+        <View>
+          {order.map((id, i) => {
+            const m = MOVES.find((x) => x.id === id) ?? MOVES[0];
+            const actions = [
+              ...(i > 0 ? [{ name: 'moveUp', label: PLAN_COPY.moveUp }] : []),
+              ...(i < count - 1 ? [{ name: 'moveDown', label: PLAN_COPY.moveDown }] : []),
+            ];
+            return (
+              <Reveal key={id} revealKey={i} reduceMotion={reduceMotion}>
+                <View accessible={reordering} accessibilityLabel={reordering ? `${m.name}, position ${i + 1} of ${count}` : undefined}
+                  accessibilityActions={reordering ? actions : undefined}
+                  onAccessibilityAction={(e) => {
+                    if (e.nativeEvent.actionName === 'moveUp') move(i, i - 1);
+                    else if (e.nativeEvent.actionName === 'moveDown') move(i, i + 1);
+                  }}
+                  style={[s.reorderRow, i === count - 1 && s.rowLast]}>
+                  <Txt role="sectionTitle" style={[tabular, s.ord]} accessibilityElementsHidden importantForAccessibility="no">{String(i + 1)}</Txt>
+                  <View style={s.pickText}>
+                    <Txt role="bodyStrong">{m.name}</Txt>
+                    <Txt role="meta" tone="secondary" style={tabular}>{setWord(m.full)}</Txt>
+                  </View>
+                  {reordering ? (
+                    <View style={s.stepPair} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      <StepButton icon="chevron-up" label={PLAN_COPY.moveUp} disabled={i === 0} onPress={() => move(i, i - 1)} />
+                      <StepButton icon="chevron-down" label={PLAN_COPY.moveDown} disabled={i === count - 1} onPress={() => move(i, i + 1)} />
+                    </View>
+                  ) : null}
+                </View>
+              </Reveal>
+            );
+          })}
+        </View>
+      </SpecimenCard>
+      <SpecimenCard label="Save blocked · the reason sits with the list it is about">
+        <Txt role="bodyStrong" accessibilityRole="header">{PLAN_COPY.movements}</Txt>
+        <FieldError text={PLAN_COPY.needsMovement} />
+        <PrimaryAction label={PLAN_COPY.saveChanges} disabled />
+      </SpecimenCard>
+    </Spec>
+  );
+}
+
+function BodySpecimen() {
+  const r = BODY_COPY.results;
+  return (
+    <Spec name="Body results and errors · what was reported, what is derived, what is missing; errors say what to change">
+      <SpecimenCard label="Results · sample entries" testID="a-ds-body-results">
+        <Txt role="meta" tone="secondary">{r.eyebrow}</Txt>
+        <Txt role="sectionTitle" accessibilityRole="header">{r.title}</Txt>
+        <View>
+          <Txt role="bodyStrong" accessibilityRole="header">{r.measurementsHeading}</Txt>
+          {BODY_SAMPLE.map((m, i) => (
+            <View key={m.id} accessible accessibilityLabel={`${m.label}, ${m.cm.toFixed(1)} centimetres`} style={[s.valueRow, i === BODY_SAMPLE.length - 1 && s.rowLast]}>
+              <Txt role="body" style={s.shrink}>{m.label}</Txt>
+              <Txt role="bodyStrong" style={tabular}>{`${m.cm.toFixed(1)} cm`}</Txt>
+            </View>
+          ))}
+        </View>
+        <View>
+          <Txt role="bodyStrong" accessibilityRole="header">{r.ratiosHeading}</Txt>
+          <View style={s.valueRow}>
+            <View style={s.pickText}>
+              <Txt role="body">Arm span ÷ height</Txt>
+              <Txt role="meta" tone="secondary">{r.ratioDetail}</Txt>
+            </View>
+            <Txt role="bodyStrong" style={tabular}>{bodySampleRatio()}</Txt>
+          </View>
+          <View style={[s.valueRow, s.rowLast]}>
+            <View style={s.pickText}>
+              <Txt role="body">Inseam ÷ height</Txt>
+              <Txt role="meta" tone="secondary">{r.needs(['Inseam'])}</Txt>
+            </View>
+          </View>
+        </View>
+        <Txt role="body">{r.meaning}</Txt>
+        <Notice kind="info" captureId={null} text={r.ephemeral} />
+      </SpecimenCard>
+      <SpecimenCard label="Entry error · the field keeps the value and the message names the fix">
+        <Txt role="meta" tone="secondary">{BODY_COPY.measure.value}</Txt>
+        <View style={[s.input, s.inputError]}><Txt role="value" style={tabular}>3300</Txt><Txt role="body" tone="secondary">cm</Txt></View>
+        <FieldError text={DRAFT_ERROR_COPY.value_too_large} />
+        <View style={[s.input, s.inputError]}><Txt role="value">33,5</Txt><Txt role="body" tone="secondary">cm</Txt></View>
+        <FieldError text={DRAFT_ERROR_COPY.value_not_number} />
+      </SpecimenCard>
+    </Spec>
+  );
+}
+
+type CodeState = 'typing' | 'rejected' | 'expired';
+const CODE_STATES: readonly (readonly [CodeState, string])[] = [['typing', 'Typing'], ['rejected', 'Rejected'], ['expired', 'Expired']];
+/** Fictional digits for the code specimen. */
+const SAMPLE_CODE = '204816';
+const TYPED_DIGITS = 3;
+const RESEND_SECONDS = 42;
+
+/** Six cells at standard sizes; at large text one wide field, so a 2× digit never overflows a narrow cell. */
+function CodeCells({ cells, error }: { cells: readonly CodeCell[]; error: boolean }) {
+  const { large } = useTextScale();
+  if (large) {
+    return (
+      <View style={[s.input, s.codeWide, error && s.inputError]}>
+        <Txt role="value" style={tabular}>{cells.map((cell) => cell.char ?? '·').join(' ')}</Txt>
+      </View>
+    );
+  }
+  return (
+    <View style={s.cells}>
+      {cells.map((cell, i) => (
+        <View key={i} style={[s.cell, cell.state === 'next' && s.cellNext, error && s.cellError]}>
+          <Txt role="value" style={tabular}>{cell.char ?? ''}</Txt>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function AuthCodeSpecimen({ reduceMotion }: { reduceMotion: boolean }) {
+  const [state, setState] = useState<CodeState>('typing');
+  const typed = codeCellModel(SAMPLE_CODE.slice(0, TYPED_DIGITS), true);
+  const full = codeCellModel(SAMPLE_CODE, false);
+  return (
+    <Spec name="Live · sign-in code step: typing, a rejected code (message at the cells, never repeated above) and an expired code">
+      <StateChoice options={CODE_STATES} value={state} onChange={setState} />
+      <SpecimenCard label={`Code step · ${CODE_STATES.find(([key]) => key === state)?.[1] ?? ''}`} testID="a-ds-auth-code">
+        <Reveal revealKey={state} reduceMotion={reduceMotion} style={s.cardBody}>
+          {state === 'expired' ? (
+            <>
+              <Txt role="sectionTitle" accessibilityRole="header">That code has expired</Txt>
+              <Txt role="body">Go back to your number to request a new code.</Txt>
+              <PrimaryAction label="Start over" onPress={() => setState('typing')} />
+            </>
+          ) : (
+            <>
+              <Txt role="sectionTitle" accessibilityRole="header">Enter the code we texted</Txt>
+              <Txt role="body">We sent a 6-digit code to your phone.</Txt>
+              <View accessible accessibilityLabel={`Code, ${(state === 'typing' ? typed : full).a11yValue}`}>
+                <CodeCells cells={(state === 'typing' ? typed : full).cells} error={state === 'rejected'} />
+              </View>
+              {state === 'rejected'
+                ? <FieldError text="That code didn’t work. Check the newest text, then try again." />
+                : <Txt role="meta" tone="secondary">Codes from Messages fill in on their own. You can paste one too.</Txt>}
+              <PrimaryAction label="Verify" disabled={state === 'typing'} />
+              <PlainAction label="Send a new code" chevron={null} placement="centered" disabled />
+              <Txt role="meta" tone="secondary" style={[tabular, s.centerText]}>{`Send a new code in ${clock(RESEND_SECONDS)}`}</Txt>
+            </>
+          )}
+        </Reveal>
+      </SpecimenCard>
+    </Spec>
+  );
+}
+
+function PolishSection({ reduceMotion }: { reduceMotion: boolean }) {
+  return (
+    <>
+      <Para>States the D4 polish pass touches, drawn with the Open Mat components, tokens and product copy. Every value is fictional and nothing here is saved or sent.</Para>
+      <SectionBox>
+        <Heading title="Progress drilldown" sub="One movement at a time: the headline number is tabular, the trend is printed and labelled, and loading, error and empty keep the card's frame." />
+        <DrilldownSpecimen reduceMotion={reduceMotion} />
+      </SectionBox>
+      <SectionBox>
+        <Heading title="Movement picker and About" sub="Badges wrap under the name instead of crowding the chevron; the current movement reads as unavailable." />
+        <PickerSpecimen reduceMotion={reduceMotion} />
+      </SectionBox>
+      <SectionBox>
+        <Heading title="Plan reorder" sub="Explicit Move up / Move down targets, matching VoiceOver actions and a spoken new position." />
+        <ReorderSpecimen reduceMotion={reduceMotion} />
+      </SectionBox>
+      <SectionBox>
+        <Heading title="Body results and errors" sub="Reported inputs only. No ranges, judgements or plan changes." />
+        <BodySpecimen />
+      </SectionBox>
+      <SectionBox>
+        <Heading title="Sign-in code" sub="Six cells, the next one outlined; errors frame the cells, and an expired code offers one way forward." />
+        <AuthCodeSpecimen reduceMotion={reduceMotion} />
+      </SectionBox>
+    </>
+  );
+}
+
 /* ---------------- showcase root ---------------- */
 
 export function Showcase({ initialSection, topInset, bottomInset, reduceMotion }: {
@@ -1011,6 +1438,7 @@ export function Showcase({ initialSection, topInset, bottomInset, reduceMotion }
   const pageId = `a-ds-${section}`;
   const pageRef = useCapture(pageId);
   const choose = (key: SectionKey) => {
+    if (key === section) return;
     setSection(key);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
@@ -1020,23 +1448,27 @@ export function Showcase({ initialSection, topInset, bottomInset, reduceMotion }
       <ScrollView ref={scroll} style={[s.fill, { marginBottom: bottomInset }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View ref={pageRef} testID={pageId} style={s.page}>
           <NavRow title="Open Mat system" trailing={<Txt role="meta" tone="secondary">v1 specimen</Txt>} />
-          <View style={[s.gutter, s.pageStack]}>
-            <PageTitle text={TITLES[section]} />
-            {section === 'color' ? <><ColorReference /><ColorDetail /></> : null}
-            {section === 'type' ? <><TypeReference /><TypeDetail /></> : null}
-            {section === 'controls' ? <><ControlsReference /><ControlsDetail reduceMotion={reduceMotion} /></> : null}
-            {section === 'feedback' ? <><FeedbackReference /><FeedbackDetail open={open} /></> : null}
-            {section === 'data' ? <><DataReference /><DataDetail reduceMotion={reduceMotion} /></> : null}
-            {section === 'system' ? <SystemSection /> : null}
-            {section === 'components' ? <ComponentsSection reduceMotion={reduceMotion} open={open} /> : null}
-            {section === 'pages' ? <PagesSection /> : null}
+          {/* A chosen section replaces the page in place and reveals once; its own live specimens then reveal on change. */}
+          <Reveal revealKey={section} reduceMotion={reduceMotion} style={[s.gutter, s.pageStack]} testID="a-ds-section">
+            <RevealScope key={section}>
+              <PageTitle text={TITLES[section]} />
+              {section === 'color' ? <><ColorReference /><ColorDetail /></> : null}
+              {section === 'type' ? <><TypeReference /><TypeDetail /></> : null}
+              {section === 'controls' ? <><ControlsReference /><ControlsDetail reduceMotion={reduceMotion} /></> : null}
+              {section === 'feedback' ? <><FeedbackReference /><FeedbackDetail open={open} /></> : null}
+              {section === 'data' ? <><DataReference /><DataDetail reduceMotion={reduceMotion} /></> : null}
+              {section === 'system' ? <SystemSection /> : null}
+              {section === 'components' ? <ComponentsSection reduceMotion={reduceMotion} open={open} /> : null}
+              {section === 'pages' ? <PagesSection /> : null}
+              {section === 'polish' ? <PolishSection reduceMotion={reduceMotion} /> : null}
+            </RevealScope>
             <SectionBox>
               <Heading title="Design system sections" sub={`Package ${guide.package.id} v${guide.package.version} (${guide.package.status}).`} />
               <View style={s.wrapRow12}>
                 {ORDER.map((key) => <PromptChoice key={key} label={TITLES[key]} selected={key === section} onPress={() => choose(key)} />)}
               </View>
             </SectionBox>
-          </View>
+          </Reveal>
           <View style={s.scrollPad} />
         </View>
       </ScrollView>
@@ -1089,6 +1521,66 @@ const s = StyleSheet.create({
   },
   artRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: t.space.s16 },
   motionRow: { flexDirection: 'row', alignItems: 'center', gap: t.space.s16 },
+  card: {
+    backgroundColor: t.color.surface, borderRadius: t.radius.field, borderCurve: 'continuous', borderWidth: t.stroke.divider,
+    borderColor: t.color.line, padding: t.space.s16, gap: t.space.s12,
+  },
+  cardBody: { gap: t.space.s12 },
+  centerText: { textAlign: 'center' },
+  rowLast: { borderBottomWidth: 0 },
+  pressed: { backgroundColor: t.color.selection },
+  badge: {
+    alignSelf: 'flex-start', backgroundColor: t.color.selection, borderRadius: t.radius.capsule,
+    paddingHorizontal: t.space.s8, paddingVertical: t.space.s2,
+  },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.s8, marginTop: t.space.s4 },
+  pickRow: {
+    flexDirection: 'row', alignItems: 'center', gap: t.space.s12, minHeight: L.historyRow.minHeight,
+    paddingVertical: L.movementRow.paddingY, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
+  },
+  pickText: { flex: 1, minWidth: 0, gap: L.movementRow.detailGap },
+  chev: { width: L.historyRow.chevronTarget, height: L.historyRow.chevronTarget, alignItems: 'center', justifyContent: 'center' },
+  metric: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: t.space.s8 },
+  trend: { flexDirection: 'row', alignItems: 'flex-end', gap: t.space.s4 },
+  trendCol: { flex: 1, alignItems: 'center', gap: t.space.s4 },
+  trendTrack: {
+    alignSelf: 'stretch', height: L.chart.unitHeight * 2, justifyContent: 'flex-end', alignItems: 'center',
+    borderBottomWidth: L.chart.baselineWidth, borderBottomColor: t.color.controlBorder,
+  },
+  trendBar: { alignSelf: 'stretch', marginHorizontal: t.space.s4, backgroundColor: t.color.chart, borderRadius: t.radius.small },
+  trendBarLatest: { borderWidth: L.chart.selectionWidth, borderColor: t.color.chartSelected },
+  reorderHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: t.space.s12 },
+  reorderRow: {
+    flexDirection: 'row', alignItems: 'center', gap: L.movementRow.gap, minHeight: L.movementRow.minHeight,
+    paddingVertical: L.movementRow.paddingY, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
+  },
+  ord: { minWidth: L.icon.standard, textAlign: 'center' },
+  stepPair: { flexDirection: 'row', gap: t.space.s8 },
+  step: {
+    width: L.field.controlTarget, height: L.field.controlTarget, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  stepPressed: { backgroundColor: t.color.line },
+  stepDisabled: { backgroundColor: t.color.disabledSurface },
+  valueRow: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: t.space.s12,
+    rowGap: t.space.s4, minHeight: L.frame.minimumTarget, paddingVertical: t.space.s8,
+    borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
+  },
+  input: {
+    flexDirection: 'row', alignItems: 'baseline', gap: t.space.s8, minHeight: L.button.minHeight, paddingHorizontal: t.space.s16,
+    paddingVertical: t.space.s12, borderRadius: t.radius.field, borderCurve: 'continuous', borderWidth: t.stroke.control,
+    borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
+  },
+  inputError: { borderWidth: t.stroke.focus, borderColor: t.color.error },
+  cells: { flexDirection: 'row', gap: t.space.s8 },
+  codeWide: { justifyContent: 'center' },
+  cell: {
+    flex: 1, minHeight: L.button.minHeight, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.small,
+    borderCurve: 'continuous', borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
+  },
+  cellNext: { borderWidth: t.stroke.focus, borderColor: t.color.ink },
+  cellError: { borderWidth: t.stroke.focus, borderColor: t.color.error },
   motionChip: {
     minHeight: L.setChips.target, paddingHorizontal: t.space.s16, borderRadius: t.radius.chip, borderCurve: 'continuous',
     flexDirection: 'row', alignItems: 'center', gap: t.space.s4, backgroundColor: t.color.successSurface,

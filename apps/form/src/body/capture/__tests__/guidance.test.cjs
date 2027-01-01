@@ -15,8 +15,8 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)((name) => {
-    if (!/^\.\/(native|types|adapter|choices|lifecycle|analysis)$/.test(name)) throw new Error(`unexpected import: ${name}`);
-    return load(name.slice(2));
+    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports); return mod.exports;
 }
@@ -71,7 +71,7 @@ test('default guidance remains unavailable without changing qualification', asyn
     assert.deepEqual(await lifecycle[operation](source()), { status: 'unavailable', reason: 'native_module_missing' });
   }
   assert.deepEqual(f.calls, []);
-  assert.equal(Object.values(PHOTO_CAPTURE_QUALIFICATION).every(flag => flag === false), true);
+  assert.deepEqual(PHOTO_CAPTURE_QUALIFICATION, { deviceCapture: true, onDeviceAnalysis: true, nativeMemory: true, noSave: true, cacheBehavior: false, vendorBehavior: false, backupBehavior: false, deletion: false });
   assert.equal(lifecycle.getScope(), null);
 });
 

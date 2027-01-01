@@ -8,7 +8,7 @@
     "contact": "nearAnkle",
     "at": [
       100,
-      220
+      223
     ]
   },
   "planted": [
@@ -18,6 +18,7 @@
     "farHeel"
   ],
   "stillKey": "stand",
+  "keyPoseKey": "bottom",
   "lag": {
     "neck": 0.06
   },

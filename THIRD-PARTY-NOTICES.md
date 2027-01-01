@@ -21,9 +21,6 @@ borders to the body's own creases. The latissimus dorsi, rectus abdominis and
 some other borders are Form-authored and are not part of BodyParts3D. Any screen that shows the model must show the credit stored in
 `anatomy.json` and `figure.json`.
 
-Source Serif 4, used by the consultation onboarding, is © The Source Serif 4 Project Authors under the SIL Open Font
-License 1.1. The files and license are in `apps/form/src/features/onboarding-consultation/fonts/`.
-
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).
 Dependency licenses remain with their respective packages. Existing licenses
 apply to their covered portions; this snapshot adds no project-wide license.
