@@ -4,7 +4,7 @@ import type { Domain } from '../domain.js';
 import { DomainError, revision } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
 import type { Preferences } from '../schemas.js';
-import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, pushedDays, ref, replayDays, resolveSchedule, timeline, weekdayOf,
+import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, pushedDays, ref, replayDays, resolveSchedule, timeline,
   type ResolvePlan, type Slot, type Workout } from './resolve.js';
 import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, scheduleRangeMaxDays, scheduleSavesMax,
   scheduleSessionsMax, scheduleShiftMaxDays, type ChangeCreate, type FixedDays, type ScheduleChange, type ScheduleDay, type ScheduleDocument, type ScheduleView,
@@ -18,6 +18,10 @@ export type ScheduleService = ReturnType<typeof createScheduleService>;
 const daysFrom = (date: string, days: number) => civilFromDay(dayNumber(date) + days);
 const latest = (...dates: string[]) => dates.reduce((a, b) => a > b ? a : b);
 const earliest = (...dates: string[]) => dates.reduce((a, b) => a < b ? a : b);
+type Suggestible = Readonly<{ legacy: boolean; updatedAt: string }>;
+/** The plan a suggested schedule uses comes first: the most recently updated one, simple plans before source plans. */
+const bySuggestion = ([, a]: readonly [string, Suggestible], [, b]: readonly [string, Suggestible]) =>
+  Number(b.legacy) - Number(a.legacy) || b.updatedAt.localeCompare(a.updatedAt);
 const horizon = (now: string) => daysFrom(now, scheduleHorizonDays);
 /** The most sessions any one read could return, from session days in order. */
 function fullestRead(days: readonly number[]): number {
@@ -55,7 +59,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{
 }> = {}) {
   const db = domain.db, clock = options.clock ?? Date.now;
 
-  const activePlans = (accountId: string): Map<string, ResolvePlan & { legacy: boolean; updatedAt: string }> =>
+  const activePlans = (accountId: string): Map<string, ResolvePlan & Suggestible> =>
     new Map(domain.plans(accountId).filter(plan => !plan.archived)
       .map(plan => [plan.id, { name: plan.name, legacy: !('schema' in plan), updatedAt: plan.updatedAt }]));
 
@@ -73,9 +77,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{
   /** The derived template: the most recently updated active plan (legacy first) on spread weekdays. */
   const derive = (accountId: string, zone: string): ScheduleDocument => {
     const preferences = domain.document<Preferences>(accountId, 'preferences');
-    const candidates = [...activePlans(accountId)].sort(([aId, a], [bId, b]) =>
-      Number(b.legacy) - Number(a.legacy) || b.updatedAt.localeCompare(a.updatedAt) || aId.localeCompare(bId));
-    const planId = candidates[0]?.[0];
+    const planId = [...activePlans(accountId)].sort((a, b) => bySuggestion(a, b) || a[0].localeCompare(b[0]))[0]?.[0];
     const template: TemplateEntry[] = planId ? derivedWeekdays(preferences.trainingDaysPerWeek).map(weekday => ({ weekday, planId })) : [];
     return { zone, template, changes: [] };
   };
@@ -106,7 +108,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{
 
   const today = (zone: string) => localDate(clock(), zone);
   /** Workouts by civil day in one zone, without those a record already holds or a zone change left behind. */
-  const workoutsOn = (accountId: string, zone: string, from: string, to: string, fixed?: FixedDays): Workout[] => {
+  const workoutsOn = (accountId: string, zone: string, from: string, to: string, fixed?: FixedDays): (Workout & { at: string })[] => {
     if (to < from) return [];
     const start = dayBoundaries(from, zone).dayStartAt, end = dayBoundaries(to, zone).dayEndAt;
     const held = new Set(fixed?.sessions.flatMap(session => session.workoutId ?? []));
@@ -114,7 +116,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{
       UNION ALL SELECT id,plan_id,status,started_at AS at FROM workout_sessions WHERE account_id=? AND status='active' AND started_at>=? AND started_at<? ORDER BY at,id`)
       .all(accountId, start, end, accountId, start, end) as { id: string; plan_id: string; status: string; at: string }[])
       .filter(row => !held.has(row.id) && !(fixed?.workoutsFrom && row.at < fixed.workoutsFrom))
-      .map(row => ({ id: row.id, planId: row.plan_id, date: localDate(row.at, zone), ...(row.status === 'active' ? { active: true } : {}) }));
+      .map(row => ({ id: row.id, planId: row.plan_id, at: row.at, date: localDate(row.at, zone), ...(row.status === 'active' ? { active: true } : {}) }));
   };
   const completed = (accountId: string, workoutId: string) =>
     (db.prepare('SELECT status FROM workout_sessions WHERE account_id=? AND id=?').get(accountId, workoutId) as { status: string } | undefined)?.status === 'completed';
@@ -163,6 +165,47 @@ export function createScheduleService(domain: Domain, options: Readonly<{
     return latest(localDate(row.accountDate, zone), localDate(row.planDate ?? row.accountDate, zone));
   }
 
+  /** Whether the days before the first record were only ever suggested. Older schedules began with a chosen weekly plan instead. */
+  const beganSuggested = (accountId: string) => !stored(accountId) ||
+    db.prepare("SELECT json_type(data,'$.fixed') FROM document_revisions WHERE account_id=? AND kind=? AND revision=1").pluck().get(accountId, scheduleDocumentKind) === 'object';
+
+  /**
+   * Passed days that were only suggested, each with the plan suggested on that day: as its first workout was recorded,
+   * or else as the day ended. A plan edited since then changes the suggestion for later days only.
+   */
+  function suggested(accountId: string, template: readonly TemplateEntry[], zone: string, from: string, to: string): ScheduleDay[] {
+    if (to < from) return [];
+    const workouts = workoutsOn(accountId, zone, from, to), plans = new Map<string, ResolvePlan>(domain.plans(accountId).map(plan => [plan.id, { name: plan.name }]));
+    const edits = (db.prepare(`SELECT plan_id AS planId,created_at AS updatedAt,json_extract(data,'$.archived') AS archived,json_type(data,'$.schema') AS source
+      FROM plan_revisions WHERE account_id=? ORDER BY created_at,rowid`).all(accountId) as { planId: string; updatedAt: string; archived: number | null; source: string | null }[])
+      .map(edit => ({ ...edit, legacy: edit.source === null, date: localDate(edit.updatedAt, zone) }));
+    const known = new Map<string, Suggestible>(), spans: { from: string; to: string; template: readonly TemplateEntry[] }[] = [];
+    const weekdays = template.length ? template : derivedWeekdays(domain.document<Preferences>(accountId, 'preferences').trainingDaysPerWeek).map(weekday => ({ weekday, planId: '' }));
+    let next = 0;
+    const pick = (until: (edit: (typeof edits)[number]) => boolean) => {
+      for (; next < edits.length && until(edits[next]!); next++) {
+        const edit = edits[next]!;
+        if (edit.archived) known.delete(edit.planId); else known.set(edit.planId, edit);
+      }
+      return [...known].sort(bySuggestion)[0]?.[0];
+    };
+    for (let date = from; date <= to; date = daysFrom(date, 1)) {
+      const played = workouts.find(workout => workout.date === date);
+      const planId = (played && pick(edit => edit.updatedAt <= played.at)) ?? pick(edit => edit.date <= date);
+      const week = planId ? weekdays.map(entry => ({ ...entry, planId })) : template, last = spans.at(-1);
+      if (last && last.template[0]?.planId === week[0]?.planId) last.to = date; else spans.push({ from: date, to: date, template: week });
+    }
+    return spans.flatMap(span => resolveSchedule({ ...span, changes: [], plans, workouts, templateFrom: templateFrom(accountId, span.template, zone), shared: true }));
+  }
+
+  /** Days before the first record, which had no dated change. */
+  function earlierDays(accountId: string, fixed: FixedDays, from: string, to: string): ScheduleDay[] {
+    if (to < from) return [];
+    if (beganSuggested(accountId)) return suggested(accountId, fixed.before, fixed.zone, from, to);
+    return resolveSchedule({ template: fixed.before, changes: [], plans: new Map(domain.plans(accountId).map(plan => [plan.id, { name: plan.name }])),
+      templateFrom: templateFrom(accountId, fixed.before, fixed.zone), workouts: workoutsOn(accountId, fixed.zone, from, to), from, to, shared: true });
+  }
+
   function read(accountId: string, query: ScheduleQuery, options: WriteOptions = {}): ScheduleView {
     const from = assertCivilDate(query.from), to = assertCivilDate(query.to);
     if (to < from) throw new DomainError(422, 'invalid_schedule_range');
@@ -171,14 +214,15 @@ export function createScheduleService(domain: Domain, options: Readonly<{
     const state = current(accountId, query.zone), { document } = state, { zone, changes } = document, plans = activePlans(accountId), fixed = settled(accountId, document, plans);
     const save = document.saves?.at(-1);
     let days: ScheduleDay[];
-    if (!fixed) days = resolveSchedule({ ...document, plans, templateFrom: templateFrom(accountId, document.template, zone),
-      workouts: workoutsOn(accountId, zone, from, to), from, to, shared: true });
-    else {
+    if (!fixed) {
+      const openFrom = state.derived ? latest(from, today(zone)) : from;
+      days = [...state.derived ? suggested(accountId, document.template, zone, from, earliest(to, daysFrom(today(zone), -1))) : [],
+        ...openFrom > to ? [] : resolveSchedule({ ...document, plans, templateFrom: templateFrom(accountId, document.template, zone),
+          workouts: workoutsOn(accountId, zone, openFrom, to), from: openFrom, to, shared: true })];
+    } else {
       const all = new Map<string, ResolvePlan>(domain.plans(accountId).map(plan => [plan.id, { name: plan.name }]));
       const beforeTo = earliest(to, daysFrom(fixed.from, -1)), openFrom = latest(from, daysFrom(fixed.through, 1));
-      const earlier = from > beforeTo ? [] : resolveSchedule({ template: fixed.before, changes: [], plans: all,
-        templateFrom: templateFrom(accountId, fixed.before, fixed.zone),
-        workouts: workoutsOn(accountId, fixed.zone, from, beforeTo), from, to: beforeTo, shared: true });
+      const earlier = earlierDays(accountId, fixed, from, beforeTo);
       const records = fixed.sessions.filter(session => session.date >= from && session.date <= to).map((session): ScheduleDay => {
         const { workoutId, skipped, ...day } = session as FixedDays['sessions'][number] & Pick<ScheduleDay, 'added'>;
         return { ...day, planName: all.get(day.planId)!.name, status: workoutId && completed(accountId, workoutId) ? 'done' : skipped ? 'skipped' : 'planned' } as ScheduleDay;
@@ -232,15 +276,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{
     const first = daysFrom(now, 1 - scheduleRangeMaxDays);
     const past = fixed.sessions.filter(session => session.date >= first).map(session => dayNumber(session.date));
     // Before the first fixed record, reads still include the old weekly plan, even for archived plans.
-    if (first < fixed.from && fixed.before.length) {
-      const floor = templateFrom(accountId, fixed.before, fixed.zone);
-      const prior = first < floor ? workoutsOn(accountId, fixed.zone, first, daysFrom(earliest(floor, fixed.from), -1)) : [];
-      const weekdays = new Map(fixed.before.map(entry => [entry.weekday, entry.planId]));
-      for (let day = dayNumber(first), end = dayNumber(fixed.from); day < end; day++) {
-        const planId = weekdays.get(weekdayOf(day)), date = civilFromDay(day);
-        if (planId && (date >= floor || prior.some(row => row.date === date && row.planId === planId))) past.push(day);
-      }
-    }
+    past.push(...earlierDays(accountId, fixed, first, daysFrom(fixed.from, -1)).map(day => dayNumber(day.date)));
     const rows = (slots: readonly Slot[]) => fullestRead([...past, ...openSessions(opened, slots).map(slot => slot.date)].sort((a, b) => a - b));
     const count = rows(after);
     if (count > scheduleSessionsMax && count > rows(before)) throw new DomainError(422, 'schedule_session_limit', 'There are too many sessions around that day.');

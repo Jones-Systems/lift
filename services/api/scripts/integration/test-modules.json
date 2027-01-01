@@ -179,6 +179,7 @@
     ],
     "schedule": [
       "tests/schedule/changes.test.ts",
+      "tests/schedule/derived-history.test.ts",
       "tests/schedule/history.test.ts",
       "tests/schedule/http.test.ts",
       "tests/schedule/installed-app.test.ts",
