@@ -13,6 +13,22 @@ import { manualRetentionFixture, seedHistoricalMeasurement } from './manual-rete
 import { formatManualRetentionHeader } from '../../src/body/manual-retention-contract.js';
 import { DomainError } from '../../src/errors.js';
 
+test('measurement range uses one ordered query and preserves the serialized manual records', t => {
+  const { db, service, one, two, close } = manualRetentionFixture(); t.after(close);
+  const seed = (accountId: string, measuredOn: string, key: string) => seedHistoricalMeasurement(db, accountId,
+    { kind: 'waist', value: 30, unit: 'in', measuredOn, ...(key === 'last' ? { note: 'Synthetic' } : {}) },
+    key, { value: 76.2, unit: 'cm' });
+  const last = seed(one.accountId, '2026-10-11', 'last');
+  const first = ['a', 'b'].map(key => seed(one.accountId, '2026-10-10', key)).sort((a, b) => a.id.localeCompare(b.id));
+  seed(one.accountId, '2026-10-09', 'before');
+  seed(one.accountId, '2026-10-12', 'after');
+  seed(two.accountId, '2026-10-11', 'foreign');
+  const queries = t.mock.method(db, 'prepare');
+  const result = service.list(one, { from: '2026-10-10', to: '2026-10-11' });
+  assert.equal(JSON.stringify(result), JSON.stringify({ items: [...first, last] }));
+  assert.equal(queries.mock.calls.filter(call => /FROM body_manual_measurements/i.test(call.arguments[0])).length, 1);
+});
+
 test('manual measurement CRUD isolates accounts, canonicalizes units and hard deletes with replay protection', async t => {
   const f = manualRetentionFixture(); t.after(f.close);
   const { db, service, one: a, two: b } = f, authority = f.grantFor(a);

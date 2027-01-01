@@ -65,10 +65,14 @@ export type FeedbackDerivedResult = DerivedFeedback & {
   comparisonLineage: FeedbackComparisonLineage[];
   comparisonDependencies: FeedbackSourceKey[];
 };
-export type FeedbackStoredProjection = {
+export type FeedbackProjection = {
   records: FeedbackRecord[];
   derivations: FeedbackDerivedResult[];
   sources: FeedbackSourceState[];
+};
+export type FeedbackStoredProjection = FeedbackProjection & {
+  // Projections written before these checks lack a basis and must be refreshed before reuse.
+  basis?: Readonly<{ ledgerRevision: number; dependencyDigest: string }>;
 };
 export type FeedbackVersions = Readonly<{ ledgerRevision: number; projectionRevision: number }>;
 export type FeedbackLedgerState = FeedbackVersions & Readonly<{
@@ -91,9 +95,10 @@ export type FeedbackLedgerReplacement = Readonly<{
 }>;
 export interface FeedbackLedgerStore {
   loadWithinWrite(context: AccountContext): FeedbackLedgerState;
+  assertVersionsWithinWrite(context: AccountContext, expected: FeedbackVersions): void;
   receiptWithinWrite(context: AccountContext, lookup: { eventId: string } | { idempotencyKey: string }): FeedbackStoredReceipt | null;
   replaceWithinWrite(context: AccountContext, expected: FeedbackVersions, replacement: FeedbackLedgerReplacement): FeedbackVersions;
-  dependsOnWithinWrite(context: AccountContext, sources: readonly FeedbackSourceKey[]): boolean;
+  dependsOnWithinWrite(context: AccountContext, sources: readonly FeedbackSourceKey[], projection?: FeedbackStoredProjection): boolean;
 }
 export type FeedbackStoreDependencies = Readonly<{
   db: Sqlite;
@@ -108,7 +113,7 @@ export type FeedbackCommand = Readonly<{
   // Required for record/correct/confirm; withdrawal and undo retain their historical binding.
   expectedWitness: FeedbackContextWitness | null;
 }>;
-export type FeedbackCurrentView = FeedbackVersions & FeedbackStoredProjection;
+export type FeedbackCurrentView = FeedbackVersions & FeedbackProjection;
 export type FeedbackMutationResult = Readonly<{ receipt: FeedbackMinimalReceipt; replayed: boolean; current: FeedbackCurrentView }>;
 export interface FeedbackLedgerService {
   mutate(context: AccountContext, command: FeedbackCommand): FeedbackMutationResult;

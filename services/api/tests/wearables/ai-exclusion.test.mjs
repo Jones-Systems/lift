@@ -45,7 +45,9 @@ test('ingest, store reads, summary and router bodies never emit AI eligibility o
   h.service.ingest(ctxA, 'k', batch({ batch: metrics }));
   h.service.ingest(ctxA, 'k2', batch({ pageId: 'p2', fromCursor: 'anchor1', nextCursor: 'anchor2', batch: [],
     tombstones: [{ id: 'steps:day', revision: { token: 'r2', order: 2 } }] }));
-  const stored = h.store.measures(ctxA, FROM, TO, 100);
+  const visible = h.store.measures(ctxA, FROM, TO, 100);
+  assert.deepEqual(visible.map(m => m.id).sort(), ['hrv', 'score']);
+  const stored = [...visible, h.store.measure(ctxA, 'hk', 1, 'steps:day')];
   assert.equal(stored.length, metrics.length);
   assert.ok(stored.some(m => m.deleted), 'tombstones are exercised');
   for (const m of stored) { assert.equal(m.aiEligible, false); assert.equal(m.provenance, 'unqualified_import'); }

@@ -166,7 +166,7 @@ function sourcePermitted(source: FeedbackScope, target: FeedbackScope, kind: Der
   return target.kind === 'session' && source.sessionId === target.sessionId && source.planId === target.planId;
 }
 
-function graph(specs: DerivationSpec[]): { ordered: DerivationSpec[]; roots: Map<string, string[]> } {
+export function feedbackGraph(specs: DerivationSpec[]) {
   const byId = new Map<string, DerivationSpec>();
   for (const spec of specs) {
     if (!text(spec.id) || byId.has(spec.id) || !text(spec.version) || !scopeValid(spec.scope)
@@ -182,6 +182,7 @@ function graph(specs: DerivationSpec[]): { ordered: DerivationSpec[]; roots: Map
   }
   const ordered: DerivationSpec[] = [];
   const roots = new Map<string, string[]>();
+  const recipes = new Map<string, DerivedFeedback['recipeLineage']>();
   const visiting = new Set<string>();
   function visit(id: string): string[] {
     const cached = roots.get(id);
@@ -192,28 +193,26 @@ function graph(specs: DerivationSpec[]): { ordered: DerivationSpec[]; roots: Map
     const sources = [...new Set([...spec.sourceIds, ...spec.dependsOn.flatMap(visit)])];
     visiting.delete(id);
     roots.set(id, sources);
+    recipes.set(id, [...new Map([
+      ...spec.dependsOn.flatMap(parent => recipes.get(parent)!).map(recipe => [recipe.id, recipe] as const),
+      [spec.id, { id: spec.id, version: spec.version, sourceRefs: spec.sourceRefs, qualifications: spec.qualifications }] as const,
+    ]).values()]);
     ordered.push(spec);
     return sources;
   }
   for (const id of byId.keys()) visit(id);
-  return { ordered, roots };
+  return { ordered, roots, recipes };
 }
 
-// The caller owns authenticated input, event retention/purge, and atomic persistence of replay results.
-export function replayFeedback(input: {
-  accountId: string;
-  events: FeedbackEvent[];
-  derivations: DerivationSpec[];
-}): FeedbackProjection {
-  if (!text(input.accountId)) throw new Error('An account binding is required');
-  const { ordered, roots } = graph(input.derivations);
+export function createFeedbackFold(accountId: string) {
+  if (!text(accountId)) throw new Error('An account binding is required');
   const records = new Map<string, FeedbackRecord>();
-  const seen = new Map<string, { fingerprint: string; receipt: FeedbackReceipt }>();
-  const latest = new Map<string, { event: FeedbackEvent; before: FeedbackRecord | null }>();
+  const seen = new Map<string, { fingerprint: string; accepted: boolean }>();
+  const latest = new Map<string, { eventId: string; before: FeedbackRecord | null }>();
   const confirmations = new Map<string, string>();
-  const receipts: FeedbackReceipt[] = [];
 
-  for (const event of input.events) {
+  // A ledger command can still fail its witness check after the event itself has been validated.
+  function prepare(event: FeedbackEvent) {
     const current = records.get(event.recordId);
     const receipt: FeedbackReceipt = {
       eventId: event.eventId, recordId: event.recordId, cause: event.kind, outcome: 'rejected',
@@ -225,12 +224,12 @@ export function replayFeedback(input: {
     const duplicate = seen.get(event.eventId);
     let next: FeedbackRecord | null = null;
     let undoesConfirmation = false;
-    if (event.accountId !== input.accountId) receipt.reason = 'account-mismatch';
+    if (event.accountId !== accountId) receipt.reason = 'account-mismatch';
     else if (!text(event.eventId) || !text(event.recordId)
         || !Number.isSafeInteger(event.expectedRevision) || event.expectedRevision < 0) receipt.reason = 'invalid-event';
     else if (duplicate) {
       receipt.reason = duplicate.fingerprint === fingerprint ? 'duplicate-event' : 'event-id-conflict';
-      if (duplicate.fingerprint === fingerprint && duplicate.receipt.outcome !== 'rejected') receipt.outcome = 'unchanged';
+      if (duplicate.fingerprint === fingerprint && duplicate.accepted) receipt.outcome = 'unchanged';
     } else if (event.expectedRevision !== receipt.revision) receipt.reason = 'revision-conflict';
     else if (current?.status === 'deleted') receipt.reason = 'deleted-terminal';
     else if (event.kind === 'record') {
@@ -255,29 +254,36 @@ export function replayFeedback(input: {
       const target = latest.get(event.recordId);
       undoesConfirmation = current.confirmed && confirmations.get(event.recordId) === event.targetEventId;
       if (undoesConfirmation) next = { ...current, confirmed: false };
-      else if (!target || target.event.eventId !== event.targetEventId) receipt.reason = 'undo-target-conflict';
+      else if (!target || target.eventId !== event.targetEventId) receipt.reason = 'undo-target-conflict';
       else next = target.before ? { ...structuredClone(target.before), confirmed: false }
         : { ...current, status: 'undone', confirmed: false, content: null };
     } else receipt.reason = 'invalid-event-kind';
     if (next) {
       next.revision = (current?.revision ?? 0) + 1;
-      records.set(event.recordId, next);
-      if (event.kind === 'confirm') confirmations.set(event.recordId, event.eventId);
-      else {
-        confirmations.delete(event.recordId);
-        if (event.kind === 'undo') {
-          if (!undoesConfirmation) latest.delete(event.recordId);
-        } else latest.set(event.recordId, { event: structuredClone(event), before: current ? structuredClone(current) : null });
-      }
       receipt.outcome = 'changed';
       receipt.revision = next.revision;
       receipt.scopeAfter = structuredClone(next.content?.scope ?? null);
-      receipt.invalidatedDerivationIds = ordered.filter(spec => roots.get(spec.id)!.includes(event.recordId)).map(spec => spec.id);
     }
-    if (!duplicate && event.accountId === input.accountId) seen.set(event.eventId, { fingerprint, receipt });
-    receipts.push(receipt);
+    function commit() {
+      if (next) {
+        records.set(event.recordId, next);
+        if (event.kind === 'confirm') confirmations.set(event.recordId, event.eventId);
+        else {
+          confirmations.delete(event.recordId);
+          if (event.kind === 'undo') {
+            if (!undoesConfirmation) latest.delete(event.recordId);
+          } else latest.set(event.recordId, { eventId: event.eventId, before: current ?? null });
+        }
+      }
+      if (!duplicate && event.accountId === accountId) seen.set(event.eventId, { fingerprint, accepted: receipt.outcome !== 'rejected' });
+      return receipt;
+    }
+    return { receipt, commit };
   }
+  return { records, prepare };
+}
 
+export function deriveFeedback(records: ReadonlyMap<string, FeedbackRecord>, { ordered, roots, recipes }: ReturnType<typeof feedbackGraph>) {
   const results = new Map<string, DerivedFeedback>();
   for (const spec of ordered) {
     const parents = spec.dependsOn.map(id => results.get(id)!);
@@ -298,10 +304,6 @@ export function replayFeedback(input: {
       if (parent.status !== 'ready') blockedBy.push(`derivation:${parent.id}:blocked`);
       else if (!sourcePermitted(parent.scope, spec.scope, spec.kind)) blockedBy.push(`derivation:${parent.id}:scope-mismatch`);
     }
-    const recipeLineage = [...new Map([
-      ...parents.flatMap(parent => parent.recipeLineage).map(recipe => [recipe.id, recipe] as const),
-      [spec.id, { id: spec.id, version: spec.version, sourceRefs: spec.sourceRefs, qualifications: spec.qualifications }] as const,
-    ]).values()];
     let value: JsonValue = null;
     if (!blockedBy.length) {
       try {
@@ -311,7 +313,25 @@ export function replayFeedback(input: {
       } catch { blockedBy.push(`derivation:${spec.id}:compute-failed`); }
     }
     results.set(spec.id, { id: spec.id, version: spec.version, kind: spec.kind, scope: structuredClone(spec.scope),
-      status: blockedBy.length ? 'blocked' : 'ready', value, blockedBy, lineage, recipeLineage: structuredClone(recipeLineage) });
+      status: blockedBy.length ? 'blocked' : 'ready', value, blockedBy, lineage, recipeLineage: structuredClone(recipes.get(spec.id)!) });
   }
-  return { accountId: input.accountId, records: structuredClone([...records.values()]), derivations: [...results.values()], receipts };
+  return [...results.values()];
+}
+
+// The caller owns authenticated input, event retention/purge, and atomic persistence of replay results.
+export function replayFeedback(input: {
+  accountId: string;
+  events: FeedbackEvent[];
+  derivations: DerivationSpec[];
+}): FeedbackProjection {
+  const fold = createFeedbackFold(input.accountId);
+  const graph = feedbackGraph(input.derivations);
+  const receipts = input.events.map(event => {
+    const receipt = fold.prepare(event).commit();
+    if (receipt.outcome === 'changed') receipt.invalidatedDerivationIds = graph.ordered
+      .filter(spec => graph.roots.get(spec.id)!.includes(event.recordId)).map(spec => spec.id);
+    return receipt;
+  });
+  const derivations = deriveFeedback(fold.records, graph);
+  return { accountId: input.accountId, records: structuredClone([...fold.records.values()]), derivations, receipts };
 }

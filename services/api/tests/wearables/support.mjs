@@ -13,7 +13,10 @@ export function harness(){
   putCursor:(c,id,g,s,v)=>{if(failure==='cursor')throw Error('invented failure');bucket(c).cursors.set(JSON.stringify([id,g,s]),v);},
   measure:(c,id,g,r)=>bucket(c).records.get(JSON.stringify([id,g,r]))??null,
   putMeasure:(c,v)=>bucket(c).records.set(JSON.stringify([v.connectionId,v.generation,v.id]),structuredClone(v)),
-  measures:(c,from,to,limit)=>[...bucket(c).records.values()].filter(r=>r.day>=from&&r.day<=to).slice(0,limit),
+  measures:(c,from,to,limit)=>[...bucket(c).records.values()].filter(r=>{
+    const connection=bucket(c).connections.get(r.connectionId);
+    return r.day>=from&&r.day<=to&&!r.deleted&&connection?.connected&&connection.generation===r.generation;
+  }).slice(0,limit),
   receipt:(c,k)=>bucket(c).receipts.get(k)??null,putReceipt:(c,k,v)=>{const connection=v.scope?bucket(c).connections.get(v.scope.connectionId):null;
    bucket(c).receipts.set(k,structuredClone(v.scope&&(!connection?.connected||connection.generation!==v.scope.generation)?{fingerprint:v.fingerprint,scope:null,purged:true}:v));},
   suggestion:(c,id)=>bucket(c).suggestions.get(id)??null,suggestions:c=>[...bucket(c).suggestions.values()],putSuggestion:(c,v)=>bucket(c).suggestions.set(v.id,structuredClone(v)),
