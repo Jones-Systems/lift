@@ -3,12 +3,18 @@ import { movementById, movements } from '../../movements/data/movements';
 import type { Family, MovementItem } from '../../movements/contract';
 import type { Facts } from './types';
 
-const spots: Record<string, Family[]> = { knee: ['legs'], hip: ['legs', 'hips'], 'lower back': ['hips', 'back'], shoulder: ['chest', 'arms', 'back'], wrist: ['chest'], neck: ['arms'] };
-const onFloor = new Set(['glute-bridge', 'single-leg-bridge', 'side-leg-lift', 'bridge-march', 'knee-push-up', 'push-up', 'floor-press', 'one-arm-push-up', 'toe-taps', 'dead-bug', 'bird-dog', 'knee-plank', 'forearm-plank', 'plank-leg-lift']);
+const spots: Record<string, Family[]> = { knee: ['legs'], hip: ['legs', 'hips'], 'lower back': ['hips', 'back'], shoulder: ['chest', 'arms', 'back'], wrist: ['chest'], neck: ['arms'], 'upper back': ['back', 'arms'], ankle: ['legs'] };
+const lying = ['glute-bridge', 'single-leg-bridge', 'bridge-march', 'floor-press', 'toe-taps', 'dead-bug', 'back-lift', 'long-arm-back-lift'], kneeling = ['knee-push-up', 'bird-dog', 'knee-plank'];
+/** What each limit from set-up rules out. Side leg lift is done standing, so it is not on the floor. */
+const asks: Record<string, readonly string[]> = {
+  floor: [...lying, ...kneeling, 'push-up', 'one-arm-push-up', 'forearm-plank', 'plank-leg-lift'], lying, kneeling: [...kneeling, 'supported-row'], overhead: ['overhead-press', 'overhead-triceps'],
+  bend: ['hip-hinge', 'dumbbell-hinge', 'single-leg-deadlift', 'supported-row', 'bent-over-row', 'reverse-fly', 'incline-push-up', 'triceps-kickback'], grip: movements.filter((m) => m.gear.includes('dumbbells')).map((m) => m.id),
+  balance: ['step-up', 'split-squat', 'reverse-lunge', 'single-leg-calf-raise', 'single-leg-sit', 'single-leg-squat', 'single-leg-deadlift', 'side-leg-lift', 'standing-march'],
+};
 export const soreSpots = (f: Pick<Facts, 'areas'>) => (f.areas.body?.sore as string[] | undefined) ?? [];
 export function fits(f: Pick<Facts, 'areas' | 'profile'>, id: string): boolean {
   const m = movementById[id]; if (!m || f.profile.onHold) return false;
-  return !(f.profile.limits.includes('floor') && onFloor.has(id)) && !soreSpots(f).some((spot) => spots[spot]?.includes(m.family));
+  return !f.profile.limits.some((limit) => asks[limit]?.includes(id)) && !soreSpots(f).some((spot) => spots[spot]?.includes(m.family));
 }
 /** Movements that are fine to suggest. */
 export const suitable = (f: Pick<Facts, 'areas' | 'profile'>): MovementItem[] => movements.filter((m) => fits(f, m.id));

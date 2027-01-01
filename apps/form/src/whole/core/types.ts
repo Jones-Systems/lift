@@ -30,11 +30,14 @@ export type Params = Readonly<Record<string, string>>;
 export type Route = { name: string; p: Params; key: string };
 export type Nav = { tab: TabId; stacks: Record<TabId, Route[]>; /** Full-screen moments, on top of the tabs. */ covers: Route[]; sheet: Route | null; coach: boolean };
 
+export type FirstMove = { id: string; name?: string; sets: number; amount: number; /** One amount for each set, when they differ. */ amounts?: number[]; unit: 'reps' | 'seconds'; why?: string; instead?: string };
 /** What first launch hands over. Every onboarding design gives the same thing. */
 export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
-  moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
+  moves: FirstMove[];
   onHold: boolean; limits?: string[]; textSize?: TextSize; palette?: PaletteId;
+  /** One workout for each place someone trains in. The week's days take them in turn; without it every day gets `moves`. */ turns?: { planName: string; minutes: number; moves: FirstMove[] }[];
+  /** Pictures hold still. */ calm?: boolean; /** Sore spots, named as in Body and health. */ sore?: string[]; /** Minutes after midnight, when a reminder was asked for. */ remindAt?: number;
 };
 
 /** The facts a change can touch, and Undo puts back. */
