@@ -52,7 +52,7 @@ export type LibraryChoiceName = 'muscle' | 'level' | 'sort';
 export type LibraryHost = {
   /** The movements in today's workout, in order. */ today: readonly string[];
   /** Adds to today's workout. Returns a function that undoes exactly this, or nothing when the host offers Undo itself. Left out when nothing can be added now. */ add?(id: string): (() => void) | void;
-  /** Why nothing can be added now, in a sentence. */ cannotAdd?: string;
+  /** Why this one cannot be added now, in a sentence. */ cannotAdd?(id: string): string | undefined;
   openWorkout(): void; openMovement(id: string): void; back(): void;
   insets: { top: number; bottom: number };
   keep: LibraryKeep; setKeep(next: Partial<LibraryKeep>): void;

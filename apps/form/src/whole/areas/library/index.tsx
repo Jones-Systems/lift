@@ -2,10 +2,11 @@
 // app's facts, colors and sheets, so the library keeps no second copy of anything.
 import { useMemo, type ReactNode } from 'react';
 import { choiceTitle, LibraryChoice, libraryLook, LibraryScreen, LookContext, MovementScreen, type LibraryChoiceName, type LibraryHost, type LibraryKeep } from '../../../movements';
+import { fits, soreSpots } from '../../core/care';
 import { addMove, cuesFor, removeMove, todays } from '../../core/facts';
 import type { Screens } from '../../core/screen';
 import { useForm } from '../../core/store';
-import type { Params } from '../../core/types';
+import type { Facts, Params } from '../../core/types';
 import { Button, LastTime, Section } from '../../kit';
 import { useLook } from '../../look';
 import { useSpot } from '../../place';
@@ -14,14 +15,21 @@ type Mine = Omit<LibraryKeep, 'favorites' | 'limits'> & { /** Chosen in the libr
 const first: Mine = { view: 'pictures', sort: 'area', limits: null };
 const sheetName: Record<LibraryChoiceName, string> = { muscle: 'library-muscle', level: 'library-level', sort: 'library-sort' };
 
+/** Why a movement does not fit this person now, in their own terms. */
+function whyNot(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | undefined {
+  if (fits(facts, id)) return undefined;
+  const sore = soreSpots(facts).find((spot) => !fits({ profile: { ...facts.profile, limits: [] }, areas: { body: { sore: [spot] } } }, id));
+  return sore ? `You said this is sore: ${sore}. So this movement is left out for now. You can change that in Body and health.` : 'You said getting down to the floor is hard, and this one is done there. A standing movement is a better choice.';
+}
+
 function useHost(): LibraryHost {
   const { s, set, go, back, mine } = useForm(), { calm } = useLook(), spot = useSpot(), [kept, keep] = mine('library', first), w = todays(s);
-  const cannotAdd = s.profile.onHold ? 'Your workouts are on hold until you have talked with a professional.' : s.live ? 'You can add this after the workout you have open.' : w?.done ? 'Today’s workout is done.' : w ? undefined : 'There is no workout today. You can add it to another day in Plan.';
+  const closed = s.profile.onHold ? 'Your workouts are on hold until you have talked with a professional.' : s.live ? 'You can add this after the workout you have open.' : w?.done ? 'Today’s workout is done.' : w ? undefined : 'There is no workout today. You can add it to another day in Plan.';
   return {
     today: w?.moves.map((m) => m.id) ?? [], calm, showing: spot.showing, during: spot.place === 'cover' && !!s.live, insets: { top: spot.top, bottom: spot.bottom },
     keep: { view: kept.view, sort: kept.sort, favorites: s.favorites, limits: kept.limits ?? s.profile.limits.length > 0 },
     setKeep: ({ favorites, ...rest }) => { if (favorites) set((facts) => ({ ...facts, favorites: [...favorites] })); if (Object.keys(rest).length) keep(rest); },
-    cannotAdd, add: cannotAdd || !w ? undefined : (id) => {
+    cannotAdd: (id) => closed ?? whyNot(s, id), add: closed || !w ? undefined : (id) => {
       set((facts) => addMove(facts, w.id, id));
       return () => set((facts) => { const added = todays(facts)?.moves.filter((m) => m.id === id).at(-1); return added ? removeMove(facts, w.id, added.key) : facts; });
     },

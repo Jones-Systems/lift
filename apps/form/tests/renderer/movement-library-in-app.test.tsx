@@ -33,6 +33,10 @@ test('during a workout the page lies over it, adds nothing and leads back to the
   expect(screen.queryByTestId('log')).toBeNull(); expect(screen.queryByTestId('add')).toBeNull();
   await press('movement-back'); expect(screen.getByTestId('log')).toBeTruthy();
 });
+test('says why a movement does not fit a sore spot', async () => {
+  await render(<WholeApp start={() => { const s = launch('library'); return { ...s, areas: { ...s.areas, body: { sore: ['knee'] } }, nav: opened(s.nav, 'movement', { id: 'step-up' }) }; }} />);
+  expect(screen.queryByTestId('add')).toBeNull(); expect(screen.getByTestId('cannot-add').props.children).toMatch(/knee/);
+});
 test('says why nothing can be added while workouts are on hold', async () => {
   await open('today', 'hold'); await press('tab-more'); await press('more-library'); await press('open-calf-raise');
   expect(screen.queryByTestId('add')).toBeNull(); expect(screen.getByTestId('cannot-add')).toBeTruthy();
