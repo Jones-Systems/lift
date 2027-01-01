@@ -303,9 +303,13 @@ export function createStandardTurnController(options: Readonly<{
         };
         try { current(scope); } catch { return false; }
         if (denied) review = undefined;
+        let accepted = fits();
         // Without its audio the written reply may still fit.
-        if (!fits() && outcome.kind === 'succeeded') outcome = { kind: 'unknown', reason: 'standard_speech_undeliverable' };
-        if (!fits()) { outcome = { kind: 'unknown', reason: 'standard_reply_undeliverable' }; review = undefined; }
+        if (!accepted && outcome.kind === 'succeeded') {
+          outcome = { kind: 'unknown', reason: 'standard_speech_undeliverable' };
+          accepted = fits();
+        }
+        if (!accepted) { outcome = { kind: 'unknown', reason: 'standard_reply_undeliverable' }; review = undefined; }
         return review?.reply !== undefined;
       }
       function closeUndelivered(evidenceId: string): StandardTurnAccounting {
