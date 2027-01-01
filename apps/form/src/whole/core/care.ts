@@ -66,11 +66,11 @@ export function leans(id: string, place: Place): 0 | 1 | 2 {
 export type LimitId = 'floor' | 'kneel' | 'lie' | 'overhead' | 'bend' | 'grip' | 'stand' | 'balance';
 /** `cant`: never offered, never in a plan. `rather`: never offered, but theirs to choose. `help`: offered, with the help said beside it. */
 export type LimitWord = 'cant' | 'help' | 'rather';
-const LYING = ['floor-press', 'glute-bridge', 'single-leg-bridge', 'bridge-march', 'toe-taps', 'dead-bug', 'back-lift', 'long-arm-back-lift'], KNEELING = ['knee-push-up', 'bird-dog', 'knee-plank'];
+const LYING = ['floor-press', 'glute-bridge', 'single-leg-bridge', 'bridge-march', 'toe-taps', 'dead-bug', 'back-lift', 'long-arm-back-lift'], KNEELING = ['knee-push-up', 'bird-dog', 'knee-plank'], /** Not on the knees, but one comes close to the floor. */ NEAR_KNEELING = ['split-squat', 'reverse-lunge'];
 /** Every limit: how it is asked, how it is said in a sentence, why a movement is left out, what helps, and which movements ask for it. */
 export const limits: Record<LimitId, { name: string; said: string; why: string; help: string; out: (m: MovementItem) => boolean }> = {
   floor: { name: 'Getting down to the floor and up again', said: 'getting down to the floor', why: 'Starts on the floor', help: 'a chair beside you to get down and up', out: (m) => [...LYING, ...KNEELING, 'push-up', 'one-arm-push-up', 'forearm-plank', 'plank-leg-lift'].includes(m.id) },
-  kneel: { name: 'Kneeling', said: 'kneeling', why: 'Done on your knees', help: 'a folded towel under your knees', out: (m) => KNEELING.includes(m.id) },
+  kneel: { name: 'Kneeling', said: 'kneeling', why: 'On your knees, or nearly', help: 'a folded towel where your knee comes down', out: (m) => [...KNEELING, ...NEAR_KNEELING].includes(m.id) },
   lie: { name: 'Lying down', said: 'lying down', why: 'Done lying down', help: 'a pillow, and time to sit up between sets', out: (m) => LYING.includes(m.id) },
   overhead: { name: 'Reaching overhead', said: 'reaching overhead', why: 'Reaches overhead', help: 'one arm at a time, only as high as feels easy', out: (m) => ['overhead-press', 'overhead-triceps', 'long-arm-back-lift'].includes(m.id) },
   bend: { name: 'Bending forward', said: 'bending forward', why: 'Bends you forward', help: 'a smaller bend, with no weight at first', out: (m) => [...BENT_OVER, 'hip-hinge', 'reverse-fly', 'triceps-kickback'].includes(m.id) && !LYING.includes(m.id) },

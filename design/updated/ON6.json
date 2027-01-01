@@ -12,7 +12,8 @@
     "Home, gym and outdoors can be combined, each with its own equipment list, home machines included, plus anything else typed or said.",
     "At least two rest days are suggested, with the reason in view. Six or seven days is questioned kindly and still yours to keep.",
     "A new question asks what you can’t do, can do with help, or would rather not do. The plan shows what you get instead and why.",
-    "Every question can be answered by tapping, typing or talking. The health steps are as strict as before."
+    "Every question can be answered by tapping, typing or talking. The health steps are as strict as before.",
+    "Keeping your plan uses the app's one shared sign-in set: Google, Apple, Facebook, or email and password."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
   "screens": [
