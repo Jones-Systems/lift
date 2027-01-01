@@ -81,6 +81,10 @@ export const TC = {
   discardCancel: 'Keep',
   keptUnread: 'This phone kept something from a workout. Form checks it as soon as your workouts load.',
   finishedElsewhere: (name: string) => `${name} was finished on another device.`,
+  discardedHere: 'This workout was discarded on another device. Close it to start again.',
+  discardedElsewhere: (name: string) => `${name} was discarded on another device.`,
+  discardedKept: (what: string) => `A workout was discarded on another device. Not saved, but kept on this phone: ${what}.`,
+  closeWorkout: 'Close workout',
   removeConflict: 'This set changed on another device. Check it and try again.',
   setChanged: (n: number, movement?: number) => `${setName(n, movement)} changed on another device. Check it and try again.`,
   setRemoved: (n: number, movement?: number) => `${setName(n, movement)} was removed and can’t be edited.`,
@@ -93,6 +97,7 @@ export function trainingErrorCopy(error: ServerError, write: boolean): string {
   switch (error.code) {
     case 'stale_revision': return 'This changed somewhere else. We’ve loaded the latest. Check it, then try again.';
     case 'session_completed': return 'This workout is already finished.';
+    case 'workout_discarded': return 'This workout was discarded on another device.';
     case 'set_limit_reached': return TC.setLimit;
     case 'plan_archived': return 'This plan was archived. Choose another plan.';
     case 'set_voided': return 'This set was removed and can’t be edited.';

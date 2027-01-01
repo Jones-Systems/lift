@@ -190,6 +190,17 @@ export function holdsForOthers({ baseURL, accountId }: Owner, sessionIds: readon
     return false;
   });
 }
+/** The same, with what it holds. Only the caller knows whether the workouts it names are all there are. */
+export function keptForOthers({ baseURL, accountId }: Owner, sessionIds: readonly string[], items: SecureItemPort = deviceSecureItems): Promise<{ item: string; record: PendingRecord }[]> {
+  return withList({ baseURL, accountId }, async keys => {
+    const names = new Set(await readNames(keys.names, items) ?? []), kept: { item: string; record: PendingRecord }[] = [];
+    for (const id of sessionIds) names.delete(await itemKey(JSON.stringify([baseURL, accountId, id])));
+    for (const item of names) { const text = await items.getItem(item); if (text !== null) kept.push({ item, record: parse(text) }); }
+    return kept;
+  });
+}
+/** Once the person decides so. */
+export const forgetKept = (owner: Owner, item: string, items: SecureItemPort = deviceSecureItems): Promise<void> => withList(owner, () => remove(item, items));
 /** Completes the list from the account's own workouts, while it is still open. It removes no set, and rejects unless the list is saved. */
 export async function preparePendingSetsCleanup(accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[],
   items: SecureItemPort = deviceSecureItems): Promise<void> {

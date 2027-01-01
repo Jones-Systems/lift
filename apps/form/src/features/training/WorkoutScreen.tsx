@@ -72,7 +72,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   const { required, unavailable } = useRequiredConstraints(occurrences, exercises, occurrence?.exerciseId, exerciseCatalogFailed, cues);
   const voidAvailable = typeof resources.voidSet === 'function';
   const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
-  const active = session.status === 'active';
+  const active = session.status === 'active' && !workout.gone;
   // The queue refuses set writes until a finish settles, so entry is held here instead of being accepted and lost.
   const finishState = complete?.state.status;
   const finishUnresolved = finishState === 'pending' || finishState === 'unknown';
@@ -133,6 +133,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   const focus = (id: string) => { setFocusId(id); setDraft(null); setListOpen(false); };
 
   const primary = (() => {
+    if (workout.gone) return { label: TC.closeWorkout, onPress: onLeave };
     if (!active) return null;
     if (reachedTarget && next) return { label: `Next: ${exercises[next.exerciseId]?.name ?? 'Movement'}`, onPress: () => focus(next.id) };
     if (reachedTarget) return { label: 'Finish workout', onPress: () => setFinishOpen(true) };
@@ -289,7 +290,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
           <Settled page={[occurrence.id, loggedCount, listOpen, finishOpen, !!editing].join()}>
             <Section tight>
               <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={primary.onPress} disabled={primary.disabled} />
-              {reachedTarget ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} disabled={finishUnresolved} onPress={logSet} /> : null}
+              {reachedTarget && active ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} disabled={finishUnresolved} onPress={logSet} /> : null}
             </Section>
           </Settled>
         ) : null}

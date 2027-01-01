@@ -30,9 +30,9 @@ export const workout = (id: string, name: string, over: Partial<WorkoutSession> 
 
 type Reply = { status: number; body: unknown };
 /** An open workout, "Morning session", an earlier finished one, "Evening session", with two sets, and any `older` ones. */
-export function server(older: readonly WorkoutSession[] = []) {
+export function server(older: readonly WorkoutSession[] = [], withDone = true) {
   const sessions = new Map([workout('open', 'Morning session'),
-    workout('done', 'Evening session', { status: 'completed', completedAt: at, sets: [savedSet(1), savedSet(2)] }), ...older].map(value => [value.id, value]));
+    ...(withDone ? [workout('done', 'Evening session', { status: 'completed', completedAt: at, sets: [savedSet(1), savedSet(2)] })] : []), ...older].map(value => [value.id, value]));
   const receipts = new Map<string, Reply>(), held = new Map<string, Promise<void>>();
   const refuse = (code: string): Reply => ({ status: 409, body: { error: { code, message: 'Changed' } } });
   const state = {
@@ -47,6 +47,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     get open() { return sessions.get('open')!; },
     /** What another phone does to the open workout. */
     other(patch: Partial<WorkoutSession>) { sessions.set('open', { ...state.open, ...patch, revision: state.open.revision + 1 }); },
+    /** Another device discards the open workout, which then no longer exists. */
+    discard() { sessions.delete('open'); },
     /** Workouts that another phone started since, newest first. */
     add(...started: WorkoutSession[]) { const all = [...sessions.values()]; sessions.clear(); for (const value of [...started, ...all]) sessions.set(value.id, value); },
     /** The next answer to this route is made at once and arrives when the returned function is called. */
@@ -66,7 +68,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     return session ? { status: 200, body: session } : { status: 404, body: { error: { code: 'not_found', message: 'Not found' } } };
   };
   const write = (path: string, key: string, body: Record<string, unknown>): Reply => {
-    const [, sessionId, rest] = /^\/v1\/workout-sessions\/([^/]+)\/(.*)$/.exec(path)!, session = sessions.get(sessionId!)!, revision = session.revision + 1;
+    const [, sessionId, rest] = /^\/v1\/workout-sessions\/([^/]+)\/(.*)$/.exec(path)!, session = sessions.get(sessionId!), revision = (session?.revision ?? 0) + 1;
+    if (!session) return { status: 404, body: { error: { code: 'not_found', message: 'not_found' } } };
     const [, setId, voids] = /^sets\/([^/]+)(\/void)?$/.exec(rest!) ?? [], old = session.sets.find(set => set.id === setId);
     if (old && body.expectedRevision !== old.revision) return refuse('stale_revision');
     if (!old && !body.next && body.expectedRevision !== session.revision) return refuse('stale_revision');
