@@ -11,7 +11,7 @@ all use it. No screen draws its own sign-in button.
 - `name` comes from Google, Apple or Facebook when they give one. Use it as a start: people confirm it and can change it. Ask only when it is missing.
 - Inside the whole app take `SignIn` from `src/whole/SignIn.tsx`, which passes the app's colors. Elsewhere wrap it in `<SignInLook scheme="dark">` or pass `colors`.
 - Without `ways` it is a preview: it waits a moment, hands back a made-up person, sends nothing, and says so. The real connections go in `ways`.
-- To look at one moment: `&at=sign-in&state=waiting` (`failed`, `canceled`, `unavailable`, `email`, `wrong`, `new`, `forgot`, `sent`), and `&dark=1`.
+- To look at one moment: `&at=sign-in-set&state=waiting` (`failed`, `canceled`, `unavailable`, `email`, `wrong`, `new`, `forgot`, `sent`), and `&dark=1`.
 
 ## The companies' rules, as read on January 1, 2027
 
