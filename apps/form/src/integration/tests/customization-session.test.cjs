@@ -24,11 +24,11 @@ function fixture() {
       return request.promise;
     },
   });
-  function login(accountId) {
+  function login(accountId, readAccount) {
     const session = captureAccountSession(resources, { accountId, sessionGeneration: String(++epoch), isCurrentSession: () => true });
     const shown = [], cues = [];
     const controller = customizationSession(session.resources, session.isCurrentSession,
-      config => shown.push(config?.theme.preset ?? null), visible => cues.push(visible));
+      config => shown.push(config?.theme.preset ?? null), visible => cues.push(visible), readAccount);
     return { ...controller, shown, cues, session };
   }
   return { calls, login, logout() { epoch++; } };
@@ -127,4 +127,34 @@ test('only the latest refresh applies when an open workout becomes idle, with no
   assert.deepEqual(owner.shown, ['meadow']);
   assert.equal(f.calls.length, 4);
   assert.deepEqual(owner.cues, [true]);
+});
+
+test('an account answer waits for an open workout, and only the newest one is shown', async () => {
+  const reads = [], applied = [];
+  const f = fixture(), owner = f.login('A', () => { const read = deferred(); reads.push(read); return read.promise; });
+  const first = owner.refreshAccount(); reads[0].resolve(() => applied.push('first')); await first;
+  assert.deepEqual(applied, ['first']);
+  // The workout opens while the answer is on its way.
+  const during = owner.refreshAccount();
+  owner.setWorkoutOpen(true);
+  reads[1].resolve(() => applied.push('during')); await during;
+  const old = owner.refreshAccount(), newer = owner.refreshAccount();
+  reads[3].resolve(() => applied.push('newer')); await newer;
+  reads[2].resolve(() => applied.push('old')); await old;
+  const failed = owner.refreshAccount(); reads[4].resolve(Promise.reject(new TypeError('Offline'))); await failed;
+  assert.deepEqual(applied, ['first']);
+  owner.setWorkoutOpen(false); owner.setWorkoutOpen(false);
+  assert.deepEqual(applied, ['first', 'newer']);
+});
+
+test('an account answer never reaches another session', async () => {
+  const applied = [], reads = [];
+  const f = fixture(), owner = f.login('A', () => { const read = deferred(); reads.push(read); return read.promise; });
+  owner.setWorkoutOpen(true);
+  const held = owner.refreshAccount(); reads[0].resolve(() => applied.push('held')); await held;
+  const late = owner.refreshAccount();
+  f.logout();
+  owner.setWorkoutOpen(false);
+  reads[1].resolve(() => applied.push('late')); await late;
+  assert.deepEqual(applied, []);
 });

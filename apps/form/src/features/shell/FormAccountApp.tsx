@@ -585,6 +585,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
     commitFor(who, apply);
   }, [isCurrent, commitFor]);
 
+  /** Another device may have changed these. An older answer never replaces a save that this phone made meanwhile. */
+  const readPreferences = useCallback(async () => {
+    const who = actor();
+    const preferences = accountSession && (await accountSession.resources.account()).preferences;
+    return () => {
+      const held = latest.current.account?.preferences;
+      if (preferences && held && preferences.revision > held.revision) commitAnswers(who, { preferences });
+    };
+  }, [accountSession, actor, commitAnswers]);
+
   const savePreferences = useCallback(async (changes: Partial<Omit<Preferences, 'revision'>>): Promise<SaveResult<Preferences>> => {
     const who = actor();
     if (!accountSession?.isCurrentSession()) return { status: 'failed', error: sessionChanged() };
@@ -1172,7 +1182,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const covered = screen !== null;
   const content = (
     <UiCustomizationProvider scopeKey={`${account.accountId}:${sessionKey}`} resources={scopedResources}
-      isCurrentSession={currentView} appMode={appMode}>
+      isCurrentSession={currentView} appMode={appMode} readAccount={readPreferences}>
       <View style={s.fill}>
         <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
           accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
