@@ -1,6 +1,7 @@
 // "A talk with the coach": what the coach needs to know, how each answer reads back as a sentence, and the first plan
 // those words build. Pure data and functions; fictional and local, nothing is saved or sent.
-import { DAY_KEYS, type DayKey } from '../shared/controls/model';
+import { dayIds as DAY_KEYS } from '../../../core/dates';
+import type { DayId as DayKey } from '../../../core/types';
 
 export { DAY_KEYS, type DayKey };
 

@@ -1,7 +1,8 @@
 // "Just tell us": everything the coach can know about someone, kept in their own words wherever possible.
 // Pure data and functions. Fictional and local: nothing here is saved or sent.
-import { DAY_KEYS, type DayKey } from '../../../features/shared/controls/model';
-import type { CareArea, Experience, Goal, Worsening } from '../../../features/onboarding-talk/model';
+import { dayIds as DAY_KEYS } from '../../core/dates';
+import type { DayId as DayKey } from '../../core/types';
+import type { CareArea, Experience, Goal, Worsening } from './talk/model';
 
 export { DAY_KEYS, type DayKey, type CareArea, type Experience, type Goal, type Worsening };
 

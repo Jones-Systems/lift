@@ -11,11 +11,13 @@ import type { Known } from './model';
 import { z } from './tokens';
 
 /** Your own words, with every stretch that was understood marked. */
+/** In a browser, the space at the end of a line would be highlighted too. */
+const WRAP = IS_WEB ? ({ whiteSpace: 'pre-line' } as object) : undefined;
 export function Lit({ words, lights, role = 'body', lines }: { words: string; lights: readonly Light[]; role?: 'body' | 'sectionTitle'; lines?: number }) {
   const s = useStyles(), bits: { text: string; lit: boolean }[] = []; let at = 0;
   for (const l of lights) { if (l.start > at) bits.push({ text: words.slice(at, l.start), lit: false }); bits.push({ text: words.slice(l.start, l.end), lit: true }); at = l.end; }
   if (at < words.length) bits.push({ text: words.slice(at), lit: false });
-  return <Txt role={role} numberOfLines={lines}>{bits.map((b, i) => (b.lit ? <Txt key={i} role={role} style={s.lit}>{b.text}</Txt> : b.text))}</Txt>;
+  return <Txt role={role} numberOfLines={lines} style={WRAP}>{bits.map((b, i) => (b.lit ? <Txt key={i} role={role} style={s.lit}>{b.text}</Txt> : b.text))}</Txt>;
 }
 /** A short quote of theirs, marked the same way wherever it appears. */
 export const Yours = ({ children }: { children: string }) => <Txt style={useStyles().lit}>{`“${children}”`}</Txt>;

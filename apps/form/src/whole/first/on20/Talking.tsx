@@ -21,7 +21,7 @@ const SAY: Readonly<Record<Hearing, readonly [string, string]>> = {
 export function Talking({ ask, known, units, speech, who, start = '', top, bottom, onDone, onType, onWho }: {
   ask: Ask; known: Known; units: Units; /** What the sample voice says, or null for silence. */ speech: string | null; who: string; /** Words already typed. */ start?: string; top: number; bottom: number; onDone: (words: string) => void; onType: (words: string) => void; onWho: () => void;
 }) {
-  const s = useStyles(), { calm } = useLook(), [words, setWords] = useState(start), [edit, setEdit] = useState(false), [since, setSince] = useState(0), at = useRef(0), [beat, setBeat] = useState(0), scroll = useRef<ScrollView | null>(null);
+  const s = useStyles(), { calm, roomy } = useLook(), [words, setWords] = useState(start), [edit, setEdit] = useState(false), [since, setSince] = useState(0), at = useRef(0), [beat, setBeat] = useState(0), scroll = useRef<ScrollView | null>(null);
   const over = speech === null || at.current >= speech.length;
   useEffect(() => {
     if (edit) return undefined;
@@ -38,14 +38,15 @@ export function Talking({ ask, known, units, speech, who, start = '', top, botto
   const lights = useMemo(() => (words.trim() ? listen(words, ask.id, known, units).lights : []), [words, ask.id, known, units]), [title, line] = SAY[hearing];
   return <View style={s.root} testID="on20-talking">
     <View style={[s.bar, { paddingTop: top + space.s4 }]}><IconButton icon="chevron-left" label="Back to typing" onPress={() => onType(words)} testID="on20-talk-back" /><Tap testID="on20-who" label={`Preview: the microphone is off. ${who}. Change`} onPress={onWho} style={s.who}><Txt role="caption" tone="soft" style={s.right}>{`Preview: microphone off\n${who}`}</Txt></Tap></View>
+    {/* Whether you can be heard stays on the page, however long the words get. */}
+    <View style={s.status}><View accessibilityLiveRegion="polite"><Txt role={roomy ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header" testID="on20-hearing">{title}</Txt>{roomy && words ? null : <Txt tone="soft">{line}</Txt>}</View>{hearing === 'nothing' || edit ? null : <Wave live={hearing === 'hearing'} beat={beat} />}</View>
     <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} onContentSizeChange={() => { if (!edit && words) scroll.current?.scrollToEnd({ animated: !calm }); }}>
       <Txt tone="soft">{ask.line}</Txt>
-      <View accessibilityLiveRegion="polite" style={s.status}><Txt role="pageTitle" accessibilityRole="header" testID="on20-hearing">{title}</Txt><Txt tone="soft">{line}</Txt></View>
-      {hearing === 'nothing' ? <View style={s.tips}><Bullets lines={['Hold the phone a little closer.', 'In Settings, check that Form may use the microphone.', 'If a headset is connected, try without it.']} /><Button kind="quiet" label="Type instead" onPress={() => onType(words)} testID="on20-type-instead" /></View> : <Wave live={hearing === 'hearing'} beat={beat} />}
+      {hearing === 'nothing' ? <View style={s.tips}><Bullets lines={['Hold the phone a little closer.', 'In Settings, check that Form may use the microphone.', 'If a headset is connected, try without it.']} /><Button kind="quiet" label="Type instead" onPress={() => onType(words)} testID="on20-type-instead" /></View> : null}
       {edit ? <View style={s.editing}><Words testID="on20-talk-edit" value={words} onChange={setWords} label="Your words" autoFocus /></View>
         : words ? <Tap testID="on20-talk-words" label={words} hint="Opens your words to change them. Listening waits." onPress={() => setEdit(true)} style={s.words}><Lit words={words} lights={lights} /><Txt role="meta" tone="action">Tap your words to change them</Txt></Tap>
           : hearing !== 'nothing' && ask.items ? <Bullets lines={ask.items} /> : null}
-      {ask.id === 'open' && !edit && hearing !== 'nothing' ? <Prompts draft={words} /> : null}
+      {ask.id === 'open' && !edit && hearing !== 'nothing' && !(roomy && words) ? <Prompts draft={words} /> : null}
     </ScrollView>
     <View style={[s.foot, { paddingBottom: bottom + space.s8 }]}>
       {edit ? <Button label="Keep talking" kind="quiet" onPress={() => setEdit(false)} testID="on20-keep-talking" /> : null}
@@ -66,7 +67,7 @@ function Wave({ live, beat }: { live: boolean; beat: number }) {
 
 const useStyles = makeStyles(({ c }) => ({
   root: { flex: 1, backgroundColor: c.page }, fill: { flex: 1 }, right: { textAlign: 'right' }, bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8, paddingHorizontal: size.gutter }, who: { minHeight: size.target, justifyContent: 'center', flexShrink: 1 },
-  page: { paddingHorizontal: size.gutter, paddingTop: space.s12, paddingBottom: space.s24 }, status: { marginTop: space.s16, gap: space.s4 }, tips: { marginTop: space.s16, gap: space.s20 },
-  wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', ...z.wave, marginVertical: space.s20 }, waveBar: { ...z.bar, backgroundColor: c.stageDeep }, waveOn: { backgroundColor: c.action },
-  words: { gap: space.s8 }, editing: { backgroundColor: c.panel, borderRadius: size.card, borderWidth: z.edge, borderColor: c.action, padding: space.s16, marginTop: space.s16 }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: space.s8, borderTopWidth: size.line, borderTopColor: c.line, backgroundColor: c.page },
+  page: { paddingHorizontal: size.gutter, paddingTop: space.s12, paddingBottom: space.s24 }, status: { paddingHorizontal: size.gutter, paddingTop: space.s12 }, tips: { marginTop: space.s16, gap: space.s20 },
+  wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', ...z.wave, marginTop: space.s16, marginBottom: space.s8 }, waveBar: { ...z.bar, backgroundColor: c.stageDeep }, waveOn: { backgroundColor: c.action },
+  words: { gap: space.s8, marginTop: space.s8 }, editing: { backgroundColor: c.panel, borderRadius: size.card, borderWidth: z.edge, borderColor: c.action, padding: space.s16, marginTop: space.s16 }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: space.s8, borderTopWidth: size.line, borderTopColor: c.line, backgroundColor: c.page },
 }));

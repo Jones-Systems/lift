@@ -1,5 +1,7 @@
 // The app's one set of facts. Every screen reads these; nothing keeps a second copy.
+import type { InjuryArea } from '../../features/onboarding/model';
 import type { PaletteId, TextSize } from '../look';
+import type { Spot } from './care';
 
 export type DayId = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 /** Reps or seconds, and a weight in pounds. A null load is body weight, or not chosen yet when `find` is set on the move. */
@@ -22,7 +24,7 @@ export type Live = {
 };
 
 export type Cue = { text: string; hidden?: boolean; own?: boolean };
-export type Profile = { name: string; units: 'lb' | 'kg'; /** Cannot get down to the floor, for example. */ limits: string[]; /** Movements to leave alone, by library id. */ avoid?: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
+export type Profile = { name: string; units: 'lb' | 'kg'; /** What they can’t do, can do with help, and would rather not: ids from `limits` in core/care.ts. Ask `answerFor` there, not these lists. */ limits: string[]; helped?: string[]; rather?: string[]; /** Movements left out for another reason they told Coach, by library id. */ leaveOut?: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
 export type Prefs = { palette: PaletteId; text: TextSize; calm: boolean; rest: number; spoken: boolean };
 
 export type TabId = 'today' | 'plan' | 'progress' | 'people' | 'more';
@@ -35,7 +37,10 @@ export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
   moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
   /** A second workout that takes turns with the first. */ second?: { name: string; moves: FirstResult['moves'] }; /** Seconds between sets. */ rest?: number;
-  onHold: boolean; limits?: string[]; /** Movements to leave alone, by library id. */ avoid?: string[]; /** What Coach learned, kept in `areas.about`. */ about?: Record<string, unknown>; textSize?: TextSize; palette?: PaletteId;
+  onHold: boolean; /** What they can’t do, can do with help, and would rather not. */ limits?: string[]; helped?: string[]; rather?: string[];
+  /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
+  /** The same spots, when the side and the answer for each one are known. */ spots?: Spot[]; /** Movements left out for another reason, by library id. */ leaveOut?: string[]; /** What Coach learned, kept in `areas.about`. */ about?: Record<string, unknown>;
+  textSize?: TextSize; palette?: PaletteId;
 };
 
 /** The facts a change can touch, and Undo puts back. */

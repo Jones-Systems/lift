@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import type { FirstResult } from '../core/types';
 import { FirstLaunch as On20 } from './on20';
 import { Simple } from './Simple';
+import { FirstLaunch as Why } from './why/FirstLaunch';
 
 export type FirstLaunchProps = { onDone: (result: FirstResult) => void };
-export const firstLaunches: Record<string, ComponentType<FirstLaunchProps>> = { simple: Simple, on20: On20 };
+export const firstLaunches: Record<string, ComponentType<FirstLaunchProps>> = { simple: Simple, on6: Why, on20: On20 };

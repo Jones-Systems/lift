@@ -3,7 +3,7 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import { fits } from '../../src/whole/core/care';
+import { answerFor, fits, helpFor, sayLimit, soreNames } from '../../src/whole/core/care';
 import { fromFirst } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
@@ -56,6 +56,14 @@ describe('in the app', () => {
   test('the plan, the limits and what was said all arrive', () => {
     const f = first('walter'); expect(f.workouts[0].moves.map((m) => m.id)).toEqual(ids('walter')); expect(f.workouts[0].moves[0].why).toMatch(/You said/); expect(fits(f, 'glute-bridge')).toBe(false); expect(fits(f, 'single-leg-squat')).toBe(false); expect(fits(f, 'wall-push-up')).toBe(true); expect(f.prefs.rest).toBe(90);
     const names = first('marcus').workouts.map((w) => w.name); expect(new Set(names).size).toBe(2); expect(names[0]).not.toBe(names[1]);
+  });
+  test('every movement in everyone’s plan suits them by the app’s own rules too', () => {
+    const odd = PEOPLE.flatMap((p) => { const f = first(p.id); return f.workouts.flatMap((w) => w.moves).filter((m) => ['never', 'rather'].includes(answerFor(f, m.id).is)).map((m) => `${p.id}: ${m.id}, ${answerFor(f, m.id).why}`); }); expect([...new Set(odd)]).toEqual([]);
+  });
+  test('Coach and Body and health keep one answer between them', () => {
+    const f = first('ruth'), changed = { ...f, profile: sayLimit(f.profile, 'grip', 'help' as const) }; expect(keptOf(changed).known.limits.grip?.can).toBe('help'); expect(helpFor(changed, 'bicep-curl')).toMatch(/handles/);
+    const sore = keep(f, tell(f, 'My right wrist is sore too').known!); expect(soreNames(sore)).toContain('right wrist or hand'); expect(soreNames(sore).length).toBe(soreNames(f).length + 1);
+    const healed = { ...sore, areas: { ...sore.areas, body: { ...sore.areas.body, sore: [] } } }; expect(keptOf(healed).known.sore.filter((x) => x.area !== 'other')).toEqual([]);
   });
   test('telling Coach something later changes the workouts still to come', () => {
     const f = first('ruth'), told = tell(f, 'I can’t get down on the floor any more'), next = keep(f, told.known!);
