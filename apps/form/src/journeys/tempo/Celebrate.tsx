@@ -6,10 +6,10 @@ import { useReduceMotion } from '../../features/shared/motionProvider';
 import { Icon } from './Icon';
 import { Arrive } from './motion';
 import { dawn, r, show } from './receipt.tokens';
-import { deep, s } from './tokens';
+import { mist, s } from './tokens';
 import { T } from './ui';
 
-/** The deep screen brightens once behind the total, then settles with a little of the light kept. Nothing is drawn in it. */
+/** The screen brightens once behind the total, then settles with a little of the light kept. Nothing is drawn in it. */
 export function Celebrate() {
   const quiet = useReduceMotion();
   const id = 'dawn' + useId().replace(/[^a-z0-9]/gi, '');
@@ -35,7 +35,7 @@ export function Celebrate() {
 export function CelebrateLine({ index, label, better, children }: { index: number; label?: string; better?: boolean; children: ReactNode }) {
   return <Arrive index={index + 2} from="below">
     <View style={r.line} accessible={!!label} accessibilityLabel={label}>
-      {better && <Icon name="up" size={18} tint={deep.honey} />}
+      {better && <Icon name="up" size={18} tint={mist.accent} />}
       <T kind="label" style={s.shrink}>{children}</T>
     </View>
   </Arrive>;

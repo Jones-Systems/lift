@@ -11,11 +11,11 @@ import { wheel } from '../wheel/tokens';
 import { Wheel } from '../wheel/Wheel';
 import { Credit } from './Credit';
 import { Figure, hasFigure } from './Figure';
-import { OnLight, useTone } from './Ground';
+import { OnPaper, useTone } from './Ground';
 import { Icon } from './Icon';
 import { Arrive, Pop, Squeeze } from './motion';
 import { Sheet } from './Sheet';
-import { color, deep, s, type } from './tokens';
+import { color, mist, s, type } from './tokens';
 import { Action, pending, T, useLayout } from './ui';
 import { beat, shortHeight, sizes, w, words } from './workout.tokens';
 
@@ -49,7 +49,7 @@ export function usePending(data: JourneyPort) {
 }
 
 /** Secondary words on whatever the part stands on. */
-export function useSoft() { return useTone() === 'deep' ? s.soft : s.muted; }
+export function useSoft() { return useTone() === 'mist' ? s.soft : s.muted; }
 
 // Once someone has turned the figure they no longer need to be told how.
 let turned = false;
@@ -60,19 +60,19 @@ export function HowTo({ j, move, small = false, onOpen, style }: {
 }) {
   const [open, set] = useState(false);
   const setOpen = (next: boolean) => { set(next); onOpen?.(next); };
-  const dark = useTone() === 'deep';
+  const onMist = useTone() === 'mist';
   const guide = () => { setOpen(false); j.go('guide', { guide: move }); };
   return <View style={style}>
     <Squeeze accessibilityRole="button" accessibilityLabel={small ? 'How to do ' + move.name : 'How to'} accessibilityHint="Opens the written steps." accessibilityState={{ expanded: open }}
-      aria-expanded={open} onPress={() => setOpen(true)} style={[w.key, dark && w.keyDeep]}>
-      <Icon name="info" size={20} tint={dark ? deep.ink : color.action} />{!small && <T kind="small" style={!dark && s.accent}>How to</T>}
+      aria-expanded={open} onPress={() => setOpen(true)} style={[w.key, onMist && w.keyMist]}>
+      <Icon name="info" size={20} tint={onMist ? mist.ink : color.action} />{!small && <T kind="small" style={!onMist && s.accent}>How to</T>}
     </Squeeze>
-    <OnLight><Sheet open={open} onClose={() => setOpen(false)} name="" title={move.name}
+    <OnPaper><Sheet open={open} onClose={() => setOpen(false)} name="" title={move.name}
       footer={<Action kind="secondary" label="Full guide" onPress={guide} />}>
       <Steps steps={move.steps} />
       {move.constraints.map(text => <T key={text} style={[s.muted, s.top8]}>{text}</T>)}
       {hasFigure(move.movement) && <Credit />}
-    </Sheet></OnLight>
+    </Sheet></OnPaper>
   </View>;
 }
 
@@ -83,7 +83,7 @@ export function FigureStage({ j, move, howTo = false, still = false, foot, style
 }) {
   const quiet = useReduceMotion();
   const short = useShort();
-  const dark = useTone() === 'deep';
+  const onMist = useTone() === 'mist';
   const { large } = useLayout();
   const demo = useDemo(quiet);
   const [hint, setHint] = useState(!turned);
@@ -112,15 +112,15 @@ export function FigureStage({ j, move, howTo = false, still = false, foot, style
     <Steps steps={move.steps} />
     <Action kind="chip" label={'Full guide for ' + move.name} style={s.start} onPress={() => j.go('guide', { guide: move })} />
   </View>;
-  const ink = dark ? deep.ink : color.action;
+  const ink = onMist ? mist.ink : color.action;
   // With larger text on a small phone the key stands beside the figure, so the caution keeps a line of its own above the panel.
   const tight = short && large && !!foot;
   const turnHint = <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={foot ? w.hint : s.inline}>
-    <Icon name="turn" size={18} tint={dark ? deep.soft : color.muted} />{!tight && <T kind="caption" style={dark ? s.soft : s.muted}>Drag to turn</T>}
+    <Icon name="turn" size={18} tint={onMist ? mist.soft : color.muted} />{!tight && <T kind="caption" style={onMist ? s.soft : s.muted}>Drag to turn</T>}
   </View>;
   const key = <Pressable accessibilityRole="button" accessibilityLabel={quiet ? 'Next key pose' : demo.held ? 'Play movement' : 'Pause movement'}
     accessibilityValue={quiet ? { text: demo.poseText } : undefined} onPress={quiet ? demo.step : demo.toggle}
-    style={({ pressed }) => [w.key, dark && w.keyDeep, tight && w.keyAside, pressed && s.pressed]}>
+    style={({ pressed }) => [w.key, onMist && w.keyMist, tight && w.keyAside, pressed && s.pressed]}>
     <T kind="small" style={{ color: ink }}>{quiet ? 'Next pose' : demo.held ? 'Play' : 'Pause'}</T>
   </Pressable>;
   return <View style={w.stageBox}>
@@ -140,10 +140,10 @@ export function FigureStage({ j, move, howTo = false, still = false, foot, style
 }
 
 export function Steps({ steps }: { steps: string[] }) {
-  const dark = useTone() === 'deep';
+  const onMist = useTone() === 'mist';
   return <View style={w.steps}>
     {steps.map((step, index) => <Arrive key={index} index={index} from="below" style={w.stepRow}>
-      <T kind="value" style={[w.stepNumber, dark ? s.honey : s.accent]}>{index + 1}</T>
+      <T kind="value" style={[w.stepNumber, onMist ? s.accent : s.accent]}>{index + 1}</T>
       <T style={s.fill}>{step}</T>
     </Arrive>)}
   </View>;
@@ -152,7 +152,7 @@ export function Steps({ steps }: { steps: string[] }) {
 /** The active cue, which of the movement's cues it is, and the way to choose another. */
 export function Cue({ j, move, cue }: { j: Journey; move: Move; cue: string }) {
   const short = useShort();
-  const dark = useTone() === 'deep';
+  const onMist = useTone() === 'mist';
   const { scale } = useLayout();
   const options = move.cues.includes(cue) ? move.cues : [cue];
   const index = options.indexOf(cue);
@@ -162,9 +162,9 @@ export function Cue({ j, move, cue }: { j: Journey; move: Move; cue: string }) {
     accessibilityHint="Choose which cue shows first." onPress={() => j.go('cues', { guide: move })} hitSlop={sizes.reach} style={[w.cue, short && w.cueShort]}>
     <T kind="label" style={!short && { fontSize: words.cue.fontSize * scale, lineHeight: words.cue.lineHeight * scale }}>{cue}</T>
     {!short && options.length > 1 && <View style={w.cueHead}>
-      <T kind="caption" style={dark ? s.soft : s.muted}>{(chosen ? 'Your cue' : 'Cue') + place}</T>
+      <T kind="caption" style={onMist ? s.soft : s.muted}>{(chosen ? 'Your cue' : 'Cue') + place}</T>
       <View style={w.dots}>{options.map((option, i) =>
-        <View key={option} style={[w.dot, i === index && w.dotOn, dark && (i === index ? w.dotDeepOn : w.dotDeep)]} />)}</View>
+        <View key={option} style={[w.dot, i === index && w.dotOn, onMist && (i === index ? w.dotMistOn : w.dotMist)]} />)}</View>
     </View>}
   </Squeeze>;
 }
@@ -237,7 +237,7 @@ function NumberSheet({ kind, unit, label, title, value, onChange, onClose }: Amo
   const amount = quickStep(range);
   const step = (direction: -1 | 1) => <Action kind="chip" style={s.expand} hint={`${direction < 0 ? 'Decrease' : 'Increase'} by ${displayNumber(amount)}.`}
     label={`${direction < 0 ? '−' : '+'}${displayNumber(amount)} ${suffix === 'reps' ? 'rep' : suffix}`} onPress={() => spinner.current?.nudge(direction * amount)} />;
-  return <OnLight><Sheet open onClose={onClose} name="" title={title} footer={<View style={[w.spinner, { paddingBottom: Platform.OS === 'ios' ? lift : 0 }]}>
+  return <OnPaper><Sheet open onClose={onClose} name="" title={title} footer={<View style={[w.spinner, { paddingBottom: Platform.OS === 'ios' ? lift : 0 }]}>
     {entry === null ? <>
       <View style={[w.spinnerRows, { height: rowHeight * (flank * 2 + 1) }]}>
         <View pointerEvents="none" style={[w.spinnerBand, { height: rowHeight }]}><T kind="label" style={s.muted}>{suffix}</T></View>
@@ -253,7 +253,7 @@ function NumberSheet({ kind, unit, label, title, value, onChange, onClose }: Amo
     </View>}
     <Action kind="link" label={entry === null ? 'Enter exact value' : 'Use wheel'} onPress={swap} />
     <Action label="Done" onPress={done} reason={wrong ? advice : undefined} />
-  </View>} /></OnLight>;
+  </View>} /></OnPaper>;
 }
 
 export type StepperProps = Amount & {
@@ -264,8 +264,8 @@ export type StepperProps = Amount & {
 /** A number with a generous minus and plus. Tapping the number opens the wheel, where it can also be typed. */
 export function Stepper({ reason, stacked, testID, compact, onOpen, ...amount }: StepperProps) {
   const { kind, unit, label, title, value, onChange } = amount;
-  const dark = useTone() === 'deep';
-  const soft = dark ? s.soft : s.muted;
+  const onMist = useTone() === 'mist';
+  const soft = onMist ? s.soft : s.muted;
   const [open, setOpen] = useState(false);
   const show = (next: boolean) => { setOpen(next); onOpen?.(next); };
   const { min, max, suffix } = rangeFor(kind, unit);
@@ -280,7 +280,7 @@ export function Stepper({ reason, stacked, testID, compact, onOpen, ...amount }:
     const off = !!reason || (direction < 0 ? now <= min : now >= Math.floor(max));
     return <Squeeze accessibilityRole="button" accessibilityLabel={`${direction < 0 ? 'Decrease' : 'Increase'} ${label}`} accessibilityHint={reason}
       accessibilityState={{ disabled: off }} aria-disabled={off} onPress={() => change(direction)} style={[w.stepKey, compact && w.stepKeySmall, off && s.pressed]}>
-      <View style={[w.stepMark, compact && w.stepMarkSmall, dark && w.stepMarkDeep]}><Icon name={direction < 0 ? 'minus' : 'plus'} size={compact ? 20 : 24} tint={dark ? deep.ink : color.action} /></View>
+      <View style={[w.stepMark, compact && w.stepMarkSmall, onMist && w.stepMarkMist]}><Icon name={direction < 0 ? 'minus' : 'plus'} size={compact ? 20 : 24} tint={onMist ? mist.ink : color.action} /></View>
     </Squeeze>;
   };
   const text = `${displayNumber(now)} ${suffix}`;

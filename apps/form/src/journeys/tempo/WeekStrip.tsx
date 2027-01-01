@@ -4,7 +4,6 @@ import { dayText, minutes, timeText } from '../dates';
 import type { Day, Journey } from '../model';
 import type { Session } from '../port';
 import { count } from '../progress/records';
-import { useTone } from './Ground';
 import { Icon } from './Icon';
 import { Squeeze } from './motion';
 import { useStage } from './stage';
@@ -105,7 +104,7 @@ function Detail({ j, day, status, snack, back }: { j: Journey; day: Day; status:
         : past ? 'Nothing was planned.' : 'Nothing planned.';
   const actions = !!here || change || status === 'missed' || !data.sample;
   const time = planned?.time && planned.time.kind !== 'any' ? ' · ' + timeText(planned.time) : '';
-  return <Unfold style={[s.deepCard, t.detail]}>
+  return <Unfold style={[s.mistCard, t.detail]}>
     <View style={t.detailBody} accessibilityLiveRegion="polite">
       <View style={t.detailText}>
         <T kind="small" style={s.soft}>{dayText(day.iso)}{time}</T>
@@ -138,7 +137,6 @@ function Detail({ j, day, status, snack, back }: { j: Journey; day: Day; status:
 /** The week leads Today. A day opens right here, a planned workout can be held and carried, and the foot leads to the whole week. */
 export function WeekStrip({ j }: { j: Journey }) {
   const { large } = useLayout();
-  const skin = daySkin[useTone()];
   const { days, label, target, completed } = j.week;
   const { schedule, historyLoading } = j.data;
   const now = Math.max(0, days.findIndex(day => day.today));
@@ -163,9 +161,9 @@ export function WeekStrip({ j }: { j: Journey }) {
           : <Squeeze accessibilityRole="button" accessibilityLabel={`Your week, ${label}. ${summary}`} onPress={() => j.go('week', { date: today || undefined })} style={t.footWeek}>
             <View style={t.footWords}>
               <T kind="label">{summary}</T>
-              {!large && <T kind="detail" style={{ color: skin.soft }}>{label}</T>}
+              {!large && <T kind="detail" style={{ color: daySkin.soft }}>{label}</T>}
             </View>
-            <View style={t.footOpen}><T kind="label">Your week</T><Icon name="next" tint={skin.ink} size={16} /></View>
+            <View style={t.footOpen}><T kind="label">Your week</T><Icon name="next" tint={daySkin.ink} size={16} /></View>
           </Squeeze>}
       </View>
       <JustChanged j={j} except={iso => days.some(day => day.iso === iso)} />

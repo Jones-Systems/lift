@@ -14,7 +14,7 @@ import { shownLoad } from './load';
 import { displayNumber } from '../wheel/model';
 import { Credit } from './Credit';
 import { Figure } from './Figure';
-import { OnLight } from './Ground';
+import { OnPaper } from './Ground';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { Fields, Steps, stepLoad } from './Movement';
@@ -25,7 +25,7 @@ import { eachSide, needsWeight, pace, snackMove, whole, type SnackPlan } from '.
 import { chosen, Land, Quiet } from './SnackParts';
 import { hasWork, isBrief, leftOf, loadOf, markAt, minutesOfRun, openAfter, orderOf, repsNow, useSnackRun, type Mode, type Run, type SnackAct } from './SnackRun';
 import { loadText, useExtras } from './store';
-import { color, deep, s } from './tokens';
+import { color, mist, s } from './tokens';
 import { Action, CircleButton, T, useLayout } from './ui';
 
 // The figure is heavy to draw again, and the clock beats every second.
@@ -68,7 +68,7 @@ function RailPart({ run, index, still }: { run: Run; index: number; still: boole
 function Weight({ j, kg, basis, change }: { j: Journey; kg: number; basis: string; change(kg: number): void }) {
   const { unit } = j.data.prefs, shown = shownLoad(kg, unit);
   const key = (by: -1 | 1) => <Squeeze accessibilityRole="button" accessibilityLabel={by < 0 ? 'Lighter' : 'Heavier'} style={k.weightKey}
-    onPress={() => { haptic('selection'); change(kgFromDisplay(stepLoad(shown, by, unit), unit)); }}><Icon name={by < 0 ? 'minus' : 'plus'} size={22} tint={deep.ink} /></Squeeze>;
+    onPress={() => { haptic('selection'); change(kgFromDisplay(stepLoad(shown, by, unit), unit)); }}><Icon name={by < 0 ? 'minus' : 'plus'} size={22} tint={mist.ink} /></Squeeze>;
   return <View style={k.weight}>
     {key(-1)}
     <T kind="label" accessibilityLiveRegion="polite" style={k.weightText}>{displayNumber(shown)} {unit}<T kind="detail" style={s.soft}>{basis}</T></T>
@@ -78,9 +78,9 @@ function Weight({ j, kg, basis, change }: { j: Journey; kg: number; basis: strin
 
 function Keys({ act, previous, next, children, short, light }: { act: SnackAct; previous: string; next: string; children: React.ReactNode; short: boolean; light?: boolean }) {
   return <View style={[k.keys, short && k.keysShort]}>
-    <Squeeze accessibilityRole="button" accessibilityLabel={previous} onPress={() => act({ type: 'back' })} style={[k.key, light && k.keyLight]}><Icon name="back" size={24} tint={light ? color.action : deep.ink} /></Squeeze>
+    <Squeeze accessibilityRole="button" accessibilityLabel={previous} onPress={() => act({ type: 'back' })} style={[k.key, light && k.keyLight]}><Icon name="back" size={24} tint={light ? color.action : mist.ink} /></Squeeze>
     <View style={k.main}>{children}</View>
-    <Squeeze accessibilityRole="button" accessibilityLabel={next} onPress={() => act({ type: 'next' })} style={[k.key, light && k.keyLight]}><Icon name="next" size={24} tint={light ? color.action : deep.ink} /></Squeeze>
+    <Squeeze accessibilityRole="button" accessibilityLabel={next} onPress={() => act({ type: 'next' })} style={[k.key, light && k.keyLight]}><Icon name="next" size={24} tint={light ? color.action : mist.ink} /></Squeeze>
   </View>;
 }
 
@@ -103,14 +103,14 @@ function TimeFoot({ run, act, names, still, short, finish }: { run: Run; act: Sn
   return <View>
     <View style={k.clock}>
       <View accessible accessibilityRole="timer" accessibilityLabel={`${seconds} seconds ${changing ? 'to get ready' : 'left'}`}>
-        <T kind="giant" style={[s.tabular, changing && s.honey]}>{clockText(seconds)}</T>
+        <T kind="giant" style={[s.tabular, changing && s.accent]}>{clockText(seconds)}</T>
       </View>
       {note ? <View style={[k.clockNote, k.clockUndo]} accessibilityLiveRegion="polite">
         <T kind="small" style={[k.right, k.clockUndoText]}>{whole(note.text)}</T>
         <Quiet label="Undo" icon="replay" onPress={() => act({ type: 'undo' })} />
       </View> : <View style={k.clockNote}>
         {changing && before && markAt(run, before) ? <>
-          <Land style={s.inline}><Icon name="check" size={16} tint={deep.honey} /><T kind="small" style={s.honey}>Done</T></Land>
+          <Land style={s.inline}><Icon name="check" size={16} tint={mist.accent} /><T kind="small" style={s.accent}>Done</T></Land>
           <T kind="label" numberOfLines={2} style={k.right}>{whole(names[before.at])}</T>
         </> : <>
           <T kind="small" style={s.soft}>{after ? 'Then' : 'Last one'}</T>
@@ -150,7 +150,7 @@ function SetRow({ j, run, act }: { j: Journey; run: Run; act: SnackAct }) {
         accessibilityHint={mark ? 'Change or remove this set.' : undefined} onPress={() => act({ type: 'choose', spot: { at: spot.at, n } })}
         onLayout={event => { places.current[n] = event.nativeEvent.layout.x; }} style={[k.set, !!mark && k.setDone, now && k.setNow]}>
         <View style={k.setHead}>
-          {!!mark && <Land><Icon name="check" size={16} tint={color.limeInk} /></Land>}
+          {!!mark && <Land><Icon name="check" size={16} tint={color.doneInk} /></Land>}
           <T kind="small" style={mark ? k.setInk : s.muted}>Set {n}</T>
         </View>
         <T kind="label" numberOfLines={1}>{text}</T>
@@ -169,7 +169,7 @@ function CountFoot({ j, run, act, names, short, finish, bottom, place }: { j: Jo
   const mark = markAt(run, spot), over = run.phase === 'over', kg = loadOf(run);
   const { large } = useLayout(), editing = !!mark && !over, clear = targets[spot.at] > plan.rounds ? 'Remove' : 'Clear';
   const at = (by: number) => names[(spot.at + by + names.length) % names.length];
-  return <OnLight><View style={[k.panel, short && k.panelShort, { paddingBottom: bottom }]}>
+  return <OnPaper><View style={[k.panel, short && k.panelShort, { paddingBottom: bottom }]}>
     <SetRow j={j} run={run} act={act} />
     {!over && <View style={k.fields}>
       <Fields move={move} unit={unit} weight={kg === null ? null : shownLoad(kg, unit)} reps={repsNow(run)}
@@ -188,7 +188,7 @@ function CountFoot({ j, run, act, names, short, finish, bottom, place }: { j: Jo
       {over ? <Action testID="primary" label="Finish" icon="check" onPress={finish} />
         : <Action testID="primary" label={!mark ? `Log set ${spot.n}` : large ? 'Save' : mark.reps === null ? 'Save reps' : 'Save change'} icon="check" onPress={() => { haptic('medium'); act({ type: 'log' }); }} />}
     </Keys>
-  </View></OnLight>;
+  </View></OnPaper>;
 }
 
 /** Five minutes, already moving. */
@@ -263,14 +263,14 @@ export function SnackPlayer({ j, plan, leave, finish }: { j: Journey; plan: Snac
     <Arrive key={id} from={begun.current ? 'right' : 'below'} style={[k.how, short && k.howShort]}>
       {tight && !(large && mode === 'count') && <T kind="caption" numberOfLines={1} testID="heading" accessibilityRole="header" style={s.soft}>{large ? place : `${whole(plan.name)} · ${place}`}</T>}
       <T kind={short ? 'title' : 'page'} accessibilityRole="header" {...(tight && large && mode === 'count' ? { testID: 'heading' } : {})}>{whole(move.name)}</T>
-      <T kind={half || changing ? 'label' : 'body'} numberOfLines={2} style={half || changing ? s.honey : s.soft}>{line}</T>
+      <T kind={half || changing ? 'label' : 'body'} numberOfLines={2} style={half || changing ? s.accent : s.soft}>{line}</T>
     </Arrive>
     <Person movement={id} name={move.name} playing={!still} />
     {mode === 'time' && !over && needsWeight(id) && <Weight j={j} kg={run.loads[spot.at] ?? 0} basis={/each/i.test(move.loadLabel) ? ' in each hand' : ' dumbbell'}
       change={value => act({ type: 'load', value })} />}
     {mode === 'time' ? <TimeFoot run={run} act={act} names={names} still={still || quiet} short={short} finish={end} />
       : <CountFoot j={j} run={run} act={act} names={names} short={short} place={place} finish={end} bottom={Math.max(12, insets.bottom)} />}
-    <OnLight>
+    <OnPaper>
       <Sheet open={guide} onClose={() => setGuide(false)} name="" title={move.name} footer={<Action label="Back to the snack" onPress={() => setGuide(false)} />}>
         <Steps steps={move.steps} />
         {move.constraints.map(text => <T key={text} style={[s.muted, s.top8]}>{text}</T>)}
@@ -283,6 +283,6 @@ export function SnackPlayer({ j, plan, leave, finish }: { j: Journey; plan: Snac
       </View>}>
         <T style={s.muted}>{`You’ve done ${spent}${run.marks.length ? ` and ${count(run.marks.length, 'set')}` : ''}. A short one is worth keeping.`}</T>
       </Sheet>
-    </OnLight>
+    </OnPaper>
   </View>;
 }

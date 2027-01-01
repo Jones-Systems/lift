@@ -13,7 +13,7 @@ export const settingsKit = StyleSheet.create({
   // Two answers in one soft track.
   units: { flexDirection: 'row', ...round, padding: 5, backgroundColor: color.neutral },
   unit: { ...center, ...round, flexGrow: 1, flexBasis: 0, minHeight: 54, paddingHorizontal: 12, paddingVertical: 8 },
-  unitOn: { backgroundColor: color.surface, boxShadow: '0 1px 4px 0 #17393A24' },
+  unitOn: { backgroundColor: color.surface, boxShadow: '0 1px 4px 0 #193D3824' },
   section: { marginTop: 30, gap: 4 },
   rest: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   stop: { ...center, ...round, flexGrow: 1, flexBasis: 0, minWidth: 58, minHeight: 54, paddingHorizontal: 2, backgroundColor: color.neutral },

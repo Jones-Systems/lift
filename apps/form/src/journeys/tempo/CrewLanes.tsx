@@ -4,7 +4,7 @@ import type { Journey } from '../model';
 import { Icon } from './Icon';
 import { Fill, Pop, Squeeze, useSeen } from './motion';
 import { crewFor, useExtras, type Member } from './store';
-import { deep, s } from './tokens';
+import { mist, s } from './tokens';
 import { todayKit as t } from './today.tokens';
 import { Quiet } from './todayHero';
 import { T, useLayout } from './ui';
@@ -18,15 +18,15 @@ function Person({ member, index, seen, sent, send }: { member: Member; index: nu
   return <View style={[t.member, member.you && t.memberYou, large && t.memberLarge]}>
     <View accessible accessibilityLabel={`${label}, ${member.done} of ${member.target} workouts done`}>
       <T kind="small" maxFontSizeMultiplier={1.3} numberOfLines={1}>{label}</T>
-      <T kind="digit" maxFontSizeMultiplier={1.3} style={member.done >= member.target ? s.honey : s.soft}>{member.done} of {member.target}</T>
+      <T kind="digit" maxFontSizeMultiplier={1.3} style={member.done >= member.target ? s.accent : s.soft}>{member.done} of {member.target}</T>
       <View style={t.parts}>{Array.from({ length: member.target }, (_, n) =>
         <View key={n} style={t.part}><Fill value={n < member.done ? 1 : 0} seen={seen} index={index + n * 2} style={t.partDone} /></View>)}</View>
     </View>
     {!member.you && <Squeeze accessibilityRole="button" accessibilityLabel={sent ? `Encouragement sent to ${label}` : `Encourage ${label}`}
       accessibilityHint={sent ? 'Shows Undo.' : undefined} onPress={send} style={t.send}>
       <Pop mark={sent} style={[t.sendFace, sent && t.sentFace]}>
-        {sent && <Icon name="check" size={15} tint={deep.honey} />}
-        <T kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1} style={sent && s.honey}>{sent ? 'Sent' : 'Encourage'}</T>
+        {sent && <Icon name="check" size={15} tint={mist.accent} />}
+        <T kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1} style={sent && s.accent}>{sent ? 'Sent' : 'Encourage'}</T>
       </Pop>
     </Squeeze>}
   </View>;

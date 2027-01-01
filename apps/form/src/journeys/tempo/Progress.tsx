@@ -25,11 +25,11 @@ function Waiting({ j }: { j: Journey }) {
   return <Field>
     <View ref={ref} style={p.empty} aria-hidden>
       {waiting.map((height, i) => <Bar key={height} height={height} index={i} seen={seen} width={chart.slimBar}
-        tint={i === waiting.length - 1 ? inks.field.main : inks.field.base} />)}
+        tint={i === waiting.length - 1 ? inks.main : inks.base} />)}
     </View>
-    <T kind="title" style={p.white}>Your first workout goes here.</T>
-    <T style={p.ice}>Finish a workout, long or short, and it shows up on this chart.</T>
-    <Action kind="lime" label="See today’s plan" style={s.top16} onPress={() => j.select('today')} />
+    <T kind="title">Your first workout goes here.</T>
+    <T style={s.muted}>Finish a workout, long or short, and it shows up on this chart.</T>
+    <Action label="See today’s plan" style={s.top16} onPress={() => j.select('today')} />
   </Field>;
 }
 

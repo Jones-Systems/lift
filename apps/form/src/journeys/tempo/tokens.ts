@@ -1,27 +1,30 @@
 import { Platform, StyleSheet, type TextProps } from 'react-native';
 
 /**
- * One deep spruce, one quiet stone, one honey accent. The screen is deep while you move and light while you plan or read.
- * `surface` is the paper of a raised part and the light text on spruce; `ground` is what the page itself is made of.
+ * Light throughout: warm paper, dark green ink and one green accent. The screens you move on take one calm cool tone, `mist`;
+ * the screens you plan and read on are plain paper. `surface` is a raised part and the light text on green; `ground` is the page.
  */
 export const color = {
-  surface: '#FDFCF9', ground: '#F1F0EA', groundTop: '#DDE5DF', ink: '#1C2B2A', field: '#E6E9E2', blue: '#2F6A64', action: '#1D5650',
-  pressed: '#133E3B', muted: '#4D5E5A', tint: '#DAE4DE', done: '#E3B062', rule: '#CFD6CE',
-  plan: '#8CB0A7', neutral: '#E6E7DF', ice: '#DAE4DE', deep: '#17393A', limeSoft: '#F3E7CF', limeInk: '#6B4A12',
-  peach: '#E3B062', peachSoft: '#F3E7CF', peachInk: '#7A4B14', alert: '#8C3B1E', alertSoft: '#F4E0D5', veil: '#0F262799',
+  surface: '#FFFFFF', ground: '#FCFBF7', ink: '#193D38', field: '#EEF2F0', blue: '#0B6957', action: '#0B6957',
+  pressed: '#084F42', muted: '#4B665F', tint: '#E1EEE9', done: '#0B6957', rule: '#D3DFDA',
+  plan: '#86AEA2', neutral: '#EAF0ED', ice: '#DCEBE6', doneSoft: '#E1EEE9', doneInk: '#0B5A4A',
+  /** Exercise snacks in a chart, beside the green of workouts. */ snack: '#6A93A4',
+  alert: '#8C3B1E', alertSoft: '#F8E9E1', veil: '#193D3859',
 };
-/** The deep screens: a soft fall of light from the top, and what sits on it. */
-export const deep = {
-  top: '#2E5B56', middle: '#1D4543', low: '#143435', ink: '#FDFCF9', soft: '#C9D7D1', honey: '#E9BC74',
-  /** Raised parts, wells and hairlines on spruce. */
-  card: '#FFFFFF17', cardStrong: '#FFFFFF26', well: '#0B252640', rule: '#FFFFFF2E',
+/** The screens you move on: one cool, light tone that clears towards the foot, and what sits on it. */
+export const mist = {
+  top: '#DFE9EB', middle: '#E8EFF0', low: '#F1F5F4', ink: color.ink, soft: '#48625C', accent: color.action,
+  /** Raised parts, keys, wells and steps still to come. */
+  card: '#FFFFFF', cardStrong: '#CFDFDD', well: '#D0DDDE', rule: '#B3C6C4',
 } as const;
+/** White on paper needs an edge: a hairline and a little shade, for raised parts that are not full cards. */
+export const raised = '0 0 0 1px #193D3814, 0 2px 8px 0 #193D380D';
 export const motion = { settle: 220, sheet: 260, stagger: 36, rise: 6, drop: -18, ease: [0.18, 0.78, 0.24, 1] } as const;
 
-/** One calm grotesk for words, and a narrower instrument face for the numbers Tempo is about: time, weight, reps and dates. */
+/** The app's own two faces: Bricolage for names and for the numbers Tempo is about (time, weight, reps and dates), Atkinson for reading. */
 export const fonts = {
-  headline: 'SchibstedGrotesk_700Bold', regular: 'SchibstedGrotesk_400Regular', semi: 'SchibstedGrotesk_600SemiBold', bold: 'SchibstedGrotesk_700Bold',
-  number: 'BarlowSemiCondensed600',
+  headline: 'Bricolage700', regular: 'AtkinsonNext400', semi: 'AtkinsonNext600', bold: 'AtkinsonNext700',
+  number: 'Bricolage700',
 };
 
 function face(weight: keyof typeof fonts, fontSize: number, lineHeight: number, letterSpacing = 0) {
@@ -29,11 +32,11 @@ function face(weight: keyof typeof fonts, fontSize: number, lineHeight: number, 
 }
 
 export const type = {
-  giant: face('number', 76, 80, -1),
+  giant: face('number', 66, 76, -1),
   display: face('headline', 38, 44, -0.9),
   page: face('headline', 31, 38, -0.6),
   title: face('headline', 27, 33, -0.5),
-  value: face('number', 32, 36, -0.2),
+  value: face('number', 27, 34, -0.2),
   sub: face('headline', 20, 26, -0.2),
   body: face('regular', 17, 25),
   label: face('semi', 17, 24),
@@ -42,7 +45,7 @@ export const type = {
   small: face('semi', 16, 21),
   caption: face('semi', 15, 19),
   tab: face('semi', 15, 19),
-  digit: face('number', 21, 25),
+  digit: face('number', 18, 24),
   credit: face('regular', 15, 21),
 };
 export const ramp: Record<keyof typeof type, TextProps['dynamicTypeRamp']> = {
@@ -78,8 +81,8 @@ export const s = StyleSheet.create({
   middle: { alignItems: 'center' },
   muted: { color: color.muted },
   accent: { color: color.action },
-  /** Secondary words on a deep screen; `muted` is for light ones. */
-  soft: { color: deep.soft }, honey: { color: deep.honey }, onDeep: { color: deep.ink },
+  /** Secondary words on mist; `muted` is for paper. */
+  soft: { color: mist.soft },
   white: { color: color.surface },
   tabular: { fontVariant: ['tabular-nums'] },
   // Steady digits, natural punctuation: the tabular colon in this grotesk is a full digit wide.
@@ -101,14 +104,14 @@ export const s = StyleSheet.create({
   link: { paddingVertical: 6 },
   circle: { ...round, ...center, minWidth: 48, minHeight: 48, backgroundColor: color.neutral },
   pressed: { opacity: 0.6 },
-  /** A raised part of a light page, and of a deep one. */
-  card: { backgroundColor: color.surface, borderRadius: 24, borderCurve: 'continuous', boxShadow: '0 1px 3px 0 #17393A12, 0 6px 18px 0 #17393A0A' },
-  deepCard: { backgroundColor: deep.card, borderRadius: 24, borderCurve: 'continuous' },
+  /** A raised part of a paper page, and of a mist one. */
+  card: { backgroundColor: color.surface, borderRadius: 24, borderCurve: 'continuous', boxShadow: '0 1px 3px 0 #193D3812, 0 6px 18px 0 #193D380A' },
+  mistCard: { backgroundColor: mist.card, borderRadius: 24, borderCurve: 'continuous', boxShadow: '0 1px 2px 0 #193D380F, 0 6px 18px 0 #193D380D' },
   primaryPressed: { backgroundColor: color.pressed },
   disabled: { backgroundColor: color.field, borderColor: color.rule, borderWidth: 1 },
   why: { marginTop: 4, color: color.muted, textAlign: 'center' },
   nav: { flexDirection: 'row', ...round, marginTop: 12, marginHorizontal: 16, padding: 6,
-    backgroundColor: color.surface, boxShadow: '0 2px 12px 0 #17393A14, 0 0 0 1px #17393A0D' },
+    backgroundColor: color.surface, boxShadow: '0 2px 12px 0 #193D3814, 0 0 0 1px #193D380D' },
   navTab: { ...expand, ...center, ...round, minHeight: 56, paddingVertical: 6, gap: 2 },
   tint: { backgroundColor: color.tint },
   track: { ...row, gap: 4 },
@@ -117,7 +120,7 @@ export const s = StyleSheet.create({
   done: { backgroundColor: color.done },
   line: { borderTopWidth: 0.67, borderTopColor: color.rule },
   status: { ...row, ...center, paddingHorizontal: 16, paddingVertical: 2, minHeight: 48,
-    borderRadius: 18, borderCurve: 'continuous', gap: 8, backgroundColor: color.done },
+    borderRadius: 18, borderCurve: 'continuous', gap: 8, backgroundColor: color.doneSoft },
 });
 
 export const setupStyle = StyleSheet.create({
@@ -204,7 +207,7 @@ export const receiptStyle = StyleSheet.create({
   kinetic: { gap: 8, marginTop: 16 },
   liftedRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
   underline: { height: 6, width: 72, borderRadius: 500, backgroundColor: color.done },
-  pr: { borderRadius: 500, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.done },
+  pr: { borderRadius: 500, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.doneSoft },
 });
 export const measures = {
   /** Width of the longest tab name, in letters' height. */ tabWord: 4.5, phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8,
@@ -242,16 +245,8 @@ export const kit = StyleSheet.create({
   bar: { borderRadius: 12, borderCurve: 'continuous', transformOrigin: 'bottom', overflow: 'hidden', justifyContent: 'flex-end' },
   barLabel: { textAlign: 'center' },
   figure: { flex: 1, minHeight: 0 }, figureFill: { flex: 1, minHeight: 0 }, figureLive: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, figureStill: { width: '100%', height: '100%' },
-  lime: { minHeight: 60, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: color.done, gap: 10 },
   tabPill: { position: 'absolute', top: 6, bottom: 6, left: 6, backgroundColor: color.tint, ...round },
   toastSpace: { height: 8 },
   credit: { marginTop: 24, marginBottom: 4 },
-  dark: { backgroundColor: 'transparent' },
-  darkPrimary: { backgroundColor: deep.honey },
-  darkSecond: { backgroundColor: deep.cardStrong, borderWidth: 0 },
-  darkPill: { backgroundColor: deep.cardStrong },
-  darkDock: { backgroundColor: deep.low },
-  darkNav: { backgroundColor: '#0F2A2B', boxShadow: '0 0 0 1px #FFFFFF14' },
+  mistSecond: { backgroundColor: mist.cardStrong, borderWidth: 0 },
 });
-/** Two-tone, so it shows on light, spruce and honey alike. */
-export const focusRing = `:focus-visible:not([tabindex='-1']) { outline: 3px solid ${color.done} !important; outline-offset: 2px; box-shadow: 0 0 0 7px ${color.ink} !important; } [tabindex='-1'] { outline: none; }`;

@@ -10,7 +10,7 @@ import { k } from './snack.tokens';
 import { gearOf, isBare, snackMenu, suggestSnack, whole, type SnackPlan } from './SnackModel';
 import { Quiet, Switch } from './SnackParts';
 import { useExtras } from './store';
-import { deep, s } from './tokens';
+import { mist, s } from './tokens';
 import { Action, CircleButton, Page, T } from './ui';
 
 /** Whole snacks to choose from. A tap starts one. */
@@ -26,12 +26,12 @@ export function SnackChoose({ j, start, back, reminders }: { j: Journey; start(p
     </View>
     <T kind="page" testID="heading" accessibilityRole="header">Five-minute snacks</T>
     <T style={s.soft}>Each one starts right away. Stop whenever you like.</T>
-    <Arrive key={first.id} from="below" style={[s.deepCard, k.first, s.top16]}>
+    <Arrive key={first.id} from="below" style={[s.mistCard, k.first, s.top16]}>
       <View style={k.firstTop}>
         <View style={k.firstText}>
           <T kind="title" accessibilityRole="header">{whole(first.name)}</T>
           <T kind="detail" style={s.soft}>{whole(first.line)}</T>
-          <T kind="small" style={s.honey}>{gearOf(first)}</T>
+          <T kind="small" style={s.accent}>{gearOf(first)}</T>
         </View>
         <Image accessible={false} source={snackPictures[first.movement] ?? pictures[first.movement]} resizeMode="contain" style={k.firstPicture} />
       </View>
@@ -43,9 +43,9 @@ export function SnackChoose({ j, start, back, reminders }: { j: Journey; start(p
         <Image accessible={false} source={snackPictures[item.movement] ?? pictures[item.movement]} resizeMode="contain" style={k.choicePicture} />
         <View style={k.choiceText}>
           <T kind="action">{whole(item.name)}</T>
-          <T kind="detail" style={s.soft}>{whole(item.line)}{isBare(item) ? <T kind="small" style={s.honey}>{'  No\u00a0equipment'}</T> : null}</T>
+          <T kind="detail" style={s.soft}>{whole(item.line)}{isBare(item) ? <T kind="small" style={s.accent}>{'  No\u00a0equipment'}</T> : null}</T>
         </View>
-        <View style={k.play}><Icon name="play" size={18} tint={deep.ink} /></View>
+        <View style={k.play}><Icon name="play" size={18} tint={mist.ink} /></View>
       </Squeeze>
     </Arrive>)}</View>
     <Credit />

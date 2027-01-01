@@ -1,5 +1,5 @@
 import { Platform, StyleSheet } from 'react-native';
-import { color, deep } from './tokens';
+import { color, mist, raised } from './tokens';
 
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
@@ -20,8 +20,8 @@ export const sizes = {
   glow: 520, glowFrom: 0.72, glowTo: 1.1,
 };
 /** Two sizes between the shared steps: a cue that usually fits one line, and the one large time of a rest. */
-export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize: 124, lineHeight: 126 }, clockShort: { fontSize: 88, lineHeight: 92 },
-  clockUnit: { fontSize: 60, lineHeight: 66 } };
+export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize: 104, lineHeight: 118 }, clockShort: { fontSize: 74, lineHeight: 86 },
+  clockUnit: { fontSize: 52, lineHeight: 62 } };
 export const beat = { inhale: 4000, exhale: 5600, line: 15, last: 10, second: 1000, patience: 600,
   /** The panel goes down a little quicker than it comes up. The figure behind it changes only once it is down. */
   lower: 340, fade: 140, change: 460,
@@ -29,8 +29,8 @@ export const beat = { inhale: 4000, exhale: 5600, line: 15, last: 10, second: 10
   wait: 60, come: 220,
   /** How long a new main button ignores a leftover tap, and how long the end of a rest is shown. */
   guard: 700, ready: 1500 };
-/** One warm light, brightest in the middle and gone at its edge. */
-export const glow = { tint: color.limeSoft, core: 0.34, mid: 0.15, still: 0.88 };
+/** One white light, brightest in the middle and gone at its edge. */
+export const glow = { tint: color.surface, core: 0.95, mid: 0.5, still: 0.88 };
 
 export const w = StyleSheet.create({
   // Clipped rather than hidden, so nothing lowered out of view can ever scroll the page.
@@ -47,13 +47,13 @@ export const w = StyleSheet.create({
   trackRowTight: { gap: 3, paddingHorizontal: 20 },
   tile: { ...row, ...center, minWidth: 48, minHeight: 48, gap: 4 },
   tileTight: { gap: 3 },
-  mark: { ...center, ...round, backgroundColor: deep.cardStrong },
-  markNow: { backgroundColor: color.surface },
-  markDone: { backgroundColor: deep.honey },
-  markDoneNow: { borderWidth: 3, borderColor: color.surface },
-  step: { ...round, overflow: 'hidden', backgroundColor: deep.rule },
-  stepNow: { backgroundColor: color.surface },
-  stepFill: { ...all, ...round, backgroundColor: deep.honey, transformOrigin: 'left' },
+  mark: { ...center, ...round, backgroundColor: mist.cardStrong },
+  markNow: { backgroundColor: color.surface, borderWidth: 3, borderColor: mist.accent },
+  markDone: { backgroundColor: mist.accent },
+  markDoneNow: { borderWidth: 3, borderColor: color.plan },
+  step: { ...round, overflow: 'hidden', backgroundColor: mist.rule },
+  stepNow: { backgroundColor: color.plan },
+  stepFill: { ...all, ...round, backgroundColor: mist.accent, transformOrigin: 'left' },
 
   upper: { flex: 1, minHeight: 0, zIndex: 1 },
   upperBody: { flexGrow: 1, paddingHorizontal: 22 },
@@ -65,7 +65,7 @@ export const w = StyleSheet.create({
   dots: { ...row, gap: 4 },
   dot: { width: 6, height: 6, ...round, backgroundColor: color.rule },
   dotOn: { width: 16, backgroundColor: color.action },
-  dotDeep: { backgroundColor: deep.rule }, dotDeepOn: { backgroundColor: deep.ink },
+  dotMist: { backgroundColor: mist.rule }, dotMistOn: { backgroundColor: mist.ink },
   cueHead: { ...row, gap: 8 },
 
   stageBox: { flexGrow: 1 },
@@ -81,7 +81,7 @@ export const w = StyleSheet.create({
   foot: { ...row, gap: 12, minHeight: 48, paddingBottom: 8 },
   footTight: { paddingBottom: 6 },
   key: { ...row, ...center, ...round, minWidth: 48, minHeight: 48, gap: 6, paddingHorizontal: 14, backgroundColor: color.tint },
-  keyDeep: { backgroundColor: deep.card },
+  keyMist: { backgroundColor: mist.cardStrong },
   keyAside: { position: 'absolute', zIndex: 4, right: 22, bottom: 2 },
   steps: { gap: 12, paddingVertical: 10 },
   stepRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
@@ -89,7 +89,7 @@ export const w = StyleSheet.create({
   constraint: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 5 },
 
   panel: { zIndex: 3, backgroundColor: color.ground, borderTopLeftRadius: 32, borderTopRightRadius: 32, borderCurve: 'continuous', paddingTop: 14,
-    boxShadow: '0 -8px 30px 0 #0B252638' },
+    boxShadow: '0 -6px 24px 0 #193D381A' },
   panelShort: { paddingTop: 10 },
   panelScroll: { flexGrow: 0, flexShrink: 1 },
   panelBody: { paddingHorizontal: 22, paddingBottom: 4 },
@@ -100,11 +100,11 @@ export const w = StyleSheet.create({
   chipRow: { flexDirection: 'row', alignItems: 'stretch', flexGrow: 1, gap: 6, paddingHorizontal: 22 },
   chip: { flexGrow: 1, flexBasis: 0, minWidth: 98, minHeight: 58, ...soft, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 7, justifyContent: 'center' },
   chipShort: { minHeight: 50, paddingVertical: 4 },
-  chipDone: { backgroundColor: color.limeSoft },
+  chipDone: { backgroundColor: color.doneSoft },
   chipNow: { backgroundColor: color.action },
   chipHead: { ...row, gap: 5 },
   chipAll: { flexGrow: 0, flexBasis: 'auto', minWidth: 54, alignItems: 'center', paddingHorizontal: 8 },
-  onNow: { color: color.surface }, onNowSoft: { color: deep.soft },
+  onNow: { color: color.surface }, onNowSoft: { color: color.ice },
 
   fields: { gap: 10, paddingTop: 10, paddingBottom: 4 },
   fieldsShort: { paddingTop: 6, paddingBottom: 0 },
@@ -119,7 +119,7 @@ export const w = StyleSheet.create({
   stepKeySmall: { width: 48, height: 48 },
   stepMark: { ...round, ...center, width: 52, height: 52, backgroundColor: color.tint },
   stepMarkSmall: { width: 44, height: 44 },
-  stepMarkDeep: { backgroundColor: deep.cardStrong },
+  stepMarkMist: { backgroundColor: mist.cardStrong },
   number: { ...center, flex: 1, minWidth: 48, minHeight: 56 },
   numberSmall: { minWidth: 44, minHeight: 48 },
   numberWide: { flexDirection: 'row', alignItems: 'baseline', alignContent: 'center', gap: 6 },
@@ -149,11 +149,11 @@ export const w = StyleSheet.create({
   glowDone: { top: '34%' },
   time: { textAlign: 'center' },
   person: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1, flexBasis: 200, minHeight: 0, marginHorizontal: -22 },
-  roundKey: { ...round, ...center, minWidth: 60, minHeight: 60, paddingHorizontal: 10, backgroundColor: deep.cardStrong },
+  roundKey: { ...round, ...center, minWidth: 60, minHeight: 60, paddingHorizontal: 10, backgroundColor: mist.cardStrong },
   logged: { ...row, minHeight: 52, gap: 4 },
   loggedText: { ...row, flex: 1, minWidth: 0, minHeight: 52, gap: 12 },
-  tick: { ...round, ...center, width: 30, height: 30, backgroundColor: deep.honey },
-  next: { ...soft, borderRadius: 26, backgroundColor: deep.card, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 6 },
+  tick: { ...round, ...center, width: 30, height: 30, backgroundColor: mist.accent },
+  next: { ...soft, borderRadius: 26, backgroundColor: mist.card, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 6 },
   nextTop: { ...row, gap: 12 },
   nextHead: { ...row, flex: 1, minWidth: 0, gap: 12, minHeight: 60 },
   nextFields: { flexDirection: 'row', gap: 14 },
@@ -161,7 +161,7 @@ export const w = StyleSheet.create({
 
   state: { gap: 2, paddingBottom: 16 },
   choices: { gap: 10 },
-  choice: { ...row, ...soft, borderRadius: 24, gap: 14, minHeight: 68, paddingVertical: 11, paddingHorizontal: 16, backgroundColor: color.surface },
+  choice: { ...row, ...soft, borderRadius: 24, gap: 14, minHeight: 68, paddingVertical: 11, paddingHorizontal: 16, backgroundColor: color.surface, boxShadow: raised },
   choiceCare: { backgroundColor: color.alertSoft },
   help: { gap: 8, paddingLeft: 38, paddingBottom: 6 },
   helpKey: { alignSelf: 'flex-start' },
@@ -175,7 +175,7 @@ export const w = StyleSheet.create({
   guideArtLow: { flexBasis: 200, minHeight: 200 },
   safety: { ...soft, borderRadius: 22, backgroundColor: color.alertSoft, paddingHorizontal: 16, paddingVertical: 12, marginTop: 10 },
   part: { paddingTop: 26, gap: 8 },
-  cueChoice: { ...row, ...soft, gap: 14, borderRadius: 22, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: color.surface },
+  cueChoice: { ...row, ...soft, gap: 14, borderRadius: 22, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: color.surface, boxShadow: raised },
   cueChosen: { backgroundColor: color.tint },
   cueDot: { ...round, ...center, width: 28, height: 28, backgroundColor: color.neutral },
   cueDotOn: { backgroundColor: color.action },
@@ -191,10 +191,10 @@ export const w = StyleSheet.create({
   marksText: { marginLeft: 5 },
   tickBig: { width: 34, height: 34 },
   goMark: { ...row, gap: 4 },
-  ask: { gap: 10, ...soft, borderRadius: 24, padding: 18, marginTop: 4, backgroundColor: color.surface },
+  ask: { gap: 10, ...soft, borderRadius: 24, padding: 18, marginTop: 4, backgroundColor: color.surface, boxShadow: raised },
   centre: { alignSelf: 'center', marginTop: 4 },
   loggedSets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  loggedSet: { ...row, flexGrow: 1, flexBasis: 150, ...soft, borderRadius: 20, paddingLeft: 16, paddingRight: 2, minHeight: 58, backgroundColor: color.limeSoft },
+  loggedSet: { ...row, flexGrow: 1, flexBasis: 150, ...soft, borderRadius: 20, paddingLeft: 16, paddingRight: 2, minHeight: 58, backgroundColor: color.doneSoft },
   loggedSetText: { flex: 1, minHeight: 58, justifyContent: 'center', paddingVertical: 6 },
   endHead: { gap: 8, paddingTop: 26 },
   endHeadShort: { gap: 2, paddingTop: 8 },

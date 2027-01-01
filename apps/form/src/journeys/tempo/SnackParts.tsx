@@ -6,7 +6,7 @@ import { useTone } from './Ground';
 import { Icon, type SymbolName } from './Icon';
 import { Squeeze } from './motion';
 import { k } from './snack.tokens';
-import { color, deep, s, spring } from './tokens';
+import { color, mist, s, spring } from './tokens';
 import { T } from './ui';
 
 /**
@@ -30,11 +30,11 @@ export function useLanding(mark: unknown) { useEffect(() => { land(); }, [mark])
 /** The web build only reads aria state, so a chosen button says so there too. */
 export const chosen = (on: boolean) => ({ accessibilityState: { selected: on }, ...(Platform.OS === 'web' ? { 'aria-pressed': on } : {}) });
 /** Words that support the main ones, on either ground. */
-export function useSoft() { return useTone() === 'deep' ? s.soft : s.muted; }
+export function useSoft() { return useTone() === 'mist' ? s.soft : s.muted; }
 
 /** A quiet button: words, with a small symbol when it helps. */
 export function Quiet({ label, icon, onPress, hint, style }: { label: string; icon?: SymbolName; onPress(): void; hint?: string; style?: StyleProp<ViewStyle> }) {
-  const tint = useTone() === 'deep' ? deep.ink : color.action;
+  const tint = useTone() === 'mist' ? mist.ink : color.action;
   return <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={[k.link, style]}>
     {icon && <Icon name={icon} size={18} tint={tint} />}<T kind="label" style={{ color: tint }}>{label}</T>
   </Squeeze>;
@@ -50,12 +50,11 @@ export function Land({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 export function Track({ on }: { on: boolean }) {
-  const light = useTone() === 'light';
   const quiet = useReduceMotion();
   const at = useSharedValue(Number(on));
   useEffect(() => { at.value = quiet ? Number(on) : withSpring(Number(on), spring.snap); }, [at, on, quiet]);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: 24 * at.value }] }));
-  return <View style={[k.track, light && k.trackLight, on && (light ? k.trackOnLight : k.trackOn)]}><Animated.View style={[k.knob, on ? !light && k.knobOn : light ? k.knobOffLight : k.knobOff, slide]} /></View>;
+  return <View style={[k.track, on && k.trackOn]}><Animated.View style={[k.knob, !on && k.knobOff, slide]} /></View>;
 }
 /** The whole row is the switch. */
 export function Switch({ label, detail, value, onChange, kind = 'label', style, children }: {

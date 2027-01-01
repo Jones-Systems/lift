@@ -13,7 +13,7 @@ import { SourceFields } from '../shared/SourceFields';
 import { nextDraft } from '../training/progress';
 import { shownLoad as exactLoad } from '../weight';
 import { shownLoad } from './load';
-import { OnLight } from './Ground';
+import { OnPaper } from './Ground';
 import { clockText } from '../dates';
 import { Constraints, Cue, Fields, FigureStage, HowTo, main, useGuard, usePending, useShort } from './Movement';
 import { Arrive, Squeeze } from './motion';
@@ -156,7 +156,7 @@ function Whole({ on, children }: { on: boolean; children: ReactNode }) {
   return <Animated.View {...hush(on)} style={[w.rest, fade]}>{kept.current}</Animated.View>;
 }
 
-/** The deep part above the panel: the exercise, its cue and the figure. It steps back while resting. */
+/** The part above the panel: the exercise, its cue and the figure. It steps back while resting. */
 function Upper({ on, children }: { on: boolean; children: ReactNode }) {
   const gone = useGone(on, beat.fade);
   const at = useSharedValue(on ? 1 : 0);
@@ -169,7 +169,7 @@ function Upper({ on, children }: { on: boolean; children: ReactNode }) {
 }
 
 /**
- * The light panel that holds logging. It lowers when a set is logged, so the deep screen is whole while resting,
+ * The paper panel that holds logging. It lowers when a set is logged, so the screen is whole while resting,
  * and rises again for the next one. Taps never wait for it.
  */
 function Panel({ on, children }: { on: boolean; children: ReactNode }) {
@@ -186,7 +186,7 @@ function Panel({ on, children }: { on: boolean; children: ReactNode }) {
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * (tall.value + 40) }] }));
   return <Animated.View {...hush(on)} onLayout={({ nativeEvent: { layout } }) => { tall.value = layout.height; }}
     style={[w.panel, short && w.panelShort, { maxHeight: height * (large ? sizes.panelLarge : sizes.panel) }, moving, away(gone)]}>
-    <OnLight>{children}</OnLight>
+    <OnPaper>{children}</OnPaper>
   </Animated.View>;
 }
 /** What the panel holds: numbers that can scroll on a small screen, and a button that always stays. */
@@ -337,7 +337,7 @@ function doneText(run: Training, move: Move, unit: 'lb' | 'kg') {
   return lines.every(line => line === lines[0]) ? count(lines.length, 'set') + ', ' + lines[0] : lines.join(' · ');
 }
 
-/** Nothing is left to log. The screen stays whole and deep and says what was done, exercise by exercise. */
+/** Nothing is left to log. The screen stays whole and says what was done, exercise by exercise. */
 function Done({ j, run, last, note, clear, undo }: {
   j: Journey; run: Training; last?: { entry: Entry; move: Move }; note?: Note; clear(): void; undo(): void;
 }) {
@@ -367,7 +367,7 @@ function Done({ j, run, last, note, clear, undo }: {
             <T kind={short ? 'small' : 'body'} style={s.soft}>{doneText(run, move, unit)}</T>
           </View>
           {open && <Squeeze accessibilityRole="button" accessibilityLabel={'Do ' + move.name} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason}
-            onPress={() => { if (reason) return; restore(session, move); run.choose(index); }} style={[w.key, w.keyDeep]}><T kind="small">Do this</T></Squeeze>}
+            onPress={() => { if (reason) return; restore(session, move); run.choose(index); }} style={[w.key, w.keyMist]}><T kind="small">Do this</T></Squeeze>}
         </View>;
       })}</View>
       {note ? <View style={w.logged}>

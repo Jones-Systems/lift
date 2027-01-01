@@ -11,7 +11,7 @@ import { Icon } from './Icon';
 import { useShort } from './Movement';
 import { Pop, Squeeze } from './motion';
 import { loadText } from './store';
-import { color, deep, s, spring } from './tokens';
+import { color, mist, s, spring } from './tokens';
 import { T, useLayout } from './ui';
 import { beat, sizes, w } from './workout.tokens';
 
@@ -127,7 +127,7 @@ export function Track({ run, index, landed, onPick }: {
           onPress={() => onPick(i)} style={[w.tile, tight && w.tileTight]}>
           <Pop mark={done + '/' + now}>
             <View style={[w.mark, { width: grow, height: grow }, done ? w.markDone : now && w.markNow, done && now && w.markDoneNow]}>
-              {done ? <Icon name="check" size={now ? 24 : 20} /> : <T kind="digit" maxFontSizeMultiplier={1.2} style={{ color: now ? color.ink : deep.ink }}>{i + 1}</T>}
+              {done ? <Icon name="check" size={now ? 24 : 20} tint={color.surface} /> : <T kind="digit" maxFontSizeMultiplier={1.2}>{i + 1}</T>}
             </View>
           </Pop>
           {Array.from({ length: need }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}

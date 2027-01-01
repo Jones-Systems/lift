@@ -120,7 +120,7 @@ export function SetsPage({ j }: { j: Journey }) {
           <Picture move={move} />
           <View style={s.fill}><T kind="label">{move.name}</T><T kind="detail" style={s.muted}>{plan}</T>{!!off && <T kind="small" style={s.accent}>{off}</T>}</View>
           {ready ? <View style={w.goMark}><T kind="small" style={s.accent}>{more ? 'Add a set' : i === run.index && run.needsSet ? 'Now' : 'Go'}</T><Icon name="next" size={16} tint={color.action} /></View>
-            : <View style={[w.mark, w.markSmallDone, w.tickBig]}><Icon name="check" size={18} /></View>}
+            : <View style={[w.mark, w.markSmallDone, w.tickBig]}><Icon name="check" size={18} tint={color.surface} /></View>}
         </>;
         return <Arrive key={move.key} index={i} style={s.gap8}>
           {ready ? <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}, ${rows.length} of ${count(move.sets, 'set')} done`}

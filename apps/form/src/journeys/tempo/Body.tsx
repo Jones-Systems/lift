@@ -91,7 +91,7 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
       </View>
     </View> : <T style={s.top8}>Check in now and then, whenever it suits you. A few check-ins start a trend.</T>}
     {entries.length > 1 && <View style={s.top12}>
-      <ChartLine label="Body weight" height={chart.bodyPlot} low={middle - spread / 2} high={middle + spread / 2} inks={inks.page} seen={seen} dots={values}
+      <ChartLine label="Body weight" height={chart.bodyPlot} low={middle - spread / 2} high={middle + spread / 2} inks={inks} seen={seen} dots={values}
         layers={[{ values: trend, tint: color.action }]} picked={picked} onPick={pick} ends={[displayNumber(values[0]), displayNumber(values[values.length - 1])]}
         points={entries.map((entry, i) => ({ key: entry.date, label: i === 0 || i === entries.length - 1 ? short(entry.date) : '',
           spoken: `${dayText(entry.date)}, ${displayNumber(values[i])} ${unit}` }))} />

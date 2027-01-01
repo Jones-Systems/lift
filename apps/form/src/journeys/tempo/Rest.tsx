@@ -18,7 +18,7 @@ import { Icon } from './Icon';
 import { HowTo, main, Stepper, useGuard, usePending, useShort, useSoft } from './Movement';
 import { Arrive, Squeeze } from './motion';
 import { pictures } from './pictures';
-import { color, deep, s, spring } from './tokens';
+import { color, mist, s, spring } from './tokens';
 import { isPassed, needOf, setLine, setsOf, type Note } from './Track';
 import { Action, T, useLayout } from './ui';
 import { beat, glow, sizes, tallHeight, w, words } from './workout.tokens';
@@ -142,7 +142,7 @@ function Next({ j, run, up, bare, ease, ahead, hold, reason }: {
         <T kind="small" style={soft}>Next, set {number} of {need}</T>
         <T kind="label">{move.name}</T>
       </View>
-      <Icon name="next" size={18} tint={deep.soft} />
+      <Icon name="next" size={18} tint={mist.soft} />
     </Squeeze>
     {!!move.movement && <HowTo j={j} move={move} small onOpen={hold} />}
     </View>
@@ -157,7 +157,7 @@ function Next({ j, run, up, bare, ease, ahead, hold, reason }: {
   </View>;
 }
 
-/** Rest takes the whole deep screen: the time, the set just logged with its Undo, and what comes next. */
+/** Rest takes the whole screen: the time, the set just logged with its Undo, and what comes next. */
 export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold, note, clear }: {
   j: Journey; run: Training; rest: Rest; up: Up; /** A change made while resting, with its own Undo. */ note?: Note; clear(): void;
   /** Time has run out by itself. The coming set is announced for a moment, and any tap goes on. */
@@ -197,7 +197,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
       {note ? <Arrive key={(note.head ?? '') + note.text} from="below" style={w.logged}>
         <Squeeze disabled={!note.look} accessibilityRole={note.look ? 'button' : undefined} accessibilityLabel={`${note.head ?? ''} ${note.text}`.trim()}
           accessibilityHint={note.look ? 'Look at this set again.' : undefined} onPress={guard(() => back(note.look))} style={w.loggedText}>
-          {!!note.look && <View style={w.tick}><Icon name="check" size={18} /></View>}
+          {!!note.look && <View style={w.tick}><Icon name="check" size={18} tint={color.surface} /></View>}
           <View style={s.fill} accessibilityLiveRegion="polite">
             {!!note.head && <T kind="small" style={s.soft}>{note.head}</T>}
             <T kind="label">{note.text}</T>
@@ -207,7 +207,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
       </Arrive> : <View style={w.logged}>
         <Squeeze accessibilityRole="button" accessibilityLabel={`Look back at ${rest.move.name} set ${place}, logged ${setLine(rest.entry, rest.move, unit)}`}
           accessibilityHint="Check or fix it while the rest keeps going." onPress={guard(() => back())} style={w.loggedText}>
-          <View style={w.tick}><Icon name="check" size={18} /></View>
+          <View style={w.tick}><Icon name="check" size={18} tint={color.surface} /></View>
           <View style={s.fill}>
             <T kind="small" style={s.soft}>{rest.move.key === move.key ? `Set ${place} logged` : `${rest.move.name}, set ${place}`}</T>
             <T kind="label" accessibilityLiveRegion="polite">{setLine(rest.entry, rest.move, unit)}</T>
@@ -220,7 +220,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
     <View style={[w.restFoot, { paddingBottom: Math.max(sizes.swipe, insets.bottom) }]}>
       {!over && <Squeeze accessibilityRole="button" accessibilityLabel={rest.paused ? 'Resume rest' : 'Pause rest'}
         onPress={() => { if (!reason) rest.toggle(); }} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason} style={w.roundKey}>
-        <Icon name={rest.paused ? 'play' : 'pause'} tint={deep.ink} /></Squeeze>}
+        <Icon name={rest.paused ? 'play' : 'pause'} tint={mist.ink} /></Squeeze>}
       {over ? <Action label={`Start set ${up.number}`} testID="primary" style={s.expand} onPress={skip} />
         : <Action label="Skip rest" kind="secondary" testID="primary" style={s.expand} onPress={guard(skip)} reason={reason} />}
       {!over && <Squeeze accessibilityRole="button" accessibilityLabel="+15s" accessibilityHint="Rest 15 seconds longer."

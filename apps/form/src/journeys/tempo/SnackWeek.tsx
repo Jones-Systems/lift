@@ -4,7 +4,6 @@ import { dayText } from '../dates';
 import type { Journey } from '../model';
 import { count } from '../progress/records';
 import { Figure } from './Figure';
-import { useTone } from './Ground';
 import { useCount } from './motion';
 import { k, snackShape } from './snack.tokens';
 import { Land } from './SnackParts';
@@ -24,7 +23,6 @@ function Minutes({ before, now }: { before: number; now: number }) {
 export function SnackWeek({ j, fresh = 0 }: { j: Journey; /** Minutes of the snack this page is about. */ fresh?: number }) {
   const { snacks } = useExtras();
   const { scale, large } = useLayout();
-  const skin = daySkin[useTone()];
   const { days } = j.week, today = days.find(day => day.today)?.iso ?? '';
   const minutes = days.map(day => snacks.reduce((sum, row) => sum + (row.day === day.iso ? row.minutes : 0), 0));
   const below = days.some((day, i) => minutes[i] > 0 && (day.done || day.planned));
@@ -35,12 +33,12 @@ export function SnackWeek({ j, fresh = 0 }: { j: Journey; /** Minutes of the sna
   }).join(' ')}>
     {days.map((day, i) => {
       const status = statusOf(day, today), rest = status === 'open' || status === 'skipped';
-      const spent = minutes[i] > 0 && <T kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1} style={[sized(line.minutes), { color: skin.now }]}>
+      const spent = minutes[i] > 0 && <T kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1} style={[sized(line.minutes), { color: daySkin.now }]}>
         {day.today ? <Minutes before={Math.max(0, minutes[i] - fresh)} now={minutes[i]} /> : `${minutes[i]} min`}</T>;
       return <View key={day.iso} style={[s.expand, t.day]}>
-        {day.today && <View style={[k.weekNow, skin.chosen]} />}
-        <T kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.centered, { color: day.today ? skin.now : skin.soft }]}>{day.today && !large ? 'Today' : day.name}</T>
-        <T kind="value" maxFontSizeMultiplier={1.3} style={[t.number, sized(line.digits), { color: day.today ? skin.now : rest ? skin.soft : skin.ink }]}>{day.day}</T>
+        {day.today && <View style={[k.weekNow, daySkin.chosen]} />}
+        <T kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.centered, { color: day.today ? daySkin.now : daySkin.soft }]}>{day.today && !large ? 'Today' : day.name}</T>
+        <T kind="value" maxFontSizeMultiplier={1.3} style={[t.number, sized(line.digits), { color: day.today ? daySkin.now : rest ? daySkin.soft : daySkin.ink }]}>{day.day}</T>
         <View style={t.state}>{rest && spent ? (day.today && fresh ? <Land>{spent}</Land> : spent) : <StateMark status={status} />}</View>
         {below && <View style={t.snackRow}>{!rest && spent}</View>}
       </View>;

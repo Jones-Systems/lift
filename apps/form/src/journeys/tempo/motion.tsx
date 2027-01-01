@@ -133,7 +133,7 @@ export function useCount(value: number, seen = true) {
  * One chart column. The bar stretches up from its base and its number rides on top.
  * `rest` draws a second portion (for example snacks) at the bottom of the same bar.
  */
-export function Bar({ height, label, index = 0, seen, width = 32, tint = color.plan, rest = 0, restTint = color.done }: {
+export function Bar({ height, label, index = 0, seen, width = 32, tint = color.plan, rest = 0, restTint = color.snack }: {
   height: number; label?: ReactNode; index?: number; seen: boolean; width?: number; tint?: string; rest?: number; restTint?: string;
 }) {
   const quiet = useReduceMotion();

@@ -10,7 +10,7 @@ import { todayOf } from './SnackCredits';
 import { useStage } from './stage';
 import { useExtras } from './store';
 import { heroShape } from './today.tokens';
-import { deep, s } from './tokens';
+import { mist, s } from './tokens';
 import { T, useLayout } from './ui';
 
 /** The snack to suggest next, and what has been done today. */
@@ -29,18 +29,18 @@ export function SnackOffer({ j }: { j: Journey }) {
   const short = useWindowDimensions().height < heroShape.shortScreen, tight = large && short, lines = large && !short ? 2 : 1;
   const { next, done, minutes } = useSnack(j);
   if (!j.data.sample) return null;
-  const more = <View style={k.offerMore}><T kind="small" style={s.honey}>More</T><Icon name="next" size={14} tint={deep.honey} /></View>;
-  return <Arrive index={2} from="below" style={[s.deepCard, k.offer, short && k.offerShort]}>
+  const more = <View style={k.offerMore}><T kind="small" style={s.accent}>More</T><Icon name="next" size={14} tint={mist.accent} /></View>;
+  return <Arrive index={2} from="below" style={[s.mistCard, k.offer, short && k.offerShort]}>
     <Squeeze accessibilityRole="button" accessibilityLabel="Other snacks" accessibilityHint={`${done.length ? `${count(minutes, 'minute')} done today. ` : ''}See every five-minute snack.`} onPress={stage.snack} style={k.offerWords}>
       <View style={k.offerHead}>
-        {done.length > 0 && <Icon name="check" size={18} tint={deep.honey} />}
+        {done.length > 0 && <Icon name="check" size={18} tint={mist.accent} />}
         <T kind="action" numberOfLines={lines} style={s.shrink}>{done.length ? `${minutes} min done today` : 'Have 5 minutes?'}</T>
         {!tight && more}
       </View>
       {tight ? more : <T kind="detail" numberOfLines={lines} style={s.soft}>{done.length ? `Another? ${next.name}` : `${next.name}, ${isBare(next) ? 'no equipment' : 'with dumbbells'}`}</T>}
     </Squeeze>
     <Squeeze accessibilityRole="button" accessibilityLabel={`Start ${next.name} now`} accessibilityHint={`${next.line}. About 5 minutes.`} onPress={() => stage.play(next.id)} style={k.offerGo}>
-      <Icon name="play" size={20} tint={deep.honey} />
+      <Icon name="play" size={20} tint={mist.accent} />
     </Squeeze>
   </Arrive>;
 }

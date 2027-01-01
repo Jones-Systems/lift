@@ -64,7 +64,7 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
         const words = <>
           <View style={[p.chipBack, !!done && p.chipDone, on && p.chipOn]} />
           <View style={s.inline}>
-            {done && <Icon name="check" size={14} tint={color.limeInk} />}
+            {done && <Icon name="check" size={14} tint={color.doneInk} />}
             <T kind="small" style={ink || (done ? undefined : s.muted)}>Set {i + 1}</T>
           </View>
           <Pop mark={set.reps + '/' + set.kg}><T kind="label" style={ink}>{set.kg === null ? set.reps + ' reps' : `${loadText(set.kg, unit)} × ${set.reps}`}</T></Pop>

@@ -44,17 +44,14 @@ export function Grip() {
   </Svg>;
 }
 
-/** The deep panel the main chart stands on, lit like the screens you move on. */
+/** The raised panel the main chart stands on. */
 export function Field({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  return <View style={[p.field, style]}>
-    <View aria-hidden style={p.slab}><Light tone="deep" /></View>
-    {children}
-  </View>;
+  return <View style={[p.field, style]}>{children}</View>;
 }
 
 /** One choice out of a few. The marker stretches toward the new choice, then lets go. */
-export function Switch<V extends string>({ options, value, onChange, names, field }: {
-  options: readonly V[]; value: V; onChange(value: V): void; names?: Record<V, string>; field?: boolean;
+export function Switch<V extends string>({ options, value, onChange, names }: {
+  options: readonly V[]; value: V; onChange(value: V): void; names?: Record<V, string>;
 }) {
   const quiet = useReduceMotion();
   const { scale, width: page } = useLayout();
@@ -74,13 +71,13 @@ export function Switch<V extends string>({ options, value, onChange, names, fiel
   const moving = useAnimatedStyle(() => ({
     width: one * (1 + Math.abs(head.value - tail.value)), transform: [{ translateX: Math.min(head.value, tail.value) * one }],
   }));
-  return <View style={[p.switch, field ? p.switchField : p.switchPage, large && p.switchTall]} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+  return <View style={[p.switch, p.switchPage, large && p.switchTall]} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {!large && width > 0 && <Animated.View pointerEvents="none" style={[p.marker, moving]} />}
     {options.map(option => {
       const on = option === value;
       return <Pressable key={option} accessibilityRole="button" accessibilityLabel={names?.[option] ?? option} {...chosenState(on)}
         onPress={() => onChange(option)} style={({ pressed }) => [p.option, large && p.optionTall, on && (large || !width) && p.optionOn, pressed && s.pressed]}>
-        <T kind="label" style={[s.centered, word, on ? s.accent : field ? p.ice : s.muted]}>{names?.[option] ?? option}</T>
+        <T kind="label" style={[s.centered, word, on ? s.accent : s.muted]}>{names?.[option] ?? option}</T>
       </Pressable>;
     })}
   </View>;

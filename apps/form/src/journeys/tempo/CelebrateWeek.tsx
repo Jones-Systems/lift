@@ -7,7 +7,7 @@ import type { Day, Journey } from '../model';
 import { count } from '../progress/records';
 import { Icon } from './Icon';
 import { r, show } from './receipt.tokens';
-import { color, deep, s } from './tokens';
+import { color, mist, s } from './tokens';
 import { T } from './ui';
 
 /** A day fills from its base when it has a workout in it. Today comes last, as the total arrives. */
@@ -23,9 +23,9 @@ function DayMark({ day, index, low }: { day: Day; index: number; low: boolean })
   return <View style={r.day} accessible accessibilityLabel={`${dayText(day.iso, { weekday: 'long' })}, ${day.done ? 'done' : day.planned ? 'planned' : 'no workout'}${day.today ? ', today' : ''}`}>
     <View style={[r.dayMark, low && r.dayMarkShort, !day.done && day.planned && r.dayPlanned]}>
       <Animated.View style={[r.dayFill, fill]} />
-      {day.done && <Animated.View style={mark}><Icon name="check" size={20} tint={color.ink} /></Animated.View>}
+      {day.done && <Animated.View style={mark}><Icon name="check" size={20} tint={color.surface} /></Animated.View>}
     </View>
-    <T kind="tab" maxFontSizeMultiplier={1.2} style={{ color: day.today ? deep.ink : deep.soft }}>{day.name}</T>
+    <T kind="tab" maxFontSizeMultiplier={1.2} style={{ color: day.today ? mist.ink : mist.soft }}>{day.name}</T>
   </View>;
 }
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { dayText } from '../dates';
 import type { Journey } from '../model';
-import { OnLight } from './Ground';
+import { OnPaper } from './Ground';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { useScreenName } from './report';
@@ -52,7 +52,7 @@ export function ReminderNotice({ j, start, back, reminders }: { j: Journey; star
       {tight && <View style={r.lockTight}>{time}</View>}
     </View>
     {tight ? <T kind="label" style={[s.soft, r.lockDay]}>{day}</T> : <View style={r.lock} accessible><T kind="label" style={s.soft}>{day}</T>{time}</View>}
-    <Arrive key={answer?.kind ?? 'ask'} from="below"><OnLight><View style={[s.card, r.notice, tight && r.noticeTight]}>
+    <Arrive key={answer?.kind ?? 'ask'} from="below"><OnPaper><View style={[s.card, r.notice, tight && r.noticeTight]}>
       <View style={r.noticeHead}>
         <View style={r.mark}><Icon name="mark" size={16} tint={color.surface} /></View>
         <T kind="small" style={[s.muted, s.fill]}>Form</T>
@@ -76,7 +76,7 @@ export function ReminderNotice({ j, start, back, reminders }: { j: Journey; star
           </View>
         </View>
       </>}
-    </View></OnLight></Arrive>
+    </View></OnPaper></Arrive>
     <View style={[r.lockLinks, tight && r.lockLinksTight]}>
       {answer && rules.state !== 'on' ? null : <Quiet label="Turn these off" onPress={() => act('off', { state: 'off', later: undefined, paused: undefined })} />}
       <Quiet label="Reminder choices" onPress={reminders} />

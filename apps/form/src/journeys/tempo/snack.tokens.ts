@@ -1,12 +1,12 @@
 import { StyleSheet } from 'react-native';
-import { color, deep } from './tokens';
+import { color, mist } from './tokens';
 
 const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
 
 /** A switch that is off still has to be found: at least 3 to 1 against what it stands on. */
-const offDeep = '#B4C8C1', offLight = '#6C7D76';
+const off = '#6C7D76';
 
 export const snackShape = { short: 720, edge: 22, narrow: 380, /** Least height worth giving the person at ease. */ room: 150 } as const;
 
@@ -18,16 +18,16 @@ export const k = StyleSheet.create({
   barText: { flex: 1, alignItems: 'center', minWidth: 0 },
 
   // Follow the time, or count reps.
-  modes: { ...row, ...round, alignItems: 'stretch', marginHorizontal: 22, padding: 4, backgroundColor: deep.well },
+  modes: { ...row, ...round, alignItems: 'stretch', marginHorizontal: 22, padding: 4, backgroundColor: mist.well },
   mode: { ...center, ...round, flexGrow: 1, flexBasis: 0, minHeight: 48, paddingHorizontal: 10, paddingVertical: 6 },
-  modeOn: { backgroundColor: deep.cardStrong },
+  modeOn: { backgroundColor: mist.card },
   modesTight: { flex: 1, marginHorizontal: 0 },
 
   how: { paddingHorizontal: 22, paddingTop: 14, gap: 2 },
   howShort: { paddingTop: 8 },
   figure: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 88 },
   weight: { ...row, alignSelf: 'center', gap: 6 },
-  weightKey: { ...center, ...round, width: 48, height: 48, backgroundColor: deep.cardStrong },
+  weightKey: { ...center, ...round, width: 48, height: 48, backgroundColor: mist.cardStrong },
   weightText: { minWidth: 118, textAlign: 'center' },
 
   clock: { ...row, justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, paddingHorizontal: 22 },
@@ -38,11 +38,11 @@ export const k = StyleSheet.create({
   over: { paddingHorizontal: 22, paddingBottom: 14, gap: 2 },
   right: { textAlign: 'right' },
   rail: { flexDirection: 'row', gap: 5, paddingHorizontal: 22, marginTop: 2 },
-  railPart: { flexGrow: 1, flexBasis: 0, height: 6, ...round, overflow: 'hidden', backgroundColor: deep.rule },
-  railFill: { height: '100%', ...round, backgroundColor: deep.honey },
+  railPart: { flexGrow: 1, flexBasis: 0, height: 6, ...round, overflow: 'hidden', backgroundColor: mist.rule },
+  railFill: { height: '100%', ...round, backgroundColor: mist.accent },
   keys: { ...row, gap: 12, paddingHorizontal: 22, paddingTop: 18 },
   keysShort: { paddingTop: 10 },
-  key: { ...round, ...center, width: 60, height: 60, backgroundColor: deep.cardStrong },
+  key: { ...round, ...center, width: 60, height: 60, backgroundColor: mist.cardStrong },
   main: { flex: 1 },
 
   // Numbers stand on light, as they do in a workout.
@@ -53,9 +53,9 @@ export const k = StyleSheet.create({
   setRow: { flexDirection: 'row', flexGrow: 1, gap: 6, paddingHorizontal: 22, paddingVertical: 4 },
   set: { flexGrow: 1, flexShrink: 0, minWidth: 80, minHeight: 60, justifyContent: 'center', borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 8, paddingVertical: 7, alignItems: 'center',
     backgroundColor: color.neutral, borderWidth: 2, borderColor: color.neutral },
-  setDone: { backgroundColor: color.limeSoft, borderColor: color.limeSoft },
+  setDone: { backgroundColor: color.doneSoft, borderColor: color.doneSoft },
   setNow: { borderColor: color.action },
-  setInk: { color: color.limeInk },
+  setInk: { color: color.doneInk },
   setHead: { ...row, gap: 6 },
   setAdd: { flexGrow: 0, minWidth: 54, paddingHorizontal: 6 },
   fields: { paddingHorizontal: 22 },
@@ -74,14 +74,12 @@ export const k = StyleSheet.create({
   choice: { ...row, gap: 12, minHeight: 80, paddingVertical: 8 },
   choicePicture: { width: 88, height: 84, marginLeft: -18, marginRight: -8, marginVertical: -8 },
   choiceText: { flex: 1, minWidth: 0, gap: 1 },
-  play: { ...round, ...center, width: 48, height: 48, backgroundColor: deep.cardStrong },
+  play: { ...round, ...center, width: 48, height: 48, backgroundColor: mist.cardStrong },
   toggle: { ...row, gap: 14, minHeight: 56, justifyContent: 'space-between' },
-  track: { ...round, width: 56, height: 32, justifyContent: 'center', paddingHorizontal: 2, borderWidth: 2, borderColor: offDeep, backgroundColor: deep.well },
-  trackLight: { borderColor: offLight, backgroundColor: color.ground },
-  trackOn: { borderColor: deep.honey, backgroundColor: deep.honey },
-  trackOnLight: { borderColor: color.action, backgroundColor: color.action },
+  track: { ...round, width: 56, height: 32, justifyContent: 'center', paddingHorizontal: 2, borderWidth: 2, borderColor: off, backgroundColor: color.ground },
+  trackOn: { borderColor: color.action, backgroundColor: color.action },
   knob: { ...round, width: 24, height: 24, backgroundColor: color.surface },
-  knobOff: { backgroundColor: offDeep }, knobOffLight: { backgroundColor: offLight }, knobOn: { backgroundColor: deep.low },
+  knobOff: { backgroundColor: off },
 
   // What was done.
   top: { paddingTop: 18, gap: 4 },
@@ -108,7 +106,7 @@ export const k = StyleSheet.create({
   offerWords: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 64, paddingLeft: 20, paddingRight: 10, paddingVertical: 6, gap: 2 },
   offerHead: { ...row, gap: 12 },
   offerMore: { ...row, gap: 2 },
-  offerGo: { ...round, ...center, width: 56, height: 56, backgroundColor: deep.cardStrong },
+  offerGo: { ...round, ...center, width: 56, height: 56, backgroundColor: mist.cardStrong },
 });
 
 export const r = StyleSheet.create({
@@ -120,7 +118,7 @@ export const r = StyleSheet.create({
   flushLeft: { alignSelf: 'flex-start', paddingHorizontal: 0, marginTop: 10 },
   note: { marginTop: 18, marginBottom: 8 },
   choice: { gap: 10 },
-  undo: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 56, marginTop: 12, marginBottom: 6, paddingLeft: 18, paddingRight: 6, borderRadius: 20, borderCurve: 'continuous', backgroundColor: color.limeSoft },
+  undo: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 56, marginTop: 12, marginBottom: 6, paddingLeft: 18, paddingRight: 6, borderRadius: 20, borderCurve: 'continuous', backgroundColor: color.doneSoft },
   status: { marginTop: 12, gap: 4 },
   statusKeys: { ...row, flexWrap: 'wrap', gap: 10, marginTop: 12 },
   part: { marginTop: 28, gap: 10 },
@@ -138,10 +136,10 @@ export const r = StyleSheet.create({
   dayFace: { ...center, borderRadius: 24, borderCurve: 'continuous', flexGrow: 1, minHeight: 56, backgroundColor: color.neutral },
 
   lock: { alignItems: 'center', paddingTop: 26, paddingBottom: 34, gap: 2 },
-  lockTime: { fontSize: 88, lineHeight: 92 },
+  lockTime: { fontSize: 74, lineHeight: 88 },
   // Small phones and larger text: the clock moves up beside Close, so every answer stays in view.
   lockTight: { flex: 1, alignItems: 'center', paddingRight: 48 },
-  lockTimeTight: { fontSize: 48, lineHeight: 52 },
+  lockTimeTight: { fontSize: 42, lineHeight: 52 },
   lockDay: { textAlign: 'center', marginTop: -4, marginBottom: 12 },
   notice: { padding: 18, gap: 12, backgroundColor: color.surface },
   noticeTight: { padding: 14, gap: 8 },

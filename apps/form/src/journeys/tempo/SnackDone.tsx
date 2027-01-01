@@ -6,7 +6,7 @@ import { monday } from '../dates';
 import type { Journey } from '../model';
 import { count, weightText } from '../progress/records';
 import { shownLoad } from './load';
-import { OnLight } from './Ground';
+import { OnPaper } from './Ground';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { Fields } from './Movement';
@@ -19,7 +19,7 @@ import { AtEase, SnackWeek } from './SnackWeek';
 import { creditDay, planOf, todayOf, workoutName } from './SnackCredits';
 import { snackLifted } from './stats';
 import { loadText, useExtras, type Snack, type SnackSet } from './store';
-import { deep, s } from './tokens';
+import { mist, s } from './tokens';
 import { Action, Page, T } from './ui';
 
 const groupsOf = (snack: Snack) => [...new Set((snack.sets ?? []).map(set => set.movement))]
@@ -120,15 +120,15 @@ export function SnackDone({ j, id, brief, close, another, reminders }: { j: Jour
       <Squeeze accessibilityRole="button" accessibilityLabel={`${moveName(movement)}, ${setsText(own, unit)}. Change reps${own[0].kg === null ? '' : ' or weight'}`} onPress={() => edit(movement)} style={k.doneRow}>
         <View style={k.doneText}><T kind="label">{whole(moveName(movement))}</T></View>
         <T kind="detail" style={s.soft}>{setsText(own, unit)}</T>
-        <Icon name="edit" size={18} tint={deep.soft} />
+        <Icon name="edit" size={18} tint={mist.soft} />
       </Squeeze>
     </Arrive>)}</View>}
 
-    {!!day && (lines.length > 0 || on) && <Arrive index={2} from="below" style={[s.deepCard, k.credit]}>
+    {!!day && (lines.length > 0 || on) && <Arrive index={2} from="below" style={[s.mistCard, k.credit]}>
       {given?.session ? <T kind="label">{`Already in ${workoutName(day, today)}`}</T>
         : <Switch label={`Count toward ${workoutName(day, today)}`} value={on} onChange={next => credit(snack.id, next ? day : null)} />}
       {lines.map(line => <View key={line.id} style={k.creditLine}>
-        <View style={k.creditMark}><Icon name={on ? 'check' : 'next'} size={18} tint={on ? deep.honey : deep.soft} /></View>
+        <View style={k.creditMark}><Icon name={on ? 'check' : 'next'} size={18} tint={on ? mist.accent : mist.soft} /></View>
         <T kind="detail" style={[s.shrink, on ? null : s.soft]}>{`${whole(line.from)} ${on ? 'will' : 'can'} count as ${line.part}${line.to}.`}</T>
       </View>)}
       {on && !given?.session && guessed && <T kind="detail" style={s.soft}>{`${guess.length === 1 ? `We’ll write down about ${guess[0]} reps a set.` : 'We’ll put in a likely number of reps.'} Tap an exercise above to change that.`}</T>}
@@ -146,6 +146,6 @@ export function SnackDone({ j, id, brief, close, another, reminders }: { j: Jour
         </View>
       </>}
     </Arrive>}
-    {editing && <OnLight><Numbers j={j} snack={snack} movement={editing} close={() => edit(null)} /></OnLight>}
+    {editing && <OnPaper><Numbers j={j} snack={snack} movement={editing} close={() => edit(null)} /></OnPaper>}
   </Page>;
 }

@@ -130,11 +130,11 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
                       : page === 'week' || page === 'reschedule' || page === 'shorten' ? <WeekPage j={j}>{children}</WeekPage>
                         : page === 'guide' || page === 'cues' ? <GuidePage j={j}>{children}</GuidePage>
                           : page === 'library' ? <Library j={j} find={find} set={setFind} /> : children;
-  // Deep while you move, light while you plan or read.
-  const tone: ToneName = page === 'today' || page === 'workout' || page === 'receipt' ? 'deep' : 'light';
+  // A cool mist while you move, paper while you plan or read.
+  const tone: ToneName = page === 'today' || page === 'workout' || page === 'receipt' ? 'mist' : 'paper';
   // A snack covers the page and its tabs, and gives them back as they were. A workout always comes first.
   const top = j.data.active ? undefined : over[over.length - 1];
-  const above: ToneName = top?.at === 'reminders' ? 'light' : 'deep';
+  const above: ToneName = top?.at === 'reminders' ? 'paper' : 'mist';
   return <Layout.Provider value={layout}>
     <ExtrasProvider data={j.data} memory={temporary} ended={temporary && opening === 'snackdone'}>
       <Stage.Provider value={stage}>

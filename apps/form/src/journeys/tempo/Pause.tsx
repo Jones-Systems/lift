@@ -5,7 +5,7 @@ import type { Journey, Training } from '../model';
 import type { Move } from '../port';
 import { count } from '../progress/records';
 import { displayNumber } from '../wheel/model';
-import { OnLight } from './Ground';
+import { OnPaper } from './Ground';
 import { Icon, type SymbolName } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import type { Ease } from './Rest';
@@ -75,7 +75,7 @@ export function PauseSheet({ j, run, move, number, others, open, onClose, load, 
   const softer = j.data.catalog.find(guide => guide.id === gentler[move.id]);
   const left = need - setsOf(run.session, move).length;
   const change = (label: string, choice: Help) => <Action kind="chip" style={w.helpKey} label={label} reason={reason} onPress={leave(() => help(choice))} />;
-  return <OnLight><Sheet open={open} onClose={leave(() => {})} name="pause" title="Workout paused"
+  return <OnPaper><Sheet open={open} onClose={leave(() => {})} name="pause" title="Workout paused"
     footer={<Action label="Keep going" icon="play" onPress={leave(() => {})} />}>
     <View style={w.state}>
       <T>{working ? `${move.name}, set ${number} of ${need}.` : run.editing ? `Changing a set of ${run.move.name}.` : 'Every exercise is done.'}</T>
@@ -100,5 +100,5 @@ export function PauseSheet({ j, run, move, number, others, open, onClose, load, 
       <Action kind="link" label="End workout" hint="Look over your sets, then save the workout." style={!large && s.expand} onPress={leave(() => j.go('finish'))} />
       <Action kind="link" label="Save and come back later" style={!large && w.wider} onPress={leave(j.leave)} reason={reason} />
     </View>
-  </Sheet></OnLight>;
+  </Sheet></OnPaper>;
 }

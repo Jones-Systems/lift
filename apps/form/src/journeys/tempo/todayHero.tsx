@@ -14,7 +14,7 @@ import { moveName } from './SnackModel';
 import { useSnack } from './SnackOffer';
 import { useStage } from './stage';
 import { targetsFor, useExtras } from './store';
-import { color, deep, kit, s } from './tokens';
+import { color, mist, kit, s } from './tokens';
 import { heroShape, todayKit as t } from './today.tokens';
 import { Along, News } from './todayBand';
 import { setLine } from './Track';
@@ -35,7 +35,7 @@ function nameFace(name: string, column: number, scale: number, small = false) {
 export function Quiet({ label, icon, ink, onPress, reason, testID, spoken }: {
   label: string; icon?: SymbolName; ink?: string; onPress(): void; reason?: string; testID?: string; spoken?: string;
 }) {
-  const tint = ink ?? (useTone() === 'deep' ? deep.ink : color.ink);
+  const tint = ink ?? (useTone() === 'mist' ? mist.ink : color.ink);
   return <Squeeze accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason} accessibilityHint={reason}
     testID={testID} onPress={() => { if (!reason) onPress(); }} style={t.quiet}>
     {icon && <Icon name={icon} size={18} tint={tint} />}<T kind="label" style={{ color: tint }}>{label}</T>
@@ -52,11 +52,11 @@ function Go({ label, hint, onPress, reason }: { label: string; hint?: string; on
     const timer = setTimeout(() => last(true), heroShape.patience);
     return () => clearTimeout(timer);
   }, [waiting]);
-  const shut = waiting && lasting, ink = shut ? deep.soft : color.ink;
+  const shut = waiting && lasting, ink = shut ? mist.soft : color.surface;
   return <View style={t.heroAction}>
     <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityHint={reason ?? hint} accessibilityState={{ disabled: waiting }} aria-disabled={waiting}
       disabled={Platform.OS !== 'web' && waiting} testID="primary" {...(Platform.OS === 'web' && waiting ? { 'aria-describedby': id, tabIndex: 0 as const } : {})}
-      onPress={() => { if (!reason) onPress(); }} style={[s.button, s.primary, t.go, kit.darkPrimary, shut && kit.darkSecond]}>
+      onPress={() => { if (!reason) onPress(); }} style={[s.button, s.primary, t.go, shut && kit.mistSecond]}>
       <Icon name="play" size={20} tint={ink} />
       <T kind="action" style={[s.shrink, s.centered, { color: ink }]}>{label}</T>
     </Squeeze>
@@ -74,7 +74,7 @@ function Steps({ session, now }: { session: Session; now?: Move }) {
       const done = logged(move), full = done >= move.sets, current = move.key === now?.key;
       return <React.Fragment key={move.key}>
         <Along index={i}><Pop mark={full} style={[t.stepMark, current && t.stepNow, full && t.stepDone]}>
-          {full ? <Icon name="check" size={18} /> : <T kind="digit" maxFontSizeMultiplier={1.2} style={current ? t.stepInk : s.soft}>{i + 1}</T>}
+          {full ? <Icon name="check" size={18} tint={color.surface} /> : <T kind="digit" maxFontSizeMultiplier={1.2} style={current ? t.stepInk : s.soft}>{i + 1}</T>}
         </Pop></Along>
         <View style={t.ticks}>{Array.from({ length: move.sets }, (_, n) =>
           <Pop key={n} mark={n < done} style={[t.tick, n < done ? t.tickDone : current && n === done && t.tickNow]} />)}</View>
@@ -125,7 +125,7 @@ function Rest({ j, plan, reason }: { j: Journey; plan: Routine; reason?: string 
         <T kind="display" testID="session" accessibilityRole="header" style={nameFace(title, column, scale, tight || small)}>{title}</T>
         {!sample ? <T kind="label" style={t.heroFacts}>{plan.name} is ready if you want it.</T>
           : done.length ? <View style={t.heroDone}>
-            <Icon name="check" size={18} tint={deep.honey} />
+            <Icon name="check" size={18} tint={mist.accent} />
             <T kind="label" accessibilityLiveRegion="polite">{spent} min done{tight ? '' : ' today'}</T>
             <Quiet label="Undo" spoken={`Undo ${done[done.length - 1].name}`} onPress={() => removeSnack(done[done.length - 1].id)} />
           </View> : <T kind="label" style={[!tight && t.factsTop, t.heroFacts]}>{next.name}, {next.minutes} min</T>}
@@ -170,7 +170,7 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
       <View style={[t.heroTop, t.heroTopShort, tight && t.heroTopTight]}>
         <Art move={next ?? plan.moves[plan.moves.length - 1]} small />
         <View style={{ width: column }}>
-          <T kind="label" testID="session" style={[s.honey, t.heroFacts]}>{plan.name}, in progress</T>
+          <T kind="label" testID="session" style={[s.accent, t.heroFacts]}>{plan.name}, in progress</T>
           <T kind="display" accessibilityRole="header" style={nameFace(title, column, scale, tight || short)}>{title}</T>
           <T kind="label" style={[s.top8, t.heroFacts]}>{detail ?? 'Open it to finish.'}</T>
         </View>
@@ -199,8 +199,8 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
       <Art move={(saved?.routine ?? plan).moves[0]} />
       <View style={{ width: column }}>
         {!!kicker && <View style={t.kicker}>
-          {!!day?.done && <Icon name="check" size={18} tint={deep.honey} />}
-          <T kind="label" style={s.honey}>{kicker}</T>
+          {!!day?.done && <Icon name="check" size={18} tint={mist.accent} />}
+          <T kind="label" style={s.accent}>{kicker}</T>
         </View>}
         <T kind="display" testID="session" accessibilityRole="header" style={nameFace(title, column, scale, tight || short)}>{title}</T>
         <T kind="label" style={[!tight && t.factsTop, t.heroFacts]}>{saved ? `${count(saved.sets.length, 'set')} · ${spentText([saved])}`

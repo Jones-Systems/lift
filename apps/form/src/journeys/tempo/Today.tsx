@@ -9,7 +9,7 @@ import { CrewLanes } from './CrewLanes';
 import { Icon } from './Icon';
 import { Squeeze } from './motion';
 import { SnackOffer } from './SnackOffer';
-import { deep, kit, s } from './tokens';
+import { mist, kit, s } from './tokens';
 import { heroShape, todayKit as t } from './today.tokens';
 import { Hero, isRest } from './todayHero';
 import { Action, Page, pending, T } from './ui';
@@ -42,12 +42,12 @@ function Next({ j }: { j: Journey }) {
   const facts = [row.time && row.time.kind !== 'any' && timeText(row.time), plan && plan.minutes + '\u00a0min',
     first && first.name + (others.length ? ` and ${others.length}\u00a0more` : '')].filter(Boolean);
   return <Squeeze accessibilityRole="button" accessibilityLabel={`Next workout. ${when}, ${[row.planName, ...facts].join(', ')}`}
-    accessibilityHint="Opens that day in your week." onPress={() => j.go('week', { date: row.date })} style={[s.deepCard, t.next]}>
+    accessibilityHint="Opens that day in your week." onPress={() => j.go('week', { date: row.date })} style={[s.mistCard, t.next]}>
     <View style={t.nextWords}>
       <T kind="action">{when}: {row.planName}</T>
       {!!facts.length && <T kind="detail" style={s.soft}>{facts.join(' · ')}</T>}
     </View>
-    <Icon name="next" size={18} tint={deep.ink} />
+    <Icon name="next" size={18} tint={mist.ink} />
   </Squeeze>;
 }
 
@@ -62,8 +62,8 @@ export function Today({ j }: { j: Journey }) {
   return <Page id="tempo-today" tab flush>
     <View style={t.header}>
       <T testID="heading" accessibilityRole="header" kind="page">Today</T>
-      <Squeeze accessibilityRole="button" accessibilityLabel={name ? `Settings for ${name}` : 'Settings'} onPress={() => j.go('settings')} style={[s.circle, kit.darkSecond]}>
-        {name ? <T kind="action">{Array.from(name)[0].toUpperCase()}</T> : <Icon name="person" tint={deep.ink} />}
+      <Squeeze accessibilityRole="button" accessibilityLabel={name ? `Settings for ${name}` : 'Settings'} onPress={() => j.go('settings')} style={[s.circle, kit.mistSecond]}>
+        {name ? <T kind="action">{Array.from(name)[0].toUpperCase()}</T> : <Icon name="person" tint={mist.ink} />}
       </Squeeze>
     </View>
     {/* The credit is always on the page, and always below the first screen. */}

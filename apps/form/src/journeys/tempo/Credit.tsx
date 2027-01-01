@@ -7,5 +7,5 @@ import { T } from './ui';
 
 /** Who made the anatomy behind the 3D person. Every page that shows them says so. */
 export function Credit({ style }: { style?: StyleProp<TextStyle> }) {
-  return <T kind="credit" style={[useTone() === 'deep' ? s.soft : s.muted, kit.credit, style]}>3D body: {figure.body}. Anatomy: {figure.attribution}.</T>;
+  return <T kind="credit" style={[useTone() === 'mist' ? s.soft : s.muted, kit.credit, style]}>3D body: {figure.body}. Anatomy: {figure.attribution}.</T>;
 }

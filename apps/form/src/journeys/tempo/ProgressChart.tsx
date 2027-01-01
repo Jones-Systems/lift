@@ -23,8 +23,8 @@ function BigNumber({ value, metric, unit }: { value: number; metric: Metric; uni
   const text = digits(value, metric);
   const size = bigNumber(text, width - 44 - 64 * scale, scale);
   return <View style={p.figureRow} accessible accessibilityLabel={`${text} ${unit}`}>
-    <T kind="giant" style={[p.white, size]}>{shown === value ? text : digits(Math.round(shown), metric)}</T>
-    <T kind="label" style={p.ice}>{unit}</T>
+    <T kind="giant" style={size}>{shown === value ? text : digits(Math.round(shown), metric)}</T>
+    <T kind="label" style={s.muted}>{unit}</T>
   </View>;
 }
 
@@ -116,44 +116,44 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
   const change = (next: SpanName) => { choose(next); setBack(0); pick(undefined); };
 
   return <Field>
-    <Switch options={spans} value={name} onChange={change} field />
+    <Switch options={spans} value={name} onChange={change} />
     <View style={p.period}>
       <View style={p.periodName} accessibilityLiveRegion="polite">
-        <T kind="sub" accessibilityRole="header" style={p.white}>{row ? row.name : span.title}</T>
+        <T kind="sub" accessibilityRole="header">{row ? row.name : span.title}</T>
       </View>
       {!lifetime && <View style={p.arrows}>
         {([[-1, 'Earlier', canBack], [1, 'Later', canNext]] as const).map(([by, label, can]) => <Squeeze key={label} accessibilityRole="button"
           accessibilityLabel={`${label} ${name.toLowerCase()}`} accessibilityState={{ disabled: !can }} disabled={!can} onPress={() => move(by)}
           style={[p.arrow, !can && p.arrowOff]}>
-          <Icon name={by < 0 ? 'back' : 'next'} size={20} tint={color.surface} />
+          <Icon name={by < 0 ? 'back' : 'next'} size={20} tint={color.action} />
         </Squeeze>)}
       </View>}
     </View>
     <BigNumber value={value} metric={metric} unit={metric === 'lifted' ? unit : metric === 'minutes' ? 'min' : Math.round(value) === 1 ? 'session' : 'sessions'} />
     <View style={p.compare}>
       {!row && !lifetime && versus.trend !== 'none' && <View style={[p.trend, versus.trend === 'up' ? p.trendUp : p.trendCalm]}>
-        <Icon name={versus.trend === 'up' ? 'up' : versus.trend === 'level' ? 'check' : 'down'} size={14} tint={versus.trend === 'up' ? color.ink : color.surface} />
+        <Icon name={versus.trend === 'up' ? 'up' : versus.trend === 'level' ? 'check' : 'down'} size={14} tint={versus.trend === 'up' ? color.surface : color.action} />
       </View>}
-      <T kind="detail" style={[p.white, s.shrink]}>{note}</T>
+      <T kind="detail" style={s.shrink}>{note}</T>
     </View>
     <Animated.View ref={ref as never} {...(lifetime ? {} : pan.panHandlers)} style={[Platform.OS === 'web' && { touchAction: 'pan-y' } as never, !quiet && pulled]}>
-      {lifetime && span.buckets.length > 1 ? <ChartLine key={metric} label={`${metricName[metric]} since you began`} height={plot} floor low={0} high={Math.max(1, whole(total))} inks={inks.field} seen={seen}
+      {lifetime && span.buckets.length > 1 ? <ChartLine key={metric} label={`${metricName[metric]} since you began`} height={plot} floor low={0} high={Math.max(1, whole(total))} inks={inks} seen={seen}
         points={span.buckets.map((item, i) => ({ key: item.key, label: item.label, spoken: spoken(item, i) }))}
-        layers={snacks ? [{ values: running.map(size => size.main), tint: inks.field.main, wash: true }, { values: running.map(whole), tint: inks.field.snack, edge: inks.field.edge, wash: true }]
-          : [{ values: running.map(whole), tint: inks.field.main, wash: true }]}
+        layers={snacks ? [{ values: running.map(size => size.main), tint: inks.main, wash: true }, { values: running.map(whole), tint: inks.snack, edge: inks.edge, wash: true }]
+          : [{ values: running.map(whole), tint: inks.main, wash: true }]}
         picked={picked} onPick={pick} ends={[digits(whole(running[0]), metric), digits(whole(running[running.length - 1]), metric)]} />
-        : <ChartBars key={name} height={plot} columns={columns} inks={inks.field} seen={seen} picked={picked} onPick={pick} testID="progress-bars" />}
+        : <ChartBars key={name} height={plot} columns={columns} inks={inks} seen={seen} picked={picked} onPick={pick} testID="progress-bars" />}
     </Animated.View>
     <View style={p.picks}>
       {metrics.map(item => {
         const on = item === metric, size = digits(whole(amountOf(inside, item)), item);
         return <Squeeze key={item} accessibilityRole="button" accessibilityLabel={`${metricName[item]}, ${amountText(whole(amountOf(inside, item)), item, unit)}`}
           {...chosenState(on)} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, on && p.pickOn]}>
-          <T kind="label" style={on ? s.accent : p.white}>{size + (item === 'lifted' ? '\u00a0' + unit : '')}</T>
-          <T kind="small" style={on ? p.ink : p.ice}>{metricName[item]}</T>
+          <T kind="label" style={on ? s.white : undefined}>{size + (item === 'lifted' ? '\u00a0' + unit : '')}</T>
+          <T kind="small" style={on ? s.white : s.muted}>{metricName[item]}</T>
         </Squeeze>;
       })}
     </View>
-    {snacks && <Legend inks={inks.field} main={`Workouts · ${sized((row ? sizes[open] : total).main)}`} snack={`Exercise snacks · ${sized((row ? sizes[open] : total).snack)}`} />}
+    {snacks && <Legend inks={inks} main={`Workouts · ${sized((row ? sizes[open] : total).main)}`} snack={`Exercise snacks · ${sized((row ? sizes[open] : total).snack)}`} />}
   </Field>;
 }

@@ -8,7 +8,6 @@ import type { Day } from '../model';
 import type { Entry, Move, Session, Unit } from '../port';
 import { count } from '../progress/records';
 import { targetText } from '../shared/Workout';
-import { useTone } from './Ground';
 import { Icon } from './Icon';
 import { loadText, planText, type SetTarget } from './store';
 import { color, s, spring } from './tokens';
@@ -42,11 +41,10 @@ export const spentText = (sessions: Session[]) => `${sessions.reduce((sum, sessi
 
 /** A day's state as a shape: a check, a ring, a dashed ring or a short dash. */
 export function StateMark({ status }: { status: DayStatus }) {
-  const skin = daySkin[useTone()];
-  if (status === 'done') return <View style={[t.mark, t.markDone]}><Icon name="check" size={15} /></View>;
-  if (status === 'planned') return <View style={[t.mark, t.markPlanned, { borderColor: skin.ring }]} />;
-  if (status === 'missed') return <View style={[t.mark, t.markMissed, { borderColor: skin.soft }]} />;
-  return <View style={[t.markRest, { backgroundColor: skin.dash }]} />;
+  if (status === 'done') return <View style={[t.mark, t.markDone]}><Icon name="check" size={15} tint={color.surface} /></View>;
+  if (status === 'planned') return <View style={[t.mark, t.markPlanned, { borderColor: daySkin.ring }]} />;
+  if (status === 'missed') return <View style={[t.mark, t.markMissed, { borderColor: daySkin.soft }]} />;
+  return <View style={[t.markRest, { backgroundColor: daySkin.dash }]} />;
 }
 
 type MarkProps = {
@@ -55,19 +53,18 @@ type MarkProps = {
   snack: number; below: boolean; hint?: string; select(): void; grab?(): void; letGo(): void;
 };
 function DayMark({ day, status, chosen, expanded, blocked, origin, lent, order, snack, below, hint, select, grab, letGo }: MarkProps) {
-  const skin = daySkin[useTone()];
   const { scale, large } = useLayout();
   // Seven columns leave little room to grow, so larger text stops before the numbers touch.
   const grow = Math.min(scale, line.grow), sized = (face: { fontSize: number; lineHeight: number }) => ({ fontSize: face.fontSize * grow, lineHeight: face.lineHeight * grow });
-  const rest = status === 'open' || status === 'skipped', minutes = snack > 0 && <T kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1} style={[sized(line.minutes), { color: skin.now }]}>{snack} min</T>;
-  const ink = day.today ? skin.now : rest ? skin.soft : skin.ink;
+  const rest = status === 'open' || status === 'skipped', minutes = snack > 0 && <T kind="caption" maxFontSizeMultiplier={1.2} numberOfLines={1} style={[sized(line.minutes), { color: daySkin.now }]}>{snack} min</T>;
+  const ink = day.today ? daySkin.now : rest ? daySkin.soft : daySkin.ink;
   const web = Platform.OS === 'web' ? { 'aria-disabled': blocked, ...(expanded === undefined ? { 'aria-pressed': chosen } : { 'aria-expanded': expanded }) } : null;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${day.today ? 'Today, ' : ''}${dayText(day.iso)}, ${spoken[status]}`}
     accessibilityHint={hint} accessibilityValue={snack ? { text: snack + ' snack minutes' } : undefined}
     accessibilityState={{ selected: chosen, disabled: blocked, expanded }} {...web} disabled={blocked}
     onPress={select} onLongPress={grab} delayLongPress={line.hold} onPressOut={letGo}
     style={({ pressed }) => [s.expand, t.day, blocked && !origin && t.blocked, lent && t.lent, pressed && s.pressed]}>
-    <T kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.centered, { color: day.today ? skin.now : skin.soft }]}>
+    <T kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.centered, { color: day.today ? daySkin.now : daySkin.soft }]}>
       {day.today && !large ? 'Today' : day.name}</T>
     <T kind="value" maxFontSizeMultiplier={1.3} style={[t.number, sized(line.digits), { color: ink }]}>{day.day}</T>
     <Along index={order} style={t.state}>{rest && !origin && minutes || <StateMark status={origin ? 'missed' : status} />}</Along>
@@ -93,7 +90,6 @@ const still = { userSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'pa
 export function WeekLine({ days, today, held, select, opened, blocked, origin, hint, carry, snack }: LineProps) {
   const { width } = useLayout();
   const quiet = useReduceMotion();
-  const skin = daySkin[useTone()];
   const column = (width - 2 * line.gutter) / 7;
   const [grabbed, grab] = useState<{ from: number; to: number } | null>(null);
   const live = useRef({ from: -1, to: -1, moving: false, column, carry, days });
@@ -150,13 +146,13 @@ export function WeekLine({ days, today, held, select, opened, blocked, origin, h
     carry?.over(index, index);
   };
   return <View testID="week" {...pan.panHandlers} style={[t.days, Platform.OS === 'web' && still]}>
-    <Animated.View pointerEvents="none" style={[t.chosen, { width: column - 2 * line.inset }, skin.chosen, travelling]} />
+    <Animated.View pointerEvents="none" style={[t.chosen, { width: column - 2 * line.inset }, daySkin.chosen, travelling]} />
     {days.map((day, i) => <DayMark key={day.iso} day={day} status={statusOf(day, today)} chosen={spot === i} expanded={opened === undefined ? undefined : opened === i}
       blocked={!!blocked?.(day)} origin={origin === day.iso} lent={grabbed?.from === i && grabbed.to !== i} order={i} hint={hint} snack={minutes[i]} below={below}
       select={() => select(i)} grab={carry?.can(day) ? () => pick(i) : undefined}
       // Letting go before moving puts the workout straight back.
       letGo={() => { if (live.current.from === i && !live.current.moving) setTimeout(() => { if (!live.current.moving) release(false); }); }} />)}
-    {grabbed && <Animated.View pointerEvents="none" style={[t.carried, below && t.carriedOver, following]}><Icon name="bell" size={20} tint={color.ink} /></Animated.View>}
+    {grabbed && <Animated.View pointerEvents="none" style={[t.carried, below && t.carriedOver, following]}><Icon name="bell" size={20} tint={color.surface} /></Animated.View>}
   </View>;
 }
 

@@ -9,7 +9,7 @@ import { CelebrateCrew } from './CelebrateCrew';
 import { CelebrateFeel } from './CelebrateFeel';
 import { CelebrateNext, CelebrateWeek } from './CelebrateWeek';
 import { Credit } from './Credit';
-import { OnDeep, OnLight } from './Ground';
+import { OnMist, OnPaper } from './Ground';
 import { EverySet } from './HistoryEntry';
 import { Icon } from './Icon';
 import { Arrive, Pop, Squeeze, useCount } from './motion';
@@ -136,13 +136,13 @@ function Saved({ j, receipt, at }: { j: Journey; receipt: Finished; at: string }
   // A second workout on the same day adds minutes, not another day for the crew.
   const counted = (j.week.days.find(item => item.iso === day)?.sessions.length ?? 1) < 2;
   const done = <Action kind="link" label="Done" onPress={j.home} />;
-  return <OnLight><Page id="tempo-receipt" flush footer={<View style={low ? r.footLow : r.foot}>
+  return <OnPaper><Page id="tempo-receipt" flush footer={<View style={low ? r.footLow : r.foot}>
     {low && done}
     <View style={low && s.fill}>{j.data.sample ? <Action testID="primary" icon={low && large ? undefined : 'history'} label="See it in History" onPress={() => stage.history(receipt.id)} />
       : <Action testID="primary" label="View workout" onPress={() => j.go('detail', { session: receipt })} />}</View>
     {!low && done}
   </View>}>
-    <OnDeep>
+    <OnMist>
       <View style={r.top}>
         {low ? <View style={s.shrink}>
           {!large && <T kind="caption" style={s.soft}>{dayText(day)}</T>}
@@ -151,7 +151,7 @@ function Saved({ j, receipt, at }: { j: Journey; receipt: Finished; at: string }
         <CircleButton label="Return to Today" icon="close" onPress={j.home} />
       </View>
       <Celebration j={j} story={story} />
-    </OnDeep>
+    </OnMist>
     <Arrive from="below" style={[r.panel, low && r.panelLow]}>
       {j.data.sample ? <CelebrateFeel session={receipt.id} />
         : receipt.sets.length > 0 && <Action label="How did it feel?" kind="secondary" onPress={() => j.go('reflection', { session: receipt })} />}
@@ -161,5 +161,5 @@ function Saved({ j, receipt, at }: { j: Journey; receipt: Finished; at: string }
       {j.data.moreHistory && <Action label="Load earlier workouts" kind="link" style={r.earlier} onPress={j.data.moreHistory} />}
       <Credit />
     </Arrive>
-  </Page></OnLight>;
+  </Page></OnPaper>;
 }

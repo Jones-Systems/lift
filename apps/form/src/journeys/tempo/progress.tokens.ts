@@ -1,5 +1,5 @@
 import { Platform, StyleSheet } from 'react-native';
-import { color, deep, type } from './tokens';
+import { color, mist, type, raised } from './tokens';
 
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
@@ -9,7 +9,7 @@ const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as 
 export const chart = {
   give: 0.12, limit: 0.4, step: 45,
   plot: 164, lowPlot: 92, shortPhone: 720, small: 96, bar: 30, wideBar: 38, slimBar: 24, gap: 3, low: 7, cap: 26,
-  line: 5, dot: 7, halo: 12, ring: 3, wash: 0.75, rule: 1, casing: 3, slide: 8,
+  line: 5, dot: 7, halo: 12, ring: 3, wash: 0.28, rule: 1, casing: 3, slide: 8,
   /** A sideways pull past this many points moves to another period. */
   tug: 56, follow: 0.45, reach: 90,
   bodyPlot: 132, spreadLb: 4, spreadKg: 2, rawDot: 5, faint: 0.42,
@@ -21,14 +21,12 @@ export const chart = {
 } as const;
 
 /**
- * Workouts are pale on the deep panel and spruce on paper; exercise snacks are honey on both. The two also differ
- * clearly in lightness, and every chart says its numbers, so nothing depends on colour alone.
+ * Workouts are green and exercise snacks a quiet blue-grey. The two also differ clearly in lightness,
+ * and every chart says its numbers, so nothing depends on colour alone.
  */
-export const inks = {
-  field: { main: '#CBE1D8', snack: deep.honey, edge: undefined, text: color.surface, quiet: color.ice, rest: '#FFFFFF66', base: '#FFFFFF33', now: color.surface, onNow: color.action, wash: color.pressed },
-  page: { main: color.action, snack: '#C98F3C', edge: undefined, text: color.ink, quiet: color.muted, rest: '#B7C8BF', base: color.rule, now: color.tint, onNow: color.action, wash: color.plan },
-} as const;
-export type Inks = (typeof inks)[keyof typeof inks];
+export const inks = { main: color.action, snack: color.snack, edge: undefined, text: color.ink, quiet: color.muted, rest: '#B7C8BF', base: color.rule,
+  now: color.tint, onNow: color.action, wash: color.plan } as const;
+export type Inks = typeof inks;
 
 /** The big number shrinks only when it would not fit on its line. */
 export const bigNumber = (text: string, width: number, scale = 1) => {
@@ -41,13 +39,13 @@ export const p = StyleSheet.create({
   pad: { paddingHorizontal: 22 },
   section: { paddingHorizontal: 22, marginTop: 36 },
   sectionHead: { ...row, justifyContent: 'space-between', gap: 12 },
-  white: { color: color.surface }, ice: { color: color.ice }, ink: { color: color.ink },
+  white: { color: color.surface }, ink: { color: color.ink },
 
-  field: { marginHorizontal: 10, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, marginTop: 6, borderRadius: 34, borderCurve: 'continuous', overflow: 'hidden' },
-  slab: cover,
+  field: { marginHorizontal: 10, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18, marginTop: 6, borderRadius: 34, borderCurve: 'continuous', backgroundColor: color.surface,
+    boxShadow: '0 1px 3px 0 #193D3812, 0 8px 24px 0 #193D380D' },
 
   switch: { flexDirection: 'row', ...round, padding: 4 },
-  switchField: { backgroundColor: color.pressed }, switchPage: { backgroundColor: color.neutral },
+  switchPage: { backgroundColor: color.neutral },
   switchTall: { flexDirection: 'column', borderRadius: 28 },
   marker: { position: 'absolute', top: 4, bottom: 4, left: 4, ...round, backgroundColor: color.surface },
   option: { flex: 1, minHeight: 48, ...center, ...round, paddingHorizontal: 4 },
@@ -56,12 +54,12 @@ export const p = StyleSheet.create({
   period: { ...row, justifyContent: 'space-between', marginTop: 14, minHeight: 48, gap: 8 },
   periodName: { flexShrink: 1, flexGrow: 1 },
   arrows: { ...row, gap: 8 },
-  arrow: { ...round, ...center, width: 48, height: 48, backgroundColor: color.pressed },
+  arrow: { ...round, ...center, width: 48, height: 48, backgroundColor: color.tint },
   arrowOff: { opacity: 0.4 },
   figureRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
   compare: { ...row, gap: 8, minHeight: 44, alignItems: 'flex-start', marginTop: 2, marginBottom: 8 },
   trend: { ...round, ...center, width: 22, height: 22, marginTop: -1 },
-  trendUp: { backgroundColor: color.done }, trendCalm: { backgroundColor: color.pressed },
+  trendUp: { backgroundColor: color.done }, trendCalm: { backgroundColor: color.tint },
 
   // The outer columns reach into the page's edges, so seven days fit with a full touch target each.
   plot: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: -8 },
@@ -89,16 +87,16 @@ export const p = StyleSheet.create({
   lineName: { position: 'absolute', left: 0, width: 80 },
 
   picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  pick: { flexGrow: 1, flexShrink: 0, minHeight: 60, borderRadius: 22, borderCurve: 'continuous', backgroundColor: color.pressed,
+  pick: { flexGrow: 1, flexShrink: 0, minHeight: 60, borderRadius: 22, borderCurve: 'continuous', backgroundColor: color.tint,
     paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center' },
-  pickOn: { backgroundColor: color.surface },
+  pickOn: { backgroundColor: color.action },
 
   filter: { ...row, ...round, minHeight: 48, paddingHorizontal: 16, gap: 8, backgroundColor: color.tint },
   lanes: { marginTop: 14, gap: 10 },
   lane: { minHeight: 68, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: color.neutral, justifyContent: 'center' },
   laneFill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 24 },
   laneBox: { ...cover, borderRadius: 24, overflow: 'hidden' },
-  laneOn: { backgroundColor: color.limeSoft }, laneOff: { backgroundColor: color.ice },
+  laneOn: { backgroundColor: color.doneSoft }, laneOff: { backgroundColor: color.ice },
   laneText: { ...row, flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 11, columnGap: 10 },
   laneName: { flexShrink: 1, flexGrow: 1 },
   laneTotal: { ...row, gap: 8 },
@@ -114,10 +112,10 @@ export const p = StyleSheet.create({
 
   roster: { position: 'relative', marginTop: 8 },
   rosterRow: { position: 'absolute', left: 0, right: 0 },
-  rosterCard: { ...row, borderRadius: 22, borderCurve: 'continuous', paddingLeft: 6, paddingVertical: 4, gap: 2, minHeight: 60, backgroundColor: color.surface, userSelect: 'none' },
+  rosterCard: { ...row, borderRadius: 22, borderCurve: 'continuous', paddingLeft: 6, paddingVertical: 4, gap: 2, minHeight: 60, backgroundColor: color.surface, boxShadow: raised, userSelect: 'none' },
   rosterSlot: { paddingBottom: 6 },
   rosterFavourite: { backgroundColor: color.tint },
-  rosterHeld: { backgroundColor: color.done, boxShadow: '0 12px 26px 0 #17393A33' },
+  rosterHeld: { backgroundColor: color.doneSoft, boxShadow: '0 12px 26px 0 #193D3833' },
   rosterName: { flex: 1, minWidth: 0, paddingVertical: 6 },
   rosterHead: { position: 'absolute', left: 0, right: 0, paddingBottom: 6 },
   small: { ...round, ...center, width: 48, height: 48 },
@@ -144,7 +142,7 @@ export const p = StyleSheet.create({
   beat: { flexDirection: 'row', alignItems: 'flex-end', height: 30, marginTop: 10, marginBottom: 14, transformOrigin: 'bottom', paddingHorizontal: 4 },
   beatDay: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   beatWorkout: { width: 7, height: 28, borderRadius: 4, backgroundColor: color.action },
-  beatSnack: { width: 7, height: 14, borderRadius: 4, backgroundColor: inks.page.snack },
+  beatSnack: { width: 7, height: 14, borderRadius: 4, backgroundColor: inks.snack },
   beatRest: { width: 4, height: 4, ...round, backgroundColor: color.rule },
   entry: { ...row, gap: 14, minHeight: 72, paddingVertical: 6 },
   entryOpen: { borderRadius: 28, borderCurve: 'continuous', backgroundColor: color.neutral, marginHorizontal: -10, paddingHorizontal: 10, paddingBottom: 14, marginVertical: 6 },
@@ -157,18 +155,18 @@ export const p = StyleSheet.create({
   snackRow: { ...row, gap: 14, minHeight: 48, paddingVertical: 4 },
   goneRow: { ...row, justifyContent: 'space-between', minHeight: 48, paddingLeft: 6 },
   snackDay: { minWidth: 54, alignItems: 'center' },
-  snackMark: { width: 9, height: 9, ...round, marginRight: -6, backgroundColor: inks.page.snack },
+  snackMark: { width: 9, height: 9, ...round, marginRight: -6, backgroundColor: inks.snack },
   unfolded: { marginTop: 6, paddingLeft: 6 },
   moves: { gap: 10, marginTop: 8 },
   moveRow: { ...row, flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 10, rowGap: 6 },
   moveName: { flexGrow: 1, flexShrink: 1, flexBasis: 120, gap: 9, ...row },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   set: { ...round, ...row, gap: 7, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: color.surface },
-  setBest: { backgroundColor: color.done },
-  welcome: { ...row, ...round, alignSelf: 'flex-start', gap: 8, backgroundColor: color.done, paddingHorizontal: 16, paddingVertical: 8, marginTop: 8, marginBottom: 2 },
+  setBest: { backgroundColor: color.doneSoft },
+  welcome: { ...row, ...round, alignSelf: 'flex-start', gap: 8, backgroundColor: color.doneSoft, paddingHorizontal: 16, paddingVertical: 8, marginTop: 8, marginBottom: 2 },
   none: { marginTop: 28, gap: 12 },
   empty: { ...row, alignItems: 'flex-end', gap: 14, height: 120, paddingLeft: 6, marginBottom: 16 },
-  resting: { borderRadius: 24, borderCurve: 'continuous', backgroundColor: color.limeSoft, padding: 18, gap: 4, marginTop: 20 },
+  resting: { borderRadius: 24, borderCurve: 'continuous', backgroundColor: color.doneSoft, padding: 18, gap: 4, marginTop: 20 },
 });
 /** Heights of the pale marks that wait for a first workout. */
 export const waiting = [34, 52, 46, 74, 92, 86, 116];

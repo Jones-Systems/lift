@@ -6,7 +6,7 @@ import { routineFor } from '../sample/routine';
 import { Icon } from './Icon';
 import { planMotion, planStyle as p, upcoming } from './plan.tokens';
 import { Choice, Toss } from './PlanMotion';
-import { color, deep, s } from './tokens';
+import { color, mist, s } from './tokens';
 import { T, useLayout } from './ui';
 import { spentText } from './WeekBand';
 
@@ -32,7 +32,7 @@ const state = (day: PlanDay) => day.done ? 'Done' : day.rest || day.today && !da
 /** A workout is always ready on a rest day, but nobody is expected to do it. */
 const length = (day: PlanDay) => day.rest ? '' : day.done ? day.spent ?? '' : day.today && !day.planned && !day.done ? 'Optional' : day.minutes + ' min';
 const spoken = (day: PlanDay) => length(day) === 'Optional' ? `Rest day. ${day.name} is ready if you want it, ${day.minutes} minutes` : [state(day), day.done ? day.spent : day.rest ? '' : day.minutes + ' minutes'].filter(Boolean).join(', ');
-/** Upcoming workouts, side by side. The chosen day turns deep, like the screens you move on. */
+/** Upcoming workouts, side by side. The chosen day turns green. */
 export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: string; choose(date: string): void }) {
   const { large } = useLayout();
   const row = useRef<ScrollView>(null);
@@ -46,11 +46,11 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
         <Choice accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => choose(day.date)}
           accessibilityLabel={`${day.today ? 'Today, ' : ''}${dayText(day.date)}. ${spoken(day)}`}
           style={[p.day, large && p.dayLarge, on && p.dayOn]}>
-          <T kind="small" style={on ? s.honey : s.muted}>{day.today ? 'Today' : dayText(day.date, { weekday: 'short' })}</T>
+          <T kind="small" style={on ? p.onDay : s.muted}>{day.today ? 'Today' : dayText(day.date, { weekday: 'short' })}</T>
           <T kind="value" style={on && s.white}>{Number(day.date.slice(-2))}</T>
-          {day.done ? <View style={p.dayDone}><Icon name="check" size={14} tint={on ? deep.honey : color.limeInk} /><T kind="small" style={on && s.white}>Done</T></View>
+          {day.done ? <View style={p.dayDone}><Icon name="check" size={14} tint={on ? color.surface : color.doneInk} /><T kind="small" style={on && s.white}>Done</T></View>
             : <T kind="small" numberOfLines={1} style={on && s.white}>{state(day)}</T>}
-          <T kind="small" style={on ? s.soft : s.muted}>{length(day)}</T>
+          <T kind="small" style={on ? p.onDay : s.muted}>{length(day)}</T>
         </Choice>
       </Toss>;
     })}

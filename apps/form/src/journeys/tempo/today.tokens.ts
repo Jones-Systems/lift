@@ -1,20 +1,15 @@
 import { StyleSheet } from 'react-native';
-import { color, deep } from './tokens';
+import { color, mist, raised } from './tokens';
 
 const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
 
 /** The week as seven days on one line. Marks travel `travel` points along it, one day after another. */
-export const line = { gutter: 10, inset: 2, travel: 16, step: 55, hold: 240, carried: 34, digits: { fontSize: 36, lineHeight: 39 }, minutes: { fontSize: 15, lineHeight: 19 }, grow: 1.12 } as const;
-/** What a day looks like on each tone. State is always a shape first: a check, a ring, a dashed ring or a short dash. */
-export const daySkin = {
-  deep: { ink: deep.ink, soft: deep.soft, now: deep.honey, ring: deep.ink, dash: '#C9D7D199',
-    // A shade deeper than the page, so honey and white both stay easy to read on it.
-    chosen: { backgroundColor: '#0B252680' } },
-  light: { ink: color.ink, soft: color.muted, now: color.action, ring: color.action, dash: '#4D5E5A99',
-    chosen: { backgroundColor: color.surface, boxShadow: '0 1px 3px 0 #17393A1F, 0 6px 16px 0 #17393A12' } },
-} as const;
+export const line = { gutter: 10, inset: 2, travel: 16, step: 55, hold: 240, carried: 34, digits: { fontSize: 30, lineHeight: 38 }, minutes: { fontSize: 15, lineHeight: 19 }, grow: 1.12 } as const;
+/** What a day looks like. State is always a shape first: a check, a ring, a dashed ring or a short dash. */
+export const daySkin = { ink: color.ink, soft: color.muted, now: color.action, ring: color.action, dash: '#4D665FB3',
+  chosen: { backgroundColor: color.surface, boxShadow: '0 1px 3px 0 #193D381F, 0 6px 16px 0 #193D3812' } } as const;
 
 export const heroShape = { figure: { most: 196, part: 0.51, small: 134, tight: 112 }, patience: 350, column: 0.62,
   /** Height the tabs take from the first screen: their own, and the least space under them. */ fold: { tabs: 64, edge: 12 }, shortScreen: 720,
@@ -42,7 +37,7 @@ export const todayKit = StyleSheet.create({
   carriedOver: { bottom: 24 },
   snackRow: { height: 21, justifyContent: 'flex-end' },
   carried: { ...round, ...center, position: 'absolute', bottom: 3, left: -line.carried / 2, width: line.carried, height: line.carried,
-    backgroundColor: deep.honey, boxShadow: '0 4px 14px 0 #0B252666' },
+    backgroundColor: mist.accent, boxShadow: '0 4px 14px 0 #193D3866' },
 
   foot: { ...row, justifyContent: 'space-between', minHeight: 48, gap: 8 },
   footWeek: { ...row, flexGrow: 1, justifyContent: 'space-between', minHeight: 48, gap: 8 },
@@ -69,7 +64,8 @@ export const todayKit = StyleSheet.create({
   heroFacts: { marginRight: -56 },
   factsTop: { marginTop: 4 },
   heroFigure: { position: 'absolute', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', bottom: -8, right: -44 },
-  heroFlat: { right: -34, bottom: 0 },
+  // Long poses fill their stage, so it stops at the screen's edge.
+  heroFlat: { right: -22, bottom: 0 },
   heroDone: { ...row, gap: 8, minHeight: 48, marginVertical: -6, marginRight: -56 },
   heroChange: { ...row, columnGap: 2 },
   heroAction: { marginTop: 12 },
@@ -79,14 +75,14 @@ export const todayKit = StyleSheet.create({
   kicker: { ...row, gap: 8 },
 
   steps: { ...row, gap: 6, marginTop: 14 },
-  stepMark: { ...round, ...center, width: 36, height: 36, backgroundColor: deep.cardStrong },
-  stepNow: { backgroundColor: deep.ink },
-  stepDone: { backgroundColor: deep.honey },
+  stepMark: { ...round, ...center, width: 36, height: 36, backgroundColor: mist.cardStrong },
+  stepNow: { backgroundColor: color.surface, borderWidth: 3, borderColor: mist.accent },
+  stepDone: { backgroundColor: mist.accent },
   stepInk: { color: color.ink },
   ticks: { ...row, flexGrow: 1, flexBasis: 0, gap: 4 },
-  tick: { ...round, flexGrow: 1, flexBasis: 0, height: 6, backgroundColor: deep.cardStrong },
-  tickDone: { backgroundColor: deep.honey },
-  tickNow: { backgroundColor: deep.ink },
+  tick: { ...round, flexGrow: 1, flexBasis: 0, height: 6, backgroundColor: mist.cardStrong },
+  tickDone: { backgroundColor: mist.accent },
+  tickNow: { backgroundColor: color.plan },
 
   crew: { paddingHorizontal: 22, marginTop: 12 },
   crewHead: { ...row, justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 8, minHeight: 40 },
@@ -99,10 +95,10 @@ export const todayKit = StyleSheet.create({
   memberYou: { flexBasis: 44 },
   memberLarge: { flexBasis: '45%' },
   parts: { flexDirection: 'row', gap: 3, marginTop: 5 },
-  part: { ...round, flexGrow: 1, flexBasis: 0, height: 6, overflow: 'hidden', backgroundColor: deep.cardStrong },
-  partDone: { ...round, height: '100%', backgroundColor: deep.honey },
+  part: { ...round, flexGrow: 1, flexBasis: 0, height: 6, overflow: 'hidden', backgroundColor: mist.cardStrong },
+  partDone: { ...round, height: '100%', backgroundColor: mist.accent },
   send: { minHeight: 48, justifyContent: 'center', marginTop: 1 },
-  sendFace: { ...row, ...round, justifyContent: 'center', minHeight: 36, gap: 5, backgroundColor: deep.cardStrong },
+  sendFace: { ...row, ...round, justifyContent: 'center', minHeight: 36, gap: 5, backgroundColor: mist.cardStrong },
   sentFace: { backgroundColor: 'transparent' },
 
   next: { ...row, gap: 12, marginHorizontal: 22, marginTop: 4, minHeight: 76, paddingLeft: 20, paddingRight: 14, paddingVertical: 8 },
@@ -139,7 +135,7 @@ export const weekKit = StyleSheet.create({
 
   route: { ...row, flexWrap: 'wrap', gap: 14, marginTop: 20 },
   options: { gap: 10, marginTop: 18 },
-  option: { ...row, gap: 12, minHeight: 64, borderRadius: 22, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: color.surface, borderWidth: 2, borderColor: color.surface },
+  option: { ...row, gap: 12, minHeight: 64, borderRadius: 22, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: color.surface, borderWidth: 2, borderColor: color.rule },
   optionOn: { borderColor: color.action },
   radio: { ...round, ...center, width: 26, height: 26, borderWidth: 2.5, borderColor: color.muted },
   radioOn: { borderColor: color.action, backgroundColor: color.action },
@@ -147,7 +143,7 @@ export const weekKit = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { ...row, ...round, ...center, flexGrow: 1, minHeight: 50, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: color.neutral },
   chipOn: { backgroundColor: color.action },
-  clock: { ...row, ...round, justifyContent: 'space-between', gap: 8, padding: 6, backgroundColor: color.surface },
+  clock: { ...row, ...round, justifyContent: 'space-between', gap: 8, padding: 6, backgroundColor: color.surface, boxShadow: raised },
   step: { ...round, ...center, width: 56, height: 56, backgroundColor: color.neutral },
   hours: { flexDirection: 'row', gap: 8 },
   kept: { ...row, alignItems: 'flex-start', gap: 10, marginTop: 20 },

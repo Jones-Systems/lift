@@ -29,7 +29,7 @@ export function Bead({ j, move, index, done = 0, logged = 0 }: { j: Journey; mov
     <View accessible accessibilityLabel={`${move.name}. ${detail}${covered ? '. ' + covered : ''}`} style={t.words}>
       <T kind="action">{move.name}</T>
       <T kind="detail" style={s.muted}>{detail}</T>
-      {!!covered && <View style={t.covered}><Icon name="check" size={16} tint={color.limeInk} /><T kind="small" style={t.ink}>{covered}</T></View>}
+      {!!covered && <View style={t.covered}><Icon name="check" size={16} tint={color.doneInk} /><T kind="small" style={t.ink}>{covered}</T></View>}
     </View>
   </Arrive>;
 }

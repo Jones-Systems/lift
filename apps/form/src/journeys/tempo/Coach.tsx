@@ -216,7 +216,7 @@ export function CoachPage({ j }: { j: Journey }) {
     <Page id="tempo-coach" tab={!active} scrollRef={scroll} footer={<View ref={dock} collapsable={false} style={c.dock}>
       {!empty && !urgent && <Ideas key={ideas[0]} ideas={ideas} ask={ask} />}
       <Write send={ask} />
-      {active ? <Action kind={stop ? 'link' : 'lime'} icon="back" label="Back to workout" onPress={() => j.go('workout')} style={c.return} /> : <View style={c.dockEnd} />}
+      {active ? <Action kind={stop ? 'link' : 'primary'} icon="back" label="Back to workout" onPress={() => j.go('workout')} style={c.return} /> : <View style={c.dockEnd} />}
     </View>}>
       <View ref={body} collapsable={false} style={c.body} onLayout={follow}>
         <View style={c.head}>
