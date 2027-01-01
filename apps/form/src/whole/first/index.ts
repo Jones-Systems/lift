@@ -1,0 +1,7 @@
+// First launch. Each design gives `FirstLaunch({ onDone })` and hands over the same result. Choose one with `&first=<name>`.
+import type { ComponentType } from 'react';
+import type { FirstResult } from '../core/types';
+import { Simple } from './Simple';
+
+export type FirstLaunchProps = { onDone: (result: FirstResult) => void };
+export const firstLaunches: Record<string, ComponentType<FirstLaunchProps>> = { simple: Simple };
