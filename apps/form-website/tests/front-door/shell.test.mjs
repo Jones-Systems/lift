@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { api } from '../../live/browser/transport.mjs';
 import { maySignOut, session } from '../../live/browser/session.mjs';
 import { v2SchemaId } from '../../live/browser/customization.mjs';
@@ -181,4 +182,11 @@ test('Look still saves after a refused password change', async t => {
   await settle();
   assert.equal(view.querySelector('[role=status]').textContent, 'Saved.');
   assert.equal(replies['GET /v1/me/ui-customization'].config.appearance.experience, 'clinical');
+});
+
+test('app link colour leaves link buttons readable', async () => {
+  const css = await readFile(new URL('../../live/browser/styles/app-shell.css', import.meta.url), 'utf8');
+  // An id selector outranks .btn, so a plain "#app a" paints button text the button's own colour.
+  assert.match(css, /#app a:where\(:not\(\.btn\)\) \{\s*color:/);
+  assert.doesNotMatch(css, /#app a\s*[,{]/);
 });
