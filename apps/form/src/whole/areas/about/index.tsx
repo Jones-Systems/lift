@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useForm } from '../../core/store';
 import type { Screens } from '../../core/screen';
-import { carryOn, keep, keptOf, tell } from '../../first/on20/keep';
+import { fromFirst } from '../../core/facts';
+import type { Facts } from '../../core/types';
+import { carryOn, keep, keptOf, resultOf, tell } from '../../first/on20/keep';
+import { PEOPLE } from '../../first/on20/people';
+import { played } from '../../first/on20/ready';
 import { ABOUT_LINE, AboutList } from '../../first/on20/AboutYou';
 import { Composer } from '../../first/on20/parts';
 import { Talking } from '../../first/on20/Talking';
@@ -28,7 +32,9 @@ function Tell() {
   const { s, back } = useForm(), { top, bottom } = useSpot(), session = carryOn(keptOf(s)), telling = useTell();
   return <View testID="tell-coach" style={fill}><Talking ask={session.ask} known={session.known} units={session.units} speech="My right wrist is sore too." who="Sample voice" top={top} bottom={bottom} onDone={(words) => { back(); telling(words); }} onType={back} onWho={() => undefined} /></View>;
 }
+/** As it is after an invented person's first conversation. */
+const told = (f: Facts): Facts => fromFirst(f, resultOf(played(PEOPLE[0]).known, 'lb'));
 export const screens: Screens = {
-  'about-you': { title: 'About you', Component: About, place: 'page', tab: 'more', lift: 76 },
-  'tell-coach': { title: 'Talk to Coach', Component: Tell, place: 'cover', tab: 'more', under: 'about-you' },
+  'about-you': { title: 'About you', Component: About, place: 'page', tab: 'more', lift: 76, states: { told } },
+  'tell-coach': { title: 'Talk to Coach', Component: Tell, place: 'cover', tab: 'more', under: 'about-you', states: { told } },
 };

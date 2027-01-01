@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { announceScreen } from '../../../gallery/announce';
-import { L } from '../../../variants/a/theme';
+import { IS_WEB, L } from '../../../variants/a/theme';
 import type { FirstLaunchProps } from '../index';
 import { Button, Chip, Chips, Txt } from '../../kit';
 import { makeStyles } from '../../look';
@@ -60,7 +60,8 @@ export function FirstLaunch({ onDone }: FirstLaunchProps) {
       {page === 'about' ? <AboutYou key={focus ?? 'all'} session={session} top={top} focus={focus} notice={notice} onUndo={undoEdit} onChange={edited} onClose={() => go(back)} /> : null}
       {page === 'review' ? <Review session={session} top={top} notice={notice} onUndo={undoEdit} onChange={edited} onBack={() => go('talk')} onConfirm={() => go('plan')} onUrgent={() => setSafety('urgent')} /> : null}
       {page === 'plan' ? <PlanMade plan={makePlan(session.known)} known={session.known} top={top} bottom={bottom} onBack={() => go('review')} onAbout={() => about()} onStart={() => onDone(resultOf(session.known, session.units))} /> : null}
-      {chat ? <View style={{ paddingBottom: typing ? 0 : bottom }}><Composer value={draft} onChange={setDraft} onSend={() => send(draft, 'typed')} onTalk={talk} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} hint={page !== 'talk' ? 'Tell me what to change' : session.turns.length ? 'Type your answer' : 'Type here'} /></View> : null}
+      {/* The box stays where it is when it loses focus, or a tap on Send would miss it. */}
+      {chat ? <View style={{ paddingBottom: typing && !IS_WEB ? 0 : bottom }}><Composer value={draft} onChange={setDraft} onSend={() => send(draft, 'typed')} onTalk={talk} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} hint={page !== 'talk' ? 'Tell me what to change' : session.turns.length ? 'Type your answer' : 'Type here'} /></View> : null}
     </KeyboardAvoidingView>
     {talking ? <View style={s.over} aria-hidden={!!sheet}><Talking key={person === 'nobody' ? 'nobody' : person.id} ask={session.ask} known={session.known} units={session.units} start={draft} top={top} bottom={bottom} who={person === 'nobody' ? 'Nobody speaks' : `${person.name}’s sample voice`} speech={person === 'nobody' ? null : sayingFor(person, session.ask.id, session.tries[session.ask.id] ?? 0)} onDone={(words) => send(words, 'said')} onType={(words) => { setDraft(words); setTalking(false); }} onWho={() => setSheet('who')} /></View> : null}
     {safety ? <SafetyPage kind={safety} words={safety === 'urgent' ? session.trigger : null} known={session.known} top={top} bottom={bottom} onGoOn={() => { setSafety(null); setSession({ ...session, interruption: null, trigger: null }); }} /> : null}

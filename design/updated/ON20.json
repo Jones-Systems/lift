@@ -1,0 +1,113 @@
+{
+  "code": "ON20",
+  "new": true,
+  "title": "Onboarding: Tell Coach about you",
+  "state": "ready",
+  "summary": "The app's first launch is one conversation, by talking or typing. You watch it write down what it understood, you check your health and how you move, and your plan quotes your own words. It ends on the app's real Today page.",
+  "changes": [
+    "The Talk button and the text box sit side by side on every page of the conversation. Talking has its own view: a moving line that follows the voice, whether it can hear you, your words as they arrive, and what to try when it hears nothing.",
+    "Say a lot at once and it only asks for what is missing, one short question at a time, each with its reason.",
+    "After each answer it lists what it noted. About you holds everything, in your own marked words, with what each thing does to your plan. Tap to change it, or just say \"no, it's my left knee\".",
+    "It asks early about the floor, kneeling, lying down, overhead, bending, grip, standing, balance and stairs, and keeps can't, can with help and would rather not apart.",
+    "The plan shows what you get instead and why. Someone who can't get to the floor gets nothing on the floor.",
+    "Warning signs bring up the fixed Get help now page at once. Health and movement are read back for a clear yes before any plan is made, and a health condition holds every workout until a doctor or nurse has agreed.",
+    "What you told it stays in the app: Coach and More both open About you, and telling Coach something new changes the workouts still to come.",
+    "How this preview understands people: word rules on the device, not an AI. The microphone is off, invented people speak for you without sound, and nothing is sent anywhere. It knows common ways of saying things in English. It can miss unusual wording, and then it says so and asks.",
+    "Plans use only the movements already in the app, so there are no barbell, machine, band or seated exercises yet. The plan says so when that matters.",
+    "Designed here: first launch, About you, and talking to Coach from About you. The sign-in buttons are a placeholder for the shared set. Every other page is the whole app's own."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=app&chrome=0&first=on20"
+    },
+    {
+      "title": "Tell me about you",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=hello"
+    },
+    {
+      "title": "Talking",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=talking"
+    },
+    {
+      "title": "Talking, and it hears nothing",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=talking&person=nobody"
+    },
+    {
+      "title": "May an AI read your words?",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=permission"
+    },
+    {
+      "title": "What it understood",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=heard"
+    },
+    {
+      "title": "How are you with the floor?",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=ask-floor&person=elena"
+    },
+    {
+      "title": "A health question",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=ask-cleared&person=walter"
+    },
+    {
+      "title": "I'd rather not say",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=pass"
+    },
+    {
+      "title": "Age, weight and height",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=ask-numbers&person=walter"
+    },
+    {
+      "title": "Apple Health",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=health&person=walter"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=about"
+    },
+    {
+      "title": "Get help now",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=urgent&person=sam"
+    },
+    {
+      "title": "Get it checked first",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=checked&person=elena"
+    },
+    {
+      "title": "Is this right?",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=review&person=walter"
+    },
+    {
+      "title": "The plan: can't get to the floor",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=plan-made&person=walter"
+    },
+    {
+      "title": "The plan: a bad shoulder",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=plan-made&person=elena"
+    },
+    {
+      "title": "The plan: lifts, with a home gym",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=plan-made&person=marcus"
+    },
+    {
+      "title": "The plan: waiting for a doctor",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=plan-made&person=sam"
+    },
+    {
+      "title": "About you, later in the app",
+      "path": "?gallery=1&page=app&chrome=0&at=about-you&state=told"
+    },
+    {
+      "title": "Talking to Coach later",
+      "path": "?gallery=1&page=app&chrome=0&at=tell-coach&state=told"
+    },
+    {
+      "title": "Largest text",
+      "path": "?gallery=1&page=app&chrome=0&first=on20&state=heard&text=ax2"
+    }
+  ]
+}
