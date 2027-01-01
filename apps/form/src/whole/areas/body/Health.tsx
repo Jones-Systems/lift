@@ -17,7 +17,7 @@ const allowed = (areas: Record<string, Record<string, unknown>>) => (areas.accou
 export function Health() {
   const { s, go } = useForm(), { units } = s.profile, kept = keptOf(s), last = keepsWeight(s) ? weightsOf(s)[0] : undefined, [open, setOpen] = useState<ReadId | null>(null), on = allowed(s.areas) ? readIds.filter((x) => kept.reads.includes(x)) : [];
   return <Page testID="health" title="Health numbers">
-    <Rows><Row icon="weight" testID="go-weight" title="Body weight" sub={!keepsWeight(s) ? 'Off' : last ? `Last added ${shortDate(last.date)}` : 'Add it if you’d like to'} right={last ? sayBody(last.lb, units) : undefined} onPress={() => go('body-weight')} /></Rows>
+    <Rows><Row icon="weight" testID="go-weight" title="Body weight" sub={!keepsWeight(s) ? 'Off' : last ? shortDate(last.date) : 'Add it if you’d like to'} right={last ? sayBody(last.lb, units) : undefined} onPress={() => go('body-weight')} /></Rows>
     <Section title="From your phone" action={on.length ? 'Choose' : undefined} onAction={() => go('reads')}>
       {on.length ? <Rows>{on.filter((x) => reads[x].days.length).map((x) => { const r = reads[x], n = r.days.length; return <View key={x}><Row testID={`read-${x}`} icon={r.icon} title={r.name} sub={usual(x)} right={r.say(r.days[n - 1]).replace(' beats a minute', '')} open={open === x} onPress={() => setOpen(open === x ? null : x)} />
         {open === x ? <Inset><Line low dots={r.days.map((value, i) => { const d = addDays(TODAY, i - n + (x === 'steps' ? 0 : 1)); return { key: d, label: shortDate(d), long: i === n - 1 ? r.each : sayDay(d), value }; })} say={r.say} /></Inset> : null}</View>; })}

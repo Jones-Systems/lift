@@ -59,7 +59,7 @@ export function Line({ from, ends, ...props }: ChartProps & { from?: number; /**
       {at.map(([x, y], i) => (i === on ? <Circle key={i} cx={x} cy={y} r={big} fill={c.action} stroke={c.page} strokeWidth={ring} /> : few || i === at.length - 1 ? <Circle key={i} cx={x} cy={y} r={dot} fill={c.action} /> : null))}
     </Svg></Animated.View> : null}
     <Slots {...props} gap={0} />
-  </View>{ends ? <View aria-hidden style={styles.ends}><Txt role="caption" tone="soft" digits maxFontSizeMultiplier={1.4}>{ends[0]}</Txt><Txt role="caption" tone="soft" digits maxFontSizeMultiplier={1.4}>{ends[1]}</Txt></View> : null}</View><View style={ends && styles.underEnds}><Under points={points} picked={picked} gap={0} /></View></View>;
+  </View>{ends ? <View aria-hidden style={styles.ends}><Txt role="caption" tone="soft" digits numberOfLines={1} style={styles.free}>{ends[0]}</Txt><Txt role="caption" tone="soft" digits numberOfLines={1} style={styles.free}>{ends[1]}</Txt></View> : null}</View><View style={ends && styles.underEnds}><Under points={points} picked={picked} gap={0} /></View></View>;
 }
 
 /** The shape of a few numbers, beside words that say them. */
