@@ -42,5 +42,5 @@ export function computePlanDiff(currentPlan, proposal) {
     if (fields.length) changed.push({ before, after, fields });
     else if (!moved) kept.push(after);
   });
-  return { kept, changed, added, removed, reordered, minutesDelta: nextMinutes - minutes };
+  return { kept, changed, added, removed, reordered, next, minutesDelta: nextMinutes - minutes };
 }
