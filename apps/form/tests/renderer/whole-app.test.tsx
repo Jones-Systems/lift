@@ -4,6 +4,11 @@ import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { screens } from '../../src/whole/areas';
+import { AREAS } from '../../src/features/onboarding/model';
+import { movementById, movements } from '../../src/movements/data/movements';
+import { fits, helpFor, insteadOf, limitIds, limits, mayChoose, soreNames, spotsFrom, suitable, type LimitId } from '../../src/whole/core/care';
+import type { Facts } from '../../src/whole/core/types';
+import { resultOf, SAMPLE, type Answers } from '../../src/whole/first/why/model';
 import { addDays, TODAY } from '../../src/whole/core/dates';
 import { beginWorkout, endRest, finishWorkout, fromFirst, heaviest, lastTime, logSet, moveWorkout, pause, resume, sayLast, sayMove, swapNow, todays, totalLifted, workoutOn } from '../../src/whole/core/facts';
 import { standIns } from '../../src/whole/core/standIns';
@@ -35,6 +40,26 @@ describe('screens', () => {
 });
 
 test('every stand-in names a real screen', () => { expect(Object.values(standIns).flat().filter((name) => !screens[name] && name !== 'first' && name !== 'coach')).toEqual([]); });
+
+describe('what is hard or sore', () => {
+  const who = (said: Partial<Facts['profile']>, sore: Facts['areas'][string] = {}): Facts => ({ ...sample(), profile: { ...sample().profile, ...said }, areas: { body: sore } });
+  const asksFor: Record<LimitId, string> = { floor: 'push-up', kneel: 'bird-dog', lie: 'dead-bug', overhead: 'overhead-press', bend: 'hip-hinge', grip: 'bicep-curl', stand: 'standing-march', balance: 'side-leg-lift' };
+  test.each(limitIds)('%s: can’t is never offered, rather not is theirs to choose, and help is said', (id) => {
+    const move = asksFor[id], cant = who({ limits: [id] }), rather = who({ rather: [id] }), help = who({ helped: [id] });
+    expect([fits(cant, move), mayChoose(cant, move)]).toEqual([false, false]); expect([fits(rather, move), mayChoose(rather, move)]).toEqual([false, true]); expect(fits(help, move)).toBe(true); expect(helpFor(help, move)).toBe(`With ${limits[id].help}.`);
+    for (const f of [cant, rather]) { expect(suitable(f).some((m) => limits[id].out(m))).toBe(false); for (const m of movements) { const next = insteadOf(f, m.id); if (next) expect(limits[id].out(movementById[next])).toBe(false); } }
+  });
+  test('a sore spot leaves out what leans on it, and an old one keeps the gentlest', () => {
+    const hurts = who({}, { sore: ['knee'] }), old = who({}, { sore: spotsFrom(['knee'], false) });
+    expect([fits(hurts, 'sit-to-stand'), fits(old, 'sit-to-stand'), fits(old, 'goblet-squat'), mayChoose(old, 'goblet-squat')]).toEqual([false, true, false, true]); expect(soreNames(hurts)).toEqual(['knee']);
+  });
+  test('every first plan holds only what the rest of the app would offer', () => {
+    const areas = AREAS.map((x) => x.key), one = (patch: Partial<Answers>) => resultOf({ ...SAMPLE, limits: {}, areas: [], experience: 'regular', minutes: 45, gear: { home: ['dumbbells', 'bench', 'chair'], gym: [], outdoors: ['stairs'] }, ...patch });
+    for (const r of [...areas.map((x) => one({ areas: [x] })), ...limitIds.flatMap((id) => (['cant', 'help', 'rather'] as const).map((w) => one({ limits: { [id]: w } }))), one({ limits: { floor: 'cant', bend: 'rather' }, areas: ['knee', 'shoulder'] })]) {
+      const f = fromFirst(sample(), r), moves = f.workouts[0].moves; expect(moves.length).toBeGreaterThanOrEqual(3); expect(moves.filter((m) => !fits(f, m.id)).map((m) => m.id)).toEqual([]);
+    }
+  });
+});
 
 describe('one set of facts', () => {
   test('a workout that is logged becomes history, the plan and the last time', () => {

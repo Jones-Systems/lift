@@ -1,6 +1,8 @@
 // What onboarding needs to know, how each answer reads back as a sentence, and the first plan
 // those words build. Pure data and functions; fictional and local, nothing is saved or sent.
 import { movementById } from '../../movements/data/movements';
+import { leftOutBy, spotsFrom } from '../../whole/core/care';
+import type { InjuryArea } from '../onboarding/model';
 
 export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type DayKey = (typeof DAY_KEYS)[number];
@@ -240,7 +242,7 @@ export type FirstPlan = Readonly<{
   onHold: boolean;
 }>;
 
-type Draft = Omit<Move, 'sets' | 'unit' | 'id' | 'pattern' | 'lib'>;
+type Draft = Omit<Move, 'sets' | 'unit' | 'id' | 'pattern' | 'lib'> & Readonly<{ helped?: boolean }>;
 
 /**
  * The library movement behind each version. What the library can't show yet, such as machines, bands and seated versions,
@@ -265,6 +267,12 @@ export const limitWords = (ids: readonly Limit[]): string => list(ids.map((id) =
 /** Credits the goal only where the movement really follows from it. */
 const wants = (a: Answers, ...ids: Goal[]): SlotId[] => (ids.some((id) => a.goals.includes(id)) ? ['goal'] : []);
 const careful = (a: Answers, ...ids: CareArea[]) => a.care.state === 'some' && ids.some((id) => a.care.areas.includes(id));
+
+/** The app's name for each sore spot. Balance has none: it counts as something to do with help. */
+const SPOT: Readonly<Partial<Record<CareArea, InjuryArea>>> = { knees: 'knee', hips: 'hip', back: 'lower-back', shoulders: 'shoulder', wrists: 'elbow-wrist', neck: 'neck', ankles: 'ankle-foot', other: 'other' };
+export const soreAreas = (care: Answers['care']): InjuryArea[] => care.areas.flatMap((area) => SPOT[area] ?? []);
+/** New, severe or getting worse, or not sure: it waits until someone has looked at it. */
+export const waits = (care: Answers['care']) => care.worsening === 'yes' || care.worsening === 'unsure';
 
 /** Every version of a pattern that suits the answers, best first. The rest are offered as swaps. */
 function versions(pattern: Pattern, a: Answers): Draft[] {
@@ -421,7 +429,12 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
       if (careful(a, 'back', 'wrists', 'shoulders', 'neck', 'hips', 'knees', 'ankles')) return [{ ...march, because: ['care'], why: `You said to be careful with ${minding('back', 'wrists', 'shoulders', 'neck', 'hips', 'knees', 'ankles')}, so we leave carrying weights for later.` }];
       return weights ? [carry, march] : [march];
   } };
-  return fits(pattern, picks()).filter((d) => inLibrary(d));
+  // The app's own rules have the last word on a sore spot, so Today never shows what it would leave out elsewhere.
+  const spots = spotsFrom(soreAreas(a.care), waits(a.care)), leaning = (d: Draft) => spots.some((x) => leftOutBy(x, inLibrary(d) ?? ''));
+  const all = fits(pattern, picks()).filter((d) => inLibrary(d)), kept = all.filter((d) => !leaning(d));
+  // Something that needs help is only ever a swap, so it never leads.
+  if (kept[0]?.helped) return [];
+  return kept.length && leaning(all[0]) ? [{ ...kept[0], because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas))}. ${kept[0].why}` }, ...kept.slice(1)] : kept;
 }
 
 type Spare = Readonly<Record<'pressBack' | 'seatedCalf' | 'seatedMarch' | 'wall' | 'squeeze' | 'sit' | 'hinge' | 'calf' | 'march', Draft>>;
@@ -429,11 +442,11 @@ type Spare = Readonly<Record<'pressBack' | 'seatedCalf' | 'seatedMarch' | 'wall'
 function suited(pattern: Pattern, drafts: Draft[], a: Answers, spare: Spare): Draft[] {
   const asks: Partial<Record<MoveClip, readonly Limit[]>> = {
     floorpress: ['floor', 'lie', 'grip'], hinge: ['bend'], row: ['bend', 'grip'], inclinepush: ['balance'], straprow: ['grip', 'balance'], cablerow: ['grip'], chestpress: ['grip'], bandrow: ['grip'],
-    squat: ['grip', 'balance'], carry: ['grip', 'balance', 'stand'], calf: ['stand'], march: ['stand'], legraise: ['balance', 'stand'], backlift: ['floor', 'lie', 'kneel'],
+    squat: ['balance', 'stand'], carry: ['grip', 'balance', 'stand'], calf: ['stand'], march: ['stand'], legraise: ['balance', 'stand'], backlift: ['floor', 'lie', 'kneel'],
   };
-  const against = (d: Draft) => limited(a, ...(asks[d.clip] ?? []), ...(d.weighted ? ['doctor' as const] : []));
+  const against = (d: Draft) => limited(a, ...(asks[d.clip] ?? []), ...(d.weighted ? ['doctor' as const, ...(asks[d.clip]?.includes('grip') ? [] : ['grip' as const])] : []));
   // What they can do with help stays out of the first plan, but they can swap it in for a day when someone is there.
-  const helped = drafts.filter((d) => { const hard = against(d); return hard.length > 0 && hard.every((id) => a.limits?.[id] === 'help'); }).map((d) => ({ ...d, why: `For a day when you have help with ${limitWords(against(d))}. ${d.why}` }));
+  const helped = drafts.filter((d) => { const hard = against(d); return hard.length > 0 && hard.every((id) => a.limits?.[id] === 'help'); }).map((d) => ({ ...d, helped: true, why: `For a day when you have help with ${limitWords(against(d))}. ${d.why}` }));
   const kept = drafts.filter((d) => !against(d).length);
   if (kept.length === drafts.length) return drafts;
   const why = (d: Draft, hard: readonly Limit[]): Draft => ({ ...d, because: ['limits'], why: `You told us about ${limitWords(hard)}. ${d.why}` });

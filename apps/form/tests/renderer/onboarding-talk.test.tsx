@@ -5,6 +5,10 @@ import { OnboardingTalk, SAMPLE, SCREENS, STEPS } from '../../src/features/onboa
 import { CARE_AREAS, EMPTY, LOADS, firstPlan, saidFor, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
 import { hear } from '../../src/features/onboarding-talk/hear';
 import { NOTHING, forPlace, nextStep, sentence, slotOf, type Told } from '../../src/features/onboarding-talk/told';
+import { answerFor } from '../../src/whole/core/care';
+import { fromFirst } from '../../src/whole/core/facts';
+import { sample } from '../../src/whole/core/sample';
+import { resultOf } from '../../src/whole/first/Sentence';
 import { launch } from '../../src/whole/core/store';
 import { WholeApp } from '../../src/whole/Shell';
 import { movementById } from '../../src/movements/data/movements';
@@ -157,6 +161,23 @@ describe('several places', () => {
       const plan = firstPlan({ ...full, place, gear, limits, minutes: 45 });
       expect(plan.moves.length).toBeGreaterThan(0);
       plan.moves.forEach((m) => expect(movementById[m.lib]?.name).toBe(m.name));
+    }
+  });
+});
+
+describe('what the app keeps', () => {
+  const kept = (t: Told, place: 'home' | 'gym') => { const r = resultOf({ told: t, large: false, place }); return { r, facts: fromFirst(sample(), r) }; };
+  const limits = ['floor', 'kneel', 'lie', 'overhead', 'bend', 'grip', 'stand', 'balance'] as const;
+  test.each(['cant', 'rather', 'help'] as const)('nothing in the plan goes against what someone %s do', (how) => {
+    for (const id of limits) for (const place of ['home', 'gym'] as const) {
+      const { r, facts } = kept({ ...SAMPLE, minutes: 45, care: { state: 'none', areas: [], worsening: null }, limits: { state: 'some', how: { [id]: how }, doctor: '' } }, place);
+      r.moves.forEach((m) => expect([id, m.id, answerFor(facts, m.id).is]).toEqual([id, m.id, 'yes']));
+    }
+  });
+  test.each(['no', 'yes', 'unsure'] as const)('nothing in the plan leans on a sore spot, getting worse: %s', (worsening) => {
+    for (const { id } of CARE_AREAS) for (const place of ['home', 'gym'] as const) {
+      const { r, facts } = kept({ ...SAMPLE, minutes: 45, care: { state: 'some', areas: [id], worsening }, limits: { state: 'none', how: {}, doctor: '' } }, place);
+      r.moves.forEach((m) => expect([id, m.id, answerFor({ ...facts, profile: { ...facts.profile, onHold: false } }, m.id).is]).toEqual([id, m.id, expect.stringMatching(/yes|help/)]));
     }
   });
 });

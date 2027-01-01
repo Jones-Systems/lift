@@ -2,9 +2,10 @@
 // The questions, the understanding and the safety rules live in `features/onboarding-talk`. This hands the result over.
 import { StyleSheet, View } from 'react-native';
 import { OnboardingTalk, type Made } from '../../features/onboarding-talk/OnboardingTalk';
-import { checkFirst, firstPlan, type CareArea, type Move, type Place } from '../../features/onboarding-talk/model';
+import { checkFirst, firstPlan, soreAreas, waits, type How, type Move, type Place } from '../../features/onboarding-talk/model';
 import { forPlace } from '../../features/onboarding-talk/told';
 import { L } from '../../variants/a/theme';
+import { limitIds } from '../core/care';
 import { dayIds, TODAY, weekday } from '../core/dates';
 import type { FirstResult } from '../core/types';
 import { useLook } from '../look';
@@ -13,15 +14,15 @@ import { part } from '../tokens';
 import type { FirstLaunchProps } from './index';
 
 const AT: Readonly<Record<Place, string>> = { home: 'At home', gym: 'At a gym', outdoors: 'Outdoors' };
-/** The app's own words for a sore spot. Ankles, balance and "somewhere else" have none, and stay in the plan's reasons. */
-const SPOT: Readonly<Partial<Record<CareArea, string>>> = { knees: 'knee', hips: 'hip', back: 'lower back', shoulders: 'shoulder', wrists: 'wrist', neck: 'neck' };
 const moves = (list: readonly Move[]): FirstResult['moves'] => list.map((m) => ({ id: m.lib, name: m.name, sets: m.sets.length, amount: m.sets[0], unit: m.unit, why: m.why }));
 
 export function resultOf({ told, large, place }: Made): FirstResult {
-  const answers = forPlace(told, place), plan = firstPlan(answers), hard = told.limits.how, sore = told.care.areas.flatMap((a) => SPOT[a] ?? []);
+  const answers = forPlace(told, place), plan = firstPlan(answers), unsteady = told.care.areas.includes('balance');
+  const said = (how: How) => limitIds.filter((id) => (told.limits.how[id] ?? (id === 'balance' && unsteady ? 'help' : undefined)) === how);
   return {
     name: told.name.trim(), planName: plan.title, minutes: plan.minutes, days: dayIds.filter((d) => told.days.includes(d)), units: told.units, moves: moves(plan.moves), onHold: checkFirst(answers) || plan.onHold, rest: plan.restSeconds,
-    limits: 'floor' in hard || 'lie' in hard || 'kneel' in hard ? ['floor'] : [], ...(large && { textSize: 'large' as const, palette: 'clear' as const }), ...(sore.length && { sore }), ...(told.remind?.on && { remind: told.remind.at }),
+limits: said('cant'), helped: said('help'), rather: said('rather'), sore: soreAreas(told.care), check: waits(told.care), ...(told.limits.how.doctor && { avoid: told.limits.doctor || 'What a doctor or therapist said to avoid' }),
+    ...(large && { textSize: 'large' as const, palette: 'clear' as const }), ...(told.remind?.on && { remind: told.remind.at }),
     ...(told.places.length > 1 && { places: told.places.filter((p) => p !== place).map((p) => ({ name: AT[p], moves: moves(firstPlan(forPlace(told, p)).moves) })) }),
   };
 }
