@@ -78,12 +78,14 @@ async function openShell(t, pathname, answers = {}) {
 
 const plan = { id: 'first', revision: 1, name: 'Full body A', minutes: 25, updatedAt: '2027-01-01T00:00:00.000Z',
   items: [{ id: 'one', exerciseId: 'squat', setTarget: 2, repMin: 8, repMax: 12, targetKg: 0 }] };
+const date = new Date().toISOString().slice(0, 10);
 const today = {
   'GET /v1/plans': { items: [plan] },
   'GET /v1/exercises': { items: [{ id: 'squat', name: 'Squat' }] },
   'GET /v1/workout-sessions/active': { session: null },
   'GET /v1/history': { items: [], nextBefore: null },
-  'GET /v1/schedule': { revision: 1, zone: 'UTC', today: '2027-01-01', template: [], changes: [], days: [] },
+  'GET /v1/schedule': { revision: 1, zone: 'UTC', today: date, template: [], changes: [],
+    days: [{ date, sessionId: 't:' + date + ':first', planId: 'first', planName: 'Full body A', status: 'planned' }] },
 };
 
 test('Today opens through the shell with the saved plan, not an empty placeholder', async t => {
