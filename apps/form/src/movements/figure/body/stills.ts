@@ -1,5 +1,5 @@
 // One picture of each movement at its clearest moment, and one at the start, on a clear square. A large person shows them while
-// the body loads, and for good where WebGL 2 is missing. Drawn by scripts/draw-movements.cjs, so nobody edits them by hand.
+// the body loads, and for good where WebGL 2 is missing. Drawn by scripts/draw-form-movements.cjs, so nobody edits them by hand.
 export const stills: Record<string, [clearest: number, start: number]> = {
   'back-lift': [require('../../../../assets/figure/stills/back-lift.webp'), require('../../../../assets/figure/stills/back-lift-start.webp')],
   'bent-over-row': [require('../../../../assets/figure/stills/bent-over-row.webp'), require('../../../../assets/figure/stills/bent-over-row-start.webp')],

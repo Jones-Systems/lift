@@ -1,5 +1,7 @@
 // The movement library. A host app supplies `LibraryHost` (today's workout, favorites and how the library was last looked
 // at). Nothing here reads an account, starts a workout or owns the tab bar.
+import type { ReactNode } from 'react';
+
 export type Family = 'legs' | 'hips' | 'chest' | 'back' | 'arms' | 'middle';
 export type Muscle =
   | 'shoulders' | 'chest' | 'upper-back' | 'front-arms' | 'back-arms' | 'middle'
@@ -39,18 +41,25 @@ export type MovementItem = {
   words: string[];
 };
 
-export type Filters = { query: string; /** What someone has. */ gear: 'dumbbells' | 'none' | null; family: Family | null; muscle: Muscle | null; level: Level | null };
+export type Filters = { query: string; /** What the movement uses, or no weights at all. */ gear: Gear | 'none' | null; family: Family | null; muscle: Muscle | null; level: Level | null };
 /** What the host keeps between visits. */
 export type LibraryKeep = {
   view: 'pictures' | 'list'; sort: 'area' | 'level' | 'name'; favorites: readonly string[];
   /** Some movements are hard or not possible for this person, so Extreme ones are never offered. */ limits: boolean;
 };
+/** The choices that need more room than a button. */
+export type LibraryChoiceName = 'muscle' | 'level' | 'sort';
 export type LibraryHost = {
   /** The movements in today's workout, in order. */ today: readonly string[];
-  /** Adds to today's workout and returns a function that undoes exactly this. */ add(id: string): () => void;
+  /** Adds to today's workout. Returns a function that undoes exactly this, or nothing when the host offers Undo itself. Left out when nothing can be added now. */ add?(id: string): (() => void) | void;
+  /** Why this one cannot be added now, in a sentence. */ cannotAdd?(id: string): string | undefined;
   openWorkout(): void; openMovement(id: string): void; back(): void;
   insets: { top: number; bottom: number };
   keep: LibraryKeep; setKeep(next: Partial<LibraryKeep>): void;
   /** Less motion was asked for. Nothing then moves until it is tapped. */ calm: boolean;
+  /** Opens one of the library's choices in the host's own sheet, which shows `<LibraryChoice host what done />`. Without it the library draws the sheet. */ choose?(what: LibraryChoiceName): void;
+  /** Someone's own cues for a movement, and the way to change them. */ cues?(id: string): string[]; editCues?(id: string): void;
+  /** What the host knows about this person and this movement, such as their last sets. */ own?(id: string): ReactNode;
+  /** False while another screen covers this one, so nothing moves out of sight. */ showing?: boolean;
   /** A workout is under way, and the page lies over it. */ during?: boolean;
 };

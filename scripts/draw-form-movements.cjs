@@ -1,8 +1,8 @@
 // Draws the movement pictures again from the app's own 3D people. Needs a web export, Playwright and a Chromium:
-//   node scripts/draw-movements.cjs <export folder> <playwright-core folder> <chromium file> [movement id ...]
+//   node scripts/draw-form-movements.cjs <export folder> <playwright-core folder> <chromium file> [movement id ...]
 const fs = require('fs'), http = require('http'), path = require('path');
 const [dist, playwright, chromium, ...only] = process.argv.slice(2);
-const root = path.resolve(dist), out = path.join(__dirname, '..', 'assets', 'figure');
+const root = path.resolve(dist), out = path.join(__dirname, '..', 'apps', 'form', 'assets', 'figure');
 const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.ttf': 'font/ttf', '.webp': 'image/webp' };
 const server = http.createServer((request, answer) => {
   let file = path.join(root, decodeURIComponent(request.url.split('?')[0]));
