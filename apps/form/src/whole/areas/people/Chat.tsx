@@ -15,8 +15,9 @@ import { sizes } from './tokens';
 
 const SHOWN = 2;
 export function Chat({ group, head }: { group: Group; head?: ReactNode }) {
-  const { s, go, mine } = useForm(), styles = useStyles(), { calm } = useLook(), { bottom } = useSpot(), [kept, keep] = mine('people', peopleStart), [words, setWords] = useState(''), [answer, setAnswer] = useState<{ to: string; words: string } | null>(null), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), seen = useRef(0);
+  const { s, go, mine } = useForm(), styles = useStyles(), { calm } = useLook(), { bottom, pin } = useSpot(), [kept, keep] = mine('people', peopleStart), [words, setWords] = useState(''), [answer, setAnswer] = useState<{ to: string; words: string } | null>(null), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), seen = useRef(0);
   const all = messagesOf(kept, group), tops = all.filter((m) => !m.to), me = s.profile.name || YOU, to = all.find((m) => m.id === answer?.to);
+  useEffect(() => () => pin?.(0), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!kept.read.includes(group.id)) keep({ read: [...kept.read, group.id] }); });
   const send = (text: string, to?: string) => { keep({ sent: [...kept.sent, { id: `you-${kept.sent.length}`, group: group.id, from: YOU, day: TODAY, time: 'Now', text, to }] }); if (to) setAnswer(null); else { setWords(''); setTalking(false); } };
   const one = (m: Message, under: boolean) => <Arrive key={m.id} fast rise={m.time === 'Now' ? 8 : 0}><Said m={m} me={me} answering={to?.id === m.id} liked={kept.liked.includes(m.id)} onLike={() => keep({ liked: kept.liked.includes(m.id) ? kept.liked.filter((x) => x !== m.id) : [...kept.liked, m.id] })} onReply={under ? undefined : () => setAnswer({ to: m.id, words: '' })} onMore={() => go('message', { id: m.id, group: group.id })} /></Arrive>;
@@ -27,7 +28,7 @@ export function Chat({ group, head }: { group: Group; head?: ReactNode }) {
         {replies.length ? <Replies replies={replies} each={(x) => one(x, true)} /> : null}</View>; })
         : <View style={styles.none}><Txt role="sectionTitle">Say hello</Txt><Txt tone="soft">Nobody has written yet. A short hello is enough.</Txt></View>}
     </ScrollView>
-    <View style={[styles.foot, { paddingBottom: bottom - size.coach - space.s12 }]}>{to ? <Composer key={to.id} testID="reply" focus label={`Reply to ${to.from}`} value={answer!.words} onChange={(text) => setAnswer({ to: to.id, words: text })} onSend={(text) => send(text, to.id)} leading={<IconButton icon="x" label="Stop replying" testID="reply-stop" onPress={() => setAnswer(null)} />} />
+    <View onLayout={(e) => pin?.(Math.round(e.nativeEvent.layout.height))} style={[styles.foot, { paddingBottom: bottom - size.coach - space.s12 }]}>{to ? <Composer key={to.id} testID="reply" focus label={`Reply to ${to.from}`} value={answer!.words} onChange={(text) => setAnswer({ to: to.id, words: text })} onSend={(text) => send(text, to.id)} leading={<IconButton icon="x" label="Stop replying" testID="reply-stop" onPress={() => setAnswer(null)} />} />
       : talking ? <Talking testID="group" sample="Nice work, see you Friday" onSend={send} onClose={() => setTalking(false)} />
       : <Composer testID="group" label={`Message ${group.name}`} placeholder="Message" value={words} onChange={setWords} onSend={send} onTalk={() => setTalking(true)} leading={<IconButton icon="plus" label="Add a workout" testID="chat-add" onPress={() => go('chat-add', { group: group.id })} />} />}</View>
   </View>;

@@ -10,6 +10,7 @@ import { Pic } from '../../person';
 import { Bars, Line, Spark } from './charts';
 import { useLearn } from './data';
 import { GoalsPart } from './Goals';
+import { keepsWeight, sayBody, weightsOf } from '../../core/weights';
 import { doneMovements, inUnits, look, measures, sayStory, storyOf, type MeasureId, type Span } from './numbers';
 
 const spans = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }, { id: 'all', label: 'All' }] as const;
@@ -28,11 +29,10 @@ export function Progress() {
   </Page>;
 }
 function WeightRow() {
-  const { s, go } = useForm(), [kept] = useLearn(), { narrow, roomy } = useLook(), last = kept.weights[0];
-  return <Row icon="weight" testID="open-weight" title="Body weight" sub={kept.hideWeight ? 'Hidden here' : last ? `${sayBody(last.lb, s.profile.units)}, ${shortDate(last.date)}` : 'Add it when you like'} right={kept.hideWeight || narrow || roomy || !last ? undefined : <Spark values={kept.weights.slice(0, 10).map((x) => x.lb).reverse()} />} onPress={() => go('body-weight')} />;
+  const { s, go } = useForm(), { narrow, roomy } = useLook(), list = weightsOf(s), last = keepsWeight(s) ? list[0] : undefined;
+  return <Row icon="weight" testID="open-weight" title="Body weight" sub={!keepsWeight(s) ? 'Off' : last ? `${sayBody(last.lb, s.profile.units)}, ${shortDate(last.date)}` : 'Add it when you like'} right={narrow || roomy || !last ? undefined : <Spark values={list.slice(0, 10).map((x) => x.lb).reverse()} />} onPress={() => go('body-weight')} />;
 }
 /** "168 lb", or "169.5 lb" when it was written that way. */
-export const sayBody = (lb: number, units: 'lb' | 'kg') => `${Math.round(inUnits(lb, units) * 10) / 10} ${units}`;
 export function MovementRow({ id, star }: { id: string; star?: boolean }) {
   const { s, go } = useForm(), { narrow, roomy } = useLook(), styles = useStyles(), sub = sayStory(s, id), tops = storyOf(s, id).times.map((x) => x.top), rose = tops.length > 1 && tops.at(-1)! > tops[0];
   return <Row testID={`trend-${id}`} left={<Pic id={id} />} title={nameOf(id)} sub={sub} spoken={`${nameOf(id)}${star ? ', favorite' : ''}, ${sub}`} onPress={() => go('trend', { id })}

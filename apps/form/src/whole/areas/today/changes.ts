@@ -2,8 +2,8 @@
 import { movementById } from '../../../movements/data/movements';
 import { answerFor, fits, insteadOf, whyNot } from '../../core/care';
 import { addDays, daysBetween, longDay, monday, shortDate, TODAY } from '../../core/dates';
-import { countSets, plannedFrom, shorten, swapMove, workoutOn } from '../../core/facts';
-import type { Facts, PlannedMove, Session, SetGoal, Workout } from '../../core/types';
+import { carryLoad, countSets, movesFrom, plannedFrom, shorten, swapMove, workoutOn } from '../../core/facts';
+import type { Facts, FirstMove, PlannedMove, Session, SetGoal, Workout } from '../../core/types';
 
 type Dated = Pick<Facts, 'workouts'>;
 type Lived = Pick<Facts, 'workouts' | 'sessions'>;
@@ -91,8 +91,9 @@ export function sayOver(f: Facts, id: string, date: string | null): string {
 export type Mode = 'plan' | 'light' | 'short';
 /** What a workout was before it was eased, so it can always go back. */
 type Was = { how: Mode; minutes: number; sets: Record<string, SetGoal[]>; cut: PlannedMove[] };
-export type TodayKept = { was: Record<string, Was>; /** The day open on Plan. */ day: string; /** Movements kept although they would rather skip them. */ own: string[] };
-export const todayStart: TodayKept = { was: {}, day: '', own: [] };
+export type TodayKept = { was: Record<string, Was>; /** The day open on Plan. */ day: string; /** Movements kept although they would rather skip them. */ own: string[]; /** Where a workout is done when not in its usual place, and what it holds in each place. */ where: Record<string, Where> };
+type Where = { at: string; held: Record<string, Pick<Workout, 'minutes' | 'moves'>> };
+export const todayStart: TodayKept = { was: {}, day: '', own: [], where: {} };
 const kept = (f: Facts): TodayKept => ({ ...todayStart, ...(f.areas.today as Partial<TodayKept> | undefined) });
 const keep = (f: Facts, patch: Partial<TodayKept>): Facts => ({ ...f, areas: { ...f.areas, today: { ...f.areas.today, ...patch } } });
 export const modeOf = (f: Facts, id: string): Mode => kept(f).was[id]?.how ?? 'plan';
@@ -114,6 +115,35 @@ export function setMode(f: Facts, id: string, how: Mode): Facts {
 export const SHORT = 20;
 export const canShorten = (w: Workout) => w.minutes > SHORT;
 
+/* ---------------- more than one place ---------------- */
+
+/** The place a workout was planned for. The others go by their own names. */
+export const USUAL = 'usual';
+type Told = { place?: string; places?: { name: string; moves: FirstMove[] }[] };
+const told = (f: Facts): Told => (f.areas.first as Told | undefined) ?? {};
+const others = (f: Facts) => (told(f).places ?? []).filter((p) => movesFrom('', p.moves).length);
+export const placeName = (f: Facts, at: string) => (at === USUAL ? told(f).place ?? 'Usual place' : at);
+/** Every place a workout can be done, its usual one first. Empty when there is only one, or while workouts are on hold. */
+export const placesOf = (f: Facts): string[] => { const list = others(f); return list.length && !f.profile.onHold ? [USUAL, ...list.map((p) => p.name)] : []; };
+export const placeOf = (f: Facts, id: string) => kept(f).where[id]?.at ?? USUAL;
+/** The same day and time in another place. What someone changed in either place is there again when they switch back. */
+export function goTo(f: Facts, id: string, to: string): Facts {
+  const here = placeOf(f, id), how = modeOf(f, id), full = setMode(f, id, 'plan'), w = full.workouts.find((x) => x.id === id); if (!w || w.done || to === here) return f;
+  const held = { ...kept(f).where[id]?.held, [here]: { minutes: w.minutes, moves: w.moves } }, plan = others(f).find((p) => p.name === to), usual = held[USUAL]; if (!held[to] && !plan) return f;
+  const put = (now: Pick<Workout, 'minutes' | 'moves'>) => keep(change(full, id, (x) => ({ ...x, ...now })), { where: { ...kept(f).where, [id]: { at: to, held } } });
+  if (held[to]) return setMode(put(held[to]), id, how);
+  const moves = movesFrom(`${id}-${to}`, plan!.moves).map((m) => carryLoad(f, m)), minutes = Math.max(5, Math.round((usual.minutes * countSets(moves)) / Math.max(1, countSets(usual.moves))));
+  return setMode(edit(put({ minutes, moves }), id, (x) => workAround(x, id)), id, how);
+}
+/** "Now at a gym. 3 of 5 movements change. Still today, 7:30 AM." */
+export function sayPlace(f: Facts, id: string, to: string): string {
+  const was = f.workouts.find((x) => x.id === id), now = goTo(f, id, to).workouts.find((x) => x.id === id); if (!was || !now) return '';
+  const fresh = now.moves.filter((m) => !was.moves.some((x) => x.id === m.id)).length, of = now.moves.length, name = placeName(f, to);
+  return `Now ${name === 'Usual place' ? 'in your usual place' : name.charAt(0).toLowerCase() + name.slice(1)}. ${fresh === 0 ? 'The movements stay the same.' : fresh === of ? `All ${of} movements change.` : `${fresh} of ${of} movements change.`} Still ${[dayWord(was.date), was.time].filter(Boolean).join(', ')}.`;
+}
+/** A workout as it was first planned: full length, in its usual place. Copies for other days start from this. */
+const asMade = (f: Facts, w: Workout): Workout => goTo(setMode(f, w.id, 'plan'), w.id, USUAL).workouts.find((x) => x.id === w.id) ?? w;
+
 /* ---------------- editing ---------------- */
 
 /** Any change to what is in a workout. Its minutes follow the number of sets. */
@@ -132,14 +162,14 @@ export function addWorkout(f: Facts, like: Pick<Workout, 'name' | 'minutes' | 'm
 /** Workouts someone could add: the ones in their plan, then ones they have done, then a gentle one to begin with. */
 export function kinds(f: Facts): Pick<Workout, 'name' | 'minutes' | 'moves'>[] {
   const done = f.sessions.filter((x) => !x.snack && x.moves.length).map((x) => ({ name: x.name, minutes: x.minutes, moves: x.moves.map((m, i) => ({ key: `${x.id}-${i}`, id: m.id, sets: m.sets })) }));
-  const all = [...f.workouts, ...done].filter((w, i, list) => w.moves.length && list.findIndex((x) => x.name === w.name) === i);
+  const all = [...f.workouts.map((w) => asMade(f, w)), ...done].filter((w, i, list) => w.moves.length && list.findIndex((x) => x.name === w.name) === i);
   return all.length ? all : [{ name: 'Full body', minutes: 20, moves: ['sit-to-stand', 'supported-row', 'wall-push-up', 'hip-hinge'].filter((id) => fits(f, id)).map(plannedFrom) }];
 }
 export const lastPlanned = (f: Dated) => f.workouts.reduce((last, w) => (w.date > last ? w.date : last), '');
 /** The last planned week, twice more. */
 export function addWeeks(f: Facts): Facts {
   const from = monday(lastPlanned(f) || TODAY), week = f.workouts.filter((w) => w.date >= from);
-  return [7, 14].reduce((all, by) => week.reduce((x, w) => addWorkout(x, w, addDays(w.date, by)), all), f);
+  return [7, 14].reduce((all, by) => week.reduce((x, w) => addWorkout(x, asMade(f, w), addDays(w.date, by)), all), f);
 }
 
 /* ---------------- around a limit or a sore spot ---------------- */
@@ -149,9 +179,10 @@ export const keepAnyway = (f: Facts, ids: readonly string[]): Facts => keep(f, {
 /** Movements in a workout that are not right for this person now. On hold, the whole plan waits instead. */
 export const unfit = (f: Facts, w: Pick<Workout, 'moves'>) => (f.profile.onHold ? [] : w.moves.filter((m) => { const { is } = answerFor(f, m.id); return is === 'never' || (is === 'rather' && !kept(f).own.includes(m.id)); }));
 /** What would go in for each of them. Undefined when nothing is close. */
-export function swapsFor(f: Facts, w: Pick<Workout, 'moves'>): { m: PlannedMove; why: string; to?: string }[] {
-  const taken = w.moves.map((m) => m.id);
-  return unfit(f, w).map((m) => { const to = insteadOf(f, m.id, taken) ?? undefined; if (to) taken.push(to); return { m, why: whyNot(f, m.id) ?? '', to }; });
+export function swapsFor(f: Facts, w: Pick<Workout, 'id' | 'moves'>): { m: PlannedMove; why: string; to?: string }[] {
+  // Only things used in the same place count as things this person has there.
+  const taken = w.moves.map((m) => m.id), here = { ...f, workouts: f.workouts.filter((x) => placeOf(f, x.id) === placeOf(f, w.id)) };
+  return unfit(f, w).map((m) => { const to = insteadOf(here, m.id, taken) ?? undefined; if (to) taken.push(to); return { m, why: whyNot(f, m.id) ?? '', to }; });
 }
 /** Makes those swaps. A movement with nothing close to it is taken out, unless it is the only one. */
 export function workAround(f: Facts, id: string): Facts {

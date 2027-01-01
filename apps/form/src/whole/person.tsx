@@ -1,5 +1,5 @@
 // The one person of the app, large and small. Nothing else draws people.
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View, type Animated } from 'react-native';
 import { movementById } from '../movements/data/movements';
 import { stills } from '../movements/figure/body/stills';
 import type { Turn } from '../movements/figure/figure';
@@ -12,9 +12,9 @@ import { useShowing } from './place';
 export { bodyCredit, figureCredit } from '../movements/figure/body/credits';
 
 /** The large person doing a movement. Fills its parent. Still when less motion is asked for, unless `always`. */
-export function Person({ id, playing = true, phase, turn, label }: { id: string; playing?: boolean; phase?: number; /** Degrees away from the movement's own view. */ turn?: Turn; label?: string }) {
+export function Person({ id, playing = true, phase, turn, beat, label }: { id: string; playing?: boolean; phase?: number; /** Degrees away from the movement's own view. */ turn?: Turn; /** Follows the movement from 0 to 1 and back, once the person is really moving. */ beat?: Animated.Value; label?: string }) {
   const { calm } = useLook(), showing = useShowing(), item = movementById[id];
-  return item ? <Mover item={item} hero playing={playing && showing && !calm} phase={phase} turn={turn} label={label ?? `${item.name}, shown by a person`} /> : null;
+  return item ? <Mover item={item} hero playing={playing && showing && !calm} phase={phase} turn={turn} beat={beat} label={label ?? `${item.name}, shown by a person`} /> : null;
 }
 
 /** A small moving picture of a movement, for rows and corners. */
