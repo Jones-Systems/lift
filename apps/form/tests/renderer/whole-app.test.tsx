@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react-nativ
 import { screens } from '../../src/whole/areas';
 import { addDays, TODAY } from '../../src/whole/core/dates';
 import { beginWorkout, endRest, finishWorkout, fromFirst, heaviest, lastTime, logSet, moveWorkout, pause, resume, sayLast, sayMove, swapNow, todays, totalLifted, workoutOn } from '../../src/whole/core/facts';
+import { standIns } from '../../src/whole/core/standIns';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
 import { WholeApp } from '../../src/whole/Shell';
@@ -32,6 +33,8 @@ describe('screens', () => {
     await fireEvent.press(screen.getByTestId('undo')); expect(screen.getByTestId('start', { includeHiddenElements: true }).props.accessibilityLabel).toBe('Start Full body, 35 minutes');
   });
 });
+
+test('every stand-in names a real screen', () => { expect(Object.values(standIns).flat().filter((name) => !screens[name] && name !== 'first' && name !== 'coach')).toEqual([]); });
 
 describe('one set of facts', () => {
   test('a workout that is logged becomes history, the plan and the last time', () => {

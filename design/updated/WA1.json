@@ -5,6 +5,7 @@
   "state": "ready",
   "summary": "Every part of Form in one app, with one sample person, one plan and one history. Start on Today and go anywhere. This is the base: each area is now being redesigned inside it, so some screens are still simple.",
   "changes": [
+    "Designed so far: Today, the workout with rest and cues, the finish, and the movement library. Every other screen only holds a place while its owner designs it.",
     "Today is home: your week, today's workout and Start on the first screen. Start goes straight into the workout.",
     "In the workout, a new movement plays twice, then your cues take over and the person moves to a small square. Tap either one to switch. The set, weight and Log buttons never move.",
     "Last time always shows as a log: the day, then each set with reps and weight.",
@@ -79,7 +80,7 @@
       "path": "?gallery=1&page=app&chrome=0&at=alignment"
     },
     {
-      "title": "Movements",
+      "title": "Movement library",
       "path": "?gallery=1&page=app&chrome=0&at=library"
     },
     {
