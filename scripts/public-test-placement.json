@@ -401,6 +401,8 @@
         "apps/form/tests/renderer/membership-eligibility.test.tsx",
         "apps/form/tests/renderer/motion-continuity.test.tsx",
         "apps/form/tests/renderer/motion.test.tsx",
+        "apps/form/tests/renderer/movement-levels-library.test.tsx",
+        "apps/form/tests/renderer/movement-library-in-app.test.tsx",
         "apps/form/tests/renderer/movement-library-screen.test.tsx",
         "apps/form/tests/renderer/movement-library.test.tsx",
         "apps/form/tests/renderer/movement/exercise-mapping.test.tsx",
@@ -440,6 +442,7 @@
         "apps/form/tests/renderer/today-first-plan.test.tsx",
         "apps/form/tests/renderer/today-schedule.test.tsx",
         "apps/form/tests/renderer/v3-verification-defects.test.tsx",
+        "apps/form/tests/renderer/onboarding-why.test.tsx",
         "apps/form/tests/renderer/whole-app.test.tsx",
         "apps/form/tests/renderer/whole-learn.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"

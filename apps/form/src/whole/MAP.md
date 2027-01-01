@@ -39,8 +39,12 @@ belong to the app's coordinator.
 | `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
 | `account` | Membership, settings, permissions, trouble | `more` `membership` `settings` `permissions` `help` `trouble` |
-| `library` | Movements (from `src/movements`) | `library` `movement` |
+| `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
+
+## Designed, or holding a place
+`core/standIns.ts` lists every screen that is only a stand-in, one line for each area. Everything else is designed. Take a screen off
+your line when it is truly finished. Today: designed are Today, the workout, rest, cues and the finish, and the movement library.
 
 ## How an area plugs in
 - Export `screens` from `areas/<name>/index.tsx`. Each has a title, a component and a place: `tab`, `page`, `cover` or `sheet`.
