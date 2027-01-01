@@ -4,7 +4,7 @@ import { makeStyles, size, space, useLook, type Palette } from '../../look';
 /** This design's names for the app's palette. */
 const named = (p: Palette) => ({ page: p.page, white: p.panel, mint: p.stage, mintDeep: p.stageDeep, pale: p.quiet, chosen: p.chosen, ink: p.ink, soft: p.soft, green: p.action, on: p.onAction, line: p.line, edge: p.soft, amber: p.care, amberPale: p.careSoft, scrim: p.scrim });
 export const useC = () => named(useLook().c);
-export const n = { ruler: 64, tick: 9, tickShort: 18, tickLong: 30, wave: 40, waveHigh: 52, waveBar: 4, waveGap: 3, dot: 22, bodyWide: 300, bodyHigh: 400, icon: 20, iconBig: 26, barCount: 28, line: 2, bar: 6, official: 236 };
+export const n = { ruler: 64, tick: 9, tickShort: 18, tickLong: 30, wave: 40, waveHigh: 52, waveBar: 4, waveGap: 3, dot: 22, bodyWide: 300, bodyHigh: 400, icon: 20, iconBig: 26, barCount: 28, line: 2, bar: 6 };
 const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 const { s4, s8, s12, s16 } = space, { gutter, card: round, target } = size, fill = { flex: 1 } as const, row = { flexDirection: 'row' } as const;
 
@@ -53,7 +53,7 @@ export const useZ = makeStyles(({ c: palette }) => { const c = named(palette); r
   /* the plan */
 planList: { gap: s8 }, planPic: { width: 150, minHeight: 176 }, planMore: { paddingHorizontal: s16, paddingBottom: s12, gap: s8 }, move: { ...row, alignItems: 'center', gap: s12, minHeight: 64, paddingHorizontal: s12, paddingVertical: s4 }, movePic: { width: 56, height: 56, borderRadius: 16, backgroundColor: c.mint },
   /* signing in */
-  signIn: { gap: s12, alignItems: 'center' }, consent: { ...row, gap: s12, alignItems: 'flex-start', minHeight: target },
+  consent: { ...row, gap: s12, alignItems: 'flex-start', minHeight: target },
   switch: { width: 54, height: 32, borderRadius: 16, backgroundColor: c.soft, padding: 3 }, switchOn: { backgroundColor: c.green }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: c.white }, knobOn: { marginLeft: 22 },
   /* sheets and talking */
   over: { ...cover, zIndex: 20 }, scrim: { ...cover, backgroundColor: c.scrim }, sheetBox: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius }, sheet: { padding: gutter, gap: s16 },
