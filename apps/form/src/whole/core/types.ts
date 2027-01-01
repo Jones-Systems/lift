@@ -35,6 +35,8 @@ export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
   moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
   onHold: boolean; limits?: string[]; textSize?: TextSize; palette?: PaletteId;
+  /** Body parts to go easy on, in the words of `core/care.ts`. */ sore?: string[]; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
+  /** The plan for each other place someone trains, when they train in more than one. */ places?: { name: string; moves: FirstResult['moves'] }[];
 };
 
 /** The facts a change can touch, and Undo puts back. */
