@@ -136,12 +136,19 @@ export const fewerNow = (facts: Facts): Facts => withLive(facts, (live) => {
 });
 export const minutesOf = (live: Live, now: number) => Math.max(1, Math.round(((live.pausedAt ?? now) - live.startedAt) / 60_000));
 /** What was really logged, in order. */
-export const doneMoves = (live: Live): DoneMove[] => live.moves.flatMap((m) => { const sets = live.done[m.key]; return sets?.length ? [{ id: m.id, sets }] : []; });
+export function doneMoves(live: Live): DoneMove[] {
+  const out: DoneMove[] = [];
+  // A movement left and picked up again later is still one movement in the log.
+  for (const m of live.moves) { const sets = live.done[m.key], same = out.find((x) => x.id === m.id); if (same && sets) same.sets = [...same.sets, ...sets]; else if (sets?.length) out.push({ id: m.id, sets }); }
+  return out;
+}
 /** Saves what was logged as a session. With nothing logged, there is nothing to save. */
 export function finishWorkout(facts: Facts, now: number): Facts {
   const { live } = facts; if (!live) return facts; const moves = doneMoves(live); if (!moves.length) return { ...facts, live: null };
   const session: Session = { id: `s-new-${facts.sessions.length}`, date: TODAY, name: live.name, minutes: minutesOf(live, now), moves, snack: live.snack };
-  return { ...facts, live: null, sessions: [session, ...facts.sessions], workouts: facts.workouts.map((w) => (w.id === live.workoutId ? { ...w, done: session.id } : w)) };
+  // A weight found today is where the next workouts start.
+  const found = (m: PlannedMove): PlannedMove => { const load = m.find ? moves.find((x) => x.id === m.id)?.sets.at(-1)?.load : undefined; return load ? { ...m, find: undefined, sets: m.sets.map((s) => ({ ...s, load })) } : m; };
+  return { ...facts, live: null, sessions: [session, ...facts.sessions], workouts: facts.workouts.map((w) => (w.id === live.workoutId ? { ...w, done: session.id } : w.done ? w : { ...w, moves: w.moves.map(found) })) };
 }
 export const stopWorkout = (facts: Facts): Facts => ({ ...facts, live: null });
 

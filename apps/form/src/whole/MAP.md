@@ -33,7 +33,7 @@ belong to the app's coordinator.
 | Folder | Area | Screens |
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
-| `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
+| `workout` | Doing a workout | `workout` `warm-up` `change` `weight` `reps` `seconds` `hands-free` `pause` `cues` `finish` |
 | `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` `goals` `check-in` |
 | `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
 | `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
@@ -57,6 +57,7 @@ belong to the app's coordinator.
 ## Parts that cross areas
 | Part | Made by | Shown in |
 | --- | --- | --- |
+| How a movement feels now (`learn/CheckInOffer.tsx`, when it exists): one optional question | `learn` | The first set of a workout, in `workout/CheckInSpot.tsx` |
 | Your group at a glance (`people/Crew.tsx`): who has started, one tap to cheer | `people` | Today, People |
 | The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
 | Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
