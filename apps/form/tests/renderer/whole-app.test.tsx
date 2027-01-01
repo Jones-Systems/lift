@@ -28,7 +28,7 @@ describe('screens', () => {
     if (place === 'sheet') expect(screen.getByTestId('sheet')).toBeTruthy();
   });
   test('Start goes straight into the workout, and leaving keeps the place', async () => {
-    await open('today'); await fireEvent.press(screen.getByTestId('start')); expect(screen.getByTestId('log')).toBeTruthy();
+    await open('today'); await fireEvent.press(screen.getByTestId('start')); await fireEvent.press(screen.getByTestId('skip-warm-up')); expect(screen.getByTestId('log')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('pause')); await fireEvent.press(screen.getByTestId('leave')); expect(screen.getByTestId('live-strip').props.accessibilityLabel).toBe('Back to your workout, Goblet squat, set 1 of 3');
     await fireEvent.press(screen.getByTestId('tab-plan')); await fireEvent.press(screen.getByTestId('live-strip')); expect(screen.getByTestId('log')).toBeTruthy();
   });

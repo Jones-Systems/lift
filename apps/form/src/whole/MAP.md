@@ -23,7 +23,7 @@ One app, one sample person, one plan, one history. Every screen below is part of
 | Moment | Opens from | Leads to |
 | --- | --- | --- |
 | First launch | The very first open | Today |
-| Workout | Start on Today or Plan, or a short session | Finish |
+| Workout | Start on Today or Plan, or a short session. A short warm-up comes first, except in a short session or for someone who always skips it | Finish |
 | Finish | The last set, or stopping early | Today, or the saved workout in Progress |
 
 ## Who owns what
@@ -33,7 +33,7 @@ belong to the app's coordinator.
 | Folder | Area | Screens |
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
-| `workout` | Doing a workout | `workout` `warm-up` `change` `weight` `reps` `seconds` `hands-free` `pause` `cues` `finish` |
+| `workout` | Doing a workout | `workout` `change` `weight` `reps` `seconds` `hands-free` `pause` `cues` `finish` |
 | `learn` | Learning a movement, alignment, progress over time | `progress` `history` `session` `trend` `movements-done` `body-weight` `goals` `goal` `check-in` `felt` `alignment` `align-check` `learn` `practice` `article` |
 | `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
 | `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
