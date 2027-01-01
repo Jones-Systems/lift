@@ -50,7 +50,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
       {strip ? <Strip up={trouble} /> : null}
       {trouble && !covered ? <View style={[styles.trouble, { bottom: size.tabs + SAFE_BOTTOM }]}><TroubleLine height={trouble} /></View> : null}
       <Tabs />
-      <View style={[styles.coachSpot, { bottom: Math.max(dock + (screens[page?.name ?? '']?.lift ?? 0), pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
+      <View style={[styles.coachSpot, { bottom: Math.max(dock, pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
     </Behind>
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 + trouble }} />{trouble ? <View style={[styles.trouble, styles.troubleFoot]}><TroubleLine height={trouble} /></View> : null}</Behind> : null}
     {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
