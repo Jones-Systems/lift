@@ -81,24 +81,26 @@ export function Conversation({ session, draft, typing, onDraft, onFixed, onPass,
 }) {
   const s = useStyles(), { calm, scale } = useLook(), { turns, ask, known } = session, last = turns[turns.length - 1], scroll = useRef<ScrollView | null>(null), [from, setFrom] = useState(0), [question, setQuestion] = useState(0), [room, setRoom] = useState(0), placed = useRef({ turns: -1, until: 0 }), asks = useRef('');
   // The newest turn starts at the top of the page, as far as its question still shows; older ones are a scroll away. While
-  // you type, the question leads. Heights arrive one by one, so the place is found again for a moment after each turn.
+  // you type, the question leads. Heights arrive one by one, so the place is found again for a
+  // moment after each turn, unless someone has already touched the page.
   useEffect(() => {
-    const key = `${turns.length}:${ask.id}:${typing}:${room}`; if (asks.current !== key) { asks.current = key; placed.current.until = Date.now() + 700; }
+    const key = `${turns.length}:${ask.id}:${typing}:${room}`; if (asks.current !== key) { asks.current = key; placed.current.until = Date.now() + 2500; }
     if (!question || Date.now() > placed.current.until) return;
-    const y = typing ? from + question - space.s12 : Math.max(from, from + question - Math.max(room * z.askAt, room - z.askRoom * scale));
+    const y = ask.id === 'open' && !turns.length ? (typing ? question - space.s12 : 0) : typing ? from + question - space.s12 : Math.max(from, from + question - Math.max(room * z.askAt, room - z.askRoom * scale));
     scroll.current?.scrollTo({ y, animated: !calm && placed.current.turns >= 0 }); placed.current.turns = turns.length;
   }, [from, question, room, typing, turns.length, ask.id, calm, scale]);
+  const mine = () => { placed.current.until = 0; }, touch = { onTouchStart: mine, onPointerDown: mine, onWheel: mine };
   const [name, setName] = useState(known.name);
   useEffect(() => setName(known.name), [known.name]);
-  if (ask.id === 'open' && !last) return <ScrollView style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-open">
+  if (ask.id === 'open' && !last) return <ScrollView ref={scroll} {...touch} onLayout={(e) => setRoom(e.nativeEvent.layout.height)} style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} testID="on20-open">
     <View style={s.nameRow}><Txt role="pageTitle">Hello,</Txt><View style={s.name}><Words role="pageTitle" value={name} onChange={setName} onBlur={() => onName(name)} onSubmit={() => onName(name)} label="Your name" testID="on20-name" /></View></View>
     <Txt role="meta" tone="soft">{known.nameFrom && known.nameFrom !== 'said' ? `Your name came from ${known.nameFrom}. Tap it to change it.` : 'Tap your name to change it.'}</Txt>
     <Txt style={s.intro}>I’m your coach, and I’m an AI. Tell me what you can, and I’ll ask about the rest.</Txt>
-    <Txt role="sectionTitle" accessibilityRole="header" testID="on20-question">{ask.line}</Txt>
+    <View onLayout={(e) => setQuestion(e.nativeEvent.layout.y)}><Txt role="sectionTitle" accessibilityRole="header" testID="on20-question">{ask.line}</Txt></View>
     <Txt tone="soft" style={s.small}>Talk or type, in any order. It helps to mention:</Txt>
     <Prompts draft={draft} />
   </ScrollView>;
-  return <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} onLayout={(e) => setRoom(e.nativeEvent.layout.height)} testID="on20-conversation">
+  return <ScrollView ref={scroll} {...touch} style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} onLayout={(e) => setRoom(e.nativeEvent.layout.height)} testID="on20-conversation">
     {turns.slice(0, -1).map((turn) => <Past key={turn.id} turn={turn} />)}
     <View onLayout={(e) => setFrom(e.nativeEvent.layout.y)} style={{ minHeight: room - space.s24 }}>
       {last ? <>
