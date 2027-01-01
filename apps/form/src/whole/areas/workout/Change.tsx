@@ -5,11 +5,12 @@ import { allDone, correctSet, fewerNow, lighterNow, nameOf, pause, perSide, plur
 import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
 import type { Facts, Live, Params, SetGoal } from '../../core/types';
-import { Button, Chip, Empty, Icon, Row, Rows, Section, SetLines, SheetBody, Stack, Txt, type IconName } from '../../kit';
+import { Button, Chip, Empty, Icon, Row, Rows, Section, SetLines, SheetBody, Stack, Toggle, Txt, type IconName } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
-import { bringNow, canWait, instead, lastLogged, laterNow, moreNow, takesWeight, unlog, warmMinutes, warmUpFor, yours, type Other } from './moves';
+import { bringNow, canWait, canWarm, instead, lastLogged, laterNow, moreNow, takesWeight, unlog, SKIPS, warmAgain, warmMinutes, warmNow, warmUpFor, yours, type Other } from './moves';
 import { CheckInRow } from './CheckInSpot';
+import { useKept } from './Reading';
 import { clock, Dial, loadParts } from './parts';
 import { sizes } from './tokens';
 
@@ -22,7 +23,7 @@ export function Change({ p }: { p: Params }) {
 }
 
 function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () => void }) {
-  const { s, back, go, set, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { narrow } = useLook(), m = live.moves[live.at], name = m ? nameOf(m.id) : '', units = s.profile.units, count = setsDone(live), warm = warmUpFor(s, live.moves);
+  const { s, back, go, set, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { narrow } = useLook(), m = live.moves[live.at], name = m ? nameOf(m.id) : '', units = s.profile.units, count = setsDone(live), warm = canWarm(live) ? warmUpFor(s, live.moves) : [], [kept, keep] = useKept();
   const act = (words: string, make: (f: Facts) => Facts) => () => { back(); change(words, make); };
   const list = <Whole live={live} onNow={(i) => act(`${nameOf(live.moves[i].id)} is now.`, (f) => bringNow(f, i))()} />;
   const ways: { id: string; icon: IconName; label: string; on: () => void }[] = m ? [
@@ -37,7 +38,8 @@ function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () 
     <Rows><Row icon="shield-check" testID="hurts" tone="stop" title="Something hurts" sub="Stop first. We’ll help you decide." onPress={() => { set((f) => pause(f, Date.now())); go('sore', { from: 'workout', id: m.id }); }} /></Rows></Section> : null;
   return <SheetBody testID="change-sheet">{whole ? [list, now] : [now, list]}
     <Section title="This workout"><Rows>
-      {!count && warm.length ? <Row icon="activity" testID="warm-row" title="Warm up first" sub={`${warmMinutes(warm)} minutes, ${plural(warm.length, 'easy movement')}`} onPress={() => go('warm-up')} /> : null}
+      {warm.length && !warmNow(s, kept.skips) ? <Row icon="activity" testID="warm-row" title="Warm up now" sub={`${warmMinutes(warm)} minutes, ${plural(warm.length, 'easy movement')}`} onPress={() => { set(warmAgain); back(); }} /> : null}
+      {live.snack ? null : <Toggle testID="warm-first" title="Start with a warm-up" sub="Every workout. Skip it any time." on={kept.skips < SKIPS} onChange={(on) => keep({ skips: on ? 0 : SKIPS })} />}
       {count ? null : <CheckInRow />}
       <Row icon="mic" testID="hands-row" title="Hands-free" sub="Say “done”, or hear your cues" onPress={() => go('hands-free')} />
       <View style={styles.rest}><View style={styles.grow}><Txt role="bodyStrong">Rest between sets</Txt></View><View style={styles.restDial}><Dial testID="rest-length" label="rest between sets" value={clock(s.prefs.rest * 1000)} unit="minutes" downOff={s.prefs.rest <= 15} onDown={() => set((f) => ({ ...f, prefs: { ...f.prefs, rest: Math.max(15, f.prefs.rest - 15) } }))} onUp={() => set((f) => ({ ...f, prefs: { ...f.prefs, rest: Math.min(300, f.prefs.rest + 15) } }))} /></View></View>

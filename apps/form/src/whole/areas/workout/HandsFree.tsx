@@ -7,7 +7,8 @@ import { useForm } from '../../core/store';
 import type { Facts } from '../../core/types';
 import { Button, Note, Row, Rows, Section, Segments, SheetBody, Stack, Toggle, Txt } from '../../kit';
 import { makeStyles, space, useLook } from '../../look';
-import { useKept } from './Reading';
+import { warmNow } from './moves';
+import { useEndWarm, useKept } from './Reading';
 import { sizes } from './tokens';
 import { canSpeak } from './voice';
 
@@ -20,10 +21,10 @@ export function Wave() {
 const gaps = [{ id: '2', label: '2 sec' }, { id: '4', label: '4 sec' }, { id: '8', label: '8 sec' }] as const, paces = [{ id: 'slow', label: 'Slow' }, { id: 'normal', label: 'Normal' }, { id: 'quick', label: 'Quick' }] as const;
 
 export function HandsFree() {
-  const { s, set, back, change } = useForm(), styles = useStyles(), [kept, keep] = useKept(), live = s.live, m = live?.moves[live.at], resting = live?.phase === 'rest', voice = kept.voice;
+  const { s, set, back, change } = useForm(), styles = useStyles(), [kept, keep] = useKept(), live = s.live, m = live?.moves[live.at], resting = live?.phase === 'rest', voice = kept.voice, endWarm = useEndWarm();
   const say = (words: string, make: (f: Facts) => Facts) => { back(); change(words, make); };
   const phrases: [string, string, () => void][] = !live || !m ? [] : [
-    resting ? ['“Ready”', 'Ends the rest', () => { back(); set(endRest); }] : ['“Done”', `Logs set ${live.set + 1} with the numbers on the screen`, () => say(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now()))],
+    warmNow(s, kept.skips) ? ['“Ready”', 'Ends the warm-up and starts set 1', () => { back(); endWarm(); }] : resting ? ['“Ready”', 'Ends the rest', () => { back(); set(endRest); }] : ['“Done”', `Logs set ${live.set + 1} with the numbers on the screen`, () => say(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now()))],
     ...(resting ? [['“More rest”', '30 more seconds', () => say('30 more seconds.', (f) => moreRest(f, 30))] as [string, string, () => void]] : []),
     ...(live.draft.load ? [['“Lighter”', '5 lb less for the sets you have left', () => say('5 lb lighter.', (f) => lighterNow(f))] as [string, string, () => void]] : []),
   ];

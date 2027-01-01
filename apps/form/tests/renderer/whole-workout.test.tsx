@@ -4,7 +4,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { screens } from '../../src/whole/areas';
-import { answerTry, instead, laterNow, moreNow, notToday, warmUpFor, yours } from '../../src/whole/areas/workout/moves';
+import { answerTry, canWarm, instead, laterNow, moreNow, notToday, warmAgain, warmNow, warmUpFor, yours } from '../../src/whole/areas/workout/moves';
 import { resultsOf } from '../../src/whole/areas/workout/results';
 import { answerFor } from '../../src/whole/core/care';
 import { beginWorkout, endRest, finishWorkout, logSet, todays } from '../../src/whole/core/facts';
@@ -26,17 +26,17 @@ const said = (x: { props: { children?: unknown } }) => [x.props.children].flat()
 const started = (f: Facts = sample()) => beginWorkout(f, todays(f)!, Date.now()), did = (f: Facts, n: number) => { let x = f; for (let i = 0; i < n && x.live!.at < x.live!.moves.length; i += 1) x = endRest(logSet(x, Date.now())); return x; };
 
 describe('every moment opens', () => {
-  const mine = ['workout', 'warm-up', 'change', 'weight', 'reps', 'seconds', 'hands-free', 'pause', 'cues', 'finish'], all = mine.map((name) => [name, screens[name]] as const).flatMap(([name, x]) => Object.keys(x.states ?? {}).map((state) => [name, state] as const));
+  const mine = ['workout', 'change', 'weight', 'reps', 'seconds', 'hands-free', 'pause', 'cues', 'finish'], all = mine.map((name) => [name, screens[name]] as const).flatMap(([name, x]) => Object.keys(x.states ?? {}).map((state) => [name, state] as const));
   test.each(all)('%s, %s', async (name, state) => { await open(name, state); expect(screen.getByTestId(screens[name].place === 'sheet' ? 'sheet' : name)).toBeTruthy(); });
 });
 
 describe('during a set', () => {
   test('a new movement opens on the person, and one tap brings the cues', async () => {
-    await open('workout', 'start'); expect(screen.getByTestId('stage-person')).toBeTruthy();
+    await open('workout', 'movement'); expect(screen.getByTestId('stage-person')).toBeTruthy();
     await tap('peek'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); await tap('person'); expect(screen.getByTestId('stage-person')).toBeTruthy();
   });
   test('later sets open on the cues, and the log stays the same through a rest', async () => {
-    await open('workout', 'start'); await tap('log'); expect(screen.getByTestId('stage-rest')).toBeTruthy();
+    await open('workout', 'movement'); await tap('log'); expect(screen.getByTestId('stage-rest')).toBeTruthy();
     for (const id of ['set-now', 'last-time', 'reps', 'load', 'skip-rest']) expect(within(screen.getByTestId('panel')).getByTestId(id)).toBeTruthy();
     await tap('skip-rest'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); expect(number('set-now')).toBe('Set 2 of 3');
   });
@@ -59,6 +59,23 @@ describe('during a set', () => {
     await open('workout', 'last'); await tap('change'); await tap('skip'); expect(screen.queryByTestId('finish-total')).toBeNull(); await tap('finish'); expect(screen.getByTestId('finish-total')).toBeTruthy();
   });
   test('a lighter weight shows at once and can be undone', async () => { await open('workout', 'cues'); await tap('change'); await tap('lighter'); expect(number('load')).toBe('25'); await tap('undo'); expect(number('load')).toBe('30'); });
+});
+
+describe('the warm-up', () => {
+  test('comes first, moves along, and logs nothing', async () => {
+    await open('workout', 'start'); expect(screen.getByTestId('stage-person')).toBeTruthy(); expect(screen.queryByTestId('log')).toBeNull(); const first = words('warm-side');
+    await tap('warm-next'); expect(words('warm-side')).not.toEqual(first); for (let i = 0; i < 3; i += 1) await tap('warm-next'); expect(screen.queryByTestId('warm-next')).toBeNull(); expect(number('set-now')).toBe('Set 1 of 3'); expect(screen.getByTestId('log')).toBeTruthy();
+  });
+  test('one tap skips it, and someone who always skips is not met by it again', async () => {
+    await open('workout', 'start');
+    for (let day = 0; day < 3; day += 1) { await tap('skip-warm-up'); expect(screen.getByTestId('log')).toBeTruthy(); await tap('pause'); await tap('end-drop'); await tap('start'); }
+    expect(screen.queryByTestId('skip-warm-up')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy(); await tap('warm-offer'); expect(screen.getByTestId('skip-warm-up')).toBeTruthy();
+  });
+  test('can be turned back on under Change', async () => { await open('workout', 'warm-up-off'); expect(screen.getByTestId('log')).toBeTruthy(); await tap('change'); await tap('warm-first'); await tap('sheet-close'); expect(screen.getByTestId('skip-warm-up')).toBeTruthy(); });
+  test('suits the person, never counts as sets, and is not part of a short session', () => {
+    const f = sample(), careful: Facts = { ...f, profile: { ...f.profile, limits: ['floor', 'stand'], rather: ['bend'] } }; for (const x of warmUpFor(careful, todays(f)!.moves)) expect(answerFor(careful, x.id).is).toMatch(/yes|help/); expect(warmUpFor(careful, todays(f)!.moves).length).toBeGreaterThan(1);
+    const live = started(); expect(warmNow(live, 0)).toMatchObject({ at: 0 }); expect(warmNow(live, 3)).toBeNull(); expect(warmNow(warmAgain(live), 3)).toMatchObject({ at: 0 }); expect(Object.values(live.live!.done).flat()).toHaveLength(0); expect(canWarm({ ...live.live!, snack: true })).toBe(false); expect(warmNow(logSet(live, Date.now()), 0)).toBeNull();
+  });
 });
 
 describe('the steps behind it', () => {

@@ -7,15 +7,21 @@ import { useForm } from '../../core/store';
 import type { Live } from '../../core/types';
 import { Button, Icon, Segments, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
-import { answerTry, lastLogged, readyFor, standFor, wentUp, type Tried } from './moves';
+import { answerTry, lastLogged, readyFor, standFor, SKIPS, warmNow, warmOver, wentUp, type Tried } from './moves';
 import { clock, loadParts, SetRow } from './parts';
 import { grown, sizes, spokenStart, WORDY } from './tokens';
 import { canSpeak, readAloud, type Spoken } from './voice';
 
 /** What only the workout keeps: how cues are read, whether it listens, answers about a first weight, and movements someone chose to keep. */
-export type Kept = { voice: Spoken; listening: boolean; felt: Record<string, Tried>; keep: string[]; tried: string[]; warm: boolean };
-export const keptStart: Kept = { voice: spokenStart, listening: false, felt: {}, keep: [], tried: [], warm: false };
+export type Kept = { voice: Spoken; listening: boolean; felt: Record<string, Tried>; keep: string[]; tried: string[]; /** Warm-ups skipped in a row. */ skips: number };
+export const keptStart: Kept = { voice: spokenStart, listening: false, felt: {}, keep: [], tried: [], skips: 0 };
 export const useKept = () => useForm().mine<Kept>('workout', keptStart);
+
+/** Ends the warm-up and goes to the first set. Someone who always skips it is not met by it again. */
+export function useEndWarm() {
+  const { s, set, say } = useForm(), [kept, keep] = useKept();
+  return () => { const warm = warmNow(s, kept.skips); if (!warm) return; const skips = warm.at ? 0 : Math.min(SKIPS, kept.skips + 1); keep({ skips }); set(warmOver); if (skips === SKIPS && kept.skips < SKIPS) say('From now on you start with your first set. Warm-up is under Change.'); };
+}
 
 /* ---------------- cues ---------------- */
 
@@ -72,6 +78,16 @@ export function RestBody({ live }: { live: Live }) {
 export function HoldHead({ ready, left }: { /** Seconds until it begins, 0 once it has. */ ready: number; left: number }) {
   const styles = useStyles(), { scale, short } = useLook();
   return <View style={styles.restHead} accessibilityLiveRegion="polite"><Txt role="bodyStrong">{ready ? 'Get into place' : 'Hold'}</Txt><Txt testID="hold-clock" role="stat" digits style={grown(short ? sizes.clockShort : sizes.big, short ? 1 : Math.min(scale, 1.2))}>{`${ready || left}`}</Txt>{short ? null : <Txt>{ready ? 'It starts by itself' : 'seconds left'}</Txt>}</View>;
+}
+
+/* ---------------- a warm-up ---------------- */
+
+/** What it is called, how far along it is, and any help. Beside the square in both views. */
+export function WarmHead({ warm, big }: { warm: NonNullable<ReturnType<typeof warmNow>>; /** The person is large, so there is less room. */ big?: boolean }) {
+  const { s } = useForm(), { short, roomy } = useLook(), help = helpFor(s, warm.now.id), tight = short || roomy, count = `${warm.at + 1} of ${warm.of}`;
+  // Under the square there is room for a name and one more thing. Help matters more than the count.
+  if (big) return <View testID="warm-side"><Txt role={tight ? 'caption' : 'button'} accessibilityRole="header">{nameOf(warm.now.id)}</Txt>{help ? <Txt role={tight ? 'caption' : 'meta'} tone="action" testID="warm-help">{help}</Txt> : <Txt role={tight ? 'caption' : 'meta'} digits>{`${count}, nice and slow`}</Txt>}</View>;
+  return <View testID="warm-head"><Txt role={short ? 'bodyStrong' : 'sectionTitle'} accessibilityRole="header">{nameOf(warm.now.id)}</Txt><Txt role={short ? 'meta' : 'body'} digits>{`${count}, nice and slow`}</Txt>{help ? <Txt role={short ? 'meta' : 'bodyStrong'} tone="action" testID="warm-help">{help}</Txt> : null}</View>;
 }
 
 /* ---------------- a movement that may not suit ---------------- */

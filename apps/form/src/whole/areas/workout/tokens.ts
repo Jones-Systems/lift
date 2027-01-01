@@ -4,7 +4,7 @@ import type { TextStyle } from 'react-native';
 /** How cues are read until someone changes it. */
 export const spokenStart = { pace: 'normal' as 'slow' | 'normal' | 'quick', gap: 4, again: false };
 export const sizes = {
-  mini: 116, miniShort: 84, offer: 52, head: { minHeight: 116 },
+  mini: 116, miniShort: 84, /** The words under the square while the person is large. */ side: 128, sideShort: 146, offer: 52, head: { minHeight: 116 },
   cue: { fontSize: 22, lineHeight: 28 }, cueMany: { fontSize: 19, lineHeight: 25 }, number: { fontSize: 38, lineHeight: 42 }, /** Longer numbers step down so they always show in full: two digits, three, four or more. */ digits: [38, 32, 25], digitsNarrow: [34, 24, 18], clock: { fontSize: 64, lineHeight: 68 }, clockShort: { fontSize: 44, lineHeight: 46 },
   peekLine: { height: 4, borderRadius: 2 }, pause: { gap: 4 }, pauseBar: { width: 5, height: 18, borderRadius: 2 },
   trail: { height: 8, borderRadius: 4, gap: 2 }, chip: { minWidth: 92 }, chipShort: { minWidth: 72 }, chipGap: 2, dial: 52, dialShort: 44,
