@@ -6,7 +6,7 @@ export function questionOf(step: StepId, a: Answers): string {
   switch (step) {
     case 'hello': return 'What size words are easy to read?';
     case 'light': return 'Which page is easiest on your eyes?';
-    case 'name': return a.signedIn ? 'Is this what we should call you?' : 'What should we call you?';
+    case 'name': return a.nameGiven ? 'Is this what we should call you?' : 'What should we call you?';
     case 'goal': return 'What would you like strength to do for you?';
     case 'start': return 'How much strength training have you done?';
     case 'health': return 'May we fill in your weight, height and age from Apple Health?';

@@ -209,7 +209,7 @@ export function DoctorQ({ a, set }: Q) { const s = useS(), color = useColor();
         <Option one title="Yes" detail="Tell us what they said" on={yes} onPress={() => set({ doctor: 'yes' })} testID="on4-doctor-yes" />
       </View>
       {yes ? <View style={s.gap8}><Txt role="strong">What did they say?</Txt><TextInput testID="on4-doctor-note" accessibilityLabel="What did they say?" multiline value={a.doctorNote} onChangeText={(x) => set({ doctorNote: x })} placeholder="For example, no lifting overhead" placeholderTextColor={color.soft} allowFontScaling={false} maxLength={200} style={[look, s.note, noOutline, { minHeight: look.lineHeight! * 2 + sp.s24 }]} /></View> : null}
-      {yes && a.doctorNote.trim() ? <Effect>{a.doctorLimits.length || a.doctorAreas.length ? `We’ll keep clear of ${listWords([...a.doctorLimits.map((x) => LIMITS.find((y) => y.id === x)!.words), ...(a.doctorAreas.length ? [`loading your ${areaWords(a.doctorAreas)}`] : [])])}.` : 'We’ve kept it with your plan, but we can’t turn it into changes ourselves. Show them the plan before you start.'}</Effect>
+      {yes && a.doctorNote.trim() ? <Effect>{a.doctorLimits.length || a.doctorAreas.length ? `We’ll keep clear of ${listWords([...a.doctorLimits.map((x) => LIMITS.find((y) => y.id === x)!.words), ...(a.doctorAreas.length ? [`loading your ${areaWords(a.doctorAreas)}`] : [])])}.` : 'We’ve kept your words. Before your first workout, Coach goes through them with you, and you choose what to leave out.'}</Effect>
         : a.doctor === 'no' ? <Effect>Nothing to leave out. If you have a heart condition, high blood pressure or a recent operation, check with your doctor before you start.</Effect> : null}
     </>
   );
