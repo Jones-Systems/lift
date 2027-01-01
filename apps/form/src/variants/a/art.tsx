@@ -44,6 +44,20 @@ function shape(el: Element, index: number, current: string, defaults: { fill?: s
   }
 }
 
+/**
+ * The generated package kept circle-alert's two `line` nodes but dropped their coordinates, so the error mark drew as
+ * an empty ring with a stray dot at the origin. These are Lucide 1.34.0 CircleAlert's own values, in node order.
+ */
+const CIRCLE_ALERT_LINES = [{ x1: 12, y1: 8, x2: 12, y2: 12 }, { x1: 12, y1: 16, x2: 12.01, y2: 16 }] as const;
+
+/** An icon's geometry as it should draw: the package's nodes, with the one incomplete icon completed. */
+export function iconElements(name: IconName): readonly Element[] {
+  const elements = icons[name].elements as readonly Element[];
+  if (name !== 'circle-alert') return elements;
+  let line = 0;
+  return elements.map((el) => (el.tag === 'line' && el.x1 === undefined ? { ...el, ...CIRCLE_ALERT_LINES[line++] } : el));
+}
+
 /** Lucide icon: 2 pt round outline (stroke.icon), currentColor = `color`. Always decorative; labels live on controls. */
 export function Icon({ name, size, color }: { name: IconName; size: number; color: string }) {
   const icon = icons[name];
@@ -51,7 +65,7 @@ export function Icon({ name, size, color }: { name: IconName; size: number; colo
     <Svg width={size} height={size} viewBox={icon.viewBox} fill="none" stroke={color} strokeWidth={t.stroke.icon}
       strokeLinecap={icon.strokeLinecap} strokeLinejoin={icon.strokeLinejoin}
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {(icon.elements as readonly Element[]).map((el, i) => shape(el, i, color, {}))}
+      {iconElements(name).map((el, i) => shape(el, i, color, {}))}
     </Svg>
   );
 }

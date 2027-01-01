@@ -1,26 +1,27 @@
 // Open Mat five tab roots (Today, Plan, Workout, Coach, Progress) and their four sheets,
 // composed only from the shared components. Layout follows app/app.js + app/open-mat.css.
-import { useMemo, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import {
-  cuesFor, CueSelector, describeTime, DAY_NAMES, ledgerWithRecent, ProgressLedger, RepsField, RescheduleSheet, WeightField,
-  WorkoutCelebration, type CueOption, type useReschedule,
-} from '../../features/shared/controls';
+// State swaps reveal their new content with one calm motion (`Reveal`); Reduce Motion turns it into
+// a short fade and, if switched on mid-flight, snaps every running reveal to its end at once.
+import { variantTheme } from '../../features/shared/tokens';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { elevationStyle, LightSurface } from '../../features/shared/light';
+import { motionDistance, springConfig } from '../../features/shared/motion';
 import { Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import {
-  ChatMessage, Composer, DayPicker, EmptyBlock, FieldError, HistoryRow, kgLabel, loadText, MovementRow,
-  ProposalBlock, RestPanel, SessionSummary, setsOf, SetChips, SummaryRow, WeeklyChart, COMPOSER_LIMIT, type ChipState,
+  ChatMessage, Composer, Cue, DayPicker, EmptyBlock, FieldError, HistoryRow, kgLabel, loadText, MovementRow, NumericField,
+  ProposalBlock, RestPanel, SessionSummary, setsOf, SetChips, setWord, SummaryRow, WeeklyChart, COMPOSER_LIMIT, type ChipState,
 } from './components';
 import { Compare, SheetActions, SheetRow, SheetSection, type SheetSpec } from './frame';
 import { fixtures } from './generatedfixtures';
-import { ledgerRecords } from './ledger';
 import {
-  clock, currentMove, LEDGER_TODAY, movementDone, planMoves, planTitle, planTotals, remainingRest, RESCHEDULE_DATES,
-  RESCHEDULE_ITEM, restName, weekCounts, MOVES, type Action, type State,
+  clock, currentMove, movementDone, planMoves, planTitle, planTotals, remainingRest, restName, weekCounts, MOVES,
+  type Action, type State,
 } from './model';
 import { Gutter, MetaLine, mt, NavRow, Notice, PageTitle, PlainAction, PrimaryAction, PromptChoice, Txt } from './primitives';
-import { L, t, tabular, useTextScale } from './theme';
+import { easeOut, L, t, tabular, useTextScale } from './theme';
 
 export type Api = {
   act: (action: Action, triggerId?: string) => void;
@@ -30,20 +31,106 @@ export type Api = {
   reduceMotion: boolean;
   composerFocused: boolean;
   setComposerFocused: (focused: boolean) => void;
-  /** Friday's session in the shared Reschedule sheet; lives at the root so it survives tab switches. */
-  reschedule: ReturnType<typeof useReschedule>;
 };
 
 type ScreenProps = { state: State; api: Api };
+
+/* ---------------- motion: reveals for state swaps ---------------- */
+
+/** Rise a revealed block travels, and how its opacity arrives (full motion vs Reduce Motion). */
+export function revealPlan(reduceMotion: boolean) {
+  return reduceMotion
+    ? { distance: 0, fadeMs: t.motion.reduced, spring: false }
+    : { distance: motionDistance.entrance, fadeMs: t.motion.confirm, spring: true };
+}
+
+/**
+ * The beat a follow-on block waits before it reveals, so two things that arrive from one action land in order: what
+ * just happened, then what comes next. One press-length (motion.press); none under Reduce Motion, where both blocks
+ * share a single fade.
+ */
+export function revealBeat(reduceMotion: boolean) {
+  return reduceMotion ? t.motion.immediate : t.motion.press;
+}
+
+/** Shared by a scope's descendants: false while the scope itself is mounting, true once it has mounted. */
+const SettledContext = createContext<{ readonly current: boolean } | null>(null);
+
+/**
+ * Marks a surface (a page, the Coach accessory, a showcase section). Reveals mounted together with the scope stay
+ * still, because the surface itself is arriving; reveals mounted later (a new notice, a coach reply, an inline
+ * error, rows a disclosure adds) play once.
+ */
+export function RevealScope({ children }: { children: ReactNode }) {
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = true;
+  }, []);
+  return <SettledContext.Provider value={settled}>{children}</SettledContext.Provider>;
+}
+
+/**
+ * One calm reveal: opacity over motion.confirm with an 8 pt rise on the `smooth` spring. It plays when `revealKey`
+ * changes and, inside a settled RevealScope, when the block first mounts. Reduce Motion: opacity only, over
+ * motion.reduced. Switching Reduce Motion on mid-flight cancels the running animation and shows the end state at
+ * once. Content is pressable from its first frame; nothing here blocks input or changes layout. `beat` holds the
+ * reveal back by `revealBeat`, for the second of two blocks that arrive together.
+ */
+export function Reveal({ revealKey, reduceMotion, children, style, testID, beat = false }: {
+  revealKey?: string | number; reduceMotion: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; beat?: boolean;
+}) {
+  const scope = useContext(SettledContext);
+  const [appear] = useState(() => scope?.current ?? false);
+  const fade = useSharedValue<number>(appear ? 0 : 1);
+  const travel = useSharedValue<number>(appear && !reduceMotion ? 0 : 1);
+  const mounted = useRef(false);
+  const wasReduced = useRef(reduceMotion);
+  const plan = revealPlan(reduceMotion);
+
+  useLayoutEffect(() => {
+    const initial = !mounted.current;
+    mounted.current = true;
+    if (initial && !appear) return;
+    fade.value = 0;
+    travel.value = plan.spring ? 0 : 1;
+    const wait = beat ? revealBeat(reduceMotion) : t.motion.immediate;
+    const fadeIn = withTiming(1, { duration: plan.fadeMs, easing: easeOut });
+    fade.value = wait > t.motion.immediate ? withDelay(wait, fadeIn) : fadeIn;
+    if (plan.spring) {
+      const rise = withSpring(1, springConfig('smooth', false));
+      travel.value = wait > t.motion.immediate ? withDelay(wait, rise) : rise;
+    }
+    // Plays per key change; the current Reduce Motion value is read when it starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealKey]);
+
+  useEffect(() => {
+    const turnedOn = reduceMotion && !wasReduced.current;
+    wasReduced.current = reduceMotion;
+    if (!turnedOn) return;
+    cancelAnimation(fade);
+    cancelAnimation(travel);
+    fade.value = 1;
+    travel.value = 1;
+  }, [reduceMotion, fade, travel]);
+
+  const distance = plan.distance;
+  const animated = useAnimatedStyle(() => (distance === 0
+    ? { opacity: fade.value }
+    : { opacity: fade.value, transform: [{ translateY: distance * (1 - travel.value) }] }));
+  return <Reanimated.View testID={testID} style={[style, animated]}>{children}</Reanimated.View>;
+}
 
 /** Page root: testID a-screen-{id}; nav sits layout.frame.navGap below the safe area. */
 function Page({ id, children }: { id: string; children: ReactNode }) {
   const ref = useCapture(id);
   return (
-    <View ref={ref} testID={id} style={s.page}>
-      {children}
-      <View style={s.scrollPad} />
-    </View>
+    <RevealScope>
+      <View ref={ref} testID={id} style={s.page}>
+        {children}
+        <View style={s.scrollPad} />
+      </View>
+    </RevealScope>
   );
 }
 
@@ -70,18 +157,26 @@ export function TodayScreen({ state, api }: ScreenProps) {
         <OpenMatArt variant="today" testID="a-open-mat-art" captureRef={artRef} />
       </View>
       <Gutter style={mt('s20')}>
-        <SessionSummary captureId="a-today-session" title={planTitle(state.plan)}
-          meta={[`${totals.minutes} minutes`, `${totals.moves} movements`, active ? `${state.confirmed.length} of ${totals.sets} sets recorded` : `${totals.sets} sets`]} />
-        {n ? (
-          <Notice kind={n.kind} text={n.text} announce style={mt('s16')}
-            action={n.undo ? { label: 'Undo change', captureId: 'a-today-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
-        ) : null}
-        <PrimaryAction style={mt('s20')} captureId="a-today-primary" label={active ? 'Resume workout' : `Start ${totals.minutes}-minute workout`}
-          onPress={() => api.act({ type: 'start-workout' })} />
-        {state.plan === 'full' && !active ? (
-          <PlainAction style={mt('s12')} label="Only have 20 minutes?" captureId="a-short-option"
-            onPress={() => api.act({ type: 'open-adjust', from: 'today' }, 'a-short-option')} />
-        ) : null}
+        {/* Today's session is the one raised surface on the page: it sits in the sun's light with a warm glow under
+            it, and holds the session, its notice and the action that starts it. */}
+        <LightSurface level="e2" glow="warm" testID="a-today-card" style={large ? s.todayCardLarge : undefined}>
+          <Reveal revealKey={state.plan} reduceMotion={api.reduceMotion}>
+            <SessionSummary captureId="a-today-session" title={planTitle(state.plan)}
+              meta={[`${totals.minutes} minutes`, `${totals.moves} movements`, active ? `${state.confirmed.length} of ${totals.sets} sets recorded` : `${totals.sets} sets`]} />
+          </Reveal>
+          {n ? (
+            <Reveal revealKey={n.text} reduceMotion={api.reduceMotion} style={mt('s16')}>
+              <Notice kind={n.kind} text={n.text} announce
+                action={n.undo ? { label: 'Undo change', captureId: 'a-today-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+            </Reveal>
+          ) : null}
+          <PrimaryAction style={mt('s20')} captureId="a-today-primary" label={active ? 'Resume workout' : `Start ${totals.minutes}-minute workout`}
+            onPress={() => api.act({ type: 'start-workout' })} />
+          {state.plan === 'full' && !active ? (
+            <PlainAction style={mt('s12')} label="Only have 20 minutes?" captureId="a-short-option"
+              onPress={() => api.act({ type: 'open-adjust', from: 'today' }, 'a-short-option')} />
+          ) : null}
+        </LightSurface>
         <View style={mt('s24')}>
           {large ? (
             <>
@@ -107,7 +202,7 @@ function WeekHead() {
   return (
     <View ref={ref} testID="a-today-week-head" style={s.weekHead}>
       <Txt role="sectionTitle" accessibilityRole="header">This week</Txt>
-      <Txt role="meta" tone="secondary">1 of 3 workouts recorded</Txt>
+      <Txt role="meta" tone="secondary" style={tabular}>1 of 3 workouts recorded</Txt>
     </View>
   );
 }
@@ -150,7 +245,7 @@ export function PlanScreen({ state, api }: ScreenProps) {
         <Txt role="sectionTitle" accessibilityRole="header" style={mt('s4')}>Full-body strength</Txt>
         <View style={[s.recorded, mt('s8')]}>
           <IconSlot name="circle-check" color={t.color.success} />
-          <Txt role="meta" tone="success">Recorded Monday, 31 minutes</Txt>
+          <Txt role="meta" tone="success" style={[tabular, s.shrink]}>Recorded Monday, 31 minutes</Txt>
         </View>
         <View style={mt('s12')}>
           {MOVES.map((m, i) => (
@@ -166,36 +261,16 @@ export function PlanScreen({ state, api }: ScreenProps) {
     const variant = day.kind === 'today' ? state.plan : 'full';
     const totals = planTotals(variant);
     const moves = planMoves(variant);
-    // A planned day can move. Its session is the shared Reschedule sheet's item; once moved, the panel says where.
-    const moved = day.kind === 'planned' ? api.reschedule.item : undefined;
-    const away = moved && moved.day !== day.id ? moved : undefined;
-    const when = moved && !away ? describeTime(moved.time) : null;
     panel = (
       <>
-        <Txt role="meta" tone="secondary">{(day.kind === 'today' ? 'Today, ' : '') + day.long + (when ? ` · ${when}` : '')}</Txt>
+        <Txt role="meta" tone="secondary">{(day.kind === 'today' ? 'Today, ' : '') + day.long}</Txt>
         <Txt role="sectionTitle" accessibilityRole="header" style={mt('s4')}>{planTitle(variant)}</Txt>
-        {away ? (
-          <View style={[s.recorded, mt('s8')]}>
-            <IconSlot name="check" color={t.color.success} />
-            <Txt role="meta" tone="success" style={s.shrink}>{`Moved to ${DAY_NAMES[away.day]}, ${describeTime(away.time).toLowerCase()}`}</Txt>
-          </View>
-        ) : (
-          <MetaLine style={mt('s8')} items={[`${totals.minutes} minutes`, `${totals.moves} movements`, `${totals.sets} sets`]} />
-        )}
+        <MetaLine style={mt('s8')} items={[`${totals.minutes} minutes`, `${totals.moves} movements`, `${totals.sets} sets`]} />
         <View style={mt('s12')}>
           {moves.map((m, i) => <MovementRow key={m.id} move={m} variant={variant} ord={i + 1} last={i === moves.length - 1} />)}
         </View>
-        {day.kind === 'planned' ? (
-          <>
-            <PrimaryAction style={s.planAction} captureId="a-plan-reschedule" icon="calendar-days" label={away ? 'Reschedule again' : `Reschedule ${day.long.split(',')[0]}`}
-              onPress={() => api.reschedule.setOpen(true)} />
-            <PlainAction style={mt('s12')} captureId="a-plan-change" label="Change this workout"
-              onPress={() => api.act({ type: 'open-adjust', from: 'plan' }, 'a-plan-change')} />
-          </>
-        ) : (
-          <PrimaryAction style={s.planAction} captureId="a-plan-change" label="Change this workout"
-            onPress={() => api.act({ type: 'open-adjust', from: 'plan' }, 'a-plan-change')} />
-        )}
+        <PrimaryAction style={s.planAction} captureId="a-plan-change" label="Change this workout"
+          onPress={() => api.act({ type: 'open-adjust', from: 'plan' }, 'a-plan-change')} />
       </>
     );
   }
@@ -208,15 +283,17 @@ export function PlanScreen({ state, api }: ScreenProps) {
           <DayPicker selected={state.selectedDay} onSelect={(id) => api.act({ type: 'select-day', id })} />
         </View>
         {n && day.kind === 'today' ? (
-          <Notice kind={n.kind} text={n.text} announce style={mt('s20')}
-            action={n.undo ? { label: 'Undo change', captureId: 'a-plan-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+          <Reveal revealKey={n.text} reduceMotion={api.reduceMotion} style={mt('s20')}>
+            <Notice kind={n.kind} text={n.text} announce
+              action={n.undo ? { label: 'Undo change', captureId: 'a-plan-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+          </Reveal>
         ) : null}
-        {api.reschedule.status ? <View style={mt('s20')}>{api.reschedule.status}</View> : null}
-        <View ref={panelRef} testID="a-plan-session" style={[s.planPanel, mt('s20')]}>{panel}</View>
-        {after}
+        {/* The selected day's panel (and Friday's follow-up on a rest day) reveals as one block when the day or plan changes. */}
+        <Reveal revealKey={`${day.id}:${state.plan}`} reduceMotion={api.reduceMotion}>
+          <View ref={panelRef} testID="a-plan-session" style={[s.planPanel, s.raised, mt('s20')]}>{panel}</View>
+          {after}
+        </Reveal>
       </Gutter>
-      <RescheduleSheet visible={api.reschedule.open} week={api.reschedule.week} itemId={RESCHEDULE_ITEM} firstDay="wed"
-        dates={RESCHEDULE_DATES} onConfirm={api.reschedule.confirm} onClose={() => api.reschedule.setOpen(false)} testID="a-reschedule" />
     </Page>
   );
 }
@@ -240,25 +317,23 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
   const drawSet = state.drawCheck && state.drawCheck.startsWith(`${session.move}:`) ? Number(state.drawCheck.split(':')[1]) : null;
   const done = movementDone(view);
   const nextName = done && moves[session.move + 1] ? moves[session.move + 1].name : `Set ${session.set}`;
+  const fieldState = (kind: 'reps' | 'kg') => (state.draft.error === kind ? 'error' : state.draft.focus === kind ? 'focused' : 'default');
   const recordedText = last ? `Set ${last.set} recorded: ${last.reps} reps at ${loadText(last.kg)}.` : '';
-  // The plan's own cue leads; the shared selector offers the movement's other cues (Advanced lists all with why).
-  const cues = useMemo<readonly CueOption[]>(() => {
-    const options = cuesFor(m.name);
-    return options.some((cue) => cue.text === m.cue) ? options : [{ id: `${m.id}-plan`, text: m.cue, why: 'From today’s plan.' }, ...options];
-  }, [m.id, m.name, m.cue]);
-  const planCue = cues.find((cue) => cue.text === m.cue)?.id ?? cues[0]?.id ?? '';
   let body: ReactNode = null;
   if (session.status === 'active') {
     body = (
       <>
         <View style={[s.fields, large && s.fieldsLarge, mt('s16')]}>
-          <RepsField value={state.draft.reps} testID="a-reps"
-            error={state.draft.error === 'reps' ? 'Enter 1–99 reps.' : undefined}
-            onChange={(value) => api.act({ type: 'set-value', field: 'reps', value })} />
-          <WeightField unit="kg" value={state.draft.kg} exercise={m.name} previous={m.kg} testID="a-weight"
-            error={state.draft.error === 'kg' ? 'Use 0–200 kg in 0.5 kg steps.' : undefined}
-            onChange={(value) => api.act({ type: 'set-value', field: 'kg', value })} />
+          <NumericField kind="reps" label="Reps" value={state.draft.reps} state={fieldState('reps')} moveName={m.name}
+            onStep={(direction) => api.act({ type: 'step', field: 'reps', direction })} />
+          <NumericField kind="kg" label="Weight, kg" value={state.draft.kg} state={fieldState('kg')} moveName={m.name}
+            onStep={(direction) => api.act({ type: 'step', field: 'kg', direction })} />
         </View>
+        {state.draft.error ? (
+          <Reveal revealKey={state.draft.error} reduceMotion={api.reduceMotion}>
+            <FieldError captureId="a-workout-error" text={state.draft.error === 'reps' ? 'Enter 1–99 reps.' : 'Use 0–200 kg in 0.5 kg steps.'} />
+          </Reveal>
+        ) : null}
         <PrimaryAction style={mt('s20')} captureId="a-confirm-set" label="Confirm set" disabled={!!state.draft.error}
           onPress={() => api.act({ type: 'confirm-set', now: Date.now() })} />
       </>
@@ -268,23 +343,29 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
     body = (
       <>
         {last ? <Notice kind="success" text={recordedText} announce style={mt('s16')} /> : null}
-        {session.status === 'resting' ? (
-          <View style={mt('s12')}>
-            <RestPanel captureId="a-rest-panel" clock={clock(seconds)} accessibleName={restName(seconds)} next={nextName}
-              onSkip={() => api.act({ type: 'end-rest' })} />
-          </View>
-        ) : (
-          <PrimaryAction style={mt('s20')} captureId="a-next-set" label={done ? `Start ${nextName}` : `Start set ${session.set}`}
-            onPress={() => api.act({ type: 'next-set' })} />
-        )}
+        {/* What was recorded lands first; what comes next (the rest, or the next set) follows one beat later. */}
+        <Reveal beat={!!last} revealKey={session.status} reduceMotion={api.reduceMotion} testID="a-workout-next">
+          {session.status === 'resting' ? (
+            <View style={mt('s12')}>
+              <RestPanel captureId="a-rest-panel" clock={clock(seconds)} accessibleName={restName(seconds)} next={nextName}
+                onSkip={() => api.act({ type: 'end-rest' })} />
+            </View>
+          ) : (
+            <PrimaryAction style={mt('s20')} captureId="a-next-set" label={done ? `Start ${nextName}` : `Start set ${session.set}`}
+              onPress={() => api.act({ type: 'next-set' })} />
+          )}
+        </Reveal>
       </>
     );
   } else if (session.status === 'complete') {
     body = (
       <>
         {last ? <Notice kind="success" text={recordedText} announce style={mt('s16')} /> : null}
-        <PrimaryAction style={mt('s20')} captureId="a-workout-primary" label="Finish workout"
-          onPress={() => api.act({ type: 'open-sheet', sheet: 'finish' }, 'a-workout-primary')} />
+        {/* The last set is acknowledged before Finish is offered. */}
+        <Reveal beat={!!last} reduceMotion={api.reduceMotion} testID="a-workout-next">
+          <PrimaryAction style={mt('s20')} captureId="a-workout-primary" label="Finish workout"
+            onPress={() => api.act({ type: 'open-sheet', sheet: 'finish' }, 'a-workout-primary')} />
+        </Reveal>
       </>
     );
   }
@@ -296,8 +377,10 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
       } />
       <Gutter>
         <Txt role="bodyStrong" style={mt('s16')}>{planTitle(state.plan)}</Txt>
-        <Txt role="meta" tone="secondary" style={mt('s8')}>{`Movement ${session.move + 1} of ${moves.length}`}</Txt>
-        <Txt role="exerciseTitle" accessibilityRole="header" captureId="a-workout-heading" style={mt('s12')}>{m.name}</Txt>
+        <Reveal revealKey={session.move} reduceMotion={api.reduceMotion}>
+          <Txt role="meta" tone="secondary" style={[tabular, mt('s8')]}>{`Movement ${session.move + 1} of ${moves.length}`}</Txt>
+          <Txt role="exerciseTitle" accessibilityRole="header" captureId="a-workout-heading" style={mt('s12')}>{m.name}</Txt>
+        </Reveal>
       </Gutter>
       {large ? null : (
         <View style={[mt('s12'), s.center]}>
@@ -305,15 +388,16 @@ export function WorkoutScreen({ state, api }: ScreenProps) {
         </View>
       )}
       <Gutter>
-        <View style={mt('s16')}>
-          <CueSelector cues={cues} primaryId={state.cues[m.id] ?? planCue} testID="a-cue"
-            onChange={(id) => api.act({ type: 'cue', move: m.id, id })} />
-          <Txt role="meta" tone="secondary" style={mt('s8')}>{`Last time: ${m.defReps} reps at ${kgLabel(m, m.kg)}`}</Txt>
-        </View>
+        <Reveal revealKey={session.move} reduceMotion={api.reduceMotion} style={mt('s16')}>
+          <Cue cue={m.cue} last={`Last time: ${m.defReps} reps at ${kgLabel(m, m.kg)}`} />
+        </Reveal>
         <View style={mt('s16')}>
           <SetChips label={`Set ${session.set} of ${total}`} chips={chips} drawSet={drawSet} reduceMotion={api.reduceMotion} />
         </View>
-        {body}
+        {/* Active → resting → ready → complete: the block below the chips swaps in place and reveals its new state. */}
+        <Reveal revealKey={session.status} reduceMotion={api.reduceMotion} testID="a-workout-state">
+          {body}
+        </Reveal>
         <Txt role="meta" tone="secondary" style={mt('s12')}>Only confirmed sets enter your history.</Txt>
         <PlainAction style={s.moreGap} label={`See all ${moves.length} movements`} captureId="a-workout-list"
           onPress={() => api.act({ type: 'open-sheet', sheet: 'list' }, 'a-workout-list')} />
@@ -345,15 +429,19 @@ export function CoachScreen({ state, api }: ScreenProps) {
         <View style={[s.thread, full ? mt('s16') : mt('s20')]}>
           <ChatMessage from="coach" text={fixtures.seedLine} />
           {state.chat.map((c, i) => (
-            <ChatMessage key={i} from={c.who} text={c.text} captureId={c.who === 'coach' && i === replyIndex ? 'a-coach-reply' : undefined} />
+            <Reveal key={i} reduceMotion={api.reduceMotion} testID={`a-coach-entry-${i}`}>
+              <ChatMessage from={c.who} text={c.text} captureId={c.who === 'coach' && i === replyIndex ? 'a-coach-reply' : undefined} />
+            </Reveal>
           ))}
         </View>
         <View style={mt('s16')}>
           <ProposalBlock captureId="a-coach-proposal" moves={planMoves('short')} sets={short.sets} />
         </View>
         {n ? (
-          <Notice kind={n.kind} text={n.text} announce style={mt('s16')}
-            action={n.undo ? { label: 'Undo change', captureId: 'a-coach-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+          <Reveal revealKey={n.text} reduceMotion={api.reduceMotion} style={mt('s16')}>
+            <Notice kind={n.kind} text={n.text} announce
+              action={n.undo ? { label: 'Undo change', captureId: 'a-coach-undo', onPress: () => api.act({ type: 'undo-short' }) } : null} />
+          </Reveal>
         ) : full ? (
           <PrimaryAction style={mt('s16')} captureId="a-coach-review" label="Review 20-minute option"
             onPress={() => api.act({ type: 'open-adjust', from: 'coach' }, 'a-coach-review')} />
@@ -383,13 +471,19 @@ export function CoachAccessory({ state, api }: ScreenProps) {
   const ref = useCapture('a-coach-composer-zone');
   const tooLong = state.composer.length > COMPOSER_LIMIT;
   return (
-    <View ref={ref} testID="a-coach-composer-zone" style={[s.accessory, large && s.accessoryLarge]}>
-      {large ? null : <Txt role="meta" tone="secondary">{fixtures.footnote}</Txt>}
-      <Composer value={state.composer} focused={api.composerFocused}
-        onFocus={() => api.setComposerFocused(true)} onBlur={() => api.setComposerFocused(false)}
-        onChange={(text) => api.act({ type: 'composer', text })} onSend={() => api.act({ type: 'coach-send' })} />
-      {tooLong ? <FieldError text="Keep messages under 280 characters." style={s.accessoryError} /> : null}
-    </View>
+    <RevealScope>
+      <View ref={ref} testID="a-coach-composer-zone" style={[s.accessory, large && s.accessoryLarge]}>
+        {large ? null : <Txt role="meta" tone="secondary">{fixtures.footnote}</Txt>}
+        <Composer value={state.composer} focused={api.composerFocused}
+          onFocus={() => api.setComposerFocused(true)} onBlur={() => api.setComposerFocused(false)}
+          onChange={(text) => api.act({ type: 'composer', text })} onSend={() => api.act({ type: 'coach-send' })} />
+        {tooLong ? (
+          <Reveal reduceMotion={api.reduceMotion}>
+            <FieldError text="Keep messages under 280 characters." style={s.accessoryError} />
+          </Reveal>
+        ) : null}
+      </View>
+    </RevealScope>
   );
 }
 
@@ -397,7 +491,6 @@ export function CoachAccessory({ state, api }: ScreenProps) {
 
 export function ProgressScreen({ state, api }: ScreenProps) {
   const n = noticeFor(state, 'progress');
-  const ledger = useMemo(() => ledgerWithRecent(LEDGER_TODAY, 'kg', ledgerRecords(state.history)), [state.history]);
   const counts = weekCounts(state.history);
   const total = state.history.length;
   const chart = <WeeklyChart counts={counts} selected={state.selectedWeek} onSelect={(week) => api.act({ type: 'select-week', week })} />;
@@ -424,34 +517,33 @@ export function ProgressScreen({ state, api }: ScreenProps) {
   const weekSets = week.reduce((sum, r) => sum + r.sets, 0);
   const weekMinutes = week.reduce((sum, r) => sum + r.min, 0);
   const list = state.progressExpanded ? state.history : state.history.slice(0, 2);
-  const saved = n && state.saved ? state.saved : null;
-  const savedRecord = saved ? state.history.find((r) => r.id === saved.id) : undefined;
   return (
     <Page id="a-screen-progress">
       <NavRow title="Progress" />
       <Gutter>
         <PageTitle text={'Look what\nadds up.'} captureId="a-progress-heading" />
-        {saved ? (
-          <View style={mt('s16')}>
-            <WorkoutCelebration testID="a-celebration" unit="kg" sets={saved.sets} minutes={saved.minutes}
-              volume={saved.volume} previousVolume={saved.previousVolume}
-              detail={`${planTitle(state.plan)} · ${savedRecord?.day ?? 'Today'}`}
-              onViewWorkout={() => api.act({ type: 'open-history', id: saved.id }, 'a-celebration-view')}
-              onThisWeek={() => api.act({ type: 'tab', to: 'plan' })} />
-          </View>
-        ) : n ? <Notice kind={n.kind} text={n.text} announce style={mt('s16')} /> : null}
-        <ProgressStat total={total} />
-        <View style={mt('s24')}>{chart}</View>
-        <ProgressSummary title={state.selectedWeek === fixtures.thisWeek ? 'This week' : `Week of ${fixtures.weeks[state.selectedWeek]}`}
-          workouts={week.length} sets={weekSets} minutes={weekMinutes} />
-        <Txt role="sectionTitle" accessibilityRole="header" style={mt('s32')}>Total lifted</Txt>
-        <View style={mt('s12')}>
-          <ProgressLedger testID="a-ledger" today={LEDGER_TODAY} unit="kg" initialRange="4w" history={ledger} showHistory={false} />
-        </View>
+        {n ? (
+          <Reveal revealKey={n.text} reduceMotion={api.reduceMotion} style={mt('s16')}>
+            <Notice kind={n.kind} text={n.text} announce />
+          </Reveal>
+        ) : null}
+        {/* The four-week figure and its chart share one raised surface: the page's summary, lifted off the paper. */}
+        <LightSurface level="e1" testID="a-progress-card" style={mt('s20')}>
+          <ProgressStat total={total} />
+          <View style={mt('s24')}>{chart}</View>
+        </LightSurface>
+        {/* Choosing a week re-reveals its summary in place; the chart itself never moves. */}
+        <Reveal revealKey={state.selectedWeek} reduceMotion={api.reduceMotion}>
+          <ProgressSummary title={state.selectedWeek === fixtures.thisWeek ? 'This week' : `Week of ${fixtures.weeks[state.selectedWeek]}`}
+            workouts={week.length} sets={weekSets} minutes={weekMinutes} />
+        </Reveal>
         <Txt role="sectionTitle" accessibilityRole="header" style={mt('s32')}>Recent workouts</Txt>
         <View style={mt('s4')}>
+          {/* Rows the disclosure adds reveal once; the rows already shown stay still. */}
           {list.map((r) => (
-            <HistoryRow key={r.id} record={r} onPress={() => api.act({ type: 'open-history', id: r.id }, `a-history-${r.id}`)} />
+            <Reveal key={r.id} reduceMotion={api.reduceMotion}>
+              <HistoryRow record={r} onPress={() => api.act({ type: 'open-history', id: r.id }, `a-history-${r.id}`)} />
+            </Reveal>
           ))}
         </View>
         {/* r3b (D8-1): the history toggle is a disclosure PlainAction, never the filled primary. */}
@@ -466,7 +558,7 @@ export function ProgressScreen({ state, api }: ScreenProps) {
 function ProgressStat({ total }: { total: number }) {
   const ref = useCapture('a-progress-stat');
   return (
-    <View ref={ref} testID="a-progress-stat" accessible accessibilityLabel={`${total} workouts in 4 weeks`} style={[s.stat, mt('s20')]}>
+    <View ref={ref} testID="a-progress-stat" accessible accessibilityLabel={`${total} workouts in 4 weeks`} style={s.stat}>
       <Txt role="stat">{String(total)}</Txt>
       <Txt role="body">workouts in 4 weeks</Txt>
     </View>
@@ -541,21 +633,21 @@ function adjustSheet(state: State, api: Api): SheetSpec {
         <SheetSection>
           <Txt role="bodyStrong" accessibilityRole="header">Keep</Txt>
           {kept.map((m, i) => (
-            <SheetRow key={m.id} last={i === kept.length - 1} left={<Txt role="body" style={s.shrink}>{m.name}</Txt>}
-              right={<Txt role="bodyStrong" style={tabular}>{`${m.short} sets`}</Txt>} />
+            <DetailRow key={m.id} last={i === kept.length - 1} left={<Txt role="body" style={s.shrink}>{m.name}</Txt>}
+              right={<Txt role="bodyStrong" style={tabular}>{setWord(m.short)}</Txt>} />
           ))}
         </SheetSection>
         <SheetSection>
           <Txt role="bodyStrong" accessibilityRole="header">Leave for another day</Txt>
           {left.map((m, i) => (
-            <SheetRow key={m.id} last={i === left.length - 1} left={<Txt role="body" style={s.shrink}>{m.name}</Txt>}
-              right={<Txt role="bodyStrong" style={tabular}>{`${m.full} set`}</Txt>} />
+            <DetailRow key={m.id} last={i === left.length - 1} left={<Txt role="body" style={s.shrink}>{m.name}</Txt>}
+              right={<Txt role="bodyStrong" style={tabular}>{setWord(m.full)}</Txt>} />
           ))}
           <Txt role="meta" tone="secondary" style={mt('s8')}>One fewer press set and one fewer row set.</Txt>
         </SheetSection>
         <SheetActions>
           <Txt role="body">Nothing changes until you apply this option.</Txt>
-          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
+          <PrimaryAction label="Apply 20-minute option" captureId="a-adjust-apply" colors={variantTheme?.native.forestAction ?? undefined} onPress={() => api.closeSheet(() => api.act({ type: 'apply-short' }))} />
           <PlainAction label="Keep 35-minute workout" captureId="a-adjust-keep" chevron={null} placement="centered" onPress={() => api.closeSheet()} />
         </SheetActions>
       </>
@@ -586,16 +678,16 @@ function finishSheet(state: State, api: Api): SheetSpec {
     id: 'a-finish-review', title: 'Save what you did?', closeId: 'a-finish-close', label: 'Save what you did?',
     body: (
       <>
-        <Txt role="body" style={mt('s12')}>{`${n} sets recorded. ${totals.sets - n} planned sets remain unrecorded.`}</Txt>
+        <Txt role="body" style={[tabular, mt('s12')]}>{`${setWord(n)} recorded. ${totals.sets - n} planned ${totals.sets - n === 1 ? 'set remains' : 'sets remain'} unrecorded.`}</Txt>
         <SheetSection>
           {state.confirmed.map((c, i) => (
-            <SheetRow key={`${c.move}:${c.set}`} last={i === n - 1}
+            <DetailRow key={`${c.move}:${c.set}`} last={i === n - 1}
               left={<View style={s.recordedRow}><IconSlot name="check" color={t.color.success} /><Txt role="body" style={s.shrink}>{`${moves[c.move].name}, set ${c.set}`}</Txt></View>}
               right={<Txt role="bodyStrong" style={tabular}>{`${c.reps} × ${loadText(c.kg)}`}</Txt>} />
           ))}
         </SheetSection>
         <SheetActions>
-          <PrimaryAction label={`Save ${n} recorded sets`} captureId="a-finish-save" onPress={() => api.closeSheet(() => api.act({ type: 'save' }))} />
+          <PrimaryAction label={`Save ${n} recorded ${n === 1 ? 'set' : 'sets'}`} captureId="a-finish-save" onPress={() => api.closeSheet(() => api.act({ type: 'save' }))} />
           <PlainAction label="Keep going" captureId="a-finish-continue" chevron={null} placement="centered" onPress={() => api.closeSheet()} />
         </SheetActions>
       </>
@@ -613,13 +705,23 @@ function historySheet(state: State): SheetSpec {
         <MetaLine style={mt('s8')} items={[r.day, `${r.min} minutes recorded`, r.partial ? 'Partial' : 'Complete']} />
         <SheetSection>
           {rows.map((m, i) => (
-            <SheetRow key={m.id} last={i === rows.length - 1} left={<Txt role="body" style={s.shrink}>{m.name}</Txt>}
+            <DetailRow key={m.id} last={i === rows.length - 1} left={<Txt role="body" style={s.shrink}>{m.name}</Txt>}
               right={<Txt role="bodyStrong" style={tabular}>{`${r.partial ? r.sets : m.full} × ${m.defReps} at ${kgLabel(m, m.kg)}`}</Txt>} />
           ))}
         </SheetSection>
       </>
     ),
   };
+}
+
+/**
+ * Sheet label/value row. Side by side at standard sizes; at large text the value moves under its label so a long
+ * movement name and a load such as "3 × 10 at 8 kg each" never squeeze each other into one-word lines.
+ */
+function DetailRow({ left, right, last }: { left: ReactNode; right: ReactNode; last?: boolean }) {
+  const { large } = useTextScale();
+  if (!large) return <SheetRow left={left} right={right} last={last} />;
+  return <SheetRow last={last} left={<View testID="a-detail-stacked" style={s.stacked}>{left}{right}</View>} right={null} />;
 }
 
 /* 16 pt inline icon used beside recorded text (circle-check / check). */
@@ -635,11 +737,16 @@ const s = StyleSheet.create({
   subtitle: { marginTop: L.header.subtitleGap },
   center: { alignItems: 'center' },
   shrink: { flexShrink: 1 },
+  stacked: { flex: 1, gap: t.space.s4, paddingVertical: t.space.s8 },
   weekHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'baseline', columnGap: t.space.s12 },
   planPanel: {
     backgroundColor: t.color.atmosphere, borderRadius: t.radius.selectedPlan, borderCurve: 'continuous',
     paddingTop: L.planPanel.paddingTop, paddingHorizontal: L.planPanel.paddingX, paddingBottom: L.planPanel.paddingBottom,
   },
+  /** A tinted panel lifted off the page light by the soft ink-tinted e1 shadow. */
+  raised: elevationStyle('e1'),
+  /** At accessibility text sizes the card gives its padding back to the words. */
+  todayCardLarge: { padding: t.space.s16 },
   planAction: { marginTop: t.page.plan.actionGap },
   recorded: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8 },
   recordedRow: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, flexShrink: 1 },
@@ -650,8 +757,9 @@ const s = StyleSheet.create({
   thread: { gap: L.message.gap },
   prompts: { gap: L.prompt.gap, alignItems: 'flex-start' },
   accessory: {
+    // No fill: the accessory sits on the page light like the rest of the root (the thread scrolls in its own view above).
     paddingTop: t.space.s8, paddingHorizontal: L.frame.gutter, paddingBottom: L.composer.outerGap,
-    backgroundColor: t.color.canvas, gap: L.composer.labelGap,
+    gap: L.composer.labelGap,
   },
   accessoryLarge: { paddingBottom: t.space.s8 },
   accessoryError: { marginTop: t.space.s0 },

@@ -109,3 +109,51 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
   const allowed = preflight.headers.get('access-control-allow-methods') ?? '';
   assert.ok(allowed.includes('DELETE') && allowed.includes('PUT'), allowed);
 }));
+
+test('schedule HTTP surface: one-day time changes use a strict body, replay by key, resolve on that date and undo exactly', () => fixture(async ({ request }) => {
+  const signup = await request('/api/auth/sign-up/email', { body: { name: 'Synthetic member', email: emails[0], password } });
+  assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token')!; assert.ok(token);
+  assert.equal((await request('/v1/me', { token })).status, 200);
+  const exercises = (await request('/v1/exercises', { token })).body.items.filter((item: { retired: boolean }) => !item.retired).map((item: { id: string }) => item.id);
+  const plan = await request('/v1/plans', { token, key: 'plan-time', body: { name: 'Upper', minutes: 30,
+    items: [{ id: 'u1', exerciseId: exercises[0], setTarget: 3, repMin: 8, repMax: 12, targetKg: 10 }] } });
+  assert.equal(plan.status, 201);
+  const everyDay = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: plan.body.id }));
+  assert.equal((await request('/v1/schedule/template', { token, method: 'PUT', body: { expectedRevision: 0, zone: 'UTC', template: everyDay } })).status, 200);
+  const range = `from=${day(0)}&to=${day(13)}&zone=UTC`;
+  const before = (await request(`/v1/schedule?${range}`, { token })).body;
+
+  const body = { expectedRevision: 1, kind: 'time', fromDate: day(2), time: { kind: 'exact', at: '18:30' } };
+  assert.equal((await request('/v1/schedule/changes', { token, body })).body.error.code, 'idempotency_key_required');
+  for (const [name, invalid] of Object.entries({
+    'unknown key': { ...body, toDate: day(3) },
+    'missing time': { expectedRevision: 1, kind: 'time', fromDate: day(2) },
+    'bad exact time': { ...body, time: { kind: 'exact', at: '25:00' } },
+    'bad kind of time': { ...body, time: { kind: 'noon' } },
+    'time with extra key': { ...body, time: { kind: 'exact', at: '18:30', zone: 'UTC' } },
+    'no revision': { kind: 'time', fromDate: day(2), time: { kind: 'evening' } },
+  })) {
+    const reply = await request('/v1/schedule/changes', { token, body: invalid, key: `invalid-${name}` });
+    assert.equal(reply.status, 422, name); assert.equal(reply.body.error.code, 'invalid_request', name);
+  }
+  assert.equal((await request(`/v1/schedule?${range}`, { token })).body.revision, 1, 'rejected bodies write nothing');
+
+  const created = await request('/v1/schedule/changes', { token, body, key: 'time-change' });
+  assert.equal(created.status, 201); assert.equal(created.body.revision, 2); assert.equal(created.body.change.kind, 'time');
+  assert.deepEqual(await request('/v1/schedule/changes', { token, body, key: 'time-change' }).then(reply => [reply.status, reply.body]), [201, created.body],
+    'the same key returns the same change');
+  const changed = (await request(`/v1/schedule?${range}`, { token })).body;
+  const target = changed.days.find((entry: { date: string }) => entry.date === day(2));
+  assert.deepEqual(target.time, { kind: 'exact', at: '18:30' }); assert.equal(target.changeId, created.body.change.id); assert.equal(target.movedFrom, undefined);
+  assert.deepEqual(changed.days.filter((entry: { date: string }) => entry.date !== day(2)), before.days.filter((entry: { date: string }) => entry.date !== day(2)));
+
+  const moved = await request('/v1/schedule/changes', { token, key: 'move-time', body: { expectedRevision: 2, kind: 'move', fromDate: day(3), toDate: day(4),
+    onConflict: 'swap', time: { kind: 'morning' } } });
+  assert.equal(moved.status, 201, JSON.stringify(moved.body));
+  assert.equal((await request('/v1/schedule/changes', { token, key: 'past-time', body: { expectedRevision: 3, kind: 'time', fromDate: day(-1), time: { kind: 'any' } } })).body.error.code,
+    'schedule_date_in_past');
+  assert.equal((await request(`/v1/schedule/changes/${moved.body.change.id}?expectedRevision=3`, { token, method: 'DELETE' })).status, 200);
+  const undo = await request(`/v1/schedule/changes/${created.body.change.id}?expectedRevision=4`, { token, method: 'DELETE' });
+  assert.equal(undo.status, 200); assert.equal(undo.body.removed.kind, 'time');
+  assert.deepEqual((await request(`/v1/schedule?${range}`, { token })).body.days, before.days, 'undo restores the previous resolution exactly');
+}));

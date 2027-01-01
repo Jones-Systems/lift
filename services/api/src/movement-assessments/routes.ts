@@ -1,0 +1,43 @@
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import type { AccountContext } from '../lifecycle/types.js';
+import { DomainError } from '../errors.js';
+import type { MovementAssessments } from './assessments.js';
+import { movementAssessmentLimits } from './schemas.js';
+
+export const movementAssessmentsPath = '/v1/movement-assessments';
+/** Root middleware that supplies the verified account for these routes also keys off this path. */
+export const isMovementAssessmentPath = (path: string) => path === movementAssessmentsPath || path.startsWith(`${movementAssessmentsPath}/`);
+
+// Derived Movement Assessments. JSON only and small: a clip-sized or multipart body is refused before parsing.
+export function createMovementAssessmentRoutes(deps: { context(c: Context): AccountContext; service?: MovementAssessments }) {
+  const routes = new Hono();
+  const binding = (c: Context) => {
+    const actor = deps.context(c);
+    if (!deps.service) throw new DomainError(501, 'movement_assessment_persistence_unavailable');
+    return { actor, service: deps.service };
+  };
+  routes.use('*', async (c, next) => { binding(c); await next(); });
+  routes.use('*', bodyLimit({ maxSize: movementAssessmentLimits.bodyBytes,
+    onError: c => c.json({ error: { code: 'movement_assessment_media_forbidden' } }, 413) }));
+  const json = async (c: Context): Promise<unknown> => {
+    if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
+    try { return await c.req.json(); } catch { throw new DomainError(422, 'movement_assessment_invalid_input'); }
+  };
+  // Repeated parameters are refused rather than silently collapsed.
+  const params = (c: Context): Record<string, string> => {
+    const search = new URL(c.req.url).searchParams;
+    if ([...search.keys()].some(name => search.getAll(name).length !== 1)) throw new DomainError(422, 'movement_assessment_invalid_input');
+    return Object.fromEntries(search);
+  };
+  const noQuery = (c: Context) => { if (new URL(c.req.url).search) throw new DomainError(422, 'movement_assessment_invalid_input'); };
+  routes.get('/', c => { const { actor, service } = binding(c); return c.json(service.list(actor, params(c))); });
+  // Registered before the identifier route so "capabilities" is never read as an assessment id.
+  routes.get('/capabilities', c => { const { actor, service } = binding(c); return c.json(service.capabilities(actor, params(c))); });
+  routes.post('/', async c => { const { actor, service } = binding(c);
+    return c.json(service.save(actor, await json(c), c.req.header('idempotency-key')), 201); });
+  routes.get('/:id', c => { const { actor, service } = binding(c); noQuery(c); return c.json(service.get(actor, c.req.param('id'))); });
+  routes.delete('/:id', c => { const { actor, service } = binding(c); noQuery(c);
+    return c.json(service.delete(actor, c.req.param('id'), c.req.header('idempotency-key'))); });
+  return routes;
+}

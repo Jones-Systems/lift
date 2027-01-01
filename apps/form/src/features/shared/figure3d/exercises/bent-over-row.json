@@ -1,0 +1,145 @@
+{
+  "id": "bent-over-row",
+  "version": 2,
+  "name": "Bent-over row",
+  "group": "Pull",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.65,
+    "trail": [
+      0.04,
+      0.036
+    ],
+    "from": "hang",
+    "to": {
+      "chest": [
+        -0.08,
+        -0.005
+      ]
+    }
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.6
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.35,
+    "out": 1.1,
+    "end": 0.3,
+    "back": 1.5
+  },
+  "feet": {
+    "width": 1.05,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": 32,
+    "pelvis": 59,
+    "lumbar": 5,
+    "neck": -28,
+    "retract": [
+      -8,
+      26
+    ],
+    "elevate": [
+      0,
+      -3
+    ],
+    "wrist": [
+      16,
+      12
+    ]
+  },
+  "elbows": [
+    [
+      0.35,
+      -0.55,
+      -1
+    ],
+    [
+      0.3,
+      -0.7,
+      -1
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "lats",
+      "trapMid",
+      "rhomboids"
+    ],
+    "secondary": [
+      "deltRear",
+      "biceps",
+      "trapLower"
+    ],
+    "stabilizer": [
+      "erectors",
+      "hams",
+      "gluteMax",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Torso angle does not change",
+    "Pull the bar to the belly, elbows close to the ribs",
+    "Lead with the elbows, then squeeze the shoulder blades"
+  ],
+  "targets": {
+    "trunk": {
+      "range": [
+        55,
+        67
+      ],
+      "basis": "measured",
+      "source": 1
+    },
+    "elbow": {
+      "range": [
+        80,
+        118
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "hip": {
+      "range": [
+        62,
+        86
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "knee": {
+      "range": [
+        25,
+        45
+      ],
+      "basis": "estimate",
+      "source": 2
+    }
+  },
+  "sources": [
+    {
+      "title": "Fenwick et al. 2009, rowing exercises",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/19197209/",
+      "kind": "measured"
+    },
+    {
+      "title": "Bent-over row trunk angle experiment",
+      "url": "https://doi.org/10.32171/jscicoachingtraining.8.1_23",
+      "kind": "measured"
+    },
+    {
+      "title": "Barbell bent over row, tracked from the side",
+      "url": "https://www.youtube.com/watch?v=dyLMJUOP3R4",
+      "kind": "video"
+    }
+  ]
+}

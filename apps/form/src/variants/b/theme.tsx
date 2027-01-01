@@ -1,7 +1,6 @@
 // Club Circuit environment and text roles. Every value comes from generatedtokens.ts.
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Text, useWindowDimensions, type TextProps, type TextStyle } from 'react-native';
-import { usePreviewEnvironment } from '../../features/shared/previewEnvironment';
 import { tokens as t } from './generatedtokens';
 import { guide } from './generatedguide';
 import { useCapture } from './capture';
@@ -32,9 +31,9 @@ export function useClubEnvironment(): Env {
   const { fontScale } = useWindowDimensions();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
-  // The gallery's review bar can force Large AX2 and Reduced motion; both add to the URL and OS settings.
-  const preview = usePreviewEnvironment();
-  const webLarge = webQuery('dt') === 'accessibility-large' || preview?.textScale === 'ax2';
+  // The gallery's shared Large (AX2) toggle (`text=ax2|large`) shows the same stacked layout as `dt=accessibility-large`.
+  const galleryText = webQuery('text');
+  const webLarge = webQuery('dt') === 'accessibility-large' || galleryText === 'ax2' || galleryText === 'large';
   useEffect(() => {
     let live = true;
     AccessibilityInfo.isReduceMotionEnabled().then((on) => { if (live) setReduceMotion(on); }, () => undefined);
@@ -46,8 +45,7 @@ export function useClubEnvironment(): Env {
     }
     return () => { live = false; motion.remove(); contrast?.remove(); };
   }, []);
-  const reduced = reduceMotion || preview?.motion === 'reduced';
-  return { stacked: webLarge || fontScale >= t.dataVisual.accessibilityTextScale, webLarge, reduceMotion: reduced, highContrast };
+  return { stacked: webLarge || fontScale >= t.dataVisual.accessibilityTextScale, webLarge, reduceMotion, highContrast };
 }
 
 const RAMP = guide.typeRamp as Partial<Record<TypeRole, Ramp>>;
@@ -55,7 +53,10 @@ const TABULAR: readonly TypeRole[] = ['station', 'metric', 'number'];
 /** R6: station numerals and tab labels keep their size at accessibility text sizes. */
 const FIXED: readonly TypeRole[] = ['station', 'tab', 'statusTime'];
 
-export function textStyle(role: TypeRole, env: Pick<Env, 'webLarge'>): TextStyle {
+/** Tabular figures: numerals keep one advance width so columns align and counts do not shift as they change. */
+export const TABULAR_NUMS: TextStyle['fontVariant'] = ['tabular-nums'];
+
+export function textStyle(role: TypeRole, env: Pick<Env, 'webLarge'>, tabular = false): TextStyle {
   const scaled = env.webLarge && role in t.dynamicType.accessibilityLarge
     ? t.dynamicType.accessibilityLarge[role as ScaledRole]
     : t.type[role];
@@ -64,7 +65,7 @@ export function textStyle(role: TypeRole, env: Pick<Env, 'webLarge'>): TextStyle
     fontSize: scaled.fontSize,
     lineHeight: scaled.lineHeight,
     letterSpacing: scaled.letterSpacing,
-    fontVariant: TABULAR.includes(role) ? ['tabular-nums'] : undefined,
+    fontVariant: tabular || TABULAR.includes(role) ? TABULAR_NUMS : undefined,
   };
 }
 
@@ -78,9 +79,10 @@ export const tones = {
 } as const;
 export type TextTone = keyof typeof tones;
 
-export type TxtProps = Omit<TextProps, 'role'> & { type: TypeRole; tone?: TextTone; captureId?: string };
+/** `tabular` sets tabular figures on any role (numeric columns, counts, steppers). */
+export type TxtProps = Omit<TextProps, 'role'> & { type: TypeRole; tone?: TextTone; captureId?: string; tabular?: boolean };
 
-export function Txt({ type, tone = 'primary', captureId, style, testID, ...rest }: TxtProps) {
+export function Txt({ type, tone = 'primary', captureId, tabular, style, testID, ...rest }: TxtProps) {
   const env = useEnv();
   const capture = useCapture(captureId);
   const fixed = FIXED.includes(type) || env.webLarge;
@@ -91,7 +93,7 @@ export function Txt({ type, tone = 'primary', captureId, style, testID, ...rest 
       testID={testID ?? captureId}
       allowFontScaling={!fixed}
       dynamicTypeRamp={fixed ? undefined : RAMP[type]}
-      style={[textStyle(type, env), { color: tones[tone] }, style]}
+      style={[textStyle(type, env, tabular), { color: tones[tone] }, style]}
       {...rest}
     />
   );

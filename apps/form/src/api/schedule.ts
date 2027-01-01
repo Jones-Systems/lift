@@ -42,16 +42,18 @@ function entry(value: unknown): ScheduleTemplateEntry {
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
 }
 export function decodeScheduleChange(value: unknown): ScheduleChange {
-  const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days']);
+  const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days', 'time']);
   const common = { id: text(base.id), createdAt: text(base.createdAt), fromDate: date(base.fromDate) };
   if (base.kind === 'move') {
-    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict']);
+    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict', 'time']);
     if (Object.hasOwn(row, 'onConflict') && !SCHEDULE_CONFLICT_CHOICES.includes(row.onConflict as ScheduleConflictChoice)) return invalid();
     return { ...common, kind: 'move', toDate: date(row.toDate),
-      ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}) };
+      ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}),
+      ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
   }
   if (base.kind === 'skip') { record(value, ['id', 'createdAt', 'kind', 'fromDate']); return { ...common, kind: 'skip' }; }
   if (base.kind === 'shift') return { ...common, kind: 'shift', days: count(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'days']).days, 1, 7) };
+  if (base.kind === 'time') return { ...common, kind: 'time', time: time(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'time']).time) };
   return invalid();
 }
 function day(value: unknown): ScheduleDay {
