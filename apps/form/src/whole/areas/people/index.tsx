@@ -12,6 +12,8 @@ import { Crew, NoCrew } from './Crew';
 import { Face } from './Face';
 import { FindGroup, Group, Join, Manage, MessageSheet, Person, usePeople } from './Group';
 import { friendsOf, groups, isIn, messagesOf, moreGroups, movedToday, myGroups, peopleStart, proStart, type Group as GroupType, type PeopleKept } from './groups';
+import { LiveGuide, LiveMic } from './live/Guide';
+import { liveStates } from './live/moments';
 import { ChatAdd, ChatLog, Share } from './Share';
 import { PRO, Trainer, waiting } from './Trainer';
 
@@ -46,6 +48,8 @@ export const screens: Screens = {
   'chat-log': { title: 'Log for the group', Component: ChatLog, place: 'sheet', tab: 'people', under: 'group', sample: { group: 'movers', view: 'chat' } },
   share: { title: 'Share a workout', Component: Share, place: 'sheet', tab: 'people' },
   trainer: { title: 'Trainer or therapist', Component: Trainer, place: 'page', tab: 'people', states: { on: kept({ trainer: on }), sent: kept({ trainer: { ...proStart, stage: 'sent' } }), ended: kept({ trainer: { ...proStart, stage: 'ended' } }), floor: (f) => ({ ...kept({ trainer: on })(f), profile: { ...f.profile, limits: ['floor'] } }) } },
+  'live-guide': { title: 'What your coach can do', Component: LiveGuide, place: 'sheet', under: 'workout', states: { start: liveStates['live-guide'] } },
+  'live-mic': { title: 'How it hears you', Component: LiveMic, place: 'sheet', under: 'workout', states: { start: liveStates.live, always: liveStates['live-always'], off: liveStates['live-mic-off'], refused: liveStates['live-refused'] } },
   'about-you': { title: 'What Coach knows about you', Component: AboutYou, place: 'page', tab: 'more', states: { limits: (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'], helped: ['balance'] }, areas: { ...f.areas, body: { sore: ['knee'], avoid: 'Lifting over my head' } } }), empty: (f) => ({ ...f, sessions: [], areas: { ...f.areas, coach: { notes: [] } } }) } },
 };
 const useStyles = makeStyles(({ c }) => ({ asked: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 }, light: { backgroundColor: c.panel }, fresh: { backgroundColor: c.action, borderRadius: size.chip, paddingHorizontal: space.s12, paddingVertical: space.s4 } }));
