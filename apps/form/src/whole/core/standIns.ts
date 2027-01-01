@@ -7,7 +7,7 @@ export const standIns = {
   body: ['body', 'sore', 'unwell', 'health', 'get-help'],
   people: ['people', 'group', 'share', 'trainer', 'coach'],
   snacks: ['snacks', 'reminders', 'home-screen'],
-  account: ['more', 'membership', 'settings', 'permissions', 'help', 'trouble'],
+  account: [],
   library: [],
   first: ['first'],
 } as const satisfies Record<string, readonly string[]>;
