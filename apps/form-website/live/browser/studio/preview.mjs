@@ -189,8 +189,8 @@ function blockContent(block, context) {
     case 'report': return report(block, context);
     case 'recent_workouts': return `<h3>Recent workouts</h3>${empty ? '<p>No sessions yet.</p>' :
       sessions.slice(0, settings.count).map((name, i) => `<p>${name} · ${i ? (i * 2 + 1) + ' days ago' : 'Yesterday'}</p>`).join('')}`;
-    case 'plan_summary': return `<h3>Strength foundations</h3><p>Week 3 of 8 · 3 days a week</p>
-      ${settings.showMovements ? '<p>Squat, press, row and carry</p>' : ''}${button('open', 'View plans', 'plans')}`;
+    case 'plan_summary': return `<h3>${empty ? 'No plan yet' : 'Strength foundations'}</h3>${empty ? '' : '<p>Week 3 of 8 · 3 days a week</p>'}
+      ${settings.showMovements && !empty ? '<p>Squat, press, row and carry</p>' : ''}${button('open', 'View plans', 'plans')}`;
     case 'coach_prompt': return `${settings.style === 'banner' ? '<h3>How did training feel?</h3>' : ''}${button('open', 'Ask Coach', 'coach')}`;
     case 'shortcuts': {
       const items = settings.items.filter(item => !web || Object.hasOwn(webShortcuts, item));
@@ -231,7 +231,7 @@ function renderCoach(config, flow, edit) {
   const prompt = flow.coachState.prompt;
   return `<div class="card" ${edit ? 'data-act="inspect-coach"' : ''}><h3>What’s on your mind?</h3>
     <div ${edit ? 'inert' : ''}>
-    ${coach.showPlanBanner ? (flow.numbers ? '<p class="banner">' + (flow.numbers.plans[0] ? 'Using ' + escapeHtml(flow.numbers.plans[0].name) : 'No plan yet') + '</p>' : '<p class="banner">Using Strength foundations</p>') : ''}
+    ${coach.showPlanBanner ? (flow.numbers ? '<p class="banner">' + (flow.numbers.plans[0] ? 'Using ' + escapeHtml(flow.numbers.plans[0].name) : 'No plan yet') + '</p>' : `<p class="banner">${flow.sample === 'new_account' ? 'No plan yet' : 'Using ' + (flow.sample === 'long_names' ? longSession : 'Strength foundations')}</p>`) : ''}
     ${coach.showQuickChips ? `<div class="links">${coach.quickChips.map(chip => {
       const label = (flow.surface === 'web' && webPrompts[chip]) || title(chip);
       return button('ask', label, label);

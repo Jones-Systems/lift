@@ -925,3 +925,30 @@ test('icon menus use plain names', () => {
   assert.ok(menus.length > 5);
   for (const menu of menus) assert.doesNotMatch(menu, />[^<]*\w-\w[^<]*<\/option>/);
 });
+
+test('the Coach sample follows the chosen sample account', () => {
+  const m = editor();
+  m.updateCoach({ showPlanBanner: true });
+  m.flow.currentScreen = 'coach';
+  for (const [sample, banner] of [['typical', /Using Strength foundations/], ['new_account', /No plan yet/], ['long_names', /Using Full-body strength/]]) {
+    m.flow.sample = sample;
+    assert.match(html(m), banner);
+  }
+  m.addBlock('home', 'plan_summary');
+  m.flow.currentScreen = 'home';
+  m.flow.sample = 'new_account';
+  assert.doesNotMatch(html(m), /Strength foundations|Squat, press/);
+});
+
+test('changing the sample account keeps the open tab but leaves a practice workout', async t => {
+  const { model, root } = await keyboardStudio(t);
+  const choose = value => root.listeners.change({ target: { dataset: { field: 'scenario' }, value, type: 'select-one', closest: () => null } });
+  model.setMode('try_flow');
+  model.navigate('plans');
+  choose('new_account');
+  assert.equal(model.flow.sample, 'new_account');
+  assert.equal(model.flow.overlay, 'plans');
+  model.flow.overlay = 'session';
+  choose('typical');
+  assert.equal(model.flow.overlay, null);
+});

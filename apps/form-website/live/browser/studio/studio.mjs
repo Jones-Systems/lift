@@ -26,7 +26,8 @@ function updateField(model, ui, input) {
   const { draft, flow } = model;
   let value = input.type === 'checkbox' ? input.checked : input.value;
   if (field === 'scenario') {
-    model.flow = { ...createFlow(draft, flow.surface, value), currentScreen: flow.currentScreen, mode: flow.mode };
+    model.flow = { ...createFlow(draft, flow.surface, value), currentScreen: flow.currentScreen, mode: flow.mode,
+      overlay: flow.overlay === 'session' ? null : flow.overlay };
     return;
   }
   if (field === 'layout') { ui.layout = value; return; }
