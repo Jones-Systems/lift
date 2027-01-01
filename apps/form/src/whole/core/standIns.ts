@@ -1,7 +1,7 @@
 // Screens that only hold a place for now. An area takes a screen off its own line once it is really designed.
 // Everything not listed here is a designed screen.
 export const standIns = {
-  today: ['plan', 'day', 'move-day', 'add-move'],
+  today: [],
   workout: ['change', 'pause'],
   learn: ['progress', 'session', 'trend', 'learn', 'article', 'alignment'],
   body: ['body', 'sore', 'unwell', 'health', 'get-help'],
