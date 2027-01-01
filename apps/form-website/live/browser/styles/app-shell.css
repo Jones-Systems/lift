@@ -97,6 +97,19 @@
 #workspace[data-quiet-focus]:focus {
   outline: none;
 }
+@media (max-width: 26rem) {
+  /* With Library showing, Sign out wraps. Keep it under the other links. */
+  .app-head:has(#library:not([hidden])) .btn {
+    margin-inline-start: auto;
+  }
+  /* Room for a sixth tab with a long name. */
+  #tabs {
+    padding-inline: var(--form-space-4);
+  }
+  #tabs a {
+    padding-inline: var(--form-space-2);
+  }
+}
 @media (min-width: 52rem) {
   #app {
     grid-template-columns: 13rem minmax(0, 1fr);
