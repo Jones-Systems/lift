@@ -294,7 +294,9 @@ function hearWants(c: Ctx): void {
 const LIFTER = /\b(?:i (?:still |currently |already )?(?:lift|deadlift|squat|bench|train|powerlift)\b(?! (?:things|boxes|my))|(?:i've )?(?:been )?(?:lifting|training|powerlifting) (?:for|since|seriously|consistently|regularly|\d)|\d+ (?:years|days a week) (?:of )?(?:lifting|training))/;
 function hearExperience(c: Ctx): void {
   const u = understand(c.p.raw, c.ask === 'experience' ? 'experience' : 'goal', EMPTY);
-  const lifts = find(c, LIFTER).find(({ cl }) => !/\b(?:used to|haven't|don't|never|ago|want|like to|could|would|can't)\b/.test(cl.text));
+  // "I train at home" says where, and not for how long, unless the question was about that.
+  const where = ['more', 'place', 'gear', 'gymgear'].includes(c.ask) ? /\b(?:train|exercise|work out) (?:now )?(?:at|in|outdoors|outside)\b(?!.*\b(?:years|week|regular\w*)\b)/ : null;
+  const lifts = find(c, LIFTER).find(({ cl }) => !where?.test(cl.text) && !/\b(?:used to|haven't|don't|never|ago|want|like to|could|would|can't)\b/.test(cl.text));
   const value = lifts ? 'regular' as const : u.patch.experience; if (!value) return;
   const span = u.spans.find((s) => s.slot === 'experience');
   const cl = lifts?.cl ?? c.p.clauses.find((o) => { const [a, b] = c.p.own(o.s, o.e); return span && span.start < b && span.end > a; });

@@ -1,6 +1,6 @@
 // The app's first launch as a conversation that becomes a plan. Talking and typing are equal all the way through, what has
 // been learned can be opened and changed at any time, and the health steps are fixed. Fictional and local: nothing is
-// sent, saved or listened to. Afterwards the app keeps what was learned (areas/about).
+// sent, saved or listened to. Afterwards the app keeps what was learned (keep.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { announceScreen } from '../../../gallery/announce';

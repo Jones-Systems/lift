@@ -16,7 +16,6 @@ import { Broken, OldVersion, TellUs, Trouble, Waiting } from './Trouble';
 export { PlusLine } from './Membership';
 export { usePermission } from './Permissions';
 export { shows } from './Settings';
-export { SignIn } from './parts';
 export { Kept } from './Trouble';
 
 /* ---------------- ready-made moments ---------------- */
@@ -41,13 +40,13 @@ const cover = (title: string, C: ScreenDef['Component'], more: Partial<ScreenDef
 export const screens: Screens = {
   more: { title: 'More', Component: More, place: 'tab', states: { new: (f) => guest(fresh(f)), hold, sore, floor, long, workout: (f) => log(2)(open(f)), offline, unpaid: plus('unpaid', 10), old: put({ old: 'soon' }) } },
   account: page('Your account', AccountPage, { guest, offline, long, new: fresh }), 'your-data': page('Your data', YourData, { new: fresh, health: told }),
-  'sign-in': sheet('Sign in', SignInSheet, 'account', { sample: { way: 'email' }, states: { start: guest } }), 'sign-out': sheet('Sign out?', SignOut, 'account', { states: { workout: (f) => log(2)(open(f)), offline } }),
+  'sign-in': sheet('Sign in', SignInSheet, 'account', { states: { start: guest } }), 'sign-out': sheet('Sign out?', SignOut, 'account', { states: { workout: (f) => log(2)(open(f)), offline } }),
   'signed-out': cover('Signed out', SignedOut, { states: { start: put({ way: null }), waiting: (f) => withAccount(after(f), { way: null }) } }),
   'delete-account': page('Delete account', DeleteAccount, { plus: plus('on', 120) }), 'delete-last': sheet('Last step', DeleteLast, 'delete-account'), deleted: cover('Deleted', Deleted),
   membership: page('Membership', Membership, { trial: plus('trial', 7), plus: plus('on', 120), ending: plus('ending', 120), unpaid: plus('unpaid', 10), ended: plus('ended', -2), hold, new: fresh, floor, sore }),
   pay: sheet('Confirm', PaySheet, 'membership', { sample: { pay: 'year' } }), 'change-plan': sheet('How you pay', ChangePlan, 'membership', { states: { start: plus('on', 120) } }), 'cancel-plan': sheet('Cancel Plus?', CancelPlan, 'membership', { states: { start: plus('on', 120), trial: plus('trial', 7) } }),
   restore: sheet('Find my membership', Restore, 'membership', { states: { found: plus('ended', -2) } }), 'plus-code': sheet('Use a code', PlusCode, 'membership'),
-  settings: page('Settings', Settings, { clear: (f) => ({ ...f, prefs: { ...f.prefs, palette: 'clear' } }), sore, floor }), 'today-parts': page('What shows on Today', TodayParts),
+  settings: page('Settings', Settings, { clear: (f) => ({ ...f, prefs: { ...f.prefs, palette: 'clear' } }), evening: (f) => ({ ...f, prefs: { ...f.prefs, palette: 'evening' } }), sore, floor }), 'today-parts': page('What shows on Today', TodayParts),
   permissions: page('Permissions', Permissions, { health: told, mixed: (f) => answered('alerts', 'on')(answered('camera', 'off')(f)) }),
   'ask-camera': ask('camera', 'Use the camera?'), 'ask-mic': ask('mic', 'Use the microphone?'), 'ask-health': ask('health', 'Read Apple Health?'), 'ask-alerts': ask('alerts', 'Send you reminders?'),
   help: page('Help', Help), trouble: page('Something isn’t working', Trouble, { offline, failed, after }), 'tell-us': sheet('Write to us', TellUs, 'help', { states: { offline: loseNet } }),

@@ -6,17 +6,18 @@ import { shortDate } from '../../core/dates';
 import { countSets, doneMoves, finishWorkout, nameOf, plural } from '../../core/facts';
 import { useForm } from '../../core/store';
 import type { Params } from '../../core/types';
-import { Button, Chip, Chips, Empty, Field, Icon, Note, Page, Row, Rows, Section, Stack, Toggle, Txt } from '../../kit';
+import { Button, Chip, Chips, Empty, Icon, Note, Page, Row, Rows, Section, Stack, Toggle, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { useSpot } from '../../place';
-import { copyLines, erase, hasPlus, healthLines, sendAll, useAccount, waiting, wayName, type Way } from './facts';
+import { SignIn, type SignedIn } from '../../SignIn';
+import { copyLines, erase, hasPlus, healthLines, sendAll, useAccount, waiting, wayName, withAccount } from './facts';
 import { Face } from './More';
-import { PhoneAsks, Points, SheetPage, SignIn } from './parts';
+import { Points, SheetPage } from './parts';
 import { Kept } from './Trouble';
 import { sizes } from './tokens';
 
 export function AccountPage() {
-  const { s, go } = useForm(), [a, keep] = useAccount();
+  const { s, go } = useForm(), [a, keep] = useAccount(), enter = useEnter(), [typing, setTyping] = useState(false);
   return <Page testID="account" title="Your account">
     <Name />
     {a.way ? <>
@@ -26,7 +27,7 @@ export function AccountPage() {
         <Row icon="check" title="This phone" sub="In use now" />
         {a.tablet ? <Row icon="user-round" testID="tablet" title="Your tablet" sub="Last used yesterday. Tap to sign it out" plain onPress={() => keep({ tablet: false }, 'The tablet is signed out.')} /> : null}
       </Rows></Section>
-    </> : <Section title="Keep your workouts safe"><Txt>Your workouts are only on this phone. Sign in and they are still yours if you lose it or get a new one.</Txt><SignIn /></Section>}
+    </> : <Section title={typing ? undefined : 'Keep your workouts safe'}>{typing ? null : <Txt>Your workouts are only on this phone. Sign in and they are still yours if you lose it or get a new one.</Txt>}<SignIn onDone={enter} onEmail={setTyping} /></Section>}
     <Rows>
       <Row icon="save" testID="your-data" title="Your data" sub="See it, or keep a copy" onPress={() => go('your-data')} />
       {a.way ? <Row icon="log-out" testID="sign-out" title="Sign out" onPress={() => go('sign-out')} /> : null}
@@ -45,15 +46,20 @@ function Name() {
 
 /* ---------------- signing in and out ---------------- */
 
-const SAMPLE_CODE = '482913';
-export function SignInSheet({ p }: { p: Params }) {
-  const { s, back, home, set, say } = useForm(), [a, keep] = useAccount(), way = (p.way ?? 'apple') as Way, [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), [no, setNo] = useState(false), wasOut = s.nav.covers.some((x) => x.name === 'signed-out');
-  const enter = () => { back(); const n = waiting(s).sets; set(sendAll); keep({ way, email: way === 'email' ? email.trim() : a.email || 'alex@example.com' }); if (wasOut) home('today'); say(n ? `Signed in. ${plural(n, 'set')} sent to your account.` : s.sessions.length ? 'Signed in. Your workouts are in your account.' : 'Signed in.'); };
-  if (way !== 'email') return <SheetPage testID="sign-in-sheet">{no ? <Note title="You’re not signed in">Nothing was shared. You can try another way, or keep using Form without an account.</Note> : <PhoneAsks who={wayName[way]} asks={`Sign in to Form with ${wayName[way]}?`} yes="Continue" no="Cancel" onYes={enter} onNo={() => setNo(true)} />}</SheetPage>;
-  const good = /^\S+@\S+\.\S+$/.test(email.trim()), wrong = code.length >= 6 && code !== SAMPLE_CODE;
-  return <SheetPage testID="sign-in-sheet" footer={sent ? <Button testID="code-go" label="Sign in" disabled={code !== SAMPLE_CODE} onPress={enter} /> : <Button testID="email-go" label="Send me a code" disabled={!good} onPress={() => setSent(true)} />}>
-    {sent ? <><Txt>{`If ${email.trim()} can be used here, a code is on its way.`}</Txt><Field label="Six numbers from the email" testID="email-code" value={code} keyboardType="number-pad" maxLength={6} onChangeText={setCode} />{wrong ? <Txt tone="care" accessibilityLiveRegion="polite">Those numbers didn’t match. Check the newest email.</Txt> : <Txt role="meta" tone="soft">{`Sample code: ${SAMPLE_CODE}`}</Txt>}<Button kind="plain" small label="Use a different email" onPress={() => { setSent(false); setCode(''); }} /></>
-      : <><Field label="Your email" testID="email" value={email} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} onChangeText={setEmail} /><Txt tone="soft">We send a code, so there is no password to remember.</Txt></>}</SheetPage>;
+/** What happens once someone is in: what waited on this phone is sent, and nothing logged is lost. */
+function useEnter() {
+  const { s, home, set, say } = useForm(), [a] = useAccount();
+  return ({ by, name, email }: SignedIn) => {
+    const held = waiting(s).sets, named = !s.profile.name && name ? name : '', hello = named ? `Signed in as ${named}.` : 'Signed in.';
+    set((f) => { const sent = withAccount(sendAll(f), { way: by, email: email ?? (a.email || 'alex@example.com') }); return named ? { ...sent, profile: { ...sent.profile, name: named } } : sent; });
+    if (s.nav.covers.some((x) => x.name === 'signed-out')) home('today');
+    say(held ? `${hello} ${plural(held, 'set')} sent to your account.` : s.sessions.length ? `${hello} Your workouts are in your account.` : hello);
+  };
+}
+/** The ways in, by themselves, for any screen that needs someone to sign in first. */
+export function SignInSheet() {
+  const { back } = useForm(), enter = useEnter();
+  return <SheetPage testID="sign-in-sheet"><SignIn onDone={(who) => { back(); enter(who); }} /></SheetPage>;
 }
 export function SignOut() {
   const { s, go, back, set } = useForm(), [a, keep] = useAccount(), held = waiting(s).sets, open = s.live ? countSets(doneMoves(s.live)) : 0;
@@ -65,12 +71,12 @@ export function SignOut() {
 }
 /** Shown when nobody is signed in on this phone: by choice, or because another device did it. */
 export function SignedOut({ p }: { p: Params }) {
-  const { s, back, home, say } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), held = waiting(s).sets, away = p.why === 'elsewhere';
+  const { s, back, home, say } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), held = waiting(s).sets, away = p.why === 'elsewhere', enter = useEnter(), [typing, setTyping] = useState(false);
   return <View testID="signed-out" style={styles.cover}><ScrollView contentContainerStyle={[styles.coverIn, { paddingTop: top + space.s48, paddingBottom: bottom + space.s24 }]}>
-    <Stack gap="s12"><Txt role="display" accessibilityRole="header">{away ? 'This phone was signed out' : 'You’re signed out'}</Txt>
-      <Txt>{away ? 'Someone signed it out from your tablet. If that wasn’t you, sign in and check your account.' : s.sessions.length ? `Your ${plural(s.sessions.length, 'workout')} and your plan are safe in your account.` : 'Your plan is safe in your account.'}</Txt>
+    <Stack gap="s12">{typing ? null : <><Txt role="display" accessibilityRole="header">{away ? 'This phone was signed out' : 'You’re signed out'}</Txt>
+      <Txt>{away ? 'Someone signed it out from your tablet. If that wasn’t you, sign in and check your account.' : s.sessions.length ? `Your ${plural(s.sessions.length, 'workout')} and your plan are safe in your account.` : 'Your plan is safe in your account.'}</Txt></>}
       {held ? <Note icon="check" title={`${plural(held, 'set')} waiting on this phone`}>Nothing is lost. They go to your account when you sign in.</Note> : null}</Stack>
-    <Stack gap="s20"><SignIn /><Button kind="quiet" testID="no-account" label="Use Form without an account" onPress={() => { back(); home('today'); say('New workouts stay on this phone until you sign in.'); }} /></Stack>
+    <Stack gap="s20"><SignIn onDone={enter} onEmail={setTyping} /><Button kind="quiet" testID="no-account" label="Use Form without an account" onPress={() => { back(); home('today'); say('New workouts stay on this phone until you sign in.'); }} /></Stack>
   </ScrollView></View>;
 }
 
@@ -87,7 +93,7 @@ export function YourData({ p }: { p: Params }) {
       {table.lines.length ? <View style={styles.table}>{roomy || narrow ? table.lines.slice(0, some).map((line, i) => <View key={i} style={styles.tableLine}><Txt role="meta" digits style={styles.grow}>{line.filter(Boolean).map((x, n) => (n === 0 && dated ? shortDate(x) : pick === 'workouts' && n === 2 ? `set ${x}` : pick === 'workouts' && n === 3 && /^\d+$/.test(x) ? `${x} reps` : x)).join(', ')}</Txt></View>)
         : [table.head, ...table.lines.slice(0, some)].map((line, i) => <View key={i} style={styles.tableLine}>{line.map((x, n) => <Txt key={n} role="caption" tone={i ? 'ink' : 'soft'} digits numberOfLines={pick === 'health' ? undefined : 1} style={[styles.cell, /Movement|Workout|cue/.test(table.head[n]) && styles.cellWide]}>{n === 0 && i && dated ? shortDate(x) : x}</Txt>)}</View>)}
         {table.lines.length > some ? <Txt role="caption" tone="soft" style={styles.more}>{`and ${plural(table.lines.length - some, 'more line', 'more lines')}`}</Txt> : null}</View> : <Empty title="Nothing here yet">{pick === 'health' ? 'If you say something is hard or sore, it shows up here.' : pick === 'cues' ? 'Cues you change show up here.' : pick === 'plan' ? 'Workouts you plan show up here.' : 'Your first workout will show up here.'}</Empty>}
-      {pick === 'health' && table.lines.length ? <><Txt role="meta" tone="soft">Form uses these to pick movements that suit you. A copy is an ordinary file anyone can open, so keep it somewhere private.</Txt><Button kind="plain" small testID="health-change" label="Change these answers" onPress={() => go('body')} /></> : null}
+      {pick === 'health' && table.lines.length ? <><Txt role="meta" tone="soft">Form uses these to pick movements that suit you. A copy is an ordinary file anyone can open, so keep it somewhere private.</Txt><Button kind="plain" small testID="health-change" label="Change these answers" onPress={() => go('limits')} /></> : null}
       {ready ? <Rows><Row icon="check" testID="copy-save" title={`form-${pick}.csv`} sub="Ready. Opens in any spreadsheet" right="Save" onPress={() => say('Your phone asks where to save it. (Sample, no file is made.)')} /></Rows> : <Button kind="quiet" icon="copy" testID="copy-make" label="Make the copy" disabled={!table.lines.length} onPress={() => setReady(true)} />}
     </Section>
     <Rows><Row icon="lock" title="What the phone lets Form use" sub="Camera, microphone, health" onPress={() => go('permissions')} /><Row icon="trash-2" tone="stop" title="Delete my account" onPress={() => go('delete-account')} /></Rows>

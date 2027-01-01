@@ -1,6 +1,6 @@
 // What the coach knows about you, in your own words, and the page where health and movement are confirmed. Both are made
-// of the same rows, and you can keep talking or typing from here: "no, it's my left knee" works anywhere. The app shows the
-// same list later (areas/about).
+// of the same rows, and you can keep talking or typing from here: "no, it's my left knee" works anywhere. Afterwards
+// the app keeps it on its own page, What Coach knows about you.
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button, IconButton, Rows, Txt } from '../../kit';

@@ -3,16 +3,19 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { answerFor, fits, helpFor, sayLimit, soreNames } from '../../src/whole/core/care';
+import { answerFor, fits, helpFor, limitWord, sayLimit, soreNames, soreSpots } from '../../src/whole/core/care';
 import { fromFirst } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
 import { answer, begin, passOn, reword, undo } from '../../src/whole/first/on20/coach';
-import { keep, keptOf, resultOf, tell } from '../../src/whole/first/on20/keep';
+import { knownOf, resultOf, saidOf, tell, unsay } from '../../src/whole/first/on20/keep';
 import { needsClearing, onHold } from '../../src/whole/first/on20/model';
 import { PEOPLE, personOf } from '../../src/whole/first/on20/people';
 import { leaveAlone, makePlan } from '../../src/whole/first/on20/plan';
 import { played } from '../../src/whole/first/on20/ready';
+import { differences } from '../../src/whole/areas/people/changed';
+import { answer as coachAnswer } from '../../src/whole/areas/people/coachTalk';
+import type { Facts } from '../../src/whole/core/types';
 import { WholeApp } from '../../src/whole/Shell';
 import { movementById } from '../../src/movements/data/movements';
 
@@ -60,15 +63,37 @@ describe('in the app', () => {
   test('every movement in everyone’s plan suits them by the app’s own rules too', () => {
     const odd = PEOPLE.flatMap((p) => { const f = first(p.id); return f.workouts.flatMap((w) => w.moves).filter((m) => ['never', 'rather'].includes(answerFor(f, m.id).is)).map((m) => `${p.id}: ${m.id}, ${answerFor(f, m.id).why}`); }); expect([...new Set(odd)]).toEqual([]);
   });
+  const notes = (f: Facts) => f.areas.coach.notes as string[], told = (f: Facts, words: string, at?: number) => tell(f, words, at).next!(f), coming = (f: Facts) => f.workouts.flatMap((w) => w.moves.map((m) => m.id));
+  test('the notes, the limits and the sore spots together give back the same plan, for everyone', () => {
+    for (const p of PEOPLE) { const f = first(p.id), a = makePlan(known(p.id)), b = makePlan(knownOf(f)); expect([p.id, b.moves, b.second, b.days, b.minutes]).toEqual([p.id, a.moves, a.second, a.days, a.minutes]); expect(notes(f).length).toBeGreaterThan(3); expect(new Set(notes(f)).size).toBe(notes(f).length); }
+  });
   test('Coach and Body and health keep one answer between them', () => {
-    const f = first('ruth'), changed = { ...f, profile: sayLimit(f.profile, 'grip', 'help' as const) }; expect(keptOf(changed).known.limits.grip?.can).toBe('help'); expect(helpFor(changed, 'bicep-curl')).toMatch(/handles/);
-    const sore = keep(f, tell(f, 'My right wrist is sore too').known!); expect(soreNames(sore)).toContain('right wrist or hand'); expect(soreNames(sore).length).toBe(soreNames(f).length + 1);
-    const healed = { ...sore, areas: { ...sore.areas, body: { ...sore.areas.body, sore: [] } } }; expect(keptOf(healed).known.sore.filter((x) => x.area !== 'other')).toEqual([]);
+    const f = first('ruth'), changed = { ...f, profile: sayLimit(f.profile, 'grip', 'help' as const) }; expect(knownOf(changed).limits.grip?.can).toBe('help'); expect(helpFor(changed, 'bicep-curl')).toMatch(/handles/);
+    expect(saidOf(f, 'floor')).toMatch(/hold on to the sofa/); expect(saidOf({ ...f, profile: sayLimit(f.profile, 'floor', 'cant') }, 'floor')).toBeNull(); expect(saidOf(f, soreSpots(f)[0])).toMatch(/left knee/);
+    const sore = told(f, 'My right wrist is sore too'); expect(soreNames(sore)).toContain('right wrist or hand'); expect(soreNames(sore).length).toBe(soreNames(f).length + 1); expect(notes(sore)).toEqual(notes(f));
+    const healed = { ...sore, areas: { ...sore.areas, body: { ...sore.areas.body, sore: [] } } }; expect(knownOf(healed).sore).toEqual([]);
   });
   test('telling Coach something later changes the workouts still to come', () => {
-    const f = first('ruth'), told = tell(f, 'I can’t get down on the floor any more'), next = keep(f, told.known!);
-    expect(f.workouts[0].moves.some((m) => FLOOR.includes(m.id))).toBe(true); expect(next.workouts.flatMap((w) => w.moves).some((m) => FLOOR.includes(m.id))).toBe(false); expect(next.profile.limits).toContain('floor'); expect(keptOf(next).known.limits.floor?.can).toBe('cant');
-    expect(tell(f, 'blue bicycle moon').known).toBeNull();
+    const f = first('ruth'), next = told(f, 'I can’t get down on the floor any more');
+    expect(coming(f).some((m) => FLOOR.includes(m))).toBe(true); expect(coming(next).some((m) => FLOOR.includes(m))).toBe(false); expect(limitWord(next, 'floor')).toBe('cant'); expect(next.workouts.map((w) => w.id)).toEqual(f.workouts.map((w) => w.id));
+    expect(tell(f, 'blue bicycle moon').next).toBeNull();
+  });
+  test('a note that is changed or deleted changes what the plan goes by', () => {
+    const f = first('ruth'), at = (word: string) => notes(f).findIndex((n) => n.includes(word)), week = at('Monday'), gear = at('dumbbells');
+    const days = told(f, 'I can train on Tuesday and Friday', week); expect(notes(days)[week]).toBe('I can train on Tuesday and Friday'); expect(notes(days)).toHaveLength(notes(f).length); expect(new Set(days.workouts.map((w) => new Date(`${w.date}T12:00`).getDay()))).toEqual(new Set([2, 5])); expect(days.workouts[0].minutes).toBe(20);
+    const bare = unsay(f, gear); expect(coming(f).some((m) => movementById[m].gear.includes('dumbbells'))).toBe(true); expect(coming(bare).some((m) => movementById[m].gear.includes('dumbbells'))).toBe(false); expect(bare.workouts.map((w) => w.date)).toEqual(f.workouts.map((w) => w.date));
+    const place = told(f, 'I train at home, with dumbbells and a kettlebell', gear); expect(knownOf(place).experience).toBe('new'); expect(knownOf(place).gear).toEqual(['dumbbells', 'kettlebell']); expect(knownOf(told(f, 'I train at a gym now')).experience).toBe('new');
+    const typo = tell(f, 'something nobody could place', gear); expect(typo.reply).toMatch(/can’t tell what it changes/); expect(notes(typo.next!(f))[gear]).toBe('Something nobody could place');
+  });
+  test('something a doctor should agree to first puts the workouts on hold, and deleting the words does not lift it', () => {
+    const f = first('dan'), t = tell(f, 'I have a heart condition'), held = t.next!(f); expect(t.reply).toMatch(/wait until a doctor/); expect(held.profile.onHold).toBe(true); expect(unsay(held, notes(held).findIndex((n) => /heart/.test(n))).profile.onHold).toBe(true);
+  });
+  test('what was allowed again stays allowed when something else changes', () => {
+    const f = first('marion'), [id] = f.profile.leaveOut!, open = { ...f, profile: { ...f.profile, leaveOut: f.profile.leaveOut!.filter((x) => x !== id) } }; expect(answerFor(f, id).is).toBe('never'); expect(answerFor(open, id).is).not.toBe('never'); expect(answerFor(told(open, 'I can do 45 minutes now'), id).is).not.toBe('never');
+  });
+  test('Coach keeps what someone says about themselves, and shows the plan changing', () => {
+    const f = first('ruth'), a = coachAnswer(f, 'I can’t get down on the floor any more'); expect(a.change).toBeTruthy(); expect(differences(f, a.change![1](f))!.rows.map((r) => r.label)).toContain('Never offered');
+    const quiet = coachAnswer(f, 'I’m 69'); expect(quiet.keep).toBeTruthy(); expect(notes(quiet.keep!(f)).join()).toMatch(/69/); expect(coachAnswer(f, 'what colour is the moon?').keep).toBeUndefined();
   });
   test('typing a whole conversation ends on Today with the plan', async () => {
     await render(<WholeApp first="on20" start={() => launch(null, null, true)} />); const dan = personOf('dan')!;
@@ -78,6 +103,6 @@ describe('in the app', () => {
       if (ask === 'open') await fireEvent.press(screen.getByTestId('on20-allow-no'));
     }
     await fireEvent.press(screen.getByTestId('on20-review')); await fireEvent.press(screen.getByTestId('on20-confirm')); await fireEvent.press(screen.getByTestId('on20-start'));
-    expect(screen.getByTestId('tab-today')).toBeTruthy(); await fireEvent.press(screen.getByTestId('tab-more')); await fireEvent.press(screen.getByTestId('more-about')); expect(screen.getByTestId('on20-row-fine')).toBeTruthy();
+    expect(screen.getByTestId('tab-today')).toBeTruthy(); await fireEvent.press(screen.getByTestId('coach-button')); await fireEvent.press(screen.getByTestId('coach-about')); expect(screen.getByTestId('note-0').props.value).toMatch(/stronger/); expect(screen.getByTestId('hard-floor')).toBeTruthy();
   });
 });

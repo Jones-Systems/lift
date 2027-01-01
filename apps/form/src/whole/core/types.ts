@@ -1,7 +1,6 @@
 // The app's one set of facts. Every screen reads these; nothing keeps a second copy.
 import type { InjuryArea } from '../../features/onboarding/model';
 import type { PaletteId, TextSize } from '../look';
-import type { Spot } from './care';
 
 export type DayId = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 /** Reps or seconds, and a weight in pounds. A null load is body weight, or not chosen yet when `find` is set on the move. */
@@ -41,11 +40,11 @@ export type FirstResult = {
   moves: FirstMove[];
   onHold: boolean; /** What they can’t do, can do with help, and would rather not. */ limits?: string[]; helped?: string[]; rather?: string[];
   /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** One of them is new, severe or getting worse, so it waits until someone has looked at it, even when the rest of the plan goes on. */ check?: boolean;
-  /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string; /** The same spots, when the side and the answer for each one are known. */ spots?: Spot[];
-  /** Movements left out for another reason, by library id. */ leaveOut?: string[]; /** What Coach learned, kept in `areas.about`. */ about?: Record<string, unknown>;
+  /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string; /** Movements left out for another reason they told Coach, by library id. */ leaveOut?: string[];
   textSize?: TextSize; palette?: PaletteId; /** Pictures hold still. */ calm?: boolean; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
-  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; moves: FirstMove[] }[];
-  /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
+  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; /** When that day usually starts: "7:30 AM". */ time?: string; moves: FirstMove[] }[];
+  /** Where the main plan is done, as it is said: "At home". */ place?: string; /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
+  /** Anything more an area keeps, by area name. It wins over what the lines above fill in. */ areas?: Record<string, Record<string, unknown>>;
 };
 
 /** The facts a change can touch, and Undo puts back. */

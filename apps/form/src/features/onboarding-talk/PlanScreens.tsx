@@ -3,16 +3,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import { SignInButtons } from './Account';
+import { KeepSafe } from './Account';
 import { limitSwaps } from './Insight';
 import { Icon } from '../shared/icons';
 import { DAY_KEYS, DAY_SHORT, GOOD_FOR, LIMITS, PLACES, checkFirst, firstPlan, list, saidFor, sore, swapsFor, yours, type Answers, type DayKey, type Limit, type Move, type Place } from './model';
 import { Answer, Btn, Fade, T, Tile, focusRing, useTalk } from './parts';
 import { Mark, Sentence, Spoken } from './Sentence';
-import { forPlace, keptPrivate, sentence, type Provider, type Slot, type Told } from './told';
+import { forPlace, keptPrivate, sentence, type Slot, type Told } from './told';
 import { sayMove } from '../../whole/core/facts';
 import type { PlannedMove } from '../../whole/core/types';
 import { Pic } from '../../whole/person';
+import type { SignedIn } from '../../whole/SignIn';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke, topicColor } from './tokens';
 
 const DAY_NAME = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' } as const;
@@ -194,27 +195,26 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /* ---------------- keep it ---------------- */
 
-export function SaveScreen({ told, onPick, onOn }: { told: Told; onPick: (p: Provider) => void; onOn: () => void }) {
+export function SaveScreen({ told, onPick, onOn }: { told: Told; onPick: (who: SignedIn) => void; onOn: () => void }) {
   const name = told.name.trim();
   return (
     <Page testID="talk-save" footer={<Btn kind="second" label="Not now" onPress={onOn} testID="talk-not-now" />}>
-      <Spoken text={name ? `Shall we save your plan, ${name}?` : 'Shall we save your plan?'} header />
-      <T>Saving creates your account, so your plan and history are kept. Until then, your answers stay on this phone.</T>
-      <SignInButtons onPick={onPick} />
+      <KeepSafe fresh onDone={onPick}>
+        <Spoken text={name ? `Shall we save your plan, ${name}?` : 'Shall we save your plan?'} header />
+        <T>Saving creates your account, so your plan and history are kept. Until then, your answers stay on this phone.</T>
+      </KeepSafe>
     </Page>
   );
 }
 
 /** For someone who has been here before. */
-export function SignInScreen({ onNew }: { onNew: () => void }) {
-  const { c } = useTalk();
-  const [note, setNote] = useState('');
+export function SignInScreen({ onNew, onIn }: { onNew: () => void; onIn: () => void }) {
   return (
     <Page testID="talk-signin" footer={<Btn kind="quiet" label="I’m new here" onPress={onNew} testID="talk-signin-new" />}>
-      <Spoken text="Welcome back." header />
-      <T>Continue the way you signed up, and your plan and history will be as you left them.</T>
-      <SignInButtons onPick={() => setNote('Their own screen would open here. This preview signs nobody in.')} />
-      {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite" testID="talk-signin-note">{note}</T> : null}
+      <KeepSafe onDone={onIn}>
+        <Spoken text="Welcome back." header />
+        <T>Continue the way you signed up, and your plan and history will be as you left them.</T>
+      </KeepSafe>
     </Page>
   );
 }

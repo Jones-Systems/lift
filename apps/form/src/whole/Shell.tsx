@@ -1,11 +1,12 @@
 // The frame around every screen: tabs, full-screen moments, sheets, Coach, the workout strip, and what just changed.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, View, useWindowDimensions } from 'react-native';
 import { SimulatedChrome } from '../variants/a/frame';
 import { L, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../variants/a/theme';
 import { screens } from './areas';
 import { Catch, TroubleLine, troubleRoom } from './areas/account/Trouble';
 import { Coach } from './areas/people/Coach';
+import { noOneYet } from './areas/people/groups';
 import { allDone, nameOf } from './core/facts';
 import { FormProvider, TAB_IDS, useForm } from './core/store';
 import type { Route, State, TabId } from './core/types';
@@ -34,29 +35,28 @@ function Frame({ first, onScreen }: { first?: string; onScreen?: (name: string) 
 }
 
 function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string) => void }) {
-  const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy, scale } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]);
+  const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy, scale } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]), [pins, setPins] = useState<Record<string, number>>({}), pin = useCallback((key: string, height: number) => setPins((was) => (was[key] === height ? was : { ...was, [key]: height })), []), page = nav.stacks[nav.tab].at(-1);
   const top = nav.sheet ?? nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1), name = s.first ? 'first' : nav.coach ? 'coach' : top?.name ?? 'today';
   useEffect(() => { onScreen?.(name); }, [name, onScreen]);
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
   if (s.first) {
     const First = (first && firstLaunches[first]) || firstLaunches.simple;
-    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => fromFirst(facts, result))} /><SimulatedChrome /></View>;
+    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => { const next = fromFirst(facts, result); return { ...next, areas: { ...next.areas, coach: { notes: [], ...next.areas.coach }, people: { ...noOneYet, ...next.areas.people } } }; })} /><SimulatedChrome /></View>;
   }
-  const lift = screens[nav.stacks[nav.tab].at(-1)?.name ?? '']?.lift;
   const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered, trouble = troubleRoom(s, scale);
   const dock = size.tabs + SAFE_BOTTOM + trouble + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
   return <View testID="form-app" style={styles.app}>
     <Behind hidden={covered || over}>
-      {TAB_IDS.filter((id) => id === nav.tab || visited.includes(id)).map((id) => <Stack key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} spot={{ place: 'page', top: SAFE_TOP + space.s8, bottom }} />)}
+      {TAB_IDS.filter((id) => id === nav.tab || visited.includes(id)).map((id) => <Stack key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} pin={pin} spot={{ place: 'page', top: SAFE_TOP + space.s8, bottom }} />)}
       {strip ? <Strip up={trouble} /> : null}
       {trouble && !covered ? <View style={[styles.trouble, { bottom: size.tabs + SAFE_BOTTOM }]}><TroubleLine height={trouble} /></View> : null}
       <Tabs />
-      {lift === null ? null : <View style={[styles.coachSpot, { bottom: dock + space.s12 + (lift ?? 0) }]}><CoachButton /></View>}
+      <View style={[styles.coachSpot, { bottom: Math.max(dock, pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
     </Behind>
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 + trouble }} />{trouble ? <View style={[styles.trouble, styles.troubleFoot]}><TroubleLine height={trouble} /></View> : null}</Behind> : null}
-    {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered || lift === null} /> : null}
+    {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
-    {nav.coach ? <Sheet title="Coach" light tall><Coach /></Sheet> : null}
+    {nav.coach ? <Coach /> : null}
     <SimulatedChrome />
   </View>;
 }
@@ -64,10 +64,10 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
 const Screen = ({ route }: { route: Route }) => { const { Component } = screens[route.name]; return <Catch><Component p={route.p} /></Catch>; };
 
 /** Every screen stays as it was left, so going back finds the same scroll and the same open rows. */
-function Stack({ routes, showing, spot, cover }: { routes: Route[]; showing: boolean; cover?: boolean; spot: Omit<Spot, 'showing' | 'canBack'> }) {
+function Stack({ routes, showing, spot, cover, pin }: { routes: Route[]; showing: boolean; cover?: boolean; pin?: (key: string, height: number) => void; spot: Omit<Spot, 'showing' | 'canBack' | 'pin'> }) {
   const styles = useStyles(), { s } = useForm(), clear = !s.nav.sheet && !s.nav.coach, first = useRef(routes[0]?.key);
   return <View style={[styles.fill, !showing && styles.gone]}>{routes.map((route, i) => {
-    const last = i === routes.length - 1, body = <SpotContext.Provider value={{ ...spot, showing: showing && last && (clear || !!cover), canBack: i > 0 || !!cover }}><Screen route={route} /></SpotContext.Provider>;
+    const last = i === routes.length - 1, body = <SpotContext.Provider value={{ ...spot, showing: showing && last && (clear || !!cover), canBack: i > 0 || !!cover, ...(pin && { pin: (height: number) => pin(route.key, height) }) }}><Screen route={route} /></SpotContext.Provider>;
     return <View key={route.key} style={[styles.fill, !last && styles.gone]}>{route.key === first.current && !cover ? body : <Arrive side={cover ? 0 : 28} rise={cover ? 28 : 0} style={styles.fill}>{body}</Arrive>}</View>;
   })}</View>;
 }
@@ -101,12 +101,12 @@ export function CoachButton({ small }: { small?: boolean }) {
   return <Tap testID="coach-button" label="Coach. Talk or type" onPress={() => coach(true)} style={[styles.coach, small && styles.coachSmall]}><Icon name="message-circle" tone={small ? 'ink' : 'onAction'} box={small ? size.icon : 26} /></Tap>;
 }
 
-function Sheet({ title, light, tall, children }: { title: string; /** Lets the screen behind stay readable, because it changes. */ light?: boolean; tall?: boolean; children: ReactNode }) {
+function Sheet({ title, children }: { title: string; children: ReactNode }) {
   const { s, back } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), [at] = useState(() => new Animated.Value(0));
   useEffect(() => { const run = Animated.timing(at, { toValue: 1, duration: motion.settle, useNativeDriver: false }); run.start(); return () => run.stop(); }, [at]);
   return <View style={styles.over} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
-    <Animated.View style={[styles.fill, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} style={[styles.scrim, light && styles.scrimLight]} down={null}><View /></Tap></Animated.View>
-    <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE_TOP - size.sheetTop }, tall && { height: Math.round(height * 0.62) }, { opacity: calm ? at : 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] }) }] }]}>
+    <Animated.View style={[styles.fill, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} style={styles.scrim} down={null}><View /></Tap></Animated.View>
+    <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE_TOP - size.sheetTop }, { opacity: calm ? at : 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] }) }] }]}>
       <View style={styles.sheetHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
       <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE_BOTTOM }}>{children}</SpotContext.Provider>
     </Animated.View>
@@ -130,7 +130,7 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   strip: { position: 'absolute', left: space.s12, right: space.s12, minHeight: size.strip + (roomy ? size.strip / 2 : 0), borderRadius: size.radius, backgroundColor: c.stage, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s8, paddingRight: space.s8, borderWidth: size.line, borderColor: c.stageDeep }, stripGo: { ...part.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
   /** The one line that says something is wrong, under everything else. */ trouble: { position: 'absolute', left: 0, right: 0 }, troubleFoot: { bottom: 0, paddingBottom: SAFE_BOTTOM, backgroundColor: c.quiet },
   coachSpot: { position: 'absolute', right: size.gutter }, coach: { width: size.coach, height: size.coach, borderRadius: size.coach / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', shadowColor: c.ink, ...part.lifted }, coachSmall: { width: size.target, height: size.target, backgroundColor: c.panel, ...part.flat },
-  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, scrimLight: part.veil,
+  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim },
   sheet: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: size.gutter, paddingRight: space.s12, paddingTop: space.s12, paddingBottom: space.s12 },
   noticeSpot: { position: 'absolute', left: size.gutter, right: size.gutter }, notice: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12, minHeight: size.coach, backgroundColor: c.ink, borderRadius: size.radius, paddingLeft: space.s20, paddingRight: space.s8, paddingVertical: space.s8 },
 }));

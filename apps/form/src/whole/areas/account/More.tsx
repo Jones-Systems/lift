@@ -9,6 +9,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { keepOf } from '../snacks/keep';
 import { sayClock } from '../snacks/pings';
+import { textName } from './Settings';
 import { picks, sayPlus, useAccount, wayName } from './facts';
 import { sizes } from './tokens';
 
@@ -17,12 +18,12 @@ export function More() {
   const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [a] = useAccount(), r = keepOf(s), sore = soreNames(s), { profile, prefs } = s;
   const faces = picks(s, [...s.favorites, 'overhead-press', 'sit-to-stand', 'bicep-curl'], narrow ? 2 : 3);
   const body = profile.onHold ? 'Workouts are on hold' : sore.length ? `Going easy: ${sore.join(', ')}` : 'Sore or unwell';
-  const sizeWord = prefs.text === 'standard' ? 'Text size, rest, pounds or kilograms' : `${prefs.text === 'large' ? 'Large' : 'Largest'} text, rest, ${profile.units === 'kg' ? 'kilograms' : 'pounds'}`;
+  const sizeWord = prefs.text === 'standard' ? 'Text size, rest, pounds or kilograms' : `${textName(prefs.text)} text, rest, ${profile.units === 'kg' ? 'kilograms' : 'pounds'}`;
   return <Page testID="more" title="More">
     <View style={styles.group}>
       <Tap testID="more-library" label={`Movements. ${movements.length} to look through`} onPress={() => go('library')} style={styles.wide}>
         <View style={styles.grow}><Txt role="sectionTitle">Movements</Txt><Txt tone="soft">{`${movements.length} to learn or add`}</Txt></View>
-        {roomy ? null : <View style={styles.pics}>{faces.map((id) => <View key={id} style={styles.pic}><Pic id={id} box={narrow ? 52 : 64} plain /></View>)}</View>}
+        {roomy ? null : <View style={styles.pics}>{faces.map((id) => <View key={id} style={styles.pic}><Pic id={id} box={narrow ? 52 : 56} plain /></View>)}</View>}
       </Tap>
       <View style={styles.tiles}>
         <Tile icon="zap" testID="more-snacks" title="Short sessions" sub="3 to 5 minutes" onPress={() => go('snacks')} />
@@ -33,7 +34,6 @@ export function More() {
     </View>
     <Rows>
       <Row testID="more-account" left={<Face name={profile.name} />} title={profile.name || 'Add your name'} sub={a.way ? `Signed in with ${wayName[a.way]}` : 'Not signed in. Workouts are only on this phone.'} onPress={() => go('account')} />
-      <Row icon="message-circle" testID="more-about" title="About you" sub="What you’ve told Coach" onPress={() => go('about-you')} />
       <Row icon="star" testID="more-membership" title="Membership" sub={sayPlus(a.plus)} tone={a.plus.kind === 'unpaid' ? 'care' : undefined} onPress={() => go('membership')} />
       <Row icon="settings" testID="more-settings" title="Settings" sub={sizeWord} onPress={() => go('settings')} />
       <Row icon="circle-question-mark" testID="more-help" title="Help" onPress={() => go('help')} />
