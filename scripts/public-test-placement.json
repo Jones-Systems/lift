@@ -441,6 +441,7 @@
         "apps/form/tests/renderer/today-schedule.test.tsx",
         "apps/form/tests/renderer/v3-verification-defects.test.tsx",
         "apps/form/tests/renderer/whole-app.test.tsx",
+        "apps/form/tests/renderer/whole-learn.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"
       ]
     },
