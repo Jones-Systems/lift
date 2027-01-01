@@ -6,6 +6,7 @@ import { L, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../va
 import { screens } from './areas';
 import { Catch, TroubleLine, troubleRoom } from './areas/account/Trouble';
 import { Coach } from './areas/people/Coach';
+import { noOneYet } from './areas/people/groups';
 import { allDone, nameOf } from './core/facts';
 import { FormProvider, TAB_IDS, useForm } from './core/store';
 import type { Route, State, TabId } from './core/types';
@@ -40,7 +41,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
   if (s.first) {
     const First = (first && firstLaunches[first]) || firstLaunches.simple;
-    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => fromFirst(facts, result))} /><SimulatedChrome /></View>;
+    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => { const next = fromFirst(facts, result); return { ...next, areas: { ...next.areas, coach: { notes: [], ...next.areas.coach }, people: { ...noOneYet, ...next.areas.people } } }; })} /><SimulatedChrome /></View>;
   }
   const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered, trouble = troubleRoom(s, scale);
   const dock = size.tabs + SAFE_BOTTOM + trouble + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
@@ -50,7 +51,7 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
       {strip ? <Strip up={trouble} /> : null}
       {trouble && !covered ? <View style={[styles.trouble, { bottom: size.tabs + SAFE_BOTTOM }]}><TroubleLine height={trouble} /></View> : null}
       <Tabs />
-      <View style={[styles.coachSpot, { bottom: Math.max(dock + (screens[page?.name ?? '']?.lift ?? 0), pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
+      <View style={[styles.coachSpot, { bottom: Math.max(dock, pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
     </Behind>
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 + trouble }} />{trouble ? <View style={[styles.trouble, styles.troubleFoot]}><TroubleLine height={trouble} /></View> : null}</Behind> : null}
     {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}

@@ -55,6 +55,9 @@ export type PeopleKept = {
 export const proStart: Pro = { stage: 'none', plan: true, workouts: true, sore: false, months: '3', answers: {}, notes: [] };
 export const peopleStart: PeopleKept = { cheers: [], sent: [], liked: [], left: [], joined: [], made: [], declined: [], blocked: [], reported: [], muted: [], read: [], sees: { movers: { started: true, week: true }, family: { started: true, week: false } }, trainer: proStart };
 
+/** Someone brand new: no groups, and nobody has asked them in. */
+export const noOneYet = { left: groups.map((g) => g.id), declined: moreGroups.map((g) => g.id) };
+
 export const findGroup = (kept: PeopleKept, id: string) => [...groups, ...moreGroups, ...kept.made].find((g) => g.id === id);
 export const isIn = (kept: PeopleKept, id: string) => !kept.left.includes(id) && (groups.some((g) => g.id === id) || kept.joined.includes(id) || kept.made.some((g) => g.id === id));
 export const myGroups = (kept: PeopleKept) => [...groups, ...moreGroups, ...kept.made].filter((g) => isIn(kept, g.id));

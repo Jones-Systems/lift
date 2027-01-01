@@ -12,8 +12,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { useSpot } from '../../place';
 import { shows } from '../account/Settings';
-import { Crew } from '../people/Crew';
-import { groups, peopleStart } from '../people/groups';
+import { CrewGlance } from '../people/Crew';
 import { BodyWeek } from '../snacks/BodyWeek';
 import { Hero, HeroList, Quiet } from './Hero';
 import { Around, Places } from './Moves';
@@ -25,7 +24,7 @@ const EASY = ['hip-hinge', 'standing-march', 'wall-push-up', 'hammer-curl'];
 export const sizeOf = (w: Pick<Workout, 'minutes' | 'moves'>, brief?: boolean) => [`${w.minutes} min`, !brief && plural(w.moves.length, 'movement'), plural(countSets(w.moves), 'set')].filter(Boolean).join(', ');
 
 export function Today() {
-  const { s, go, change, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, short, narrow } = useLook(), { top } = useSpot(), [people] = mine('people', peopleStart), crew = groups.find((g) => !people.left.includes(g.id));
+  const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, short, narrow } = useLook(), { top } = useSpot();
   const [day, setDay] = useState<string>(TODAY), [over, setOver] = useState<Over | null>(null), here = s.nav.tab === 'today';
   useEffect(() => { if (!here) setDay(TODAY); }, [here]);
 
@@ -79,10 +78,9 @@ export function Today() {
     {w && is !== 'done' && !live ? <Around key={w.id} w={w} left={today && placesOf(s).length > 0} /> : null}
     {first && now && !hold && now.moves.some((m) => m.find) ? <Note icon="dumbbell" title="Start light">Pick a weight you could lift a few more times. Form remembers it for next time.</Note> : null}
     {late && day !== late.date && !hold ? <Rows><Row testID="waiting" left={<Pic id={late.moves[0]?.id ?? ''} />} title={`${late.name} is still here`} sub={`From ${dayWord(late.date)}. Do it when it suits you, or let it go.`} onPress={() => setDay(late.date)} /></Rows> : null}
-    {crew && shows(s.prefs, 'group') ? <Section title={crew.name} action="Open" onAction={() => go('group', { id: crew.id })}><Crew group={crew} /></Section> : null}
+    {shows(s.prefs, 'group') ? <CrewGlance /> : null}
     {shows(s.prefs, 'body-week') ? <BodyWeek /> : null}
     {hold || !shows(s.prefs, 'short-session') || (today && is === 'free' && !!next) ? null : <Rows><Row left={<Pic id={['glute-bridge', 'sit-to-stand', 'standing-march'].find((id) => fits(s, id)) ?? 'standing-march'} />} title="Got five minutes?" sub="Short sessions for any time of day" onPress={() => go('snacks')} testID="today-snack" /></Rows>}
-    {crew || !shows(s.prefs, 'group') ? null : <Rows><Row icon="users-round" title="Work out with people you know" sub="Start a group or join one" onPress={() => go('people')} /></Rows>}
   </Page>;
 }
 /** A small labelled action under the main button. */
