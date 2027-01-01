@@ -542,7 +542,7 @@ test('network and server failures keep the exact command and idempotency key for
   }
   assert.equal(f.storage.size,0)
   await f.finish()
-  assert.match(f.prompts[0],/1 confirmed sets/)
+  assert.match(f.prompts[0],/1 confirmed set\. 2 planned sets still unlogged/)
 })
 
 test('a reloaded uncertain command keeps its key and a 422 rejection removes it from subsequent retries',async t => {

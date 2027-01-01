@@ -10,6 +10,7 @@
 }
 .training * { box-sizing:border-box; min-inline-size:0 }
 .training [hidden] { display:none }
+.training .tr-stack>ol { padding-inline-start:1.5em }
 /* Equal-width figures also widen commas and periods, so keep them to readings that line up or tick. */
 .training :is([role=timer],input[type=number],td,.tr-days) { font-variant-numeric:tabular-nums }
 .training :where(h2,h3,p,figure) { margin:0 }

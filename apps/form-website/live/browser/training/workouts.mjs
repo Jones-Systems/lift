@@ -1,5 +1,5 @@
 import { canonicalLoad, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { civil, historyPath, schedulePath, sessionDetails, setLabel } from './calendar.mjs'
+import { civil, counted, historyPath, schedulePath, sessionDetails, setLabel } from './calendar.mjs'
 import { catalog, constraints, cueEditor, customPath, exerciseFigure, exerciseName } from './exercises.mjs'
 import { movementList, plans, planSummary } from './plans.mjs'
 import { activePath, dashboard, visibleBlocks } from './home.mjs'
@@ -162,7 +162,7 @@ export async function workouts(root,ctx,preferred) {
   if (blocks.length) dashboard(root.querySelector('[data-more]'),{...ctx,config:{...ctx.config,workouts:{blocks}}},'workouts',start)
   if (session) {
     ready.innerHTML = `<div class="tr-card tr-mat"><small>In progress</small><h2>${h(session.planSnapshot.name)}</h2>
-      <p>${computeWorkoutDiff(session).confirmed} sets saved</p><button class="tr-primary">Resume workout</button></div>`
+      <p>${counted(computeWorkoutDiff(session).confirmed,'set')} saved</p><button class="tr-primary">Resume workout</button></div>`
     ready.querySelector('button').onclick = () => start(session,true)
     return
   }
@@ -300,7 +300,7 @@ function logger(root,ctx,session,library) {
     index = i
     editing = null
     const o = selected(), exercise = library.get(o.exerciseId)
-    find('[data-heading]').innerHTML = `<h2>${name(o)}</h2><p>${h(o.target.setTarget)} sets · ${h(o.target.repMin)}–${h(o.target.repMax)} reps · ${h(exercise?.loadLabel)}</p>
+    find('[data-heading]').innerHTML = `<h2>${name(o)}</h2><p>${h(counted(o.target.setTarget,'set'))} · ${h(o.target.repMin)}–${h(o.target.repMax)} reps · ${h(exercise?.loadLabel)}</p>
       ${exerciseFigure(exercise)}${exercise ? constraints(exercise) : '<p>Movement unavailable. Check safety notes before logging.</p>'}`
     if (!cues.hidden) {
       cues.replaceChildren()
@@ -590,7 +590,7 @@ function logger(root,ctx,session,library) {
     if (completionKey) return complete()
     const diff = computeWorkoutDiff(session)
     ask(diff.confirmed?'Finish workout?':'No sets confirmed',
-      diff.confirmed ? diff.confirmed+' confirmed sets. '+diff.remaining+' planned sets remain unlogged.' :
+      diff.confirmed ? counted(diff.confirmed,'confirmed set')+'. '+(diff.remaining ? counted(diff.remaining,'planned set')+' still unlogged.' : 'Everything planned is logged.') :
         (untouched()?'Started by accident? Discard it and nothing is saved. Or save':'This will save')+
         ' an empty workout in your history. Draft and removed sets won’t count.',
       diff.confirmed?'Finish workout':'Save empty workout',complete,untouched())
