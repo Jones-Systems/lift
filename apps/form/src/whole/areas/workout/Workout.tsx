@@ -1,105 +1,107 @@
-// Doing the workout. The person or the cues change in the middle; the set, the weight and the button never move.
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { lastTime, allDone, endRest, logSet, moreRest, nameOf, pause, perSide, sayAmount, sayLoad, saySet, setDraft } from '../../core/facts';
-import { sayDay, shortDate } from '../../core/dates';
+// Doing the workout. What to look at changes in the middle; the set, the weight and the button never move.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, View } from 'react-native';
+import { haptic } from '../../../features/shared/motion';
+import { allDone, countSets, cuesFor, endRest, logSet, markSeen, nameOf, pause, plural, resume, setDraft, setsDone } from '../../core/facts';
 import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
-import type { Live, SetGoal } from '../../core/types';
-import { Arrive, Button, Buttons, Empty, IconButton, Stepper, Tap, Txt } from '../../kit';
-import { makeStyles, size, space, useLook } from '../../look';
-import { Pic } from '../../person';
+import type { Live } from '../../core/types';
+import { Button, Empty, Note, Tap, Txt } from '../../kit';
+import { LookProvider, makeStyles, size, space, useLook } from '../../look';
 import { useSpot } from '../../place';
 import { CoachButton } from '../../Shell';
-import { Stage } from './Stage';
+import { CheckInSpot } from './CheckInSpot';
+import { Wave } from './HandsFree';
+import { firstTry, notToday, takesWeight, warmMinutes, warmUpFor } from './moves';
+import { Panel } from './Panel';
+import { clock, useNow } from './parts';
+import { CheckBody, CueHead, CueLines, HoldHead, RestBody, RestHead, useKept, useReader } from './Reading';
+import { Stage, type StageMode } from './Stage';
 import { sizes } from './tokens';
 
-const clock = (ms: number) => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
-function useNow(on: boolean) { const [now, setNow] = useState(() => Date.now()); useEffect(() => { if (!on) return undefined; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(timer); }, [on]); return now; }
+/** Time to get down and settled before a hold begins to count. */
+const LEAD = 5;
+/** The largest text size during a set on a small phone. */
+const SMALL_PHONE = 1.2;
 
 export function Workout() {
-  const { s, set, go, home } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, bottom, showing } = useSpot(), live = s.live, held = !!s.nav.sheet || s.nav.coach;
-  const now = useNow(!!live && showing && live.pausedAt === null);
+  const { s, home } = useForm(), styles = useStyles(), { top } = useSpot(), { short, roomy, palette, calm } = useLook();
+  // On the smallest phones the largest text would leave no room for the person or the cues. Here it stops growing a little sooner.
+  if (s.live) return short && roomy ? <LookProvider palette={palette} scale={SMALL_PHONE} calm={calm}><Under live={s.live} /></LookProvider> : <Under live={s.live} />;
+  return <View testID="workout" style={[styles.stage, styles.none, { paddingTop: top }]}>{s.profile.onHold ? <><Note kind="care" icon="shield-check" title="Check with a doctor first">One of your health answers means it is safest to ask before you start. Your plan waits for you.</Note><Button label="Go to Today" onPress={() => home('today')} /></>
+    : <Empty title="No workout is open" action="Go to Today" onAction={() => home('today')}>Start one from Today or your plan.</Empty>}</View>;
+}
+
+function Under({ live }: { live: Live }) {
+  const { s, set, go } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy } = useLook(), [kept, keep] = useKept();
+  const held = !!s.nav.sheet || s.nav.coach, paused = live.pausedAt !== null, now = useNow(showing && !paused), away = live.pausedAt ?? now, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], slot = `${m.key}-${live.set}`, count = setsDone(live);
+
+  // Coming back from a pause, by any way, starts both clocks again.
+  useEffect(() => { if (showing && !held && paused) set((f) => resume(f, Date.now())); }, [showing, held, paused, set]);
   // A rest that has run out moves on by itself. Nothing is logged for anyone.
-  const over = !!live && live.phase === 'rest' && live.restEnds !== null && live.pausedAt === null && now >= live.restEnds;
-  useEffect(() => { if (over && !held) set(endRest); }, [over, held, set]);
-  if (!live) return <View style={[styles.stage, styles.none, { paddingTop: top }]}><Empty title="No workout is open" action="Go to Today" onAction={() => home('today')}>Start one from Today or your plan.</Empty></View>;
-  const done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], away = live.pausedAt ?? now;
-  return <View testID="workout" style={[styles.stage, { paddingTop: top }]}>
-    <View style={styles.bar}>
-      <Tap testID="pause" label={`Pause. ${clock(away - live.startedAt)} so far`} onPress={() => { set((f) => pause(f, Date.now())); go('pause'); }} style={styles.clock}><PauseMark /><Txt role="bodyStrong" digits>{clock(away - live.startedAt)}</Txt></Tap>
-      <View style={styles.barEnd}><IconButton bare icon="settings-2" label="Change this workout" testID="change" onPress={() => go('change')} /><CoachButton small /></View>
+  const over = live.phase === 'rest' && live.restEnds !== null && !paused && now >= live.restEnds;
+  useEffect(() => { if (over && !held) { haptic('medium'); set(endRest); } }, [over, held, set]);
+  // A first weight starts from something light to try, once, so nobody faces an empty number.
+  const unsure = !done && !!m.find && takesWeight(m.id) && live.draft.load === null && !kept.tried.includes(m.key);
+  useEffect(() => { if (unsure) { keep({ tried: [...kept.tried, m.key] }); set((f) => setDraft(f, { load: firstTry(m.id) })); } }, [unsure, keep, kept.tried, m.key, m.id, set]);
+
+  const [hold, setHold] = useState<{ slot: string; from: number } | null>(null), [timed, setTimed] = useState(''), holdOn = hold?.slot === slot && live.phase === 'move' ? hold : null, goal = live.draft.secs ?? 0;
+  const gone = holdOn ? Math.floor((now - holdOn.from) / 1000) : 0, ready = holdOn ? Math.max(0, LEAD - gone) : 0, left = Math.max(0, goal - Math.max(0, gone - LEAD)), full = !!holdOn && gone >= LEAD + goal;
+  useEffect(() => { if (full) { haptic('success'); setTimed(slot); setHold(null); } }, [full, slot]);
+  useEffect(() => { if (held || paused) setHold(null); }, [held, paused]);
+  const stop = () => { const secs = goal - left; if (secs > 0) { set((f) => setDraft(f, { secs })); setTimed(slot); } setHold(null); };
+
+  // The last set goes straight to the finish. Skipping past the end does not: there may still be something to correct.
+  const ending = useRef(false); useEffect(() => { if (done && ending.current) { ending.current = false; finish(); } }, [done, finish]);
+  const log = () => { haptic('success'); ending.current = live.at === live.moves.length - 1 && live.set >= m.sets.length - 1; setTimed(''); set((f) => logSet(markSeen(f, m.key), Date.now())); };
+
+  const why = !done && live.phase === 'move' && !kept.keep.includes(m.key) && !live.done[m.key]?.length ? notToday(s, m.id) : null;
+  const mode: StageMode = live.phase === 'rest' ? 'rest' : holdOn ? 'hold' : why ? 'check' : 'cues', lines = cuesFor(s, m.id).filter((x) => !x.hidden).map((x) => x.text), reader = useReader(lines, slot, s.prefs.spoken && mode === 'cues' && showing && !held);
+  const rest = live.restEnds === null ? 0 : Math.max(0, live.restEnds - away), level = mode === 'rest' ? rest / (live.restFor * 1000) : mode === 'hold' ? (ready ? 1 : left / Math.max(1, goal)) : 0, warm = warmUpFor(s, live.moves);
+  const offers = !((m.find || roomy) && live.seen.includes(m.key)) && !short && !count && mode === 'cues' && live.at === 0, open = useCallback(() => { set((f) => pause(f, Date.now())); go('pause'); }, [set, go]);
+  return <View testID="workout" style={styles.stage}>
+    <View style={[styles.upper, { paddingTop: top }]}>
+      {level ? <View pointerEvents="none" aria-hidden style={[styles.level, { height: `${Math.min(1, level) * 100}%` }]} /> : null}
+      <View style={styles.bar}>
+        <Tap testID="pause" label={`Pause. ${clock(away - live.startedAt)} so far`} onPress={open} style={styles.clock}><View style={styles.pause}><View style={styles.pauseBar} /><View style={styles.pauseBar} /></View><Txt role="bodyStrong" digits>{clock(away - live.startedAt)}</Txt></Tap>
+        <View style={styles.barEnd}>{kept.listening ? <Tap testID="listening" label="Hands-free is on. See what you can say" onPress={() => go('hands-free')} style={styles.hear}><Wave /></Tap> : null}
+          <Button small kind="quiet" label="Change" spoken="Change this workout" testID="change" onPress={() => go('change')} style={styles.change} /><CoachButton small /></View>
+      </View>
+      <Trail live={live} />
+      {done ? <View style={styles.end}><Txt role="display">{count ? 'That’s everything' : 'Nothing logged yet'}</Txt><Txt role="button">{count ? `${plural(count, 'set')} logged in ${live.name.toLowerCase()}.` : 'You skipped every movement. That’s all right.'}</Txt></View>
+        : <Stage key={m.key} id={m.id} moveKey={m.key} mode={mode} held={held || paused || !showing}
+          head={mode === 'rest' ? <RestHead left={rest} /> : mode === 'hold' ? <HoldHead ready={ready} left={left} /> : mode === 'check' ? <Txt role="sectionTitle">{why === 'floor' ? 'This one is on the floor' : 'Is this one all right?'}</Txt> : <CueHead id={m.id} reading={reader.on !== null} onPlay={reader.play} onStop={reader.halt} />}
+          peek={mode === 'rest' || mode === 'hold' ? <><Txt role="caption">{mode === 'rest' ? 'Rest' : 'Hold'}</Txt><Txt role={short ? 'bodyStrong' : 'value'} digits>{mode === 'rest' ? clock(rest + 999) : `${ready || left}`}</Txt></> : <><Txt role="bodyStrong">Cues</Txt>{roomy || short ? null : <Txt role="caption" numberOfLines={3}>{lines[0] ?? 'None showing'}</Txt>}</>}
+          peekLabel={mode === 'rest' ? 'Back to your rest' : mode === 'hold' ? 'Back to the timer' : `Show your cues. ${lines[0] ?? ''}`}>
+          {mode === 'rest' ? <RestBody live={live} /> : mode === 'check' && why ? <CheckBody live={live} why={why} /> : <>{m.find && !live.set && mode === 'cues' ? <View style={styles.find} testID="find"><Txt role="bodyStrong">{`Let’s find your weight. Try ${live.draft.load ? 'this light one' : 'it with no weight'} first, then tell us how it felt.`}</Txt></View> : null}<CueLines lines={lines} on={reader.on} /></>}
+        </Stage>}
+      {offers ? <View style={styles.offers}><CheckInSpot id={m.id} />{warm.length && !kept.warm ? <Button small kind="quiet" icon="activity" testID="warm-offer" label={roomy ? 'Warm up first' : `Warm up first, ${warmMinutes(warm)} min`} onPress={() => go('warm-up')} style={styles.offer} /> : null}</View> : null}
     </View>
-    <Trail live={live} />
-    {done ? <View style={styles.middle}><Txt role="display" style={styles.center}>That's every set</Txt></View>
-      : live.phase === 'rest' ? <Rest key={`${live.at}-${live.set}`} live={live} now={away} /> : <Stage key={m.key} id={m.id} moveKey={m.key} held={held || live.pausedAt !== null} />}
-    <View testID="panel" style={[styles.panel, { paddingBottom: bottom }]}>
-      {done ? <><Txt role="sectionTitle">{live.name}</Txt><Button label="Finish" testID="finish" onPress={finish} /></> : <Log key={`${m.key}-${live.set}`} live={live} onLast={finish} onDone={() => set((f) => logSet(f, Date.now()))} onDraft={(d) => set((f) => setDraft(f, d))} onSkip={() => set(endRest)} />}
-    </View>
+    {done ? <End count={count} planned={countSets(live.moves)} onFinish={finish} /> : <Panel live={live} holding={holdOn ? left : null} timed={timed === slot} onLog={log} onStart={() => set(endRest)} onHold={() => setHold({ slot, from: Date.now() })} onStop={stop} />}
   </View>;
 }
-const PauseMark = () => { const styles = useStyles(); return <View style={styles.pause}><View style={styles.pauseBar} /><View style={styles.pauseBar} /></View>; };
+function End({ count, planned, onFinish }: { count: number; planned: number; onFinish: () => void }) {
+  const styles = useStyles(), { bottom } = useSpot(), { go } = useForm();
+  return <View style={[styles.endPanel, { paddingBottom: bottom }]}>{count ? <Txt>{count < planned ? `${count} of ${planned} sets. Every one of them counts.` : 'Every set is logged.'}</Txt> : null}<Button label={count ? 'Finish' : 'Close the workout'} testID="finish" onPress={onFinish} />{count ? <Button kind="quiet" icon="pencil" label="Correct a set" onPress={() => go('change', { part: 'sets' })} /> : null}</View>;
+}
 
-/** One piece for each movement, filled a set at a time. */
+/** One bar for each movement. Inside it, a small piece for each set fills as it is logged. */
 function Trail({ live }: { live: Live }) {
-  const styles = useStyles(), at = Math.min(live.at + 1, live.moves.length);
-  return <View accessible accessibilityLabel={`Movement ${at} of ${live.moves.length}`} style={styles.trail}>{live.moves.map((m, i) => <View key={m.key} style={[styles.part, { flex: m.sets.length }]}>{m.sets.map((_, n) => <View key={n} style={[styles.tick, (live.done[m.key]?.length ?? 0) > n ? styles.tickDone : i === live.at && n === live.set ? styles.tickNow : null]} />)}</View>)}</View>;
+  const styles = useStyles(), { go } = useForm(), at = Math.min(live.at + 1, live.moves.length);
+  return <Tap testID="trail" label={`Movement ${at} of ${live.moves.length}. See the whole workout`} onPress={() => go('change', { part: 'all' })} style={styles.trail}>{live.moves.map((m, i) => { const n = live.done[m.key]?.length ?? 0;
+    return <View key={m.key} style={[styles.part, i < live.at && n < m.sets.length && styles.past]}>{m.sets.map((_, x) => <View key={x} style={[styles.piece, i === live.at && styles.pieceNow]}><Fill on={n > x} /></View>)}</View>; })}</Tap>;
+}
+function Fill({ on }: { on: boolean }) {
+  const styles = useStyles(), { calm } = useLook(), [at] = useState(() => new Animated.Value(on ? 1 : 0));
+  useEffect(() => { const run = Animated.timing(at, { toValue: on ? 1 : 0, duration: calm ? 1 : 500, useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm, on]);
+  return <Animated.View style={[styles.fill, { width: at.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />;
 }
 
-function Rest({ live, now }: { live: Live; now: number }) {
-  const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), m = live.moves[live.at], left = Math.max(0, (live.restEnds ?? now) - now), fresh = live.set === 0, goal = m.sets[live.set];
-  const doneKey = fresh ? live.moves[live.at - 1]?.key : m.key, just = doneKey ? live.done[doneKey]?.at(-1) : undefined, doneId = fresh ? live.moves[live.at - 1]?.id : m.id;
-  return <Arrive rise={0} style={styles.rest}>
-    {short || roomy ? null : <Txt role="bodyStrong" tone="soft">Rest</Txt>}
-    <Txt testID="rest-clock" role="stat" digits accessibilityLabel={`${Math.ceil(left / 1000)} seconds left`}>{clock(left + 999)}</Txt>
-    <View style={styles.restTrack}><View style={[styles.restFill, { width: `${Math.min(100, (left / (live.restFor * 1000)) * 100)}%` }]} /></View>
-    <Button small kind="quiet" label="30 more seconds" testID="more-rest" onPress={() => set((f) => moreRest(f, 30))} style={styles.onStage} />
-    {roomy || short ? null : <View style={styles.next}><Pic id={m.id} box={84} plain /><View style={styles.grow}><Txt role="meta" tone="soft">{fresh ? 'Next movement' : 'Up next'}</Txt><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft">{`Set ${live.set + 1}: ${saySet(goal, m.id, s.profile.units)}`}</Txt></View></View>}
-    {just && doneId ? <Button small kind="plain" icon="pencil" testID="fix-set" label={`Logged ${saySet(just, doneId, s.profile.units)}`} spoken={`Logged ${saySet(just, doneId, s.profile.units)}. Change it`} onPress={() => go('change', { part: 'sets' })} /> : null}
-  </Arrive>;
-}
-
-function Log({ live, onDone, onLast, onDraft, onSkip }: { live: Live; onDone: () => void; onLast: () => void; onDraft: (d: Partial<SetGoal>) => void; onSkip: () => void }) {
-  const { s } = useForm(), styles = useStyles(), { roomy, short } = useLook(), m = live.moves[live.at], { draft } = live, timed = draft.secs !== undefined, loaded = draft.load !== null || !!m.find, resting = live.phase === 'rest', units = s.profile.units;
-  const [hold, setHold] = useState<number | null>(null), now = useNow(hold !== null), held = hold === null ? 0 : Math.floor((now - hold) / 1000), goal = draft.secs ?? 0;
-  const last = live.at === live.moves.length - 1 && live.set === m.sets.length - 1;
-  const [finishing, setFinishing] = useState(false);
-  useEffect(() => { if (finishing && allDone(live)) onLast(); }, [finishing, live, onLast]);
-  const log = () => { if (last) setFinishing(true); onDone(); };
-  const stop = () => { onDraft({ secs: Math.max(1, Math.min(held, goal)) }); setHold(null); };
-  useEffect(() => { if (hold !== null && held >= goal) setHold(null); }, [hold, held, goal]);
-  const [timerUsed, setTimerUsed] = useState(false);
-  return <>
-    <View style={styles.title}><Txt role={roomy || short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={2}>{nameOf(m.id)}</Txt>
-      <View style={styles.where}><Txt tone="soft" style={styles.grow}>{`Set ${live.set + 1} of ${m.sets.length}${perSide(m.id) ? ', each side' : ''}`}</Txt>{roomy ? null : <Txt role="meta" tone="soft" digits>{`Movement ${live.at + 1} of ${live.moves.length}`}</Txt>}</View></View>
-    {roomy ? null : <Last id={m.id} now={live.set} />}
-    <View style={[styles.steppers, roomy && styles.steppersTall]}>
-      {timed ? <Stepper testID="secs" label="seconds" value={hold === null ? `${goal}` : `${Math.max(0, goal - held)}`} unit="seconds" onDown={() => onDraft({ secs: Math.max(5, goal - 5) })} onUp={() => onDraft({ secs: goal + 5 })} downOff={hold !== null} upOff={hold !== null} />
-        : <Stepper testID="reps" label="reps" value={`${draft.reps ?? 0}`} unit="reps" onDown={() => onDraft({ reps: Math.max(1, (draft.reps ?? 1) - 1) })} onUp={() => onDraft({ reps: (draft.reps ?? 0) + 1 })} />}
-      {loaded ? <Stepper testID="load" label="weight" value={draft.load ? sayLoad(draft, m.id, units).split(' ')[0] : 'Pick'} unit={draft.load ? sayLoad(draft, m.id, units).split(' ').slice(1).join(' ') : 'a weight'} onDown={() => onDraft({ load: Math.max(5, (draft.load ?? 5) - 5) })} onUp={() => onDraft({ load: (draft.load ?? 0) + 5 })} downOff={!draft.load || draft.load <= 5} /> : null}
-    </View>
-    {resting ? <Button testID="skip-rest" label={`Start set ${live.set + 1}`} onPress={onSkip} />
-      : timed && hold !== null ? <Button testID="hold-stop" kind="quiet" label="Stop here" onPress={stop} />
-      : timed && !timerUsed ? <Buttons><Button fill testID="hold-start" icon="timer" label="Start timer" onPress={() => { setTimerUsed(true); setHold(Date.now()); }} /><Button fill kind="quiet" testID="log" label="Log it" onPress={log} /></Buttons>
-      : <Button testID="log" icon="check" label={`Log set ${live.set + 1}`} spoken={`Log set ${live.set + 1}, ${sayAmount(draft)}${draft.load ? `, ${sayLoad(draft, m.id, units)}` : ''}`} onPress={log} />}
-  </>;
-}
-/** The same movement last time, set by set, side by side. */
-function Last({ id, now }: { id: string; now: number }) {
-  const { s } = useForm(), styles = useStyles(), { short } = useLook(), last = lastTime(s, id), was = last ? Math.min(now, last.sets.length - 1) : 0;
-  return <View style={styles.last}><Txt role="caption" tone="soft">{last ? `Last time, ${short ? `${shortDate(last.date)}. Set ${was + 1}: ${saySet(last.sets[was], id, s.profile.units)}` : sayDay(last.date)}` : 'First time doing this one'}</Txt>
-    {last && !short ? <View style={styles.lastSets}>{last.sets.slice(0, 4).map((x, i) => <View key={i} accessible accessibilityLabel={`Last time, set ${i + 1}, ${saySet(x, id, s.profile.units)}`} style={[styles.lastSet, i === now && styles.lastNow]}><Txt role="caption" tone="soft">{`Set ${i + 1}`}</Txt><Txt role="meta" digits>{sayAmount(x)}</Txt>{x.load ? <Txt role="meta" digits>{sayLoad(x, id, s.profile.units)}</Txt> : null}</View>)}</View> : null}</View>;
-}
-
-const useStyles = makeStyles(({ c, short }) => ({
-  stage: { flex: 1, backgroundColor: c.stage }, none: { paddingHorizontal: size.gutter, justifyContent: 'center' }, grow: { flex: 1, minWidth: 0 }, center: { textAlign: 'center' as const },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: space.s12, paddingRight: size.gutter }, barEnd: { flexDirection: 'row', gap: space.s4, alignItems: 'center' },
+const useStyles = makeStyles(({ c, short, narrow }) => ({
+  stage: { flex: 1, backgroundColor: c.stage }, none: { paddingHorizontal: size.gutter, justifyContent: 'center', gap: space.s16 }, upper: { flex: 1 }, level: { position: 'absolute', left: 0, right: 0, bottom: -size.radius, backgroundColor: c.stageDeep, ...sizes.level },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: space.s8, paddingRight: size.gutter }, barEnd: { flexDirection: 'row', gap: space.s8, alignItems: 'center' }, change: { backgroundColor: c.panel }, hear: { minHeight: size.buttonSmall, minWidth: size.buttonSmall, paddingHorizontal: narrow ? space.s8 : space.s12, borderRadius: size.radius, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
   clock: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s12 }, pause: { flexDirection: 'row', ...sizes.pause }, pauseBar: { ...sizes.pauseBar, backgroundColor: c.ink },
-  trail: { flexDirection: 'row', gap: space.s8, paddingHorizontal: size.gutter, paddingTop: space.s4, paddingBottom: space.s12 }, part: { flexDirection: 'row', ...sizes.piece }, tick: { flex: 1, ...sizes.tick, backgroundColor: c.stageDeep }, tickDone: { backgroundColor: c.action }, tickNow: { backgroundColor: c.soft },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: size.gutter },
-  rest: { flex: 1, minHeight: size.mini, alignItems: 'center', justifyContent: 'center', gap: space.s8, paddingHorizontal: size.gutter }, restTrack: { ...sizes.rest, backgroundColor: c.stageDeep, overflow: 'hidden', marginBottom: space.s8 }, restFill: { height: '100%', backgroundColor: c.action }, onStage: { backgroundColor: c.panel },
-  next: { flexDirection: 'row', alignItems: 'center', gap: space.s12, alignSelf: 'stretch', marginTop: space.s12, paddingHorizontal: space.s8 },
-  panel: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, paddingHorizontal: size.gutter, paddingTop: space.s16, gap: short ? space.s12 : space.s16 }, title: { gap: 0 }, where: { flexDirection: 'row', alignItems: 'baseline' as const },
-  steppers: { flexDirection: 'row', gap: short ? space.s12 : space.s24 }, steppersTall: { flexDirection: 'column', gap: space.s8 },
-  last: { gap: space.s4 }, lastSets: { flexDirection: 'row', gap: space.s8 }, lastSet: { flex: 1, paddingVertical: space.s8, paddingHorizontal: space.s12, borderRadius: size.small, backgroundColor: c.quiet }, lastNow: { backgroundColor: c.chosen },
+  trail: { flexDirection: 'row', gap: space.s8, paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s8, paddingBottom: short ? space.s8 : space.s12 }, part: { flex: 1, flexDirection: 'row', gap: sizes.trail.gap, height: sizes.trail.height, borderRadius: sizes.trail.borderRadius, overflow: 'hidden' }, past: sizes.faint, piece: { flex: 1, backgroundColor: c.stageDeep }, pieceNow: { backgroundColor: c.onAction }, fill: { height: '100%', backgroundColor: c.action },
+  find: { paddingBottom: space.s8 }, offers: { minHeight: sizes.offer, paddingHorizontal: size.gutter, paddingBottom: space.s8, alignItems: 'center', justifyContent: 'flex-end', gap: space.s8 }, offer: { backgroundColor: c.panel },
+  end: { flex: 1, justifyContent: 'center', padding: size.gutter, gap: space.s8 }, endPanel: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, padding: size.gutter, gap: space.s12 },
 }));

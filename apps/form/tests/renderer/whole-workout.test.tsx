@@ -1,0 +1,70 @@
+// Doing a workout: what opens first, what never moves, what can change on the way, and what the finish adds up.
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { screens } from '../../src/whole/areas';
+import { answerTry, laterNow, moreNow, notToday, warmUpFor } from '../../src/whole/areas/workout/moves';
+import { resultsOf } from '../../src/whole/areas/workout/results';
+import { beginWorkout, endRest, finishWorkout, logSet, todays } from '../../src/whole/core/facts';
+import { sample } from '../../src/whole/core/sample';
+import { launch } from '../../src/whole/core/store';
+import type { Facts } from '../../src/whole/core/types';
+import { WholeApp } from '../../src/whole/Shell';
+
+// The moving pictures need a frame clock the test runtime does not have.
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
+// Real time, moved on by as much as a test asks, so animations still run.
+const real = Date.now.bind(Date); let ahead = 0, now: jest.SpiedFunction<typeof Date.now>;
+beforeEach(() => { ahead = 0; now = jest.spyOn(Date, 'now').mockImplementation(() => real() + ahead); });
+afterEach(async () => { await cleanup(); now.mockRestore(); });
+const open = (at: string, state?: string) => render(<WholeApp start={() => launch(at, state)} />);
+/** A tap a second after the last one, as a person would. */
+const tap = async (id: string) => { ahead += 1000; await fireEvent.press(screen.getByTestId(id)); };
+const said = (x: { props: { children?: unknown } }) => [x.props.children].flat().join(''), words = (id: string) => within(screen.getByTestId(id)).getAllByText(/./).map(said), number = (id: string) => said(screen.getByTestId(id));
+const started = (f: Facts = sample()) => beginWorkout(f, todays(f)!, Date.now()), did = (f: Facts, n: number) => { let x = f; for (let i = 0; i < n && x.live!.at < x.live!.moves.length; i += 1) x = endRest(logSet(x, Date.now())); return x; };
+
+describe('every moment opens', () => {
+  const mine = ['workout', 'warm-up', 'change', 'weight', 'reps', 'seconds', 'hands-free', 'pause', 'cues', 'finish'], all = mine.map((name) => [name, screens[name]] as const).flatMap(([name, x]) => Object.keys(x.states ?? {}).map((state) => [name, state] as const));
+  test.each(all)('%s, %s', async (name, state) => { await open(name, state); expect(screen.getByTestId(screens[name].place === 'sheet' ? 'sheet' : name)).toBeTruthy(); });
+});
+
+describe('during a set', () => {
+  test('a new movement opens on the person, and one tap brings the cues', async () => {
+    await open('workout', 'start'); expect(screen.getByTestId('stage-person')).toBeTruthy();
+    await tap('peek'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); await tap('person'); expect(screen.getByTestId('stage-person')).toBeTruthy();
+  });
+  test('later sets open on the cues, and the log stays the same through a rest', async () => {
+    await open('workout', 'start'); await tap('log'); expect(screen.getByTestId('stage-rest')).toBeTruthy();
+    for (const id of ['set-now', 'last-time', 'reps', 'load', 'skip-rest']) expect(within(screen.getByTestId('panel')).getByTestId(id)).toBeTruthy();
+    await tap('skip-rest'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); expect(number('set-now')).toBe('Set 2 of 3');
+  });
+  test('a second tap meant for Log does not end the rest', async () => { await open('workout', 'cues'); ahead += 1000; await fireEvent.press(screen.getByTestId('log')); ahead += 200; await fireEvent.press(screen.getByTestId('skip-rest')); expect(screen.getByTestId('stage-rest')).toBeTruthy(); });
+  test('last time is a log of every set, and body weight is never zero pounds', async () => {
+    await open('workout', 'cues'); expect(words('last-time').join(' ')).toMatch(/Last time, Dec 30, reps × lb 10 × 25 8 × 30 7 × 30/);
+    await cleanup(); await open('workout', 'body'); expect(words('panel').join(' ')).toContain('Body weight'); expect(words('panel').join(' ')).not.toMatch(/\b0 lb/);
+  });
+  test('a cue changed here is the cue that shows', async () => {
+    await open('workout', 'cues'); await tap('edit-cues'); await fireEvent.changeText(screen.getByTestId('cue-words-0'), 'Sit into the chair.'); await fireEvent.changeText(screen.getByTestId('cue-new'), 'Breathe out on the way up.'); await tap('cue-add'); await tap('cue-show-1'); await tap('cues-done');
+    expect(words('cue-list')).toEqual(['Sit into the chair.', 'Keep the weight near your chest.', 'Breathe out on the way up.']);
+    await tap('edit-cues'); await tap('original-cues'); await tap('cues-done'); expect(words('cue-list')).toHaveLength(3); expect(words('cue-list')[1]).toBe('Keep your heels on the floor.');
+  });
+  test('something the person cannot do today is asked about first', async () => { await open('workout', 'floor'); expect(screen.getByTestId('check')).toBeTruthy(); await tap('check-keep'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
+  test('a lighter weight shows at once and can be undone', async () => { await open('workout', 'cues'); await tap('change'); await tap('lighter'); expect(number('load')).toBe('25'); await tap('undo'); expect(number('load')).toBe('30'); });
+});
+
+describe('the steps behind it', () => {
+  test('a first weight follows how the last one felt', () => {
+    const f = screens.workout.states!['first-rest'](sample()), now = f.live!.draft.load!;
+    expect(answerTry(f, 'light').live!.draft.load).toBeGreaterThan(now); expect(answerTry(f, 'right').live!.draft.load).toBe(now); expect(answerTry(f, 'heavy').live!.draft.load ?? 0).toBeLessThan(now);
+  });
+  test('doing it later keeps every set and every movement', () => { const f = did(started(), 1), next = laterNow(f).live!; expect(next.moves[next.at].id).toBe('supported-row'); expect(next.moves.map((m) => m.id).filter((id) => id === 'goblet-squat').length).toBeGreaterThan(0); expect(Object.values(next.done).flat()).toHaveLength(1); });
+  test('one set more is one set more', () => { const f = started(); expect(moreNow(f).live!.moves[0].sets).toHaveLength(f.live!.moves[0].sets.length + 1); });
+  test('floor work is named for someone who cannot get down, and never in the warm-up', () => { const f = sample(), low: Facts = { ...f, profile: { ...f.profile, limits: ['floor'] } }; expect(notToday(low, 'dead-bug')).toBe('floor'); expect(notToday(f, 'dead-bug')).toBeNull(); for (const x of warmUpFor(low, started(low).live!.moves)) expect(notToday(low, x.id)).toBeNull(); });
+});
+
+describe('the finish', () => {
+  test('the plates add up to the number', () => { const f = finishWorkout(did(started(), 40), Date.now() + 34 * 60_000), r = resultsOf(f, f.sessions[0]); expect(r.plates).toHaveLength(13); expect(Math.round(r.plates.reduce((n, p) => n + p.adds, 0))).toBe(r.total); expect(r.total).toBe(2680); expect(r.best).toMatchObject({ id: 'dumbbell-hinge', set: { load: 30 } }); });
+  test('timed work counts seconds, and a short day still counts', () => { const held = screens.finish.states!.timed(sample()), less = screens.finish.states!.early(sample()); expect(resultsOf(held, held.sessions[0])).toMatchObject({ total: 60, of: 'seconds held' }); expect(resultsOf(less, less.sessions[0]).title).toMatch(/^That counts/); });
+  test('a corrected set changes the total', async () => { await open('finish'); await fireEvent.press(within(screen.getByTestId('logged')).getAllByLabelText(/^Change set 1, 10 reps, 25 lb/)[0]); await tap('fix-load-up'); expect(within(screen.getByTestId('logged')).getAllByLabelText(/^Change set 1, 10 reps, 30 lb/)).toBeTruthy(); await tap('finish-done'); expect(screen.getByTestId('tab-today')).toBeTruthy(); });
+});
