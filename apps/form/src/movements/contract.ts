@@ -49,6 +49,7 @@ export type LibraryKeep = {
 };
 /** The choices that need more room than a button. */
 export type LibraryChoiceName = 'muscle' | 'level' | 'sort';
+export type Said = { never?: boolean; words: string };
 export type LibraryHost = {
   /** The movements in today's workout, in order. */ today: readonly string[];
   /** Adds to today's workout. Returns a function that undoes exactly this, or nothing when the host offers Undo itself. Left out when nothing can be added now. */ add?(id: string): (() => void) | void;
@@ -57,6 +58,10 @@ export type LibraryHost = {
   insets: { top: number; bottom: number; /** Width of a button the host keeps over the lower right corner. Cautions stay clear of it. */ corner?: number };
   keep: LibraryKeep; setKeep(next: Partial<LibraryKeep>): void;
   /** Less motion was asked for. Nothing then moves until it is tapped. */ calm: boolean;
+  /**
+   * What this person told the host that matters for a movement, in a few words: "Leans on your left knee". `never` means not
+   * for now: the card says so, and no path or button leads there. It can still be found and opened.
+   */ said?(id: string): Said | undefined;
   /** Opens one of the library's choices in the host's own sheet, which shows `<LibraryChoice host what done />`. Without it the library draws the sheet. */ choose?(what: LibraryChoiceName): void;
   /** Someone's own cues for a movement, and the way to change them. */ cues?(id: string): string[]; editCues?(id: string): void;
   /** What the host knows about this person and this movement, such as their last sets. */ own?(id: string): ReactNode;
