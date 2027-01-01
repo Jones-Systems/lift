@@ -23,7 +23,7 @@ export function Panel({ live, holding, timed, onLog, onStart, onHold, onStop }: 
   const press = (act: () => void) => () => { if (Date.now() - was.current.at >= SWITCH) act(); }, said = [sayAmount(draft), sayLoad(draft, m.id, units)].filter(Boolean).join(', ');
   const load = (by: number) => set((f) => setDraft(f, { load: Math.max(0, (f.live?.draft.load ?? 0) + by) || null }));
   return <View testID="panel" style={[styles.panel, { paddingBottom: bottom }]}>
-    <View style={short || roomy ? styles.titleShort : undefined}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={2}>{nameOf(m.id)}</Txt>
+    <View style={short || roomy ? styles.titleShort : undefined}><Tap testID="movement-link" label={`${nameOf(m.id)}. See how it’s done`} disabled={busy} onPress={() => go('movement', { id: m.id })} style={styles.name}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} numberOfLines={2} style={styles.nameWords}>{nameOf(m.id)}</Txt>{busy ? null : <Icon name="chevron-right" tone="soft" />}</Tap>
       <View style={styles.where}><Txt role={short ? 'bodyStrong' : 'button'} digits testID="set-now">{`Set ${n} of ${m.sets.length}`}</Txt>{perSide(m.id) && !short && !roomy ? <Txt tone="soft">, each side</Txt> : null}{roomy || short ? null : <Txt role="meta" tone="soft" digits style={styles.count}>{`Movement ${live.at + 1} of ${live.moves.length}`}</Txt>}</View></View>
     <LastRow id={m.id} now={live.set} />
     <View style={styles.dials}>
@@ -32,7 +32,7 @@ export function Panel({ live, holding, timed, onLog, onStart, onHold, onStop }: 
       {loaded ? <Dial testID="load" label="weight" value={weight} unit={unit} off={busy} downOff={!draft.load} onDown={() => load(-5)} onUp={() => load(5)} onOpen={() => go('weight')} />
         : <View style={styles.body}>{canHold.has(m.id) && !busy ? <Tap testID="add-weight" label="Body weight. Add a weight" onPress={() => load(5)} style={styles.add}><Txt role="bodyStrong">Body weight</Txt><View style={styles.addLine}><Icon name="plus" tone="action" box={size.iconSmall} /><Txt role="caption" tone="action">Add weight</Txt></View></Tap> : <Txt role="bodyStrong" tone="soft">Body weight</Txt>}</View>}
     </View>
-    {job === 'start' ? <Button testID="skip-rest" icon="play" label={`Start set ${n}`} spoken={`Start set ${n} of ${nameOf(m.id)} now`} onPress={press(onStart)} />
+    {job === 'start' ? <Button testID="skip-rest" icon="play" label={`Start set ${n}`} onPress={press(onStart)} />
       : job === 'stop' ? <Button testID="hold-stop" kind="quiet" label="Stop here" onPress={press(onStop)} />
       : job === 'hold' ? <View style={styles.two}><Button testID="hold-start" icon="timer" label="Start timer" onPress={press(onHold)} style={styles.grow} /><IconButton icon="check" testID="log" label={`Log set ${n}, ${said}, without the timer`} onPress={press(onLog)} /></View>
       : <Button testID="log" icon="check" label={`Log set ${n}`} spoken={`Log set ${n}, ${said}`} onPress={press(onLog)} />}
@@ -42,5 +42,6 @@ const useStyles = makeStyles(({ c, short }) => ({
   panel: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, paddingHorizontal: size.gutter, paddingTop: short ? space.s12 : space.s16, gap: short ? space.s8 : space.s12 }, grow: { flex: 1, minWidth: 0 },
   titleShort: { flexDirection: 'row', flexWrap: 'wrap' as const, alignItems: 'baseline' as const, justifyContent: 'space-between', columnGap: space.s12 }, where: { flexDirection: 'row', alignItems: 'baseline' as const }, count: { marginLeft: 'auto' as const },
   dials: { flexDirection: 'row', gap: short ? space.s12 : space.s20 }, body: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: short ? sizes.dialShort : sizes.dial }, add: { alignItems: 'center', justifyContent: 'center', minHeight: size.target }, addLine: { flexDirection: 'row', alignItems: 'center', gap: space.s4 },
+  name: { flexDirection: 'row', alignItems: 'center', gap: space.s4, alignSelf: 'flex-start' as const, maxWidth: '100%', minHeight: size.target, marginVertical: short ? -space.s8 : -space.s4 }, nameWords: { flexShrink: 1 },
   two: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
 }));

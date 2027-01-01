@@ -49,7 +49,9 @@ describe('during a set', () => {
     expect(words('cue-list')).toEqual(['Sit into the chair.', 'Keep the weight near your chest.', 'Breathe out on the way up.']);
     await tap('edit-cues'); await tap('original-cues'); await tap('cues-done'); expect(words('cue-list')).toHaveLength(3); expect(words('cue-list')[1]).toBe('Keep your heels on the floor.');
   });
-  test('something the person cannot do today is asked about first', async () => { await open('workout', 'floor'); expect(screen.getByTestId('check')).toBeTruthy(); await tap('check-keep'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
+  test('something the person cannot do today is asked about first', async () => { await open('workout', 'floor'); expect(screen.getByTestId('check')).toBeTruthy(); expect(screen.queryByTestId('check-keep')).toBeNull(); await cleanup(); await open('workout', 'rather'); await tap('check-keep'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
+  test('the movement’s name opens its page, and Back returns to the same set', async () => { await open('workout', 'cues'); await tap('reps-up'); await tap('movement-link'); expect(screen.getByLabelText('Back to your set')).toBeTruthy(); await tap('movement-back'); expect(number('set-now')).toBe('Set 2 of 3'); expect(number('reps')).toBe('9'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
+  test('help they asked for is said with the cues', async () => { await open('workout', 'help'); expect(words('help')).toEqual(['With light weights with thicker handles.']); });
   test('a lighter weight shows at once and can be undone', async () => { await open('workout', 'cues'); await tap('change'); await tap('lighter'); expect(number('load')).toBe('25'); await tap('undo'); expect(number('load')).toBe('30'); });
 });
 
@@ -60,7 +62,7 @@ describe('the steps behind it', () => {
   });
   test('doing it later keeps every set and every movement', () => { const f = did(started(), 1), next = laterNow(f).live!; expect(next.moves[next.at].id).toBe('supported-row'); expect(next.moves.map((m) => m.id).filter((id) => id === 'goblet-squat').length).toBeGreaterThan(0); expect(Object.values(next.done).flat()).toHaveLength(1); });
   test('one set more is one set more', () => { const f = started(); expect(moreNow(f).live!.moves[0].sets).toHaveLength(f.live!.moves[0].sets.length + 1); });
-  test('floor work is named for someone who cannot get down, and never in the warm-up', () => { const f = sample(), low: Facts = { ...f, profile: { ...f.profile, limits: ['floor'] } }; expect(notToday(low, 'dead-bug')).toBe('floor'); expect(notToday(f, 'dead-bug')).toBeNull(); for (const x of warmUpFor(low, started(low).live!.moves)) expect(notToday(low, x.id)).toBeNull(); });
+  test('floor work is named for someone who cannot get down, and never in the warm-up', () => { const f = sample(), low: Facts = { ...f, profile: { ...f.profile, limits: ['floor'] } }; expect(notToday(low, 'dead-bug')).toEqual({ why: 'Starts on the floor', choose: false }); expect(notToday(f, 'dead-bug')).toBeNull(); for (const x of warmUpFor(low, started(low).live!.moves)) expect(notToday(low, x.id)).toBeNull(); });
 });
 
 describe('the finish', () => {

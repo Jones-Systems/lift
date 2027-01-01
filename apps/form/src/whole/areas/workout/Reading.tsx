@@ -6,7 +6,7 @@ import { useForm } from '../../core/store';
 import type { Live } from '../../core/types';
 import { Button, Icon, Segments, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
-import { answerTry, instead, lastLogged, readyFor, wentUp, type Tried } from './moves';
+import { answerTry, lastLogged, readyFor, standFor, wentUp, type Tried } from './moves';
 import { clock, loadParts, SetRow } from './parts';
 import { grown, sizes, spokenStart } from './tokens';
 import { canSpeak, readAloud, type Spoken } from './voice';
@@ -75,11 +75,11 @@ export function HoldHead({ ready, left }: { /** Seconds until it begins, 0 once 
 
 /* ---------------- a movement that may not suit ---------------- */
 
-export function CheckBody({ live, why }: { live: Live; why: 'floor' | 'sore' }) {
-  const { short } = useLook(), { s, change } = useForm(), styles = useStyles(), [kept, keep] = useKept(), m = live.moves[live.at], other = instead(s, m.id, live.moves.map((x) => x.id))[0], name = nameOf(m.id);
-  return <View style={styles.rest} testID="check">{short ? null : <Txt role="button">{why === 'floor' ? `${name} is done on the floor. You told us that’s hard to get to.` : `${name} uses a part you said is sore.`}</Txt>}
-    <View style={styles.choices}>{other ? <Button testID="check-swap" label={`Do ${nameOf(other.id).toLowerCase()} instead`} onPress={() => change(`${nameOf(other.id)} instead of ${name}.`, (f) => swapNow(f, other.id))} /> : <Button testID="check-skip" label="Skip it" onPress={() => change(`Skipped ${name}.`, skipMove)} />}
-      <Button kind="quiet" style={styles.onStage} testID="check-keep" label={why === 'floor' ? 'I can do this one' : 'Keep it, it feels fine'} onPress={() => keep({ keep: [...kept.keep, m.key] })} /></View></View>;
+export function CheckBody({ live, choose }: { live: Live; /** They may still do it if they like. */ choose: boolean }) {
+  const { s, change } = useForm(), { short, roomy } = useLook(), styles = useStyles(), [kept, keep] = useKept(), m = live.moves[live.at], other = standFor(s, m.id, live.moves.map((x) => x.id)), name = nameOf(m.id), skip = () => change(`Skipped ${name}.`, skipMove);
+  return <View style={styles.rest} testID="check">{short || roomy ? null : <Txt role="button">{other ? 'Here’s something close that suits you better today.' : 'Nothing close suits you today, so it’s fine to leave this one out.'}</Txt>}
+    <View style={styles.choices}>{other ? <Button testID="check-swap" label={`Do ${nameOf(other).toLowerCase()} instead`} onPress={() => change(`${nameOf(other)} instead of ${name}.`, (f) => swapNow(f, other))} /> : <Button testID="check-skip" label="Skip it" onPress={skip} />}
+      {choose ? <Button kind="quiet" style={styles.onStage} testID="check-keep" label="I’ll do this one" onPress={() => keep({ keep: [...kept.keep, m.key] })} /> : other ? <Button kind="quiet" style={styles.onStage} testID="check-skip" label="Skip it" onPress={skip} /> : null}</View></View>;
 }
 
 const useStyles = makeStyles(({ c, short, narrow, roomy }) => ({

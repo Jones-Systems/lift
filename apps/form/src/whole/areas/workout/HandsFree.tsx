@@ -2,7 +2,7 @@
 // so each phrase can be tapped to see what it does.
 import { useEffect, useState } from 'react';
 import { Animated, View } from 'react-native';
-import { endRest, lighterNow, logSet, markSeen, moreRest, nameOf } from '../../core/facts';
+import { endRest, lighterNow, logSet, moreRest, nameOf } from '../../core/facts';
 import { useForm } from '../../core/store';
 import type { Facts } from '../../core/types';
 import { Button, Note, Row, Rows, Section, Segments, SheetBody, Stack, Toggle, Txt } from '../../kit';
@@ -23,7 +23,7 @@ export function HandsFree() {
   const { s, set, back, change } = useForm(), styles = useStyles(), [kept, keep] = useKept(), live = s.live, m = live?.moves[live.at], resting = live?.phase === 'rest', voice = kept.voice;
   const say = (words: string, make: (f: Facts) => Facts) => { back(); change(words, make); };
   const phrases: [string, string, () => void][] = !live || !m ? [] : [
-    resting ? ['“Ready”', 'Ends the rest', () => { back(); set(endRest); }] : ['“Done”', `Logs set ${live.set + 1} with the numbers on the screen`, () => say(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(markSeen(f, m.key), Date.now()))],
+    resting ? ['“Ready”', 'Ends the rest', () => { back(); set(endRest); }] : ['“Done”', `Logs set ${live.set + 1} with the numbers on the screen`, () => say(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now()))],
     ...(resting ? [['“More rest”', '30 more seconds', () => say('30 more seconds.', (f) => moreRest(f, 30))] as [string, string, () => void]] : []),
     ...(live.draft.load ? [['“Lighter”', '5 lb less for the sets you have left', () => say('5 lb lighter.', (f) => lighterNow(f))] as [string, string, () => void]] : []),
   ];

@@ -1,6 +1,6 @@
 // What someone can do to a workout under way, beyond logging and resting, as plain functions. No screen code in here.
 import { movementById } from '../../../movements/data/movements';
-import { fits } from '../../core/care';
+import { answerFor, fits, helpFor, insteadOf, limits } from '../../core/care';
 import { shortDate } from '../../core/dates';
 import { lastTime, nameOf, sayLoad } from '../../core/facts';
 import type { Facts, Live, PlannedMove, SetGoal } from '../../core/types';
@@ -52,9 +52,11 @@ export const answerTry = (f: Facts, how: Tried): Facts => withLive(f, (live) => 
 
 /* ---------------- something else instead ---------------- */
 
-const onFloor = (id: string) => !fits({ areas: {}, profile: { name: '', units: 'lb', limits: ['floor'], onHold: false } }, id);
-/** Why a planned movement may not suit this person today. Null when it is fine. */
-export const notToday = (f: Who, id: string): 'floor' | 'sore' | null => (fits(f, id) ? null : f.profile.limits.includes('floor') && onFloor(id) ? 'floor' : 'sore');
+const onFloor = (id: string) => !!movementById[id] && limits.floor.out(movementById[id]);
+/** Why a planned movement may not suit this person today, and whether it is still theirs to choose. Null when it is fine. */
+export function notToday(f: Who, id: string): { why: string; choose: boolean } | null { const { is, why } = answerFor(f, id); return why ? { why, choose: is !== 'never' } : null; }
+/** The closest movement that suits them, for one tap. */
+export const standFor = (f: Pick<Facts, 'areas' | 'profile' | 'workouts'>, id: string, taken: readonly string[]): string | null => insteadOf(f, id, taken) ?? instead(f, id, taken)[0]?.id ?? null;
 export type Other = { id: string; why: string };
 /** Movements that can stand in, the easier step first, only ones that suit this person. */
 export function instead(f: Who, id: string, taken: readonly string[] = [], bare = false): Other[] {
@@ -62,7 +64,9 @@ export function instead(f: Who, id: string, taken: readonly string[] = [], bare 
   const near: Other[] = [...(m.easier ? [{ id: m.easier.id, why: `Easier. ${m.easier.how}` }] : []), ...(m.harder ? [{ id: m.harder.id, why: `Harder. ${m.harder.how}` }] : [])];
   const rest = Object.values(movementById).filter((x) => x.family === m.family && x.level <= Math.max(2, m.level)).sort((a, b) => a.level - b.level).map((x) => ({ id: x.id, why: x.everyday }));
   const all = [...near, ...rest, ...['standing-march', 'suitcase-carry', 'calf-raise'].map((x) => ({ id: x, why: movementById[x].everyday }))];
-  return all.filter((x, i) => x.id !== id && !taken.includes(x.id) && all.findIndex((y) => y.id === x.id) === i && fits(f, x.id) && (!bare || !movementById[x.id].gear.length)).slice(0, 6);
+  const ok = all.filter((x, i) => x.id !== id && !taken.includes(x.id) && all.findIndex((y) => y.id === x.id) === i && fits(f, x.id) && (!bare || !movementById[x.id].gear.length));
+  // What they can do with a little help comes last, with the help said.
+  return [...ok.filter((x) => !helpFor(f, x.id)), ...ok.filter((x) => helpFor(f, x.id)).map((x) => ({ ...x, why: helpFor(f, x.id)! }))].slice(0, 6);
 }
 
 /* ---------------- words for a rest ---------------- */
