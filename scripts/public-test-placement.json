@@ -445,6 +445,7 @@
         "apps/form/tests/renderer/onboarding-why.test.tsx",
         "apps/form/tests/renderer/whole-app.test.tsx",
         "apps/form/tests/renderer/whole-learn.test.tsx",
+        "apps/form/tests/renderer/whole-snacks.test.tsx",
         "apps/form/tests/renderer/workout-delight.test.tsx"
       ]
     },

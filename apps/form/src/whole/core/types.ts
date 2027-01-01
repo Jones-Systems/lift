@@ -1,4 +1,5 @@
 // The app's one set of facts. Every screen reads these; nothing keeps a second copy.
+import type { InjuryArea } from '../../features/onboarding/model';
 import type { PaletteId, TextSize } from '../look';
 
 export type DayId = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
@@ -22,7 +23,7 @@ export type Live = {
 };
 
 export type Cue = { text: string; hidden?: boolean; own?: boolean };
-export type Profile = { name: string; units: 'lb' | 'kg'; /** Cannot get down to the floor, for example. */ limits: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
+export type Profile = { name: string; units: 'lb' | 'kg'; /** What they can’t do, can do with help, and would rather not: ids from `limits` in core/care.ts. Ask `answerFor` there, not these lists. */ limits: string[]; helped?: string[]; rather?: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
 export type Prefs = { palette: PaletteId; text: TextSize; calm: boolean; rest: number; spoken: boolean };
 
 export type TabId = 'today' | 'plan' | 'progress' | 'people' | 'more';
@@ -34,7 +35,9 @@ export type Nav = { tab: TabId; stacks: Record<TabId, Route[]>; /** Full-screen 
 export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
   moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
-  onHold: boolean; limits?: string[]; textSize?: TextSize; palette?: PaletteId;
+  onHold: boolean; /** What they can’t do, can do with help, and would rather not. */ limits?: string[]; helped?: string[]; rather?: string[];
+  /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
+  textSize?: TextSize; palette?: PaletteId;
 };
 
 /** The facts a change can touch, and Undo puts back. */
