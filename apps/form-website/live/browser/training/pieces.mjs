@@ -1,7 +1,6 @@
-import { webShortcuts } from '../studio/schema.mjs';
 import { chartInteractions, escape as h, formatWeight, dayLabel } from './charts.mjs';
 import { exerciseName, exerciseNames } from './exercises.mjs';
-import { activePath, dashboard } from './home.mjs';
+import { activePath, dashboard, opensOnWeb } from './home.mjs';
 import { civil } from './calendar.mjs';
 import { plans } from './plans.mjs';
 import { history, report, trendsPath } from './reports.mjs';
@@ -104,11 +103,6 @@ function piece(node, block, ctx) {
     case 'coach_prompt':
     case 'greeting':
     case 'shortcuts':
-      if (type === 'shortcuts' && !settings.items.some(item => Object.hasOwn(webShortcuts, item))) {
-        node.innerHTML = '<p>Your selected shortcuts are mobile only.</p><div class="tr-row">' +
-          '<a href="/app/workouts/">Workouts</a><a href="/app/plans/">Plans</a><a href="/studio/">Studio</a></div>';
-        return;
-      }
       node.classList.add('report-embedded');
       return dashboard(node, { ...ctx, config: { workouts: { blocks: [block] } } }, 'workouts', ctx.start);
     default: node.textContent = 'This block is unavailable in this build.';
@@ -126,7 +120,7 @@ export function renderBlocks(container, blocks, context) {
   stack.className = 'training report-grid';
   container.replaceChildren(stack);
   if (!context.load) chartInteractions(stack, signal);
-  return Promise.all(blocks.filter(block => !block.hidden).map(block => {
+  return Promise.all(blocks.filter(block => !block.hidden && opensOnWeb(block)).map(block => {
     const node = document.createElement('section');
     node.className = 'report-piece';
     node.dataset.block = block.type;

@@ -6,7 +6,7 @@ import { home, todayPanel, todayState } from '../../live/browser/training/home.m
 import { detailMarkup, historyList, historyView, matches } from '../../live/browser/training/history.mjs'
 import { reports, metric, reportTotal, trendsPath } from '../../live/browser/training/reports.mjs'
 import { screenView } from '../../live/browser/training/screen.mjs'
-import { withWorkouts, workoutsSince } from '../../live/browser/training/calendar.mjs'
+import { calendar, civil, readSchedule, withWorkouts, workoutsSince } from '../../live/browser/training/calendar.mjs'
 import { mountHomeView } from '../../live/browser/training/index.mjs'
 import { buildSvgBarChart, chartInteractions } from '../../live/browser/training/charts.mjs'
 import { contrast, resolveUiTheme, themePresets } from '../../live/browser/studio/theme.mjs'
@@ -25,6 +25,16 @@ function element() {
     insertAdjacentHTML(_,html) { this.innerHTML += html },
     focus() {}
   }
+}
+
+const todayCard = {type:'workout',settings:{viewMode:'today_card'}}
+// Today draws one slot for its card and one for each run of other blocks, in saved order.
+function todayRoot() {
+  const root = element(), find = root.querySelector, slots = []
+  root.querySelectorAll = () => [...root.innerHTML.matchAll(/<div (data-today|data-saved)>/g)].map(([,name],i) =>
+    slots[i] ??= name === 'data-today' ? find('[data-today]') : element())
+  root.querySelector = selector => selector === '[data-resume]' && !root.innerHTML.includes('data-resume') ? null : find(selector)
+  return root
 }
 
 function context(t) {
@@ -60,8 +70,8 @@ test('Today resolves the six states and only offers a quiet workout link on rest
 })
 
 test('Today cycles plan facts and See workout previews before the explicit start',async t => {
-  const root = element(), calls = []
-  const ctx = {...context(t),plans:[plan],exercises:[],config:{home:{blocks:[]}},get:async path => {
+  const root = todayRoot(), calls = []
+  const ctx = {...context(t),plans:[plan],exercises:[],config:{home:{blocks:[todayCard]}},get:async path => {
     if (path.startsWith('/v1/schedule?')) return {days:[{status:'planned',planId:plan.id,date:new Date().toISOString().slice(0,10)}]}
     if (path.startsWith('/v1/history?')) return {items:[]}
     assert.equal(path,'/v1/workout-sessions/active')
@@ -224,8 +234,8 @@ test('History indexes older pages, reveals eight rows and restores the list afte
 test('Today ignores the empty placeholder lists the shell passes and loads the member’s own plan',async t => {
   const container = element(), ctx = context(t), today = new Date().toISOString().slice(0,10), paths = []
   globalThis.document.createElement = () => root
-  const root = element()
-  mountHomeView(container,{...ctx,plans:[],exercises:[],preferences:{zone:'UTC'},uiConfig:{config:{home:{blocks:[]}}},
+  const root = todayRoot()
+  mountHomeView(container,{...ctx,plans:[],exercises:[],preferences:{zone:'UTC'},uiConfig:{config:{home:{blocks:[todayCard]}}},
     transport:async path => {
       paths.push(path)
       if (path === '/v1/plans') return {items:[plan]}
@@ -275,4 +285,97 @@ test('one exported total gives each range the figure its report card shows',() =
   assert.equal(reportTotal(data(4),'estimated_strength').text,'50 kg')
   assert.deepEqual(reportTotal(data(4),'streak'),{value:1,unit:'week',text:'1 week'})
   assert.equal(reportTotal(data(4),'personal_records'),null)
+})
+
+const quiet = active => async path => path === '/v1/workout-sessions/active' ? {session:active}
+  : path.startsWith('/v1/schedule?') ? {today:'2026-01-06',zone:'UTC',days:[{date:'2026-01-06',status:'planned',planId:plan.id,planName:plan.name}]} : path === '/v1/stats' ? {completedSessions:0} : {items:[]}
+
+test('Today follows the saved layout, including where its card sits and whether it is hidden',async t => {
+  const ctx = {...context(t),profile:{name:'Sam'},load:(node,task) => node && task()}
+  const greeting = {type:'greeting',settings:{}}, totals = {type:'totals',id:'all'}
+  async function draw(blocks,active = null,start = () => {}) {
+    const root = todayRoot()
+    await home(root,{...ctx,plans:[plan],config:{home:{blocks}},get:quiet(active)},start)
+    const order = [...root.innerHTML.matchAll(/<(?:div data-(today|saved)|h1)/g)].map(m => m[1] ?? 'heading')
+    return {root,order,hero:root.querySelector('[data-today]').innerHTML}
+  }
+  let page = await draw([greeting,todayCard,totals])
+  assert.deepEqual(page.order,['today','saved'])
+  assert.match(page.hero,/<h1[^>]*>Welcome, Sam.*today-week/s)
+  page = await draw([totals,todayCard,greeting])
+  assert.deepEqual(page.order,['heading','saved','today','saved'])
+  assert.match(page.root.innerHTML,/<h1[^>]*>Today</)
+  assert.match(page.hero,/today-week/)
+  assert.doesNotMatch(page.hero,/<h1/,'one page heading')
+  page = await draw([greeting,{...todayCard,hidden:true},totals])
+  assert.deepEqual(page.order,['heading','saved'])
+  assert.match(page.root.innerHTML,/Welcome, Sam/)
+  const resumed = []
+  page = await draw([totals],workout,(...args) => resumed.push(args))
+  assert.match(page.root.querySelector('[data-resume]').innerHTML,/Resume/)
+  page.root.querySelector('[data-resume]').querySelector('button').onclick()
+  assert.deepEqual(resumed,[[workout,true]])
+  page = await draw([{...todayCard,hidden:true}])
+  assert.match(page.root.innerHTML,/Today.*Studio.*data-nav="workouts"/s,'an emptied page still leads somewhere')
+})
+
+test('mobile-only shortcuts leave no empty piece on Today or a custom screen',async t => {
+  const ctx = context(t), mobile = {id:'m',type:'shortcuts',settings:{items:['activity','community','body']}}
+  const root = todayRoot()
+  await home(root,{...ctx,plans:[plan],config:{home:{blocks:[todayCard,mobile]}},get:quiet(null)},() => {})
+  assert.doesNotMatch(root.innerHTML,/data-saved|mobile only/)
+  const target = element()
+  await renderBlocks(target,[mobile],ctx)
+  assert.equal(target.children[0].children.length,0)
+  const custom = element()
+  screenView(custom,{...ctx,config:{screens:[{id:'s_1',title:'Mine',blocks:[mobile]}]},screenId:'s_1'})
+  assert.match(custom.querySelector('div').innerHTML,/href="\/studio\/"/)
+})
+
+test('the saved schedule decides which day today is, not this device',async t => {
+  const guess = civil(Date.now(),'UTC'), tomorrow = civil(Date.now()+86400000,'UTC'), zone = 'Pacific/Kiritimati', asked = []
+  const get = async path => {
+    if (path.startsWith('/v1/schedule?')) {
+      asked.push(new URL(path,'https://test.invalid').searchParams.get('from'))
+      return {today:tomorrow,zone,days:[{date:tomorrow,status:'planned',planId:plan.id,planName:plan.name}]}
+    }
+    return path === '/v1/workout-sessions/active' ? {session:null} : {items:[]}
+  }
+  const read = await readSchedule({zone:'UTC',get},day => [day])
+  assert.deepEqual([read.today,read.zone,read.dates],[tomorrow,zone,[tomorrow]])
+  assert.deepEqual(asked,[guess,tomorrow])
+  const root = todayRoot()
+  await home(root,{...context(t),plans:[plan],config:{home:{blocks:[todayCard]}},get},() => {})
+  const hero = root.querySelector('[data-today]').innerHTML
+  assert.equal(hero.match(/aria-current="date">.*?<strong>(\d+)</s)[1],String(Number(tomorrow.slice(-2))))
+  assert.match(hero,/Upper body.*See workout/s)
+})
+
+test('a workout that crosses midnight keeps its details on the day the calendar marks',async () => {
+  const late = {...workout,startedAt:'2026-01-07T04:40:00Z',completedAt:'2026-01-07T05:20:00Z'}
+  const list = element(), details = element(), node = element()
+  const settle = () => new Promise(resolve => setTimeout(resolve,20))
+  list.innerHTML = ''
+  details.querySelector = () => list
+  node.querySelector = selector => selector === 'section' ? details : element()
+  calendar(node,{zone:'UTC',unit:'kg',names:new Map([['press','Press']]),load:(_,task) => task(),
+    get:async path => path.startsWith('/v1/schedule?')
+      ? {today:'2026-01-07',zone:'America/New_York',days:[{date:'2026-01-07',sessionId:'t',planId:plan.id,planName:plan.name,status:'done'}]}
+      : {items:[late]}})
+  await settle()
+  assert.match(details.innerHTML,/Upper body.*Done/s)
+  assert.match(list.innerHTML,/Jan 6, 2026.*3 confirmed sets/s,'its start is shown in the schedule’s zone')
+  list.innerHTML = ''
+  node.onclick({target:{closest:() => ({dataset:{date:'2026-01-06'}})}})
+  await settle()
+  assert.doesNotMatch(list.innerHTML,/confirmed set/,'not on the day it started')
+})
+
+test('estimated strength says when sets were too long to estimate, and only then',() => {
+  const data = heaviest => ({finishedWeeks:0,series:{items:[]},exercises:[],
+    exercise:{exercises:[],e1rm:{maxReps:12},items:[{e1rm:null,heaviest}]}})
+  const long = data({weightKg:40,reps:20})
+  assert.equal(reportTotal(long,'estimated_strength').text,'Too many reps to estimate')
+  assert.match(metric(long,'estimated_strength',{range:'weekly',viewMode:'cards'},{unit:'kg'},320),/Too many reps to estimate.*12 reps or fewer/s)
+  assert.match(reportTotal(data(null),'estimated_strength').text,/No measured/)
 })

@@ -1,6 +1,6 @@
 import { renderBlocks } from './pieces.mjs'
 import { dayLabel, escape as h } from './charts.mjs'
-import { buildCalendarGrid, calendar, civil, counted, historyPath, schedulePath, withWorkouts } from './calendar.mjs'
+import { buildCalendarGrid, calendar, civil, counted, historyPath, readSchedule, withWorkouts } from './calendar.mjs'
 import { history, report } from './reports.mjs'
 import { catalog, exerciseName, exerciseNames, frozenNames } from './exercises.mjs'
 import { defaultUiConfig, webShortcuts } from '../studio/schema.mjs'
@@ -13,11 +13,13 @@ const homeDefaults = [
   {type:'workout',settings:{viewMode:'calendar_month'}},{type:'recent_workouts',settings:{count:3}},
   {type:'coach_prompt',settings:{style:'banner'}}
 ]
+// A shortcuts piece with only mobile destinations has nothing to open here.
+export const opensOnWeb = block => block.type!=='shortcuts' || block.settings.items.some(item => Object.hasOwn(webShortcuts,item))
 export function visibleBlocks(config,screen='home') {
   const fallback = screen==='home' ? homeDefaults : [{type:'workout_start'},{type:'workout',settings:{viewMode:'calendar_week'}},{type:'recent_workouts',settings:{count:3}}]
   const visible = (config[screen]?.blocks ?? fallback).filter(b => !b.hidden &&
     ['greeting','workout','report','recent_workouts','plan_summary','coach_prompt','workout_start','shortcuts'].includes(b.type)
-    && (b.type!=='shortcuts' || b.settings.items.some(item => Object.hasOwn(webShortcuts,item))))
+    && opensOnWeb(b))
   return screen==='home' && !visible.length ? [{type:'web_links'}] : visible
 }
 export function resumeBar(blocks,active) {
@@ -26,16 +28,15 @@ export function resumeBar(blocks,active) {
 }
 export const activePath = '/v1/workout-sessions/active'
 async function startPanel(node,ctx,settings,start) {
-  const date = civil(Date.now(),ctx.zone)
   const {session} = await ctx.get(activePath)
   if (session && settings.viewMode!=='summary') {
     node.innerHTML = `<h2>${h(session.planSnapshot.name)}</h2><button class="tr-primary">Resume workout</button>`
     node.querySelector('button').onclick = () => start ? start(session,true) : ctx.navigate('workouts')
     return
   }
-  const [plans,schedule] = await Promise.all([ctx.get('/v1/plans'),ctx.get(schedulePath(date,date,ctx.zone)).catch(() => null)])
+  const [plans,day] = await Promise.all([ctx.get('/v1/plans'),readSchedule(ctx,date => [date]).catch(() => null)])
   const available = plans.items.filter(p => !p.archived)
-  const planned = schedule?.days.find(d => d.date===date && d.status==='planned')
+  const planned = day?.schedule.days.find(d => d.date===day.today && d.status==='planned')
   const plan = available.find(p => p.id===planned?.planId) ?? available[0]
   if (!plan) { node.innerHTML = '<button data-nav="plans">Create a plan</button>'; return }
   const summary = settings.viewMode==='summary'
@@ -50,6 +51,10 @@ async function startPanel(node,ctx,settings,start) {
   for (const button of node.querySelectorAll('[data-id]')) button.onclick = () => start ?
     start(available.find(p => p.id===button.dataset.id),false) : ctx.navigate('workouts')
 }
+
+const webLinks = `<p>Choose what you see here in Studio.</p>
+  <div class="tr-row"><button class="tr-primary" data-nav="workouts">Workouts</button>
+  <button data-nav="plans">Plans</button><button data-nav="studio">Studio</button></div>`
 
 export function dashboard(root,ctx,screen,start) {
   const blocks = visibleBlocks(ctx.config,screen)
@@ -83,16 +88,13 @@ export function dashboard(root,ctx,screen,start) {
       } else if (type==='recent_workouts') return history(node,{...ctx,names:await exerciseNames(ctx)},settings.count)
       else if (type==='report') return report(node,ctx,settings)
       else if (type==='greeting') {
-        const name = ctx.profile?.name ?? ctx.preferences.name ?? ctx.account?.profile?.name
+        const name = firstName(ctx)
         node.innerHTML = `<div class="tr-row"><h2>Welcome${name?', '+h(name):''}</h2>
           ${settings.showIllustration ? illustration : ''}</div>`
       } else if (type==='coach_prompt') node.innerHTML = (settings.style==='banner'?'<h2>How did training feel?</h2>':'')+'<button data-nav="coach">Ask Coach</button>'
       else if (type==='shortcuts') node.innerHTML = settings.items.filter(id => Object.hasOwn(webShortcuts,id))
         .map(id => `<button data-nav="${id}">${webShortcuts[id]}</button>`).join('')
-      else if (type==='web_links') node.innerHTML = `<h2>Today</h2>
-        <p>Your selected shortcuts are mobile only. Add web shortcuts in Studio.</p>
-        <div class="tr-row"><button class="tr-primary" data-nav="workouts">Workouts</button>
-        <button data-nav="plans">Plans</button><button data-nav="studio">Studio</button></div>`
+      else if (type==='web_links') node.innerHTML = '<h1 class="report-title">Today</h1>'+webLinks
     })
   })
 }
@@ -159,26 +161,28 @@ function workoutReady(root, plan, names, start) {
   root.querySelector('button').onclick = () => start(plan,false)
 }
 
-async function todayHero(node,root,ctx,start,greeting) {
-  const today = civil(Date.now(),ctx.zone)
-  const dates = buildCalendarGrid(today,'calendar_week')
-  const [active,plans,schedule,recent] = await Promise.all([
+const firstName = ctx => ctx.profile?.name ?? ctx.preferences.name ?? ctx.account?.profile?.name
+function pageHeading(ctx,greeting) {
+  const name = greeting && firstName(ctx)
+  return `<div class="report-heading"><h1 class="report-title">${name ? 'Welcome, '+h(name) : 'Today'}</h1>
+    ${greeting?.settings?.showIllustration ? illustration : ''}</div>`
+}
+
+async function todayHero(node,root,ctx,start,heading) {
+  const [active,plans,{schedule,today,zone},recent] = await Promise.all([
     ctx.get(activePath), ctx.plans ?? ctx.get('/v1/plans').then(data => data.items),
-    ctx.get(schedulePath(dates[0],buildCalendarGrid(today,'list',28).at(-1),ctx.zone)),
+    readSchedule(ctx,day => [buildCalendarGrid(day,'calendar_week')[0],buildCalendarGrid(day,'list',28).at(-1)]),
     ctx.get(historyPath())
   ])
-  const days = withWorkouts(schedule.days,recent.items,schedule.zone ?? ctx.zone)
-  const state = todayState({ today,zone:ctx.zone,session:active.session,plans,days:schedule.days,recent:recent.items })
+  const days = withWorkouts(schedule.days,recent.items,zone)
+  const state = todayState({ today,zone,session:active.session,plans,days:schedule.days,recent:recent.items })
   const names = await exerciseNames(ctx)
   if (state.next?.exerciseId?.startsWith('cx_')) {
     names.delete(state.next.exerciseId)
     for (const [id,name] of await frozenNames(ctx,state.session.id)) names.set(id,name)
   }
-  const name = ctx.profile?.name ?? ctx.preferences.name ?? ctx.account?.profile?.name
-  node.innerHTML = `<div class="report-welcome">
-    <div class="report-heading"><h1 class="report-title">${greeting && name ? 'Welcome, '+h(name) : 'Today'}</h1>
-      ${greeting?.settings?.showIllustration ? illustration : ''}</div>
-    ${weekStrip(today,dates,days)}</div>
+  node.innerHTML = `<div class="report-welcome">${heading}
+    ${weekStrip(today,buildCalendarGrid(today,'calendar_week'),days)}</div>
     <section class="today-split"><div class="today-action">${todayPanel(state,names)}</div>
     <aside><h3>${dayLabel(today,{weekday:'long',month:'long',day:'numeric'})}</h3>
       ${days.filter(d => d.date === today).map(d => `<p>${h(d.planName)} · ${h(d.status)}</p>`).join('')}
@@ -200,19 +204,34 @@ async function todayHero(node,root,ctx,start,greeting) {
 export function home(root,ctx,start) {
   // Standalone layout previews have no workout controller.
   if (!start) return dashboard(root,ctx,'home')
-  const blocks = (ctx.config.home?.blocks ?? defaultUiConfig(ctx.preferences.appMode).home.blocks).filter(b => !b.hidden)
-  const greeting = blocks.find(b => b.type === 'greeting')
-  const today = blocks.find(b => b.type === 'workout' && b.settings.viewMode === 'today_card')
-  // A shortcuts piece with only mobile destinations has nothing to open here.
-  const saved = blocks.filter(b => b !== greeting && b !== today &&
-    (b.type !== 'shortcuts' || b.settings.items.some(item => Object.hasOwn(webShortcuts,item))))
-  root.innerHTML = '<div class="tr-stack"><div data-today></div><div data-saved></div></div>'
+  const blocks = (ctx.config.home?.blocks ?? defaultUiConfig(ctx.preferences.appMode).home.blocks).filter(b => !b.hidden && opensOnWeb(b))
+  const isToday = b => b.type === 'workout' && b.settings.viewMode === 'today_card'
+  // A greeting saved first is the page heading. Anywhere else it stays where the member put it.
+  const greeting = blocks[0]?.type === 'greeting' ? blocks.shift() : undefined
+  const heading = pageHeading(ctx,greeting)
+  const groups = []
+  for (const block of blocks) {
+    if (isToday(block)) groups.push(block)
+    else if (Array.isArray(groups.at(-1))) groups.at(-1).push(block)
+    else groups.push([block])
+  }
+  const headed = groups.length > 0 && !Array.isArray(groups[0])
+  root.innerHTML = `<div class="tr-stack">${headed ? '' : heading}${blocks.some(isToday) ? '' : '<div data-resume></div>'}${
+    groups.map(group => Array.isArray(group) ? '<div data-saved></div>' : '<div data-today></div>').join('') || webLinks}</div>`
   root.addEventListener('click', event => {
     const nav = event.target.closest('[data-nav]')
     if (nav && !nav.closest('[data-saved]')) ctx.navigate(nav.dataset.nav)
   },{ signal:ctx.signal })
+  const resume = root.querySelector('[data-resume]')
+  const slots = [...root.querySelectorAll('[data-today],[data-saved]')]
   return Promise.all([
-    ctx.load(root.querySelector('[data-today]'),() => todayHero(root.querySelector('[data-today]'),root,ctx,start,greeting)),
-    renderBlocks(root.querySelector('[data-saved]'),saved,ctx)
+    // Without a Today card, an open workout still needs a way back in.
+    resume && ctx.get(activePath).then(({session}) => {
+      if (!session) return
+      resume.innerHTML = '<button class="tr-resume tr-primary">Workout in progress · Resume</button>'
+      resume.querySelector('button').onclick = () => start(session,true)
+    }).catch(() => {}),
+    ...groups.map((group,i) => Array.isArray(group) ? renderBlocks(slots[i],group,ctx)
+      : ctx.load(slots[i],() => todayHero(slots[i],root,ctx,start,i ? '' : heading)))
   ])
 }

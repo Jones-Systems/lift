@@ -57,7 +57,9 @@ export function reportTotal(data, type, range = 'weekly', unit = 'kg') {
   const total = type === 'estimated_strength' ? data.exercise?.items.at(-1)?.e1rm?.e1rmKg :
     range === 'all' ? data.series.allTime[key] : items.length < count ? null : sum(items.slice(-count),key)
   const value = total == null ? null : weighed ? displayedLoad(total,unit) : total
-  return { value, unit:weighed ? unit : '', text:format(value,weighed ? unit : '') }
+  // The server estimates from sets up to this many reps, so heavier-rep sets have a weight but no estimate.
+  const tooMany = type === 'estimated_strength' && value == null && data.exercise?.items.at(-1)?.heaviest
+  return { value, unit:weighed ? unit : '', text:tooMany ? 'Too many reps to estimate' : format(value,weighed ? unit : '') }
 }
 
 function summary(title, value, caption = '') {
@@ -97,7 +99,8 @@ export function metric(data, type, settings, ctx, width, records = new Map()) {
   const { value, text:reading } = reportTotal(data,type,range,ctx.unit)
   const current = range === 'year' ? 'Past 12 months · This month in progress' :
     bucket === 'month' ? 'This month in progress' : 'This week in progress'
-  const caption = strength ? 'Latest of up to 12 workouts · Estimate only' : range === 'all' ? 'All time' :
+  const caption = strength && value == null && data.exercise?.items.at(-1)?.heaviest ?
+    `Estimates use sets of ${data.exercise.e1rm?.maxReps ?? 12} reps or fewer` : strength ? 'Latest of up to 12 workouts · Estimate only' : range === 'all' ? 'All time' :
     viewMode === 'compact' ? period : chart ? current : period+' · '+current
   const selector = strength && data.exercise ? `<label>Movement<select class="pill" data-exercise>${data.exercises.map(x =>
     `<option value="${h(x.exerciseId)}" ${x.exerciseId===data.exercise.exerciseId?'selected':''}>${name(x.exerciseId)}</option>`).join('')}</select></label>` : ''
