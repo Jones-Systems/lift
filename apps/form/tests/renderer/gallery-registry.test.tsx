@@ -8,6 +8,9 @@ import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { TextScaleOverride } from '../../src/variants/a/theme';
 
+// The small moving pictures need a frame clock the test runtime does not have.
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
+
 const os = Platform.OS;
 const setOs = (value: string) => Object.defineProperty(Platform, 'OS', { value, configurable: true });
 const globals = globalThis as unknown as { __DEV__?: boolean };
@@ -19,17 +22,16 @@ afterEach(() => {
 });
 
 describe('gallery page registry', () => {
-  test('registers foundation first and the paper figure page, with unique ids', () => {
-    expect(galleryPages[0].id).toBe('foundation');
+  test('registers the whole app first, then foundation, and the paper figure page, with unique ids', () => {
+    expect(galleryPages.slice(0, 2).map((page) => page.id)).toEqual(['app', 'foundation']);
     expect(findGalleryPage('figure')?.title).toBe('Paper figure');
     expect(findGalleryPage(' Foundation ')?.id).toBe('foundation');
     expect(findGalleryPage('missing')).toBeNull();
     expect(new Set(galleryPages.map((page) => page.id)).size).toBe(galleryPages.length);
   });
 
-  test('registers the v3 onboarding page after workout delight, with foundation still first', () => {
+  test('registers the v3 onboarding page after workout delight', () => {
     const ids = galleryPages.map((page) => page.id);
-    expect(ids[0]).toBe('foundation');
     expect(ids.indexOf('onboarding-v3')).toBe(ids.indexOf('workout-delight') + 1);
     expect(findGalleryPage('Onboarding-V3')).toMatchObject({ id: 'onboarding-v3', title: 'Onboarding v3' });
     expect(findGalleryPage('onboarding-v3')?.description).toMatch(/Welcome to Ready/);
@@ -38,7 +40,6 @@ describe('gallery page registry', () => {
 
   test('registers the Body assessment page after v3 onboarding', () => {
     const ids = galleryPages.map((page) => page.id);
-    expect(ids[0]).toBe('foundation');
     expect(ids.indexOf('body-assessment')).toBe(ids.indexOf('onboarding-v3') + 1);
     expect(findGalleryPage(' Body-Assessment ')).toMatchObject({ id: 'body-assessment', title: 'Body assessment' });
     expect(findGalleryPage('body-assessment')?.description).toMatch(/Measure page.*Results page/);

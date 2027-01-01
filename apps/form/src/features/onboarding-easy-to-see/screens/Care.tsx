@@ -85,5 +85,5 @@ function Resting({ label }: { label: string }) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, page: { gap: M.gap }, list: { gap: M.gap - M.hair }, beside: { flexDirection: 'row', gap: M.tight, alignItems: 'flex-start' }, wide: { width: '100%' }, figure: { position: 'absolute', top: 0 },
-  spot: { position: 'absolute' }, dot: { width: spots.size, height: spots.size, borderRadius: spots.size, borderWidth: spots.ring }, rest: { gap: M.tight }, resting: { borderRadius: M.tile, paddingHorizontal: M.chipPad, paddingVertical: M.tight },
+  spot: { position: 'absolute' }, dot: { width: spots.size, height: spots.size, borderRadius: spots.size, borderWidth: spots.ring }, rest: { gap: M.tight }, resting: { maxWidth: '100%', borderRadius: M.tile, paddingHorizontal: M.chipPad, paddingVertical: M.tight },
 });

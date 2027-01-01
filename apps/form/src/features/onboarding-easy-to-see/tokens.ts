@@ -48,13 +48,13 @@ const from = ({ page, panel, ink, soft, line, quiet, quietDown, chosen, action, 
 /** What each light is called in the app. */
 export const APP_PALETTE: Readonly<Record<LightId, PaletteId>> = { daylight: 'day', clear: 'clear', evening: 'evening' };
 export const lights: Readonly<Record<LightId, LightPalette>> = {
-  daylight: from(palettes.day, { soft: '#35564F' }), clear: from(palettes.clear, { soft: '#1B3A34', lineWidth: 2 }), evening: from(palettes.evening, {}),
+  daylight: from(palettes.day, { soft: '#2C4A44' }), clear: from(palettes.clear, { soft: '#1B3A34', lineWidth: 2 }), evening: from(palettes.evening, {}),
 };
 
 export const M = {
   gutter: 22, gap: 16, tight: 8, hair: 4, wide: 26, maxWidth: 560, frameWidth: 402, frameHeight: 874,
   target: 48, button: 56, radius: 28, tile: 20, sheet: 28, header: 48, footerMic: 63,
-  bar: 6, check: 28, glyph: 24, glyphSmall: 18, stroke: 2.6, ring: 2, chosenRing: 2.5, pressed: 0.97, faded: 0.45, off: 0.4,
+  bar: 6, check: 28, glyph: 24, glyphSmall: 18, glyphShare: 0.9, stroke: 2.6, ring: 2, chosenRing: 2.5, pressed: 0.97, faded: 0.45, off: 0.4,
   sheetTall: 0.9, rise: 40, row: 72, art: 76, artRoomy: 92, chipPad: 16, chipGap: 10, titleFit: 8.4,
   noteTall: 14, more: 44, label: 30, markTall: 40,
 } as const;
@@ -78,7 +78,7 @@ export const mini = { tall: 198, radius: 18, pad: 10, title: 15, text: 10.5, but
 export const week = { day: 46, tall: 74, radius: 14, gap: 5, letter: 22, text: 15 } as const;
 export const signIn = { height: 48, max: 320, radius: 8, fbBlue: '#1877F2', fbWhite: '#FFFFFF', fbLogo: 24, fbText: 17, fbGap: 10, gap: 12, appleRatio: 6, googleRatio: 6 } as const;
 export const wave = { tall: 120, bars: 31, bar: 5, gap: 4, least: 0.05, radius: 3 } as const;
-export const words = { least: 92, pad: 14 } as const;
+export const words = { lines: 4.4, least: 92, pad: 14 } as const;
 export const sets = { width: 62, tall: 74, radius: 16 } as const;
 
 export const motion = { settle: { damping: 22, stiffness: 210, mass: 0.8 }, from: 1.02, stagger: 40, riseMs: 220 } as const;

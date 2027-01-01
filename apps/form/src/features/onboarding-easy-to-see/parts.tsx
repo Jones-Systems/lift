@@ -104,7 +104,7 @@ export function Chip({ label, on, onPress, testID, role = 'checkbox', accessibil
   return (
     <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ checked: on }} aria-checked={on} onPress={onPress}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? c.action : c.tile, borderColor: on ? c.action : c.line, borderWidth: c.lineWidth }, pressed && s.pressed, style]}>
-      <Say role={on ? 'strong' : 'body'} align="center" color={on ? c.onAction : c.ink}>{label}</Say>
+      <Say role={on ? 'strong' : 'body'} align="center" color={on ? c.onAction : c.ink} style={s.shrink}>{label}</Say>
     </Pressable>
   );
 }
@@ -120,11 +120,11 @@ export type Explain = Readonly<{ title: string; body: readonly string[]; points?
 
 /** More detail, opened from a question people really have. Never a lone question mark. */
 export function Wonder({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  const { c } = useLook();
+  const { c, px } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.wonder, pressed && s.faded]}>
       <Say role="strong" color={c.action} style={[s.shrink, s.line]}>{label}</Say>
-      <Glyph name="forward" size={M.glyphSmall} color={c.action} />
+      <Glyph name="forward" size={Math.max(M.glyphSmall, px('strong') * M.glyphShare)} color={c.action} />
     </Pressable>
   );
 }
@@ -193,7 +193,7 @@ const s = StyleSheet.create({
   text: { minHeight: M.target, justifyContent: 'center', alignSelf: 'flex-start' }, centre: { alignSelf: 'center' },
   question: { gap: M.tight, paddingBottom: M.gap },
   choice: { borderRadius: M.tile, overflow: 'hidden' }, choiceRow: { flexDirection: 'row', alignItems: 'center', gap: M.tight + M.hair, minHeight: M.row, paddingHorizontal: M.gap, paddingVertical: M.tight }, choiceWords: { flex: 1, gap: M.hair / 2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: M.chipGap }, chip: { minHeight: M.target, borderRadius: M.radius, paddingHorizontal: M.chipPad, paddingVertical: M.tight, alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: M.chipGap }, chip: { maxWidth: '100%', minHeight: M.target, borderRadius: M.radius, paddingHorizontal: M.chipPad, paddingVertical: M.tight, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: M.tile, padding: M.gap, gap: M.tight },
   wonder: { flexDirection: 'row', alignItems: 'center', gap: M.hair, minHeight: M.target, alignSelf: 'flex-start' },
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end', zIndex: M.gutter }, scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },

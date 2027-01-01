@@ -42,7 +42,7 @@ export function TalkView({ step, question, a, onUse, onClose, silent: first }: {
         <View style={s.words}>
           <Say role="small" soft>{words ? 'What we picked up. Tap the words to change them.' : 'Your words appear here. You can type too.'}</Say>
           <TextInput ref={input} testID="ets-talk-words" accessibilityLabel="What we picked up" multiline value={words} onFocus={pause} onChangeText={setWords} placeholder={TRY_SAYING[step]} placeholderTextColor={c.soft} allowFontScaling={false}
-            style={[look.type('lead'), s.field, { color: c.ink, backgroundColor: c.tile, borderColor: c.line, borderWidth: c.lineWidth }]} />
+            style={[look.type('lead'), s.field, { minHeight: Math.max(F.least, look.px('lead') * F.lines), color: c.ink, backgroundColor: c.tile, borderColor: c.line, borderWidth: c.lineWidth }]} />
           {state === 'paused' || state === 'quiet' || state === 'blocked' ? <TextButton label="Listen again" onPress={() => { setSilent(false); if (words) resume(); else again(); }} testID="ets-talk-listen" /> : null}
         </View>
         {heard ? (
@@ -80,6 +80,6 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: M.gap, paddingHorizontal: M.gutter, paddingBottom: M.tight },
   body: { paddingHorizontal: M.gutter, paddingBottom: M.gap, gap: M.gap }, hearing: { gap: M.tight, alignItems: 'center' }, tips: { gap: M.hair },
   wave: { height: W.tall, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: W.gap }, bar: { width: W.bar, borderRadius: W.radius },
-  words: { gap: M.hair }, field: { minHeight: F.least, borderRadius: M.tile, padding: F.pad, textAlignVertical: 'top' },
+  words: { gap: M.hair }, field: { borderRadius: M.tile, padding: F.pad, textAlignVertical: 'top' },
   line: { flexDirection: 'row', alignItems: 'center', gap: M.tight }, sample: { gap: 0 }, foot: { paddingHorizontal: M.gutter, paddingTop: M.tight, gap: M.hair },
 });

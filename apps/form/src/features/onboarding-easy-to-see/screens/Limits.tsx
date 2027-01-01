@@ -60,7 +60,7 @@ export function DoctorStep({ a, set }: StepProps) {
             <View style={s.levels}>
               <Say role="strong">What did they say to avoid?</Say>
               <TextInput testID="ets-doctor-note" accessibilityLabel="What did they say to avoid?" multiline value={a.doctorNote} onChangeText={(doctorNote) => set({ doctorNote: doctorNote.slice(0, 400) })} placeholder="For example, nothing overhead since my shoulder surgery" placeholderTextColor={c.soft} allowFontScaling={false}
-                style={[look.type('body'), s.note, { color: c.ink, backgroundColor: c.tile, borderColor: c.soft, borderWidth: c.lineWidth }]} />
+                style={[look.type('body'), s.note, { minHeight: Math.max(W.least, look.px('body') * W.lines + W.pad * 2), color: c.ink, backgroundColor: c.tile, borderColor: c.soft, borderWidth: c.lineWidth }]} />
             </View>
           ) : null}
         </Choice>
@@ -76,5 +76,5 @@ export function DoctorStep({ a, set }: StepProps) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, page: { gap: M.gap }, list: { gap: M.gap - M.hair }, levels: { gap: M.tight, paddingHorizontal: M.gap, paddingBottom: M.gap }, note: { minHeight: W.least, borderRadius: M.tile, padding: W.pad, textAlignVertical: 'top' }, found: { flexDirection: 'row', gap: M.tight, alignItems: 'flex-start' },
+  fill: { flex: 1 }, page: { gap: M.gap }, list: { gap: M.gap - M.hair }, levels: { gap: M.tight, paddingHorizontal: M.gap, paddingBottom: M.gap }, note: { borderRadius: M.tile, padding: W.pad, textAlignVertical: 'top' }, found: { flexDirection: 'row', gap: M.tight, alignItems: 'flex-start' },
 });
