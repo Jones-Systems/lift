@@ -18,13 +18,27 @@ name: 03-workout-log
     timeout: 30000
 - assertVisible:
     id: "a-start-plan-.+"
-    text: "Native E2E plan, 15 min"
+    text: "Full body A, 35 min"
 - tapOn:
     id: a-start
 - extendedWaitUntil:
     visible:
       id: screen-workout
     timeout: 30000
+# The starter has no invented load. Choose one before confirming the first set.
+- scrollUntilVisible:
+    element:
+      text: "Increase Weight, .*"
+      above:
+        text: "Today"
+    direction: DOWN
+    speed: 85
+    timeout: 20000
+    centerElement: false
+- tapOn:
+    text: "Increase Weight, .*"
+    above:
+      text: "Today"
 # iOS can expose a clipped control behind the fixed tabs. Use the Today tab
 # as the lower edge of the workout for both scrolling and tapping.
 - scrollUntilVisible:
@@ -144,7 +158,7 @@ name: 03-workout-log
     timeout: 30000
 - tapOn:
     id: "a-history-.+"
-    text: "Native E2E plan,.*"
+    text: "Full body A,.*"
 - extendedWaitUntil:
     visible:
       id: screen-session

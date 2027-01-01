@@ -1148,7 +1148,9 @@ class JourneyContractTests(unittest.TestCase):
         self.assertRegex(onboarding, r'MINUTES\s*=\s*\[[^\]]*35')
         self.assertNotIn('id: a-minutes-30', flows)
         self.assertNotIn('id: a-tab-', flows)
-        self.assertIn('text: "Native E2E plan,.*"', flows)
+        self.assertIn('text: "Full body A,.*"', flows)
+        self.assertIn('text: "Full body A, 35 min"', flows)
+        self.assertIn('text: "Increase Weight, .*"', flows)
         self.assertRegex((source_root / 'body/BodyFlow.tsx').read_text(),
                          r"""<Segmented testID="body-view"[^>]*value: 'side'""")
 
