@@ -145,6 +145,6 @@ export function DetailsStep({ a, go }: StepProps) {
 const s = StyleSheet.create({
   for: { flexDirection: 'row', alignItems: 'center', gap: M.tight }, tallFor: { alignItems: 'center', gap: M.tight },
   fill: { flex: 1 }, page: { gap: M.gap }, group: { gap: M.gap - M.hair, paddingTop: M.tight }, list: { gap: M.gap - M.hair }, pressed: { opacity: M.faded },
-  field: { flexDirection: 'row', alignItems: 'center', borderRadius: M.tile, borderWidth: M.chosenRing, paddingHorizontal: M.gap, gap: M.tight }, input: { flex: 1, minHeight: M.row, minWidth: 0, outlineWidth: 0 },
+  field: { flexDirection: 'row', alignItems: 'center', borderRadius: M.tile, borderWidth: M.chosenRing, paddingHorizontal: M.gap, gap: M.tight }, input: { flex: 1, minHeight: M.row, minWidth: 0, outlineStyle: 'solid', outlineWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: M.gap, borderRadius: M.tile, padding: M.gap },
 });

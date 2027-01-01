@@ -103,6 +103,6 @@ export function Ruler({ label, testID, value, start, min, max, step = 1, major, 
 }
 
 const s = StyleSheet.create({
-  all: { gap: M.gap - M.hair }, top: { flexDirection: 'row', alignItems: 'center', gap: M.gap }, value: { flex: 1, borderBottomWidth: M.chosenRing }, input: { width: '100%', padding: 0, outlineWidth: 0 },
+  all: { gap: M.gap - M.hair }, top: { flexDirection: 'row', alignItems: 'center', gap: M.gap }, value: { flex: 1, borderBottomWidth: M.chosenRing }, input: { width: '100%', padding: 0, outlineStyle: 'solid', outlineWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: M.tight }, ruler: { flex: 1, height: R.height, borderRadius: M.tile, overflow: 'hidden' },
 });
