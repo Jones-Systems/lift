@@ -1,176 +1,173 @@
-// ON4 model: the order of screens, the answers and the rules that turn them into a first plan. Pure data and
-// functions. Nothing is stored or sent. The minute comes first, so the plan can use what the person just did.
+// ON4 model: the order of screens, the answers, and the small rules that read them. Pure data and functions.
+// The person comes first; days come last, just before the plan. Nothing is stored or sent, and nobody exercises here.
 import { DAY_KEYS, DAY_NAMES, type DayKey } from '../shared/controls/model';
+export { DAY_KEYS, DAY_NAMES, type DayKey };
 
-export const STEPS = ['hello', 'minute', 'done', 'want', 'before', 'week', 'kit', 'care', 'care-check', 'care-pause', 'body', 'look', 'plan', 'save', 'first'] as const;
+export const STEPS = ['hello', 'signin', 'name', 'goals', 'before', 'health', 'body', 'where', 'kit-home', 'kit-gym', 'kit-outdoors', 'moves', 'care', 'care-check', 'care-pause', 'doctor', 'days', 'plan', 'save', 'remind', 'ready'] as const;
 export type Step = (typeof STEPS)[number];
 export const STEP_NAMES: Record<Step, string> = {
-  hello: 'Hello', minute: 'Your minute', done: 'You did it', want: 'What you want', before: 'Where you are', week: 'Your week', kit: 'Place and kit',
-  care: 'Go gently', 'care-check': 'A quick check', 'care-pause': 'Get it checked', body: 'About you', look: 'How it looks', plan: 'Your first plan', save: 'Keep it', first: 'First workout',
+  hello: 'Welcome', signin: 'Sign in first', name: 'Your name', goals: 'What you want', before: 'Strength work before', health: 'Apple Health', body: 'Age, height and weight', where: 'Where you train',
+  'kit-home': 'Equipment at home', 'kit-gym': 'Equipment at your gym', 'kit-outdoors': 'Equipment outdoors', moves: 'Hard movements', care: 'Anything to be gentle with', 'care-check': 'A quick safety check', 'care-pause': 'Get it checked first', doctor: 'What a doctor said', days: 'Your days', plan: 'Your first plan', save: 'Keep your plan', remind: 'Reminders', ready: 'Ready',
 };
-/** The counted questions. The minute, the plan and saving are not questions. */
-export const QUESTIONS: readonly Step[] = ['want', 'before', 'week', 'kit', 'care', 'body', 'look'];
-export function questionNumber(step: Step): number {
-  return QUESTIONS.indexOf(step === 'care-check' || step === 'care-pause' ? 'care' : step) + 1;
-}
 
-export type MinuteMove = 'stand' | 'reach';
-export type Feel = 'easy' | 'right' | 'hard';
-export type Goal = 'everyday' | 'joints' | 'keepUp' | 'muscle' | 'comeback';
+export type Goal = 'everyday' | 'stronger' | 'bones' | 'joints' | 'balance' | 'active' | 'comeback';
 export type Start = 'new' | 'returning' | 'regular';
-export type Place = 'home' | 'gym' | 'both';
-export type Kit = 'chair' | 'dumbbells' | 'bands' | 'kettlebell' | 'machines';
-export type Area = 'knees' | 'back' | 'shoulders' | 'wrists' | 'hips' | 'balance';
+export type Place = 'home' | 'gym' | 'outdoors';
+export type Kit = 'chair' | 'bands' | 'dumbbells' | 'kettlebell' | 'barbell' | 'rack' | 'bench' | 'step' | 'mat' | 'pullup' | 'straps' | 'trainer' | 'cable' | 'pulldown' | 'legpress' | 'chestpress' | 'rower' | 'bike' | 'stairs' | 'parkbench';
+export type Limit = 'floor' | 'kneel' | 'lie' | 'overhead' | 'bend' | 'grip' | 'stand' | 'balance';
+export type Level = 'cant' | 'help' | 'rather';
+export type Area = 'neck' | 'shoulders' | 'elbows' | 'wrists' | 'back' | 'hips' | 'knees' | 'ankles';
 export type Minutes = 10 | 20 | 30 | 45;
-export type Look = 'standard' | 'easy';
-export type Reminder = 'none' | 'morning' | 'evening';
+export type Effort = 'harder' | 'lighter';
+export type Provider = 'apple' | 'google' | 'facebook';
+export type HealthResult = 'all' | 'some' | 'none' | 'skipped';
+export type DayTweak = Readonly<{ effort?: Effort; time?: number }>;
+/** Questions someone chose not to answer. Each opened the pop-up first. */
+export type Passed = 'name' | 'age' | 'body' | 'moves' | 'care' | 'doctor' | 'goals' | 'before' | 'where' | 'kit' | 'days';
 
 export type Answers = Readonly<{
-  move: MinuteMove;
-  minute: 'done' | 'some' | 'skipped' | null;
-  reps: number;
-  /** Of those, the seated reaches, when both movements were done. Left out when `move` says it all. */
-  reaches?: number;
-  seconds: number;
-  feel: Feel | null;
-  goals: readonly Goal[];
-  start: Start | null;
-  days: readonly DayKey[];
-  minutes: Minutes;
-  place: Place;
-  kit: readonly Kit[];
-  care: readonly Area[];
-  careSkipped: boolean;
-  worsening: 'no' | 'yes' | 'unsure' | null;
-  age: number | null;
-  weightKg: number | null;
-  unit: 'kg' | 'lb';
-  look: Look;
-  reminder: Reminder;
-  /** Movement id → chosen swap name. */
-  swaps: Readonly<Record<string, number>>;
+  name: string; nameFrom: Provider | null; signedIn: Provider | null;
+  goals: readonly Goal[]; goalNote: string; start: Start | null;
+  age: number | null; heightIn: number | null; weightLb: number | null; unit: 'lb' | 'kg';
+  health: HealthResult | null; fromHealth: readonly ('age' | 'height' | 'weight')[];
+  places: readonly Place[]; kit: Readonly<Record<Place, readonly Kit[]>>; kitNone: Readonly<Partial<Record<Place, boolean>>>; kitNote: Readonly<Partial<Record<Place, string>>>;
+  limits: Readonly<Partial<Record<Limit, Level>>>; limitsNone: boolean;
+  care: readonly Area[]; careNone: boolean; worsening: 'no' | 'yes' | 'unsure' | null;
+  doctor: 'no' | 'yes' | null; doctorNote: string; doctorLimits: readonly Limit[]; doctorAreas: readonly Area[];
+  days: readonly DayKey[]; minutes: Minutes; /** Usual start, in minutes after midnight. */ time: number; tweaks: Readonly<Partial<Record<DayKey, DayTweak>>>;
+  remind: 'off' | 'on' | 'refused'; remindAt: number | null; remindDays: readonly DayKey[] | null; remindEach: Readonly<Partial<Record<DayKey, number>>>;
+  passed: readonly Passed[]; easier: boolean;
 }>;
 
 export const START_ANSWERS: Answers = {
-  move: 'stand', minute: null, reps: 0, seconds: 0, feel: null, goals: [], start: null, days: ['mon', 'wed', 'fri'], minutes: 20, place: 'home', kit: ['chair'],
-  care: [], careSkipped: false, worsening: null, age: null, weightKg: null, unit: 'lb', look: 'standard', reminder: 'none', swaps: {},
+  name: '', nameFrom: null, signedIn: null, goals: [], goalNote: '', start: null, age: null, heightIn: null, weightLb: null, unit: 'lb', health: null, fromHealth: [],
+  places: [], kit: { home: [], gym: [], outdoors: [] }, kitNone: {}, kitNote: {}, limits: {}, limitsNone: false, care: [], careNone: false, worsening: null,
+  doctor: null, doctorNote: '', doctorLimits: [], doctorAreas: [], days: [], minutes: 30, time: 7 * 60 + 30, tweaks: {}, remind: 'off', remindAt: null, remindDays: null, remindEach: {}, passed: [], easier: false,
 };
-/** What a reviewer sees when a later screen is opened directly. */
+/** What a reviewer sees when a later screen is opened directly. An invented person. */
 export const DEMO_ANSWERS: Answers = {
-  ...START_ANSWERS, minute: 'done', reps: 5, seconds: 60, feel: 'right', goals: ['everyday', 'keepUp'], start: 'returning', kit: ['chair', 'dumbbells'], care: ['knees'], worsening: 'no', age: 62,
+  ...START_ANSWERS, name: 'Sam', goals: ['everyday', 'balance'], start: 'returning', age: 58, heightIn: 67, weightLb: 172, health: 'skipped', places: ['home', 'gym'],
+  kit: { home: ['chair', 'dumbbells', 'bands'], gym: ['cable', 'legpress', 'dumbbells', 'bench'], outdoors: [] }, limits: { floor: 'cant' }, care: ['knees'], worsening: 'no', doctor: 'no', days: ['mon', 'wed', 'fri'],
 };
 
-export const GOALS: readonly { id: Goal; title: string; detail: string; tint: 'ember' | 'pine' | 'apricot' | 'denim' | 'lagoon' }[] = [
-  { id: 'everyday', title: 'Feel strong every day', detail: 'Stairs, shopping, getting up from the floor', tint: 'ember' },
-  { id: 'joints', title: 'Look after my joints', detail: 'Steady, controlled work', tint: 'pine' },
-  { id: 'keepUp', title: 'Keep up with my people', detail: 'Grandkids, hikes, long days out', tint: 'apricot' },
-  { id: 'muscle', title: 'Build muscle', detail: 'A little more work as you grow', tint: 'denim' },
-  { id: 'comeback', title: 'Come back after a break', detail: 'The habit first, then the hard work', tint: 'lagoon' },
+export const GOALS: readonly { id: Goal; title: string; detail: string }[] = [
+  { id: 'everyday', title: 'Make everyday things easier', detail: 'Stairs, heavy bags, getting up' },
+  { id: 'stronger', title: 'Get stronger and build muscle', detail: 'Lift more than I can now' },
+  { id: 'active', title: 'Keep doing what I love', detail: 'Sport, hiking, travel, long days out' },
+  { id: 'balance', title: 'Feel steadier on my feet', detail: 'Balance and sure footing' },
+  { id: 'joints', title: 'Look after my joints', detail: 'Knees, hips, back and shoulders' },
+  { id: 'bones', title: 'Look after my bones', detail: 'Keep them loaded and used' },
+  { id: 'comeback', title: 'Get back into it', detail: 'After a break, an illness or a busy stretch' },
 ];
-export const MAX_GOALS = 3;
-export const STARTS: readonly { id: Start; title: string; detail: string; reply: string }[] = [
-  { id: 'new', title: 'New to it', detail: 'I’d like to be shown', reply: 'Good. We show every movement before you try it.' },
-  { id: 'returning', title: 'Some, on and off', detail: 'I know a few moves', reply: 'Welcome back. We’ll start lighter than you remember, on purpose.' },
-  { id: 'regular', title: 'Most weeks', detail: 'I’m used to it', reply: 'You get a third set from the start.' },
+export const STARTS: readonly { id: Start; title: string; detail: string; change: string }[] = [
+  { id: 'new', title: 'No, I’m new to it', detail: 'I’d like to be shown how', change: 'We show you every movement before you try it, and keep to two harder days a week at most.' },
+  { id: 'returning', title: 'Yes, on and off', detail: 'I know some of the movements', change: 'We skip the basics you know, start easier than you remember, and build back up over the first weeks.' },
+  { id: 'regular', title: 'Yes, most weeks', detail: 'I’m used to it', change: 'You get three sets instead of two, and up to three harder days a week.' },
 ];
-export const KITS: readonly { id: Kit; title: string }[] = [
-  { id: 'chair', title: 'Sturdy chair' }, { id: 'dumbbells', title: 'Dumbbells' }, { id: 'bands', title: 'Bands' }, { id: 'kettlebell', title: 'Kettlebell' }, { id: 'machines', title: 'Machines' },
+export const PLACES: readonly { id: Place; title: string; detail: string; at: string }[] = [
+  { id: 'home', title: 'At home', detail: 'A room, a garage, a hallway', at: 'at home' },
+  { id: 'gym', title: 'At a gym', detail: 'A club, a studio, one in your building', at: 'at your gym' },
+  { id: 'outdoors', title: 'Outdoors', detail: 'A park, a yard, a track', at: 'outdoors' },
+];
+export const KIT_NAMES: Record<Kit, string> = {
+  chair: 'Sturdy chair', bands: 'Resistance bands', dumbbells: 'Dumbbells', kettlebell: 'Kettlebell', barbell: 'Barbell and plates', rack: 'Squat rack', bench: 'Weight bench', step: 'Low step', mat: 'Exercise mat', pullup: 'Pull-up bar', straps: 'Hanging straps',
+  trainer: 'Full-body trainer', cable: 'Cable machine', pulldown: 'Lat pulldown', legpress: 'Leg press', chestpress: 'Chest press', rower: 'Rowing machine', bike: 'Bike or treadmill', stairs: 'Steps or stairs', parkbench: 'Park bench',
+};
+export const KIT_GROUPS: Readonly<Record<Place, readonly { title: string; items: readonly Kit[] }[]>> = {
+  home: [{ title: 'Weights and bands', items: ['dumbbells', 'bands', 'kettlebell', 'barbell'] }, { title: 'Machines and racks', items: ['trainer', 'cable', 'rack', 'legpress', 'rower', 'bike'] }, { title: 'Around the house', items: ['chair', 'step', 'bench', 'mat', 'pullup', 'straps'] }],
+  gym: [{ title: 'Machines', items: ['cable', 'legpress', 'chestpress', 'pulldown', 'rower', 'bike'] }, { title: 'Weights and bands', items: ['dumbbells', 'barbell', 'kettlebell', 'bands'] }, { title: 'Racks, benches and more', items: ['rack', 'bench', 'step', 'mat', 'pullup', 'straps'] }],
+  outdoors: [{ title: 'What’s there', items: ['parkbench', 'stairs', 'pullup'] }, { title: 'What you bring', items: ['bands', 'straps', 'kettlebell', 'mat'] }],
+};
+/** What most gyms have, for one tap. Every mark can still be changed. */
+export const USUAL_GYM: readonly Kit[] = ['cable', 'legpress', 'chestpress', 'pulldown', 'dumbbells', 'barbell', 'rack', 'bench', 'mat', 'bike'];
+
+export const LIMITS: readonly { id: Limit; title: string; words: string }[] = [
+  { id: 'floor', title: 'Getting down to the floor and back up', words: 'getting to the floor' },
+  { id: 'kneel', title: 'Kneeling', words: 'kneeling' },
+  { id: 'lie', title: 'Lying down flat', words: 'lying flat' },
+  { id: 'overhead', title: 'Reaching overhead', words: 'reaching overhead' },
+  { id: 'bend', title: 'Bending forward', words: 'bending forward' },
+  { id: 'grip', title: 'Gripping or holding on', words: 'gripping' },
+  { id: 'stand', title: 'Standing for a long time', words: 'standing for long' },
+  { id: 'balance', title: 'Keeping my balance', words: 'balance' },
+];
+export const LEVELS: readonly { id: Level; title: string; words: string }[] = [
+  { id: 'cant', title: 'I can’t', words: 'can’t' }, { id: 'help', title: 'With help', words: 'with help' }, { id: 'rather', title: 'Rather not', words: 'would rather not' },
 ];
 export const AREAS: readonly { id: Area; title: string; noun: string }[] = [
-  { id: 'shoulders', title: 'Shoulders', noun: 'shoulders' }, { id: 'back', title: 'Lower back', noun: 'lower back' }, { id: 'wrists', title: 'Wrists', noun: 'wrists' },
-  { id: 'hips', title: 'Hips', noun: 'hips' }, { id: 'knees', title: 'Knees', noun: 'knees' }, { id: 'balance', title: 'Balance', noun: 'balance' },
+  { id: 'neck', title: 'Neck', noun: 'neck' }, { id: 'shoulders', title: 'Shoulders', noun: 'shoulders' }, { id: 'elbows', title: 'Elbows', noun: 'elbows' }, { id: 'wrists', title: 'Wrists or hands', noun: 'wrists or hands' },
+  { id: 'back', title: 'Lower back', noun: 'lower back' }, { id: 'hips', title: 'Hips', noun: 'hips' }, { id: 'knees', title: 'Knees', noun: 'knees' }, { id: 'ankles', title: 'Ankles or feet', noun: 'ankles or feet' },
 ];
 export const MINUTE_CHOICES: readonly Minutes[] = [10, 20, 30, 45];
 
-export function toggle<T>(list: readonly T[], item: T): T[] {
-  return list.includes(item) ? list.filter((v) => v !== item) : [...list, item];
-}
-/** A pick past the limit replaces the last one, so the goal that leads the plan stays. */
-export function toggleGoal(list: readonly Goal[], goal: Goal): Goal[] {
-  if (list.includes(goal)) return list.filter((g) => g !== goal);
-  return list.length < MAX_GOALS ? [...list, goal] : [...list.slice(0, MAX_GOALS - 1), goal];
-}
-export function listWords(words: readonly string[]): string {
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
-}
-export function careWords(care: readonly Area[]): string {
-  return listWords(AREAS.filter((a) => care.includes(a.id)).map((a) => a.noun));
-}
-export function sortedDays(days: readonly DayKey[]): DayKey[] { return DAY_KEYS.filter((d) => days.includes(d)); }
-export function dayName(day: DayKey): string { return DAY_NAMES[day]; }
+export const toggle = <T,>(list: readonly T[], item: T): T[] => (list.includes(item) ? list.filter((v) => v !== item) : [...list, item]);
+export const sortedDays = (days: readonly DayKey[]): DayKey[] => DAY_KEYS.filter((d) => days.includes(d));
+export function listWords(words: readonly string[], last = 'and'): string { return words.length < 2 ? words.join('') : words.length === 2 ? `${words[0]} ${last} ${words[1]}` : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1]}`; }
+export const areaWords = (areas: readonly Area[]): string => listWords(AREAS.filter((a) => areas.includes(a.id)).map((a) => a.noun));
+export const capital = (x: string): string => `${x.charAt(0).toUpperCase()}${x.slice(1)}`;
+export function clock(minutes: number): string { const m = ((minutes % 1440) + 1440) % 1440, h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }
+export const heightWords = (inches: number): string => `${Math.floor(inches / 12)} ft ${inches % 12} in`;
+export const LB_PER_KG = 2.2046226218;
+export const weightIn = (lb: number, unit: 'lb' | 'kg'): number => Math.round(unit === 'lb' ? lb : lb / LB_PER_KG);
 
-/* ---------------- the minute ---------------- */
+/** Every place counts on its own, so the same dumbbells can be at home and at the gym. */
+export const allKit = (a: Answers): Kit[] => [...new Set(a.places.flatMap((p) => a.kit[p]))];
+/** Areas that are new, severe or getting worse, or not checked yet: nothing that works them hard stays in the plan. */
+export const isHeld = (a: Answers): boolean => a.care.length > 0 && a.worsening !== 'no';
 
-export type Beat = Readonly<{ at: number; length: number; cue: string; detail: string; up: boolean; travel: number; rep: number;
-  /** Back on the seat for a breath: nothing to follow. */
-  rest?: boolean }>;
-export const MINUTE_SECONDS = 60;
-export const MINUTE_REPS = 5;
+/* ---------------- the way through ---------------- */
 
-const WORDS: Record<MinuteMove, { settle: [string, string]; up: [string, string]; down: [string, string]; end: [string, string] }> = {
-  stand: {
-    settle: ['Sit tall', 'Come to the front of the chair, feet flat.'],
-    up: ['Stand up', 'Lean forward, then push the floor away.'],
-    down: ['Sit down slowly', 'Reach back for the seat. Take your time.'],
-    end: ['And breathe', 'That was your minute. Shoulders loose.'],
-  },
-  reach: {
-    settle: ['Sit tall', 'Feet flat, hands on your knees.'],
-    up: ['Reach up', 'Only as high as feels nice. Breathe in.'],
-    down: ['Float them down', 'Let your arms come down slowly. Breathe out.'],
-    end: ['And breathe', 'That was your minute. Shoulders loose.'],
-  },
-};
-/** What is said on the seat between repetitions. */
-const RESTS = ['That’s one. Breathe out.', 'Two done. Breathe out.', 'Three. Past halfway.', 'Four. One more to go.'] as const;
-/** Seconds: getting ready, going up and standing there, coming down slowly, a breath on the seat. */
-const PACE = { settle: 6.5, up: 3.5, down: 4.25, rest: 1.75, upTravel: 2.75, downTravel: 4 } as const;
-const EACH = PACE.up + PACE.down + PACE.rest;
-/** Sixty seconds: settle, five easy repetitions with a breath between them, and what is left to breathe at the end. */
-export function minuteScript(move: MinuteMove): Beat[] {
-  const w = WORDS[move];
-  const beats: Beat[] = [];
-  let at = 0;
-  const add = (length: number, words: readonly [string, string], up: boolean, travel: number, rep: number, rest?: boolean) => { beats.push({ at, length, cue: words[0], detail: words[1], up, travel, rep, ...(rest ? { rest } : {}) }); at += length; };
-  add(PACE.settle, w.settle, false, 0.6, 0);
-  for (let rep = 1; rep <= MINUTE_REPS; rep += 1) {
-    add(PACE.up, w.up, true, PACE.upTravel, rep);
-    add(PACE.down, w.down, false, PACE.downTravel, rep);
-    if (rep < MINUTE_REPS) add(PACE.rest, ['Rest', RESTS[rep - 1]], false, 0.4, rep, true);
-  }
-  add(MINUTE_SECONDS - at, w.end, false, 0.6, MINUTE_REPS + 1, true);
-  return beats;
+const KIT_STEP: Record<Place, Step> = { home: 'kit-home', gym: 'kit-gym', outdoors: 'kit-outdoors' };
+export const placeOf = (step: Step): Place | null => (step === 'kit-home' ? 'home' : step === 'kit-gym' ? 'gym' : step === 'kit-outdoors' ? 'outdoors' : null);
+/** The counted questions for these answers: one equipment page for each place that was chosen. */
+export function questions(a: Answers): Step[] {
+  const kits = (['home', 'gym', 'outdoors'] as const).filter((p) => a.places.includes(p)).map((p) => KIT_STEP[p]);
+  return ['name', 'goals', 'before', 'body', 'where', ...(kits.length ? kits : ['kit-home' as Step]), 'moves', 'care', 'doctor', 'days'];
 }
-export function beatAt(script: readonly Beat[], seconds: number): Beat {
-  let found = script[0];
-  for (const beat of script) if (beat.at <= seconds) found = beat;
-  return found;
+export function questionNumber(step: Step, a: Answers): number {
+  const at: Step = step === 'care-check' || step === 'care-pause' ? 'care' : step === 'health' ? 'body' : step;
+  return questions(a).indexOf(at) + 1;
 }
-/** A repetition counts once the person is back down. */
-export function repsAt(seconds: number): number {
-  return Math.max(0, Math.min(MINUTE_REPS, Math.floor((seconds - PACE.settle + EACH - PACE.up - PACE.downTravel) / EACH)));
-}
-
-/** Whether the main button is ready, and the friendly reason when it is not. */
-export function ready(step: Step, a: Answers): string | null {
-  if (step === 'want' && !a.goals.length) return 'Pick one to carry on.';
-  if (step === 'before' && !a.start) return 'Pick the closest one.';
-  if (step === 'week' && !a.days.length) return 'Tap at least one day.';
-  if (step === 'care-check' && !a.worsening) return 'Pick one, or go back and skip this.';
-  return null;
-}
-/** The versions of the minute that are fine for this person. Pain that is new, severe, worse or not yet sorted out keeps
- *  its area out of the minute too, wherever it is offered; with none left the minute is not offered at all. */
-const MINUTE_USES: Record<MinuteMove, readonly Area[]> = { stand: ['knees', 'hips', 'back', 'balance'], reach: ['shoulders', 'back'] };
-export function minuteMoves(a: Answers): readonly MinuteMove[] {
-  const held = a.care.length > 0 && a.worsening !== 'no';
-  return (['stand', 'reach'] as const).filter((m) => !held || !MINUTE_USES[m].some((area) => a.care.includes(area)));
-}
-/** The next screen; the care check appears only when an area was named. */
 export function after(step: Step, a: Answers): Step {
-  // Someone who came back from the plan to look at the minute returns to that plan, not to the questions.
-  if (step === 'hello' && a.minute === 'skipped') return a.start ? 'plan' : 'want';
-  if (step === 'care') return a.care.length ? 'care-check' : 'body';
-  if (step === 'care-check') return a.worsening === 'no' ? 'body' : 'care-pause';
-  return STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(step) + 1)];
+  const kits = questions(a).filter((s) => placeOf(s));
+  switch (step) {
+    case 'hello': case 'signin': return 'name';
+    case 'before': return a.health === null ? 'health' : 'body';
+    case 'where': return a.places.length ? kits[0] : 'moves';
+    case 'kit-home': case 'kit-gym': case 'kit-outdoors': return kits[kits.indexOf(step) + 1] ?? 'moves';
+    case 'care': return a.care.length ? 'care-check' : 'doctor';
+    case 'care-check': return a.worsening === 'no' ? 'doctor' : 'care-pause';
+    case 'plan': return a.signedIn ? 'remind' : 'save';
+    default: return STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(step) + 1)];
+  }
+}
+export function before(step: Step, a: Answers): Step {
+  const all: Step[] = ['hello', ...questions(a), 'plan', 'save', 'remind', 'ready'];
+  if (step === 'signin') return 'hello';
+  if (step === 'health') return 'before';
+  if (step === 'care-check') return 'care';
+  if (step === 'care-pause') return 'care-check';
+  return all[Math.max(0, all.indexOf(step) - 1)];
+}
+/** Someone who opened a question from their plan goes straight back, once the safety check is answered. */
+export function onward(trail: readonly Step[], a: Answers): Step {
+  const step = trail[trail.length - 1], to = after(step, a), asked = questionNumber(step, a) > 0;
+  const more = to === 'care-check' || to === 'care-pause' || (placeOf(to) !== null && (step === 'where' || placeOf(step) !== null));
+  return trail.includes('plan') && asked && !more ? 'plan' : to;
+}
+/** What is still needed before Next, in kind words; null when the answer can be confirmed. */
+export function needs(step: Step, a: Answers): string | null {
+  const place = placeOf(step);
+  if (step === 'name') return a.name.trim() ? null : 'Tell us your name first.';
+  if (step === 'goals') return a.goals.length || a.goalNote ? null : 'Choose at least one.';
+  if (step === 'before') return a.start ? null : 'Choose the closest one.';
+  if (step === 'body') return a.age === null ? 'Add your age.' : a.heightIn === null ? 'Add your height.' : a.weightLb === null ? 'Add your weight.' : null;
+  if (step === 'where') return a.places.length ? null : 'Choose at least one place.';
+  if (place) return a.kit[place].length || a.kitNone[place] || a.kitNote[place] ? null : 'Tick what you have, or “Nothing yet”.';
+  if (step === 'moves') return Object.keys(a.limits).length || a.limitsNone ? null : 'Mark any that are hard, or “None of these”.';
+  if (step === 'care') return a.care.length || a.careNone ? null : 'Mark a place, or “Nothing right now”.';
+  if (step === 'care-check') return a.worsening ? null : 'Choose the closest one.';
+  if (step === 'doctor') return a.doctor === 'no' || (a.doctor === 'yes' && a.doctorNote.trim()) ? null : a.doctor === 'yes' ? 'Tell us what they said.' : 'Choose yes or no.';
+  if (step === 'days') return a.days.length ? null : 'Choose at least one day.';
+  return null;
 }
