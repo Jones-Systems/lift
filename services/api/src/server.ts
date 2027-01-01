@@ -775,6 +775,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return receipt(c, `session.complete:${sessionId}`, input, () => { domain.session(account(c), sessionId); },
         () => ({ status: 200, body: changed(c, () => domain.completeSession(account(c), sessionId, input.expectedRevision), () => [{ kind: 'session', id: sessionId }]) }));
     });
+    app.post('/v1/workout-sessions/:sessionId/discard', async c => {
+      const sessionId = id(c, 'sessionId'), operation = `session.discard:${sessionId}`, input = await body(c, z.object({}).strict());
+      // The workout is gone once this succeeds, so a repeat, under any key, is answered from the discard it was given.
+      const discarded = () => db.prepare('SELECT 1 FROM command_receipts WHERE account_id=? AND operation=? LIMIT 1').get(account(c), operation) !== undefined;
+      return receipt(c, operation, input, () => { if (!discarded()) domain.session(account(c), sessionId); }, () => {
+        if (!discarded()) changed(c, () => domain.discardSession(account(c), sessionId), () => [{ kind: 'session', id: sessionId }]);
+        return { status: 200, body: { sessionId, discarded: true } };
+      });
+    });
     // Every workout in a page repeats its whole plan, and apps already installed refuse a page without that. Compressed, a page is
     // about a seventh of the size, which counts because Today and Progress read it each time they are opened.
     app.use('/v1/history', compress({ encoding: 'gzip' }));

@@ -93,13 +93,14 @@ test('the first suggestion follows creation in the requested zone, then the firs
   f.createPlan('Older');
   f.setNow('2027-03-04T01:00:00.000Z');
   const plan = f.createPlan('Current');
-  const dates = (zone: string) => f.service.read(account, { ...week, zone }).days.map(day => day.date);
-  assert.deepEqual(dates('UTC'), ['2027-03-05']);
-  assert.deepEqual(dates('America/New_York'), ['2027-03-03', '2027-03-05']);
+  const dates = (zone: string) => f.service.read(account, { ...week, zone }).days.map(day => `${day.date} ${day.planName}`);
+  // Days that had passed keep the older plan. Only the day the newer one was created depends on the zone.
+  assert.deepEqual(dates('UTC'), ['2027-03-01 Older', '2027-03-03 Older', '2027-03-05 Current']);
+  assert.deepEqual(dates('America/New_York'), ['2027-03-01 Older', '2027-03-03 Current', '2027-03-05 Current']);
   f.setNow('2027-03-06T12:00:00.000Z');
   f.within(() => f.service.putTemplate(account, { expectedRevision: 0, zone: 'America/New_York',
     template: [{ weekday: 7, planId: plan.id }] }));
-  assert.deepEqual(dates('UTC'), ['2027-03-03', '2027-03-05', '2027-03-07']);
+  assert.deepEqual(dates('UTC'), ['2027-03-01 Older', '2027-03-03 Current', '2027-03-05 Current', '2027-03-07 Current']);
 });
 
 test('a later account date floors suggestions but never erases an earlier recorded workout', t => {
