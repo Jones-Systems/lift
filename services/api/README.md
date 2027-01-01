@@ -35,7 +35,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
 | `FORM_PLUS_PREVIEW_ACCOUNT_IDS` | Optional server-only JSON array of up to five distinct lowercase Form account UUIDs from `GET /v1/me`. Omit it or use `[]` to disable the preview. Keep the list private. |
 | `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google`, `facebook` and `apple` entries. Each requires `clientId` and `clientSecret` and accepts `disableSignUp`. Apple also accepts `appBundleIdentifier`. Defaults to `{}`. |
-| `FORM_LIBRARY_ROOT` | Optional absolute directory of published article JSON files. See [Public Library](#public-library). |
+| `FORM_LIBRARY_ROOT` | Optional absolute path of the published article folder, the same one the website build reads. See [Public Library](#public-library). |
 | `FORM_WEB_ROOT` | Optional absolute directory path. At startup the server reads `live-manifest.json` and serves only the listed files and routes. The API and health routes take priority. |
 | `FORM_REQUIRE_SUBSCRIPTION` | Set to `true` to require active `form_plus` access on workspace endpoints of an API-only server. Serving a live site with `FORM_WEB_ROOT` always enables this check. An active purchase or promo grant qualifies. Account settings, export, deletion, billing and redemption keep their own availability rules. |
 | `FORM_WEB_TEST_COMMERCE` | Optional [persistent test configuration](src/integration/commerce/persistent-test-admission.ts). Startup validates the JSON and `--check-config` reports readiness without values. This setting enables neither checkout nor charges. |
@@ -288,12 +288,25 @@ Each entry has `schemaVersion`, `slug`, `area`, `title`, `summary`, `contentHash
 Combine `area`, source `kind` and case-insensitive text `q` to filter the list.
 `GET /v1/library/articles/:slug` returns the full article or 404. Both routes are public and support ETag revalidation.
 
-Set `FORM_LIBRARY_ROOT` (or `libraryRoot` in `createServer`) to a dedicated directory containing only published
-`<slug>.json` files. The server validates and snapshots these at startup. Restart to publish a new snapshot.
-Use lowercase letters, digits and single hyphens for slugs and areas. Links, nested paths, reserved slugs,
-additional fields and hash mismatches fail startup. Each file is limited to 512 KiB, the directory to 1,000 files and 32 MiB.
+Set `FORM_LIBRARY_ROOT` (or `libraryRoot` in `createServer`) to a published article folder. It is the same folder the
+website build reads from `FORM_PUBLISHED_LIBRARY`, so point both at one copy:
 
-Use version 1 with `slug`, `area`, `title`, `summary`, nonempty `sections` and `sources` arrays, and `contentHash`.
+```text
+index.json              {"schemaVersion":1,"articles":[...]}, in display order
+<slug>/article.json     the version 1 article described below
+<slug>/body.html        optional, website only
+<slug>/figures/*.svg    optional, website only
+```
+
+Each index entry repeats the article's `slug`, `area`, `title`, `summary` and `contentHash`, and adds `form`, `minutes` and
+`updated` for the website. It can also have `answer`, `clinicianReview`, `sourceYears` and `blocks`. The API checks these
+fields but does not return them, and it does not open `body.html` or the figures. The website build checks what those contain.
+
+The server validates and snapshots the folder at startup. Restart to publish a new snapshot. Use lowercase letters, digits and
+single hyphens for slugs and areas. Links, unlisted or missing articles, other files, reserved slugs, additional fields,
+unknown versions and hash mismatches fail startup. Each file is limited to 512 KiB, the folder to 1,000 articles and 32 MiB.
+
+In `article.json`, use version 1 with `slug`, `area`, `title`, `summary`, nonempty `sections` and `sources` arrays, and `contentHash`.
 Each section has a heading, paragraphs and an optional checklist. Each source has a title, HTTPS URL (`url`) and
 `kind` of `guideline`, `review_of_trials`, `trial`, `observational_study` or `other`. Optional source fields are
 `publisher`, `accessed` (ISO date) and `supports`. Compute the lowercase SHA-256 hex digest over the UTF-8

@@ -30,7 +30,7 @@ async function directory(path) {
   return (await readdir(path)).sort();
 }
 
-// Keep article.json byte-for-byte usable as <slug>.json by the API. Only the
+// The API reads this same folder (services/api/src/library/loader.ts). Keep the rules the same. Only the
 // build index carries presentation fields that do not exist in the v1 feed.
 function validateEntry(entry) {
   check(fields(entry, ['slug', 'title', 'summary', 'area', 'form', 'minutes', 'updated', 'contentHash',

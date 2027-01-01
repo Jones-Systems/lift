@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -22,14 +22,23 @@ function folder(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const libraryRoot = join(root, 'articles');
   mkdirSync(libraryRoot);
-  const write = (value: object, slug = content.slug) => writeFileSync(join(libraryRoot, slug + '.json'), JSON.stringify(value));
+  const entries = new Map<string, object>();
+  const list = (articles: unknown[] = [...entries.values()], schemaVersion = 1) =>
+    writeFileSync(join(libraryRoot, 'index.json'), JSON.stringify({ schemaVersion, articles }));
+  const write = (value: Record<string, unknown>, slug = content.slug) => {
+    mkdirSync(join(libraryRoot, slug), { recursive: true });
+    writeFileSync(join(libraryRoot, slug, 'article.json'), JSON.stringify(value));
+    const { area, title, summary, contentHash } = value;
+    entries.set(slug, { slug: value.slug, area, title, summary, contentHash, form: 'Guide', minutes: 1, updated: '2026-01-15' });
+    list();
+  };
   const start = async (configured = true) => {
     const server = await createServer({ baseURL, secret: randomBytes(32).toString('hex'), dbPath: join(root, 'test.sqlite'),
       requireFormPlus: true, ...(configured ? { libraryRoot } : {}) });
     t.after(() => server.close());
     return (suffix = '', init?: RequestInit) => server.app.request(path + suffix, init);
   };
-  return { root, libraryRoot, write, start };
+  return { root, libraryRoot, write, list, entries, start };
 }
 
 test('public collection and misses work without storage, authentication or a subscription', async t => {
@@ -87,8 +96,46 @@ test('bad hashes, unsafe paths, unknown fields and non-public source metadata fa
   const alias = join(root, 'alias');
   symlinkSync(libraryRoot, alias);
   assert.throws(() => loadLibrary(alias));
-  symlinkSync(join(libraryRoot, content.slug + '.json'), join(libraryRoot, 'copy.json'));
+  symlinkSync(join(libraryRoot, 'index.json'), join(libraryRoot, content.slug, 'body.html'));
   assert.throws(() => loadLibrary(libraryRoot));
+});
+
+test('the index and the folders must agree, with no stray, missing or linked files', t => {
+  const { root, libraryRoot, write, list, entries } = folder(t);
+  const refused = (why: string) => assert.throws(() => loadLibrary(libraryRoot), /invalid_published_library/, why);
+  refused('no index');
+  list([]);
+  assert.deepEqual(loadLibrary(libraryRoot), []);
+  write(signed({ ...content, slug: 'second' }), 'second');
+  write(signed(content));
+  assert.deepEqual(loadLibrary(libraryRoot).map(item => item.slug), ['second', content.slug], 'published order');
+  const [first, last] = [...entries.values()];
+  for (const [why, articles, version] of [
+    ['unknown index version', [first, last], 2], ['unlisted folder', [first], 1], ['listed twice', [first, first], 1],
+    ['listed but missing', [first, last, { ...last, slug: 'third' }], 1], ['different title', [first, { ...last, title: 'Other' }], 1],
+    ['different hash', [first, { ...last, contentHash: '0'.repeat(64) }], 1], ['extra field', [first, { ...last, sure: {} }], 1],
+    ['source years that do not match', [first, { ...last, sourceYears: [2025, 2025] }], 1],
+  ] as const) {
+    list([...articles], version);
+    refused(why);
+  }
+  list();
+  const folderPath = join(libraryRoot, content.slug);
+  for (const stray of [join(libraryRoot, 'notes.json'), join(folderPath, 'draft.json')]) {
+    writeFileSync(stray, '{}');
+    refused(stray);
+    rmSync(stray);
+  }
+  mkdirSync(join(folderPath, 'figures'));
+  writeFileSync(join(folderPath, 'figures', 'layout.svg'), '<svg/>');
+  assert.equal(loadLibrary(libraryRoot).length, 2);
+  writeFileSync(join(folderPath, 'figures', 'layout.png'), '');
+  refused('figure type');
+  rmSync(join(folderPath, 'figures'), { recursive: true });
+  const moved = join(root, 'moved');
+  renameSync(folderPath, moved);
+  symlinkSync(moved, folderPath);
+  refused('linked folder');
 });
 
 test('reserved route segments are refused even with a matching name and digest', t => {

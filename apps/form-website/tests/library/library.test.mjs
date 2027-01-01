@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,13 +19,13 @@ async function scratch(t) {
   return root;
 }
 
-test('one set of v1 samples passes the API loader and renders through the static host', async t => {
+test('the API and the website build read the same published folder', async t => {
   const root = await scratch(t);
-  const api = join(root, 'articles'), output = join(root, 'site');
-  await mkdir(api);
+  const output = join(root, 'site');
   const articles = await loadLibrary(samples);
-  for (const { slug } of articles) await cp(join(samples, slug, 'article.json'), join(api, slug + '.json'));
-  assert.deepEqual(apiLibrary(api).map(a => a.contentHash).sort(), articles.map(a => a.contentHash).sort());
+  const fields = ['schemaVersion', 'slug', 'area', 'title', 'summary', 'sections', 'sources', 'contentHash'];
+  assert.ok(articles.length);
+  assert.deepEqual(apiLibrary(samples), articles.map(article => Object.fromEntries(fields.map(key => [key, article[key]]))));
   await buildLiveSite({ output, libraryRoot: samples });
   const host = parseWebRootConfiguration(output);
   const page = await host.lookup('/library/sample-workout-space/').body.text();
@@ -40,9 +40,13 @@ test('one set of v1 samples passes the API loader and renders through the static
   for (const label of ['Finding', 'Kind of study', 'Who was studied', 'Limits']) assert.ok(findings.includes(label));
 });
 
-test('reject ambiguous, mismatched, unsafe and unlisted inputs before publication', async t => {
+test('the build and the API reject ambiguous, mismatched, unsafe and unlisted inputs', async t => {
   const root = await scratch(t);
   await cp(samples, root, { recursive: true });
+  const refused = async message => {
+    await assert.rejects(loadLibrary(root), message);
+    assert.throws(() => apiLibrary(root));
+  };
   const file = join(root, 'index.json');
   const original = await readFile(file, 'utf8');
   for (const mutate of [
@@ -55,23 +59,24 @@ test('reject ambiguous, mismatched, unsafe and unlisted inputs before publicatio
     const index = JSON.parse(original);
     mutate(index);
     await writeFile(file, JSON.stringify(index));
-    await assert.rejects(loadLibrary(root), /Invalid published/);
+    await refused(/Invalid published/);
   }
   await writeFile(file, original.replace('{', '{"schemaVersion":1,'));
-  await assert.rejects(loadLibrary(root));
+  await refused();
   await writeFile(file, original);
   const detail = join(root, 'sample-kit/article.json');
   const article = JSON.parse(await readFile(detail, 'utf8'));
   for (const change of [{ schemaVersion: 2 }, { sources: [{ ...article.sources[0], kind: 'unknown' }] },
     { sections: [{ heading: 'Changed', paragraphs: ['Changed'] }] }]) {
     await writeFile(detail, JSON.stringify({ ...article, ...change }));
-    await assert.rejects(loadLibrary(root));
+    await refused();
   }
   await writeFile(detail, JSON.stringify(article));
   await symlink(detail, join(root, 'sample-kit/body.html'));
-  await assert.rejects(loadLibrary(root));
+  await refused();
   await symlink(samples, join(root, 'alias'));
   await assert.rejects(loadLibrary(join(root, 'alias')));
+  assert.throws(() => apiLibrary(join(root, 'alias')));
 });
 
 test('only balanced semantic HTML, local references and inert SVG geometry pass', () => {
