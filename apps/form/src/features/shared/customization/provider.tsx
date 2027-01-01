@@ -5,7 +5,7 @@ import type { FormResources } from '../../../api/resources';
 import { defaultAppearance } from './defaults';
 import type { Appearance, CustomScreen, UiCustomizationConfig } from '../../../api/uiCustomization';
 import { resolveTheme, type ResolvedTheme } from './resolver';
-import { customizationSession } from './session';
+import { customizationSession, type ReadAccount } from './session';
 
 type Customization = {
   appearance: Appearance;
@@ -24,20 +24,23 @@ type Props = {
   resources: Pick<FormResources, 'uiCustomization'>;
   isCurrentSession(): boolean;
   appMode: AppMode;
+  /** Called when the app returns to the front. Keep it stable: a new function restarts the layout read. */
+  readAccount?: ReadAccount;
   children: ReactNode;
 };
 export function UiCustomizationProvider({ scopeKey, ...props }: Props) {
   return <AccountCustomization key={scopeKey} {...props} />;
 }
 
-function AccountCustomization({ resources, isCurrentSession, appMode, children }: Omit<Props, 'scopeKey'>) {
+function AccountCustomization({ resources, isCurrentSession, appMode, readAccount, children }: Omit<Props, 'scopeKey'>) {
   const [config, setConfig] = useState<UiCustomizationConfig | null>(null);
   const [showCues, setShowCues] = useState(true);
-  const owner = useMemo(() => customizationSession(resources, isCurrentSession, setConfig, setShowCues), [resources, isCurrentSession]);
+  const owner = useMemo(() => customizationSession(resources, isCurrentSession, setConfig, setShowCues, readAccount),
+    [resources, isCurrentSession, readAccount]);
   useEffect(() => {
     void owner.refresh(appMode);
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void owner.refresh(appMode);
+      if (state === 'active') { void owner.refresh(appMode); void owner.refreshAccount(); }
     });
     return () => { subscription.remove(); owner.cancel(); };
   }, [owner, appMode]);

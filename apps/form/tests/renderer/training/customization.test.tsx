@@ -308,6 +308,16 @@ test('ordered Home hides the card, keeps a pinned Resume action, and holds foreg
   expect(t.color.ink).toBe(themePresets.open_mat.ink);
 });
 
+test('a workout finished on another device counts when the app returns to the front', async () => {
+  const { backend, refresh } = await open(defaultUiConfig('basic'));
+  await tab('Progress');
+  expect(screen.getByTestId('a-progress-stat')).toHaveProp('accessibilityLabel', '1 workouts finished');
+  backend.add(workout('elsewhere', 'Website session', { status: 'completed', completedAt: '2026-09-19T12:00:00Z', sets: [savedSet(1)] }));
+  await refresh(defaultUiConfig('basic'));
+  expect(screen.getByTestId('a-progress-stat')).toHaveProp('accessibilityLabel', '2 workouts finished');
+  expect(screen.getByText('Website session')).toBeTruthy();
+});
+
 test('Today returns to the local unsaved workout when a newer session takes over Resume and Workout is hidden', async () => {
   const config = defaultUiConfig('basic');
   config.navigation.items = [item('home'), item('coach')];
