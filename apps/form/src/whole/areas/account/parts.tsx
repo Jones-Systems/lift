@@ -1,11 +1,9 @@
 // Small parts shared by the screens of this area.
 import { useState, type ReactNode } from 'react';
-import { Image, View, useWindowDimensions } from 'react-native';
-import { useForm } from '../../core/store';
-import { Arrive, Button, Icon, Row, Rows, SheetBody, Stack, Tap, Txt, type IconName } from '../../kit';
+import { View } from 'react-native';
+import { Arrive, Button, Icon, Row, Rows, SheetBody, Stack, Txt, type IconName } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
-import type { Way } from './facts';
-import { sizes, WIDE } from './tokens';
+import { sizes } from './tokens';
 
 /* ---------------- questions people have ---------------- */
 
@@ -41,27 +39,13 @@ export function SheetPage({ children, footer, testID }: { children: ReactNode; f
 
 /* ---------------- the phone's own questions ---------------- */
 
-/** Stands where the phone, Apple or another company shows its own question. Form never draws a copy of those. */
+/** Stands where the phone, Apple or another company shows its own question, except for signing in, which has `whole/SignIn.tsx`. Form never draws a copy of those. */
 export function PhoneAsks({ who, asks, yes, no, onYes, onNo }: { who: string; asks: string; yes: string; no: string; onYes: () => void; onNo: () => void }) {
   const styles = useStyles();
   return <Arrive fast style={styles.phone}><Txt role="caption" tone="soft">{`Sample. ${who} shows its own question here.`}</Txt><Txt role="bodyStrong">{asks}</Txt>
     <Stack gap="s8"><Button small kind="quiet" testID="phone-yes" label={yes} onPress={onYes} style={styles.onPhone} /><Button small kind="quiet" testID="phone-no" label={no} onPress={onNo} style={styles.onPhone} /></Stack></Arrive>;
 }
 
-/* ---------------- signing in ---------------- */
-
-const pictures = {
-  apple: [require('./assets/apple-362.png'), require('./assets/apple-280.png')],
-  google: [require('./assets/google-362.png'), require('./assets/google-280.png')],
-  facebook: [require('./assets/facebook-362.png'), require('./assets/facebook-280.png')],
-} as const;
-const names = { apple: 'Continue with Apple', google: 'Continue with Google', facebook: 'Continue with Facebook' } as const;
-/** Each company's own button, unchanged, and email for anyone who would rather not use them. */
-export function SignIn() {
-  const { go } = useForm(), { width } = useWindowDimensions(), styles = useStyles(), narrow = width - size.gutter * 2 < WIDE;
-  return <Stack gap="s12">{(['apple', 'google', 'facebook'] as const).map((way) => <Tap key={way} testID={`sign-in-${way}`} label={names[way]} onPress={() => go('sign-in', { way })}><Image accessible={false} source={pictures[way][narrow ? 1 : 0]} resizeMode="contain" style={styles.signIn} /></Tap>)}
-    <Button kind="plain" testID="sign-in-email" label="Use email instead" onPress={() => go('sign-in', { way: 'email' satisfies Way })} /></Stack>;
-}
 /** A soft panel in the app's one calm color. */
 export const Calm = ({ children, testID }: { children: ReactNode; testID?: string }) => <View testID={testID} style={useStyles().calm}>{children}</View>;
 
@@ -70,5 +54,5 @@ const useStyles = makeStyles(({ c }) => ({
   step: { ...sizes.step, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center' },
   day: { flexDirection: 'row', gap: space.s12, paddingBottom: space.s16 }, dot: { ...sizes.dot, marginTop: space.s4, backgroundColor: c.stageDeep }, dotNow: { backgroundColor: c.action }, stem: { position: 'absolute', ...sizes.stem, backgroundColor: c.stageDeep },
   phone: { gap: space.s12, padding: space.s16, borderRadius: size.card, backgroundColor: c.quiet, borderWidth: size.line, borderColor: c.line }, onPhone: { backgroundColor: c.panel },
-  signIn: { width: '100%', ...sizes.signIn }, calm: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 },
+  calm: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 },
 }));

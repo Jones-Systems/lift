@@ -9,6 +9,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { keepOf } from '../snacks/keep';
 import { sayClock } from '../snacks/pings';
+import { textName } from './Settings';
 import { picks, sayPlus, useAccount, wayName } from './facts';
 import { sizes } from './tokens';
 
@@ -17,7 +18,7 @@ export function More() {
   const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [a] = useAccount(), r = keepOf(s), sore = soreNames(s), { profile, prefs } = s;
   const faces = picks(s, [...s.favorites, 'overhead-press', 'sit-to-stand', 'bicep-curl'], narrow ? 2 : 3);
   const body = profile.onHold ? 'Workouts are on hold' : sore.length ? `Going easy: ${sore.join(', ')}` : 'Sore or unwell';
-  const sizeWord = prefs.text === 'standard' ? 'Text size, rest, pounds or kilograms' : `${prefs.text === 'large' ? 'Large' : 'Largest'} text, rest, ${profile.units === 'kg' ? 'kilograms' : 'pounds'}`;
+  const sizeWord = prefs.text === 'standard' ? 'Text size, rest, pounds or kilograms' : `${textName(prefs.text)} text, rest, ${profile.units === 'kg' ? 'kilograms' : 'pounds'}`;
   return <Page testID="more" title="More">
     <View style={styles.group}>
       <Tap testID="more-library" label={`Movements. ${movements.length} to look through`} onPress={() => go('library')} style={styles.wide}>
