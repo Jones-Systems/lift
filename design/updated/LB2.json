@@ -1,0 +1,63 @@
+{
+  "code": "LB2",
+  "new": false,
+  "title": "Movement library, inside the whole app",
+  "state": "ready",
+  "summary": "The movement library, now part of the whole Form app instead of a separate design. Light pages, real 3D people, and one quiet shape and color for each body part. Open it from More, then Movements.",
+  "changes": [
+    "Light pages. Each body part has its own soft shape and color, always with its name, and pictures sit in even rows.",
+    "Switch between moving pictures and a compact list. The app remembers your choice, your filters and your place.",
+    "Choose by equipment, by body part, or by muscle: tap the body or tap a name. Filters work together, and when nothing matches it shows the closest way back.",
+    "Four levels, Gentle, Steady, Challenging and Extreme, each explained in a sentence. Extreme can be left out.",
+    "Every movement shows its steps from easiest to hardest, what changes, and when to move up or go back. Seven movements were added to fill gaps.",
+    "What it works: which muscles do most, help or hold you steady, what they do in daily life, and a body that lights up when you tap.",
+    "Add a movement to today's real workout, see it there, undo it, and come back to the same place.",
+    "Searching for something that hurts sends you to a doctor or physical therapist, not to a list of movements."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Movements, in pictures",
+      "path": "?gallery=1&page=app&chrome=0&at=library"
+    },
+    {
+      "title": "Movements, as a list",
+      "path": "?gallery=1&page=app&chrome=0&at=library&state=list"
+    },
+    {
+      "title": "Choose a muscle",
+      "path": "?gallery=1&page=app&chrome=0&at=library-muscle"
+    },
+    {
+      "title": "Choose how hard",
+      "path": "?gallery=1&page=app&chrome=0&at=library-level"
+    },
+    {
+      "title": "A movement: goblet squat",
+      "path": "?gallery=1&page=app&chrome=0&at=movement&id=goblet-squat"
+    },
+    {
+      "title": "A movement: push-up, with steps in both directions",
+      "path": "?gallery=1&page=app&chrome=0&at=movement&id=push-up"
+    },
+    {
+      "title": "An Extreme movement",
+      "path": "?gallery=1&page=app&chrome=0&at=movement&id=single-leg-squat"
+    },
+    {
+      "title": "Where it opens from: More",
+      "path": "?gallery=1&page=app&chrome=0&at=more"
+    },
+    {
+      "title": "Movements at the largest text",
+      "path": "?gallery=1&page=app&chrome=0&at=library&text=ax2"
+    },
+    {
+      "title": "A movement at the largest text",
+      "path": "?gallery=1&page=app&chrome=0&at=movement&id=goblet-squat&text=ax2"
+    }
+  ]
+}
