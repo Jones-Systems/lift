@@ -3,9 +3,9 @@
   "new": true,
   "title": "Form as one working app",
   "state": "ready",
-  "summary": "Every part of Form in one app, with one sample person, one plan and one history. Start on Today and go anywhere. Screens that only hold a place say so at the top.",
+  "summary": "Every part of Form in one app, with one sample person, one plan and one history. Every area is designed now. Start on Today and go anywhere.",
   "changes": [
-    "Designed: Today, the plan and week, the workout, progress, goals and learning, body and health, short sessions and reminders, membership and settings, when things go wrong, and the movement library. People and the coach still only hold a place.",
+    "Every area is now designed inside the app: Today and the plan, the workout, progress, goals and learning, body and health, people, groups and the coach, short sessions and reminders, membership and settings, when things go wrong, and the movement library.",
     "Today is home: your week, today's workout and Start on the first screen. Start goes straight into the workout.",
     "In the workout, a new movement plays twice, then your cues take over and the person moves to a small square. Tap either one to switch. The set, weight and Log buttons never move.",
     "Last time always shows as a log: the day, then each set with reps and weight.",
@@ -16,7 +16,10 @@
     "What you say is hard or sore is kept in one place. Nothing in the app suggests what you can’t do or what hurts. What you’d rather not do is never suggested, but stays yours to choose. What you can do with help comes with the help beside it.",
     "One matching set of sign-in buttons: Google, Apple, Facebook and email with a password. This preview doesn’t really sign you in.",
     "Train in more than one place? Switch between At home, At a gym and Outdoors on Today, and the workout changes to fit, with Undo.",
-    "Say what’s sore by tapping the body, and see what today becomes before you agree. A fever offers rest, never a lighter workout."
+    "Say what’s sore by tapping the body, and see what today becomes before you agree. A fever offers rest, never a lighter workout.",
+    "The workout has a warm-up you can skip, a rest that tells you what to pick up next, and changes you can undo: lighter, swap, later, one set fewer or skip.",
+    "Groups: see who started today, cheer with one tap, chat, and choose what each group sees. A trainer or therapist sees only what you switch on.",
+    "Body weight is kept in one place, shown on Progress and added from one sheet. You can choose not to keep it."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -54,6 +57,18 @@
     {
       "title": "Rest",
       "path": "?gallery=1&page=app&chrome=0&at=workout&state=rest"
+    },
+    {
+      "title": "Warm-up",
+      "path": "?gallery=1&page=app&chrome=0&at=warm-up"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=timed"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=app&chrome=0&at=pause"
     },
     {
       "title": "Change the workout",
@@ -102,6 +117,26 @@
     {
       "title": "Your group",
       "path": "?gallery=1&page=app&chrome=0&at=group"
+    },
+    {
+      "title": "What a group sees",
+      "path": "?gallery=1&page=app&chrome=0&at=group-manage"
+    },
+    {
+      "title": "Start or join a group",
+      "path": "?gallery=1&page=app&chrome=0&at=find-group"
+    },
+    {
+      "title": "Trainer or therapist",
+      "path": "?gallery=1&page=app&chrome=0&at=trainer"
+    },
+    {
+      "title": "What Coach knows about you",
+      "path": "?gallery=1&page=app&chrome=0&at=about-you"
+    },
+    {
+      "title": "Coach, over a workout",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&coach="
     },
     {
       "title": "Body and health",

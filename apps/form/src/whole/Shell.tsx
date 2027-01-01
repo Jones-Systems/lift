@@ -1,5 +1,5 @@
 // The frame around every screen: tabs, full-screen moments, sheets, Coach, the workout strip, and what just changed.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, View, useWindowDimensions } from 'react-native';
 import { SimulatedChrome } from '../variants/a/frame';
 import { L, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../variants/a/theme';
@@ -34,7 +34,7 @@ function Frame({ first, onScreen }: { first?: string; onScreen?: (name: string) 
 }
 
 function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string) => void }) {
-  const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy, scale } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]);
+  const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy, scale } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]), [pins, setPins] = useState<Record<string, number>>({}), pin = useCallback((key: string, height: number) => setPins((was) => (was[key] === height ? was : { ...was, [key]: height })), []), page = nav.stacks[nav.tab].at(-1);
   const top = nav.sheet ?? nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1), name = s.first ? 'first' : nav.coach ? 'coach' : top?.name ?? 'today';
   useEffect(() => { onScreen?.(name); }, [name, onScreen]);
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
@@ -46,11 +46,11 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
   const dock = size.tabs + SAFE_BOTTOM + trouble + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;
   return <View testID="form-app" style={styles.app}>
     <Behind hidden={covered || over}>
-      {TAB_IDS.filter((id) => id === nav.tab || visited.includes(id)).map((id) => <Stack key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} spot={{ place: 'page', top: SAFE_TOP + space.s8, bottom }} />)}
+      {TAB_IDS.filter((id) => id === nav.tab || visited.includes(id)).map((id) => <Stack key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} pin={pin} spot={{ place: 'page', top: SAFE_TOP + space.s8, bottom }} />)}
       {strip ? <Strip up={trouble} /> : null}
       {trouble && !covered ? <View style={[styles.trouble, { bottom: size.tabs + SAFE_BOTTOM }]}><TroubleLine height={trouble} /></View> : null}
       <Tabs />
-      <View style={[styles.coachSpot, { bottom: dock + space.s12 + (screens[nav.stacks[nav.tab].at(-1)?.name ?? '']?.lift ?? 0) }]}><CoachButton /></View>
+      <View style={[styles.coachSpot, { bottom: Math.max(dock + (screens[page?.name ?? '']?.lift ?? 0), pins[page?.key ?? ''] ?? 0) + space.s12 }]}><CoachButton /></View>
     </Behind>
     {covered ? <Behind hidden={over} cover><Stack routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE_TOP + space.s4, bottom: SAFE_BOTTOM + space.s12 + trouble }} />{trouble ? <View style={[styles.trouble, styles.troubleFoot]}><TroubleLine height={trouble} /></View> : null}</Behind> : null}
     {s.notice && !over ? <NoticeBar key={s.notice.id} bottom={dock + space.s12} high={covered} /> : null}
@@ -63,10 +63,10 @@ function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string)
 const Screen = ({ route }: { route: Route }) => { const { Component } = screens[route.name]; return <Catch><Component p={route.p} /></Catch>; };
 
 /** Every screen stays as it was left, so going back finds the same scroll and the same open rows. */
-function Stack({ routes, showing, spot, cover }: { routes: Route[]; showing: boolean; cover?: boolean; spot: Omit<Spot, 'showing' | 'canBack'> }) {
+function Stack({ routes, showing, spot, cover, pin }: { routes: Route[]; showing: boolean; cover?: boolean; pin?: (key: string, height: number) => void; spot: Omit<Spot, 'showing' | 'canBack' | 'pin'> }) {
   const styles = useStyles(), { s } = useForm(), clear = !s.nav.sheet && !s.nav.coach, first = useRef(routes[0]?.key);
   return <View style={[styles.fill, !showing && styles.gone]}>{routes.map((route, i) => {
-    const last = i === routes.length - 1, body = <SpotContext.Provider value={{ ...spot, showing: showing && last && (clear || !!cover), canBack: i > 0 || !!cover }}><Screen route={route} /></SpotContext.Provider>;
+    const last = i === routes.length - 1, body = <SpotContext.Provider value={{ ...spot, showing: showing && last && (clear || !!cover), canBack: i > 0 || !!cover, ...(pin && { pin: (height: number) => pin(route.key, height) }) }}><Screen route={route} /></SpotContext.Provider>;
     return <View key={route.key} style={[styles.fill, !last && styles.gone]}>{route.key === first.current && !cover ? body : <Arrive side={cover ? 0 : 28} rise={cover ? 28 : 0} style={styles.fill}>{body}</Arrive>}</View>;
   })}</View>;
 }
