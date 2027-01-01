@@ -68,7 +68,7 @@ function Step({ x, w, on, now, fresh }: { x: number; w: number; on: boolean; now
   const place = useAnimatedStyle(() => ({ width: wide.value, transform: [{ translateX: left.value }] }));
   const filled = useAnimatedStyle(() => ({ opacity: fill.value }));
   const lit = useAnimatedStyle(() => ({ opacity: halo.value, transform: [{ scaleX: 1 + halo.value * 0.25 }] }));
-  const light = deep ? c.glow : c.green, off = deep ? '#7fa79b' : easier ? c.faint : '#b9cabf';
+  const light = deep ? c.glow : c.green, off = deep ? c.deepLine : easier ? c.faint : '#b9cabf';
   return (
     <Reanimated.View style={[p.step, { backgroundColor: now ? 'transparent' : off }, now && { borderWidth: dim.sessionParts.step.borderWidth, borderColor: light }, place]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, margin: now ? -1.5 : 0 }, filled]} />
@@ -80,7 +80,7 @@ function Mark({ x, d, item, index, now }: { x: number; d: number; item: Item; in
   const { c, reduce, text } = useLook(), deep = useDeep(), left = useSharedValue(x), done = isDone(item) && !item.out;
   useEffect(() => { left.value = withTiming(x, { duration: reduce ? 0 : 420, easing: rise }); }, [left, reduce, x]);
   const place = useAnimatedStyle(() => ({ transform: [{ translateX: left.value }] }));
-  const full = now || done, light = deep ? c.glow : c.green, back = now ? light : done ? (deep ? c.deepLine : c.wash) : 'transparent';
+  const full = now || done, light = deep ? c.glow : c.green, back = now ? light : done ? (deep ? c.lamp : c.wash) : 'transparent';
   const ink = now ? (deep ? c.onGlow : c.onGreen) : deep ? (done ? c.glow : c.onDeepSoft) : done ? c.green : c.soft;
   return (
     <Reanimated.View style={[p.mark, { width: d, height: d, borderRadius: d / 2, top: (RAIL - d) / 2, backgroundColor: back, borderWidth: full ? 0 : 1.5, borderColor: deep ? c.onDeepSoft : c.soft }, place]}>
@@ -108,10 +108,10 @@ export function Rail({ run, at, width, onJump, active, fresh, current }: { run: 
 export function LampLight({ id }: { id: string }) {
   const { c, easier } = useLook();
   if (easier) return null;
-  return <Svg width="100%" height="100%"><Defs><RadialGradient id={id} cx="82%" cy="6%" rx="95%" ry="62%"><Stop offset="0" stopColor="#2c6b5d" stopOpacity={0.95} /><Stop offset="0.5" stopColor={c.deepLift} stopOpacity={0.6} /><Stop offset="1" stopColor={c.deep} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>;
+  return <Svg width="100%" height="100%"><Defs><RadialGradient id={id} cx="82%" cy="6%" rx="95%" ry="62%"><Stop offset="0" stopColor={c.lamp} stopOpacity={0.95} /><Stop offset="0.5" stopColor={c.lamp} stopOpacity={0.3} /><Stop offset="1" stopColor={c.lamp} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>;
 }
 
-/** Light standing in the deep side like water in a glass. `level` 1 fills the screen, 0 leaves it dark. Its edge stays faint, because it passes behind words. */
+/** Light standing in the deep side like water in a glass. `level` 1 fills the screen, 0 leaves it at the foot. Its edge stays faint, because it passes behind words. */
 export function LightLevel({ level, height, low, breathe }: { level: SharedValue<number>; height: number; /** How far from the foot it rests at 0. */ low: number; breathe: boolean }) {
   const { c, easier, reduce } = useLook(), air = useSharedValue(1);
   useEffect(() => {
@@ -127,12 +127,12 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
       {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: dim.sessionParts.lightLevel.borderTopWidth, borderTopColor: dim.sessionParts.lightLevel.borderTopColor }} /> : (
         <>
           <Svg width="100%" height="100%"><Defs><LinearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#285e51" stopOpacity={0} /><Stop offset="0.122" stopColor="#285e51" stopOpacity={0.35} /><Stop offset="0.124" stopColor="#285e51" stopOpacity={0.92} /><Stop offset="0.6" stopColor="#1f554a" stopOpacity={0.92} /><Stop offset="1" stopColor="#184a40" stopOpacity={0.92} />
+            <Stop offset="0" stopColor={c.pool} stopOpacity={0} /><Stop offset="0.122" stopColor={c.pool} stopOpacity={0.35} /><Stop offset="0.124" stopColor={c.pool} stopOpacity={0.92} /><Stop offset="0.6" stopColor={c.pool} stopOpacity={0.92} /><Stop offset="1" stopColor={c.poolFoot} stopOpacity={0.92} />
           </LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#stand)" /></Svg>
           <Reanimated.View style={[p.horizon, { top: tall * 0.123 - edge, height: edge * 2 }, glow]}>
             <Svg width="100%" height="100%"><Defs>
-              <RadialGradient id="horizon" cx="50%" cy="50%" rx="62%" ry="50%"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0.13} /><Stop offset="0.5" stopColor="#d9cf9c" stopOpacity={0.05} /><Stop offset="1" stopColor="#d9cf9c" stopOpacity={0} /></RadialGradient>
-              <LinearGradient id="line" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0} /><Stop offset="0.5" stopColor="#f3dca6" stopOpacity={0.2} /><Stop offset="1" stopColor="#f3dca6" stopOpacity={0} /></LinearGradient>
+              <RadialGradient id="horizon" cx="50%" cy="50%" rx="62%" ry="50%"><Stop offset="0" stopColor={c.poolEdge} stopOpacity={0.5} /><Stop offset="0.5" stopColor={c.poolEdge} stopOpacity={0.2} /><Stop offset="1" stopColor={c.poolEdge} stopOpacity={0} /></RadialGradient>
+              <LinearGradient id="line" x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor={c.poolEdge} stopOpacity={0} /><Stop offset="0.5" stopColor={c.poolEdge} stopOpacity={0.9} /><Stop offset="1" stopColor={c.poolEdge} stopOpacity={0} /></LinearGradient>
             </Defs><Rect width="100%" height="100%" fill="url(#horizon)" /><Rect x="0" y={edge - 0.75} width="100%" height={1.5} fill="url(#line)" /></Svg>
           </Reanimated.View>
         </>
@@ -142,7 +142,7 @@ export function LightLevel({ level, height, low, breathe }: { level: SharedValue
 }
 
 export type Rect4 = { x: number; y: number; w: number; h: number };
-/** The gold button closes into a line of light, passes faintly behind the words and lights up the set's own step. */
+/** The green button closes into a line of light, passes faintly behind the words and lights up the set's own step. */
 export function Flight({ from, to, onDone }: { from: Rect4; to: Rect4; onDone: () => void }) {
   const { c } = useLook(), thin = useSharedValue(0), t = useSharedValue(0), lit = useSharedValue(1), end = useRef(onDone); end.current = onDone;
   useEffect(() => {
@@ -186,7 +186,7 @@ export function BigStepper({ value, unit, spoken, what, onStep, testID }: { valu
   );
 }
 
-/** One plain answer on the deep side. The chosen one darkens, so it reads whatever light stands behind it. */
+/** One plain answer on the deep side. The chosen one fills, so it reads whatever light stands behind it. */
 export function FeelRow({ title, brief: small, selected, onPress, testID }: { title: string; /** A shorter label, for three beside each other. */ brief?: string; selected: boolean; onPress: () => void; testID: string }) {
   const { c, reduce } = useLook(), on = useSharedValue(selected ? 1 : 0);
   useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 240, easing: rise }); }, [on, reduce, selected]);

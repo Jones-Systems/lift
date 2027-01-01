@@ -1,4 +1,4 @@
-// The trainer's side of the table: the deep screens, where something is explained and the person answers to it.
+// The trainer's side of the table: the sage screens, where something is explained and the person answers to it.
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -96,7 +96,7 @@ function Ahead() {
         {large ? null : <><View style={[p.stopLine, { backgroundColor: c.deepLine }]} /><Reanimated.View style={[p.stopLamp, { width: cell }, lamp]}><View style={[p.lamp, { backgroundColor: c.glow }]} /></Reanimated.View></>}
         {AHEAD.map((s, i) => (
           <Pressable key={s.id} testID={`ahead-${s.id}`} accessibilityRole="tab" accessibilityState={{ selected: at === i }} aria-selected={at === i} onPress={() => setAt(i)} style={[p.stop, large ? p.stopWide : p.fill]}>
-            {large ? null : <View style={p.dotSpace}><View style={[p.dot, { backgroundColor: c.onDeepSoft }]} /></View>}
+            {large ? null : <View style={p.dotSpace}><View style={[p.dot, { backgroundColor: at === i ? c.glow : c.onDeepSoft }]} /></View>}
             <T role="label" tone={at === i ? 'glow' : 'soft'} style={large ? undefined : p.center}>{s.tab}</T>
           </Pressable>
         ))}

@@ -1,5 +1,5 @@
 // The look of the consultation in one place. Two sides of a table: the person's side is light, the trainer's side is
-// deep green. LETTERING swaps the whole flow between the formal serif and Form's house face without other edits.
+// a light sage. LETTERING swaps the whole flow between the formal serif and Form's house face without other edits.
 import { createContext, useContext } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useReduceMotion } from '../shared/motionProvider';
@@ -22,13 +22,14 @@ export const fontFiles = {
 const STANDARD = {
   wall: '#f8f5ec', wallEdge: '#eaf1ea', light: '#fff3d6', paper: '#fcfbf7', raised: '#fffefb',
   ink: '#193d38', soft: '#4a6761', faint: '#d6dfd4', edge: '#a9bcaf', green: '#0b6957', wash: '#dcebe2', onGreen: '#ffffff', mark: '#ffe9b8',
-  deep: '#12403a', deepLift: '#1b5249', onDeep: '#fbf7ec', onDeepSoft: '#c9dbd1', glow: '#f3dca6', onGlow: '#1c3a33', deepLine: '#3d6d63',
+  deep: '#dbe8e0', deepLift: '#cbddd3', onDeep: '#193d38', onDeepSoft: '#3f5d56', glow: '#0b6957', onGlow: '#ffffff', deepLine: '#9db8ab',
+  lamp: '#f1f6ee', pool: '#cfe0d6', poolFoot: '#d6e5dc', poolEdge: '#fffdf4',
   warn: '#fdf0dc', warnInk: '#6b3f0c', veil: 'rgba(10,32,28,0.45)',
 };
 export type Palette = typeof STANDARD;
 const EASIER: Palette = {
   ...STANDARD, wall: '#ffffff', wallEdge: '#ffffff', light: '#ffffff', paper: '#ffffff', raised: '#ffffff', ink: '#071f1b', soft: '#24423c', faint: '#7b928b', edge: '#7b928b',
-  green: '#075245', wash: '#cfe6da', deep: '#08302a', deepLift: '#11463d', onDeep: '#ffffff', onDeepSoft: '#e6f0ea', glow: '#ffe3a3', deepLine: '#86ada3',
+  green: '#075245', wash: '#cfe6da', deep: '#dcebe2', deepLift: '#c3dacd', onDeep: '#071f1b', onDeepSoft: '#24423c', glow: '#075245', deepLine: '#5f7f75',
 };
 
 export const gutter = 22;
@@ -61,7 +62,7 @@ export function useMakeLook(easier: boolean): Look {
   const preview = usePreviewTextScale() ?? 1;
   const scale = preview * (easier ? 1.16 : 1);
   const w = Math.min(width, 402);
-  const narrow = w < 350 ? 0.92 : 1;
+  const narrow = w < 350 || (w < 390 && scale > 1.6) ? 0.92 : 1;
   return {
     c: easier ? EASIER : STANDARD, easier, scale, reduce, width: w, height, short: height < 700, large: scale * fontScale > 1.3,
     text: (role) => {

@@ -12,7 +12,7 @@ export const settle = Easing.bezier(0.22, 0.8, 0.24, 1);
 /** Comes to rest softly. It never answers for a moment before the start, which a late first frame can ask for. */
 export const rise = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return 1 - (1 - x) ** 4; };
 
-/** Whether what is inside sits on the trainer's deep side. */
+/** Whether what is inside sits on the trainer's sage side. */
 const DeepContext = createContext(false);
 export const useDeep = () => useContext(DeepContext);
 export function OnDeep({ children, deep = true }: { children: ReactNode; deep?: boolean }) {

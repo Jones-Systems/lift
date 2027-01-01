@@ -1,5 +1,5 @@
 // The first consultation: a first meeting with a trainer, as an onboarding. The person answers on the light side of the
-// table; the trainer's deep side waits at the foot of the screen with a note of what was understood, and rises to fill
+// table; the trainer's sage side waits at the foot of the screen with a note of what was understood, and rises to fill
 // the screen when it is the trainer's turn to speak. It ends in a written summary that becomes the plan. Fictional and
 // local: nothing is saved or sent, and no workout starts by itself.
 import { useFonts } from 'expo-font';
@@ -169,7 +169,7 @@ function DeepLight() {
   const { c, easier } = useLook();
   if (easier) return null;
   return (
-    <Svg width="100%" height="100%"><Defs><RadialGradient id="lamp" cx="82%" cy="6%" rx="95%" ry="62%"><Stop offset="0" stopColor="#2c6b5d" stopOpacity={0.95} /><Stop offset="0.5" stopColor={c.deepLift} stopOpacity={0.6} /><Stop offset="1" stopColor={c.deep} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#lamp)" /></Svg>
+    <Svg width="100%" height="100%"><Defs><RadialGradient id="lamp" cx="82%" cy="6%" rx="95%" ry="62%"><Stop offset="0" stopColor={c.lamp} stopOpacity={0.95} /><Stop offset="0.5" stopColor={c.lamp} stopOpacity={0.3} /><Stop offset="1" stopColor={c.lamp} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#lamp)" /></Svg>
   );
 }
 
