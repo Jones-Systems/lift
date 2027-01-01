@@ -145,7 +145,9 @@ describe('privacy and determinism: no network, storage or model anywhere in src/
       const source = fs.readFileSync(path.join(POSE_DIR, name), 'utf8');
       expect({ name, hits: source.match(/\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|AsyncStorage|SecureStore|localStorage|indexedDB|expo-file-system/g) })
         .toEqual({ name, hits: null });
-      const imports = [...source.matchAll(/from\s+'([^']+)'/g)].map(m => m[1]);
+      // `import type` is erased when compiled, so it gives the module nothing to call.
+      const loaded = source.replace(/^import type [^;]*;/gm, '');
+      const imports = [...loaded.matchAll(/from\s+'([^']+)'/g)].map(m => m[1]);
       expect({ name, outside: imports.filter(spec => !spec!.startsWith('./')) }).toEqual({ name, outside: [] });
     }
   });
