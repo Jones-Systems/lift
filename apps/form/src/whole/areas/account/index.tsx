@@ -13,8 +13,8 @@ function More() {
     <Rows><Row icon="star" title="Membership" onPress={() => go('membership')} /><Row icon="settings" testID="more-settings" title="Settings" onPress={() => go('settings')} /><Row icon="circle-question-mark" title="Help" onPress={() => go('help')} /></Rows>
   </Page>;
 }
-const palettes: { id: PaletteId; label: string }[] = [{ id: 'day', label: 'Soft' }, { id: 'clear', label: 'High contrast' }];
-const texts: { id: TextSize; label: string }[] = [{ id: 'standard', label: 'Standard' }, { id: 'large', label: 'Large' }, { id: 'largest', label: 'Largest' }];
+const palettes: { id: PaletteId; label: string }[] = [{ id: 'day', label: 'Daylight' }, { id: 'clear', label: 'Bold' }, { id: 'evening', label: 'Soft evening' }];
+const texts: { id: TextSize; label: string }[] = [{ id: 'standard', label: 'Standard' }, { id: 'medium', label: 'Large' }, { id: 'large', label: 'Larger' }, { id: 'largest', label: 'Largest' }];
 function Settings() {
   const { s, set, go, startFirst } = useForm(), { prefs, profile } = s, pref = (patch: Partial<typeof prefs>) => set((f) => ({ ...f, prefs: { ...f.prefs, ...patch } }));
   return <Page testID="settings" title="Settings">

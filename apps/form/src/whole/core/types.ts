@@ -31,16 +31,17 @@ export type Params = Readonly<Record<string, string>>;
 export type Route = { name: string; p: Params; key: string };
 export type Nav = { tab: TabId; stacks: Record<TabId, Route[]>; /** Full-screen moments, on top of the tabs. */ covers: Route[]; sheet: Route | null; coach: boolean };
 
+export type FirstMove = { id: string; name?: string; sets: number; amount: number; /** One amount for each set, when they differ. */ amounts?: number[]; unit: 'reps' | 'seconds'; why?: string; instead?: string };
 /** What first launch hands over. Every onboarding design gives the same thing. */
 export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
-  moves: { id: string; name?: string; sets: number; amount: number; unit: 'reps' | 'seconds'; why?: string; instead?: string }[];
+  moves: FirstMove[];
   onHold: boolean; /** What they can’t do, can do with help, and would rather not. */ limits?: string[]; helped?: string[]; rather?: string[];
-  /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
-  textSize?: TextSize; palette?: PaletteId;
-  /** A sore spot is new, severe or getting worse: it waits until someone has looked at it, while the rest of the plan goes on. Left out, it follows `onHold`. */ check?: boolean;
-  /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
-  /** The plan for each other place someone trains, when they train in more than one. */ places?: { name: string; moves: FirstResult['moves'] }[];
+  /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** One of them is new, severe or getting worse, so it waits until someone has looked at it, even when the rest of the plan goes on. */ check?: boolean;
+  /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
+  textSize?: TextSize; palette?: PaletteId; /** Pictures hold still. */ calm?: boolean; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
+  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; moves: FirstMove[] }[];
+  /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
 };
 
 /** The facts a change can touch, and Undo puts back. */

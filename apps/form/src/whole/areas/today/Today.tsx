@@ -30,7 +30,7 @@ export function Today() {
         {w && !done ? <Txt tone="soft">{`${w.minutes} minutes\n${plural(w.moves.length, 'movement')}\n${plural(sets, 'set')}`}</Txt> : next ? <Txt tone="soft">{`Next: ${next.name}, ${sayDay(next.date).toLowerCase().startsWith('t') ? sayDay(next.date).toLowerCase() : longDay(next.date)}`}</Txt> : null}
       </View>
     </View>
-    {hold ? <Note kind="care" icon="shield-check" title="Check with a doctor first">One of your health answers means it is safest to ask before you start. You can read your plan in the meantime.</Note>
+    {hold ? <Note kind="care" icon="shield-check" title="Check with a doctor first">{`One of your health answers means it is safest to ask before you start.${shown ? ' You can read your plan in the meantime.' : ' Your plan is made around it once you have been seen.'}`}</Note>
       : live ? <Button testID="start" icon="play" label="Back to your workout" onPress={() => start()} />
       : w && !done ? <Button testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={() => start(w)} />
       : next ? <Button testID="start" kind="quiet" style={styles.light} label={`See ${next.name}`} onPress={() => go('day', { id: next.id })} /> : null}
