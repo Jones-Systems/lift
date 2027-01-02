@@ -33,7 +33,7 @@ export const SetRow = ({ id, set, onChange, testID = 'fix-' }: { id: string; set
 function Logged({ live }: { live: Live }) {
   const { s, set } = useForm(), styles = useStyles(), [open, setOpen] = useState<string | null>(null), { units } = s.profile, moves = live.moves.filter((m) => live.done[m.key]?.length); if (!moves.length) return <Txt tone="soft">Nothing logged yet.</Txt>;
   return <View style={styles.log}>{moves.map((m) => <View key={m.key}><Txt role="bodyStrong">{nameOf(m.id)}</Txt>{live.done[m.key].map((x, i) => { const key = `${m.key}-${i}`, on = open === key; return <View key={key}>
-    <Tap testID={`logged-${i}`} label={`Set ${i + 1}, ${saySet(x, m.id, units)}. Correct it`} open={on} onPress={() => setOpen(on ? null : key)} style={styles.set}><Txt role="meta" tone="soft" style={sizes.setName}>{`Set ${i + 1}`}</Txt><Txt role="bodyStrong" digits style={styles.grow}>{saySet(x, m.id, units)}</Txt><Icon name={on ? 'chevron-up' : 'pencil'} tone="soft" box={size.iconSmall} /></Tap>
+    <Tap testID={`logged-${i}`} label={`Set ${i + 1}, ${saySet(x, m.id, units)}. Correct it`} open={on} onPress={() => setOpen(on ? null : key)} style={styles.set}><Txt role="meta" tone="soft" style={sizes.setName}>{`Set ${i + 1}`}</Txt><Txt role="bodyStrong" style={styles.grow}>{saySet(x, m.id, units)}</Txt><Icon name={on ? 'chevron-up' : 'pencil'} tone="soft" box={size.iconSmall} /></Tap>
     {on ? <SetRow id={m.id} set={x} onChange={(next) => set((f) => correctSet(f, m.key, i, next))} /> : null}</View>; })}</View>)}</View>;
 }
 export function Pause() {
