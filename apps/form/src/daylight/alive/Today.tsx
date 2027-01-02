@@ -29,7 +29,7 @@ import { Act, Choose, Pad, Word } from './words';
 /** An easy one to look at on a day off. */
 const EASY = ['standing-march', 'hip-hinge', 'wall-push-up', 'hammer-curl'];
 export function Today(_: { p: Params }) {
-  const { s, go, home, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, short: low1 } = useLook(), { top } = useSpot(), showing = useShowing(), scroller = useRef<ScrollView>(null), { units, onHold: hold, name } = s.profile;
+  const { s, go, home, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, short, roomy } = useLook(), low1 = short || roomy, { top } = useSpot(), showing = useShowing(), scroller = useRef<ScrollView>(null), { units, onHold: hold, name } = s.profile;
   const [day, setDay] = useState<string>(TODAY), here = s.nav.tab === 'today'; useEffect(() => { if (!here) setDay(TODAY); }, [here]);
   const today = day === TODAY, w = workoutOn(s, day), is = dayIs(s, day), log = loggedOn(s, day), next = nextWorkout(s), late = waiting(s), { live } = s, going = !!live && today, easy = EASY.find((id) => fits(s, id)) ?? EASY[0];
   const moves = going ? live.moves : is === 'done' && log ? log.moves.map((m, i) => ({ ...m, key: `${m.id}-${i}` })) : w?.moves ?? [], logged = is === 'done' && !going;

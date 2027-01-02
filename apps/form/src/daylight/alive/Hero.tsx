@@ -30,7 +30,7 @@ export function Hero({ above, title, life, number, unit, say, facts = [], id, be
       <Animated.View pointerEvents="none" style={[styles.number, { transform: [{ translateY: down.number }] }]}>{number === null ? null : <Count to={number} as={as} cap={1} say={say} again={again} tone={tone} />}<Animated.View style={{ opacity: down.words, transform: [{ translateX: go.side.interpolate({ inputRange: [0, 1], outputRange: [0, off.x] }) }, { translateY: go.side.interpolate({ inputRange: [0, 1], outputRange: [0, off.y] }) }] }}><Txt role="sectionTitle" tone={tone} maxFontSizeMultiplier={1.3} style={{ maxWidth: room }}>{unit}</Txt>{roomy ? null : few.map((x) => <Txt key={x} role="bodyStrong" tone={soft} digits style={{ maxWidth: room }}>{x}</Txt>)}</Animated.View></Animated.View>
       <Animated.View pointerEvents="box-none" style={[styles.person, { transform: [{ translateX: go.right }, { translateY: down.person }] }]}><Stand id={id} w={box.w} h={box.h} warm names={names} beat={beat} onSwipe={onSwipe} onTap={onPerson} tapLabel={onPerson ? 'See how to do it' : undefined} /></Animated.View>
     </View>
-    {roomy && facts.length ? <View style={styles.title}>{facts.map((x) => <Txt key={x} role="bodyStrong" tone={soft} digits>{x}</Txt>)}</View> : null}
+    {roomy && facts.length ? <View style={styles.title}>{facts.slice(0, 1).map((x) => <Txt key={x} role="bodyStrong" tone={soft} digits>{x}</Txt>)}</View> : null}
     {children}
   </View>;
 }
