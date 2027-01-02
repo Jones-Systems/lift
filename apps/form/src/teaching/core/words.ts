@@ -133,8 +133,10 @@ const line = 'The signs for this part go here.', rest = 'More signs for this par
 export const helpDraft = 'This is a short draft list. It doesn’t cover every sign. If you’re worried, call 911 or get help now.';
 /** The app's own emergency words, unchanged. */
 const named = (...ids: readonly string[]) => ids.map((id) => signById(id)!.name);
+/** Each line goes under what it says to do, so a change to the app's words can't leave one under the wrong heading. */
+const fallen = signById('fall')!.steps, calls = (x: string) => x.startsWith('Call 911');
 export const helpCards: Record<HelpId, HelpCard> = {
   everyone: { title: 'Stop and get help', call911: named(...wholeBody) },
-  fall: { title: 'After a fall', call911: signById('fall')!.steps.slice(-1), more: rest }, back: { title: 'Back', call911: named('saddle', 'bladder'), more: rest }, 'one-side': { title: 'One side weaker', call911: named('speech'), more: rest },
+  fall: { title: 'After a fall', call911: fallen.filter(calls), medical: fallen.filter((x) => !calls(x)), more: rest }, back: { title: 'Back', call911: named('saddle', 'bladder'), more: rest }, 'one-side': { title: 'One side weaker', call911: named('speech'), more: rest },
   'ankle-foot': { title: 'Ankle, calf and foot', more: line }, hip: { title: 'Hip', more: line }, knee: { title: 'Knee', more: line }, 'shoulder-arm': { title: 'Shoulder and arm', more: line }, 'after-hard': { title: 'After hard exercise', more: line },
 };
