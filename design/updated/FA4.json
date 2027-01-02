@@ -4,7 +4,7 @@
   "title": "See yourself",
   "state": "ready",
   "style": "standard",
-  "news": "New: the first check as left beside right. Pick the picture that looks like you, with your camera or without it.",
+  "news": "New: the first check as left beside right. Pick the picture that looks like you, with your camera or without it. New tonight: the short lessons after your results now open, and each begins with what you answered.",
   "choices": [
     {
       "id": "beside",
@@ -37,7 +37,7 @@
     "“Something hurts” stays in view while you move, and one tap skips a check.",
     "The results lead with where each exercise starts. Nothing in the plan changes until you say so, and Undo puts it back.",
     "The body scan is optional, asks your height first, gives two ranges, can give no result, and changes nothing in the plan.",
-    "All seven checks are kept here on purpose, to compare with the short set. Every result, clip and length is made up. No camera opens, nobody has been timed, and no clinician or trainer has approved the checks."
+    "All seven checks are kept here on purpose, to compare with the short set. Every result, clip and length is made up. No camera opens, nobody has been timed, and no clinician or trainer has approved the checks or the draft lessons."
   ],
   "screens": [
     {
@@ -379,6 +379,14 @@
     {
       "title": "Progress, with every pair",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=progress&state=applied"
+    },
+    {
+      "title": "A short lesson, from your result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=lesson&state=applied&lesson=ankles&from=check&saw=You%20saw%20that%20your%20left%20knee%20reached%20the%20wall%20from%20further%20back%20than%20your%20right."
+    },
+    {
+      "title": "A short lesson, from its own question",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=lesson&state=applied&lesson=lineup"
     }
   ],
   "build": {
