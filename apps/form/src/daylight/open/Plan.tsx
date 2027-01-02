@@ -21,13 +21,13 @@ import { k, SAFE, sizes } from './tokens';
 export function Plan(_: { p: Params }) {
   const { s, set, go, mine } = useForm(), styles = useStyles(), { roomy } = useLook(), h = useStage(k.ready), [kept] = mine('today', todayStart), day = kept.day || (workoutOn(s, TODAY) ? TODAY : nextWorkout(s)?.date ?? TODAY), w = workoutOn(s, day), from = monday(TODAY), log = loggedOn(s, day), [open, setOpen] = useState<string | null>(null), moves = log?.moves ?? w?.moves ?? [], first = moves[0]?.id ?? 'hip-hinge', shown = w?.moves.find((m) => m.key === open)?.id ?? first, days = trainingDays(s), heavy = heavyDays(s);
   // While the week is being changed, the two weeks sit in plain view above the panel.
-  const scroller = useRef<ScrollView>(null), at = useRef(0), editing = s.nav.sheet?.name === 'edit-week', was = useRef(editing);
+  const scroller = useRef<ScrollView>(null), [at, setAt] = useState(0), editing = s.nav.sheet?.name === 'edit-week', was = useRef(editing);
   useEffect(() => { setOpen(null); }, [day]);
-  useEffect(() => { if (!editing && !was.current) return undefined; was.current = editing; const timer = setTimeout(() => scroller.current?.scrollTo({ y: editing ? h + at.current - SAFE.top - space.s8 : 0, animated: true }), 60); return () => clearTimeout(timer); }, [editing, h]);
+  useEffect(() => { if (!at || (!editing && !was.current)) return undefined; was.current = editing; const timer = setTimeout(() => scroller.current?.scrollTo({ y: editing ? h + at - SAFE.top - space.s8 : 0, animated: true }), 60); return () => clearTimeout(timer); }, [at, editing, h]);
   return <Leads testID="plan" scroller={scroller} mat={{ id: shown, h, top: SAFE.top - space.s8, warm: !!open, tags: !!open, quiet: true, onTap: () => go('movement', { id: shown }) }} onMat={roomy ? null : <View pointerEvents="none" style={styles.name}><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{moves.length ? nameOf(shown) : 'A day to rest'}</Txt></View>}>
     <View style={styles.top}>
       <View style={styles.head}><View style={styles.grow}><Txt role="pageTitle" accessibilityRole="header">Your plan</Txt><Txt role="meta" tone="soft">{days.length ? `${days.map((d) => d[0].toUpperCase() + d.slice(1)).join(', ')} · about ${usualMinutes(s)} min${heavy.length ? ` · heavier ${heavy.map((d) => d[0].toUpperCase() + d.slice(1)).join(', ')}` : ''}` : 'No days chosen yet'}</Txt></View><Button small kind="quiet" icon="calendar-days" testID="edit-week" label="Change" spoken="Change your week" onPress={() => go('edit-week')} /></View>
-      <View onLayout={(e) => { at.current = e.nativeEvent.layout.y; }} style={styles.weeks}><Days onPage from={from} at={day} onDay={(d) => set((f) => openDay(f, d))} /><Days onPage from={addDays(from, 7)} at={day} letters={false} onDay={(d) => set((f) => openDay(f, d))} /></View>
+      <View onLayout={(e) => { setAt(e.nativeEvent.layout.y); }} style={styles.weeks}><Days onPage from={from} at={day} onDay={(d) => set((f) => openDay(f, d))} /><Days onPage from={addDays(from, 7)} at={day} letters={false} onDay={(d) => set((f) => openDay(f, d))} /></View>
     </View>
     <OneDay day={day} open={open} onOpen={setOpen} />
   </Leads>;
