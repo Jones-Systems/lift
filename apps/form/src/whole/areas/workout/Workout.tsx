@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, View } from 'react-native';
 import { haptic } from '../../../features/shared/motion';
+import { TextScaleOverride } from '../../../variants/a/theme';
 import { allDone, countSets, cuesFor, endRest, logSet, markSeen, nameOf, pause, plural, resume, setDraft, setsDone } from '../../core/facts';
 import { useWorkout } from '../../core/live';
 import { helpFor } from '../../core/care';
@@ -103,7 +104,7 @@ function Under({ live }: { live: Live }) {
       <View style={styles.bar}>
         <Tap testID="pause" label={`Pause. ${clock(away - live.startedAt)} so far`} onPress={open} style={styles.clock}><View style={styles.pause}><View style={styles.pauseBar} /><View style={styles.pauseBar} /></View><Txt role="bodyStrong" digits>{clock(away - live.startedAt)}</Txt></Tap>
         <View style={styles.barEnd}>{done ? null : <LiveButton coach={coach} onStart={start} />}
-          <Button small kind="quiet" label="Change" spoken="Change this workout" testID="change" onPress={() => go('change')} style={styles.change} /><CoachButton small /></View>
+          <TextScaleOverride fontScale={Math.min(scale, WORDY)}><Button small kind="quiet" label="Change" spoken="Change this workout" testID="change" onPress={() => go('change')} style={styles.change} /></TextScaleOverride><CoachButton small /></View>
       </View>
       <Trail live={live} />
       {done ? <View style={styles.end}><Txt role="display">{count ? 'That’s everything' : 'Nothing logged yet'}</Txt><Txt role="button">{count ? `${plural(count, 'set')} logged in ${live.name.toLowerCase()}.` : 'You skipped every movement. That’s all right.'}</Txt></View>
