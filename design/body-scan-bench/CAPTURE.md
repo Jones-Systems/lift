@@ -6,7 +6,7 @@ with no result from 16 to 4 of 80. But it **did not pass** our rule. When the ca
 it lost 2 readings of 45, and arm error rose for some groups.
 
 Brightening **only after a photo fails** kept most of the gain (16 to 5) and lost no readings. We thought of it after seeing these
-results, so it still has to be confirmed on new people before anything is built.
+results, so it had to be confirmed on new people. **It since passed that test:** see [RETAKE.md](RETAKE.md).
 
 | Idea | Result | Verdict |
 |---|---|---|

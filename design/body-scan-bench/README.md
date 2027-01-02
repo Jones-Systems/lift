@@ -9,6 +9,7 @@ See [One check by the person](ANCHOR.md) for what typed height costs and what a 
 See [The whole LiDAR map](DEPTH.md) for what depth could add, and why today's wrist correction needs a real phone check.
 See [Views](VIEWS.md) for why a second angle, a knee raise or a seated photo did not clear the bar.
 See [Capture](CAPTURE.md) for what the camera and the live guide could do to get a better photo.
+See [Second try](RETAKE.md) for taking a brighter photo only after a weak one, which passed on new people.
 
 ```sh
 ./run.sh <work folder>                       # original sets, camera only
@@ -38,6 +39,7 @@ Each noise test repeats the estimates on the same photos. Keep the work folder p
 | `score.py`, `real.py` | Compare with the truth and print the tables |
 | `surface.py` | Projects the visible surface of a drawn person at the points Vision found |
 | `draw_capture.py`, `score_capture.py` | Redraw a photo with one thing about the capture changed, and compare it with the original |
+| `retake.py` | Draws new people, takes a brighter second photo after a weak one, and prints pass or fail |
 | `capture_geometry.py` | Moves the phone or the arms around points already read, without drawing |
 | `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
 | `anchor_natural.py`, `anchor.py`, `anchor_sitting.py` | Draw ordinary people; score typed-height error, one check by the person, and sitting height |
