@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { movementById } from '../../movements/data/movements';
 import { helpFor, suitable } from '../../whole/core/care';
-import { addDays, dayIds, longDay, shortDate, TODAY } from '../../whole/core/dates';
-import { addMove, countSets, fewerNow, lastTime, moveWorkout, nameOf, plural, removeMove, sayLoad, setsDone, setSets, setTime, skipMove, swapMove, swapNow, timesDone, workoutOn } from '../../whole/core/facts';
+import { addDays, dayIds, longDay, monday, shortDate, TODAY } from '../../whole/core/dates';
+import { addMove, beginWorkout, countSets, fewerNow, lastTime, markSeen, moveWorkout, nameOf, plural, removeMove, sayLoad, setsDone, setSets, setTime, skipMove, swapMove, swapNow, timesDone, todays, workoutOn } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { DayId, Facts, Params, PlannedMove, SetGoal } from '../../whole/core/types';
@@ -67,8 +67,8 @@ function GearWord({ p }: { p: Params }) {
 function KindWord({ p }: { p: Params }) {
   const { s } = useForm(), w = s.workouts.find((x) => x.id === p.id), others = otherKinds(s, w), [id, setId] = useState(w?.id ?? 'rest'), to = others.find((x) => x.id === id), day = w ? w.date : TODAY, free = freeDay(s, day);
   const make = (f: Facts) => (to ? moveWorkout(f, to.id, day) : id === 'rest' && w ? restInstead(f, w) : f), when = capital(onDay(day, shortDate)), word = to ? to.name : id === 'rest' ? 'a rest day' : w!.name, show = to ?? (id === 'rest' ? null : w);
-  const said = to ? `${when} is ${to.name}.${w ? ` ${w.name} moves to ${longDay(to.date)}.` : ''}` : w ? `${when} is a rest day. ${w.name} moves to ${longDay(free)}.` : '';
-  const list: Choice[] = [...(w ? [{ id: w.id, text: w.name, sub: `${w.minutes} minutes`, on: id === w.id }] : []), ...others.map((x) => ({ id: x.id, text: x.name, sub: `${x.minutes} minutes. ${w ? 'They change places' : `Planned for ${longDay(x.date)}`}`, on: id === x.id })), { id: 'rest', text: 'a rest day', sub: w ? `${w.name} moves to ${longDay(free)}` : undefined, on: id === 'rest' }];
+  const said = to ? `${when} is ${to.name}.${w ? ` ${w.name} moves to ${onDay(to.date, shortDate)}.` : ''}` : w ? `${when} is a rest day. ${w.name} moves to ${longDay(free)}.` : '';
+  const list: Choice[] = [...(w ? [{ id: w.id, text: w.name, sub: `${w.minutes} minutes`, on: id === w.id }] : []), ...others.map((x) => ({ id: x.id, text: x.name, sub: `${x.minutes} minutes. ${w ? `${w.name} moves to ${onDay(x.date, shortDate)}` : `Comes from ${onDay(x.date, shortDate)}`}`, on: id === x.id })), { id: 'rest', text: 'a rest day', sub: w ? `${w.name} moves to ${longDay(free)}` : undefined, on: id === 'rest' }];
   return <Shell lines before={`${when} is`} word={word} draft={{ make, said }} effect={show ? <Effect before={[]} after={show.moves} /> : undefined}><Choices label="What to do" onPick={setId} list={list} /></Shell>;
 }
 /** In or out, as a list. New ones suit this person; the rest stay out of sight. */
@@ -84,8 +84,8 @@ function MovesWord({ p }: { p: Params }) {
 }
 function WhenWord({ p }: { p: Params }) {
   const { s } = useForm(), w = s.workouts.find((x) => x.id === p.id)!, [date, setDate] = useState(w.date), there = date === w.date ? undefined : workoutOn(s, date), make = (f: Facts) => moveWorkout(f, w.id, date), name = capital(onDay(date, shortDate));
-  return <Shell list before={`${w.name} is`} word={date === TODAY ? 'today' : name === 'Tomorrow' ? 'tomorrow' : `on ${longDay(date)}`} after={there ? `${there.name} moves to ${longDay(w.date)}` : undefined} draft={date === w.date ? null : { make, said: `${w.name} is ${onDay(date, shortDate)} now.${there ? ` ${there.name} takes its place.` : ''}` }}>
-    <Choices label="Which day" onPick={setDate} list={Array.from({ length: 12 }, (_, i) => addDays(TODAY, i)).filter((d) => d === w.date || !workoutOn(s, d)?.done).map((d) => { const x = workoutOn(s, d); return { id: d, text: d === TODAY ? 'Today' : longDay(d), sub: x && x.id !== w.id ? `${shortDate(d)}. Changes places with ${x.name}` : shortDate(d), on: d === date }; })} /></Shell>;
+  return <Shell list before={`${w.name} is`} word={date === TODAY ? 'today' : name === 'Tomorrow' ? 'tomorrow' : `on ${longDay(date)}`} after={there ? `${there.name} moves to ${onDay(w.date, shortDate)}` : undefined} draft={date === w.date ? null : { make, said: `${w.name} is ${onDay(date, shortDate)} now.${there ? ` ${there.name} moves to ${onDay(w.date, shortDate)}.` : ''}` }}>
+    <Choices label="Which day" onPick={setDate} list={Array.from({ length: 12 }, (_, i) => addDays(TODAY, i)).filter((d) => d === w.date || !workoutOn(s, d)?.done).map((d) => { const x = workoutOn(s, d); return { id: d, text: d === TODAY ? 'Today' : longDay(d), sub: x && x.id !== w.id ? `${shortDate(d)}. ${x.name} moves to ${onDay(w.date, shortDate)}` : shortDate(d), on: d === date }; })} /></Shell>;
 }
 function TimeWord({ p }: { p: Params }) {
   const { s } = useForm(), w = s.workouts.find((x) => x.id === p.id)!, [n, setN] = useState<number | null>(w.time ? minutesAt(w.time) : null), make = (f: Facts) => setTime(f, w.id, n === null ? undefined : clockAt(n));
@@ -94,8 +94,16 @@ function TimeWord({ p }: { p: Params }) {
 }
 function DaysWord() {
   const { s } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), was = trainingDays(s), [days, setD] = useState<DayId[]>(was), make = (f: Facts) => (days.join() === was.join() ? f : setDays(f, days)), rest = 7 - days.length, sorted = dayIds.filter((d) => days.includes(d));
-  return <Shell lines before="I train" word={days.length === 7 ? 'every day' : sayDays(sorted)} after={rest === 1 ? 'One rest day' : rest ? `${capital(numberWord(rest))} rest days` : 'No rest days'} note={rest < 2 ? 'Muscles get stronger on the days between. Two rest days a week work well for most people.' : undefined} draft={days.length ? { make, said: `You train on ${sayDays(sorted)} now.` } : null}>
+  const next = make(s), kept = days.join() === was.join();
+  return <Shell lines before="I train" word={days.length === 7 ? 'every day' : sayDays(sorted)} after={rest === 1 ? 'One rest day' : rest ? `${capital(numberWord(rest))} rest days` : 'No rest days'} note={rest < 2 ? 'Muscles get stronger on the days between. Two rest days a week work well for most people.' : undefined} draft={days.length ? { make, said: `You train on ${sayDays(sorted)} now.` } : null}
+    effect={<WeekMade f={next} was={kept ? undefined : s} />}>
     <View style={styles.week}>{dayIds.map((d) => { const on = days.includes(d); return <Tap key={d} role="checkbox" chosen={on} label={dayName(d)} testID={`day-${d}`} onPress={() => { if (!on || days.length > 1) setD(on ? days.filter((x) => x !== d) : [...days, d]); }} style={[styles.dayTap, on && styles.dayOn]}><Cap max={1.2}><Txt role={narrow && !roomy ? 'caption' : 'bodyStrong'} tone={on ? 'onAction' : 'ink'}>{dayName(d).slice(0, 3)}</Txt></Cap></Tap>; })}</View></Shell>;
+}
+/** The week those days make: every workout by name with its movements, and the rest days between. What is new to a day is marked. */
+function WeekMade({ f, was }: { f: Facts; /** Before the change. */ was?: Facts }) {
+  const styles = useStyles(), { narrow, roomy } = useLook(), start = addDays(monday(TODAY), 7);
+  return <View style={styles.made}><Txt role="bodyStrong" tone="soft">A week then looks like this</Txt>{dayIds.map((d, i) => { const date = addDays(start, i), w = workoutOn(f, date), fresh = !!was && !!w && workoutOn(was, date)?.name !== w.name; return <View key={d} style={[styles.madeDay, !w && styles.madeRest]}>
+    <Txt role={w ? 'bodyStrong' : 'meta'} tone={w ? 'ink' : 'soft'} style={roomy ? undefined : styles.madeName}>{narrow || roomy ? dayName(d).slice(0, 3) : dayName(d)}</Txt>{w ? <><View style={[styles.madeWords, fresh && styles.madeNew]}><Txt role="bodyStrong">{w.name}</Txt></View>{roomy || narrow ? null : <View style={styles.madePics}>{w.moves.slice(0, 3).map((m, n) => <View key={m.key} style={n ? styles.madeLap : undefined}><Pic id={m.id} box={k.mini} plain start /></View>)}</View>}</> : <Txt role="meta" tone="soft">rest</Txt>}</View>; })}</View>;
 }
 function HeavyWord() {
   const { s } = useForm(), was = heavyDays(s), on = trainingDays(s), [days, setD] = useState<DayId[]>(was), sorted = on.filter((d) => days.includes(d)), make = (f: Facts) => (sorted.join() === was.join() ? f : setHeavy(f, sorted)), next = coming(make(s)), seen = next.find((w) => w.moves.some((m) => m.sets.some((x) => x.load))), m = seen?.moves.find((x) => x.sets.some((y) => y.load)), one = m?.sets.at(-1);
@@ -142,8 +150,8 @@ const kinds: Record<string, (x: { p: Params }) => ReactNode> = { minutes: Minute
 /** Words that belong to one workout, or to the one under way. */
 const ofWorkout = ['minutes', 'gear', 'moves', 'when', 'time', 'set', 'swap'];
 export function WordPage({ p }: { p: Params }) {
-  const { s, back } = useForm(), Kind = kinds[p.kind], w = s.workouts.find((x) => x.id === p.id), m = w?.moves.find((x: PlannedMove) => x.key === p.key), gone = !Kind || (ofWorkout.includes(p.kind) && !w) || (['set', 'swap'].includes(p.kind) && !m) || (p.kind === 'now' && !s.live?.moves[s.live.at]);
-  useEffect(() => { if (gone) back(); }, [gone, back]);
+  const { s, set, back, go } = useForm(), /** Opened by its address, with no workout open: it opens one first, so the word has something to change. */ [cold] = useState(() => p.kind === 'now' && !s.live && !!todays(s) && !todays(s)!.done), Kind = kinds[p.kind], w = s.workouts.find((x) => x.id === p.id), m = w?.moves.find((x: PlannedMove) => x.key === p.key), gone = !Kind || (ofWorkout.includes(p.kind) && !w) || (['set', 'swap'].includes(p.kind) && !m) || (p.kind === 'now' && !s.live?.moves[s.live.at]);
+  useEffect(() => { if (!gone) return; back(); if (!cold) return; set((f) => { const x = beginWorkout(f, todays(f)!, Date.now() - 42_000); return x.live ? markSeen(x, x.live.moves[0].key) : x; }); go('workout'); go('word', { kind: 'now' }); }, [gone, cold, back, set, go]);
   return gone ? null : <Kind p={p} />;
 }
 
@@ -151,5 +159,6 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   page: { flex: 1, backgroundColor: wash.aqua }, fill: { flex: 1 }, top: { paddingHorizontal: space.s8, minHeight: size.target }, scroll: { paddingHorizontal: k.gutter, paddingBottom: space.s24, gap: space.s16 }, middle: { flexGrow: 1, justifyContent: short || roomy ? 'flex-start' : 'center', paddingHorizontal: k.gutter, paddingTop: 0, paddingBottom: space.s16, gap: space.s24 },
   sentence: { gap: space.s4 }, context: { minHeight: 0 }, word: { alignSelf: 'flex-start' }, note: { marginTop: space.s8 }, control: { paddingHorizontal: k.gutter, paddingTop: space.s8, paddingBottom: space.s12, gap: space.s8 }, foot: { paddingHorizontal: k.gutter, paddingTop: space.s8 },
   kinds: { gap: space.s12 }, lists: { gap: space.s16 }, field: { backgroundColor: c.panel }, acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8, paddingTop: space.s8 }, onePic: { alignItems: 'flex-start' },
+  made: { gap: 0 }, madeDay: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: k.mini + space.s8, borderTopWidth: k.hair, borderTopColor: c.stageDeep }, madeRest: { minHeight: k.restLine }, madeName: { width: k.pic + k.mini + space.s4 }, madeWords: { flexShrink: 1, paddingHorizontal: k.markPad, borderRadius: k.markRadius }, madeNew: { backgroundColor: wash.glow }, madePics: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }, madeLap: { marginLeft: k.miniLap },
   week: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', gap: space.s4 }, dayTap: { flex: roomy ? undefined : 1, minWidth: k.actionGap * 3, minHeight: k.track.height, paddingHorizontal: roomy ? space.s12 : 0, borderRadius: k.cornerRadius, alignItems: 'center', justifyContent: 'center', backgroundColor: c.panel }, dayOn: { backgroundColor: c.action },
 }));

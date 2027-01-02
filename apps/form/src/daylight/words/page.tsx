@@ -13,6 +13,9 @@ import { bar, k } from './tokens';
 export const SAFE_TOP = L.viewport.safeTop, SAFE_BOTTOM = L.viewport.safeBottom;
 /** The say line and the room under it. */
 export const BASE = bar.pill + SAFE_BOTTOM + bar.lift;
+/** A set on a small phone needs the room of the say line, so it folds into one round button beside Log. */
+export const foldsFor = (page: string, short: boolean) => short && page === 'workout';
+export const FOLDED = SAFE_BOTTOM + bar.lift;
 /** What the frame gives every page: say something, listen, and tell it how tall the dock is, so an answer sits just above it. */
 export const Voice = createContext<{ say: (words: string) => void; listen: () => void; dock: (tall: number) => void }>({ say: () => {}, listen: () => {}, dock: () => {} });
 export const useVoice = () => useContext(Voice);

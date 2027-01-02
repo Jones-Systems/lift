@@ -24,7 +24,7 @@ export function Slider({ label, value, min, max, step, say, onChange, testID, bi
     <View testID={testID} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: say(value) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onChange(clamp(value + (e.nativeEvent.actionName === 'increment' ? step : -step)))}
       onLayout={(e) => { wide.current = Math.max(1, e.nativeEvent.layout.width - room); }} {...pan.panHandlers} style={[styles.track, big ? k.track : k.thin, big && styles.trackBig]}>
       <View pointerEvents="none" style={[styles.room, { left: 0, right: room }]}><View style={[styles.fill, { width: `${part * 100}%` }]} /></View>
-      <View pointerEvents="none" style={[styles.room, { left: big ? k.knobIn : k.thinIn, right: room - (big ? k.knobIn : k.thinIn) }]}><View style={[styles.knob, big ? k.knob : k.thinKnob, { left: `${part * 100}%` }]}><View style={styles.grip} /><View style={styles.grip} /></View></View>
+      <View pointerEvents="none" style={[styles.room, { left: big ? k.knobIn : k.thinIn, right: room - (big ? k.knobIn : k.thinIn) }]}><View style={[styles.knob, big ? k.knob : k.thinKnob, { left: `${part * 100}%` }]} /></View>
     </View>
     <IconButton bare={!big} icon="plus" label={`More, ${label}`} testID={testID ? `${testID}-up` : undefined} disabled={value >= max} onPress={() => onChange(clamp(value + step))} />
   </View>{ends ? <View style={styles.ends}><Txt role="meta" tone="soft">{ends[0]}</Txt><Txt role="meta" tone="soft">{ends[1]}</Txt></View> : null}</View>;
@@ -49,7 +49,7 @@ export function Effect({ before, after }: { before: readonly PlannedMove[]; afte
 const useStyles = makeStyles(({ c }) => ({
   grow: { flex: 1, minWidth: 0 }, slider: { gap: space.s8 }, slideRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, ends: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: size.target + space.s16 },
   track: { flex: 1, backgroundColor: c.quiet, overflow: 'hidden', justifyContent: 'center' }, trackBig: { backgroundColor: c.panel }, room: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' }, fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: wash.aquaDeep, minWidth: k.track.height / 2 },
-  knob: { position: 'absolute', backgroundColor: c.action, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: k.gripGap }, grip: { ...k.grip, backgroundColor: c.onAction, ...k.pressed },
+  /* A plain round handle: white, with a green edge. Nothing is drawn on it, so it can't be read as a button. */ knob: { position: 'absolute', backgroundColor: wash.white, borderColor: c.action },
   choice: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: k.row, paddingVertical: space.s8 }, hair: { borderTopWidth: k.hair, borderTopColor: c.stageDeep }, press: k.pressed, tick: { width: k.tick, height: k.tick, borderRadius: k.tick / 2, borderWidth: k.under, borderColor: c.stageDeep, alignItems: 'center', justifyContent: 'center' }, tickOn: { backgroundColor: c.action, borderColor: c.action },
   effects: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s8, rowGap: space.s12 }, effect: { alignItems: 'center' },
 }));
