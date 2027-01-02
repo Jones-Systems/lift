@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readCoachContext } from '../../src/coach/context.js';
 import { installedAppView } from '../../src/schedule/installed-app.js';
 import { rejects, scheduleFixture } from './fixture.js';
 import { decodeSchedule } from './installed-app-decoder.js';
@@ -267,6 +268,21 @@ test('archiving a scheduled plan keeps its past days and makes older requests st
   f.within(() => f.domain.archivePlan(s.account, upper, 1));
   assert.deepEqual(before.map(day => day.planName), ['Upper']);
   assert.deepEqual(s.read('2027-03-02', '2027-03-05').days, before);
+});
+
+test('a coach read leaves another account’s archive on the live schedule clock', t => {
+  const start = '2027-03-03T15:00:00.000Z', f = scheduleFixture(t, start);
+  const { accountId } = f.two, plan = f.createPlan('Daily', undefined, f.two);
+  const template = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: plan.id }));
+  f.within(() => f.service.putTemplate(accountId, { expectedRevision: 0, zone: 'UTC', template }), f.two);
+  readCoachContext(f.domain, f.one.accountId, { message: 'Show my schedule', inputMode: 'text', zone: 'UTC' }, Date.parse(start));
+
+  f.setNow('2027-03-13T15:00:00.000Z');
+  const history = () => f.service.read(accountId, { from: '2027-03-03', to: '2027-03-12' }).days;
+  const before = history();
+  assert.equal(before.length, 10);
+  f.within(() => f.domain.archivePlan(accountId, plan.id, plan.revision), f.two);
+  assert.deepEqual(history(), before);
 });
 
 test('archiving a weekly plan keeps its completed workout and the sessions its move pushed back', t => {
