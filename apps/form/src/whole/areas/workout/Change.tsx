@@ -23,7 +23,7 @@ export function Change({ p }: { p: Params }) {
 }
 
 function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () => void }) {
-  const { s, back, go, set, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { narrow } = useLook(), m = live.moves[live.at], name = m ? nameOf(m.id) : '', units = s.profile.units, count = setsDone(live), warm = canWarm(live) ? warmUpFor(s, live.moves) : [], [kept, keep] = useKept();
+  const { s, back, go, set, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { narrow, roomy } = useLook(), m = live.moves[live.at], name = m ? nameOf(m.id) : '', units = s.profile.units, count = setsDone(live), warm = canWarm(live) ? warmUpFor(s, live.moves) : [], [kept, keep] = useKept();
   const act = (words: string, make: (f: Facts) => Facts) => () => { back(); change(words, make); };
   const list = <Whole live={live} onNow={(i) => act(`${nameOf(live.moves[i].id)} is now.`, (f) => bringNow(f, i))()} />;
   const ways: { id: string; icon: IconName; label: string; on: () => void }[] = m ? [
@@ -35,7 +35,7 @@ function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () 
     { id: 'skip', icon: 'chevrons-right', label: 'Skip it', on: act(`Skipped ${name}.`, skipMove) },
   ] : [];
   const now = m ? <Section key="now" title={name}><View style={styles.ways}>{ways.map((x) => <Button key={x.id} small kind="quiet" icon={narrow ? undefined : x.icon} testID={x.id} label={x.label} spoken={`${x.label}, ${name}`} onPress={x.on} style={styles.way} />)}</View>
-    <Rows><Row icon="shield-check" testID="hurts" tone="stop" title="Something hurts" sub="Stop first. We’ll help you decide." onPress={() => { set((f) => pause(f, Date.now())); go('sore', { from: 'workout', id: m.id }); }} /></Rows></Section> : null;
+    <Rows><Row icon={narrow && roomy ? undefined : 'shield-check'} testID="hurts" tone="stop" title="Something hurts" sub="Stop first. We’ll help you decide." onPress={() => { set((f) => pause(f, Date.now())); go('sore', { from: 'workout', id: m.id }); }} /></Rows></Section> : null;
   return <SheetBody testID="change-sheet">{whole ? [list, now] : [now, list]}
     <Section title="This workout"><Rows>
       {warm.length && !warmNow(s, kept.skips) ? <Row icon="activity" testID="warm-row" title="Warm up now" sub={`${warmMinutes(warm)} minutes, ${plural(warm.length, 'easy movement')}`} onPress={() => { set(warmAgain); back(); }} /> : null}
@@ -48,11 +48,14 @@ function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () 
   </SheetBody>;
 }
 
+/** With less room than this for each size of letter, "Do now" goes under the movement, so its name keeps the whole line. */
+const BESIDE = 340, REST_BESIDE = 400;
 /** Every movement with what was logged, and what is still to come. */
 function Whole({ live, onNow }: { live: Live; onNow: (index: number) => void }) {
-  const { s, go } = useForm(), styles = useStyles();
-  return <Section key="whole" title="The whole workout" testID="whole"><Rows>{live.moves.map((m, i) => { const sets = live.done[m.key] ?? [], now = i === live.at, name = nameOf(m.id), state = now ? 'Now' : i < live.at ? (sets.length ? 'Done' : 'Skipped') : 'Next up';
-    return <View key={m.key}><Row testID={`whole-${i}`} left={<Pic id={m.id} playing={now} />} title={name} sub={sets.length ? `${sets.length} of ${plural(m.sets.length, 'set')} logged` : i < live.at ? 'Skipped' : sayMove(m, s.profile.units)} right={now ? 'Now' : sets.length >= m.sets.length ? <Icon name="circle-check" tone="action" /> : i > live.at ? <Button small kind="quiet" label="Do now" spoken={`Do ${name} now`} testID={`now-${i}`} onPress={() => onNow(i)} /> : undefined} spoken={`${name}, ${state}`} />
+  const { s, go } = useForm(), styles = useStyles(), { roomy, narrow, width, scale } = useLook(), under = roomy || narrow || width / scale < BESIDE;
+  return <Section key="whole" title="The whole workout" testID="whole"><Rows>{live.moves.map((m, i) => { const sets = live.done[m.key] ?? [], now = i === live.at, name = nameOf(m.id), later = i > live.at && sets.length < m.sets.length, doNow = later ? <Button small kind="quiet" label="Do now" spoken={`Do ${name} now`} testID={`now-${i}`} onPress={() => onNow(i)} /> : undefined, state = now ? 'Now' : i < live.at ? (sets.length ? 'Done' : 'Skipped') : 'Next up';
+    return <View key={m.key}><Row testID={`whole-${i}`} left={<Pic id={m.id} playing={now} />} title={name} sub={sets.length ? `${sets.length} of ${plural(m.sets.length, 'set')} logged` : i < live.at ? 'Skipped' : sayMove(m, s.profile.units)} right={now ? 'Now' : sets.length >= m.sets.length ? <Icon name="circle-check" tone="action" /> : under ? undefined : doNow} spoken={`${name}, ${state}`} />
+      {under && doNow ? <View style={styles.logged}>{doNow}</View> : null}
       {sets.length ? <View style={styles.logged}><SetLines id={m.id} sets={sets} onPress={(x) => go('change', { part: 'sets', key: m.key, set: `${x}` })} /></View> : null}</View>; })}</Rows></Section>;
 }
 
@@ -85,8 +88,8 @@ export function FixSets({ id, sets, open, onOpen, onChange }: { id: string; sets
       {set.load || takesWeight(id) ? <Dial testID="fix-load" label="weight" value={weight} unit={unit} downOff={!set.load} onDown={() => onChange(open, { ...set, load: Math.max(0, (set.load ?? 0) - 5) || null })} onUp={() => onChange(open, { ...set, load: (set.load ?? 0) + 5 })} /> : null}</View></View> : null}</View>;
 }
 
-const useStyles = makeStyles(({ c, roomy, narrow }) => ({
+const useStyles = makeStyles(({ c, roomy, narrow, width, scale }) => { const stack = roomy || narrow || width / scale < REST_BESIDE; return {
   ways: { flexDirection: roomy ? 'column' : 'row', flexWrap: roomy ? 'nowrap' : 'wrap', gap: space.s8 }, way: { flexGrow: 1, flexBasis: roomy ? 'auto' : '45%', justifyContent: 'flex-start', minHeight: size.button, paddingHorizontal: narrow ? space.s12 : space.s16 },
-  logged: { paddingHorizontal: space.s16, paddingBottom: space.s12 }, grow: { flex: 1 }, rest: { flexDirection: roomy || narrow ? 'column' : 'row', alignItems: roomy || narrow ? 'stretch' : 'center', gap: space.s12, padding: space.s16 }, restDial: { flexGrow: 1, ...sizes.restDial },
+  logged: { paddingHorizontal: space.s16, paddingBottom: space.s12 }, grow: { flex: 1 }, rest: { flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'stretch' : 'center', gap: space.s12, padding: space.s16 }, restDial: { flexGrow: 1, ...sizes.restDial },
   fix: { backgroundColor: c.stage, borderRadius: size.card, padding: space.s16, gap: space.s8, marginTop: space.s8 }, dials: { flexDirection: roomy || narrow ? 'column' : 'row', gap: space.s16 },
-}));
+}; });
