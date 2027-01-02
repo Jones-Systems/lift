@@ -12,7 +12,7 @@ export const quiet: Letters = {
 /** The thin white line between two pictures. */
 export const GAP = 3;
 /** How much of the screen's height the pictures take. */
-export const share = { tall: 0.53, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.4, holdShort: 0.32, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
+export const share = { tall: 0.49, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.4, holdShort: 0.32, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
 export const at = {
   pair: { gap: GAP }, halfWide: { flex: 1, minWidth: 0 }, full: { width: '100%', height: '100%' },
   round: { width: 44, height: 44, borderRadius: 22 }, top: { left: 14, right: 14 }, count: { minHeight: 32, borderRadius: 16, paddingHorizontal: 12 },
@@ -27,7 +27,7 @@ export const at = {
 } as const;
 /** Where each check is worth looking at: how close, and the middle of it from the left and top, 0 to 1. Mirrored for the left. */
 type Crop = { zoom: number; x: number; y: number };
-export const crop: Record<CheckId, Crop> = { shoulders: { zoom: 1.2, x: 0.5, y: 0.05 }, hips: { zoom: 1.9, x: 0.42, y: 1 }, ankles: { zoom: 2.1, x: 0.74, y: 0.97 }, balance: { zoom: 1.7, x: 0.42, y: 0.95 }, chair: { zoom: 1.2, x: 0.5, y: 0.6 }, pushup: { zoom: 1, x: 0.5, y: 0.5 }, side: { zoom: 1, x: 0.5, y: 0.5 } };
+export const crop: Record<CheckId, Crop> = { shoulders: { zoom: 1.2, x: 0.5, y: 0.05 }, hips: { zoom: 1.8, x: 0.42, y: 0.92 }, ankles: { zoom: 2.1, x: 0.74, y: 0.97 }, balance: { zoom: 1.85, x: 0.42, y: 1 }, chair: { zoom: 1.2, x: 0.5, y: 0.6 }, pushup: { zoom: 1, x: 0.5, y: 0.5 }, side: { zoom: 1, x: 0.5, y: 0.5 } };
 /** The small ones to choose from show only the part that differs. */
 export const closer: Partial<Record<CheckId, Crop>> = { shoulders: { zoom: 1.45, x: 0.5, y: 0.02 }, hips: { zoom: 1.7, x: 0.4, y: 0.6 }, ankles: { zoom: 2.3, x: 0.72, y: 0.98 } };
 export const cropped: Crop = { zoom: 1.5, x: 0.5, y: 0 };

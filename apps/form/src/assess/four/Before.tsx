@@ -31,7 +31,7 @@ export function Before({ p }: { p: Params }) {
   // Only a clear no keeps standing on one leg in.
   if (step === 'steady') return <Ask {...frame} step="steady" tone="steady" title={BEFORE.steady} person={stood('aside')} across
     replies={STEADY.map((x) => ({ testID: `steady-${x.id}`, label: x.name, look: x.id === 'unsure' ? 'unsure' as const : undefined, onPress: () => { k.patch({ fell: x.id }); to('hurts'); } }))} />;
-  if (step === 'hurts') return <Spots {...frame} name="hurts" many title={BEFORE.hurts} line={gone.length ? `Then we’ll leave out ${listed(gone)}.` : hurts.length ? 'We’ll keep an eye on it.' : BEFORE.hurtsHelp} on={hurts} onPick={(id) => setHurts((was) => (was.includes(id) ? was.filter((y) => y !== id) : [...was, id]))}
+  if (step === 'hurts') return <Spots {...frame} name="hurts" many title={BEFORE.hurts} line={gone.length ? `Then we’ll leave these out: ${listed(gone)}.` : hurts.length ? 'We’ll keep an eye on it.' : BEFORE.hurtsHelp} on={hurts} onPick={(id) => setHurts((was) => (was.includes(id) ? was.filter((y) => y !== id) : [...was, id]))}
     next={<Button testID="hurts-next" label={hurts.length ? 'Next' : 'Nothing hurts'} onPress={() => { k.patch({ hurts }); to('near'); }} />} />;
   const near = [{ tone: 'move', id: 'check-shoulders', phase: 0.5 }, { tone: 'steady', id: figureOf(s, 'hips', 'right'), phase: 0 }, { tone: 'strong', id: figureOf(s, 'chair'), phase: 0 }] as const;
   return <View testID="check-before" style={styles.page}><ScrollView testID="check-before-scroll" contentContainerStyle={styles.scroll}>

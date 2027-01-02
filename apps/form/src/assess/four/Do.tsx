@@ -7,11 +7,12 @@ import type { Place } from '../../whole/core/care';
 import { Button, Buttons, Icon, Row, Slide, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Amount } from '../Amount';
+import { Muscles } from '../Muscles';
 import { AFTER, places, warnings } from '../before';
 import { askOf, checkById, checks, figureOf, forPerson, leftOut, type CheckId, type Side } from '../checks';
 import { cameraOffers, EFFORT_ASK, effortName, pickOf, sayAnswer, TAPE, type Answer, type Effort, type Said } from '../results';
 import { useCheck } from '../useCheck';
-import { Ask, Spots, Ways } from './Ask';
+import { Ask, Hurts, Spots, Ways } from './Ask';
 import { Hold } from './Hold';
 import { filmed, phaseAt, seen, stood } from './moves';
 import { AnswerShot, Captions, Duo, On, Plain, Sample, Screen, Shot, Steps, toneOf, useHigh, useWide } from './parts';
@@ -65,14 +66,14 @@ export function Do({ p }: { p: Params }) {
 
   if (step === 'show') return <On tone={tone}><Screen {...frame} testID="check-show" title={check.name} line={check.why} high={high}
     pictures={check.sided ? pair(true) : <Shot playing id={guide('left')} label={`${check.name}, shown by a person`} />}
-    footer={<><Button testID="show-next" label={once(id) ? 'Show me how' : 'Start with your left'} onPress={() => to('do', 'left')} />{ways}</>}>
-    <View style={styles.facts}><Txt><Txt role="bodyStrong">In daily life: </Txt>{part(check.life)}.</Txt><Txt><Txt role="bodyStrong">What it can change: </Txt>{part(check.changes)}</Txt></View></Screen></On>;
+    footer={<><Button testID="show-next" label={once(id) ? 'Show me how' : 'Start with your left'} onPress={() => to('do', 'left')} />{ways}</>} pinned={<Hurts onPress={() => to('where')} />}>
+    <Muscles id={guide('left')} /><View style={styles.facts}><Txt><Txt role="bodyStrong">In daily life: </Txt>{part(check.life)}.</Txt><Txt><Txt role="bodyStrong">What it can change: </Txt>{part(check.changes)}</Txt></View></Screen></On>;
 
   // The same person stays and turns from one side to the other.
-  if (step === 'do') return <On tone={tone}><Screen {...frame} scene={`${id}do`} testID="check-do" title={once(id) ? check.name : timed && id === 'balance' ? `Stand on your ${side} leg` : `Your ${side} side`} high={once(id) || side === 'left' ? mid : high}
+  if (step === 'do') return <On tone={tone}><Screen {...frame} scene={`${id}do`} testID="check-do" title={once(id) ? check.name : timed && id === 'balance' ? `Stand on your ${side} leg` : `Your ${side} side`} high={once(id) || side === 'left' ? (short ? low : mid) : high}
     pictures={<Shot playing id={guide(side)} label={`${check.name}, ${once(id) ? 'shown by a person' : `${side} side, shown by a person`}`} />}
-    footer={<><Button testID="do-next" icon={cam ? 'camera' : undefined} label={cam ? (once(id) ? 'Film it' : `Film your ${side}`) : timed ? 'Start' : once(id) ? 'I’ve done it' : `Done with my ${side}`} onPress={() => (timed || cam ? to('hold') : afterTry())} />{ways}</>}>
-    {easy ? <Txt role="bodyStrong">{check.easier}</Txt> : null}{cam && id === 'chair' ? <Txt role="bodyStrong">Turn the chair to face the phone.</Txt> : null}{once(id) || side === 'left' ? <Steps steps={check.steps} /> : <Txt tone="soft">The same again, on your other side.</Txt>}{check.effort ? null : <Txt style={styles.stopLine}>{check.stop}</Txt>}</Screen></On>;
+    footer={<><Button testID="do-next" icon={cam ? 'camera' : undefined} label={cam ? (once(id) ? 'Film it' : `Film your ${side}`) : timed ? 'Start' : once(id) ? 'I’ve done it' : `Done with my ${side}`} onPress={() => (timed || cam ? to('hold') : afterTry())} />{ways}</>} pinned={<Hurts onPress={() => to('where')} />}>
+    {short ? null : <Muscles id={guide(side)} />}{easy ? <Txt role="bodyStrong">{check.easier}</Txt> : null}{cam && id === 'chair' ? <Txt role="bodyStrong">Turn the chair to face the phone.</Txt> : null}{once(id) || side === 'left' ? <Steps steps={check.steps} /> : <Txt tone="soft">The same again, on your other side.</Txt>}{check.effort ? null : <Txt style={styles.stopLine}>{check.stop}</Txt>}</Screen></On>;
 
   if (step === 'hold') return <Hold key={side} id={id} side={side} sided={check.sided && !once(id)} figure={cam ? seen(s, 'you', id, side, filmed(id, side), filmed(id, side === 'left' ? 'right' : 'left')) : guide(side)} who={who} timed={timed} max={check.count?.max ?? 0} until={check.effort ? 'Stop with about three left in you' : 'Stop whenever you’re done'} onHurt={() => to('where')} at={p.sec ? Number(p.sec) : undefined} ended={p.ended === '1'}
     onBack={undoStep} onDone={(sec) => { if (timed) setGiven((g) => ({ ...g, [side]: sec })); afterTry(); }} />;
@@ -91,10 +92,11 @@ export function Do({ p }: { p: Params }) {
     const shown = (x: Side) => <Tap key={x} testID={`pick-${x}`} label={`${cap(x)}, ${sayAnswer(id, given[x])}. Change it`} chosen={turn === x} onPress={() => setAsking(x)} style={styles.fill}>
       <AnswerShot near check={id} side={x} who={who} answer={cam ? filmed(id, x) : given[x]} beside={cam ? filmed(id, other(x)) : given[other(x)]} />{turn === x ? <View pointerEvents="none" style={styles.edge} /> : null}</Tap>;
     const pick = (a: Answer) => { if (!turn) return; setGiven((g) => ({ ...g, [turn]: a })); setAsking(null); };
+    const dunno = <Button kind="quiet" testID="answer-unsure" label="Not sure" onPress={() => pick('unsure')} style={[unsure, styles.grow]} />, tape = id === 'ankles' ? <Button kind="quiet" testID="answer-tape" icon={short ? undefined : 'ruler'} label={short && !roomy ? 'Use a tape' : TAPE.open} spoken={TAPE.open} onPress={() => to('tape')} style={styles.grow} /> : null;
     return <Screen {...frame} testID="check-answer" step={`${id}answer`} title={turn ? askOf(check, turn) : 'Your left and your right'} line={turn ? undefined : 'Tap a side to change it.'} high={turn ? low : high} tight
       pictures={<><Duo high={turn ? low : high} wide={wide}>{[shown('left'), shown('right')]}</Duo>{cam ? <Sample /> : null}</>}
       captions={short && turn ? null : <Captions items={(['left', 'right'] as const).map((x) => ({ title: cap(x), sub: given[x] === undefined ? (turn === x ? 'Which one looks like you?' : 'Next') : cap(sayAnswer(id, given[x])), testID: `said-${x}` }))} />}
-      footer={turn ? <View style={id === 'ankles' && !roomy ? styles.two : styles.list}><Button kind="quiet" testID="answer-unsure" label="Not sure" onPress={() => pick('unsure')} style={[unsure, styles.grow]} />{id === 'ankles' ? <Button kind="quiet" testID="answer-tape" icon="ruler" label={TAPE.open} onPress={() => to('tape')} style={styles.grow} /> : null}</View> : <Button testID="answer-next" label="That’s what I saw" onPress={() => to('after')} />}>
+      footer={turn ? (roomy ? <>{dunno}{tape}</> : <View style={styles.two}>{dunno}{tape}</View>) : <Button testID="answer-next" label="That’s what I saw" onPress={() => to('after')} />}>
       {turn ? <View style={styles.tiles}>{check.choices.map((x) => <Tap key={x.id} role="radio" testID={`answer-${x.id}`} label={x.label} chosen={pickOf(id, given[turn]) === x.id} onPress={() => pick(x.id)} style={styles.tile}>
         <View style={styles.tilePic}><AnswerShot near tile check={id} side={turn} answer={x.id} beside={x.id} />{pickOf(id, given[turn]) === x.id ? <View style={styles.tick}><Icon name="check" tone="onAction" box={size.iconSmall} /></View> : null}</View>
         <View style={roomy ? styles.fill : undefined}><Txt role="bodyStrong" style={roomy ? undefined : styles.tileWords}>{x.label}</Txt></View></Tap>)}</View> : null}
@@ -110,7 +112,7 @@ export function Do({ p }: { p: Params }) {
     return <Screen {...frame} testID={tape ? 'check-tape' : 'check-answer'} title={tape ? TAPE.ask.replace('@ ', '') : 'Your left and your right'} line={tape ? (short ? undefined : 'Measure at the last place your knee still touched.') : cam && 'unsure' in offer ? offer.unsure : 'Change a number if it’s off.'} high={roomy || short ? low : mid} tight
       pictures={<><Duo high={roomy || short ? low : mid} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
       footer={saying('That’s right', () => { setGiven((g) => ({ ...g, left: value('left'), right: value('right') })); to('after'); }, () => { setGiven((g) => ({ ...g, ...neither })); to('after'); })}>
-      <View style={roomy ? styles.under : styles.beside}>{(['left', 'right'] as const).map((x) => <View key={x} style={[styles.amount, !roomy && styles.fill]}><Txt role="bodyStrong" style={styles.mid}>{cap(x)}</Txt><Amount testID={`sec-${x}`} label={`${tape ? 'Inches' : 'Seconds'}, ${x}`} value={value(x)} unit={tape ? 'inches' : 'seconds'} max={max} onChange={(n) => change(x, n)} /></View>)}</View></Screen>;
+      <View style={roomy ? styles.under : styles.beside}>{(['left', 'right'] as const).map((x) => <View key={x} style={[styles.amount, !roomy && styles.fill]}><Txt role="bodyStrong" style={styles.mid}>{cap(x)}</Txt><Amount testID={`sec-${x}`} label={`${tape ? 'Inches' : 'Seconds'}, ${x}`} value={value(x)} unit={tape ? (short ? 'in' : 'inches') : short ? 'sec' : 'seconds'} max={max} onChange={(n) => change(x, n)} /></View>)}</View></Screen>;
   }
 
   if (step === 'answer') {
@@ -146,7 +148,7 @@ export function Do({ p }: { p: Params }) {
     next={<><Button testID="where-next" label={hurt ? 'Leave it alone' : 'I’d rather not say'} onPress={() => to('alone')} /><Button kind="plain" small testID="where-unwell" label={AFTER.unwell} onPress={unwell} /></>} />;
 
   const hurts = hurt && !k.hurts.includes(hurt) ? [...k.hurts, hurt] : k.hurts, gone = checks.filter((c) => c.id !== id && !k.said[c.id] && !k.out[c.id] && leftOut(s, c.id, hurts));
-  return <Screen {...frame} camera={false} testID="check-alone" title="That one is over for today" line={gone.length ? `We’ll also leave out ${listed(gone.map((c) => c.name.toLowerCase()))}.` : 'We won’t ask you to do it again.'} high={mid} pictures={<On tone="room"><Shot id={stood('aside')} phase={0.001} label="Someone standing" /></On>}
+  return <Screen {...frame} camera={false} testID="check-alone" title="That one is over for today" line={gone.length ? `We’ll also leave these out: ${listed(gone.map((c) => c.name.toLowerCase()))}.` : 'We won’t ask you to do it again.'} high={mid} pictures={<On tone="room"><Shot id={stood('aside')} phase={0.001} label="Someone standing" /></On>}
     footer={<><Button testID="alone-next" label="Go on with the rest" onPress={() => { k.patch({ hurts }); finish({ state: 'hurt', ...(hurt ? { where: places.find((x) => x.id === hurt)!.name.toLowerCase() } : null) }, hurts); }} /><Button kind="quiet" testID="alone-stop" label="Stop for today" onPress={() => { k.patch({ hurts }); k.say(id, { state: 'hurt' }); k.remember({ draft: undefined }); stop(); }} /></>}>
     <Txt tone="soft">If it’s sudden, severe or getting worse, have it looked at before you train.</Txt><Button kind="plain" small testID="alone-help" label="When to get help" onPress={() => go('get-help')} style={styles.start} /></Screen>;
 
@@ -155,5 +157,5 @@ export function Do({ p }: { p: Params }) {
 const useStyles = makeStyles(({ c, roomy, short }) => ({
   fill: { flex: 1, minWidth: 0 }, start: { alignSelf: 'flex-start' as const }, facts: { gap: space.s4, paddingTop: space.s8 }, stopLine: { paddingTop: space.s4 }, mid: { textAlign: 'center' as const },
   edge: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...at.edge, borderColor: c.action }, tiles: { flexDirection: roomy ? 'column' : 'row', ...at.tiles, marginHorizontal: -size.gutter, paddingTop: space.s8 }, tile: roomy ? { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingRight: space.s16 } : at.halfWide, tilePic: { ...(roomy ? at.tileRow : short ? at.tileShort : at.tile), overflow: 'hidden' }, tileWords: { ...at.tileWords, textAlign: 'center' as const }, tick: { position: 'absolute', ...at.tickSpot, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
-  beside: { flexDirection: 'row', gap: space.s16, paddingTop: space.s8 }, under: { gap: space.s16, paddingTop: space.s8 }, amount: { gap: space.s8 }, amountOne: { paddingTop: space.s12, paddingHorizontal: space.s32 }, list: { gap: space.s8 }, two: { flexDirection: 'row', gap: space.s8, justifyContent: 'center' }, grow: { flexGrow: 1 }, signs: { gap: space.s16, paddingBottom: space.s24 }, sign: { flexDirection: 'row', gap: space.s12, alignItems: 'center' }, dot: { ...at.dot, backgroundColor: c.stop },
+  beside: { flexDirection: 'row', gap: space.s16, paddingTop: space.s8 }, under: { gap: space.s16, paddingTop: space.s8 }, amount: { gap: space.s8 }, amountOne: { paddingTop: space.s12, paddingHorizontal: space.s32 }, list: { gap: space.s8 }, two: { flexDirection: roomy ? 'column' : 'row', gap: space.s8, justifyContent: 'center' }, grow: { flexGrow: 1 }, signs: { gap: space.s16, paddingBottom: space.s24 }, sign: { flexDirection: 'row', gap: space.s12, alignItems: 'center' }, dot: { ...at.dot, backgroundColor: c.stop },
 }));

@@ -7,13 +7,13 @@
   "placeholders": true,
   "changes": [
     "After first launch there are two equal ways in: find your starting point, or start easy.",
-    "Left and right sit next to each other on every check. You pick the picture that looks like you, one side at a time.",
-    "The camera is your choice and can be switched at any step. You stand the phone up once, it saves a short clip of each side, and one slider moves both.",
-    "You decide what the clips show. The camera only offers a count for the chair and push-ups, and you can fix it.",
-    "The results, the plan and the next check use the same pairs: left beside right, before beside after, then beside now.",
-    "Nothing in the plan changes until you say so, and Undo puts it back.",
-    "The body scan is optional, gives two ranges, can give no result, and changes nothing in the plan.",
-    "Every result, clip and length is made up. No camera opens, nobody has been timed, and no clinician or trainer has approved the checks."
+    "Left and right sit next to each other on every check. You pick the picture that looks like you, or measure with your own tape.",
+    "Standing on one leg is only asked of someone who says they haven’t fallen or felt unsteady in the past year. A warning sign makes every workout wait.",
+    "The camera is your choice and can be switched at any step. It counts one thing, getting up from a chair, and you can fix it. Everything else you say yourself.",
+    "“Something hurts” stays in view while you move, and one tap skips a check.",
+    "The results lead with where each exercise starts. Nothing in the plan changes until you say so, and Undo puts it back.",
+    "The body scan is optional, asks your height first, gives two ranges, can give no result, and changes nothing in the plan.",
+    "All seven checks are kept here on purpose, to compare with the short set. Every result, clip and length is made up. No camera opens, nobody has been timed, and no clinician or trainer has approved the checks."
   ],
   "screens": [
     {
@@ -29,7 +29,7 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before"
     },
     {
-      "title": "Are you steady?",
+      "title": "Fallen or unsteady in the past year?",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=steady"
     },
     {
@@ -39,6 +39,10 @@
     {
       "title": "What to have nearby",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=near"
+    },
+    {
+      "title": "What to have nearby, without standing on one leg",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=near&state=unsteady"
     },
     {
       "title": "With the camera or without it",
@@ -105,6 +109,10 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=answer&left=fist&right=fingers&state=ready"
     },
     {
+      "title": "Knee to the wall: with a tape measure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=tape&state=ready"
+    },
+    {
       "title": "How was that?",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=after&left=fist&right=fingers&state=ready"
     },
@@ -129,6 +137,10 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=answer&state=done"
     },
     {
+      "title": "Stand on one leg, left out",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&state=unsteady"
+    },
+    {
       "title": "Up from a chair",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&state=ready"
     },
@@ -143,6 +155,10 @@
     {
       "title": "Up from a chair: hands",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=hands&state=ready"
+    },
+    {
+      "title": "Up from a chair: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=effort&state=ready"
     },
     {
       "title": "Up from a chair: how was that?",
@@ -193,7 +209,7 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=answer&state=camera"
     },
     {
-      "title": "Camera: when your foot came down",
+      "title": "Camera: seconds are yours to say",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=answer&state=filmed"
     },
     {
@@ -203,10 +219,6 @@
     {
       "title": "Camera: it couldn’t see me",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=unseen&state=camera"
-    },
-    {
-      "title": "Ways out",
-      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=out&state=ready"
     },
     {
       "title": "An easier way",
@@ -237,11 +249,19 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start&state=hold"
     },
     {
-      "title": "Left beside right",
+      "title": "After a warning sign",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start&state=warned"
+    },
+    {
+      "title": "Dizzy or unwell during a check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=signs&state=ready"
+    },
+    {
+      "title": "Where you start, left beside right",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=done"
     },
     {
-      "title": "Left beside right, filmed",
+      "title": "Where you start, filmed",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=filmed"
     },
     {
@@ -251,6 +271,14 @@
     {
       "title": "The camera missed one",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=unseen"
+    },
+    {
+      "title": "One left out, and why",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&id=balance&state=unsteady"
+    },
+    {
+      "title": "Measured with a tape",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&id=ankles&state=measured"
     },
     {
       "title": "Nothing known yet",
@@ -293,6 +321,10 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&state=applied"
     },
     {
+      "title": "Body scan: your height first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=height&state=applied"
+    },
+    {
       "title": "Body scan: face the phone",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=front&state=applied"
     },
@@ -303,6 +335,10 @@
     {
       "title": "Body scan: your two lengths",
       "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=result&state=applied"
+    },
+    {
+      "title": "Body scan: mark your reach",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=wall&state=applied"
     },
     {
       "title": "Body scan: no result",

@@ -39,10 +39,12 @@ export function Spots({ testID, title, line, on, onPick, many, name, next, foote
         {footer}</Arrive>
     </ScrollView><View style={[styles.foot, { paddingBottom: spot.bottom }]}>{next}</View><Bar {...top} /></View>;
 }
-/** In view for as long as someone is moving: it hurts, they can't, or they'd rather not. */
+/** In view for as long as someone is moving, at every text size. */
+export const Hurts = ({ onPress }: { onPress: () => void }) => <Button kind="plain" small testID="way-hurt" label="Something hurts" onPress={onPress} style={at.way} />;
+/** It hurts, they can't, or they'd rather not. With large text the first is pinned by the screen, and these two follow the words. */
 export function Ways({ onHurt, onCant, onSkip }: { onHurt: () => void; onCant: () => void; onSkip: () => void }) {
   const styles = useStyles(), { roomy } = useLook();
-  return <View style={roomy ? undefined : styles.ways}><Button kind="plain" small testID="way-hurt" label="Something hurts" onPress={onHurt} style={at.way} /><Button kind="plain" small testID="way-cant" label="I can’t" onPress={onCant} style={at.way} /><Button kind="plain" small testID="way-skip" label="Skip" spoken="I’d rather not do this one. Skip it" onPress={onSkip} style={at.way} /></View>;
+  return <View style={styles.ways}>{roomy ? null : <Hurts onPress={onHurt} />}<Button kind="plain" small testID="way-cant" label="I can’t" onPress={onCant} style={at.way} /><Button kind="plain" small testID="way-skip" label="Skip" spoken="I’d rather not do this one. Skip it" onPress={onSkip} style={at.way} /></View>;
 }
 const useStyles = makeStyles(({ c }) => ({
   page: { flex: 1 }, fill: { flex: 1 }, fillUp: { flexGrow: 1 }, scroll: { flexGrow: 1, paddingHorizontal: size.gutter }, top: { flexGrow: 1 }, beside: { flexDirection: 'row' }, half: { flex: 1.15, justifyContent: 'center' }, person: { flex: 1, marginRight: -size.gutter, minHeight: at.person }, words: { gap: space.s12, paddingBottom: space.s16 },

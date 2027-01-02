@@ -33,10 +33,10 @@ export function Backdrop({ room, tone }: { room?: boolean; tone?: keyof typeof f
 /** Room at the top of a picture that lies under the clock and the buttons, so nobody's head or hands do. */
 const Headroom = createContext(0);
 /** A person in a picture of any shape. `near` comes as close as the check needs. */
-export function Shot({ id, who = 'guide', near, phase, playing = false, check, side, label, tile, bare, cut }: { /** A small one to choose from: closer still. */ tile?: boolean; /** Nothing behind them. */ bare?: boolean; /** The feet fall outside the picture. */ cut?: boolean; /** The person, by name. */ id: string; who?: Who; near?: boolean; phase?: number; playing?: boolean; check?: CheckId; side?: Side; label?: string }) {
+export function Shot({ id, who = 'guide', near, phase, playing = false, check, side, label, tile, bare, cut, muscles }: { /** Shows the working muscles on someone held still, because the person looking is doing it right now. */ muscles?: boolean; /** A small one to choose from: closer still. */ tile?: boolean; /** Nothing behind them. */ bare?: boolean; /** The feet fall outside the picture. */ cut?: boolean; /** The person, by name. */ id: string; who?: Who; near?: boolean; phase?: number; playing?: boolean; check?: CheckId; side?: Side; label?: string }) {
   const styles = useStyles(), head = useContext(Headroom), c = cut ? cropped : near && check ? { ...crop[check], ...(tile ? closer[check] : null) } : null, x = c ? (side === 'left' ? 1 - c.x : c.x) : 0;
   return <View style={styles.shot}>{bare ? null : <Backdrop room={who === 'you'} tone={check && toneOf(check)} />}<View style={[styles.room, { top: head }]}>
-    <View style={[StyleSheet.absoluteFill, c && { width: `${c.zoom * 100}%`, height: `${c.zoom * 100}%`, left: `${-(c.zoom - 1) * x * 100}%`, top: `${-(c.zoom - 1) * c.y * 100}%` }]}><Person id={id} playing={playing} phase={phase} label={label} /></View></View></View>;
+    <View style={[StyleSheet.absoluteFill, c && { width: `${c.zoom * 100}%`, height: `${c.zoom * 100}%`, left: `${-(c.zoom - 1) * x * 100}%`, top: `${-(c.zoom - 1) * c.y * 100}%` }]}><Person muscles={who === 'guide' && (muscles || phase === undefined)} id={id} playing={playing} phase={phase} label={label} /></View></View></View>;
 }
 /** The person at the answer someone gave for one side. Not asked yet: they wait at the start. Not sure: words, and nobody posed as if we knew. */
 export function AnswerShot({ check, side, answer, beside, who = 'guide', near, tile, phase, playing }: { tile?: boolean; check: CheckId; side: Side; answer?: Answer; beside?: Answer; who?: Who; near?: boolean; phase?: number; playing?: boolean }) {
@@ -69,7 +69,7 @@ export function useHigh(kind: 'tall' | 'mid' | 'low' | 'hold' = 'tall') {
   return Math.round(height * (kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : kind === 'mid' ? (short ? share.midShort : share.mid) : short ? share.short : share.tall));
 }
 /** Pictures at the very top of the screen, under the clock. */
-export const Under = ({ top, high, children }: { top: number; high: number; children: ReactNode }) => <Headroom.Provider value={Math.min(top + space.s20, high * 0.2)}><View style={{ height: high }}>{children}</View></Headroom.Provider>;
+export const Under = ({ top, high, children }: { top: number; high: number; children: ReactNode }) => <Headroom.Provider value={Math.min(top + space.s20, high * 0.27)}><View style={{ height: high }}>{children}</View></Headroom.Provider>;
 export type Top = { /** "3 of 7", at the top. */ count?: string; onBack?: () => void; /** Stops for now. What is done is kept. */ onStop?: () => void; /** Shows the switch between camera and no camera. */ camera?: boolean };
 /** The way back, where they are, and the way out, over whatever is at the top. */
 export function Bar({ count, onBack, onStop, camera }: Top) {
@@ -80,8 +80,8 @@ export function Bar({ count, onBack, onStop, camera }: Top) {
     <View style={styles.ends}>{camera ? <CameraSwitch /> : null}{onStop ? <Round icon="x" label="Stop for now. What you did is kept" testID="check-stop" onPress={onStop} /> : null}</View></View>;
 }
 /** Pictures from edge to edge at the top, then a headline, a line, and what to do about it. */
-export function Screen({ testID, step = '', scene = step, pictures, high, captions, title, line, children, footer, tight, read, ...top }: Top & { /** Everything has to be read first, so the buttons come after it and not over it. */ read?: boolean;
-  testID: string; /** Changes when the words should come in again. */ step?: string; /** Changes when the pictures should. While it stays, the person moves over from what they were doing. */ scene?: string; pictures?: ReactNode; high?: number; captions?: ReactNode; title: string; line?: string; children?: ReactNode; footer?: ReactNode; tight?: boolean;
+export function Screen({ testID, step = '', scene = step, pictures, high, captions, title, line, children, footer, pinned, tight, read, ...top }: Top & { /** Everything has to be read first, so the buttons come after it and not over it. */ read?: boolean;
+  testID: string; /** Changes when the words should come in again. */ step?: string; /** Changes when the pictures should. While it stays, the person moves over from what they were doing. */ scene?: string; pictures?: ReactNode; high?: number; captions?: ReactNode; title: string; line?: string; children?: ReactNode; footer?: ReactNode; /** With large text, stays in view under the first button. */ pinned?: ReactNode; tight?: boolean;
 }) {
   const styles = useStyles(), spot = useSpot(), { roomy, short } = useLook();
   // With large text only the first button stays in view. The others follow the words, so the words keep their room.
@@ -93,7 +93,7 @@ export function Screen({ testID, step = '', scene = step, pictures, high, captio
       <Arrive key={`w${step}`} style={[styles.body, tight && styles.bodyTight]}><Txt role="pageTitle" accessibilityRole="header">{title}</Txt>{line ? <Txt tone="soft">{line}</Txt> : null}{children}{rest.length ? <View style={styles.rest}>{rest}</View> : null}</Arrive>
     </ScrollView>
     <Bar {...top} />
-    {kept.length ? <View style={[styles.foot, { paddingBottom: spot.bottom }]}>{kept}</View> : null}
+    {kept.length ? <View style={[styles.foot, { paddingBottom: spot.bottom }]}>{kept}{roomy ? pinned : null}</View> : null}
   </View>;
 }
 export function Round({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {

@@ -43,7 +43,7 @@ export function Seen({ p }: { p: Params }) {
       <View style={styles.words}>{start ? <><Txt role="pageTitle">{nameOf(start.id)}</Txt><Txt role="sectionTitle" tone="action">{`${amount(start)}, to start`}</Txt><Txt>{r.words}</Txt></>
         : <><Txt role={known ? 'sectionTitle' : 'pageTitle'}>{known ? r.words : r.name}</Txt><Txt>{left ? whyOut(k.out[id]!) : known ? `What it sets: ${part(checkById[id].changes)}` : r.words}</Txt></>}
         {again ? <Button kind="quiet" small testID="seen-do" label="Do this one" onPress={() => go('check-do', { id })} style={styles.start} /> : null}
-        {known ? <Txt role="meta" tone="soft">{checkById[id].sided && said.left !== said.right ? BOTH_SIDES : i % 2 ? ONE_TRY : NOT_A_GRADE}</Txt> : null}</View></Arrive>
+        {known ? <Txt role="meta" tone="soft">{checkById[id].sided && r.further !== 'same' && r.further ? BOTH_SIDES : i % 2 ? ONE_TRY : NOT_A_GRADE}</Txt> : null}</View></Arrive>
     </ScrollView>
     <View style={[styles.foot, { paddingBottom: spot.bottom }]}><Buttons><Button fill={!roomy} kind="quiet" testID="seen-on" label="Next one" spoken={`Next, ${next.name}`} onPress={() => setId(next.id)} /><Button fill={!roomy} testID="seen-next" label={k.applied || short ? 'Your plan' : 'Your new plan'} onPress={() => go('check-plan')} /></Buttons></View></View>;
 }
