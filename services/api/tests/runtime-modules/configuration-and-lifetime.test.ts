@@ -1,9 +1,9 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRuntimeModules, strictJson } from '../../src/runtime-modules/configuration.js';
@@ -13,9 +13,63 @@ import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
 import { migrations } from '../../src/storage.js';
 import { createServer } from '../../src/server.js';
-import { deployment, login, provision, request, start, users, readAdmission, origin, secret, emails } from './fixture.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
+import { deployment, login, request, start, users, readAdmission, origin, secret, emails, type Deployment } from './fixture.js';
 import { usefulActivity } from './http-fixture.js';
 import { usageSettings } from '../usage-limits/policy-fixture.js';
+
+type Provisioned16State = {
+  authorityId: string;
+  ledgerBase64: string;
+  admission: Record<string, unknown>;
+  witness: Record<string, unknown>;
+};
+
+async function provisioned16Deployment(t: TestContext): Promise<Deployment> {
+  const d = await deployment(t);
+  const uid = d.configuration.ownerUid;
+  const state = await copySeededStorageTemplateWithState<Provisioned16State>(d.path, 'runtime-config-clean-16', async templatePath => {
+    const buildRoot = mkdtempSync(join(homedir(), '.form-runtime-config-clean16-'));
+    chmodSync(buildRoot, 0o700);
+    try {
+      mkdirSync(join(buildRoot, 'backups'), { mode: 0o700 });
+      const mainPath = join(buildRoot, 'main.sqlite');
+      copyFileSync(d.path, mainPath);
+      chmodSync(mainPath, 0o600);
+      const authorityDirectory = join(buildRoot, 'authority');
+      const authorityId = randomUUID();
+      const configuration = { ...d.configuration, authorityDirectory, authorityId };
+      initializeAuthority({ configuration, mainPath, expectedMainDigest: fileDigest(mainPath, uid), operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest });
+      const owner = new RuntimeOwner(configuration, mainPath);
+      const server = await createServer({ dbPath: mainPath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] }, runtimeOwner: owner });
+      await server.close();
+      copyFileSync(mainPath, templatePath);
+      chmodSync(templatePath, 0o600);
+      return {
+        authorityId,
+        ledgerBase64: readFileSync(join(authorityDirectory, 'ledger.sqlite')).toString('base64'),
+        admission: JSON.parse(readFileSync(join(authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+        witness: JSON.parse(readFileSync(join(authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+      };
+    } finally {
+      rmSync(buildRoot, { recursive: true, force: true });
+    }
+  });
+  d.configuration = { ...d.configuration, authorityId: state.authorityId };
+  const authorityDir = d.configuration.authorityDirectory;
+  mkdirSync(authorityDir, { mode: 0o700 });
+  chmodSync(authorityDir, 0o700);
+  const ledgerPath = join(authorityDir, 'ledger.sqlite');
+  writeFileSync(ledgerPath, Buffer.from(state.ledgerBase64, 'base64'), { mode: 0o600 });
+  chmodSync(ledgerPath, 0o600);
+  const witnessPath = join(authorityDir, 'currentness.json');
+  writeFileSync(witnessPath, JSON.stringify({ ...state.witness, directory: canonicalPath(authorityDir, uid, true), ledger: canonicalPath(ledgerPath, uid) }), { mode: 0o600 });
+  chmodSync(witnessPath, 0o600);
+  const admissionPath = join(authorityDir, 'admission.json');
+  writeFileSync(admissionPath, JSON.stringify({ ...state.admission, mainPath: d.path, main: canonicalPath(d.path, uid), closedDigest: fileDigest(d.path, uid) }), { mode: 0o600 });
+  chmodSync(admissionPath, 0o600);
+  return d;
+}
 
 test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', async t => {
   const root = mkdtempSync(join(tmpdir(), 'form-startup-config-test-'));
@@ -251,11 +305,11 @@ test('canonical existing paths reject link aliases, mode and UID mismatch',async
  assert.throws(()=>canonicalPath(d.path,d.configuration.ownerUid+1));
 });
 test('missing main is never recreated; repeated init is exclusive and partial init held',async t=>{
- const d=await deployment(t);await provision(d);assert.throws(()=>initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest}));
+ const d=await provisioned16Deployment(t);assert.throws(()=>initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest}));
  unlinkSync(d.path);assert.throws(()=>new RuntimeOwner(d.configuration,d.path));assert.equal(existsSync(d.path),false);
 });
 test('usage limits are off by default and turn on for the runtime only through their setting',async t=>{
- const d=await deployment(t);await provision(d);
+ const d=await provisioned16Deployment(t);
  const off=await start(d),user=await login(off.server,emails[0],true);
  assert.equal((await request(off.server,'/v1/usage',user)).status,404);
  await off.server.close();
@@ -265,7 +319,7 @@ test('usage limits are off by default and turn on for the runtime only through t
  await on.server.close();
 });
 test('starter plans and Activity work together, and each keeps what it saved after a restart',async t=>{
- const d=await deployment(t);await provision(d);const first=await start(d,{starterFirstPlan:true});const [a]=await users(first.server);
+ const d=await provisioned16Deployment(t);const first=await start(d,{starterFirstPlan:true});const [a]=await users(first.server);
  const {entry}=await usefulActivity(first.server,a);
  const send=async<T>(path:string,method:string,value:unknown,key?:string)=>{const response=await request(first.server,path,a,method,value,key);assert.ok(response.ok,await response.clone().text());return await response.json() as T;};
  const injuryHistory=JSON.stringify({format:'form.injury.v1',areas:[],worsening:null,note:''});
@@ -281,25 +335,25 @@ test('starter plans and Activity work together, and each keeps what it saved aft
  await again.server.close();
 });
 test('runtime and raw source injection cannot be mixed; acquired owner is closed as failed',async t=>{
- const d=await deployment(t);await provision(d);const owner=new RuntimeOwner(d.configuration,d.path);
+ const d=await provisioned16Deployment(t);const owner=new RuntimeOwner(d.configuration,d.path);
  await assert.rejects(()=>createServer({dbPath:d.path,baseURL:origin,secret,runtimeOwner:owner,publicStagedLifecycleEnabled:true}));
  assert.throws(()=>owner.assert());assert.equal(readAdmission(d).state,'opening');
 });
 for(const point of ['server:before-open','server:lifecycle','owner:opening','owner:main','barrier:before-commit','barrier:after-commit','running-admission:before-fsync','running-admission:after-rename'])test(`startup acquisition failure ${point} stays nonclean and closes handles`,async t=>{
- const d=await deployment(t);await provision(d);await assert.rejects(()=>start(d,{fault:p=>{if(p===point)throw new Error('synthetic crash seam');}}));
+ const d=await provisioned16Deployment(t);await assert.rejects(()=>start(d,{fault:p=>{if(p===point)throw new Error('synthetic crash seam');}}));
  assert.notEqual(readAdmission(d).state,'closed_clean');assert.ok(existsSync(join(d.configuration.authorityDirectory,'owner.lock')));
 });
 test('normal close checkpoints exact closed bytes and repeat close is harmless; app cannot serve afterward',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d);await server.close();await server.close();
+ const d=await provisioned16Deployment(t);const {server}=await start(d);await server.close();await server.close();
  assert.equal(readAdmission(d).state,'closed_clean');assert.equal(readAdmission(d).closedDigest,fileDigest(d.path,d.configuration.ownerUid));
  assert.equal((await server.app.request('/health')).status,503);assert.equal((await server.handleRequest(new Request(origin+'/health'),'synthetic')).status,503);
 });
 test('unknown sidecar and independently changed candidate hold before writable opening',async t=>{
- const d=await deployment(t);await provision(d);writeFileSync(d.path+'-wal','synthetic-unknown');assert.throws(()=>new RuntimeOwner(d.configuration,d.path));
+ const d=await provisioned16Deployment(t);writeFileSync(d.path+'-wal','synthetic-unknown');assert.throws(()=>new RuntimeOwner(d.configuration,d.path));
 });
 
 test('synthetic listener activation failure closes the actual owner and never records clean admission',async t=>{
- const d=await deployment(t);await provision(d);const {server,owner}=await start(d);
+ const d=await provisioned16Deployment(t);const {server,owner}=await start(d);
  const {startListener}=await import('../../src/runtime-modules/composition.js');
  await assert.rejects(()=>startListener(server,()=>{throw new Error('synthetic no listener acquired');}));
  assert.equal(server.db.open,false);assert.throws(()=>owner.assertServing());assert.equal(readAdmission(d).state,'running');
@@ -312,14 +366,14 @@ for(const point of ['init:directory','init:ledger','init:witness','init:admissio
 });
 
 test('qualified offline storage uses the same exclusive current authority and preserves clean main provenance',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d);const {operateClosedStorage}=await import('../../src/runtime-modules/storage-operations.js');
+ const d=await provisioned16Deployment(t);const {server}=await start(d);const {operateClosedStorage}=await import('../../src/runtime-modules/storage-operations.js');
  await assert.rejects(()=>operateClosedStorage({configuration:d.configuration,mainPath:d.path,expectedClosedDigest:readAdmission(d).closedDigest as string,action:'check'}));
  await server.close();const before=readAdmission(d);await operateClosedStorage({configuration:d.configuration,mainPath:d.path,expectedClosedDigest:before.closedDigest as string,action:'backup',destination:join(d.root,'backups','qualified-backup.sqlite')});
  assert.equal(existsSync(join(d.root,'backups','qualified-backup.sqlite')),true);assert.deepEqual(readAdmission(d),before);assert.equal(fileDigest(d.path,d.configuration.ownerUid),before.closedDigest);
 });
 
 test('historical13 admission cannot authorize current16 or rewrite authority; overflow17 is rejected',async t=>{
- const d=await deployment(t);await provision(d);
+ const d=await provisioned16Deployment(t);
  const current=readAdmission(d), path=join(d.configuration.authorityDirectory,'admission.json');
  const digests=current.migrationDigests as string[];
  assert.equal(digests.length,16);

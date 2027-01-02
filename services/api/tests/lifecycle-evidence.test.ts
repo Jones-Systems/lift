@@ -61,23 +61,75 @@ function scratch(t: TestContext): { root: string; handles: Set<Sqlite>; closers:
   t.diagnostic(`synthetic source24 fixture cleanup owner: ${root}`);
   return { root, handles, closers };
 }
+type EvidenceTemplates = {
+  root: string;
+  mainWithActorsPath: string;
+  ledgerPath: string;
+  authorityId: string;
+};
+let evidenceTemplates: EvidenceTemplates | null = null;
+function getEvidenceTemplates(): EvidenceTemplates {
+  if (!evidenceTemplates) {
+    const root = mkdtempSync(join(homedir(), '.form-lifecycle-evidence-tpl-'));
+    chmodSync(root, 0o700);
+    const cleanup = () => rmSync(root, { recursive: true, force: true });
+    process.on('exit', cleanup);
+    try {
+      const mainWithActorsPath = join(root, 'main-with-actors.sqlite');
+      copyMigratedTemplate(mainWithActorsPath, 'source24-prefix-24', selected.slice(0, 24));
+      const mainDb: Sqlite = new Database(mainWithActorsPath);
+      try {
+        mainDb.pragma('foreign_keys = ON');
+        actors(mainDb);
+      } finally {
+        mainDb.close();
+      }
+      chmodSync(mainWithActorsPath, 0o600);
+      const authorityId = randomUUID();
+      const ledgerPath = join(root, 'ledger.sqlite');
+      copyLedgerTemplate(ledgerPath);
+      const ledgerDb = new Database(ledgerPath);
+      try {
+        ledgerDb.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
+      } finally {
+        ledgerDb.close();
+      }
+      chmodSync(ledgerPath, 0o600);
+      evidenceTemplates = { root, mainWithActorsPath, ledgerPath, authorityId };
+    } catch (error) {
+      process.off('exit', cleanup);
+      cleanup();
+      throw error;
+    }
+  }
+  return evidenceTemplates;
+}
 function file(f: ReturnType<typeof scratch>, name: string, prefix = 24): Sqlite {
   const target = join(f.root, name);
   copyMigratedTemplate(target, `source24-prefix-${prefix}`, selected.slice(0, prefix));
   const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
   return db;
 }
+function fileWithActors(f: ReturnType<typeof scratch>, name: string): Sqlite {
+  const target = join(f.root, name);
+  copyFileSync(getEvidenceTemplates().mainWithActorsPath, target);
+  chmodSync(target, 0o600);
+  const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
+  return db;
+}
 function authority(f: ReturnType<typeof scratch>) {
-  const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 });
-  const path = join(directory, 'ledger.sqlite'), uid = process.getuid!(), authorityId = randomUUID();
-  copyLedgerTemplate(path);
-  const db = new Database(path);
-  try { db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
+  const tpl = getEvidenceTemplates();
+  const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 }); chmodSync(directory, 0o700);
+  const path = join(directory, 'ledger.sqlite'), uid = process.getuid!(), authorityId = tpl.authorityId;
+  copyFileSync(tpl.ledgerPath, path); chmodSync(path, 0o600);
   const lock = new AuthorityLock(directory, uid, randomUUID()); f.closers.push(() => lock.release());
-  const witness = JsonFile.create(join(directory, 'currentness.json'), uid, witnessSchema, {
+  const witnessPath = join(directory, 'currentness.json');
+  writeFileSync(witnessPath, JSON.stringify({
     version: 1, authorityId, ledgerSchemaDigest, revision: 0, directory: lock.directoryIdentity,
     ledger: canonicalPath(path, uid), committedSequence: 0, committedHeadDigest: genesisHead(authorityId), pending: null,
-  });
+  }), { mode: 0o600 });
+  chmodSync(witnessPath, 0o600);
+  const witness = new JsonFile(witnessPath, uid, witnessSchema);
   const current = new CurrentSuppressionAuthority(lock, witness, path, authorityId); f.closers.push(() => current.close());
   return { current, witness, lock, directory };
 }
@@ -96,19 +148,21 @@ function adapters(db: Sqlite, current: CurrentSuppressionAuthority): readonly Li
 }
 function actors(db: Sqlite): void {
   const now = Date.now();
-  for (const actor of [A, B]) {
-    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
-      .run(actor.authUserId, 'Synthetic evidence', `${actor.authUserId}@synthetic.invalid`, now, now);
-    db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
-    db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
-      .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
-    db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES(?,?,'credential',?,?,?,?)")
-      .run(actor.authUserId, actor.authUserId, actor.authUserId, 'synthetic-password-hash', now, now);
-    db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
-  }
+  db.transaction(() => {
+    for (const actor of [A, B]) {
+      db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
+        .run(actor.authUserId, 'Synthetic evidence', `${actor.authUserId}@synthetic.invalid`, now, now);
+      db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
+      db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
+        .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
+      db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES(?,?,'credential',?,?,?,?)")
+        .run(actor.authUserId, actor.authUserId, actor.authUserId, 'synthetic-password-hash', now, now);
+      db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
+    }
+  })();
 }
 function fixture(t: TestContext, decorate: (values: readonly LifecycleAdapter[], db: Sqlite) => readonly LifecycleAdapter[] = values => values) {
-  const f = scratch(t), db = file(f, 'main.sqlite'), auth = authority(f); actors(db);
+  const f = scratch(t), db = fileWithActors(f, 'main.sqlite'), auth = authority(f);
   const generationPath = join(f.root, 'independent-generation.json');
   const writeGeneration = (databaseGeneration: string, witnessRevision = 1) => writeFileSync(generationPath,
     JSON.stringify({ databaseGeneration, mainStoreId: 'synthetic-source-main', witnessRevision }), { mode: 0o600 });

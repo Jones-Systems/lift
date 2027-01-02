@@ -74,6 +74,50 @@ async function seededDeployment(t:TestContext):Promise<{d:Deployment;seededUsers
  const [a,b]=state.users;
  return {d,seededUsers:[{token:a.token,actor:Object.freeze({...a.actor})},{token:b.token,actor:Object.freeze({...b.actor})}] as const};
 }
+type ProvisionedRuntimeState = {
+  authorityId: string;
+  ledgerBase64: string;
+  admission: Record<string, unknown>;
+  witness: Record<string, unknown>;
+};
+async function provisioned16Deployment(t:TestContext):Promise<Deployment> {
+ const d=await deployment(t);
+ const uid=d.configuration.ownerUid;
+ const state=await copySeededStorageTemplateWithState<ProvisionedRuntimeState>(d.path,'runtime-composition-clean-16',async templatePath=>{
+  const buildRoot=mkdtempSync(join(homedir(),'.form-runtime-composition-clean-'));chmodSync(buildRoot,0o700);
+  try {
+   mkdirSync(join(buildRoot,'backups'),{mode:0o700});
+   const mainPath=join(buildRoot,'main.sqlite');
+   copyFileSync(d.path,mainPath);chmodSync(mainPath,0o600);
+   const authorityDirectory=join(buildRoot,'authority');
+   const authorityId=randomUUID();
+   const configuration={...d.configuration,authorityDirectory,authorityId};
+   initializeAuthority({configuration,mainPath,expectedMainDigest:fileDigest(mainPath,uid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest});
+   const owner=new RuntimeOwner(configuration,mainPath);
+   const server=await createServer({dbPath:mainPath,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]},runtimeOwner:owner});
+   await server.close();
+   copyFileSync(mainPath,templatePath);chmodSync(templatePath,0o600);
+   return {
+    authorityId,
+    ledgerBase64:readFileSync(join(authorityDirectory,'ledger.sqlite')).toString('base64'),
+    admission:JSON.parse(readFileSync(join(authorityDirectory,'admission.json'),'utf8')) as Record<string,unknown>,
+    witness:JSON.parse(readFileSync(join(authorityDirectory,'currentness.json'),'utf8')) as Record<string,unknown>,
+   };
+  } finally {
+   rmSync(buildRoot,{recursive:true,force:true});
+  }
+ });
+ d.configuration={...d.configuration,authorityId:state.authorityId};
+ const authorityDir=d.configuration.authorityDirectory;
+ mkdirSync(authorityDir,{mode:0o700});chmodSync(authorityDir,0o700);
+ const ledgerPath=join(authorityDir,'ledger.sqlite');
+ writeFileSync(ledgerPath,Buffer.from(state.ledgerBase64,'base64'),{mode:0o600});chmodSync(ledgerPath,0o600);
+ const witnessPath=join(authorityDir,'currentness.json');
+ writeFileSync(witnessPath,JSON.stringify({...state.witness,directory:canonicalPath(authorityDir,uid,true),ledger:canonicalPath(ledgerPath,uid)}),{mode:0o600});chmodSync(witnessPath,0o600);
+ const admissionPath=join(authorityDir,'admission.json');
+ writeFileSync(admissionPath,JSON.stringify({...state.admission,mainPath:d.path,main:canonicalPath(d.path,uid),closedDigest:fileDigest(d.path,uid)}),{mode:0o600});chmodSync(admissionPath,0o600);
+ return d;
+}
 test('Activity can be turned off after use, keeps every entry, and shows them again when it is back on',async t=>{
  const {d,seededUsers:[a]}=await seededDeployment(t);const first=await start(d);
  const {entry}=await usefulActivity(first.server,a);await first.server.close();
@@ -177,16 +221,16 @@ async function serve(t: TestContext, d: Deployment, options?: Parameters<typeof 
   return assert.fail(`the server did not start: it ended with ${code} and said ${server.errors() || 'nothing'}`);
 }
 test('the server starts again after a normal stop while a phone is still sending a request', async t => {
-  const d = await deployment(t); await provision(d);
+  const d = await provisioned16Deployment(t);
   const first = await serve(t, d);
   const phone = connect(first.port, '127.0.0.1'); phone.on('error', () => {}); t.after(() => { phone.destroy(); });
   phone.write(`POST /api/auth/sign-in/email HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"email":"`);
-  await delay(300);
+  await delay(50);
   assert.equal(await first.stop(), 0); assert.equal(readAdmission(d).state, 'closed_clean');
   assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('the server starts again after a stop that came while it was starting', async t => {
-  const d = await deployment(t); await provision(d);
+  const d = await provisioned16Deployment(t);
   const first = await launch(t, d), lock = join(d.configuration.authorityDirectory, 'owner.lock');
   while (!existsSync(lock) && first.running()) await delay(2);
   const code = await first.stop();
@@ -194,7 +238,7 @@ test('the server starts again after a stop that came while it was starting', asy
   assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a server that lost its admission record does not report a clean stop, and stays locked', async t => {
-  const d = await deployment(t); await provision(d);
+  const d = await provisioned16Deployment(t);
   const server = await serve(t, d), record = join(d.configuration.authorityDirectory, 'admission.json');
   renameSync(record, `${record}.away`);
   assert.equal((await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } })).ok, false);
@@ -203,7 +247,7 @@ test('a server that lost its admission record does not report a clean stop, and 
   assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
 });
 test('a server whose port is taken stays unlocked and starts once the port is free', async t => {
-  const d = await deployment(t); await provision(d);
+  const d = await provisioned16Deployment(t);
   const other = listen().listen(0, '127.0.0.1'); t.after(() => { other.close(); }); await once(other, 'listening');
   const { port } = other.address() as AddressInfo, refused = await launch(t, d, { port });
   assert.equal(await refused.exited, 1); assert.equal(refused.errors(), `Form listener failed: Port ${port} is already in use. Stop the program that uses it, or change FORM_PORT.\n`);
@@ -212,14 +256,14 @@ test('a server whose port is taken stays unlocked and starts once the port is fr
   assert.equal(await (await serve(t, d, { port })).stop(), 0);
 });
 test('a server started as another user says which user has to run it', async t => {
-  const d = await deployment(t); await provision(d);
+  const d = await provisioned16Deployment(t);
   const user = process.getuid!(), refused = await launch(t, { ...d, configuration: { ...d.configuration, ownerUid: user + 1 } });
   assert.equal(await refused.exited, 1);
   assert.match(refused.errors(), new RegExp(`^Form did not start: [^\\n]* ownerUid is ${user + 1}, but this is user ${user}\\. [^\\n]*\\n$`));
   assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a server whose listener fails after it has served ends without a clean stop, and stays locked', async t => {
-  const d = await deployment(t); await provision(d);
+  const d = await provisioned16Deployment(t);
   const failsOnSignal = `data:text/javascript,import{Server}from'node:net';const{listen}=Server.prototype;Server.prototype.listen=function(...input){
     process.on('SIGUSR2',()=>this.emit('error',new Error('synthetic')));return listen.apply(this,input);}`;
   const server = await serve(t, d, { preload: [failsOnSignal] }); server.signal('SIGUSR2');

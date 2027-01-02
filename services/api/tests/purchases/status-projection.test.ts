@@ -1,14 +1,333 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { A, B, owner, apple, source27Fixture, configuration } from './status-source-fixture.js';
+import Database from 'better-sqlite3';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import type { JWSRenewalInfoDecodedPayload, ResponseBodyV2DecodedPayload, HistoryResponse } from '@apple/app-store-server-library';
+import { A, B, owner, apple, appAppleId, deferred, configuration } from './status-source-fixture.js';
+import { source26ScratchParent } from '../lifecycle-reauthentication-fixture.js';
+import { copyLedgerTemplate, copyMigratedTemplate } from '../template-db.js';
+import type { Sqlite } from '../../src/storage.js';
 import { ApplePurchaseService } from '../../src/purchases/service.js';
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
-import { openSourceSubscriptionStatusStorage } from '../../src/purchases/status-source-migrations.js';
+import { openSourceSubscriptionStatusStorage, selectSourceSubscriptionStatusMigrations } from '../../src/purchases/status-source-migrations.js';
 import { consumeSourceStatusGracePermit } from '../../src/purchases/status-projection.js';
-import { evidenceDigest } from '../../src/lifecycle/evidence-codec.js';
+import { createSourceAppleSubscriptionStatus, type SourceStatusFacade, type SourceStatusOriginalProducer,
+  type SourceStatusProducerCustody, type SourceStatusProducerKind } from '../../src/purchases/status-source.js';
+import { AppleProofError, type VerifiedAppleTransaction } from '../../src/purchases/types.js';
+import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
+import { evidenceCanonical, evidenceDigest } from '../../src/lifecycle/evidence-codec.js';
+import { bindSourceLifecycleEvidenceWitnessReader, type SourceLifecycleEvidenceGeneration, type SourceLifecycleEvidenceWitnessReader } from '../../src/lifecycle/evidence-store.js';
+import { bindSourceSubscriptionStatusContinuityWitness, type SourceSubscriptionStatusContinuityWitness } from '../../src/lifecycle/reauthentication-proof.js';
+import { CurrentSuppressionAuthority, genesisHead, ledgerSchemaDigest, witnessSchema } from '../../src/runtime-modules/currentness.js';
+import { AuthorityLock, JsonFile, canonicalPath } from '../../src/runtime-modules/files.js';
 import { parseStatusEvidenceV1,parseStatusBindingV1,serializeStatusEvidenceV1,serializeStatusBindingV1,serializeStatusProjectionV1,
   statusEvidenceIdV1,statusBindingIdV1,type StatusEvidenceV1 } from '../../src/purchases/status-codec.js';
+
+function configure27(db: Sqlite): void {
+  db.pragma('foreign_keys=ON');
+  db.pragma('busy_timeout=5000');
+  db.pragma('journal_mode=WAL');
+  db.pragma('synchronous=FULL');
+}
+function hashJws(s: string): string { return createHash('sha256').update(s).digest('hex'); }
+
+type Source27Template = {
+  root: string;
+  mainPath: string;
+  ledgerPath: string;
+  authorityId: string;
+  now: number;
+  seedJws: string;
+  seedProof: Record<string, unknown>;
+  activeKey: Buffer;
+  retainedKey: Buffer;
+};
+let source27Template: Source27Template | null = null;
+function getSource27Template(): Source27Template {
+  if (!source27Template) {
+    const root = mkdtempSync(join(source26ScratchParent(homedir()), 'tpl27-'));
+    chmodSync(root, 0o700);
+    const cleanup = () => rmSync(root, { recursive: true, force: true });
+    process.on('exit', cleanup);
+    try {
+      const mainPath = join(root, 'main.sqlite');
+      const ledgerPath = join(root, 'ledger.sqlite');
+      const authorityId = randomUUID();
+      const now = Date.now();
+      const chosen = selectSourceSubscriptionStatusMigrations();
+      copyMigratedTemplate(mainPath, `source-custom-${chosen.length}-${chosen.at(-1)?.version ?? 0}`, chosen);
+      const seedProof: Record<string, unknown> = {
+        transactionId: '9999', originalTransactionId: '10000', bundleId: apple.bundleId, environment: 'Sandbox',
+        productId: 'form.plus.month', type: 'Auto-Renewable Subscription', appAccountToken: A.accountId,
+        inAppOwnershipType: 'PURCHASED', purchaseDate: now - 40000, signedDate: now - 1000, quantity: 1,
+        expiresDate: now + 600000, subscriptionGroupIdentifier: '100',
+      };
+      const seedJws = `synthetic.${Buffer.from(randomUUID()).toString('base64url')}.signature`;
+      const db: Sqlite = new Database(mainPath);
+      try {
+        configure27(db);
+        db.transaction(() => {
+          for (const actor of [A, B]) {
+            db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
+              .run(actor.authUserId, 'Synthetic action account', `${actor.authUserId}@synthetic.invalid`, now, now);
+            db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
+            db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
+              .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
+            db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
+          }
+          db.prepare("INSERT INTO account(id,accountId,providerId,userId,refreshToken,createdAt,updatedAt) VALUES(?,?,'apple',?,?,1,1)")
+            .run('action-apple-a', 'synthetic-apple-action-a', A.authUserId, 'synthetic-action-refresh');
+          db.prepare('INSERT INTO apple_purchase_owners VALUES(?,?,?,?,?)')
+            .run(owner.originalTransactionId, owner.accountId, owner.bundleId, 'Sandbox', now);
+          db.prepare('INSERT INTO apple_purchase_transactions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            .run(seedProof.transactionId, seedProof.originalTransactionId, owner.accountId, seedProof.productId,
+              seedProof.type, owner.accountId, seedProof.purchaseDate, seedProof.signedDate, seedProof.expiresDate ?? null,
+              null, 0, hashJws(seedJws), seedJws, now);
+        })();
+        db.pragma('wal_checkpoint(TRUNCATE)');
+      } finally {
+        db.close();
+      }
+      for (const suffix of ['-wal', '-shm', '-journal']) rmSync(mainPath + suffix, { force: true });
+      chmodSync(mainPath, 0o600);
+      copyLedgerTemplate(ledgerPath);
+      const ledger = new Database(ledgerPath);
+      try {
+        ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
+      } finally {
+        ledger.close();
+      }
+      chmodSync(ledgerPath, 0o600);
+      source27Template = { root, mainPath, ledgerPath, authorityId, now, seedJws, seedProof, activeKey: randomBytes(32), retainedKey: randomBytes(32) };
+    } catch (error) {
+      process.off('exit', cleanup);
+      cleanup();
+      throw error;
+    }
+  }
+  return source27Template;
+}
+
+async function source27Fixture(t: TestContext) {
+  const tpl = getSource27Template();
+  const root = mkdtempSync(join(source26ScratchParent(homedir()), 'fixture-'));
+  chmodSync(root, 0o700);
+  const closers: (() => void)[] = [];
+  let cleanupExtra = async () => {};
+  const cleanupBase = () => {
+    const errors: unknown[] = [];
+    while (closers.length) {
+      const close = closers.pop()!;
+      try { close(); } catch (error) { errors.push(error); }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, 'Source27 cached fixture cleanup failed');
+  };
+  const interrupt = () => { try { cleanupBase(); } finally { process.exitCode = 130; } };
+  const terminate = () => { try { cleanupBase(); } finally { process.exitCode = 143; } };
+  closers.push(() => { rmSync(root, { recursive: true, force: true }); assert.equal(existsSync(root), false); });
+  closers.push(() => { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); });
+  t.after(async () => { try { await cleanupExtra(); } finally { cleanupBase(); } });
+  process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
+
+  const main = join(root, 'main'), independent = join(root, 'independent');
+  mkdirSync(main, { mode: 0o700 }); chmodSync(main, 0o700);
+  mkdirSync(independent, { mode: 0o700 }); chmodSync(independent, 0o700);
+  const path = join(main, 'main.sqlite'), recordPath = join(independent, 'continuity.json'),
+    custodyPath = join(independent, 'producer-custody.json'), journalPath = join(independent, 'status-producers.json');
+  copyFileSync(tpl.mainPath, path); chmodSync(path, 0o600);
+  const ledgerPath = join(independent, 'ledger.sqlite');
+  copyFileSync(tpl.ledgerPath, ledgerPath); chmodSync(ledgerPath, 0o600);
+  writeFileSync(join(independent, 'active-key'), tpl.activeKey, { mode: 0o600 });
+  writeFileSync(join(independent, 'retained-key'), tpl.retainedKey, { mode: 0o600 });
+  writeFileSync(custodyPath, evidenceCanonical({ started: 0, custodyLost: false, producers: [] }), { mode: 0o600 });
+
+  let now = tpl.now, revision = 1;
+  const publish = () => writeFileSync(recordPath, evidenceCanonical({
+    schema: 'source-action-continuity/v1', mainStoreId: 'synthetic-action-main',
+    databaseGeneration: 'generation-one', witnessRevision: 1, revision, observedAtMs: now, restoreBoundaryMs: null,
+  }), { mode: 0o600 });
+  publish();
+
+  const uid = process.getuid!();
+  const lock = new AuthorityLock(independent, uid, randomUUID()); closers.push(() => lock.release());
+  const witnessPath = join(independent, 'currentness.json');
+  writeFileSync(witnessPath, JSON.stringify({
+    version: 1, authorityId: tpl.authorityId, ledgerSchemaDigest, revision: 0,
+    directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid),
+    committedSequence: 0, committedHeadDigest: genesisHead(tpl.authorityId), pending: null,
+  }), { mode: 0o600 });
+  chmodSync(witnessPath, 0o600);
+  const witnessFile = new JsonFile(witnessPath, uid, witnessSchema);
+  const authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, tpl.authorityId);
+  closers.push(() => authority.close());
+
+  const handles: Sqlite[] = [];
+  const track = (handle: Sqlite) => { handles.push(handle); closers.push(() => { if (handle.open) handle.close(); }); };
+  const open = (): Sqlite => {
+    assert.ok(handles.filter(h => h.open).length < 2, 'fixture permits at most two main handles');
+    const handle: Sqlite = new Database(path); track(handle);
+    chmodSync(path, 0o600); configure27(handle);
+    return handle;
+  };
+  let db = open();
+  const closeMain = () => { for (const handle of handles) if (handle.open) handle.close(); };
+  const base = {
+    root, main, independent, path, recordPath, authority,
+    get db(): Sqlite { return db; },
+    now: () => now,
+    advance: (ms: number) => { now += ms; revision++; publish(); },
+    openOther: open,
+    closeMain,
+    adopt: (handle: Sqlite) => { assert.ok(handles.filter(h => h.open).length < 2); track(handle); db = handle; },
+    barrier: () => {
+      const j = JSON.parse(readFileSync(custodyPath, 'utf8')) as { started: number; custodyLost: boolean; producers: unknown[] };
+      if (j.custodyLost || j.started !== 0 || j.producers.length !== 0) throw new Error('synthetic restore producer barrier held');
+    },
+  };
+
+  let calls = 0;
+  type Producer = {
+    kind: SourceStatusProducerKind; done: ReturnType<typeof deferred<void>>; handle: SourceStatusOriginalProducer;
+    completed: boolean; resourcesEnded: boolean; outcome: 'success' | 'rejection' | 'cancelled';
+    cancelRequested: boolean; cancelComplete: boolean; cancel: ReturnType<typeof deferred<void>>;
+    finishResources: () => void;
+  };
+  const registry = new WeakMap<Promise<unknown>, Producer>(), entries: Producer[] = [], handlesMap = new Map<SourceStatusOriginalProducer, Producer>();
+  const journal = () => writeFileSync(journalPath, evidenceCanonical({
+    lost: false, producers: entries.map((p, i) => ({
+      id: i, kind: p.kind, completed: p.completed, resourcesEnded: p.resourcesEnded,
+      cancelRequested: p.cancelRequested, cancelComplete: p.cancelComplete,
+    })),
+  }), { mode: 0o600 });
+  const pauses = new Map<SourceStatusProducerKind, ReturnType<typeof deferred<void>>>();
+  function operation<T>(kind: SourceStatusProducerKind, effect: () => T | Promise<T>): Promise<T> {
+    assert.equal(base.db.inTransaction, false, 'original producer starts outside SQL');
+    calls++;
+    const result = deferred<T>(), handle = Object.freeze(Object.create(null)) as SourceStatusOriginalProducer;
+    const p: Producer = {
+      kind, done: deferred<void>(), handle, completed: false, resourcesEnded: false, outcome: 'success',
+      cancelRequested: false, cancelComplete: false, cancel: deferred<void>(),
+      finishResources: () => { p.resourcesEnded = true; if (p.cancelRequested) { p.cancelComplete = true; p.cancel.resolve(); } journal(); },
+    };
+    registry.set(result.promise, p); entries.push(p); handlesMap.set(handle, p); journal();
+    void (async () => {
+      try {
+        const gate = pauses.get(kind); if (gate) await gate.promise;
+        const value = await effect(); p.completed = true; p.outcome = 'success'; p.resourcesEnded = true; journal(); p.done.resolve(); result.resolve(value);
+      } catch (e) { p.completed = true; p.outcome = 'rejection'; p.resourcesEnded = true; journal(); p.done.resolve(); result.reject(e); }
+    })();
+    return result.promise;
+  }
+  const producers: SourceStatusProducerCustody = {
+    capture: (kind, promise) => { const p = registry.get(promise); return p?.kind === kind ? p.handle : null; },
+    read: h => {
+      const p = handlesMap.get(h);
+      return p && p.completed && p.resourcesEnded && (!p.cancelRequested || p.cancelComplete) ? { state: 'settled', outcome: p.outcome } : { state: 'unproven' };
+    },
+    requestCancellation: h => {
+      const p = handlesMap.get(h); if (!p) return Promise.reject(new Error('synthetic lost producer custody'));
+      p.cancelRequested = true; journal(); pauses.get(p.kind)?.resolve(); p.finishResources();
+      return p.cancel.promise;
+    },
+  };
+  const proofs = new Map<string, unknown>([[tpl.seedJws, structuredClone(tpl.seedProof)]]);
+  const renewals = new Map<string, unknown>(), notifications = new Map<string, unknown>();
+  function signed(map: Map<string, unknown>, value: unknown): string {
+    const jws = `synthetic.${Buffer.from(randomUUID()).toString('base64url')}.signature`; map.set(jws, structuredClone(value)); return jws;
+  }
+  function lookup<T>(map: Map<string, unknown>, jws: string): T {
+    if (!map.has(jws)) throw new AppleProofError('apple_signature_invalid'); return structuredClone(map.get(jws)) as T;
+  }
+  const tx = (changes: Partial<VerifiedAppleTransaction & { subscriptionGroupIdentifier: string }> = {}) => ({
+    transactionId: '10001', originalTransactionId: '10000', bundleId: apple.bundleId, environment: 'Sandbox',
+    productId: 'form.plus.month', type: 'Auto-Renewable Subscription', appAccountToken: A.accountId,
+    inAppOwnershipType: 'PURCHASED', purchaseDate: base.now() - 20000, signedDate: base.now(), quantity: 1,
+    expiresDate: base.now() + 600000, subscriptionGroupIdentifier: '100', ...changes,
+  });
+  const rn = (changes: Record<string, unknown> = {}) => ({
+    originalTransactionId: '10000', productId: 'form.plus.month', appAccountToken: A.accountId, environment: 'Sandbox',
+    signedDate: base.now(), autoRenewStatus: 1, ...changes,
+  });
+  const item = (status = 1, proof = tx(), renewal: unknown = rn()) => ({
+    status, originalTransactionId: proof.originalTransactionId,
+    signedTransactionInfo: signed(proofs, proof), signedRenewalInfo: signed(renewals, renewal),
+  });
+  const envelope = (items: unknown[]) => ({ environment: 'Sandbox', bundleId: apple.bundleId, appAppleId, data: [{ subscriptionGroupIdentifier: '100', lastTransactions: items }] });
+  let response: unknown = envelope([item()]);
+  let historyResponse: HistoryResponse = { bundleId: apple.bundleId, environment: 'Sandbox' as NonNullable<HistoryResponse['environment']>, revision: 'first', hasMore: false, signedTransactions: [] };
+  const verifier = {
+    verify: (jws: string) => operation('transaction-verifier', () => lookup<VerifiedAppleTransaction>(proofs, jws)),
+    renewal: (jws: string) => operation('renewal-verifier', () => lookup<JWSRenewalInfoDecodedPayload>(renewals, jws)),
+    notification: (jws: string) => operation('notification-verifier', () => lookup<ResponseBodyV2DecodedPayload>(notifications, jws)),
+  };
+  const transport = { statuses: (_id: string) => operation('status-transport', () => structuredClone(response)) };
+  const history = { page: (_id: string, _revision: string | null) => operation('history-transport', () => structuredClone(historyResponse)) };
+  function seed(store: Sqlite, o = owner, proof = tx({ transactionId: '9999', purchaseDate: base.now() - 40000, signedDate: base.now() - 1000 })) {
+    store.prepare('INSERT INTO apple_purchase_owners VALUES(?,?,?,?,?)').run(o.originalTransactionId, o.accountId, o.bundleId, 'Sandbox', base.now());
+    const jws = signed(proofs, proof);
+    store.prepare('INSERT INTO apple_purchase_transactions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      proof.transactionId, proof.originalTransactionId, o.accountId, proof.productId, proof.type, o.accountId,
+      proof.purchaseDate, proof.signedDate, proof.expiresDate ?? null, proof.revocationDate ?? null, proof.isUpgraded ? 1 : 0,
+      hashJws(jws), jws, base.now());
+  }
+  const bindings = new WeakMap<Sqlite, { witness: SourceLifecycleEvidenceWitnessReader; continuity: SourceSubscriptionStatusContinuityWitness }>();
+  const compose = (store: Sqlite = base.db): { source: SourceStatusFacade; witness: SourceLifecycleEvidenceWitnessReader; continuity: SourceSubscriptionStatusContinuityWitness } => {
+    configure27(store); bindSuppressionAuthority(store, base.authority);
+    let bound = bindings.get(store);
+    if (!bound) {
+      const witness = bindSourceLifecycleEvidenceWitnessReader(store, base.authority, () => {
+        const r = JSON.parse(readFileSync(base.recordPath, 'utf8')) as SourceLifecycleEvidenceGeneration;
+        return { databaseGeneration: r.databaseGeneration, mainStoreId: r.mainStoreId, witnessRevision: r.witnessRevision };
+      });
+      const continuity = bindSourceSubscriptionStatusContinuityWitness(store, witness, { recordPath: base.recordPath });
+      bound = { witness, continuity }; bindings.set(store, bound);
+    }
+    return {
+      source: createSourceAppleSubscriptionStatus({
+        configuration, db: store, authority: base.authority, ...bound, apple, appAppleId, verifier,
+        statusTransport: transport, history, producers, clock: base.now,
+      }),
+      ...bound,
+    };
+  };
+  journal();
+  const barrier = () => {
+    base.barrier();
+    const saved = JSON.parse(readFileSync(journalPath, 'utf8')) as { lost: boolean; producers: unknown[] };
+    assert.equal(saved.lost, false); assert.equal(saved.producers.length, entries.length);
+    for (const p of entries) assert.equal(producers.read(p.handle).state, 'settled', 'ALL original resources settled');
+  };
+  const fixtureBytes = (): number => {
+    const size = (p: string): number => { const stat = lstatSync(p); return stat.isDirectory() ? readdirSync(p).reduce((n, name) => n + size(p + '/' + name), 0) : stat.size; };
+    return size(base.root);
+  };
+  cleanupExtra = async () => {
+    try {
+      const bytes = fixtureBytes();
+      assert.ok(bytes < 67108864, 'full fixture including live journals/copies remains below64MiB');
+    } finally {
+      for (const gate of pauses.values()) gate.resolve();
+      for (const p of entries) { p.finishResources(); p.cancel.resolve(); }
+      await Promise.allSettled(entries.map(p => p.done.promise));
+      assert.ok(entries.every(p => p.completed && p.resourcesEnded && (!p.cancelRequested || p.cancelComplete)), 'owned original producers and resources settled before fixture cleanup');
+    }
+  };
+  return {
+    base, producers, compose, seed, tx, rn, item, envelope, verifier, transport, history,
+    response: (r: unknown) => { response = r; },
+    historyResponse: (r: HistoryResponse) => { historyResponse = r; },
+    signedTransaction: (p: unknown) => signed(proofs, p),
+    signedRenewal: (r: unknown) => signed(renewals, r),
+    signedNotification: (n: unknown) => signed(notifications, n),
+    pause: (kind: SourceStatusProducerKind) => { const gate = deferred<void>(); pauses.set(kind, gate); return () => { pauses.delete(kind); gate.resolve(); }; },
+    calls: () => calls,
+    barrier, fixtureBytes,
+  };
+}
 
 const active=(f:Awaited<ReturnType<typeof source27Fixture>>)=>f.compose().source.forOwner(A);
 const rows=(f:Awaited<ReturnType<typeof source27Fixture>>,table:string)=>f.base.db.prepare(`SELECT * FROM ${table}`).all();
@@ -190,13 +509,22 @@ test('COR01-A background invalidation retains the saved dispatch/deadline; stale
 
 test('COR01-B over100 legitimate same-clock History authors remain recoverable; durable page replay appends nothing',async t=>{
   const f=await source27Fixture(t),facade=active(f);await facade.refreshStatus('10000','many-first');f.base.advance(5000);
+  const events:unknown[]=rows(f,'apple_purchase_status_observations');
+  const maxRowidStmt=f.base.db.prepare('SELECT COALESCE(MAX(rowid),0) AS n FROM apple_purchase_status_observations');
+  const afterRowidStmt=f.base.db.prepare('SELECT * FROM apple_purchase_status_observations WHERE rowid>? ORDER BY rowid');
+  const countStmt=f.base.db.prepare('SELECT count(*) AS n FROM apple_purchase_status_observations');
+  let lastRowid=(maxRowidStmt.get() as {n:number}).n;
   for(let i=0;i<101;i++){
     f.historyResponse({bundleId:apple.bundleId,environment:'Sandbox' as never,revision:'many-'+i,hasMore:false,signedTransactions:[]});
     const checkpoint={handle:randomUUID(),expectedPage:0},outcome=await facade.reconcileOwner(owner,checkpoint);assert.equal(outcome.status,'complete');
-    const saved=projection27(f),events=rows(f,'apple_purchase_status_observations');assert.equal(events.length,4+i);
-    assert.deepEqual(await facade.reconcileOwner(owner,checkpoint),outcome);assert.deepEqual(rows(f,'apple_purchase_status_observations'),events);assert.deepEqual(projection27(f),saved);
+    const saved=projection27(f),added=afterRowidStmt.all(lastRowid);assert.equal(added.length,1);events.push(added[0]);
+    lastRowid=(maxRowidStmt.get() as {n:number}).n;
+    assert.equal(events.length,4+i);assert.equal((countStmt.get() as {n:number}).n,4+i);
+    assert.deepEqual(await facade.reconcileOwner(owner,checkpoint),outcome);
+    assert.equal(afterRowidStmt.all(lastRowid).length,0);assert.equal((countStmt.get() as {n:number}).n,4+i);assert.deepEqual(projection27(f),saved);
     if(i%10===0){f.barrier();f.base.db.pragma('wal_checkpoint(TRUNCATE)');assert.ok(f.fixtureBytes()<67108864);}
   }
+  assert.deepEqual(rows(f,'apple_purchase_status_observations'),events);
   f.base.advance(5000);assert.equal((await facade.refreshStatus('10000','many-after')).status,'observed');assert.deepEqual(facade.entitlements().active,['form_plus']);
 });
 
