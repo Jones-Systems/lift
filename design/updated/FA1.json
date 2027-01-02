@@ -4,7 +4,7 @@
   "title": "Follow along",
   "state": "ready",
   "style": "standard",
-  "news": "New: the first check as a follow-along. The person leads, you move with them, and the count is large enough to read across the room.",
+  "news": "New: the first check as a follow-along. The person leads, you move with them, and the count is large enough to read across the room. New tonight: the short lessons after your results now open, and each begins with what you answered.",
   "choices": [
     {
       "id": "lead",
@@ -33,7 +33,7 @@
     "It asks all seven checks on purpose, beside the short set in version 2. Nobody over 64, or who has fallen or felt unsteady, is asked to stand on one leg.",
     "Something hurts and Skip stay in view the whole time you move. A warning sign puts every workout on hold.",
     "You see each movement before and after, with the reason. Nothing changes until you agree, you can leave one as it was, and you can put it all back.",
-    "All results, camera pictures, scan ranges, times and amounts are samples. No trainer or clinician has checked them, and the lessons only hold a place."
+    "All results, camera pictures, scan ranges, times and amounts are samples. No trainer or clinician has checked them, and the lessons are drafts no clinician has reviewed."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -403,6 +403,14 @@
     {
       "title": "The plan, largest text",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-plan&state=done&text=largest"
+    },
+    {
+      "title": "A short lesson, from your result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=lesson&state=applied&lesson=ankles&from=check&saw=You%20saw%20that%20your%20left%20knee%20reached%20the%20wall%20from%20further%20back%20than%20your%20right."
+    },
+    {
+      "title": "A short lesson, from its own question",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=lesson&state=applied&lesson=lineup"
     }
   ]
 }
