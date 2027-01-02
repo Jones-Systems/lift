@@ -6,6 +6,8 @@ import { makeTurn, type Turn } from './figure/figure';
 const perPoint = 0.75;
 /** A finger or mouse that moved further than this was dragging, not tapping. */
 const slack = 6;
+/** A swipe is over within this many milliseconds, or still this fast when the finger lifts, and goes at least this far. */
+const quick = 320, far = 36, fast = 0.9;
 
 /** Where a press landed, from the top left corner of what was pressed. A browser's click names it differently. */
 export function spotOf({ nativeEvent }: GestureResponderEvent): [x: number, y: number] {
@@ -14,13 +16,15 @@ export function spotOf({ nativeEvent }: GestureResponderEvent): [x: number, y: n
 }
 
 /** Turn a figure by dragging sideways, with a little glide after letting go. Up and down still scrolls the page. */
-export function useTurn(calm: boolean, onDrag?: () => void, start = 0) {
+export function useTurn(calm: boolean, onDrag?: () => void, start = 0, /** A quick swipe, when it means something else than turning. 1 is on to the next. */ onSwipe?: (way: 1 | -1) => void) {
   const kept = useRef<Turn | null>(null);
   kept.current ??= makeTurn(start);
   const turn = kept.current;
   const run = useRef(0);
   const dragged = useRef(onDrag);
   dragged.current = onDrag;
+  const swiped = useRef(onSwipe);
+  swiped.current = onSwipe;
   const still = useRef(calm);
   still.current = calm;
 
@@ -39,14 +43,16 @@ export function useTurn(calm: boolean, onDrag?: () => void, start = 0) {
       };
       run.current = requestAnimationFrame(step);
     };
-    let last = 0, travelled = false, down = { x: 0, y: 0 };
+    let last = 0, travelled = false, began = 0, before = 0, down = { x: 0, y: 0 };
     const sideways = (_: unknown, g: { dx: number; dy: number }) => Math.abs(g.dx) > slack && Math.abs(g.dx) > Math.abs(g.dy) * 1.2;
-    const release = (_: unknown, g: { vx: number }) => {
+    const release = (_: unknown, g: { vx: number; dx: number }) => {
+      // Short and quick is a swipe. Slower than that turns the person.
+      if (swiped.current && Math.abs(g.dx) > far && (Date.now() - began < quick || Math.abs(g.vx) > fast)) { turn.set(before); swiped.current(g.dx < 0 ? 1 : -1); return; }
       if (still.current) return;
-      let speed = Math.max(-1.6, Math.min(1.6, g.vx)) * perPoint, before = 0;
+      let speed = Math.max(-1.6, Math.min(1.6, g.vx)) * perPoint, seen = 0;
       const step = (now: number) => {
-        const passed = before ? Math.min(40, now - before) : 16, was = turn.value;
-        before = now;
+        const passed = seen ? Math.min(40, now - seen) : 16, was = turn.value;
+        seen = now;
         turn.set(turn.value + speed * passed);
         speed *= Math.exp(-passed / 190);
         // A wall may have stopped it already.
@@ -56,7 +62,7 @@ export function useTurn(calm: boolean, onDrag?: () => void, start = 0) {
     };
     const pan = PanResponder.create({
       onMoveShouldSetPanResponder: sideways, onMoveShouldSetPanResponderCapture: sideways,
-      onPanResponderGrant: (_, g) => { stop(); travelled = true; last = g.dx; dragged.current?.(); },
+      onPanResponderGrant: (_, g) => { stop(); travelled = true; last = g.dx; began = Date.now(); before = turn.value; dragged.current?.(); },
       onPanResponderMove: (_, g) => { turn.set(turn.value + (g.dx - last) * perPoint); last = g.dx; },
       onPanResponderRelease: release, onPanResponderTerminate: release,
       onPanResponderTerminationRequest: () => false,
