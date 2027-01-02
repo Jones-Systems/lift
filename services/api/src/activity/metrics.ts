@@ -31,9 +31,14 @@ export function metricIssues(item: ActivityItemInput, path: string): string[] {
     const sum = item.splits.reduce((n, x) => n + x.durationSeconds, 0);
     if ((item.splitCoverage === 'complete' && disagreement(sum, item.durationSeconds, 1)) ||
       sum > item.durationSeconds + Math.max(1, item.durationSeconds * 0.01)) result.push(`${path}.splits`);
-    if (item.distance && item.splits.every(x => x.distance !== undefined)) {
-      const total = item.splits.reduce((n, x) => n + distanceMetres(x.distance!), 0), declared = distanceMetres(item.distance);
-      if ((item.splitCoverage === 'complete' && disagreement(total, declared)) || total > declared * 1.01) result.push(`${path}.splits`);
+    if (item.distance) {
+      const withDistance = item.splits.filter(x => x.distance !== undefined);
+      if (withDistance.length) {
+        const total = withDistance.reduce((n, x) => n + distanceMetres(x.distance!), 0), declared = distanceMetres(item.distance);
+        const allHaveDistance = withDistance.length === item.splits.length;
+        if ((item.splitCoverage === 'complete' && allHaveDistance && disagreement(total, declared)) || total > declared * 1.01)
+          result.push(`${path}.splits`);
+      }
     }
   }
   return [...new Set(result)];

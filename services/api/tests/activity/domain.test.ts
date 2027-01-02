@@ -47,6 +47,43 @@ test('exact unit factors and sexagesimal pace survive; contradictory metrics req
   assert.ok(metricIssues({ ...item, splits: [{ id: 'split', sequence: 1, durationSeconds: 3000 }], splitCoverage: 'complete' }, 'items[0]').includes('items[0].splits'));
   assert.deepEqual(metricIssues({ ...item, splits: [{ id: 'split', sequence: 1, durationSeconds: 3000 }], splitCoverage: 'partial' }, 'items[0]'), []);
 });
+
+test('regression: partial-split distance exceeding declared item distance flags metric review', () => {
+  const base = s.activityItem.parse({
+    id: 'run', exercise: { source: 'global', id: 'global-press' },
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 1800, distance: { value: 5, unit: 'km' },
+  });
+  const excessivePartial = s.activityItem.parse({
+    ...base,
+    splitCoverage: 'partial',
+    splits: [
+      { id: 's1', sequence: 1, durationSeconds: 900, distance: { value: 10, unit: 'km' } },
+      { id: 's2', sequence: 2, durationSeconds: 900 },
+    ],
+  });
+  assert.deepEqual(metricIssues(excessivePartial, 'items[0]'), ['items[0].splits']);
+
+  const validPartial = s.activityItem.parse({
+    ...base,
+    splitCoverage: 'partial',
+    splits: [
+      { id: 's1', sequence: 1, durationSeconds: 900, distance: { value: 2, unit: 'km' } },
+      { id: 's2', sequence: 2, durationSeconds: 900 },
+    ],
+  });
+  assert.deepEqual(metricIssues(validPartial, 'items[0]'), []);
+
+  const validComplete = s.activityItem.parse({
+    ...base,
+    splitCoverage: 'complete',
+    splits: [
+      { id: 's1', sequence: 1, durationSeconds: 900, distance: { value: 2, unit: 'km' } },
+      { id: 's2', sequence: 2, durationSeconds: 900, distance: { value: 3, unit: 'km' } },
+    ],
+  });
+  assert.deepEqual(metricIssues(validComplete, 'items[0]'), []);
+});
 const replay = (activityDates: string[]) => replayAdherence({ timeZone: 'America/New_York', asOf: '2026-10-06T16:00:00Z',
   days: ['01', '02', '03', '04', '05'].map(day => ({ localDate: `2026-10-${day}`, expectation: day === '02' ? 'rest' : 'workout', hasActivity: activityDates.includes(day) })) });
 test('replay oracle backfill and void move the sole monthly allowance deterministically', () => {

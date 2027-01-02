@@ -127,3 +127,56 @@ test('reordering one day\'s exercises: stable order, replay by key and only the 
   assert.deepEqual(f.ids(f.upper.id), ['u1', 'u3', 'u2'], 'the last position appends');
   assert.deepEqual(f.invalidated, [`${f.upper.id}@2`, `${f.upper.id}@3`, `${f.upper.id}@4`, `${f.upper.id}@5`]);
 });
+
+test('regression: cross-plan swap allows identical itemId on swapped slots while rejecting non-swapped collisions and exercise mismatches', t => {
+  const f = moves(t);
+  const itemA = { id: 'shared-1', exerciseId: 'exercise-a', setTarget: 3, repMin: 8, repMax: 12, targetKg: 20 };
+  const itemB = { id: 'shared-1', exerciseId: 'exercise-a', setTarget: 5, repMin: 3, repMax: 5, targetKg: 40 };
+  const planA = f.createPlan('PlanA', [itemA, f.item('a2', 'exercise-b')]);
+  const planB = f.createPlan('PlanB', [itemB, f.item('b2', 'exercise-c')]);
+
+  const swapped = f.move('swap-shared-id', {
+    kind: 'swap',
+    first: { planId: planA.id, itemId: 'shared-1' },
+    second: { planId: planB.id, itemId: 'shared-1' },
+    expectedRevisions: { [planA.id]: 1, [planB.id]: 1 },
+  });
+  assert.equal(swapped.status, 200);
+  assert.deepEqual(f.domain.plan(f.one.accountId, planA.id).items[0], itemB);
+  assert.deepEqual(f.domain.plan(f.one.accountId, planB.id).items[0], itemA);
+
+  const undone = f.undo('swap-shared-id', { [planA.id]: 2, [planB.id]: 2 });
+  assert.equal(undone.status, 200);
+  assert.deepEqual(f.domain.plan(f.one.accountId, planA.id).items[0], itemA);
+  assert.deepEqual(f.domain.plan(f.one.accountId, planB.id).items[0], itemB);
+
+  // Colliding with a non-swapped slot in the opposite plan still rejects with 409 item_already_in_plan.
+  rejects(() => f.move('swap-collision-b', {
+    kind: 'swap',
+    first: { planId: planA.id, itemId: 'shared-1' },
+    second: { planId: planB.id, itemId: 'b2' },
+    expectedRevisions: { [planA.id]: 3, [planB.id]: 3 },
+  }), 409, 'item_already_in_plan');
+  rejects(() => f.move('swap-collision-a', {
+    kind: 'swap',
+    first: { planId: planA.id, itemId: 'a2' },
+    second: { planId: planB.id, itemId: 'shared-1' },
+    expectedRevisions: { [planA.id]: 3, [planB.id]: 3 },
+  }), 409, 'item_already_in_plan');
+  assert.equal(f.revisionOf(planA.id), 3);
+  assert.equal(f.revisionOf(planB.id), 3);
+
+  // Swapping identical itemId across plans with different exerciseIds hits 409 item_identity_conflict and leaves both plans unchanged.
+  const itemC = { id: 'shared-1', exerciseId: 'exercise-b', setTarget: 4, repMin: 6, repMax: 10, targetKg: 30 };
+  const planC = f.createPlan('PlanC', [itemC]);
+  rejects(() => f.move('swap-exercise-mismatch', {
+    kind: 'swap',
+    first: { planId: planA.id, itemId: 'shared-1' },
+    second: { planId: planC.id, itemId: 'shared-1' },
+    expectedRevisions: { [planA.id]: 3, [planC.id]: 1 },
+  }), 409, 'item_identity_conflict');
+  assert.equal(f.revisionOf(planA.id), 3);
+  assert.equal(f.revisionOf(planC.id), 1);
+  assert.deepEqual(f.domain.plan(f.one.accountId, planA.id).items[0], itemA);
+  assert.deepEqual(f.domain.plan(f.one.accountId, planC.id).items[0], itemC);
+});

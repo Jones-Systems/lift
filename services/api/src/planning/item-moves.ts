@@ -81,7 +81,7 @@ export function createPlanItemMoves(domain: Domain, writer: CanonicalAccountWrit
         const items = [...a.items]; [items[ai], items[bi]] = [items[bi]!, items[ai]!];
         return [{ plan: a, items }];
       }
-      if (b.items.some(item => item.id === first.itemId) || a.items.some(item => item.id === second.itemId))
+      if (b.items.some((item, i) => i !== bi && item.id === first.itemId) || a.items.some((item, i) => i !== ai && item.id === second.itemId))
         throw new DomainError(409, 'item_already_in_plan');
       const itemsA = [...a.items], itemsB = [...b.items];
       itemsA[ai] = b.items[bi]!; itemsB[bi] = a.items[ai]!;
