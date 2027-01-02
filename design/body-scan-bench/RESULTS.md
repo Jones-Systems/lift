@@ -1,5 +1,8 @@
 # Body Scan results
 
+> **Correction, 2 January 2027:** the drawn photos behind these numbers had no camera noise, though the bench said they did.
+> See [CAPTURE.md](CAPTURE.md).
+
 ## Depth follow-up, 25 December 2026
 
 **Simulated depth cut two-round arm span error by 0.125 cm on new drawn people. A real phone benefit remains

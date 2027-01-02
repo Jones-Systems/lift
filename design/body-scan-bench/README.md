@@ -8,6 +8,7 @@ what repeat visits, moving arms and more arm positions add.
 See [One check by the person](ANCHOR.md) for what typed height costs and what a tape check adds.
 See [The whole LiDAR map](DEPTH.md) for what depth could add, and why today's wrist correction needs a real phone check.
 See [Views](VIEWS.md) for why a second angle, a knee raise or a seated photo did not clear the bar.
+See [Capture](CAPTURE.md) for what the camera and the live guide could do to get a better photo.
 
 ```sh
 ./run.sh <work folder>                       # original sets, camera only
@@ -36,6 +37,8 @@ Each noise test repeats the estimates on the same photos. Keep the work folder p
 | `estimate.mjs` | Runs `apps/form/src/body/scan/bodyScan.ts` on what Vision found |
 | `score.py`, `real.py` | Compare with the truth and print the tables |
 | `surface.py` | Projects the visible surface of a drawn person at the points Vision found |
+| `draw_capture.py`, `score_capture.py` | Redraw a photo with one thing about the capture changed, and compare it with the original |
+| `capture_geometry.py` | Moves the phone or the arms around points already read, without drawing |
 | `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
 | `anchor_natural.py`, `anchor.py`, `anchor_sitting.py` | Draw ordinary people; score typed-height error, one check by the person, and sitting height |
 | `depth*.py`, `hip_outline.py` | Simulate an iPhone's distance map and score what it adds; see [DEPTH.md](DEPTH.md) |
@@ -82,9 +85,14 @@ No photo, body, survey row or recording is in this repository. Do not add any.
 | Pose | Turned ± 4°, arms raised or dropped ± 4.5° and swept forward or back ± 6°, elbows and knees slightly bent |
 | Clothes | Bare or fitted top or loose T-shirt; shorts, leggings or loose trousers; shoes half the time |
 | Skin and hair | Seven skin tones, five hair colours, short to long |
-| Room | Random walls, floor, furniture, light direction, colour, brightness, blur and noise |
+| Room | Random walls, floor, furniture, light direction, colour, brightness and blur |
+| Camera noise | **None.** The setting for it never changed a pixel. See the correction below |
 
 `±` is one standard deviation. These are guesses about home use, not measurements of it.
+
+**Correction, 2 January 2027.** This page used to say the photos had noise. They never did, so every drawn result dated before
+then comes from pictures cleaner than a phone's. [CAPTURE.md](CAPTURE.md) says how we found out, and what noise does to the
+results. Use a job's `grain` setting for noise that works.
 
 ## Rules for changing the estimator
 

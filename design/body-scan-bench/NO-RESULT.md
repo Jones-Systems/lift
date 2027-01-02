@@ -1,5 +1,8 @@
 # Body Scan failures by skin tone
 
+> **Correction, 2 January 2027:** the drawn photos behind these numbers had no camera noise, though the bench said they did.
+> See [CAPTURE.md](CAPTURE.md).
+
 **Keep the current reader.** Extra exposure barely helped. A mirrored retry returned more results, but its new
 arm lengths were less accurate and it did not close the gap after two stands. The darkest tone still had the most
 failures. This is evidence from drawings. We could not verify the gap on real people.
