@@ -68,7 +68,8 @@ export function Gathered({ p }: { p: Params }) {
 function Parade({ ids }: { ids: readonly string[] }) {
   const { calm } = useLook(), [n, setN] = useState(0), id = ids[n % ids.length];
   useEffect(() => { if (calm || ids.length < 2) return undefined; const timer = setTimeout(() => setN((x) => x + 1), clipFor(id).durationMs + 300); return () => clearTimeout(timer); }, [calm, id, ids.length, n]);
-  return <Arrive key={id} rise={0} style={{ flex: 1 }}><Big id={id} /></Arrive>;
+  // One person stays and moves on to the next.
+  return <Big id={id} />;
 }
 /** The day's number, counting up once, and one mark for each set filling with it. */
 function Sum({ sets, word }: { sets: number; word: string }) {

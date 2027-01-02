@@ -143,7 +143,7 @@ function Changed({ id, bar, trail, from, onNext, onEdit }: { id: CheckId; bar: R
 export type { Step };
 
 const useStyles = makeStyles(({ c, short }) => ({
-  grow: { flex: 1, minWidth: 0 }, two: { flexDirection: 'row', gap: space.s12, alignItems: 'center' }, title: { gap: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, middle: { textAlign: 'center' as const }, start: { alignSelf: 'flex-start' as const, marginLeft: -space.s8 }, number: { ...sizes.number, backgroundColor: c.quiet, justifyContent: 'center', zIndex: 5 }, apart: { gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, ways: { flexDirection: 'row', flexWrap: 'wrap' as const, gap: space.s8, marginLeft: -space.s8 },
+  grow: { flex: 1, minWidth: 0 }, two: { flexDirection: 'row', gap: space.s12, alignItems: 'center' }, title: { gap: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, middle: { textAlign: 'center' as const }, start: { alignSelf: 'flex-start' as const, marginLeft: -space.s8 }, number: { zIndex: 5 }, apart: { gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, ways: { flexDirection: 'row', flexWrap: 'wrap' as const, gap: space.s8, marginLeft: -space.s8 },
   countPerson: { flex: 1, minHeight: 0 }, countMid: { paddingHorizontal: size.gutter }, said: sizes.said, stopSpot: { paddingHorizontal: size.gutter, paddingTop: space.s16 }, stop: { ...sizes.stop, ...(short ? sizes.stopShort : null), backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', gap: space.s16, alignItems: 'center' }, sets: { flexDirection: 'row', flexWrap: 'wrap' as const, alignItems: 'center', gap: space.s8 }, noted: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
 }));
