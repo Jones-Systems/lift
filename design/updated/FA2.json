@@ -1,0 +1,292 @@
+{
+  "code": "FA2",
+  "new": true,
+  "title": "In your first workout",
+  "state": "ready",
+  "style": "standard",
+  "news": "New: tell Coach one calf or thigh is sore and it asks a short question first. “Yes” and “Not sure” open when to get help. A clear “No” stays calm.",
+  "choices": [
+    {
+      "id": "in-workout",
+      "what": "The checks are the first sets of your first workout",
+      "part": "idea"
+    },
+    {
+      "id": "live",
+      "what": "Today’s sets change in front of you after each answer",
+      "part": "idea"
+    },
+    {
+      "id": "two",
+      "what": "Only two checks on day one, the others later",
+      "part": "idea"
+    },
+    {
+      "id": "more-left",
+      "what": "After a set it asks how many more you could have done",
+      "part": "idea"
+    }
+  ],
+  "summary": "Two short checks are the first sets of your first workout, and today’s sets change as you answer.",
+  "placeholders": true,
+  "changes": [
+    "Only two checks on day one: getting up from a chair and push-ups at a counter. They count as your first sets.",
+    "After each one, one line of today’s sets changes in front of you, with the reason and a way to put it back.",
+    "After the first real set, Form asks how many more you could have done and fits the sets that are left.",
+    "One more check is there if you want it. The others can come one at a time, before later workouts.",
+    "Starting easy is an equal choice: the same workout without the checks.",
+    "Nothing is timed except short holds, and “Something hurts” stays in view while you move.",
+    "Later workouts change only when you say so, and you can undo it.",
+    "A sample: every result, the camera count, the minutes and the amounts are made up or unproven, and no trainer or clinician has approved them. The lesson is a draft no clinician has reviewed."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Your first workout: two ways to start",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-start"
+    },
+    {
+      "title": "Straight after first launch",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=first"
+    },
+    {
+      "title": "Before you start: feeling well",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before"
+    },
+    {
+      "title": "Before you start: steady in the past year",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before&step=steady"
+    },
+    {
+      "title": "Before you start: does anything hurt",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before&step=hurts"
+    },
+    {
+      "title": "Before you start: what to have close by",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before&step=near"
+    },
+    {
+      "title": "Up from a chair: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&state=ready"
+    },
+    {
+      "title": "Up from a chair: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=answer&state=ready"
+    },
+    {
+      "title": "Up from a chair: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=feel&state=ready"
+    },
+    {
+      "title": "Up from a chair: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=changed&state=part"
+    },
+    {
+      "title": "Push-up at a counter: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&state=part"
+    },
+    {
+      "title": "Push-up at a counter: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=answer&state=part"
+    },
+    {
+      "title": "Push-up at a counter: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=feel&state=part"
+    },
+    {
+      "title": "Push-up at a counter: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=changed&state=checked"
+    },
+    {
+      "title": "An easier way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=easier&state=part"
+    },
+    {
+      "title": "Something hurts",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=where&state=ready"
+    },
+    {
+      "title": "After it hurt",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=changed&state=hurt"
+    },
+    {
+      "title": "With the camera on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&state=camera"
+    },
+    {
+      "title": "With the camera: correct the count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=answer&state=camera"
+    },
+    {
+      "title": "Couldn’t see this one",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=unseen&state=camera"
+    },
+    {
+      "title": "Today’s sets, part way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-sets&state=part"
+    },
+    {
+      "title": "Stop for now",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-stop&state=part"
+    },
+    {
+      "title": "Felt unwell",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-rested&state=unwell"
+    },
+    {
+      "title": "A warning sign: workouts wait",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-start&state=warned"
+    },
+    {
+      "title": "The rest of today, fitted",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-carry&state=checked"
+    },
+    {
+      "title": "One more check, if you like",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-more&state=checked"
+    },
+    {
+      "title": "Arms overhead, the one they added: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&state=extra"
+    },
+    {
+      "title": "Arms overhead: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&step=answer&state=extra"
+    },
+    {
+      "title": "Arms overhead: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&step=changed&state=extra"
+    },
+    {
+      "title": "Knee to the wall: pick an answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=answer&state=extra"
+    },
+    {
+      "title": "Knee to the wall: with a tape measure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=answer&state=measured"
+    },
+    {
+      "title": "Stand on one leg: the count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&step=count&sec=6&state=extra"
+    },
+    {
+      "title": "The workout carries on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=workout&state=carrying"
+    },
+    {
+      "title": "After the first real set: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=workout&state=firstset"
+    },
+    {
+      "title": "Finish: your first workout is done",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&state=done"
+    },
+    {
+      "title": "Finish: where you start",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=done"
+    },
+    {
+      "title": "Finish: where you start, not sure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=unsure"
+    },
+    {
+      "title": "Finish: where you start, couldn’t see one",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=unseen"
+    },
+    {
+      "title": "Finish: where you start, everything skipped",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=none"
+    },
+    {
+      "title": "Finish: where you start, a gentler day",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=gentle"
+    },
+    {
+      "title": "Finish: use these from now on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=plan&state=done"
+    },
+    {
+      "title": "Finish: one kept as it was",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=plan&state=back"
+    },
+    {
+      "title": "Finish: the plan follows",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=plan&state=applied"
+    },
+    {
+      "title": "Finish: when to look again",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=next&state=applied"
+    },
+    {
+      "title": "Change when to look again",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-again&state=applied"
+    },
+    {
+      "title": "Body lengths",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&state=applied"
+    },
+    {
+      "title": "Body lengths: height first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&step=height&state=applied"
+    },
+    {
+      "title": "Body lengths: mark a wall, optional",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&step=wall&state=applied"
+    },
+    {
+      "title": "Body lengths: a sample",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&step=result&state=applied"
+    },
+    {
+      "title": "Body lengths: couldn’t tell",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&step=none&state=applied"
+    },
+    {
+      "title": "Today, not started",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today"
+    },
+    {
+      "title": "Today, part way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today&state=part"
+    },
+    {
+      "title": "Today, done",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today&state=done"
+    },
+    {
+      "title": "Today, one more check each workout",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today&state=spread"
+    },
+    {
+      "title": "Plan, after",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=plan&state=applied"
+    },
+    {
+      "title": "Plan, one more check each workout",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=plan&state=spread"
+    },
+    {
+      "title": "Progress, after",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=progress&state=applied"
+    },
+    {
+      "title": "Two ways to start, largest text",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-start&text=largest"
+    },
+    {
+      "title": "A check, largest text",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&state=ready&text=largest"
+    },
+    {
+      "title": "Where you start, largest text",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=done&text=largest"
+    },
+    {
+      "title": "A short lesson: what to try",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=lesson&state=applied&lesson=lineup"
+    }
+  ]
+}
