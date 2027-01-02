@@ -45,3 +45,4 @@ One version asks a short set: getting up from a chair, push-ups at a counter, th
 16. `life` names something ordinary that asks the same of them. It never promises that it gets easier.
 17. A plan shows one week. The month shows only when someone opens it. Never two weeks.
 18. Red and blue on the body mean working muscles, main and helping, and nothing else. Left and right, answers and sore places use other colors.
+19. Anyone shown exercising has red main and blue helping muscles (`Person` does it) and their names nearby (`Muscles`). Someone held in one pose, such as the body map, an answer or a sample video, has neither.
