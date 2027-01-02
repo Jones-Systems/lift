@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, ScrollView, useWindowDimensions, View } from 'react-native';
 import { screens } from '../../whole/areas';
+import { TroubleLine, troubleRoom } from '../../whole/areas/account/Trouble';
 import { allDone, nameOf, pause } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Route, TabId } from '../../whole/core/types';
@@ -26,11 +27,11 @@ export const Frame = () => <GlanceProvider><Inside /></GlanceProvider>;
 function Inside() {
   const { s } = useForm(), { nav } = s, styles = useStyles(), { scale } = useLook(), { width } = useWindowDimensions(), stack = nav.stacks[nav.tab], menu = nav.tab === 'more', covered = nav.covers.length > 0, over = stack.length > 1 || menu || covered, live = !!s.live && nav.tab === 'today' && !over, [from, setFrom] = useState<PlaceId>('today');
   useEffect(() => { if (isPlace(nav.tab)) setFrom(nav.tab); }, [nav.tab]);
-  const line = SAFE.top + sizes.line.height, whole = line + titlesTall(width, scale), opened: Route[] = covered ? nav.covers : menu ? stack : stack.slice(1);
+  const line = SAFE.top + sizes.line.height + troubleRoom(s, scale), whole = line + titlesTall(width, scale), opened: Route[] = covered ? nav.covers : menu ? stack : stack.slice(1);
   return <View style={styles.app}>
     <Behind hidden={!!nav.sheet || over}><Pages top={whole} liveTop={line} live={live} still={over || live} /></Behind>
     {over ? <Behind hidden={!!nav.sheet}><View style={styles.fill}>{opened.map((route, i) => { const last = i === opened.length - 1; return <View key={route.key} style={[styles.fill, !last && styles.gone]}><Arrive side={covered ? 0 : 24} rise={0} style={styles.fill}><SpotContext.Provider value={{ place: covered ? 'cover' : 'page', showing: last && !nav.sheet, canBack: false, top: line + space.s4, bottom: SAFE.bottom + space.s16 }}><Screen route={route} /></SpotContext.Provider></Arrive></View>; })}</View></Behind> : null}
-    <Top live={live} over={over} menu={menu} covered={covered} from={from} height={whole - line} />
+    <Top live={live} over={over} menu={menu} covered={covered} from={from} height={whole - line} trouble={troubleRoom(s, scale)} />
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Coach /> : null}
     {s.notice && !nav.coach ? <Changed key={s.notice.id} /> : null}
@@ -51,7 +52,7 @@ function Pages({ top, liveTop, live, still }: { top: number; liveTop: number; li
 
 /* ---------------- the top ---------------- */
 
-function Top({ live, over, menu, covered, from, height }: { live: boolean; over: boolean; menu: boolean; covered: boolean; from: PlaceId; height: number }) {
+function Top({ live, over, menu, covered, from, height, trouble }: { /** How tall the line about sending is. None while all is well. */ trouble: number; live: boolean; over: boolean; menu: boolean; covered: boolean; from: PlaceId; height: number }) {
   const { s, home, back, coach } = useForm(), styles = useStyles(), { narrow, calm } = useLook(), deep = over && !(menu && s.nav.stacks.more.length === 1), folded = live || over, [at] = useState(() => new Animated.Value(folded ? 0 : 1));
   useEffect(() => { const run = Animated.timing(at, { toValue: folded ? 0 : 1, duration: calm ? 1 : motion.settle, easing: Easing.out(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, folded, calm]);
   return <View pointerEvents="box-none" style={styles.top}>
@@ -60,6 +61,7 @@ function Top({ live, over, menu, covered, from, height }: { live: boolean; over:
       <View style={styles.end}><Tap testID="coach-button" label="Coach. Talk or type" open={s.nav.coach} onPress={() => coach(!s.nav.coach)} style={[styles.coach, narrow && styles.coachRound]}><Icon name="message-circle" box={20} />{narrow ? null : <Steady to={1.2}><Txt role="bodyStrong">Coach</Txt></Steady>}</Tap>
         {menu || covered ? <View style={styles.edge} /> : <Tap testID="menu" label="Menu" onPress={() => home('more')} style={styles.menu}><Steady to={1.2}><Txt role="bodyStrong">Menu</Txt></Steady></Tap>}</View>
     </View>
+    {trouble ? <TroubleLine height={trouble} /> : null}
     <Animated.View pointerEvents={folded ? 'none' : 'auto'} aria-hidden={folded} style={[styles.titles, styles.solid, { height: at.interpolate({ inputRange: [0, 1], outputRange: [0, height] }), opacity: at }]}><Titles now={from} height={height} /></Animated.View>
   </View>;
 }

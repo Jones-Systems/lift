@@ -109,7 +109,7 @@ function Showing({ id, moveKey, held, playing, resting, onNeed, coach }: { coach
           <View style={[styles.beside, { marginLeft: mini + (narrow ? space.s12 : space.s16), minHeight: mini + sizes.underPic }]}>{beside.map(line)}{cues.length ? null : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}</View>
           {under.map((x, i) => line(x, near + i))}{help ? <Txt role="bodyStrong" tone="care">{help}</Txt> : null}
           {talk ? <Tap testID="walk" label="Coach, talk me through it" onPress={() => coach?.startWalk(id)} style={styles.walk}><Icon name="message-circle" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action">Talk me through it</Txt></Tap> : null}
-          <Last id={id} /></>}
+          {s.prefs.hide.includes('set-by-set') ? null : <Last id={id} />}</>}
       </ScrollView>
     </Animated.View>
     {big || edit ? null : <Tap testID={more ? 'more-cues' : 'edit-cues'} label={more ? 'More cues' : 'Edit cues'} onPress={() => (more ? list.current?.scrollTo({ y: tall.current.y + tall.current.seen * 0.7, animated: !calm }) : setEdit(true))} style={[styles.under, { top: mini, width: mini + space.s8 }]}><Steady to={1}><Txt role="meta" tone="action" numberOfLines={1}>{more ? 'More' : 'Edit cues'}</Txt></Steady>{more ? <Icon name="chevron-down" tone="action" box={size.iconSmall} /> : null}</Tap>}

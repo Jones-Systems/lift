@@ -77,14 +77,29 @@ export function useHoldCalls(on: boolean, left: number, secs: number, coach: Liv
 
 const can: readonly [say: string, does: string][] = [['“How do I do this?”', 'Walks you through the movement, step by step.'], ['“This feels heavy.”', 'Makes it lighter. Undo puts it back.'], ['“Swap this one.”', 'Finds one that works the same part.'], ['“What did I do last time?”', 'Shows every set, with the date.'], ['“Count with me.”', 'Calls out down and up for slow reps, and the last seconds of a hold.'], ['“Something hurts.”', 'Stops, and opens help.']];
 export function LiveGuide() {
-  const { guideDone, mic, setMic } = useLiveCoach(), styles = useStyles(); useEffect(() => () => guideDone(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { guideDone } = useLiveCoach(), styles = useStyles(); useEffect(() => () => guideDone(), []); // eslint-disable-line react-hooks/exhaustive-deps
   return <Flat testID="live-guide"><View style={styles.guide}>
     <View><Big as={sizes.menu} accessibilityRole="header">Coach stays while you train</Big><Txt tone="soft">Your sets, cues and Log stay where they are. Coach’s words show above them.</Txt></View>
     <View style={styles.list}>{can.map(([say, does]) => <View key={say}><Big as={sizes.name}>{say}</Big><Txt tone="soft">{does}</Txt></View>)}</View>
-    <View style={styles.list}><Big as={sizes.name} accessibilityRole="header">How it hears you</Big><Words label="How Coach hears you" testID="guide-mic" options={mics} value={mic} onChange={(x: Mic) => setMic(x)} />
-      <Txt tone="soft">{mic === 'hold' ? 'It hears you only while you hold the button. You can also tap once to start and again to send.' : mic === 'always' ? 'Just talk. One tap mutes it. If other people are talking and it isn’t sure, it asks and changes nothing.' : 'Coach still talks. You type or tap to answer.'}</Txt>
-      <Txt tone="soft">Music gets quieter while either of you talks. Ending the workout turns the microphone off. You have an hour with Coach in each workout.</Txt></View>
+    <View style={styles.list}><Big as={sizes.name} accessibilityRole="header">How it hears you</Big><Hears /></View>
   </View></Flat>;
+}
+const hearing: Record<Mic, readonly string[]> = {
+  hold: ['It hears you only while you hold the button. You can also tap once to start and again to send.', 'With the phone locked it can’t hear you. Unlock it to talk.'],
+  always: ['Just talk. One tap mutes it. If other people are talking and it isn’t sure, it asks and changes nothing.', 'With the phone locked it keeps listening while your workout is open. Mute is on the locked phone too.'],
+  off: ['Coach still talks. You type or tap to answer.'],
+};
+/** The three ways Coach can hear, and what each one means. */
+function Hears() {
+  const { go } = useForm(), { mic, setMic, hears } = useLiveCoach(), styles = useStyles();
+  return <><Words label="How Coach hears you" testID="guide-mic" options={mics} value={mic} onChange={(x: Mic) => setMic(x)} />
+    {hears.why === 'refused' ? <View style={styles.start}><Txt>Your phone isn’t letting Form use the microphone. Coach still talks, and the counts still show.</Txt><Act testID="guide-ask" icon="mic" label="Let Coach hear me" onPress={() => go('ask-mic')} /></View> : null}
+    {hearing[mic].map((x) => <Txt key={x} tone="soft">{x}</Txt>)}
+    <Txt tone="soft">{`Music gets quieter while either of you talks.${mic === 'off' ? '' : ' A phone call, or ending the workout, turns the microphone off.'} You have an hour with Coach in each workout.`}</Txt></>;
+}
+export function LiveMic() {
+  const { go } = useForm(), styles = useStyles();
+  return <Flat testID="live-mic"><View style={styles.guide}><View style={styles.list}><Big as={sizes.menu} accessibilityRole="header">How Coach hears you</Big><Hears /></View><Link testID="mic-guide" label="What can it do?" onPress={() => go('live-guide')} /></View></Flat>;
 }
 const useStyles = makeStyles(({ c, short, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, strip: { backgroundColor: wash.sun, ...sizes.strip, paddingHorizontal: gutter, paddingTop: short ? space.s8 : space.s12, paddingBottom: sizes.tuck + (short ? space.s8 : space.s12), marginBottom: -sizes.tuck, gap: short ? space.s4 : space.s8 },
@@ -92,5 +107,5 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   steps: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexShrink: 1 }, step: { ...sizes.walkStep, borderWidth: sizes.stroke, borderColor: c.action }, stepDone: { backgroundColor: c.action }, stepNow: { backgroundColor: c.action, transform: [{ scale: 1.5 }] },
   talking: { gap: space.s4 }, talk: { minHeight: sizes.talk.height, borderRadius: sizes.talk.borderRadius, backgroundColor: c.panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s12, paddingHorizontal: space.s20, userSelect: 'none' as never }, talkShort: { minHeight: size.target }, talkOn: { backgroundColor: c.chosen }, talkOff: { backgroundColor: c.quietDown },
   wave: { flexDirection: 'row', alignItems: 'center', gap: space.s4, height: sizes.talkWave }, waveBar: { ...sizes.waveBar, backgroundColor: c.action }, foot: { flexDirection: 'row' }, note: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: roomy ? 0 : space.s8 }, call: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
-  guide: { paddingHorizontal: gutter, paddingTop: space.s8, gap: space.s32 }, list: { gap: space.s16 },
+  guide: { paddingHorizontal: gutter, paddingTop: space.s8, gap: space.s32 }, list: { gap: space.s16 }, start: { gap: space.s12, alignItems: 'flex-start' },
 }));

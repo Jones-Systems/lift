@@ -17,7 +17,7 @@ import { gutter, sizes } from './tokens';
 
 export function Plan() {
   const { s } = useForm(), { ask, send, floor } = useGlance(), styles = useStyles(), picking = usePick(), [open, setOpen] = useState<string | null>(null), [part, setPart] = useState<'move' | 'add' | null>(null), [land, setLand] = useState<string | null>(null), first = monday(TODAY);
-  useEffect(() => { if (ask?.kind !== 'day') return; const w = s.workouts.find((x) => x.id === ask.id); if (w) { setLand(w.id); setOpen(w.id); setPart(ask.part ?? null); } send(null); }, [ask, send, s.workouts]);
+  useEffect(() => { if (ask?.kind === 'free') { setLand(null); setOpen(ask.date); send(null); return; } if (ask?.kind !== 'day') return; const w = s.workouts.find((x) => x.id === ask.id); if (w) { setLand(w.id); setOpen(w.id); setPart(ask.part ?? null); } send(null); }, [ask, send, s.workouts]);
   const week = (from: string) => Array.from({ length: 7 }, (_, i) => addDays(from, i)), toggle = (id: string) => { picking.close(); setLand(null); setPart(null); setOpen(open === id ? null : id); };
   return <Flat testID="plan" floor={picking.pick ? floor : 0} foot={<PickBar picking={picking} />}>
     <View style={styles.main}>{[first, addDays(first, 7)].map((from, n) => { const days = week(from), of = s.workouts.filter((w) => days.includes(w.date)), done = of.filter((w) => w.done).length; return <View key={from} style={styles.week}>
