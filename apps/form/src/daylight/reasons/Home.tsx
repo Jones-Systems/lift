@@ -19,29 +19,30 @@ import { Wordmark } from '../shared/Logo';
 import { BandHead } from './Band';
 import { Line, MenuButton, MoveLine, Part, Pill, Pills, useTone } from './parts';
 import { at, gutter } from './tokens';
-import { andList, around, chaptersOf, mainFor, nextFor, reasonsOf, shortFor, type Reason } from './why';
+import { andList, around, chaptersOf, checkFor, mainFor, nextFor, reasonsOf, sayLine, shortFor, type Reason } from './why';
 
 export function Home() {
-  const { s, go } = useForm(), styles = useStyles(), spot = useSpot(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, reasons = reasonsOf(s), moves: readonly (PlannedMove | DoneMove)[] = done?.moves ?? w?.moves ?? [];
+  const { s, go } = useForm(), styles = useStyles(), spot = useSpot(), { narrow } = useLook(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, reasons = reasonsOf(s), moves: readonly (PlannedMove | DoneMove)[] = done?.moves ?? w?.moves ?? [];
   const chapters = chaptersOf<PlannedMove | DoneMove>(s, moves), rest = chapters.find((c) => !c.reason), today = chapters.flatMap((c) => (c.reason ? [c.reason] : [])), next = nextWorkout(s), root = useRef<View>(null);
   // The sheet nearest the middle of the screen has the person who moves.
   const [seen, setSeen] = useState(0), tops = useRef<Record<string, number>>({}), [scrolled, setScrolled] = useState(false);
   const moved = (y: number, h: number) => { const mid = y + h * 0.45, list = reasons.map((r) => tops.current[r.id] ?? 0); let now = 0; list.forEach((top, i) => { if (top < mid) now = i; }); if (now !== seen) setSeen(now); if (y > space.s8 !== scrolled) setScrolled(y > space.s8); };
   const grow = (r: Reason, view: View | null) => { const base = root.current; if (!view || !base) { go('reason', { id: r.id }); return; } base.measureInWindow((_x, by) => view.measureInWindow((_vx, y, _w, h) => go('reason', { id: r.id, y: `${Math.round(y - by) || 1}`, h: `${Math.round(h - at.over)}` }))); };
-  const title = s.profile.onHold ? 'Your plan is waiting for you' : done ? `Done. That was for ${andList(today.map((r) => r.about))}` : !w ? 'Nothing to do today' : today.length ? `Today is for ${andList(today.map((r) => r.about))}` : w.name;
+  const about = andList(today.map((r) => r.about)), what = about.length <= 48 ? about : today.length === 1 ? 'one of your reasons' : today.length === reasons.length ? `${today.length === 2 ? 'both' : 'all three'} of your reasons` : 'two of your reasons';
+  const title = s.profile.onHold ? 'Your plan is waiting for you' : done ? `Done. That was for ${what}` : !w ? 'Nothing to do today' : today.length ? `Today is for ${what}` : w.name;
   const facts = done ? [done.name, `${done.minutes} min`, plural(countSets(done.moves), 'set')] : w ? [w.name, `${w.minutes} min`, plural(countSets(w.moves), 'set'), w.time] : [next ? `Next is ${next.name} on ${longDay(next.date)}` : 'No workout is planned'];
   return <View ref={root} collapsable={false} testID="today" style={styles.page}>
-    <ScrollView testID="today-scroll" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)} contentContainerStyle={{ paddingBottom: spot.bottom }}>
+    <ScrollView testID="today-scroll" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}>
       <View style={[styles.top, { paddingTop: spot.top }]}>
         <View style={styles.bar}><View style={styles.brand}><Wordmark /><Txt role="meta" tone="soft">{`${shortDay(TODAY)}, ${monthName(TODAY)} ${dateNumber(TODAY)}`}</Txt></View><MenuButton /></View>
         <Txt role="pageTitle" accessibilityRole="header" testID="today-title">{title}</Txt>
         <Txt tone="soft" digits>{s.profile.onHold ? 'You told us about something a doctor should look at first. Nothing starts until you say it is fine.' : `${facts.filter(Boolean).join(', ')}.`}</Txt>
         {s.profile.onHold ? <Pills><Pill testID="hold-open" label="Body and health" onPress={() => go('body')} /></Pills> : done ? <Pills><Pill testID="today-log" label="See every set" onPress={() => go('session', { id: done.id })} /><Pill testID="today-share" icon="share" label="Share" onPress={() => go('share', { id: done.id })} /></Pills>
-          : w && !s.live ? <Pills><Pill testID="today-change" label="Change" onPress={() => go('day', { id: w.id })} /><Pill testID="today-move" label="Move to another day" onPress={() => go('move-day', { id: w.id })} /></Pills> : !w ? <Pills><Pill testID="today-plan" label="See your plan" onPress={() => go('plan')} /></Pills> : null}
+          : w && !s.live ? <Pills><Pill testID="today-change" label="Change" onPress={() => go('day', { id: w.id })} /><Pill testID="today-move" label={narrow ? 'Another day' : 'Move to another day'} spoken="Move to another day" onPress={() => go('move-day', { id: w.id })} /></Pills> : !w ? <Pills><Pill testID="today-plan" label="See your plan" onPress={() => go('plan')} /></Pills> : null}
       </View>
       {reasons.length ? reasons.map((r, i) => <Sheet key={r.id} r={r} first={!i} live={spot.showing && seen === i} moves={chapters.find((c) => c.reason?.id === r.id)?.moves ?? []} workout={done ? null : w?.id ?? null} onTop={(y) => { tops.current[r.id] = y; }} onOpen={(view) => grow(r, view)} />) : <NoneYet />}
       {rest ? <Ground><Part title={reasons.length ? 'For all the rest of you' : 'Today'}><View>{rest.moves.map((m, i) => <Planned key={`${m.id}-${i}`} m={m} workout={done ? null : w?.id ?? null} last={i === rest.moves.length - 1} />)}</View></Part></Ground> : null}
-      <Ground>
+      <Ground last={spot.bottom}>
         {reasons.length ? <View style={styles.start}><Pill testID="change-reasons" icon="pencil" label={reasons.length > 1 ? 'Change these reasons' : 'Add or change a reason'} onPress={() => go('reasons')} /></View> : null}
         <CrewToday />
         <Short reasons={reasons} />
@@ -52,13 +53,13 @@ export function Home() {
   </View>;
 }
 /** White, lying over the sheet before it. */
-function Ground({ children }: { children: React.ReactNode }) { return <View style={useStyles().ground}>{children}</View>; }
+function Ground({ children, last }: { children: React.ReactNode; /** Room for the dock under the last one. */ last?: number }) { return <View style={[useStyles().ground, last ? { paddingBottom: last + space.s32 } : null]}>{children}</View>; }
 
 /** One reason as it stands today. Its top opens it; each movement opens that movement. */
 function Sheet({ r, first, live, moves, workout, onTop, onOpen }: { r: Reason; first: boolean; live: boolean; moves: readonly (PlannedMove | DoneMove)[]; workout: string | null; onTop: (y: number) => void; onOpen: (view: View | null) => void }) {
-  const { s, go } = useForm(), styles = useStyles(), tone = useTone(r), view = useRef<View>(null), next = moves.length ? null : nextFor(s, r), easy = around(s, r);
+  const { s, go } = useForm(), styles = useStyles(), tone = useTone(r), view = useRef<View>(null), next = moves.length ? null : nextFor(s, r), easy = around(s, r), said = sayLine(s, r);
   return <View ref={view} collapsable={false} testID={`band-${r.id}`} onLayout={(e) => onTop(e.nativeEvent.layout.y)} style={[styles.sheet, first && styles.sheetFirst, { backgroundColor: tone }]}>
-    <Tap testID={`reason-${r.id}`} label={`${r.title}. ${moves.length ? plural(moves.length, 'movement') : 'Nothing'} today`} hint="Opens it" onPress={() => onOpen(view.current)}><BandHead reason={r} live={live}><View style={styles.more}><Txt role="bodyStrong" tone="action">Open</Txt><Icon name="maximize-2" tone="action" box={size.iconSmall} /></View></BandHead></Tap>
+    <Tap testID={`reason-${r.id}`} label={`${r.title}. ${moves.length ? plural(moves.length, 'movement') : 'Nothing'} today`} hint="Opens it" onPress={() => onOpen(view.current)}><BandHead reason={r} live={live}>{said ? <Txt role="meta" digits style={styles.fact}>{`${checkFor(s, r).name}: ${said}`}</Txt> : null}<View style={styles.more}><Txt role="bodyStrong" tone="action">Open</Txt><Icon name="maximize-2" tone="action" box={size.iconSmall} /></View></BandHead></Tap>
     <View style={styles.moves}>
       {easy ? <Txt role="meta" style={styles.easy}>{easy}</Txt> : null}
       {moves.map((m, i) => <Planned key={`${m.id}-${i}`} m={m} workout={workout} last={i === moves.length - 1} />)}
@@ -98,16 +99,16 @@ function Short({ reasons }: { reasons: Reason[] }) {
 function BodyNow() {
   const { s, go } = useForm(), styles = useStyles(), parts = useMemo(() => weekParts(s), [s]), [on, setOn] = useState<Muscle | null>(null), { roomy } = useLook(), room = roomFor(s, parts).slice(0, 2), part = parts.find((p) => p.id === on), shown = part ? [part] : room;
   return <Part testID="body-week" title="Your body this week" side={<Pill label="Open" testID="body-open" spoken="Open your body this week" onPress={() => go('week-body', on ? { part: on } : {})} />}>
-    <BodyPair parts={parts} chosen={on} onPick={(m) => setOn(m === on ? null : m)} />
+    <View style={styles.bodies}><BodyPair parts={parts} chosen={on} onPick={(m) => setOn(m === on ? null : m)} /></View>
     <Txt tone="soft" style={roomy ? undefined : styles.middle}>{part ? `${partName(part.id)}: ${sayCount(part)} this week` : room.length && !s.live ? 'Stronger color means more sets done. These have room:' : 'Stronger color means more sets done. Tap a part to see it.'}</Txt>
     {s.live ? null : <View>{shown.map((p, i) => { const m = quickFor(s, p.id)[0]; return m ? <MoveLine key={p.id} id={m.id} testID={`quick-${m.id}`} sub={part ? movementById[m.id].everyday : `${partName(p.id)}, ${sayCount(p)}`} last={i === shown.length - 1} onPress={() => go('ready', { part: p.id, move: m.id, title: 'Two sets' })} /> : null; })}</View>}
   </Part>;
 }
 
-const useStyles = makeStyles(({ c, short }) => ({
+const useStyles = makeStyles(({ c, short, narrow }) => ({
   page: { flex: 1, backgroundColor: c.page }, top: { paddingHorizontal: gutter, gap: space.s8, paddingBottom: (short ? at.overShort : at.over) + space.s20 }, bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -space.s12 }, brand: { flexDirection: 'row', alignItems: 'baseline', gap: space.s12 },
   sheet: { borderTopLeftRadius: at.shoulder, borderTopRightRadius: at.shoulder, marginTop: -at.over, paddingBottom: at.over + space.s8 }, sheetFirst: {}, moves: { paddingHorizontal: gutter }, easy: { paddingBottom: space.s8 }, more: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall },
   none: { paddingHorizontal: gutter, paddingTop: space.s32, gap: space.s16, paddingBottom: at.over + space.s32 }, start: { alignItems: 'flex-start', alignSelf: 'flex-start' },
   ground: { borderTopLeftRadius: at.shoulder, borderTopRightRadius: at.shoulder, marginTop: -at.over, paddingBottom: at.over + space.s8, backgroundColor: c.panel, paddingHorizontal: gutter, paddingTop: space.s32, gap: space.s40 },
-  clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.page }, middle: { textAlign: 'center' as const },
+  clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.page }, fact: { paddingTop: space.s8, paddingRight: short || narrow ? 0 : space.s20 }, bodies: { marginHorizontal: -gutter + space.s8 }, middle: { textAlign: 'center' as const },
 }));

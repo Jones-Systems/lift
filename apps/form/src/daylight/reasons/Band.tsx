@@ -15,7 +15,7 @@ export function BandHead({ reason, live, t, rise = 0, children }: { reason: Reas
   const a = small ? at.personShort : at.person, b = small ? at.personOpenShort : at.personOpen, low = small ? at.headLeastShort : at.headLeast, high = small ? at.openLeastShort : at.openLeast;
   const to = (x: number, y: number) => (t ? t.interpolate({ inputRange: [0, 1], outputRange: [x, y] }) : x);
   return <Animated.View style={[styles.head, { paddingTop: to(at.band.paddingTop, at.band.paddingTop + rise), minHeight: to(low + at.band.paddingTop, high + rise) }]}>
-    <Animated.View pointerEvents="none" style={[styles.person, { width: to(a, b), height: to(a, b) }, roomy && styles.personRoomy]}><Person id={id} playing={live} /></Animated.View>
+    <Animated.View pointerEvents="none" style={[styles.person, t ? { width: b, height: b, transform: [{ scale: to(a / b, 1) }], transformOrigin: 'bottom right' } : { width: a, height: a }, roomy && styles.personRoomy]}><Person id={id} playing={live} /></Animated.View>
     <View style={roomy ? undefined : small ? at.titleRoomShort : at.titleRoom}><Txt role={small ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{reason.title}</Txt>{children}</View>
   </Animated.View>;
 }

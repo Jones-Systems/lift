@@ -1,7 +1,7 @@
 // Is it working? First by reason, from someone's own check-ins. One tap away: all the numbers, every movement and every workout.
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { addDays, dateNumber, longDay, monday, monthName, sayDay, shortDate, shortDay, TODAY } from '../../whole/core/dates';
+import { addDays, longDay, monday, monthName, sayDay, shortDate, shortDay, TODAY } from '../../whole/core/dates';
 import { countSets, lifted, nameOf, plural, timesDone, totalLifted } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params, Session } from '../../whole/core/types';
@@ -27,7 +27,7 @@ function ByReason({ r }: { r: Reason }) {
   return <View testID={`progress-${r.id}`} style={[styles.reason, { backgroundColor: tone }]}>
     <Tap label={`${r.title}. Open it`} testID={`progress-open-${r.id}`} onPress={() => go('reason', { id: r.id })}><Txt role="exerciseTitle" accessibilityRole="header">{r.title}</Txt></Tap>
     {said ? <><Txt>{`${checkFor(s, r).name}:`}</Txt><Txt role="sectionTitle" digits>{said}</Txt><Climb points={points} tone={r} /><ClimbDates points={points} /></> : <><Txt>{`Nothing counted yet. ${checkFor(s, r).name} would be a start.`}</Txt><Pills><Pill ground label="Count it for the first time" onPress={() => go('check-in', { reason: r.id })} /></Pills></>}
-    {list.length ? <View style={styles.behind}><Txt role="bodyStrong">Behind it</Txt>{(all ? list : list.slice(0, 2)).map((x, i, shown) => <Line key={x.id} testID={`behind-${x.id}`} title={nameOf(x.id)} sub={`${sayGain(x, units)}. ${plural(x.times, 'day')}`} last={i === shown.length - 1} onPress={() => go('trend', { id: x.id })} />)}{list.length > 2 ? <Pills><Pill ground label={all ? 'Show fewer' : `All ${list.length} movements`} testID={`behind-all-${r.id}`} onPress={() => setAll(!all)} /></Pills> : null}</View> : null}
+    {list.length ? <View style={styles.behind}><Txt role="bodyStrong">Behind it</Txt>{(all ? list : list.slice(0, 2)).map((x, i, shown) => <Line key={x.id} testID={`behind-${x.id}`} title={nameOf(x.id)} sub={`${sayGain(x, units)}, ${plural(x.times, 'day')}`} last={i === shown.length - 1} onPress={() => go('trend', { id: x.id })} />)}{list.length > 2 ? <Pills><Pill ground label={all ? 'Show fewer' : `All ${list.length} movements`} testID={`behind-all-${r.id}`} onPress={() => setAll(!all)} /></Pills> : null}</View> : null}
   </View>;
 }
 
@@ -59,8 +59,8 @@ function Numbers() {
 }
 /** Bars that say their number when tapped. The newest one with something in it starts picked. */
 export function Bars({ bars, say }: { bars: readonly Bar[]; say: (n: number) => string }) {
-  const styles = useStyles(), { c, roomy } = useLook(), [pick, setPick] = useState<string | null>(null), on = bars.find((b) => b.key === pick) ?? [...bars].reverse().find((b) => b.n) ?? bars[bars.length - 1], top = Math.max(1, ...bars.map((b) => b.n)), skip = bars.length > (roomy ? 4 : 7) ? Math.ceil(bars.length / (roomy ? 3 : 5)) : 1;
-  return <View style={styles.chart}><Txt accessibilityLiveRegion="polite" digits>{on ? `${on.long}: ${say(on.n)}` : ''}</Txt><View style={styles.bars}>{bars.map((b, i) => <Tap key={b.key} label={`${b.long}, ${say(b.n)}`} chosen={b.key === on?.key} onPress={() => setPick(b.key)} style={styles.slot}><View style={styles.well}><View style={[styles.bar, { height: b.n ? `${Math.max(at.barLeast, (b.n / top) * 100)}%` : at.barLeast, backgroundColor: b.key === on?.key ? chart.now : b.n ? chart.bar : c.line }]} /></View>{roomy ? null : <Txt role="caption" tone="soft" numberOfLines={1}>{(bars.length - 1 - i) % skip ? ' ' : b.label}</Txt>}</Tap>)}</View></View>;
+  const styles = useStyles(), { c, roomy } = useLook(), [pick, setPick] = useState<string | null>(null), on = bars.find((b) => b.key === pick) ?? [...bars].reverse().find((b) => b.n) ?? bars[bars.length - 1], top = Math.max(1, ...bars.map((b) => b.n)), few = bars.length <= 7 && !roomy;
+  return <View style={styles.chart}><Txt accessibilityLiveRegion="polite" digits>{on ? `${on.long}: ${say(on.n)}` : ''}</Txt><View style={styles.bars}>{bars.map((b) => <Tap key={b.key} label={`${b.long}, ${say(b.n)}`} chosen={b.key === on?.key} onPress={() => setPick(b.key)} style={styles.slot}><View style={styles.well}><View style={[styles.bar, { height: b.n ? `${Math.max(at.barLeast, (b.n / top) * 100)}%` : at.barLeast, backgroundColor: b.key === on?.key ? chart.now : b.n ? chart.bar : c.line }]} /></View>{few ? <Txt role="caption" tone="soft" numberOfLines={1}>{b.label}</Txt> : null}</Tap>)}</View>{few || bars.length < 2 ? null : <View style={styles.ends}><Txt role="caption" tone="soft">{bars[0].label}</Txt><Txt role="caption" tone="soft">{bars[bars.length - 1].label}</Txt></View>}</View>;
 }
 
 /* ---------------- one workout, one movement ---------------- */
@@ -76,7 +76,7 @@ export function SessionPage({ p }: { p: Params }) {
 /** One movement over time: its heaviest set or most reps each day, then every set. */
 export function Trend({ p }: { p: Params }) {
   const { s, set, go } = useForm(), styles = useStyles(), times = timesDone(s, p.id), star = s.favorites.includes(p.id), loaded = times.some((x) => x.sets.some((y) => y.load)), timed = times[0]?.sets[0]?.secs !== undefined, units = s.profile.units, kg = (n: number) => (units === 'kg' ? Math.round(n / 2.205) : n), [all, setAll] = useState(false);
-  const value = (x: (typeof times)[number]) => (loaded ? Math.max(...x.sets.map((y) => y.load ?? 0)) : x.sets.reduce((n, y) => n + (y.reps ?? y.secs ?? 0), 0)), bars = times.slice(0, 10).reverse().map((x, i) => ({ key: `${x.session}-${i}`, label: i % 3 ? `${dateNumber(x.date)}` : shortDate(x.date), long: sayDay(x.date), n: value(x) }));
+  const value = (x: (typeof times)[number]) => (loaded ? Math.max(...x.sets.map((y) => y.load ?? 0)) : x.sets.reduce((n, y) => n + (y.reps ?? y.secs ?? 0), 0)), bars = times.slice(0, 10).reverse().map((x, i) => ({ key: `${x.session}-${i}`, label: shortDate(x.date), long: sayDay(x.date), n: value(x) }));
   return <Leaf testID="trend" title={nameOf(p.id)} trailing={<IconButton bare icon="star" on={star} tone={star ? 'action' : 'ink'} label={star ? 'Take out of favorites' : 'Add to favorites'} testID="favorite" onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== p.id) : [...f.favorites, p.id] }))} />}>
     <View style={styles.trendTop}><For reasons={served(s, p.id)} />{star ? <Txt role="meta" tone="soft">A favorite. It shows first in your numbers.</Txt> : null}</View>
     {times.length ? <><Part title={loaded ? 'Heaviest set each day' : timed ? 'Seconds each day' : 'Reps each day'}><Bars bars={bars} say={(n) => (loaded ? `${kg(n)} ${units}` : `${n} ${timed ? 'sec' : 'reps'}`)} /></Part>
@@ -86,6 +86,6 @@ export function Trend({ p }: { p: Params }) {
 }
 const useStyles = makeStyles(({ c }) => ({
   grow: { flex: 1, minWidth: 0 }, reasons: { gap: space.s40 }, reason: { marginHorizontal: -gutter + space.s8, paddingHorizontal: gutter - space.s8, paddingVertical: space.s24, borderRadius: at.sheetRound, gap: space.s8 }, behind: { paddingTop: space.s12 },
-  totals: { gap: space.s16 }, total: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, borderBottomWidth: at.line, borderBottomColor: c.line, flexWrap: 'wrap' }, chart: { gap: space.s12 }, bars: { flexDirection: 'row', ...at.barGap }, slot: { flex: 1, gap: space.s4, alignItems: 'center', minWidth: 0 }, well: { ...at.bars, alignSelf: 'stretch', justifyContent: 'flex-end' }, bar: at.bar,
+  totals: { gap: space.s16 }, total: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, borderBottomWidth: at.line, borderBottomColor: c.line }, chart: { gap: space.s12 }, ends: { flexDirection: 'row', justifyContent: 'space-between' }, bars: { flexDirection: 'row', ...at.barGap }, slot: { flex: 1, gap: space.s4, alignItems: 'center', minWidth: 0 }, well: { ...at.bars, alignSelf: 'stretch', justifyContent: 'flex-end' }, bar: at.bar,
   sets: { gap: space.s20 }, trendTop: { gap: space.s8 },
 }));

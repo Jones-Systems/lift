@@ -42,13 +42,13 @@ export function Leaf({ title, over, trailing, children, testID, scroller, foot }
   </View>;
 }
 export function Part({ title, side, children, testID }: { title?: string; side?: ReactNode; children?: ReactNode; testID?: string }) {
-  const styles = useStyles();
-  return <View testID={testID} style={styles.part}>{title ? <View style={styles.partHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt>{side}</View> : null}{children}</View>;
+  const styles = useStyles(), { roomy } = useLook();
+  return <View testID={testID} style={styles.part}>{title ? <View style={styles.partHead}><Txt role="sectionTitle" accessibilityRole="header" style={roomy ? undefined : styles.grow}>{title}</Txt>{side}</View> : null}{children}</View>;
 }
 /** A small pill. Quiet, so it never competes with Start. */
 export function Pill({ label, onPress, icon, testID, on, ground, spoken, role }: { label: string; onPress: () => void; icon?: IconName; testID?: string; on?: boolean; /** White, for on top of a tone. */ ground?: boolean; spoken?: string; role?: 'radio' | 'button' }) {
   const styles = useStyles();
-  return <Tap testID={testID} role={role} label={spoken ?? label} chosen={on} onPress={onPress} style={[styles.pill, ground && styles.pillWhite, on && styles.pillOn]}>{icon ? <Icon name={icon} tone={on ? 'onAction' : 'action'} box={size.iconSmall} /> : null}<Txt role="bodyStrong" tone={on ? 'onAction' : 'action'}>{label}</Txt></Tap>;
+  return <Tap testID={testID} role={role} label={spoken ?? label} chosen={on} onPress={onPress} style={[styles.pill, ground && styles.pillWhite, on && styles.pillOn]}>{icon ? <Icon name={icon} tone={on ? 'onAction' : 'action'} box={size.iconSmall} /> : null}<Txt role="bodyStrong" tone={on ? 'onAction' : 'action'} style={styles.pillWords}>{label}</Txt></Tap>;
 }
 export const Pills = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[useStyles().pills, style]}>{children}</View>;
 
@@ -63,7 +63,7 @@ export function Line({ title, sub, left, right, onPress, testID, spoken, last, t
   return onPress ? <Tap testID={testID} label={spoken ?? [title, sub, words ? right : ''].filter(Boolean).join(', ')} onPress={onPress} style={style}>{inside}</Tap> : <View testID={testID} style={style}>{inside}</View>;
 }
 /** A movement with what it is for, or what is planned. */
-export const MoveLine = ({ id, sub, ...rest }: { id: string; sub?: string | null } & Omit<Parameters<typeof Line>[0], 'title'> & { title?: string }) => <Line title={nameOf(id)} sub={sub} left={<Pic id={id} box={at.dockRound} />} {...rest} />;
+export const MoveLine = ({ id, sub, bare, ...rest }: { id: string; sub?: string | null; /** On a tone already, so no tint behind the person. */ bare?: boolean } & Omit<Parameters<typeof Line>[0], 'title'> & { title?: string }) => <Line title={nameOf(id)} sub={sub} left={<Pic id={id} box={at.dockRound} plain={bare} />} {...rest} />;
 /** A soft dot in a reason's tone with its name. The words carry the meaning, never the color alone. */
 export function For({ reasons, lead = 'For' }: { reasons: readonly Reason[]; lead?: string }) {
   const styles = useStyles(); if (!reasons.length) return null;
@@ -96,7 +96,7 @@ export function Slider({ label, unit, value, step, least, most = 999, onChange, 
   const sides = roomy || narrow ? [1] : [1, 2];
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value === null ? empty : `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => { if (!locked) onChange(clamp(base + (e.nativeEvent.actionName === 'increment' ? step : -step))); }} {...pan.panHandlers} style={styles.strip}>
     {[...sides].reverse().map((n) => cell(-n))}
-    <View style={styles.mid}><Txt role={value === null ? 'bodyStrong' : roomy || narrow ? 'sectionTitle' : 'value'} digits testID={testID}>{value === null ? empty : `${value}`}</Txt>{value === null ? null : <Txt role="caption" tone="soft" style={at.stripUnit}>{unit}</Txt>}</View>
+    <View style={styles.mid}><View style={styles.midWords}><Txt role={value === null ? 'bodyStrong' : roomy || narrow ? 'sectionTitle' : 'value'} digits testID={testID}>{value === null ? empty : `${value}`}</Txt>{value === null ? null : <Txt role="caption" tone="soft" style={at.stripUnit}>{unit}</Txt>}</View></View>
     {sides.map((n) => cell(n))}
   </View>;
 }
@@ -115,7 +115,7 @@ export function Climb({ points, tone }: { points: readonly Checked[]; tone?: Rea
       {pts.length > 1 ? <><Path d={`${d} L${pts[pts.length - 1].x} ${height - at.chart.under} L${pts[0].x} ${height - at.chart.under} Z`} fill={under} /><Path d={d} stroke={chart.bar} strokeWidth={at.chart.stroke} fill="none" strokeLinecap="round" strokeLinejoin="round" /></> : null}
       {pts.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={i === pts.length - 1 ? at.chart.dotNow : at.chart.dot} fill={i === pts.length - 1 ? c.action : c.panel} stroke={i === pts.length - 1 ? c.panel : chart.bar} strokeWidth={at.chart.stroke} />)}</Svg></Animated.View>
       {pts.map((p, i) => { const half = at.chart.tagWide / 2, x = Math.max(0, Math.min(wide - half * 2, p.x - half)), end = i === pts.length - 1, show = !roomy || !i || end; return show ? <View key={i} pointerEvents="none">
-        <View style={[styles.tagAt, { left: x, top: p.y - at.chart.overDot - at.chart.tagHigh }, !i && styles.tagStart, end && i > 0 && styles.tagEnd]}><Txt role={end ? 'button' : 'bodyStrong'} tone={end ? 'ink' : 'soft'} digits maxFontSizeMultiplier={1.2}>{`${points[i].n}`}</Txt></View></View> : null; })}</> : null}
+        <View style={[styles.tagAt, { left: x, top: p.y - at.chart.overDot - at.chart.tagHigh - (roomy ? space.s16 : 0) }, !i && styles.tagStart, end && i > 0 && styles.tagEnd]}><Txt role={end ? 'button' : 'bodyStrong'} tone={end ? 'ink' : 'soft'} digits maxFontSizeMultiplier={1.2}>{`${points[i].n}`}</Txt></View></View> : null; })}</> : null}
   </View>;
 }
 /** Dates under the line, first and last only, so they never run into each other. */
@@ -136,14 +136,14 @@ const useStyles = makeStyles(({ c, roomy, short }) => ({
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: gutter - space.s12, paddingBottom: space.s4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, topOn: { backgroundColor: c.panel, borderBottomWidth: at.line, borderBottomColor: c.line }, topEnd: { flexDirection: 'row', alignItems: 'center', gap: space.s4 },
   foot: { position: 'absolute', left: gutter, right: gutter },
   menu: { ...at.menu, ...at.menuBars, alignItems: 'center', justifyContent: 'center' }, menuOn: {}, menuBar: { ...at.menuBar, backgroundColor: c.ink },
-  part: { gap: space.s12 }, partHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' },
-  pill: { ...at.pill, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, backgroundColor: c.quiet }, pillWhite: { backgroundColor: c.panel }, pillOn: { backgroundColor: c.action }, pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
+  part: { gap: space.s12 }, partHead: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: roomy ? space.s8 : space.s12 },
+  pillWords: { flexShrink: 1 }, pill: { ...at.pill, maxWidth: '100%', paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, backgroundColor: c.quiet }, pillWhite: { backgroundColor: c.panel }, pillOn: { backgroundColor: c.action }, pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   line: { ...at.rowPad, minHeight: size.target + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, lineUnder: { borderBottomWidth: at.line, borderBottomColor: c.line }, rightWords: { flexShrink: 0 },
   fors: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, tag: { paddingHorizontal: space.s12, paddingVertical: space.s4, borderRadius: size.small },
   set: { ...at.logLine, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setTap: { minHeight: size.target, paddingHorizontal: space.s12, marginHorizontal: -space.s12, borderRadius: size.small, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setOn: { backgroundColor: c.quiet },
   strip: { ...(short ? at.stripShort : at.strip), minHeight: short ? at.stripShort.height : at.strip.height, ...(roomy && { height: 'auto' as const }), backgroundColor: c.quiet, flexDirection: 'row', alignItems: 'center' }, cell: { flex: 1, alignSelf: 'stretch', minHeight: size.buttonSmall, alignItems: 'center', justifyContent: 'center' },
-  mid: { ...(short ? at.stripMidShort : at.stripMid), ...(roomy && { height: 'auto' as const, flex: 2 }), backgroundColor: c.panel, flexDirection: 'row', alignItems: roomy ? 'center' : 'baseline', flexWrap: roomy ? 'wrap' : 'nowrap', justifyContent: 'center', ...lift.low },
-  climb: { height: at.chart.height }, tagAt: { position: 'absolute', width: at.chart.tagWide, alignItems: 'center' }, tagStart: { alignItems: 'flex-start', paddingLeft: space.s16 }, tagEnd: { alignItems: 'flex-end', paddingRight: space.s12 }, between: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s8 },
+  mid: { ...(short ? at.stripMidShort : at.stripMid), ...(roomy && { height: 'auto' as const, flex: 2 }), backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', ...lift.low }, midWords: { flexDirection: 'row', alignItems: roomy ? 'center' : 'baseline', flexWrap: roomy ? 'wrap' : 'nowrap', justifyContent: 'center' },
+  climb: { height: at.chart.height, marginTop: roomy ? space.s24 : 0 }, tagAt: { position: 'absolute', width: at.chart.tagWide, alignItems: 'center' }, tagStart: { alignItems: 'flex-start', paddingLeft: space.s16 }, tagEnd: { alignItems: 'flex-end', paddingRight: space.s12 }, between: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s8 },
   sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: gutter, gap: space.s20 }, sheetFoot: { paddingHorizontal: gutter, paddingTop: space.s12, gap: space.s8 },
   both: { flexDirection: 'row', gap: space.s12 }, stack: { gap: space.s12 },
 }));

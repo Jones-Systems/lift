@@ -18,7 +18,7 @@ import { addCheck, adds, againOn, around, behind, checkFor, keep, keptBy, kinds,
 
 const top = (x: SetGoal, id: string, units: 'lb' | 'kg') => sayLoad(x, id, units) || sayAmount(x);
 /** "From 10 lb to 30 lb", or only where it is now. */
-export const sayGain = (x: { id: string; from: SetGoal; to: SetGoal }, units: 'lb' | 'kg') => { const a = top(x.from, x.id, units), b = top(x.to, x.id, units); return a === b ? b : `${a} at first, ${b} now`; };
+export const sayGain = (x: { id: string; from: SetGoal; to: SetGoal }, units: 'lb' | 'kg') => { const a = top(x.from, x.id, units), b = top(x.to, x.id, units); return a === b ? `${b} each set` : `${a} at first, ${b} now`; };
 
 export function Reason({ p }: { p: Params }) {
   const { s, go } = useForm(), r = reasonById(s, p.id); if (!r) return <Leaf title="Not one of your reasons now"><Button label="See your reasons" onPress={() => go('reasons')} /></Leaf>;
@@ -31,9 +31,9 @@ function Open({ r }: { r: Why }) {
   useEffect(() => { if (!spot.showing) return; scroller.current?.scrollTo({ y: 0, animated: false }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const wait = last ? againOn(last.date) : TODAY, ready = wait <= TODAY;
   return <View testID="reason" style={[styles.page, { backgroundColor: tone }]}>
-    <ScrollView ref={scroller} testID="reason-scroll" scrollEventThrottle={32} onScroll={(e) => { const on = e.nativeEvent.contentOffset.y > 120; if (on !== under) setUnder(on); }} contentContainerStyle={{ paddingBottom: spot.bottom }}>
+    <ScrollView ref={scroller} testID="reason-scroll" scrollEventThrottle={32} onScroll={(e) => { const on = e.nativeEvent.contentOffset.y > 120; if (on !== under) setUnder(on); }}>
       <BandHead reason={r} live={spot.showing} t={t} rise={rise} />
-      <Animated.View style={[styles.white, { opacity: t.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }) }]}>
+      <Animated.View style={[styles.white, { paddingBottom: spot.bottom + space.s24, opacity: t.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] }) }]}>
         {easy ? <Txt>{easy}</Txt> : null}
         <Part title="Where you are" testID="reason-where">
           {last ? <><Txt role="button">{`${check.name}: ${sayLine(s, r)}.`}</Txt><Climb points={points} tone={r} /><ClimbDates points={points} /></> : <Txt>{`Nothing counted yet. ${check.name} is a good one for this.`}</Txt>}
@@ -84,15 +84,15 @@ export function Reasons() {
 
 /** One thing to count, a clock when it needs one, and a number. About a minute, and easy to leave. */
 export function CheckIn({ p }: { p: Params }) {
-  const { s, back, change, go } = useForm(), styles = useStyles(), spot = useSpot(), { roomy, short } = useLook(), r = reasonById(s, p.reason) ?? reasonsOf(s)[0], tone = useTone(r), [step, setStep] = useState<'how' | 'go' | 'say'>(p.step === 'say' ? 'say' : 'how'), last = r ? line(s, r).at(-1) : undefined, check = r ? checkFor(s, r) : null, [n, setN] = useState<number>(last?.n ?? check?.start ?? 10), [ends, setEnds] = useState(0), [now, setNow] = useState(0);
+  const { s, back, change, go } = useForm(), styles = useStyles(), spot = useSpot(), { roomy, short, narrow } = useLook(), r = reasonById(s, p.reason) ?? reasonsOf(s)[0], tone = useTone(r), [step, setStep] = useState<'how' | 'go' | 'say'>(p.step === 'say' ? 'say' : 'how'), last = r ? line(s, r).at(-1) : undefined, check = r ? checkFor(s, r) : null, [n, setN] = useState<number>(last?.n ?? check?.start ?? 10), [ends, setEnds] = useState(0), [now, setNow] = useState(0);
   useEffect(() => { if (step !== 'go') return undefined; const timer = setInterval(() => { setNow(Date.now()); if (Date.now() >= ends) setStep('say'); }, 200); return () => clearInterval(timer); }, [step, ends]);
   if (!r || !check) return null;
   const begin = () => { if (!check.secs) { setStep('say'); return; } const at0 = Date.now(); setNow(at0); setEnds(at0 + check.secs * 1000 + 3000); setStep('go'); }, left = ends - now, soon = check.secs && left > check.secs * 1000;
   const leave = () => { back(); if (p.then) go('ready', { id: p.then }); };
   const save = () => { leave(); change(`${check.say(n)[0].toUpperCase()}${check.say(n).slice(1)}, kept for ${r.about}.`, (f) => addCheck(f, r, n)); };
   return <View testID="check-in" style={[styles.page, { backgroundColor: tone, paddingTop: spot.top }]}>
-    <View style={styles.checkBar}><Txt role="bodyStrong" style={styles.grow} numberOfLines={1}>{`A check-in for ${r.about}`}</Txt><Pill ground label="Not now" testID="back" onPress={() => { change('No check-in today. Form asks another day.', (f) => keep(f, { later: TODAY })); leave(); }} /></View>
-    {step === 'say' || roomy ? null : <View style={short ? at.stageShort : at.stage}><Person id={check.move} /></View>}
+    <View style={styles.checkBar}><Txt role="bodyStrong" style={styles.grow} numberOfLines={1}>{roomy ? '' : narrow ? 'Check-in' : `A check-in for ${r.about}`}</Txt><Pill ground label="Not now" testID="back" onPress={() => { change('No check-in today. Form asks another day.', (f) => keep(f, { later: TODAY })); leave(); }} /></View>
+    {(step === 'say' && short) || roomy ? null : <View style={short ? at.stageShort : at.stage}><Person id={check.move} /></View>}
     <View style={[styles.checkPanel, { paddingBottom: spot.bottom + space.s8 }]}><ScrollView contentContainerStyle={styles.checkBody}>
       <Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{step === 'say' ? `How many ${check.unit}?` : check.name}</Txt>
       {step === 'how' ? <View style={styles.hows}>{check.how.map((x) => <View key={x} style={styles.how}><View style={[styles.dot]} /><Txt style={styles.grow}>{x}</Txt></View>)}</View> : null}

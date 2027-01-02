@@ -21,13 +21,13 @@ function going(f: Facts, p: Params): Going | null {
   const w = f.workouts.find((x) => x.id === p.id); return w ? { ...w, moves: toBegin(f, w), only: null } : null;
 }
 export function Ready({ p }: { p: Params }) {
-  const { s, set, go, back, change } = useForm(), { start } = useWorkout(), styles = useStyles(), w = going(s, p);
+  const { s, set, go, back } = useForm(), { start } = useWorkout(), styles = useStyles(), w = going(s, p);
   if (!w || s.profile.onHold) return <Inside><Txt>{s.profile.onHold ? 'Your workouts are on hold until someone has looked at what you told us about.' : 'There is nothing here to start.'}</Txt></Inside>;
-  const chapters = w.only ? [{ key: w.only, reason: reasonById(s, w.only) ?? null, moves: w.moves }] : chaptersOf(s, w.moves), ask = w.id && !p.move ? due(s) : null, begin = () => { set((f) => keep(f, { heard: [], only: w.only })); start({ id: w.id, name: w.name, moves: w.moves, snack: w.snack }); }, other = s.workouts.find((x) => x.id === w.id)?.date;
+  const chapters = w.only ? [{ key: w.only, reason: reasonById(s, w.only) ?? null, moves: w.moves }] : chaptersOf(s, w.moves), ask = w.id && !p.move ? due(s) : null, begin = () => { set((f) => keep(f, { heard: [], only: w.only, ...(ask && { later: TODAY }) })); start({ id: w.id, name: w.name, moves: w.moves, snack: w.snack }); }, other = s.workouts.find((x) => x.id === w.id)?.date;
   return <Inside testID="ready" foot={<Button testID="begin" label="Begin" onPress={begin} />}>
     <View><Txt role="button">{w.name}</Txt><Txt tone="soft" digits>{`${w.minutes} min, ${plural(w.moves.length, 'movement')}, ${plural(countSets(w.moves), 'set')}${other && other !== TODAY ? '. Planned for another day' : ''}`}</Txt></View>
+    {ask ? <View testID="check-offer"><Line title={`First, a check-in for ${ask.about}?`} sub={`${checkFor(s, ask).name}. About a minute, or just begin.`} last right={<Pill testID="check-do" label="Do it" spoken={`Do a check-in for ${ask.about} first`} onPress={() => go('check-in', { reason: ask.id, then: w.id! })} />} /></View> : null}
     <View style={styles.list}>{chapters.map((c) => <Slab key={c.key} c={c} />)}</View>
-    {ask ? <View testID="check-offer"><Line title={`First, a quick check-in for ${ask.about}?`} sub={`${checkFor(s, ask).name}. It has been a few weeks.`} last /><Pills><Pill testID="check-do" label="Do it first" onPress={() => go('check-in', { reason: ask.id, then: w.id! })} /><Pill testID="check-skip" label="Not today" onPress={() => change('No check-in today.', (f) => keep(f, { later: TODAY }))} /></Pills></View> : null}
     {w.id ? <Pills><Pill testID="ready-change" icon="pencil" label="Change something" onPress={() => { back(); go('day', { id: w.id! }); }} /></Pills> : null}
   </Inside>;
 }

@@ -12,15 +12,15 @@ import type { Reason } from './why';
 
 type Said = { you: boolean; text: string; options?: string[] };
 export function Coach({ reason }: { reason: Reason | null }) {
-  const { s, change, go, coach } = useForm(), styles = useStyles(), { bottom } = useSpot(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), last = lines.at(-1), options = last ? last.options : openers(s, reason);
+  const { s, change, go, coach } = useForm(), styles = useStyles(), { bottom } = useSpot(), { roomy } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), last = lines.at(-1), options = last ? last.options : openers(s, reason);
   const say = (text: string) => { const said = text.trim(); if (!said) return; const a = answer(s, said, reason); setLines((was) => [...was, { you: true, text: said }, { you: false, text: a.text, options: a.options }]); setWords(''); if (a.change) change(...a.change); if (a.go) { go(a.go[0], a.go[1]); coach(true); } };
   return <View testID="coach" style={styles.all}>
-    <View style={styles.head}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{last ? 'Coach' : s.live ? 'What should change?' : reason ? `About ${reason.about}` : 'What can I change for you?'}</Txt><IconButton icon="x" bare label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
+    <View style={styles.head}><Txt role={roomy ? 'button' : 'sectionTitle'} accessibilityRole="header" style={styles.grow}>{last ? 'Coach' : s.live ? 'What should change?' : reason ? `About ${reason.about}` : 'What can I change for you?'}</Txt><IconButton icon="x" bare label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
     {talking ? <Talking onDone={(text) => { setTalking(false); if (text) say(text); }} bottom={bottom} /> : <>
-      <ScrollView ref={scroll} style={styles.grow} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lines} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+      <ScrollView ref={scroll} style={styles.grow} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lines} onContentSizeChange={() => { if (lines.length) scroll.current?.scrollToEnd({ animated: true }); }}>
         {lines.map((x, i) => (x.you ? <View key={i} style={styles.you}><Txt tone="onAction">{x.text}</Txt></View> : <Txt key={i} accessibilityLiveRegion="polite">{x.text}</Txt>))}
         {options?.length ? <Pills>{options.map((x) => <Pill ground={!!reason} key={x} label={x} onPress={() => say(x)} />)}</Pills> : null}</ScrollView>
-      <View style={[styles.foot, { paddingBottom: bottom + space.s4 }]}><View style={styles.grow}><Field hideLabel label="Tell Coach" placeholder="Type, or tap to talk" value={words} onChangeText={setWords} onSubmitEditing={() => say(words)} testID="coach-input" style={[at.input, styles.input]} /></View>
+      <View style={[styles.foot, { paddingBottom: bottom + space.s4 }]}><View style={styles.grow}><Field hideLabel label="Tell Coach" placeholder={roomy ? 'Type' : 'Type, or tap to talk'} value={words} onChangeText={setWords} onSubmitEditing={() => say(words)} testID="coach-input" style={[at.input, styles.input]} /></View>
         {words.trim() ? <IconButton icon="send" tone="action" label="Send" testID="coach-send" onPress={() => say(words)} /> : <IconButton icon="mic" tone="action" label="Talk" testID="coach-mic" onPress={() => setTalking(true)} />}</View></>}
   </View>;
 }
@@ -38,5 +38,5 @@ function Talking({ onDone, bottom }: { onDone: (text: string | null) => void; bo
 }
 const useStyles = makeStyles(({ c }) => ({
   all: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, head: { flexDirection: 'row', alignItems: 'center', paddingLeft: gutter, paddingRight: space.s12, paddingTop: space.s16, minHeight: size.target }, lines: { paddingHorizontal: gutter, paddingVertical: space.s12, gap: space.s16 }, you: { ...at.said, alignSelf: 'flex-end', backgroundColor: c.action, borderRadius: size.card, paddingHorizontal: space.s16, paddingVertical: space.s12 },
-  foot: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: gutter, paddingTop: space.s8 }, input: { backgroundColor: c.panel, borderWidth: at.line, borderColor: c.line }, talk: { flex: 1, paddingHorizontal: gutter, paddingTop: space.s12, gap: space.s12, justifyContent: 'space-between' }, wave: { height: at.wave.height, gap: at.wave.gap, flexDirection: 'row', alignItems: 'center' }, waveBar: { ...at.waveBar, backgroundColor: c.action },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: gutter, paddingTop: space.s8 }, input: { backgroundColor: c.panel, borderWidth: at.line, borderColor: c.line }, talk: { flex: 1, paddingHorizontal: gutter, paddingTop: space.s12, gap: space.s12, justifyContent: 'space-between' }, wave: { height: at.wave.height, gap: at.wave.gap, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, waveBar: { ...at.waveBar, backgroundColor: c.action },
 }));

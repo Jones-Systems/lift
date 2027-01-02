@@ -37,7 +37,7 @@ test('a change from Coach can be undone', async () => {
   expect(screen.getByTestId('notice')).toBeTruthy(); await tap('undo'); expect(todays(sample())!.moves).toHaveLength(before);
 });
 describe('reasons', () => {
-  test('nothing offered breaks a limit', () => { const f = { ...sample(), profile: { ...sample().profile, limits: ['floor'] } }; for (const r of reasonsOf(f)) expect(options(f, r, []).filter((m) => whyNot(f, m.id))).toEqual([]); });
+  test('nothing offered breaks a limit', () => { const f = { ...sample(), profile: { ...sample().profile, limits: ['floor'] } }; for (const r of reasonsOf(f)) { expect(options(f, r, []).filter((m) => whyNot(f, m.id))).toEqual([]); expect(whyNot(f, checkFor(f, r).move)).toBeNull(); } });
   test('a reason the week leaves out can be fixed in one step', () => {
     const f = keep(sample(), { picks: ['stairs', 'steady', 'tennis'].map((kind) => ({ id: kind, kind })) }), week = monday(TODAY);
     for (const r of reasonsOf(f)) { const way = fixFor(f, r, week); if (!way) continue; const had = weekShare(f, week).find((x) => x.reason.id === r.id)!.sets; expect(weekShare(fix(f, way), week).find((x) => x.reason.id === r.id)!.sets).toBeGreaterThan(had); }

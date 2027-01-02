@@ -28,7 +28,7 @@ export function Workout() {
       <View style={styles.barEnd}><Tap testID="change" label="Change this workout" onPress={() => go('change')} style={styles.change}><Txt role="bodyStrong">Change</Txt></Tap><IconButton bare icon="message-circle" label="Coach. Talk or type" testID="coach-button" onPress={() => coach(true)} /></View>
     </View>
     <Trail live={live} chapters={chapters} now={now} />
-    {t.done ? <View style={styles.all}><Txt role="display">That’s every set.</Txt></View>
+    {t.done ? <View style={styles.all}><Txt role="display">That’s every set.</Txt><View style={styles.allDone}>{chapters.map((c) => <View key={c.key} style={styles.wordDone}><Icon name="check" tone="action" /><Txt role="button" style={styles.grow}>{`For ${c.reason ? c.reason.about : 'all the rest of you'}: ${plural(c.moves.reduce((n, m) => n + (live.done[m.key]?.length ?? 0), 0), 'set')}`}</Txt></View>)}</View></View>
       : t.resting ? <Rest key={`rest-${live.at}-${live.set}`} t={t} live={live} />
       : <Stage key={t.move!.key} m={t.move!} chapter={now} held={t.held || t.paused || fresh} />}
     <Panel t={t} chapter={now} bottom={spot.bottom} />
@@ -49,17 +49,17 @@ function Trail({ live, chapters, now }: { live: Live; chapters: (Chapter & { fro
 
 /** A short word in the chapter's tone. It goes by itself, and a tap sends it away at once. */
 function Word({ c, before, held, onDone }: { c: Chapter; before?: Chapter; held: boolean; onDone: () => void }) {
-  const styles = useStyles(), { calm } = useLook(), tone = useTone(c.reason, true), spot = useSpot(), [t] = useState(() => new Animated.Value(0)), done = useRef(onDone), going = useRef(false); done.current = onDone;
+  const styles = useStyles(), { calm, short, roomy } = useLook(), tone = useTone(c.reason, true), spot = useSpot(), [t] = useState(() => new Animated.Value(0)), done = useRef(onDone), going = useRef(false); done.current = onDone;
   const away = useCallback(() => { if (going.current) return; going.current = true; Animated.timing(t, { toValue: 2, duration: calm ? motion.quick : motion.settle, easing: Easing.in(Easing.cubic), useNativeDriver: false }).start(() => done.current()); }, [calm, t]);
   useEffect(() => { const run = Animated.timing(t, { toValue: 1, duration: calm ? 1 : time.wordIn, easing: Easing.out(Easing.cubic), useNativeDriver: false }); run.start(); return () => { if (!going.current) run.stop(); }; }, [calm, t]);
   useEffect(() => { if (held) return undefined; const timer = setTimeout(away, time.word); return () => clearTimeout(timer); }, [away, held]);
-  const names = c.moves.map((m) => nameOf(m.id)), rise = (from: number) => ({ transform: [{ translateY: t.interpolate({ inputRange: [0, 1, 2], outputRange: [calm ? 0 : from, 0, calm ? 0 : -space.s16] }) }] });
-  return <Animated.View style={[styles.word, { backgroundColor: tone, opacity: t.interpolate({ inputRange: [0, 0.2, 1, 2], outputRange: [calm ? 1 : 0.6, 1, 1, 0] }) }]}>
+  const names = c.moves.map((m) => nameOf(m.id)), rise = (from: number) => ({ transform: [{ translateY: t.interpolate({ inputRange: [0, 1, 2], outputRange: [calm ? 0 : from, 0, 0] }) }] });
+  return <Animated.View style={[styles.word, { backgroundColor: tone, opacity: calm ? t.interpolate({ inputRange: [0, 1, 2], outputRange: [1, 1, 0] }) : 1, transform: [{ translateY: calm ? 0 : t.interpolate({ inputRange: [0, 1, 2], outputRange: [before ? '100%' : '0%', '0%', '-100%'] }) }] }]}>
     <Pressable testID="chapter" accessibilityRole="button" accessibilityLabel={`${c.reason ? `For ${c.reason.about}` : 'For all the rest of you'}. ${plural(names.length, 'movement')}. Tap to go on`} onPress={away} style={[styles.wordIn, { paddingTop: spot.top + space.s24, paddingBottom: spot.bottom + space.s24 }]}>
       {before ? <View style={styles.wordDone}><Icon name="check" tone="action" /><Txt role="bodyStrong">{`${before.reason ? Name(before.reason) : 'That part'}: done`}</Txt></View> : <View />}
-      <View style={styles.wordMid}><Animated.View style={rise(space.s40)}><Txt role="display" accessibilityRole="header">{`For ${c.reason ? c.reason.about : 'all the rest of you'}.`}</Txt></Animated.View>
+      <View style={styles.wordMid}>{short || roomy ? null : <Animated.View style={[styles.wordPics, rise(space.s24)]}>{c.moves.slice(0, 3).map((m) => <Pic key={m.key} id={m.id} box={c.moves.length > 2 ? at.wordPicMany : c.moves.length > 1 ? at.wordPic : at.wordPicOne} plain />)}</Animated.View>}<Animated.View style={rise(space.s40)}><Txt role="display" accessibilityRole="header">{`For ${c.reason ? c.reason.about : 'all the rest of you'}.`}</Txt></Animated.View>
         <Animated.View style={rise(space.s64)}><Txt role="sectionTitle" tone="soft">{`${['One', 'Two', 'Three', 'Four', 'Five', 'Six'][names.length - 1] ?? names.length} ${names.length === 1 ? 'movement' : 'movements'}.`}</Txt></Animated.View>
-        <Animated.View style={[styles.wordList, rise(space.s64 + space.s24)]}>{c.moves.map((m) => <View key={m.key} style={styles.wordMove}><Pic id={m.id} box={at.dockRound} plain playing={false} /><Txt role="button" style={styles.grow}>{nameOf(m.id)}</Txt></View>)}</Animated.View></View>
+        <Animated.View style={[styles.wordList, rise(space.s64 + space.s24)]}>{c.moves.map((m) => <Txt key={m.key} role="button">{nameOf(m.id)}</Txt>)}</Animated.View></View>
       <Txt role="meta" tone="soft">Tap to go on</Txt>
     </Pressable>
   </Animated.View>;
@@ -73,19 +73,21 @@ function Stage({ m, chapter, held }: { m: PlannedMove; chapter: Chapter; held: b
   useEffect(() => { const run = Animated.timing(t, { toValue: big ? 0 : 1, duration: calm ? motion.quick : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [big, calm, t]);
   const cues = cuesFor(s, m.id).filter((x) => !x.hidden), side = room ? Math.min(room.w, room.h) : 0, to = (x: number) => t.interpolate({ inputRange: [0, 1], outputRange: [0, x] }), why = chapter.reason ? adds(chapter.reason, m.id) : null, name = nameOf(m.id);
   const size2 = (e: LayoutChangeEvent) => { const { width: w, height: h } = e.nativeEvent.layout; setRoom((was) => (was?.w === w && was.h === h ? was : { w, h })); };
+  const edit = <Tap testID="edit-cues" label={`Change the cues for ${name}`} onPress={() => go('cues', { id: m.id })} style={styles.edit}><Icon name="pencil" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action">Edit cues</Txt></Tap>;
   return <View style={[styles.middle, { minHeight: mini }]} testID={big ? 'stage-person' : 'stage-cues'} onLayout={size2}>
     <Animated.View pointerEvents={big ? 'none' : 'auto'} aria-hidden={big} accessibilityElementsHidden={big} importantForAccessibility={big ? 'no-hide-descendants' : 'auto'} style={[StyleSheet.absoluteFill, { opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }) }]}>
       <View style={[styles.miniGround, { width: mini, height: mini }]} />
       <ScrollView testID="cue-list" contentContainerStyle={styles.cues}>
-        <View style={[styles.cueTop, { minHeight: mini, paddingLeft: mini + space.s16 }]}>{why ? <Txt role={short ? 'meta' : 'body'}>{why}</Txt> : null}<Tap testID="edit-cues" label={`Change the cues for ${name}`} onPress={() => go('cues', { id: m.id })} style={styles.edit}><Icon name="pencil" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action">Edit cues</Txt></Tap></View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${cues.map((x) => x.text).join(' ')} Show the person large`} onPress={turns.showPerson} style={styles.cueWords}>{cues.length ? cues.map((x) => <Txt key={x.text} role={short ? 'button' : 'sectionTitle'}>{x.text}</Txt>) : <Txt>You’ve hidden every cue for this one.</Txt>}</Pressable>
+        {short ? null : <View style={[styles.cueTop, { minHeight: mini, paddingLeft: mini + space.s16 }]}>{why ? <Txt>{why}</Txt> : null}{edit}</View>}
+        <Pressable accessibilityRole="button" accessibilityLabel={`${cues.map((x) => x.text).join(' ')} Show the person large`} onPress={turns.showPerson} style={[styles.cueWords, short && { minHeight: mini, paddingLeft: mini + space.s16 }]}>{cues.length ? cues.map((x) => <Txt key={x.text} role={short ? 'button' : 'sectionTitle'}>{x.text}</Txt>) : <Txt>You’ve hidden every cue for this one.</Txt>}</Pressable>
+        {short ? <>{why ? <Txt>{why}</Txt> : null}{edit}</> : null}
         <LastLog id={m.id} />
       </ScrollView>
     </Animated.View>
     {room ? <Animated.View pointerEvents="box-none" style={[styles.person, { left: (room.w - side) / 2, top: (room.h - side) / 2, width: side, height: side }, calm ? { opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) } : null,
       { transform: [{ translateX: to(gutter + mini / 2 - room.w / 2) }, { translateY: to(mini / 2 - room.h / 2) }, { scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, side ? mini / side : 1] }) }] }]}>
       <Pressable testID="person" accessibilityRole="button" accessibilityLabel={big ? `${name}. Show the cues` : `Show ${name} large`} onPress={big ? turns.showCues : turns.showPerson} style={StyleSheet.absoluteFill}><View pointerEvents="none" style={StyleSheet.absoluteFill}><Person id={m.id} playing={!held} /></View></Pressable></Animated.View> : null}
-    {big && !roomy ? <View pointerEvents="box-none" style={styles.peek}><Pill ground label="See the cues" testID="peek" onPress={turns.showCues} /></View> : null}
+    {big && !roomy ? <View pointerEvents="box-none" style={styles.peek}><Pill ground label={short ? 'Cues' : 'See the cues'} spoken="See the cues" testID="peek" onPress={turns.showCues} /></View> : null}
   </View>;
 }
 /** The movement last time, as it was logged. */
@@ -98,9 +100,9 @@ function LastLog({ id }: { id: string }) {
 function Rest({ t, live }: { t: Training; live: Live }) {
   const { s, go } = useForm(), styles = useStyles(), { short, roomy } = useLook(), m = t.move!, fresh = live.set === 0, prev = fresh ? live.moves[live.at - 1] : m, just = prev ? live.done[prev.key]?.at(-1) : undefined, units = s.profile.units;
   return <Arrive rise={0} style={styles.middle}><ScrollView testID="rest" contentContainerStyle={styles.rest}>
-    <View style={styles.restTop}><View style={styles.grow}><Txt role="bodyStrong" tone="soft">Rest</Txt><Txt role={short ? 'display' : 'stat'} digits testID="rest-clock" accessibilityLabel={`${Math.ceil(t.rest.left / 1000)} seconds left`}>{t.rest.words}</Txt></View><Pill ground testID="more-rest" label="30 more" spoken="30 more seconds of rest" onPress={() => t.rest.more(30)} /></View>
+    <View style={styles.restTop}><View style={styles.grow}>{short && roomy ? null : <Txt role="bodyStrong" tone="soft">Rest</Txt>}<Txt role={short ? roomy ? 'sectionTitle' : 'display' : 'stat'} numberOfLines={1} maxFontSizeMultiplier={1.3} digits testID="rest-clock" accessibilityLabel={`${Math.ceil(t.rest.left / 1000)} seconds left`}>{t.rest.words}</Txt></View><Pill ground testID="more-rest" label={short && roomy ? '+30' : '30 more'} spoken="30 more seconds of rest" onPress={() => t.rest.more(30)} /></View>
     <View style={styles.restTrack}><View style={[styles.restFill, { width: `${t.rest.share * 100}%` }]} /></View>
-    {short ? null : <View style={styles.everyday}><Pic id={m.id} box={at.mini} plain /><View style={styles.grow}><Txt role="meta" tone="soft">{fresh ? `Next, ${nameOf(m.id).toLowerCase()}` : 'In your day'}</Txt><Txt role="button">{movementById[m.id]?.everyday}</Txt></View></View>}
+    {short ? null : <View style={styles.everyday}>{roomy ? null : <Pic id={m.id} box={at.mini} plain />}<View style={styles.grow}><Txt role="meta" tone="soft">{fresh ? `Next, ${nameOf(m.id).toLowerCase()}` : 'In your day'}</Txt><Txt role={roomy ? 'bodyStrong' : 'sectionTitle'}>{movementById[m.id]?.everyday}</Txt></View></View>}
     {just && prev ? <Tap testID="fix-set" label={`Logged ${saySet(just, prev.id, units)}. Change it`} onPress={() => go('change', { part: 'sets', title: 'Logged so far' })} style={styles.just}><Icon name="check" tone="action" /><Txt style={styles.grow}>{`${roomy ? '' : `${nameOf(prev.id)}: `}${saySet(just, prev.id, units)}`}</Txt><Txt role="bodyStrong" tone="action">Fix</Txt></Tap> : null}
   </ScrollView></Arrive>;
 }
@@ -130,7 +132,7 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   trail: { ...at.trail, flexDirection: 'row', alignItems: 'center', marginHorizontal: gutter, marginBottom: short ? space.s8 : space.s12 }, bead: { ...at.bead, flexDirection: 'row', overflow: 'hidden' }, beadNow: { ...at.beadNow, flexDirection: 'row', overflow: 'hidden' }, piece: { ...at.piece, flexDirection: 'row', alignSelf: 'stretch' }, mark: { ...at.mark, flex: 1, backgroundColor: c.stageDeep }, markDone: { backgroundColor: c.action }, markNow: { backgroundColor: c.soft },
   middle: { flex: 1 }, miniGround: { position: 'absolute', left: gutter, top: 0, borderRadius: size.card, backgroundColor: c.panel }, cues: { paddingHorizontal: gutter, paddingBottom: space.s20, gap: space.s16 }, cueTop: { justifyContent: 'center', gap: space.s4 }, edit: { minHeight: size.buttonSmall, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, cueWords: { gap: short ? space.s8 : space.s16 },
   person: { position: 'absolute' }, peek: { position: 'absolute', left: gutter, top: 0 }, lastLog: { gap: space.s4, paddingTop: space.s12 },
-  rest: { flexGrow: 1, justifyContent: roomy || short ? 'flex-start' : 'center', paddingHorizontal: gutter, gap: short ? space.s8 : space.s20, paddingBottom: space.s16 }, restTop: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' }, restTrack: { ...at.rest, backgroundColor: c.stageDeep, overflow: 'hidden' }, restFill: { height: '100%', backgroundColor: c.action }, everyday: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12 }, just: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  rest: { flexGrow: 1, justifyContent: roomy || short ? 'flex-start' : 'center', paddingHorizontal: gutter, gap: short ? space.s8 : space.s20, paddingBottom: space.s16 }, restTop: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s12 }, restTrack: { ...at.rest, backgroundColor: c.stageDeep, overflow: 'hidden' }, restFill: { height: '100%', backgroundColor: c.action }, everyday: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, just: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   panel: { backgroundColor: c.panel, borderTopLeftRadius: at.panelRound, borderTopRightRadius: at.panelRound, paddingHorizontal: gutter, paddingTop: short ? space.s12 : space.s20, gap: short ? space.s8 : space.s12 }, name: at.panelTitle, noLoad: { minHeight: short ? at.stripShort.height : at.strip.height, borderRadius: at.strip.borderRadius, alignItems: 'center', justifyContent: 'center', backgroundColor: c.quiet },
-  word: StyleSheet.absoluteFill, wordIn: { flex: 1, paddingHorizontal: gutter, justifyContent: 'space-between' }, wordDone: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, wordMid: { gap: space.s8 }, wordList: { paddingTop: space.s24, gap: space.s8 }, wordMove: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
+  word: StyleSheet.absoluteFill, wordIn: { flex: 1, paddingHorizontal: gutter, justifyContent: 'space-between' }, wordDone: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, wordMid: { gap: space.s8 }, wordList: { paddingTop: space.s24, gap: space.s8 }, wordPics: { flexDirection: 'row', marginLeft: -space.s16, paddingBottom: space.s16 }, allDone: { paddingTop: space.s16, gap: space.s12 },
 }));

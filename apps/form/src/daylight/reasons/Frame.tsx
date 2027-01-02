@@ -29,14 +29,15 @@ const pagesOf = (nav: Nav): Route[] => (nav.tab === 'today' ? nav.stacks.today.s
 
 export function Frame() {
   const { s } = useForm(), { nav } = s, styles = useStyles(), { roomy } = useLook(), pages = pagesOf(nav), covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, room = at.dockRoom + (roomy ? space.s40 : 0);
+  const [there] = useState(() => [...nav.stacks.today, ...nav.stacks[nav.tab], ...nav.covers].map((r) => r.key));
   const home: Spot = { place: 'tab', top: TOP, bottom: room + space.s16, canBack: false, showing: !pages.length && !covered && !over };
   return <View style={styles.all}>
     <Behind hidden={covered || over}>
       <Behind hidden={pages.length > 0}><SpotContext.Provider value={home}><Screen route={nav.stacks.today[0]} /></SpotContext.Provider></Behind>
-      <Opened routes={pages} spot={{ place: 'page', top: TOP, bottom: room + space.s16 }} showing={!covered && !over} />
+      <Opened still={there} routes={pages} spot={{ place: 'page', top: TOP, bottom: room + space.s16 }} showing={!covered && !over} />
       <Dock />
     </Behind>
-    {covered ? <Behind hidden={over}><Opened cover routes={nav.covers} spot={{ place: 'cover', top: TOP, bottom: BOTTOM + space.s4 }} showing /></Behind> : null}
+    {covered ? <Behind hidden={over}><Opened still={there} cover routes={nav.covers} spot={{ place: 'cover', top: TOP, bottom: BOTTOM + space.s4 }} showing /></Behind> : null}
     {s.notice && !over ? <Said key={s.notice.id} high={covered} bottom={room} /> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={nav.sheet.p.title ?? screens[nav.sheet.name].title} tone={null}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <CoachSheet /> : null}
@@ -46,23 +47,24 @@ export function Frame() {
 /* ---------------- pages ---------------- */
 
 /** Pages over home. A closed page stays until it has gone back to where it came from. */
-function Opened({ routes, spot, showing, cover }: { routes: readonly Route[]; spot: Pick<Spot, 'top' | 'bottom' | 'place'>; showing: boolean; cover?: boolean }) {
-  const before = useRef<readonly Route[]>(routes), first = useRef(new Set(cover ? [] : routes.map((r) => r.key))), [, again] = useState(0);
-  const top = before.current.at(-1), leaving = top && !routes.some((r) => r.key === top.key) ? top : null, shown = leaving ? [...routes, leaving] : routes;
+function Opened({ routes, spot, showing, cover, still }: { /** There when the app opened, so it does not slide in. */ still: readonly string[]; routes: readonly Route[]; spot: Pick<Spot, 'top' | 'bottom' | 'place'>; showing: boolean; cover?: boolean }) {
+  const before = useRef<readonly Route[]>(routes), first = useRef(new Set(still)), [, again] = useState(0);
+  const top = before.current.at(-1), leaving = top && !routes.some((r) => r.key === top.key) ? top : null, fresh = routes.at(-1), swapped = !!leaving && !!fresh && !before.current.some((r) => r.key === fresh.key), shown = !leaving ? routes : swapped ? [...routes.slice(0, -1), leaving, fresh!] : [...routes, leaving];
   useLayoutEffect(() => { if (!leaving) before.current = routes; });
-  return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{shown.map((route, i) => <Turned key={route.key} route={route} still={first.current.has(route.key)} leaving={route === leaving} cover={cover} onGone={() => { before.current = routes; again((n) => n + 1); }}
-    spot={{ ...spot, canBack: true, showing: showing && !leaving && i === routes.length - 1 }} hidden={route !== leaving && i !== routes.length - 1} />)}</View>;
+  return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{shown.map((route, i) => <Turned key={route.key} route={route} still={first.current.has(route.key)} leaving={route === leaving} under={swapped} cover={cover} onGone={() => { before.current = routes; again((n) => n + 1); }}
+    spot={{ ...spot, canBack: true, showing: showing && route === fresh && (!leaving || swapped) }} hidden={route !== leaving && route !== fresh} />)}</View>;
 }
-function Turned({ route, still, leaving, spot, hidden, cover, onGone }: { route: Route; still: boolean; leaving: boolean; spot: Spot; hidden: boolean; cover?: boolean; onGone: () => void }) {
+function Turned({ route, still, leaving, under, spot, hidden, cover, onGone }: { route: Route; still: boolean; leaving: boolean; /** Another page comes up over this one as it goes. */ under?: boolean; spot: Spot; hidden: boolean; cover?: boolean; onGone: () => void }) {
   const styles = useStyles(), { s } = useForm(), { calm } = useLook(), { height } = useWindowDimensions(), [t] = useState(() => new Animated.Value(still ? 1 : 0)), gone = useRef(onGone); gone.current = onGone;
   const from = route.p.y && !calm ? { y: Number(route.p.y), h: Number(route.p.h) } : null, tone = useTone(route.name === 'reason' ? reasonById(s, route.p.id) : null), grows = !!from;
   useEffect(() => {
     if (still && !leaving) return undefined;
+    if (leaving && under) { const timer = setTimeout(() => gone.current(), calm ? motion.quick : time.page); return () => clearTimeout(timer); }
     const run = Animated.timing(t, { toValue: leaving ? 0 : 1, duration: calm ? motion.quick : grows ? (leaving ? time.shrink : time.grow) : time.page, easing: grows ? Easing.bezier(0.22, 0.9, 0.24, 1) : Easing.out(Easing.cubic), useNativeDriver: false });
     run.start(({ finished }) => { if (finished && leaving) gone.current(); }); return () => run.stop();
-  }, [calm, grows, leaving, still, t]);
+  }, [calm, grows, leaving, still, t, under]);
   const to = (a: number, b: number) => t.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
-  const box = from ? { top: to(from.y, 0), height: to(from.h, height), borderTopLeftRadius: to(at.shoulder, 0), borderTopRightRadius: to(at.shoulder, 0), backgroundColor: tone } : { top: 0, height: '100%' as const, opacity: t, transform: [{ translateY: to(calm ? 0 : space.s32, 0) }] };
+  const box = from ? { top: to(from.y, 0), height: to(from.h, height), borderTopLeftRadius: to(at.shoulder, 0), borderTopRightRadius: to(at.shoulder, 0), backgroundColor: tone } : { top: 0, height: '100%' as const, opacity: calm ? t : 1, transform: [{ translateY: to(calm ? 0 : height, 0) }] };
   return <Animated.View pointerEvents={leaving || hidden ? 'none' : 'auto'} aria-hidden={leaving || hidden} accessibilityElementsHidden={leaving || hidden} importantForAccessibility={leaving || hidden ? 'no-hide-descendants' : 'auto'} testID={cover ? 'cover' : undefined} style={[styles.turned, box]}>
     <View style={{ height: from ? height : '100%' }}><GrowContext.Provider value={{ t, from }}><SpotContext.Provider value={spot}><Screen route={route} /></SpotContext.Provider></GrowContext.Provider></View>
   </Animated.View>;
@@ -80,9 +82,9 @@ function Dock() {
   </View>;
 }
 function Middle() {
-  const { s, go } = useForm(), styles = useStyles(), { live } = s, w = todays(s), next = nextWorkout(s);
+  const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), { live } = s, w = todays(s), next = nextWorkout(s);
   const show = (title: string, sub: string, onPress: () => void, testID: string, quiet?: boolean, spoken?: string) => <Tap testID={testID} label={spoken ?? `${title}, ${sub}`} onPress={onPress} down={quiet ? undefined : styles.startDown} style={[styles.start, quiet && styles.startQuiet]}>
-    <Txt role="button" tone={quiet ? 'action' : 'onAction'} numberOfLines={1} maxFontSizeMultiplier={1.5}>{title}</Txt><Txt role="caption" tone={quiet ? 'ink' : 'onAction'} numberOfLines={1} maxFontSizeMultiplier={1.5}>{sub}</Txt></Tap>;
+    <Txt role="button" tone={quiet ? 'action' : 'onAction'} numberOfLines={roomy ? 2 : 1} maxFontSizeMultiplier={1.4} style={styles.startWords}>{title}</Txt>{roomy ? null : <Txt role="caption" tone={quiet ? 'ink' : 'onAction'} numberOfLines={1}>{sub}</Txt>}</Tap>;
   if (live) { const m = live.moves[Math.min(live.at, live.moves.length - 1)]; return show('Keep going', allDone(live) ? 'Every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`, () => go('workout'), 'live-strip'); }
   if (s.profile.onHold) return show('On hold', 'See someone first', () => go('body'), 'dock-hold', true);
   if (w && !w.done) return show('Start', `${w.name}, ${w.minutes} min`, () => go('ready', { id: w.id }), 'start', false, `Start ${w.name}, ${w.minutes} minutes. Shows the list first`);
@@ -128,7 +130,7 @@ export const dayWord = (iso: string) => (iso === TODAY ? 'today' : longDay(iso))
 const useStyles = makeStyles(({ c, roomy }) => ({
   all: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, turned: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   dock: { position: 'absolute', ...at.dock, backgroundColor: c.panel, flexDirection: 'row', alignItems: 'center', ...lift.high }, round: { width: at.dockRound, height: at.dockRound, borderRadius: at.dockRound / 2, alignItems: 'center', justifyContent: 'center' }, roundOn: { backgroundColor: c.quiet },
-  start: { flex: 1, minHeight: at.dockRound, borderRadius: at.dockRound / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: roomy ? space.s8 : 0 }, startDown: { backgroundColor: c.actionDown }, startQuiet: { backgroundColor: c.quiet },
+  startWords: { textAlign: 'center' as const }, start: { flex: 1, minHeight: at.dockRound, borderRadius: at.dockRound / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: roomy ? space.s8 : 0 }, startDown: { backgroundColor: c.actionDown }, startQuiet: { backgroundColor: c.quiet },
   over: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, clear: { flex: 1 }, sheet: { borderTopLeftRadius: at.sheetRound, borderTopRightRadius: at.sheetRound, overflow: 'hidden' }, high: { overflow: 'visible', ...lift.high },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: gutter, paddingRight: space.s12, paddingTop: space.s16, paddingBottom: space.s8 },
   saidAt: { position: 'absolute', left: space.s16, right: space.s16 }, said: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12, minHeight: size.coach, backgroundColor: c.ink, borderRadius: size.radius, paddingLeft: space.s20, paddingRight: space.s8, paddingVertical: space.s8 },

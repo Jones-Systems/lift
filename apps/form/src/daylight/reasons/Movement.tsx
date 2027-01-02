@@ -28,15 +28,16 @@ function Shown({ id }: { id: string }) {
         <Pressable testID="hero" accessibilityRole="button" accessibilityLabel={`${name}. ${warm ? 'Tap a muscle to name it' : playing ? 'Tap to pause' : 'Tap to play'}. Drag to turn`} onPressIn={turning.onPressIn} style={StyleSheet.absoluteFill}
           onPress={(e) => { if (turning.wasDrag(e)) return; if (!warm) { setPlaying(!playing); return; } const hit = pick.current?.(...spotOf(e)) ?? null; setFocus(hit === focus ? null : hit); }}>
           <Mover hero item={m} playing={playing && spot.showing} turn={turning.turn} warm={warm ? 1 : 0} heat={c.action} focus={focus} pick={pick} label={m.everyday} /></Pressable>
-        <View pointerEvents="box-none" style={styles.tools}><Pill ground testID="muscles" label={warm ? 'Hide muscles' : 'Show muscles'} onPress={() => { setWarm(!warm); setFocus(null); }} /><Pill ground testID="turn" icon="rotate-cw" label="Turn" spoken="Turn the person" onPress={() => turning.nudge()} /></View>
+        {short ? null : <View pointerEvents="box-none" style={styles.tools}><Pill ground testID="muscles" label={warm ? 'Hide muscles' : 'Show muscles'} onPress={() => { setWarm(!warm); setFocus(null); }} /><Pill ground testID="turn" icon="rotate-cw" label="Turn" spoken="Turn the person" onPress={() => turning.nudge()} /></View>}
       </View>
+      {short ? <Pills><Pill testID="muscles" label={warm ? 'Hide muscles' : 'Show muscles'} onPress={() => { setWarm(!warm); setFocus(null); }} /><Pill testID="turn" icon="rotate-cw" label="Turn" spoken="Turn the person" onPress={() => turning.nudge()} /></Pills> : null}
       {warm ? <Txt accessibilityLiveRegion="polite" testID="muscle-note">{focus ? `${muscles[focus].name}: ${muscles[focus].daily}` : 'The strongest color does most of the work. Tap a muscle to name it.'}</Txt> : null}
       <Txt role="pageTitle" accessibilityRole="header">{name}</Txt>
       {reasons.length ? reasons.map((r) => <Tap key={r.id} testID={`for-${r.id}`} label={`For ${r.about}: ${adds(r, id)}`} onPress={() => go('reason', { id: r.id })} style={styles.why}><Dot r={r} /><Txt style={styles.grow}><Txt role="bodyStrong">{`For ${r.about}. `}</Txt>{adds(r, id)}</Txt><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>) : <Txt>{m.everyday}</Txt>}
       <Txt role="meta" tone="soft">{`${levelName[m.level]}. ${levelMeans[m.level]} ${gearLine(m.gear)}.`}</Txt>
       {m.level === 4 ? <Txt>{extremeCare}</Txt> : null}
       {a.is === 'never' ? <Txt>{`${a.why}, so Form leaves it out for now. You can change that in Body and health.`}</Txt> : a.is === 'rather' ? <Txt>{`${a.why}. It is still yours to choose.`}</Txt> : a.help ? <Txt>{a.help}</Txt> : null}
-      {s.live ? <Pills><Pill testID="back-to-set" label="Back to your set" onPress={() => go('workout')} /></Pills> : inToday && w ? <Pills><Pill testID="in-workout" icon="check" label={`In today, ${sayMove(inToday, s.profile.units)}`} onPress={() => go('planned', { id: w.id, key: inToday.key })} />{w.moves.length > 1 ? <Pill testID="take-out" label="Take it out" onPress={() => change(`${name} is out of today.`, (f) => removeMove(f, w.id, inToday.key))} /> : null}</Pills>
+      {s.live ? <Pills><Pill testID="back-to-set" label="Back to your set" onPress={() => go('workout')} /></Pills> : inToday && w ? <Pills><Pill testID="in-workout" icon="check" label="In today" spoken={`In today, ${sayMove(inToday, s.profile.units)}. Change it`} onPress={() => go('planned', { id: w.id, key: inToday.key })} />{w.moves.length > 1 ? <Pill testID="take-out" label="Take it out" onPress={() => change(`${name} is out of today.`, (f) => removeMove(f, w.id, inToday.key))} /> : null}</Pills>
         : a.is !== 'never' && w && !w.done && !s.profile.onHold ? <Button testID="add" kind="quiet" icon="plus" label="Add to today" onPress={() => change(`${name} is in today.`, (f) => addMove(f, w.id, id))} style={styles.start} /> : null}
     </View>
     <Part title="Cues" side={<Pill testID="edit-cues" icon="pencil" label="Edit" spoken="Edit the cues" onPress={() => go('cues', { id })} />}>{cues.map((x) => <Txt key={x.text} role="button">{x.text}</Txt>)}</Part>
@@ -49,6 +50,6 @@ function Shown({ id }: { id: string }) {
 const low = (x: string) => x[0].toLowerCase() + x.slice(1);
 function Dot({ r }: { r: ReturnType<typeof served>[number] }) { const tone = useTone(r, true); return <View style={[at.swatch, { backgroundColor: tone }]} />; }
 const useStyles = makeStyles(() => ({
-  grow: { flex: 1, minWidth: 0 }, lead: { gap: space.s12, marginTop: -space.s16 }, stage: { marginHorizontal: -gutter + space.s8, borderRadius: at.sheetRound, overflow: 'hidden' }, tools: { position: 'absolute', left: space.s12, right: space.s12, bottom: space.s12, flexDirection: 'row', justifyContent: 'space-between' },
+  grow: { flex: 1, minWidth: 0 }, lead: { gap: space.s12, marginTop: -space.s16 }, stage: { marginHorizontal: -gutter + space.s8, borderRadius: at.sheetRound, overflow: 'hidden' }, tools: { position: 'absolute', left: space.s12, right: space.s12, top: space.s12, flexDirection: 'row', justifyContent: 'space-between' },
   why: { minHeight: size.buttonSmall, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, start: { alignSelf: 'flex-start' }, step: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start' },
 }));
