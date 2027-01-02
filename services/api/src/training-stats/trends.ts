@@ -1,3 +1,4 @@
+import { progressFavorites } from './favorites.js';
 import type { Sqlite } from '../storage.js';
 import { createMovementGroupStats } from './groups.js';
 import type { WeeklySetRange } from './movement-groups.js';
@@ -15,7 +16,7 @@ export function readTrends(db: Sqlite, accountId: string, query: ReturnType<type
     const series = stats.series(accountId, query);
     const exercises = stats.exercises(accountId);
     const exerciseId = exercises.find(x => x.exerciseId === query.exercise)?.exerciseId ?? exercises[0]?.exerciseId;
-    return { zone, today: civilDates(zone)(at), series,
+    return { favorites: progressFavorites(db, accountId), zone, today: civilDates(zone)(at), series,
       records: stats.records(accountId, { zone, limit: query.records }), groups: groups.week(accountId, { zone }), exercises,
       exercise: exerciseId === undefined ? null : stats.exerciseSeries(accountId, exerciseId, { zone, limit: EXERCISE_SESSIONS }) };
   })();

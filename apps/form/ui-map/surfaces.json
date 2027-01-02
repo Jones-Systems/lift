@@ -466,6 +466,7 @@
         ],
         "apps/form/src/account-lifecycle/AccountExportScreen.tsx": "account.export",
         "apps/form/src/features/cues/CuesGallery.tsx": "gallery.cues-page",
+        "apps/form/src/features/progress/MovementPicker.tsx": "progress.trends",
         "apps/form/src/features/progress/TrendsGallery.tsx": "gallery.trends-page",
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
         "apps/form/src/health/HealthScreen.tsx": "health.screen",
@@ -4268,6 +4269,10 @@
           "symbol": "export function TrendsScreen"
         },
         {
+          "path": "apps/form/src/features/progress/MovementPicker.tsx",
+          "symbol": "export function MovementPicker"
+        },
+        {
           "path": "apps/form/src/features/progress/useTrends.ts",
           "symbol": "export function useTrends"
         },
@@ -4323,7 +4328,7 @@
         },
         {
           "testID": "a-trends-lift-*",
-          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+          "file": "apps/form/src/features/progress/MovementPicker.tsx"
         },
         {
           "testID": "a-trends-lift-metric",
@@ -4334,8 +4339,12 @@
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
         {
+          "testID": "a-favorite-*",
+          "file": "apps/form/src/features/progress/MovementPicker.tsx"
+        },
+        {
           "testID": "a-trends-lifts-all",
-          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+          "file": "apps/form/src/features/progress/MovementPicker.tsx"
         },
         {
           "testID": "a-group-*",
@@ -4365,7 +4374,8 @@
         "week, month, year or all time",
         "stale",
         "a record newer than this app",
-        "advanced (one movement, chart choice)"
+        "advanced (one movement, chart choice)",
+        "favorites in either mode, saving, conflict or unconfirmed change"
       ],
       "variants": {
         "appMode": "supported",
@@ -4376,7 +4386,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/progress.md",
       "screen": true,
-      "notes": "Everything comes from `/v1/stats/trends`, so a server without it shows an error."
+      "notes": "Star a logged movement. With two favorites, drag a handle after holding it or use Move up and Move down. Reopen to check the saved order. A server without favorites still shows the movements."
     },
     {
       "id": "progress.history",

@@ -1,4 +1,5 @@
 import 'react-native-gesture-handler/jestSetup';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, AppState } from 'react-native';
@@ -48,13 +49,21 @@ function json(value: unknown) {
 async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups, records }: {
   kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown; records?: unknown;
 } = {}) {
-  const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null, reads: [] as string[] };
+  const state = { favorites: { revision: 0, order: [] as string[] }, loseReply: false, offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null, reads: [] as string[] };
   const calls: URL[] = [];
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async (url, init) => {
     const target = new URL(String(url)), path = target.pathname;
     if (path.startsWith('/v1/stats/')) calls.push(target);
     if (!init?.method || init.method === 'GET') state.reads.push(path);
     if (state.offline) throw new Error('Synthetic network loss');
+    if (path === '/v1/me/progress-favorites' && init?.method === 'PUT') {
+      const { expectedRevision, order } = JSON.parse(String(init.body));
+      if (expectedRevision !== state.favorites.revision)
+        return new Response(JSON.stringify({ error: { code: 'stale_revision', message: 'stale' } }), { status: 409 });
+      state.favorites = { revision: expectedRevision + 1, order };
+      if (state.loseReply) throw new Error('Synthetic lost reply');
+      return json(state.favorites);
+    }
     if (path === '/v1/history') return json({ items: history, nextBefore: null });
     if (missing && path.startsWith('/v1/stats/')) return new Response(JSON.stringify({ error: { code: 'not_found', message: 'not_found' } }), { status: 404 });
     if (path === '/v1/stats') {
@@ -62,7 +71,7 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
       return json({ ...totals, byExercise: totals.confirmedSets ? [{ exerciseId: 'goblet-squat', confirmedSets: totals.confirmedSets, repetitions: totals.repetitions,
         volumeKg: totals.volumeKg, maxWeightKg: 30 }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     }
-    if (path === '/v1/stats/trends') return json({ ...trendsAnswer({ kind: state.kind, bucket: target.searchParams.get('bucket') as 'week',
+    if (path === '/v1/stats/trends') return json({ favorites: state.favorites, ...trendsAnswer({ kind: state.kind, bucket: target.searchParams.get('bucket') as 'week',
       exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today, ...(groups ? { groups } : {}), ...(records ? { records } : {}) });
     if (path.endsWith('/cue-preferences')) return json({ exerciseId: 'goblet-squat', revision: 1, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] });
     const session = { id: 'session', revision: 1, planId: plan.id, planRevision: 1, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
@@ -192,6 +201,46 @@ test('a range that did not load says so, keeps the rest, and Retry brings it', a
   state.offline = false;
   await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByLabelText('This month: 10 workouts finished')).toBeTruthy();
+});
+
+test('favorites lead the picker, move by button and held drag, and unstar in frequency order', async () => {
+  const { state } = await mount();
+  await open();
+  const star = async (name: string) => fireEvent.press(await screen.findByRole('button', { name: 'Star ' + name }));
+  await star('Calf raise');
+  await star('Supported row');
+  const ids = () => screen.getAllByTestId(/^a-favorite-/).map(x => x.props.testID.slice('a-favorite-'.length));
+  expect(ids()).toEqual(['calf-raise', 'supported-row', 'goblet-squat']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Move up, Supported row' }));
+  expect(ids()).toEqual(['supported-row', 'calf-raise', 'goblet-squat']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Move down, Supported row' }));
+  expect(state.favorites.order).toEqual(['calf-raise', 'supported-row']);
+  for (const [id, y] of [['calf-raise', 0], ['supported-row', 140]] as const)
+    await fireEvent(screen.getByTestId('a-pinned-' + id), 'layout', { nativeEvent: { layout: { y, height: 140 } } });
+  await act(async () => { fireGestureHandler(getByGestureTestId('favorite-drag-calf-raise'), [{ translationY: 150 }]); });
+  expect(state.favorites.order).toEqual(['supported-row', 'calf-raise']);
+  await fireEvent.press(screen.getByRole('button', { name: 'Unstar Supported row' }));
+  expect(ids()).toEqual(['calf-raise', 'goblet-squat', 'supported-row']);
+  expect(screen.getByTestId('a-trends-lift-goblet-squat')).toBeChecked();
+});
+
+test('Basic keeps confirmed stars offline and re-reads a conflict or a lost reply without overwriting another phone', async () => {
+  const { state } = await mount({ appMode: 'basic' });
+  state.favorites = { revision: 3, order: ['supported-row'] };
+  await open();
+  state.offline = true;
+  await fireEvent.press(await screen.findByLabelText('Unstar Supported row'));
+  expect(await screen.findByText(/Couldn’t confirm the change/)).toBeTruthy();
+  expect(screen.getByLabelText('Unstar Supported row')).toBeTruthy();
+  state.offline = false;
+  state.favorites = { revision: 4, order: ['calf-raise'] };
+  await fireEvent.press(screen.getByLabelText('Star Goblet squat'));
+  expect(await screen.findByText(/changed on another device/)).toBeTruthy();
+  expect(await screen.findByLabelText('Unstar Calf raise')).toBeTruthy();
+  state.loseReply = true;
+  await fireEvent.press(screen.getByLabelText('Star Goblet squat'));
+  expect(await screen.findByLabelText('Unstar Goblet squat')).toBeTruthy();
+  expect(state.favorites).toEqual({ revision: 5, order: ['calf-raise', 'goblet-squat'] });
 });
 
 test('another movement is asked for and charted', async () => {
