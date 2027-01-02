@@ -69,9 +69,9 @@ export function brief(m: PlannedMove | DoneMove, units: 'lb' | 'kg'): string {
   return [`${m.sets.length} × ${range(m.sets.map((x) => x.secs ?? x.reps ?? 0))}${secs ? ' sec' : ''}`, say].filter(Boolean).join(', ');
 }
 /** A movement in a list: the picture, its name, and what there is to do. */
-export function MoveRow({ m, right, sub, onPress, testID, care, done }: { m: PlannedMove | DoneMove; right?: ReactNode; /** In place of the amounts. */ sub?: string; onPress?: () => void; testID?: string; /** Something to know before doing it. */ care?: string | null; done?: boolean }) {
+export function MoveRow({ m, right, sub, onPress, testID, care, done, playing }: { /** The small person moves. */ playing?: boolean; m: PlannedMove | DoneMove; right?: ReactNode; /** In place of the amounts. */ sub?: string; onPress?: () => void; testID?: string; /** Something to know before doing it. */ care?: string | null; done?: boolean }) {
   const { s } = useForm(), styles = useStyles(), { roomy, short } = useLook(), words = sub ?? brief(m, s.profile.units);
-  const inside = <><Round id={m.id} small /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft" digits>{words}</Txt>{care ? <Txt role="meta" tone="care">{care}</Txt> : null}</View>{done ? <Icon name="circle-check" tone="action" /> : null}{right ?? (onPress && !roomy ? <Icon name="chevron-right" tone="soft" box={size.iconSmall} /> : null)}</>;
+  const inside = <><Round id={m.id} small playing={playing} /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft" digits>{words}</Txt>{care ? <Txt role="meta" tone="care">{care}</Txt> : null}</View>{done ? <Icon name="circle-check" tone="action" /> : null}{right ?? (onPress && !roomy ? <Icon name="chevron-right" tone="soft" box={size.iconSmall} /> : null)}</>;
   return onPress ? <Tap testID={testID} label={`${nameOf(m.id)}, ${words}${care ? `. ${care}` : ''}`} onPress={onPress} style={[styles.row, short && styles.rowShort]}>{inside}</Tap> : <View testID={testID} style={[styles.row, short && styles.rowShort]}>{inside}</View>;
 }
 /** Every set of one movement in round numbers, as it was logged. */

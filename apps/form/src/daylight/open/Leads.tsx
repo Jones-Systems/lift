@@ -1,11 +1,11 @@
 // The page every main screen stands on: the person fills the top, and the page rises up over them in one soft curve as you scroll.
 import { useState, type ReactNode, type Ref } from 'react';
 import { Animated, View, type ScrollView } from 'react-native';
-import { IconButton, Txt } from '../../whole/kit';
+import { Txt } from '../../whole/kit';
 import { useForm } from '../../whole/core/store';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
-import { Curve, Mat, type MatProps } from './Mat';
+import { Curve, Glass, Mat, type MatProps } from './Mat';
 import { k, SAFE, sizes } from './tokens';
 
 export function Leads({ mat, onMat, children, foot, testID, scroller, noBack }: { /** A tab, even when something lies under it. */ noBack?: boolean; mat: Omit<MatProps, 'children' | 'bare'>; /** Words and buttons that stand on the stage. */ onMat?: ReactNode; children: ReactNode; /** Stays in view at the bottom. */ foot?: ReactNode; testID?: string; scroller?: Ref<ScrollView> }) {
@@ -17,7 +17,7 @@ export function Leads({ mat, onMat, children, foot, testID, scroller, noBack }: 
       <View style={styles.rise}><View style={styles.curve}><Curve /></View><View style={styles.body}>{children}</View></View>
     </Animated.ScrollView>
     {under ? <View pointerEvents="none" style={[styles.clock, spot.canBack && !noBack && styles.clockBack]} /> : null}
-    {spot.canBack && !noBack ? <View style={styles.back}><IconButton icon="chevron-left" label="Back" testID="back" onPress={back} /></View> : null}
+    {spot.canBack && !noBack ? <View style={styles.back}><Glass icon="chevron-left" label="Back" testID="back" onPress={back} /></View> : null}
     {foot ? <View style={[styles.foot, { paddingBottom: spot.place === 'cover' ? spot.bottom : spot.bottom - space.s12 }]}>{foot}</View> : null}
   </View>;
 }

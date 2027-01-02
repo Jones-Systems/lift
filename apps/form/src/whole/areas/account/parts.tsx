@@ -54,5 +54,5 @@ const useStyles = makeStyles(({ c }) => ({
   step: { ...sizes.step, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center' },
   day: { flexDirection: 'row', gap: space.s12, paddingBottom: space.s16 }, dot: { ...sizes.dot, marginTop: space.s4, backgroundColor: c.stageDeep }, dotNow: { backgroundColor: c.action }, stem: { position: 'absolute', ...sizes.stem, backgroundColor: c.stageDeep },
   phone: { gap: space.s12, padding: space.s16, borderRadius: size.card, backgroundColor: c.quiet, borderWidth: size.line, borderColor: c.line }, onPhone: { backgroundColor: c.panel },
-  calm: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 }, calmOpen: { backgroundColor: undefined, padding: 0 },
+  calm: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 }, calmOpen: { backgroundColor: 'transparent', padding: 0 },
 }));

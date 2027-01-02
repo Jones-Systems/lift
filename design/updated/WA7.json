@@ -2,21 +2,58 @@
   "code": "WA7",
   "new": true,
   "title": "The person leads",
-  "state": "draft",
-  "summary": "The person fills the top of every main page and does today’s workout by themselves. The page rises up under them.",
+  "state": "ready",
+  "summary": "The person does today’s workout for you, large, wherever there is a movement to see. Every other page has a layout and a color of its own.",
   "placeholders": false,
   "changes": [
-    "The large person from M6v2 now wears calm Daylight colors. Only the muscles at work are orange. M6v2 had too many colors to feel professional.",
-    "On Today, the person goes through the whole workout by themselves. The line for what they are doing lights up, and each line says which body parts it works.",
-    "M3v2's Today lists three movements, not body parts. So this page shows both.",
-    "Tap any day at the top and its workout opens right there, with Do it today.",
-    "Start goes straight in, with a short warm-up you can skip. The Workout tab never starts anything by itself.",
-    "A new movement plays twice, large. Then the person steps into the top left corner and every cue is listed. Tap the person to go back and forth.",
-    "Progress has one big number and one chart for weight, minutes or sessions, over a week, a month, a year or all time. Pick a movement, favorites first, to see its weight climb. It takes from M1v2, M2v2, M4v2, N1-1 and N1-3, with no water.",
-    "Changing the week is a panel that slides up from the bottom. The two weeks above it change as you choose, and one tap puts them back.",
-    "Still to come in this version: the first launch, the More page, the library and your group in this same look."
+    "The person is M6v2's own, in Daylight colors. Main muscles are red and helping ones are blue, darker as they work harder, and both are named.",
+    "The person is large only where they show a movement: Today, a workout, a movement's page and short sessions. Plan, Progress, More, the library and the rest now have their own layouts, each on its own color.",
+    "Today goes through your exercises by itself, and the person moves smoothly from one to the next. Swipe to go through them yourself, and a thin line shows which one you're on.",
+    "Every workout says which of your real-life reasons it helps with, like \"For the kids\". So do the movements during a workout.",
+    "Tap a free day on Today, and you can move today's workout there.",
+    "Plan shows one week. The whole month opens only when you ask for it.",
+    "Progress starts with one big number and one chart. Below are all your movements with their best weight, and a check-in on how everyday things feel.",
+    "Short sessions: pick a part of the body, how long, and what's around you. \"Five minutes for your legs\" is two taps from Today.",
+    "The workout screen has small buttons for weight and reps. Tap for a step, hold for a wheel, or type. A rest keeps the next set in view, with one cue at a time.",
+    "The first questions start with why you want to get strong. Pick as many reasons as you like, in order.",
+    "The Workout button is level with the others. It never starts anything by itself.",
+    "No gray anywhere. Kilograms go up in steps of 2.5, which is our choice.",
+    "M3v2's Today lists three movements, not body parts, so this one shows both. The stronger Progress pages you half remembered are probably N1-1 and N1-3.",
+    "Still to come: swapping an exercise with one button, and a quick switch for how long the workout is."
   ],
   "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=welcome"
+    },
+    {
+      "title": "What you want strength for",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=reasons"
+    },
+    {
+      "title": "Your name",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=name"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=experience"
+    },
+    {
+      "title": "Hard for you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=hard"
+    },
+    {
+      "title": "What you have at home",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=gear-home"
+    },
+    {
+      "title": "Your days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=days"
+    },
+    {
+      "title": "Your first workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&first=1&step=plan"
+    },
     {
       "title": "Today",
       "path": "?gallery=1&page=daylight&chrome=0&v=open&at=today"
@@ -32,6 +69,10 @@
     {
       "title": "Today with a workout under way",
       "path": "?gallery=1&page=daylight&chrome=0&v=open&at=today&state=live"
+    },
+    {
+      "title": "Workout tab",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=ready"
     },
     {
       "title": "Warm up",
@@ -66,16 +107,16 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=open&at=finish"
     },
     {
-      "title": "Progress",
-      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=progress"
+      "title": "Short sessions",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=snacks"
     },
     {
-      "title": "Progress for one movement",
-      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=trend&id=goblet-squat"
+      "title": "A movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=movement"
     },
     {
-      "title": "A past workout",
-      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=session"
+      "title": "Every movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=library"
     },
     {
       "title": "Plan",
@@ -90,12 +131,44 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=open&at=edit-week"
     },
     {
-      "title": "A movement",
-      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=movement"
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=progress"
     },
     {
-      "title": "Workout tab",
-      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=ready"
+      "title": "Progress for one movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=trend&id=goblet-squat"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=session"
+    },
+    {
+      "title": "Your goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=goals"
+    },
+    {
+      "title": "Your week by body part",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=week-body"
+    },
+    {
+      "title": "You and everything else",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=more"
+    },
+    {
+      "title": "Form Plus",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=membership"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=reminders"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=learn"
+    },
+    {
+      "title": "Your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=open&at=people"
     },
     {
       "title": "Coach",

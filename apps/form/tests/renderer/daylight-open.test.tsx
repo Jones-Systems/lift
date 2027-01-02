@@ -49,6 +49,20 @@ describe('today', () => {
   });
 });
 
+describe('a few ideas for Today', () => {
+  test('a free day takes today’s workout, and it can go back', async () => {
+    await open('today'); await press('day-2027-01-07'); expect(has('add')).toBe(true); await press('move-here'); expect(has('add')).toBe(false); expect(has('bring')).toBe(true);
+    await press('undo'); expect(has('move-here')).toBe(true);
+  });
+  test('a line says which exercise is showing', async () => {
+    await open('today'); expect(says('where-in-it')).toBe('Exercise 1 of 5'); await press('show-3'); expect(says('where-in-it')).toBe('Exercise 4 of 5');
+  });
+  test('five minutes for a part of the body opens a session that works it, with what is around', async () => {
+    await open('today'); await press('few-arms'); expect(has('snacks')).toBe(true); expect(screen.getAllByText('Five minutes for your arms').length).toBeGreaterThan(0); expect(has('where-weights')).toBe(true);
+    await press('part-legs'); await press('where-chair'); expect(says('show-0')).toMatch(/thighs|Calves/); await press('minutes-3'); expect(says('short-start')).toBe('Start Three minutes for your legs');
+  });
+});
+
 describe('a workout', () => {
   test('starts from Today with a warm-up, and goes to the finish with the real numbers', async () => {
     await open('today'); await press('start'); expect(has('warm-up')).toBe(true); await press('warm-skip'); expect(has('log')).toBe(true);
@@ -72,6 +86,11 @@ describe('plan and progress', () => {
     await press('edit-week'); await press('train-sat'); expect(sat()).toContain('planned'); expect(sat()).not.toContain('nothing planned');
     await press('put-back'); expect(sat()).toContain('nothing planned');
     await press('train-sat'); await press('week-done'); expect(has('sheet')).toBe(false); expect(sat()).not.toContain('nothing planned'); await press('undo'); expect(sat()).toContain('nothing planned');
+  });
+  test('Plan shows one week, and a month only when asked', async () => {
+    await open('plan'); expect(screen.queryAllByTestId(/^day-2027-/).length).toBe(7); expect(has('month')).toBe(false);
+    await press('week-next'); expect(screen.queryAllByTestId(/^day-2027-/).length).toBe(7); expect(screen.getAllByText('Next week').length).toBe(1);
+    await press('see-month'); expect(has('month')).toBe(true); expect(screen.queryAllByTestId(/^day-2027-/).length).toBe(0); await press('month-2027-01-08'); await press('see-month'); expect(screen.getAllByText('This week').length).toBe(1);
   });
   test('a movement opens to its sets and cues, and one set can change', async () => {
     await open('plan'); await press('move-goblet-squat'); expect(has('cue-0')).toBe(true); const was = says('set-0'); await press('set-0'); await press('edit-reps-up'); expect(says('set-0')).not.toBe(was);
