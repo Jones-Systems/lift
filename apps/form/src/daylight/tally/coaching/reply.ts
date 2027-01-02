@@ -4,6 +4,7 @@ import { daysBetween, longDay, shortDate, TODAY } from '../../../whole/core/date
 import { endRest, logSet, moreRest, nameOf, pause, perSide, plural, sayLoad, SHORT_REST } from '../../../whole/core/facts';
 import type { Facts, SetGoal } from '../../../whole/core/types';
 import { answer, type Answer as Said, type Pick } from '../../../whole/areas/people/coachTalk';
+import type { Leg } from '../../../whole/areas/body/heard';
 import { slowFor } from './callouts';
 
 const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
@@ -15,6 +16,7 @@ export type Reply = {
   /** What the coach says. Null when the words were not for it. */ line: string | null; /** Shown, never said: the coach is not sure it was meant. */ ask?: string;
   /** Changes the workout, with these words in the notice and Undo. */ change?: Answer['change']; picks?: Pick[]; undo?: boolean;
   /** Holds the workout and opens help. */ help?: 'unwell' | 'get-help'; /** The warning sign to open there. */ sign?: string; /** Starts the walk-through. */ walk?: boolean;
+  /** Waits for an answer about this sore leg. */ asks?: Leg;
   /** Something to keep in About you. */ remember?: string; keep?: Answer['keep']; /** Opens this sheet. */ go?: 'change'; /** Done by the workout screen in its own way when it can. Otherwise `change` is used. */ act?: Act;
 };
 const AT = { name: 'workout', p: {} };
@@ -59,6 +61,7 @@ function inTheMoment(f: Facts, said: string, now: number, can?: Partial<Record<A
 export function replyTo(f: Facts, said: string, notes: readonly string[] = [], open = false, now = Date.now(), can?: Partial<Record<Act, boolean>>): Reply {
   const first: Answer = answer(f, said, AT, notes), a: Answer = /^I didn.t (follow|catch)/.test(first.text) ? { ...first, lost: true } : first;
   if (a.stop) return { line: 'Stop there, and sit or lie down if you need to. I’m opening what to do now.', help: 'get-help', sign: a.sign };
+  if (a.asks && !(open && OTHERS.test(said))) return { line: `Let’s stop this one. ${a.text}`, picks: a.picks, asks: a.asks };
   if (HURTS.test(said) && !(open && OTHERS.test(said))) return { line: 'Let’s stop this one. Tell me a little more on the screen.', help: 'unwell' };
   const own = inTheMoment(f, said, now, can); if (own && !(open && OTHERS.test(said))) return own;
   if (open) {

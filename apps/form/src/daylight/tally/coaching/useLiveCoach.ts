@@ -8,6 +8,7 @@ import type { Facts } from '../../../whole/core/types';
 import { accountOf } from '../../../whole/areas/account/facts';
 import type { Pick } from '../../../whole/areas/people/coachTalk';
 import { aboutStart } from '../../../whole/areas/people/about';
+import { replyAbout, type Leg } from '../../../whole/areas/body/heard';
 import { type CallOut } from './callouts';
 import { replyTo, sampleSaid, type Act, type Reply } from './reply';
 import { walkFor } from './scripts';
@@ -38,7 +39,7 @@ export type LiveCoach = {
 /** The workout screen's own ways to log a set, end the rest or the warm-up, and call out slow reps. Leave one out when it can't be done right now. */
 export type LiveActs = Partial<Record<Act, () => void>>;
 const TICK = 250;
-type Store = { x: Session; picks: readonly Pick[]; form: Form; workout: number; still: boolean; acts?: LiveActs; place: string; users: number; timer?: ReturnType<typeof setInterval>; tell: Set<() => void>; put: (x: Session) => void };
+type Store = { x: Session; picks: readonly Pick[]; /** The sore leg it asked about last. */ asks?: Leg; form: Form; workout: number; still: boolean; acts?: LiveActs; place: string; users: number; timer?: ReturnType<typeof setInterval>; tell: Set<() => void>; put: (x: Session) => void };
 const stores = new WeakMap<object, Store>();
 const keptOf = (f: Facts): LiveKept => ({ ...liveStart, ...(f.areas.live as Partial<LiveKept> | undefined) });
 function storeFor(form: Form): Store {
@@ -61,8 +62,8 @@ const stop = (st: Store) => { clearInterval(st.timer); st.timer = undefined; };
 /** Acts on what was said. Words that were for someone else are dropped and never kept. */
 function heard(st: Store, said: string, open: boolean) {
   const { form } = st, now = Date.now(); if (!form.s.live || !said.trim()) { st.picks = []; st.put({ ...st.x, ask: null }); return; }
-  const r: Reply = replyTo(form.s, said, (form.s.areas.coach as { notes?: string[] } | undefined)?.notes ?? aboutStart.notes, open, now, st.acts && { log: !!st.acts.log, ready: !!st.acts.ready, pace: !!st.acts.pace }); if (open && !r.line && !r.ask && !r.walk) return;
-  st.picks = r.picks ?? []; let x: Session = { ...st.x, lines: open || !st.x.lines.length || st.x.lines.at(-1)!.words !== said ? [...st.x.lines, { who: 'you', words: said }] : st.x.lines, ask: r.ask ?? null };
+  const r: Reply = replyTo(form.s, replyAbout(said, st.asks), (form.s.areas.coach as { notes?: string[] } | undefined)?.notes ?? aboutStart.notes, open, now, st.acts && { log: !!st.acts.log, ready: !!st.acts.ready, pace: !!st.acts.pace }); if (open && !r.line && !r.ask && !r.walk) return;
+  st.picks = r.picks ?? []; st.asks = r.asks; let x: Session = { ...st.x, lines: open || !st.x.lines.length || st.x.lines.at(-1)!.words !== said ? [...st.x.lines, { who: 'you', words: said }] : st.x.lines, ask: r.ask ?? null };
   if (r.help) { st.put(S.speak(S.stopWalk(x), r.line!, now)); form.set((f) => pause(f, now)); form.go(r.help, { from: 'workout', ...(r.sign ? { sign: r.sign } : null) }); return; }
   if (r.undo) { if (form.s.notice?.before) form.undo(); else r.line = 'There’s nothing to put back.'; }
   const own = r.act && st.acts?.[r.act]; if (own) own(); else if (r.change) form.change(...r.change);

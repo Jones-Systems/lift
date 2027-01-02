@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
 import { differences, type Changed } from '../../whole/areas/people/changed';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { opening, sampleWords, type Answer, type Where } from '../../whole/areas/people/coachTalk';
 import { pause } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
@@ -31,7 +32,7 @@ export function Coach() {
   const now = fresh ? null : turns.at(-1) ?? null, a = now && !now.undone ? now.a : first, canUndo = !!now?.changed && !now.undone && !!s.notice?.before && now.a.change?.[0] === s.notice.text, before = fresh ? turns : turns.slice(0, -1);
   const putBack = () => { undo(); setTurns((was) => was.map((t, i) => (i === was.length - 1 ? { ...t, undone: true } : t))); };
   const ask = (text: string) => {
-    const said = text.trim(); if (!said) return; const got = answer(s, said, pals, at, about.notes), next: Turn = { said, a: got }; setWords(''); setHearing(false); setEarlier(false);
+    const said = text.trim(); if (!said) return; const got = answer(s, replyAbout(said, now?.a.asks), pals, at, about.notes), next: Turn = { said, a: got }; setWords(''); setHearing(false); setEarlier(false);
     if (got.undo) { if (canUndo) { putBack(); return; } next.a = { text: 'There is nothing to put back.' }; }
     hush();
     if (got.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== got.remember), got.remember] });
