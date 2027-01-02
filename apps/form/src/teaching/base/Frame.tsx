@@ -31,5 +31,5 @@ function Rise({ children }: { children: ReactNode }) {
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, gone: { display: 'none' }, over: { flex: 1, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, panel: { backgroundColor: c.panel, ...sizes.panel, overflow: 'hidden' },
+  fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, gone: { display: 'none' }, over: { flex: 1, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim, ...sizes.dim }, panel: { backgroundColor: c.panel, ...sizes.panel, overflow: 'hidden' },
 }));

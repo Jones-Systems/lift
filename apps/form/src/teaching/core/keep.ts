@@ -42,7 +42,7 @@ export function useLessons() {
   return {
     kept, keep, lessons, /** What the panel offers today, or nothing. */ due: isDue(s) ? next : null, next, done: lessons.filter((l) => isDone(kept, l.id)),
     /** Opens a lesson over anything. Closing it goes back to where it came from. */ open: (id: LessonId, p: Params = {}) => go('lesson', { lesson: id, ...p }),
-    setOften: (often: Often, on = kept.on) => keep({ often, on, passed: 0 }), /** Puts today's panel away. Nothing is lost and nothing adds up. */ notNow: () => keep({ putOff: TODAY, passed: kept.passed + 1 }),
+    /** Changing to once a week starts from today, so a lesson on screen doesn't vanish. */ setOften: (often: Often, on = kept.often === 'weekly' ? kept.on : weekday(TODAY)) => keep({ often, on, passed: 0 }), /** Puts today's panel away. Nothing is lost and nothing adds up. */ notNow: () => keep({ putOff: TODAY, passed: kept.passed + 1 }),
     /** Remembers the place, for closing part way. */ leaveAt: (id: LessonId, step: number) => keep({ at: step > 0 ? { id, step } : null, putOff: TODAY }),
     note: (n: Omit<NoteOf, 'date'>) => keep({ notes: [{ ...n, date: TODAY }, ...kept.notes.filter((x) => !(x.lesson === n.lesson && x.date === TODAY))] }),
     /** Done, with what was noticed. It doesn't close the lesson. */ finish: (id: LessonId, n?: Omit<NoteOf, 'date' | 'lesson'>) => keep({ at: null, passed: 0, done: [{ id, date: TODAY }, ...kept.done.filter((d) => !(d.id === id && d.date === TODAY))], ...(n ? { notes: [{ lesson: id, date: TODAY, ...n }, ...kept.notes.filter((x) => !(x.lesson === id && x.date === TODAY))] } : null) }),
