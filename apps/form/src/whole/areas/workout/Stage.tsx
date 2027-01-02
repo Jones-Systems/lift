@@ -33,8 +33,9 @@ type Props = {
   /** Touching the open part of the screen talks to the coach. */ talk?: Talk['stage'];
   /** Moves the person by a clock of the workout's own, 0 to 1 for each rep. */ phase?: () => number;
   /** What there is to read goes beside the square instead of under it, as on a small phone. */ beside?: boolean;
+  /** Stands for someone's own picture, which has no muscle colors. */ plain?: boolean;
 };
-export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel, note, rail, talk, phase, beside }: Props) {
+export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel, note, rail, talk, phase, beside, plain }: Props) {
   const { s, set } = useForm(), styles = useStyles(), { calm, short, scale: textScale } = useLook(), seen = !!s.live?.seen.includes(moveKey), counts = mode === 'cues' && !seen, opens = counts || (FOLLOW.includes(mode) && !(short && mode === 'walk'));
   // A new part of the workout opens on its own view: a new movement on the person, everything else on what there is to read.
   const [view, setView] = useState({ mode, big: opens, byHand: false }), now = view.mode === mode ? view : { mode, big: opens, byHand: false }; if (now !== view) setView(now);
@@ -72,7 +73,7 @@ export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel
         : <><View style={styles.head}>{head}</View><ScrollView testID="stage-scroll" style={styles.under} contentContainerStyle={styles.underIn}>{said}</ScrollView></>}
     </Out>
     {room ? <Animated.View {...(big ? drag.panHandlers : null)} style={[styles.person, { left: middle - side / 2, top: (room.h - side) / 2, width: side, height: side }, move]} pointerEvents={big ? 'auto' : 'none'}>
-      <View pointerEvents="none" style={styles.fill}>{phase && !calm ? <Paced id={id} at={phase} turn={turn} /> : <Person id={id} playing={!held} turn={turn} beat={beat} />}</View>
+      <View pointerEvents="none" style={styles.fill}>{phase && !calm ? <Paced id={id} at={phase} turn={turn} /> : <Person id={id} playing={!held} turn={turn} beat={beat} muscles={!plain} />}</View>
       {big && talk ? <Pressable {...talk} accessible={false} testID="talk-stage" style={styles.fill} /> : null}
     </Animated.View> : null}
     <Pressable testID={big ? 'peek' : 'person'} accessibilityRole="button" accessibilityLabel={big ? peekLabel : `Show ${name} large`} onPress={() => show(!big, true)} style={({ pressed }) => [styles.square, styles.clear, pressed && part.dim]}>
@@ -86,7 +87,7 @@ export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel
 function Paced({ id, at, turn }: { id: string; at: () => number; turn: ReturnType<typeof makeTurn> }) {
   const [phase, setPhase] = useState(at), now = useRef(at); now.current = at;
   useEffect(() => { let frame = 0; const go = () => { setPhase(now.current()); frame = requestAnimationFrame(go); }; frame = requestAnimationFrame(go); return () => cancelAnimationFrame(frame); }, []);
-  return <Person id={id} playing={false} phase={phase} turn={turn} />;
+  return <Person id={id} playing={false} phase={phase} turn={turn} muscles />;
 }
 /** Out of sight is out of reach too: for fingers, the keyboard and screen readers. */
 function Out({ hidden, style, children }: { hidden: boolean; style: React.ComponentProps<typeof Animated.View>['style']; children: ReactNode }) {

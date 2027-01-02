@@ -1,5 +1,6 @@
 // Puts the measured body into the library's poses. The clips say where hips, feet, hands and gaze are; the engine in
 // features/shared/figure3d finds the joint angles that get there with real bone lengths.
+import { chairs, counters, handsOn, walls } from './setup';
 import type { Limb, Point, Pose } from '../athlete/contract';
 import type { Body, Hold, Side } from '../../../features/shared/figure3d/body';
 import { wardrobe } from './cast';
@@ -29,8 +30,10 @@ const kinds: Record<string, Hands | [Hands, Hands]> = {
   'bicep-curl': 'bells', 'hammer-curl': 'bells', 'dumbbell-hinge': 'bells', 'bent-over-row': 'bells', 'reverse-fly': 'bells',
   'side-raise': 'bells', 'triceps-kickback': 'bells', 'floor-press': 'press', 'overhead-press': 'press',
   'supported-row': ['floor', 'bells'], 'suitcase-carry': ['free', 'bells'],
+  'check-ankles-left': 'wall', 'check-ankles-right': 'wall', 'check-pushup': 'floor', 'check-hips-right': ['floor', 'free'], 'check-hips-left': ['free', 'floor'],
+  'check-side-left': ['free', 'hips'], 'check-side-right': ['hips', 'free'], 'check-lean-left': ['free', 'hips'], 'check-lean-right': ['hips', 'free'],
 };
-const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
+const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? handsOn.get(id) ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
 
 export type Solved = { bones: Bones; bells: { at: Vec; dir: Vec }[] };
 export type Solver = (pose: Pose) => Solved;
@@ -46,10 +49,10 @@ export function createSolver(body: Body, id: string): Solver {
   const graspOf = (hold: Hold) => grasp[hold] ??= createGrasp(body, hold, HANDLE);
   const lying = ['floor-press', 'dead-bug', 'toe-taps', 'glute-bridge', 'bridge-march', 'single-leg-bridge'].includes(id);
 
-  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)));
+  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)) && !counters.has(id));
   return pose => {
     const limbs: Record<Side, Limb> = { L: pose.left, R: pose.right };
-    const surface = pose.support && !['wall-sit', 'wall-push-up', 'sit-to-stand', 'single-leg-sit'].includes(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
+    const surface = pose.support && !walls.has(id) && !chairs.has(id) && !id.startsWith('check-balance') ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
     let hips = point(pose.pelvis);
     const shoulders = scale(add(point(limbs.L.shoulder), point(limbs.R.shoulder)), 0.5);
     const slope = (to: Vec, from: Vec) => { const d = sub(to, from); return Math.atan2(d[2], d[1]) * 180 / Math.PI; };
@@ -141,8 +144,15 @@ export function createSolver(body: Body, id: string): Solver {
       const reach = 0.47;
       pitch += -lift / reach * 57.3;
     }
-    return { bones: solveHelpers(body, bones), bells };
+    return { bones: laid(solveHelpers(body, bones), pose), bells };
   };
+
+  /** Someone posed upright, turned over onto one side. */
+  function laid(bones: Bones, pose: Pose): Bones {
+    if (!pose.lay) return bones;
+    const over = turn(AHEAD, pose.lay.roll), from = point(pose.lay.pivot), to = point(pose.lay.to);
+    return Object.fromEntries(Object.entries(bones).map(([name, { r, p }]) => [name, { r: mul(over, r), p: add(rotate(over, sub(p, from)), to) }]));
+  }
 
   function arm(S: Side, bones: Bones, limb: Limb, kind: Hands, pose: Pose, surface: number): { short: number; high?: number; bell?: Solved['bells'][number]; cup?: Vec } {
     const k = S === 'L' ? 1 : -1, rest = body.arm[S], foreLength = len(sub(rest.elbow, rest.wrist));
@@ -171,6 +181,9 @@ export function createSolver(body: Body, id: string): Solver {
         // An idle hand rolls in a little, as relaxed hands do.
         const inward = id === 'bodyweight-squat' ? 55 : id === 'dead-bug' ? 8 : 24;
         turned = rotate(turn(fore, k * inward), reject(thumb, fore));
+        // The arm that carries a side hold lies palm down on the floor, or flat on the wall.
+        if (/^check-side/.test(id)) turned = reject(minus(UP), fore);
+        if (/^check-lean/.test(id)) turned = reject(AHEAD, fore);
       }
       if (kind === 'beside') turned = [-k, 0, 0];
       // The solver wants the bar from thumb to little finger on the left and the other way on the right.
@@ -234,7 +247,7 @@ export function createSolver(body: Body, id: string): Solver {
     }
 
     // Flat on the floor, the bench or a wall.
-    const wall = id === 'wall-push-up';
+    const wall = kind === 'wall';
     const run = unit(sub(wrist, grip)), up = wall ? (pose.support!.center[0] - pose.support!.size[0] / 2) / SCALE : surface;
     const away = wall ? 0 : Math.max(0, grip[1] - surface - 0.0225);
     const loose = smooth(0.002, 0.1, away);

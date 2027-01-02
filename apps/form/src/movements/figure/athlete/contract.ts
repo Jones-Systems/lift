@@ -10,6 +10,8 @@ export type Pose = {
   forward: Point; // Unit vector from the face toward the gaze target.
   weights: { center: Point; axis: Point }[]; // Each dumbbell's long axis.
   support?: { center: Point; size: Point }; // Optional bench or wall.
+  /** Posed upright, then turned over sideways: `roll` degrees about the line ahead, with `pivot` brought to `to`. The support is not turned. */
+  lay?: { roll: number; pivot: Point; to: Point };
 };
 export type Movement =
   | 'goblet-squat' | 'floor-press' | 'supported-row' | 'dumbbell-hinge'

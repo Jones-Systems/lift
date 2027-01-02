@@ -12,8 +12,8 @@ const server = http.createServer((request, answer) => {
 });
 (async () => {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  const browser = await require(playwright).chromium.launch({ executablePath: chromium, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage();
+  const browser = await require(playwright).chromium.launch({ executablePath: chromium, args: ['--mute-audio', `--use-angle=${process.env.ANGLE || 'metal'}`, '--enable-gpu', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage(); page.setDefaultTimeout(0);
   page.on('pageerror', (error) => console.error(String(error)));
   await page.goto(`http://127.0.0.1:${server.address().port}/?gallery=1&${process.env.ASK || 'direction=d&screen=today&draw=1'}`);
   await page.waitForFunction(() => window.drawMovements && window.drawMovements.ready(), null, { timeout: 60000, polling: 300 });

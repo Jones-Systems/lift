@@ -22,8 +22,8 @@ const focusQuietly = (node: TextInput | null) => { if (!node) return; if (Platfo
 const tidy = (n: number) => Math.round(n * 10) / 10;
 
 /** One number of a set. `value` and `onChange` speak pounds, whatever someone reads. */
-export function Amount({ what, value, onChange, unit, shows, testID = what, off }: { what: What; /** Null while no weight has been picked. */ value: number | null; onChange: (next: number) => void; unit?: string; /** Shorter words for the eye, where the full ones don't fit. */ shows?: string; testID?: string; off?: boolean }) {
-  const { s } = useForm(), { c } = useLook(), styles = useStyles(), type = useInputType('sectionTitle'), kg = what === 'load' && s.profile.units === 'kg', { step, min, max } = rules(what, kg), now = value === null || value === 0 ? null : kg ? inKilos(value) : value, name = NAME[what], said = unit ?? (what === 'load' ? s.profile.units : what === 'secs' ? 'seconds' : 'reps');
+export function Amount({ what, value, onChange, unit, shows, testID = what, off, own }: { /** Another kind of number, with its own step, ends and name: inches, or single seconds. */ own?: { step: number; min: number; max: number; name: string }; what: What; /** Null while no weight has been picked. */ value: number | null; onChange: (next: number) => void; unit?: string; /** Shorter words for the eye, where the full ones don't fit. */ shows?: string; testID?: string; off?: boolean }) {
+  const { s } = useForm(), { c } = useLook(), styles = useStyles(), type = useInputType('sectionTitle'), kg = what === 'load' && s.profile.units === 'kg', { step, min, max } = own ?? rules(what, kg), now = value === null || (value === 0 && !own) ? null : kg ? inKilos(value) : value, name = own?.name ?? NAME[what], said = unit ?? (what === 'load' ? s.profile.units : what === 'secs' ? 'seconds' : 'reps');
   const put = (n: number) => { const next = tidy(Math.max(min, Math.min(max, n))); if (next !== now) onChange(kg ? next * KG : next); };
   // From 27, minus goes to 25 and plus to 30, so the numbers stay the ones on the weights.
   const up = () => put((Math.floor((now ?? 0) / step + 1e-6) + 1) * step), down = () => put((Math.ceil((now ?? min) / step - 1e-6) - 1) * step);
@@ -43,7 +43,7 @@ export function Amount({ what, value, onChange, unit, shows, testID = what, off 
     const roll = (e: WheelEvent) => { e.preventDefault(); sum += e.deltaY / a.line / 1.6; slide.current(sum); clearTimeout(timer); timer = setTimeout(() => { sum = 0; land.current(); }, a.settle); };
     node.addEventListener('wheel', roll, { passive: false }); return () => { node.removeEventListener('wheel', roll); clearTimeout(timer); };
   }, [wheel]);
-  const typed = (words: string) => { setTyping(null); const n = Number(words.replace(',', '.').replace(/[^0-9.]/g, '')); if (words.trim() && n > 0) put(what === 'load' ? n : Math.round(n)); };
+  const typed = (words: string) => { setTyping(null); const n = Number(words.replace(',', '.').replace(/[^0-9.]/g, '')); if (words.trim() && n >= (own ? own.min : 0.1)) put(what === 'load' ? n : Math.round(n)); };
   const act = (e: { nativeEvent: { actionName: string } }) => (e.nativeEvent.actionName === 'increment' ? up : down)(), low = now === null || now <= min, number = wheel ? tidy(mid * step) : now;
   return <View ref={box} accessibilityRole="adjustable" accessibilityLabel={name} accessibilityValue={{ text: `${now ?? 'None'} ${said}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={act} style={[styles.pill, wheel && exact.over]} {...drag.panHandlers}>
     {wheel ? <Pressable testID={`${testID}-away`} accessibilityLabel="Close the wheel" onPress={() => show(false)} style={styles.away} /> : null}

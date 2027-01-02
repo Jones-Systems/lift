@@ -1,5 +1,6 @@
 import type { Clip, Point, Pose } from './athlete/contract';
 import { clips as shared } from './athlete/index';
+import { checkClips } from './checks';
 import {
   bentOverRow, carry, ease, hammerCurl, hipHinge, march, overheadTriceps, reverseFly, reverseLunge,
   sideLegLift, sideRaise, singleLegCalfRaise, singleLegDeadlift, singleLegSit, singleLegSquat, sitToStand, stepUp, tricepsKickback, wallSit,
@@ -91,6 +92,8 @@ export const clips: Record<string, Clip> = {
   'toe-taps': swap(5600, 25, 2.0, [-0.1, 0.43, 0], toeTap),
   'plank-leg-lift': swap(5600, 24, 2.14, [-0.1, 0.3, 0], plankLegLift),
   'knee-plank': clip(4600, 26, 1.9, [-0.27, 0.23, 0], 'steady', kneePlank),
+  // The first check
+  ...checkClips,
 };
 
 export function clipFor(id: string): Clip {
@@ -100,6 +103,7 @@ export function clipFor(id: string): Clip {
 /** How far each way a figure can turn before its wall hides it, in degrees. Anything not listed turns freely. */
 export const turnLimits: Record<string, [least: number, most: number]> = {
   'wall-push-up': [-160, 15], 'wall-sit': [-40, 130],
+  'check-shoulders': [-50, 120], 'check-ankles-right': [-130, 40], 'check-ankles-left': [-40, 130],
 };
 
 export const swaps = new Set(['standing-march', 'suitcase-carry', 'bird-dog', 'bridge-march', 'toe-taps', 'plank-leg-lift']);
