@@ -9,7 +9,7 @@ import { accountOf } from '../../account/facts';
 import type { Pick } from '../coachTalk';
 import { aboutStart } from '../about';
 import { type CallOut } from './callouts';
-import { replyTo, sampleSaid, type Reply } from './reply';
+import { replyTo, sampleSaid, type Act, type Reply } from './reply';
 import { walkFor } from './scripts';
 import * as S from './session';
 import type { Ended, Hears, Line, Mic, Session, Step } from './session';
@@ -35,8 +35,10 @@ export type LiveCoach = {
   canWalk: (id: string) => boolean; startWalk: (id?: string) => void; pauseWalk: (paused: boolean) => void; againWalk: () => void; skipStep: () => void; stopWalk: () => void;
 };
 
+/** The workout screen's own ways to log a set, end the rest or the warm-up, and call out slow reps. Leave one out when it can't be done right now. */
+export type LiveActs = Partial<Record<Act, () => void>>;
 const TICK = 250;
-type Store = { x: Session; picks: readonly Pick[]; form: Form; workout: number; still: boolean; place: string; users: number; timer?: ReturnType<typeof setInterval>; tell: Set<() => void>; put: (x: Session) => void };
+type Store = { x: Session; picks: readonly Pick[]; form: Form; workout: number; still: boolean; acts?: LiveActs; place: string; users: number; timer?: ReturnType<typeof setInterval>; tell: Set<() => void>; put: (x: Session) => void };
 const stores = new WeakMap<object, Store>();
 const keptOf = (f: Facts): LiveKept => ({ ...liveStart, ...(f.areas.live as Partial<LiveKept> | undefined) });
 function storeFor(form: Form): Store {
@@ -59,20 +61,22 @@ const stop = (st: Store) => { clearInterval(st.timer); st.timer = undefined; };
 /** Acts on what was said. Words that were for someone else are dropped and never kept. */
 function heard(st: Store, said: string, open: boolean) {
   const { form } = st, now = Date.now(); if (!form.s.live || !said.trim()) { st.picks = []; st.put({ ...st.x, ask: null }); return; }
-  const r: Reply = replyTo(form.s, said, (form.s.areas.coach as { notes?: string[] } | undefined)?.notes ?? aboutStart.notes, open); if (open && !r.line && !r.ask && !r.walk) return;
+  const r: Reply = replyTo(form.s, said, (form.s.areas.coach as { notes?: string[] } | undefined)?.notes ?? aboutStart.notes, open, now, st.acts && { log: !!st.acts.log, ready: !!st.acts.ready, pace: !!st.acts.pace }); if (open && !r.line && !r.ask && !r.walk) return;
   st.picks = r.picks ?? []; let x: Session = { ...st.x, lines: open || !st.x.lines.length || st.x.lines.at(-1)!.words !== said ? [...st.x.lines, { who: 'you', words: said }] : st.x.lines, ask: r.ask ?? null };
   if (r.help) { st.put(S.speak(S.stopWalk(x), r.line!, now)); form.set((f) => pause(f, now)); form.go(r.help, { from: 'workout' }); return; }
   if (r.undo) { if (form.s.notice?.before) form.undo(); else r.line = 'There’s nothing to put back.'; }
-  if (r.change) form.change(...r.change);
+  const own = r.act && st.acts?.[r.act]; if (own) own(); else if (r.change) form.change(...r.change);
   if (r.keep) form.set(r.keep);
   if (r.remember) { const about = { ...aboutStart, ...(form.s.areas.coach as Partial<typeof aboutStart> | undefined) }, { remember } = r; form.set((f) => ({ ...f, areas: { ...f.areas, coach: { ...f.areas.coach, notes: [...about.notes.filter((n) => n !== remember), remember] } } })); }
   if (r.walk) { const id = form.s.live.moves[form.s.live.at]?.id, steps = id ? walkFor(form.s, id) : null; x = steps ? S.startWalk(x, id!, steps) : S.speak(x, `The cues for ${nameOf(id ?? '').toLowerCase()} are on your screen. Take them one at a time.`, now); }
   if (r.line) x = S.speak(x, r.line, now); st.put(x); if (r.go) form.go(r.go);
 }
 
-export function useLiveCoach(): LiveCoach {
+/** Only the workout screen passes `acts`. */
+export function useLiveCoach(acts?: LiveActs): LiveCoach {
   const form = useForm(), st = storeFor(form); st.form = form; const { s } = form, kept = keptOf(s), live = s.live, move = live ? live.moves[live.at] : undefined, place = live ? `${live.at}-${live.set}-${live.phase}` : '';
   const x = useSyncExternalStore((f) => { st.tell.add(f); return () => { st.tell.delete(f); }; }, () => st.x, () => st.x);
+  const passed = !!acts; useEffect(() => { if (acts) st.acts = acts; }); useEffect(() => (passed ? () => { st.acts = undefined; } : undefined), [passed, st]);
   // Leaving the workout turns the microphone off at once.
   useEffect(() => { st.users += 1; return () => { st.users -= 1; setTimeout(() => { if (st.users || !st.x.on) return; st.put(S.end(st.x, 'gone')); stop(st); st.form.say(S.END.gone); }, 0); }; }, [st]);
   useEffect(() => { if (!live && st.x.on) { st.put(S.end(st.x, 'gone')); stop(st); st.form.say(S.END.gone); } }, [live, st]);
@@ -99,7 +103,7 @@ export function useLiveCoach(): LiveCoach {
     setMic: (mic) => { keep(st, { mic }); if (st.x.on) act(S.setMic(st.x, mic)); if (mic === 'always') allowed(); }, setMuted: (muted) => act(S.setMuted(st.x, muted)),
     talk: () => { if (x.on && x.mic !== 'off' && !x.refused && !allowed()) return; st.picks = []; act(S.talk(st.x, sampleSaid(s, st.x.turn, false), Date.now())); },
     stopTalk: () => { const was = st.x.held, [next, said] = S.stopTalk(st.x); act(next); if (said) heard(st, said, false); else if (was) act(S.show(st.x, 'I didn’t hear anything. Hold, and then talk.')); },
-    say: (words) => { st.picks = []; act({ ...S.hush(st.x), ask: null }); heard(st, words, false); },
+    say: (words) => { st.picks = []; if (!words.trim()) { act(S.giveWay(st.x, Date.now())); return; } act({ ...S.hush(st.x), walk: S.repeat(st.x.walk), ask: null }); heard(st, words, false); },
     setLocked: (locked) => act(S.lock(st.x, locked)), interrupt: () => act(S.interrupt(st.x)),
     guideDone: () => { if (!keptOf(st.form.s).guideSeen) keep(st, { guideSeen: true }); },
     callOut: (call) => { if (st.x.on && !st.x.held) act(S.speak(S.hush(st.x), call.long ?? call.words, Date.now())); },

@@ -10,7 +10,7 @@ export type Session = {
   on: boolean; mic: Mic; muted: boolean; /** Held down, or tapped to start talking. */ held: boolean; refused: boolean; interrupted: boolean; locked: boolean;
   /** A voice coming in, a word at a time. */ voice: { all: string[]; n: number; next: number } | null; words: string; turn: number; quietFrom: number;
   /** What the coach is saying now. */ speaking: { words: string; until: number; shown?: boolean } | null; queue: string[]; line: string | null; lines: Line[];
-  /** Asked on screen only. */ ask: string | null; used: number; told: number[]; ended: Ended | null; at: number; /** The workout is paused, or something lies over it. */ paused: boolean; walk: Walk | null; /** The coach has said hello. It waits for the first-time guide to close. */ greeted: boolean;
+  /** Asked on screen only. */ ask: string | null; used: number; told: number[]; ended: Ended | null; at: number; /** The workout is paused, or something lies over it. */ paused: boolean; walk: Walk | null; /** The coach has said hello. It waits for the first-time guide to close. */ greeted: boolean; /** Someone stopped the coach to talk. The walk-through waits until then for their words. */ waitUntil: number;
 };
 /** The walk-through under way: one sentence for each step, each with the written cue it belongs to. */
 export type Step = { /** The written cue, or null for the opening and the closing. */ cue: string | null; words: string };
@@ -19,7 +19,7 @@ export type Walk = { id: string; steps: Step[]; i: number; /** This step has bee
 export const LIMIT = 60 * 60;
 /** When the time left is said, in seconds. */
 export const TELL = [5 * 60, 60] as const;
-export const fresh = (mic: Mic = 'hold'): Session => ({ on: false, mic, muted: false, held: false, refused: false, interrupted: false, locked: false, voice: null, words: '', turn: 0, quietFrom: 0, speaking: null, queue: [], line: null, lines: [], ask: null, used: 0, told: [], ended: null, at: 0, paused: false, walk: null, greeted: true });
+export const fresh = (mic: Mic = 'hold'): Session => ({ on: false, mic, muted: false, held: false, refused: false, interrupted: false, locked: false, voice: null, words: '', turn: 0, quietFrom: 0, speaking: null, queue: [], line: null, lines: [], ask: null, used: 0, told: [], ended: null, at: 0, paused: false, walk: null, greeted: true, waitUntil: 0 });
 
 export function hears(x: Session): Hears {
   const why: Why = !x.on || x.mic === 'off' ? 'off' : x.refused ? 'refused' : x.paused ? 'paused' : x.held ? 'listening' : x.interrupted ? 'interrupted' : x.mic === 'always' && x.muted ? 'muted' : x.speaking ? 'coach-talking' : x.mic === 'hold' ? 'not-held' : 'listening';
@@ -39,8 +39,10 @@ export const speak = (x: Session, words: string, now: number): Session => (!x.on
 /** Something to read that is not said, so it can come while someone is talking. */
 export const show = (x: Session, words: string): Session => ({ ...x, line: words });
 /** A step that was cut off is said again from its start. */
-const repeat = (w: Walk | null): Walk | null => (w ? { ...w, said: false } : null);
+export const repeat = (w: Walk | null): Walk | null => (w ? { ...w, said: false } : null);
 export const hush = (x: Session): Session => ({ ...x, speaking: null, queue: [] });
+/** Touched while always listening: it stops, listens at once, and gives someone time to start talking. */
+export const giveWay = (x: Session, now: number): Session => ({ ...hush(x), walk: repeat(x.walk), ask: null, quietFrom: now, waitUntil: now + LISTEN });
 
 /** Touching the talk area stops the coach and listens at once, even when muted. */
 export const talk = (x: Session, sample: string, now: number): Session => (!x.on || x.mic === 'off' || x.refused || x.paused || x.held || (x.locked && x.mic === 'hold') ? x : { ...hush(x), walk: repeat(x.walk), held: true, interrupted: false, ask: null, words: '', voice: { all: sample.split(' '), n: 0, next: now + 700 } });
@@ -64,7 +66,7 @@ export const end = (x: Session, ended: Ended): Session => (x.on ? { ...x, on: fa
 const GAP = 1600;
 /** Goes on to the next step by itself. Talking, a question or a pause holds it where it is. */
 function walkOn(x: Session, now: number): Session {
-  const w = x.walk; if (!w || w.paused || x.paused || x.speaking || x.held || x.ask || x.queue.length) return x;
+  const w = x.walk; if (!w || w.paused || now < x.waitUntil || !!x.voice?.n || x.paused || x.speaking || x.held || x.ask || x.queue.length) return x;
   if (!w.said) return { ...speak(x, w.steps[w.i].words, now), walk: { ...w, said: true } };
   return now - x.quietFrom < GAP ? x : w.i + 1 < w.steps.length ? { ...x, walk: { ...w, i: w.i + 1, said: false } } : { ...x, walk: null, line: null };
 }
@@ -75,6 +77,8 @@ export const againWalk = (x: Session): Session => (x.walk ? { ...hush(x), walk: 
 export const skipStep = (x: Session): Session => (x.walk ? { ...hush(x), line: null, walk: x.walk.i + 1 < x.walk.steps.length ? { ...x.walk, i: x.walk.i + 1, said: false, paused: false } : null } : x);
 export const stopWalk = (x: Session): Session => (x.walk ? { ...hush(x), line: null, walk: null } : x);
 
+/** Time to start talking after stopping the coach. */
+const LISTEN = 5500;
 /** How long always listening waits before this preview's next voice, and the silence that ends a sentence. */
 const WAIT = 5000, SILENCE = 900, EACH = 280;
 /** Moves the session on to `now`. Returns what was heard when a sentence ends by itself. */

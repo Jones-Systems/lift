@@ -70,6 +70,13 @@ describe('what it does with what it hears', () => {
     expect(replyTo(rest, 'I’m ready', [], true, T0).change![1](rest).live!.phase).toBe('move'); expect(replyTo(rest, 'I need more rest', [], true, T0).change![1](rest).live!.restEnds! - rest.live!.restEnds!).toBe(30_000);
     expect(replyTo(rest, 'How long do I rest?', [], true, T0).line).toContain(`${rest.live!.restFor} seconds`); expect(replyTo(f, 'How long do I rest?', [], true, T0).line).toContain('75 seconds'); expect(replyTo(f, 'What’s next?', [], true, T0).line).toContain('and then it’s'); expect(replyTo(f, 'Talk me through it').walk).toBe(true);
   });
+  test('“done”, “ready” and “count with me” count only as the whole sentence', () => {
+    const f = working(), rest = logSet(f, T0), can = { log: true, ready: true, pace: true }, act = (x: Facts, said: string, c: typeof can | undefined = can) => replyTo(x, said, [], true, T0, c).act;
+    for (const x of ['Done', 'I’m done.', 'That’s my set', 'Log it', 'Okay, done']) expect([x, act(f, x)]).toEqual([x, 'log']); for (const x of ['Ready', 'Let’s go', 'I’m ready', 'Start the next set']) expect([x, act(rest, x)]).toEqual([x, 'ready']); for (const x of ['Count with me', 'Slow reps', 'Pace me']) expect([x, act(f, x)]).toEqual([x, 'pace']);
+    for (const x of ['are you done with the car', 'dinner is ready', 'let’s go lighter', 'let’s go to the store later', 'I’m done with my phone']) expect([x, act(rest, x), act(f, x)]).toEqual([x, undefined, undefined]);
+    expect(act(rest, 'Done')).toBeUndefined(); expect(act(f, 'Ready')).toBe('ready'); expect(replyTo(f, 'Ready', [], true, T0).act).toBeUndefined();
+    expect(replyTo(f, 'Done', [], false, T0, { ready: true })).toEqual({ line: 'You haven’t started a set yet, so there’s nothing to log.' }); const bird = { ...f, live: { ...f.live!, moves: [{ ...f.live!.moves[0], id: 'bird-dog' }] } }; expect(replyTo(bird, 'Count with me', [], false, T0, can)).toEqual({ line: 'I can’t pace this one, so go at your own speed.' });
+  });
   test('heavy means lighter, and too light doesn’t', () => { const f = working(), load = f.live!.draft.load!, after = (x: string) => replyTo(f, x).change?.[1](f).live!.draft.load; expect(after('This feels heavy')).toBe(load - 5); expect(after('This is too light')).toBe(load + 5); expect(after('That’s not heavy')).toBeUndefined(); });
   test('the past is said as a sentence', () => { expect(replyTo(working(), 'What did I do last time?').line).toMatch(/^Last Wednesday you did .+ reps.+\.$/); });
 });
@@ -126,6 +133,15 @@ describe('on a screen', () => {
   test('asks the phone before it first hears anything, and a no leaves the rest working', async () => {
     await mount((f) => ({ ...f, areas: { ...f.areas, live: { guideSeen: true, mic: 'hold' } } })); await act(async () => live.start()); await wait(500); await act(async () => live.talk()); expect(live.hears.is).toBe(false); expect(form.s.nav.sheet?.name).toBe('ask-mic');
     await cleanup(); await mount(liveAs({ refused: true })); expect(live.hears.why).toBe('refused'); await act(async () => live.say('make it lighter')); expect(form.s.notice!.before).toBeTruthy();
+  });
+  test('the workout’s own ways are used when it passes them, once each, and only while it is there', async () => {
+    const log = jest.fn(), ready = jest.fn(), pace = jest.fn(); let acts = true; function Own() { useLiveCoach({ log, ready, pace }); return null; } function All() { form = useForm(); return <><Part />{acts ? <Own /> : null}</>; }
+    const app = () => <FormProvider start={() => ({ ...launch('today'), ...liveAs()(working()), nav: launch('today').nav })}><All /></FormProvider>; const view = await render(app()); const was = form.s.live!;
+    await act(async () => live.say('Done')); await act(async () => live.say('Count with me')); await act(async () => live.say('Ready')); expect([log, pace, ready].map((x) => x.mock.calls.length)).toEqual([1, 1, 1]); expect(form.s.live).toEqual(was);
+    acts = false; await view.rerender(app()); await act(async () => live.say('Done')); expect(log).toHaveBeenCalledTimes(1); expect(form.s.live!.set).toBe(1);
+  });
+  test('touching its words stops it and gives someone time to talk, then the same step starts again', async () => {
+    await mount(liveAs({ mic: 'always', turn: 99 })); await act(async () => live.startWalk()); await wait(500); expect(live.talking).toBe(true); await act(async () => live.say('')); expect([live.talking, live.hears.why]).toEqual([false, 'listening']); await wait(4000); expect(live.talking).toBe(false); await wait(2000); expect([live.talking, live.walk!.step]).toEqual([true, 0]);
   });
   test('every ready-made moment opens', async () => { for (const [name, make] of Object.entries(liveStates)) { await mount(make); await wait(500); expect([name, live.on || !!live.ended]).toEqual([name, true]); await cleanup(); } });
 });
