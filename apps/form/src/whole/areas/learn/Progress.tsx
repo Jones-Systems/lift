@@ -6,6 +6,7 @@ import { nameOf, plural, timesDone } from '../../core/facts';
 import { useForm } from '../../core/store';
 import { Button, Empty, Icon, Page, Row, Rows, Section, Segments, Tap, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
+import { extras } from '../../extras';
 import { Pic } from '../../person';
 import { Bars, Line, Spark } from './charts';
 import { useLearn } from './data';
@@ -17,9 +18,10 @@ const spans = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, {
 
 export function Progress() {
   const { s, go } = useForm(), [kept] = useLearn(), { stars, rest } = doneMovements(s), ids = [...stars, ...rest];
-  if (!s.sessions.length) return <Page testID="progress" title="Progress"><Empty title="Your first workout starts this page" action="Go to Today" onAction={() => go('today')}>Every set you log shows up here, by movement and by day.</Empty><GoalsPart /><Rows><WeightRow /></Rows></Page>;
+  if (!s.sessions.length) return <Page testID="progress" title="Progress">{extras.progress ? <extras.progress /> : null}<Empty title="Your first workout starts this page" action="Go to Today" onAction={() => go('today')}>Every set you log shows up here, by movement and by day.</Empty><GoalsPart /><Rows><WeightRow /></Rows></Page>;
   const checked = [...kept.checks].sort((a, b) => b.date.localeCompare(a.date))[0];
   return <Page testID="progress" title="Progress">
+    {extras.progress ? <extras.progress /> : null}
     <Chart />
     <GoalsPart />
     <Section title="Your movements" action={ids.length > 4 ? `All ${ids.length}` : undefined} onAction={() => go('movements-done')}><Rows>{ids.slice(0, 4).map((id) => <MovementRow key={id} id={id} star={stars.includes(id)} />)}</Rows></Section>

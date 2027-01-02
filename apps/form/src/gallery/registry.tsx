@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { FirstCheckPage } from '../assess';
 import { DaylightPage } from '../daylight';
 import { WholeAppPage } from '../whole';
 
@@ -43,6 +44,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Foundation', Page: FoundationGallery,
       limits: 'Synthetic copy and inert actions. Toasts sit in the device column. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'first-check',
+    title: 'The first check, four ways',
+    description: 'Someone’s first assessment, from the end of first launch to a changed plan. `v=` picks a version, 1 to 4. Every result is a sample.',
+    Component: FirstCheckPage,
   },
   {
     id: 'figure',

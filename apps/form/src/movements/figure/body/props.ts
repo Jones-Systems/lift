@@ -48,6 +48,13 @@ export function dumbbell(big: boolean): Shape {
 export function furniture(id: string, box: Box): Shape {
   const s: Shape = { v: [], i: [] }, [cx, cy, cz] = box.center, [w, h, d] = box.size, top = cy + h / 2, floor = cy - h / 2;
   if (id === 'wall-sit' || id === 'wall-push-up') { block(s, box.center, box.size, 0.012, PAINT.wall); return s; }
+  if (/^check-(shoulders|ankles|lean)/.test(id)) { block(s, box.center, box.size, 0.012, PAINT.wall); return s; }
+  // A kitchen counter: a wooden top on a plain cupboard.
+  if (/^check-(hips|balance|pushup)/.test(id)) {
+    block(s, [cx, top - 0.018, cz], [w, 0.036, d], 0.012, PAINT.wood);
+    block(s, [cx, (top - 0.036 + floor) / 2, cz], [w - 0.05, top - 0.036 - floor, d - 0.05], 0.008, PAINT.wall);
+    return s;
+  }
   if (id === 'step-up') {
     block(s, [cx, top - 0.02, cz], [w, 0.04, d], 0.012, PAINT.pad);
     block(s, [cx, (top - 0.04 + floor) / 2, cz], [w - 0.03, top - 0.04 - floor, d - 0.03], 0.01, PAINT.frame);

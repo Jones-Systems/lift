@@ -1,13 +1,14 @@
 // Draws the pictures kept with the app again. Open the web build with `&draw=1` and run scripts/draw-form-movements.cjs against it
 // after anything that changes how a person looks or moves. Without that address this file does nothing.
-import { movements } from '../data/movements';
+import { checkMoves } from '../data/checkMoves';
+import { movements as library } from '../data/movements';
 import { lens } from './athlete/space';
 import { wardrobe } from './body/cast';
 import { stillPhase } from './clips';
 import { COLUMNS, FRAMES, phaseOf, ROWS } from './loops';
 import { portrait } from './studio.web';
 
-const STILL = 420;
+const STILL = 420, movements = [...library, ...checkMoves];
 function sheet(item: (typeof movements)[number], side: number, quality: number) {
   const page = document.createElement('canvas'), pen = page.getContext('2d')!;
   page.width = COLUMNS * side; page.height = ROWS * side; pen.imageSmoothingQuality = 'high';

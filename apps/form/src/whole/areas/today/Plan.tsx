@@ -6,6 +6,7 @@ import { countSets, nextWorkout, plural, todays, workoutOn } from '../../core/fa
 import { useForm } from '../../core/store';
 import { Button, IconButton, Page, Row, Rows, Section, Stack, Tap, Txt, Icon } from '../../kit';
 import { makeStyles, size, space } from '../../look';
+import { extras } from '../../extras';
 import { Pic } from '../../person';
 import { Log } from './Log';
 import { WorkoutPlan } from './Moves';
@@ -31,6 +32,7 @@ export function Plan() {
       <Weeks testID="plan-day" from={first} rows={rows} picked={day} onPick={pick} onMove={move} onOver={setOver} />
       {coming.length ? <Txt role="meta" tone="soft" style={styles.hint}>Hold a workout, then slide it to another day.</Txt> : null}
     </View>
+    {extras.plan ? <extras.plan /> : null}
     <View testID="plan-open" style={styles.open}>
       <View style={styles.title}><View style={styles.grow}><Txt role="bodyStrong" tone="action">{[capital(dayWord(day)), w?.time, w?.done || (!w && log) ? 'done' : ''].filter(Boolean).join(', ')}</Txt>
         <Txt role="exerciseTitle" accessibilityRole="header">{w?.name ?? log?.name ?? (end ? 'Rest day' : 'Nothing planned yet')}</Txt>{w && !w.done ? <Txt role="meta" tone="soft" digits>{sizeOf(w)}</Txt> : log ? <Txt role="meta" tone="soft" digits>{`${log.minutes} min, ${plural(countSets(log.moves), 'set')}`}</Txt> : null}</View></View>

@@ -17,6 +17,7 @@ import { BodyWeek } from '../snacks/BodyWeek';
 import { Hero, HeroList, Quiet } from './Hero';
 import { Around, Places } from './Moves';
 import { canGo, canShorten, capital, dayIs, dayWord, leaveOut, loggedOn, modeOf, onDay, sayOver, sayShifts, setMode, SHORT, shiftsFor, place, placeOf, placesOf, waiting, weekDone } from './changes';
+import { extras } from '../../extras';
 import { sizes } from './tokens';
 import { Weeks, type Over } from './Weeks';
 
@@ -74,6 +75,7 @@ export function Today() {
     {w && today && is === 'planned' && !short ? <Places w={w} /> : null}
     {short && main ? <View style={styles.besideCoach}>{main}</View> : main}{w && today && is === 'planned' && short ? <Places w={w} /> : null}{quick}
   </View>}>
+    {extras.today ? <extras.today /> : null}
     {roomy && list ? <Section title={is === 'done' ? 'What you did' : going ? 'Your workout' : "What you'll do"}>{list}</Section> : null}
     {w && is !== 'done' && !live ? <Around key={w.id} w={w} left={today && placesOf(s, w.id).length > 0} /> : null}
     {first && now && !hold && now.moves.some((m) => m.find) ? <Note icon="dumbbell" title="Start light">Pick a weight you could lift a few more times. Form remembers it for next time.</Note> : null}

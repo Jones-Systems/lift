@@ -1,5 +1,6 @@
 import type { Family, Filters, Gear, Level, MovementItem, Muscle } from '../contract';
 import { inPart } from './muscles';
+import { checkMoves } from './checkMoves';
 import { stepsFrom } from './paths';
 
 type Item = Omit<MovementItem, 'care' | 'main' | 'also' | 'steady' | 'easier' | 'harder'> & { care?: string };
@@ -580,7 +581,8 @@ const list: Item[] = [
 export const movements: MovementItem[] = list.map(item => ({
   care: easyRange, ...item, main: inPart(item.id, 'most'), also: inPart(item.id, 'help'), steady: inPart(item.id, 'steady'), ...stepsFrom(item.id),
 }));
-export const movementById: Record<string, MovementItem> = Object.fromEntries(movements.map(m => [m.id, m]));
+/** Everything that has a name and a moving person. The first check's own movements are here, but not in the library's list. */
+export const movementById: Record<string, MovementItem> = Object.fromEntries([...movements, ...checkMoves].map(m => [m.id, m]));
 
 // ---------------------------------------------------------------- search
 

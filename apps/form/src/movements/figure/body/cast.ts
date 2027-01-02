@@ -45,7 +45,7 @@ export const wardrobe: {
 const dressed = new Map<string, Person>();
 /** The same person always shows the same movement. */
 export function personFor(id: string): Person {
-  const who = byId.get(id) ?? cast[id.length % cast.length];
+  const who = byId.get(id) ?? (id.startsWith('check-') ? cast[2] : undefined) ?? cast[id.length % cast.length];
   if (!wardrobe.dress) return who;
   let worn = dressed.get(who.name); if (!worn) dressed.set(who.name, worn = wardrobe.dress(who)); return worn;
 }

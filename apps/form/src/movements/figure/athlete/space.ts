@@ -1,4 +1,4 @@
-import type { Clip, Point } from './contract';
+import type { Clip, Point, Pose } from './contract';
 
 export const X: Point = [1, 0, 0];
 export const Y: Point = [0, 1, 0];
@@ -27,6 +27,12 @@ export function place(f: Frame, p: Point): Point {
   return add(f.o, add(mul(f.x, p[0]), add(mul(f.y, p[1]), mul(f.z, p[2]))));
 }
 
+/** Where a point of someone posed upright ends up once they are turned over. */
+export function laid({ roll, pivot, to }: NonNullable<Pose['lay']>, p: Point): Point {
+  const a = roll*Math.PI/180, [x,y,z] = sub(p,pivot);
+  return [to[0]+x, to[1]+y*Math.cos(a)-z*Math.sin(a), to[2]+z*Math.cos(a)+y*Math.sin(a)];
+}
+
 /** How far the camera looks down, in radians. One design may look from a little higher, set before anything is drawn. */
 export const lens = { pitch: 0.115 };
 // Column-major matrices. Points are in metres, with the camera looking toward -Z at zero azimuth.
@@ -39,13 +45,14 @@ export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) 
   // a standing one can use the height of a portrait canvas without a moving zoom.
   const vertical = cross(eye,across);
   let span = clip.span / Math.max(1,aspect);
-  function include(point: Point, radius: number) {
-    const delta = sub(point,clip.target);
+  let lay: Pose['lay'];
+  function include(at: Point, radius: number, still = false) {
+    const point = lay && !still ? laid(lay, at) : at, delta = sub(point,clip.target);
     span = Math.max(span, 2*(Math.abs(dot(delta,vertical))+radius),
       2*(Math.abs(dot(delta,across))+radius)/aspect);
   }
   for (const phase of [0,0.25,0.5]) {
-    const pose = clip.pose(phase);
+    const pose = clip.pose(phase); lay = pose.lay;
     include(pose.head,0.16);
     include(pose.pelvis,0.19);
     for (const limb of [pose.left,pose.right]) {
@@ -61,8 +68,8 @@ export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) 
       const { center, size } = pose.support;
       for (const sign of [-1,1]) {
         for (const side of [-1,1]) {
-          include(add(center, [size[0]*sign/2,size[1]/2,size[2]*side/2]),0.03);
-          include(add(center, [size[0]*sign/2,-size[1]/2,size[2]*side/2]),0.03);
+          include(add(center, [size[0]*sign/2,size[1]/2,size[2]*side/2]),0.03,true);
+          include(add(center, [size[0]*sign/2,-size[1]/2,size[2]*side/2]),0.03,true);
         }
       }
     }
