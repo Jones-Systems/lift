@@ -1,0 +1,30 @@
+// Settings. Every one shows its value large, and that value is what you change. The size of the words leads, set at the sizes themselves.
+import { View } from 'react-native';
+import { shows } from '../../whole/areas/account/Settings';
+import { useForm } from '../../whole/core/store';
+import type { Part as OnToday, Prefs } from '../../whole/core/types';
+import { Tap, Txt } from '../../whole/kit';
+import { makeStyles, space, useLook, type PaletteId, type TextSize } from '../../whole/look';
+import { OnOff, Ruler } from './big';
+import { Leaf, Link, Links, Row, Rule, Serif, Steady, Words } from './parts';
+import { hair, k, letters, line, rail } from './tokens';
+
+const sizes: readonly { id: TextSize; label: string }[] = [{ id: 'standard', label: 'Standard' }, { id: 'medium', label: 'Large' }, { id: 'large', label: 'Larger' }, { id: 'largest', label: 'Largest' }], colors: readonly { id: PaletteId; label: string }[] = [{ id: 'day', label: 'Soft' }, { id: 'clear', label: 'Darker words' }, { id: 'evening', label: 'Evening' }], onToday: readonly { id: OnToday; label: string }[] = [{ id: 'group', label: 'Your group' }, { id: 'short-session', label: 'A short session' }, { id: 'body-week', label: 'Week by body part' }];
+const sayRest = (n: number) => `${n} seconds`;
+export function Settings() {
+  const { s, set, change, go, startFirst } = useForm(), { prefs, profile } = s, styles = useStyles(), { narrow, short, roomy } = useLook(), pref = (patch: Partial<Prefs>) => set((f) => ({ ...f, prefs: { ...f.prefs, ...patch } })), flip = (part: OnToday) => pref({ hide: shows(prefs, part) ? [...prefs.hide, part] : prefs.hide.filter((x) => x !== part) }), fresh = prefs.text === 'standard' && prefs.palette === 'day' && !prefs.calm && prefs.rest === 75 && !prefs.spoken && !prefs.hide.length && profile.units === 'lb';
+  const size = (x: (typeof sizes)[number]) => { if (x.id !== prefs.text) change(`Text is now ${x.label.toLowerCase()}.`, (f) => ({ ...f, prefs: { ...f.prefs, text: x.id } })); };
+  const toggle = (id: string, title: string, on: boolean, to: (on: boolean) => void) => <View key={id} style={styles.toggle}><Serif as="name" cap={1.3} style={styles.grow}>{title}</Serif><OnOff testID={id} label={title} on={on} onChange={to} /></View>;
+  return <Leaf testID="settings" flush head={<View><View accessibilityRole="radiogroup" accessibilityLabel="Text size" style={styles.letters}>{sizes.map((x) => { const on = prefs.text === x.id; return <Tap key={x.id} role="radio" testID={`text-${x.id}`} chosen={on} label={`${x.label} text`} onPress={() => size(x)} style={styles.letter}><Serif as="count" cap={1} aria-hidden tone={on ? 'ink' : 'soft'} style={letters[x.id]}>Aa</Serif><View style={[styles.under, on && styles.underOn]} /></Tap>; })}</View><Txt role="bodyStrong" style={styles.sample}>{`${sizes.find((x) => x.id === prefs.text)!.label} text, like this`}</Txt></View>}>
+    <View style={styles.block}><Rule ink /><View style={styles.rest}><View style={styles.restWords}><Serif as={short || roomy ? 'count' : 'huge'} cap={1} digits testID="rest-value" accessibilityLabel={sayRest(prefs.rest)}>{`${prefs.rest}`}</Serif><Txt style={styles.grow}>seconds of rest{narrow ? '' : ' between sets'}</Txt></View><Ruler testID="rest" label="Rest between sets" value={prefs.rest} min={30} max={180} step={15} tall={4} say={sayRest} onChange={(rest) => pref({ rest })} /></View></View>
+    <View style={styles.block}><Txt tone="soft">Weights in</Txt><Words serif label="Weights in" testID="units" options={[{ id: 'lb', label: 'Pounds' }, { id: 'kg', label: 'Kilograms' }]} value={profile.units} onChange={(units) => set((f) => ({ ...f, profile: { ...f.profile, units } }))} /></View>
+    <View style={styles.block}><Txt tone="soft">Colors</Txt><Words serif fits label="Colors" testID="palette" options={colors} value={prefs.palette} onChange={(palette) => pref({ palette })} /></View>
+    <View style={styles.block}><Rule ink />{toggle('spoken', 'Talk me through new movements', prefs.spoken, (spoken) => pref({ spoken }))}{toggle('show-set-by-set', 'Show last time’s sets', shows(prefs, 'set-by-set'), () => flip('set-by-set'))}{toggle('calm', 'Less motion', prefs.calm, (calm) => pref({ calm }))}</View>
+    <View style={styles.block} testID="today-parts"><Txt tone="soft" style={styles.named}>On Today, besides your workout</Txt><Rule />{onToday.map((x) => toggle(`show-${x.id}`, x.label, shows(prefs, x.id), () => flip(x.id)))}</View>
+    <View style={styles.block}><Row serif={false} testID="settings-reminders" title="Reminders" onPress={() => go('reminders')} /><Row serif={false} testID="settings-permissions" title="Camera, microphone and health" onPress={() => go('permissions')} /><Row serif={false} testID="settings-first" title="Answer the first questions again" onPress={startFirst} /></View>
+    {fresh ? null : <Links style={styles.block}><Link testID="settings-reset" label="Put these back to how they started" onPress={() => change('Settings are back to how they started.', (f) => ({ ...f, profile: { ...f.profile, units: 'lb' }, prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false, hide: [] } }))} /></Links>}<Steady><Txt role="caption" tone="soft"> </Txt></Steady></Leaf>;
+}
+const useStyles = makeStyles(({ c }) => ({
+  grow: { flex: 1, minWidth: 0 }, letters: { flexDirection: 'row', alignItems: 'flex-end' }, letter: { flex: 1, minHeight: k.picBig, justifyContent: 'flex-end', gap: space.s4 }, under: { height: line.thin, backgroundColor: rail, marginTop: line.heavy - line.thin }, underOn: { height: line.heavy, marginTop: 0, backgroundColor: c.action }, sample: { paddingTop: space.s8, paddingBottom: space.s4 },
+  block: { paddingTop: space.s16 }, named: { paddingBottom: space.s8 }, rest: { paddingTop: space.s8 }, restWords: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s12 }, toggle: { minHeight: k.dayRow - space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s16, borderBottomWidth: line.thin, borderBottomColor: hair },
+}));

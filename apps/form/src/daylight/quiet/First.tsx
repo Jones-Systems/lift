@@ -103,7 +103,7 @@ function Reasons({ a, set, next, shell }: Q) {
 
 function Name({ a, set, next, shell }: Q) {
   const name = a.name.trim(), { short } = useLook();
-  return <Ask low shell={shell} tone={paper.progress} testID="first-name" foot={<Next label={name ? 'Next' : 'Maybe later'} onPress={next} />}><Say as="cue" why="Your first name is enough.">What should we call you?</Say>
+  return <Ask shell={shell} tone={paper.progress} testID="first-name" foot={<Next label={name ? 'Next' : 'Maybe later'} onPress={next} />}><Say why="Your first name is enough.">What should we call you?</Say>
     <BigField as={short ? 'title' : 'count'} label="Your first name" placeholder="Name" testID="first-name-words" value={a.name} autoCapitalize="words" autoComplete="given-name" onChangeText={(words) => set({ name: words.slice(0, 30) })} onSubmitEditing={() => name && next()} /></Ask>;
 }
 /** Three answers that share the page between them. */

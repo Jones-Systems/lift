@@ -1,6 +1,6 @@
 // Progress: one number, very large, and one line across the page that says how it came to be. Then each movement as steps that rise,
 // body weight, and the past workouts as logs.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { doneMovements, look, measures, sayStory, sayWeight, storyOf, within, type Measure, type MeasureId, type Span } from '../../whole/areas/learn/numbers';
 import { keptOf, placeName, thingOf, type Thing } from '../../whole/areas/learn/data';
@@ -16,7 +16,7 @@ import { useSpot } from '../../whole/place';
 import { ScrollView } from 'react-native';
 import { Corner } from './Corner';
 import { Needles, Plain, Spark, Stair, type Step } from './lines';
-import { Act, Along, Ground, Leaf, Link, Links, Part, Row, Rule, Serif, SetTable, setsLine, Steady, useGutter, usePaper, Words } from './parts';
+import { Act, Along, BackWord, Ground, Leaf, Link, Links, Part, Row, Rule, Serif, SetTable, setsLine, Steady, useGutter, usePaper, Words } from './parts';
 import { SetCounts } from './Sheets';
 import { hair, k, line } from './tokens';
 
@@ -101,13 +101,17 @@ export function History() {
 }
 /** Every movement done so far, favorites first. */
 export function MovementsDone() {
-  const { s } = useForm(), { stars, rest } = doneMovements(s), [open, setOpen] = useState(''), row = (id: string) => <Climb key={id} id={id} open={open === id} onOpen={() => setOpen(open === id ? '' : id)} />;
-  return <Leaf testID="movements-done" title="Your movements">{stars.length ? <Part title="Favorites">{stars.map(row)}</Part> : null}<Part title={stars.length ? 'The others' : 'Most often first'}>{rest.map(row)}</Part></Leaf>;
+  const { s, go, back } = useForm(), styles = useStyles(), edge = useGutter(), spot = useSpot(), ground = usePaper(), { short, roomy } = useLook(), units = s.profile.units, { stars, rest } = doneMovements(s), ids = [...stars, ...rest], [at, setAt] = useState(ids[0] ?? ''), page = useRef<ScrollView>(null);
+  if (!ids.length) return <Leaf testID="movements-done" title="Your movements"><Txt>Every movement you do gets its own line here, from the first time on.</Txt></Leaf>;
+  const top = <View style={[{ paddingHorizontal: edge }, roomy ? undefined : ground, roomy ? undefined : { paddingTop: spot.top }]}><View style={styles.insideHead}>{spot.canBack ? <BackWord onPress={back} /> : <View />}<Link testID="trend" label="Every time" spoken={`Every time you did ${nameOf(at)}`} onPress={() => go('trend', { id: at })} /></View><Serif as={short || roomy ? 'leadShort' : 'title'} cap={1.2} numberOfLines={2} accessibilityRole="header">{nameOf(at)}</Serif><Steps id={at} /><Rule ink /></View>;
+  const row = (id: string) => { const on = id === at, steps = stepsOf(storyOf(s, id).times, id, units, 6), last = storyOf(s, id).times.at(-1); return <Tap key={id} role="tab" testID={`climb-${id}`} chosen={on} label={`${nameOf(id)}. ${sayStory(s, id)}`} onPress={() => { setAt(id); if (roomy) page.current?.scrollTo({ y: 0, animated: true }); }} style={[styles.pick, on && styles.pickOn]}><Serif as={on ? 'cue' : 'name'} cap={1.3} style={styles.grow}>{nameOf(id)}</Serif>{on || roomy || steps.length < 2 || steps[steps.length - 1].n <= steps[0].n ? null : <Spark values={steps.map((x) => x.n)} />}<Txt role="meta" tone="soft" digits>{last ? saySet(last.best, id, units).replace(/^.* at /, '').replace(' each', '') : ''}</Txt></Tap>; };
+  return <View testID="movements-done" style={styles.page}><Ground />{roomy ? null : top}<ScrollView ref={page} testID="movements-done-scroll" contentContainerStyle={{ paddingTop: roomy ? spot.top : 0, paddingBottom: spot.bottom + space.s24 }}>{roomy ? top : null}<View style={{ paddingHorizontal: edge }}>{stars.length ? <Txt role="bodyStrong" tone="action" style={styles.group}>Favorites</Txt> : null}{stars.map(row)}{stars.length && rest.length ? <Txt role="bodyStrong" tone="action" style={styles.group}>The others</Txt> : null}{rest.map(row)}</View></ScrollView>{roomy ? <View pointerEvents="none" style={[styles.clock, ground, { height: spot.top - space.s4 }]} /> : null}</View>;
 }
 const useStyles = makeStyles(({ c, roomy, short }) => ({
   page: { flex: 1, backgroundColor: c.panel }, grow: { flex: 1, minWidth: 0 }, clock: { position: 'absolute', top: 0, left: 0, right: 0 }, tall: { flexDirection: 'column', alignItems: 'flex-start' },
   total: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, corner: { alignSelf: 'flex-start' }, only: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s12 }, chart: { paddingTop: short ? space.s8 : space.s20 }, under: { gap: short ? space.s24 : space.s32, paddingTop: space.s4 },
   climb: { borderBottomWidth: line.thin, borderBottomColor: hair }, climbRow: { minHeight: k.tap + space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s4 }, climbOpen: { paddingBottom: space.s8 }, goal: { minHeight: k.tap, flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'stretch' : 'center', gap: roomy ? space.s4 : space.s12, paddingVertical: space.s8, borderBottomWidth: line.thin, borderBottomColor: hair }, goalAt: { width: roomy ? '100%' as const : '34%' as const }, goalWord: { paddingBottom: space.s4 }, goalLine: { flex: 0 },
+  pick: { minHeight: k.tap + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12, borderBottomWidth: line.thin, borderBottomColor: hair }, pickOn: { borderLeftWidth: line.heavy, borderLeftColor: c.action, paddingLeft: space.s12 }, group: { paddingTop: space.s16 },
   inside: { marginTop: -space.s12 }, insideHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s12 }, more: { paddingTop: space.s8 }, steps: { paddingTop: space.s8, gap: space.s4 }, body: { flexDirection: 'row', alignItems: 'center', gap: space.s24 },
   time: { paddingVertical: space.s12, borderBottomWidth: line.thin, borderBottomColor: hair }, figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 }, figure: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s4 },
 }));

@@ -2,7 +2,8 @@
 // page slides away they shrink into the corner under your finger. The set, the numbers and the button under them never move.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { answerTry, type Tried } from '../../whole/areas/workout/moves';
+import { useKept } from '../../whole/areas/workout/Reading';
+import { answerTry, warmNow, type Tried } from '../../whole/areas/workout/moves';
 import { sayDay, shortDate } from '../../whole/core/dates';
 import { cuesFor, lastTime, nameOf, plural, sayLoad, saySet, setsDone, timesDone } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
@@ -22,18 +23,19 @@ import { CoachWord } from './CoachWord';
 import { Act, Enter, Ground, Link, Links, Rule, Serif, SetTable, sides, Slides, Steady, useGutter, Words, Works } from './parts';
 import { fade, hair, k, line, paper, rail } from './tokens';
 import { useVoice, Voice } from './Voice';
+import { WarmUp } from './WarmUp';
 
 type PageId = 'rest' | 'movement' | 'cues' | 'last';
 const pageNames: Record<PageId, string> = { rest: 'Rest', movement: 'Movement', cues: 'Cues', last: 'Last time' };
 
 export function Workout() {
-  const t = useTraining(), { s, go, home } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, bottom } = useSpot(), edge = useGutter(), { live, move: m } = t, [warm] = useState(() => new Animated.Value(t.resting ? 1 : 0));
+  const t = useTraining(), { s, go, home } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, bottom } = useSpot(), edge = useGutter(), { live, move: m } = t, [kept] = useKept(), [warm] = useState(() => new Animated.Value(t.resting ? 1 : 0));
   if (!live) return <View testID="workout" style={[styles.page, styles.none, { paddingTop: top, paddingHorizontal: edge }]}><View style={styles.endTop}><CoachWord /></View><Serif as="title">{s.profile.onHold ? 'See a doctor first' : 'No workout is open'}</Serif><Txt>{s.profile.onHold ? 'One of your health answers means it is safest to ask before you start. Your plan waits for you.' : 'Start one from Today, or from any day in Plan.'}</Txt><Act label="Go to Today" testID="to-today" onPress={() => home('today')} /></View>;
-  const count = setsDone(live);
-  return <View testID="workout" style={styles.page}><Ground /><Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: warm }]}><Ground tone={paper.rest} /></Animated.View><View style={{ paddingTop: top, paddingHorizontal: edge }}>
+  const count = setsDone(live), warming = !!warmNow(s, kept.skips);
+  return <View testID="workout" style={styles.page}><Ground tone={warming ? paper.people : undefined} /><Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: warm }]}><Ground tone={paper.rest} /></Animated.View><View style={{ paddingTop: top, paddingHorizontal: edge }}>
     <View style={styles.top}><Tap testID="pause" label={`Pause. ${t.elapsed} so far`} onPress={() => { t.pause(); go('pause'); }} style={styles.pause}><Steady to={1.3}><View style={styles.pauseMark}><View style={styles.pauseBar} /><View style={styles.pauseBar} /></View><Txt role="bodyStrong">Pause</Txt></Steady></Tap><Steady to={1.3}><Txt role="button" digits testID="clock">{t.elapsed}</Txt></Steady><CoachWord /></View>
-    <Track t={t} /></View>
-    {m ? <><Stage t={t} warm={warm} /><Numbers t={t} low={bottom} /></> : <View style={[styles.none, styles.ended, { paddingHorizontal: edge, paddingBottom: bottom + space.s8 }]}><Serif as="title">{count ? 'That was the last set' : 'Nothing logged'}</Serif><Txt>{count ? `${plural(count, 'set')} in ${t.elapsed}.` : 'You skipped every movement. Nothing will be saved.'}</Txt><Act testID="finish-now" label={count ? 'Finish' : 'Close'} onPress={count ? t.finish : finish} /></View>}</View>;
+    {warming ? null : <Track t={t} />}</View>
+    {warming ? <WarmUp t={t} /> : m ? <><Stage t={t} warm={warm} /><Numbers t={t} low={bottom} /></> : <View style={[styles.none, styles.ended, { paddingHorizontal: edge, paddingBottom: bottom + space.s8 }]}><Serif as="title">{count ? 'That was the last set' : 'Nothing logged'}</Serif><Txt>{count ? `${plural(count, 'set')} in ${t.elapsed}.` : 'You skipped every movement. Nothing will be saved.'}</Txt><Act testID="finish-now" label={count ? 'Finish' : 'Close'} onPress={count ? t.finish : finish} /></View>}</View>;
 }
 
 /** The whole workout as one line: a piece for each set, grouped by movement. */
@@ -53,7 +55,7 @@ function Stage({ t, warm }: { t: Training; /** 1 on the rest page, 0 on the othe
   const to = (id: PageId) => { setPage(id); if (!t.resting) { if (id === 'movement') turns.current?.showPerson(); else if (person) turns.current?.showCues(); } };
 
   /* One person for all pages. `x` is where the pages are; the pose follows it, and eases over when the pages themselves change. */
-  const item = movementById[m.id], wide = item && (limits.floor.out(item) || item.gear.includes('bench')) ? k.long : k.upright, large = Math.max(k.personLeast, h - nameH), side = cornerSide(short), [restH, setRestH] = useState(0), row = short, restSide = row ? Math.max(k.pic, Math.min(h - restH - space.s4, k.cornerShort + space.s16)) : Math.min(h - restH, k.restFigure);
+  const item = movementById[m.id], wide = item && (limits.floor.out(item) || item.gear.includes('bench')) ? k.long : k.upright, large = Math.max(k.personLeast, h - nameH), side = short && voice.on ? k.picMid : cornerSide(short), [restH, setRestH] = useState(0), row = short, restSide = row ? Math.max(k.pic, Math.min(h - restH - space.s4, k.cornerShort + space.s16)) : Math.min(h - restH, k.restFigure);
   const pose = useCallback((v: number) => {
     const fit = (box: number) => Math.min(box / large, box / Math.min(width, large * wide)) * k.close, put = (x: number, y: number, box: number) => ({ x: x + box / 2 - width / 2, y: y + box / 2 - large / 2, z: fit(box) }), full = { x: 0, y: 0, z: 1 }, corner = put(edge, 0, side), rest = row ? put(edge, h - restSide - space.s4, restSide) : put((width - restSide) / 2, h - restSide, restSide);
     const from = v < big ? rest : full, end = v < big ? full : corner, p = Math.max(0, Math.min(1, v < big ? v - big + 1 : v - big)), mix = (a: number, b: number) => a + (b - a) * p; return { x: mix(from.x, end.x), y: mix(from.y, end.y), z: mix(from.z, end.z) };
@@ -67,11 +69,11 @@ function Stage({ t, warm }: { t: Training; /** 1 on the rest page, 0 on the othe
   }, [key, calm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const name = nameOf(m.id), set = `Set ${live.set + 1} of ${m.sets.length}`, says = [set, sides(m.id)].filter(Boolean).join(', '), help = helpFor(s, m.id), cues = cuesFor(s, m.id).filter((c) => !c.hidden), before = lastTime(s, m.id), times = timesDone(s, m.id).slice(1, 4), units = s.profile.units;
-  const beside = (title: string, under: string) => <View style={styles.cornerRow}><Tap testID="person-small" label={`Show ${name} large`} onPress={() => to('movement')} style={{ width: side, height: side }}><View /></Tap><View style={styles.grow}><Serif as={short ? 'cue' : 'lead'} cap={narrow ? 1.05 : 1.2}>{title}</Serif><Txt tone="soft">{under}</Txt></View></View>;
+  const beside = (title: string, under: string) => <View style={styles.cornerRow}><Tap testID="person-small" label={`Show ${name} large`} onPress={() => to('movement')} style={{ width: side, height: side }}><View /></Tap><View style={styles.grow}><Serif as={short ? 'cue' : 'lead'} cap={narrow ? 1.05 : 1.2}>{title}</Serif>{short && voice.on ? null : <Txt tone="soft">{under}</Txt>}</View></View>;
   const scroll = (children: ReactNode, testID: string) => <ScrollView testID={testID} style={styles.grow} contentContainerStyle={[styles.pageBody, { paddingHorizontal: edge }]}>{children}</ScrollView>;
   const body: Record<PageId, ReactNode> = {
     rest: <Rest t={t} h={h} side={restSide} row={row} onTop={setRestH} onPerson={() => to('movement')} />,
-    movement: <Pressable testID="person" accessibilityRole="button" accessibilityLabel={`${name}. Show the cues`} onPress={() => to('cues')} style={styles.grow}><View style={styles.grow} /><View onLayout={(e) => setNameH(Math.round(e.nativeEvent.layout.height))} style={[styles.named, { paddingHorizontal: edge }]}><Serif as={short ? 'leadShort' : 'title'} cap={narrow ? 1.05 : 1.2} accessibilityRole="header">{name}</Serif><Steady to={short ? 1.15 : 1.4}><Works id={m.id} short={short} />{short ? null : <Txt role="bodyStrong" tone="action" testID="life">{lifeFor(s, m.id).words}</Txt>}</Steady></View></Pressable>,
+    movement: <Pressable testID="person" accessibilityRole="button" accessibilityLabel={`${name}. Show the cues`} onPress={() => to('cues')} style={styles.grow}><View style={styles.grow} /><View onLayout={(e) => setNameH(Math.round(e.nativeEvent.layout.height))} style={[styles.named, { paddingHorizontal: edge }]}><Serif as={short ? 'leadShort' : 'title'} cap={narrow ? 1.05 : 1.2} accessibilityRole="header">{name}</Serif><Steady to={short ? 1.15 : 1.4}><Works id={m.id} helps={short ? 1 : 2} />{short ? null : <Txt role="bodyStrong" tone="action" testID="life">{lifeFor(s, m.id).words}</Txt>}</Steady></View></Pressable>,
     cues: scroll(<>{beside(name, says)}{help ? <Txt style={styles.help}>{help}</Txt> : null}<View><Rule ink />{cues.length ? cues.map((c, i) => <Tap key={`${i}-${c.text}`} testID={`cue-${i + 1}`} label={`${c.text} Change your cues`} onPress={() => go('cues', { id: m.id })} style={styles.cue}><Serif as={short ? 'cueShort' : 'cue'} cap={1.35}>{c.text}</Serif></Tap>) : <Txt tone="soft" style={styles.help}>All of your cues are hidden.</Txt>}</View>{voice.on ? null : <Links>{voice.canWalk ? <Link testID="walk-me" label="Talk me through it" onPress={voice.walk} /> : null}<Link testID="live-start" label="Coach me live" onPress={voice.start} /><Link testID="swap-now" label="Swap" spoken={`Swap ${name}`} onPress={() => go('change', { part: 'swap' })} /></Links>}</>, 'cues'),
     last: scroll(<>{beside(before ? sayDay(before.date) : 'Your first time', before ? `${name}, last time` : name)}<View><Rule ink />{before ? <><View style={styles.table}><SetTable id={m.id} sets={before.sets} /></View>{times.length ? <><Rule /><Txt role="bodyStrong" style={styles.earlier}>Before that</Txt>{times.map((x) => <View key={x.session} style={styles.past}><Txt tone="soft" digits style={roomy ? undefined : styles.date}>{shortDate(x.date)}</Txt><Txt digits style={styles.grow}>{x.sets.map((y) => saySet(y, m.id, units).replace(/ reps?,?/, y.load ? ' x' : ' reps').replace(' each', '')).join(',  ')}</Txt></View>)}</> : null}</> : <Txt style={styles.help}>There is nothing to compare with yet. What you log today shows here next time.</Txt>}</View></>, 'last-time'),
   };

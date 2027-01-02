@@ -3,7 +3,7 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { Dimensions } from 'react-native';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
 import { quiet } from '../../src/daylight/quiet';
 import { fewFor } from '../../src/daylight/quiet/Few';
@@ -32,7 +32,7 @@ describe('screens', () => {
 
 describe('a workout', () => {
   test('shows itself first, then goes from Begin to the finish and keeps every set', async () => {
-    await open(); await press('start'); expect(screen.getByTestId('ready')).toBeTruthy(); expect(screen.queryByTestId('workout')).toBeNull(); await press('begin'); expect(screen.getByTestId('workout')).toBeTruthy();
+    await open(); await press('start'); expect(screen.getByTestId('ready')).toBeTruthy(); expect(screen.queryByTestId('workout')).toBeNull(); await press('begin'); expect(screen.getByTestId('warm-up')).toBeTruthy(); await press('warm-next'); await press('warm-skip'); expect(screen.queryByTestId('warm-up')).toBeNull(); expect(screen.getByTestId('workout')).toBeTruthy();
     const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (screen.queryByTestId('skip-rest')) await press('skip-rest'); await press('log'); }
     expect(screen.getByTestId('finish')).toBeTruthy(); await press('finish-done'); expect(screen.getByText('Done for today')).toBeTruthy(); expect(screen.queryByTestId('start')).toBeNull();
   });
@@ -75,4 +75,27 @@ test('something that hurts during a workout comes with a way to get help', async
 test('what to have ready, and how a set compares, are said in plain words', () => {
   expect(toHave(todays(sample())!.moves, 'lb')).toMatch(/bench/); expect(toHave([], 'lb')).toBe('Nothing but some space');
   expect(against({ reps: 9, load: 25 }, { reps: 8, load: 25 })).toBe('1 rep more than last time'); expect(against({ reps: 8, load: 30 }, { reps: 8, load: 25 })).toBe('5 lb more than last time'); expect(against({ reps: 6, load: 25 }, { reps: 8, load: 25 })).toBe('');
+});
+
+describe('the first questions', () => {
+  const pause = () => act(async () => { await new Promise((done) => setTimeout(done, 420)); }), next = () => press('first-next'), at = (id: string) => expect(screen.getByTestId(id)).toBeTruthy(), pick = async (id: string) => { await press(id); await pause(); };
+  test('begin with why, take one answer at a time, and end on Today with that plan', async () => {
+    await render(<Host version={quiet} start={() => launch('today', null, true)} />); at('first-welcome'); await next(); await press('reason-grandkids'); await press('reason-travel'); await next();
+    await fireEvent.changeText(screen.getByTestId('first-name-words'), 'Robin'); await next(); await pick('exp-some'); at('first-age'); await pick('age-55'); at('first-weight'); await press('first-weight-slide-up'); await next(); at('first-hard'); await press('limit-floor'); await next(); at('first-sore'); await next(); at('first-places');
+    await press('first-place-home'); await next(); await next(); at('first-days'); await press('train-mon'); await press('train-wed'); await next(); await pick('time-30'); at('first-remind'); await next(); at('first-plan'); await next(); at('first-save'); await next(); at('today');
+  }, 20_000);
+});
+describe('the other pages', () => {
+  test('a short session follows the minutes and the part of the body, and starts', async () => { await open('snacks'); await press('minutes-2'); await press('part-legs'); expect(screen.getByTestId('short-moves')).toBeTruthy(); await press('short-start'); expect(screen.getByTestId('workout')).toBeTruthy(); });
+  test('a movement is found by part, by what it needs and by name', async () => { await open('library'); await press('family-back'); await press('gear-none'); expect(screen.queryByTestId('move-supported-row')).toBeNull(); await fireEvent.changeText(screen.getByTestId('find'), 'squat'); await press('move-goblet-squat'); expect(screen.getByTestId('movement')).toBeTruthy(); });
+  test('pain in the search leads to help, never to a movement', async () => { await open('library'); await fireEvent.changeText(screen.getByTestId('find'), 'knee pain'); expect(screen.getByTestId('find-sore')).toBeTruthy(); expect(screen.queryByTestId('move-goblet-squat')).toBeNull(); });
+  test('a check-in takes two taps for each goal and moves the goal', async () => { await open('goal'); await press('goal-check'); await press('feel-easier'); await press('place-easy'); expect(screen.getByText('You can do this now')).toBeTruthy(); await press('check-in-done'); expect(screen.getByText(/Easy since/)).toBeTruthy(); });
+  test('the week by body part opens what was done and starts two sets', async () => { await open('week-body'); await press('part-glutes'); expect(screen.getByTestId('see-glutes')).toBeTruthy(); });
+  test('a message, a reply and a cheer go to the group', async () => { await open('people'); await press('cheer-jo'); expect(screen.getByLabelText('Cheer sent to Jo')).toBeTruthy(); await press('chat-movers'); await fireEvent.changeText(screen.getByTestId('group-input'), 'On my way'); await press('group-send'); expect(screen.getByText('On my way')).toBeTruthy(); await press('reply-m3'); await fireEvent.changeText(screen.getByTestId('group-input'), 'Have fun'); await press('group-send'); expect(screen.getByText('Have fun')).toBeTruthy(); await press('like-m3'); expect(screen.getByTestId('like-m3').props.accessibilityState.selected).toBe(true); });
+  test('reading one leads to the next', async () => { await open('learn'); await press('read-start'); await press('article-next'); expect(screen.getByTestId('article')).toBeTruthy(); });
+  test('a reminder moves, and turns off with one tap', async () => { await open('reminders'); expect(screen.getByTestId('workout-time')).toBeTruthy(); await press('workout-slide-up'); expect(screen.getByLabelText('7:45 AM')).toBeTruthy(); await press('workout-on'); expect(screen.queryByTestId('workout-time')).toBeNull(); });
+  test('the membership changes how it is paid, ends, and comes back', async () => { await open('membership'); await press('pay-month'); await press('change-plan-yes'); await press('cancel'); await press('cancel-yes'); await press('keep-plus'); expect(screen.getByTestId('cancel')).toBeTruthy(); });
+  test('settings change in place and go back', async () => { await open('settings'); await press('rest-up'); expect(screen.getByLabelText('90 seconds')).toBeTruthy(); await press('units-kg'); await press('settings-reset'); expect(screen.getByLabelText('75 seconds')).toBeTruthy(); });
+  test('body and health says what is sore and where help is', async () => { await open('body', 'knee'); expect(screen.getByText(/Going easy on/)).toBeTruthy(); await press('go-help'); expect(screen.getByTestId('coach-button')).toBeTruthy(); });
+  test('your movements show one large, and another with a tap', async () => { await open('movements-done'); await press('climb-supported-row'); expect(screen.getByTestId('climb-supported-row').props.accessibilityState.selected).toBe(true); });
 });

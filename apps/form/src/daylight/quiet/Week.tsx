@@ -35,9 +35,9 @@ function DayLine({ label, on, all, onPick, testID }: { label: string; on: readon
 }
 
 export function MoveDay({ p }: { p: Params }) {
-  const { s, back, change } = useForm(), w = s.workouts.find((x) => x.id === p.id); if (!w) return <Inside testID="move-day"><Txt tone="soft">This workout is not in your plan any more.</Txt></Inside>;
-  const days = Array.from({ length: 12 }, (_, i) => addDays(TODAY, i)).filter((d) => d !== w.date && !workoutOn(s, d)?.done);
-  return <Inside testID="move-day"><Txt tone="soft">{`${w.name} is ${w.date < TODAY ? `from ${longDay(w.date)}` : onDay(w.date)} now.`}</Txt><View><Rule ink />{days.map((d) => { const there = workoutOn(s, d); return <Row key={d} testID={`to-${d}`} title={d === TODAY ? 'Today' : longDay(d)} sub={there ? `${shortDate(d)}. Changes places with ${there.name.toLowerCase()}` : `${shortDate(d)}. Free`} onPress={() => { back(); change(`${w.name} is ${onDay(d)} now.`, (f) => moveWorkout(f, w.id, d)); }} />; })}</View></Inside>;
+  const { s, back, change } = useForm(), [more, setMore] = useState(false), w = s.workouts.find((x) => x.id === p.id); if (!w) return <Inside testID="move-day"><Txt tone="soft">This workout is not in your plan any more.</Txt></Inside>;
+  const days = Array.from({ length: 14 }, (_, i) => addDays(TODAY, i)).filter((d) => d !== w.date && !workoutOn(s, d)?.done), until = addDays(monday(w.date < TODAY ? TODAY : w.date), 6), near = days.filter((d) => d <= until && d >= addDays(until, -6)), rest = days.filter((d) => !near.includes(d)), list = more || !near.length ? days : near;
+  return <Inside testID="move-day"><Txt tone="soft">{`${w.name} is ${w.date < TODAY ? `from ${longDay(w.date)}` : onDay(w.date)} now.`}</Txt><View><Rule ink />{list.map((d) => { const there = workoutOn(s, d); return <Row key={d} testID={`to-${d}`} title={d === TODAY ? 'Today' : longDay(d)} sub={there ? `${shortDate(d)}. Changes places with ${there.name.toLowerCase()}` : `${shortDate(d)}. Free`} onPress={() => { back(); change(`${w.name} is ${onDay(d)} now.`, (f) => moveWorkout(f, w.id, d)); }} />; })}{rest.length && !more && near.length ? <Row testID="later-days" title="Later" sub="Other days in the next two weeks" open={false} last onPress={() => setMore(true)} /> : null}</View></Inside>;
 }
 /** A free day: bring a workout that is already planned, or do one more. */
 export function AddWorkout({ p }: { p: Params }) {

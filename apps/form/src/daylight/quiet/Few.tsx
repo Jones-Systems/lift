@@ -11,7 +11,7 @@ import { useForm } from '../../whole/core/store';
 import type { Facts } from '../../whole/core/types';
 import { Txt } from '../../whole/kit';
 import { makeStyles, space } from '../../whole/look';
-import { Act, Part, Words } from './parts';
+import { Act, Link, Part, Words } from './parts';
 
 type PartId = 'any' | 'legs' | 'upper' | 'core';
 const parts: readonly { id: PartId; label: string; of: readonly Family[] }[] = [{ id: 'any', label: 'All of me', of: [] }, { id: 'legs', label: 'Legs', of: ['legs', 'hips'] }, { id: 'upper', label: 'Upper body', of: ['chest', 'back', 'arms'] }, { id: 'core', label: 'Core', of: ['middle'] }];
@@ -23,8 +23,8 @@ export function fewFor(s: Facts, where: Where, minutes: Minutes, part: PartId): 
   return { id: null, name: `${NUMBER[minutes]} minutes ${places[where].at}`, minutes, moves, snack: true };
 }
 export function Few() {
-  const { s, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), [kept, keep] = mine('snacks', first), here = wheres(s), where = here.includes(kept.where) ? kept.where : here[0], [part, setPart] = useState<PartId>('any'), one = useMemo(() => fewFor(s, where, kept.minutes, part), [s, where, kept.minutes, part]);
-  return <Part testID="few" title="Only a few minutes?"><View style={styles.lines}>
+  const { s, go, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), [kept, keep] = mine('snacks', first), here = wheres(s), where = here.includes(kept.where) ? kept.where : here[0], [part, setPart] = useState<PartId>('any'), one = useMemo(() => fewFor(s, where, kept.minutes, part), [s, where, kept.minutes, part]);
+  return <Part testID="few" title="Only a few minutes?" right={<Link testID="few-more" label="More" spoken="More short sessions" onPress={() => go('snacks')} />}><View style={styles.lines}>
     <Words label="What you have" testID="few-where" options={here.map((id) => ({ id, label: places[id].label }))} value={where} onChange={(to) => keep({ where: to })} />
     <Words label="Part of the body" testID="few-part" options={parts} value={part} onChange={setPart} />
     <Words label="How long" testID="few-minutes" options={([2, 3, 5] as const).map((n) => ({ id: `${n}` as `${Minutes}`, label: `${n} minutes` }))} value={`${kept.minutes}`} onChange={(n) => keep({ minutes: Number(n) as Minutes })} /></View>
