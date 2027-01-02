@@ -27,8 +27,8 @@ export function place(f: Frame, p: Point): Point {
   return add(f.o, add(mul(f.x, p[0]), add(mul(f.y, p[1]), mul(f.z, p[2]))));
 }
 
-/** How far the camera looks down, in radians. One design may look from a little higher, set before anything is drawn. */
-export const lens = { pitch: 0.115 };
+/** How far the camera looks down, in radians, and how much space it leaves around someone lying or kneeling on a mat. One design may look from a little higher, set before anything is drawn. */
+export const lens = { pitch: 0.115, room: 1 };
 // Column-major matrices. Points are in metres, with the camera looking toward -Z at zero azimuth.
 export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) {
   const yaw = (clip.azimuth + angle) * Math.PI / 180;
@@ -67,6 +67,8 @@ export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) 
       }
     }
   }
+  const { head, pelvis } = clip.pose(0);
+  if (Math.hypot(head[0] - pelvis[0], head[2] - pelvis[2]) > Math.abs(head[1] - pelvis[1])) span *= lens.room;
   const scale = 2 / span;
   const dx = mul(across, (mirrored ? -1 : 1) * scale / aspect);
   const dy = mul(vertical, scale);
