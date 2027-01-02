@@ -33,8 +33,8 @@ export function laid({ roll, pivot, to }: NonNullable<Pose['lay']>, p: Point): P
   return [to[0]+x, to[1]+y*Math.cos(a)-z*Math.sin(a), to[2]+z*Math.cos(a)+y*Math.sin(a)];
 }
 
-/** How far the camera looks down, in radians. One design may look from a little higher, set before anything is drawn. */
-export const lens = { pitch: 0.115 };
+/** How far the camera looks down, in radians, and how much space it leaves around someone lying or kneeling on a mat. One design may look from a little higher, set before anything is drawn. */
+export const lens = { pitch: 0.115, room: 1 };
 // Column-major matrices. Points are in metres, with the camera looking toward -Z at zero azimuth.
 export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) {
   const yaw = (clip.azimuth + angle) * Math.PI / 180;
@@ -74,6 +74,8 @@ export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) 
       }
     }
   }
+  const first = clip.pose(0), [head, pelvis] = [first.head, first.pelvis].map((p) => (first.lay ? laid(first.lay, p) : p));
+  if (Math.hypot(head[0] - pelvis[0], head[2] - pelvis[2]) > Math.abs(head[1] - pelvis[1])) span *= lens.room;
   const scale = 2 / span;
   const dx = mul(across, (mirrored ? -1 : 1) * scale / aspect);
   const dy = mul(vertical, scale);

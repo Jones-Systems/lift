@@ -5,6 +5,8 @@ import { TODAY } from '../../whole/core/dates';
 import type { Facts, FirstResult } from '../../whole/core/types';
 import { REASONS, reasonOf, type ReasonId } from '../../whole/paywall/reasons';
 
+export { reasonsIn, withReasons } from '../shared/training/life';
+
 /** Each reason with the movement that shows it, and the part of the planner that serves it. */
 export const serves: Record<ReasonId, { move: string; goal: GoalId; /** Why that movement, in this life. */ does: string }> = {
   travel: { move: 'step-up', goal: 'stairs', does: 'Step-ups are old city stairs, practiced slowly.' },
@@ -17,10 +19,8 @@ export const serves: Record<ReasonId, { move: string; goal: GoalId; /** Why that
 /** Picking keeps the order. "Not sure yet" stands alone. */
 export const pickReason = (list: readonly ReasonId[], id: ReasonId): ReasonId[] => (list.includes(id) ? list.filter((x) => x !== id) : id === 'unsure' ? ['unsure'] : [...list.filter((x) => x !== 'unsure'), id]);
 
-/** The sample person's own. Someone who just started has what they picked. */
+/** The sample person's own. */
 const SAMPLES: readonly ReasonId[] = ['travel', 'grandkids'];
-export const reasonsIn = (f: Pick<Facts, 'areas'>): readonly ReasonId[] => (f.areas.first as { reasons?: ReasonId[] } | undefined)?.reasons ?? SAMPLES;
-export const withReasons = (f: Facts, reasons: readonly ReasonId[]): Facts => ({ ...f, areas: { ...f.areas, first: { ...f.areas.first, reasons: [...reasons] } } });
 /** "long days out and keeping up with the kids" */
 export const sayReasons = (list: readonly ReasonId[], most = 2) => { const words = list.slice(0, most).map((id) => reasonOf(id).echo); return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0] ?? ''; };
 /** What someone said, as reasons. */
