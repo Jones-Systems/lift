@@ -7,6 +7,7 @@ import { exerciseSeed } from '../../../src/catalog.js';
 import * as storage from '../../../src/storage.js';
 import type { ActivityService } from '../../../src/activity/service.js';
 import type { ActivityEntry, ActivityPlanSnapshot, PersonalExercise } from '../../../src/activity/types.js';
+import { createActivityCommunityReader } from '../../../src/activity/index.js';
 import { globalActivityExerciseKind } from '../../../src/activity/integration/index.js';
 import { fixture, code, personalFields, entryInput, unknownLoad, seedPlan } from './fixture.js';
 
@@ -152,4 +153,49 @@ test('supplied export adapter consumes canonical context without issuing a mutat
   f.suppress(f.contexts.A.accountId);
   assert.throws(() => f.integration.lifecycleAdapter.export(f.contexts.A, { snapshotAtMs: 1, append() {} }), code('account_disabled'));
   // This scoped append observes the adapter shape. Root's real export serializer and registration remain separate gates.
+});
+
+test('regression: future-range adherence, rangeSummary, projection and Community reads succeed with bound legacy reader when coverageStart is null', t => {
+  const f = fixture(); t.after(() => f.db.close());
+  const { service } = f.integration;
+  const lease = f.integration.openOwnerRequest(f.contexts.A);
+  const a = lease.context;
+  service.createCalendar(a, 'cal-future', { timeZone: 'America/New_York', confirmed: true });
+  service.writeSchedule(a, 'sched-future', {
+    expectedRevision: 0,
+    effectiveFrom: '2026-10-10',
+    week: Array.from({ length: 7 }, (_, i) => ({ isoWeekday: i + 1, expectation: i === 6 ? 'rest' : 'workout', plan: null })),
+  });
+  lease.release();
+
+  const adherence = service.adherence(f.contexts.A, { from: '2026-10-10', to: '2026-10-16' });
+  assert.equal(adherence.days.length, 7);
+  assert.ok(adherence.days.every(day => day.planDay?.scheduleRevision === 1));
+  assert.equal(adherence.sourceGeneration.legacyAvailable, true);
+
+  const summary = service.rangeSummary(f.contexts.A, { from: '2026-10-10', to: '2026-10-16' });
+  assert.equal(summary.sourceGeneration.legacyAvailable, true);
+
+  const projected = service.read(f.contexts.A, () => service.projection(f.contexts.A.accountId, '2026-10-10', '2026-10-16'));
+  assert.equal(projected.days.length, 7);
+  assert.equal(projected.sourceGeneration.legacyAvailable, true);
+
+  const community = createActivityCommunityReader({
+    service,
+    viewer: f.contexts.B,
+    lifecycle: f.lifecycle,
+    trustedContext: request => ({
+      subjectAccountId: request.subjectAccountId,
+      assertAuthorized() {},
+      assertSubjectActive() { f.lifecycle.assertActive(f.contexts.A); },
+    }),
+  });
+  const communityDays = community.readDays({
+    subjectAccountId: f.contexts.A.accountId,
+    from: '2026-10-10',
+    to: '2026-10-16',
+    fields: ['workout', 'planAdherence'],
+  });
+  assert.equal(communityDays.status, 'available');
+  assert.equal(communityDays.days.length, 7);
 });

@@ -186,3 +186,100 @@ test('trusted no-save flow rejects innocuous derived text/numbers before any rec
   const dump = JSON.stringify(f.db.prepare('SELECT * FROM command_receipts').all());
   assert.equal(dump.includes('SYNTHETIC_NO_SAVE_MARKER'), false);
 });
+
+test('regression: superseding a future schedule with an earlier effective date never resurrects the old revision', t => {
+  const f = fixture(); t.after(() => f.db.close());
+  const a = f.contexts.A, b = f.contexts.B;
+  f.service.createCalendar(a, 'cal-a', { timeZone: 'America/New_York', confirmed: true });
+  const planA1 = f.service.createPlan(a, 'plan-a1', { name: 'Initial future plan', items: planItems() }).body as ActivityPlanSnapshot;
+  const planA2 = f.service.createPlan(a, 'plan-a2', { name: 'Earlier replacement plan', items: planItems() }).body as ActivityPlanSnapshot;
+  const weekWith = (planId: string, restDay: number) => week(restDay).map(x => ({ ...x, plan: x.expectation === 'rest' ? null : { id: planId, revision: 1 } }));
+  f.service.writeSchedule(a, 'sched-a1', { expectedRevision: 0, effectiveFrom: '2026-10-10', week: weekWith(planA1.id, 5) });
+  f.service.writeSchedule(a, 'sched-a2', { expectedRevision: 1, effectiveFrom: '2026-10-05', week: weekWith(planA2.id, 6) });
+  const oct05 = f.service.adherence(a, { from: '2026-10-05', to: '2026-10-05' }).days[0]?.planDay;
+  assert.equal(oct05?.scheduleRevision, 2);
+  assert.equal(oct05?.planSnapshot?.name, 'Earlier replacement plan');
+  const oct12 = f.service.adherence(a, { from: '2026-10-12', to: '2026-10-12' }).days[0]?.planDay;
+  assert.equal(oct12?.scheduleRevision, 2);
+  assert.equal(oct12?.planSnapshot?.name, 'Earlier replacement plan');
+  f.setNow('2026-10-12T16:00:00Z');
+  f.service.createEntry(a, 'log-oct12', entryInput('draft-oct12', '2026-10-12'));
+  const stored = JSON.parse((f.db.prepare('SELECT data FROM activity_days WHERE account_id=? AND local_date=?')
+    .get(a.accountId, '2026-10-12') as { data: string }).data) as { scheduleRevision: number; planSnapshot: { name: string } | null };
+  assert.equal(stored.scheduleRevision, 2);
+  assert.equal(stored.planSnapshot?.name, 'Earlier replacement plan');
+
+  // Monotonically later revisions still resolve rev 1 before rev 2 takes effect and rev 2 on/after.
+  f.setNow('2026-10-01T16:00:00Z');
+  f.service.createCalendar(b, 'cal-b', { timeZone: 'America/New_York', confirmed: true });
+  const planB1 = f.service.createPlan(b, 'plan-b1', { name: 'Early plan', items: planItems() }).body as ActivityPlanSnapshot;
+  const planB2 = f.service.createPlan(b, 'plan-b2', { name: 'Later plan', items: planItems() }).body as ActivityPlanSnapshot;
+  f.service.writeSchedule(b, 'sched-b1', { expectedRevision: 0, effectiveFrom: '2026-10-05', week: weekWith(planB1.id, 5) });
+  f.service.writeSchedule(b, 'sched-b2', { expectedRevision: 1, effectiveFrom: '2026-10-10', week: weekWith(planB2.id, 6) });
+  const oct07 = f.service.adherence(b, { from: '2026-10-07', to: '2026-10-07' }).days[0]?.planDay;
+  assert.equal(oct07?.scheduleRevision, 1);
+  assert.equal(oct07?.planSnapshot?.name, 'Early plan');
+  const bOct12 = f.service.adherence(b, { from: '2026-10-12', to: '2026-10-12' }).days[0]?.planDay;
+  assert.equal(bOct12?.scheduleRevision, 2);
+  assert.equal(bOct12?.planSnapshot?.name, 'Later plan');
+});
+
+test('regression: createEntry and patchEntry reject duplicate set.id across items upfront without corrupting storage', t => {
+  const f = fixture(); t.after(() => f.db.close()); const a = f.contexts.A;
+  f.service.createCalendar(a, 'calendar', { timeZone: 'America/New_York', confirmed: true });
+  const setConflict = (error: unknown) => error instanceof DomainError && error.status === 409 && error.code === 'set_identity_conflict';
+  const duplicateCreate = {
+    ...entryInput('dup-create'),
+    items: [
+      { id: 'item-one', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-1', repetitions: 8, load: unknownLoad }] },
+      { id: 'item-two', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-1', repetitions: 10, load: unknownLoad }] },
+    ],
+  };
+  assert.throws(() => f.service.createEntry(a, 'create-dup', duplicateCreate), setConflict);
+  assert.equal(count(f.db, 'activity_entries'), 0);
+  assert.equal(count(f.db, 'activity_entry_revisions'), 0);
+
+  const validCreate = {
+    ...entryInput('valid-multi'),
+    items: [
+      { id: 'item-one', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-1', repetitions: 8, load: unknownLoad }] },
+      { id: 'item-two', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-2', repetitions: 10, load: unknownLoad }] },
+    ],
+  };
+  const created = f.service.createEntry(a, 'create-valid', validCreate).body as ActivityEntry;
+  const duplicatePatch = {
+    ...validCreate,
+    expectedRevision: 1,
+    items: [
+      { id: 'item-one', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-3', repetitions: 8, load: unknownLoad }] },
+      { id: 'item-two', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-3', repetitions: 10, load: unknownLoad }] },
+    ],
+  };
+  assert.throws(() => f.service.patchEntry(a, created.id, 'patch-dup', duplicatePatch), setConflict);
+  assert.equal(f.service.entry(a, created.id).revision, 1);
+  const followUp = f.service.patchEntry(a, created.id, 'patch-ok', {
+    ...validCreate,
+    expectedRevision: 1,
+    items: [
+      { id: 'item-one', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-1', repetitions: 12, load: unknownLoad }] },
+      { id: 'item-two', exercise: { source: 'global', id: 'global-press' }, load: unknownLoad, sets: [{ id: 'set-2', repetitions: 12, load: unknownLoad }] },
+    ],
+  }).body as ActivityEntry;
+  assert.equal(followUp.revision, 2);
+});
+
+test('regression: projection treats non-.000Z exact local midnight replaySince identically to canonical .000Z', t => {
+  const f = fixture(); t.after(() => f.db.close()); const a = f.contexts.A;
+  f.service.createCalendar(a, 'calendar', { timeZone: 'America/New_York', confirmed: true });
+  f.service.writeSchedule(a, 'schedule', { expectedRevision: 0, effectiveFrom: '2026-10-01', week: week(5) });
+  f.service.createEntry(a, 'oct1', entryInput('oct1', '2026-10-01'));
+  f.setNow('2026-10-02T16:00:00Z');
+  for (const replaySince of ['2026-10-01T04:00:00.000Z', '2026-10-01T04:00:00Z', '2026-10-01T00:00:00-04:00']) {
+    const projected = f.service.read(a, () => f.service.projection(a.accountId, '2026-10-01', '2026-10-02', replaySince));
+    assert.equal(projected.replay.coverageStart, '2026-10-01', `expected coverageStart 2026-10-01 for ${replaySince}`);
+    assert.equal(projected.replay.currentPlanDays, 1, `expected currentPlanDays 1 for ${replaySince}`);
+  }
+  const afterMidnight = f.service.read(a, () => f.service.projection(a.accountId, '2026-10-01', '2026-10-02', '2026-10-01T04:00:00.001Z'));
+  assert.equal(afterMidnight.replay.coverageStart, '2026-10-02');
+  assert.equal(afterMidnight.replay.currentPlanDays, 0);
+});

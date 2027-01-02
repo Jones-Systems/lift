@@ -220,11 +220,15 @@ export class ActivityService {
   }
   private resolveItems(accountId: string, inputs: s.ActivityItemInput[], histories: readonly { items: ActivityItem[] }[], previous: readonly ActivityItem[],
     performance: boolean, acknowledgements: readonly { fieldPath: string; code: string }[] = []): ActivityItem[] {
+    const seenSetIds = new Set<string>();
     return inputs.map((input, i) => {
       const historical = histories.flatMap(x => x.items).filter(x => x.id === input.id);
       if (historical.some(x => !sameRef(x.exercise, input.exercise))) throw new DomainError(409, 'item_identity_conflict');
-      for (const set of input.sets ?? []) if (histories.some(h => h.items.some(item => item.id !== input.id && item.sets?.some(x => x.id === set.id))))
-        throw new DomainError(409, 'set_identity_conflict');
+      for (const set of input.sets ?? []) {
+        if (seenSetIds.has(set.id) || histories.some(h => h.items.some(item => item.id !== input.id && item.sets?.some(x => x.id === set.id))))
+          throw new DomainError(409, 'set_identity_conflict');
+        seenSetIds.add(set.id);
+      }
       const old = previous.find(x => x.id === input.id);
       const snapshot = old && sameRef(old.exercise, input.exercise) ? old.snapshot : this.resolveExercise(accountId, input.exercise);
       if (performance && snapshot.kind === 'run' && (input.durationSeconds === undefined || input.load.state !== 'notApplicable' || input.load.reason !== 'timedActivity'))
@@ -322,7 +326,7 @@ export class ActivityService {
     return parseRow<ActivityPlanSnapshot>(row);
   }
   private scheduleRevisions(accountId: string): ScheduleRevision[] {
-    return (this.deps.db.prepare('SELECT data FROM activity_schedule_revisions WHERE account_id=? ORDER BY effective_from,revision')
+    return (this.deps.db.prepare('SELECT data FROM activity_schedule_revisions WHERE account_id=? ORDER BY revision')
       .all(accountId) as Row[]).map(x => parseRow<ScheduleRevision>(x));
   }
   schedule(context: AccountContext) {
@@ -487,13 +491,13 @@ export class ActivityService {
     if (coverageStart && replaySince) {
       // Restart both the streak and its protected-miss allowance on the first complete local day.
       const date = localDate(replaySince, calendar.timeZone);
-      const first = dayBoundaries(date, calendar.timeZone).dayStartAt === replaySince ? date : addCalendarDays(date, 1);
+      const first = Date.parse(dayBoundaries(date, calendar.timeZone).dayStartAt) === Date.parse(replaySince) ? date : addCalendarDays(date, 1);
       if (first > coverageStart) coverageStart = first > today ? null : first;
     }
     const queryFrom = [from, coverageStart ?? from].sort()[0]!;
-    const entries = (this.deps.db.prepare("SELECT data FROM activity_entries WHERE account_id=? AND status='recorded' AND local_date>=? AND local_date<=?")
+    const entries = queryFrom > today ? [] : (this.deps.db.prepare("SELECT data FROM activity_entries WHERE account_id=? AND status='recorded' AND local_date>=? AND local_date<=?")
       .all(accountId, queryFrom, today) as Row[]).map(x => parseRow<ActivityEntry>(x));
-    const legacy = this.deps.legacy?.listCompletedEvidence(accountId, queryFrom, today, calendar.timeZone);
+    const legacy = !this.deps.legacy ? undefined : queryFrom > today ? [] : this.deps.legacy.listCompletedEvidence(accountId, queryFrom, today, calendar.timeZone);
     const legacyDates = new Set((legacy ?? []).filter(x => x.hasConfirmedPerformance).map(x => s.civilDate.parse(x.localDate)));
     const byDate = new Map<string, ActivityEntry[]>();
     for (const entry of entries) byDate.set(entry.date.localDate, [...(byDate.get(entry.date.localDate) ?? []), entry]);
