@@ -67,7 +67,7 @@ export function First({ onDone }: FirstLaunchProps) {
   const pages = pagesFor(a), at = pages.indexOf(page), by = (n: 1 | -1) => { const to = pagesFor(now.current); go(to[Math.max(0, Math.min(to.length - 1, to.indexOf(page) + n))]); }, finish = () => onDone(resultOf({ ...now.current, name: now.current.name.trim() }));
   useEffect(() => { const id = setTimeout(() => announceScreen(here ? 'Welcome back' : PAGE_TITLE[page]), 0); return () => clearTimeout(id); }, [page, here]);
   // The words already said move up and out of the way, with the last of them still in view.
-  const said = told(a, page, go), peek = said.length ? (short || roomy ? 0 : space.s24 + space.s32) : 0, whole = page === 'plan' || page === 'save' || page === 'welcome';
+  const said = told(a, page, go), peek = said.length ? (short || roomy ? 0 : space.s40 + space.s8 + space.s2) : 0, whole = page === 'plan' || page === 'save' || page === 'welcome';
   useEffect(() => { const id = setTimeout(() => view.current?.scrollTo({ y: whole ? 0 : Math.max(0, spot - peek), animated: false }), 0); return () => clearTimeout(id); }, [page, spot, peek, whole]);
   const wait = missing(page, a), plan = useMemo(() => buildPlan(a), [a]), grown = !whole && page !== 'name' && page !== 'pause' && a.goals.length > 0 && !(short || roomy);
   if (here) return <Back onClose={() => setHere(false)} onIn={(name) => { endFirst((f) => f); say(`Welcome back${name ? `, ${name}` : ''}. Everything is where you left it.`); }} />;

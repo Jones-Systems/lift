@@ -17,7 +17,7 @@ import { ask, ready, type Here, type Reply } from './talk';
 import { bar, k } from './tokens';
 
 /** Pages that fill the screen: changing a word, and being listened to. */
-const FULL = ['word', 'listen', 'limits', 'weigh', 'own-goal', 'check-in-later', 'tell-us', 'plus-code', 'signed-out', 'deleted'];
+const FULL = ['word', 'change', 'move-day', 'add-move', 'listen', 'limits', 'weigh', 'own-goal', 'check-in-later', 'tell-us', 'plus-code', 'signed-out', 'deleted'];
 export function Frame() {
   const form = useForm(), { s, go, change, coach, hush } = form, { nav } = s, styles = useStyles(), [visited, setVisited] = useState<TabId[]>([nav.tab]), [tall, setTall] = useState<number>(BASE + k.panel.paddingTop), [reply, setReply] = useState<(Reply & { id: number }) | null>(null), count = useRef(0), live = useRef<LiveLine | null>(null), [liveOn, setLive] = useState(false);
   const covered = nav.covers.length > 0, top = nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1)!, under = [...nav.stacks[nav.tab], ...nav.covers].filter((r) => !FULL.includes(r.name) && r.name !== 'menu').at(-1) ?? top, full = FULL.includes(top.name), { short } = useLook(), folded = foldsFor(top.name, short), base = folded ? FOLDED : BASE;

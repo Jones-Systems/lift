@@ -19,6 +19,7 @@ import { Day, Plan } from './Plan';
 import { Progress, SessionPage } from './Progress';
 import { First } from './First';
 import { asked } from './question';
+import { Safety, Seen, Trouble, Waiting } from './Safe';
 import { Today } from './Today';
 import { screens as bodyScreens } from '../../whole/areas/body';
 import { Body, BodyWeight, GetHelp, Health, Sore, Spot, Unwell } from './Body';
@@ -56,6 +57,9 @@ export const words: Version = {
     finish: { title: 'Finished', Component: Finish, place: 'cover', states: { start: (f) => finishWorkout(logged(begun(f, 34 * 60_000), 13), Date.now()), own: (f) => finishWorkout(logged(begun({ ...f, workouts: f.workouts.filter((w) => w.date !== TODAY).concat({ ...f.workouts.find((w) => w.id === 'w1-hips')!, id: 'own', date: TODAY, moves: todays(f)!.moves.slice(-1) }) }, 5 * 60_000), 2), Date.now()) } },
     body: { ...bodyScreens.body, title: 'My body', Component: Body }, sore: { ...bodyScreens.sore, Component: Sore }, spot: { ...bodyScreens.spot, Component: Spot }, unwell: { ...bodyScreens.unwell, Component: Unwell }, 'get-help': { ...bodyScreens['get-help'], Component: GetHelp }, health: { ...bodyScreens.health, Component: Health }, 'body-weight': { ...learn['body-weight'], Component: BodyWeight },
     limits: { ...bodyScreens.limits, place: 'cover', under: 'body', Component: () => <WordPage p={{ kind: 'limits' }} /> }, weigh: { ...bodyScreens.weigh, place: 'cover', Component: () => <WordPage p={{ kind: 'weigh' }} /> },
+    safety: { ...bodyScreens.safety, Component: Safety }, seen: { ...bodyScreens.seen, place: 'page', Component: Seen }, trouble: { ...accountScreens.trouble, Component: Trouble }, waiting: { ...accountScreens.waiting, place: 'page', Component: Waiting },
+    /* Addresses other parts of the app use, for things this version does by changing a word. */
+    'move-day': { ...today['move-day'], place: 'cover', Component: ({ p }) => <WordPage p={{ kind: 'when', id: p.id }} /> }, 'add-move': { ...today['add-move'], place: 'cover', Component: ({ p }) => <WordPage p={{ kind: 'moves', id: p.id }} /> }, 'hands-free': { ...peopleScreens['live-mic'], title: 'How Coach hears you', states: undefined, Component: LiveMic },
     'live-guide': { ...peopleScreens['live-guide'], Component: LiveGuide }, 'live-mic': { ...peopleScreens['live-mic'], title: 'How Coach hears you', Component: LiveMic },
     change: { title: 'Change this movement', place: 'cover', under: 'workout', states: { start: moments.cues }, Component: () => <WordPage p={{ kind: 'now' }} /> },
     library: { title: 'Movements', Component: Library, place: 'page', tab: 'today' },

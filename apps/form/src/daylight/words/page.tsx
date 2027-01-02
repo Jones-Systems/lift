@@ -32,7 +32,7 @@ export function Page({ title, trailing, action, children, testID, scroller, stil
   /** Small, in the top row. The sentence is the real title. */ title?: string; trailing?: ReactNode; /** The one thing to do here. */ action?: ReactNode; children: ReactNode; testID?: string; scroller?: Ref<ScrollView>;
   /** No way back to the open workout here. */ still?: boolean; /** Left by its own action or by the menu, never with a back arrow. */ root?: boolean;
 }) {
-  const styles = useStyles(), spot = useSpot(), { s, back, go } = useForm(), { dock } = useVoice(), toSet = useReturn(), [tall, setTall] = useState(BASE + k.panel.paddingTop), root = asRoot || !spot.canBack;
+  const styles = useStyles(), { short, roomy } = useLook(), spot = useSpot(), { s, back, go } = useForm(), { dock } = useVoice(), toSet = useReturn(), [tall, setTall] = useState(BASE + k.panel.paddingTop), root = asRoot || !spot.canBack;
   useEffect(() => { if (spot.showing) dock(tall); }, [spot.showing, tall, dock]);
   const act = action ?? (s.live && !still ? <Button kind="quiet" icon="play" testID="live-strip" label="Back to your set" onPress={toSet} /> : null);
   return <View testID={testID} style={styles.page}>
@@ -41,7 +41,7 @@ export function Page({ title, trailing, action, children, testID, scroller, stil
       <Cap max={1.4}><Txt role="meta" tone="soft" numberOfLines={1} style={[styles.title, root && styles.right]}>{title}</Txt></Cap>{trailing}
     </View>
     <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" style={styles.fill} contentContainerStyle={[styles.body, { paddingBottom: tall + space.s24 }]}>{children}</ScrollView>
-    <View onLayout={(e) => setTall(e.nativeEvent.layout.height)} style={[styles.panel, { paddingBottom: act ? BASE + k.actionGap : BASE }]}>{act}</View>
+    <View onLayout={(e) => setTall(e.nativeEvent.layout.height)} style={[styles.panel, { paddingBottom: act ? BASE + k.actionGap : BASE }]}>{short && roomy ? <Cap max={1.35}>{act}</Cap> : act}</View>
   </View>;
 }
 /** A part further down a page. Space and a smaller sentence set it apart, never a box. */

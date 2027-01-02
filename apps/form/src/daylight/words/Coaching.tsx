@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { callOutAt, hearsWords, LIMIT, slowFor, slowLength, useLiveCoach, type LiveActs, type LiveCoach, type Mic } from '../../whole/areas/people/live';
+import { momentOf } from '../../movements/figure/clips';
 import { walkFor } from '../../whole/areas/people/live/scripts';
 import { nameOf } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -18,7 +19,7 @@ import { Cap } from './page';
 import { capital, Sentence, useBig, Word, type Bit } from './say';
 import { huge, k } from './tokens';
 
-export type Big = { words: string; under?: string; icon?: IconName };
+export type Big = { words: string; under?: string; icon?: IconName; /** Where the person is in the movement, so they go down as Coach says it. */ phase?: number };
 export type Pace = { on: boolean; start: () => void; stop: () => void; can: boolean; rep: number; of: number; big: Big | null };
 export type Coached = { coach: LiveCoach; pace: Pace; big: Big | null; /** Something to show above the workout. */ open: boolean; close: () => void; press: () => void; walk: () => void; canWalk: boolean };
 
@@ -42,12 +43,17 @@ function usePace(t: Training, m: PlannedMove, coach: LiveCoach, still?: string):
   const [word, setWord] = useState<string | null>(null), looking = still === 'down' || still === 'up', secs = from === null ? 0 : Math.max(0, Math.floor((now - from) / 1000)), one = slow ? slow.down + slow.up : 1, on = from !== null, can = !!slow && !t.timed;
   const stop = useCallback(() => { setFrom(null); setWord(null); last.current = ''; }, []);
   useEffect(() => { stop(); }, [key, stop]); useEffect(() => { if (held) stop(); }, [held, stop]);
-  useEffect(() => { if (!on) return undefined; const timer = setInterval(() => setNow(Date.now()), 200); return () => clearInterval(timer); }, [on]);
+  useEffect(() => { if (!on) return undefined; const timer = setInterval(() => setNow(Date.now()), 50); return () => clearInterval(timer); }, [on]);
   const call = on ? callOutAt(set, secs) : null, id = call ? `${secs}-${call.words}` : '';
   useEffect(() => { if (!call || last.current === id) return; last.current = id; setWord(call.words); say.current(call); });
   useEffect(() => { if (!on || secs < slowLength(set) + 2) return; stop(); });
   const words = looking ? (still === 'down' ? 'Down' : 'Up') : word, rep = looking ? 3 : Math.min(reps, Math.floor(secs / one) + 1);
-  return { on: on || looking, can, start: () => { if (can) { coach.stopWalk(); setNow(Date.now()); setFrom(Date.now() + 1500); setWord('Ready'); } }, stop, rep, of: reps, big: (on || looking) && words ? { words, under: words === 'Done' ? 'Log it when you’re ready.' : words === 'Ready' ? 'Slow and steady.' : `Rep ${rep} of ${reps}`, icon: words === 'Down' ? 'arrow-down' : words === 'Up' ? 'arrow-up' : undefined } : null };
+  return { on: on || looking, can, start: () => { if (can) { coach.stopWalk(); setNow(Date.now()); setFrom(Date.now() + 1500); setWord('Ready'); } }, stop, rep, of: reps, big: (on || looking) && words ? { words, under: words === 'Done' ? 'Log it when you’re ready.' : words === 'Ready' ? 'Slow and steady.' : `Rep ${rep} of ${reps}`, icon: words === 'Down' ? 'arrow-down' : words === 'Up' ? 'arrow-up' : undefined, phase: looking ? 0.3 : !slow || from === null || now < from || words === 'Done' ? 0 : along(m.id, (now - from) / 1000, slow) } : null };
+}
+/** How far through the movement someone is on the slow clock. A movement that changes sides does one side in each rep. */
+export function along(id: string, secs: number, slow: NonNullable<ReturnType<typeof slowFor>>): number {
+  const first = slow.first === 'down' ? slow.down : slow.up, one = slow.down + slow.up, rep = Math.floor(secs / one), at = secs % one, ease = (x: number) => x * x * (3 - 2 * x), half = at < first ? ease(at / first) / 2 : 0.5 + ease((at - first) / (one - first)) / 2;
+  return momentOf(id, 0.5) === 0.5 ? half : ((rep % 2) + half) / 2;
 }
 /** 20, 10 and 5 seconds left, and then done, from the same clock as the number on the screen. They show with Coach on or off. */
 function useHoldCalls(t: Training, m: PlannedMove, coach: LiveCoach, still?: string): Big | null {
@@ -66,7 +72,7 @@ function useHoldCalls(t: Training, m: PlannedMove, coach: LiveCoach, still?: str
 /** One call-out, large enough to read from the floor. */
 export function CallBig({ big, id, small, onStop }: { big: Big; /** The movement, when it carries on under the words. */ id?: string; small?: boolean; onStop?: () => void }) {
   const styles = useStyles(), { roomy, short } = useLook();
-  return <View testID="call-out" accessibilityLiveRegion="assertive" style={styles.call}>{id ? <View style={styles.fill}><Person id={id} /></View> : null}
+  return <View testID="call-out" accessibilityLiveRegion="assertive" style={styles.call}>{id ? <View style={styles.fill}><Person id={id} {...(big.phase === undefined ? null : { playing: false, phase: big.phase })} /></View> : null}
     <View style={[styles.callWords, !id && styles.callAlone]}>{big.icon ? <View style={styles.callIcon}><Icon name={big.icon} tone="onAction" box={short ? 28 : 36} /></View> : null}<Arrive key={big.words} fast rise={big.words === 'Up' ? 24 : big.words === 'Down' ? -24 : 0}><Txt role="stat" digits maxFontSizeMultiplier={1} style={small || (id && (short || roomy)) ? huge.restSmall : huge.rest}>{big.words}</Txt></Arrive></View>
     <View style={[styles.callUnder, !id && styles.callAlone]}><Cap max={1.4}><Txt role="sectionTitle" digits>{big.under}</Txt></Cap>{onStop ? <Word mark={{ id: 'pace-stop', text: 'stop counting', onPress: onStop }} /> : null}</View>
   </View>;
@@ -74,8 +80,8 @@ export function CallBig({ big, id, small, onStop }: { big: Big; /** The movement
 /** The walk-through: the person moving, and the one written cue Coach is talking about. */
 export function Walk({ coach, m }: { coach: LiveCoach; m: PlannedMove }) {
   const styles = useStyles(), { short, roomy } = useLook(), walk = coach.walk!, cues = walk.of - 2, title = walk.cue ?? (walk.step ? 'That’s all of it.' : nameOf(m.id)), role = short ? 'bodyStrong' as const : 'sectionTitle' as const, row = short || roomy;
-  const words = <View style={styles.walkWords}><Cap max={1.6}>{short && roomy ? null : <Txt role="meta" tone="soft">{walk.cue ? `Cue ${walk.step} of ${cues}` : walk.step ? 'Start when you’re ready' : `${cues === 1 ? 'One cue' : `${cues} cues`}, one at a time`}</Txt>}<Arrive key={walk.step} fast rise={12}><View testID="walk-cue" style={walk.cue ? styles.lit : null}><Txt role={role}>{title}</Txt></View></Arrive></Cap></View>;
-  return <View testID="walk" style={[styles.walk, row && styles.walkRow]}>{row ? <Pic id={m.id} box={roomy && short ? k.cornerShort : k.corner} plain /> : <View style={styles.fill}><Person id={m.id} /></View>}{words}</View>;
+  const words = <View style={styles.walkWords}><Cap max={short ? 1.4 : 1.6}>{short && roomy ? null : <Txt role="meta" tone="soft">{walk.cue ? `Cue ${walk.step} of ${cues}` : walk.step ? 'Start when you’re ready' : `${cues === 1 ? 'One cue' : `${cues} cues`}, one at a time`}</Txt>}<Arrive key={walk.step} fast rise={12}><View testID="walk-cue" style={walk.cue ? styles.lit : null}><Txt role={role}>{title}</Txt></View></Arrive></Cap></View>;
+  return <View testID="walk" style={[styles.walk, row && styles.walkRow]}>{row ? <Pic id={m.id} box={roomy && short ? k.picSmall : k.corner} plain /> : <View style={styles.fill}><Person id={m.id} /></View>}{words}</View>;
 }
 
 /** Coach's words, with the ones already said in ink and the rest still to come. */
@@ -98,7 +104,7 @@ export function Strip({ live }: { live: Coached }) {
   const idle = mic === 'off' ? 'Tap here to type. Your workout carries on as normal.' : mic === 'always' ? 'Just talk. Say “this feels heavy”, or ask me anything.' : 'Hold here to talk. Say “this feels heavy”, or ask me anything.', role = short || walk ? 'body' as const : 'bodyStrong' as const,
     // On a small phone the strip closes up to one line when nobody is talking, so every cue shows again.
     quiet = short && !held && !yours && !coach.talking && !coach.ask && !coach.picks.length && !walk && !live.pace.on;
-  const mode = (text: string): Bit => ({ id: 'live-mic', text, hint: 'Changes how Coach hears you', onPress: () => go('live-mic') }), sign: Bit[] = held ? [tapped ? 'Tap when you’re done' : 'I can hear you'] : hears.why === 'not-held' ? [mode('Hold'), 'to talk'] : hears.why === 'listening' ? narrow || roomy ? [mode('Listening')] : [mode('Always'), 'listening'] : hears.why === 'off' ? ['Microphone', mode('off')] : hears.why === 'refused' ? ['Microphone', mode('not allowed')] : hears.why === 'coach-talking' ? [mode(mic === 'always' ? 'Coach' : 'Hold'), mic === 'always' ? 'is talking' : 'to talk'] : hears.why === 'muted' ? [mode('Muted')] : [hearsWords[hears.why]];
+  const mode = (text: string): Bit => ({ id: 'live-mic', text, hint: 'Changes how Coach hears you', onPress: () => go('live-mic') }), sign: Bit[] = held ? [tapped ? 'Tap when you’re done' : 'I can hear you'] : hears.why === 'not-held' ? [mode('Hold'), 'to talk'] : hears.why === 'listening' ? narrow || roomy ? [mode('Listening')] : [mode('Always'), 'listening'] : hears.why === 'off' ? ['Microphone', mode('off')] : hears.why === 'refused' ? [narrow || roomy ? 'Mic' : 'Microphone', mode('not allowed')] : hears.why === 'coach-talking' ? [mode(mic === 'always' ? 'Coach' : 'Hold'), mic === 'always' ? 'is talking' : 'to talk'] : hears.why === 'muted' ? [mode('Muted')] : [hearsWords[hears.why]];
   const closed = <IconButton bare icon="x" testID="live-end" label={on ? 'End live coaching' : 'Close'} onPress={live.close} />;
   if (!on) return <View testID="live-strip-over" style={[styles.strip, styles.row]}><View style={styles.grow} accessibilityLiveRegion="polite"><Cap max={1.5}><Txt role="body" testID="coach-line">{coach.line}</Txt></Cap></View>{closed}</View>;
   const talk = { onPressIn: begin, onPressOut: end, onPress: press }, button = { ...talk, testID: 'live-talk', accessibilityRole: 'button' as const, accessibilityHint: 'Hold it, or tap once to start and again to stop', accessibilityLabel: held ? 'Stop talking' : mic === 'off' ? 'Type to Coach' : mic === 'always' ? (coach.muted ? 'Unmute' : 'Talk now') : 'Talk to Coach' };
@@ -110,8 +116,8 @@ export function Strip({ live }: { live: Coached }) {
     {coach.picks.length && !held ? <View style={styles.picks}>{coach.picks.slice(0, 3).map((x, i) => <Word key={x.say} mark={{ id: `live-pick-${i}`, text: x.label, hint: 'Says this', onPress: () => coach.say(x.say) }} />)}</View> : null}
     {coach.ask && !held ? <View style={styles.picks}><Word mark={{ id: 'live-not-you', text: 'not for you', hint: 'Coach goes on and nothing changes', onPress: () => coach.say('') }} /></View> : null}
     {walk ? <View style={styles.row}><WalkButtons coach={coach} />{closed}</View>
-      : <View style={styles.row}><Pressable {...(quiet ? button : { ...talk, accessible: false, tabIndex: -1 as const })} style={[styles.sign, hears.is && styles.signOn, hears.why === 'muted' && styles.signMuted]}><Icon name={SIGN[hears.why]} tone={hears.is ? 'onAction' : 'ink'} box={size.iconSmall} /></Pressable><View style={styles.grow}><Sentence role="bodyStrong" testID="live-sign" bits={sign} /></View>
-        {mic === 'always' && hears.why !== 'refused' ? <Cap max={narrow ? 1.1 : 1.5}><Button small kind={coach.muted ? 'main' : 'quiet'} icon={narrow || roomy ? undefined : coach.muted ? 'mic' : 'mic-off'} testID="live-mute" label={coach.muted ? 'Unmute' : 'Mute'} onPress={() => coach.setMuted(!coach.muted)} style={narrow || roomy ? undefined : styles.mute} /></Cap> : null}{closed}</View>}
+      : <View style={styles.row}><Pressable {...(quiet ? button : { ...talk, accessible: false, tabIndex: -1 as const })} style={[styles.sign, hears.is && styles.signOn, hears.why === 'muted' && styles.signMuted]}><Icon name={SIGN[hears.why]} tone={hears.is ? 'onAction' : 'ink'} box={size.iconSmall} /></Pressable><View style={styles.grow}><Cap max={narrow && mic === 'always' ? 1 : 1.5}><Sentence role="bodyStrong" testID="live-sign" bits={sign} /></Cap></View>
+        {mic === 'always' && hears.why !== 'refused' ? <Cap max={narrow ? 1 : 1.5}><Button small kind={coach.muted ? 'main' : 'quiet'} icon={narrow || roomy ? undefined : coach.muted ? 'mic' : 'mic-off'} testID="live-mute" label={coach.muted ? 'Unmute' : 'Mute'} onPress={() => coach.setMuted(!coach.muted)} style={narrow || roomy ? undefined : styles.mute} /></Cap> : null}{closed}</View>}
     {short ? null : <Txt role="caption" tone="soft">{coach.secondsLeft < 600 ? `About ${Math.max(1, Math.round(coach.secondsLeft / 60))} min left with Coach. Your workout carries on after. ` : ''}Sample words. No microphone or sound here.</Txt>}
   </Cap></Pressable>;
 }
