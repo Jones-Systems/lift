@@ -16,6 +16,8 @@ export const sized = (name: keyof typeof type, scale: number): TextStyle => { co
 
 export const at = {
   /** The person: as tall as this many widths, and the least room they keep. */ tall: 1.16, flat: 0.72, /** Two side by side. Each reaches a little past the edge. */ pair: 0.92, leftOne: { left: '-15%' as const, width: '65%' as const }, rightOne: { right: '-15%' as const, width: '65%' as const }, least: 150, leastShort: 104, leastTiny: 78, leastRoomy: 130, under: 10,
+  /** Beside a question, beside a big instruction, and how far they may reach past their own room. */ headRoom: 112, headRoomShort: 88, half: 0.5, reach: 1.6, reachHalf: 2.3, sheet: { borderTopLeftRadius: 34, borderTopRightRadius: 34 }, pairPic: 112, lying: { width: '52%' },
+  /** Closer, so the picture ends at the waist. */ close: { position: 'absolute', left: '-18%', right: '-18%', top: '2%', height: '175%' }, inHalf: { position: 'absolute', left: '-22%', right: '-22%', top: 0, bottom: 0 },
   takeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, grow: { flex: 1 }, whole: { alignSelf: 'stretch' }, line: { height: 8, borderRadius: 4 }, lineGap: { gap: 4 }, pick: { minHeight: 60, borderRadius: 30, paddingHorizontal: 22 }, pickShort: { minHeight: 50, borderRadius: 25, paddingHorizontal: 18 },
   big: { minHeight: 92, borderRadius: 46 }, bigShort: { minHeight: 72, borderRadius: 36 }, main: { minHeight: 60, borderRadius: 30 },
   stop: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18 }, door: { minHeight: 92, borderRadius: 30, paddingHorizontal: 22, paddingVertical: 16 }, tick: { width: 26, height: 26, borderRadius: 13 },
@@ -26,4 +28,6 @@ export const at = {
 export const time = { turnOut: 380, turnIn: 520, fade: 170, wait: 90, move: 460 } as const;
 
 /** The floor under the person, one color for each job: three kinds of check, what was found, and the plan. Green for everything else. */
-export const floor = { moving: field.move, balance: field.steady, strength: field.strong, found: field.found, plan: field.plan } as const;
+export const floor = { moving: field.move, balance: field.steady, strength: field.strong, found: field.found, plan: field.plan, hello: field.move } as const;
+/** Left and right of what was found, side by side. Neither is the better one. */
+export const halves = { left: field.steady, right: field.move } as const;

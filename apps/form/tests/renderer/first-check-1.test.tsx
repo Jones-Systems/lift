@@ -77,5 +77,6 @@ describe('follow along', () => {
     const f: Facts = agreed(at('done'), []); expect(answersMoved(f)).toBe(false); expect(answersMoved(withSaid(f, 'chair', { state: 'done', count: 5, hands: true, effort: 'hard' }))).toBe(true); expect(putBack(f).workouts).toEqual(at('done').workouts);
   });
   it('shows a knee lower when someone said it stopped lower', () => { expect(poseFor('hips', 'below')!).toBeLessThan(poseFor('hips', 'level')!); expect(poseFor('ankles', 'close')).toBeUndefined(); });
+  it('shows each result’s picture once', async () => { await open('check-results', 'done', { id: 'balance' }); expect(screen.getAllByTestId('result-picture')).toHaveLength(1); await press('result-next'); expect(screen.getAllByTestId('result-picture')).toHaveLength(1); });
   it('puts its own part on Today, Plan and Progress', () => { expect(Object.keys(one.extras).sort()).toEqual(['plan', 'progress', 'today']); expect(Follow).toBeTruthy(); });
 });
