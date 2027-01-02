@@ -58,6 +58,8 @@ export function useHigh(kind: 'tall' | 'mid' | 'low' | 'hold' = 'tall') {
   const { height } = useWindowDimensions(), { short, roomy } = useLook();
   return Math.round(height * (kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : kind === 'mid' ? (short ? share.midShort : share.mid) : short ? share.short : share.tall));
 }
+/** Pictures at the very top of the screen, under the clock. */
+export const Under = ({ top, high, children }: { top: number; high: number; children: ReactNode }) => <Headroom.Provider value={Math.min(top * 0.8, high * 0.16)}><View style={{ height: high }}>{children}</View></Headroom.Provider>;
 /** Pictures from edge to edge at the top, then a headline, a line, and what to do about it. */
 export function Screen({ testID, step = '', pictures, high, captions, title, line, children, footer, count, onBack, onStop, camera, tight, read }: { /** Everything has to be read first, so the buttons come after it and not over it. */ read?: boolean;
   testID: string; /** Changes when the words should come in again. */ step?: string; pictures?: ReactNode; high?: number; captions?: ReactNode; title: string; line?: string; children?: ReactNode; footer?: ReactNode;
@@ -68,7 +70,7 @@ export function Screen({ testID, step = '', pictures, high, captions, title, lin
   const all = isValidElement<{ children?: ReactNode }>(footer) && footer.type === Fragment ? Children.toArray(footer.props.children) : Children.toArray(footer), after = read && (roomy || short), kept = after ? [] : roomy ? all.slice(0, 1) : all, rest = all.slice(kept.length);
   return <View testID={testID} style={styles.page}>
     <ScrollView testID={`${testID}-scroll`} contentContainerStyle={[styles.scroll, after && { paddingBottom: spot.bottom }]} keyboardShouldPersistTaps="handled">
-      {pictures ? <Headroom.Provider value={Math.min(spot.top * 0.8, (high ?? 0) * 0.16)}><View style={{ height: high }}><Arrive key={`p${step}`} rise={0} style={styles.fill}>{pictures}</Arrive></View></Headroom.Provider> : <View style={{ height: spot.top + size.target + space.s8 }} />}
+      {pictures ? <Under top={spot.top} high={high ?? 0}><Arrive key={`p${step}`} rise={0} style={styles.fill}>{pictures}</Arrive></Under> : <View style={{ height: spot.top + size.target + space.s8 }} />}
       {captions}
       <Arrive key={`w${step}`} style={[styles.body, tight && styles.bodyTight]}><Txt role="pageTitle" accessibilityRole="header">{title}</Txt>{line ? <Txt tone="soft">{line}</Txt> : null}{children}{rest.length ? <View style={styles.rest}>{rest}</View> : null}</Arrive>
     </ScrollView>

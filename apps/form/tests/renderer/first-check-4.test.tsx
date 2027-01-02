@@ -50,6 +50,8 @@ describe('from the hand-over to the plan', () => {
     await press('undo'); expect(bodies()).toEqual(old); expect(kept().applied).toBe(false);
   }, 30_000);
   test('starting easy is an equal way in, and does not nag', async () => { await open('check-start'); await press('start-easy'); expect(has('tab-today')).toBe(true); expect(has('today-check')).toBe(false); await press('tab-progress'); expect(has('progress-check')).toBe(true); });
+  test('someone who has to be seen first is not asked to do anything', async () => { await open('check-start', 'hold'); expect(has('start-check')).toBe(false); await press('start-home'); expect(has('today-check')).toBe(false); });
+  test('a changed answer waits for a yes again before it reaches the plan', async () => { await open('check-one', 'applied', { id: 'chair' }); const before = bodies(); await press('one-change', 'count-down', 'answer-next', 'hands-yes', 'after-hard'); expect(has('check-one')).toBe(true); expect(kept().said.chair).toMatchObject({ count: 10, hands: true, effort: 'hard' }); expect(kept().applied).toBe(false); expect(bodies()).toEqual(before); });
 });
 
 describe('with the camera', () => {

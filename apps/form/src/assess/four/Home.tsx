@@ -2,7 +2,7 @@
 import { ScrollView, View } from 'react-native';
 import { useForm } from '../../whole/core/store';
 import { Icon, Section, Tap, Txt } from '../../whole/kit';
-import { makeStyles, size, space } from '../../whole/look';
+import { makeStyles, size, space, useLook } from '../../whole/look';
 import { shortDate } from '../../whole/core/dates';
 import { checkById, figureOf } from '../checks';
 import { shortAnswer } from '../results';
@@ -13,11 +13,11 @@ import { Both } from './Seen';
 import { at } from './tokens';
 
 function Line({ testID, title, sub, left, right, onPress }: { testID: string; title: string; sub: string; left: string; right: string; onPress: () => void }) {
-  const styles = useStyles();
-  return <Tap testID={testID} label={`${title}. ${sub}`} onPress={onPress} style={styles.line}><View style={styles.pic}><Duo high={at.rowPair.height}><Shot id={left} /><Shot id={right} /></Duo></View><View style={styles.grow}><Txt role="sectionTitle">{title}</Txt><Txt role="meta" tone="soft">{sub}</Txt></View><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>;
+  const styles = useStyles(), { roomy } = useLook();
+  return <Tap testID={testID} label={`${title}. ${sub}`} onPress={onPress} style={styles.line}><View style={styles.pic}><Duo high={at.rowPair.height}><Shot id={left} /><Shot id={right} /></Duo></View><View style={styles.grow}><Txt role="sectionTitle">{title}</Txt><Txt role="meta" tone="soft">{sub}</Txt></View>{roomy ? null : <Icon name="chevron-right" tone="soft" box={size.iconSmall} />}</Tap>;
 }
 export function OnToday() {
-  const k = useCheck(), { s, go } = useForm(); if (k.applied || k.unwell || (k.later && !k.doneCount)) return null;
+  const k = useCheck(), { s, go } = useForm(); if (s.profile.onHold || k.applied || k.unwell || (k.later && !k.doneCount)) return null;
   const id = k.next?.id ?? 'hips', pair = { left: figureOf(s, id, 'left'), right: figureOf(s, id, 'right') };
   if (k.finished || !k.next) return <Line testID="today-check" title="See both sides" sub="Your checks are done. Your plan can follow them." {...pair} onPress={() => go('check-seen')} />;
   return k.doneCount ? <Line testID="today-check" title="Pick up your checks" sub={`Next is ${k.next.name.toLowerCase()}, about ${k.next.minutes} min.`} {...pair} onPress={() => go('check-start')} />
@@ -30,8 +30,9 @@ export function OnPlan() {
 }
 export function OnProgress() {
   const k = useCheck(), { s, go } = useForm(), styles = useStyles(), list = k.results.filter((r) => k.said[r.id]?.state === 'done');
+  if (!list.length && s.profile.onHold) return null;
   if (!list.length) return <Line testID="progress-check" title="See your left beside your right" sub="Seven short checks, any day you like." left={figureOf(s, 'shoulders')} right={figureOf(s, 'hips', 'right')} onPress={() => go('check-start')} />;
   return <Section testID="progress-pairs" title="Left beside right" action="See all" onAction={() => go('check-seen')}>{k.finished ? <Txt role="meta" tone="soft">{`${shortDate(k.finished)}. The next one goes beside it.`}</Txt> : null}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.out} contentContainerStyle={styles.strip}>{list.map((r) => { const x = k.said[r.id]!, c = checkById[r.id]; return <Tap key={r.id} testID={`progress-${r.id}`} label={`${r.name}. ${r.words}`} onPress={() => go('check-one', { id: r.id })} style={styles.card}><View style={styles.cardPic}><Both id={r.id} high={at.strip.height} /></View><Txt role="bodyStrong">{r.name}</Txt><Txt role="meta" tone="soft">{c.sided ? `${shortAnswer(r.id, x.left)}, ${shortAnswer(r.id, x.right).toLowerCase()}` : x.count === 'unsure' ? 'Not sure' : `${x.count} times`}</Txt></Tap>; })}</ScrollView></Section>;
 }
-const useStyles = makeStyles(() => ({ grow: { flex: 1, minWidth: 0 }, line: { flexDirection: 'row', alignItems: 'center', gap: space.s16 }, pic: { ...at.rowPair, overflow: 'hidden' }, out: { marginHorizontal: -size.gutter }, strip: { gap: space.s16, paddingHorizontal: size.gutter }, card: { width: at.strip.width, gap: space.s4 }, cardPic: { ...at.half, overflow: 'hidden' } }));
+const useStyles = makeStyles(({ roomy }) => ({ grow: roomy ? {} : { flex: 1, minWidth: 0 }, line: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s16 }, pic: { ...at.rowPair, overflow: 'hidden' }, out: { marginHorizontal: -size.gutter }, strip: { gap: space.s16, paddingHorizontal: size.gutter }, card: { width: at.strip.width, gap: space.s4 }, cardPic: { ...at.half, overflow: 'hidden' } }));

@@ -47,10 +47,11 @@ function clipOf(base: string, id: CheckId, side: Side, answer: Answer, beside: A
   }
   if (id === 'hips') { const by = KNEE[answer] ?? 0; return pose((phase) => { const e = stay(phase), p = at(e); return { ...p, [side]: turnedKnee(p[side], by * e) }; }); }
   if (id === 'ankles') {
-    const d = WALL[answer] ?? 0; if (!d) return clip;
+    // Straight from the side, so the room between the toes and the wall can be seen.
+    const d = WALL[answer] ?? 0, azimuth = side === 'right' ? -3 : 183; if (!d) return { ...clip, azimuth };
     // The knee still meets the wall. It only has less far to go.
     const knee = (e: number) => at(e)[side].knee[0], goal = knee(1) - d; let a = 0, b = 1; for (let i = 0; i < 18; i += 1) { const m = (a + b) / 2; if (knee(m) < goal) a = m; else b = m; }
-    return pose((phase) => nearerWall(at(stay(phase) * a), d));
+    return pose((phase) => nearerWall(at(stay(phase) * a), d), { azimuth });
   }
   if (id === 'balance') { const down = Number(answer) + 1; return pose((phase) => { const s = phase * CLIP.balance; return at(s >= CLIP.balance - 0.05 ? 0 : ease(s, 0.3, 1) * (1 - ease(s, down, down + 0.5))); }, { durationMs: CLIP.balance * 1000 }); }
   return clip;
@@ -61,7 +62,7 @@ const made = new Map<string, string>();
 export function seen(f: Pick<Facts, 'areas' | 'profile'>, who: Who, id: CheckId, side: Side = 'left', answer?: Answer, beside?: Answer): string {
   const base = figureOf(f, id, side);
   // The shared person already ends here, and their picture is ready at once.
-  if (who === 'guide' && (answer === 'level' || answer === 'fist' || (typeof answer === 'number' && id !== 'shoulders') || (!checkById[id].choices && answer === undefined) || (side === 'right' && answer === 'touch' && (beside === undefined || beside === 'touch')))) return base;
+  if (who === 'guide' && (answer === 'level' || (typeof answer === 'number' && id !== 'shoulders') || (!checkById[id].choices && answer === undefined) || (side === 'right' && answer === 'touch' && (beside === undefined || beside === 'touch')))) return base;
   const a = answer === undefined || answer === 'unsure' ? best(id) : answer, b = beside === undefined || beside === 'unsure' ? a : beside, key = [who, base, side, a, b].join('|'), was = made.get(key); if (was) return was;
   const name = `see-${who}-${base}-${side}-${a}-${b}`;
   clips[name] = { ...clipOf(base, id, side, a, b), like: base, shownBy: who === 'you' ? STAND_IN : base }; movementById[name] = { ...movementById[base], id: name };

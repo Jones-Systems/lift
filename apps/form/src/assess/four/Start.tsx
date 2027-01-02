@@ -12,14 +12,17 @@ import { Arriving, Doors } from './Doors';
 import { AnswerShot, Duo, Screen, Shot, useHigh, useWide } from './parts';
 
 export function Start({ p: _ }: { p: Params }) {
-  const k = useCheck(), { go, home, s, say } = useForm(), high = useHigh(), { roomy } = useLook(), spot = useSpot(), styles = useStyles(), next = k.next, wide = useWide(next?.id ?? 'hips');
-  if (k.unwell) return <Screen testID="check-start" title="Come back when you feel well" line={`${k.doneCount ? 'What you did is kept. ' : ''}${BEFORE.notWell}`} onBack={() => home()} high={high} pictures={<Shot id={figureOf(s, 'balance')} phase={0} />}
+  const k = useCheck(), { go, home, s, say } = useForm(), high = useHigh(), { roomy, short } = useLook(), spot = useSpot(), styles = useStyles(), next = k.next, wide = useWide(next?.id ?? 'hips');
+  // Someone told first launch about a pain that has to be looked at. Nothing is asked of them until then.
+  if (s.profile.onHold) return <Screen testID="check-start" title="Your checks can wait" line="Have someone look at what hurts first. This will be here afterwards." onBack={() => home()} high={high} pictures={<Shot id={figureOf(s, 'balance')} phase={0} />}
+    footer={<><Button testID="start-home" label="Go to Today" onPress={() => home()} /><Button kind="plain" testID="start-help" label="When to get help" onPress={() => { home(); go('get-help'); }} /></>} />;
+  if (k.unwell) return <Screen testID="check-start" title="Come back when you feel well" line={k.doneCount ? 'What you did is kept. Your plan starts easy until then.' : BEFORE.notWell} onBack={() => home()} high={high} pictures={<Shot id={figureOf(s, 'balance')} phase={0} />}
     footer={<><Button testID="start-home" label="Go to Today" onPress={() => home()} /><Button kind="plain" testID="start-again" label="I feel well again" onPress={() => { k.patch({ unwell: false, ready: false }); go('check-before'); }} /></>} />;
   if (next && k.doneCount) return <Screen testID="check-start" title="Pick up where you stopped" line={`Next is ${next.name.toLowerCase()}. ${k.left.length === 1 ? 'It’s the last one.' : `${k.left.length} left, and you can stop again any time.`}`} onBack={() => home()} high={high}
     pictures={<Duo high={high} wide={wide}><Shot playing id={figureOf(s, next.id, 'left')} /><Shot playing id={figureOf(s, next.id, 'right')} /></Duo>}
     footer={<><Button testID="start-on" label="Keep going" onPress={() => go(k.ready ? 'check-do' : 'check-before', { id: next.id })} /><Button kind="plain" testID="start-see" label="See what you’ve done" onPress={() => go('check-seen')} /></>} />;
   if (!next) return <Screen testID="check-start" title="Your checks are done" line="See your left beside your right, and what it changes." onBack={() => home()} high={high} pictures={<Duo high={high}><AnswerShot check="shoulders" side="left" answer={k.said.shoulders?.left} beside={k.said.shoulders?.right} /><AnswerShot check="shoulders" side="right" answer={k.said.shoulders?.right} beside={k.said.shoulders?.left} /></Duo>} footer={<Button testID="start-see" label="See both sides" onPress={() => go('check-seen')} />} />;
-  return <View testID="check-start" style={styles.page}><Arriving><Doors top={spot.top} bottom={spot.bottom} title={DOORS.title} foot={DOORS.same} high={Math.round(high * (roomy ? 0.8 : 0.86))}
+  return <View testID="check-start" style={styles.page}><Arriving><Doors top={spot.top} bottom={spot.bottom} title={DOORS.title} foot={DOORS.same} high={Math.round(high * (roomy ? 0.8 : short ? 0.64 : 0.86))}
     items={[
       { testID: 'start-check', title: DOORS.check.name, sub: DOORS.check.sub, button: 'Do the checks', picture: <Shot playing id={figureOf(s, 'shoulders')} />, onPress: () => go('check-before') },
       { testID: 'start-easy', title: DOORS.easy.name, sub: DOORS.easy.sub, button: 'Start easy', picture: <Shot playing id="sit-to-stand" />, onPress: () => { k.patch({ later: true }); home(); say('You’re set. The checks stay on Progress for any day.'); } },

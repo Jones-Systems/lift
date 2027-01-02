@@ -15,8 +15,8 @@ import { Backdrop, Duo, Plain, Sample, Screen, Shot, useHigh } from './parts';
 import { at } from './tokens';
 
 export function Way({ p: _ }: { p: Params }) {
-  const k = useCheck(), { s, go } = useForm(), { roomy } = useLook(), styles = useStyles(), spot = useSpot(), high = useHigh(), first = () => go('check-do', k.next ? { id: k.next.id } : {});
-  return <View testID="check-way" style={styles.page}><Arriving><Doors back top={spot.top} bottom={spot.bottom} high={Math.round(high * (roomy ? 0.8 : 0.66))} title="Want to see yourself?" line="The same checks and the same plan. Change it at any step."
+  const k = useCheck(), { s, go } = useForm(), { roomy, short } = useLook(), styles = useStyles(), spot = useSpot(), high = useHigh(), first = () => go('check-do', k.next ? { id: k.next.id } : {});
+  return <View testID="check-way" style={styles.page}><Arriving><Doors back top={spot.top} bottom={spot.bottom} high={Math.round(high * (roomy ? 0.8 : short ? 0.52 : 0.66))} title="Want to see yourself?" line="The same checks and the same plan. Change it at any step."
     foot="Clips stay on this phone. Delete them any time."
     items={[
       { testID: 'way-camera', title: 'With the camera', sub: 'It saves a short clip of each side, to look at together.', button: 'Use the camera', picture: <><Shot id={stood('aside')} who="you" phase={0.001} label="Sample picture of someone’s own video" /><Corners half /><Sample /></>, onPress: () => go('check-camera') },
@@ -45,7 +45,7 @@ export function Clips({ p: _ }: { p: Params }) {
   return <Screen testID="check-clips" title={none ? 'No clips on this phone' : 'Your clips'} line={none ? 'Your answers and your plan stay as they are.' : 'They’re only on this phone. Deleting them changes nothing in your plan.'} high={high}
     pictures={none ? <Duo high={high}><Shot id={seen(s, 'guide', 'hips', 'left')} phase={0} /><Shot id={seen(s, 'guide', 'hips', 'right')} phase={0} /></Duo> : <><Duo high={high}><Shot near check="hips" side="left" id={seen(s, 'you', 'hips', 'left')} who="you" phase={0.5} /><Shot near check="hips" side="right" id={seen(s, 'you', 'hips', 'right')} who="you" phase={0.5} /></Duo><Sample /></>}
     footer={none ? <Button testID="clips-back" label="Back" onPress={back} /> : <Button kind="stop" icon="trash-2" testID="clips-drop" label="Delete all clips" onPress={() => change('Clips deleted.', (f) => ({ ...f, areas: { ...f.areas, check: { ...f.areas.check, more: { ...k.more, dropped: true } } } }))} />}>
-    {none ? null : <Plain>{had.map((c) => <Row key={c.id} title={c.name} right={c.sided ? `${SIDES.length} clips` : '1 clip'} />)}</Plain>}</Screen>;
+    {none ? null : <Plain>{had.map((c) => <Row key={c.id} title={c.name} right={c.sided && c.id !== 'shoulders' ? `${SIDES.length} clips` : '1 clip'} />)}</Plain>}</Screen>;
 }
 const useStyles = makeStyles(({ c }) => ({
   page: { flex: 1, backgroundColor: c.panel }, corners: { position: 'absolute', ...at.cornerIn }, corner: { position: 'absolute', ...at.corner, borderColor: c.ink },

@@ -38,7 +38,7 @@ export function Do({ p }: { p: Params }) {
   }, [id, now, given]);
 
   const to = (next: Step, on: Side = side) => { past.current.push(now); setNow({ step: next, side: on }); setAsking(null); };
-  const undoStep = () => { const last = past.current.pop(); if (last) setNow(last); else back(); };
+  const undoStep = () => { let last = past.current.pop(); while (last?.step === 'hold') last = past.current.pop(); if (last) setNow(last); else back(); }; // Never back into a count that starts by itself.
   const stop = () => { home(); say('Kept. Pick up any time from Today.'); };
   const finish = (said: Said, hurts = k.hurts) => {
     k.say(id, { ...said, ...(cam && said.state === 'done' ? { camera: true } : null) }); k.remember({ draft: undefined });
@@ -51,7 +51,7 @@ export function Do({ p }: { p: Params }) {
   const afterTry = () => { if (!once(id) && side === 'left') to('do', 'right'); else to(cam ? 'look' : 'answer'); };
   const frame = { count, onBack: undoStep, onStop: stop, camera: true, step: `${id}${step}${side}` }, guide = (x: Side) => figureOf(s, id, x);
   const out = <Button kind="plain" testID="way-out" label="I can’t, or something’s wrong" onPress={() => to('out')} />;
-  const pair = (moving: boolean) => <Duo high={high} wide={wide}><Shot playing={moving} id={guide('left')} label={`${check.name}, left side`} /><Shot playing={moving} id={guide('right')} label={`${check.name}, right side`} /></Duo>;
+  const pair = (moving: boolean, tall = high) => <Duo high={tall} wide={wide}><Shot playing={moving} id={id === 'shoulders' ? seen(s, 'guide', id, 'left', 'touch', 'touch') : guide('left')} label={`${check.name}, left side`} /><Shot playing={moving} id={guide('right')} label={`${check.name}, right side`} /></Duo>;
 
   if (step === 'show') return <Screen {...frame} testID="check-show" title={check.name} line={check.why} high={high}
     pictures={check.sided ? pair(true) : <Shot playing id={guide('left')} label={`${check.name}, shown by a person`} />}
@@ -60,7 +60,7 @@ export function Do({ p }: { p: Params }) {
 
   if (step === 'do') return <Screen {...frame} testID="check-do" title={once(id) ? check.name : timed && id === 'balance' ? `Stand on your ${side} leg` : `Your ${side} side`} high={once(id) || side === 'left' ? mid : high}
     pictures={<Shot playing id={guide(side)} label={`${check.name}, ${once(id) ? 'shown by a person' : `${side} side, shown by a person`}`} />}
-    footer={<><Button testID="do-next" icon={cam ? 'camera' : undefined} label={cam ? (once(id) ? 'Save a clip' : `Save your ${side}`) : timed ? 'Start' : once(id) ? 'I’ve done it' : `Done with my ${side}`} onPress={() => (timed || cam ? to('hold') : afterTry())} />{out}</>}>
+    footer={<><Button testID="do-next" icon={cam ? 'camera' : undefined} label={cam ? (once(id) ? 'Film it' : `Film your ${side}`) : timed ? 'Start' : once(id) ? 'I’ve done it' : `Done with my ${side}`} onPress={() => (timed || cam ? to('hold') : afterTry())} />{out}</>}>
     {easy ? <Txt role="bodyStrong">{check.easier}</Txt> : null}{once(id) || side === 'left' ? <Steps steps={check.steps} /> : <Txt tone="soft">The same again, on your other side.</Txt>}<Txt style={styles.stopLine}>{check.stop}</Txt></Screen>;
 
   if (step === 'hold') return <Hold key={side} id={id} side={side} sided={check.sided && !once(id)} figure={cam ? seen(s, 'you', id, side, filmed(id, side), filmed(id, side === 'left' ? 'right' : 'left')) : guide(side)} who={who} timed={timed} max={check.count?.unit === 'sec' ? check.count.max : id === 'chair' ? 30 : 12} at={p.sec ? Number(p.sec) : undefined} ended={p.ended === '1'}
@@ -72,8 +72,7 @@ export function Do({ p }: { p: Params }) {
       pictures={<><Duo high={view} wide={wide}>{check.sided ? [film('left'), film('right')] : [<Shot key="a" id={seen(s, 'you', id)} who="you" phase={phase} label="Sample picture, your first one" />, <Shot key="b" id={seen(s, 'you', id)} who="you" phase={phase} label="Sample picture, your last one" />]}</Duo><Sample /></>}
       captions={<Captions items={check.sided ? [{ title: 'Left' }, { title: 'Right' }] : [{ title: 'First' }, { title: 'Last' }]} />}
       footer={<><Button testID="look-next" label="Say what you see" onPress={() => to('answer')} /><Button kind="plain" testID="look-again" label="Film it again" onPress={() => to('do', 'left')} /></>} tight>
-      <Slide testID="look-slide" label="Move through both pictures" value={t} min={0} max={1} step={0.02} say={(x) => (timed ? `${Math.round(x * CLIP[id as 'balance' | 'side'])} seconds` : `${Math.round(x * 100)} percent of the way`)} onChange={setT} />
-      <Txt role="meta" tone="soft">Slide to move both at once.</Txt></Screen>;
+      <Slide testID="look-slide" label="Move through both pictures" value={t} min={0} max={1} step={0.02} say={(x) => (timed ? `${Math.round(x * CLIP[id as 'balance' | 'side'])} seconds` : `${Math.round(x * 100)} percent of the way`)} onChange={setT} /></Screen>;
   }
 
   if (step === 'answer' && check.choices) {
@@ -83,7 +82,7 @@ export function Do({ p }: { p: Params }) {
     const pick = (a: Answer) => { if (!turn) return; setGiven((g) => ({ ...g, [turn]: a })); setAsking(null); };
     return <Screen {...frame} testID="check-answer" step={`${id}answer`} title={turn ? askOf(check, turn) : 'Your left and your right'} line={turn ? undefined : 'Tap a side to change it.'} high={turn ? low : high} tight
       pictures={<><Duo high={turn ? low : high} wide={wide}>{[shown('left'), shown('right')]}</Duo>{cam ? <Sample /> : null}</>}
-      captions={<Captions items={(['left', 'right'] as const).map((x) => ({ title: cap(x), sub: given[x] === undefined ? (turn === x ? 'Which one looks like you?' : 'Next') : cap(sayAnswer(id, given[x])), testID: `said-${x}` }))} />}
+      captions={short && turn ? null : <Captions items={(['left', 'right'] as const).map((x) => ({ title: cap(x), sub: given[x] === undefined ? (turn === x ? 'Which one looks like you?' : 'Next') : cap(sayAnswer(id, given[x])), testID: `said-${x}` }))} />}
       footer={turn ? <Button kind="quiet" testID="answer-unsure" label="Not sure" onPress={() => pick('unsure')} /> : <Button testID="answer-next" label="That’s what I saw" onPress={() => to('after')} />}>
       {turn ? <View style={styles.tiles}>{check.choices.map((x) => <Tap key={x.id} role="radio" testID={`answer-${x.id}`} label={x.label} chosen={given[turn] === x.id} onPress={() => pick(x.id)} style={styles.tile}>
         <View style={styles.tilePic}><AnswerShot near tile check={id} side={turn} answer={x.id} beside={x.id} />{given[turn] === x.id ? <View style={styles.tick}><Icon name="check" tone="onAction" box={size.iconSmall} /></View> : null}</View>
@@ -95,16 +94,16 @@ export function Do({ p }: { p: Params }) {
     const from = check.count!.from, max = check.count!.max, value = (x: Side) => (typeof given[x] === 'number' ? Number(given[x]) : from), change = (x: Side, by: number) => setGiven((g) => ({ left: value('left'), right: value('right'), ...g, [x]: Math.max(0, Math.min(max, value(x) + by)) }));
     const film = (x: Side) => <AnswerShot near={id === 'balance'} check={id} side={x} who={who} answer={cam ? filmed(id, x) : max} phase={cam ? (id === 'balance' ? Math.min(0.99, (value(x) + 0.9) / CLIP.balance) : 0.4) : undefined} />;
     const keep = () => { setGiven((g) => ({ ...g, left: g.left ?? from, right: g.right ?? from })); to('after'); };
-    return <Screen {...frame} testID="check-answer" title={cam ? (id === 'balance' ? 'When did your foot come down?' : 'When did you come down?') : 'Your left and your right'} line={cam ? 'Step each side to that moment.' : 'Change a number if it’s off.'} high={roomy ? low : high} tight
-      pictures={<><Duo high={roomy ? low : high} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
+    return <Screen {...frame} testID="check-answer" title={cam ? (id === 'balance' ? 'When did your foot come down?' : 'When did you come down?') : 'Your left and your right'} line={cam ? 'Step each side to that moment.' : 'Change a number if it’s off.'} high={roomy || short ? low : high} tight
+      pictures={<><Duo high={roomy || short ? low : high} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
       footer={<><Button testID="answer-next" label="That’s right" onPress={keep} /><Button kind="plain" testID="answer-unsure" label="Not sure" onPress={() => { setGiven((g) => ({ ...g, ...neither })); to('after'); }} /></>}>
       <View style={roomy ? styles.under : styles.beside}>{(['left', 'right'] as const).map((x) => <View key={x} style={roomy ? undefined : styles.fill}><Txt role="bodyStrong" style={styles.mid}>{cap(x)}</Txt><View style={styles.stepper}><Stepper testID={`sec-${x}`} label={`Seconds, ${x}`} value={String(value(x))} unit="sec" onDown={() => change(x, -1)} onUp={() => change(x, 1)} downOff={value(x) <= 0} upOff={value(x) >= max} /></View></View>)}</View></Screen>;
   }
 
   if (step === 'answer') {
     const offer = cameraOffers[id], start = cam && 'count' in offer ? offer.count : check.count!.from, value = typeof given.count === 'number' ? given.count : start, change = (by: number) => setGiven((g) => ({ ...g, count: Math.max(0, Math.min(check.count!.max, value + by)) })), on = () => { setGiven((g) => ({ ...g, count: typeof g.count === 'number' ? g.count : start })); to(check.hands ? 'hands' : 'after'); };
-    return <Screen {...frame} testID="check-answer" title={askOf(check)} line={cam ? 'Estimated. Check it before you save.' : undefined} high={roomy ? low : high}
-      pictures={<><Duo high={roomy ? low : high} wide={wide}><Shot id={seen(s, who, id)} who={who} phase={0} /><Shot id={seen(s, who, id)} who={who} phase={0.5} /></Duo>{cam ? <Sample /> : null}</>}
+    return <Screen {...frame} testID="check-answer" title={askOf(check)} line={cam ? 'Estimated. Check it before you save.' : undefined} high={roomy || short ? low : high}
+      pictures={<><Duo high={roomy || short ? low : high} wide={wide}><Shot id={seen(s, who, id)} who={who} phase={0} /><Shot id={seen(s, who, id)} who={who} phase={0.5} /></Duo>{cam ? <Sample /> : null}</>}
       footer={<><Button testID="answer-next" label="Save" onPress={on} /><Button kind="plain" testID="answer-unsure" label="Not sure" onPress={() => { setGiven((g) => ({ ...g, count: 'unsure' })); to(check.hands ? 'hands' : 'after'); }} /></>}>
       <View style={styles.stepperOne}><Stepper testID="count" label={askOf(check)} value={String(value)} unit={id === 'chair' ? 'times' : 'push-ups'} onDown={() => change(-1)} onUp={() => change(1)} downOff={value <= 0} upOff={value >= check.count!.max} /></View></Screen>;
   }
@@ -122,10 +121,11 @@ export function Do({ p }: { p: Params }) {
     <Plain>{WAYS_OUT.filter((w) => w.id !== 'unseen' || cam).map((w) => <Row key={w.id} testID={`out-${w.id}`} title={w.name} onPress={() => (w.id === 'cant' ? (easy ? finish({ state: 'cant' }) : to('easier')) : w.id === 'skipped' ? finish({ state: 'skipped' }) : w.id === 'hurt' ? to('where') : to('unseen'))} />)}
       <Row testID="out-unwell" title={AFTER.unwell} tone="stop" onPress={unwell} /></Plain></Screen>;
 
-  if (step === 'easier') return <Screen {...quiet} testID="check-easier" title="An easier way" line={check.easier}
+  const demo = { ...frame, high: mid, pictures: check.sided ? pair(true, mid) : <Shot playing id={guide('left')} /> };
+  if (step === 'easier') return <Screen {...demo} testID="check-easier" title="An easier way" line={check.easier}
     footer={<><Button testID="easier-try" label="Try it that way" onPress={() => { setEasy(true); to('do', 'left'); }} /><Button kind="quiet" testID="easier-no" label="Not today" onPress={() => finish({ state: 'cant' })} /></>} />;
 
-  if (step === 'unseen') return <Screen {...quiet} testID="check-unseen" title="Do this one without the camera?" line="It’s the same check, and it counts the same."
+  if (step === 'unseen') return <Screen {...demo} testID="check-unseen" title="Do this one without the camera?" line="It’s the same check, and it counts the same."
     footer={<><Button testID="unseen-off" label="Without the camera" onPress={() => { k.patch({ camera: false }); to('do', 'left'); }} /><Button kind="quiet" testID="unseen-again" label="Try the camera again" onPress={() => to('do', 'left')} /><Button kind="plain" testID="unseen-skip" label="Leave it for now" onPress={() => finish({ state: 'unseen' })} /></>} />;
 
   if (step === 'where') return <Screen {...quiet} testID="check-where" title="Where did it hurt?" line="We’ll leave that part alone from here."

@@ -24,7 +24,7 @@ export const at = {
 } as const;
 /** Where each check is worth looking at: how close, and the middle of it from the left and top, 0 to 1. Mirrored for the left. */
 type Crop = { zoom: number; x: number; y: number };
-export const crop: Record<CheckId, Crop> = { shoulders: { zoom: 1.2, x: 0.5, y: 0.05 }, hips: { zoom: 1.35, x: 0.4, y: 0.7 }, ankles: { zoom: 1.6, x: 0.8, y: 0.85 }, balance: { zoom: 1.35, x: 0.4, y: 0.75 }, chair: { zoom: 1.2, x: 0.5, y: 0.6 }, pushup: { zoom: 1, x: 0.5, y: 0.5 }, side: { zoom: 1, x: 0.5, y: 0.5 } };
+export const crop: Record<CheckId, Crop> = { shoulders: { zoom: 1.2, x: 0.5, y: 0.05 }, hips: { zoom: 1.35, x: 0.4, y: 0.7 }, ankles: { zoom: 1.6, x: 0.78, y: 0.8 }, balance: { zoom: 1.35, x: 0.4, y: 0.75 }, chair: { zoom: 1.2, x: 0.5, y: 0.6 }, pushup: { zoom: 1, x: 0.5, y: 0.5 }, side: { zoom: 1, x: 0.5, y: 0.5 } };
 /** The small ones to choose from show only the part that differs. */
-export const closer: Partial<Record<CheckId, Crop>> = { shoulders: { zoom: 1.45, x: 0.5, y: 0.02 }, hips: { zoom: 1.7, x: 0.4, y: 0.6 }, ankles: { zoom: 2.1, x: 0.9, y: 0.88 } };
+export const closer: Partial<Record<CheckId, Crop>> = { shoulders: { zoom: 1.45, x: 0.5, y: 0.02 }, hips: { zoom: 1.7, x: 0.4, y: 0.6 }, ankles: { zoom: 2.3, x: 0.72, y: 0.98 } };
 export const cropped: Crop = { zoom: 1.5, x: 0.5, y: 0 };
