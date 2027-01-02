@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -17,15 +17,14 @@ import type { AccountContext } from '../../src/lifecycle/types.js';
 import { runtimeRevocationGuard } from '../../src/purchases/notification.js';
 import { recoverAppleReceipt } from '../../src/purchases/recover-receipt.js';
 import { ApplePurchaseService } from '../../src/purchases/service.js';
-import { admissionSchema, initializeAuthority, prepareRelocatedAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import { RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
-import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
-import { fileDigest } from '../../src/runtime-modules/files.js';
 import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
-import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
-import { backupAndVerify, openStorage, type Sqlite } from '../../src/storage.js';
-import { deployment, emails, origin, provision, secret } from '../runtime-modules/fixture.js';
-import { copySeededStorageTemplate } from '../template-db.js';
+import { createSubjectEligibilityProvider } from '../../src/server.js';
+import { openStorage, type Sqlite } from '../../src/storage.js';
+import { deployment, type Deployment } from '../runtime-modules/fixture.js';
+import { hydrateAuthorityFiles, hydrateProvisionedDeployment, provisionedRuntimeDeployment, type ProvisionedRuntimeState } from '../runtime-modules/seeded-template.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
 
 const config: CommerceConfiguration = {
   apple: { bundleId: 'org.example.form', environment: 'Sandbox',
@@ -122,17 +121,6 @@ function stripeFixture() {
   return { ports, calls, posts, sign, event, complete, subscription, session, price };
 }
 
-type RelocatableRuntime = {
-  root: string;
-  configuration: RuntimeModulesConfiguration;
-  currentPath: string;
-  backupPath: string;
-  backupDigest: string;
-  runIndex: number;
-};
-
-let sharedRuntime: Promise<RelocatableRuntime> | null = null;
-
 async function openRuntimeStorage(configuration: RuntimeModulesConfiguration, dbPath: string) {
   const owner = new RuntimeOwner(configuration, dbPath);
   try {
@@ -158,73 +146,56 @@ async function openRuntimeStorage(configuration: RuntimeModulesConfiguration, db
   }
 }
 
-function getSharedRuntime(): Promise<RelocatableRuntime> {
-  return sharedRuntime ??= (async () => {
-    const root = mkdtempSync(join(homedir(), '.form-commerce-host-shared-'));
-    chmodSync(root, 0o700);
-    process.on('exit', () => { rmSync(root, { recursive: true, force: true }); });
-    mkdirSync(join(root, 'backups'), { mode: 0o700 });
-    const initialPath = join(root, 'main.sqlite');
-    await copySeededStorageTemplate(initialPath, 'runtime-seed-7', async templatePath => {
-      const template = await createServer({ dbPath: templatePath, baseURL: origin, secret,
-        registration: { mode: 'allowlist', emails: [...emails] } });
-      await template.close();
-    });
-    const configuration: RuntimeModulesConfiguration = {
-      version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
-      authorityId: randomUUID(), ownerUid: process.getuid!(), publicLifecycle: 'disabled',
-      communityLimiter: 'bounded-single-process-v1',
-    };
-    initializeAuthority({
-      configuration, mainPath: initialPath, expectedMainDigest: fileDigest(initialPath, configuration.ownerUid),
-      operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
-    });
-    const { owner, db } = await openRuntimeStorage(configuration, initialPath);
-    const backupPath = join(root, 'backups', 'clean-runtime16-stripe.sqlite');
-    try {
-      applyStripeWebMigration(db);
-      await backupAndVerify(db, backupPath);
-      owner.close(true);
-    } finally {
-      if (db.open) db.close();
-    }
-    const backupDigest = fileDigest(backupPath, configuration.ownerUid);
-    return { root, configuration, currentPath: initialPath, backupPath, backupDigest, runIndex: 0 };
-  })();
+async function hydrateCommerceStripeDeployment(d: Deployment): Promise<void> {
+  const state = await copySeededStorageTemplateWithState<ProvisionedRuntimeState>(
+    d.path,
+    'commerce-host-stripe-16',
+    async templatePath => {
+      const buildRoot = mkdtempSync(join(homedir(), '.form-commerce-host-seed-'));
+      chmodSync(buildRoot, 0o700);
+      try {
+        mkdirSync(join(buildRoot, 'backups'), { mode: 0o700 });
+        const mainPath = join(buildRoot, 'main.sqlite');
+        copyFileSync(d.path, mainPath);
+        chmodSync(mainPath, 0o600);
+        const buildDeployment: Deployment = {
+          root: buildRoot,
+          path: mainPath,
+          configuration: { ...d.configuration, authorityDirectory: join(buildRoot, 'authority') },
+          close: () => {},
+        };
+        await hydrateProvisionedDeployment(buildDeployment);
+        const { owner, db } = await openRuntimeStorage(buildDeployment.configuration, mainPath);
+        try {
+          applyStripeWebMigration(db);
+          owner.close(true);
+        } finally {
+          if (db.open) db.close();
+        }
+        copyFileSync(mainPath, templatePath);
+        chmodSync(templatePath, 0o600);
+        const authorityDirectory = buildDeployment.configuration.authorityDirectory;
+        return {
+          authorityId: buildDeployment.configuration.authorityId,
+          ledgerBase64: readFileSync(join(authorityDirectory, 'ledger.sqlite')).toString('base64'),
+          admission: JSON.parse(readFileSync(join(authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+          witness: JSON.parse(readFileSync(join(authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+        };
+      } finally {
+        rmSync(buildRoot, { recursive: true, force: true });
+      }
+    },
+  );
+  hydrateAuthorityFiles(d, state);
 }
 
 async function fixture(t: TestContext, options: { isolated?: boolean } = {}) {
-  let db: Sqlite;
-  let owner: RuntimeOwner;
-  let writer: ReturnType<typeof createCanonicalAccountWriter>;
-  if (options.isolated) {
-    const d = await deployment(t);
-    await provision(d);
-    const opened = await openRuntimeStorage(d.configuration, d.path);
-    ({ db, owner, writer } = opened);
-    t.after(() => {
-      try { owner.close(false); } finally { if (db.open) db.close(); }
-    });
-  } else {
-    const shared = await getSharedRuntime();
-    const previousPath = shared.currentPath;
-    const previous = admissionSchema.parse(JSON.parse(readFileSync(join(shared.configuration.authorityDirectory, 'admission.json'), 'utf8')));
-    const destination = join(shared.root, `run-${++shared.runIndex}.sqlite`);
-    prepareRelocatedAdmission({
-      configuration: shared.configuration, mainPath: previousPath, expectedMain: previous.main,
-      expectedGeneration: previous.databaseGeneration, expectedRevision: previous.revision,
-      expectedPredecessorDigest: previous.closedDigest, backupPath: shared.backupPath,
-      expectedBackupDigest: shared.backupDigest, destination, operationId: randomUUID(),
-      provenance: 'synthetic commerce host clean reset', oldWriterStopped: true,
-    });
-    shared.currentPath = destination;
-    rmSync(previousPath, { force: true });
-    const opened = await openRuntimeStorage(shared.configuration, destination);
-    ({ db, owner, writer } = opened);
-    t.after(() => {
-      try { owner.close(true); } finally { if (db.open) db.close(); }
-    });
-  }
+  const d = options.isolated ? await provisionedRuntimeDeployment(t) : await deployment(t);
+  if (!options.isolated) await hydrateCommerceStripeDeployment(d);
+  const { db, owner, writer } = await openRuntimeStorage(d.configuration, d.path);
+  t.after(() => {
+    try { owner.close(false); } finally { if (db.open) db.close(); }
+  });
   const stripe = stripeFixture();
   const bindings: CommerceBindings = { owner, writer, stripe: stripe.ports };
   const compose = () => createCommerceHost(db, config, bindings)!;

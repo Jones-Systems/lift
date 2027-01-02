@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
-import { migrations, openStorage, hash, schemaAfter, schemaOf, type Sqlite } from '../../src/storage.js';
+import { migrations, openStorage, hash, schemaAfter, schemaOf, type Migration, type Sqlite } from '../../src/storage.js';
+import { copySeededStorageTemplate } from '../template-db.js';
 import { composeAccountMigrations } from '../../src/lifecycle/composition.js';
 import { activityMigration } from '../../src/activity/migration.js';
 import { communityMigration } from '../../src/community/migration.js';
@@ -27,6 +29,26 @@ const historical15 = [...historical13, { version: usageMigrationVersion, sql: us
 
 const additions = { extension: communityExtensionMigration,
   board: { version: featureBoardMigrationVersion, sql: featureBoardMigrationSql } };
+const composed16 = composeAccountMigrations(activityMigration, communityMigration, additions);
+
+async function copyStorageCheckpoint(targetPath: string, version: 13 | 15 | 16 | 19, list: readonly Migration[]): Promise<void> {
+  await copySeededStorageTemplate(targetPath, `community-migrations-${version}`, async templatePath => {
+    const buildRoot = mkdtempSync(join(homedir(), '.form-community-migrations-seed-'));
+    chmodSync(buildRoot, 0o700);
+    try {
+      const workPath = join(buildRoot, 'main.sqlite');
+      if (version === 15) await copyStorageCheckpoint(workPath, 13, historical13);
+      else if (version === 16) await copyStorageCheckpoint(workPath, 15, historical15);
+      else if (version === 19) await copyStorageCheckpoint(workPath, 16, composed16);
+      const { db } = await openStorage(workPath, list);
+      db.close();
+      copyFileSync(workPath, templatePath);
+      chmodSync(templatePath, 0o600);
+    } finally {
+      rmSync(buildRoot, { recursive: true, force: true });
+    }
+  });
+}
 
 test('additive composition retains the exact original migrations and preserves SQL1–15 and appends exact Community16', () => {
   const baseline = composeAccountMigrations(activityMigration, communityMigration);
@@ -53,9 +75,10 @@ test('historical13/15 upgrade to current16 and every current16 storage reopens w
   const terminated = () => { cleanup(); process.exit(143); };
   process.once('SIGINT', interrupted); process.once('SIGTERM', terminated);
   try {
-    const selected = composeAccountMigrations(activityMigration, communityMigration, additions);
-    for (const initial of [historical13, historical15, selected]) {
+    const selected = composed16;
+    for (const [version, initial] of [[13, historical13], [15, historical15], [16, selected]] as const) {
       const path = join(root, `synthetic-${initial.length}.sqlite`);
+      await copyStorageCheckpoint(path, version, initial);
       const first = await openStorage(path, initial); db = first.db;
       const before = db.prepare('SELECT version,checksum,applied_at FROM form_migrations ORDER BY version').all();
       assert.equal(before.length, initial.length);
@@ -120,10 +143,11 @@ test('selected storage upgrades19 to exact20 once and rejects reopening with an 
   const interrupt = () => { cleanup(); process.exit(130); }, terminate = () => { cleanup(); process.exit(143); };
   process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
   try {
-    const base = composeAccountMigrations(activityMigration, communityMigration, additions);
+    const base = composed16;
     const previous = selectAccountModuleMigrations({ mode: 'source-only', modules: 'usage-bug-training-feedback-and-source-prescription' }, base);
     const selected = selectAccountModuleMigrations({ mode: 'source-only', modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, base);
     const path = join(root, 'synthetic.sqlite');
+    await copyStorageCheckpoint(path, 19, previous);
     const initial = await openStorage(path, previous); db = initial.db;
     const before = db.prepare('SELECT version,checksum,applied_at FROM form_migrations ORDER BY version').all();
     assert.equal(before.length, 19);
@@ -186,9 +210,10 @@ test('block history prevents a legacy server from opening retained content after
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'community-downgrade-'));
   const path = join(root, 'synthetic.sqlite');
-  const selected = composeAccountMigrations(activityMigration, communityMigration, additions);
+  const selected = composed16;
   let db: Sqlite | undefined;
   t.after(() => { if (db?.open) db.close(); rmSync(root, { recursive: true, force: true }); });
+  await copyStorageCheckpoint(path, 16, selected);
   db = (await openStorage(path, selected)).db;
   db.prepare("INSERT INTO community_blocks VALUES('pair','a','b',2,0,?,?)")
     .run('2026-10-01T00:00:00.000Z', '2026-10-02T00:00:00.000Z');
