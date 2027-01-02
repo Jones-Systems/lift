@@ -91,11 +91,11 @@
     },
     {
       "title": "Warm-up, which can be skipped",
-      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=warm"
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout"
     },
     {
       "title": "Workout",
-      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout"
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=move"
     },
     {
       "title": "Workout, the cues",

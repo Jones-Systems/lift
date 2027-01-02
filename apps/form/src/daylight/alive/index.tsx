@@ -7,6 +7,7 @@ import { screens as library } from '../../whole/areas/library';
 import { screens as today } from '../../whole/areas/today';
 import { screens as workout } from '../../whole/areas/workout';
 import { first as KEPT } from '../../whole/areas/snacks/keep';
+import { warmOver } from '../../whole/areas/workout/moves';
 import { addDays, TODAY } from '../../whole/core/dates';
 import type { ScreenDef, Screens } from '../../whole/core/screen';
 import { sporty, wearLetters } from '../shared/lettering/tokens';
@@ -46,7 +47,7 @@ const screens: Screens = {
   ...Object.fromEntries(Object.entries(pages).map(([name, Component]) => [name, as(shared[name], Component)])),
   'library-filter': { title: 'Filters', Component: Filters, place: 'sheet', tab: 'more', under: 'library' }, reasons: { title: 'What it’s for', Component: Reasons, place: 'sheet', tab: 'more', under: 'more' },
   today: as(today.today, Today),
-  workout: as(workout.workout, Workout), finish: as(workout.finish, Finish),
+  /* `move` is the first set, with the warm-up behind it. */ workout: as(workout.workout, Workout, { states: { ...workout.workout.states, move: (f) => warmOver(workout.workout.states!.start(f)) } }), finish: as(workout.finish, Finish),
   pause: as(workout.pause, Pause), change: as(workout.change, Change, { title: 'Change it' }), line: { title: 'Your workout', Component: WholeLine, place: 'sheet', under: 'workout', states: { start: later } }, last: { title: 'Every time', Component: Last, place: 'sheet', under: 'workout', sample: { id: 'goblet-squat' }, states: { start: later } },
   weight: as(workout.weight, () => <Amount what="load" />), reps: as(workout.reps, () => <Amount what="reps" />), seconds: as(workout.seconds, () => <Amount what="secs" />), 'hands-free': as(workout['hands-free'], HandsFree, { title: 'Coach me by voice' }),
   ready: { title: 'Workout', Component: Ready, place: 'page', tab: 'today', states: { hold: today.today.states!.hold, off: today.today.states!.off, empty: today.today.states!.empty } },
