@@ -20,7 +20,8 @@ export type Turn = Side | null;
 export const paceOf = (l: Lesson) => pace[l.id];
 /** Steps that say how to stand or what to hold. The try comes before the steps here, so these are said with it, in the same words. */
 const setUp: Partial<Record<LessonId, { steps: readonly number[]; /** The easier way needs them too. */ easy?: boolean }>> = { squat: { steps: [0] }, balance: { steps: [0, 2] }, pushup: { steps: [0], easy: true } };
-export const wordsFor = (l: Lesson, easy: boolean): readonly string[] => { const s = setUp[l.id]; return [...(s && (!easy || s.easy) ? s.steps.map((i) => l.steps[i]) : []), easy ? l.easier : l.doThis]; };
+/** An easier way that is only smaller still needs the movement itself said first. */
+export const wordsFor = (l: Lesson, easy: boolean): readonly string[] => { const s = setUp[l.id]; return [...(s && (!easy || s.easy) ? s.steps.map((i) => l.steps[i]) : []), ...(!easy || pace[l.id].less ? [l.doThis] : []), ...(easy ? [l.easier] : [])]; };
 export const repsOf = (l: Lesson, easy: boolean) => (easy ? pace[l.id].easyReps : undefined) ?? pace[l.id].reps;
 export const turnsOf = (l: Lesson): readonly Turn[] => (pace[l.id].sides ? ['right', 'left'] : [null]);
 export const secondsOf = (l: Lesson) => Math.round(l.seconds / turnsOf(l).length);

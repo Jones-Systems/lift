@@ -48,17 +48,17 @@ export function Lesson({ p }: { p: Params }) {
   const common = { testID: 'lesson', onBack: back, onClose: at === 'end' ? undefined : leave, turnOf: `${at}${turn}${at === 'why' ? line : ''}` }, title = <Txt role="bodyStrong" tone="action" style={styles.center}>{l.title}</Txt>;
 
   // The question, with the person at full height beside the answers.
-  if (at === 'guess') { const beside = Math.round(width * k.beside), person = (w: number, h: number) => <Figure w={w} h={h} beat={{ ...beat, marks: undefined, warm: false }} mode={l.stopFirst ? { is: 'holds', share: 0, side } : { is: 'plays', times: k.panelPlays }} />, answers = <Choices stacked onSky testID="guess" label={l.guess.ask} list={l.guess.answers.map((x) => ({ id: x, label: x }))} value={guess} onPick={(x) => { setGuess(x); setAt('ready'); }} />;
+  if (at === 'guess') { const person = (w: number, h: number) => <Figure w={w} h={h} beat={{ ...beat, marks: undefined, warm: false }} mode={l.stopFirst ? { is: 'holds', share: 0, side } : { is: 'plays', times: k.panelPlays }} />, answers = <Choices stacked onSky testID="guess" label={l.guess.ask} list={l.guess.answers.map((x) => ({ id: x, label: x }))} value={guess} onPick={(x) => { setGuess(x); setAt('ready'); }} />;
     return <Page {...common} look="sky" head={roomy ? null : title} onBack={undefined} foot={<Words><Word testID="skip" label="No guess, just try it" onPress={() => setAt('ready')} /></Words>}>
-      {roomy ? title : null}<Txt role={tight ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{l.guess.ask}</Txt>
-      {roomy ? <>{answers}{short ? null : <Fill>{(h) => person(inner, h)}</Fill>}</> : <Fill>{(h) => <><View style={[styles.person, { left: width - beside - size.gutter - k.nudge }]}>{person(width, h)}</View><View style={[styles.answers, { width: inner - beside + size.gutter + k.nudge }]}>{answers}</View></>}</Fill>}</Page>; }
+      {roomy && !short ? title : null}<Txt role={tight ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{l.guess.ask}</Txt>
+      {roomy ? <>{answers}{short ? null : <Fill>{(h) => person(inner, h)}</Fill>}</> : <Fill>{(h) => <><View style={[styles.person, { left: Math.round(width * k.aside) - size.gutter }]}>{person(width, h)}</View><View style={[styles.answers, { width: Math.round(width * k.answers) }]}>{answers}</View></>}</Fill>}</Page>; }
 
   // What to do, in short lines, with the person small in the corner. When to stop has its own place.
   if (at === 'ready') { const earlier = p.again && !turn && old[0] ? sayShort(l, old[0]) : null, stop = <StopLine lesson={l} />, first = l.stopFirst || tight, box = tight ? k.cornerSmall : k.corner;
     return <Page {...common} head={roomy ? null : title} foot={<>{quiet}<Button testID="start" label="Start" spoken={`Start${turnName ? `, ${turnName.toLowerCase()}` : ''}, ${secondsOf(l)} seconds`} onPress={() => begin()} /></>}>
       {first ? stop : null}
       <View style={styles.top}><View style={styles.fill}><Txt role={tight ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{turnName ? (turn ? `Now your ${turnName.toLowerCase()}` : `${turnName} first`) : 'Try it'}</Txt>{earlier ? <Txt tone="soft">{`${sayAgo(old[0].date)}: ${earlier}`}</Txt> : null}</View>
-        <View style={[styles.corner, { width: box, height: box }]}><Figure w={box} h={box} turns={false} beat={{ ...beat, marks: undefined, warm: false }} mode={{ is: 'holds', share: l.stopFirst ? 0 : 0.9, side }} /></View></View>
+        {roomy ? null : <View style={[styles.corner, { width: box, height: box }]}><Figure w={box} h={box} turns={false} beat={{ ...beat, marks: undefined, warm: false }} mode={{ is: 'holds', share: l.stopFirst ? 0 : 0.9, side }} /></View>}</View>
       <View style={styles.lines}>{linesOf(wordsFor(l, easy)).map((x) => <View key={x} style={styles.line}><View style={styles.dot} /><Txt style={styles.fill}>{x}</Txt></View>)}</View>
       <Txt><Txt role="bodyStrong" tone="action">Notice: </Txt>{`${l.notice[0].toLowerCase()}${l.notice.slice(1)}`}</Txt>
       {first ? null : stop}</Page>; }
@@ -69,7 +69,7 @@ export function Lesson({ p }: { p: Params }) {
       <View style={styles.time}><View accessible accessibilityRole="timer" accessibilityLabel={left === null ? 'Starting soon' : `${left} seconds left`}><Txt role={tight ? 'value' : 'stat'} tone="action" digits maxFontSizeMultiplier={1.5}>{left ?? secondsOf(l)}</Txt></View><Txt role="bodyStrong" digits accessibilityLiveRegion="polite" style={styles.fill}>{hold || stops ? 'Paused' : left === null ? 'Get in place' : count ? `${Math.min(reps, told.done + 1)} of ${reps}` : 'Nice and slow'}</Txt><Glass icon={hold ? 'play' : 'pause'} label={hold ? 'Keep going' : 'Pause'} testID="hold" onPress={() => setHold(!hold)} /></View>
       <Fill least={tight ? k.leastSmall : k.least} style={styles.bleed}>{(h) => <Figure w={width} h={h} beat={beat} mode={mode} tell={setTold} ringed />}</Fill>
       {beat.warm ? <MuscleKey /> : null}
-      {stops ? <StopLine lesson={l} /> : <Txt role="sectionTitle" style={styles.center}>{l.notice}</Txt>}
+      {stops ? <StopLine lesson={l} /> : <Txt role={short || l.notice.length > k.long ? 'bodyStrong' : 'sectionTitle'} style={styles.center}><Txt role={short || l.notice.length > k.long ? 'bodyStrong' : 'sectionTitle'} tone="action">Notice: </Txt>{`${l.notice[0].toLowerCase()}${l.notice.slice(1)}`}</Txt>}
       <Tap testID="stops" open={stops} label={stops ? 'Keep going' : 'When to stop'} onPress={() => setStops(!stops)} style={styles.stops}><Txt role="bodyStrong" tone="care">{stops ? 'Keep going' : 'When to stop'}</Txt></Tap></Page>; }
 
   // What they noticed: on the body itself, or a close look at the part it's about.
@@ -86,8 +86,8 @@ export function Lesson({ p }: { p: Params }) {
   if (at === 'why') {
     const ends = line >= ideas.length, along = <Along at={Math.max(1, line)} of={ideas.length} />, foot = <>{chair && seen && line <= 1 ? <Words><Word testID="try-chair" tone="action" label="Try it from a chair" onPress={retry} /></Words> : null}<Button testID={ends ? 'finish' : 'next'} label={ends ? 'The one thing to keep' : line === 0 ? 'See why' : 'Go on'} onPress={ends ? done : () => setLine(line + 1)} /></>;
     // Their own answer, alone. Two sides stand next to each other.
-    if (!idea) return <Page {...common} look="leaf" foot={foot}><View testID="line-said" accessibilityLiveRegion="polite" style={two ? undefined : styles.middle}><Txt role={tight ? 'exerciseTitle' : 'display'} accessibilityRole="header">{said}</Txt></View>
-      {two ? <Fill style={styles.bleed}>{(h) => <View style={styles.low}><Both said w={width} h={Math.max(k.leastSmall, Math.min(width, h - (roomy ? k.corner : k.cornerSmall)))} lesson={l} got={got} /></View>}</Fill> : null}</Page>;
+    if (!idea) return <Page {...common} look="leaf" foot={foot}><View testID="line-said" accessibilityLiveRegion="polite" style={two ? undefined : styles.middle}><Txt role={tight ? 'sectionTitle' : 'display'} accessibilityRole="header">{said}</Txt></View>
+      {two ? <Fill least={k.leastSmall + (roomy ? k.corner : k.cornerSmall)} style={styles.bleed}>{(h) => <View style={styles.low}><Both said w={width} h={Math.max(k.leastSmall, Math.min(width, h - (roomy ? k.corner : k.cornerSmall)))} lesson={l} got={got} /></View>}</Fill> : null}</Page>;
     const long = idea.text.length > k.longer || tight;
     return <Page {...common} head={along} foot={foot}>
       {said && !alone ? <Txt role="bodyStrong" tone="action">{said}</Txt> : null}

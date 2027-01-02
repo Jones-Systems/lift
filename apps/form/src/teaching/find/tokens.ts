@@ -1,8 +1,8 @@
 // Exact sizes of "Start with your own body". Colors come from `useLook().c` and `daylight/shared/tokens`.
 export const k = {
   /** The least height a person gets when a page is full. */ least: 170, leastSmall: 130,
-  /** Shares of the width: the person beside the answers, and beside the question on the panel. */ beside: 0.6, panel: 0.44, panelHigh: 232, panelFirst: 196, panelSmall: 120, /** The small person while someone reads what to do. */ corner: 128, cornerSmall: 96, /** The open part in past lessons. */ part: 116, partHigh: 148, pairHigh: 128, /** More letters than this read better smaller. */ long: 34, longer: 90,
-  /** The finish: how much of the screen the line to keep stands on, and the buttons above it. */ keep: 0.4, headHigh: 108, nudge: 8,
+  /** Shares of the width: the person beside the answers, and beside the question on the panel. */ aside: 0.17, answers: 0.36, panel: 0.44, panelNarrow: 0.34, panelHigh: 232, panelFirst: 196, panelSmall: 120, /** The small person while someone reads what to do. */ corner: 128, cornerSmall: 96, /** The open part in past lessons. */ part: 116, partHigh: 148, pairHigh: 128, /** More letters than this read better smaller. */ long: 34, longer: 90,
+  /** The finish: how much of the screen the line to keep stands on, and the buttons above it. */ keep: 0.4, headHigh: 108,
   disc: 0.46, discWide: 0.44, ring: 6, lead: 4, tick: 50, slip: 1500, goes: 700, panelPlays: 2, out: 2.4, close: 2.1, tagHigh: 48, tagsFrom: 40, tagEdge: 14, lead2: 2, dot: 5, letter: 9, hangs: 0.62, along: 160, few: 3, line: 2.5,
 } as const;
 export const sizes = {

@@ -61,8 +61,8 @@ export function Fill({ least = k.least, style, children }: { least?: number; sty
 }
 /** Both sides next to each other, each one as far as it went. The same picture, the same size and the same color for both. */
 export function Both({ w, h, lesson, got, said }: { w: number; h: number; lesson: Lesson; got: Got; /** Says under each one what it did. */ said?: boolean }) {
-  const styles = useStyles(), list = bySide(lesson, got) ?? [];
-  return <View testID="both-sides" style={styles.pair}>{list.map((x) => <View key={`${x.side}-${x.id}`} style={styles.side}><Half lesson={lesson} side={x.side} id={x.id} w={w / 2} h={h} say={`${x.side === 'left' ? 'Left' : 'Right'}. ${x.word}`} />{said ? <View accessible accessibilityLabel={`${x.side}, ${x.word}`} style={styles.side}><Txt tone="soft">{x.side === 'left' ? 'Left' : 'Right'}</Txt><Txt role="sectionTitle" style={styles.center}>{x.word}</Txt></View> : null}</View>)}</View>;
+  const styles = useStyles(), { short, roomy } = useLook(), list = bySide(lesson, got) ?? [];
+  return <View testID="both-sides" style={styles.pair}>{list.map((x) => <View key={`${x.side}-${x.id}`} style={styles.side}><Half lesson={lesson} side={x.side} id={x.id} w={w / 2} h={h} say={`${x.side === 'left' ? 'Left' : 'Right'}. ${x.word}`} />{said ? <View accessible accessibilityLabel={`${x.side}, ${x.word}`} style={styles.side}><Txt tone="soft">{x.side === 'left' ? 'Left' : 'Right'}</Txt><Txt role={short || roomy ? 'bodyStrong' : 'sectionTitle'} style={styles.center}>{x.word}</Txt></View> : null}</View>)}</View>;
 }
 function Half({ lesson, side, id, w, h, say }: { lesson: Lesson; side: Side; id?: string; w: number; h: number; say: string }) {
   const beat = tryFor(lesson, side, false), { phase } = usePhase(beat, { is: 'holds', share: id ? reached[id] ?? 0 : 0, side });
@@ -74,9 +74,9 @@ function Half({ lesson, side, id, w, h, say }: { lesson: Lesson; side: Side; id?
 export type Choice = { id: string; label: string };
 const fits = (list: readonly Choice[], width: number, scale: number) => { const each = (width - size.gutter * 2 - space.s8 * (list.length - 1)) / list.length; return list.every((x) => wordsWide(x.label, scale, k.letter) + space.s12 * 2 <= each); };
 /** A few large plain answers, side by side when the words fit. None of them looks like the right one. */
-export function Choices({ list, value, onPick, label, testID, stacked, onSky }: { list: readonly Choice[]; value?: string; onPick: (id: string) => void; label: string; testID: string; /** Always one under the other. */ stacked?: boolean; /** White, for standing on color. */ onSky?: boolean }) {
-  const styles = useStyles(), { width, scale } = useLook(), row = !stacked && fits(list, width, scale);
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={row ? styles.across : styles.down}>{list.map((x, i) => { const on = x.id === value; return <Tap key={x.id} role="radio" chosen={on} testID={`${testID}-${i}`} label={x.label} onPress={() => onPick(x.id)} down={styles.answerDown} style={[styles.answer, row && styles.fill, onSky && styles.onSky, on && styles.answerOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} style={styles.center}>{x.label}</Txt></Tap>; })}</View>;
+export function Choices({ list, value, onPick, label, testID, stacked, onSky, folds }: { /** Two beside each other and the rest below, on a narrow phone. */ folds?: boolean; list: readonly Choice[]; value?: string; onPick: (id: string) => void; label: string; testID: string; /** Always one under the other. */ stacked?: boolean; /** White, for standing on color. */ onSky?: boolean }) {
+  const styles = useStyles(), { width, scale } = useLook(), row = !stacked && fits(list, width, scale), fold = !!folds && !row && fits(list.slice(0, 2), width, scale);
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={row || fold ? styles.across : styles.down}>{list.map((x, i) => { const on = x.id === value; return <Tap key={x.id} role="radio" chosen={on} testID={`${testID}-${i}`} label={x.label} onPress={() => onPick(x.id)} down={styles.answerDown} style={[styles.answer, row && styles.fill, fold && styles.half, onSky && styles.onSky, on && styles.answerOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} style={styles.center}>{x.label}</Txt></Tap>; })}</View>;
 }
 /** An answer that is a place on the body. `up` moves it from there toward the shoulder. */
 export type Place = { id: string; label: string; at: Joint; side: Side; up?: number };
@@ -111,11 +111,11 @@ export function Word({ label, onPress, testID, tone = 'soft', icon, on }: { labe
 }
 export function Words({ children }: { children: ReactNode }) { return <View style={useStyles().words}>{children}</View>; }
 
-export const useStyles = makeStyles(({ c, narrow }) => ({
+export const useStyles = makeStyles(({ c, narrow, short }) => ({
   fill: { flex: 1 }, rest: { flexGrow: 1, flexShrink: 0 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' as const }, pair: { flexDirection: 'row' }, side: { flex: 1, alignItems: 'center' },
-  across: { flexDirection: 'row', gap: space.s8 }, down: { gap: space.s8 }, answer: { ...sizes.answer, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: space.s8 }, onSky: { backgroundColor: c.panel }, answerDown: { backgroundColor: c.quietDown }, answerOn: { backgroundColor: c.action },
+  across: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, half: { flexGrow: 1, flexBasis: '40%' }, down: { gap: space.s8 }, answer: { ...sizes.answer, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: space.s8 }, onSky: { backgroundColor: c.panel }, answerDown: { backgroundColor: c.quietDown }, answerOn: { backgroundColor: c.action },
   tagLeft: { left: k.tagEdge }, tagRight: { right: k.tagEdge }, tag: { position: 'absolute', ...sizes.tag, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s16 },
-  page: { flex: 1, backgroundColor: c.page, overflow: 'hidden' }, leaf: { backgroundColor: rich.wash.leafDeep }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: space.s12, paddingBottom: space.s8 }, middle: { flex: 1, minWidth: 0, alignItems: 'center' }, body: { flexGrow: 1, paddingHorizontal: size.gutter, gap: space.s16 }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8 },
+  page: { flex: 1, backgroundColor: c.page, overflow: 'hidden' }, leaf: { backgroundColor: rich.wash.leafDeep }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: space.s12, paddingBottom: space.s8 }, middle: { flex: 1, minWidth: 0, alignItems: 'center' }, body: { flexGrow: 1, paddingHorizontal: size.gutter, gap: short ? space.s12 : space.s16 }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8 },
   along: { flexDirection: 'row', gap: space.s4, width: '100%', maxWidth: k.along }, bit: { ...sizes.bit, flex: 1, backgroundColor: c.line }, bitOn: { backgroundColor: c.action },
   word: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8 }, words: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: narrow ? space.s2 : space.s16 },
 }));
