@@ -6,7 +6,7 @@ import { sayAnswer } from '../core/lessons';
 import type { NoteOf } from '../core/keep';
 import { gentle, gentleBoth } from './gentle';
 
-const head: readonly Show[] = ['line-tall', 'line-held', gentle.sitTall], knee: readonly Show[] = ['ankle-wall', 'ankle-stiff', 'hip-lift', 'one-leg'], ankle: readonly Show[] = ['hip-turn', 'side-foot', gentle.footBack, gentle.kneeStraight], heel: readonly Show[] = ['side-heels', 'side-heels-even', 'calf-raise'], hands: readonly Show[] = ['arms-up', 'arms-up-left', 'arms-slide', 'overhead-press'], chest: readonly Show[] = ['push-up', 'wall-push-up', 'incline-push-up', 'knee-push-up'];
+const head: readonly Show[] = ['line-tall', 'line-held', gentle.sitTall, gentle.tip], knee: readonly Show[] = ['ankle-wall', 'ankle-stiff', 'hip-lift', 'one-leg'], ankle: readonly Show[] = ['hip-turn', 'side-foot', gentle.footBack, gentle.kneeStraight], heel: readonly Show[] = ['side-heels', 'side-heels-even', 'calf-raise'], hands: readonly Show[] = ['arms-up', 'arms-up-left', 'arms-slide', 'overhead-press', gentle.armUp], chest: readonly Show[] = ['push-up', 'wall-push-up', 'incline-push-up', 'knee-push-up'];
 /** The place on the body a finger takes hold of. */
 export const jointOf = (show: Show): Joint => (head.includes(show) ? 'head' : knee.includes(show) ? 'knee' : ankle.includes(show) ? 'ankle' : heel.includes(show) ? 'heel' : hands.includes(show) ? 'grip' : chest.includes(show) ? 'shoulder' : 'pelvis');
 /** What to do with it, for a movement the lesson has no words for. */
@@ -20,8 +20,9 @@ export function pullOf(l: Lesson, chair: boolean): Pull {
   if (chair && l.gentler) return { show: l.gentler.show, at: jointOf(l.gentler.show), word: wordOf(l.gentler.show), low: 'Standing', mid: 'On the way down', high: 'Sitting', marks: l.gentler.marks, face: l.gentler.face };
   return l.pull ?? { show: l.main.show, at: jointOf(l.main.show), word: wordOf(l.main.show), low: 'The start', mid: 'On the way', high: 'All the way', marks: l.main.marks, face: l.main.face };
 }
-/** The easier way, done by the person. */
-export const gentlerOf = (l: Lesson): Beat => l.gentler ?? (l.id === 'ankles' ? { show: gentle.footBack, marks: [{ kind: 'spot', at: 'heel', good: true }] } : l.id === 'sides' ? { show: gentle.kneeStraight } : l.id === 'lineup' ? { show: gentle.sitTall } : l.tryIt);
+/** The easier way, done by the person: the same thing the words ask for. */
+const easier: Partial<Record<Lesson['id'], Beat>> = { ankles: { show: gentle.footBack, marks: [{ kind: 'spot', at: 'heel', good: true }] }, sides: { show: gentle.kneeStraight }, 'good-form': { show: gentle.kneeStraight }, lineup: { show: gentle.sitTall }, 'sides-time': { show: gentle.sitTall }, hinge: { show: gentle.tip }, shoulders: { show: gentle.armUp } };
+export const gentlerOf = (l: Lesson): Beat => easier[l.id] ?? l.gentler ?? l.tryIt;
 /** How far along the person goes to show what someone said about themselves. Not a measure of anyone. */
 export function poseOf(answer: string | undefined): { share: number; side?: Side } | null {
   if (!answer) return null; const share: Record<string, number> = { touch: 1, close: 0.74, far: 0.42, yes: 1, all: 1, most: 0.7, little: 0.5, lot: 1, no: 0.3, none: 0.12, almost: 0.7, down: 1, unsure: 0.5, work: 1, arm: 1, waist: 1, hip: 1 };

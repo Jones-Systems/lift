@@ -15,7 +15,7 @@ import { k, sizes, tone } from './tokens';
 /** The part of the screen that is left for the person, once the words have taken theirs. */
 export type Zone = { y: number; h: number };
 /** The person's picture never changes size. It is moved and scaled as a whole, so a body can walk across the screen without a jump. */
-export function useStageSize() { const { height } = useWindowDimensions(), look = useLook(), { top } = useSpot(); return { w: look.width, h: Math.round(height * (look.roomy ? k.bodyRoomy : look.short ? k.bodyShort : k.body)), above: top + (look.short ? k.top / 2 : k.top), /** Where words can begin, under the close button. */ head: top + size.target + space.s4, high: height, /** Large words on a small phone: no room for both. */ full: look.short && look.roomy }; }
+export function useStageSize() { const { height } = useWindowDimensions(), look = useLook(), { top } = useSpot(); return { w: look.width, h: Math.round(height * (look.roomy && look.short ? k.bodyFull : look.roomy ? k.bodyRoomy : look.short ? k.bodyShort : k.body)), above: top + (look.short ? k.top / 2 : k.top), /** Where words can begin, under the close button. */ head: top + size.target + space.s4, high: height, /** Large words on a small phone: no room for both. */ full: look.short && look.roomy }; }
 type Put = { x: number; y: number; s: number; on: number };
 function usePlaces(zone: Zone | null) {
   const { w, h, above, head, high, full } = useStageSize(), { short, roomy } = useLook(), z = zone ?? { y: above, h: high - above - k.footRoom }, end = z.y + z.h, middle = above + h / 2;

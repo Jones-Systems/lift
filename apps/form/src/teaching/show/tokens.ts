@@ -4,7 +4,7 @@ import { rich } from '../../daylight/shared/tokens';
 /** What lies behind each part: aqua and green while the person moves, sand while you read when to stop, white for your own answers. */
 export const tone = { aqua: rich.wash.aquaDeep, sky: rich.wash.aqua, leaf: rich.wash.leafDeep, mint: rich.wash.leaf, sun: rich.wash.sun, glow: rich.wash.glow } as const;
 export const k = {
-  /** How much of the screen's height the person's picture is. */ body: 0.56, bodyShort: 0.43, bodyRoomy: 0.36,
+  /** How much of the screen's height the person's picture is. */ body: 0.56, bodyShort: 0.43, bodyRoomy: 0.36, bodyFull: 0.3,
   /** Where the person goes, as a share of the screen's width, and how large. */ aside: 0.72, tall: 1.16, tallShort: 1.1, under: 0.98, pairAt: [0.25, 0.75], pair: 0.76, pairShort: 0.94, pairUp: 0.4, corner: 0.38, cornerRoomy: 0.4, endAt: 0.68, end: 0.94, joint: 0.56, clear: 0.72, smallBody: 330, goes: 620, comes: 420, circle: 0.62, circleAt: 0.56, footRoom: 128, half: 0.47,
   /** A step is said by now at the latest. */ said: 2600, /** Words beside the person, this wide. */ column: 0.46, /** More letters than this read better a little smaller. */ columnLong: 84, brief: 52, long: 100, ends: 2,
   panel: 0.31, panelAsk: 0.27, panelShort: 0.38, panelShortAsk: 0.3, panelRoomy: 0.2, panelAt: 0.22, panelWords: 0.5, page: 0.54, pageShort: 0.5, move: 0.46,
