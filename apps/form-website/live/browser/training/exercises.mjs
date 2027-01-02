@@ -105,53 +105,154 @@ export function exerciseFields(data) {
   return body
 }
 
+// The landing page figure is a build-time asset, outside the served browser modules.
+const squat = `<svg viewBox="0 0 320 168" aria-hidden="true" focusable="false"><path fill="var(--form-art-mat)" d="M24 146C19 132 62 121 150 119C226 117 296 112 305 122C313 133 291 149 216 155C142 161 30 159 24 146Z"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-trousers)" stroke-width="23" d="M151 94L127 114"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-trousers)" stroke-width="18" d="M127 114L135 139"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-trousers)" stroke-width="23" d="M156 94L198 116"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-trousers)" stroke-width="18" d="M198 116L204 139"/><path stroke-linecap="round" stroke-linejoin="round" fill="var(--form-art-trousers)" d="M136 92C136 84 146 80 158 81C168 82 172 88 170 96C168 104 158 107 149 106C140 105 136 100 136 92Z"/><rect stroke-linecap="round" stroke-linejoin="round" x="119" y="138" width="32" height="10" rx="5" fill="var(--form-art-shoe)"/><rect stroke-linecap="round" stroke-linejoin="round" x="192" y="138" width="32" height="10" rx="5" fill="var(--form-art-shoe)"/><path stroke-linecap="round" stroke-linejoin="round" fill="var(--form-art-shirt)" stroke="var(--form-art-shirt)" stroke-width="6" d="M161 49C171 44 183 45 190 51L183 89C171 95 153 96 140 91Z"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-skin)" stroke-width="9" d="M181 40L178 48"/><circle stroke-linecap="round" stroke-linejoin="round" cx="184" cy="31" r="14" fill="var(--form-art-skin)"/><path stroke-linecap="round" stroke-linejoin="round" fill="var(--form-art-shoe)" d="M170 30C170 21 177 16 186 17C193 18 197 22 198 27C191 25 184 26 178 30C176 34 175 38 173 40C171 37 170 34 170 30Z"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-shirt)" stroke-width="14" d="M176 57L188 77"/><path stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="var(--form-art-skin)" stroke-width="11" d="M189 79L199 66"/><rect stroke-linecap="round" stroke-linejoin="round" x="190" y="57" width="7" height="14" rx="2" fill="var(--form-art-shoe)"/><rect stroke-linecap="round" stroke-linejoin="round" x="207" y="57" width="7" height="14" rx="2" fill="var(--form-art-shoe)"/><rect stroke-linecap="round" stroke-linejoin="round" x="196" y="62" width="12" height="4" fill="var(--form-art-shoe)"/><circle stroke-linecap="round" stroke-linejoin="round" cx="202" cy="65" r="5.5" fill="var(--form-art-skin)"/></svg>`
+
+export function exerciseTags(item) {
+  if (item.id.startsWith('cx_')) return {pattern:item.movementPattern ?? '',equipment:item.equipment ?? []}
+  const groups = [
+    ['Squat',/squat|leg-press/],['Hinge',/hinge|deadlift|bridge/],['Pull',/row|pull/],
+    ['Push',/press|push-up|overhead/],['Core',/bird-dog|dead-bug/],['Balance',/march/]
+  ]
+  const label = item.loadLabel ?? ''
+  const equipment = /dumbbell/i.test(label)?'Dumbbell':/whole bar/i.test(label)?'Barbell':label.split(';')[0].replace(' setting','')
+  return {pattern:groups.find(([,match]) => match.test(item.id))?.[0] ?? 'Isolation',equipment:[equipment].filter(Boolean)}
+}
+
+// Decorative movement symbols. Custom movements use a neutral standing figure.
+export function exerciseFigure(item) {
+  const pattern = item && !item.id.startsWith('cx_') && exerciseTags(item).pattern
+  const pose = item?.id==='floor-press' ? 'floor' : pattern==='Hinge' || pattern==='Pull' ? 'hinge' :
+    pattern==='Push' ? 'reach' : pattern==='Core' ? 'balance' : 'stand'
+  const [head,torso,arms,legs] = {
+    floor:[[77,119],'M112 115L160 115','M112 98V56M134 101V56','M173 119L209 83L235 133M166 119L199 88L216 133'],
+    stand:[[160,25],'M160 52V87','M137 59L130 90M183 59L190 90','M151 94L140 138M169 94L180 138'],
+    reach:[[160,36],'M160 62V92','M138 63L125 45L133 20M182 63L195 45L187 20','M151 94L140 138M169 94L180 138'],
+    hinge:[[202,55],'M178 66L146 86','M176 70L180 106M192 69L202 98','M145 92L130 113L127 138M151 92L176 111L175 138'],
+    balance:[[157,25],'M157 52V87','M134 56L96 47M180 56L218 47','M151 94L140 138M166 94L196 98L198 127']
+  }[pose]
+  const [x,y] = head
+  const svg = pattern==='Squat' ? squat : `<svg viewBox="0 0 320 168" aria-hidden="true">
+    <ellipse cx="160" cy="141" rx="134" ry="18" fill="var(--form-art-mat)"/>
+    <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="${legs}" stroke="var(--form-art-trousers)" stroke-width="20"/>
+      <path d="${arms}" stroke="var(--form-art-skin)" stroke-width="12"/>
+      <path d="${torso}" stroke="var(--form-art-shirt)" stroke-width="40"/>
+      ${pose==='floor'?'<path d="M98 54H148" stroke="var(--form-art-shoe)" stroke-width="9"/>':''}
+      <circle cx="${x}" cy="${y}" r="15" fill="var(--form-art-skin)"/>
+      <path d="M${x-14} ${y+4}q-4 -23 16 -20q10 0 14 10q-23 -4 -30 10" fill="var(--form-art-shoe)"/>
+    </g></svg>`
+  return '<div class="tr-figure" aria-hidden="true">'+svg+'</div>'
+}
+
+export function exerciseEditor(panel,ctx,item,onSaved) {
+  panel.innerHTML = exerciseForm(item)
+  const form = panel.querySelector('form')
+  let last, key, saving = false
+  async function save(retire) {
+    if (saving || (retire && !confirm('Retire this exercise? You can’t add it to new plans. Past workouts stay.'))) return
+    saving = form.inert = true
+    const dialog = panel.closest('dialog')
+    if (dialog) { dialog.oncancel = e => e.preventDefault(); dialog.querySelector(':scope > button').disabled = true }
+    try {
+      const body = retire ? null : exerciseFields(new FormData(form))
+      if (last!==JSON.stringify(body)) { last = JSON.stringify(body); key = crypto.randomUUID() }
+      const result = await ctx.request(...customCommand(item?.id?item:null,body,key))
+      onSaved(result)
+    } catch (error) {
+      form.querySelector('[role=alert]').textContent = error.status===409?'Exercise changed. Reload to review it.':
+        error.message==='invalid_request'?'Check your defaults, tags and cues.':error.message || 'Couldn’t save. Try again.'
+    } finally {
+      saving = form.inert = false
+      if (dialog) { dialog.oncancel = null; dialog.querySelector(':scope > button').disabled = false }
+    }
+  }
+  form.onsubmit = e => { e.preventDefault(); save(false) }
+  const retire = form.querySelector('[type=button]')
+  if (retire) retire.onclick = () => save(true)
+}
+
 export async function exercises(root,ctx) {
   const all = await catalog(ctx)
-  root.innerHTML = `<div class="tr-split"><section class="tr-stack"><h2>Exercises</h2>
+  root.innerHTML = `<div class="tr-stack"><div class="tr-row tr-between"><h2>Exercises</h2>
+    <button class="tr-primary" data-create>Create exercise</button></div>
     <label>Search exercises<input type="search" placeholder="Name, muscle or equipment"></label>
-    <button class="tr-primary">Create exercise</button><output></output><div class="tr-stack"></div></section>
-    <section class="tr-card">Select an exercise to see its cues.</section></div>`
-  const input = root.querySelector('input'), list = root.querySelector('section div'), panel = root.querySelector('.tr-card')
+    <div class="tr-row tr-filters"><select class="pill" aria-label="Movement pattern"></select>
+      <select class="pill" aria-label="Equipment"></select><button class="pill" aria-pressed="false">Custom only</button>
+      <button data-clear>Clear filters</button><output aria-live="polite"></output></div>
+    <div class="tr-split"><section class="tr-stack tr-results"></section>
+    <section class="tr-card tr-exercise"></section></div></div>`
+  const input = root.querySelector('input'), list = root.querySelector('section'), panel = root.querySelector('.tr-exercise')
+  const [pattern,equipment,customOnly] = root.querySelectorAll('.pill')
+  let current
+  function filters() {
+    const tags = all.map(exerciseTags)
+    for (const [select,label,values] of [[pattern,'Movement pattern',tags.map(x => x.pattern)],[equipment,'Equipment',tags.flatMap(x => x.equipment)]]) {
+      const value = select.value
+      select.innerHTML = `<option value="">${label}</option>`+[...new Set(values.filter(Boolean))].sort().map(x =>
+        `<option ${x===value?'selected':''}>${h(x)}</option>`).join('')
+    }
+  }
   function search() {
     const q = input.value.trim().toLowerCase()
-    const matches = all.filter(x => [x.name,x.equipment,x.muscleGroups,x.movementPattern].join(' ').toLowerCase().includes(q))
-    root.querySelector('output').textContent = matches.length ? matches.length+(matches.length===1?' exercise':' exercises') : 'No matching exercises'
-    list.innerHTML = matches.map((x,i) => `<button data-index="${i}">${h(x.name)} · ${x.id.startsWith('cx_')?'Yours':'Form'}${x.retired?' · Retired':''}</button>`).join('')
-    list.onclick = e => { if (e.target.dataset.index) open(matches[e.target.dataset.index]) }
+    const matches = all.filter(x => {
+      const tags = exerciseTags(x)
+      return (customOnly.getAttribute('aria-pressed')!=='true' || x.id.startsWith('cx_')) &&
+        (!pattern.value || pattern.value===tags.pattern) && (!equipment.value || tags.equipment.includes(equipment.value)) &&
+        [x.name,tags.equipment,x.muscleGroups,tags.pattern].join(' ').toLowerCase().includes(q)
+    })
+    root.querySelector('output').textContent = matches.length+(matches.length===1?' exercise':' exercises')
+    list.innerHTML = matches.map((x,i) => `<button data-id="${h(x.id)}" data-index="${i}" aria-pressed="${current===x}">
+      ${h(x.name)}<small>${h(exerciseTags(x).equipment.join(', '))} ${x.id.startsWith('cx_')?'· Yours':''}${x.retired?' · Retired':''}</small></button>`).join('') ||
+      '<p>No matching exercises. Try a different name or clear the filters.</p>'
+    if (!panel.querySelector('form.tr-stack') && !matches.includes(current)) open(matches[0],false)
+    list.onclick = e => {
+      const button = e.target.closest('button')
+      if (button) open(matches[button.dataset.index])
+    }
   }
-  function open(item) {
-    panel.innerHTML = '<h2 tabindex="-1">'+h(item?.name || 'New exercise')+'</h2>'
-    panel.querySelector('h2').focus()
-    if (item?.id && !item.id.startsWith('cx_')) {
-      panel.insertAdjacentHTML('beforeend',constraints(item)+'<div></div><button>Make my own version</button>')
+  function open(item,focus = true) {
+    current = item
+    list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.id===item?.id)))
+    if (!item) { panel.textContent = 'Select an exercise to see its cues.'; return }
+    panel.innerHTML = '<h2 tabindex="-1">'+h(item.name || 'New exercise')+'</h2>'
+    if (focus) panel.querySelector('h2').focus()
+    if (item.id) panel.insertAdjacentHTML('beforeend',exerciseFigure(item)+constraints(item))
+    if (item.id && !item.id.startsWith('cx_')) {
+      panel.insertAdjacentHTML('beforeend','<div data-cues></div><button>Make my own version</button>')
       panel.querySelector('button').onclick = () => open({ name:item.name,loadLabel:item.loadLabel,cues:item.cues.filter(c => !c.required) })
-      cueEditor(panel.querySelector('div'),ctx,item)
+      cueEditor(panel.querySelector('[data-cues]'),ctx,item)
       return
     }
-    if (item?.retired) { panel.insertAdjacentHTML('beforeend','<p>Retired · Past workouts are preserved.</p>'); return }
-    panel.insertAdjacentHTML('beforeend',exerciseForm(item))
-    const form = panel.querySelector('form')
-    let last, key, saving = false
-    async function save(retire) {
-      if (saving || (retire && !confirm('Retire this exercise? You can’t add it to new plans. Past workouts stay.'))) return
-      saving = true
-      try {
-        const body = retire ? null : exerciseFields(new FormData(form))
-        if (last !== JSON.stringify(body)) { last = JSON.stringify(body); key = crypto.randomUUID() }
-        const result = await ctx.request(...customCommand(item?.id ? item : null,body,key))
-        const i = all.findIndex(x => x.id===result.id)
-        if (i<0) all.push(result)
-        else all[i] = result
-        search()
-        if (panel.contains(form)) open(result)
-      } catch (error) { form.querySelector('[role=alert]').textContent = error.message || 'Couldn’t save. Try again.' }
-      finally { saving = false }
-    }
-    form.onsubmit = e => { e.preventDefault(); save(false) }
-    const retire = form.querySelector('[type=button]')
-    if (retire) retire.onclick = () => save(true)
+    if (item.id) {
+      panel.insertAdjacentHTML('beforeend',`<p>${h(item.description)}</p>${item.cues.map(c => '<p>'+h(c)+'</p>').join('')}`)
+      if (item.retired) { panel.insertAdjacentHTML('beforeend','<p>Retired · Past workouts are preserved.</p>'); return }
+      panel.insertAdjacentHTML('beforeend','<button>Edit exercise</button><a href="/app/plans/">Use in a plan</a>')
+      panel.querySelector('button').onclick = () => edit(item)
+    } else edit(item)
   }
-  root.querySelector('button').onclick = () => open({ name:input.value.trim() })
-  input.oninput = search
+  function edit(item) {
+    panel.innerHTML = '<h2 tabindex="-1">'+(item.id?'Edit exercise':'New exercise')+'</h2><div></div><button>Cancel</button>'
+    panel.querySelector('button').onclick = () => { panel.replaceChildren(); open(item.id?item:undefined); search() }
+    exerciseEditor(panel.querySelector('div'),ctx,item,result => {
+      const i = all.findIndex(x => x.id===result.id)
+      if (i<0) all.push(result)
+      else all[i] = result
+      filters()
+      clear()
+      open(result)
+    })
+    panel.querySelector('input').focus()
+  }
+  function clear() {
+    input.value = pattern.value = equipment.value = ''
+    customOnly.setAttribute('aria-pressed','false')
+    search()
+  }
+  root.querySelector('[data-create]').onclick = () => open({name:input.value.trim()})
+  root.querySelector('[data-clear]').onclick = clear
+  customOnly.onclick = () => { customOnly.setAttribute('aria-pressed',String(customOnly.getAttribute('aria-pressed')!=='true')); search() }
+  pattern.onchange = equipment.onchange = input.oninput = search
+  filters()
   search()
 }
