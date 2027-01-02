@@ -63,10 +63,6 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=hold"
     },
     {
-      "title": "Change the workout",
-      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=word&kind=now"
-    },
-    {
       "title": "Paused",
       "path": "?gallery=1&page=daylight&chrome=0&v=words&at=pause"
     },

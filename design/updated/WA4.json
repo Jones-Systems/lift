@@ -27,10 +27,6 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=day"
     },
     {
-      "title": "Move to another day",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=move-day"
-    },
-    {
       "title": "Workout: see the movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout"
     },
