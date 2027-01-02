@@ -5,7 +5,7 @@ import { useCheer, you } from '../../whole/areas/people/Crew';
 import { friendsOf, fully, movedToday, myGroups, peopleStart, sayNames, shortly, type Friend } from '../../whole/areas/people/groups';
 import { first, type Minutes } from '../../whole/areas/snacks/keep';
 import { sayShort } from '../../whole/areas/snacks/sessions';
-import { goalOf, partName, weekParts } from '../../whole/areas/snacks/week';
+import { partName, weekParts } from '../../whole/areas/snacks/week';
 import { longDay, shortDate } from '../../whole/core/dates';
 import { nameOf } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
@@ -56,7 +56,7 @@ const LONG = [{ id: '2', label: '2 min' }, { id: '3', label: '3 min' }, { id: '5
 /** The one strong green moment of the page: pick a part, how long and what is at hand, and the person is already doing it. */
 export function ShortBand() {
   const { s } = useForm(); if (!aroundFor(s, 'all').length) return null;
-  return <Band id="short" tone="green" person own testID="short-band"><Short /></Band>;
+  return <Band id="short" tone="green" person testID="short-band"><Short /></Band>;
 }
 function Short() {
   const { s, go, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { width: w, short, roomy } = useLook(), [k1, keep] = mine('snacks', { ...first, part: 'all' as BodyPart, around: undefined as Around | undefined }), parts = bodyParts.filter((x) => aroundFor(s, x.id).length), part = parts.some((x) => x.id === k1.part) ? k1.part : 'all', all = aroundFor(s, part), wish = k1.around ?? k1.where, at = all.includes(wish) ? wish : all[0], one = few(s, { around: at, part, minutes: k1.minutes, turn: k1.turn });
@@ -87,22 +87,22 @@ export function NextBand({ w, onOpen, thisWeek }: { w: Workout; onOpen: () => vo
 /* ---------------- the week so far ---------------- */
 
 export function PartsBand() {
-  const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), parts = weekParts(s).filter((p) => p.goal && p.state !== 'none').sort((a, b) => b.done + b.planned - a.done - a.planned).slice(0, 6), done = parts.filter((p) => p.done >= goalOf(s, p.id)).length, most = Math.max(...parts.map((p) => Math.max(p.goal, p.done + p.planned)), 1);
+  const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), parts = weekParts(s).filter((p) => p.done + p.planned > 0).sort((a, b) => b.done + b.planned - a.done - a.planned).slice(0, 6), most = Math.max(...parts.map((p) => p.done + p.planned), 1);
   if (!parts.length) return null;
-  return <Band id="parts" tone="pale" testID="parts-band"><Pad><Head right={<Word testID="open-parts" label="See all" spoken="See every body part" onPress={() => go('week-body')} />}>Sets this week</Head>
-    <View style={styles.parts}>{parts.map((p, i) => <View key={p.id} accessible accessibilityLabel={`${partName(p.id)}. ${p.done} of ${p.goal} sets done${p.planned ? `, ${p.planned} more planned` : ''}`} style={roomy ? undefined : styles.part}>
-      <Txt role="bodyStrong" style={roomy ? undefined : styles.partName}>{partName(p.id)}</Txt><Bar done={p.done / most} planned={p.planned / most} goal={p.goal / most} i={i} /><Txt role="bodyStrong" digits tone="soft" style={styles.partCount}>{`${p.done}/${p.goal}`}</Txt></View>)}</View>
-    <View style={styles.keyLine}><View style={[styles.keyDot, { backgroundColor: chart.bar }]} /><Txt role="meta" tone="soft">Done</Txt><View style={[styles.keyDot, { backgroundColor: wash.leafDeep }]} /><Txt role="meta" tone="soft">Still in your plan</Txt>{done ? <Txt role="meta" tone="soft">{`${done} reached`}</Txt> : null}</View>
+  return <Band id="parts" tone="aqua" testID="parts-band"><Pad tight><Head right={<Word testID="open-parts" label="See all" spoken="See every body part" onPress={() => go('week-body')} />}>Sets this week</Head>
+    <View style={styles.parts}>{parts.map((p, i) => <View key={p.id} accessible accessibilityLabel={`${partName(p.id)}. ${p.done} done, ${p.planned} more planned`} style={roomy ? undefined : styles.part}>
+      <Txt role="bodyStrong" style={roomy ? undefined : styles.partName}>{partName(p.id)}</Txt><Bar done={p.done / most} planned={p.planned / most} i={i} /><Txt role="bodyStrong" digits style={styles.partCount}>{`${p.done} of ${p.done + p.planned}`}</Txt></View>)}</View>
+    <View style={styles.keyLine}><View style={[styles.keyDot, { backgroundColor: chart.bar }]} /><Txt role="meta">Done</Txt><View style={[styles.keyDot, styles.keyNext, { backgroundColor: wash.aquaDeep }]} /><Txt role="meta">Planned</Txt></View>
   </Pad></Band>;
 }
-function Bar({ done, planned, goal, i }: { done: number; planned: number; goal: number; i: number }) {
+export function Bar({ done, planned, i }: { done: number; planned: number; i: number }) {
   const styles = useStyles(), at = useGrow({ after: i * 70 }), { woken } = useBand(), pct = (n: number) => at.interpolate({ inputRange: [0, 1], outputRange: ['0%', `${Math.min(100, n * 100)}%`] });
-  return <View style={styles.meter} testID={woken === 'here' ? 'bar-drawn' : undefined}><Animated.View style={[styles.fill, { width: pct(done + planned), backgroundColor: wash.leafDeep }]} /><Animated.View style={[styles.fill, { width: pct(done), backgroundColor: chart.bar }]} /><View style={[styles.goal, { left: `${Math.min(99.4, goal * 100)}%` }]} /></View>;
+  return <View style={styles.meter} testID={woken === 'here' ? 'bar-drawn' : undefined}><Animated.View style={[styles.fill, { width: pct(done + planned), backgroundColor: wash.aquaDeep }]} /><Animated.View style={[styles.fill, { width: pct(done), backgroundColor: chart.bar }]} /></View>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, row: { flexDirection: 'row' }, ends: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, base: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 }, right: { alignItems: 'flex-end' },
   faces: { flexDirection: 'row' }, person: { flex: 1, alignItems: 'center', gap: space.s2 }, personLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, face: { ...sizes.face, backgroundColor: wash.leafDeep, alignItems: 'center', justifyContent: 'center' }, faceOn: { backgroundColor: c.action }, tick: { position: 'absolute', right: -space.s2, bottom: -space.s2, ...sizes.tick, backgroundColor: c.panel, borderColor: wash.leafPale, alignItems: 'center', justifyContent: 'center' }, heart: { position: 'absolute', alignSelf: 'center', top: 0 },
   short: { paddingHorizontal: gutter, paddingTop: space.s20, paddingBottom: space.s12, gap: space.s8 }, shortPerson: { position: 'absolute', bottom: 0, right: -gutter }, shortList: { gap: space.s4, maxWidth: roomy ? undefined : '48%' }, next: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: gutter, paddingVertical: space.s16 },
-  wide: { marginHorizontal: -gutter }, inset: { paddingHorizontal: gutter }, parts: { gap: roomy ? space.s12 : space.s8 }, part: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: space.s32 }, partName: { ...sizes.partName }, partCount: { minWidth: space.s40, textAlign: 'right' },
-  meter: { flexGrow: 1, flexShrink: 1, flexBasis: roomy ? sizes.meter.height : 0, height: sizes.meter.height, backgroundColor: c.panel }, fill: { position: 'absolute', left: 0, top: 0, bottom: 0 }, goal: { position: 'absolute', width: space.s2, top: -space.s4, bottom: -space.s4, backgroundColor: c.ink }, keyLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8 }, keyDot: { width: space.s12, height: space.s12 },
+  wide: { marginHorizontal: -gutter }, inset: { paddingHorizontal: gutter }, parts: { gap: roomy ? space.s12 : space.s8 }, part: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: space.s32 }, partName: { ...sizes.partName }, partCount: { minWidth: space.s48, textAlign: roomy ? 'left' : 'right' },
+  meter: { flexGrow: 1, flexShrink: 1, flexBasis: roomy ? sizes.meter.height : 0, height: sizes.meter.height }, fill: { position: 'absolute', left: 0, top: 0, bottom: 0 }, keyLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8 }, keyDot: { width: space.s12, height: space.s12 }, keyNext: { marginLeft: space.s12 },
 }));

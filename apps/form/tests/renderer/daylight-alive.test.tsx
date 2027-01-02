@@ -55,7 +55,7 @@ test('a few minutes: the part, the time and the place someone picks', async () =
 
 describe('today', () => {
   const shown = () => screen.getAllByTestId(/^move-\d$/).map((x) => String(x.props.accessibilityLabel).split('.')[0]);
-  test('another length changes the workout at once, and back again is the same', async () => { await open(); const was = shown(), own = todays(sample())!.minutes; await press('length-20'); expect(screen.getAllByText('20 min').length).toBe(1); expect(screen.queryAllByText(/^Done by /).length).toBeGreaterThan(0); await press(`length-${own}`); expect(shown()).toEqual(was); });
+  test('another length changes the workout at once, and back again is the same', async () => { await open(); const was = shown(), own = todays(sample())!.minutes; await press('length-20'); expect(screen.getAllByText('20 min').length).toBe(1); expect(screen.queryAllByText(/done by /i).length).toBeGreaterThan(0); await press(`length-${own}`); expect(shown()).toEqual(was); });
   test('a swap keeps the part of the body, never goes straight back, and can be undone', async () => {
     await open(); const was = shown(), part = (x: string) => movements.find((m) => m.name === x)!.family; mockMade.length = 0; await press('swap-it'); const one = shown(); expect(one[0]).not.toBe(was[0]); expect(part(one[0])).toBe(part(was[0])); expect(one.slice(1)).toEqual(was.slice(1)); await press('swap-it'); expect(shown()[0]).not.toBe(was[0]); await press('undo'); expect(shown()).toEqual(one); expect(mockMade).toEqual([]);
   });
@@ -107,3 +107,16 @@ describe('progress', () => {
 test('Coach is there on top of a workout, and help comes first for a warning sign', async () => {
   await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getAllByTestId('coach-input').at(-1)!, 'my chest hurts'); await press('coach-send'); expect(has('coach-link-get-help')).toBe(true);
 });
+
+describe('the bar', () => {
+  test('always shows all five places by name', async () => {
+    await open(); for (const name of ['Today', 'Plan', 'Workout', 'Coach', 'Progress']) expect(within(screen.getByTestId('tabs')).getByText(name)).toBeTruthy();
+    await press('tab-plan'); expect(has('tab-progress')).toBe(true); await press('coach-button'); expect(has('coach')).toBe(true);
+  });
+  test('Workout opens a page to choose from, and never starts one by itself', async () => {
+    await open(); await press('tab-ready'); expect(has('ready')).toBe(true); expect(has('workout')).toBe(false);
+    await press('do-short'); expect(has('workout')).toBe(false); await press('do-today'); await press('start'); expect(has('workout')).toBe(true);
+  });
+});
+test('the week by body part says only what is done and what is planned', async () => { await open(); expect(within(screen.getByTestId('parts-band')).queryByText(/reached/)).toBeNull(); expect(within(screen.getByTestId('parts-band')).getAllByText(/^\d+ of \d+$/).length).toBeGreaterThan(3); });
+test('two ways to hear the cues are in view, and the rest are one tap away', async () => { await open('workout', 'cues'); expect(has('talk-me')).toBe(true); expect(has('pace')).toBe(true); expect(has('how-to')).toBe(false); await press('cue-more'); expect(has('how-to')).toBe(true); });

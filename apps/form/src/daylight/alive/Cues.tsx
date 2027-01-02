@@ -13,7 +13,7 @@ import { big, gutter, sizes } from './tokens';
 import { Big, Word } from './words';
 
 /** `beside` is the room the small person takes at the top left. */
-export function CueList({ id, beside = 0, lit, large }: { id: string; beside?: number; /** In the workout, read from the floor. */ large?: boolean; /** The one Coach is talking about. */ lit?: string }) {
+export function CueList({ id, beside = 0, lit, large, tools = true }: { /** Shows the ways to change them. */ tools?: boolean; id: string; beside?: number; /** In the workout, read from the floor. */ large?: boolean; /** The one Coach is talking about. */ lit?: string }) {
   const { s, change } = useForm(), styles = useStyles(), { c, calm, width, roomy } = useLook(), type = useInputType('body'), all = cuesFor(s, id), shown = all.map((x, i) => ({ ...x, i })).filter((x) => !x.hidden), [editing, setEditing] = useState<number | null>(null), [words, setWords] = useState(''), own = !!s.cues[id], [high, setHigh] = useState<number[]>([]);
   useEffect(() => { setEditing(null); }, [id]);
   const save = (next: Cue[] | null, text: string) => { setEditing(null); change(text, (f) => setCues(f, id, next)); };
@@ -26,7 +26,7 @@ export function CueList({ id, beside = 0, lit, large }: { id: string; beside?: n
       : <Tap testID={`cue-${n}`} label={`Cue ${n + 1}. ${cue.text}`} hint="Edits it" onPress={() => { setWords(cue.text); setEditing(i); }} style={styles.cue}><Big as={big.unit} cap={1.2} lead={1} tone="action" style={sizes.cueNumber}>{n + 1}</Big><Txt role={large ? 'sectionTitle' : 'bodyStrong'} style={[styles.words, large || roomy ? null : sizes.cue]}>{cue.text}</Txt></Tap>;
     return <View key={`${i}-${cue?.text}`} onLayout={(e) => { const h = e.nativeEvent.layout.height; setHigh((was) => { if (was[n] === h) return was; const next = [...was]; next[n] = h; return next; }); }} style={[near ? { marginLeft: narrowed } : n === 0 && beside ? { marginTop: beside + space.s8 } : null, lit && lit === cue?.text && styles.lit, { maxWidth: width - gutter * 2 }]}>{calm ? body : <Arrive side={near ? 48 : 0} rise={near ? 0 : 24}>{body}</Arrive>}</View>;
   })}
-    <View style={[styles.row, styles.foot]}>{editing === null ? <Word testID="cue-add" icon="plus" label="Add a cue" spoken={`Add a cue for ${nameOf(id)}`} onPress={() => { setWords(''); setEditing(all.length); }} /> : null}{own && JSON.stringify(all) !== JSON.stringify(originalCues(id)) && editing === null ? <Word testID="cue-reset" tone="soft" label="Form’s own cues" onPress={() => save(null, 'Back to Form’s own cues.')} /> : null}</View>
+    {!tools ? null : <View style={[styles.row, styles.foot]}>{editing === null ? <Word testID="cue-add" icon="plus" label="Add a cue" spoken={`Add a cue for ${nameOf(id)}`} onPress={() => { setWords(''); setEditing(all.length); }} /> : null}{own && JSON.stringify(all) !== JSON.stringify(originalCues(id)) && editing === null ? <Word testID="cue-reset" tone="soft" label="Form’s own cues" onPress={() => save(null, 'Back to Form’s own cues.')} /> : null}</View>}
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({
