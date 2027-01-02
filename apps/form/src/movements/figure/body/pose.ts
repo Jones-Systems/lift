@@ -1,5 +1,6 @@
 // Puts the measured body into the library's poses. The clips say where hips, feet, hands and gaze are; the engine in
 // features/shared/figure3d finds the joint angles that get there with real bone lengths.
+import { chairs, counters, handsOn, walls } from './setup';
 import type { Limb, Point, Pose } from '../athlete/contract';
 import type { Body, Hold, Side } from '../../../features/shared/figure3d/body';
 import { wardrobe } from './cast';
@@ -32,7 +33,7 @@ const kinds: Record<string, Hands | [Hands, Hands]> = {
   'check-ankles-left': 'wall', 'check-ankles-right': 'wall', 'check-pushup': 'floor', 'check-hips-right': ['floor', 'free'], 'check-hips-left': ['free', 'floor'],
   'check-side-left': ['free', 'hips'], 'check-side-right': ['hips', 'free'], 'check-lean-left': ['free', 'hips'], 'check-lean-right': ['hips', 'free'],
 };
-const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
+const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? handsOn.get(id) ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
 
 export type Solved = { bones: Bones; bells: { at: Vec; dir: Vec }[] };
 export type Solver = (pose: Pose) => Solved;
@@ -48,10 +49,10 @@ export function createSolver(body: Body, id: string): Solver {
   const graspOf = (hold: Hold) => grasp[hold] ??= createGrasp(body, hold, HANDLE);
   const lying = ['floor-press', 'dead-bug', 'toe-taps', 'glute-bridge', 'bridge-march', 'single-leg-bridge'].includes(id);
 
-  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)));
+  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)) && !counters.has(id));
   return pose => {
     const limbs: Record<Side, Limb> = { L: pose.left, R: pose.right };
-    const surface = pose.support && !['wall-sit', 'wall-push-up', 'sit-to-stand', 'single-leg-sit', 'check-chair'].includes(id) && !/^check-(shoulders|ankles|balance|lean)/.test(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
+    const surface = pose.support && !walls.has(id) && !chairs.has(id) && !id.startsWith('check-balance') ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
     let hips = point(pose.pelvis);
     const shoulders = scale(add(point(limbs.L.shoulder), point(limbs.R.shoulder)), 0.5);
     const slope = (to: Vec, from: Vec) => { const d = sub(to, from); return Math.atan2(d[2], d[1]) * 180 / Math.PI; };

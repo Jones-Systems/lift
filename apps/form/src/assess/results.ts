@@ -3,6 +3,7 @@ import { addDays, TODAY } from '../whole/core/dates';
 import { fits } from '../whole/core/care';
 import { nameOf, sayMove } from '../whole/core/facts';
 import type { Facts, PlannedMove, SetGoal } from '../whole/core/types';
+import { lessonOf } from '../teaching/core/lessons';
 import { checkById, checks, SIDES, standing, type CheckId, type Side } from './checks';
 
 export type Effort = 'easy' | 'okay' | 'hard';
@@ -137,19 +138,29 @@ export const sayPlanned = (m: PlannedMove) => `${nameOf(m.id)}, ${sayMove({ ...m
 
 export type LessonId = 'ankles' | 'hips' | 'shoulders' | 'balance' | 'squat' | 'pushup' | 'side-hold' | 'sides' | 'lineup';
 export type Lesson = { id: LessonId; title: string; /** What happened that opens it. */ because: string; minutes: number };
+/** The checks where one side went further. */
+const apartIn = (said: SaidAll) => checks.filter((c) => ['left', 'right'].includes(String(further(c.id, said[c.id]))));
 /** At most two, the one that helps most first. Nothing that hurt, was skipped or isn't known opens a lesson. */
 export function lessonsFor(said: SaidAll): Lesson[] {
-  const list: Lesson[] = [], ok = (id: CheckId) => resultOf(id, said[id]).state === 'known', add = (id: LessonId, title: string, because: string) => list.push({ id, title, because, minutes: 2 });
-  if (ok('chair') && (said.chair!.hands || said.chair!.effort === 'hard')) add('squat', 'Getting up from a chair', said.chair!.hands ? 'Your hands helped you up.' : 'You had one or none left.');
-  if (ok('ankles') && SIDES.some((x) => pickOf('ankles', said.ankles![x]) !== 'fist')) add('ankles', 'Room for your knees', 'One or both knees reached the wall from close in.');
-  const apart = checks.filter((c) => ['left', 'right'].includes(String(further(c.id, said[c.id]))));
-  if (apart.length > 1) add('sides', 'When one side goes further', `${apart.length} checks went further on one side.`);
-  if (ok('balance') && SIDES.some((x) => Number(said.balance![x]) < 10)) add('balance', 'Steady on one leg', 'One leg was up for less than ten seconds.');
-  if (ok('shoulders') && SIDES.some((x) => said.shoulders![x] !== 'touch')) add('shoulders', 'Reaching overhead', 'One arm stopped short of the wall.');
-  if (ok('hips') && SIDES.some((x) => said.hips![x] === 'below')) add('hips', 'Lifting your knee', 'One knee stopped below your hip.');
-  if (ok('pushup') && (Number(said.pushup!.count) < 6 || said.pushup!.effort === 'hard')) add('pushup', 'Push-ups at any height', 'The counter asked a lot.');
-  if (ok('side') && SIDES.some((x) => Number(said.side![x]) < 10)) add('side-hold', 'Holding a straight line', 'One side held for less than ten seconds.');
-  return list.length ? list.slice(0, 2) : [{ id: 'lineup', title: 'How to line up', because: 'A good first lesson for everyone.', minutes: 2 }];
+  const list: Lesson[] = [], ok = (id: CheckId) => resultOf(id, said[id]).state === 'known', add = (id: LessonId, because: string) => list.push({ id, title: lessonOf(id).title, because, minutes: 2 });
+  if (ok('chair') && (said.chair!.hands || said.chair!.effort === 'hard')) add('squat', said.chair!.hands ? 'Your hands helped you up.' : 'You had one or none left.');
+  if (ok('ankles') && SIDES.some((x) => pickOf('ankles', said.ankles![x]) !== 'fist')) add('ankles', 'One or both knees reached the wall from close in.');
+  // This one stands on one leg for a moment, so it is only for someone who did that in the check.
+  const apart = apartIn(said);
+  if (apart.length > 1 && ok('balance')) add('sides', `${apart.length} checks went further on one side.`);
+  if (ok('balance') && SIDES.some((x) => Number(said.balance![x]) < 10)) add('balance', 'One leg was up for less than ten seconds.');
+  if (ok('shoulders') && SIDES.some((x) => said.shoulders![x] !== 'touch')) add('shoulders', 'One arm stopped short of the wall.');
+  if (ok('hips') && SIDES.some((x) => said.hips![x] === 'below')) add('hips', 'One knee stopped below your hip.');
+  if (ok('pushup') && (Number(said.pushup!.count) < 6 || said.pushup!.effort === 'hard')) add('pushup', 'The counter asked a lot.');
+  if (ok('side') && SIDES.some((x) => Number(said.side![x]) < 10)) add('side-hold', 'One side held for less than ten seconds.');
+  return list.length ? list.slice(0, 2) : [{ id: 'lineup', title: lessonOf('lineup').title, because: 'A good first lesson for everyone.', minutes: 2 }];
+}
+
+const about: Partial<Record<LessonId, CheckId>> = { ankles: 'ankles', hips: 'hips', shoulders: 'shoulders', balance: 'balance', squat: 'chair', pushup: 'pushup', 'side-hold': 'side' };
+/** What someone saw, for a lesson to begin with, always from their own answers. Null when there is nothing to say back. */
+export function sawFor(id: LessonId, said: SaidAll): string | null {
+  const apart = apartIn(said), check = id === 'sides' ? (apart.find((c) => c.id === 'balance') ?? apart[0])?.id : about[id], r = check && resultOf(check, said[check]);
+  return r?.state === 'known' ? `You saw that ${r.words[0].toLowerCase()}${r.words.slice(1)}` : null;
 }
 
 /* ---------------- the next check ---------------- */

@@ -50,7 +50,7 @@ export function Results({ p }: { p: Params }) {
     {groups.map(({ x, mine }) => { const to = chosenOf(s, x); return <View key={x.from.key} testID={`start-${x.check}`} style={styles.group}><View style={styles.head}>{roomy ? null : <Pic id={to.id} box={at.rowPic} plain playing={false} />}<View style={at.grow}><Txt role="bodyStrong" accessibilityRole="header" style={sized('side', scale)}>{nameOf(to.id)}</Txt><Txt role="bodyStrong" tone="action">{sayMove({ ...to, find: undefined })}</Txt></View></View>{mine.map(line)}</View>; })}
     {rest.length ? <View style={styles.group}>{rest.map(line)}</View> : null}
     {known.length ? <Txt tone="soft">{`${differs ? `${BOTH_SIDES} ` : ''}${NOT_A_GRADE}`}</Txt> : null}
-    {some ? null : <View style={styles.part}><Txt role="sectionTitle" accessibilityRole="header">{c.lessons.length > 1 ? 'Two short lessons, if you’d like' : 'A short lesson, if you’d like'}</Txt><Rows>{c.lessons.map((x) => <Row key={x.id} testID={`lesson-${x.id}`} title={x.title} sub={`${x.because} ${x.minutes} minutes.`} onPress={() => lesson(x.id)} />)}</Rows></View>}
+    {some || !c.lessons.length ? null : <View style={styles.part}><Txt role="sectionTitle" accessibilityRole="header">{c.lessons.length > 1 ? 'Two short lessons, if you’d like' : 'A short lesson, if you’d like'}</Txt><Rows>{c.lessons.map((x) => <Row key={x.id} testID={`lesson-${x.id}`} title={x.title} sub={`${x.because} ${x.minutes} minutes.`} onPress={() => lesson(x.id)} />)}</Rows></View>}
   </Scene>;
 }
 

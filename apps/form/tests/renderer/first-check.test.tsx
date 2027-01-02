@@ -3,7 +3,7 @@ import { movementById, movements } from '../../src/movements/data/movements';
 import { clips } from '../../src/movements/figure/clips';
 import { checks, figureOf, leftOut, SIDES, type CheckId } from '../../src/assess/checks';
 import { moments, sampleSaid } from '../../src/assess/moments';
-import { cameraOffers, changesFor, further, lessonsFor, resultOf, sayAnswer, type Said } from '../../src/assess/results';
+import { cameraOffers, changesFor, further, lessonsFor, resultOf, sawFor, sayAnswer, type Said } from '../../src/assess/results';
 import { applied, keptOf, notOnOneLeg, putBack, warned } from '../../src/assess/useCheck';
 import { sample } from '../../src/whole/core/sample';
 
@@ -33,6 +33,11 @@ describe('the first check', () => {
     expect(lessonsFor(sampleSaid).map((x) => x.id)).toEqual(['ankles', 'sides']);
     const hurt: Partial<Record<CheckId, Said>> = { ankles: { state: 'hurt', left: 'close', right: 'close' } }; expect(lessonsFor(hurt).map((x) => x.id)).toEqual(['lineup']);
   });
+  it('begins a lesson with what the person answered, or with nothing', () => {
+    expect(sawFor('sides', sampleSaid)).toBe('You saw that you stood longer on your left leg than your right.'); expect(sawFor('lineup', sampleSaid)).toBeNull();
+    const chair = (hands: boolean): Partial<Record<CheckId, Said>> => ({ chair: { state: 'done', count: 5, hands, effort: 'hard' } }); expect(sawFor('squat', chair(true))).toMatch(/with your hands helping/); expect(sawFor('squat', chair(false))).toMatch(/without your hands/); expect(sawFor('ankles', { ankles: { state: 'hurt' } })).toBeNull();
+  });
+  it('never opens the lesson on one leg for someone who was not asked to stand on one', () => { const { balance: _, ...rest } = sampleSaid; expect(lessonsFor(rest).map((x) => x.id)).not.toContain('sides'); });
   it('calls seconds different only when they are three apart', () => {
     const near: Said = { state: 'done', left: 10, right: 8 }, apart: Said = { state: 'done', left: 10, right: 7 }; expect(further('balance', near)).toBe('same'); expect(further('balance', apart)).toBe('left');
   });
