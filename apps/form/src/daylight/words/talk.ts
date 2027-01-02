@@ -54,8 +54,8 @@ export function hurtAt(f: Facts, words: string): Record<string, string> {
 }
 /** Safety comes before everything else, and shared Coach decides what it is, so the two never disagree. Each answer is a page that leads with what to do and a red way to get help. */
 function safety(f: Facts, words: string): Reply | null {
-  const { stop } = answer(f, words);
-  return stop === 'now' ? { text: '', go: ['get-help'], hold: true } : stop === 'see' || HURTS.test(words) || /\bach(e|es|ing)\b/i.test(words) ? { text: '', go: ['sore', hurtAt(f, words)] } : null;
+  const { stop, sign } = answer(f, words);
+  return stop === 'now' ? { text: '', go: sign ? ['get-help', { sign }] : ['get-help'], hold: true } : stop === 'see' || HURTS.test(words) || /\bach(e|es|ing)\b/i.test(words) ? { text: '', go: ['sore', hurtAt(f, words)] } : null;
 }
 const anywhere: Rule[] = [
   [/not feeling|don.?t feel|unwell|sick/, () => ({ text: 'Missing a day costs you nothing.', go: ['unwell'] })],
