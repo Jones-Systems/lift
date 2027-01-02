@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useInputType } from '../../variants/a/theme';
 import { aboutStart } from '../../whole/areas/people/about';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { answer, opening, sampleWords, type Answer } from '../../whole/areas/people/coachTalk';
 import { useLiveCoach } from '../../whole/areas/people/live';
 import { longDay, shortDate } from '../../whole/core/dates';
@@ -27,7 +28,7 @@ export function Coach() {
   const route = inView({ ...s.nav, sheet: null }), at = { name: route?.name ?? 'today', p: route?.p ?? {} }, high = at.name === 'workout', [asked, setAsked] = useState(''), [said, setSaid] = useState<Answer & { context?: string }>(() => opening(s, at)), [words, setWords] = useState(''), [hearing, setHearing] = useState(false), [did, setDid] = useState(false);
   const show = ([name, p]: [string, Record<string, string>?]) => { if (TABS.includes(name)) home(name as 'plan'); else go(name, p); if (!aside.includes(name)) coach(true); };
   const say = (text: string) => {
-    const asks = text.trim(); if (!asks) return; let a = withHelp(asks, answer(s, asks, at, about.notes)); setWords(''); setHearing(false); setAsked(asks);
+    const asks = text.trim(); if (!asks) return; let a = withHelp(asks, answer(s, replyAbout(asks, said.asks), at, about.notes)); setWords(''); setHearing(false); setAsked(asks);
     if (a.undo) { if (s.notice?.before) undo(); else a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] }); if (a.keep) set(a.keep);
     setSaid(a); setDid(!!a.change); if (a.change) { change(...a.change); if (a.show) show(a.show); }
