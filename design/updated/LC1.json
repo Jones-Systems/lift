@@ -114,8 +114,12 @@
       "path": "?gallery=1&page=app&chrome=0&at=live-mic"
     },
     {
-      "title": "Phone locked",
+      "title": "Phone locked: always listening",
       "path": "?gallery=1&page=app&chrome=0&at=live-lock"
+    },
+    {
+      "title": "Phone locked: hold to talk",
+      "path": "?gallery=1&page=app&chrome=0&at=live-lock&state=hold"
     },
     {
       "title": "Largest text",
