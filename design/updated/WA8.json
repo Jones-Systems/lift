@@ -1,0 +1,159 @@
+{
+  "code": "WA8",
+  "new": true,
+  "title": "Side by side",
+  "state": "draft",
+  "summary": "The person stands on one side the whole time, with what they are doing beside them.",
+  "placeholders": false,
+  "changes": [
+    "The person stands on one side and the words on the other, so you read and watch at the same time.",
+    "A thin line runs from the working muscle to the name of the movement.",
+    "Today goes through your exercises by itself. Swap one, or pick 20, 35 or 50 minutes, right there.",
+    "In a workout, tap the person and they shrink to the corner while the cues fill the page.",
+    "A rest keeps the person, the time, one cue at a time and your next set in view.",
+    "The person is M6v2's own. Main muscles are red and helping ones are blue.",
+    "Plan has the week on one side and the day you picked on the other.",
+    "Progress for one movement is a set of stairs made of your best sets, with the person on the top step.",
+    "The first questions start with why you want to be strong, and the person shows what each answer changes.",
+    "The Workout button is level with the others and opens its own page. It never starts anything by itself.",
+    "Still to come: goals, every movement, your group and the smaller pages."
+  ],
+  "style": "standard",
+  "has": [
+    "person",
+    "motion",
+    "coach"
+  ],
+  "choices": [
+    {
+      "id": "muscle-line",
+      "what": "A thin line runs from the working muscle to the name of the movement",
+      "part": "idea"
+    },
+    {
+      "id": "person-to-corner",
+      "what": "Tap the person and they shrink to the corner while the cues fill the page",
+      "part": "motion"
+    },
+    {
+      "id": "swap-beside-person",
+      "what": "Swap sits beside the person, who changes to the new movement",
+      "part": "ease"
+    },
+    {
+      "id": "progress-stairs",
+      "what": "Your best sets are stairs, and the person stands on the top step",
+      "part": "pictures"
+    }
+  ],
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=welcome"
+    },
+    {
+      "title": "What you want strength for",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=reasons"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=experience"
+    },
+    {
+      "title": "Hard for you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=hard"
+    },
+    {
+      "title": "What you have at home",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=gear-home"
+    },
+    {
+      "title": "Your days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=days"
+    },
+    {
+      "title": "Your name",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=name"
+    },
+    {
+      "title": "Your first workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=plan"
+    },
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today"
+    },
+    {
+      "title": "Today on a rest day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today&state=off"
+    },
+    {
+      "title": "Today, when the workout is done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today&state=done"
+    },
+    {
+      "title": "Workout tab",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=ready"
+    },
+    {
+      "title": "Workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout"
+    },
+    {
+      "title": "Workout, the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout&state=rest"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout&state=timed"
+    },
+    {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout&state=live"
+    },
+    {
+      "title": "Coach talks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout&state=live-walk"
+    },
+    {
+      "title": "Finish",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=finish"
+    },
+    {
+      "title": "A movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=movement"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=plan"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=progress"
+    },
+    {
+      "title": "Progress for one movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=trend&id=goblet-squat"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=session"
+    },
+    {
+      "title": "Your week by body part",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=week-body"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=more"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today&coach="
+    }
+  ]
+}
