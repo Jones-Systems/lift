@@ -1,0 +1,420 @@
+{
+  "code": "FA3",
+  "new": true,
+  "title": "A map of you",
+  "state": "ready",
+  "style": "standard",
+  "news": "New: tell Coach one calf or thigh is sore and it asks a short question first. “Yes” and “Not sure” open when to get help. A clear “No” stays calm.",
+  "choices": [
+    {
+      "id": "map",
+      "what": "Your own body is the page, and each place fills in",
+      "part": "layout"
+    },
+    {
+      "id": "any-order",
+      "what": "Seven places in any order, on any day",
+      "part": "idea"
+    },
+    {
+      "id": "close",
+      "what": "Tapping a place moves in close",
+      "part": "layout"
+    },
+    {
+      "id": "line",
+      "what": "Each plan change is joined by a line to where it came from",
+      "part": "layout"
+    }
+  ],
+  "summary": "Your own body is the page: tap one of seven places, try it, and it fills in, in any order and on any day.",
+  "placeholders": true,
+  "changes": [
+    "One tall 3D person you can turn is the home of the check. Seven places on them are open, and each fills in with a word or two for your left and your right.",
+    "Choosing a place moves closer and the person shows that check. The steps and answers come up from the bottom, and closing goes back to the whole person, now filled in there.",
+    "All seven checks are here on purpose, so this can be compared with the version that asks a short set. One a day is fine, and any number can turn into a plan.",
+    "Results are the same map. A place opens on where its exercise starts, then what happened. Each plan change is joined by a line to the place it came from.",
+    "Something hurts is in view while you move, one tap skips a check, and a warning sign puts all workouts away.",
+    "Nothing changes until you agree, and Undo puts the old plan back. Stopping keeps what you did, even one side of a check.",
+    "Five weeks on, the earlier answer sits beside the new one in the same place.",
+    "Every result is a sample, the camera is a sample picture that counts only chair stands, the two body lengths are made up, and no trainer or clinician has checked the words, the amounts or the draft lessons."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "End of first launch",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=first"
+    },
+    {
+      "title": "Two ways to start",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-start"
+    },
+    {
+      "title": "Before you start: feeling well",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-before"
+    },
+    {
+      "title": "Before you start: steady",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-before&step=steady"
+    },
+    {
+      "title": "After a warning sign: everything waits",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=warned"
+    },
+    {
+      "title": "Before you start: what hurts",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-before&step=hurts"
+    },
+    {
+      "title": "The map, all open",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=ready"
+    },
+    {
+      "title": "The map, three filled in",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=part"
+    },
+    {
+      "title": "The map, one side done",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=half"
+    },
+    {
+      "title": "Shoulders: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=shoulders"
+    },
+    {
+      "title": "Shoulders: see yourself, optional",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=shoulders&step=camera"
+    },
+    {
+      "title": "Shoulders: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=shoulders&step=how"
+    },
+    {
+      "title": "Shoulders: raise both arms",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=shoulders&step=try"
+    },
+    {
+      "title": "Shoulders: with a sample camera picture",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=camera&id=shoulders&step=try"
+    },
+    {
+      "title": "Shoulders: left answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=shoulders&step=answer&side=left"
+    },
+    {
+      "title": "Shoulders: right answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=shoulders&step=answer&side=right"
+    },
+    {
+      "title": "Hips: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=hips"
+    },
+    {
+      "title": "Hips: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=hips&step=how"
+    },
+    {
+      "title": "Hips: left",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=hips&step=try&side=left"
+    },
+    {
+      "title": "Hips: left answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=hips&step=answer&side=left"
+    },
+    {
+      "title": "Hips: right",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=hips&step=try&side=right"
+    },
+    {
+      "title": "Hips: right answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=hips&step=answer&side=right"
+    },
+    {
+      "title": "Ankles: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles"
+    },
+    {
+      "title": "Ankles: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=how"
+    },
+    {
+      "title": "Ankles: left",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=try&side=left"
+    },
+    {
+      "title": "Ankles: left answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=answer&side=left"
+    },
+    {
+      "title": "Ankles: right",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=try&side=right"
+    },
+    {
+      "title": "Ankles: right answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=answer&side=right"
+    },
+    {
+      "title": "Ankles: with your own tape measure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=tape"
+    },
+    {
+      "title": "Balance: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance"
+    },
+    {
+      "title": "Balance: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance&step=how"
+    },
+    {
+      "title": "Balance: left, ready",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance&step=try&side=left"
+    },
+    {
+      "title": "Balance: get into place",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance&step=count&side=left&ready=3"
+    },
+    {
+      "title": "Balance: counting",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance&step=count&side=left&n=6"
+    },
+    {
+      "title": "Balance: left answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance&step=answer&side=left"
+    },
+    {
+      "title": "Balance: right, counting",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance&step=count&side=right&n=4"
+    },
+    {
+      "title": "Legs: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair"
+    },
+    {
+      "title": "Legs: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=how"
+    },
+    {
+      "title": "Legs: at your own pace",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=try"
+    },
+    {
+      "title": "Legs: how many",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=answer"
+    },
+    {
+      "title": "Legs: how many, with the camera's sample count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=camera&id=chair&step=answer"
+    },
+    {
+      "title": "Legs: hands, and how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=more"
+    },
+    {
+      "title": "Arms and chest: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup"
+    },
+    {
+      "title": "Arms and chest: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup&step=how"
+    },
+    {
+      "title": "Arms and chest: doing it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup&step=try"
+    },
+    {
+      "title": "Arms and chest: how many",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup&step=answer"
+    },
+    {
+      "title": "Arms and chest: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup&step=more"
+    },
+    {
+      "title": "Middle: what it is for",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side"
+    },
+    {
+      "title": "Middle: how it goes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side&step=how"
+    },
+    {
+      "title": "Middle: counting",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side&step=count&side=left&n=12"
+    },
+    {
+      "title": "Middle: at a wall, for someone who can't get to the floor",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=limits&id=side&step=count&side=left&n=12"
+    },
+    {
+      "title": "Middle: right answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side&step=answer&side=right"
+    },
+    {
+      "title": "How was that?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=part&id=ankles&step=after&edit=1"
+    },
+    {
+      "title": "Can't do it?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=camera&id=side&step=ways"
+    },
+    {
+      "title": "An easier way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side&step=easier"
+    },
+    {
+      "title": "Couldn't see this one",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=camera&id=side&step=unseen"
+    },
+    {
+      "title": "Something hurts",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side&step=where"
+    },
+    {
+      "title": "The map after something hurt",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=hurt"
+    },
+    {
+      "title": "The map after feeling unwell",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=unwell"
+    },
+    {
+      "title": "The map with two left out",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=limits"
+    },
+    {
+      "title": "The map, for someone who has fallen or felt unsteady",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=unsteady"
+    },
+    {
+      "title": "Results: where you start",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=done"
+    },
+    {
+      "title": "Results: shoulders",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=done&place=shoulders"
+    },
+    {
+      "title": "Results: ankles",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=done&place=ankles"
+    },
+    {
+      "title": "Results: ankles, measured with a tape",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=measured&place=ankles"
+    },
+    {
+      "title": "Results: balance",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=done&place=balance"
+    },
+    {
+      "title": "Results: not sure about some",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=unsure"
+    },
+    {
+      "title": "Results: one the camera couldn't see",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=unseen"
+    },
+    {
+      "title": "Results: everything skipped",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=none"
+    },
+    {
+      "title": "Results: both sides the same",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=gentle"
+    },
+    {
+      "title": "Results as a list",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-list&state=done"
+    },
+    {
+      "title": "Results as a list, some not known",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-list&state=unsure"
+    },
+    {
+      "title": "What changes in the plan",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-change&state=done"
+    },
+    {
+      "title": "What changes, with little known",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-change&state=none"
+    },
+    {
+      "title": "Agreed: the plan starts where you are",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-agreed&state=applied"
+    },
+    {
+      "title": "What changed, with Undo",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-change&state=applied"
+    },
+    {
+      "title": "When to check again",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-again&state=applied"
+    },
+    {
+      "title": "Two lengths: the offer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done"
+    },
+    {
+      "title": "Two lengths: your height first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=height"
+    },
+    {
+      "title": "Two lengths: marks on a wall, optional",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=wall"
+    },
+    {
+      "title": "Two lengths: step back, a sample",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=look"
+    },
+    {
+      "title": "Two lengths: ranges",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=found"
+    },
+    {
+      "title": "Two lengths: no result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=nothing"
+    },
+    {
+      "title": "Today, before any check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=today&state=later"
+    },
+    {
+      "title": "Today, part way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=today&state=part"
+    },
+    {
+      "title": "Today, map filled in",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=today&state=done"
+    },
+    {
+      "title": "Today, five weeks on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=today&state=due"
+    },
+    {
+      "title": "Plan with the next check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=plan&state=applied"
+    },
+    {
+      "title": "Progress with the map",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=progress&state=applied"
+    },
+    {
+      "title": "Five weeks on: then and now",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=then"
+    },
+    {
+      "title": "Five weeks on: balance, then and now",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=then&place=balance"
+    },
+    {
+      "title": "A short lesson, from your result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=lesson&state=applied&lesson=sides&from=check&saw=You%20saw%20that%20you%20stood%20longer%20on%20your%20left%20leg%20than%20your%20right."
+    },
+    {
+      "title": "A short lesson, from its own question",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=lesson&state=applied&lesson=lineup"
+    }
+  ]
+}
