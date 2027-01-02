@@ -10,7 +10,8 @@ import { Host } from '../../src/daylight/shared/Host';
 import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
 import { storyOf } from '../../src/whole/areas/learn/numbers';
-import { addDays, monday, TODAY, weekday } from '../../src/whole/core/dates';
+import { loggedThisWeek } from '../../src/whole/areas/snacks/week';
+import { addDays, monday, TODAY, weekday, weekOf } from '../../src/whole/core/dates';
 import { countSets, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
@@ -150,6 +151,8 @@ describe('the other pages', () => {
     await press('open-parts'); const all = within(screen.getByTestId('all-parts')).getAllByLabelText(/more planned$/).map((x) => String(x.props.accessibilityLabel)); here.forEach((x) => expect(all).toContain(x));
   });
   test('the week by body part opens from Today', async () => { await open(); await press('open-parts'); expect(has('week-body')).toBe(true); });
+  // One set can work two parts, so adding up the parts would count it twice.
+  test('the week by body part counts each set once', async () => { await open('week-body'); const s = sample(); expect(screen.getByText(new RegExp(`^${countSets(s.workouts.filter((w) => !w.done && weekOf(TODAY).includes(w.date) && w.date >= TODAY).flatMap((w) => w.moves))} more are planned`))).toBeTruthy(); expect(screen.getAllByLabelText(new RegExp(`^${countSets(loggedThisWeek(s).flatMap((x) => x.moves))} sets done`)).length).toBe(1); });
   test('what it is for can change, and comes back with Undo', async () => { await open('more'); await press('change-reasons'); expect(has('reasons-sheet')).toBe(true); await press('reasons-done'); expect(has('reasons-sheet')).toBe(false); });
   test('a place reached from More has a way back', async () => { await open('more'); await press('more-goals'); expect(has('goals')).toBe(true); await press('back'); expect(has('more')).toBe(true); });
 });

@@ -47,8 +47,9 @@ export function Sore({ p }: { p: Params }) {
     setStep(step + 1);
   };
   const title = step === 0 ? (during ? 'Stop for a moment' : 'Where is it?') : step === 1 ? 'What is it like?' : during ? 'What now?' : `Going easy on ${mine}`;
-  const foot = (label: string, onPress: () => void, off = false, kind: 'main' | 'stop' = 'main') => <>{step ? <Round icon="chevron-left" label="Back" testID="sore-back" onPress={() => setStep(step - 1)} /> : null}<Act testID="sore-next" label={roomy ? label.replace(' first', '').replace(/^Next:.*/, 'Next') : label} spoken={label} disabled={off} onPress={onPress} style={[styles.grow, kind === 'stop' && styles.stop]} /></>;
-  const tall = Math.round(short ? k.soreShort : body.pick);
+  const foot = (label: string, onPress: () => void, off = false, kind: 'main' | 'stop' = 'main') => <>{step ? <Round icon="chevron-left" label="Back" testID="sore-back" onPress={() => setStep(step - 1)} /> : null}<Act testID="sore-next" label={roomy ? label.replace(' first', '').replace(/^Next:.*/, 'Next').replace(/^Change today$/, short ? 'Change' : 'Change today') : label} spoken={label} disabled={off} onPress={onPress} style={[styles.grow, kind === 'stop' && styles.stop]} /></>;
+  /** On a small phone the warning signs, and then what changes, come before a close look at the spot. The title and the side say where it is. */
+  const tall = Math.round(short ? k.soreShort : body.pick), seen = !step || !short;
 
   let page: ReactNode = null, footer: ReactNode = null, line = '';
   if (step === 0) {
@@ -94,7 +95,7 @@ export function Sore({ p }: { p: Params }) {
 
   return <View testID="sore" style={styles.page}><Scroll testID="sore-scroll" scroller={scroller} foot={high + space.s16}>
     <Band id="where" tone="aqua" first person><Top />{/* With the largest words on a small phone the answers come sooner. */}<View style={styles.words}><Title maxFontSizeMultiplier={roomy ? 1.3 : undefined}>{title}</Title>{line && !(roomy && short && !step && !during) ? <Txt>{line}</Txt> : null}</View>
-      <View style={styles.figure}><OpenLists.Provider value><Figure testID="figure" tall={tall} near={step ? (short && roomy ? k.soreNear : short ? body.closeShort : body.close) : undefined} picked={where} kept={step ? [] : soreSpots(s)} onPick={step ? undefined : choose} /></OpenLists.Provider></View>
+      {seen ? <View style={styles.figure}><OpenLists.Provider value><Figure testID="figure" tall={tall} near={step ? (short && roomy ? k.soreNear : short ? body.closeShort : body.close) : undefined} picked={where} kept={step ? [] : soreSpots(s)} onPick={step ? undefined : choose} /></OpenLists.Provider></View> : null}
       {step && where && sided(where.place) ? <View style={styles.side}><Choose label="Which side" testID="side" options={SIDES} value={where.side ?? 'both'} onChange={(x) => setWhere({ ...where, side: x === 'both' ? undefined : x })} /></View> : null}</Band>
     {step ? null : <Band id="names" first><View style={styles.names}><Word icon={list ? 'chevron-up' : 'chevron-down'} testID="by-name" label={list ? 'Hide the names' : 'Pick it by name'} onPress={() => { setList(!list); /* The names come up to where they can be read. */ if (!list) setTimeout(() => scroller.current?.scrollTo({ y: tall, animated: !calm }), k.quick); }} /></View>
       {list ? <Cells label="Places on the body">{places.map((x) => <Cell key={x} testID={`place-${x}`} label={chipName(x)} on={where?.place === x} onPress={() => choose({ place: x })} />)}</Cells> : null}</Band>}

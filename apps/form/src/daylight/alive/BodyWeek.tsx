@@ -5,13 +5,13 @@ import { View } from 'react-native';
 import type { Muscle } from '../../movements/contract';
 import { BodyPair } from '../../whole/areas/snacks/Figure';
 import { first } from '../../whole/areas/snacks/keep';
-import { allParts, logFor, lowName, nothingFor, partName, quickFor, quickSession, soreFor, weekParts, type Part } from '../../whole/areas/snacks/week';
+import { allParts, logFor, loggedThisWeek, lowName, nothingFor, partName, quickFor, quickSession, soreFor, weekParts, type Part } from '../../whole/areas/snacks/week';
 import { limits } from '../../whole/core/care';
-import { longDay, TODAY } from '../../whole/core/dates';
-import { nameOf, plural, saySet } from '../../whole/core/facts';
+import { longDay, TODAY, weekOf } from '../../whole/core/dates';
+import { countSets, nameOf, plural, saySet, setsDone, setsPlanned } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
-import type { Params } from '../../whole/core/types';
+import type { Facts, Params } from '../../whole/core/types';
 import { Arrive, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
@@ -23,8 +23,10 @@ import { Bar } from './TodayBands';
 import { gutter, sizes } from './tokens';
 import { Pad, Word } from './words';
 
+/** The sets still to come this week, each counted once: one set can work two parts. */
+const setsAhead = (s: Facts) => { const week = weekOf(TODAY); return countSets(s.workouts.filter((w) => !w.done && w.date >= TODAY && week.includes(w.date) && w.id !== s.live?.workoutId).flatMap((w) => w.moves)) + (s.live ? setsPlanned(s.live) - setsDone(s.live) : 0); };
 export function BodyWeek({ p }: { p: Params }) {
-  const { s, go, mine } = useForm(), styles = useStyles(), { roomy } = useLook(), [kept, keep] = mine('snacks', first), parts = useMemo(() => weekParts(s), [s]), [open, setOpen] = useState<Muscle | null>(allParts.find((m) => m === p.part) ?? null), list = [...parts].filter((x) => x.state !== 'out').sort((a, b) => b.done + b.planned - a.done - a.planned), out = parts.filter((x) => x.state === 'out'), most = Math.max(1, ...list.map((x) => x.done + x.planned)), done = parts.reduce((n, x) => n + x.done, 0), ahead = parts.reduce((n, x) => n + x.planned, 0), pick = (m: Muscle) => setOpen(open === m ? null : m);
+  const { s, go, mine } = useForm(), styles = useStyles(), { roomy } = useLook(), [kept, keep] = mine('snacks', first), parts = useMemo(() => weekParts(s), [s]), [open, setOpen] = useState<Muscle | null>(allParts.find((m) => m === p.part) ?? null), list = [...parts].filter((x) => x.state !== 'out').sort((a, b) => b.done + b.planned - a.done - a.planned), out = parts.filter((x) => x.state === 'out'), most = Math.max(1, ...list.map((x) => x.done + x.planned)), done = countSets(loggedThisWeek(s).flatMap((x) => x.moves)), ahead = setsAhead(s), pick = (m: Muscle) => setOpen(open === m ? null : m);
   return <Scroll testID="week-body"><Lead tone="aqua" title="Your week by body part" number={done} unit={done === 1 ? 'set done' : 'sets done'} line={ahead ? `${ahead} more are planned. One set can count for two parts.` : 'The week starts again on Monday.'} />
     <Band id="body" first tone="aqua"><View style={styles.body}><BodyPair parts={parts} chosen={open} onPick={pick} /></View></Band>
     <Band id="parts" first testID="all-parts"><View style={styles.key}><View style={[styles.dot, { backgroundColor: chart.bar }]} /><Txt role="meta">Done</Txt><View style={[styles.dot, styles.next, { backgroundColor: wash.aquaDeep }]} /><Txt role="meta">Planned</Txt></View>
