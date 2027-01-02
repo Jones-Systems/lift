@@ -2,7 +2,7 @@
 // and the line to remember. One person goes through all of it, and each part has its own place for them (`Stage.tsx`).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View, type TextStyle } from 'react-native';
-import { addDays, longDay, sayDay, TODAY } from '../../whole/core/dates';
+import { addDays, longDay, sayDay, TODAY, weekday } from '../../whole/core/dates';
 import { lifeFor, reasonTitle } from '../../daylight/shared/training/life';
 import { useForm } from '../../whole/core/store';
 import type { Facts, Params } from '../../whole/core/types';
@@ -171,7 +171,7 @@ function End({ l, said, onDone, zone }: Shared & { said: Said; onDone: () => voi
   const notes = note.length ? <View style={roomy ? undefined : styles.notes}><Txt role="bodyStrong" tone={roomy ? 'onAction' : 'action'}>You noticed</Txt>{note.map((x) => <Txt key={x} tone={ink} role={short ? 'bodyStrong' : 'sectionTitle'}>{x}</Txt>)}{before && said.answer !== 'skip' ? <View style={styles.before}><Txt role="meta" tone={quiet}>{sayDay(before.date)}</Txt>{sayNote(l, before).map((x) => <Txt key={x} role="meta" tone={quiet}>{x}</Txt>)}</View> : null}</View> : null;
   return <><View pointerEvents="none" style={{ height: head }} /><Room zone={zone}>{roomy ? null : notes}</Room>
     <View style={[styles.keep, { paddingBottom: bottom }]}><ScrollView style={styles.sheetMost} contentContainerStyle={styles.keepIn}><Txt role={short || roomy || l.remember.length > k.longLine ? 'exerciseTitle' : 'pageTitle'} tone="onAction" accessibilityRole="header" testID="remember">{l.remember}</Txt>{roomy ? notes : null}
-      {kept.often === null ? <View style={styles.group}><Txt role="bodyStrong" tone="onAction">How often would you like one?</Txt><Pace onPick={(often) => keep({ often, passed: 0 })} /></View> : next ? <Tap testID="end-often" label={`Next: ${next.lesson.title}${when ? `, ${when}` : ''}. Change how often`} onPress={() => go('lesson-often')} style={styles.next}><View style={roomy ? undefined : styles.grow}><Txt role="meta" tone="onAction">{when ? `Next, ${when}` : 'Next, whenever you like'}</Txt><Txt role="bodyStrong" tone="onAction">{next.lesson.title}</Txt></View><Txt role="bodyStrong" tone="onAction" style={styles.line}>Change</Txt></Tap> : null}</ScrollView>
+      {kept.often === null ? <View style={styles.group}><Txt role="bodyStrong" tone="onAction">How often would you like one?</Txt><Pace onPick={(often) => keep({ often, passed: 0, on: weekday(TODAY) })} /></View> : next ? <Tap testID="end-often" label={`Next: ${next.lesson.title}${when ? `, ${when}` : ''}. Change how often`} onPress={() => go('lesson-often')} style={styles.next}><View style={roomy ? undefined : styles.grow}><Txt role="meta" tone="onAction">{when ? `Next, ${when}` : 'Next, whenever you like'}</Txt><Txt role="bodyStrong" tone="onAction">{next.lesson.title}</Txt></View><Txt role="bodyStrong" tone="onAction" style={styles.line}>Change</Txt></Tap> : null}</ScrollView>
       <Button kind="quiet" testID="lesson-done" label="Done" onPress={onDone} style={styles.white} /></View></>;
 }
 /** Once a day, once a week or off, with nothing chosen yet. */

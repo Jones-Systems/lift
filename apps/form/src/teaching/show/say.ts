@@ -18,7 +18,7 @@ export const isBoth = (show: Show) => gentleBoth.has(show) || showsBoth(show);
 /** What to move first. Lessons without words for it use their main movement. */
 export function pullOf(l: Lesson, chair: boolean): Pull {
   if (chair && l.gentler) return { show: l.gentler.show, at: jointOf(l.gentler.show), word: wordOf(l.gentler.show), low: 'Standing', mid: 'On the way down', high: 'Sitting', marks: l.gentler.marks, face: l.gentler.face };
-  return l.pull ?? { show: l.main.show, at: jointOf(l.main.show), word: wordOf(l.main.show), low: 'The start', mid: 'On the way', high: 'All the way', marks: l.main.marks, face: l.main.face };
+  return l.pull ?? { show: l.main.show, at: jointOf(l.main.show), word: l.id === 'effort-or-pain' ? 'Move the person' : wordOf(l.main.show), low: 'The start', mid: 'On the way', high: 'All the way', marks: l.main.marks, face: l.main.face };
 }
 /** The easier way, done by the person: the same thing the words ask for. */
 const easier: Partial<Record<Lesson['id'], Beat>> = { ankles: { show: gentle.footBack, marks: [{ kind: 'spot', at: 'heel', good: true }] }, sides: { show: gentle.kneeStraight }, 'good-form': { show: gentle.kneeStraight }, lineup: { show: gentle.sitTall }, 'sides-time': { show: gentle.sitTall }, hinge: { show: gentle.tip }, shoulders: { show: gentle.armUp } };

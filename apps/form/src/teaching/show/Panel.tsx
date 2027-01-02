@@ -1,6 +1,7 @@
 // What rises over Today: the person, already there, with one thing to move. Moving it is the first taste of the lesson.
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Ground } from '../../daylight/open/Mat';
+import { weekday, TODAY } from '../../whole/core/dates';
 import { useForm } from '../../whole/core/store';
 import { Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
@@ -20,7 +21,7 @@ export function Panel() {
   // A lesson that isn't for everyone says so before the person shows it, so here they only stand.
   const waits = !!l.stopFirst;
   // "Off" is a choice too. It can be taken back, and the lessons stay in Learn.
-  const pace = (often: 'daily' | 'weekly' | 'off') => (often === 'off' ? keep({ often, passed: 0 }, 'Lessons won’t come up. They’re all in Learn.') : keep({ often, passed: 0 }));
+  const pace = (often: 'daily' | 'weekly' | 'off') => (often === 'off' ? keep({ often, passed: 0 }, 'Lessons won’t come up. They’re all in Learn.') : keep({ often, passed: 0, on: weekday(TODAY) }));
   const words = <><Txt role="meta" tone="soft">{why ?? 'A short lesson'}</Txt><Txt role={narrow ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{l.title}</Txt>
     <Live><Txt tone={move.touched ? 'action' : 'ink'} role={move.touched ? 'bodyStrong' : 'body'} testID="panel-live">{waits ? l.point : move.touched ? now : `${pull.word}.`}</Txt></Live>
     {ask ? null : <Tap testID="panel-often" label={`Lessons come up ${sayOften(kept).toLowerCase()}. Change it`} onPress={() => go('lesson-often')} style={styles.often}><Txt role="meta" tone="soft">{kept.often === 'weekly' ? 'Once a week' : sayOften(kept)}</Txt><Icon name="chevron-down" tone="soft" box={size.iconSmall} /></Tap>}</>;
