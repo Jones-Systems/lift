@@ -158,7 +158,7 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
       {banner ? <Section tight><Notice kind={banner.kind} text={banner.text} announce captureId="a-week-result"
         action={undoable ? { label: YW.undo, captureId: 'a-week-undo', onPress: () => undo(undoable) } : null} /></Section> : null}
       {!open && state.status === 'unknown' ? <Section tight><Notice kind="warning" text={YW.unknown} announce captureId="a-week-unknown"
-        action={{ label: YW.tryAgain, captureId: 'a-week-retry', onPress: retry }} /></Section> : null}
+        action={{ label: YW.retryChange, captureId: 'a-week-retry', onPress: retry }} /></Section> : null}
       {!open && state.status === 'failed' ? <Section tight><Notice kind="error" text={state.text} announce captureId="a-week-failed" /></Section> : null}
       {loadError === 'unavailable' ? <Section tight><Notice kind="info" text={YW.unavailable} announce captureId="a-week-unavailable" /></Section> : null}
       {loadError === 'newer' ? <Section tight><Notice kind="info" text={COPY.newerItem} announce captureId="a-week-newer" /></Section> : null}
@@ -223,7 +223,7 @@ function DateField({ label, value, min, max, onChange, testID, disabled }: {
 /** The failure or unconfirmed result of the last try, inside the sheet that sent it. */
 function Outcome({ state, onRetry }: Pick<SheetProps, 'state' | 'onRetry'>) {
   if (state.status === 'unknown') return <Notice kind="warning" text={YW.unknown} announce captureId="a-week-unknown"
-    action={{ label: YW.tryAgain, captureId: 'a-week-retry', onPress: onRetry }} />;
+    action={{ label: YW.retryChange, captureId: 'a-week-retry', onPress: onRetry }} />;
   return state.status === 'failed' ? <Notice kind="error" text={state.text} announce captureId="a-week-failed" /> : null;
 }
 

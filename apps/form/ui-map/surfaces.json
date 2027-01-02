@@ -86,7 +86,7 @@
       "gotchas": [
         "`a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.",
         "The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.",
-        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice. Today still offers Settings and Plan.",
+        "Accounts with source-format plans get a \"This version of Form can’t show this workout.\" notice. Today still offers Settings and Plan.",
         "A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab."
       ]
     },
@@ -1614,7 +1614,8 @@
         "Settings > Privacy & data > Policies and help"
       ],
       "states": [
-        "default"
+        "separate Terms and Privacy Policy links",
+        "link failed, try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -2472,7 +2473,8 @@
       ],
       "states": [
         "open",
-        "closed"
+        "closed",
+        "link failed, try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3039,6 +3041,10 @@
         {
           "testID": "a-start",
           "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-workout-retry-active",
+          "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
       "accessibleNames": [
@@ -3066,6 +3072,7 @@
       "states": [
         "loading",
         "load error",
+        "Start waits for a current workout check, with Try again on failure",
         "no plans",
         "plans",
         "newer plans omitted",
@@ -3256,7 +3263,8 @@
         "Active workout > all movements button"
       ],
       "states": [
-        "default"
+        "current movement marked",
+        "sets done for each movement"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4244,7 +4252,8 @@
         "advanced",
         "ordered or hidden sections",
         "weekly, monthly or rolling 90-day reports",
-        "personal records report asks for an update when newer records could affect the total"
+        "personal records report asks for an update when newer records could affect the total",
+        "failed refresh with no cached totals"
       ],
       "variants": {
         "appMode": "supported",
@@ -4435,7 +4444,8 @@
         "empty",
         "list",
         "paging",
-        "end of list"
+        "end of list",
+        "refresh failed, with cached rows and a retry"
       ],
       "variants": {
         "appMode": "supported",
@@ -9546,7 +9556,8 @@
         "fields",
         "notice",
         "account theme, spacing, corners and font scale",
-        "selected choice with secondary detail on a tinted surface"
+        "selected choice with secondary detail on a tinted surface",
+        "footer scrolls with the page at large text sizes; headings grow with the text size until their longest word fills the line"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9899,6 +9910,10 @@
         {
           "path": "apps/form/src/features/shared/fitText.ts",
           "symbol": "export function useFitText"
+        },
+        {
+          "path": "apps/form/src/features/shared/screenFocus.tsx",
+          "symbol": "export function useSheetFocus"
         }
       ],
       "selectors": [],
@@ -9908,8 +9923,11 @@
       ],
       "states": [
         "VoiceOver goes to a new page’s title",
-        "results spoken",
-        "new buttons ignore touches briefly"
+        "sheet title on presentation and page title on dismissal",
+        "sheets open without sliding with Reduce Motion",
+        "hidden workouts stay quiet",
+        "new buttons ignore touches briefly",
+        "results spoken"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9942,7 +9960,8 @@
         }
       ],
       "entryPoints": [
-        "Bottom of Settings; the sign-in screen until the server has answered"
+        "Bottom of Settings in development builds",
+        "The sign-in screen until the server has answered"
       ],
       "states": [
         "default"

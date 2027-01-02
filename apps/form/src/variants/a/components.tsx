@@ -181,9 +181,9 @@ export function SetChips({ label, chips, drawSet, reduceMotion, register = true 
 }) {
   const { large } = useTextScale();
   return (
-    <View style={[s.setchips, large && s.setchipsLarge]}>
+    <View style={[s.setchips, large && s.stacked]}>
       <Txt role="bodyStrong">{label}</Txt>
-      <View style={[s.chips, !large && s.chipsRow]}>
+      <View style={[s.chips, large ? s.chipsWrap : s.chipsRow]}>
         {chips.map((state, i) => (
           <Chip key={i} n={i + 1} state={state} draw={drawSet === i + 1} reduceMotion={reduceMotion} register={register} />
         ))}
@@ -193,15 +193,16 @@ export function SetChips({ label, chips, drawSet, reduceMotion, register = true 
 }
 
 function Chip({ n, state, draw, reduceMotion, register }: { n: number; state: ChipState; draw: boolean; reduceMotion: boolean; register: boolean }) {
+  const { large } = useTextScale();
   const id = register ? `a-set-${n}` : undefined;
   const ref = useCapture(id);
   const color = state === 'done' ? t.color.success : state === 'current' ? t.color.ink : t.color.secondary;
   const word = state === 'done' ? 'recorded' : state === 'waiting' ? 'waiting to save' : state === 'current' ? 'current' : 'not started';
   return (
     <View ref={ref} testID={id} accessible accessibilityLabel={`Set ${n}, ${word}`}
-      style={[s.chip, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone]}>
+      style={[s.chip, large && s.chipLarge, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone]}>
       {state === 'done' ? <CheckMark size={L.icon.inline} color={color} draw={draw} reduceMotion={reduceMotion} /> : null}
-      <View style={s.chipOrd}><Txt role="bodyStrong" style={[tabular, { color }]}>{String(n)}</Txt></View>
+      <View style={!large && s.chipOrd}><Txt role="bodyStrong" style={[tabular, { color }]}>{String(n)}</Txt></View>
     </View>
   );
 }
@@ -433,11 +434,11 @@ export function LoadingSkeleton() {
 /* ---------------- Progress summary row ---------------- */
 
 export function SummaryRow({ value, text }: { value: number; text: string }) {
-  const { scaleFor } = useTextScale();
+  const { scaleFor, large } = useTextScale();
   const minWidth = t.type.bodyStrong.fontSize * scaleFor('bodyStrong') * t.page.progress.summaryValueColumn;
   return (
-    <View accessible accessibilityLabel={`${value}${text}`} style={s.sumrow}>
-      <Txt role="bodyStrong" style={[tabular, { minWidth }]}>{String(value)}</Txt>
+    <View accessible accessibilityLabel={`${value}${text}`} style={[s.sumrow, large && s.stacked]}>
+      <Txt role="bodyStrong" style={[tabular, !large && { minWidth }]}>{String(value)}</Txt>
       <Txt role="body" style={s.shrink}>{text.trim()}</Txt>
     </View>
   );
@@ -498,9 +499,11 @@ const s = StyleSheet.create({
   fieldErrorRow: { marginTop: L.field.errorGap, flexDirection: 'row', gap: t.space.s8, alignItems: 'flex-start' },
   fieldErrorIcon: { marginTop: t.space.s2 },
   setchips: { flexDirection: 'row', alignItems: 'center', gap: L.setChips.labelGap, minHeight: L.setChips.height },
-  setchipsLarge: { flexDirection: 'column', alignItems: 'stretch', gap: t.space.s8 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: t.space.s8 },
   chips: { flexDirection: 'row', gap: L.setChips.gap },
   chipsRow: { flex: 1 },
+  chipsWrap: { flexWrap: 'wrap' },
+  chipLarge: { flexBasis: 'auto', minWidth: L.frame.minimumTarget },
   chip: {
     flex: 1, minHeight: L.setChips.target, borderRadius: t.radius.chip, borderCurve: 'continuous',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.s4,

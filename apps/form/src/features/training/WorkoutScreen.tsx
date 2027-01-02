@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import type { AppMode, Cue, CuePreferences, Exercise, History, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
-import { useTextScale, usePrefs } from '../../variants/a/theme';
+import { useTextScale } from '../../variants/a/theme';
 import { FormCheckEntry, SessionCheckNotice } from '../movement/FormCheckEntry';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
@@ -16,7 +16,7 @@ import { Icon } from '../shared/icons';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
-  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle, useShowWorkoutCues,
+  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useHeadingCap, useReduceMotion, useScreenTitle, useShowWorkoutCues,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
@@ -53,7 +53,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   const { session, commands, notice, complete } = workout;
   const advanced = appMode === 'advanced';
   const { large } = useTextScale();
-  const { reduceMotion } = usePrefs();
+  const reduceMotion = useReduceMotion();
   const occurrences = useMemo(() => orderedOccurrences(session), [session]);
   const [focusId, setFocusId] = useState<string>(() => firstOpen(session) ?? occurrences[0]?.id ?? '');
   const occurrence = occurrences.find((o) => o.id === focusId) ?? occurrences[0];
@@ -332,10 +332,13 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
 
       <Sheet visible={listOpen} title={movementWord(occurrences.length)} onClose={() => setListOpen(false)}>
         {occurrences.map((o) => {
+          const name = exercises[o.exerciseId]?.name ?? 'Movement';
+          const current = o.id === occurrence.id;
           const done = setsOf(session, o.id).filter((x) => x.status === 'confirmed').length;
           return (
-            <PlainAction key={o.id} label={`${exercises[o.exerciseId]?.name ?? 'Movement'} · ${done} of ${o.target.setTarget}`}
-              tone={o.id === occurrence.id ? 'ink' : 'action'} onPress={() => focus(o.id)} />
+            <PlainAction key={o.id} label={`${name} · ${done} of ${o.target.setTarget}`} selected={current}
+              accessibilityLabel={`${name}, ${done} of ${plural(o.target.setTarget, 'set', 'sets')} done`} lead={current ? 'check' : undefined}
+              tone={current ? 'ink' : 'action'} onPress={() => focus(o.id)} />
           );
         })}
       </Sheet>
@@ -351,7 +354,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
 }
 
 function ExerciseTitle({ text }: { text: string }) {
-  return <Txt ref={useScreenTitle()} role="exerciseTitle" accessibilityRole="header" style={s.title}>{text}</Txt>;
+  return <Txt ref={useScreenTitle()} maxFontSizeMultiplier={useHeadingCap(text, 'exerciseTitle')} role="exerciseTitle" accessibilityRole="header" style={s.title}>{text}</Txt>;
 }
 
 function firstOpen(session: WorkoutSession): string | null {

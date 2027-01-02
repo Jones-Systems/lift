@@ -17,7 +17,10 @@ export const YW = {
   loadFailed: 'Couldn’t load your week.',
   unavailable: 'Your week isn’t available yet. Check back after the next update.',
   staleWeek: 'Showing your last loaded week.',
-  tryAgain: 'Try again',
+  /** Loads the week again. Other retries can share the page, so the label says what this one does. */
+  tryAgain: 'Reload your week',
+  /** Sends an unconfirmed change again. */
+  retryChange: 'Try again',
   undo: 'Undo',
   saveChanges: 'Save changes',
   unknown: 'We couldn’t confirm the change.',

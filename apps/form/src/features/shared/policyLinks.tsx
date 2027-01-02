@@ -1,9 +1,9 @@
 // Links to the published privacy, terms and help pages. The site address is a build setting, so a build without one
 // shows no links and never claims agreement to a document nobody can open.
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { buildConfig } from '../../api/client';
-import { t } from './tokens';
+import { L, t } from './tokens';
 import { AccountRow, Notice, Txt } from './ui';
 
 const paths = { privacy: '/privacy/', terms: '/terms/', support: '/support/' };
@@ -30,12 +30,18 @@ function useOpenPolicy(links: Record<Policy, string> | null) {
 export function PolicyConsent({ links = policyLinks() }: { links?: Record<Policy, string> | null }) {
   const { open, notice } = useOpenPolicy(links);
   if (!links) return null;
-  const link = (policy: Policy, label: string) => <Txt role="meta" tone="ink" style={s.link} accessibilityRole="link"
-    testID={`a-signin-${policy}`} onPress={() => void open(policy)}>{label}</Txt>;
+  // Native Text groups its children into one VoiceOver stop. Give each link its own target.
+  const link = (policy: Policy, label: string) => <Pressable style={s.target} accessibilityRole="link" accessibilityLabel={label}
+    testID={`a-signin-${policy}`} onPress={() => void open(policy)}>
+    <Txt role="meta" tone="ink" style={s.link}>{label}{policy === 'privacy' ? '.' : ''}</Txt>
+  </Pressable>;
   return <View style={s.consent}>
-    <Txt role="meta" tone="secondary" testID="a-signin-consent">
-      By continuing you agree to the {link('terms', 'Terms')} and {link('privacy', 'Privacy Policy')}.
-    </Txt>
+    <View testID="a-signin-consent" style={s.sentence}>
+      <Txt role="meta" tone="secondary">By continuing you agree to the</Txt>
+      {link('terms', 'Terms')}
+      <Txt role="meta" tone="secondary">and</Txt>
+      {link('privacy', 'Privacy Policy')}
+    </View>
     {notice}
   </View>;
 }
@@ -52,5 +58,7 @@ export function PolicyRows({ links }: { links: Record<Policy, string> }) {
 
 const s = StyleSheet.create({
   consent: { marginTop: t.space.s16, gap: t.space.s12 },
+  sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: t.space.s4 },
+  target: { minWidth: L.frame.minimumTarget, minHeight: L.frame.minimumTarget, justifyContent: 'center', maxWidth: '100%' },
   link: { textDecorationLine: 'underline' },
 });

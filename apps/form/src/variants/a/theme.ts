@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Platform, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { Easing } from 'react-native-reanimated';
+import { useReduceMotion } from '../../features/shared/motionProvider';
 import { tokens } from './tokens';
 
 export const t = tokens;
@@ -40,6 +41,37 @@ export function maxMultiplier(role: TypeRole): number | undefined {
   return DISPLAY_ROLES.includes(role) ? tokens.accessibility.displayMaxMultiplier : undefined;
 }
 
+/**
+ * The cap to give a native Text so that it is measured again whenever the phone's text size changes.
+ *
+ * iOS re-measures on that change, but React then commits its own copies of the nodes, and any text whose native
+ * props did not change goes back to its old height while it draws at the new size. So the cap follows the text size:
+ * it is the multiplier the text really gets, which limits nothing more and differs whenever the drawn size does.
+ * Native ignores a cap below 1, so the smaller sizes use the inverse, which limits nothing either.
+ */
+export function liveMultiplier(fontScale: number, cap?: number | null): number {
+  if (fontScale < 1) return 1 / fontScale;
+  return cap ? Math.min(fontScale, cap) : fontScale;
+}
+
+/** Widths in em, at least those of both heading fonts (Bricolage and Schibsted Grotesk bold). */
+function advance(char: string): number {
+  if (/[ijl.,:;!'’|]/.test(char)) return 0.31;
+  if (/[frtI()-]/.test(char)) return 0.47;
+  if (/[mwMW@%ÆæŒœ]/.test(char) || char > '\u024f') return 1.01;
+  return /[a-zß-öø-ž?]/.test(char) ? 0.64 : 0.78;
+}
+
+/**
+ * The largest multiplier, from 1, at which the longest word of a heading still fits on a line of `width`.
+ * A word that does not fit is broken in the middle. Chinese, Japanese and Korean break between characters anyway.
+ */
+export function wordFitMultiplier(text: string, fontSize: number, width: number): number {
+  const words = text.match(/[\u2e80-\u9fff\uac00-\ud7af]|[^\s\u2e80-\u9fff\uac00-\ud7af-]+-?|-/g) ?? [];
+  const longest = Math.max(0, ...words.map((word) => [...word].reduce((sum, char) => sum + advance(char), 0)));
+  return longest ? Math.max(1, width / (longest * fontSize)) : 1;
+}
+
 export const easeOut = Easing.bezier(...tokens.motion.easeOut);
 
 /**
@@ -62,19 +94,18 @@ export type Prefs = { reduceMotion: boolean; reduceTransparency: boolean; increa
 
 /** Reduce Motion, Reduce Transparency and Increase Contrast (iOS darker system colors), read from the OS and kept live. */
 export function useAccessibilityPrefs(): Prefs {
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReduceMotion();
   const [reduceTransparency, setReduceTransparency] = useState(false);
   const [increaseContrast, setIncreaseContrast] = useState(false);
   useEffect(() => {
+    if (Platform.OS !== 'ios') return;
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (active) setReduceMotion(value); });
-    const subscriptions = [AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion)];
-    if (Platform.OS === 'ios') {
-      void AccessibilityInfo.isReduceTransparencyEnabled().then((value) => { if (active) setReduceTransparency(value); });
-      void AccessibilityInfo.isDarkerSystemColorsEnabled().then((value) => { if (active) setIncreaseContrast(value); });
-      subscriptions.push(AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduceTransparency));
-      subscriptions.push(AccessibilityInfo.addEventListener('darkerSystemColorsChanged', setIncreaseContrast));
-    }
+    void AccessibilityInfo.isReduceTransparencyEnabled().then((value) => { if (active) setReduceTransparency(value); });
+    void AccessibilityInfo.isDarkerSystemColorsEnabled().then((value) => { if (active) setIncreaseContrast(value); });
+    const subscriptions = [
+      AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduceTransparency),
+      AccessibilityInfo.addEventListener('darkerSystemColorsChanged', setIncreaseContrast),
+    ];
     return () => {
       active = false;
       for (const subscription of subscriptions) subscription.remove();

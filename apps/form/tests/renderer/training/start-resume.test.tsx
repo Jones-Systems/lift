@@ -102,6 +102,31 @@ async function open(server: ReturnType<typeof backend>) {
   return { reload, show: async (now: Plan) => { await view.rerender(element(now)); await settle(); } };
 }
 
+test.each([false, true])('Workout blocks a new start until the active check succeeds (refresh: %s)', async refresh => {
+  const server = backend();
+  server.offline = !refresh;
+  await open(server);
+  if (refresh) {
+    server.offline = true;
+    await tab('Progress');
+  }
+  await tab('Workout');
+  expect(screen.getByRole('tab', { name: 'Workout', selected: true }).props).toMatchObject({
+    accessibilityShowsLargeContentViewer: true, accessibilityLargeContentTitle: 'Workout',
+  });
+  expect(screen.getByText('We couldn’t check for a workout in progress.')).toBeTruthy();
+  expect(screen.getByTestId('a-start')).toBeDisabled();
+  await press('a-start');
+  expect(server.starts).toHaveLength(0);
+  server.offline = false;
+  server.add();
+  expect(screen.getByRole('button', { name: 'Check again for a workout' })).toBe(screen.getByTestId('a-workout-retry-active'));
+  await press('a-workout-retry-active');
+  await press('a-resume');
+  expect(opened()).toBe(true);
+  expect(server.starts).toHaveLength(0);
+});
+
 test('a start asks for no second workout and opens the one it made', async () => {
   const server = backend(); await open(server);
   await press('a-today-primary'); await press('a-start');

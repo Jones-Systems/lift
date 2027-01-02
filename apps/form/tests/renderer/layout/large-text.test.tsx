@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import { reviewFromInput, sampleInput } from '../../../src/features/movement/review';
 import { PeriodBars } from '../../../src/features/progress/charts';
-import { AccountRow, PrimaryAction, Screen, Segmented, Title } from '../../../src/features/shared/ui';
+import { AccountRow, OutlineAction, PlainAction, PrimaryAction, Screen, Segmented, StepperField, Subtitle, TextAnswer, Title, Wordmark } from '../../../src/features/shared/ui';
 import { L, t } from '../../../src/features/shared/tokens';
 
 const window = Dimensions.get('window'), device = Dimensions.get('screen');
@@ -19,7 +19,8 @@ const ONE_BUTTON = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddi
 const page = (footer: boolean) => <Screen testID="page" footer={footer ? <PrimaryAction label="Go" onPress={() => {}} /> : undefined}><Title text="Page" /></Screen>;
 const footerIs = (height: number) => fireEvent(screen.getByTestId('page-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
 
-test('the page always scrolls clear of its bottom buttons, however tall they are', async () => {
+test('the page scrolls clear of its floating buttons, however tall they are', async () => {
+  await textSize(1);
   await render(page(true));
   expect(styleOf('page-end').height).toBe(ONE_BUTTON);
   await footerIs(ONE_BUTTON - 1);
@@ -33,6 +34,62 @@ test('the page always scrolls clear of its bottom buttons, however tall they are
   expect(styleOf('page-end').height).toBe(ONE_BUTTON);
 });
 
+test('at accessibility sizes the footer scrolls with the page and values can wrap between controls', async () => {
+  await textSize(3.1);
+  await render(<Screen testID="page" footer={<PlainAction label="Create my own plan" />}>
+    <Title text="Check your training details" />
+    <OutlineAction label="Continue with phone number" onPress={() => {}} />
+    <TextAnswer label="Email" testID="email" value="" onChangeText={() => {}} />
+    <StepperField label="Weight, lb" value="1,102.25" testID="weight" onStep={() => {}} />
+  </Screen>);
+  expect(styleOf('email-input').minHeight).toBeGreaterThanOrEqual(44);
+  expect(styleOf('page-footer').position).not.toBe('absolute');
+  for (const label of ['Create my own plan', 'Continue with phone number']) {
+    expect(StyleSheet.flatten(screen.getByText(label).props.style).flexShrink).toBe(1);
+  }
+  expect(screen.getByText('Check your training details').props.maxFontSizeMultiplier).toBe(3.1);
+  expect(screen.getByText('1,102.25').props.numberOfLines).toBeUndefined();
+  expect(screen.getByRole('adjustable', { name: 'Weight, lb' }).props.accessibilityValue.text).toBe('1,102.25');
+  expect(screen.getByRole('button', { name: 'Increase Weight, lb' })).toBeTruthy();
+});
+
+// iOS keeps a text's old height after the text size changes unless React also sends that text a changed prop.
+test('every text that changes size with the phone gets a changed prop, and is not mounted again', async () => {
+  await textSize(1);
+  await render(<><Title text="Hello" display /><Wordmark /><Subtitle text="Body" /></>);
+  const words = ['Hello', 'form', 'Body'];
+  const caps = () => words.map(word => screen.getByText(word).props.maxFontSizeMultiplier as number);
+  const first = words.map(word => screen.getByText(word));
+  const seen = [caps()];
+  for (const scale of [3.571, 1, 0.823, 0.882, 1.118]) {
+    await textSize(scale);
+    const now = caps(), before = seen.at(-1)!;
+    now.forEach((cap, i) => {
+      expect(cap).not.toBe(before[i]);
+      // Native ignores a cap below 1, and a smaller text size must stay small.
+      expect(cap).toBeGreaterThanOrEqual(1);
+    });
+    seen.push(now);
+  }
+  expect(seen[1]).toEqual([3.571, t.accessibility.displayMaxMultiplier, 3.571]);
+  words.forEach((word, i) => expect(screen.getByText(word)).toBe(first[i]));
+});
+
+test('a heading stops growing when its longest word fills the line', async () => {
+  const cap = (text: string) => screen.getByText(text).props.maxFontSizeMultiplier as number;
+  for (const width of [375, 402]) {
+    await act(async () => { Dimensions.set({ window: { ...window, width, fontScale: 3.571 }, screen: { ...device, fontScale: 3.571 } }); });
+    await render(<><Title text="Hello, Tester." display /><Title text="Coach" /><Title text="Go on" /></>);
+    // Widths at size 1 in the wider heading font: "Tester." is 3.569 em and "Coach" 3.111 em.
+    for (const [text, em, size] of [['Hello, Tester.', 3.569, t.type.display.fontSize], ['Coach', 3.111, t.type.pageTitle.fontSize]] as const) {
+      expect(cap(text) * em * size).toBeLessThanOrEqual(width - 2 * L.frame.gutter);
+      expect(cap(text)).toBeGreaterThan(2);
+    }
+    expect(cap('Go on')).toBe(3.571);
+    await cleanup();
+  }
+});
+
 const plates = [{ value: 'a', label: '45 cm' }, { value: 'b', label: 'Small' }, { value: 'c', label: 'Other size' }, { value: 'd', label: 'Path only' }] as const;
 describe('a choice bar', () => {
   const bar = () => render(<Segmented items={plates} selected="a" onSelect={() => {}} testID="bar" />);
@@ -40,6 +97,7 @@ describe('a choice bar', () => {
     await textSize(1); await bar();
     const { minHeight, height, ...rest } = styleOf('bar');
     expect(height ?? minHeight).toBe(L.segmented.height);
+    expect(screen.getByTestId('bar-b').props.hitSlop).toMatchObject({ top: L.segmented.padding, bottom: L.segmented.padding });
     expect(rest).toEqual({ borderRadius: t.radius.capsule, backgroundColor: t.color.selection, padding: L.segmented.padding,
       flexDirection: 'row', alignSelf: 'flex-start' });
     expect(styleOf('bar-b')).toEqual({ minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center',
@@ -49,7 +107,7 @@ describe('a choice bar', () => {
     await textSize(scale); await bar();
     expect(styleOf('bar')).toMatchObject({ minHeight: L.segmented.height, flexWrap: 'wrap', flexShrink: 1 });
     expect(styleOf('bar').height).toBeUndefined();
-    expect(styleOf('bar-b')).toMatchObject({ minHeight: L.segmented.height - 2 * L.segmented.padding, flexShrink: 1 });
+    expect(styleOf('bar-b')).toMatchObject({ minHeight: L.frame.minimumTarget, flexShrink: 1 });
   });
   test('that fills the row shares it equally, and at large text wraps by the width of its words', async () => {
     const fill = () => <Segmented items={plates} selected="a" onSelect={() => {}} testID="bar" fill />;

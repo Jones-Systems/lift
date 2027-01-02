@@ -1,6 +1,7 @@
 // Setup's buttons sit in the same place on every page. The second tap of a double-tap must not answer or skip the page that follows.
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { Linking } from 'react-native';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import type { Account, Onboarding } from '../../../src/api/domain';
 import type { FormResources } from '../../../src/api/resources';
@@ -59,6 +60,20 @@ test('a double-tap on Continue does not skip a page that only has something to r
   clock += 300;
   await touch('a-continue');
   on('outcome-pain');
+  expect(screen.getByRole('header', { name: /^One in four U.S. adults/ })).toBeTruthy();
+});
+
+test('a source that cannot open says so and can be retried', async () => {
+  const openURL = jest.spyOn(Linking, 'openURL').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
+  await open('measurements');
+  await touch('a-continue');
+  await fireEvent.press(screen.getByTestId('a-sources'));
+  const source = () => screen.getAllByRole('button', { name: /^Open source/ })[0]!;
+  await fireEvent.press(source());
+  expect(screen.getByText('Couldn’t open this link. Please try again.')).toBeTruthy();
+  await fireEvent.press(source());
+  expect(screen.queryByText('Couldn’t open this link. Please try again.')).toBeNull();
+  expect(openURL).toHaveBeenCalledTimes(2);
 });
 
 test('a double-tap on Build my plan stays on the page that says setup is done', async () => {

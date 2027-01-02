@@ -2,6 +2,7 @@ import React, { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, Text } from 'react-native';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
+import { useAccessibilityPrefs } from '../../src/variants/a/theme';
 import * as motion from '../../src/features/shared/motion';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import {
@@ -20,6 +21,16 @@ const quietAnnounce = () => {
   announce.mockClear();
   return announce.mockImplementation(() => undefined);
 };
+
+test('the setup animation follows live Reduce Motion changes in its screen', async () => {
+  function Reading() {
+    return <Text>{useAccessibilityPrefs().reduceMotion ? 'reduced' : 'full'}</Text>;
+  }
+  const view = await mountMotion(<Reading />, true);
+  expect(screen.getByText('reduced')).toBeTruthy();
+  await view.rerender(withMotion(<Reading />, false));
+  expect(screen.getByText('full')).toBeTruthy();
+});
 
 describe('PressFeedback', () => {
   test('press fires onPress and optional haptic intent once; press-in alone fires neither', async () => {

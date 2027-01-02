@@ -383,6 +383,7 @@ test('Undo uses the revision of its own change after a failed refresh, and goes 
   expect(f.writes[1].path).toContain('expectedRevision=5&');
 
   f.failReads(null);
+  expect(screen.getByRole('button', { name: 'Reload your week' })).toBe(screen.getByTestId('a-week-reload'));
   await press('a-week-reload');
   await waitFor(() => expect(screen.queryByTestId('a-week-error')).toBeNull());
   await press('a-week-row-2027-03-03'); await press('a-week-skip');

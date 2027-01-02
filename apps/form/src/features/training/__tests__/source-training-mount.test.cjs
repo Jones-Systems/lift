@@ -49,13 +49,13 @@ function loader(react, key, appState) {
     const requireModule = specifier => {
       if (specifier === 'react') return react;
       if (specifier === 'react/jsx-runtime') return jsx;
-      if (specifier === 'react-native') return { AppState: appState, View: 'View', StyleSheet: { create: value => value } };
+      if (specifier === 'react-native') return { AppState: appState, AccessibilityInfo: { announceForAccessibility: text => appState.spoken.push(text) }, View: 'View', StyleSheet: { create: value => value } };
       if (specifier === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
       if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
       if (specifier.endsWith('/shared/screenFocus')) return { useScreenHidden: () => false };
-      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null }), WorkoutLayoutGuard: 'WorkoutLayoutGuard' };
-      if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
+      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null, screens: [] }), WorkoutLayoutGuard: 'WorkoutLayoutGuard' };
+      if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar', isCustomTab: id => id.startsWith('screen:') };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
       if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
@@ -108,7 +108,7 @@ const find = (tree, type) => nodes(tree).find(node => node.type === type);
 function fixture(options = {}) {
   const home = hooks(), active = hooks(); let key = 0, auth = 1, current = true, acquisitions = 0, registered = null;
   const foregroundListeners = new Set(), retainedForeground = [];
-  const appState = { addEventListener(event, listener) {
+  const appState = { currentState: 'active', spoken: [], addEventListener(event, listener) {
     assert.equal(event, 'change'); foregroundListeners.add(listener); retainedForeground.push(listener);
     return { remove: () => foregroundListeners.delete(listener) };
   } };
@@ -167,7 +167,8 @@ function fixture(options = {}) {
   };
   const workout = () => { const node = find(readActive(), 'SourcePresenter'); assert.ok(node); return node.props.value; };
   return { ctx, calls, plans, ApiError, read, navigation, readActive, workout, activeType: ActiveSourceWorkout,
-    foregroundListeners, retainedForeground, appState: state => [...foregroundListeners].forEach(listener => listener(state)),
+    foregroundListeners, retainedForeground, spoken: appState.spoken,
+    appState(state) { appState.currentState = state; [...foregroundListeners].forEach(listener => listener(state)); },
     acquisitions: () => acquisitions, writes: () => home.writes() + active.writes(), register: () => registered,
     expireAuth() { auth++; }, replaceOwner() { ctx.resources = new FormResources(api).boundTo(() => true); },
     async ready() { read(); await drain(); read(); },
@@ -212,6 +213,19 @@ test('unknown source start remains sticky after later rejection, then accepts th
     assert.deepEqual(f.calls.filter(call => call.method === 'POST').map(call => [call.body, call.key]),
       Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2, ifNoneActive: true }, first.key])); f.unmount();
   }
+});
+
+test('a failed first read can be retried without starting a workout', async () => {
+  const options = { acquisition: deferred() }, f = fixture(options);
+  f.read(); options.acquisition.reject(new Error('offline')); await drain();
+  assert.equal(f.navigation().active.status, 'error');
+  assert.equal(f.acquisitions(), 1);
+  options.acquisition = null;
+  f.navigation().refresh(); await drain();
+  assert.equal(f.navigation().active.status, 'ready');
+  assert.equal(f.acquisitions(), 2);
+  assert.equal(f.calls.some(call => call.method === 'POST'), false);
+  f.unmount();
 });
 
 test('delayed source acquisition is once per owner and cannot publish after auth or resource replacement', async () => {
@@ -560,6 +574,20 @@ test('mounted v2 uncertain create and correction retain exact intent until match
 });
 
 
+test('a rest ending in a hidden workout does not interrupt another tab or replay on return', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  const f = fixture(); await f.ready(); const view = await f.start();
+  try {
+    assert.equal(view.workout.startRest('occ_0'), true);
+    find(f.read(), 'TabBar').props.onSelect('progress'); f.readActive();
+    wall += 90000; f.appState('active'); f.readActive();
+    find(f.read(), 'TabBar').props.onSelect('workout');
+    assert.equal(f.workout().workout.rest.status, 'finished');
+    assert.deepEqual(f.spoken, []);
+  } finally { f.unmount(); }
+});
+
 test('foreground event reconciles the mounted rest deadline and stale events cannot update after unmount', async t => {
   let wall = 100000;
   t.mock.method(Date, 'now', () => wall);
@@ -570,8 +598,11 @@ test('foreground event reconciles the mounted rest deadline and stale events can
     wall += 60000; f.appState('background');
     assert.equal(f.workout().workout.rest.remainingMs, 90000);
     f.appState('active'); assert.equal(f.workout().workout.rest.remainingMs, 30000);
+    assert.deepEqual(f.spoken, []);
     wall += 30000; f.appState('active');
     assert.equal(f.workout().workout.rest.status, 'finished'); assert.equal(f.foregroundListeners.size, 0);
+    f.readActive();
+    assert.deepEqual(f.spoken, ['Rest finished.']);
     assert.equal(view.workout.startRest('occ_0'), true); assert.equal(f.foregroundListeners.size, 1);
     f.unmount(); assert.equal(f.foregroundListeners.size, 0);
     const writes = f.writes(); wall += 120000;
