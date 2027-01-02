@@ -13,6 +13,7 @@ import type { Params, PlannedMove, SetGoal } from '../../whole/core/types';
 import { Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
+import { lifeOf, sayLives } from '../shared/training/life';
 import { Act, Leaf, Link, Links, Rule, Serif, sides } from './parts';
 import { k, line } from './tokens';
 
@@ -30,9 +31,9 @@ function alike(sets: readonly SetGoal[]) { const out: { from: number; to: number
 export function Ready({ p }: { p: Params }) {
   const { s, go, back, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, narrow, short } = useLook(), w = s.workouts.find((x) => x.id === p.id) ?? todays(s), [open, setOpen] = useState<string | null>(null), units = s.profile.units;
   if (!w || w.done || s.profile.onHold) return <Leaf testID="ready" title={w?.done ? 'Done already' : 'Nothing to begin'}><Txt>{s.profile.onHold ? 'See a doctor first. Your plan waits for you.' : 'This one is finished. Your next workout is in Plan.'}</Txt></Leaf>;
-  const sore = soreNames(s), help = w.moves.map((m) => helpFor(s, m.id)).filter(Boolean) as string[], swaps = swapsFor(s, w), care = [...sore.map((x) => cap(x)), ...help].slice(0, 3), lb = totalLifted(w.moves);
+  const life = lifeOf(s, w), sore = soreNames(s), help = w.moves.map((m) => helpFor(s, m.id)).filter(Boolean) as string[], swaps = swapsFor(s, w), care = [...sore.map((x) => cap(x)), ...help].slice(0, 3), lb = totalLifted(w.moves);
   return <Leaf testID="ready" title={w.name} kicker={[`${w.minutes} minutes`, plural(w.moves.length, 'movement'), plural(countSets(w.moves), 'set')].join(', ')} footer={<Act testID="begin" label={w.date === TODAY ? 'Begin' : 'Begin now'} onPress={() => { back(); start(w); }} />}>
-    <View style={styles.top}><View style={styles.facts}><Fact name="Have ready">{toHave(w.moves, units)}</Fact>{care.length ? <Fact name="Be gentle with" care>{[sore.length ? cap(list(sore)) : '', ...help].filter(Boolean).join('. ')}</Fact> : null}{lb && !short ? <Fact name="All together">{`${lb.toLocaleString('en-US')} lb`}</Fact> : null}</View>
+    <View style={styles.top}><View style={styles.facts}>{life ? <Txt role="bodyStrong" tone="action" testID="life">{`${life.title}. ${sayLives(life)}.`}</Txt> : null}<Fact name="Have ready">{toHave(w.moves, units)}</Fact>{care.length ? <Fact name="Be gentle with" care>{[sore.length ? cap(list(sore)) : '', ...help].filter(Boolean).join('. ')}</Fact> : null}{lb && !short ? <Fact name="All together">{`${lb.toLocaleString('en-US')} lb`}</Fact> : null}</View>
     {swaps.length ? <View style={styles.note}><Txt tone="care">{`${list(swaps.map((x) => nameOf(x.m.id)))} may not suit you now.`}</Txt><Link testID="ready-change" tone="care" label={swaps.some((x) => x.to) ? `Use ${list([...new Set(swaps.flatMap((x) => (x.to ? [nameOf(x.to).toLowerCase()] : [])))])}` : 'Leave it out'} onPress={() => change(`${w.name} suits you again.`, (f) => edit(f, w.id, (x) => workAround(x, w.id)))} /></View> : null}</View>
     <View style={styles.list}><Rule ink />{w.moves.map((m, i) => { const last = lastTime(s, m.id), on = open === m.key; return <View key={m.key}>{i ? <Rule /> : null}<Tap testID={`ready-${m.id}`} label={`${i + 1}. ${nameOf(m.id)}, ${plural(m.sets.length, 'set')}`} open={on} hint="Shows your last time" onPress={() => setOpen(on ? null : m.key)} style={styles.item}>
       <View style={styles.grow}><Serif as="day" style={styles.name}>{nameOf(m.id)}</Serif>

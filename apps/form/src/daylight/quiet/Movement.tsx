@@ -14,9 +14,10 @@ import { Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { bodyCredit, figureCredit, Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
+import { lifeFor } from '../shared/training/life';
 import { CoachWord } from './CoachWord';
 import { Figure } from './Figure';
-import { Act, Leaf, Link, Links, Part, Row, Rule, Serif, SetTable, Words } from './parts';
+import { Act, Leaf, Link, Links, Part, Row, Rule, Serif, SetTable, Words, Works } from './parts';
 import { Steps } from './Progress';
 import { hair, k, line } from './tokens';
 
@@ -28,7 +29,7 @@ export function Movement({ p }: { p: Params }) {
   const star = s.favorites.includes(m.id), answer = answerFor(s, m.id), w = todays(s), inToday = !!w?.moves.some((x) => x.id === m.id), live = !!s.live, last = lastTime(s, m.id), cues = cuesFor(s, m.id).filter((x) => !x.hidden), open = !!w && !w.done && !live && !s.profile.onHold && answer.is !== 'never', tall = short ? 210 : Math.min(height * 0.4, 350), does = works[m.id];
   const footer = live && place === 'cover' ? <Act testID="back-to-set" label="Back to your set" onPress={back} /> : open && !inToday ? <Act testID="add" label="Add to today" onPress={() => change(`${m.name} is in today’s workout.`, (f) => addMove(f, w!.id, m.id))} /> : undefined;
   return <Leaf testID="movement" footer={footer} head={<>{place === 'cover' ? <View style={styles.coverLine}><CoachWord /></View> : null}<Figure id={m.id} h={tall} turns focus={tab === 'muscles' ? focus : null} style={styles.figure} /><Serif as={short ? 'titleShort' : 'title'} cap={1.25} accessibilityRole="header">{m.name}</Serif></>}>
-    <View style={styles.top}><Txt>{m.everyday}</Txt><Txt tone="soft">{gearLine(m.gear)}</Txt>{answer.is === 'yes' ? null : <View style={styles.note}><Txt tone="care">{answer.is === 'help' ? answer.help : `${answer.why}. ${answer.is === 'never' ? 'Form leaves this one out for you.' : 'Form does not suggest it. It is still yours to choose.'}`}</Txt></View>}
+    <View style={styles.top}><Works id={m.id} /><Txt role="bodyStrong" tone="action">{lifeFor(s, m.id).words}</Txt><Txt>{`${m.everyday} ${gearLine(m.gear)}.`}</Txt>{answer.is === 'yes' ? null : <View style={styles.note}><Txt tone="care">{answer.is === 'help' ? answer.help : `${answer.why}. ${answer.is === 'never' ? 'Form leaves this one out for you.' : 'Form does not suggest it. It is still yours to choose.'}`}</Txt></View>}
       <Links><Link testID="favorite" label={star ? 'A favorite' : 'Make it a favorite'} icon={star ? 'check' : undefined} spoken={star ? 'A favorite. Tap to take it out' : 'Make it a favorite'} onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} />{inToday && !live ? <Link testID="see-today" label="In today’s workout" onPress={() => go('day', { id: w!.id })} /> : null}</Links></View>
     <View style={styles.tabs}><Words label="About this movement" testID="about" options={[{ id: 'cues', label: 'Cues' }, { id: 'steps', label: 'Steps' }, { id: 'muscles', label: 'Muscles' }, ...(last ? [{ id: 'sets' as const, label: 'Your sets' }] : [])]} value={tab} onChange={setTab} />
       {tab === 'cues' ? <View>{cues.map((c) => <View key={c.text} style={styles.cue}><Serif as={short ? 'cueShort' : 'cue'} cap={1.35}>{c.text}</Serif></View>)}{cues.length ? null : <Txt tone="soft" style={styles.pad}>All of your cues are hidden.</Txt>}<Links><Link testID="edit-cues" label="Change the words" onPress={() => go('cues', { id: m.id })} /></Links></View>

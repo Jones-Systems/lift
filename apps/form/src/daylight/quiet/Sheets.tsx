@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { movementById } from '../../movements/data/movements';
-import { bringNow, moreNow, stepOf, instead } from '../../whole/areas/workout/moves';
+import { bringNow, moreNow, instead } from '../../whole/areas/workout/moves';
 import { answerFor } from '../../whole/core/care';
-import { correctSet, cuesFor, fewerNow, lighterNow, nameOf, plural, resume, sayLoad, saySet, setCues, setsDone, skipMove, stopWorkout, pause, swapNow } from '../../whole/core/facts';
+import { correctSet, cuesFor, fewerNow, lighterNow, nameOf, plural, resume, saySet, setCues, setsDone, skipMove, stopWorkout, pause, swapNow } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Cue, Facts, Live, Params, SetGoal } from '../../whole/core/types';
@@ -13,7 +13,8 @@ import { Field, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
-import { Act, Count, Link, Links, Row, Rule, Serif, SetTable, useGutter, Words, partsOf } from './parts';
+import { Amounts } from '../shared/training/Amount';
+import { Act, Link, Links, Row, Rule, Serif, SetTable, useGutter, partsOf } from './parts';
 import { clear, fade, hair, k, line } from './tokens';
 import type { ReactNode } from 'react';
 
@@ -46,7 +47,7 @@ export function Change({ p }: { p: Params }) {
   if (swap && m) { const name = nameOf(m.id), list = instead(s, m.id, live.moves.map((x) => x.id)).slice(0, 6); return <Inside testID="change-sheet"><Txt tone="soft">{`In place of ${name.toLowerCase()}. Sets you have done stay as they are.`}</Txt><View><Rule ink />{list.map(({ id, why }) => <Row key={id} testID={`now-${id}`} left={<Pic id={id} box={k.pic} plain />} title={nameOf(id)} sub={answerFor(s, id).help ?? why} onPress={() => act(`${nameOf(id)} instead of ${name.toLowerCase()}.`, (f) => swapNow(f, id))} />)}</View>{list.length ? null : <Txt>Nothing else here suits you for that part. You can skip it.</Txt>}<Links><Link testID="all-moves" label="Look through every movement" onPress={() => go('library', { live: '1' })} /><Link label={`Keep ${name.toLowerCase()}`} onPress={back} /></Links></Inside>; }
   return <Inside testID="change-sheet" footer={setsDone(live) ? <Act kind="line" testID="finish-early" label={m ? 'Finish here' : 'Finish'} onPress={finish} /> : undefined}>
     <Whole live={live} onNow={(i) => act(`${nameOf(live.moves[i].id)} is next.`, (f) => bringNow(f, i))} />
-    {m ? <View style={styles.part}><Txt role="sectionTitle">{nameOf(m.id)}</Txt><Links><Link testID="swap" label="Swap it" onPress={() => go('change', { part: 'swap' })} />{live.draft.load && live.draft.load > 5 ? <Link testID="lighter" label="Lighter" onPress={() => act(`${nameOf(m.id)} is lighter now.`, (f) => lighterNow(f))} /> : null}<Link testID="more-sets" label="One more set" disabled={m.sets.length >= 6} onPress={() => act('One more set.', moreNow)} /><Link testID="fewer" label="One set fewer" disabled={m.sets.length - live.set < 2} onPress={() => act('One set fewer.', fewerNow)} /><Link testID="skip" label="Skip it" onPress={() => act(`Skipped ${nameOf(m.id).toLowerCase()}.`, skipMove)} /></Links></View> : null}</Inside>;
+    {m ? <View style={styles.part}><Txt role="sectionTitle">{nameOf(m.id)}</Txt><Links><Link testID="swap" label="Swap it" onPress={() => go('change', { part: 'swap' })} />{live.draft.load && live.draft.load > 5 ? <Link testID="lighter" label="Lighter" onPress={() => act(`${nameOf(m.id)} is lighter now.`, (f) => lighterNow(f))} /> : null}{m.sets.length >= 6 ? null : <Link testID="more-sets" label="One more set" onPress={() => act('One more set.', moreNow)} />}{m.sets.length - live.set < 2 ? null : <Link testID="fewer" label="One set fewer" onPress={() => act('One set fewer.', fewerNow)} />}<Link testID="skip" label="Skip it" onPress={() => act(`Skipped ${nameOf(m.id).toLowerCase()}.`, skipMove)} /></Links></View> : null}</Inside>;
 }
 /** Every movement in order. What is done can be corrected; what is still to come can go first. */
 function Whole({ live, onNow }: { live: Live; onNow: (i: number) => void }) {
@@ -58,19 +59,8 @@ function Whole({ live, onNow }: { live: Live; onNow: (i: number) => void }) {
 }
 /** Reps or seconds, and the weight, side by side. */
 export function SetCounts({ id, set, onChange, name }: { id: string; set: SetGoal; onChange: (x: SetGoal) => void; name: string }) {
-  const { s } = useForm(), styles = useStyles(), units = s.profile.units, step = stepOf(id, set.load ?? 0), timed = set.secs !== undefined, show = set.load ? (units === 'kg' ? Math.round(set.load / 2.205) : set.load) : 0;
-  return <View style={styles.counts}>{timed ? <Count small testID={`${name}-secs`} label="seconds" value={`${set.secs}`} unit="seconds" lessOff={(set.secs ?? 0) <= 5} onLess={() => onChange({ ...set, secs: (set.secs ?? 5) - 5 })} onMore={() => onChange({ ...set, secs: (set.secs ?? 0) + 5 })} /> : <Count small testID={`${name}-reps`} label="reps" value={`${set.reps ?? 0}`} unit="reps" lessOff={(set.reps ?? 0) <= 1} onLess={() => onChange({ ...set, reps: (set.reps ?? 1) - 1 })} onMore={() => onChange({ ...set, reps: (set.reps ?? 0) + 1 })} />}
-    {set.load || movementById[id]?.gear.includes('dumbbells') ? <Count small testID={`${name}-weight`} label="weight" value={`${show}`} unit={sayLoad({ load: 10 }, id, units).replace(/^\d+ /, '')} lessOff={!set.load} onLess={() => onChange({ ...set, load: (set.load ?? 0) - step > 0 ? (set.load ?? 0) - step : null })} onMore={() => onChange({ ...set, load: (set.load ?? 0) + step })} /> : null}</View>;
-}
-
-/** One number of the set under way: every usual choice on one line, and the large number over it. */
-export function Amount({ what }: { what: 'load' | 'reps' | 'secs' }) {
-  const { s, set, back } = useForm(), styles = useStyles(), live = s.live, m = live?.moves[live.at], units = s.profile.units; if (!live || !m) return <None />;
-  const now = live.draft[what] ?? 0, step = what === 'reps' ? 1 : 5, top = what === 'reps' ? 20 : what === 'secs' ? 90 : 100, list = [...new Set([...Array.from({ length: top / step }, (_, i) => (i + 1) * step), ...(now ? [now] : [])])].sort((a, b) => a - b), put = (n: number | null) => set((f) => (f.live ? { ...f, live: { ...f.live, draft: { ...f.live.draft, [what]: n } } } : f)), say = (n: number) => (what === 'load' && units === 'kg' ? Math.round(n / 2.205) : n);
-  return <Inside testID="amount" footer={<Act testID="amount-done" label="Done" onPress={back} />}><Txt tone="soft">{`${nameOf(m.id)}, set ${live.set + 1}`}</Txt>
-    <View style={styles.counts}><Count testID="amount-now" label={what === 'load' ? 'weight' : what} value={`${say(now)}`} unit={what === 'load' ? sayLoad({ load: 10 }, m.id, units).replace(/^\d+ /, '') : what === 'secs' ? 'seconds' : 'reps'} lessOff={now <= step} onLess={() => put(now - step)} onMore={() => put(now + step)} /></View>
-    <Words serif testID="amount" label="Choose" options={list.map((n) => ({ id: `${n}`, label: `${say(n)}` }))} value={`${now}`} onChange={(n) => put(Number(n))} />
-    {what === 'load' ? <Links><Link testID="no-weight" label="No weight" onPress={() => { put(null); back(); }} /></Links> : null}</Inside>;
+  const styles = useStyles();
+  return <View style={styles.counts}><View style={styles.grow}><Amounts id={id} set={set} testID={`${name}-`} loaded={set.load !== null || movementById[id]?.gear.includes('dumbbells')} onChange={(next) => onChange({ ...set, ...next })} /></View></View>;
 }
 
 /** Tap the words and change them. */
@@ -78,8 +68,8 @@ export function Cues({ p }: { p: Params }) {
   const { s, set, change } = useForm(), styles = useStyles(), { scale } = useLook(), [words, setWords] = useState(''), list = cuesFor(s, p.id); if (!movementById[p.id]) return null;
   const save = (cues: Cue[]) => set((f) => setCues(f, p.id, cues)), shift = (i: number, by: number) => { const next = [...list]; [next[i], next[i + by]] = [next[i + by], next[i]]; save(next); }, add = () => { const said = words.trim(); if (!said || list.some((x) => x.text === said)) return; save([...list, { text: said, own: true }]); setWords(''); };
   return <Inside testID="cues-sheet"><Txt tone="soft">{`For ${nameOf(p.id).toLowerCase()}. Tap the words to change them.`}</Txt><View><Rule ink />{list.map((x, i) => <View key={i} style={styles.cue}><View style={x.hidden ? styles.dim : undefined}><Field hideLabel label={`Cue ${i + 1}`} value={x.text} multiline onChangeText={(next) => save(list.map((y, n) => (n === i ? { ...y, text: next } : y)))} style={[styles.words, { minHeight: k.small * Math.min(scale, 1.5) }]} /></View>
-      <View style={styles.tools}><Link testID={`hide-${i + 1}`} label={x.hidden ? 'Show' : 'Hide'} spoken={`${x.hidden ? 'Show' : 'Hide'} cue ${i + 1}`} onPress={() => save(list.map((y, n) => (n === i ? { ...y, hidden: !y.hidden } : y)))} />{x.own ? <Link tone="stop" label="Delete" spoken={`Delete cue ${i + 1}`} onPress={() => change('Cue deleted.', (f) => setCues(f, p.id, list.filter((_, n) => n !== i)))} /> : null}<View style={styles.grow} /><IconButton bare icon="arrow-up" label={`Cue ${i + 1} earlier`} disabled={!i} onPress={() => shift(i, -1)} /><IconButton bare icon="arrow-down" label={`Cue ${i + 1} later`} disabled={i === list.length - 1} onPress={() => shift(i, 1)} /></View></View>)}</View>
-    <View style={styles.add}><View style={styles.grow}><Field hideLabel label="Add your own cue" placeholder="Add your own" value={words} onChangeText={setWords} onSubmitEditing={add} testID="cue-new" style={styles.field} /></View><Link testID="cue-add" label="Add" disabled={!words.trim()} onPress={add} /></View>
+      <View style={styles.tools}><Link testID={`hide-${i + 1}`} label={x.hidden ? 'Show' : 'Hide'} spoken={`${x.hidden ? 'Show' : 'Hide'} cue ${i + 1}`} onPress={() => save(list.map((y, n) => (n === i ? { ...y, hidden: !y.hidden } : y)))} />{x.own ? <Link tone="stop" label="Delete" spoken={`Delete cue ${i + 1}`} onPress={() => change('Cue deleted.', (f) => setCues(f, p.id, list.filter((_, n) => n !== i)))} /> : null}<View style={styles.grow} />{i ? <IconButton bare icon="arrow-up" label={`Cue ${i + 1} earlier`} onPress={() => shift(i, -1)} /> : null}{i < list.length - 1 ? <IconButton bare icon="arrow-down" label={`Cue ${i + 1} later`} onPress={() => shift(i, 1)} /> : null}</View></View>)}</View>
+    <View style={styles.add}><View style={styles.grow}><Field hideLabel label="Add your own cue" placeholder="Add your own" value={words} onChangeText={setWords} onSubmitEditing={add} testID="cue-new" style={styles.field} /></View>{words.trim() ? <Link testID="cue-add" label="Add" onPress={add} /> : null}</View>
     {s.cues[p.id] ? <Links><Link testID="original-cues" label="Back to the originals" onPress={() => change('The original cues are back.', (f) => setCues(f, p.id, null))} /></Links> : null}</Inside>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({

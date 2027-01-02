@@ -1,6 +1,8 @@
 // What Quiet pages is made of: large serif words, thin lines with one heavier piece on them, words that act, and pages that slide.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, PanResponder, ScrollView, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, PanResponder, ScrollView, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import type { Muscle } from '../../movements/contract';
 import { muscles } from '../../movements/data/muscles';
 import { movementById } from '../../movements/data/movements';
 import { TextScaleOverride } from '../../variants/a/theme';
@@ -10,13 +12,19 @@ import type { SetGoal } from '../../whole/core/types';
 import { Icon, Tap, Txt, type IconName, type TxtProps } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
-import { clear, fade, gutter, gutterNarrow, hair, k, line, paper, rail, shape, type, type TypeId } from './tokens';
+import { working } from '../shared/tokens';
+import { clear, clears, fade, gutter, gutterNarrow, hair, k, line, paper, rail, shape, type, type TypeId } from './tokens';
 
 /** How tall the button that a page keeps at its foot is, so a note stands over it. */
 export const PinContext = createContext<(height: number) => void>(() => undefined);
-/** The color of the paper this part of the app is printed on. */
+/** The color at the top of this part of the app. */
 export const PaperContext = createContext<string>(paper.today);
 export const usePaper = () => ({ backgroundColor: useContext(PaperContext) });
+/** That color over a whole page, clearing to white. Goes first in the page. */
+export function Ground({ tone }: { tone?: string }) {
+  const { c } = useLook(), here = useContext(PaperContext), on = tone ?? here, id = `ground-${useId().replace(/\W/g, '')}`;
+  return <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}><Svg width="100%" height="100%"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset={clears.from} stopColor={on} /><Stop offset={clears.to} stopColor={c.panel} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg></View>;
+}
 export const useGutter = () => (useLook().narrow ? gutterNarrow : gutter);
 
 /* ---------------- words ---------------- */
@@ -93,14 +101,14 @@ export function Swipe({ onSwipe, children, style, testID }: { onSwipe: (way: -1 
 /** A scrolling page: its title large, the way back as a word, and room for what stays at the foot. */
 export function Leaf({ title, kicker, right, children, footer, testID, head, flush }: { title?: string; /** A short line under the title. */ kicker?: string; right?: ReactNode; children: ReactNode; /** Stays in reach over the line of words. */ footer?: ReactNode; testID?: string; /** In place of the title. */ head?: ReactNode; /** No space between its parts. */ flush?: boolean }) {
   const styles = useStyles(), spot = useSpot(), pin = useContext(PinContext), { back } = useForm(), edge = useGutter(), { short } = useLook(), ground = usePaper();
-  return <View testID={testID} style={[styles.leaf, ground]}>
+  return <View testID={testID} style={styles.leaf}><Ground />
     <ScrollView testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: spot.top, paddingBottom: footer ? space.s24 : spot.bottom + space.s24 }}>
       <View style={{ paddingHorizontal: edge }}>{spot.canBack ? <View style={styles.backLine}><BackWord onPress={back} />{title || head ? null : right}</View> : null}
         {head ?? (title ? <View style={styles.titleLine}><Serif as={short ? 'titleShort' : 'title'} accessibilityRole="header" style={styles.grow}>{title}</Serif>{right}</View> : null)}
         {kicker ? <Txt tone="soft" style={styles.kicker}>{kicker}</Txt> : null}</View>
       <View style={[{ paddingHorizontal: edge }, styles.body, flush && styles.flush]}>{children}</View></ScrollView>
     <View pointerEvents="none" style={[styles.clock, ground, { height: spot.top - space.s4 }]} />
-    {footer ? <View style={[styles.footer, ground, { paddingHorizontal: edge, paddingBottom: spot.bottom + space.s8 }]} onLayout={(e) => pin(Math.round(e.nativeEvent.layout.height))}>{footer}</View> : null}</View>;
+    {footer ? <View style={[styles.footer, { paddingHorizontal: edge, paddingBottom: spot.bottom + space.s8 }]} onLayout={(e) => pin(Math.round(e.nativeEvent.layout.height))}>{footer}</View> : null}</View>;
 }
 export const BackWord = ({ onPress, label = 'Back' }: { onPress: () => void; label?: string }) => { const styles = useStyles(); return <Tap testID="back" label="Back" onPress={onPress} style={styles.back}><Icon name="chevron-left" box={k.tick} /><Steady><Txt role="bodyStrong">{label}</Txt></Steady></Tap>; };
 /** A part of a page: an ink line, its name, and what belongs to it. */
@@ -136,13 +144,11 @@ export function setsLine(sets: readonly SetGoal[], id: string, units: 'lb' | 'kg
   const many = `${same ? `${sets.length} x ${amounts[0]}` : amounts.join(', ')} ${unit}`;
   return load ? `${many} at ${load}` : many;
 }
-/** Minus, a large serif number, plus. */
-export function Count({ value, unit, onLess, onMore, onPick, label, testID, lessOff, small }: { value: string; unit: string; onLess: () => void; onMore: () => void; onPick?: () => void; label: string; testID: string; lessOff?: boolean; small?: boolean }) {
-  const styles = useStyles(), { short, narrow, roomy } = useLook(), tight = small || short || narrow, as: TypeId = tight ? 'countShort' : 'count', number = <><Serif as={as} cap={narrow ? 1.05 : 1.15} digits testID={testID} style={styles.mid}>{value}</Serif><Steady to={narrow ? 1.15 : roomy ? 1.3 : 1.2}><Txt role="meta" tone="soft" style={styles.unit}>{unit}</Txt></Steady></>;
-  return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'increment' ? onMore : onLess)()} style={styles.count}>
-    <Tap testID={`${testID}-down`} label={`Less, ${label}`} onPress={onLess} disabled={lessOff} style={[styles.step, tight && styles.stepShort, lessOff && styles.off]}><Icon name="minus" /></Tap>
-    {onPick ? <Tap testID={`${testID}-pick`} label={`Choose ${label}`} onPress={onPick} style={styles.grow}>{number}</Tap> : <View style={styles.grow}>{number}</View>}
-    <Tap testID={`${testID}-up`} label={`More, ${label}`} onPress={onMore} style={[styles.step, tight && styles.stepShort]}><Icon name="plus" /></Tap></View>;
+/** What a movement works: red for the muscles that do the most, blue for those that help. The same colors are on the person. */
+export function Works({ id, most = 2, short }: { id: string; most?: number; /** Without the ones that help. */ short?: boolean }) {
+  const styles = useStyles(), item = movementById[id], help = short ? [] : (item?.also ?? []).slice(0, most); if (!item) return null;
+  const line = (words: string, color: string, say: string) => <View key={say} accessible accessibilityLabel={`${words} ${say}`} style={styles.works}><View style={[styles.dot, { backgroundColor: color }]} /><Txt style={styles.shrink}>{words}</Txt></View>, names = (list: readonly Muscle[]) => { const words = list.map((m) => muscles[m].short.toLowerCase()).join(', '); return words.charAt(0).toUpperCase() + words.slice(1); };
+  return <View style={styles.worksBoth}>{line(names(item.main.slice(0, most)), working.main[1], 'do most of the work')}{help.length ? line(`${names(help)} help`, working.help[1], '') : null}</View>;
 }
 /** Words that slide into place from the side. They can be read from the first moment. */
 export function Enter({ from, children, style }: { from: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -158,16 +164,16 @@ export function Ease({ children }: { children: ReactNode }) {
 }
 
 const useStyles = makeStyles(({ c, roomy, short, narrow }) => ({
-  grow: { flex: 1, minWidth: 0 }, fill: { flex: 1 }, mid: { textAlign: 'center' } as TextStyle, unit: { textAlign: 'center', marginHorizontal: -space.s24 } as TextStyle, loose: { flexGrow: 1 }, off: { opacity: fade.off }, press: { opacity: fade.press }, all: { flex: 1 }, page: { height: '100%' }, noGrow: { flexGrow: 0 }, clip: { overflow: 'hidden' }, inner: { position: 'absolute', left: 0, right: 0, top: 0 },
+  grow: { flex: 1, minWidth: 0 }, fill: { flex: 1 }, mid: { textAlign: 'center' } as TextStyle, loose: { flexGrow: 1 }, off: { opacity: fade.off }, press: { opacity: fade.press }, all: { flex: 1 }, page: { height: '100%' }, noGrow: { flexGrow: 0 }, clip: { overflow: 'hidden' }, inner: { position: 'absolute', left: 0, right: 0, top: 0 },
   link: { minHeight: k.small, flexDirection: 'row', alignItems: 'center', gap: space.s8, alignSelf: 'flex-start' }, linkWords: { borderBottomWidth: line.thin, flexShrink: 1 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24, rowGap: roomy ? space.s4 : 0 },
   act: { minHeight: short ? k.startShort : k.start, ...shape.bar, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', paddingHorizontal: narrow ? space.s16 : space.s24, paddingVertical: space.s8 }, actDown: { backgroundColor: c.actionDown }, actLine: { backgroundColor: clear, borderWidth: k.strokeThin, borderColor: c.ink }, actStop: { backgroundColor: clear, borderWidth: k.strokeThin, borderColor: c.stop },
   rule: { height: line.thin, backgroundColor: hair }, ruleInk: { backgroundColor: c.ink },
   wordRule: { position: 'absolute', left: 0, right: 0, height: line.thin, backgroundColor: rail }, words: { columnGap: narrow || roomy ? space.s12 : space.s20, minWidth: '100%' }, tight: { columnGap: narrow ? space.s8 : roomy ? space.s12 : space.s20 }, even: { justifyContent: 'space-between', columnGap: space.s12 }, word: { minHeight: k.tap, justifyContent: 'center' }, piece: { position: 'absolute', height: line.heavy, backgroundColor: c.action }, atTop: { top: 0 }, atBottom: { bottom: 0 },
   along: { height: line.heavy, justifyContent: 'center', flex: 1 }, alongThin: { height: line.thin, backgroundColor: rail }, alongOn: { position: 'absolute', left: 0, height: line.heavy, borderRadius: line.heavyRound },
-  leaf: { flex: 1 }, clock: { position: 'absolute', top: 0, left: 0, right: 0 }, titleLine: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' }, kicker: { paddingTop: space.s4 }, body: { paddingTop: space.s16, gap: short ? space.s24 : space.s32 }, flush: { gap: 0 }, footer: { paddingTop: space.s8 },
+  leaf: { flex: 1, backgroundColor: c.panel }, clock: { position: 'absolute', top: 0, left: 0, right: 0 }, titleLine: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' }, kicker: { paddingTop: space.s4 }, body: { paddingTop: space.s16, gap: short ? space.s24 : space.s32 }, flush: { gap: 0 }, footer: { paddingTop: space.s8 },
   backLine: { zIndex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, back: { minHeight: k.head, flexDirection: 'row', alignItems: 'center', gap: space.s4, marginLeft: -space.s4, paddingRight: space.s16, alignSelf: 'flex-start' },
   part: { gap: space.s8 }, partHead: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: roomy ? 0 : space.s12, paddingTop: space.s8, minHeight: k.small },
   under: { borderBottomWidth: line.thin, borderBottomColor: hair }, row: { minHeight: k.tap + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, end: { flexShrink: 0, maxWidth: '48%' as const, textAlign: 'right' } as TextStyle, pickMark: { width: k.tick + space.s4, height: k.tick + space.s4, borderRadius: k.tick, borderWidth: k.strokeThin, borderColor: rail, alignItems: 'center', justifyContent: 'center' }, pickOn: { backgroundColor: c.action, borderColor: c.action },
   setRow: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'baseline', gap: space.s12, paddingVertical: space.s4 } as ViewStyle, setTap: { minHeight: k.small, alignItems: 'center', borderBottomWidth: line.thin, borderBottomColor: hair }, setLast: { borderBottomWidth: 0 }, setOn: { borderBottomWidth: line.mid, borderBottomColor: c.ink }, setName: { width: k.setName },
-  count: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' }, step: { width: k.tap, height: type.count.lineHeight, alignItems: 'center', justifyContent: 'center' }, stepShort: { width: k.small - space.s4, height: k.tap },
+  works: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexShrink: 1 }, worksBoth: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s16 }, dot: { width: k.dot, height: k.dot, borderRadius: k.dot }, shrink: { flexShrink: 1 },
 }));

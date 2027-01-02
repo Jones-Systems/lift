@@ -2,9 +2,11 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { Dimensions } from 'react-native';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
 import { quiet } from '../../src/daylight/quiet';
+import { fewFor } from '../../src/daylight/quiet/Few';
 import { toHave } from '../../src/daylight/quiet/Ready';
 import { against } from '../../src/daylight/quiet/Workout';
 import { screens } from '../../src/whole/areas';
@@ -45,10 +47,16 @@ describe('a workout', () => {
 describe('days and weeks', () => {
   test('another day opens on Today, comes to today, and goes back with Undo', async () => { const friday = addDays(TODAY, 2); await open(); await press(`day-${friday}`); expect(screen.getByText('Friday')).toBeTruthy(); await press('do-today'); expect(screen.getByTestId('start')).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy(); });
   test('the week changes in a sheet over the plan, one tap at a time', async () => { await open('plan'); await press('change-week'); expect(screen.getByTestId('plan', { includeHiddenElements: true })).toBeTruthy(); await press('train-sat'); expect(screen.getByText(/You train on .*Saturday now/)).toBeTruthy(); await press('undo'); await press('minutes-20'); expect(screen.getByText('About 20 minutes each time.')).toBeTruthy(); });
+  test('the plan shows one week, and a month only when asked', async () => { await open('plan'); expect(screen.getByTestId(`plan-${TODAY}`)).toBeTruthy(); expect(screen.queryByTestId(`plan-${addDays(TODAY, 7)}`)).toBeNull(); expect(screen.queryByTestId(`month-${TODAY}`)).toBeNull(); await press('week-month'); expect(screen.queryByTestId(`plan-${TODAY}`)).toBeNull(); await press(`month-${addDays(TODAY, 7)}`); expect(screen.getByTestId(`plan-${addDays(TODAY, 7)}`).props.accessibilityState.expanded).toBe(true); });
   test('a planned set changes in place', async () => { await open('day'); await press('move-incline-push-up'); await press('plan-incline-push-up-2'); await press('plan-reps-up'); expect(screen.getByText(/Incline push-up, set 2: 9 reps/)).toBeTruthy(); await press('undo'); });
 });
 
-test('Progress opens with something in it, and with nothing', async () => { await open('progress'); expect(screen.getByTestId('total')).toBeTruthy(); await press('measure-minutes'); await press('span-year'); await press('only'); expect(screen.getByTestId('everything')).toBeTruthy(); await cleanup(); await open('progress', 'empty'); expect(screen.queryByTestId('total')).toBeNull(); });
+test('a few minutes are chosen by place, part and length, and start at once', async () => {
+  for (const where of ['chair', 'wall', 'standing', 'floor'] as const) for (const part of ['any', 'legs', 'upper', 'core'] as const) { const one = fewFor(sample(), where, 3, part); if (one) { expect(one.moves.length).toBeGreaterThan(0); expect(countSets(one.moves)).toBe(3); } }
+  await open(); await press('few-where-wall'); await press('few-part-legs'); await press('few-minutes-5'); await press('short-start'); expect(screen.getByTestId('workout')).toBeTruthy();
+});
+test('the next set keeps its numbers while resting, and the cues take turns', async () => { const was = Dimensions.get('window'), phone = { width: 402, height: 874, scale: 3, fontScale: 1 }; Dimensions.set({ window: phone, screen: phone }); await open('workout', 'rest'); const first = screen.getByTestId('rest-cue').props.children; await press('rest-cue-2'); expect(screen.getByTestId('rest-cue').props.children).not.toBe(first); expect(screen.getByTestId('load')).toBeTruthy(); await cleanup(); Dimensions.set({ window: was, screen: was }); });
+test('Progress opens with something in it, and with nothing', async () => { await open('progress'); expect(screen.getByTestId('total')).toBeTruthy(); await press('measure-minutes'); await press('span-year'); if (!screen.queryByTestId('only')) await press('climb-goblet-squat'); await press('only'); expect(screen.getByTestId('everything')).toBeTruthy(); await cleanup(); await open('progress', 'empty'); expect(screen.queryByTestId('total')).toBeNull(); });
 test('Coach changes the workout from any page and can put it back', async () => { await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'make today shorter'); await press('coach-send'); await press('coach-undo'); expect(screen.getByText('Put back as it was')).toBeTruthy(); });
 test('something that hurts during a workout comes with a way to get help', async () => { await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy(); });
 test('what to have ready, and how a set compares, are said in plain words', () => {

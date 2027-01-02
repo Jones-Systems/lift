@@ -19,12 +19,13 @@ import { makeStyles, space, useLook } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
 import { useRounds } from '../shared/person/useRounds';
 import { clock } from '../shared/useTraining';
+import { lifeFor, lifeOf } from '../shared/training/life';
+import { Few } from './Few';
 import { Figure } from './Figure';
-import { Act, Along, Ease, Enter, Link, Links, Part, PinContext, Row, Rule, Serif, setsShort, Steady, Swipe, useGutter, usePaper, partsOf } from './parts';
+import { Act, Along, Ease, Enter, Ground, Link, Links, Part, PinContext, Row, Rule, Serif, setsShort, Steady, Swipe, useGutter, usePaper, Works, partsOf } from './parts';
 import { clear, hair, k, line, shape } from './tokens';
 
 const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-export const monthDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 /* ---------------- the days ---------------- */
 
@@ -49,7 +50,7 @@ export function Program({ moves, at, onPick, done, under, way }: { moves: readon
   return <View accessibilityLabel="Movements">{moves.map((m, i) => { const on = i === at, name = nameOf(m.id), works = partsOf(m.id), beside = !narrow && !roomy;
     return <View key={m.key}>{i ? <Rule /> : null}<Ease>{on ? <Enter from={way * k.slide} style={styles.big}>
       <View style={styles.bigLine}><Serif as={short ? 'leadShort' : 'lead'} cap={1.3} style={styles.grow} testID="shown">{name}</Serif><Tap testID="how" label={`How to do ${name}`} onPress={() => go('movement', { id: m.id })} style={styles.how}><View style={styles.howWord}><Txt role="bodyStrong" tone="action">How to</Txt></View></Tap></View>
-      <Txt tone="soft">{[works, under ? under(i) : setsShort(m.sets, m.id, s.profile.units)].filter(Boolean).join(roomy ? '\n' : '.  ')}</Txt></Enter>
+      <Works id={m.id} most={roomy ? 1 : 2} /><View style={styles.bigEnd}><Txt>{under ? under(i) : setsShort(m.sets, m.id, s.profile.units)}</Txt><Txt role="bodyStrong" tone="action" style={styles.life}>{lifeFor(s, m.id).words}</Txt></View></Enter>
       : <Tap testID={`show-${m.id}`} label={`${name}. Works ${works.toLowerCase()}. Show it`} onPress={() => onPick(i)} style={styles.small}>{done !== undefined && i < done ? <Icon name="check" tone="action" box={k.tick} /> : null}<View style={styles.grow}><Serif as="name">{name}</Serif>{beside ? null : <Txt role="meta" tone="soft">{works}</Txt>}</View>{beside ? <Txt role="meta" tone="soft" style={styles.end}>{works}</Txt> : null}</Tap>}</Ease></View>; })}</View>;
 }
 
@@ -59,11 +60,11 @@ const factsOf = (w: { moves: Parameters<typeof totalLifted>[0] }) => { const set
 export function Today() {
   const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), look = useLook(), { short, roomy, narrow, calm } = look, { height } = useWindowDimensions(), spot = useSpot(), showing = useShowing(), pin = useContext(PinContext), edge = useGutter(), ground = usePaper(), [day, setDay] = useState(TODAY), [way, setWay] = useState(1);
   const today = day === TODAY, w = s.workouts.find((x) => x.date === day), log = w?.done || !w ? loggedOn(s, day) : undefined, live = today && s.live && !s.live.snack ? s.live : null, hold = s.profile.onHold, keep = keepOf(s), little = hold ? null : shortFor(s, keep), coming = nextWorkout(s, day), late = today ? waiting(s) : undefined;
-  const free = !w && !log, moves: readonly PlannedMove[] = live ? live.moves : log ? log.moves.map((m, i) => ({ ...m, key: `${i}` })) : w ? w.moves : today && little ? little.moves : coming?.moves ?? [];
+  const life = w ? lifeOf(s, w) : undefined, free = !w && !log, moves: readonly PlannedMove[] = live ? live.moves : log ? log.moves.map((m, i) => ({ ...m, key: `${i}` })) : w ? w.moves : today && little ? little.moves : coming?.moves ?? [];
   const rounds = useRounds(moves.length, showing && !calm && !live), [held, setHeld] = useState<number | null>(null), at = live && !allDone(live) ? held ?? live.at : rounds.at, pick = (i: number) => { const n = moves.length; if (!n) return; const to = (i + n) % n; setWay(i >= at ? 1 : -1); setHeld(to); rounds.pick(to); };
   useEffect(() => { rounds.pick(0); setHeld(null); }, [day]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = moves[Math.min(at, moves.length - 1)], swaps = w && !log && !live && !hold ? swapsFor(s, w) : [], tall = Math.round(short ? (roomy ? 110 : free ? 140 : 180) : roomy ? 210 : Math.max(k.figureLeast, Math.min(k.figureMost, height - k.aroundList - k.small * moves.length))), where = w && !log && !live ? placesOf(s, w.id) : [], mode = w ? modeOf(s, w.id) : 'plan';
-  const name = longDay(day), beside = short && !roomy && !!shown && !free, title = <View style={styles.head}><Serif as={short || narrow ? 'titleShort' : 'title'} cap={1.25} accessibilityRole="header">{name}</Serif>{today ? roomy ? null : <Txt tone="soft" digits style={styles.date}>{monthDay(day)}</Txt> : <Link testID="day-today" label="Back to today" onPress={() => setDay(TODAY)} style={styles.toToday} />}</View>;
+  const name = longDay(day), beside = short && !roomy && !!shown && !free, title = <View style={styles.head}><Serif as={short || narrow ? 'titleShort' : 'title'} cap={1.25} accessibilityRole="header">{name}</Serif>{today ? roomy || !life ? null : <Txt role="bodyStrong" tone="action" testID="workout-life" style={styles.date}>{life.title}</Txt> : <Link testID="day-today" label="Back to today" onPress={() => setDay(TODAY)} style={styles.toToday} />}</View>;
   const bring = (x: Workout) => { const shifts = shiftsFor(s, x.id, TODAY); change(sayShifts(shifts), (f: Facts) => place(f, shifts)); setDay(TODAY); };
   const dock = hold ? <Dock top="On hold for now" under="See a doctor first"><Act fill testID="hold" label="What to do" onPress={() => go('safety')} /></Dock>
     : live ? <Dock top={allDone(live) ? 'All sets done' : `Set ${live.set + 1} of ${live.moves[live.at].sets.length}`} under={`${setsDone(live)} of ${plural(countSets(live.moves), 'set')} done`}><Act fill testID="start" label="Keep going" onPress={() => start()} /></Dock>
@@ -71,7 +72,7 @@ export function Today() {
     : w && today ? <Dock top={w.name} under={`${w.minutes} min, ${factsOf(w)}`}><Act fill testID="start" label="Start" spoken={`Start ${w.name}`} onPress={() => go('ready', { id: w.id })} /></Dock>
     : w ? <Dock top={w.name} under={`${w.minutes} min, ${factsOf(w)}`}>{canGo(s, w.id, TODAY) ? <Act fill testID="do-today" label="Do it today" onPress={() => bring(w)} /> : <Act fill kind="line" testID="see-day" label="Change it" onPress={() => go('day', { id: w.id })} />}</Dock>
     : today && little ? <Dock top={`${NUMBER[little.minutes]} minutes`} under={places[keep.where].at}><Act fill testID="start" label="Start" spoken={`Start a short session`} onPress={() => start(little)} /></Dock> : null;
-  return <View testID="today" style={[styles.page, ground]}><ScrollView testID="today-scroll" contentContainerStyle={{ paddingTop: spot.top, paddingBottom: space.s24 }}><View style={{ paddingHorizontal: edge }}>{title}<Days day={day} onDay={setDay} /></View>
+  return <View testID="today" style={styles.page}><Ground /><ScrollView testID="today-scroll" contentContainerStyle={{ paddingTop: spot.top, paddingBottom: space.s24 }}><View style={{ paddingHorizontal: edge }}>{title}<Days day={day} onDay={setDay} /></View>
     <Swipe testID="slide-moves" onSwipe={(to) => pick(at + to)}>{beside ? <View style={[styles.beside, { paddingRight: edge }]}><Tap testID="person" label={`${nameOf(shown.id)}. How to do it`} onPress={() => go('movement', { id: shown.id })} down={styles.still} style={styles.besidePerson}><Figure key="figure" id={shown.id} h={k.small * Math.max(4, moves.length)} beat={rounds.beat} style={styles.fill} /></Tap><View accessibilityLabel="Movements" style={styles.besideList}>{moves.map((m, i) => { const on = i === at; return <Tap key={m.key} testID={on ? 'how' : `show-${m.id}`} label={on ? `How to do ${nameOf(m.id)}` : `${nameOf(m.id)}. Show it`} onPress={() => (on ? go('movement', { id: m.id }) : pick(i))} style={[styles.besideRow, on && styles.besideOn]}><Serif as="step" cap={1.2} tone={on ? 'ink' : 'soft'} testID={on ? 'shown' : undefined}>{nameOf(m.id)}</Serif>{on ? <Txt role="caption" tone="soft">{partsOf(m.id)}</Txt> : null}</Tap>; })}</View></View> : shown ? <Tap testID="person" label={`${nameOf(shown.id)}. How to do it`} onPress={() => go('movement', { id: shown.id })} down={styles.still} style={[styles.person, { height: tall }]}><Figure key="figure" id={shown.id} h={tall} beat={rounds.beat} style={styles.fill} /></Tap> : null}
       {beside ? null : <View style={{ paddingHorizontal: edge }}>
         {free ? <View style={styles.free}><Serif as="lead" cap={1.3}>{today ? 'A free day' : 'Nothing planned'}</Serif><Txt tone="soft">{coming ? `${coming.name} is next, ${daysAway(coming.date)}.${today && little ? ' Here is something short.' : ''}` : 'Your plan has no more workouts.'}</Txt></View> : null}
@@ -82,11 +83,11 @@ export function Today() {
       {free ? <Links>{coming && today && canGo(s, coming.id, TODAY) ? <Link testID="bring" label={`Do ${coming.name.toLowerCase()} today`} onPress={() => bring(coming)} /> : null}<Link testID="add-workout" label="Add a workout" onPress={() => go('add-workout', { date: day })} /></Links> : null}
       {late && !live ? <Row title={`${late.name} from ${longDay(late.date)}`} sub="Not done yet" right={<Link testID="late-today" label="Do it today" onPress={() => bring(late)} />} /> : null}
       {today && shows(s.prefs, 'group') ? <Crew /> : null}
-      {today && !free && little && shows(s.prefs, 'short-session') ? <Part title="Only a few minutes?"><Txt tone="soft">{`${little.moves.map((m) => nameOf(m.id)).join(', ')}, ${places[keep.where].at}.`}</Txt><Links><Link testID="short-start" label={`Start ${NUMBER[little.minutes].toLowerCase()} minutes`} onPress={() => start(little)} /><Link testID="short-more" label="Choose another" onPress={() => go('snacks')} /></Links></Part> : null}
+      {today && !hold && !live && shows(s.prefs, 'short-session') ? <Few /> : null}
       {today && shows(s.prefs, 'body-week') ? <BodyWeek /> : null}
     </View></ScrollView>
     <View pointerEvents="none" style={[styles.clock, ground, { height: spot.top - space.s4 }]} />
-    {dock ? <View onLayout={(e) => pin(Math.round(e.nativeEvent.layout.height))} style={[styles.dock, ground, { paddingHorizontal: edge, paddingBottom: spot.bottom + space.s8 }]}>{dock}</View> : <View style={{ height: spot.bottom }} />}</View>;
+    {dock ? <View onLayout={(e) => pin(Math.round(e.nativeEvent.layout.height))} style={[styles.dock, { paddingHorizontal: edge, paddingBottom: spot.bottom + space.s8 }]}>{dock}</View> : <View style={{ height: spot.bottom }} />}</View>;
 }
 const daysAway = (date: string) => { const n = Math.round((Date.parse(date) - Date.parse(TODAY)) / 86_400_000); return n === 1 ? 'tomorrow' : n < 7 && weekday(date) >= 0 ? `on ${longDay(date)}` : `on ${longDay(date)}, ${shortDate(date)}`; };
 function Dock({ top, under, children }: { top: string; under: string; children: ReactNode }) {
@@ -112,10 +113,11 @@ function BodyWeek() {
 }
 
 const useStyles = makeStyles(({ c, roomy, short, narrow }) => ({
-  page: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, fill: { width: '100%' }, still: { opacity: 1 }, center: { textAlign: 'center' as const }, clock: { position: 'absolute', top: 0, left: 0, right: 0 },
+  page: { flex: 1, backgroundColor: c.panel }, grow: { flex: 1, minWidth: 0 }, fill: { width: '100%' }, still: { opacity: 1 }, center: { textAlign: 'center' as const }, clock: { position: 'absolute', top: 0, left: 0, right: 0 },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' as const, justifyContent: 'space-between', columnGap: space.s12 }, date: { paddingBottom: space.s4 }, toToday: { alignSelf: 'flex-end' },
   week: { flexDirection: 'row', alignItems: 'stretch' }, turn: { width: k.slide - space.s8, justifyContent: 'center', alignItems: 'center' }, days: { flex: 1, flexDirection: 'row' }, dayRule: { position: 'absolute', left: 0, right: 0, bottom: 0, height: line.thin, backgroundColor: c.soft }, day: { flex: 1, minHeight: k.dayRow, alignItems: 'center', paddingTop: space.s4, paddingBottom: line.heavy + space.s2 }, dayMark: { height: k.tick - space.s2, justifyContent: 'center', marginTop: -space.s2 }, ring: { width: k.ring, height: k.ring, borderRadius: k.ring, borderWidth: k.strokeThin, borderColor: c.ink }, ringMissed: { borderColor: c.care }, dayPiece: { position: 'absolute', bottom: 0, left: space.s4, right: space.s4, height: line.heavy }, dayOn: { backgroundColor: c.ink },
   person: { alignItems: 'stretch' }, free: { paddingBottom: space.s12 },
+  bigEnd: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: space.s12 }, life: { flexShrink: 1 },
   big: { paddingTop: space.s8, paddingBottom: space.s8 }, bigLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' }, how: { minHeight: k.small, justifyContent: 'center' }, howWord: { borderBottomWidth: line.thin, borderBottomColor: c.action }, small: { minHeight: k.small, flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingVertical: space.s4 }, end: { flexShrink: 0 },
   beside: { flexDirection: 'row', paddingLeft: space.s8 }, besidePerson: { flex: 1, minWidth: 0 }, besideList: { width: '52%' as const, paddingTop: space.s4 }, besideRow: { minHeight: k.small, justifyContent: 'center', borderLeftWidth: line.heavy, borderLeftColor: clear, paddingLeft: space.s12 }, besideOn: { borderLeftColor: c.ink },
   more: { paddingTop: space.s8, gap: short ? space.s20 : space.s24 }, note: { borderLeftWidth: line.heavy, borderLeftColor: c.care, paddingLeft: space.s12 },

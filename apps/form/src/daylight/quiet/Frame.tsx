@@ -1,4 +1,4 @@
-// The frame: every page is plain white, with one line of words at its foot. Full-screen moments, sheets, Coach, the workout under way
+// The frame: a soft color at the top of every page, and one line of words at its foot. Full-screen moments, sheets, Coach, the workout under way
 // and Undo all stand on that same line.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
@@ -14,7 +14,7 @@ import { Behind, Layers, Screen } from '../shared/Layers';
 import { clock } from '../shared/useTraining';
 import { Coach } from './Coach';
 import { CoachWord } from './CoachWord';
-import { PaperContext, PinContext, Rule, Serif, Steady, useGutter, usePaper, Words } from './parts';
+import { Ground, PaperContext, PinContext, Rule, Serif, Steady, useGutter, Words } from './parts';
 import { k, line, paper, SAFE, shape } from './tokens';
 
 const tabs = ['today', 'plan', 'progress', 'people', 'more'] as const, words = [{ id: 'today', label: 'Today' }, { id: 'plan', label: 'Plan' }, { id: 'progress', label: 'Progress' }, { id: 'more', label: 'More' }] as const;
@@ -26,17 +26,17 @@ export function Frame() {
   // While something is open over the page, only what is inside it can be reached by a screen reader, so the note goes in there too.
   const changed = s.notice ? <Changed key={s.notice.id} high={covered || !!nav.sheet || nav.coach} foot={foot + pinned} /> : null;
   const tone = covered ? (nav.covers.at(-1)!.name === 'finish' ? paper.finish : paper.workout) : paper[nav.tab];
-  return <View style={[styles.app, { backgroundColor: tone }]}><PaperContext.Provider value={tone}><PinContext.Provider value={setPinned}>
+  return <View style={styles.app}><PaperContext.Provider value={tone}><PinContext.Provider value={setPinned}>
     <Behind hidden={covered || !!nav.sheet || nav.coach}>{tabs.map((id) => (id === nav.tab || nav.stacks[id].length > 1 || id === 'today' ? <PaperContext.Provider key={id} value={paper[id]}><Layers routes={nav.stacks[id]} showing={id === nav.tab && !covered} spot={page} /></PaperContext.Provider> : null))}{covered ? null : <Foot tab={nav.tab} height={foot} going={going} />}</Behind>
-    {covered ? <Behind hidden={!!nav.sheet || nav.coach}><View style={[styles.cover, { backgroundColor: tone }]}><Layers routes={nav.covers} showing cover spot={cover} /></View></Behind> : null}
+    {covered ? <Behind hidden={!!nav.sheet || nav.coach}><View style={styles.cover}><Layers routes={nav.covers} showing cover spot={cover} /></View></Behind> : null}
     {trouble ? <View style={styles.trouble}><TroubleLine height={trouble} /></View> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={nav.sheet.name === 'change' && nav.sheet.p.part === 'swap' ? 'Swap it for' : screens[nav.sheet.name].title} note={nav.coach ? null : changed}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Over onClose="coach" note={changed}><Coach /></Over> : null}
     {nav.sheet || nav.coach ? null : changed}</PinContext.Provider></PaperContext.Provider></View>;
 }
 function Foot({ tab, height, going }: { tab: TabId; height: number; going: boolean }) {
-  const { s, home, coach } = useForm(), styles = useStyles(), edge = useGutter(), most = useLook().narrow ? 1 : 1.2, ground = usePaper();
-  return <View style={[styles.foot, ground, { height, paddingHorizontal: edge }]}>{going ? <Going /> : null}
+  const { s, home, coach } = useForm(), styles = useStyles(), edge = useGutter(), most = useLook().narrow ? 1 : 1.2;
+  return <View style={[styles.foot, { height, paddingHorizontal: edge }]}>{going ? <Going /> : null}
     <View style={styles.footLine}><Words above tight most={most} label="Pages" options={words} value={tab === 'people' ? 'more' : tab} ids={(id) => `tab-${id}`} onChange={(id) => home(id)} style={styles.grow} />
       <View style={styles.coach}><Rule style={styles.coachRule} /><Tap testID="coach-button" label="Coach. Talk or type" open={s.nav.coach} onPress={() => coach(!s.nav.coach)} style={styles.coachWord}><Steady to={most}><Txt role="bodyStrong" tone="action">Coach</Txt></Steady></Tap></View></View></View>;
 }
@@ -49,9 +49,9 @@ function Going() {
 }
 /** What slides up from the bottom. The page stays in view over it. */
 function Over({ children, onClose, note }: { children: ReactNode; onClose: 'coach' | 'back'; note: ReactNode }) {
-  const { back, coach } = useForm(), styles = useStyles(), { height } = useWindowDimensions(), { short, roomy } = useLook(), ground = usePaper(), close = () => (onClose === 'coach' ? coach(false) : back());
+  const { back, coach } = useForm(), styles = useStyles(), { height } = useWindowDimensions(), { short, roomy } = useLook(), close = () => (onClose === 'coach' ? coach(false) : back());
   return <View role="dialog" aria-modal accessibilityViewIsModal style={styles.over}><Tap testID="scrim" label="Close" onPress={close} style={styles.scrim}><View /></Tap>
-    <Arrive rise={48} fast><View testID="sheet" style={[styles.sheet, ground, { maxHeight: height - SAFE.top - (short || roomy ? 0 : k.head) }]}><SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE.bottom }}>{children}</SpotContext.Provider></View></Arrive>{note}</View>;
+    <Arrive rise={48} fast><View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE.top - (short || roomy ? 0 : k.head) }]}><Ground /><SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE.bottom }}>{children}</SpotContext.Provider></View></Arrive>{note}</View>;
 }
 function Sheet({ title, children, note }: { title: string; children: ReactNode; note: ReactNode }) {
   const { back } = useForm(), styles = useStyles(), edge = useGutter();
@@ -64,9 +64,9 @@ function Changed({ high, foot }: { high: boolean; foot: number }) {
   return notice ? <View pointerEvents="box-none" style={[styles.changed, high ? { top: SAFE.top } : { bottom: foot + space.s8 }]}><Arrive fast rise={high ? -10 : 10}><View testID="notice" accessibilityLiveRegion="polite" style={styles.notice}><Steady to={1.5}><Txt tone="onAction" style={styles.grow}>{notice.text}</Txt>{notice.before ? <Tap testID="undo" label="Undo" onPress={undo} style={styles.undo}><View style={styles.undoWord}><Txt role="bodyStrong" tone="onAction">Undo</Txt></View></Tap> : null}</Steady></View></Arrive></View> : null;
 }
 const useStyles = makeStyles(({ c, narrow, roomy }) => ({
-  app: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, trouble: { position: 'absolute', top: SAFE.top, left: 0, right: 0 },
-  foot: { position: 'absolute', left: 0, right: 0, bottom: 0 }, footLine: { flexDirection: 'row' }, coach: { paddingLeft: narrow ? space.s8 : roomy ? space.s12 : space.s20 }, coachRule: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.soft }, coachWord: { minHeight: k.tap, justifyContent: 'center' },
+  app: { flex: 1, backgroundColor: c.panel }, grow: { flex: 1, minWidth: 0 }, cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.panel }, trouble: { position: 'absolute', top: SAFE.top, left: 0, right: 0 },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.panel }, footLine: { flexDirection: 'row' }, coach: { paddingLeft: narrow ? space.s8 : roomy ? space.s12 : space.s20 }, coachRule: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.soft }, coachWord: { minHeight: k.tap, justifyContent: 'center' },
   going: { minHeight: k.head, flexDirection: 'row', alignItems: 'center', gap: space.s12 },
-  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, sheet: { ...shape.sheet, borderTopWidth: line.heavy, borderTopColor: c.ink, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingRight: space.s12, paddingTop: space.s12, paddingBottom: space.s4 },
+  over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, sheet: { backgroundColor: c.panel, borderTopWidth: line.heavy, borderTopColor: c.ink, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingRight: space.s12, paddingTop: space.s12, paddingBottom: space.s4 },
   changed: { position: 'absolute', left: space.s16, right: space.s16 }, notice: { minHeight: k.notice, ...shape.notice, flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.ink, paddingLeft: space.s20, paddingRight: space.s8, paddingVertical: space.s4 }, undo: { minHeight: k.small, justifyContent: 'center', paddingHorizontal: space.s12 }, undoWord: { borderBottomWidth: line.thin, borderBottomColor: c.onAction },
 }));
