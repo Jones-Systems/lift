@@ -1,0 +1,57 @@
+// Quiet pages: every screen opens, a workout runs from Start through the page before it to the finish, changes can be undone, and limits are kept.
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { Host } from '../../src/daylight/shared/Host';
+import { quiet } from '../../src/daylight/quiet';
+import { toHave } from '../../src/daylight/quiet/Ready';
+import { against } from '../../src/daylight/quiet/Workout';
+import { screens } from '../../src/whole/areas';
+import { addDays, TODAY } from '../../src/whole/core/dates';
+import { countSets, todays } from '../../src/whole/core/facts';
+import { sample } from '../../src/whole/core/sample';
+import { launch } from '../../src/whole/core/store';
+
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
+jest.mock('../../src/movements/figure/Mover', () => ({ Mover: () => null }));
+beforeEach(() => { Object.assign(screens, quiet.screens); });
+afterEach(async () => { await cleanup(); });
+const open = (at?: string, state?: string) => render(<Host version={quiet} start={() => launch(at, state)} />);
+const press = async (id: string) => { await fireEvent.press(screen.getAllByTestId(id).at(-1)!); };
+
+describe('screens', () => {
+  test.each(Object.entries(quiet.screens).flatMap(([name, def]) => ['', ...Object.keys(def.states ?? {})].map((state) => [name, state])))('%s %s opens, with Coach in reach', async (name, state) => {
+    await open(name, state || undefined); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.getByTestId('coach-button')).toBeTruthy();
+  });
+  test('the words at the foot lead to every place', async () => { await open(); for (const id of ['plan', 'progress', 'more', 'today']) { await press(`tab-${id}`); expect(screen.getByTestId(id)).toBeTruthy(); } });
+});
+
+describe('a workout', () => {
+  test('shows itself first, then goes from Begin to the finish and keeps every set', async () => {
+    await open(); await press('start'); expect(screen.getByTestId('ready')).toBeTruthy(); expect(screen.queryByTestId('workout')).toBeNull(); await press('begin'); expect(screen.getByTestId('workout')).toBeTruthy();
+    const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (screen.queryByTestId('skip-rest')) await press('skip-rest'); await press('log'); }
+    expect(screen.getByTestId('finish')).toBeTruthy(); await press('finish-done'); expect(screen.getByText('Done for today')).toBeTruthy(); expect(screen.queryByTestId('start')).toBeNull();
+  });
+  test('the cues open from the person, and the person from the corner', async () => { await open('workout', 'movement'); expect(screen.getByTestId('page-movement').props.accessibilityState.selected).toBe(true); await press('person'); expect(screen.getByTestId('page-cues').props.accessibilityState.selected).toBe(true); });
+  test('pausing asks what would help and keeps the place', async () => { await open('workout', 'cues'); await press('pause'); expect(screen.getByTestId('hurts')).toBeTruthy(); await press('resume'); expect(screen.getByTestId('log')).toBeTruthy(); });
+  test('a later movement can go first, and a logged set can be corrected and put back', async () => {
+    await open('workout', 'cues'); await press('all'); await press('now-3'); expect(screen.getByText('Dumbbell deadlift is next.')).toBeTruthy(); await press('undo');
+    await press('all'); await press('fix-goblet-squat-1'); await press('fix-reps-up'); expect(screen.getByText(/set 1: 11 reps/)).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy();
+  });
+  test('a rest can be made longer, and the numbers are already the next set', async () => { await open('workout', 'rest'); expect(screen.getByTestId('rest-clock')).toBeTruthy(); await press('more-rest'); expect(screen.getByTestId('reps')).toBeTruthy(); await press('skip-rest'); expect(screen.queryByTestId('rest-clock')).toBeNull(); });
+});
+
+describe('days and weeks', () => {
+  test('another day opens on Today, comes to today, and goes back with Undo', async () => { const friday = addDays(TODAY, 2); await open(); await press(`day-${friday}`); expect(screen.getByText('Friday')).toBeTruthy(); await press('do-today'); expect(screen.getByTestId('start')).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy(); });
+  test('the week changes in a sheet over the plan, one tap at a time', async () => { await open('plan'); await press('change-week'); expect(screen.getByTestId('plan', { includeHiddenElements: true })).toBeTruthy(); await press('train-sat'); expect(screen.getByText(/You train on .*Saturday now/)).toBeTruthy(); await press('undo'); await press('minutes-20'); expect(screen.getByText('About 20 minutes each time.')).toBeTruthy(); });
+  test('a planned set changes in place', async () => { await open('day'); await press('move-incline-push-up'); await press('plan-incline-push-up-2'); await press('plan-reps-up'); expect(screen.getByText(/Incline push-up, set 2: 9 reps/)).toBeTruthy(); await press('undo'); });
+});
+
+test('Progress opens with something in it, and with nothing', async () => { await open('progress'); expect(screen.getByTestId('total')).toBeTruthy(); await press('measure-minutes'); await press('span-year'); await press('only'); expect(screen.getByTestId('everything')).toBeTruthy(); await cleanup(); await open('progress', 'empty'); expect(screen.queryByTestId('total')).toBeNull(); });
+test('Coach changes the workout from any page and can put it back', async () => { await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'make today shorter'); await press('coach-send'); await press('coach-undo'); expect(screen.getByText('Put back as it was')).toBeTruthy(); });
+test('something that hurts during a workout comes with a way to get help', async () => { await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy(); });
+test('what to have ready, and how a set compares, are said in plain words', () => {
+  expect(toHave(todays(sample())!.moves, 'lb')).toMatch(/bench/); expect(toHave([], 'lb')).toBe('Nothing but some space');
+  expect(against({ reps: 9, load: 25 }, { reps: 8, load: 25 })).toBe('1 rep more than last time'); expect(against({ reps: 8, load: 30 }, { reps: 8, load: 25 })).toBe('5 lb more than last time'); expect(against({ reps: 6, load: 25 }, { reps: 8, load: 25 })).toBe('');
+});
