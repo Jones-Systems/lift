@@ -35,7 +35,8 @@ export function shownOf(workout: SharedWorkout, day: number | undefined, { look,
   return {
     title: workout.title, exercises: workout.moves.length, sets: workout.moves.reduce((sum, move) => sum + move.sets.length, 0),
     moves: workout.moves.map(move => ({
-      ...(look === 'list' && { name: move.name, movement: move.movement }),
+      // One exercise is already the title, so its name is not said twice.
+      ...(look === 'list' && { movement: move.movement, ...((workout.moves.length > 1 || move.name !== workout.title) && { name: move.name }) }),
       sets: move.sets.map(set => ({
         ...(has('reps') && { reps: set.reps }),
         // Only the list has room to say "bodyweight". On a ray, no weight is simply no words.
@@ -58,7 +59,7 @@ export const metaOf = (shown: Shown, sun: boolean) => [
 
 const called: Record<Detail, string> = { reps: 'reps', weights: 'weights', minutes: 'time', day: 'date', name: 'your name' };
 /** What is in the picture and what is not, in plain words. */
-export function contentsOf(shown: Shown, look: Look, may: readonly Detail[]) {
+export function contentsOf(shown: Shown, may: readonly Detail[]) {
   const there: Record<Detail, boolean> = {
     reps: shown.moves.some(move => move.sets.some(set => set.reps !== undefined)), weights: shown.moves.some(move => move.sets.some(set => set.load)),
     minutes: shown.minutes !== undefined, day: !!shown.day, name: !!shown.name,
@@ -66,7 +67,7 @@ export function contentsOf(shown: Shown, look: Look, may: readonly Detail[]) {
   const on = may.filter(detail => there[detail]);
   const personal = [...on.map(detail => detail === 'name' ? 'name' : called[detail]), ...(shown.words ? ['words'] : [])];
   return {
-    on: join(['workout name', ...(look === 'list' ? ['exercise names'] : []), count(shown.exercises, 'exercise'), setsText(shown.sets),
+    on: join(['workout name', ...(shown.moves.some(move => move.name) ? ['exercise names'] : []), count(shown.exercises, 'exercise'), setsText(shown.sets),
       ...on.map(detail => called[detail]), ...(shown.words ? ['your words'] : [])]),
     off: join(may.filter(detail => !there[detail]).map(detail => called[detail])),
     personal: join(personal),
@@ -95,5 +96,5 @@ export function describe(shown: Shown, look: Look, place: Place, own: boolean, m
     rays, words, sentence(shown.title), meta, end].filter(Boolean).join(' ');
   const more = shown.moves.length - most;
   return ['A list on warm paper, with a small drawing of each exercise and one circle for each set.', sentence(shown.title), meta, words,
-    ...shown.moves.slice(0, most).map(move => `${move.name}: ${perMove(move)}.`), more > 0 ? `And ${count(more, 'more exercise')}.` : '', end].filter(Boolean).join(' ');
+    ...shown.moves.slice(0, most).map(move => `${move.name ? `${move.name}: ` : ''}${perMove(move)}.`), more > 0 ? `And ${count(more, 'more exercise')}.` : '', end].filter(Boolean).join(' ');
 }

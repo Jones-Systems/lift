@@ -50,7 +50,7 @@ export function Sunrise({ theme, shown, shape, arriving }: { theme: Theme; shown
       <SunMark theme={theme} shown={shown} beams={beams} x={art.x} y={y + (1 - open) * art.sun * 0.9} sun={art.sun} reach={art.reach - under} count={art.count} unit={art.unit}
         tip={out.color.ink} open={open} />
       <G transform={`translate(0 ${land})`}>
-        <Path d="M0 112Q38 70 98 88Q168 114 206 108T292 84L360 98V200H0Z" fill={out.color.ridge} />
+        <Path d="M0 112Q38 70 98 88Q168 114 206 108Q262 86 300 88T360 100V200H0Z" fill={out.color.ridge} />
         <Path d="M0 101Q62 90 132 118T266 118Q300 102 360 108V210H0Z" fill={out.color.hill} />
       </G>
       <Path transform={`translate(0 ${land})`} d={`M0 124Q50 110 112 134T238 131Q296 106 360 124V${height - land}H0Z`} fill={`url(#out-land${id})`} />
@@ -58,7 +58,7 @@ export function Sunrise({ theme, shown, shape, arriving }: { theme: Theme; shown
       {tall && <Path d={`M0 ${height - 44}Q70 ${height - 84} 168 ${height - 58}T360 ${height - 76}V${height}H0Z`} fill={out.color.near} />}
       {tall && <Path d={`M34 ${height - 44}Q82 ${height - 60} 128 ${height - 48}M58 ${height - 27}Q104 ${height - 42} 146 ${height - 31}M262 ${height - 50}Q300 ${height - 61} 332 ${height - 58}`} stroke={out.color.land} strokeWidth={2.4} strokeLinecap="round" fill="none" />}
       <G transform={`translate(0 ${land})`}>
-        <Path d="M203 119Q262 116 206 130Q172 139 214 153H172Q142 139 196 127Q240 119 203 119" fill={out.color.path} />
+        <Path d={tall ? 'M203 119Q262 116 206 130Q172 139 214 153H172Q142 139 196 127Q240 119 203 119' : 'M203 119Q258 116 208 127Q188 132 204 138H176Q164 131 198 125Q238 119 203 119'} fill={out.color.path} />
         <Path d="M288 129Q322 116 352 123M284 141Q312 131 340 137" stroke={out.color.hill} strokeWidth={2.4} strokeLinecap="round" fill="none" />
       </G>
       {words && <Lines theme={theme} lines={words.lines} cut="display" size={words.size} lead={words.size * 1.16} x={out.wide / 2} y={tall && words.lines.length < 2 ? art.wordsAt + 14 : art.wordsAt} color={out.color.ink} middle />}

@@ -29,32 +29,35 @@ function Land({ theme, shown, shape, top, id }: { theme: Theme; shown: Shown; sh
   const inner = wide - edge * 2;
   const beams = beamsOf(shown);
   // Beside the sun there is less room, so above the photo the words keep to its left.
-  const room = top ? inner - art.reach * 1.5 : inner;
+  const reach = top ? art.reach * 0.84 : art.reach;
+  const sunX = wide - (top ? 20 : edge) - reach * (top ? 1 : 0.9);
+  const room = top ? sunX - reach - edge - 6 : inner;
   const title = fit(shown.title, 'display', art.title, room, top ? 3 : 2);
-  const words = shown.words ? fit(shown.words, 'bold', art.words, room, 3) : undefined;
+  const words = shown.words ? fit(shown.words, 'bold', art.words, inner, 2) : undefined;
   const meta = flow(metaOf(shown, false), 'bold', art.meta, top ? room : inner - 76);
   const titleLead = title.size * 1.06;
   const wordsTall = words ? words.lines.length * art.wordsLead + 6 : 0;
   const stack = wordsTall + title.lines.length * titleLead + meta.length * art.metaLead;
   const pad = tall ? 22 : 18;
-  const sunX = wide - edge - art.reach * (top ? 0.8 : 0.88);
   const foot = tall ? clear.bottom : pad;
   const head = tall ? clear.top : pad;
   // `line` is where land and sky meet: the top of our hill, or the lower edge of our sky.
-  const line = top ? head + Math.max(stack + art.metaLead * 0.6, art.reach * (tall ? 0.9 : 1.2)) + pad * 0.7 : height - foot - stack - pad - (tall ? 8 : 4);
+  const line = top ? head + Math.max(stack + art.metaLead * 0.5, wordsTall + reach + art.sun * 0.72 - (tall ? 24 : 8)) + pad * 0.6 : height - foot - stack - pad - (tall ? 8 : 4);
   const from = top ? head : height - foot - stack;
   const titleAt = from + wordsTall + title.size * 0.82;
   const metaAt = titleAt + (title.lines.length - 1) * titleLead + art.metaLead * 1.06;
+  const held = Math.min(0.96, top ? 1 - (head - 8) / line : (height - foot + 12 - line) / (height - line));
   const shore = top ? `M0 0H360V${line - 8}Q300 ${line - 20} 236 ${line + 2}T98 ${line + 2}Q40 ${line + 16} 0 ${line + 2}Z`
     : `M0 ${line + 10}Q48 ${line - 8} 112 ${line + 9}T246 ${line + 4}Q304 ${line - 14} 360 ${line - 2}V${height}H0Z`;
   const ridge = top ? `M0 0H360V${line + 2}Q296 ${line - 10} 232 ${line + 12}T96 ${line + 9}Q40 ${line + 26} 0 ${line + 12}Z`
     : `M0 ${line - 2}Q54 ${line - 24} 120 ${line - 1}T252 ${line - 8}Q306 ${line - 26} 360 ${line - 13}V${height}H0Z`;
-  const mark = <SunMark theme={theme} shown={shown} beams={beams} x={sunX} y={line - art.sun * (top ? 0.5 : 0.42)} sun={art.sun} reach={art.reach} count={art.count} unit={0} tip={top ? out.color.onLandWarm : out.color.ink} edge={top ? 0 : 3.5} />;
+  const mark = <SunMark theme={theme} shown={shown} beams={beams} x={sunX} y={line - art.sun * 0.66} sun={art.sun} reach={reach} count={art.count} unit={0} tip={top ? out.color.onLandWarm : out.color.ink} edge={top ? 0 : 3.5} />;
   return (
     <G>
       <Defs>
         <LinearGradient id={`photo-land${id}`} x1="0" y1={top ? '1' : '0'} x2="0" y2={top ? '0' : '1'}>
-          <Stop offset="0" stopColor={out.color.landLow} stopOpacity={out.photo.veil} /><Stop offset="0.7" stopColor={out.color.landLow} stopOpacity={out.photo.veil} />
+          {/* Just enough behind the words, then clearing again, so as much of the photo as possible is left. */}
+          <Stop offset="0" stopColor={out.color.landLow} stopOpacity={out.photo.veil} /><Stop offset={held} stopColor={out.color.landLow} stopOpacity={out.photo.veil} />
           <Stop offset="1" stopColor={out.color.landLow} stopOpacity={tall ? out.photo.veilFar : out.photo.veil} />
         </LinearGradient>
         <ClipPath id={`photo-shore${id}`}><Path d={shore} /></ClipPath>

@@ -7,7 +7,7 @@ import { out } from './outside.tokens';
 import type { Shown } from './OutsideModel';
 import { Lines, widthOf } from './OutsideType';
 
-export type Beam = { key: string; angle: number; half: number; reps?: number; load?: string; colors: readonly [string, string] };
+export type Beam = { key: string; group: number; angle: number; half: number; reps?: number; load?: string; colors: readonly [string, string] };
 
 const mixed = (from: string, to: string, at: number) => `#${[1, 3, 5].map(i => {
   const [a, b] = [from, to].map(hex => parseInt(hex.slice(i, i + 2), 16));
@@ -29,7 +29,7 @@ export function beamsOf(shown: Shown, spread = 172): Beam[] {
   let index = 0;
   return shown.moves.flatMap((move, group) => move.sets.map((set, i) => {
     if (group && !i) at += air;
-    const beam = { key: `${group}-${i}`, angle: (at + 0.5) * step, half: step * 0.45, ...set, colors: warmth(index, shown.sets) };
+    const beam = { key: `${group}-${i}`, group, angle: (at + 0.5) * step, half: step * 0.45, ...set, colors: warmth(index, shown.sets) };
     at += 1;
     index += 1;
     return beam;
@@ -69,6 +69,24 @@ export function useEased(target: readonly number[], from?: number, length = 520)
 }
 
 const rad = Math.PI / 180;
+
+/** Labels for the rays. Where rays are too thin for one each, equal neighbors of one exercise share theirs. */
+function labels(beams: readonly Beam[], of: (beam: Beam) => string | undefined, shared: boolean) {
+  const found: { key: string; text: string; angle: number; rays: number; at: number }[] = [];
+  let before: Beam | undefined;
+  beams.forEach((beam, i) => {
+    const text = of(beam);
+    const last = found.at(-1);
+    if (text === undefined) { before = undefined; return; }
+    if (shared && last && before && of(before) === text && before.group === beam.group) {
+      last.angle = (last.angle * last.rays + beam.angle) / (last.rays + 1);
+      last.rays += 1;
+      last.at = i;
+    } else found.push({ key: beam.key, text, angle: beam.angle, rays: 1, at: i });
+    before = beam;
+  });
+  return found;
+}
 function petal(half: number, r: number) {
   const b = Math.tan(half * rad) * r;
   return {
@@ -87,7 +105,11 @@ export function SunMark({ theme, shown, beams, x, y, sun, reach, count, unit, ed
 }) {
   const id = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const numbered = beams.some(beam => beam.reps !== undefined);
-  const tipSize = Math.max(12, Math.min(20, reach * 0.125));
+  // How much room one ray leaves for a number at its end, and for a weight on it.
+  const thin = Math.min(...beams.map(beam => beam.half)) / 0.45 * rad;
+  const crowded = thin * reach < 16;
+  const tipSize = Math.max(crowded ? 11 : 12, Math.min(20, reach * 0.125, thin * reach / 1.15));
+  const tips = labels(beams, beam => beam.reps === undefined ? undefined : String(beam.reps), crowded);
   const lengths = useEased(reachesOf(beams).map(length => (sun + (reach - (numbered ? tipSize * 0.9 : 0) - sun) * length)));
   const grown = lengths.map(length => sun * 0.9 + (length - sun * 0.9) * open);
   return (
@@ -101,9 +123,9 @@ export function SunMark({ theme, shown, beams, x, y, sun, reach, count, unit, ed
         <G fill={out.color.cut} stroke={out.color.cut} strokeWidth={edge * 2} strokeLinejoin="round">
           {beams.map((beam, i) => <Path key={beam.key} d={petal(beam.half, grown[i]).face} transform={`rotate(${beam.angle})`} />)}
           <Circle r={sun} />
-          {numbered && beams.map((beam, i) => {
+          {tips.map(({ key, angle, at: i }) => {
             const far = grown[i] + tipSize * 0.8;
-            return <Circle key={beam.key} cx={Math.sin(beam.angle * rad) * far} cy={-Math.cos(beam.angle * rad) * far} r={tipSize * 0.42} />;
+            return <Circle key={key} cx={Math.sin(angle * rad) * far} cy={-Math.cos(angle * rad) * far} r={tipSize * 0.42} />;
           })}
         </G>
       )}
@@ -115,22 +137,22 @@ export function SunMark({ theme, shown, beams, x, y, sun, reach, count, unit, ed
           </G>
         );
       })}
-      {beams.map((beam, i) => {
-        if (!beam.load) return null;
+      {labels(beams, beam => beam.load, thin * reach * 0.6 < 11).map(({ key, text, angle, rays, at: i }) => {
+        const half = beams[i].half * rays;
         // Across the ray where it is wide enough, otherwise along it, always the right way up.
         const at = sun + (grown[i] - sun) * 0.6;
-        const size = Math.max(9, Math.min(17, reach * 0.1));
-        const across = 2 * Math.tan(beam.half * rad) * at * 0.86 >= widthOf(beam.load, 'bold', size);
-        const lean = across ? 0 : beam.angle < 0 ? 90 : -90;
-        const turn = `rotate(${beam.angle}) translate(0 ${-at}) rotate(${lean})`;
-        return <Lines key={beam.key} theme={theme} lines={[beam.load]} size={size} lead={0} x={0} y={size * 0.35} color={out.color.ink} middle turn={turn} />;
+        const size = Math.max(9, Math.min(17, reach * 0.1, rays > 1 ? 17 : thin * at * 1.05));
+        const across = 2 * Math.tan(Math.min(60, half) * rad) * at * 0.86 >= widthOf(text, 'bold', size);
+        const lean = across ? 0 : angle < 0 ? 90 : -90;
+        const turn = `rotate(${angle}) translate(0 ${-at}) rotate(${lean})`;
+        return <Lines key={key} theme={theme} lines={[text]} size={size} lead={0} x={0} y={size * 0.35} color={out.color.ink} middle turn={turn} />;
       })}
       <Circle r={sun} fill={out.color.rim} /><Circle r={sun * 0.945} fill={`url(#out-sun${id})`} />
       <Lines theme={theme} lines={[String(shown.sets)]} cut="display" size={count} lead={0} x={0} y={unit ? count * 0.14 : count * 0.3} color={out.color.ink} middle />
       {unit > 0 && <Lines theme={theme} lines={[shown.sets === 1 ? 'set' : 'sets']} size={unit} lead={0} x={0} y={count * 0.14 + unit * 1.02} color={out.color.ink} middle />}
-      {numbered && beams.map((beam, i) => beam.reps === undefined ? null : (
-        <Lines key={beam.key} theme={theme} lines={[String(beam.reps)]} cut="display" size={tipSize} lead={0} middle color={tip}
-          x={Math.sin(beam.angle * rad) * (grown[i] + tipSize * 0.8)} y={-Math.cos(beam.angle * rad) * (grown[i] + tipSize * 0.8) + tipSize * 0.34} />
+      {tips.map(({ key, text, angle, at: i }) => (
+        <Lines key={key} theme={theme} lines={[text]} cut="display" size={tipSize} lead={0} middle color={tip}
+          x={Math.sin(angle * rad) * (grown[i] + tipSize * 0.8)} y={-Math.cos(angle * rad) * (grown[i] + tipSize * 0.8) + tipSize * 0.34} />
       ))}
     </G>
   );

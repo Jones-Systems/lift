@@ -48,7 +48,7 @@ function opening(room: Room, start?: ChatStart): Rest | null {
 const spokenFor = (room: Room) => room.messages.some(message => message.author === 'me' || message.replies.some(reply => reply.author === 'me'));
 
 /** Fills the space under the room's tabs: its own scroll view, then the docked composer. */
-export function Chat({ theme, room, change, reduced, start, safety, log, share, cover = 0, header }: ChatProps) {
+export function Chat({ theme, room, change, reduced, start, safety, log, share, outside, cover = 0, header }: ChatProps) {
   const { width, height } = useWindowDimensions();
   const scale = useStudioFontScale();
   const large = scale > 1.3;
@@ -121,7 +121,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
   }
 
   const actions: MessageActions = {
-    register, safety,
+    register, safety, outside,
     cheer: (id, replyId) => change(replyId
       ? patchReply(room, id, replyId, reply => ({ ...reply, cheered: !reply.cheered }))
       : patchMessage(room, id, message => ({ ...message, cheered: !message.cheered }))),

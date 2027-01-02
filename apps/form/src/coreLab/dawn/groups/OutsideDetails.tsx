@@ -6,26 +6,27 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
 import { crew } from './crew.tokens';
+import { useRoom } from './DirectoryFrame';
 import { voice, Words } from './lettering';
 import { out } from './outside.tokens';
 import { OutsideGlyph, type OutsideGlyphName } from './OutsideGlyph';
-import { contentsOf, nameMost, wordsMost, type Detail, type Look, type Shown } from './OutsideModel';
+import { contentsOf, nameMost, wordsMost, type Detail, type Shown } from './OutsideModel';
 import { ShareToggle } from './ShareParts';
 
 const { page } = out;
 const switches: Record<Detail, { label: string; spoken: string }> = {
   reps: { label: 'Reps', spoken: 'Put the reps on the picture' }, weights: { label: 'Weights', spoken: 'Put the weights on the picture' },
   minutes: { label: 'Time', spoken: 'Put how long it took on the picture' }, day: { label: 'Date', spoken: 'Put the date on the picture' },
-  name: { label: 'Your name', spoken: 'Put your name on the picture' },
+  name: { label: 'Name', spoken: 'Put your name on the picture' },
 };
 
 /** The contents, in full, every time. Turning on something personal adds who could see it. */
-export function Contents({ theme, shown, look, may, steady }: {
-  theme: Theme; shown: Shown; look: Look; may: readonly Detail[];
+export function Contents({ theme, shown, may, steady }: {
+  theme: Theme; shown: Shown; may: readonly Detail[];
   /** Keeps its height while the switches above it are being used, so nothing moves under a finger. */
   steady: boolean;
 }) {
-  const { on, off, personal } = contentsOf(shown, look, may);
+  const { on, off, personal } = contentsOf(shown, may);
   return (
     <View accessibilityLiveRegion="polite" aria-live="polite" style={styles.contents}>
       <Words theme={theme} role="note" color={theme.muted}>
@@ -56,15 +57,17 @@ export function Details({ theme, may, on, flip, words, setWords, name, setName }
   theme: Theme; may: readonly Detail[]; on: readonly Detail[]; flip(detail: Detail, on: boolean): void;
   words: string; setWords(text: string): void; name: string; setName(text: string): void;
 }) {
+  // Very large text gives each switch its own line, so no word is ever split.
+  const alone = useRoom().scale > 1.6 && styles.alone;
   return (
     <View style={styles.details}>
       <View style={styles.switches}>
         {may.map(detail => (
-          <View key={detail} style={styles.switch}>
+          <View key={detail} style={[styles.switch, alone]}>
             <ShareToggle theme={theme} {...switches[detail]} on={on.includes(detail)} change={next => flip(detail, next)} />
           </View>
         ))}
-        {on.includes('name') && <View style={styles.switch}><Field theme={theme} label="Name to show" value={name} change={setName} most={nameMost} testID="outside-name" /></View>}
+        {on.includes('name') && <View style={[styles.switch, alone]}><Field theme={theme} label="Name to show" value={name} change={setName} most={nameMost} testID="outside-name" /></View>}
       </View>
       <Field theme={theme} label="Add a few words of your own" value={words} change={setWords} most={wordsMost} testID="outside-words" />
     </View>
@@ -99,6 +102,7 @@ const styles = StyleSheet.create({
   details: { gap: page.gapRow },
   switches: { flexDirection: 'row', flexWrap: 'wrap', gap: page.gapRow },
   switch: { flexGrow: 1, flexBasis: page.half },
+  alone: { flexBasis: page.full },
   field: { minHeight: page.row, borderRadius: page.pill, borderWidth: page.line, paddingHorizontal: page.pad + page.gapSmall },
   // The border itself shows the focus.
   focus: { outlineStyle: 'solid', outlineWidth: 0, borderWidth: page.lineOn },

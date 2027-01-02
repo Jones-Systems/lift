@@ -31,7 +31,7 @@ const starts: Record<OutsideStart, Partial<Choices> & { step?: Step; way?: Way }
   'list-more': { step: 'details', look: 'list', on: ['reps', 'weights', 'minutes', 'day'] },
   send: { step: 'send' }, text: { step: 'send', way: 'messages', shape: 'square' },
 };
-const tabs = [{ id: 'sunrise', label: 'Sunrise' }, { id: 'photo', label: 'Your photo' }, { id: 'list', label: 'The list' }] as const;
+const tabs = [{ id: 'sunrise', label: 'Sunrise' }, { id: 'photo', label: 'Photo' }, { id: 'list', label: 'List' }] as const;
 const shapes = [{ id: 'tall', label: 'Tall, for a story' }, { id: 'square', label: 'Square, for a message' }] as const;
 const places = [{ id: 'bottom', label: 'Words at the bottom' }, { id: 'top', label: 'Words at the top' }, { id: 'sticker', label: 'See-through sticker' }] as const;
 const told: Record<Exclude<Look, 'photo'>, string> = { sunrise: 'One ray for every set you did.', list: 'Everything you did, in order.' };
@@ -75,7 +75,7 @@ export function OutsideShare({ theme, workout, day, name, start, back }: Common 
         {!narrow && !large && <Words theme={theme} role="title" style={styles.title}>{titles[step]}</Words>}
         {step === 'send' ? <View style={styles.side} /> : <Picks<Shape> theme={theme} label="Shape of the picture" items={shapes} selected={shape} choose={next => change({ shape: next })} />}
       </View>
-      <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: short || large ? page.stageShort : page.stage }}>
+      <View style={{ flexGrow: 1, flexShrink: 0, flexBasis: step === 'details' ? short || large ? page.stageShort : page.stageDetails : short ? page.stageTight : page.stage }}>
         {step === 'send' ? <SendStage theme={theme} way={way} look={look} shape={shape} place={place} shown={now} photo={own.photo} />
           : <Stage theme={theme} look={look} choose={next => change({ look: next })} shape={shape} place={place} shown={shown} photo={own.photo} />}
       </View>
@@ -84,24 +84,24 @@ export function OutsideShare({ theme, workout, day, name, start, back }: Common 
           {step === 'look' && (
             <>
               <HorizonTabs<Look> theme={theme} items={tabs} selected={look} select={next => change({ look: next })} panel="outside" />
-              <View style={styles.about}>
+              <View style={[styles.about, (short || large) && look !== 'photo' && styles.close]}>
                 {look === 'photo' ? (
                   <>
                     <Picks<Place> theme={theme} label="Where the workout sits on the photo" items={places} selected={place} choose={next => change({ place: next })} />
                     {own.able ? (
                       <PressFeedback accessibilityLabel={own.photo ? 'Change your photo. It stays on this device.' : 'Use your own photo. It stays on this device.'} onPress={own.pick} style={[styles.pick, { backgroundColor: theme.soft }]}>
                         <OutsideGlyph name="photo" size={22} color={theme.action} />
-                        <Words theme={theme} role="strong" color={theme.action} style={styles.pickText}>{own.photo ? 'Change photo' : 'Use my photo'}</Words>
+                        <Words theme={theme} role="strong" color={theme.action} style={styles.pickText}>{own.photo ? 'Change photo' : narrow ? 'My photo' : 'Use my photo'}</Words>
                       </PressFeedback>
                     ) : <Words theme={theme} role="note" color={theme.muted} style={s.shrink}>A drawn sample, where your photo goes.</Words>}
                   </>
-                ) : <Words theme={theme} style={styles.told}>{told[look]}</Words>}
+                ) : !large && <Words theme={theme} style={styles.told}>{told[look]}</Words>}
               </View>
             </>
           )}
           {step === 'details' && <Details theme={theme} may={may} on={choices.on} flip={flip} words={choices.words} setWords={words => change({ words })} name={choices.name} setName={next => change({ name: next })} />}
           {step === 'send' && <Ways theme={theme} way={way} choose={next => setWay(way === next ? undefined : next)} />}
-          <Contents theme={theme} shown={now} look={look} may={may} steady={step === 'details'} />
+          <Contents theme={theme} shown={now} may={may} steady={step === 'details'} />
         </View>
       </ScrollView>
       <View style={[styles.dock, { paddingHorizontal: gutter, backgroundColor: theme.paper }]}>
@@ -116,7 +116,7 @@ export function OutsideShare({ theme, workout, day, name, start, back }: Common 
         {step === 'look' && !short && (
           <View style={styles.world}>
             <OutsideGlyph name="world" size={18} color={theme.muted} />
-            <Words theme={theme} role="note" color={theme.muted} style={s.shrink}>This leaves your groups. Anyone who gets it can see it.</Words>
+            <Words theme={theme} role="note" color={theme.muted} style={s.shrink}>Anyone can see it, even outside your groups.</Words>
           </View>
         )}
       </View>
@@ -131,6 +131,7 @@ const styles = StyleSheet.create({
   controls: { flexGrow: 0, flexShrink: 1 },
   stack: { gap: page.gapRow, paddingBottom: page.gapSmall },
   about: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: page.gapSmall, minHeight: page.row },
+  close: { minHeight: 0 },
   told: { flexShrink: 1, flexGrow: 1, textAlign: 'center' },
   pick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: page.gapSmall, minHeight: page.icon, borderRadius: page.pill, paddingHorizontal: page.pad, flexShrink: 1 },
   pickText: { flexShrink: 1 },

@@ -20,17 +20,16 @@ export const out = {
   photo: {
     tall: { title: 34, meta: 17, metaLead: 24, words: 21, wordsLead: 26, sun: 38, reach: 98, count: 44 },
     square: { title: 29, meta: 16, metaLead: 21, words: 18, wordsLead: 22, sun: 31, reach: 80, count: 36 },
-    veil: 0.84, veilFar: 0.74, cut: 9, cutWords: 8,
+    veil: 0.82, veilFar: 0.3, cut: 9, cutWords: 8,
   },
   list: {
-    tall: { title: 44, top: 122, meta: 18, metaLead: 25, name: 25, disc: 18, dot: 10, row: 96, figure: 76, words: 21, wordsLead: 26, number: 20, load: 17 },
-    square: { title: 31, top: 50, meta: 16, metaLead: 20, name: 20, disc: 14, dot: 8, row: 68, figure: 56, words: 17, wordsLead: 21, number: 16, load: 15.5 },
-    most: 6,
+    tall: { title: 44, top: 122, meta: 18, metaLead: 25, name: 25, disc: 18, dot: 10, row: 96, least: 38, figure: 76, words: 21, wordsLead: 26, number: 20, load: 17 },
+    square: { title: 31, top: 50, meta: 16, metaLead: 20, name: 20, disc: 14, dot: 8, row: 68, least: 25, figure: 56, words: 17, wordsLead: 21, number: 16, load: 15.5 },
   },
   page: {
-    stage: 300, stageShort: 190, guess: 440, guessShort: 250, peek: 26, gap: 14, radius: 18, top: 8, bottom: 20,
+    stage: 300, stageDetails: 262, stageShort: 206, stageTight: 262, guess: 440, guessShort: 250, peek: 26, gap: 14, radius: 18, top: 8, bottom: 20,
     shadow: { opacity: 0.16, radius: 18, y: 8, lift: 6 },
-    bar: 52, side: 88, title: 21, titleLead: 26, row: 48, twoLines: 40, gapSmall: 6, gapRow: 10, pill: 24, icon: 44, line: 1.5, lineOn: 2.5, pad: 14, round: 999, way: 62, wayMin: 74,
+    bar: 52, side: 88, title: 21, titleLead: 26, row: 48, twoLines: 40, gapSmall: 6, gapRow: 10, pill: 24, icon: 44, line: 1.5, lineOn: 2.5, pad: 14, round: 999, way: 62, waySmall: 52, wayMin: 74, wayMinSmall: 64,
     thread: { picture: 132, pad: 16, radius: 20, tail: 6, gap: 10 }, hidden: 1, half: '48%', full: '100%',
     settle: { stiffness: 150, damping: 22, mass: 1 },
   },

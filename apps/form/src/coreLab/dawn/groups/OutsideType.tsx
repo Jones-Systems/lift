@@ -42,7 +42,8 @@ export function wrap(text: string, cut: Cut, size: number, width: number) {
 /** The same number of lines, as even as they go, so no single word is left alone at the end. */
 function even(text: string, cut: Cut, size: number, width: number, lines: string[]) {
   let best = lines;
-  for (let narrow = width - 4; lines.length > 1 && narrow > width * 0.5; narrow -= 4) {
+  const longest = Math.max(...text.split(' ').map(word => widthOf(word, cut, size)));
+  for (let narrow = width - 4; lines.length > 1 && narrow > Math.max(width * 0.5, longest); narrow -= 4) {
     const next = wrap(text, cut, size, narrow);
     if (next.length > lines.length || next.some(line => widthOf(line, cut, size) > narrow)) break;
     best = next;

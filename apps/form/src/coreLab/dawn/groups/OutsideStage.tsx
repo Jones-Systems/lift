@@ -37,8 +37,6 @@ export function Stage({ theme, look, choose, shape, place, shown, photo }: {
   const row = useRef<ScrollView>(null);
   const step = picture + page.gap;
   const index = looks.indexOf(look);
-  // Where the row is on its way to, so the pictures it passes are never chosen.
-  const heading = useRef<number | undefined>(undefined);
   const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placed = useRef({ step, index });
   const [arriving] = useState(look === 'sunrise');
@@ -46,18 +44,17 @@ export function Stage({ theme, look, choose, shape, place, shown, photo }: {
     const moved = placed.current.index !== index;
     const resized = placed.current.step !== step;
     placed.current = { step, index };
-    if (moved || resized) heading.current = index;
     row.current?.scrollTo({ x: index * step, animated: moved && !resized && !reduced });
   }, [index, reduced, step]);
   useEffect(() => () => clearTimeout(resting.current), []);
+  // Only where the row comes to rest is a choice, so the pictures it passes are never chosen.
   const rest = (x: number) => {
     clearTimeout(resting.current);
     resting.current = setTimeout(() => {
-      const at = Math.max(0, Math.min(looks.length - 1, Math.round(x / step)));
-      const to = heading.current;
-      heading.current = undefined;
-      if (to === undefined && at !== index) choose(looks[at]);
-    }, 90);
+      const now = placed.current;
+      const at = Math.max(0, Math.min(looks.length - 1, Math.round(x / now.step)));
+      if (at !== now.index) choose(looks[at]);
+    }, 140);
   };
   const zoom = useSharedValue(1);
   const last = useRef<number | undefined>(undefined);

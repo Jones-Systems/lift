@@ -5,6 +5,7 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
 import { crew } from './crew.tokens';
+import { useRoom } from './DirectoryFrame';
 import { Words } from './lettering';
 import { out } from './outside.tokens';
 import { OutsideGlyph } from './OutsideGlyph';
@@ -24,15 +25,19 @@ const named: Record<Way, { label: string; spoken: string; would: string }> = {
 
 /** The picture where it goes: small, in the middle of a conversation. */
 function Thread({ theme, children }: { theme: Theme; children: React.ReactNode }) {
+  // With large text there is only room for what was asked and the picture.
+  const { large, short } = useRoom();
   return (
     <View style={styles.thread}>
       <View style={[styles.bubble, { backgroundColor: theme.card }]} accessible accessibilityLabel="Sample message: Did you get your workout in?">
         <Words theme={theme}>Did you get your workout in?</Words>
       </View>
       <View style={styles.mine}>{children}</View>
-      <View style={[styles.bubble, { backgroundColor: theme.card }]} accessible accessibilityLabel="Sample answer: Look at you!">
-        <Words theme={theme}>Look at you!</Words>
-      </View>
+      {!large && !short && (
+        <View style={[styles.bubble, { backgroundColor: theme.card }]} accessible accessibilityLabel="Sample answer: Look at you!">
+          <Words theme={theme}>Look at you!</Words>
+        </View>
+      )}
     </View>
   );
 }
@@ -56,6 +61,8 @@ export function SendStage({ theme, way, look, shape, place, shown, photo }: {
 }
 
 export function Ways({ theme, way, choose }: { theme: Theme; way?: Way; choose(way: Way): void }) {
+  const { narrow } = useRoom();
+  const size = narrow ? page.waySmall : page.way;
   return (
     <View style={styles.close}>
       <View style={styles.ways}>
@@ -63,8 +70,8 @@ export function Ways({ theme, way, choose }: { theme: Theme; way?: Way; choose(w
           const on = item === way;
           const color = on ? theme.onAction : theme.action;
           return (
-            <PressFeedback key={item} accessibilityLabel={`${named[item].spoken}. Sample only.`} {...choiceProps('checkbox', on, () => choose(item))} style={styles.way}>
-              <View style={[styles.orb, { backgroundColor: on ? theme.action : theme.soft }]}>
+            <PressFeedback key={item} accessibilityLabel={`${named[item].spoken}. Sample only.`} {...choiceProps('checkbox', on, () => choose(item))} style={[styles.way, { minWidth: narrow ? page.wayMinSmall : page.wayMin }]}>
+              <View style={[styles.orb, { width: size, height: size, borderRadius: size / 2, backgroundColor: on ? theme.action : theme.soft }]}>
                 {item === 'messages' ? <Icon name="message-circle" size={26} color={color} /> : item === 'copy' ? <Icon name="copy" size={25} color={color} />
                   : <OutsideGlyph name={item === 'story' ? 'story' : 'download'} size={26} color={color} />}
               </View>
@@ -86,8 +93,8 @@ const styles = StyleSheet.create({
   close: { gap: page.gapRow },
   center: { textAlign: 'center' },
   ways: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', rowGap: page.gapSmall },
-  way: { alignItems: 'center', gap: page.gapSmall, minWidth: page.wayMin },
-  orb: { width: page.way, height: page.way, borderRadius: page.way / 2, alignItems: 'center', justifyContent: 'center' },
+  way: { alignItems: 'center', gap: page.gapSmall },
+  orb: { alignItems: 'center', justifyContent: 'center' },
   thread: { alignSelf: 'stretch', gap: page.thread.gap, paddingHorizontal: page.pill },
   bubble: { alignSelf: 'flex-start', borderRadius: page.thread.radius, borderBottomLeftRadius: page.thread.tail, paddingHorizontal: page.thread.pad, paddingVertical: page.gapRow,
     borderWidth: page.line, borderColor: crew.color.sandDeep },

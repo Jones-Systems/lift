@@ -10,7 +10,7 @@ import { Words } from './lettering';
 import { headOf } from './ChatScroll';
 import { Bubble, Halo, Lifted } from './MessageBubble';
 import { Cheer, Received } from './MessageCheer';
-import { nameOf, visibleReplies, type Message, type Room } from './model';
+import { nameOf, visibleReplies, type Message, type Room, type SharedWorkout } from './model';
 import { Rise } from './motion';
 import { ReplyThread } from './ReplyThread';
 import { WorkoutCard } from './WorkoutCard';
@@ -20,6 +20,8 @@ export type MessageActions = {
   reply(id: string): void;
   safety(id: string, replyId?: string): void;
   takeBack(id: string, replyId?: string): void;
+  /** Makes a picture of the person's own workout for outside Form. */
+  outside(workout: SharedWorkout): void;
   setOpen(id: string, open: boolean): void;
   register(id: string, node: View | null): void;
 };
@@ -79,6 +81,7 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
                 <>
                   <Received theme={theme} room={room} item={message} />
                   {canReply && replies.length > 0 && <Quiet theme={theme} label="Reply in your thread" text="Reply" icon="message-circle" onPress={() => actions.reply(id)} />}
+                  {workout && <Quiet theme={theme} label="Share this workout outside Form" text="Share outside" onPress={() => actions.outside(workout)} />}
                   <Quiet theme={theme} label={workout ? 'Take back your shared workout' : 'Take back your message'} text="Take it back" icon="undo-2" onPress={() => actions.takeBack(id)} />
                 </>
               ) : (

@@ -4,7 +4,7 @@ import { ClipPath, Defs, G, Rect, Svg } from 'react-native-svg';
 import { useId } from 'react';
 import type { Theme } from '../../contract';
 import { out } from './outside.tokens';
-import { ListFigures, ListPicture } from './OutsideList';
+import { listed, ListFigures, ListPicture } from './OutsideList';
 import { describe, type Look, type Place, type Shape, type Shown } from './OutsideModel';
 import { PhotoPicture } from './OutsidePhoto';
 import { Sunrise } from './OutsideSunrise';
@@ -21,7 +21,7 @@ export function Picture({ theme, look, shape, place, shown, photo, width, arrivi
   const id = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const height = width * ratioOf(shape);
   return (
-    <View accessible={!hidden} accessibilityRole="image" accessibilityLabel={describe(shown, look, place, !!photo, out.list.most)} testID={`outside-picture-${look}`}
+    <View accessible={!hidden} accessibilityRole="image" accessibilityLabel={describe(shown, look, place, !!photo, listed(shown, shape))} testID={`outside-picture-${look}`}
       accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'} aria-hidden={hidden || undefined}
       style={[styles.picture, { width, height }]}>
       <Svg width={width} height={height} viewBox={`0 0 ${out.wide} ${out[shape]}`} aria-hidden>
