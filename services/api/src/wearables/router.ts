@@ -28,7 +28,9 @@ export function createHealthRouter(service:WearablesService,checkpoint?:(binding
       else {
         const match=/^\/v1\/health\/suggestions\/([^/]+)\/(accept|reject|undo)$/.exec(path);
         if(method!=='POST'||!match) fail('health_not_found',404);
-        result=service.suggestion(ctx,key(),decodeURIComponent(match[1]!),match[2] as 'accept'|'reject'|'undo',body);
+        let id:string;
+        try { id=decodeURIComponent(match[1]!); } catch { fail('health_invalid_input'); }
+        result=service.suggestion(ctx,key(),id,match[2] as 'accept'|'reject'|'undo',body);
       }
       return {status:200,body:result};
     } catch(e) {

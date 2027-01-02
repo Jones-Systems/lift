@@ -182,3 +182,23 @@ test('an account has one live Apple Health connection, whichever phone asks',t=>
   assert.equal(connect('second').connected,true);assert.throws(()=>connect('third'),/health_connection_exists/);
   assert.equal(connect('second').connected,true);
 });
+
+test('measure export rejects negative or non-integer cursors before side effects and refuses zero-progress continuation',t=>{
+  let qualified=0;
+  const h=fixture(t,{qualifyExport:()=>{qualified++;return true;}});
+  h.service.ingest(a,'seed-export',page({batch:[daily(0),daily(1)]}));
+  const firstOut=[],first=h.adapter.export(a,{snapshotAtMs:1,append:(_c,v)=>firstOut.push(v),remainingBytes:()=>256*1024+800});
+  assert.equal(first.status,'pending');
+  const manifest=firstOut.find(v=>v.kind==='manifest');
+  assert.equal(manifest.exported,1);assert.equal(manifest.next.after,1);
+  for(const badAfter of [-2,1.5,Number.NaN]){
+    const out=[];qualified=0;
+    assert.throws(()=>h.adapter.export(a,{snapshotAtMs:1,append:(_c,v)=>out.push(v),remainingBytes:()=>1024*1024,next:{...manifest.next,after:badAfter}}),
+      e=>e?.status===409&&e?.code==='account_export_changed',String(badAfter));
+    assert.equal(out.length,0);assert.equal(qualified,0);
+  }
+  const zeroOut=[];qualified=0;
+  assert.throws(()=>h.adapter.export(a,{snapshotAtMs:1,append:(_c,v)=>zeroOut.push(v),remainingBytes:()=>256*1024+50,next:manifest.next}),
+    e=>e?.status===413&&e?.code==='health_export_packaging_required');
+  assert.equal(zeroOut.length,0);assert.equal(qualified,0);
+});

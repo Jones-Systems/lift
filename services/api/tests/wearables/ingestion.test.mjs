@@ -63,6 +63,11 @@ test('empty query is no data, unavailable Google and disabled route stay explici
  assert.equal(h.service.capabilities().google.status,'unavailable');h.setEnabled(false);
  const r=createHealthRouter(h.service)(ctxA,{method:'GET',path:'/v1/health/connections',query:new URLSearchParams()});assert.equal(r.status,503);
 });
+test('malformed percent-encoding in suggestion id route returns 422 health_invalid_input instead of 503',()=>{
+ const h=harness();
+ const r=createHealthRouter(h.service)(ctxA,{method:'POST',path:'/v1/health/suggestions/%E0%A4%A/reject',query:new URLSearchParams(),key:'bad-pct',body:{}});
+ assert.deepEqual(r,{status:422,body:{code:'health_invalid_input'}});
+});
 test('proposed 120 day purge is callable source policy only',()=>{
  const h=harness();h.service.ingest(ctxA,'a',batch({batch:[record({day:'2025-01-01',start:'2025-01-01T00:00:00Z',end:'2025-01-02T00:00:00Z'})]}));
  assert.equal(h.service.expireProposalRetention(ctxA,120),1);

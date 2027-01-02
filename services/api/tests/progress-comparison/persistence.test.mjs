@@ -412,3 +412,15 @@ test('persisted v2 reported loads survive history and comparison without overwri
   const withdrawn = f.service.compare(f.contexts.a, 'context', chosen);
   assert.equal(withdrawn.result.status, 'unknown'); assert.notEqual(withdrawn.evidenceToken, zero.evidenceToken);
 });
+
+test('historyPage classifies confirmed identity with mismatched exercise at current source revision as stale', t => {
+  const f = fixture(t), a = f.work(), b = f.work();
+  f.confirm(a); f.confirm(b); f.attest(a); f.attest(b);
+  assert.equal(f.service.historyPage(f.contexts.a, { limit: 10 }).items.find(row => row.id === b.selection.id).occurrences[0].identityState, 'qualified');
+  f.db.prepare("UPDATE progress_comparison_identities SET data=json_set(data,'$.exercise.id','floor-press') WHERE account_id=? AND source_id=?")
+    .run(f.contexts.a.accountId, b.selection.id);
+  const witnessed = f.service.compare(f.contexts.a, 'context', selection(a, b));
+  assert.equal(witnessed.inputs.current.identity.state, 'stale');
+  const historyRow = f.service.historyPage(f.contexts.a, { limit: 10 }).items.find(row => row.id === b.selection.id);
+  assert.equal(historyRow.occurrences[0].identityState, 'stale');
+});

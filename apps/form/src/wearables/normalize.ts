@@ -24,13 +24,14 @@ const sourceName=(bundleId:string,name:string)=>/^com\.apple\.health(\.|$)/i.tes
 export function normalizeNative(record:NativeHealthRecord):HealthAggregate[] {
   const keys=['id','kind','type','day','zone','start','end','sourceBundleId','sourceName','deviceModel','algorithm','originalId','revision','quality','values'];
   if(record && Object.keys(record).some(k=>!keys.includes(k)))throw new Error('health_native_contract');
-  if(!record||!Array.isArray(record.values)||record.values.length>3||!allowed[record.type]||
+  if(!record||!Array.isArray(record.values)||record.values.length>3||!Object.hasOwn(allowed,record.type)||
     !Number.isFinite(Date.parse(record.start))||!Number.isFinite(Date.parse(record.end))||Date.parse(record.start)>Date.parse(record.end)) throw new Error('health_native_contract');
   if((record.type==='workouts')!==(record.kind==='workout')) throw new Error('health_native_contract');
   const seen=new Set<string>();
   return record.values.map(v=>{
     if(Object.keys(v).some(k=>!['metric','value','unit','aggregation'].includes(k)))throw new Error('health_native_contract');
-    const map=mapping[v.metric+':'+v.unit];
+    const key=v.metric+':'+v.unit;
+    const map=Object.hasOwn(mapping,key)?mapping[key]:undefined;
     if(!map||!allowed[record.type]!.includes(v.metric)||seen.has(v.metric)||!Number.isFinite(v.value)||v.value<0) throw new Error('health_native_contract');
     seen.add(v.metric);
     const aggregation=record.kind==='workout'?'workout':v.aggregation;

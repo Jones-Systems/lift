@@ -19,6 +19,9 @@ test('Oura read is disabled by default; enabled injected HTTP gets bounded offic
 });
 test('rate limit respects retry-after, transport errors distinguish read failure from uncertain mutation',async()=>{
  await assert.rejects(perform({request:async()=>({status:429,headers:{'retry-after':'12'},body:{}})},allowed,'oura','read',{method:'GET',url:'https://api.ouraring.com',headers:{}},0),e=>e instanceof ProviderFailure&&e.retryAfterMs===12000&&e.effect==='none');
+ await assert.rejects(perform({request:async()=>({status:429,headers:{'Retry-After':' 12 '},body:{}})},allowed,'oura','read',{method:'GET',url:'https://api.ouraring.com',headers:{}},0),e=>e instanceof ProviderFailure&&e.retryAfterMs===12000&&e.effect==='none');
+ await assert.rejects(perform({request:async()=>({status:429,headers:{'RETRY-AFTER':'Fri, 01 Jan 2027 00:00:10 GMT'},body:{}})},allowed,'oura','read',{method:'GET',url:'https://api.ouraring.com',headers:{}},Date.parse('2027-01-01T00:00:00Z')),e=>e instanceof ProviderFailure&&e.retryAfterMs===10000&&e.effect==='none');
+ await assert.rejects(perform({request:async()=>({status:429,headers:{'Retry-After':'   '},body:{}})},allowed,'oura','read',{method:'GET',url:'https://api.ouraring.com',headers:{}},0),e=>e instanceof ProviderFailure&&e.retryAfterMs===null&&e.effect==='none');
  for(const method of ['GET','POST'])await assert.rejects(perform({request:async()=>{throw Error('socket');}},allowed,'oura','read',{method,url:'https://api.ouraring.com',headers:{}},0),e=>e.effect===(method==='GET'?'none':'unknown'));
 });
 test('Garmin ID and deregistration use public routes; unknown DELETE acknowledgement remains unknown',async()=>{
