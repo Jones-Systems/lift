@@ -22,7 +22,7 @@ import { k, SAFE, sizes, tone } from './tokens';
 type Link = NonNullable<Answer['links']>[number];
 type Turn = { said?: string; a: Answer; context?: string; changed?: Changed | null; undone?: boolean };
 /** A warning, or an answer with a way to get help in it, gets all the room there is. */
-const helps = (a: Answer) => !!a.stop || !!a.links?.some((x) => x.stop);
+const helps = (a: Answer) => !!a.stop || !!a.asks || !!a.links?.some((x) => x.stop);
 /** The talk so far, kept while the app is open. Undo never takes back what was said. */
 const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
@@ -49,6 +49,7 @@ export function Coach({ above }: { /** Where the menu ends, so it stays in reach
   const follow = (link: Link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); };
   /** With little room, the way to get help stands at the foot, in view from the start, and the place to type moves up under the answer. */
   const pinned = (short || roomy) && !turns.at(-1)!.undone ? turns.at(-1)!.a.links?.find((x) => x.stop) : undefined, composer = <Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} />;
+  /** With little room, the answers to a question about a sore leg stand at the foot, in view from the start. */ const replies = (short || roomy) && turns.at(-1)!.a.asks ? turns.at(-1)!.a.picks : undefined;
   const newest = turns.at(-1)!, older = turns.slice(0, -1).some((t) => t.said), shown = all ? turns : turns.slice(-1), last = turns.length - 1, close = high && short, foot = high ? 0 : above, room = height - SAFE.top - foot, most = Math.round(room * (talking || (short && (roomy || helps(newest.a))) ? 1 : high ? (roomy ? 1 : k.coachMost) : short || roomy ? 1 : k.coachTight)) + (high ? SAFE.top : 0);
   const back = (t: Turn, now: boolean) => (t.changed && now && canUndo && !t.undone ? <Button small kind="quiet" icon="undo-2" label="Undo" testID="undo" onPress={putBack} style={styles.start} /> : null);
   const mute = { left: edge }, one = (t: Turn, i: number) => { const now = all ? i === last : true, terse = close && !!t.changed, ways = now ? (t.undone ? opening(s, at) : t.a) : null;
@@ -58,7 +59,7 @@ export function Coach({ above }: { /** Where the menu ends, so it stays in reach
       {t.changed && !t.undone ? <View testID="notice">{t.changed.rows.map((row) => <Was key={row.label} side={side} {...row} now={counted(row)} />)}</View> : null}
       <Pair side={side} tight>{roomy ? null : back(t, now)}
         {t.a.logs?.map((x) => <LogCard plain key={`${x.name}-${x.date}`} {...x} />)}
-        {ways?.picks?.map((x) => <Tap key={x.say} testID={x.id ? `coach-pick-${x.id}` : undefined} label={[x.label, x.sub].filter(Boolean).join('. ')} onPress={() => say(x.say)} down={styles.down} style={styles.pick}>{x.id ? <Pic id={x.id} box={size.target} plain /> : null}<View style={styles.grow}><Txt role="bodyStrong" tone="action">{x.label}</Txt>{x.sub ? <Txt role="meta" tone="soft">{x.sub}</Txt> : null}</View></Tap>)}
+        {(replies ? undefined : ways?.picks)?.map((x) => <Tap key={x.say} testID={x.id ? `coach-pick-${x.id}` : undefined} label={[x.label, x.sub].filter(Boolean).join('. ')} onPress={() => say(x.say)} down={styles.down} style={styles.pick}>{x.id ? <Pic id={x.id} box={size.target} plain /> : null}<View style={styles.grow}><Txt role="bodyStrong" tone="action">{x.label}</Txt>{x.sub ? <Txt role="meta" tone="soft">{x.sub}</Txt> : null}</View></Tap>)}
         {now && ways?.links?.some((x) => x !== pinned) ? <View style={styles.links}>{ways.links.filter((x) => x !== pinned).map((x) => <Button key={x.label} small kind={x.stop ? 'stop' : 'quiet'} label={x.label} testID={`coach-link-${x.to[0]}`} onPress={() => follow(x)} style={styles.start} />)}</View> : null}</Pair>
     </Arrive>; };
   return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} keyboardVerticalOffset={-foot} style={[styles.over, { bottom: foot }, high && styles.overHigh]} /* The menu, and the page it changes, stay in reach. */ accessibilityViewIsModal={high} role="dialog" aria-modal={high} aria-label="Coach">
@@ -70,9 +71,9 @@ export function Coach({ above }: { /** Where the menu ends, so it stays in reach
       {talking ? <View style={styles.talk}><Talking testID="coach" sample={talking === 'silent' ? '' : sampleWords(s, at)} onSend={say} onClose={() => setTalking(null)} /></View> : <>
         <ScrollView ref={scroll} testID="coach" keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.turns} onContentSizeChange={() => { if (all) scroll.current?.scrollToEnd({ animated: !calm }); else scroll.current?.scrollTo({ y: 0, animated: false }); }}>
           {roomy && older ? <Word testID="coach-earlier" label={all ? 'Hide earlier' : 'Earlier'} onPress={() => setAll(!all)} style={mute} /> : null}
-          {shown.map(one)}{pinned ? <View style={{ paddingHorizontal: edge }}>{composer}</View> : null}
+          {shown.map(one)}{pinned || replies ? <View style={{ paddingHorizontal: edge }}>{composer}</View> : null}
         </ScrollView>
-        <View style={[styles.foot, { paddingHorizontal: edge }]}>{pinned ? <Button kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View></>}</View>
+        <View style={[styles.foot, { paddingHorizontal: edge }]}>{replies ? <View style={styles.replies}>{replies.map((x) => <Button key={x.say} small kind="quiet" label={x.label} onPress={() => say(x.say)} style={styles.reply} />)}</View> : pinned ? <Button kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View></>}</View>
     </Animated.View>
   </KeyboardAvoidingView>;
 }
@@ -91,6 +92,7 @@ function Was({ side, label, was, now }: { side: number; label: string; was?: str
   return <View accessible accessibilityLabel={`${label}: ${was ? `was ${was}, now ` : ''}${now}`} style={[styles.row, styles.was]}><View style={{ width: side, paddingLeft: edge, paddingRight: space.s8 }}><Txt role="meta">{label}</Txt>{was ? <Txt digits>{was}</Txt> : null}</View><View style={[styles.grow, { paddingLeft: gap, paddingRight: edge }]}><Txt role={was && now.length < 12 ? 'value' : 'bodyStrong'} digits>{now}</Txt></View></View>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
+  replies: { flexDirection: 'row', gap: space.s8 }, reply: { flexGrow: 1 },
   over: { position: 'absolute', top: 0, left: 0, right: 0, justifyContent: 'flex-end' }, overHigh: { justifyContent: 'flex-start' }, grow: { flex: 1, minWidth: 0 }, start: { alignSelf: 'flex-start' }, link: { alignSelf: 'flex-start' },
   dock: { backgroundColor: c.page }, inside: { overflow: 'hidden', flexShrink: 1 }, dockLow: sizes.sheet, dockHigh: sizes.block, half: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: tone.work },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: k.row, paddingRight: space.s8, paddingTop: space.s8, backgroundColor: roomy ? tone.work : undefined }, headHigh: { paddingTop: SAFE.top }, scroll: { flexGrow: 0, flexShrink: 1 }, turns: { paddingBottom: space.s12 },
