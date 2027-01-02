@@ -4,7 +4,6 @@ import type { Limb, Point, Pose } from '../../movements/figure/athlete/contract'
 import {
   along, athlete, brace, direction, foot, hold, joint, offset, palm, palmHeight, planted, reach, shin, stance, thigh, toeHeight, upperArm, forearm,
 } from '../../movements/figure/athlete/kinematics';
-import { sub } from '../../movements/figure/athlete/space';
 import { ease, legOf, mix, tall, type Side } from '../../movements/figure/poses';
 
 const RAD = Math.PI / 180;
