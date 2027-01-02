@@ -1,6 +1,6 @@
 // Shared pieces of Easy to see. Buttons, paper and lettering are the app's own; a page is always its question, then the
 // reason for it, then the answer, as one group. Nothing waits for an animation: content is readable at once.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -130,10 +130,12 @@ export function Wonder({ label, onPress, testID }: { label: string; onPress: () 
 }
 
 /** A sheet that rises from the bottom, always closable from the top and the bottom. */
-export function Sheet({ visible, title, onClose, children, testID, closeLabel = 'Got it', onDone, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string; closeLabel?: string; /** What the main button does when it is more than closing. */ onDone?: () => void; footer?: ReactNode }) {
+export function Sheet({ visible, title, onClose, children, testID, closeLabel = 'Got it', onDone, footer, view }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; testID?: string; closeLabel?: string; /** What the main button does when it is more than closing. */ onDone?: () => void; footer?: ReactNode; /** What it holds now. A change starts it again from the top. */ view?: string }) {
   const look = useLook();
   const { c } = look;
   const { bottom } = useInsets();
+  const scroll = useRef<ScrollView>(null);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [view]);
   if (!visible) return null;
   const inner = (
     <View style={s.layer} testID={testID} accessibilityViewIsModal>
@@ -144,7 +146,7 @@ export function Sheet({ visible, title, onClose, children, testID, closeLabel = 
             <Say role="head" accessibilityRole="header" style={s.fill}>{title}</Say>
             <RoundButton glyph="close" label="Close" onPress={onClose} testID={testID ? `${testID}-close` : undefined} />
           </View>
-          <ScrollView contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <ScrollView ref={scroll} contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled">{children}</ScrollView>
           <View style={[s.sheetFoot, { paddingBottom: bottom + M.gap }]}>
             <Push label={closeLabel} onPress={onDone ?? onClose} testID={testID ? `${testID}-done` : undefined} />
             {footer}

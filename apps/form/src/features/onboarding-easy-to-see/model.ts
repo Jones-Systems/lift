@@ -25,7 +25,6 @@ export type Goal = 'steady' | 'carry' | 'rise' | 'active' | 'ease' | 'keep' | 's
 export type Start = 'new' | 'returning' | 'regular';
 export type Minutes = 20 | 30 | 45;
 export type Unit = 'kg' | 'lb';
-export type Provider = 'apple' | 'google' | 'facebook';
 
 export type Answers = Readonly<{
   size: SizeStep;
@@ -33,7 +32,9 @@ export type Answers = Readonly<{
   /** Pictures move, or hold still. */
   moving: boolean;
   name: string;
-  signedIn: Provider | null;
+  signedIn: 'apple' | 'google' | 'facebook' | 'email' | null;
+  /** The name came with the account, so it is there to confirm. An email brings none. */
+  nameGiven: boolean;
   goals: readonly Goal[];
   start: Start | null;
   /** `yes` once Apple Health has been asked, `no` when someone would rather enter the details themselves. */
@@ -69,7 +70,7 @@ export type Answers = Readonly<{
 
 /** `unit` is pounds for now. Once the app supports other countries it can follow the phone's region. */
 export const INITIAL: Answers = {
-  size: 1, light: 'daylight', moving: true, name: '', signedIn: null, goals: [], start: null, health: null, fromHealth: [], unit: 'lb', weightKg: null, heightCm: null, age: null, kept: [],
+  size: 1, light: 'daylight', moving: true, name: '', signedIn: null, nameGiven: false, goals: [], start: null, health: null, fromHealth: [], unit: 'lb', weightKg: null, heightCm: null, age: null, kept: [],
   areas: [], careNone: false, worsening: null, limits: {}, limitsNone: false, doctor: null, doctorNote: '', days: [], minutes: null, places: [], gear: { home: [], gym: [], outdoors: [] }, swaps: {}, edits: {}, remind: null, remindAt: null,
 };
 
