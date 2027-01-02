@@ -141,3 +141,21 @@ describe('what surrounds it', () => {
     await open('more'); await press('change-reasons'); await press('reason-travel'); await press('reasons-done'); expect(says('change-reasons')).toBe('Training for keeping up with the kids. Change it'); await press('undo'); expect(says('change-reasons')).toContain('long days out');
   });
 });
+
+describe('changing today without leaving it', () => {
+  const firstName = () => says('show-0').split('.')[0];
+  test('one button swaps the exercise that shows for another that works the same muscles, never straight back, with Undo', async () => {
+    await open('today'); const seen = [firstName()];
+    for (let i = 0; i < 6; i += 1) { await press('swap-it'); const now = firstName(); expect(now).not.toBe(seen.at(-1)); expect(now).not.toBe(seen.at(-2)); expect(says('show-0')).toMatch(/thighs|glutes/i); seen.push(now); }
+    await press('undo'); expect(firstName()).toBe(seen.at(-2));
+  });
+  test('the length changes at once, says when it is done, and goes back to just what it was', async () => {
+    await open('today'); const was = says('show-0'); expect(screen.getAllByText('Done by 8:05 AM · 13 sets').length).toBe(1);
+    await press('length-20'); expect(screen.getAllByText(/Done by 7:50 AM/).length).toBe(1); await press('length-50'); expect(screen.getAllByText(/Done by 8:20 AM · 19 sets/).length).toBe(1); await press('length-35'); expect(says('show-0')).toBe(was); expect(screen.getAllByText('Done by 8:05 AM · 13 sets').length).toBe(1);
+  });
+});
+
+test('Coach changes the length to what someone asks for', async () => {
+  await open('today'); await press('coach-button'); await fireEvent.changeText(top('coach-input'), 'Make it 50 minutes'); await press('coach-send'); await wait(2500);
+  expect(screen.getAllByText(/Done by 8:20 AM/, { includeHiddenElements: true }).length).toBe(1);
+});

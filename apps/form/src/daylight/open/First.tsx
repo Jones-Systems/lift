@@ -88,7 +88,7 @@ const SHOWN = REASONS.filter((x) => x.id !== 'unsure');
 function Welcome({ next, go }: Q) {
   const styles = useStyles(), { calm } = useLook(), { short } = useLook(), h = useStage(short ? k.move : k.welcome), { at, beat } = useRounds(SHOWN.length, !calm), now = SHOWN[at];
   return <View testID="first-welcome" style={styles.page}><ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}><Mat id={serves[now.id].move} h={h} top={SAFE.top + space.s40} beat={beat} warm controls={false} quiet><View style={styles.brand}><Wordmark /></View></Mat>
-    <View style={styles.hello}><Arrive key={now.id} fast rise={8}><Txt role="bodyStrong" tone="action">{now.title}</Txt></Arrive><Txt role="pageTitle" accessibilityRole="header">Get strong for what you love</Txt><Txt tone="soft">A few questions about you. Tap, type or say your answers, and your plan builds as you go.</Txt></View></ScrollView>
+    <View style={styles.hello}><Arrive key={now.id} fast rise={8}><Txt role="bodyStrong" tone="action">{now.title}</Txt></Arrive><Txt role="pageTitle" accessibilityRole="header">Get strong for what you love</Txt><Txt tone="soft">A few questions, and your plan builds as you answer.</Txt></View></ScrollView>
     <View style={styles.helloFoot}><Button testID="first-next" label="Let’s start" onPress={next} /><Button kind="plain" testID="have-account" label="I already have an account" onPress={() => go('back')} /></View></View>;
 }
 function Reasons({ a, set, next, shell }: Q) {

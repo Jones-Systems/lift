@@ -9,6 +9,8 @@
     "The person is M6v2's own, in Daylight colors. Main muscles are red and helping ones are blue, darker as they work harder, and both are named.",
     "The person is large only where they show a movement: Today, a workout, a movement's page and short sessions. Plan, Progress, More, the library and the rest now have their own layouts, each on its own color.",
     "Today goes through your exercises by itself, and the person moves smoothly from one to the next. Swipe to go through them yourself, and a thin line shows which one you're on.",
+    "Swap an exercise with one button on Today. The new one works the same part of the body and fits what you have and what's hard for you. Tap again for another, or Undo.",
+    "Pick 20, 35 or 50 minutes on Today. The sets change right away, and it says when you'd be done. You can ask Coach for any length too.",
     "Every workout says which of your real-life reasons it helps with, like \"For the kids\". So do the movements during a workout.",
     "Tap a free day on Today, and you can move today's workout there.",
     "Plan shows one week. The whole month opens only when you ask for it.",
@@ -18,8 +20,7 @@
     "The first questions start with why you want to get strong. Pick as many reasons as you like, in order.",
     "The Workout button is level with the others. It never starts anything by itself.",
     "No gray anywhere. Kilograms go up in steps of 2.5, which is our choice.",
-    "M3v2's Today lists three movements, not body parts, so this one shows both. The stronger Progress pages you half remembered are probably N1-1 and N1-3.",
-    "Still to come: swapping an exercise with one button, and a quick switch for how long the workout is."
+    "M3v2's Today lists three movements, not body parts, so this one shows both. The stronger Progress pages you half remembered are probably N1-1 and N1-3."
   ],
   "screens": [
     {
