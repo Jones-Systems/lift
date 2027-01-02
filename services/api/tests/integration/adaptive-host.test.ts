@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
 import { catalogSeed } from '../../src/catalog.js';
 import { Domain } from '../../src/domain.js';
 import { DomainError } from '../../src/errors.js';
@@ -15,8 +14,8 @@ import type { AdaptiveCandidate, AdaptiveDecisionResult, AdaptiveProposal, Adapt
 import type { SourceRef } from '../../src/planning/constraints/index.js';
 import { prescriptionKey } from '../../src/planning/first-plan/index.js';
 import type { PlanItem, Preferences, Profile } from '../../src/schemas.js';
-import type { Sqlite } from '../../src/storage.js';
 import { baseMigrations, install, suppressionLedger } from './account-modules/fixture.js';
+import { cloneMemoryDatabaseWithState } from '../template-db.js';
 
 const source = (id: string): SourceRef => ({
   id, revision: '1', locator: 'fixture:synthetic', qualification: 'qualified', currentness: 'current',
@@ -41,10 +40,39 @@ const usual = option('usual', item, 'steady');
 const short = option('short', { ...item, setTarget: 1 }, 'lighter');
 
 function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
-  const db: Sqlite = new Database(':memory:');
+  const { db, state } = cloneMemoryDatabaseWithState(`adaptive-host-${mismatch}-${String(age)}`, mem => {
+    install(mem, selectAccountModuleMigrations({ mode: 'source-only',
+      modules: 'usage-bug-training-feedback-and-source-prescription' }, baseMigrations));
+    bindSuppressionAuthority(mem, suppressionLedger().ledger);
+    const domain = new Domain(mem, { sourcePrescription: 'selected-migration-19' });
+    const writer = createCanonicalAccountWriter(mem);
+    for (const row of catalogSeed) mem.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id,
+      JSON.stringify(mismatch && row.id === item.exerciseId ? { ...row, name: 'Unexpected change' } : row));
+    const account = (id: string): AccountContext => {
+      mem.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,0,0)')
+        .run(id, id, `${id}@synthetic.invalid`);
+      const accountId = domain.account(id, id);
+      mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,0,0)')
+        .run(id, id, `synthetic-${id}`, 8_000_000_000_000);
+      return { accountId, authUserId: id, sessionId: id, epoch: 0 };
+    };
+    const actor = account('one'), other = account('two');
+    domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age });
+    domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 0, equipment: ['dumbbells'] });
+    const plan = domain.createPlan(actor.accountId, usual.plan);
+    const captures = createConfirmedCaptureHost(domain, writer, { readWithinWrite: () => content });
+    const review = captures.review(actor);
+    assert.ok(review.status === 'ready');
+    const confirmed = captures.confirm(actor, 'capture', { review: review.review, payload: {
+      consent: { decision: 'granted', statementId: 'consent', statementRevision: '1' },
+      answers: [{ questionId: 'context', questionRevision: '1', response: { state: 'answered', literal: 'Private sample' } }],
+      facts: [],
+      restrictionInventory: { response: { state: 'no', literal: 'None' }, instructionIds: [] },
+    } });
+    const capture = { ...confirmed.capture.pin, sessionId: actor.sessionId };
+    return { actor, other, plan, capture };
+  });
   t.after(() => db.close());
-  install(db, selectAccountModuleMigrations({ mode: 'source-only',
-    modules: 'usage-bug-training-feedback-and-source-prescription' }, baseMigrations));
   bindSuppressionAuthority(db, suppressionLedger().ledger);
   const domain = new Domain(db, { sourcePrescription: 'selected-migration-19' });
   const writer = createCanonicalAccountWriter(db);
@@ -54,20 +82,7 @@ function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
       comparisonBindingFor: () => null, derivationAuthorityWithinWrite: () => false }),
     retentionAllowedWithinWrite: () => retention.allowed,
   }).trainingFeedback!;
-  for (const row of catalogSeed) db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id,
-    JSON.stringify(mismatch && row.id === item.exerciseId ? { ...row, name: 'Unexpected change' } : row));
-  const account = (id: string): AccountContext => {
-    db.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,0,0)')
-      .run(id, id, `${id}@synthetic.invalid`);
-    const accountId = domain.account(id, id);
-    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,0,0)')
-      .run(id, id, `synthetic-${id}`, Date.now() + 600_000);
-    return { accountId, authUserId: id, sessionId: id, epoch: 0 };
-  };
-  const actor = account('one'), other = account('two');
-  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age });
-  domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 0, equipment: ['dumbbells'] });
-  const plan = domain.createPlan(actor.accountId, usual.plan);
+  const { actor, other, plan, capture } = state;
   const captureContent = { readWithinWrite: () => content };
   const captures = createConfirmedCaptureHost(domain, writer, captureContent);
   function confirm(key: string, excludeRow = false) {
@@ -82,7 +97,6 @@ function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
         : { response: { state: 'no', literal: 'None' }, instructionIds: [] },
     } });
   }
-  const capture = { ...confirm('capture').capture.pin, sessionId: actor.sessionId };
   const binding = { context: capture.contextKey, rules: '1', catalog: '1', preflight: '1' };
   const evidence: AdaptiveEvidence = {
     planId: plan.id, planRevision: plan.revision, catalogSource: source('catalog'),

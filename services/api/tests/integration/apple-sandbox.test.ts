@@ -17,6 +17,7 @@ import { recoverAppleReceipt } from '../../src/purchases/recover-receipt.js';
 import { ApplePurchaseService } from '../../src/purchases/service.js';
 import { migrations, type Sqlite } from '../../src/storage.js';
 import { install, suppressionLedger } from './account-modules/fixture.js';
+import { copySeededStorageTemplateSync } from '../template-db.js';
 
 const month = 'form.plus.month', year = 'form.plus.year', lifetime = 'form.plus.lifetime';
 const config: AppleSandboxConfiguration = { environment: 'Sandbox', bundleId: 'org.example.form', products: [
@@ -40,33 +41,51 @@ function fixture(t: TestContext) {
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', terminate);
   t.after(() => { process.off('SIGINT', interrupt); process.off('SIGTERM', terminate); cleanup(); });
-  const clock = { now: Date.now() };
+  const mainPath = join(root, 'main.sqlite');
+  const seeded = copySeededStorageTemplateSync(mainPath, 'apple-sandbox-checkout-main', templatePath => {
+    const templateNow = Date.now();
+    const templateDb = new Database(templatePath);
+    try {
+      templateDb.pragma('foreign_keys = ON');
+      templateDb.pragma('journal_mode = WAL');
+      templateDb.pragma('synchronous = FULL');
+      install(templateDb, [...migrations, lifecycleMigration]);
+      bindSuppressionAuthority(templateDb, suppressionLedger().ledger);
+      const domain = new Domain(templateDb);
+      const session = (authUserId: string, accountId: string): AccountContext => {
+        const sessionId = randomUUID();
+        templateDb.prepare('INSERT INTO session(id,userId,expiresAt,token,createdAt,updatedAt) VALUES(?,?,?,?,0,0)')
+          .run(sessionId, authUserId, templateNow + 90 * 86_400_000, randomUUID());
+        return { accountId, authUserId, sessionId, epoch: 0 };
+      };
+      const account = (id: string) => {
+        templateDb.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,0,0)')
+          .run(id, id, id + '@synthetic.invalid');
+        return session(id, domain.account(id, id));
+      };
+      return templateDb.transaction(() => {
+        const first = account('one'), second = account('two'), alternate = session(first.authUserId, first.accountId);
+        return { now: templateNow, first, second, alternate };
+      })();
+    } finally {
+      templateDb.close();
+    }
+  });
+  const clock = { now: seeded.now };
   t.mock.method(Date, 'now', () => clock.now);
   const { ledger } = suppressionLedger();
   function open() {
-    const db = new Database(join(root, 'main.sqlite'));
+    const db = new Database(mainPath);
     handles.push(db);
     db.pragma('foreign_keys = ON');
-    db.pragma('journal_mode = WAL');
+    if (db.pragma('journal_mode', { simple: true }) !== 'wal') db.pragma('journal_mode = WAL');
     db.pragma('synchronous = FULL');
     return db;
   }
   const db = open();
-  install(db, [...migrations, lifecycleMigration]);
   bindSuppressionAuthority(db, ledger);
   const domain = new Domain(db);
-  function session(authUserId: string, accountId: string): AccountContext {
-    const sessionId = randomUUID();
-    db.prepare('INSERT INTO session(id,userId,expiresAt,token,createdAt,updatedAt) VALUES(?,?,?,?,0,0)')
-      .run(sessionId, authUserId, clock.now + 90 * 86_400_000, randomUUID());
-    return { accountId, authUserId, sessionId, epoch: 0 };
-  }
-  function account(id: string) {
-    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,0,0)')
-      .run(id, id, id + '@synthetic.invalid');
-    return session(id, domain.account(id, id));
-  }
-  const first = account('one'), second = account('two'), alternate = session(first.authUserId, first.accountId);
+  const { first, second, alternate } = seeded;
   const writer = createCanonicalAccountWriter(db), purchases = createAppleSandboxPurchases(db, config);
   const compose = () => createAppleSandboxCheckout(domain, writer, config, purchases);
   return { db, domain, clock, ledger, open, first, second, alternate, writer, purchases, compose, host: compose() };

@@ -21,6 +21,7 @@ import { createSqliteFeedbackLedgerStore } from '../../../src/training-feedback/
 import { createFeedbackLedgerService } from '../../../src/training-feedback/ledger-service.js';
 import type { ComparisonAssociationRequest, FeedbackCommand, FeedbackDerivationSpec, FeedbackLedgerEntry } from '../../../src/training-feedback/ledger-types.js';
 import type { FeedbackScope } from '../../../src/training-feedback/index.js';
+import { cloneMemoryDatabaseWithState } from '../../template-db.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type ScopeFixture<T> = { [K in keyof T]: K extends 'source' ? Mutable<T[K]> : T[K] };
@@ -35,31 +36,51 @@ type AssociationFixture = Omit<ComparisonAssociationRequest, 'declaration' | 'wi
 const code = (expected: string) => (error: unknown) => error instanceof DomainError && error.code === expected;
 const identity: ComparisonIdentity = { variantId: 'synthetic-variant', equipmentId: 'synthetic-equipment', laterality: 'bilateral', loadBasis: 'total' };
 function fixture(t: TestContext) {
-  const db: Sqlite = new Database(':memory:'); t.after(() => db.close()); db.pragma('foreign_keys = ON');
-  for (const migration of migrations) db.exec(migration.sql);
-  db.exec(lifecycleMigration.sql); db.exec(activityMigrationSql); db.exec(progressComparisonMigrationSql); db.exec(feedbackMigrationSql);
+  const { db, state } = cloneMemoryDatabaseWithState('tf-context-assoc', mem => {
+    mem.pragma('foreign_keys = ON');
+    mem.transaction(() => {
+      for (const migration of migrations) mem.exec(migration.sql);
+      mem.exec(lifecycleMigration.sql); mem.exec(activityMigrationSql); mem.exec(progressComparisonMigrationSql); mem.exec(feedbackMigrationSql);
+    })();
+    bindSuppressionAuthority(mem, { currentSequence: () => 0, lookup: () => null, reconcileRestore: () => 0,
+      recordDisable() { throw new Error('No suppression operation in this fixture'); } });
+    const domain = new Domain(mem);
+    const actors = ['original', 'foreign'].map(id => {
+      mem.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,0,0)').run(id, id, `${id}@synthetic.invalid`);
+      const accountId = domain.account(id, id);
+      mem.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES (?,?,?,0,0,?)')
+        .run(id, 8_000_000_000_000, `synthetic-${id}`, id);
+      return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
+    });
+    const actor = actors[0]!, foreign = actors[1]!, writer = createCanonicalAccountWriter(mem);
+    mem.prepare('INSERT INTO exercises VALUES (?,?,0)').run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic exercise', cues: [] }));
+    const plan = domain.createPlan(actor.accountId, { name: 'Manual plan', minutes: 30,
+      items: [{ id: 'item', exerciseId: 'exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg: 10 }] });
+    const completed = [5, 7].map(reps => {
+      const session = domain.startSession(actor.accountId, plan.id, plan.revision);
+      domain.createSet(actor.accountId, session.id, { occurrenceId: session.occurrences[0]!.id, expectedRevision: 1,
+        setNumber: 1, reps, weightKg: 10, status: 'confirmed' });
+      return domain.completeSession(actor.accountId, session.id, 2);
+    });
+    const selections: ComparisonSelection = { baseline: { kind: 'session', id: completed[0]!.id, itemId: completed[0]!.occurrences[0]!.id },
+      current: { kind: 'session', id: completed[1]!.id, itemId: completed[1]!.occurrences[0]!.id } };
+    const activity = createActivityService({ db: mem, lifecycle: writer.lifecycle, lifecycleControl: writer,
+      assertPersistable: context => writer.lifecycle.assertActive(context), globalExerciseKind: () => 'resistance',
+      now: () => new Date('2026-10-11T12:00:00.000Z') });
+    const progress = createProgressComparisonService({ db: mem, domain, activity,
+      assertIdentityAllowed: context => writer.lifecycle.assertActive(context), assertPersistable: context => writer.lifecycle.assertActive(context),
+      comparisonBindingFor: (_context, record) => ({ source: record.source, revision: record.revision, confirmed: true, identity: record.data!.identity as ComparisonIdentity }),
+      lifecycleControl: writer });
+    for (const [side, source] of Object.entries(selections)) progress.confirm(actor, `identity-${side}`, { source,
+      expectedSourceRevision: domain.session(actor.accountId, source.id).revision, expectedBindingRevision: 0,
+      identity, provenance: { kind: 'user_reported' }, confirmed: true });
+    return { actor, foreign, plan, completed, selections };
+  });
+  t.after(() => db.close());
   bindSuppressionAuthority(db, { currentSequence: () => 0, lookup: () => null, reconcileRestore: () => 0,
     recordDisable() { throw new Error('No suppression operation in this fixture'); } });
-  const domain = new Domain(db);
-  const actors = ['original', 'foreign'].map(id => {
-    db.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,0,0)').run(id, id, `${id}@synthetic.invalid`);
-    const accountId = domain.account(id, id);
-    db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES (?,?,?,0,0,?)')
-      .run(id, 8_000_000_000_000, `synthetic-${id}`, id);
-    return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
-  });
-  const actor = actors[0]!, foreign = actors[1]!, writer = createCanonicalAccountWriter(db);
-  db.prepare('INSERT INTO exercises VALUES (?,?,0)').run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic exercise', cues: [] }));
-  const plan = domain.createPlan(actor.accountId, { name: 'Manual plan', minutes: 30,
-    items: [{ id: 'item', exerciseId: 'exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg: 10 }] });
-  const completed = [5, 7].map(reps => {
-    const session = domain.startSession(actor.accountId, plan.id, plan.revision);
-    domain.createSet(actor.accountId, session.id, { occurrenceId: session.occurrences[0]!.id, expectedRevision: 1,
-      setNumber: 1, reps, weightKg: 10, status: 'confirmed' });
-    return domain.completeSession(actor.accountId, session.id, 2);
-  });
-  const selections: ComparisonSelection = { baseline: { kind: 'session', id: completed[0]!.id, itemId: completed[0]!.occurrences[0]!.id },
-    current: { kind: 'session', id: completed[1]!.id, itemId: completed[1]!.occurrences[0]!.id } };
+  const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
+  const { actor, foreign, plan, completed, selections } = state;
   const activity = createActivityService({ db, lifecycle: writer.lifecycle, lifecycleControl: writer,
     assertPersistable: context => writer.lifecycle.assertActive(context), globalExerciseKind: () => 'resistance',
     now: () => new Date('2026-10-11T12:00:00.000Z') });
@@ -69,9 +90,6 @@ function fixture(t: TestContext) {
     assertIdentityAllowed: context => writer.lifecycle.assertActive(context), assertPersistable: context => writer.lifecycle.assertActive(context),
     comparisonBindingFor: (_context, record) => ({ source: record.source, revision: record.revision, confirmed: true, identity: record.data!.identity as ComparisonIdentity }),
     assertComparisonContextWithinWrite: (context, input) => captured.assertComparisonContextWithinWrite(context, input), lifecycleControl: writer });
-  for (const [side, source] of Object.entries(selections)) progress.confirm(actor, `identity-${side}`, { source,
-    expectedSourceRevision: domain.session(actor.accountId, source.id).revision, expectedBindingRevision: 0,
-    identity, provenance: { kind: 'user_reported' }, confirmed: true });
   const within = <T>(effect: () => T) => writer.lifecycle.withActiveWrite(actor, effect);
   const witness = (selected = selections): FreshComparisonWitness => within(() => {
     const result = progress.readForDerivationWithinWrite(actor, { contextId: captured.contextId, ...selected });

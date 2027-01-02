@@ -11,7 +11,10 @@ import type { AdaptiveDecisionResult, AdaptiveProposal, AdaptiveRequest } from '
 import type { SourceRef } from '../../src/planning/constraints/index.js';
 import { prescriptionKey } from '../../src/planning/first-plan/index.js';
 import type { PlanItem, Preferences, Profile } from '../../src/schemas.js';
-import { fixture as accountFixture } from './account-modules/fixture.js';
+import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
+import type { AccountContext } from '../../src/lifecycle/types.js';
+import { install, suppressionLedger } from './account-modules/fixture.js';
+import { cloneMemoryDatabaseWithState } from '../template-db.js';
 
 // Only the exercise identity is real. All supervision, limits and prescriptions
 // below are synthetic inputs to the integration, with no clinical authority.
@@ -27,16 +30,42 @@ const content: CaptureContent = {
 };
 
 function fixture(t: TestContext) {
-  const { db, one: actor, two: other, close } = accountFixture();
-  t.after(close);
-  const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
   const row = catalogSeed.find(entry => entry.id === 'supported-row')!;
-  db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id, JSON.stringify(row));
-  domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age: 18, goals: ['stronger'] });
-  domain.patchDocument<Preferences>(actor.accountId, 'preferences',
-    { expectedRevision: 0, equipment: ['dumbbells'], sessionMinutes: 30 });
   const item: PlanItem = { id: 'row', exerciseId: row.id, setTarget: 2, repMin: 6, repMax: 8, targetKg: 1 };
-  const plan = domain.createPlan(actor.accountId, { name: 'Practice', minutes: 20, items: [item] });
+  const { db, state } = cloneMemoryDatabaseWithState('adaptive-context-base', mem => {
+    install(mem);
+    bindSuppressionAuthority(mem, suppressionLedger().ledger);
+    const domain = new Domain(mem), writer = createCanonicalAccountWriter(mem);
+    const now = Date.now();
+    const actors = ['one', 'two'].map(id => {
+      mem.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(id, id, `${id}@synthetic.invalid`, now, now);
+      const accountId = domain.account(id, id);
+      mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, 8_000_000_000_000, now, now);
+      return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
+    });
+    const actor = actors[0]!, other = actors[1]!;
+    mem.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(row.id, JSON.stringify(row));
+    domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 0, age: 18, goals: ['stronger'] });
+    domain.patchDocument<Preferences>(actor.accountId, 'preferences',
+      { expectedRevision: 0, equipment: ['dumbbells'], sessionMinutes: 30 });
+    const plan = domain.createPlan(actor.accountId, { name: 'Practice', minutes: 20, items: [item] });
+    const captures = createConfirmedCaptureHost(domain, writer, { readWithinWrite: () => content });
+    const review = captures.review(actor);
+    assert.ok(review.status === 'ready');
+    const receipt = captures.confirm(actor, 'original', { review: review.review, payload: {
+      consent: { decision: 'granted', statementId: 'consent', statementRevision: '1' },
+      answers: [{ questionId: 'review', questionRevision: '1', response: { state: 'answered', literal: 'Private answer' } }],
+      facts: [{ id: 'instruction', kind: 'clinician_instruction_as_reported', wording: 'Private report of a two-set limit', resolution: 'reported',
+        region: 'none', side: 'none', reportedDate: null, reviewDate: null }],
+      restrictionInventory: { response: { state: 'yes', literal: 'Yes' }, instructionIds: ['instruction'] },
+    } });
+    const pin = { ...receipt.capture.pin, sessionId: actor.sessionId };
+    return { actor, other, plan, pin };
+  });
+  t.after(() => db.close());
+  bindSuppressionAuthority(db, suppressionLedger().ledger);
+  const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
+  const { actor, other, plan, pin } = state;
   const captureContent = { readWithinWrite: () => content };
   const captures = createConfirmedCaptureHost(domain, writer, captureContent);
   function confirm(key: string, wording: string) {
@@ -51,7 +80,6 @@ function fixture(t: TestContext) {
     } });
     return { ...receipt.capture.pin, sessionId: actor.sessionId };
   }
-  const pin = confirm('original', 'Private report of a two-set limit');
   const scope = adaptiveReviewScope(actor, pin, plan);
   const reviewedAtMs = Date.now();
   const measure = { key: 'planned-sets', region: 'none', side: 'none' as const, unit: 'sets' };

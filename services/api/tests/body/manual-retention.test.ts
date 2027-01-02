@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { randomUUID, createHash } from 'node:crypto';
 import { Hono } from 'hono';
+import { Domain } from '../../src/domain.js';
 import { DomainError } from '../../src/errors.js';
+import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
+import type { AccountContext } from '../../src/lifecycle/types.js';
 import { createManualMeasurements } from '../../src/body/measurements.js';
 import { createBodyMeasurementRoutes, createManualRetentionRoutes } from '../../src/body/routes.js';
 import { bodyCapabilities } from '../../src/body/index.js';
@@ -15,7 +18,11 @@ import { appendSourceBodyMeasurementMigration, appendSourceManualRetentionMigrat
 import { createCanonicalAccountWriter } from '../../src/integration/account-modules/canonical-writer.js';
 import { hash } from '../../src/storage.js';
 import { buildAccountExport } from '../../src/lifecycle/export.js';
-import { baseMigrations, fixture } from '../integration/account-modules/fixture.js';
+import { baseMigrations, install, suppressionLedger } from '../integration/account-modules/fixture.js';
+import { createSourceAccountModules } from '../../src/integration/account-modules/index.js';
+import { createSourceRequestFactories } from '../../src/lifecycle/request-factories.js';
+import { assertActive, adultEligibility, subjectEligibility, withActiveWrite } from '../../src/lifecycle/guards.js';
+import { cloneMemoryDatabase, cloneMemoryDatabaseWithState } from '../template-db.js';
 
 const input = { kind: 'waist', value: 30, unit: 'in', measuredOn: '2026-10-10' };
 const grant = (decisionId = randomUUID()) => ({ decisionId, processing: 'manual_entry', purpose: 'personal_measurement_progress',
@@ -23,15 +30,37 @@ const grant = (decisionId = randomUUID()) => ({ decisionId, processing: 'manual_
 const authority = (decisionId: string) => ({ protocol: MANUAL_RETENTION_PROTOCOL, decisionId, revision: 1, statementSha256: MANUAL_RETENTION_STATEMENT_SHA256 });
 const full = appendSourceManualRetentionMigration(appendSourceBodyMeasurementMigration(selectAccountModuleMigrations({ mode: 'source-only',
   modules: 'usage-bug-training-feedback-source-prescription-and-board-correction' }, baseMigrations)));
+function buildSeededActors(db: Sqlite): { one: AccountContext; two: AccountContext } {
+  bindSuppressionAuthority(db, suppressionLedger().ledger);
+  const domain = new Domain(db);
+  const now = Date.now();
+  const actors = ['one', 'two'].map(id => {
+    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(id, id, `${id}@synthetic.invalid`, now, now);
+    const accountId = domain.account(id, id);
+    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, 8_000_000_000_000, now, now);
+    return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
+  });
+  return { one: actors[0]!, two: actors[1]! };
+}
 function setup(t: TestContext, selected = true) {
-  const f = fixture(); t.after(f.close);
-  for (const migration of full.filter(entry => entry.version > 16 && (selected || entry.version !== 23))) {
-    f.db.exec(migration.sql);
-    f.db.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
-  }
-  const writer = createCanonicalAccountWriter(f.db);
-  const measurements = createManualMeasurements(f.db, writer.lifecycle, undefined, selected ? 'selected-migration-23' : undefined);
-  return { ...f, writer, measurements, retention: measurements.manualRetention! };
+  const { db, state } = cloneMemoryDatabaseWithState(
+    selected ? 'body-manual-retention-23' : 'body-manual-retention-22',
+    mem => {
+      install(mem);
+      mem.transaction(() => {
+        for (const migration of full.filter(entry => entry.version > 16 && (selected || entry.version !== 23))) {
+          mem.exec(migration.sql);
+          mem.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
+        }
+      })();
+      return buildSeededActors(mem);
+    },
+  );
+  t.after(() => db.close());
+  const sup = suppressionLedger(); bindSuppressionAuthority(db, sup.ledger);
+  const writer = createCanonicalAccountWriter(db);
+  const measurements = createManualMeasurements(db, writer.lifecycle, undefined, selected ? 'selected-migration-23' : undefined);
+  return { db, ...sup, one: state.one, two: state.two, close: () => db.close(), writer, measurements, retention: measurements.manualRetention! };
 }
 const code = (value: string) => ({ code: value });
 // Fast synthetic bulk insert of valid measurement rows; bypasses the create path and its per-account cap on purpose.
@@ -233,13 +262,21 @@ test('HTTP strict grant/revoke input and exact 134-character attempt header pres
 test('each retained new relation alone requires the Body lifecycle adapter', async t => {
   const { AccountLifecycle } = await import('../../src/lifecycle/service.js');
   for (const table of manualRetentionOwnedTables) {
-    const f = fixture();
+    const db = cloneMemoryDatabase('body-manual-retention-base-16', mem => { install(mem); });
     try {
-      const adapters = [...f.existing.adapters, ...f.modules.adapters];
-      assert.doesNotThrow(() => new AccountLifecycle(f.db, adapters, f.ledger));
-      f.db.exec(`CREATE TABLE ${table}(account_id TEXT NOT NULL)`);
-      assert.throws(() => new AccountLifecycle(f.db, adapters, f.ledger), code('lifecycle_adapter_required'));
-    } finally { f.close(); }
+      const sup = suppressionLedger(); bindSuppressionAuthority(db, sup.ledger);
+      const bindings = { assertActive: (actor: AccountContext) => assertActive(db, actor),
+        withActiveWrite: <T>(actor: AccountContext, effect: () => T) => withActiveWrite(db, actor, effect),
+        adultEligibility: (actor: AccountContext) => adultEligibility(db, actor) };
+      const modules = createSourceAccountModules(db, bindings);
+      const existing = createSourceRequestFactories({ db, lifecycle: bindings,
+        configuration: { mode: 'source-only', communityModules: 'b2-b4-b5' },
+        subjectEligibilityFor: actor => accountId => subjectEligibility(db, actor, accountId) });
+      const adapters = [...existing.adapters, ...modules.adapters];
+      assert.doesNotThrow(() => new AccountLifecycle(db, adapters, sup.ledger));
+      db.exec(`CREATE TABLE ${table}(account_id TEXT NOT NULL)`);
+      assert.throws(() => new AccountLifecycle(db, adapters, sup.ledger), code('lifecycle_adapter_required'));
+    } finally { db.close(); }
   }
 });
 
@@ -275,14 +312,32 @@ const exportCases: [string, (f: Fixture, ids: { decision: string; measurement: s
 ];
 test('export fails closed without partial output across storage corruption cases', t => {
   for (const [name, corrupt, expected] of exportCases) {
-    const f = setup(t), g = grant(); f.retention.grant(f.one, g, 'grant');
-    const saved = f.measurements.create(f.one, input, 'measurement', authority(g.decisionId));
-    const other = grant(); f.retention.grant(f.two, other, 'other-grant');
-    const otherSaved = f.measurements.create(f.two, input, 'other-measurement', authority(other.decisionId));
+    const { db, state } = cloneMemoryDatabaseWithState('body-manual-retention-export-seeded', mem => {
+      install(mem);
+      mem.transaction(() => {
+        for (const migration of full.filter(entry => entry.version > 16)) {
+          mem.exec(migration.sql);
+          mem.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
+        }
+      })();
+      const actors = buildSeededActors(mem);
+      const writer = createCanonicalAccountWriter(mem);
+      const measurements = createManualMeasurements(mem, writer.lifecycle, undefined, 'selected-migration-23');
+      const g = grant(); measurements.manualRetention!.grant(actors.one, g, 'grant');
+      const saved = measurements.create(actors.one, input, 'measurement', authority(g.decisionId));
+      const other = grant(); measurements.manualRetention!.grant(actors.two, other, 'other-grant');
+      const otherSaved = measurements.create(actors.two, input, 'other-measurement', authority(other.decisionId));
+      return { ...actors, ids: { decision: g.decisionId, measurement: saved.id, otherMeasurement: otherSaved.id, otherDecision: other.decisionId } };
+    });
+    t.after(() => db.close());
+    const sup = suppressionLedger(); bindSuppressionAuthority(db, sup.ledger);
+    const writer = createCanonicalAccountWriter(db);
+    const measurements = createManualMeasurements(db, writer.lifecycle, undefined, 'selected-migration-23');
+    const f: Fixture = { db, ...sup, one: state.one, two: state.two, close: () => db.close(), writer, measurements, retention: measurements.manualRetention! };
     const adapter = f.writer.guardLifecycleAdapter(f.measurements.lifecycleAdapter);
     const baseline: unknown[] = []; adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => baseline.push(value) });
     assert.equal(baseline.length, 2, name);
-    corrupt(f, { decision: g.decisionId, measurement: saved.id, otherMeasurement: otherSaved.id, otherDecision: other.decisionId });
+    corrupt(f, state.ids);
     const appended: unknown[] = [];
     assert.throws(() => adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_category, value) => appended.push(value) }), code(expected), name);
     assert.deepEqual(appended, [], `nothing is appended before every relation validates: ${name}`);

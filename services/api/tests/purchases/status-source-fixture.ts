@@ -32,12 +32,30 @@ export async function upgrade27(db:Sqlite,path:string) {
   return migrate(db,path,selectSourceSubscriptionStatusMigrations(),'selected-migration-22','selected-migration-23',
     'selected-lifecycle-evidence-24','selected-provider-revocation-25','selected-action-reauthentication-26','selected-subscription-status-27');
 }
-export async function source27Fixture(t:TestContext,upgrade=true) {
+export async function source27Fixture(t:TestContext,upgrade=true,isolateAuthority=false) {
   const baseCleanup:(()=>unknown)[]=[];let cleanupExtra=async()=>{};
   t.after(async()=>{try {await cleanupExtra();} finally {for(const cleanup of baseCleanup)await cleanup();}});
+  let initialSeed:{jws:string;proof:unknown}|undefined;
+  const seedHook={
+    key:'status-seed',
+    run:(store:Sqlite,seededNow:number)=>{
+      const proof={transactionId:'9999',originalTransactionId:'10000',bundleId:apple.bundleId,environment:'Sandbox',
+        productId:'form.plus.month',type:'Auto-Renewable Subscription',appAccountToken:A.accountId,
+        inAppOwnershipType:'PURCHASED',purchaseDate:seededNow-40000,signedDate:seededNow-1000,quantity:1,
+        expiresDate:seededNow+600000,subscriptionGroupIdentifier:'100'};
+      const jws=`synthetic.${Buffer.from(randomUUID()).toString('base64url')}.signature`;
+      store.transaction(()=>{
+        store.prepare('INSERT INTO apple_purchase_owners VALUES(?,?,?,?,?)').run(owner.originalTransactionId,owner.accountId,owner.bundleId,'Sandbox',seededNow);
+        store.prepare('INSERT INTO apple_purchase_transactions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(proof.transactionId,proof.originalTransactionId,owner.accountId,proof.productId,
+          proof.type,owner.accountId,proof.purchaseDate,proof.signedDate,proof.expiresDate,null,0,awaitlessHash(jws),jws,seededNow);
+      })();
+      return {jws,proof};
+    },
+    onHydrate:(state:unknown)=>{initialSeed=state as {jws:string;proof:unknown};},
+  };
   const base = upgrade
-    ? source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext, 27, undefined, undefined, selectSourceSubscriptionStatusMigrations())
-    : source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext);
+    ? source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext, 27, undefined, undefined, selectSourceSubscriptionStatusMigrations(), seedHook, { sharedAuthority: !isolateAuthority })
+    : source26Fixture({after:(callback:()=>unknown)=>baseCleanup.push(callback),diagnostic:t.diagnostic.bind(t)} as unknown as TestContext, 26, undefined, undefined, undefined, seedHook, { sharedAuthority: !isolateAuthority });
   configure(base.db);
   if (upgrade) base.barrier();
   let calls=0,lost=false,captureMissing=false,throwStart:SourceStatusProducerKind|null=null;
@@ -45,8 +63,7 @@ export async function source27Fixture(t:TestContext,upgrade=true) {
     outcome:'success'|'rejection'|'cancelled';cancelRequested:boolean;cancelComplete:boolean;cancel:ReturnType<typeof deferred<void>>;finishResources:()=>void;stop:()=>void};
   const registry=new WeakMap<Promise<unknown>,Producer>(),entries:Producer[]=[],handles=new Map<SourceStatusOriginalProducer,Producer>();
   const journalPath=base.independent+'/status-producers.json';
-  const journal=()=>writeFileSync(journalPath,evidenceCanonical({lost,producers:entries.map((p,i)=>({id:i,kind:p.kind,completed:p.completed,
-    resourcesEnded:p.resourcesEnded,cancelRequested:p.cancelRequested,cancelComplete:p.cancelComplete}))}),{mode:0o600});
+  const journal=()=>writeFileSync(journalPath,JSON.stringify({lost,producers:entries.map((p,i)=>({cancelComplete:p.cancelComplete,cancelRequested:p.cancelRequested,completed:p.completed,id:i,kind:p.kind,resourcesEnded:p.resourcesEnded}))}),{mode:0o600});
   const pauses=new Map<SourceStatusProducerKind,ReturnType<typeof deferred<void>>>();
   const resourceHolds=new Set<SourceStatusProducerKind>();
   let cancelPending=false,cancelRejected=false;
@@ -105,14 +122,16 @@ export async function source27Fixture(t:TestContext,upgrade=true) {
     notification:(jws:string)=>operation('notification-verifier',()=>lookup<ResponseBodyV2DecodedPayload>(notifications,jws))};
   const transport={statuses:(_id:string)=>operation('status-transport',()=>structuredClone(response))};
   const history={page:(_id:string,_revision:string|null)=>operation('history-transport',()=>structuredClone(historyResponse))};
+  if (initialSeed) proofs.set(initialSeed.jws, structuredClone(initialSeed.proof));
   function seed(store:Sqlite,o=owner,proof=tx({transactionId:'9999',purchaseDate:base.now()-40000,signedDate:base.now()-1000})) {
-    store.prepare('INSERT INTO apple_purchase_owners VALUES(?,?,?,?,?)').run(o.originalTransactionId,o.accountId,o.bundleId,'Sandbox',base.now());
-    const jws=signed(proofs,proof);
-    store.prepare('INSERT INTO apple_purchase_transactions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(proof.transactionId,proof.originalTransactionId,o.accountId,proof.productId,
-      proof.type,o.accountId,proof.purchaseDate,proof.signedDate,proof.expiresDate??null,proof.revocationDate??null,proof.isUpgraded?1:0,
-      (awaitlessHash(jws)),jws,base.now());
+    store.transaction(()=>{
+      store.prepare('INSERT INTO apple_purchase_owners VALUES(?,?,?,?,?)').run(o.originalTransactionId,o.accountId,o.bundleId,'Sandbox',base.now());
+      const jws=signed(proofs,proof);
+      store.prepare('INSERT INTO apple_purchase_transactions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(proof.transactionId,proof.originalTransactionId,o.accountId,proof.productId,
+        proof.type,o.accountId,proof.purchaseDate,proof.signedDate,proof.expiresDate??null,proof.revocationDate??null,proof.isUpgraded?1:0,
+        (awaitlessHash(jws)),jws,base.now());
+    })();
   }
-  seed(base.db);
   const bindings=new WeakMap<Sqlite,{witness:ReturnType<typeof bindSourceLifecycleEvidenceWitnessReader>;continuity:ReturnType<typeof bindSourceSubscriptionStatusContinuityWitness>}>();
   const compose=(store:Sqlite=base.db):{source:SourceStatusFacade;witness:SourceLifecycleEvidenceWitnessReader;continuity:SourceSubscriptionStatusContinuityWitness}=>{
     configure(store);bindSuppressionAuthority(store,base.authority);
@@ -168,4 +187,4 @@ export async function source27Fixture(t:TestContext,upgrade=true) {
 import { createHash } from 'node:crypto';
 function awaitlessHash(s:string):string{return createHash('sha256').update(s).digest('hex');}
 
-function configure(db:Sqlite):void {db.pragma('foreign_keys=ON');db.pragma('busy_timeout=5000');db.pragma('journal_mode=WAL');db.pragma('synchronous=FULL');}
+function configure(db:Sqlite):void {db.pragma('foreign_keys=ON');db.pragma('busy_timeout=5000');if(db.pragma('journal_mode',{simple:true})!=='wal')db.pragma('journal_mode=WAL');db.pragma('synchronous=FULL');}

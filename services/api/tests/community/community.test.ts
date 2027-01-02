@@ -5,7 +5,31 @@ import { communityRemovalSnapshotsMigrationSql } from '../../src/community/remov
 import { Hono } from 'hono';
 import { DomainError } from '../../src/errors.js';
 import { allFalse, createCommunityLifecycleAdapter, createCommunityRoutes, type ActivityCommunityReader, type ActivityCommunityDay } from '../../src/community/index.js';
-import { fixture, service, actor, eligibility } from './fixture.js';
+import { install as installCommunity, service, actor, eligibility, type CommunityFixture } from './fixture.js';
+import { cloneMemoryDatabaseWithState } from '../template-db.js';
+
+function fixture(): CommunityFixture {
+  const { db, state } = cloneMemoryDatabaseWithState('community-base-fixture', mem => {
+    installCommunity(mem);
+    const clock = { value: '2026-10-01T12:00:00.000Z' };
+    const community = service(mem, () => new Date(clock.value));
+    const a = actor(mem), b = actor(mem), c = actor(mem), outsider = actor(mem);
+    const group = community.createGroup(a, { name: 'Synthetic family', alias: 'Owner', membershipDisclosureAccepted: true }, 'create');
+    return { a, b, c, outsider, group };
+  });
+  const clock = { value: '2026-10-01T12:00:00.000Z' };
+  const now = () => new Date(clock.value);
+  const community = service(db, now);
+  const { a, b, c, outsider, group } = state;
+  const invite = () => {
+    const result = community.issueInvitation(a, group.id, {}, randomUUID());
+    if (!result.tokenAvailable) throw new Error('Expected one-time token');
+    return result;
+  };
+  const join = (person: typeof a, alias = 'Synthetic member') =>
+    community.joinInvitation(person, { token: invite().token, alias, membershipDisclosureAccepted: true }, randomUUID());
+  return { db, clock, now, community, a, b, c, outsider, group, invite, join };
+}
 
 function error(run: () => unknown, status: number, code?: string): void {
   assert.throws(run, (e: unknown) => e instanceof DomainError && e.status === status && (code === undefined || e.code === code));
@@ -13,11 +37,31 @@ function error(run: () => unknown, status: number, code?: string): void {
 const day: ActivityCommunityDay = { localDate: '2026-10-02', timeZone: 'UTC', dayStartAt: '2026-10-02T00:00:00.000Z',
   dayEndAt: '2026-10-03T00:00:00.000Z', revision: 1, workout: 'recorded' };
 const range = { from: '2026-10-01', to: '2026-10-03' };
-function sharedFixture() {
-  const f = fixture(); f.join(f.b); f.clock.value = '2026-10-04T12:00:00.000Z';
-  f.clock.value = '2026-10-01T12:00:00.000Z';
-  f.community.updateSharing(f.b, f.group.id, { expectedRevision: 1, flags: { ...allFalse(), workout: true } }, 'share');
-  f.clock.value = '2026-10-04T12:00:00.000Z'; return f;
+function sharedFixture(): CommunityFixture {
+  const { db, state } = cloneMemoryDatabaseWithState('community-shared-fixture', mem => {
+    installCommunity(mem);
+    const clock = { value: '2026-10-01T12:00:00.000Z' };
+    const community = service(mem, () => new Date(clock.value));
+    const a = actor(mem), b = actor(mem), c = actor(mem), outsider = actor(mem);
+    const group = community.createGroup(a, { name: 'Synthetic family', alias: 'Owner', membershipDisclosureAccepted: true }, 'create');
+    const invited = community.issueInvitation(a, group.id, {}, randomUUID());
+    if (!invited.tokenAvailable) throw new Error('Expected one-time token');
+    community.joinInvitation(b, { token: invited.token, alias: 'Synthetic member', membershipDisclosureAccepted: true }, randomUUID());
+    community.updateSharing(b, group.id, { expectedRevision: 1, flags: { ...allFalse(), workout: true } }, 'share');
+    return { a, b, c, outsider, group };
+  });
+  const clock = { value: '2026-10-04T12:00:00.000Z' };
+  const now = () => new Date(clock.value);
+  const community = service(db, now);
+  const { a, b, c, outsider, group } = state;
+  const invite = () => {
+    const result = community.issueInvitation(a, group.id, {}, randomUUID());
+    if (!result.tokenAvailable) throw new Error('Expected one-time token');
+    return result;
+  };
+  const join = (person: typeof a, alias = 'Synthetic member') =>
+    community.joinInvitation(person, { token: invite().token, alias, membershipDisclosureAccepted: true }, randomUUID());
+  return { db, clock, now, community, a, b, c, outsider, group, invite, join };
 }
 
 test('community: private defaults, group-scoped IDs and strict ownership fields', () => {

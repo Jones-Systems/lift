@@ -26,7 +26,7 @@ import { createSourceAccountModules, createSourceTrainingLifecycleAdapters } fro
 import { createSourceRequestFactories } from '../src/lifecycle/request-factories.js';
 import { createManualMeasurements } from '../src/body/measurements.js';
 import type { AccountContext, LifecycleAdapter } from '../src/lifecycle/types.js';
-import { copyLedgerTemplate, copyMigratedTemplate } from './template-db.js';
+import { cloneMemoryDatabase, copyInitializedLedgerTemplate, copyMigratedTemplate, copySeededStorageTemplateSync, copySeededStorageTemplateWithState } from './template-db.js';
 import { selectSourceProviderRevocationMigrations, assertSourceProviderRevocationSelection, assertSourceProviderRevocationHistory } from '../src/lifecycle/providers/source-migrations.js';
 import { providerRevocationMigrationSql, providerRevocationSchemaObjects, assertProviderRevocationSchema } from '../src/lifecycle/providers/outbox-migration.js';
 import { createSourceProviderRevocation, openSourceProviderRevocationStorage } from '../src/lifecycle/providers/source.js';
@@ -69,16 +69,40 @@ function file(f: ReturnType<typeof scratch>, name: string, prefix = 25): Sqlite 
 }
 function authority(f: ReturnType<typeof scratch>, fault: (point: string) => void = () => {}) {
   const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 });
-  const path = join(directory, 'ledger.sqlite'), uid = process.getuid!(), authorityId = randomUUID();
-  copyLedgerTemplate(path);
-  const db = new Database(path);
-  try { db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId); } finally { db.close(); }
+  const path = join(directory, 'ledger.sqlite'), uid = process.getuid!();
+  const authorityId = copyInitializedLedgerTemplate(path, 'source25');
   const lock = new AuthorityLock(directory, uid, randomUUID()); f.closers.push(() => lock.release());
-  const witness = JsonFile.create(join(directory, 'currentness.json'), uid, witnessSchema, {
+  const witnessPath = join(directory, 'currentness.json');
+  const initialWitness = witnessSchema.parse({
     version: 1, authorityId, ledgerSchemaDigest, revision: 0, directory: lock.directoryIdentity,
     ledger: canonicalPath(path, uid), committedSequence: 0, committedHeadDigest: genesisHead(authorityId), pending: null,
   });
+  writeFileSync(witnessPath, JSON.stringify(initialWitness) + '\n', { mode: 0o600 });
+  chmodSync(witnessPath, 0o600);
+  const witness = new JsonFile(witnessPath, uid, witnessSchema);
   const current = new CurrentSuppressionAuthority(lock, witness, path, authorityId, fault); f.closers.push(() => current.close());
+  return { current, witness, lock, directory };
+}
+function hydratedAuthority(
+  f: ReturnType<typeof scratch>,
+  state: { authorityId: string; ledgerBase64: string; witness: Record<string, unknown> },
+  fault: (point: string) => void = () => {},
+) {
+  const directory = join(f.root, 'authority'); mkdirSync(directory, { mode: 0o700 });
+  const path = join(directory, 'ledger.sqlite'), uid = process.getuid!();
+  writeFileSync(path, Buffer.from(state.ledgerBase64, 'base64'), { mode: 0o600 });
+  chmodSync(path, 0o600);
+  const lock = new AuthorityLock(directory, uid, randomUUID()); f.closers.push(() => lock.release());
+  const witnessPath = join(directory, 'currentness.json');
+  const parsed = witnessSchema.parse({
+    ...state.witness,
+    directory: lock.directoryIdentity,
+    ledger: canonicalPath(path, uid),
+  });
+  writeFileSync(witnessPath, JSON.stringify(parsed) + '\n', { mode: 0o600 });
+  chmodSync(witnessPath, 0o600);
+  const witness = new JsonFile(witnessPath, uid, witnessSchema);
+  const current = new CurrentSuppressionAuthority(lock, witness, path, state.authorityId, fault); f.closers.push(() => current.close());
   return { current, witness, lock, directory };
 }
 const adapterCache = new WeakMap<Sqlite, readonly LifecycleAdapter[]>();
@@ -94,33 +118,33 @@ function adapters(db: Sqlite, current: CurrentSuppressionAuthority): readonly Li
     createManualMeasurements(db, writer.lifecycle).lifecycleAdapter];
   adapterCache.set(db, result); return result;
 }
-function actors(db: Sqlite): void {
-  const now = Date.now();
-  for (const actor of [A, B]) {
-    db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
-      .run(actor.authUserId, 'Synthetic evidence', `${actor.authUserId}@synthetic.invalid`, now, now);
-    db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
-    db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
-      .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
-    db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES(?,?,'credential',?,?,?,?)")
-      .run(actor.authUserId, actor.authUserId, actor.authUserId, 'synthetic-password-hash', now, now);
-    db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
-  }
+function actors(db: Sqlite, now = Date.now()): void {
+  db.transaction(() => {
+    for (const actor of [A, B]) {
+      db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
+        .run(actor.authUserId, 'Synthetic evidence', `${actor.authUserId}@synthetic.invalid`, now, now);
+      db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
+      db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
+        .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
+      db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES(?,?,'credential',?,?,?,?)")
+        .run(actor.authUserId, actor.authUserId, actor.authUserId, 'synthetic-password-hash', now, now);
+      db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
+    }
+    for (const [actor, suffix] of [[A, 'a'], [B, 'b']] as const) db.prepare(`INSERT INTO account(id,accountId,providerId,userId,refreshToken,accessToken,idToken,createdAt,updatedAt)
+      VALUES(?,?,'apple',?,?,?,?,1,1)`).run(`apple-row-${suffix}`, `synthetic-apple-subject-${suffix}`, actor.authUserId,
+        `synthetic-refresh-${suffix}`, `synthetic-access-${suffix}`, `synthetic-id-${suffix}`);
+  })();
 }
 
-function fixture(t: TestContext, fault: (point: string) => void = () => {}) {
-  const f = scratch(t), db = file(f, 'main.sqlite'), auth = authority(f, fault); actors(db);
+function buildFixture(f: ReturnType<typeof scratch>, db: Sqlite, auth: ReturnType<typeof authority>, initialNow: number, initialCaptures = 0) {
   const generationPath = join(f.root, 'external-generation.json');
   const writeGeneration = (databaseGeneration: string, witnessRevision = 1) => writeFileSync(generationPath,
     JSON.stringify({ databaseGeneration, mainStoreId: 'synthetic-provider-main', witnessRevision }), { mode: 0o600 });
   writeGeneration('generation-one');
-  let now = Date.now(), sends = 0, captures = 0, resolutions = 0;
+  let now = initialNow, sends = 0, captures = initialCaptures, resolutions = 0;
   const material: QualifiedToken = Object.freeze({ rowId: 'apple-row-a', authUserId: A.authUserId, provider: 'apple',
     immutableSubject: 'synthetic-apple-subject-a', clientBindingId: 'synthetic-issuer-a', clientId: 'synthetic.form.client',
     tokenKind: 'refresh_token', token: 'synthetic-refresh-a', provenance: 'issuer-client-subject-token-v1' });
-  for (const [actor, suffix] of [[A, 'a'], [B, 'b']] as const) db.prepare(`INSERT INTO account(id,accountId,providerId,userId,refreshToken,accessToken,idToken,createdAt,updatedAt)
-    VALUES(?,?,'apple',?,?,?,?,1,1)`).run(`apple-row-${suffix}`, `synthetic-apple-subject-${suffix}`, actor.authUserId,
-      `synthetic-refresh-${suffix}`, `synthetic-access-${suffix}`, `synthetic-id-${suffix}`);
   const behavior: { capture: (account: Parameters<MaterialCustodian['capture']>[0]) => CaptureMaterial;
     resolve: MaterialCustodian['resolve']; post: BoundedAppleTransport['post'] } = {
     capture: account => account.rowId === material.rowId ? { status: 'qualified', material } : { status: 'unavailable', reason: 'token_provenance_unavailable' },
@@ -162,6 +186,164 @@ function fixture(t: TestContext, fault: (point: string) => void = () => {}) {
     advance: (ms = 1000) => { now += ms; }, now: () => now };
 }
 
+function fixture(t: TestContext, fault: (point: string) => void = () => {}) {
+  const f = scratch(t);
+  const target = join(f.root, 'main.sqlite');
+  const seededNow = copySeededStorageTemplateSync(target, 'source25-provider-seeded', templatePath => {
+    copyMigratedTemplate(templatePath, 'source25-prefix-25', selected.slice(0, 25));
+    const now = Date.now();
+    const templateDb: Sqlite = new Database(templatePath);
+    try {
+      templateDb.pragma('foreign_keys = ON');
+      templateDb.pragma('journal_mode = WAL');
+      templateDb.pragma('synchronous = FULL');
+      actors(templateDb, now);
+    } finally { templateDb.close(); }
+    return now;
+  });
+  const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
+  if (db.pragma('journal_mode', { simple: true }) !== 'wal') db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = FULL');
+  const auth = authority(f, fault);
+  return buildFixture(f, db, auth, seededNow);
+}
+
+type ConfirmedTemplateState = { authorityId: string; now: number; ledgerBase64: string; witness: Record<string, unknown> };
+type SharedConfirmedAuthority = {
+  auth: ReturnType<typeof authority>;
+  expectedRevision: number;
+  expectedSequence: number;
+  expectedHeadDigest: string;
+  root: string;
+  disposedBySignal: boolean;
+  dispose: () => void;
+};
+let sharedConfirmedAuthority: SharedConfirmedAuthority | null = null;
+function getSharedConfirmedAuthority(state: ConfirmedTemplateState): SharedConfirmedAuthority {
+  if (sharedConfirmedAuthority) return sharedConfirmedAuthority;
+  const root = mkdtempSync(join(homedir(), '.form-provider-revocation-shared-auth-'));
+  const handles = new Set<Sqlite>(), closers: (() => void)[] = [];
+  const cleanupResources = () => {
+    const errors: unknown[] = [];
+    for (const h of handles) if (h.open) try { h.close(); } catch (error) { errors.push(error); }
+    while (closers.length) {
+      const closer = closers.pop()!;
+      try { closer(); } catch (error) { errors.push(error); }
+    }
+    rmSync(root, { recursive: true, force: true });
+    return errors;
+  };
+  try {
+    chmodSync(root, 0o700);
+    const auth = hydratedAuthority({ root, handles, closers }, state);
+    const cp = auth.current.checkpoint();
+    let disposed = false;
+    const onExit = () => dispose();
+    const onInterrupt = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 130; } };
+    const onTerminate = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 143; } };
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      if (sharedConfirmedAuthority === entry) sharedConfirmedAuthority = null;
+      process.off('exit', onExit);
+      process.off('SIGINT', onInterrupt);
+      process.off('SIGTERM', onTerminate);
+      cleanupResources();
+    };
+    const entry: SharedConfirmedAuthority = {
+      auth, expectedRevision: cp.revision, expectedSequence: cp.committedSequence,
+      expectedHeadDigest: cp.committedHeadDigest, root, disposedBySignal: false, dispose,
+    };
+    sharedConfirmedAuthority = entry;
+    process.on('exit', onExit);
+    process.once('SIGINT', onInterrupt);
+    process.once('SIGTERM', onTerminate);
+    return entry;
+  } catch (error) {
+    cleanupResources();
+    throw error;
+  }
+}
+async function confirmedFixture(t: TestContext, isolateAuthority = false, fault?: (point: string) => void) {
+  const f = scratch(t);
+  const target = join(f.root, 'main.sqlite');
+  const state = await copySeededStorageTemplateWithState<ConfirmedTemplateState>(target, 'source25-provider-confirmed', async templatePath => {
+    const buildRoot = mkdtempSync(join(homedir(), '.form-provider-revocation-seed-'));
+    chmodSync(buildRoot, 0o700);
+    const handles = new Set<Sqlite>(), closers: (() => void)[] = [];
+    const buildScope = { root: buildRoot, handles, closers };
+    try {
+      const mainPath = join(buildRoot, 'main.sqlite');
+      const seededNow = copySeededStorageTemplateSync(mainPath, 'source25-provider-seeded', seededPath => {
+        copyMigratedTemplate(seededPath, 'source25-prefix-25', selected.slice(0, 25));
+        const now = Date.now();
+        const templateDb: Sqlite = new Database(seededPath);
+        try {
+          templateDb.pragma('foreign_keys = ON');
+          templateDb.pragma('journal_mode = WAL');
+          templateDb.pragma('synchronous = FULL');
+          actors(templateDb, now);
+        } finally { templateDb.close(); }
+        return now;
+      });
+      const buildDb: Sqlite = new Database(mainPath); handles.add(buildDb); buildDb.pragma('foreign_keys = ON');
+      if (buildDb.pragma('journal_mode', { simple: true }) !== 'wal') buildDb.pragma('journal_mode = WAL');
+      buildDb.pragma('synchronous = FULL');
+      const buildAuth = authority(buildScope);
+      const built = buildFixture(buildScope, buildDb, buildAuth, seededNow);
+      await built.confirm();
+      const [walCp] = buildDb.pragma('wal_checkpoint(TRUNCATE)') as [{ busy: number; log: number; checkpointed: number }?];
+      assert.equal(walCp?.busy, 0, 'confirmed template WAL checkpoint must not be busy');
+      assert.equal(walCp?.log, walCp?.checkpointed, 'confirmed template WAL checkpoint must flush all frames');
+      for (const h of handles) if (h.open) h.close();
+      while (closers.length) closers.pop()!();
+      assert.equal(existsSync(mainPath + '-wal'), false, 'confirmed template must not retain -wal sidecar');
+      assert.equal(existsSync(mainPath + '-shm'), false, 'confirmed template must not retain -shm sidecar');
+      copyFileSync(mainPath, templatePath); chmodSync(templatePath, 0o600);
+      const witnessData = JSON.parse(readFileSync(join(buildAuth.directory, 'currentness.json'), 'utf8')) as Record<string, unknown>;
+      return {
+        authorityId: witnessData.authorityId as string,
+        now: built.now(),
+        ledgerBase64: readFileSync(join(buildAuth.directory, 'ledger.sqlite')).toString('base64'),
+        witness: witnessData,
+      };
+    } finally {
+      const cleanupErrors: unknown[] = [];
+      for (const h of handles) if (h.open) try { h.close(); } catch (error) { cleanupErrors.push(error); }
+      while (closers.length) {
+        const closer = closers.pop()!;
+        try { closer(); } catch (error) { cleanupErrors.push(error); }
+      }
+      rmSync(buildRoot, { recursive: true, force: true });
+      if (cleanupErrors.length) console.error('confirmedFixture template cleanup errors:', cleanupErrors);
+    }
+  });
+  const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
+  if (db.pragma('journal_mode', { simple: true }) !== 'wal') db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = FULL');
+  let auth: ReturnType<typeof authority>;
+  if (!isolateAuthority && !fault) {
+    const shared = getSharedConfirmedAuthority(state);
+    auth = shared.auth;
+    f.closers.push(() => {
+      if (shared.disposedBySignal) return;
+      try {
+        const cp = auth.current.checkpoint();
+        assert.equal(cp.revision, shared.expectedRevision, 'shared confirmed authority revision must remain unmutated');
+        assert.equal(cp.committedSequence, shared.expectedSequence, 'shared confirmed authority sequence must remain unmutated');
+        assert.equal(cp.committedHeadDigest, shared.expectedHeadDigest, 'shared confirmed authority head digest must remain unmutated');
+        assert.equal(cp.pending, null, 'shared confirmed authority pending must remain null');
+      } catch (error) {
+        shared.dispose();
+        throw error;
+      }
+    });
+  } else {
+    auth = hydratedAuthority(f, state, fault ?? (() => {}));
+  }
+  return buildFixture(f, db, auth, state.now, 1);
+}
+
 test('exact25 selection preserves every historical byte and rejects forged, gap, trailing and default24 histories', () => {
   assert.equal(Buffer.byteLength(providerRevocationMigrationSql), 7612);
   assert.equal(hash(providerRevocationMigrationSql), '84397747353ce2cbe56de43fd64dcb4a849e0b1702363f79d222ff11e92f5c6f');
@@ -201,10 +383,21 @@ test('storage preflight runs before creating files; genuine24 upgrade backs up a
 test('schema rejects orphan objects, altered table/index/trigger and rolls back partial migration25 without receipt', async t => {
   const f = scratch(t);
   for (const object of providerRevocationSchemaObjects) {
-    const db = file(f, `${object.name}.sqlite`);
-    if (object.type !== 'table') db.exec(`DROP ${object.type.toUpperCase()} ${object.name}`);
-    else db.exec(`ALTER TABLE ${object.name} ADD COLUMN synthetic_tamper TEXT`);
-    assert.throws(() => assertProviderRevocationSchema(db, true));
+    const db = cloneMemoryDatabase('source25-prefix-25-mem', mem => {
+      mem.pragma('foreign_keys = ON');
+      mem.transaction(() => {
+        mem.exec('CREATE TABLE form_migrations(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)');
+        for (const migration of selected.slice(0, 25)) {
+          mem.exec(migration.sql);
+          mem.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(migration.version, hash(migration.sql), 'synthetic');
+        }
+      })();
+    });
+    try {
+      if (object.type !== 'table') db.exec(`DROP ${object.type.toUpperCase()} ${object.name}`);
+      else db.exec(`ALTER TABLE ${object.name} ADD COLUMN synthetic_tamper TEXT`);
+      assert.throws(() => assertProviderRevocationSchema(db, true));
+    } finally { db.close(); }
   }
   const orphan = file(f, 'orphan.sqlite', 24); orphan.exec('CREATE TABLE account_provider_revocation_intents(id TEXT)'); orphan.close();
   await assert.rejects(openSourceProviderRevocationStorage(orphan.name, configuration));
@@ -352,7 +545,7 @@ function pending<T>() {
 }
 
 test('two actual connections serialize claims; duplicate stable ID replays and concurrent new ID cannot send', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent(), started = pending<void>(), response = pending<AppleResponse>();
+  const f = await confirmedFixture(t); const i = f.intent(), started = pending<void>(), response = pending<AppleResponse>();
   f.behavior.post = () => { started.resolve(); return { settled: response.settled, cancel: async () => {} }; };
   const running = f.source.attemptOne(i.intent_id, 'concurrent-one'); await started.settled;
   const second = f.compose(f.reopen());
@@ -365,7 +558,7 @@ test('two actual connections serialize claims; duplicate stable ID replays and c
 });
 
 test('explicit new attempts retain unknown history, exact-target ACK resolves compatible uncertainty, stable replay never sends twice', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent();
+  const f = await confirmedFixture(t); const i = f.intent();
   f.behavior.post = () => ({ settled: Promise.reject(new Error('synthetic transport secret must not escape')), cancel: async () => {} });
   assert.equal((await f.source.attemptOne(i.intent_id, 'retry-one')).state, 'unknown');
   const first = f.attempt('retry-one');
@@ -383,7 +576,7 @@ test('explicit new attempts retain unknown history, exact-target ACK resolves co
 });
 
 test('three unknown claims exhaust the bound without automatic or fourth dispatch', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent();
+  const f = await confirmedFixture(t); const i = f.intent();
   f.behavior.post = () => done({ status: 400, body: new Uint8Array(), truncated: false });
   for (const id of ['limit-one', 'limit-two', 'limit-three']) assert.equal((await f.source.attemptOne(i.intent_id, id)).state, 'unknown');
   await assert.rejects(f.source.attemptOne(i.intent_id, 'limit-four')); assert.equal(f.sends(), 3);
@@ -392,7 +585,7 @@ test('three unknown claims exhaust the bound without automatic or fourth dispatc
 
 for (const fault of ['missing', 'rotated', 'rejected', 'cancelled'] as const)
   test(`resolver ${fault === 'rotated' ? 'supplied-token drift' : fault} cannot send and leaves exact guarded no-effect evidence`, async t => {
-    const f = fixture(t); await f.confirm(); const i = f.intent();
+    const f = await confirmedFixture(t); const i = f.intent();
     const controller = new AbortController();
     f.behavior.resolve = () => {
       if (fault === 'cancelled') { controller.abort(); return done({ status: 'unavailable' }); }
@@ -418,7 +611,7 @@ function crashClaim(f: ReturnType<typeof fixture>, attemptId: string, inFlight: 
   }).immediate();
 }
 for (const inFlight of [false, true]) test(`P1 restart at committed ${inFlight ? 'dispatch gap' : 'preparing'} holds the named active attempt without termination evidence`, async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent(), id = inFlight ? 'crash-flight' : 'crash-prepare';
+  const f = await confirmedFixture(t); const i = f.intent(), id = inFlight ? 'crash-flight' : 'crash-prepare';
   crashClaim(f, id, inFlight); f.advance(10001); f.db.close(); const reopened = f.reopen(), source = f.compose(reopened);
   const recovered = source.reconcileOne(id);
   assert.equal(recovered.state, inFlight ? 'in_flight' : 'preparing'); assert.equal(f.sends(), 0);
@@ -430,7 +623,7 @@ for (const inFlight of [false, true]) test(`P1 restart at committed ${inFlight ?
 });
 
 test('P1 lost ACK transaction rolls back fact and holds the active claim through expiry without renewed send', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent(), original = f.db.prepare.bind(f.db);
+  const f = await confirmedFixture(t); const i = f.intent(), original = f.db.prepare.bind(f.db);
   let fail = true;
   f.db.prepare = ((sql: string) => {
     const statement = original(sql);
@@ -451,7 +644,7 @@ test('P1 lost ACK transaction rolls back fact and holds the active claim through
 
 for (const fault of ['generation', 'proof', 'schema', 'history', 'token', 'file', 'authority', 'pending-authority', 'checkpoint-head'] as const)
   test(`fresh post-await ${fault === 'token' ? 'supplied-material token drift' : fault} denial never records a qualifying fact or changes original intent`, async t => {
-    const f = fixture(t); await f.confirm(); const i = f.intent(), response = pending<AppleResponse>(), started = pending<void>();
+    const f = await confirmedFixture(t, fault === 'authority' || fault === 'pending-authority' || fault === 'checkpoint-head'); const i = f.intent(), response = pending<AppleResponse>(), started = pending<void>();
     const supplied = { ...f.material };
     if (fault === 'token') f.behavior.resolve = () => done({ status: 'qualified',
       value: { material: supplied, clientSecret: 'synthetic-secret' } });
@@ -493,7 +686,7 @@ for (const fault of ['generation', 'proof', 'schema', 'history', 'token', 'file'
   });
 
 test('unrelated suppression advance validates saved prefix, constructs fresh ACK binding and leaves earlier uncertainty historical', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent();
+  const f = await confirmedFixture(t, true); const i = f.intent();
   f.behavior.post = () => done({ status: 500, body: new Uint8Array(), truncated: false });
   await f.source.attemptOne(i.intent_id, 'older-uncertainty');
   f.behavior.post = () => {
@@ -518,7 +711,7 @@ test('restore before original request or intent cannot reconstruct from suppress
 });
 
 test('opaque source currentness rejects foreign handles, forged reader/port, wrong purpose and stale saved checkpoint', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent();
+  const f = await confirmedFixture(t); const i = f.intent();
   assert.throws(() => new LifecycleEvidenceStore(f.db, f.source.witness, f.source.lifecycle.adapters));
   assert.throws(() => bindSourceLifecycleCurrentness(f.reopen(), f.source.witness, 'selected-provider-revocation-25', 'provider-revocation-v1'));
   assert.throws(() => bindSourceLifecycleCurrentness(f.db, {} as SourceLifecycleEvidenceWitnessReader, 'selected-provider-revocation-25', 'provider-revocation-v1'));
@@ -531,7 +724,7 @@ test('opaque source currentness rejects foreign handles, forged reader/port, wro
 });
 
 test('strict fact/intent/attempt codecs reject extra fields, alternate target, wrong cohort, malformed digest and noncanonical replay', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent(); await f.source.attemptOne(i.intent_id, 'codec-ack');
+  const f = await confirmedFixture(t); const i = f.intent(); await f.source.attemptOne(i.intent_id, 'codec-ack');
   const a = parseAttempt(f.attempt('codec-ack'), i), fact = decodeProviderFact(a.result_fact_json!);
   assert.throws(() => parseIntent({ ...i, token: 'synthetic-no-copy' }));
   assert.throws(() => parseIntent({ ...i, proof_digest: 'f'.repeat(64) }));
@@ -567,7 +760,7 @@ test('unsupported provider creates an unavailable retained intent while local pu
 });
 
 test('total deadline covers resolution and transport, and expiry never acknowledges a late empty200', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent();
+  const f = await confirmedFixture(t); const i = f.intent();
   f.behavior.resolve = () => { f.advance(10001); return done({ status: 'qualified', value: { material: f.material, clientSecret: 'synthetic' } }); };
   assert.equal((await f.source.attemptOne(i.intent_id, 'resolution-expired')).state, 'no_effect'); assert.equal(f.sends(), 0);
   f.behavior.resolve = () => done({ status: 'qualified', value: { material: f.material, clientSecret: 'synthetic' } });
@@ -576,7 +769,7 @@ test('total deadline covers resolution and transport, and expiry never acknowled
 });
 
 test('caller cancellation retains active claim until HTTP producer and cleanup settle, preventing overlapping retry', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent(), started = pending<void>(), response = pending<AppleResponse>(), cleanup = pending<void>();
+  const f = await confirmedFixture(t); const i = f.intent(), started = pending<void>(), response = pending<AppleResponse>(), cleanup = pending<void>();
   const controller = new AbortController(); let cancellations = 0, returned = false;
   f.behavior.post = () => { started.resolve(); return { settled: response.settled, cancel: async () => { cancellations++; await cleanup.settled; } }; };
   const running = f.source.attemptOne(i.intent_id, 'cancel-active', controller.signal).then(value => { returned = true; return value; });
@@ -591,7 +784,7 @@ test('caller cancellation retains active claim until HTTP producer and cleanup s
 });
 
 test('lost response after ACK commit reads back the terminal fact and never resends on replay', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent(), original = f.db.transaction;
+  const f = await confirmedFixture(t); const i = f.intent(), original = f.db.transaction;
   let losses = 0, claims = 0;
   f.db.transaction = ((fn: (...args: unknown[]) => unknown) => {
     const transaction = original.call(f.db, fn);
@@ -621,7 +814,7 @@ test('lost response after ACK commit reads back the terminal fact and never rese
 });
 
 test('real competing terminal CAS during transport wins without a second fact or fabricated ACK', async t => {
-  const f = fixture(t); await f.confirm(); const i = f.intent();
+  const f = await confirmedFixture(t); const i = f.intent();
   f.behavior.post = () => {
     const other = f.reopen(), a = parseAttempt(other.prepare('SELECT * FROM account_provider_revocation_attempts WHERE attempt_id=?').get('cas-one'), i);
     const encoded = encodeProviderFact({ operationId: a.attempt_id, binding: JSON.parse(a.binding_json), target: providerTarget(i),
@@ -640,7 +833,7 @@ test('real competing terminal CAS during transport wins without a second fact or
 
 for (const [phase, settlement] of [['material', 'error'], ['material', 'start-throw'], ['http', 'resolved'], ['http', 'missing-handle']] as const)
   test(`P1 ${phase} ${settlement} without confirmed cleanup holds durable exclusion across handles and reopen`, async t => {
-      const f = fixture(t); await f.confirm(); const i = f.intent(), id = `held-${phase}-${settlement}`;
+      const f = await confirmedFixture(t); const i = f.intent(), id = `held-${phase}-${settlement}`;
       let cleanups = 0;
       const operation = <T>(value: T): BoundedProviderOperation<T> => {
         if (settlement === 'start-throw') throw new Error('synthetic-start-detail');
@@ -686,7 +879,7 @@ for (const [phase, settlement] of [['material', 'error'], ['material', 'start-th
 
 for (const phase of ['material', 'http'] as const)
   test(`P1 ${phase} cleanup rejection with currentness loss returns held without minting a fact or generation`, async t => {
-    const f = fixture(t); await f.confirm(); const i = f.intent(), id = `cleanup-currentness-${phase}`;
+    const f = await confirmedFixture(t); const i = f.intent(), id = `cleanup-currentness-${phase}`;
     const operation = <T>(value: T): BoundedProviderOperation<T> => ({ settled: Promise.resolve(value), cancel: async () => {
       f.writeGeneration('generation-two', 2); throw new Error('synthetic-cleanup-detail');
     } });

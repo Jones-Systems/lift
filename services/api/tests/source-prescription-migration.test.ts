@@ -9,6 +9,7 @@ import { runtimeMigrations, migrationDigests } from '../src/runtime-modules/migr
 import { selectAccountModuleMigrations, sourceProgressComparisonMigration, sourceFeedbackMigration,
   type SourceAccountModuleConfiguration } from '../src/integration/account-modules/migrations.js';
 import { sourcePrescriptionMigration } from '../src/source-prescription-migration.js';
+import { cloneMemoryDatabase, copySeededStorageTemplateSync } from './template-db.js';
 
 const legacy = selectAccountModuleMigrations({ mode: 'source-only', modules: 'usage-bug-and-training-feedback' }, runtimeMigrations);
 const selection = { mode: 'source-only', modules: 'usage-bug-training-feedback-and-source-prescription' } as const;
@@ -49,9 +50,11 @@ function seed(db: Sqlite): void {
   }
 }
 function memory(t: TestContext, upgraded = true): Sqlite {
-  const db = new Database(':memory:'); t.after(() => db.close());
-  installLegacy(db); seed(db);
-  if (upgraded) db.transaction(() => db.exec(sourcePrescriptionMigration.sql)).immediate();
+  const db = cloneMemoryDatabase(upgraded ? 'source-prescription-mem-19' : 'source-prescription-mem-18', mem => {
+    installLegacy(mem); seed(mem);
+    if (upgraded) mem.transaction(() => mem.exec(sourcePrescriptionMigration.sql)).immediate();
+  });
+  t.after(() => db.close());
   return db;
 }
 const tables = ['performed_sets', 'set_revisions', 'plans', 'plan_revisions', 'workout_sessions', 'session_occurrences', 'form_migrations'] as const;
@@ -189,7 +192,12 @@ function disk(t: TestContext) {
   });
   assert.equal(lstatSync(root).mode & 0o777, 0o700);
   const path = join(root, 'synthetic.sqlite');
-  const db = new Database(path); handles.push(db); installLegacy(db); seed(db);
+  copySeededStorageTemplateSync(path, 'source-prescription-disk-18', templatePath => {
+    const templateDb = new Database(templatePath);
+    try { installLegacy(templateDb); seed(templateDb); } finally { templateDb.close(); }
+    return null;
+  });
+  const db = new Database(path); handles.push(db); db.pragma('foreign_keys = ON');
   return { root, path, db, retain(database: Sqlite) { handles.push(database); return database; } };
 }
 

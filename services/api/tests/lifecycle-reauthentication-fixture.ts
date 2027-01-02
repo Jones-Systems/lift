@@ -20,7 +20,7 @@ import { createSourceAccountModules, createSourceTrainingLifecycleAdapters } fro
 import { createSourceRequestFactories } from '../src/lifecycle/request-factories.js';
 import { createManualMeasurements } from '../src/body/measurements.js';
 import type { AccountContext, LifecycleAdapter, SourceActionDelivery, SourceActionDeliveryRequest, SourceActionDeliveryResult } from '../src/lifecycle/types.js';
-import { copyLedgerTemplate, copyMigratedTemplate } from './template-db.js';
+import { copyInitializedLedgerTemplate, copyMigratedTemplate, copySeededStorageTemplateSync } from './template-db.js';
 import { selectSourceActionReauthenticationMigrations } from '../src/lifecycle/reauthentication-source-migrations.js';
 import { bindSourceActionContinuityWitness, createSourceActionReauthentication } from '../src/lifecycle/reauthentication-source.js';
 import type { BoundedAppleTransport, MaterialCustodian, QualifiedToken } from '../src/lifecycle/providers/types.js';
@@ -71,7 +71,78 @@ export function source26ScratchParent(home: string): string {
   return parent;
 }
 
-export function source26Fixture(t: TestContext, prefix = 26, fault: (point: string) => void = () => {}, setup: (db: Sqlite) => void = () => {}, migrations?: readonly Migration[]): Source26Fixture {
+export type Source26SeedHook = { key: string; run: (db: Sqlite, now: number) => unknown; onHydrate?: (state: unknown) => void };
+export type Source26Options = { sharedAuthority?: boolean };
+type SharedZeroAuthority = {
+  authority: CurrentSuppressionAuthority;
+  witnessFile: JsonFile<ReturnType<typeof witnessSchema.parse>>;
+  lock: AuthorityLock;
+  root: string;
+  expectedHeadDigest: string;
+  disposedBySignal: boolean;
+  dispose: () => void;
+};
+let sharedZeroAuthority: SharedZeroAuthority | null = null;
+function getSharedZeroAuthority(): SharedZeroAuthority {
+  if (sharedZeroAuthority) return sharedZeroAuthority;
+  const root = mkdtempSync(join(source26ScratchParent(homedir()), 'shared-auth-'));
+  let lock: AuthorityLock | null = null;
+  let authority: CurrentSuppressionAuthority | null = null;
+  const cleanupResources = () => {
+    const errors: unknown[] = [];
+    if (authority) {
+      try { authority.close(); } catch (error) { errors.push(error); }
+      authority = null;
+    }
+    if (lock) {
+      try { lock.release(); } catch (error) { errors.push(error); }
+      lock = null;
+    }
+    rmSync(root, { recursive: true, force: true });
+    return errors;
+  };
+  try {
+    chmodSync(root, 0o700);
+    const directory = join(root, 'independent');
+    mkdirSync(directory, { mode: 0o700 });
+    const uid = process.getuid!();
+    const ledgerPath = join(directory, 'ledger.sqlite');
+    const authorityId = copyInitializedLedgerTemplate(ledgerPath, 'source26-shared');
+    lock = new AuthorityLock(directory, uid, randomUUID());
+    const witnessPath = join(directory, 'currentness.json');
+    const expectedHeadDigest = genesisHead(authorityId);
+    const initialWitness = witnessSchema.parse({ version: 1, authorityId, ledgerSchemaDigest,
+      revision: 0, directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid), committedSequence: 0,
+      committedHeadDigest: expectedHeadDigest, pending: null });
+    writeFileSync(witnessPath, JSON.stringify(initialWitness) + '\n', { mode: 0o600 });
+    chmodSync(witnessPath, 0o600);
+    const witnessFile = new JsonFile(witnessPath, uid, witnessSchema);
+    authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId);
+    let disposed = false;
+    const onExit = () => dispose();
+    const onInterrupt = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 130; } };
+    const onTerminate = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 143; } };
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      if (sharedZeroAuthority === entry) sharedZeroAuthority = null;
+      process.off('exit', onExit);
+      process.off('SIGINT', onInterrupt);
+      process.off('SIGTERM', onTerminate);
+      cleanupResources();
+    };
+    const entry: SharedZeroAuthority = { authority, witnessFile, lock, root, expectedHeadDigest, disposedBySignal: false, dispose };
+    sharedZeroAuthority = entry;
+    process.on('exit', onExit);
+    process.once('SIGINT', onInterrupt);
+    process.once('SIGTERM', onTerminate);
+    return entry;
+  } catch (error) {
+    cleanupResources();
+    throw error;
+  }
+}
+export function source26Fixture(t: TestContext, prefix = 26, fault?: (point: string) => void, setup: (db: Sqlite) => void = () => {}, migrations?: readonly Migration[], seedHook?: Source26SeedHook, options?: Source26Options): Source26Fixture {
   const root = mkdtempSync(join(source26ScratchParent(homedir()), 'fixture-'));
   const closers: (() => void)[] = [];
   const cleanup = () => {
@@ -93,7 +164,7 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
   try {
     t.after(cleanup);
     process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
-    return initializeSource26(t, { root, closers, cleanup }, prefix, fault, setup, migrations);
+    return initializeSource26(t, { root, closers, cleanup }, prefix, fault, setup, migrations, seedHook, options);
   } catch (error) {
     try { cleanup(); } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Source26 fixture setup and cleanup failed', { cause: error });
@@ -103,7 +174,7 @@ export function source26Fixture(t: TestContext, prefix = 26, fault: (point: stri
 }
 
 function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureScope,
-  prefix: number, fault: (point: string) => void, setup: (db: Sqlite) => void, migrations?: readonly Migration[]): Source26Fixture {
+  prefix: number, fault: ((point: string) => void) | undefined, setup: (db: Sqlite) => void, migrations?: readonly Migration[], seedHook?: Source26SeedHook, options?: Source26Options): Source26Fixture {
   chmodSync(root, 0o700);
   const main = join(root, 'main'), independent = join(root, 'independent');
   let initialized = false;
@@ -116,17 +187,49 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
   mkdirSync(main, { mode: 0o700 }); mkdirSync(independent, { mode: 0o700 });
   const path = join(main, 'main.sqlite'), recordPath = join(independent, 'continuity.json'), journalPath = join(independent, 'producer-custody.json');
   const handles: Sqlite[] = [];
-  let now = Date.now(), db: Sqlite, generation = 'generation-one', witnessRevision = 1, revision = 1, boundary: number | null = null;
+  const chosenMigrations = migrations ?? selected.slice(0, prefix);
+  const baseTemplateKey = migrations ? `source-custom-${chosenMigrations.length}-${chosenMigrations.at(-1)?.version ?? 0}` : `source26-prefix-${prefix}`;
+  const fullTemplateKey = seedHook ? `${baseTemplateKey}-${seedHook.key}` : baseTemplateKey;
+  const material: QualifiedToken = { rowId: 'action-apple-a', authUserId: A.authUserId, provider: 'apple', immutableSubject: 'synthetic-apple-action-a',
+    clientBindingId: 'synthetic-action-issuer', clientId: 'synthetic.form.action', tokenKind: 'refresh_token', token: 'synthetic-action-refresh',
+    provenance: 'issuer-client-subject-token-v1' };
+  const seeded = copySeededStorageTemplateSync(path, fullTemplateKey, templatePath => {
+    copyMigratedTemplate(templatePath, baseTemplateKey, chosenMigrations);
+    const seededNow = Date.now();
+    const templateDb: Sqlite = new Database(templatePath);
+    try {
+      templateDb.pragma('foreign_keys=ON');
+      if (prefix >= 26) { templateDb.pragma('journal_mode=WAL'); templateDb.pragma('synchronous=FULL'); }
+      templateDb.transaction(() => {
+        for (const actor of [A, B]) {
+          templateDb.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
+            .run(actor.authUserId, 'Synthetic action account', `${actor.authUserId}@synthetic.invalid`, seededNow, seededNow);
+          templateDb.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
+          templateDb.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
+            .run(actor.sessionId, seededNow + 86400000, `synthetic-${actor.sessionId}`, seededNow, seededNow, actor.authUserId);
+          templateDb.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
+        }
+        templateDb.prepare("INSERT INTO account(id,accountId,providerId,userId,refreshToken,createdAt,updatedAt) VALUES(?,?,'apple',?,?,1,1)")
+          .run(material.rowId, material.immutableSubject, A.authUserId, material.token);
+      })();
+      const extra = seedHook ? seedHook.run(templateDb, seededNow) : undefined;
+      return { now: seededNow, extra };
+    } finally {
+      templateDb.close();
+    }
+  });
+  seedHook?.onHydrate?.(seeded.extra);
+  let now = seeded.now, db: Sqlite, generation = 'generation-one', witnessRevision = 1, revision = 1, boundary: number | null = null;
   const producers: { request: SourceActionDeliveryRequest; settlement: ReturnType<typeof deferred<SourceActionDeliveryResult>>;
     cancellation: ReturnType<typeof deferred<void>>; completed: boolean; cancellationRequested: boolean; cancelCompleted: boolean;
     unclassified: boolean; mode: DeliveryMode }[] = [];
   let custodyLost = false, continuityHeld = false;
-  const journal = () => writeFileSync(journalPath, evidenceCanonical({ started: producers.length, custodyLost,
-    producers: producers.map(p => ({ id: p.request.challengeId, completed: p.completed, cancellationRequested: p.cancellationRequested,
-      cancelCompleted: p.cancelCompleted, unclassified: p.unclassified })) }), { mode: 0o600 });
+  const journal = () => writeFileSync(journalPath, JSON.stringify({ custodyLost,
+    producers: producers.map(p => ({ cancelCompleted: p.cancelCompleted, cancellationRequested: p.cancellationRequested,
+      completed: p.completed, id: p.request.challengeId, unclassified: p.unclassified })), started: producers.length }), { mode: 0o600 });
   journal();
-  const publish = () => writeFileSync(recordPath, evidenceCanonical({ schema: 'source-action-continuity/v1', mainStoreId: 'synthetic-action-main',
-    databaseGeneration: generation, witnessRevision, revision, observedAtMs: now, restoreBoundaryMs: boundary }), { mode: 0o600 });
+  const publish = () => writeFileSync(recordPath, JSON.stringify({ databaseGeneration: generation, mainStoreId: 'synthetic-action-main',
+    observedAtMs: now, restoreBoundaryMs: boundary, revision, schema: 'source-action-continuity/v1', witnessRevision }), { mode: 0o600 });
   publish();
   for (const id of ['active-key', 'retained-key']) writeFileSync(join(independent, id), randomBytes(32), { mode: 0o600 });
   const keyState = { current: 'active-key', missing: false, length: 32 };
@@ -140,39 +243,45 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
     assert.ok(handles.filter(h => h.open).length < 2, 'fixture permits at most two main handles');
     const handle: Sqlite = new Database(path); track(handle);
     chmodSync(path, 0o600); handle.pragma('foreign_keys=ON');
-    if (prefix >= 26) { handle.pragma('journal_mode=WAL'); handle.pragma('synchronous=FULL'); }
+    if (prefix >= 26) {
+      if (handle.pragma('journal_mode', { simple: true }) !== 'wal') handle.pragma('journal_mode=WAL');
+      handle.pragma('synchronous=FULL');
+    }
     return handle;
   };
-  const chosenMigrations = migrations ?? selected.slice(0, prefix);
-  const templateKey = migrations ? `source-custom-${chosenMigrations.length}-${chosenMigrations.at(-1)?.version ?? 0}` : `source26-prefix-${prefix}`;
-  copyMigratedTemplate(path, templateKey, chosenMigrations);
   db = open();
-  const ledgerPath = join(independent, 'ledger.sqlite'), authorityId = randomUUID(), uid = process.getuid!();
-  copyLedgerTemplate(ledgerPath);
-  const ledger = new Database(ledgerPath);
-  try {
-    ledger.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(authorityId);
-  } finally { ledger.close(); }
-  const lock = new AuthorityLock(independent, uid, randomUUID()); closers.push(() => lock.release());
-  const witnessFile = JsonFile.create(join(independent, 'currentness.json'), uid, witnessSchema, { version: 1, authorityId, ledgerSchemaDigest,
-    revision: 0, directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid), committedSequence: 0,
-    committedHeadDigest: genesisHead(authorityId), pending: null });
-  const authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId, fault); closers.push(() => authority.close());
-  const material: QualifiedToken = { rowId: 'action-apple-a', authUserId: A.authUserId, provider: 'apple', immutableSubject: 'synthetic-apple-action-a',
-    clientBindingId: 'synthetic-action-issuer', clientId: 'synthetic.form.action', tokenKind: 'refresh_token', token: 'synthetic-action-refresh',
-    provenance: 'issuer-client-subject-token-v1' };
-  db.transaction(() => {
-    for (const actor of [A, B]) {
-      db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)')
-        .run(actor.authUserId, 'Synthetic action account', `${actor.authUserId}@synthetic.invalid`, now, now);
-      db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run(actor.accountId, actor.authUserId, 'synthetic');
-      db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES(?,?,?,?,?,?)')
-        .run(actor.sessionId, now + 86400000, `synthetic-${actor.sessionId}`, now, now, actor.authUserId);
-      db.prepare('INSERT INTO documents VALUES(?,?,1,?)').run(actor.accountId, 'profile', '{"age":30}');
-    }
-    db.prepare("INSERT INTO account(id,accountId,providerId,userId,refreshToken,createdAt,updatedAt) VALUES(?,?,'apple',?,?,1,1)")
-      .run(material.rowId, material.immutableSubject, A.authUserId, material.token);
-  })();
+  let witnessFile: JsonFile<ReturnType<typeof witnessSchema.parse>>;
+  let authority: CurrentSuppressionAuthority;
+  if (options?.sharedAuthority && !fault) {
+    const shared = getSharedZeroAuthority();
+    witnessFile = shared.witnessFile;
+    authority = shared.authority;
+    closers.push(() => {
+      if (shared.disposedBySignal) return;
+      try {
+        const cp = authority.checkpoint();
+        assert.equal(cp.revision, 0, 'shared read-only authority revision must remain 0');
+        assert.equal(cp.committedSequence, 0, 'shared read-only authority sequence must remain 0');
+        assert.equal(cp.committedHeadDigest, shared.expectedHeadDigest, 'shared read-only authority head digest must remain genesis');
+        assert.equal(cp.pending, null, 'shared read-only authority pending must remain null');
+      } catch (error) {
+        shared.dispose();
+        throw error;
+      }
+    });
+  } else {
+    const ledgerPath = join(independent, 'ledger.sqlite'), uid = process.getuid!();
+    const authorityId = copyInitializedLedgerTemplate(ledgerPath, 'source26');
+    const lock = new AuthorityLock(independent, uid, randomUUID()); closers.push(() => lock.release());
+    const witnessPath = join(independent, 'currentness.json');
+    const initialWitness = witnessSchema.parse({ version: 1, authorityId, ledgerSchemaDigest,
+      revision: 0, directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid), committedSequence: 0,
+      committedHeadDigest: genesisHead(authorityId), pending: null });
+    writeFileSync(witnessPath, JSON.stringify(initialWitness) + '\n', { mode: 0o600 });
+    chmodSync(witnessPath, 0o600);
+    witnessFile = new JsonFile(witnessPath, uid, witnessSchema);
+    authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId, fault ?? (() => {})); closers.push(() => authority.close());
+  }
   let mode: DeliveryMode = 'accepted', providerCaptures = 0, providerPosts = 0;
   const result = (p: typeof producers[number]): SourceActionDeliveryResult => ({ challengeId: p.request.challengeId, method: p.request.method,
     subjectDigest: p.request.subjectDigest, disposition: p.mode === 'rejected' ? 'rejected' : p.mode === 'unknown' ? 'unknown' : 'accepted' });

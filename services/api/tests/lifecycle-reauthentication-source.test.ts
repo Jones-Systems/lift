@@ -1,8 +1,8 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, linkSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hash, migrate, openStorage, integrity } from '../src/storage.js';
+import { hash, migrate, openStorage, integrity, type Sqlite } from '../src/storage.js';
 import { runtimeMigrations } from '../src/runtime-modules/migrations.js';
 import { actionReauthenticationMigrationSql, actionReauthenticationSchemaObjects, assertActionReauthenticationSchema } from '../src/lifecycle/reauthentication-migration.js';
 import { assertSourceActionReauthenticationHistory, assertSourceActionReauthenticationSelection } from '../src/lifecycle/reauthentication-source-migrations.js';
@@ -14,9 +14,11 @@ import { evidenceCanonical } from '../src/lifecycle/evidence-codec.js';
 import { issueLocalPurgeAuthority } from '../src/lifecycle/purge-executor.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import { DomainError } from '../src/errors.js';
-import { source26Fixture, A, B, selected, configuration, requestId, statusSecret, type DeliveryMode } from './lifecycle-reauthentication-fixture.js';
+import { source26Fixture as baseSource26Fixture, A, B, selected, configuration, requestId, statusSecret, type DeliveryMode } from './lifecycle-reauthentication-fixture.js';
 import type { SourceLifecycleEvidenceGeneration } from '../src/lifecycle/evidence-store.js';
 import { encodeLifecycleV2, decodeLifecycleV2 } from '../src/lifecycle/wire-v2.js';
+const source26Fixture = (t: TestContext, prefix = 26, fault?: (point: string) => void, setup?: (db: Sqlite) => void, isolateAuthority = false) =>
+  baseSource26Fixture(t, prefix, fault, setup, undefined, undefined, { sharedAuthority: !isolateAuthority && !fault });
 const issue = { purpose: 'account_delete', method: 'email_action_code', requestKey: 'source-action' } as const;
 const denied = (error: unknown) => error instanceof DomainError;
 const history = selected.map(row => ({ version: row.version, checksum: hash(row.sql) }));
@@ -60,7 +62,7 @@ test('fresh26, intent-free25 upgrade and complete26 reopen execute real migratio
 });
 
 test('S26-CONTRACT-R1-F02: existing25 real provider intent holds pending26 before backup/DDL and preserves bytes, receipts and claims', async t => {
-  const f = source26Fixture(t, 25), adapters = f.adapters(f.db);
+  const f = source26Fixture(t, 25, undefined, undefined, true), adapters = f.adapters(f.db);
   const witness = bindSourceLifecycleEvidenceWitnessReader(f.db, f.authority, () => {
     const r = JSON.parse(readFileSync(f.recordPath, 'utf8')) as SourceLifecycleEvidenceGeneration;
     return { databaseGeneration: r.databaseGeneration, mainStoreId: r.mainStoreId, witnessRevision: r.witnessRevision };
@@ -104,7 +106,7 @@ test('source26 rejects default/old selectors and every named old-table26 lookali
 
 test('genuine email and phone confirmations retain actual proof/time through cascade, purge, local evidence and new26 provider hooks', async t => {
   for (const method of ['email_action_code', 'phone_action_code'] as const) {
-    const f = source26Fixture(t); if (method === 'phone_action_code') f.phone();
+    const f = source26Fixture(t, 26, undefined, undefined, true); if (method === 'phone_action_code') f.phone();
     f.db.prepare("INSERT INTO account(id,accountId,providerId,userId,password,createdAt,updatedAt) VALUES('purge-null-credential','purge-null-credential','credential',?,NULL,1,1)").run(A.authUserId);
     f.initiate(); const b = f.bBytes(), verified = f.now(), g = await minted(f, method); f.advance(1000);
     assert.throws(() => f.source.consumeExportGrant(A, { grant: g.grant }), denied);
@@ -209,8 +211,8 @@ test('foreign owned-table schema and absent continuity are held by actual curren
 });
 
 test('main SQL failure after independent suppression leaves effect unknown, suppresses active access and never reconstructs request proof', async t => {
-  const f = source26Fixture(t, 26, () => {}, db => db.exec(`CREATE TRIGGER synthetic_action_main_failure BEFORE UPDATE OF phase ON account_deletion_requests
-    WHEN NEW.phase='disabled_pending_purge' BEGIN SELECT RAISE(ABORT,'synthetic_main_failure'); END`));
+  const f = source26Fixture(t, 26, undefined, db => db.exec(`CREATE TRIGGER synthetic_action_main_failure BEFORE UPDATE OF phase ON account_deletion_requests
+    WHEN NEW.phase='disabled_pending_purge' BEGIN SELECT RAISE(ABORT,'synthetic_main_failure'); END`), true);
   f.initiate(); const g = await minted(f);
   assert.throws(() => f.source.confirmDeletion(A, { requestId, grant: g.grant }), e => e instanceof DomainError && e.code === 'deletion_effect_unknown');
   assert.ok(f.authority.lookup(A.accountId)); assert.throws(() => f.source.lifecycle.assertActive(A));
@@ -250,7 +252,7 @@ test('real pending independent suppression holds all action admission; an unrela
     requestId: '44444444-4444-4444-8444-444444444444', disabledAtMs: f.now() }));
   assert.ok(f.witnessFile.read().pending);
   await assert.rejects(f.source.issueChallenge(A, issue), denied); f.cleanup();
-  const settled = source26Fixture(t), c = await settled.source.issueChallenge(A, issue);
+  const settled = source26Fixture(t, 26, undefined, undefined, true), c = await settled.source.issueChallenge(A, issue);
   settled.authority.recordDisable({ accountId: B.accountId, authUserId: B.authUserId, epoch: 1,
     requestId: '44444444-4444-4444-8444-444444444444', disabledAtMs: settled.now() });
   const g = settled.source.verifyChallenge(A, { challengeId: c.challengeId, purpose: issue.purpose, code: settled.code() }); assert.ok(g.grant.length === 43);
