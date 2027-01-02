@@ -1,8 +1,8 @@
-// The end. Today's movements once more, one after another, then what was done for each reason, the numbers, and every set.
+// The end. What was done leads, with the person going through it once more, then every set under the reason it was for.
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { longDay, TODAY } from '../../whole/core/dates';
-import { countSets, heaviest, nameOf, plural, sayMove, saySet, totalLifted } from '../../whole/core/facts';
+import { countSets, heaviest, nameOf, plural, saySet, totalLifted } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Session } from '../../whole/core/types';
 import { Arrive, Button, Txt } from '../../whole/kit';
@@ -11,7 +11,8 @@ import { Person } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { clipFor } from '../../movements/figure/clips';
 import { Glow } from '../shared/Glow';
-import { Both, Line, Part, Pill, Pills, Sets, useTone } from './parts';
+import { Both, Part, Pill, Pills, Sets } from './parts';
+import { Band } from './Pile';
 import { at, gutter } from './tokens';
 import { chaptersOf, nextFor, nextWorkout, reasonById, keptBy, reasonsOf, type Chapter } from './why';
 import { heading } from './Ready';
@@ -23,17 +24,17 @@ const after = (feel: NonNullable<Session['feel']>) => (feel === 'easy' ? 'Noted.
 export function Finish() {
   const { s, set, home, go } = useForm(), styles = useStyles(), spot = useSpot(), { short, roomy } = useLook(), [under, setUnder] = useState(false), done = s.sessions[0]; if (!done) return <View style={[styles.page, { paddingTop: spot.top }]}><Button label="Go home" onPress={() => home('today')} /></View>;
   const only = done.snack ? keptBy(s).only : null, chapters: Chapter<DoneMove>[] = only ? [{ key: only, reason: reasonById(s, only) ?? null, moves: done.moves }] : chaptersOf(s, done.moves), total = totalLifted(done.moves), best = heaviest(done.moves), units = s.profile.units, next = nextWorkout(s), missed = done.snack ? [] : reasonsOf(s).filter((r) => !chapters.some((c) => c.reason?.id === r.id)), name = s.profile.name;
-  return <View testID="finish" style={styles.page}><ScrollView testID="finish-scroll" scrollEventThrottle={32} onScroll={(e) => { const now = e.nativeEvent.contentOffset.y > space.s8; if (now !== under) setUnder(now); }} contentContainerStyle={{ paddingBottom: space.s24 }}>
-    <View style={[styles.top, { paddingTop: spot.top + space.s8 }]}><Glow from="aqua" to="sun" end="white" />
-      <Txt role="display" accessibilityRole="header">{done.snack ? `That counts${name ? `, ${name}` : ''}.` : `${longDay(TODAY)} is done${name ? `, ${name}` : ''}.`}</Txt>
-      <Again moves={done.moves} style={short || roomy ? at.finishShort : at.finish} />
-    </View>
-    <View style={styles.sheets}>{chapters.map((c, i) => <Arrive key={c.key} rise={space.s24 * (i + 1)}><For c={c} /></Arrive>)}
-      {missed.map((r) => { const then = nextFor(s, r); return then ? <Txt key={r.id} tone="soft" style={styles.missed}>{`Nothing for ${r.about} this time. It comes up on ${longDay(then.workout.date)}.`}</Txt> : null; })}</View>
-    <View style={styles.body}>
-      <Part title="The numbers"><View>{total ? <Line title="Weight lifted" right={`${(units === 'kg' ? Math.round(total / 2.205) : total).toLocaleString('en-US')} ${units}`} /> : null}<Line title="Sets" right={`${countSets(done.moves)}`} /><Line title="Time" right={`${done.minutes} min`} last={!best} />{best ? <Line title="Heaviest set" sub={nameOf(best.id)} right={saySet(best.set, best.id, units)} last /> : null}</View></Part>
+  const weight = (lb: number) => `${(units === 'kg' ? Math.round(lb / 2.205) : lb).toLocaleString('en-US')} ${units}`, sets = countSets(done.moves), lead = chapters[0]?.moves[0]?.id;
+  return <View testID="finish" style={styles.page}><ScrollView testID="finish-scroll" scrollEventThrottle={32} onScroll={(e) => { const now = e.nativeEvent.contentOffset.y > space.s8; if (now !== under) setUnder(now); }} contentContainerStyle={styles.grows}>
+    <View style={[styles.top, { paddingTop: spot.top + space.s16 }]}><Glow from="sun" to="sun" end="paper" />
+      <View style={styles.words}><Txt role="pageTitle" accessibilityRole="header">{done.snack ? `That counts${name ? `, ${name}` : ''}.` : `${longDay(TODAY)} is done${name ? `, ${name}` : ''}.`}</Txt>
+        <Txt role={roomy ? 'bodyStrong' : 'button'} digits testID="finish-numbers">{[plural(sets, 'set'), `${done.minutes} min`, total ? `${weight(total)} lifted` : ''].filter(Boolean).join('\n')}</Txt></View>
+      {lead && !roomy ? <Again moves={done.moves} box={short ? at.headPersonShort : at.headPerson} /> : null}</View>
+    {chapters.map((c, i) => <Arrive key={c.key} rise={space.s24 * (i + 1)}><Done c={c} /></Arrive>)}
+    <View style={styles.after}>
       <Part title="How did it feel?"><Pills>{feels.map(([id, label]) => <Pill key={id} role="radio" testID={`feel-${id}`} label={label} on={done.feel === id} onPress={() => set((f) => ({ ...f, sessions: f.sessions.map((x) => (x.id === done.id ? { ...x, feel: id } : x)) }))} />)}</Pills>{done.feel ? <Txt tone="soft">{after(done.feel)}</Txt> : null}</Part>
-      <Part title="Every set">{done.moves.map((m, i) => <View key={`${m.id}-${i}`}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>)}</Part>
+      {best ? <Txt>{`Your heaviest set was ${nameOf(best.id).toLowerCase()}: ${saySet(best.set, best.id, units)}.`}</Txt> : null}
+      {missed.map((r) => { const then = nextFor(s, r); return then ? <Txt key={r.id} tone="soft">{`Nothing for ${r.about} this time. It comes up on ${longDay(then.workout.date)}.`}</Txt> : null; })}
       {next ? <Txt tone="soft">{`Next is ${next.name} on ${longDay(next.date)}.`}</Txt> : null}
     </View></ScrollView>
     {under ? <View pointerEvents="none" style={[styles.clock, { height: spot.top - space.s8 }]} /> : null}
@@ -41,17 +42,17 @@ export function Finish() {
   </View>;
 }
 /** What you just did, shown once more: each movement in turn, one full time through. */
-function Again({ moves, style }: { moves: readonly DoneMove[]; style: { height: number } }) {
-  const { calm } = useLook(), styles = useStyles(), { s } = useForm(), [n, setN] = useState(0), m = moves[n % moves.length];
+function Again({ moves, box }: { moves: readonly DoneMove[]; box: { width: number; height: number } }) {
+  const { calm } = useLook(), styles = useStyles(), [n, setN] = useState(0), m = moves[n % moves.length];
   useEffect(() => { if (calm || moves.length < 2) return undefined; const timer = setTimeout(() => setN((x) => (x + 1) % moves.length), clipFor(m.id).durationMs + 300); return () => clearTimeout(timer); }, [calm, m.id, moves.length, n]);
-  return <View><View style={style}><Person id={m.id} /></View><Txt role="bodyStrong" style={styles.middle}>{nameOf(m.id)}</Txt><Txt role="meta" tone="soft" digits style={styles.middle}>{sayMove(m, s.profile.units)}</Txt></View>;
+  return <View style={[box, styles.person]}><Person id={m.id} /></View>;
 }
-function For({ c }: { c: Chapter<DoneMove> }) {
-  const styles = useStyles(), tone = useTone(c.reason), { c: color } = useLook(), sets = countSets(c.moves), total = totalLifted(c.moves), { s } = useForm(), units = s.profile.units;
-  return <View style={[styles.slab, { backgroundColor: c.reason ? tone : color.quiet }]}><Txt role="sectionTitle">{heading(c.reason)}</Txt><Txt digits>{`${plural(sets, 'set')}${total ? `, ${(units === 'kg' ? Math.round(total / 2.205) : total).toLocaleString('en-US')} ${units} lifted` : ''}. ${c.moves.map((m) => nameOf(m.id)).join(', ')}.`}</Txt></View>;
+/** One reason, with every set that went to it. */
+function Done({ c }: { c: Chapter<DoneMove> }) {
+  return <Band tone={c.reason ? c.reason.tone : 'sand'} title={`${heading(c.reason)}: ${plural(countSets(c.moves), 'set')}`}>{c.moves.map((m, i) => <View key={`${m.id}-${i}`}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>)}</Band>;
 }
-const useStyles = makeStyles(({ c }) => ({
-  page: { flex: 1, backgroundColor: c.panel }, clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.panel }, top: { paddingHorizontal: gutter, paddingBottom: space.s32, gap: space.s8 }, middle: { textAlign: 'center' as const },
-  sheets: { paddingHorizontal: space.s12, gap: space.s8 }, slab: { borderRadius: at.sheetRound, paddingHorizontal: space.s20, paddingVertical: space.s16, gap: space.s4 }, missed: { paddingHorizontal: space.s12, paddingTop: space.s8 },
-  body: { paddingHorizontal: gutter, paddingTop: space.s32, gap: space.s40 }, foot: { paddingHorizontal: gutter, paddingTop: space.s12, borderTopWidth: at.line, borderTopColor: c.line, backgroundColor: c.panel },
+const useStyles = makeStyles(({ c, roomy, short }) => ({
+  page: { flex: 1, backgroundColor: c.panel }, grows: { flexGrow: 1 }, clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.page },
+  top: { paddingHorizontal: gutter, paddingBottom: at.over, minHeight: roomy ? 0 : short ? at.stageShort.height : at.finish.height }, words: { gap: space.s12, paddingBottom: space.s24 }, person: { position: 'absolute', right: 0, bottom: at.over - space.s12 },
+  after: { flexGrow: 1, borderTopLeftRadius: at.shoulder, borderTopRightRadius: at.shoulder, marginTop: -at.over, backgroundColor: c.panel, paddingHorizontal: gutter, paddingTop: space.s32, paddingBottom: space.s24, gap: space.s16 }, foot: { paddingHorizontal: gutter, paddingTop: space.s12, borderTopWidth: at.line, borderTopColor: c.line, backgroundColor: c.panel },
 }));

@@ -18,5 +18,8 @@ export const at = {
   stage: { height: 320 }, stageShort: { height: 220 }, finish: { height: 300 }, wordPicOne: 300, wordPic: 176, wordPicMany: 108, finishShort: { height: 190 }, setNo: { width: 46 }, setAmount: { width: 84 }, logLine: { minHeight: 26 },
   stepNo: { width: 24 }, wave: { height: 44, gap: 4 }, waveBar: { width: 4, borderRadius: 2 }, said: { maxWidth: '86%' as const }, input: { minHeight: 52, borderRadius: 26 }, inputTall: { minHeight: 76, borderRadius: 24 },
   pill: { minHeight: 44, borderRadius: 22 },
+  headPerson: { width: 190, height: 190 }, headPersonShort: { width: 132, height: 132 }, bandPic: 104, bandPicSmall: 76,
+  ring: { width: 26, height: 26, borderRadius: 13, borderWidth: 2 }, ringSquare: { borderRadius: 8 }, track: { width: 52, height: 32, borderRadius: 16, padding: 4 }, knob: { width: 24, height: 24, borderRadius: 12 }, knobOn: { marginLeft: 20 },
+  restPerson: { width: 150, height: 150 }, restPersonShort: { width: 92, height: 92 }, logSmall: { minHeight: 22 }, setNoSmall: { width: 42 }, hear: { width: 48, height: 48, borderRadius: 24, borderWidth: 2 }, hearNot: { borderRadius: 12 }, call: { paddingHorizontal: 20, borderRadius: 28 }, aid: { minHeight: 44 }, coachRoom: { maxHeight: 136 }, coachRoomTall: { maxHeight: 210 }, numbers: { minHeight: 48 }, bandPerson: 156, bandPersonShort: 104,
 } as const;
 export const time = { grow: 460, shrink: 380, page: 380, word: 2600, wordIn: 420, notice: 8000, say: 4500 } as const;

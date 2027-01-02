@@ -6,7 +6,7 @@ import { movementById } from '../../movements/data/movements';
 import { friendsOf, myGroups, peopleStart, type Friend } from '../../whole/areas/people/groups';
 import { BodyPair } from '../../whole/areas/snacks/Figure';
 import { partName, quickFor, roomFor, sayCount, weekParts } from '../../whole/areas/snacks/week';
-import { helpFor, insteadOf, whyNot } from '../../whole/core/care';
+import { helpFor, whyNot } from '../../whole/core/care';
 import { dateNumber, longDay, monthName, shortDay, TODAY } from '../../whole/core/dates';
 import { countSets, nameOf, nextWorkout, plural, sayMove, swapMove, todays } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -19,7 +19,7 @@ import { Wordmark } from '../shared/Logo';
 import { BandHead } from './Band';
 import { Line, MenuButton, MoveLine, Part, Pill, Pills, useTone } from './parts';
 import { at, gutter } from './tokens';
-import { andList, around, chaptersOf, checkFor, mainFor, nextFor, reasonsOf, sayLine, shortFor, type Reason } from './why';
+import { andList, around, standIn, chaptersOf, checkFor, mainFor, nextFor, reasonsOf, sayLine, shortFor, type Reason } from './why';
 
 export function Home() {
   const { s, go } = useForm(), styles = useStyles(), spot = useSpot(), { narrow } = useLook(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, reasons = reasonsOf(s), moves: readonly (PlannedMove | DoneMove)[] = done?.moves ?? w?.moves ?? [];
@@ -69,7 +69,7 @@ function Sheet({ r, first, live, moves, workout, onTop, onOpen }: { r: Reason; f
 }
 /** A movement today: what, how much, and a swap in one tap when it no longer suits. */
 function Planned({ m, workout, last }: { m: PlannedMove | DoneMove; workout: string | null; last: boolean }) {
-  const { s, go, change } = useForm(), planned = 'key' in m ? m : null, not = planned && workout ? whyNot(s, m.id) : null, help = workout ? helpFor(s, m.id) : null, other = not && planned ? insteadOf(s, m.id, s.workouts.find((w) => w.id === workout)?.moves.map((x) => x.id)) : null;
+  const { s, go, change } = useForm(), planned = 'key' in m ? m : null, not = planned && workout ? whyNot(s, m.id) : null, help = workout ? helpFor(s, m.id) : null, other = not && planned ? standIn(s, m.id, s.workouts.find((w) => w.id === workout)?.moves.map((x) => x.id)) : null;
   if (not && planned && workout && !s.profile.onHold) return <Line testID={`today-${m.id}`} title={nameOf(m.id)} sub={`${not}.${other ? ` ${nameOf(other)} instead?` : ''}`} last={last} right={other ? <Pill ground label="Swap" testID={`fix-${m.id}`} spoken={`Do ${nameOf(other)} instead of ${nameOf(m.id)}`} onPress={() => change(`${nameOf(other)} instead of ${nameOf(m.id)}.`, (f) => swapMove(f, workout, planned.key, other))} /> : undefined} />;
   return <Line big testID={`today-${m.id}`} title={nameOf(m.id)} sub={[sayMove(m, s.profile.units), help].filter(Boolean).join('. ')} last={last} onPress={() => (planned && workout ? go('planned', { id: workout, key: planned.key }) : go('trend', { id: m.id }))} />;
 }

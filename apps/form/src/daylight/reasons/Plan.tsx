@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { movementById, movements, searchMovements } from '../../movements/data/movements';
-import { answerFor, fits, helpFor, insteadOf, whyNot } from '../../whole/core/care';
+import { answerFor, fits, helpFor, whyNot } from '../../whole/core/care';
 import { addDays, dateNumber, longDay, sayDay, shortDate, shortDay, TODAY, weekOf } from '../../whole/core/dates';
 import { addMove, countSets, moveWorkout, nameOf, plannedFrom, plural, removeMove, sayMove, setSets, swapMove, workoutOn } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -15,7 +15,7 @@ import { chart } from '../shared/tokens';
 import { Both, For, Inside, Leaf, Line, MoveLine, Part, Pill, Pills, Sets, Slider, useTone } from './parts';
 import { at, gutter } from './tokens';
 import { heading } from './Ready';
-import { adds, chaptersOf, FEW, fix, fixFor, mainFor, Name, options, reasonById, served, shiftInside, weekShare, weekStart, type Chapter, type Reason } from './why';
+import { adds, standIn, chaptersOf, FEW, fix, fixFor, mainFor, Name, options, reasonById, served, shiftInside, weekShare, weekStart, type Chapter, type Reason } from './why';
 
 export function Plan() {
   const { s, go } = useForm(), first = weekStart();
@@ -63,7 +63,7 @@ export function DayPage({ p }: { p: Params }) {
 function Group({ c, w }: { c: Chapter; w: Workout }) {
   const { s, go, change } = useForm(), styles = useStyles(), tone = useTone(c.reason), { c: color } = useLook(), locked = !!w.done, all = chaptersOf(s, w.moves).flatMap((x) => x.moves);
   return <View style={[styles.group, { backgroundColor: c.reason ? tone : color.quiet }]}><Txt role="sectionTitle" accessibilityRole="header" style={styles.groupName}>{heading(c.reason)}</Txt>
-    {c.moves.map((m, i) => { const at0 = all.indexOf(m), not = locked ? null : whyNot(s, m.id), other = not ? insteadOf(s, m.id, all.map((x) => x.id)) : null, name = nameOf(m.id); return <View key={m.key} style={styles.move}>
+    {c.moves.map((m, i) => { const at0 = all.indexOf(m), not = locked ? null : whyNot(s, m.id), other = not ? standIn(s, m.id, all.map((x) => x.id)) : null, name = nameOf(m.id); return <View key={m.key} style={styles.move}>
       <MoveLine bare id={m.id} testID={`move-${m.id}`} sub={not ? `${not}.` : sayMove(m, s.profile.units)} last={i === c.moves.length - 1} onPress={() => go(locked ? 'movement' : 'planned', locked ? { id: m.id } : { id: w.id, key: m.key })} plain
         right={other ? undefined : locked ? undefined : <View style={styles.order}><IconButton bare icon="arrow-up" label={`${name} earlier`} testID={`up-${m.id}`} disabled={!at0} onPress={() => change(`${name} is earlier now.`, (f) => shiftInside(f, w.id, m.key, -1))} /><IconButton bare icon="arrow-down" label={`${name} later`} testID={`down-${m.id}`} disabled={at0 === all.length - 1} onPress={() => change(`${name} is later now.`, (f) => shiftInside(f, w.id, m.key, 1))} /></View>} />
       {other ? <Pills><Pill ground testID={`fix-${m.id}`} label={`${nameOf(other)} instead`} onPress={() => change(`${nameOf(other)} instead of ${name}.`, (f) => swapMove(f, w.id, m.key, other))} /></Pills> : null}</View>; })}</View>;

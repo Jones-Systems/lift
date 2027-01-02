@@ -2,7 +2,7 @@
 // General exercise knowledge in plain words, not checked by a trainer or a clinician. Nothing here promises a result.
 import { movementById } from '../../movements/data/movements';
 import type { MovementItem } from '../../movements/contract';
-import { answerFor, avoids, suitable, type LimitId } from '../../whole/core/care';
+import { answerFor, avoids, insteadOf, suitable, type LimitId } from '../../whole/core/care';
 import { addDays, daysBetween, monday, shortDate, TODAY } from '../../whole/core/dates';
 import { addMove, carryLoad, lastTime, nameOf, nextWorkout, plannedFrom, plural, timesDone } from '../../whole/core/facts';
 import type { DoneMove, Facts, Live, PlannedMove, SetGoal, Workout } from '../../whole/core/types';
@@ -24,6 +24,8 @@ export const checks: Record<CheckId, Check> = {
 };
 /** What a check-in asks for, so it is never offered to someone it does not suit. */
 const asks: Partial<Record<CheckId, LimitId[]>> = { bags: ['grip', 'stand'], floor: ['floor', 'kneel'], bench: [], foot: ['balance'], steps: ['balance'] };
+/** Movements that take someone onto the floor, or nearly. Never pictured or offered when the floor is not for now. */
+const low = new Set(['split-squat', 'reverse-lunge', 'bird-dog', 'knee-push-up', 'push-up', 'floor-press', 'dead-bug', 'toe-taps', 'glute-bridge', 'bridge-march', 'single-leg-bridge', 'knee-plank', 'forearm-plank', 'plank-leg-lift', 'back-lift']);
 
 /* ---------------- reasons ---------------- */
 
@@ -32,28 +34,28 @@ type Adds = Record<string, readonly [much: 1 | 2 | 3, line: string]>;
 type Kind = { /** As someone would say it. */ title: string; /** Inside a sentence, after "for". */ about: string; /** Shown doing it, the closest first. */ leads: string[]; check: CheckId[]; adds: Adds };
 export const kinds: Record<string, Kind> = {
   stairs: { title: 'Stairs without stopping', about: 'the stairs', leads: ['step-up', 'standing-march', 'sit-to-stand'], check: ['chair', 'steps'], adds: {
-    'step-up': [3, 'Practices the step itself, one leg at a time.'], 'goblet-squat': [3, 'Works the legs that lift you up each step.'], 'sit-to-stand': [3, 'The same push, with a chair to help.'], 'bodyweight-squat': [3, 'Legs and hips, with only your own weight.'], 'single-leg-sit': [3, 'Each leg learns to lift you alone.'],
-    'split-squat': [2, 'One leg at a time, the way stairs ask.'], 'reverse-lunge': [2, 'Keeps you steady while one leg works.'], 'calf-raise': [2, 'The push off your back foot.'], 'single-leg-calf-raise': [2, 'The push off one foot.'], 'glute-bridge': [2, 'Your hips bring you up over each step.'], 'bridge-march': [2, 'Hips stay high while your feet take turns.'], 'single-leg-bridge': [2, 'Each hip does its own lifting.'], 'standing-march': [2, 'Lifting each knee, slowly.'], 'wall-sit': [2, 'Your thighs learn to keep going.'], 'single-leg-squat': [2, 'One leg lifts nearly all of you.'], 'side-leg-lift': [1, 'Keeps your hips level on one foot.'] } },
+    'step-up': [3, 'Practices the step itself, one leg at a time.'], 'goblet-squat': [3, 'Works the legs that lift you up each step.'], 'sit-to-stand': [3, 'The same push, with a chair to help.'], 'bodyweight-squat': [3, 'Legs and hips, with only your own weight.'], 'single-leg-sit': [3, 'Practices standing up on one leg.'],
+    'split-squat': [2, 'One leg at a time, the way stairs ask.'], 'reverse-lunge': [2, 'Keeps you steady while one leg works.'], 'calf-raise': [2, 'The push off your back foot.'], 'single-leg-calf-raise': [2, 'The push off one foot.'], 'glute-bridge': [2, 'Your hips bring you up over each step.'], 'bridge-march': [2, 'Hips stay high while your feet take turns.'], 'single-leg-bridge': [2, 'Works one hip at a time.'], 'standing-march': [2, 'Lifting each knee, slowly.'], 'wall-sit': [2, 'Practices holding on with your thighs.'], 'single-leg-squat': [2, 'One leg lifts nearly all of you.'], 'side-leg-lift': [1, 'Keeps your hips level on one foot.'] } },
   carry: { title: 'Carry it all in one trip', about: 'carrying', leads: ['suitcase-carry', 'hammer-curl', 'supported-row', 'standing-march'], check: ['bags', 'chair'], adds: {
     'suitcase-carry': [3, 'Practices walking with a weight in one hand.'], 'dumbbell-hinge': [3, 'Picking the bags up off the floor.'], 'supported-row': [3, 'The back and arms that hold the bags.'], 'bent-over-row': [3, 'Back and arms, with nothing to lean on.'],
-    'hip-hinge': [2, 'The bend you use to pick bags up.'], 'hammer-curl': [2, 'Thumbs on top, the way you hold a bag.'], 'bicep-curl': [2, 'Lifting the bags onto the counter.'], 'overhead-press': [2, 'Putting things away up high.'], 'forearm-plank': [2, 'Keeps your middle firm under a load.'], 'knee-plank': [2, 'Keeps your middle firm under a load.'], 'standing-march': [1, 'Slow, steady steps.'], 'reverse-fly': [1, 'Keeps your shoulders back as you carry.'], 'side-raise': [1, 'Shoulders that don’t tire first.'] } },
-  floor: { title: 'Get down to the floor and up again', about: 'the floor', leads: ['split-squat', 'sit-to-stand'], check: ['floor', 'chair'], adds: {
+    'hip-hinge': [2, 'The bend you use to pick bags up.'], 'hammer-curl': [2, 'Thumbs on top, the way you hold a bag.'], 'bicep-curl': [2, 'Lifting the bags onto the counter.'], 'overhead-press': [2, 'Putting things away up high.'], 'forearm-plank': [2, 'Keeps your middle firm under a load.'], 'knee-plank': [2, 'Keeps your middle firm under a load.'], 'standing-march': [1, 'Slow, steady steps.'], 'reverse-fly': [1, 'Keeps your shoulders back as you carry.'], 'side-raise': [1, 'Works the tops of your shoulders.'] } },
+  floor: { title: 'Get down to the floor and up again', about: 'the floor', leads: ['split-squat', 'sit-to-stand', 'incline-push-up', 'wall-push-up'], check: ['floor', 'chair', 'wall'], adds: {
     'split-squat': [3, 'One knee down, and up again.'], 'reverse-lunge': [3, 'Stepping back, down, and up again.'], 'bird-dog': [3, 'Steady on hands and knees, the halfway point.'], 'incline-push-up': [3, 'Pushing yourself up, with a bench to help.'], 'knee-push-up': [3, 'Pushing yourself up from your knees.'], 'push-up': [3, 'Pushing yourself up off the floor.'],
-    'sit-to-stand': [2, 'The last part: from low to standing.'], 'wall-push-up': [2, 'The same push, standing up.'], 'floor-press': [2, 'Arms that can push the floor away.'], 'dead-bug': [2, 'Keeps your back steady as you turn over.'], 'triceps-kickback': [2, 'The arms that help you push up.'], 'goblet-squat': [2, 'From low to standing, with a weight.'], 'bodyweight-squat': [2, 'From low to standing.'], 'toe-taps': [1, 'Keeps your back settled as you move.'], 'glute-bridge': [1, 'Lifting your hips off the floor.'], 'knee-plank': [1, 'Holds your middle steady.'] } },
+    'sit-to-stand': [2, 'The last part: from low to standing.'], 'wall-push-up': [2, 'The same push, standing up.'], 'floor-press': [2, 'Works the arms that push you up.'], 'dead-bug': [2, 'Keeps your back steady as you turn over.'], 'triceps-kickback': [2, 'The arms that help you push up.'], 'goblet-squat': [2, 'From low to standing, with a weight.'], 'bodyweight-squat': [2, 'From low to standing.'], 'toe-taps': [1, 'Keeps your back settled as you move.'], 'glute-bridge': [1, 'Lifting your hips off the floor.'], 'knee-plank': [1, 'Holds your middle steady.'] } },
   pushup: { title: 'My first full push-up', about: 'a full push-up', leads: ['push-up', 'incline-push-up', 'wall-push-up'], check: ['bench', 'wall'], adds: {
-    'push-up': [3, 'The thing itself.'], 'knee-push-up': [3, 'All of it, with your knees down to help.'], 'incline-push-up': [3, 'The same push, with less of your weight.'], 'wall-push-up': [3, 'The same push, standing up.'], 'floor-press': [2, 'The same push, lying on your back.'], 'forearm-plank': [2, 'Holds the straight line a push-up needs.'], 'knee-plank': [2, 'Holds the line, with your knees down.'], 'plank-leg-lift': [2, 'Holds the line while a foot lifts.'], 'triceps-kickback': [2, 'The backs of your arms finish the push.'], 'overhead-press': [1, 'Shoulders that can take your weight.'], 'overhead-triceps': [1, 'The backs of your arms finish the push.'], 'dead-bug': [1, 'Keeps your hips from sagging.'] } },
+    'push-up': [3, 'The thing itself.'], 'knee-push-up': [3, 'All of it, with your knees down to help.'], 'incline-push-up': [3, 'The same push, with less of your weight.'], 'wall-push-up': [3, 'The same push, standing up.'], 'floor-press': [2, 'The same push, lying on your back.'], 'forearm-plank': [2, 'Holds the straight line a push-up needs.'], 'knee-plank': [2, 'Holds the line, with your knees down.'], 'plank-leg-lift': [2, 'Holds the line while a foot lifts.'], 'triceps-kickback': [2, 'The backs of your arms finish the push.'], 'overhead-press': [1, 'Works your shoulders, which share the push.'], 'overhead-triceps': [1, 'The backs of your arms finish the push.'], 'dead-bug': [1, 'Keeps your hips from sagging.'] } },
   tennis: { title: 'Back to tennis', about: 'tennis', leads: ['reverse-lunge', 'side-leg-lift', 'bodyweight-squat'], check: ['foot', 'chair'], adds: {
-    'reverse-lunge': [3, 'Stepping out for a ball and coming back.'], 'split-squat': [3, 'Getting low, one leg forward.'], 'side-leg-lift': [3, 'Pushing off to the side.'], 'single-leg-deadlift': [3, 'Reaching low on one leg.'], 'single-leg-calf-raise': [3, 'Staying light on your toes.'], 'calf-raise': [2, 'Staying light on your toes.'], 'goblet-squat': [2, 'Staying low between shots.'], 'bodyweight-squat': [2, 'Staying low between shots.'], 'reverse-fly': [2, 'The back of your shoulder slows each swing.'], 'bent-over-row': [2, 'A strong back behind each swing.'], 'supported-row': [2, 'A strong back behind each swing.'], 'forearm-plank': [2, 'Your middle passes the power along.'], 'dead-bug': [1, 'Arms and legs working across your body.'], 'step-up': [1, 'One leg at a time.'] } },
+    'reverse-lunge': [3, 'Stepping out for a ball and coming back.'], 'split-squat': [3, 'Getting low, one leg forward.'], 'side-leg-lift': [3, 'Pushing off to the side.'], 'single-leg-deadlift': [3, 'Reaching low on one leg.'], 'single-leg-calf-raise': [3, 'Staying light on your toes.'], 'calf-raise': [2, 'Staying light on your toes.'], 'goblet-squat': [2, 'Staying low between shots.'], 'bodyweight-squat': [2, 'Staying low between shots.'], 'reverse-fly': [2, 'The back of your shoulder slows each swing.'], 'bent-over-row': [2, 'Works the back behind each swing.'], 'supported-row': [2, 'Works the back behind each swing.'], 'forearm-plank': [2, 'Your middle passes the power along.'], 'dead-bug': [1, 'Arms and legs working across your body.'], 'step-up': [1, 'One leg at a time.'] } },
   hike: { title: 'A long hike with energy left', about: 'long hikes', leads: ['step-up', 'standing-march', 'bodyweight-squat'], check: ['steps', 'chair'], adds: {
-    'step-up': [3, 'The climb, one step at a time.'], 'goblet-squat': [3, 'Legs that keep lifting you.'], 'reverse-lunge': [3, 'Stepping down with control.'], 'split-squat': [2, 'One leg at a time.'], 'glute-bridge': [2, 'Hips that push you uphill.'], 'dumbbell-hinge': [2, 'The backs of your legs, for uphill.'], 'single-leg-calf-raise': [2, 'Each push off the ground.'], 'calf-raise': [2, 'Each push off the ground.'], 'single-leg-deadlift': [2, 'Balance on uneven ground.'], 'standing-march': [2, 'Slow, steady steps.'], 'suitcase-carry': [2, 'Walking with a load.'], 'bent-over-row': [1, 'A back that holds a pack.'], 'forearm-plank': [1, 'A middle that holds a pack.'] } },
+    'step-up': [3, 'The climb, one step at a time.'], 'goblet-squat': [3, 'Works the legs you climb with.'], 'reverse-lunge': [3, 'Stepping down with control.'], 'split-squat': [2, 'One leg at a time.'], 'glute-bridge': [2, 'Works the hips you climb with.'], 'dumbbell-hinge': [2, 'The backs of your legs, for uphill.'], 'single-leg-calf-raise': [2, 'Each push off the ground.'], 'calf-raise': [2, 'Each push off the ground.'], 'single-leg-deadlift': [2, 'Balance on uneven ground.'], 'standing-march': [2, 'Slow, steady steps.'], 'suitcase-carry': [2, 'Walking with a load.'], 'bent-over-row': [1, 'Works the back that holds a pack.'], 'forearm-plank': [1, 'Works the middle that holds a pack.'] } },
   kids: { title: 'Pick the kids up and keep playing', about: 'the kids', leads: ['dumbbell-hinge', 'goblet-squat', 'bodyweight-squat', 'sit-to-stand'], check: ['chair'], adds: {
-    'dumbbell-hinge': [3, 'Lifting someone up from the floor.'], 'goblet-squat': [3, 'Standing up while you hold someone close.'], 'hip-hinge': [2, 'Bending down with a long back.'], 'supported-row': [2, 'Arms that can hold on.'], 'bent-over-row': [2, 'Arms and back that can hold on.'], 'bicep-curl': [2, 'Bringing someone up to your shoulder.'], 'split-squat': [2, 'Down to play, and up again.'], 'overhead-press': [2, 'Up in the air.'], 'bird-dog': [1, 'Playing on hands and knees.'], 'dead-bug': [1, 'Keeps your back steady.'], 'suitcase-carry': [2, 'Walking with a weight on one side.'] } },
+    'dumbbell-hinge': [3, 'Lifting someone up from the floor.'], 'goblet-squat': [3, 'Standing up while you hold someone close.'], 'hip-hinge': [2, 'Bending down with a long back.'], 'supported-row': [2, 'Works the arms and back you hold with.'], 'bent-over-row': [2, 'Works the arms and back you hold with.'], 'bicep-curl': [2, 'Bringing someone up to your shoulder.'], 'split-squat': [2, 'Down to play, and up again.'], 'overhead-press': [2, 'Practices lifting up high.'], 'bird-dog': [1, 'Playing on hands and knees.'], 'dead-bug': [1, 'Keeps your back steady.'], 'suitcase-carry': [2, 'Walking with a weight on one side.'] } },
   reach: { title: 'Lift my own bag into the overhead bin', about: 'reaching up', leads: ['overhead-press', 'side-raise', 'calf-raise'], check: ['wall', 'chair'], adds: {
     'overhead-press': [3, 'The lift itself, from your shoulders up.'], 'overhead-triceps': [2, 'Holding steady with your arms up.'], 'side-raise': [2, 'The tops of your shoulders.'], 'bicep-curl': [2, 'Getting the bag up to your chest.'], 'dumbbell-hinge': [2, 'Getting the bag off the floor.'], 'calf-raise': [2, 'The last inch, up on your toes.'], 'incline-push-up': [2, 'Pushing something away from you.'], 'goblet-squat': [1, 'Legs start every lift.'], 'supported-row': [1, 'Keeps your shoulders steady.'], 'forearm-plank': [1, 'Keeps your back from arching.'] } },
   garden: { title: 'A whole afternoon in the garden', about: 'the garden', leads: ['hip-hinge', 'split-squat', 'sit-to-stand'], check: ['chair'], adds: {
     'hip-hinge': [3, 'Bending from your hips, again and again.'], 'dumbbell-hinge': [3, 'Lifting soil and pots.'], 'split-squat': [3, 'One knee down, and up again.'], 'bird-dog': [2, 'Reaching from hands and knees.'], 'supported-row': [2, 'Pulling and digging.'], 'bent-over-row': [2, 'Pulling and digging.'], 'goblet-squat': [2, 'Low, and up again.'], 'sit-to-stand': [2, 'Low, and up again.'], 'suitcase-carry': [2, 'Carrying a full watering can.'], 'glute-bridge': [1, 'Hips that share the work with your back.'] } },
   steady: { title: 'Steady on one foot', about: 'balance', leads: ['single-leg-calf-raise', 'side-leg-lift', 'standing-march'], check: ['foot', 'chair'], adds: {
-    'single-leg-deadlift': [3, 'Balance, with a reach.'], 'side-leg-lift': [3, 'The hip that keeps you level.'], 'single-leg-calf-raise': [3, 'A strong foot and ankle.'], 'standing-march': [3, 'One foot, then the other, slowly.'], 'reverse-lunge': [2, 'Steady through a long step.'], 'step-up': [2, 'A moment on one leg, each time.'], 'split-squat': [2, 'Steady with your feet apart.'], 'calf-raise': [2, 'Strong ankles.'], 'bird-dog': [2, 'Steady from your middle out.'], 'suitcase-carry': [2, 'Walking straight with a weight on one side.'], 'dead-bug': [1, 'Steady from your middle out.'] } },
+    'single-leg-deadlift': [3, 'Balance, with a reach.'], 'side-leg-lift': [3, 'Works the side of the hip you stand on.'], 'single-leg-calf-raise': [3, 'Works your foot and ankle, one at a time.'], 'standing-march': [3, 'One foot, then the other, slowly.'], 'reverse-lunge': [2, 'Steady through a long step.'], 'step-up': [2, 'A moment on one leg, each time.'], 'split-squat': [2, 'Steady with your feet apart.'], 'calf-raise': [2, 'Works your ankles.'], 'bird-dog': [2, 'Steady from your middle out.'], 'suitcase-carry': [2, 'Walking straight with a weight on one side.'], 'dead-bug': [1, 'Steady from your middle out.'] } },
 };
 export type KindId = keyof typeof kinds;
 /** Someone's own choice: one of the kinds, in its words or theirs. */
@@ -62,7 +64,7 @@ export type Reason = { id: string; kind: string; title: string; /** "the stairs"
 export type Checked = { reason: string; check: CheckId; date: string; n: number };
 export type Mine = {
   picks: Pick[]; checked: Checked[];
-  /** Chapters whose word was shown in this workout. */ heard: string[]; /** A short session for one reason. */ only: string | null; /** The day someone passed on a check-in. */ later: string | null;
+  /** A short session for one reason. */ only: string | null; /** The day someone passed on a check-in. */ later: string | null;
 };
 /** Three tones that never mean anything on their own: the words are always there too. */
 const tones: [Wash, Wash][] = [['aqua', 'aquaDeep'], ['sun', 'glow'], ['leaf', 'leaf']];
@@ -74,7 +76,7 @@ const sampleChecks: Checked[] = ([
   ['floor', 'floor', '2026-10-28', 4], ['floor', 'floor', '2026-11-23', 4], ['floor', 'floor', '2026-12-21', 6],
   ['tennis', 'foot', '2026-11-04', 18], ['tennis', 'foot', '2026-12-16', 27], ['pushup', 'bench', '2026-11-11', 5], ['pushup', 'bench', '2026-12-18', 9],
 ] as const).map(([reason, check, date, n]) => ({ reason, check, date, n }));
-export const first: Mine = { picks: [{ id: 'stairs', kind: 'stairs' }, { id: 'carry', kind: 'carry' }, { id: 'floor', kind: 'floor' }], checked: sampleChecks, heard: [], only: null, later: null };
+export const first: Mine = { picks: [{ id: 'stairs', kind: 'stairs' }, { id: 'carry', kind: 'carry' }, { id: 'floor', kind: 'floor' }], checked: sampleChecks, only: null, later: null };
 type Has = Part<Facts, 'areas' | 'sessions'>; type Part<T, K extends keyof T> = { [P in K]: T[P] };
 /** What this version keeps. Someone new has chosen nothing yet. */
 export const keptBy = (f: Has): Mine => ({ ...first, ...(f.areas.reasons || f.sessions.length ? null : { picks: [], checked: [] }), ...(f.areas.reasons as Partial<Mine> | undefined) });
@@ -97,13 +99,17 @@ export const served = (f: Has, id: string): Reason[] => reasonsOf(f).filter((r) 
 export const mainFor = (f: Has, id: string): Reason | null => served(f, id)[0] ?? null;
 
 type Who = Parameters<typeof answerFor>[0];
-const fine = (f: Who, id: string) => ['yes', 'help'].includes(answerFor(f, id).is);
+const offFloor = (f: Part<Facts, 'profile'>) => avoids(f, 'floor') || avoids(f, 'kneel');
+const fine = (f: Who, id: string) => ['yes', 'help'].includes(answerFor(f, id).is) && !(low.has(id) && avoids(f, 'floor'));
 /** The person in this reason's picture. Never shown doing something they told us they can’t. */
-export const leadOf = (f: Who, r: Reason): string => kinds[r.kind].leads.find((id) => fine(f, id)) ?? Object.keys(kinds[r.kind].adds).find((id) => fine(f, id)) ?? kinds[r.kind].leads[0];
-export const checkFor = (f: Part<Facts, 'profile'>, r: Reason): Check => checks[kinds[r.kind].check.find((id) => !(asks[id] ?? []).some((x) => avoids(f, x))) ?? 'wall'];
+export const leadOf = (f: Who, r: Reason): string => kinds[r.kind].leads.find((id) => fine(f, id)) ?? Object.keys(kinds[r.kind].adds).find((id) => fine(f, id)) ?? (['standing-march', 'calf-raise', 'wall-push-up', 'bicep-curl', 'sit-to-stand'].find((id) => fine(f, id)) ?? 'calf-raise');
+const canDo = (f: Who, id: CheckId) => !(asks[id] ?? []).some((x) => avoids(f, x)) && fine(f, checks[id].move);
+/** The check-in that fits this reason and this person. Null when none does, and then none is offered. */
+export const checkThatFits = (f: Who, r: Reason): Check | null => { const id = kinds[r.kind].check.find((x) => canDo(f, x)) ?? (['wall', 'chair', 'foot'] as const).find((x) => canDo(f, x)); return id ? checks[id] : null; };
+export const checkFor = (f: Who, r: Reason): Check => checkThatFits(f, r) ?? checks[kinds[r.kind].check[0]];
 /** A reason whose own movement is one of the things someone can’t or would rather not do. Said kindly, and worked around. */
 export function around(f: Facts, r: Reason): string | null {
-  if (r.kind === 'floor' && avoids(f, 'floor')) return 'You told us the floor is not for now, so nothing here asks you to get down. These build the same legs and arms, standing or at a chair.';
+  if (r.kind === 'floor' && offFloor(f)) return 'You told us the floor is not for now, so nothing here asks you to get down. These build the same legs and arms, standing or at a chair.';
   if (r.kind === 'carry' && avoids(f, 'grip')) return 'You told us holding weights is hard, so these build the same back and middle without them.';
   if ((r.kind === 'steady' || r.kind === 'tennis') && avoids(f, 'balance')) return 'You told us one foot is hard, so these keep both feet down.';
   return null;
@@ -113,7 +119,12 @@ export function around(f: Facts, r: Reason): string | null {
 export function options(f: Facts, r: Reason, taken: readonly string[] = []): MovementItem[] {
   const known = new Set([...f.sessions, ...f.workouts].flatMap((s) => s.moves.map((m) => m.id))), gear = new Set<string>(['chair', 'wall', 'step', ...[...known].flatMap((id) => movementById[id]?.gear ?? [])]);
   const score = (m: MovementItem) => much(r, m.id) * 4 + (known.has(m.id) ? 2 : 0) - (m.level > 2 && !known.has(m.id) ? m.level * 2 : 0) - (m.gear.every((g) => gear.has(g)) ? 0 : 5);
-  return suitable(f).filter((m) => much(r, m.id) && !taken.includes(m.id)).sort((a, b) => score(b) - score(a));
+  return suitable(f).filter((m) => much(r, m.id) && !taken.includes(m.id) && !(low.has(m.id) && avoids(f, 'floor'))).sort((a, b) => score(b) - score(a));
+}
+
+/** What to do instead of a movement that no longer suits: another for the same reason first, never a harder one. */
+export function standIn(f: Facts, id: string, taken: readonly string[] = []): string | null {
+  const r = mainFor(f, id), level = Math.max(2, movementById[id]?.level ?? 2); return (r && options(f, r, [id, ...taken]).find((m) => m.level <= level)?.id) ?? insteadOf(f, id, [...taken]);
 }
 
 /* ---------------- chapters ---------------- */
@@ -182,7 +193,7 @@ export const WEEKS = 3;
 /** Offered every few weeks, for the reason that has waited longest. Never on a day someone passed on it. */
 export function due(f: Facts): Reason | null {
   const k = keptBy(f); if (f.profile.onHold || k.later === TODAY) return null;
-  const waiting = reasonsOf(f).map((r) => ({ r, last: line(f, r).at(-1)?.date ?? '' })).filter((x) => !x.last || daysBetween(x.last, TODAY) >= WEEKS * 7).sort((a, b) => a.last.localeCompare(b.last));
+  const waiting = reasonsOf(f).filter((r) => checkThatFits(f, r)).map((r) => ({ r, last: line(f, r).at(-1)?.date ?? '' })).filter((x) => !x.last || daysBetween(x.last, TODAY) >= WEEKS * 7).sort((a, b) => a.last.localeCompare(b.last));
   return waiting[0]?.r ?? null;
 }
 export const againOn = (date: string) => addDays(date, WEEKS * 7);

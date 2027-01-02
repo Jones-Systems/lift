@@ -74,10 +74,11 @@ function Tag({ r, words }: { r: Reason; words: string }) { const styles = useSty
 /* ---------------- a log ---------------- */
 
 /** "Set 1   10 reps   25 lb", one line for each set. */
-export function Sets({ id, sets, now, onPick }: { id: string; sets: readonly SetGoal[]; /** The one someone is on. */ now?: number; onPick?: (i: number) => void }) {
+export function Sets({ id, sets, now, onPick, small }: { id: string; sets: readonly SetGoal[]; /** Beside a person. */ small?: boolean; /** The one someone is on. */ now?: number; onPick?: (i: number) => void }) {
   const styles = useStyles(), { s } = useForm(), { roomy } = useLook();
   return <View>{sets.map((set, i) => {
     const words = saySet(set, id, s.profile.units), on = i === now, inside = roomy ? <Txt role={on ? 'bodyStrong' : 'body'} digits style={styles.grow}>{`Set ${i + 1}: ${words}`}</Txt> : <><Txt role="meta" tone="soft" digits style={at.setNo}>{`Set ${i + 1}`}</Txt><Txt role={on ? 'bodyStrong' : 'body'} digits style={at.setAmount}>{sayAmount(set)}</Txt><Txt role={on ? 'bodyStrong' : 'body'} digits style={styles.grow}>{sayLoad(set, id, s.profile.units)}</Txt></>;
+    if (small && !roomy) return <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${words}`} style={styles.setSmall}><Txt role="meta" tone="soft" digits style={at.setNoSmall}>{`Set ${i + 1}`}</Txt><Txt role={on ? 'bodyStrong' : 'meta'} digits style={styles.grow}>{words}</Txt></View>;
     return onPick ? <Tap key={i} testID={`set-${i + 1}`} label={`Change set ${i + 1}, ${words}`} open={on} onPress={() => onPick(i)} style={[styles.setTap, on && styles.setOn]}>{inside}<Icon name={on ? 'chevron-up' : 'pencil'} tone="soft" box={size.iconSmall} /></Tap> : <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${words}`} style={styles.set}>{inside}</View>;
   })}</View>;
 }
@@ -124,9 +125,9 @@ export const ClimbDates = ({ points }: { points: readonly Checked[] }) => (point
 /* ---------------- sheets ---------------- */
 
 /** What goes inside a sheet. The frame draws the sheet, its title and its way out. */
-export function Inside({ children, foot, testID }: { children: ReactNode; foot?: ReactNode; testID?: string }) {
+export function Inside({ children, foot, testID, flush }: { children: ReactNode; foot?: ReactNode; testID?: string; /** Bands run from edge to edge, and the last one to the end. */ flush?: boolean }) {
   const styles = useStyles(), { bottom } = useSpot();
-  return <><ScrollView testID={testID} keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={[styles.sheetBody, { paddingBottom: foot ? space.s16 : bottom + space.s16 }]}>{children}</ScrollView>{foot ? <View style={[styles.sheetFoot, { paddingBottom: bottom + space.s8 }]}>{foot}</View> : null}</>;
+  return <><ScrollView testID={testID} keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={flush ? undefined : [styles.sheetBody, { paddingBottom: foot ? space.s16 : bottom + space.s16 }]}>{children}</ScrollView>{foot ? <View style={[styles.sheetFoot, { paddingBottom: bottom + space.s8 }]}>{foot}</View> : null}</>;
 }
 export const Both = ({ children }: { children: ReactNode }) => { const { roomy } = useLook(), styles = useStyles(); return <View style={roomy ? styles.stack : styles.both}>{children}</View>; };
 export { Button };
@@ -140,7 +141,7 @@ const useStyles = makeStyles(({ c, roomy, short }) => ({
   pillWords: { flexShrink: 1 }, pill: { ...at.pill, maxWidth: '100%', paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, backgroundColor: c.quiet }, pillWhite: { backgroundColor: c.panel }, pillOn: { backgroundColor: c.action }, pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   line: { ...at.rowPad, minHeight: size.target + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, lineUnder: { borderBottomWidth: at.line, borderBottomColor: c.line }, rightWords: { flexShrink: 0 },
   fors: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, tag: { paddingHorizontal: space.s12, paddingVertical: space.s4, borderRadius: size.small },
-  set: { ...at.logLine, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setTap: { minHeight: size.target, paddingHorizontal: space.s12, marginHorizontal: -space.s12, borderRadius: size.small, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setOn: { backgroundColor: c.quiet },
+  setSmall: { ...at.logSmall, flexDirection: 'row', alignItems: 'center' }, set: { ...at.logLine, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setTap: { minHeight: size.target, paddingHorizontal: space.s12, marginHorizontal: -space.s12, borderRadius: size.small, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setOn: { backgroundColor: c.quiet },
   strip: { ...(short ? at.stripShort : at.strip), minHeight: short ? at.stripShort.height : at.strip.height, ...(roomy && { height: 'auto' as const }), backgroundColor: c.quiet, flexDirection: 'row', alignItems: 'center' }, cell: { flex: 1, alignSelf: 'stretch', minHeight: size.buttonSmall, alignItems: 'center', justifyContent: 'center' },
   mid: { ...(short ? at.stripMidShort : at.stripMid), ...(roomy && { height: 'auto' as const, flex: 2 }), backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', ...lift.low }, midWords: { flexDirection: 'row', alignItems: roomy ? 'center' : 'baseline', flexWrap: roomy ? 'wrap' : 'nowrap', justifyContent: 'center' },
   climb: { height: at.chart.height, marginTop: roomy ? space.s24 : 0 }, tagAt: { position: 'absolute', width: at.chart.tagWide, alignItems: 'center' }, tagStart: { alignItems: 'flex-start', paddingLeft: space.s16 }, tagEnd: { alignItems: 'flex-end', paddingRight: space.s12 }, between: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s8 },

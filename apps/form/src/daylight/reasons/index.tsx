@@ -5,6 +5,7 @@ import { TODAY } from '../../whole/core/dates';
 import type { Screens } from '../../whole/core/screen';
 import type { Facts } from '../../whole/core/types';
 import type { Version } from '../shared/version';
+import { liveStates } from '../../whole/areas/people/live';
 import { Frame } from './Frame';
 import { Finish } from './Finish';
 import { Home } from './Home';
@@ -14,6 +15,7 @@ import { AddMove, DayPage, MoveDay, Plan, Planned } from './Plan';
 import { Progress, SessionPage, Trend } from './Progress';
 import { Ready } from './Ready';
 import { CheckIn, Reason, Reasons } from './Reason';
+import { LiveGuide, LiveMic } from './Live';
 import { Workout } from './Workout';
 import { Change, Cues, Pause } from './WorkoutSheets';
 import { keep, liveChapters, toBegin, type Pick } from './why';
@@ -24,16 +26,19 @@ const without = (limit: string) => (f: Facts): Facts => { let x: Facts = { ...f,
 
 /* ---------------- a workout, at each of its moments ---------------- */
 
-const open = (f: Facts): Facts => { const w = todays(f); return f.live || !w ? f : beginWorkout(keep(f, { heard: [], only: null }), { ...w, moves: toBegin(f, w) }, now() - 4 * 60_000); };
-const quiet = (f: Facts) => (f.live ? keep(f, { heard: liveChapters(f, f.live).map((c) => c.key) }) : f);
+const open = (f: Facts): Facts => { const w = todays(f); return f.live || !w ? f : beginWorkout(keep(f, { only: null }), { ...w, moves: toBegin(f, w) }, now() - 4 * 60_000); };
 const seen = (f: Facts) => (f.live ? f.live.moves.reduce((x, m) => markSeen(x, m.key), f) : f);
 const sets = (n: number) => (f: Facts) => { let x = open(f); for (let i = 0; i < n && x.live && x.live.at < x.live.moves.length; i += 1) x = endRest(logSet(x, now())); return x; };
 const ended = (n: number) => (f: Facts) => { const x = sets(n)(f); return finishWorkout(x.live ? { ...x, live: { ...x.live, startedAt: now() - 34 * 60_000 } } : x, now()); };
-const hold = (f: Facts) => { const x = quiet(open(f)), live = x.live!; return { ...x, live: { ...live, moves: [{ key: 'hold', id: 'forearm-plank', sets: [{ secs: 30, load: null }, { secs: 30, load: null }] }, ...live.moves], draft: { secs: 30, load: null }, seen: ['hold'] } }; };
+/** The sets before the last one of the first reason. */
+const lastOfFirst = (f: Facts) => { const x = open(f), c = x.live ? liveChapters(x, x.live)[0] : undefined; return Math.max(0, (c?.moves.reduce((n, m) => n + m.sets.length, 0) ?? 1) - 1); };
+/** The shared coach's ready-made moments, on this version's own workout. */
+const live = Object.fromEntries(Object.entries(liveStates).map(([id, make]) => [id, (f: Facts) => make(open(f))]));
+const hold = (f: Facts) => { const x = open(f), live = x.live!; return { ...x, live: { ...live, moves: [{ key: 'hold', id: 'forearm-plank', sets: [{ secs: 30, load: null }, { secs: 30, load: null }] }, ...live.moves], draft: { secs: 30, load: null }, seen: ['hold'] } }; };
 
 const screens: Screens = {
   today: { title: 'Today', Component: Home, place: 'tab', states: {
-    done: ended(40), off: (f) => ({ ...f, workouts: f.workouts.filter((w) => w.date !== TODAY) }), hold: (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), during: (f) => quiet(sets(4)(f)),
+    done: ended(40), off: (f) => ({ ...f, workouts: f.workouts.filter((w) => w.date !== TODAY) }), hold: (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), during: (f) => (sets(4)(f)),
     one: pick('stairs'), none: pick(), fit: pick('pushup', 'tennis'), floor: without('floor'), long: picked({ id: 'own-a', kind: 'kids', title: 'Chase the grandchildren around the park and still cook dinner' }, { id: 'carry', kind: 'carry' }, { id: 'own-b', kind: 'reach', title: 'Put the kayak back on the roof without asking anyone' }),
     old: (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'] } }),
   } },
@@ -41,9 +46,11 @@ const screens: Screens = {
   reasons: { title: 'Your reasons', Component: Reasons, place: 'page', tab: 'today', states: { none: pick() } },
   'check-in': { title: 'Check-in', Component: CheckIn, place: 'cover', sample: { reason: 'stairs' } },
   ready: { title: 'Ready to start?', Component: Ready, place: 'sheet', sample: { id: 'w1-full' } },
-  workout: { title: 'Workout', Component: Workout, place: 'cover', states: { start: open, person: (f) => quiet(open(f)), cues: (f) => seen(quiet(sets(1)(f))), rest: (f) => seen(quiet(logSet(sets(1)(f), now()))), chapter: (f) => logSet(sets(2)(f), now()), timed: hold, last: (f) => seen(quiet(sets(12)(f))), all: (f) => quiet(sets(40)(f)) } },
-  change: { title: 'Change this workout', Component: Change, place: 'sheet', under: 'workout', states: { start: (f) => seen(quiet(sets(4)(f))) } },
-  pause: { title: 'Paused', Component: Pause, place: 'sheet', under: 'workout', states: { start: (f) => seen(quiet(sets(4)(f))) } },
+  workout: { title: 'Workout', Component: Workout, place: 'cover', states: { start: open, person: open, cues: (f) => seen(sets(1)(f)), rest: (f) => seen(logSet(sets(1)(f), now())), chapter: (f) => logSet(sets(lastOfFirst(f))(f), now()), timed: hold, last: (f) => seen(sets(12)(f)), all: sets(40), ...live } },
+  'live-guide': { title: 'What Coach can do', Component: LiveGuide, place: 'sheet', under: 'workout', states: { start: live['live-guide'] } },
+  'live-mic': { title: 'How Coach hears you', Component: LiveMic, place: 'sheet', under: 'workout', states: { start: live.live, always: live['live-always'], refused: live['live-refused'] } },
+  change: { title: 'Change this workout', Component: Change, place: 'sheet', under: 'workout', states: { start: (f) => seen((sets(4)(f))) } },
+  pause: { title: 'Paused', Component: Pause, place: 'sheet', under: 'workout', states: { start: (f) => seen((sets(4)(f))) } },
   cues: { title: 'Your cues', Component: Cues, place: 'sheet', under: 'movement', sample: { id: 'goblet-squat' } },
   finish: { title: 'Finished', Component: Finish, place: 'cover', states: { start: ended(40), early: ended(4) } },
   plan: { title: 'Your plan', Component: Plan, place: 'tab', states: { thin: pick('stairs', 'hike', 'carry') } },
