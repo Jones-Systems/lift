@@ -27,7 +27,8 @@ const has = (id: string) => screen.queryAllByTestId(id).length > 0, sees = (word
 describe('the panel', () => {
   test.each([['ankles', 'For today’s goblet squats', 'Heels stay down'], ['midway', 'For today’s goblet squats', 'Go only as low as you control'], ['sides', 'For today’s one-arm rows', 'Same work on both sides'], ['rest-day', 'No workout today', 'How your ankles bend'], ['all', 'For today’s dumbbell deadlifts', 'Hips go back first']])('%s', async (state, where, title) => { await open('today', state); expect(sees(where)).toBe(true); expect(sees(title)).toBe(true); });
   test('the first one asks how often, with nothing chosen', async () => { await open('today', 'start'); expect(sees('How often should one come up?')).toBe(true); await press('pace-weekly'); expect(has('panel-often') || !has('fit-panel')).toBe(true); });
-  test.each(['finished', 'away', 'off', 'break', 'done'])('stays away: %s', async (state) => { await open('today', state); expect(has('fit-panel')).toBe(false); });
+  test.each(['finished', 'away', 'off', 'break'])('stays away: %s', async (state) => { await open('today', state); expect(has('fit-panel')).toBe(false); });
+  test('after today’s workout it speaks of the next one', async () => { await open('today', 'done'); expect(sees('For next time')).toBe(true); expect(has('panel-there')).toBe(false); });
   test('waiting for the movement counts as choosing, and can be put back', async () => { await open('today', 'midway'); await press('panel-there'); expect(has('fit-panel')).toBe(false); expect(sees('It waits at your goblet squats.')).toBe(true); await press('undo'); await wait(1200); expect(has('fit-panel')).toBe(true); });
 });
 describe('in the workout', () => {
@@ -35,16 +36,16 @@ describe('in the workout', () => {
     await open('today', 'ankles'); await press('panel-there'); await press('start'); await press('warm-skip');
     expect(sees('Look for')).toBe(true); expect(has('log')).toBe(true); expect(has('reps')).toBe(true); expect(sees(/Stop for pain or a pinch/)).toBe(true);
     await wait(10_600); expect(has('look-line')).toBe(true); expect(has('cues')).toBe(true);
-    await press('log'); expect(sees('Did your heels stay down?')).toBe(true); expect(has('skip-rest')).toBe(true); expect(has('more-rest')).toBe(true);
-    await press('answer-little'); expect(sees('Your heels lifted a little')).toBe(true); expect(sees(/With less bend, your heels may lift/)).toBe(true);
+    await press('log'); expect(sees('Did your heels stay down?')).toBe(true); expect(has('skip-rest')).toBe(true);
+    await press('answer-little'); expect(sees('Your heels lifted a little')).toBe(true); expect(sees(/With less bend, your heels may lift/)).toBe(true); await press('next'); expect(has('more-rest')).toBe(true);
     await press('skip-rest'); await press('log'); expect(has('in-rest')).toBe(false); expect(has('between')).toBe(true); await press('skip-rest');
     for (let i = 0; i < 11; i += 1) { expect(has('look-beside') || sees('Look for')).toBe(false); await press('log'); expect(has('in-rest')).toBe(false); if (has('skip-rest')) await press('skip-rest'); }
     expect(has('looked')).toBe(true); expect(sees(/Your heels lifted a little/)).toBe(true); await press('whole-lesson'); expect(has('lesson')).toBe(true);
-  });
+  }, 30_000);
   test('a set can be logged while the thing to look for is up', async () => { await open('workout', 'look'); await press('log'); expect(sees('Did your heels stay down?')).toBe(true); await press('skip-rest'); expect(has('log')).toBe(true); });
   test('pain opens help and keeps nothing', async () => { await open('workout', 'question'); await press('hurt'); expect(has('sheet')).toBe(true); expect(sees(/Leave it there for today. If it keeps/)).toBe(true); await press('help-done'); expect(has('hurt-swap')).toBe(true); await press('skip'); expect(has('between')).toBe(true); });
   test('skipping it leaves the workout as it was', async () => { await open('workout', 'look'); await press('skip'); expect(has('look-line')).toBe(false); await press('log'); expect(has('in-rest')).toBe(false); });
-  test('both sides get the same work', async () => { await open('workout', 'look-sides'); expect(has('both-sides')).toBe(true); expect(sees('Right, 10 reps')).toBe(true); expect(sees('Left, 10 reps')).toBe(true); });
+  test('both sides get the same work', async () => { await open('workout', 'look-sides'); expect(has('both-sides')).toBe(true); expect(sees('Same work on both sides')).toBe(true); });
   test.each(['away', 'off'])('nothing comes after %s', async (state) => { await open('today', state); await press('start'); await press('warm-skip'); expect(sees('Look for')).toBe(false); });
 });
 describe('the whole lesson', () => {

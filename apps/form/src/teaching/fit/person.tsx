@@ -7,7 +7,7 @@ import { personFor } from '../../movements/figure/body/cast';
 import { clipFor, clips, stillPhase, swaps, turnLimits } from '../../movements/figure/clips';
 import { Ground } from '../../daylight/open/Mat';
 import { nameOf, perSide } from '../../whole/core/facts';
-import { Arrive, Txt } from '../../whole/kit';
+import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useShowing } from '../../whole/place';
 import type { Beat, Lesson } from '../core/lessons';
@@ -31,6 +31,8 @@ export function lookOn(l: Lesson, move: string | null): Shown {
   if (!move) return { ...l.main, say: sayShow(l.main.show) }; const look = lookOf(l), show = move as Show, pair = perSide(move) && !swaps.has(move);
   return { show, marks: look.marks, near: look.near, face: look.view === undefined ? 0 : look.view - clipFor(move).azimuth, pair, say: `${nameOf(move)}. ${l.cue ?? l.title}` };
 }
+/** In a very small picture, only the part that matters. */
+export function closeUp(shown: Shown): Shown { const m = shown.marks?.[0]; if (!m || shown.pair || m.kind === 'heights') return shown; return { ...shown, near: { at: m.kind === 'line' ? 'knee' : m.at, side: m.side, by: k.closer } }; }
 /** The steps that can be shown on the movement itself. The others are shown by the same person. */
 const own: Record<string, Partial<Record<0 | 1 | 2, Partial<Beat>>>> = { 'ankles:goblet-squat': { 0: { face: -34 } }, 'squat:goblet-squat': { 2: { face: -34 } }, 'hips:dumbbell-hinge': { 0: {} }, 'hinge:dumbbell-hinge': { 0: {}, 1: {}, 2: {} }, 'lineup:goblet-squat': { 2: { face: 20 } } };
 export function stepOn(l: Lesson, i: 0 | 1 | 2, move: string | null): Shown { const beat = l.beats[i], mine = move ? own[`${l.id}:${move}`]?.[i] : undefined; return mine ? { ...beat, ...mine, show: move as Show, say: nameOf(move!) } : { ...beat, show: asIn(move, beat.show), say: sayShow(beat.show) }; }
@@ -46,15 +48,16 @@ export function useBeat(show: Show, playing: boolean): number {
   return now.show === show ? now.at : on ? 0 : rest;
 }
 /** One moment on the person, in a box. With `pair`, the right side and the left side do the same work beside each other. */
-export function Person({ shown, w, h, playing = true, words, turns = true, near = true }: { shown: Shown; w: number; h: number; playing?: boolean; /** Under each side of a pair. */ words?: string; turns?: boolean; near?: boolean }) {
+export function Person({ shown, w, h, playing = true, words, turns = true, near = true, tags = true }: { shown: Shown; w: number; h: number; playing?: boolean; /** Under each side of a pair. */ words?: string; turns?: boolean; near?: boolean; /** Says which side is which. */ tags?: boolean }) {
   const styles = useStyles(), phase = useBeat(shown.show, playing), all = { show: shown.show, marks: shown.marks, face: shown.face, near: near ? shown.near : null, warm: shown.warm, phase, label: shown.say };
-  if (!shown.pair) return <Arrive key={shown.show} fast rise={0}><Teacher {...all} w={w} h={h} turns={turns} /></Arrive>;
+  // The same person stays and goes on to the next thing, so nobody blinks out between two lines.
+  if (!shown.pair) return <Teacher {...all} w={w} h={h} turns={turns} />;
   const half = w * k.half; return <View style={styles.pair} testID="both-sides">{(['Right', 'Left'] as const).map((side) => <View key={side} style={{ width: half }}><View style={side === 'Left' ? sizes.flip : null} aria-hidden={side === 'Left'} accessibilityElementsHidden={side === 'Left'} importantForAccessibility={side === 'Left' ? 'no-hide-descendants' : 'auto'}><Teacher {...all} w={half} h={h} turns={false} testID={`teacher-${side.toLowerCase()}`} /></View>
-    <View style={styles.sideTag}><View style={styles.tag}><Txt role="caption" tone="action" digits maxFontSizeMultiplier={k.tagMost}>{words ? `${side}, ${words}` : side}</Txt></View></View></View>)}</View>;
+    {tags ? <View style={styles.sideTag}><View style={styles.tag}><Txt role="caption" tone="action" digits maxFontSizeMultiplier={k.tagMost}>{words ? `${side}, ${words}` : side}</Txt></View></View> : null}</View>)}</View>;
 }
 /** The stage of the app with a lesson's person on it. The page below brings its own curve. */
 export function Stage({ shown, h, top = 0, low = 0, words, ring, playing, children }: { shown: Shown; h: number; top?: number; low?: number; words?: string; ring?: number; playing?: boolean; children?: ReactNode }) {
-  const { width: w } = useLook(), styles = useStyles(), high = Math.max(40, h - top - low - k.edge * 0.55), r = Math.min(w * k.discWide, high * k.disc);
+  const { width: w } = useLook(), styles = useStyles(), high = Math.max(40, h - top - low - k.edge * 0.9), r = Math.min(w * k.discWide, high * k.disc);
   return <View testID="stage" style={[styles.stage, { height: h }]}><Ground w={w} h={h} disc={shown.pair ? undefined : { x: w / 2, y: top + high / 2, r }} ring={ring} /><View style={[styles.person, { top, height: high }]}><Person shown={shown} w={w} h={high} words={words} playing={playing} /></View>{children ? <View pointerEvents="box-none" style={styles.over}>{children}</View> : null}</View>;
 }
 const useStyles = makeStyles(({ c }) => ({
