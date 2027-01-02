@@ -68,6 +68,7 @@ export const POSE_COPY = {
   review: {
     lowConfidence: 'Couldn’t see this clearly',
     looksLike: 'Looks like',
+    tooClose: 'Too close to call from this film.',
     lifts: {
       squat: 'Barbell squat', hack_squat: 'Hack squat', rdl: 'Romanian deadlift', deadlift: 'Deadlift',
       bench_press: 'Bench press', overhead_press: 'Overhead press',
@@ -89,6 +90,7 @@ export const POSE_COPY = {
     setup: 'The camera setup made this hard to see.',
     camera_angle: 'Film from the side, level with your hips, to review this.',
     bar_not_seen: 'Couldn’t follow the bar in enough of each rep.',
+    foot_not_seen: 'Couldn’t see your heel and toes, so this isn’t judged.',
     not_calibrated: 'Speeds need a plate size you’ve confirmed, so none are shown.',
     too_few_reps: 'Needs at least three reps to compare.',
   } satisfies Record<WithheldReason, string>,

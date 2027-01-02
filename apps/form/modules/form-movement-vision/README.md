@@ -9,6 +9,10 @@ This local Expo iOS module analyzes lifts on the device with Apple Vision. It su
 
 No video frame or image crosses the JavaScript bridge, and the module makes no network call. JavaScript receives compact JSON: joints normalized to the upright frame with a top-left origin, bar-path points (`tracked`, `interpolated` or `occluded`), angles, phases, reps and set summaries. Picked clips, preview JPEGs and optional live recordings live only in `tmp/FormMovementVision/<clipId>/`. They are deleted by `disposeClip`, on module teardown, and at the next launch. Nothing is uploaded or saved to the photo library.
 
+## Same spots every time
+
+`MovementPoseDetector` stays with one person from frame to frame. It leaves a frame empty rather than switch to a bystander, and chooses afresh only after a second without the lifter. While the app films a set, `CameraLevel` reads the phone's gravity sensor, and the clip result carries the picture's turn as `rollDeg` so the review can measure against true level. A picked video has no such reading, so `rollDeg` is null and the review leaves more room before calling depth or lean. The live screen's own target zone and plumb line don't use `rollDeg` yet.
+
 ## Plate tracking and calibration
 
 The user taps the near plate or sleeve. `PlateTracker` looks for the most circular contour around the tap. If none is found it falls back to a fixed region and marks the detection `roi_fallback`. It then follows the plate with `VNTrackObjectRequest` through a constant-velocity Kalman filter, which gates outliers and rejects jumps. Unseen frames are marked `occluded`. Gaps up to 0.5 s are interpolated in clip results; longer gaps stay occluded. `pixelsPerMeter`, and every metric value derived from it, exists only when the user explicitly confirmed the plate diameter *and* the rim came from a measured contour (`calibrated: true`). The TypeScript bridge enforces the same rule on every payload it receives.

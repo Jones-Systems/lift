@@ -10,7 +10,7 @@ import {
 import { toLiftSetInput } from '../../../src/native/movementVision';
 import { EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
 import { collectStrings } from '../../../src/pose/copy';
-import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
+import { CLEAR_TEMPO, generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
 import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, fakeStore, liveRep, ports, record } from './harness';
 
 const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
@@ -140,11 +140,11 @@ describe('derived-only, calibration-honest payloads', () => {
   });
 
   test('fingerprints keep the API alphabet and length', () => {
-    const fp = assessmentFingerprint('engine:2|lift:overhead_press|view:side|bar:pose_proxy|proportions:body_scan|tempo:1.5-3', 450);
+    const fp = assessmentFingerprint('engine:3|lift:overhead_press|view:side|bar:pose_proxy|proportions:body_scan|tempo:1.5-3', 450);
     expect(fp).toMatch(FINGERPRINT);
-    expect(fp).toBe('v1.2.overhead_press.side.pose_proxy.body_scan.1.5-3.p450');
-    expect(assessmentFingerprint('engine:2|lift:squat|view:side|bar:none|proportions:reference|tempo:none', null))
-      .toBe('v1.2.squat.side.none.reference.none.p0');
+    expect(fp).toBe('v1.3.overhead_press.side.pose_proxy.body_scan.1.5-3.p450');
+    expect(assessmentFingerprint('engine:3|lift:squat|view:side|bar:none|proportions:reference|tempo:none', null))
+      .toBe('v1.3.squat.side.none.reference.none.p0');
   });
 });
 
@@ -167,8 +167,8 @@ describe('other review sources', () => {
   });
 
   test('a filmed set keeps its full count and shows how many rows are available before and after reopening', async () => {
-    const clip = generateClip(MOVEMENTS.squat, { reps: 53, fps: 15 });
-    const fresh = reviewFromInput({ exercise: 'squat', frames: clip.frames, bar: clip.bar ?? null,
+    const clip = generateClip(MOVEMENTS.squat, { reps: 53, fps: 15, timing: CLEAR_TEMPO });
+    const fresh = reviewFromInput({ exercise: 'squat', frames: clip.frames, bar: clip.bar ?? null, rollDeg: 0,
       protocol: { mode: 'offline', view: 'side', nominalFps: 15 } }, { captureMode: 'post_clip' });
     expect(fresh.reps).toHaveLength(53);
     const input = fresh.saveInput!;
@@ -230,7 +230,7 @@ const liveOnly = (exercise: ExerciseKind, calibration: unknown, reps: unknown[],
 
 describe('a live set with no replay recording', () => {
   const uncalibrated = calibrationFor(null, false);
-  const two = [liveRep(0), liveRep(1, { reachedTargetZone: false })];
+  const two = [liveRep(0), liveRep(1, { reachedTargetZone: false, minThighDeg: 12 })];
 
   test('only measured presses keep elbow angles and exactly 50 reps need no disclosure', async () => {
     const reps = Array.from({ length: 50 }, (_, i) => liveRep(i, { minElbowDeg: i === 0 ? null : 84 }));
@@ -266,7 +266,7 @@ describe('a live set with no replay recording', () => {
     expect(input.summary.validFrameRatio).toBe(1);
     expect(input.captureProtocol).toMatchObject({ cameraView: 'side', trackerMode: 'pose_only', plateCalibrated: false, plateDiameterMm: null });
     expect(input.captureProtocol.protocolFingerprint).toMatch(FINGERPRINT);
-    expect(input.captureProtocol.protocolFingerprint).toBe('v1.2-live.squat.side.none.body_scan.2-3.p0');
+    expect(input.captureProtocol.protocolFingerprint).toBe('v1.3-live.squat.side.none.body_scan.2-3.p0');
     expect(input.reps.map(r => [r.repIndex, r.status])).toEqual([[1, 'pass'], [2, 'warn']]);
     expect(input.critique.issues).toEqual([expect.objectContaining({ code: 'target_zone', severity: 'medium', reps: [2] })]);
     expect(input.critique.strengths.length).toBeGreaterThan(0);
@@ -305,7 +305,7 @@ describe('a live set with no replay recording', () => {
     const review = reviewFromLiveSummary(liveOnly('squat', calibration, reps, { velocityLossFraction: 0.09 }), { proportionAdjusted: false });
     const input = review.saveInput!;
     expect(input.captureProtocol).toMatchObject({ plateCalibrated: true, plateDiameterMm: 450, trackerMode: 'pose_and_plate' });
-    expect(input.captureProtocol.protocolFingerprint).toBe('v1.2-live.squat.side.none.reference.2-3.p450');
+    expect(input.captureProtocol.protocolFingerprint).toBe('v1.3-live.squat.side.none.reference.2-3.p450');
     expect(input.summary).toMatchObject({ maxHorizontalDriftCm: 6, meanConcentricVelocityMs: 0.53, velocityLossPct: 9 });
     expect(input.reps.map(r => [r.horizontalDriftCm, r.meanVelocityMs])).toEqual([[4, 0.55], [6, 0.5]]);
     expect(record('live-calibrated', input).captureProtocol.plateDiameterMm).toBe(450);
@@ -330,7 +330,7 @@ describe('a live set with no replay recording', () => {
     expect(mixed.notSeen).toContain(`${MC.targetDepth}: ${withheldSentence('joints_not_seen')}`);
     // A rep marked as not measured shows no angle or time beside it.
     expect(mixed.reps[1]).toMatchObject({ kneeAngleDeg: null, thighAngleDeg: null, torsoLeanDeg: null, eccentricS: null, concentricS: null });
-    expect(mixed.reps[0]).toMatchObject({ kneeAngleDeg: 72, thighAngleDeg: -6, eccentricS: 2.1 });
+    expect(mixed.reps[0]).toMatchObject({ kneeAngleDeg: 72, thighAngleDeg: -12, eccentricS: 2.5 });
   });
 
   test('is deterministic and covers every lift with a payload the API accepts', () => {

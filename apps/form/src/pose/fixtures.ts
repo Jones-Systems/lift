@@ -319,7 +319,7 @@ export const MOVEMENTS = Object.freeze({
   /** Stops with the thighs 30 degrees above level. */
   shallowSquat: squatMovement({ thighAboveLevel: 30, bottomLean: 24 }),
   /** Same way down as the squat; on the way up the torso tips further forward before the chest rises. */
-  hipsFirstSquat: squatMovement({ thighAboveLevel: -10, bottomLean: 40, hipsFirstExtra: 30 }),
+  hipsFirstSquat: squatMovement({ thighAboveLevel: -10, bottomLean: 40, hipsFirstExtra: 40 }),
   /** Romanian-deadlift-style hinge: knee bend 25, hip bend 95 at the bottom. */
   hinge: hingeMovement({ bottom: { s: 10, phi: 15, tau: 80 } }),
   /** A hinge that bends the knees a lot: knee bend 75, hip bend 95. */
@@ -477,12 +477,15 @@ export const FIXTURE_STILLS: Readonly<Record<FixtureStillId, () => PoseFrame>> =
   noisySide: () => sideStill(SAMPLE_FIGURE, { noisy: true }),
 });
 
+/** Lowering long enough to be clear of the shortest target, so a clean clip reads clean. */
+export const CLEAR_TEMPO: Readonly<Partial<RepTiming>> = Object.freeze({ eccentricS: 2.5 });
+
 export const FIXTURE_CLIPS: Readonly<Record<FixtureClipId, (fps?: number) => GeneratedClip>> = Object.freeze({
-  squat: fps => generateClip(MOVEMENTS.squat, { fps }),
-  hinge: fps => generateClip(MOVEMENTS.hinge, { fps }),
-  shallowSquat: fps => generateClip(MOVEMENTS.shallowSquat, { fps }),
-  hipsFirstSquat: fps => generateClip(MOVEMENTS.hipsFirstSquat, { fps }),
-  noisySquat: fps => generateClip(MOVEMENTS.squat, { fps, noisy: true }),
+  squat: fps => generateClip(MOVEMENTS.squat, { fps, timing: CLEAR_TEMPO }),
+  hinge: fps => generateClip(MOVEMENTS.hinge, { fps, timing: CLEAR_TEMPO }),
+  shallowSquat: fps => generateClip(MOVEMENTS.shallowSquat, { fps, timing: CLEAR_TEMPO }),
+  hipsFirstSquat: fps => generateClip(MOVEMENTS.hipsFirstSquat, { fps, timing: CLEAR_TEMPO }),
+  noisySquat: fps => generateClip(MOVEMENTS.squat, { fps, noisy: true, timing: CLEAR_TEMPO }),
 });
 
 const FIXTURE_CAPABILITIES: PoseCapabilities = Object.freeze({

@@ -121,6 +121,8 @@ export type ClipAnalysisResult = {
   frameWidth: number;
   frameHeight: number;
   rotationDeg: number;
+  /** Degrees the picture was turned clockwise while this app filmed it. Null for a picked video; absent from older binaries. */
+  rollDeg?: number | null;
   visionRevision: number;
   calibration: MovementPlateCalibration;
   barPath: readonly MovementBarPoint[];
@@ -450,6 +452,9 @@ export function toCoreCalibration(calibration: MovementPlateCalibration): PlateC
     plateDiameterFrameHeight: diameterPx / calibration.referenceHeight };
 }
 
+/** Past this the phone wasn't propped for a side view, and a correction would be a guess. */
+const MAX_ROLL_DEG = 15;
+
 /**
  * Maps an on-device clip result to the pose core's input so `analyzeLiftSet` can review it. Occluded bar
  * points are dropped (the core treats missing points as gaps) and interpolated ones keep their lower confidence.
@@ -474,6 +479,7 @@ export function toLiftSetInput(result: ClipAnalysisResult, proportions: BodyProp
     protocol: { mode: 'offline', nominalFps: result.sampleFps },
     calibration: toCoreCalibration(result.calibration),
     proportions,
+    rollDeg: typeof result.rollDeg === 'number' && Number.isFinite(result.rollDeg) && Math.abs(result.rollDeg) <= MAX_ROLL_DEG ? result.rollDeg : null,
   };
 }
 

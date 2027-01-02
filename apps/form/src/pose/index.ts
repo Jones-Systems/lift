@@ -18,7 +18,8 @@ export {
 export {
   barCoverage, createBarTracker, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, stickingSlowdown,
 } from './barPath';
-export { critiqueLiftSet, unseenChecks } from './critique';
+export { closeChecks, critiqueLiftSet, unseenChecks } from './critique';
+export { steadyFrames } from './steady';
 export { checkFilming } from './filming';
 export { capabilitiesComparable, computeMovementCapability, protocolFingerprint } from './capabilities';
 export { createLiveLiftSession } from './live';

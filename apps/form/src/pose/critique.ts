@@ -11,7 +11,7 @@ import type {
   TempoTarget,
 } from './types';
 
-const STATUS_RANK: Record<CheckStatus, number> = { pass: 0, warn: 1, issue: 2, withheld: -1 };
+const STATUS_RANK: Record<CheckStatus, number> = { pass: 0, close: 1, warn: 2, issue: 3, withheld: -1 };
 
 function rowFor(rep: RepAnalysis, analysis: LiftSetAnalysis): CritiqueRepRow {
   const m = rep.measures;
@@ -23,7 +23,7 @@ function rowFor(rep: RepAnalysis, analysis: LiftSetAnalysis): CritiqueRepRow {
   const share = rep.bar?.plumbDriftShareOfTravel;
   return {
     rep: rep.index + 1,
-    status: status as CritiqueRepRow['status'],
+    status,
     depth: m.bottomThighAngleDeg === null ? null : signedDegText(m.bottomThighAngleDeg),
     kneeAngle: m.minKneeAngleDeg === null ? null : degText(m.minKneeAngleDeg),
     torsoLean: m.bottomTorsoLeanDeg === null ? null : degText(m.bottomTorsoLeanDeg),
@@ -90,6 +90,11 @@ export function unseenChecks(analysis: LiftSetAnalysis): string[] {
     ? [`${POSE_COPY.labels[check.id]}: ${withheldSentence(check.reason)}`] : []));
 }
 
+/** Checks that landed too close to the line to call, named the same way. */
+export function closeChecks(analysis: LiftSetAnalysis): string[] {
+  return analysis.checks.flatMap(check => (check.status === 'close' ? [`${POSE_COPY.labels[check.id]}: ${POSE_COPY.review.tooClose}`] : []));
+}
+
 /** Build the critique from an analysis (or analyse the input first). */
 export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCritique {
   const analysis = 'schema' in source ? source : analyzeLiftSet(source);
@@ -100,13 +105,14 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
   if (analysis.abstained) {
     return {
       exercise, title: lift, status: 'abstained', abstainReason: analysis.abstained,
-      summary: withheldSentence(analysis.abstained), scope, rows: [], wentWell: [], issues: [], withheld: [], notes: [],
+      summary: withheldSentence(analysis.abstained), scope, rows: [], wentWell: [], issues: [], withheld: [], close: [], notes: [],
     };
   }
   const rows = analysis.reps.map(rep => rowFor(rep, analysis));
   const wentWell: string[] = [];
   const issues: CritiqueIssue[] = [];
   const withheld: LiftCritique['withheld'] = [];
+  const close: LiftCritique['close'] = [];
   const notes: string[] = [];
   for (const check of analysis.checks) {
     if (check.status === 'withheld') {
@@ -114,6 +120,7 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
       withheld.push({ id: check.id, text: withheldSentence(check.reason) });
       continue;
     }
+    if (check.status === 'close') { close.push({ id: check.id, text: POSE_COPY.review.tooClose }); continue; }
     const facts = factsFor(check, analysis, tempo);
     if (check.status === 'pass') { wentWell.push(passSentence(check.id, facts)); continue; }
     const leanNote = check.id === 'torsoLean' && analysis.proportions.source === 'body_scan' ? leanAdaptedNote() : null;
@@ -130,6 +137,7 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
   const reps = analysis.reps.length;
   return {
     exercise, title: `${lift} · ${reps} ${reps === 1 ? 'rep' : 'reps'}`, status: 'reviewed', abstainReason: null,
-    summary: summaryText(exercise, reps, issues.length, wentWell.length, unseenChecks(analysis).length), scope, rows, wentWell, issues, withheld, notes,
+    summary: summaryText(exercise, reps, issues.length, wentWell.length, unseenChecks(analysis).length + close.length), scope, rows, wentWell, issues, withheld,
+    close, notes,
   };
 }

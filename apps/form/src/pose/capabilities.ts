@@ -10,14 +10,14 @@ import {
   SCORE_STATUS_POINTS, SCORE_TEMPO_CV_PENALTY, SCORE_WEIGHTS,
 } from './thresholds';
 import type {
-  CapabilityComponent, CheckId, LiftSetAnalysis, MovementCapability, RepAnalysis, WithheldReason,
+  CapabilityComponent, CheckId, CheckStatus, LiftSetAnalysis, MovementCapability, RepAnalysis, WithheldReason,
 } from './types';
 
 /** Average points of a per-rep check across reps; null when it was not run or any rep was withheld. */
 function statusPoints(reps: readonly RepAnalysis[], id: CheckId): number | null {
   const results = reps.map(r => r.checks.find(c => c.id === id));
   if (!results.length || results.some(r => !r || r.status === 'withheld')) return null;
-  return mean(results.map(r => SCORE_STATUS_POINTS[r!.status as 'pass' | 'warn' | 'issue']));
+  return mean(results.map(r => SCORE_STATUS_POINTS[r!.status as Exclude<CheckStatus, 'withheld'>]));
 }
 
 /** Stable text naming everything that changes what the scores mean. */

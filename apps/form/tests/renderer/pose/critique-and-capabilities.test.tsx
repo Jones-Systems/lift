@@ -6,7 +6,7 @@ import {
 import { collectStrings } from '../../../src/pose/copy';
 import { exerciseFamily } from '../../../src/pose/liftReview';
 import {
-  FIXTURE_CLIPS, LONG_THIGH_FIGURE, MOVEMENTS, benchMovement, generateClip, hackSquatMovement, hingeMovement, overheadPressMovement,
+  CLEAR_TEMPO, FIXTURE_CLIPS, LONG_THIGH_FIGURE, MOVEMENTS, benchMovement, generateClip, hackSquatMovement, hingeMovement, overheadPressMovement,
   plateCalibrationFor, squatMovement, type GeneratedClip,
 } from '../../../src/pose/fixtures';
 
@@ -28,7 +28,7 @@ describe('6-rep hack squat with a 1.2 s descent', () => {
     expect(critique.status).toBe('reviewed');
     expect(critique.title).toBe(`${POSE_COPY.review.lifts.hack_squat} · 6 reps`);
     expect(critique.rows).toHaveLength(6);
-    expect(critique.wentWell.find(s => s.startsWith('All 6 reps hit full depth'))).toMatch(/below parallel; knee angle \d+°–\d+°\)\.$/);
+    expect(critique.wentWell.find(s => s.startsWith('All 6 reps hit full depth'))).toMatch(/\(thighs (9|10|11)° below parallel; knee angle 6[5-7]°(–6[5-7]°)?\)\.$/);
   });
 
   test('flags the fast descent on every rep with the target in the cue', () => {
@@ -47,13 +47,31 @@ describe('6-rep hack squat with a 1.2 s descent', () => {
 });
 
 describe('5-rep back squat stopping 2–7 degrees above parallel', () => {
-  const clip = generateClip(squatMovement({ thighAboveLevel: r => [2, 4, 5, 6, 7][r]!, bottomLean: 38 }), { fps: FPS });
+  const clip = generateClip(squatMovement({ thighAboveLevel: r => [2, 3, 3, 7, 7][r]!, bottomLean: 38 }), { fps: FPS });
+  const depthOf = (extra: Partial<LiftSetInput>) => analyzeLiftSet(input('squat', clip, extra)).reps.map(r => r.checks.find(c => c.id === 'depth')!.status);
+
+  test('depth that near to parallel is too close to call, and is neither praised nor flagged', () => {
+    const critique = critiqueLiftSet(input('squat', clip));
+    expect(critique.close).toContainEqual({ id: 'depth', text: POSE_COPY.review.tooClose });
+    expect(issueIds(critique).some(id => id.startsWith('depth'))).toBe(false);
+    expect(critique.wentWell.some(s => /depth/.test(s))).toBe(false);
+    expect(critique.summary).not.toContain('Nothing to work on');
+  });
+
+  test('knowing the phone was level narrows what is too close to call', () => {
+    expect(depthOf({})).toEqual(['close', 'close', 'close', 'close', 'close']);
+    expect(depthOf({ rollDeg: 0 })).toEqual(['close', 'close', 'close', 'warn', 'warn']);
+  });
+});
+
+describe('5-rep back squat stopping 9–14 degrees above parallel', () => {
+  const clip = generateClip(squatMovement({ thighAboveLevel: r => [9, 11, 12, 13, 14][r]!, bottomLean: 38 }), { fps: FPS });
   const critique = critiqueLiftSet(input('squat', clip));
 
   test('depth is a warning on every rep with the measured range, and the bar path is praised', () => {
     const depth = issue(critique, 'depth');
     expect(depth.severity).toBe('warn');
-    expect(depth.seen).toMatch(/All 5 reps stopped just above parallel \(\+[1-3]° to \+[6-8]° thigh angle\)\.$/);
+    expect(depth.seen).toMatch(/All 5 reps stopped just above parallel \(\+[89]° to \+1[345]° thigh angle\)\.$/);
     expect(depth.cue).toBe(POSE_COPY.cues.depth);
     expect(critique.wentWell).toContain('Bar stayed tightly over mid-foot.');
     expect(critique.rows.every(r => /^\+\d+°$/.test(r.depth ?? ''))).toBe(true);
@@ -73,11 +91,11 @@ describe('5-rep back squat stopping 2–7 degrees above parallel', () => {
 });
 
 describe('proportion-aware torso lean', () => {
-  const clip = generateClip(squatMovement({ thighAboveLevel: -5, bottomLean: 55 }), { fps: FPS, model: LONG_THIGH_FIGURE });
+  const clip = generateClip(squatMovement({ thighAboveLevel: -5, bottomLean: 50 }), { fps: FPS, model: LONG_THIGH_FIGURE });
   const longFemur: BodyProportionsInput = { torsoToLeg: 0.52, femurToTibia: 1.27, upperArmToForearm: null, confidence: 'high' };
   const shortFemur: BodyProportionsInput = { torsoToLeg: 0.62, femurToTibia: 0.85, upperArmToForearm: null, confidence: 'high' };
   const lean = (proportions?: BodyProportionsInput) => {
-    const analysis = analyzeLiftSet(input('squat', clip, { proportions }));
+    const analysis = analyzeLiftSet(input('squat', clip, { proportions, rollDeg: 0 }));
     return { analysis, check: analysis.checks.find(c => c.id === 'torsoLean')!, critique: critiqueLiftSet(analysis) };
   };
 
@@ -95,7 +113,7 @@ describe('proportion-aware torso lean', () => {
     expect(check.status).toBe('issue');
     expect(analysis.leanEnvelope!.maxDeg).toBeLessThan(analysis.leanEnvelope!.referenceMaxDeg);
     const finding = issue(critique, 'torsoLean');
-    expect(finding.seen).toMatch(/Torso leaned further forward than expected at the bottom \(\d+°–\d+°; up to \d+° expected\) on all 5 reps\.$/);
+    expect(finding.seen).toMatch(/Torso leaned further forward than expected at the bottom \((49|50|51)°(–5[01]°)?; up to \d+° expected\) on all 5 reps\.$/);
     expect(finding.note).toBe('This already allows for your saved body proportions.');
   });
 
@@ -118,7 +136,7 @@ describe('proportion-aware torso lean', () => {
 
 describe('fault findings and cues', () => {
   test('hips rising first on reps 4–5 only', () => {
-    const clip = generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, hipsFirstExtra: 30, hipsFirstReps: [3, 4] }), { fps: FPS });
+    const clip = generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 32, hipsFirstExtra: 40, hipsFirstReps: [3, 4] }), { fps: FPS, timing: CLEAR_TEMPO });
     const critique = critiqueLiftSet(input('squat', clip));
     const finding = issue(critique, 'hipsFirst');
     expect(finding.reps).toEqual([4, 5]);
@@ -218,7 +236,7 @@ describe('fault findings and cues', () => {
   });
 
   test('rows carry one badge per rep check with its label', () => {
-    const critique = critiqueLiftSet(input('squat', generateClip(MOVEMENTS.squat, { fps: FPS })));
+    const critique = critiqueLiftSet(input('squat', FIXTURE_CLIPS.squat(FPS)));
     expect(critique.rows[0]!.badges.map(b => b.label)).toEqual(critique.rows[0]!.badges.map(b => POSE_COPY.labels[b.id]));
     expect(critique.rows.every(r => r.status === 'pass')).toBe(true);
     expect(critique.issues).toEqual([]);
@@ -284,7 +302,7 @@ describe('movement capability', () => {
     expect(capabilitiesComparable(base, otherTempo)).toBe(false);
     const otherLift = computeMovementCapability(analyzeLiftSet(input('hack_squat', squat)));
     expect(capabilitiesComparable(base, otherLift)).toBe(false);
-    expect(protocolFingerprint(clean)).toBe('engine:2|lift:squat|view:side|bar:tracker|proportions:reference|tempo:2-3');
+    expect(protocolFingerprint(clean)).toBe('engine:3|lift:squat|view:side|bar:tracker|proportions:reference|tempo:2-3');
   });
 
   test('faults lower the matching scores and are counted', () => {

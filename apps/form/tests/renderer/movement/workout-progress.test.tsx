@@ -275,9 +275,9 @@ const cohort = (fingerprint: string, isCurrent: boolean, latestId: string) => ({
 const capabilities = decodeMovementCapabilities({
   schema: 'form.movement-capabilities/v1', generatedAt: '2026-12-15T12:00:00.000Z', window: { assessmentCount: 4, limit: 200, truncated: false },
   exercises: [{ exerciseKind: 'squat', assessmentCount: 4, latestAt: '2026-12-15T09:30:00.000Z',
-    comparability: { status: 'protocol_changed', currentProtocolFingerprint: 'v1.2.squat.side.tracker.reference.2-3.p0', comparableAssessmentCount: 3,
+    comparability: { status: 'protocol_changed', currentProtocolFingerprint: 'v1.3.squat.side.tracker.reference.2-3.p0', comparableAssessmentCount: 3,
       excludedAssessmentCount: 1 },
-    cohorts: [cohort('v1.2.squat.side.tracker.reference.2-3.p0', true, 'a-1'), cohort('v1.1.squat.side.tracker.reference.2-3.p0', false, 'a-0')] }],
+    cohorts: [cohort('v1.3.squat.side.tracker.reference.2-3.p0', true, 'a-1'), cohort('v1.1.squat.side.tracker.reference.2-3.p0', false, 'a-0')] }],
 });
 
 test.each(['Progress', 'Workout'])('%s cannot delete a different check using a reused save ID', async surface => {

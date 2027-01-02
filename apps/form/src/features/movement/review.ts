@@ -4,14 +4,15 @@
 // frames or landmarks. Physical units (cm, m/s) appear only with a confirmed plate. A live set with no replay is
 // reviewed from the native tracker's own per-rep measurements and saves the same way (no video file is involved).
 import {
-  analyzeLiftSet, computeMovementCapability, critiqueLiftSet, POSE_COPY, unseenChecks, withheldSentence, type BodyProportionsInput, type CheckId,
+  analyzeLiftSet, closeChecks, computeMovementCapability, critiqueLiftSet, POSE_COPY, steadyFrames, unseenChecks, withheldSentence,
+  type BodyProportionsInput, type CheckId, type CheckStatus,
   type ExerciseKind, type LiftSetAnalysis, type LiftSetInput, type PlateCalibration, type PoseFrame,
 } from '../../pose';
 import { cueFor, expectedLeanText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
 import { coefficientOfVariation, standardDeviation } from '../../pose/geometry';
-import { exerciseFamily } from '../../pose/liftReview';
+import { exerciseFamily, gradeAbove, gradeBelow, type GradedStatus } from '../../pose/liftReview';
 import {
-  ENGINE_VERSION, HIGH_CONFIDENCE_JOINT, JOINT_CONFIDENCE_GATE, LOCKOUT_ELBOW_MIN_DEG, LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG,
+  CLOSE_CALL, CLOSE_CALL_UNKNOWN_ROLL_DEG, DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, ENGINE_VERSION, HIGH_CONFIDENCE_JOINT, JOINT_CONFIDENCE_GATE, LOCKOUT_ELBOW_MIN_DEG, LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG,
   MIN_TRACKED_FRAME_SHARE, SCORE_DEPTH_SPREAD_PER_DEG, SCORE_STATUS_POINTS, SCORE_TEMPO_CV_PENALTY, SCORE_WEIGHTS, TEMPO_ISSUE_SHARE_OF_MIN,
   TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG,
 } from '../../pose/thresholds';
@@ -26,7 +27,7 @@ import { PROPORTION_RANGES, isCalibrated } from '../../native/movementVision';
 import { MC } from './copy';
 import { exerciseKindLabel } from './exerciseMapping';
 
-export type ReviewStatus = 'pass' | 'warn' | 'issue' | 'withheld';
+export type ReviewStatus = CheckStatus;
 export type Family = 'squat' | 'hinge' | 'press';
 
 export type ReviewRep = {
@@ -85,7 +86,7 @@ export type MovementReview = {
   reps: readonly ReviewRep[];
   strengths: readonly string[];
   issues: readonly ReviewIssue[];
-  /** Checks the camera couldn't follow, named with the reason. */
+  /** Checks the camera couldn't follow or that landed too close to the line to call, named with the reason. */
   notSeen: readonly string[];
   notes: readonly string[];
   scores: ReviewScores;
@@ -169,7 +170,7 @@ function replayOf(analysis: LiftSetAnalysis, frames: readonly PoseFrame[]): Repl
     reps: analysis.reps.map(rep => ({
       rep: rep.index + 1, startT: rep.startT, turnT: rep.turnT, holdEndT: rep.turnT + rep.pauseS, endT: rep.endT,
       depthPass: rep.checks.some(c => c.id === DEPTH_CHECK[family] && c.status === 'pass'),
-      bottomFrame: frameAt(frames, rep.turnT),
+      bottomFrame: frameAt(frames, rep.measures.bottomT),
     })),
   };
 }
@@ -217,8 +218,8 @@ export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): 
     calibration: { calibrated, plateDiameterMm },
     trackerMode: analysis.bar.source === 'tracker' ? 'pose_and_plate' : 'pose_only',
     proportionAdjusted: analysis.proportions.source === 'body_scan',
-    reps, strengths: critique.wentWell, issues, notSeen: unseenChecks(analysis), notes: critique.notes, scores,
-    replay: critique.status === 'reviewed' ? replayOf(analysis, input.frames) : null,
+    reps, strengths: critique.wentWell, issues, notSeen: [...unseenChecks(analysis), ...closeChecks(analysis)], notes: critique.notes, scores,
+    replay: critique.status === 'reviewed' ? replayOf(analysis, steadyFrames(input.frames, input.rollDeg ?? null)) : null,
     saveInput: null, saveBlocked: null, savedId: null, createdAt: null,
   };
   if (review.sample) return { ...review, saveBlocked: MC.saveSampleBlocked };
@@ -287,8 +288,8 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
       meanConcentricVelocityMs: calibrated ? maybe(mean(velocities), 2, 0, 5) : null,
       velocityLossPct: calibrated ? maybe(facts.velocityLossPct, 1, -100, 100) : null,
     },
-    // A rep the engine couldn't measure has no honest pass/watch/issue status, so it isn't saved as one.
-    reps: shown.filter(r => r.status !== 'withheld').map(r => ({
+    // A rep the engine couldn't measure, or couldn't call, has no honest pass/watch/issue status, so it isn't saved as one.
+    reps: shown.filter(r => r.status !== 'withheld' && r.status !== 'close').map(r => ({
       repIndex: r.rep,
       ...(press && finite(r.elbowAngleDeg) ? { bottomElbowAngleDeg: maybe(r.elbowAngleDeg, 1, 0, 180) } : {}),
       bottomKneeAngleDeg: maybe(r.kneeAngleDeg, 1, 0, 180),
@@ -358,17 +359,15 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
 // A live set with no replay ---------------------------------------------------------------------------------------------
 
 type LiveRep = MovementSetSummary['reps'][number];
-type Grade = Exclude<ReviewStatus, 'withheld'>;
+type Grade = GradedStatus;
 type LiveCheck = 'zone' | 'eccentricTempo' | 'torsoLean' | 'lockout';
 type LiveGrades = Record<LiveCheck, Grade | null>;
 
 /** Shown order: the native depth zone first, then the checks the tracker's per-rep angles can grade. */
 const LIVE_CHECKS: readonly LiveCheck[] = ['zone', 'eccentricTempo', 'torsoLean', 'lockout'];
-const GRADE_RANK: Record<Grade, number> = { pass: 0, warn: 1, issue: 2 };
+const GRADE_RANK: Record<Grade, number> = { pass: 0, close: 1, warn: 2, issue: 3 };
 const worstOf = (grades: readonly (Grade | null)[]): Grade | null =>
   grades.reduce<Grade | null>((w, g) => (g && (!w || GRADE_RANK[g] > GRADE_RANK[w]) ? g : w), null);
-const gradeAbove = (value: number, warnAbove: number, issueAbove: number): Grade => (value > issueAbove ? 'issue' : value > warnAbove ? 'warn' : 'pass');
-const gradeBelow = (value: number, warnBelow: number, issueBelow: number): Grade => (value < issueBelow ? 'issue' : value < warnBelow ? 'warn' : 'pass');
 const rangeOfFinite = (values: readonly (number | null)[]): [number, number] | null => {
   const list = values.filter(finite);
   return list.length ? [Math.min(...list), Math.max(...list)] : null;
@@ -383,11 +382,14 @@ function gradeLiveRep(rep: LiveRep, exercise: ExerciseKind): LiveGrades {
   const lockoutAngle = family === 'press' ? rep.maxElbowDeg : rep.maxHipDeg;
   const lockoutMin = family === 'press' ? LOCKOUT_ELBOW_MIN_DEG : LOCKOUT_HIP_MIN_DEG;
   const leanLimit = exercise === 'squat' && finite(rep.expectedMaxTorsoLeanDeg) ? rep.expectedMaxTorsoLeanDeg + TORSO_LEAN_TOLERANCE_DEG : null;
+  // The live zone turns on one frame at level or lower, so a thigh near level is no surer here than in a full review.
+  const closeDepth = family === 'squat' && finite(rep.minThighDeg)
+    && Math.abs(rep.minThighDeg - DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG) <= CLOSE_CALL.depthDeg + CLOSE_CALL_UNKNOWN_ROLL_DEG;
   return {
-    zone: rep.reachedTargetZone ? 'pass' : 'warn',
-    eccentricTempo: tempo && finite(rep.eccentricSec) ? gradeBelow(rep.eccentricSec, tempo.eccentricMinS, tempo.eccentricMinS * TEMPO_ISSUE_SHARE_OF_MIN) : null,
-    torsoLean: leanLimit !== null && finite(rep.maxTorsoLeanDeg) ? gradeAbove(rep.maxTorsoLeanDeg - leanLimit, 0, TORSO_LEAN_ISSUE_EXTRA_DEG) : null,
-    lockout: finite(lockoutAngle) ? gradeAbove(lockoutMin - lockoutAngle, 0, LOCKOUT_ISSUE_SHORTFALL_DEG) : null,
+    zone: closeDepth ? 'close' : rep.reachedTargetZone ? 'pass' : 'warn',
+    eccentricTempo: tempo && finite(rep.eccentricSec) ? gradeBelow(rep.eccentricSec, tempo.eccentricMinS, tempo.eccentricMinS * TEMPO_ISSUE_SHARE_OF_MIN, CLOSE_CALL.eccentricS) : null,
+    torsoLean: leanLimit !== null && finite(rep.maxTorsoLeanDeg) ? gradeAbove(rep.maxTorsoLeanDeg - leanLimit, 0, TORSO_LEAN_ISSUE_EXTRA_DEG, CLOSE_CALL.torsoLeanDeg + CLOSE_CALL_UNKNOWN_ROLL_DEG) : null,
+    lockout: finite(lockoutAngle) ? gradeAbove(lockoutMin - lockoutAngle, 0, LOCKOUT_ISSUE_SHORTFALL_DEG, CLOSE_CALL.lockoutDeg) : null,
   };
 }
 
@@ -432,9 +434,14 @@ function liveCritique(reps: readonly LiveRep[], grades: readonly LiveGrades[], e
   for (const check of LIVE_CHECKS) {
     const graded = grades.map(g => g[check]);
     if (graded.every(g => g === null)) continue;
+    const name = check === 'zone' ? MC.targetDepth : POSE_COPY.labels[check];
     const flagged = graded.flatMap((g, i) => (g === 'warn' || g === 'issue' ? [i] : []));
     if (!flagged.length && graded.some(g => g === null)) {
-      notSeen.push(`${check === 'zone' ? MC.targetDepth : POSE_COPY.labels[check]}: ${withheldSentence('joints_not_seen')}`);
+      notSeen.push(`${name}: ${withheldSentence('joints_not_seen')}`);
+      continue;
+    }
+    if (!flagged.length && graded.includes('close')) {
+      notSeen.push(`${name}: ${POSE_COPY.review.tooClose}`);
       continue;
     }
     const chosen = flagged.length ? flagged : graded.map((_, i) => i);

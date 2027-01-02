@@ -5,7 +5,7 @@ import {
   preSetIssueText, type Film, type FixtureClipId, type Joint, type Landmark, type LiftSetAnalysis, type PoseFrame, type PreSetFrame, type PreviewPoseEvent, type ReviewLift,
 } from '../../../src/pose';
 import {
-  LONG_THIGH_FIGURE, MOVEMENTS, SAMPLE_FIGURE, frontStill, generateClip, hackSquatMovement, overheadPressMovement, squatMovement,
+  CLEAR_TEMPO, LONG_THIGH_FIGURE, MOVEMENTS, SAMPLE_FIGURE, frontStill, generateClip, hackSquatMovement, overheadPressMovement, squatMovement,
   type FigureModel, type GeneratedClip,
 } from '../../../src/pose/fixtures';
 
@@ -666,12 +666,12 @@ describe('each faulty clip raises exactly its check', () => {
   });
 
   test('heels rising raises heels only; standing short of lockout raises lockout only', () => {
-    onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, heelRise: 0.04 }), { fps: 30 })), { heelLift: 'issue' });
-    onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, topThigh: 30 }), { fps: 30 })), { lockout: 'issue' });
+    onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, heelRise: 0.04 }), { fps: 30, timing: CLEAR_TEMPO })), { heelLift: 'issue' });
+    onlyFlagged(analyse('squat', generateClip(squatMovement({ thighAboveLevel: -10, bottomLean: 40, topThigh: 35 }), { fps: 30, timing: CLEAR_TEMPO })), { lockout: 'issue' });
   });
 
   test('a knee-heavy hinge raises hips back for a Romanian deadlift but not a deadlift', () => {
-    const clip = generateClip(MOVEMENTS.kneeHeavyHinge, { fps: 30 });
+    const clip = generateClip(MOVEMENTS.kneeHeavyHinge, { fps: 30, timing: CLEAR_TEMPO });
     onlyFlagged(analyse('rdl', clip), { hingeKnees: 'issue' });
     onlyFlagged(analyse('deadlift', clip), {});
     const ratio = analyse('rdl', clip).reps[0]!.measures.hingeKneeToHipRatio!;
