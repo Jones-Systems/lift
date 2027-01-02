@@ -6,7 +6,7 @@ import type { Panel } from './index';
 import type { From } from './start';
 
 type Steps = {
-  ask: ReturnType<typeof asked>; start: (from?: From) => Promise<Page> | undefined; hold: (before?: () => void, pauseFor?: number) => Promise<Page>; find: () => void; show: (panel: Panel) => void; change: (id: string, make: (p: Page) => Page) => void;
+  /** Brings a mark out from under the tray. */ look: (part: Page['spots'][number]) => void; ask: ReturnType<typeof asked>; start: (from?: From) => Promise<Page> | undefined; hold: (before?: () => void, pauseFor?: number) => Promise<Page>; find: () => void; show: (panel: Panel) => void; change: (id: string, make: (p: Page) => Page) => void;
   setReport: Dispatch<SetStateAction<Report>>; setLow: (low: boolean) => void; check: () => void; send: () => Promise<void>; go: (name: string) => void; report: () => Report;
 };
 const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); });
@@ -19,7 +19,7 @@ export async function moment(now: () => Steps): Promise<void> {
   const page = await now().start('here'); if (!page) return; await wait(60);
   if (step === 'point' || step === 'low' || step === 'list' || step === 'where') { if (ask.mark.length) marking(page, ask.mark); await wait(30); if (step === 'low') now().setLow(true); else if (step !== 'point') now().show(step); return; }
   if (step === 'whole') { now().change(page.id, (p) => ({ ...p, whole: true })); return; }
-  marking(page, ask.mark.length ? ask.mark : page.screen === 'today' ? ['start', 'shorter'] : [page.shot.parts.find((p) => p.kind === 'button' && !p.behind)?.label ?? '']); await wait(30); if (step === 'marked') return;
+  marking(page, ask.mark.length ? ask.mark : page.screen === 'today' ? ['start', 'shorter'] : [page.shot.parts.find((p) => p.kind === 'button' && !p.behind)?.label ?? '']); await wait(30); if (step === 'marked') { await wait(400); const last = now().report().pages[0]?.spots.at(-1); if (last) now().look(last); return; }
   const words = ask.words ?? (step === 'hurt' ? 'The timer was too long and now my knee hurts.' : SAID); now().setReport((r) => ({ ...r, words })); await wait(30);
   if (step === 'two') { now().find(); now().go('plan'); await wait(900); const second = await now().hold(undefined, 120), part = second.shot.parts.find((p) => p.code === 'start' || p.kind === 'button'); if (part) now().change(second.id, (p) => toggleSpot(p, part)); await wait(30); now().show('write'); return; }
   if (step === 'write' || step === 'hurt') { now().show('write'); return; } if (step === 'close') { now().show('close'); return; }

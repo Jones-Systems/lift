@@ -1,0 +1,122 @@
+{
+  "code": "RP2",
+  "new": true,
+  "title": "Report a problem without leaving the screen",
+  "state": "ready",
+  "summary": "Starting a report holds the screen still, right where it is and at its real size. It goes gray, and what you tap gets its color back. Everything else is in one tray at the bottom.",
+  "changes": [
+    "Try it: on Today, press the Coach button, then “Report a problem here”. Tap one or more parts that are wrong, or “The whole page”. Press “Say what’s wrong”, type, check what goes, and press Send.",
+    "“Something else” is for a problem on another page. Use the app as normal, go to that page, and press “Report this page” at the top.",
+    "The gray shows the screen is a still picture. Nothing on it opens when you tap it. During a workout, the tray shows the rest clock still running.",
+    "While you look for the page, the app moves down a little to make room for the bar. So the bar never covers the tabs, Coach, a set or a button.",
+    "Ways to start: Coach on every screen that has it, a small button at the top of every sheet, the pause sheet, and Help. Screens without Coach have a small button of their own.",
+    "Pull the tray down to see what’s under it, or scroll up until everything is clear of it. You can also pick parts from a list.",
+    "Changed your mind? Take away a spot, remove a page and undo that, add up to five pages, or stop looking and get back what you had. Closing asks first.",
+    "Things that may be private start covered. You can cover more, uncover them, or leave the picture out. Details about your phone go only if you say yes.",
+    "What is a sample: nothing is sent anywhere. The last screen says so, and shows exactly what would have gone.",
+    "Only the web version can take the picture for now. The phone app needs a picture part added first."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "placeholders": true,
+  "screens": [
+    {
+      "title": "Try it from the beginning: open Coach, then Report a problem here",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today"
+    },
+    {
+      "title": "Coach, with the way to start",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&coach=1"
+    },
+    {
+      "title": "The screen is held still: tap what’s wrong",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=point"
+    },
+    {
+      "title": "Two spots marked. They get their color back",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=marked"
+    },
+    {
+      "title": "The whole page",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=whole"
+    },
+    {
+      "title": "The tray pulled down, to see what’s under it",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=low"
+    },
+    {
+      "title": "Pick the parts from a list instead",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=list&mark=start"
+    },
+    {
+      "title": "Something else: where is the problem?",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=where"
+    },
+    {
+      "title": "Looking for the page: the app works, and the button waits at the top",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=plan&step=find"
+    },
+    {
+      "title": "Say what’s wrong",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=write"
+    },
+    {
+      "title": "Two pages in one report",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=two"
+    },
+    {
+      "title": "If the words sound like someone is hurt, help comes first",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=hurt"
+    },
+    {
+      "title": "Exactly what goes, before it goes",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=check"
+    },
+    {
+      "title": "Sent (a sample)",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=sent"
+    },
+    {
+      "title": "Closing asks first",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=close"
+    },
+    {
+      "title": "In the middle of a rest: the picture is still, the workout is not",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=workout&state=rest&step=point"
+    },
+    {
+      "title": "Looking for the page during a workout",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=workout&state=rest&step=find"
+    },
+    {
+      "title": "The pause sheet, with its way to start",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=pause"
+    },
+    {
+      "title": "Over an open sheet, with private things tinted",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=weigh&step=point"
+    },
+    {
+      "title": "The same sheet, as it would go",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=weigh&step=check&mark=Save"
+    },
+    {
+      "title": "Started from Help: it asks where the problem is",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=help&step=elsewhere"
+    },
+    {
+      "title": "The finish has no Coach, so the button is in the corner",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=finish"
+    },
+    {
+      "title": "First launch, with its own way to start",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=first&first=on4"
+    },
+    {
+      "title": "With the largest text. On a small phone the tray starts pulled down",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=point&text=largest"
+    }
+  ]
+}

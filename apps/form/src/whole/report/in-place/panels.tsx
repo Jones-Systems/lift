@@ -29,7 +29,7 @@ export function PageChips({ report, at, onPick }: { report: Report; at: string; 
 }
 
 export function Pointing({ page, more, full, onWhole, onElse, onList, coach, onCoach }: { page: Page; onList: () => void; /** There is something in the report already, so another page is one more. */ more: boolean; /** No room for one more. */ full: boolean; onWhole: () => void; onElse: () => void; /** Coach was closed for the picture. */ coach: boolean; onCoach: () => void }) {
-  const styles = useStyles(), { roomy, narrow } = useLook(), bare = narrow && !roomy;
+  const styles = useStyles(), { roomy, narrow, scale } = useLook(), bare = (narrow || scale > 1.2) && !roomy;
   return <><View style={roomy ? styles.stack : styles.pair}>
     <Tick testID="whole-page" label="The whole page" on={page.whole} onPress={onWhole} style={[styles.choice, !roomy && styles.fill, page.whole && styles.on]}>{bare && !page.whole ? null : <Icon name={page.whole ? 'check' : 'maximize-2'} tone={page.whole ? 'action' : 'ink'} box={size.iconSmall} />}<Txt role="bodyStrong" tone={page.whole ? 'action' : 'ink'} style={styles.shrink}>The whole page</Txt></Tick>
     {full ? null : <Tap testID="something-else" label={more ? 'Add another page' : 'Something else. The problem is on another page'} onPress={onElse} style={[styles.choice, !roomy && styles.fill]}>{bare ? null : <Icon name={more ? 'plus' : 'arrow-right'} box={size.iconSmall} />}<Txt role="bodyStrong" style={styles.shrink}>{more ? 'Another page' : 'Something else'}</Txt></Tap>}

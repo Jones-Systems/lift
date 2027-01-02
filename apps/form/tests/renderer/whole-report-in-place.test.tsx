@@ -73,6 +73,7 @@ describe('a long page, laid out as the screen it was', () => {
   const TAB = part(3, { code: 'tab-plan', label: 'Plan', x: 80, y: 1900, w: 80, h: 60 }), COACH = part(4, { code: 'coach-button', label: 'Coach', x: 320, y: 1830, w: 56, h: 56 }), long = shot([START, TAB, COACH], { h: 2000, seen: { top: 300, height: 800 }, moves: { from: 0, to: 800 } }), pins = pinsOf(long, 28);
   test('the tabs and Coach stand where they stood', () => { expect(pins.map((p) => [p.y, p.at, p.round])).toEqual([[1899, 699, 0], [1830, 630, 28]]); });
   test('a finger on a tab finds the tab, and elsewhere what is scrolled under it', () => { expect(placeOn(pins, 100, 720, 300)).toEqual({ x: 100, y: 1920 }); expect(placeOn(pins, 100, 200, 300)).toEqual({ x: 100, y: 500 }); });
+  test('a Coach button above the part that moves stays with the top', () => { expect(pinsOf(shot([part(4, { code: 'coach-button', x: 320, y: 66, w: 48, h: 48 })], { h: 840, seen: { top: 0, height: 800 }, moves: { from: 142, to: 500 } }), 28).map((p) => p.round)).toEqual([0, 0]); });
   test('a screen that fits has nothing to lay out again', () => { expect(pinsOf(shot([TAB]), 28)).toEqual([]); });
 });
 

@@ -10,7 +10,7 @@ export const moreOf = (shot: Shot) => Math.max(0, shot.h - shot.seen.height);
 export function pinsOf(shot: Shot, round: number): Pin[] {
   const more = moreOf(shot), tall = shot.seen.height; if (more < 1 || !shot.moves) return [];
   const front = shot.parts.filter((p) => !p.behind && p.code), foot = Math.min(shot.moves.to, ...front.filter((p) => /^(tab-|trouble-line)/.test(p.code!)).map((p) => p.y - more - 1));
-  const floats = front.filter((p) => /^(coach-button|live-strip)$/.test(p.code!) && p.y - more < foot && p.y > more);
+  const floats = front.filter((p) => /^(coach-button|live-strip)$/.test(p.code!) && p.y - more < foot && p.y - more > shot.moves!.from);
   return [
     ...(shot.moves.from > 1 ? [{ x: 0, y: 0, w: shot.w, h: shot.moves.from, at: 0, round: 0 }] : []),
     ...(foot < tall - 1 ? [{ x: 0, y: foot + more, w: shot.w, h: tall - foot, at: foot, round: 0 }] : []),
