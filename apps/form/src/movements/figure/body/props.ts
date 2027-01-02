@@ -1,4 +1,5 @@
 // The few things people hold, sit on or lean on, in body units. Edges are rounded, so they catch the same soft light.
+import { chairs, counters, walls } from './setup';
 import type { Box } from './track';
 
 export type Shape = { v: number[]; i: number[] };
@@ -47,8 +48,7 @@ export function dumbbell(big: boolean): Shape {
 /** A bench, a chair, a step or a wall, from the plain box the movement is planned round. */
 export function furniture(id: string, box: Box): Shape {
   const s: Shape = { v: [], i: [] }, [cx, cy, cz] = box.center, [w, h, d] = box.size, top = cy + h / 2, floor = cy - h / 2;
-  if (id === 'wall-sit' || id === 'wall-push-up') { block(s, box.center, box.size, 0.012, PAINT.wall); return s; }
-  if (/^check-(shoulders|ankles|lean)/.test(id)) { block(s, box.center, box.size, 0.012, PAINT.wall); return s; }
+  if (walls.has(id)) { block(s, box.center, box.size, 0.012, PAINT.wall); return s; }
   // A kitchen counter: a wooden top on a plain cupboard.
   if (/^check-(hips|balance|pushup)/.test(id)) {
     block(s, [cx, top - 0.018, cz], [w, 0.036, d], 0.012, PAINT.wood);
@@ -60,7 +60,13 @@ export function furniture(id: string, box: Box): Shape {
     block(s, [cx, (top - 0.04 + floor) / 2, cz], [w - 0.03, top - 0.04 - floor, d - 0.03], 0.01, PAINT.frame);
     return s;
   }
-  if (id === 'sit-to-stand' || id === 'single-leg-sit' || id === 'check-chair') {
+  if (counters.has(id)) {
+    block(s, [cx, top - 0.02, cz], [w + 0.03, 0.04, d + 0.03], 0.012, PAINT.wood);
+    block(s, [cx, (top - 0.04 + floor + 0.06) / 2, cz], [w - 0.02, top - 0.1 - floor, d - 0.02], 0.008, PAINT.wall);
+    block(s, [cx, floor + 0.03, cz], [w - 0.08, 0.06, d - 0.08], 0.004, PAINT.frame);
+    return s;
+  }
+  if (chairs.has(id)) {
     const x = w / 2 - 0.025, z = d / 2 - 0.025, high = top + 0.4;
     block(s, [cx, top - 0.02, cz + 0.01], [w, 0.04, d], 0.016, PAINT.wood);
     for (const a of [-1, 1]) {

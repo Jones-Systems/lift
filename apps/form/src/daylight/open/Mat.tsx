@@ -29,15 +29,15 @@ export type MatProps = {
   /** Keeps going until someone pauses it; `stands` holds the start. */ pose?: 'plays' | 'stands'; /** Something else has the screen. */ held?: boolean;
   /** Where in the movement to be, for a count that leads. */ phase?: number;
   /** The person waits in a small square here, and the words take their place. */ small?: { x: number; y: number; side: number } | null; onSmall?: () => void;
-  /** A tap on the large person. */ onTap?: () => void;
+  /** A quick swipe across the person, to the next one or the one before. A slow drag still turns them. */ onSwipe?: (way: 1 | -1) => void; /** A tap on the large person. */ onTap?: () => void;
   /** Follows each repetition, for `useRounds`. */ beat?: Animated.Value; /** Moves the person aside, as a share of the width, to leave room for words. */ shift?: number;
   /** A ring around the person, from 0 to 1. */ ring?: number; /** The page brings its own curve. */ bare?: boolean; /** Words that stand where the hint would. */ quiet?: boolean; /** Keeps the person above something at the foot. */ low?: number; /** Keeps the muscle names below something at the top. */ head?: number;
   controls?: boolean; /** Keeps the buttons and names clear of something at the foot. */ foot?: number; children?: ReactNode; testID?: string; label?: string;
 };
-export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, small, onSmall, onTap, controls: asked = true, foot = 0, children, testID = 'mat', label, beat, shift = 0, ring, bare, quiet, low = 0, head }: MatProps) {
+export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, small, onSmall, onTap, onSwipe, controls: asked = true, foot = 0, children, testID = 'mat', label, beat, shift = 0, ring, bare, quiet, low = 0, head }: MatProps) {
   const { c, calm, width: w, roomy } = useLook(), styles = useStyles(), showing = useShowing(), item = movementById[id] ?? movementById['calf-raise'];
   const [choice, setChoice] = useState<boolean | null>(null), playing = pose === 'plays' && (choice ?? !calm) && showing && !held, [hint, setHint] = useState(!told), [focus, setFocus] = useState<Muscle | null>(null);
-  const turned = useCallback(() => { told = true; setHint(false); }, []), { turn, handlers, onPressIn, wasDrag, nudge, stop } = useTurn(calm, turned), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null);
+  const turned = useCallback(() => { told = true; setHint(false); }, []), { turn, handlers, onPressIn, wasDrag, nudge, stop } = useTurn(calm, turned, 0, onSwipe), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null);
   useEffect(() => { stop(); turn.set(0); setFocus(null); setChoice(null); }, [id, stop, turn]);
   useEffect(() => { if (!hint) return undefined; const timer = setTimeout(() => { told = true; setHint(false); }, k.hint); return () => clearTimeout(timer); }, [hint]);
   const list = useMemo(() => [item.main[0], item.also[0] ?? item.main[1]].filter(Boolean) as Muscle[], [item]);
@@ -53,11 +53,11 @@ export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, s
     <Animated.View style={[styles.person, { top, height: high, left: aside, right: -aside }, move]} pointerEvents={isSmall ? 'none' : 'auto'} {...(isSmall ? null : handlers)}>
       <Mover item={item} hero playing={playing} phase={phase ?? (pose === 'stands' ? 0 : undefined)} turn={turn} warm={(warm || tags) && !isSmall ? 1 : 0} focus={focus} spots={spots} pick={pick} beat={beat} label={label ?? `${nameOf(item.id)}, shown by a person`} />
       {isSmall ? null : <Pressable accessible={false} testID="mat-tap" style={StyleSheet.absoluteFill} onPressIn={onPressIn} onPress={(e) => { if (wasDrag(e)) return; const hit = tags ? pick.current?.(...spotOf(e)) ?? null : null; if (hit && list.includes(hit)) setFocus(focus === hit ? null : hit); else if (focus) setFocus(null); else onTap?.(); }} />}
-      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames key={item.id} spots={spots} list={list} helping={item.also} w={w} h={high} head={head} up={item.family === 'back' ? k.overBack : 0} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
+      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames key={item.id} spots={spots} list={list} helping={item.also} w={w} h={high} head={head} up={item.family === 'back' ? k.overBack : 0} aside={head ? sizes.glass.width + space.s8 : 0} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
     </Animated.View>
-    {box && isSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
+    {box && isSmall && onSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
     {children ? <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View> : null}
-    {hint && !isSmall && !roomy && controls && !quiet ? <View pointerEvents="none" style={[styles.hint, { bottom: k.curve + space.s12 + foot }]}><Txt role="caption">Drag to turn</Txt></View> : null}
+    {hint && !isSmall && !roomy && controls && !quiet ? <View pointerEvents="none" style={[styles.hint, { bottom: k.curve + space.s12 + foot }]}><Txt role="caption">{onSwipe ? 'Swipe for the next' : 'Drag to turn'}</Txt></View> : null}
     {controls && !isSmall ? <View pointerEvents="box-none" style={[styles.controls, { bottom: k.curve + space.s8 + foot }]}>
       <Glass icon="turn" label="Turn the person" testID="mat-turn" onPress={() => { turned(); nudge(); }} />
       {pose === 'plays' && phase === undefined ? <Glass icon={playing ? 'pause' : 'play'} label={playing ? 'Hold the person still' : 'Play the movement'} testID="mat-play" onPress={() => setChoice(!(choice ?? !calm))} /> : null}

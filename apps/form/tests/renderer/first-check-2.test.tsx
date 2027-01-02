@@ -16,11 +16,11 @@ import { launch } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
 import { extras } from '../../src/whole/extras';
 import { WholeApp } from '../../src/whole/Shell';
-import { Lesson } from '../../src/assess/Lesson';
+import { lessonScreens, readyLessons } from '../../src/assess/Lesson';
 
 jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 jest.mock('../../src/movements/figure/Mover', () => ({ Mover: () => null }));
-beforeEach(() => { Object.assign(screens, two.screens, { lesson: { title: 'Lesson', Component: Lesson, place: 'page', tab: 'today' } }); Object.assign(extras, two.extras); two.before!(); });
+beforeEach(() => { readyLessons(); Object.assign(screens, two.screens, lessonScreens); Object.assign(extras, two.extras); two.before!(); });
 afterEach(async () => { await cleanup(); });
 const all: Record<string, (f: Facts) => Facts> = { ...moments, ...two.moments };
 const open = (at: string, state = 'start', p: Record<string, string> = {}) => render(<WholeApp start={() => { const s = launch(at, null, false, p), f = all[state](s); return { ...s, ...f, prefs: { ...f.prefs, calm: true } }; }} />);

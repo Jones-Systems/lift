@@ -17,7 +17,7 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 | `Amount.tsx` | The one way to change a number: minus and plus, tap to type, hold for a wheel |
 | `tokens.ts` | The colors, in one place: `field` for large areas, `unsure` for anything that can't be told |
 | `moments.ts` | Ready-made people for `&state=` |
-| `Lesson.tsx` | `useLesson()` opens a short lesson. The lesson itself is a marked stand-in |
+| `Lesson.tsx` | `useLesson()` opens a short lesson from `teaching/find`, beginning with what the check showed. The lessons are drafts no clinician has reviewed |
 | `../whole/extras.ts` | Places on Today, Plan and Progress where a version adds its own part |
 | `../movements/figure/checks.ts` | The moving person for each check, left and right |
 

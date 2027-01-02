@@ -221,9 +221,9 @@ function LargeContentView({ tab, selected }: { tab: (typeof TABS)[number]; selec
 /* ---------------- web-only simulated chrome (reference frame) ---------------- */
 
 /** The mockup's simulated status bar, island and home indicator, drawn only on web; the OS draws the real ones. */
-export function SimulatedChrome() {
+export function SimulatedChrome({ over }: { /** The color of its words, over a deep page. */ over?: string } = {}) {
   if (Platform.OS !== 'web') return null;
-  const ink = t.color.chrome.statusInk;
+  const ink = over ?? t.color.chrome.statusInk;
   return (
     <>
       <View testID="chrome-status" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.status}>
