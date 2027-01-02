@@ -12,7 +12,7 @@ import type { Params } from '../../whole/core/types';
 import { Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
-import { MuscleKey, StopLine } from '../base/parts';
+import { HURT, HURT_SHORT, MuscleKey, StopLine } from '../base/parts';
 import { isDone, nextLesson, sayOften, useLessons } from '../core/keep';
 import { lessonOf } from '../core/lessons';
 import { Actor, keyOf, useActor, type Beat } from './Actor';
@@ -23,10 +23,10 @@ import { k, sizes } from './tokens';
 
 type Said = { answer?: string; onRight?: string; onLeft?: string };
 export function LessonPage({ p }: { p: Params }) {
-  const l = lessonOf(p.lesson), { go, back } = useForm(), { kept, finish, leaveAt, keep, close } = useLessons(), { c, palette, width: w, calm, roomy, short, narrow } = useLook(), spot = useSpot(), { height } = useWindowDimensions(), styles = useStyles();
+  const l = lessonOf(p.lesson), { go, back } = useForm(), { kept, finish, leaveAt, hurts, close } = useLessons(), { c, palette, width: w, calm, roomy, short, narrow } = useLook(), spot = useSpot(), { height } = useWindowDimensions(), styles = useStyles();
   const [opened] = useState(() => kept), again = !!p.again && isDone(opened, l.id), check = p.from === 'check', stops = useMemo(() => stopsOf(l, opened, { again, check }), [again, check, l, opened]);
   const care = stops.findIndex((x) => x.kind === 'care'), resumes = !again && opened.at?.id === l.id ? Math.min(opened.at.step, care < 0 ? stops.findIndex((x) => x.kind === 'try') : care) : 0;
-  const [i, setI] = useState(resumes), [move, setMove] = useState<{ from: number; to: number } | null>(null), [easy, setEasy] = useState(check && l.id === 'squat'), [told, setTold] = useState<Record<string, boolean>>({}), [said, setSaid] = useState<Said>({}), [hurt, setHurt] = useState(false), [playing, setPlaying] = useState(true);
+  const [i, setI] = useState(resumes), [move, setMove] = useState<{ from: number; to: number } | null>(null), [easy, setEasy] = useState(check && l.id === 'squat'), [told, setTold] = useState<Record<string, boolean>>({}), [said, setSaid] = useState<Said>({}), [playing, setPlaying] = useState(true);
   const beatOf = (x: Stop): Beat => (easy && x.kind === 'try' ? easierBeat(l) : easy && x.kind === 'noticed' ? { ...easierBeat(l), still: true } : x.beat);
   const stop = stops[i], a = useActor(beatOf(stop), playing && spot.showing), shown = move ? (a.now.t < 0.5 ? move.from : move.to) : i, on = stops[shown], scroll = useRef<ScrollView>(null);
 
@@ -65,22 +65,22 @@ export function LessonPage({ p }: { p: Params }) {
 
   const [read, setRead] = useState<{ all: number; view: number; at: string }>({ all: 0, view: 0, at: '' });
   /* ---------------- leaving, trying, finishing ---------------- */
-  const leave = () => { if (hurt) keep({ at: null, putOff: TODAY }); else if (!again && !isDone(kept, l.id) && stop.kind !== 'end') leaveAt(l.id, Math.min(i, stops.findIndex((x) => x.kind === 'try'))); close(); };
+  const leave = () => { if (!again && !isDone(kept, l.id) && stop.kind !== 'end') leaveAt(l.id, Math.min(i, stops.findIndex((x) => x.kind === 'try'))); close(); };
   const ends = stops.length - 1, ready = l.noticed.sides ? !!said.onRight && !!said.onLeft : !!said.answer, done = (answer?: string) => { finish(l.id, answer ? { answer } : said); if (answer) setSaid({ answer }); goTo(ends); };
   const asks = on.look && !told[on.id], then = noteBefore(opened, l.id), next = nextLesson(kept), follow = next && next.kind === 'new' && next.lesson.id !== l.id ? next.lesson : null, finished = stop.kind === 'end' && !move;
   // On a small screen or with large words, the rest of the page comes before the try, so when to stop is always read first.
-  const page = `${on.id}${easy ? '-easy' : ''}`, more = read.all > read.view + space.s12, unread = (on.kind === 'try' || on.kind === 'care') && !hurt && (more || (roomy && read.view > 0)) && read.at !== page;
+  const page = `${on.id}${easy ? '-easy' : ''}`, more = read.all > read.view + space.s12, unread = (on.kind === 'try' || on.kind === 'care') && (more || (roomy && read.view > 0)) && read.at !== page;
   const readOn = () => { if (more) scroll.current?.scrollToEnd({ animated: !calm }); else setRead((was) => ({ ...was, at: page })); }, tell = () => { setTold((was) => ({ ...was, [on.id]: true })); };
   // Two answers side by side only fit at standard sizes. With large words they follow the question, one under the other.
   const answers = asks ? on.look!.answers.map((x) => <Button key={x} kind="quiet" testID={`look-${idOf(x)}`} label={x} onPress={tell} style={[!roomy && styles.grow, styles.white]} />) : null;
   const main = asks ? (roomy ? null : answers)
     : unread ? <Button testID="next" label="Read on" onPress={readOn} style={styles.grow} />
-      : on.kind === 'try' ? (hurt ? <Button testID="leave-it" label="Leave it for today" onPress={leave} style={styles.grow} /> : <Button testID="next" label="I tried it" onPress={() => goTo(i + 1)} style={styles.grow} />)
+      : on.kind === 'try' ? <Button testID="next" label="I tried it" onPress={() => goTo(i + 1)} style={styles.grow} />
         : on.kind === 'noticed' ? <Button testID="finish" label="Finish" disabled={!ready} onPress={() => done()} style={styles.grow} />
           : on.kind === 'end' ? <Button testID="lesson-done" label="Done" onPress={close} style={styles.grow} />
             : <Button testID="next" label={on.next ?? 'Next'} onPress={() => goTo((move?.to ?? i) + 1)} style={styles.grow} />;
-  const hurts = () => { setHurt(true); if (on.kind === 'noticed') goTo(stops.findIndex((x) => x.kind === 'try')); go('lesson-help', { lesson: l.id, hurt: '1' }); };
-  const links = on.kind === 'try' || on.kind === 'noticed' ? <View style={styles.links}>{on.kind === 'try' ? <Button small kind="plain" testID="easier" label={easy ? 'The usual way' : 'An easier way'} onPress={() => setEasy(!easy)} /> : null}<Button small kind="plain" testID="hurt" label="It hurt" onPress={hurts} /><Button small kind="plain" testID="skip" label="Skip this" onPress={() => done('skip')} /></View>
+  const hurt = () => { hurts(l.id); go('lesson-help', { lesson: l.id, hurt: '1' }); };
+  const links = on.kind === 'try' || on.kind === 'noticed' ? <View style={styles.links}>{on.kind === 'try' ? <Button small kind="plain" testID="easier" label={easy ? 'The usual way' : 'An easier way'} onPress={() => setEasy(!easy)} /> : null}<Button small kind="plain" testID="hurt" label={narrow || roomy ? HURT_SHORT : HURT} spoken={HURT} onPress={hurt} /><Button small kind="plain" testID="skip" label="Skip this" onPress={() => done('skip')} /></View>
     : on.kind === 'care' ? <View style={styles.links}><Button small kind="plain" testID="skip-lesson" label="Skip this lesson" onPress={() => done('skip')} /></View>
       : finished && follow ? <View style={styles.links}><Button small kind="plain" testID="go-next" label={`Go on to ${nameFor(follow.id)}`} onPress={() => { back(); go('lesson', { lesson: follow.id }); }} /></View> : null;
 
@@ -106,7 +106,7 @@ export function LessonPage({ p }: { p: Params }) {
     <View testID="lesson-words" pointerEvents={free(on.kind) && !roomy ? 'box-none' : 'auto'} style={[styles.words, { top: words.top + (on.two && roomy ? space.s40 : 0), left: words.left, right: words.right, bottom: (asks && roomy && !shown ? spot.bottom : words.bottom) + (links && !roomy ? size.target + space.s4 : 0) }]} {...(free(on.kind) ? swipe.panHandlers : null)}>
       <ScrollView ref={scroll} testID="lesson-scroll" showsVerticalScrollIndicator={false} scrollEnabled={more} style={styles.scroll} scrollEventThrottle={32} onLayout={(e) => { const view = Math.round(e.nativeEvent.layout.height); setRead((was) => ({ ...was, view })); }} onContentSizeChange={(_, all) => setRead((was) => ({ ...was, all: Math.round(all) }))} onScroll={(e) => { const { contentOffset: at, contentSize: all, layoutMeasurement: view } = e.nativeEvent; if (on.lay === 'corner') setRolled(at.y); if (at.y + view.height >= all.height - space.s16 && !move && read.at !== page) setRead((was) => ({ ...was, at: page })); }} contentContainerStyle={styles.scrolled}>
         <View key={on.id} accessibilityLiveRegion="polite" style={[styles.said, apart && styles.apart, { opacity: part, transform: [{ translateX: slip }] }]}>
-          {on.kind === 'try' ? <><View style={styles.said}><View style={roomy ? styles.said : styles.corner}>{header(easy ? 'The easier way' : again ? 'Try it again' : 'Now you')}<Txt>{easy ? l.easier : l.doThis}</Txt></View>{key2}{hurt ? <Txt role="bodyStrong">Leave it there for today. Nothing was marked as done.</Txt> : null}<View style={styles.notice}><Txt role="bodyStrong" tone="action">Notice</Txt><Txt role="sectionTitle">{l.notice}</Txt></View></View><StopLine lesson={l} /></>
+          {on.kind === 'try' ? <><View style={styles.said}><View style={roomy ? styles.said : styles.corner}>{header(easy ? 'The easier way' : again ? 'Try it again' : 'Now you')}<Txt>{easy ? l.easier : l.doThis}</Txt></View>{key2}<View style={styles.notice}><Txt role="bodyStrong" tone="action">Notice</Txt><Txt role="sectionTitle">{l.notice}</Txt></View></View><StopLine lesson={l} /></>
             : on.kind === 'care' ? <><Txt role="bodyStrong" tone="action">{l.title}</Txt>{header('Read this first', 'pageTitle')}<StopLine lesson={l} /></>
               : on.kind === 'noticed' ? <>{header(l.noticed.ask, 'pageTitle')}{l.noticed.sides ? <View style={roomy ? styles.said : styles.beside}>{(['onLeft', 'onRight'] as const).map((side) => <View key={side} style={styles.side}><Txt role="sectionTitle" tone="action">{side === 'onRight' ? 'Right' : 'Left'}</Txt><Picks list={l.noticed.answers} at={said[side]} id={side} label={side === 'onRight' ? 'Right' : 'Left'} onPick={(id) => setSaid((was) => ({ ...was, [side]: id }))} /></View>)}</View> : <Picks list={l.noticed.answers} at={said.answer} id="answer" label={l.noticed.ask} onPick={(id) => setSaid({ answer: id })} />}</>
                 : on.kind === 'end' ? <End l={l.id} said={said} again={again} />

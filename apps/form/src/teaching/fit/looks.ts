@@ -10,19 +10,18 @@ export type Line = 'point' | 'remember' | number;
 export type Said = { id: string; label: string; /** How it reads in a list. */ say: string; /** The one short reason after this answer. */ why: Line };
 export type Look = { /** Where the camera stands, from the side at 0 to the front at 90. */ view?: number; marks?: readonly Mark[]; near?: Beat['near']; ask: string; answers: readonly Said[] };
 
-const both = (mark: Mark): Mark[] => [{ ...mark, side: 'right' } as Mark, { ...mark, side: 'left', word: undefined } as Mark];
 const heels: Mark[] = [{ kind: 'spot', at: 'heel', good: true }], hip: Mark[] = [{ kind: 'bend', at: 'hip', good: true }];
-const knees = both({ kind: 'line', through: ['hip', 'knee', 'toe'], good: true }), long: Mark[] = [{ kind: 'line', through: ['head', 'shoulder', 'hip', 'ankle'], good: true }];
+const long: Mark[] = [{ kind: 'line', through: ['head', 'shoulder', 'hip', 'ankle'], good: true }];
 const level = (word: string, why: Line): Said[] => [{ id: 'right', label: 'Right', say: `Right felt ${word}`, why }, { id: 'left', label: 'Left', say: `Left felt ${word}`, why }, { id: 'same', label: 'About the same', say: 'Both felt about the same', why }];
-const heelsDown: Said[] = [{ id: 'yes', label: 'Yes', say: 'Your heels stayed down', why: 'point' }, { id: 'little', label: 'They lifted a little', say: 'Your heels lifted a little', why: 1 }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why: 'point' }];
+const heelsDown: Said[] = [{ id: 'yes', label: 'Yes', say: 'Your heels stayed down', why: 'point' }, { id: 'little', label: 'They lifted a little', say: 'Your heels lifted a little', why: 'point' }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why: 'point' }];
 const often = (yes: string, some: string, why: Line = 0): Said[] => [{ id: 'yes', label: 'Yes', say: yes, why }, { id: 'most', label: 'Most of the time', say: some, why }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why }];
 
 const looks: Partial<Record<LessonId, Look>> = {
   ankles: { view: 16, marks: heels, ask: 'Did your heels stay down?', answers: heelsDown },
   squat: { view: 16, marks: hip, ask: 'Could you slow the way down?', answers: often('You slowed the way down', 'You slowed it most of the time', 2) },
-  hips: { view: 12, marks: hip, ask: 'Did your hips go back first?', answers: often('Your hips went back first', 'Your hips went first most of the time') },
-  hinge: { view: 12, marks: hip, ask: 'Did your hips go back first?', answers: often('Your hips went back first', 'Your hips went first most of the time', 0) },
-  lineup: { view: 74, marks: knees, ask: 'Did your knees point where your toes point?', answers: often('Your knees pointed where your toes point', 'Your knees did most of the time', 2) },
+  hips: { view: 12, marks: hip, ask: 'Could you feel the fold at your hips?', answers: often('You felt the fold at your hips', 'You felt it most of the time') },
+  hinge: { view: 12, marks: hip, ask: 'Did your hips go back, then up to tall?', answers: often('Your hips went back, then you stood tall', 'They did most of the time', 0) },
+  lineup: { view: 74, ask: 'Did it stay steady from start to finish?', answers: often('It stayed steady', 'It stayed steady most of the time', 2) },
   sides: { ask: 'Which side felt steadier?', answers: level('steadier', 'point') },
   'sides-time': { ask: 'Which side felt easier?', answers: level('easier', 'point') },
   balance: { ask: 'Could you keep your eyes on one spot?', answers: often('You kept your eyes on one spot', 'You did most of the time', 'remember') },
@@ -40,7 +39,7 @@ const tried: Partial<Record<LessonId, Record<string, string>>> = {
   'effort-or-pain': { work: 'You felt muscles working', little: 'You didn’t feel much' }, ankles: { touch: 'touched the wall', close: 'came close', far: 'not close' },
   hips: sides('turned more easily', 'Both turned about the same'), 'good-form': { yes: 'The third felt as smooth as the first', almost: 'The third felt almost as smooth', no: 'Not as smooth yet' },
   squat: { yes: 'Your heels stayed down', little: 'Your heels lifted a little', unsure: 'Not sure yet' }, sides: sides('felt steadier'), 'sides-time': sides('felt easier'),
-  hinge: { yes: 'Your hips went back more than down', down: 'Your hips went down more than back', unsure: 'Not sure yet' }, lineup: { lot: 'You could change it a lot', little: 'You could change it a little', none: 'You couldn’t change it much' },
+  hinge: { yes: 'Your hips went back more than down', down: 'Your hips went down more than back', unsure: 'Not sure yet' }, lineup: { lot: 'You could change it a lot', little: 'You could change it a little', none: 'It didn’t change much' },
   balance: { yes: 'You felt your ankle making small movements', little: 'You felt your ankle move a little', no: 'You didn’t feel your ankle move' }, shoulders: { yes: 'You felt your shoulder blades move', little: 'You felt your shoulder blades move a little', no: 'You didn’t feel your shoulder blades yet' },
   pushup: { yes: 'Your head and hips arrived together', most: 'They arrived together most of the time', no: 'Not together yet' }, 'side-hold': { arm: 'Your arm tired first', waist: 'Your waist tired first', hip: 'Your hip tired first', none: 'Nothing got tired' },
 };
