@@ -4,7 +4,7 @@
   "title": "In your first workout",
   "state": "ready",
   "style": "standard",
-  "news": "New: every lesson’s help page starts with when to call 911. Advice for swelling, numbness and falls now says to get help now, not just “today”.",
+  "news": "New: tell Coach about swelling, numbness, a fall or severe pain and it says when to call 911. The help page shows Call 911 first on small phones.",
   "choices": [
     {
       "id": "in-workout",
