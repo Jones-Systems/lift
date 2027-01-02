@@ -9,12 +9,12 @@ import { correctSet, cuesFor, fewerNow, lighterNow, nameOf, plural, resume, sayS
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Cue, Facts, Live, Params, SetGoal } from '../../whole/core/types';
-import { Field, Icon, IconButton, Tap, Txt } from '../../whole/kit';
+import { Arrive, Field, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { Amounts } from '../shared/training/Amount';
-import { Act, Link, Links, Row, Rule, Serif, SetTable, useGutter, partsOf } from './parts';
+import { Act, Link, Links, Row, Rule, Serif, SetTable, useGutter } from './parts';
 import { clear, fade, hair, k, line } from './tokens';
 import type { ReactNode } from 'react';
 
@@ -46,16 +46,15 @@ export function Change({ p }: { p: Params }) {
   const act = (words: string, make: (f: Facts) => Facts) => { back(); change(words, make); };
   if (swap && m) { const name = nameOf(m.id), list = instead(s, m.id, live.moves.map((x) => x.id)).slice(0, 6); return <Inside testID="change-sheet"><Txt tone="soft">{`In place of ${name.toLowerCase()}. Sets you have done stay as they are.`}</Txt><View><Rule ink />{list.map(({ id, why }) => <Row key={id} testID={`now-${id}`} left={<Pic id={id} box={k.pic} plain />} title={nameOf(id)} sub={answerFor(s, id).help ?? why} onPress={() => act(`${nameOf(id)} instead of ${name.toLowerCase()}.`, (f) => swapNow(f, id))} />)}</View>{list.length ? null : <Txt>Nothing else here suits you for that part. You can skip it.</Txt>}<Links><Link testID="all-moves" label="Look through every movement" onPress={() => go('library', { live: '1' })} /><Link label={`Keep ${name.toLowerCase()}`} onPress={back} /></Links></Inside>; }
   return <Inside testID="change-sheet" footer={setsDone(live) ? <Act kind="line" testID="finish-early" label={m ? 'Finish here' : 'Finish'} onPress={finish} /> : undefined}>
-    <Whole live={live} onNow={(i) => act(`${nameOf(live.moves[i].id)} is next.`, (f) => bringNow(f, i))} />
-    {m ? <View style={styles.part}><Txt role="sectionTitle">{nameOf(m.id)}</Txt><Links><Link testID="swap" label="Swap it" onPress={() => go('change', { part: 'swap' })} />{live.draft.load && live.draft.load > 5 ? <Link testID="lighter" label="Lighter" onPress={() => act(`${nameOf(m.id)} is lighter now.`, (f) => lighterNow(f))} /> : null}{m.sets.length >= 6 ? null : <Link testID="more-sets" label="One more set" onPress={() => act('One more set.', moreNow)} />}{m.sets.length - live.set < 2 ? null : <Link testID="fewer" label="One set fewer" onPress={() => act('One set fewer.', fewerNow)} />}<Link testID="skip" label="Skip it" onPress={() => act(`Skipped ${nameOf(m.id).toLowerCase()}.`, skipMove)} /></Links></View> : null}</Inside>;
+    <Whole live={live} first={p.open} onNow={(i) => act(`${nameOf(live.moves[i].id)} is next.`, (f) => bringNow(f, i))} choices={m ? <Links><Link testID="swap" label="Swap it" onPress={() => go('change', { part: 'swap' })} />{live.draft.load && live.draft.load > 5 ? <Link testID="lighter" label="Lighter" onPress={() => act(`${nameOf(m.id)} is lighter now.`, (f) => lighterNow(f))} /> : null}{m.sets.length >= 6 ? null : <Link testID="more-sets" label="One more set" onPress={() => act('One more set.', moreNow)} />}{m.sets.length - live.set < 2 ? null : <Link testID="fewer" label="One set fewer" onPress={() => act('One set fewer.', fewerNow)} />}<Link testID="skip" label="Skip it" onPress={() => act(`Skipped ${nameOf(m.id).toLowerCase()}.`, skipMove)} /></Links> : null} /></Inside>;
 }
-/** Every movement in order. What is done can be corrected; what is still to come can go first. */
-function Whole({ live, onNow }: { live: Live; onNow: (i: number) => void }) {
-  const { s, change } = useForm(), styles = useStyles(), [fix, setFix] = useState<string | null>(null), units = s.profile.units;
-  return <View><Rule ink />{live.moves.map((m, i) => { const sets = live.done[m.key] ?? [], now = i === live.at, past = i < live.at, at = sets.findIndex((_, n) => fix === `${m.key}-${n}`), set = sets[at], put = (x: SetGoal) => change(`${nameOf(m.id)}, set ${at + 1}: ${saySet(x, m.id, units)}.`, (f) => correctSet(f, m.key, at, x));
-    return <View key={m.key} style={styles.whole}><View style={styles.wholeHead}><Serif as="name" tone={past && !sets.length ? 'soft' : 'ink'} style={styles.grow}>{nameOf(m.id)}</Serif>{past ? <Txt role="meta" tone="soft">{sets.length ? 'Done' : 'Skipped'}</Txt> : now ? <Txt role="bodyStrong">{`Now, set ${live.set + 1} of ${m.sets.length}`}</Txt> : <Link testID={`now-${i}`} label="Do it now" spoken={`Do ${nameOf(m.id)} now`} onPress={() => onNow(i)} />}</View>
-      {sets.length ? <SetTable id={m.id} sets={sets} done={sets.length} picked={at} testID={`fix-${m.id}`} onPick={(n) => setFix(fix === `${m.key}-${n}` ? null : `${m.key}-${n}`)} /> : past || now ? null : <Txt role="meta" tone="soft">{`${plural(m.sets.length, 'set')}. ${partsOf(m.id)}`}</Txt>}
-      {set ? <SetCounts id={m.id} set={set} name="fix" onChange={put} /> : null}</View>; })}</View>;
+/** Every movement in order. A tap opens one: what is done can be corrected, the one under way changed, and what is still to come can go first. */
+function Whole({ live, first, onNow, choices }: { live: Live; first?: string; onNow: (i: number) => void; /** For the movement under way. */ choices: ReactNode }) {
+  const { s, change } = useForm(), styles = useStyles(), { roomy } = useLook(), [open, setOpen] = useState<string | null>(first ?? null), [fix, setFix] = useState<string | null>(null), units = s.profile.units;
+  return <View><Rule ink />{live.moves.map((m, i) => { const sets = live.done[m.key] ?? [], now = i === live.at, past = i < live.at, on = open === m.key, at = sets.findIndex((_, n) => fix === `${m.key}-${n}`), set = sets[at], put = (x: SetGoal) => change(`${nameOf(m.id)}, set ${at + 1}: ${saySet(x, m.id, units)}.`, (f) => correctSet(f, m.key, at, x)), state = past ? (sets.length ? `Done, ${plural(sets.length, 'set')}` : 'Skipped') : now ? `Now, set ${live.set + 1} of ${m.sets.length}` : plural(m.sets.length, 'set');
+    return <View key={m.key} style={[styles.whole, now && styles.wholeNow]}><Tap testID={`whole-${i}`} open={on} label={`${nameOf(m.id)}. ${state}`} onPress={() => setOpen(on ? null : m.key)} style={styles.wholeHead}>{roomy ? null : <Pic id={m.id} box={k.pic} playing={false} plain />}<View style={styles.grow}><Serif as="name" tone={past && !sets.length ? 'soft' : 'ink'}>{nameOf(m.id)}</Serif><Txt role={now ? 'bodyStrong' : 'meta'} tone={now ? 'action' : 'soft'} digits>{state}</Txt></View>{past && sets.length ? <Icon name="check" tone="action" box={k.tick} /> : null}<Icon name={on ? 'chevron-up' : 'chevron-down'} tone="soft" box={k.tick} /></Tap>
+      {on ? <Arrive fast rise={-8} style={styles.wholeOpen}>{sets.length ? <SetTable id={m.id} sets={sets} done={sets.length} picked={at} testID={`fix-${m.id}`} onPick={(n) => setFix(fix === `${m.key}-${n}` ? null : `${m.key}-${n}`)} /> : null}{set ? <SetCounts id={m.id} set={set} name="fix" onChange={put} /> : null}
+        {now ? choices : past ? (sets.length ? null : <Txt tone="soft">Nothing was logged for it.</Txt>) : <><SetTable id={m.id} sets={m.sets} /><Links><Link testID={`now-${i}`} label="Do it now" spoken={`Do ${nameOf(m.id)} now`} onPress={() => onNow(i)} /></Links></>}</Arrive> : null}</View>; })}</View>;
 }
 /** Reps or seconds, and the weight, side by side. */
 export function SetCounts({ id, set, onChange, name }: { id: string; set: SetGoal; onChange: (x: SetGoal) => void; name: string }) {
@@ -72,7 +71,7 @@ export function Cues({ p }: { p: Params }) {
     <View style={styles.add}><View style={styles.grow}><Field hideLabel label="Add your own cue" placeholder="Add your own" value={words} onChangeText={setWords} onSubmitEditing={add} testID="cue-new" style={styles.field} /></View>{words.trim() ? <Link testID="cue-add" label="Add" onPress={add} /> : null}</View>
     {s.cues[p.id] ? <Links><Link testID="original-cues" label="Back to the originals" onPress={() => change('The original cues are back.', (f) => setCues(f, p.id, null))} /></Links> : null}</Inside>;
 }
-const useStyles = makeStyles(({ c, roomy }) => ({
-  grow: { flex: 1, minWidth: 0 }, scroll: { flexGrow: 0, flexShrink: 1 }, inside: { gap: space.s16 }, end: { paddingBottom: space.s4 }, part: { gap: 0 }, whole: { paddingVertical: space.s12, borderBottomWidth: line.thin, borderBottomColor: hair }, wholeHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', gap: space.s12 }, counts: { flexDirection: 'row', gap: space.s12, paddingVertical: space.s4 },
+const useStyles = makeStyles(({ c }) => ({
+  grow: { flex: 1, minWidth: 0 }, scroll: { flexGrow: 0, flexShrink: 1 }, inside: { gap: space.s16 }, end: { paddingBottom: space.s4 }, whole: { borderBottomWidth: line.thin, borderBottomColor: hair }, wholeNow: { borderBottomWidth: line.mid, borderBottomColor: c.action }, wholeHead: { minHeight: k.dayRow, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, wholeOpen: { paddingBottom: space.s12, gap: space.s8 }, counts: { flexDirection: 'row', gap: space.s12, paddingVertical: space.s4 },
   field: { backgroundColor: clear, borderWidth: 0, borderBottomWidth: line.mid, borderColor: c.ink, borderRadius: 0, paddingHorizontal: 0 }, cue: { borderBottomWidth: line.thin, borderBottomColor: hair, paddingVertical: space.s4 }, dim: { opacity: fade.dim }, words: { backgroundColor: clear, borderWidth: 0, paddingHorizontal: 0 }, tools: { flexDirection: 'row', alignItems: 'center', gap: space.s20 }, add: { flexDirection: 'row', alignItems: 'center', gap: space.s16 },
 }));

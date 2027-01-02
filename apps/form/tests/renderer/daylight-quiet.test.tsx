@@ -39,8 +39,8 @@ describe('a workout', () => {
   test('the cues open from the person, and the person from the corner', async () => { await open('workout', 'movement'); expect(screen.getByTestId('page-movement').props.accessibilityState.selected).toBe(true); await press('person'); expect(screen.getByTestId('page-cues').props.accessibilityState.selected).toBe(true); });
   test('pausing asks what would help and keeps the place', async () => { await open('workout', 'cues'); await press('pause'); expect(screen.getByTestId('hurts')).toBeTruthy(); await press('resume'); expect(screen.getByTestId('log')).toBeTruthy(); });
   test('a later movement can go first, and a logged set can be corrected and put back', async () => {
-    await open('workout', 'cues'); await press('all'); await press('now-3'); expect(screen.getByText('Dumbbell deadlift is next.')).toBeTruthy(); await press('undo');
-    await press('all'); await press('fix-goblet-squat-1'); await press('fix-reps-up'); expect(screen.getByText(/set 1: 11 reps/)).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy();
+    await open('workout', 'cues'); await press('all'); await press('whole-3'); await press('now-3'); expect(screen.getByText('Dumbbell deadlift is next.')).toBeTruthy(); await press('undo');
+    await press('all'); await press('whole-0'); await press('fix-goblet-squat-1'); await press('fix-reps-up'); expect(screen.getByText(/set 1: 11 reps/)).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy();
   });
   test('a rest can be made longer, and the numbers are already the next set', async () => { await open('workout', 'rest'); expect(screen.getByTestId('rest-clock')).toBeTruthy(); await press('more-rest'); expect(screen.getByTestId('reps')).toBeTruthy(); await press('skip-rest'); expect(screen.queryByTestId('rest-clock')).toBeNull(); });
 });
@@ -53,14 +53,15 @@ describe('days and weeks', () => {
 });
 
 test('the length changes at once, before a workout and from Today, and says when it would be done', async () => {
-  expect(doneBy(35, new Date(2027, 0, 6, 9, 41))).toBe('10:16'); expect(doneBy(20, new Date(2027, 0, 6, 23, 50))).toBe('12:10');
-  await open('ready'); await press('length-20'); expect(screen.getByTestId('length-20').props.accessibilityState.selected).toBe(true); expect(screen.getByText(/done by/)).toBeTruthy(); await press('length-35'); await cleanup();
-  await open(); expect(screen.queryByTestId('length-50')).toBeNull(); await press('length-open'); await press('length-50'); expect(screen.getByText(/50 min, /)).toBeTruthy();
+  expect(doneBy(35)).toBe('10:16 AM'); expect(doneBy(20, 1430)).toBe('12:10 AM');
+  await open('ready'); await press('length-20'); expect(screen.getByTestId('length-20').props.accessibilityState.selected).toBe(true); expect(screen.getByText('Done by 10:01\u00a0AM')).toBeTruthy(); await press('length-35'); await cleanup();
+  await open(); expect(screen.queryByTestId('length-50')).toBeNull(); await press('length-open'); await press('length-50'); expect(screen.getAllByText(/50 min/).length).toBeTruthy();
 });
 test('one tap swaps a movement for another, with Undo', async () => {
   await open('ready'); await press('swap-goblet-squat'); expect(screen.getByText(/instead of goblet squat\.$/)).toBeTruthy(); expect(screen.queryByTestId('ready-goblet-squat')).toBeNull(); await press('undo'); expect(screen.getByTestId('ready-goblet-squat')).toBeTruthy(); await cleanup();
   await open(); await press('swap-it'); expect(screen.getByText(/instead of goblet squat\.$/)).toBeTruthy(); expect(screen.queryByTestId('show-goblet-squat')).toBeNull();
 });
+test('Workout in the menu opens the page before it, and starts nothing by itself', async () => { await open('plan'); await press('tab-ready'); expect(screen.getByTestId('ready')).toBeTruthy(); expect(screen.queryByTestId('workout')).toBeNull(); await press('tab-progress'); await press('tab-more'); expect(screen.getByTestId('more')).toBeTruthy(); });
 test('today’s workout moves to a free day, and back', async () => { await open(); await press(`day-${addDays(TODAY, 1)}`); await press('move-here'); expect(screen.queryByTestId('move-here')).toBeNull(); expect(screen.getByTestId('do-today')).toBeTruthy(); await press('undo'); expect(screen.getByTestId('move-here')).toBeTruthy(); });
 test('Coach changes the length too', async () => { await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'make it 50 minutes'); await press('coach-send'); await press('coach-undo'); expect(screen.getByText('Put back as it was')).toBeTruthy(); });
 test('a few minutes are chosen by place, part and length, and start at once', async () => {

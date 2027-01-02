@@ -14,6 +14,7 @@ import { Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { ScrollView } from 'react-native';
+import { Corner } from './Corner';
 import { Needles, Plain, Spark, Stair, type Step } from './lines';
 import { Act, Along, Ground, Leaf, Link, Links, Part, Row, Rule, Serif, SetTable, setsLine, Steady, useGutter, usePaper, Words } from './parts';
 import { SetCounts } from './Sheets';
@@ -31,11 +32,11 @@ export function Progress() {
   const loaded = totalLifted(s.sessions.flatMap((x) => x.moves)) > 0, done = useMemo(() => doneMovements(s), [s]), ids = [...done.stars, ...done.rest], [move, setMove] = useState(ids[0] ?? ''), story = storyOf(s, only ?? ids[0] ?? ''), list = measures(only ?? undefined, only ? story.kind === 'load' : true).filter((m) => m.id !== 'weight' || loaded).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)), m = list.find((x) => x.id === what) ?? list[0];
   const w = windowOf(s.sessions, span, m, units), lastFull = w.slots.filter((x) => x.value).at(-1)?.key ?? null, on = w.slots.find((x) => x.key === (pick ?? lastFull)) ?? null, inside = on ? within(s.sessions, span === 'all' ? w.slots[0].from : on.from, on.to).filter((x) => !only || x.moves.some((y) => y.id === only)) : [];
   useEffect(() => { setPick(null); }, [span, what, only]);
-  if (!s.sessions.length) return <Leaf testID="progress" title="Progress"><Txt>Your first workout puts the first line on this page. From then on you see what you lifted, and how each movement goes up.</Txt>{s.workouts.some((x) => !x.done) ? <Act testID="to-today" label="Go to today" onPress={() => home('today')} /> : null}<Body /></Leaf>;
+  if (!s.sessions.length) return <Leaf testID="progress" title="Progress" right={<Corner />}><Txt>Your first workout puts the first line on this page. From then on you see what you lifted, and how each movement goes up.</Txt>{s.workouts.some((x) => !x.done) ? <Act testID="to-today" label="Go to today" onPress={() => home('today')} /> : null}<Body /></Leaf>;
   const figure = m.figure(w.total, units), unit = m.id === 'weight' ? units : m.id === 'minutes' ? 'min' : '', size = narrow || figure.length > 7 ? 'count' : 'huge';
   return <View testID="progress" style={styles.page}><Ground /><ScrollView testID="progress-scroll" contentContainerStyle={{ paddingTop: spot.top, paddingBottom: spot.bottom + space.s32 }}>
-    <View style={{ paddingHorizontal: edge }}><Words serif label="What to show" testID="measure" options={list.map((x) => ({ id: x.id, label: names[x.id] }))} value={m.id} onChange={setWhat} />
-      <View style={styles.total}><Serif as={size} cap={1.15} digits testID="total" accessibilityRole="header">{figure}</Serif>{unit ? <Serif as="lead" cap={1.15}>{unit}</Serif> : null}</View>
+    <View style={{ paddingHorizontal: edge }}><View style={styles.total}><Serif as={size} cap={narrow ? 1 : 1.15} digits testID="total" accessibilityRole="header">{figure}</Serif>{unit ? <Serif as="lead" cap={1.15}>{unit}</Serif> : null}<View style={styles.grow} /><View style={styles.corner}><Corner /></View></View>
+      <Words serif fits label="What to show" testID="measure" options={list.map((x) => ({ id: x.id, label: names[x.id] }))} value={m.id} onChange={setWhat} />
       <Txt>{[w.when, w.against].filter(Boolean).join('. ').replace(/\.\.$/, '.')}</Txt>
       {only ? <View style={styles.only}><Txt role="bodyStrong">{`Only ${nameOf(only).toLowerCase()}`}</Txt><Link testID="everything" label="Show everything" onPress={() => setOnly(null)} /></View> : null}</View>
     <View style={styles.chart}><Needles id={`${span}-${m.id}-${only}`} edge={edge} list={w.slots} picked={on?.key ?? null} onPick={setPick} say={(n) => m.say(n, units)} label={`${names[m.id]} over time`} /></View>
@@ -105,7 +106,7 @@ export function MovementsDone() {
 }
 const useStyles = makeStyles(({ c, roomy, short }) => ({
   page: { flex: 1, backgroundColor: c.panel }, grow: { flex: 1, minWidth: 0 }, clock: { position: 'absolute', top: 0, left: 0, right: 0 }, tall: { flexDirection: 'column', alignItems: 'flex-start' },
-  total: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, only: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s12 }, chart: { paddingTop: short ? space.s8 : space.s20 }, under: { gap: short ? space.s24 : space.s32, paddingTop: space.s4 },
+  total: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, corner: { alignSelf: 'flex-start' }, only: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s12 }, chart: { paddingTop: short ? space.s8 : space.s20 }, under: { gap: short ? space.s24 : space.s32, paddingTop: space.s4 },
   climb: { borderBottomWidth: line.thin, borderBottomColor: hair }, climbRow: { minHeight: k.tap + space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s4 }, climbOpen: { paddingBottom: space.s8 }, goal: { minHeight: k.tap, flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'stretch' : 'center', gap: roomy ? space.s4 : space.s12, paddingVertical: space.s8, borderBottomWidth: line.thin, borderBottomColor: hair }, goalAt: { width: roomy ? '100%' as const : '34%' as const }, goalWord: { paddingBottom: space.s4 }, goalLine: { flex: 0 },
   inside: { marginTop: -space.s12 }, insideHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s12 }, more: { paddingTop: space.s8 }, steps: { paddingTop: space.s8, gap: space.s4 }, body: { flexDirection: 'row', alignItems: 'center', gap: space.s24 },
   time: { paddingVertical: space.s12, borderBottomWidth: line.thin, borderBottomColor: hair }, figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 }, figure: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s4 },
