@@ -86,7 +86,7 @@ function Signs() {
   const { go } = useForm(), some = (of: Urgency) => signs.filter((x) => x.urgency === of && !x.only);
   return <Board testID="get-help" start="half" title="Call 911 now for" scene={{ ...SIT, line: 'Don’t drive yourself. Outside the US, call your local emergency number.' }} stacked foot={<Call />} also={<Button kind="quiet" testID="happening" label="This is happening to me" onPress={() => go('get-help', { sign: 'heart' })} />}>
     <Steps loose tone="stop" of={wholeBody.map((x) => signById(x)!.name)} />
-    {([['help', 'Get medical help right away'], ['today', 'See someone today'], ['soon', 'See someone soon']] as const).map(([of, title]) => <Part key={of} title={title}><Doors list={some(of).map((x) => ({ id: `help-${x.id}`, title: nameFor(x), onPress: () => go('get-help', { sign: x.id }) }))} /></Part>)}
+    {([['help', 'Get medical help right away'], ['today', 'See someone today'], ['soon', 'See someone soon']] as const).filter(([of]) => some(of).length).map(([of, title]) => <Part key={of} title={title}><Doors list={some(of).map((x) => ({ id: `help-${x.id}`, title: nameFor(x), onPress: () => go('get-help', { sign: x.id }) }))} /></Part>)}
     <Txt tone="soft">Form can’t tell you what’s wrong. It can leave things out until you know.</Txt>
   </Board>;
 }
