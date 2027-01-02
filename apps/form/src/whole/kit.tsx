@@ -3,7 +3,7 @@ import { Children, Fragment, useEffect, useRef, useState, type ReactNode, type R
 import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View, type AccessibilityRole, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon as BaseIcon, type IconName } from '../features/shared/icons';
 import { Txt as BaseTxt, type TxtProps as BaseTxtProps } from '../variants/a/primitives';
-import { tabular, useInputType } from '../variants/a/theme';
+import { tabular, TextScaleOverride, useInputType } from '../variants/a/theme';
 import { lastTime, saySet, nameOf } from './core/facts';
 import { sayDay } from './core/dates';
 import { useForm } from './core/store';
@@ -18,9 +18,10 @@ type Tone = 'ink' | 'soft' | 'action' | 'onAction' | 'care' | 'stop';
 /* ---------------- words and icons ---------------- */
 
 export type TxtProps = Omit<BaseTxtProps, 'tone' | 'captureId'> & { tone?: Tone; /** Digits line up. */ digits?: boolean };
-export function Txt({ tone = 'ink', digits, style, ...rest }: TxtProps) {
-  const { c } = useLook();
-  return <BaseTxt {...rest} style={[{ color: c[tone] }, digits && tabular, style]} />;
+export function Txt({ tone = 'ink', digits, style, maxFontSizeMultiplier: most, ...rest }: TxtProps) {
+  const { c, scale } = useLook(), look = [{ color: c[tone] }, digits && tabular, style];
+  // Words held inside a shape stop at `most`, in the preview's own text sizes as well as the phone's.
+  return typeof most === 'number' && scale > most ? <TextScaleOverride fontScale={most}><BaseTxt {...rest} style={look} /></TextScaleOverride> : <BaseTxt {...rest} maxFontSizeMultiplier={most ?? undefined} style={look} />;
 }
 export function Icon({ name, tone = 'ink', box = size.icon, color }: { name: IconName; tone?: Tone; box?: number; color?: string }) {
   const { c, scale } = useLook();
@@ -65,14 +66,17 @@ export function Page({ title, kicker, trailing, top, children, footer, testID, s
   /** Replaces the title with a calm colored top. */ top?: ReactNode; children?: ReactNode; /** Stays in view above the tabs. */ footer?: ReactNode; testID?: string; scroller?: Ref<ScrollView>;
 }) {
   const styles = useStyles(), { c } = useLook(), spot = useSpot(), { back } = useForm(), [under, setUnder] = useState<'none' | 'top' | 'page'>('none'), tall = useRef(0);
+  // With no way back to show, the title and the page's button share one row, so every tab's title sits at the same height.
+  const beside = !spot.canBack && !!trailing && !kicker;
   // What scrolls up goes behind the clock on a plain strip, never through it.
   const moved = (y: number) => { const now = y < 4 ? 'none' : top && y < tall.current - spot.top ? 'top' : 'page'; if (now !== under) setUnder(now); };
   return <View testID={testID} style={styles.page}>
     <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y)} contentContainerStyle={{ paddingBottom: (footer ? space.s24 + (spot.place === 'cover' ? 0 : size.coach) : spot.bottom) }}>
       {top ? <View onLayout={(e) => { tall.current = e.nativeEvent.layout.height; }}>{top}</View> : <View style={[styles.head, { paddingTop: spot.top }]}>
-        {spot.canBack || trailing ? <View style={styles.bar}>{spot.canBack ? <IconButton icon="chevron-left" label="Back" onPress={back} testID="back" /> : <View />}<View style={styles.barEnd}>{trailing}</View></View> : null}
+        {beside ? <View style={[styles.bar, styles.barAlone]}><Txt role="pageTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><View style={styles.barEnd}>{trailing}</View></View> : null}
+        {!beside && (spot.canBack || trailing) ? <View style={styles.bar}>{spot.canBack ? <IconButton icon="chevron-left" label="Back" onPress={back} testID="back" /> : <View />}<View style={styles.barEnd}>{trailing}</View></View> : null}
         {kicker ? <Txt role="meta" tone="soft">{kicker}</Txt> : null}
-        <Txt role="pageTitle" accessibilityRole="header">{title}</Txt>
+        {beside ? null : <Txt role="pageTitle" accessibilityRole="header">{title}</Txt>}
       </View>}
       <View style={styles.content}>{children}</View>
     </ScrollView>
@@ -89,7 +93,7 @@ export function SheetBody({ children, footer, testID }: { children: ReactNode; f
 export function Section({ title, action, onAction, children, testID }: { title?: string; action?: string; onAction?: () => void; children: ReactNode; testID?: string }) {
   const styles = useStyles(), { scale, width } = useLook(), full = !!title && !!action && wordsWide(title, scale, 12) + wordsWide(action, scale) + space.s32 * 2 > width - size.gutter * 2;
   return <View testID={testID} style={styles.section}>
-    {title ? <View style={[styles.sectionHead, full && styles.sectionHeadTall]}><Txt role="sectionTitle" accessibilityRole="header" style={full ? undefined : styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} /> : null}</View> : null}
+    {title ? <View style={[styles.sectionHead, full && styles.sectionHeadTall]}><Txt role="sectionTitle" accessibilityRole="header" style={full ? undefined : styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} style={full ? styles.flush : undefined} /> : null}</View> : null}
     {children}
   </View>;
 }
@@ -212,11 +216,11 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   button: { minHeight: size.button, borderRadius: size.radius, paddingHorizontal: space.s20, paddingVertical: space.s12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8 },
   buttonSmall: { minHeight: size.buttonSmall, paddingHorizontal: space.s16, paddingVertical: space.s8 },
   main: { backgroundColor: c.action }, mainDown: { backgroundColor: c.actionDown }, quiet: { backgroundColor: c.quiet }, quietDown: { backgroundColor: c.quietDown },
-  plain: { paddingHorizontal: space.s8 }, plainDown: part.soft, stop: { backgroundColor: c.stopSoft }, stopDown: part.dim,
+  plain: { paddingHorizontal: space.s8 }, flush: { marginLeft: -space.s8 }, plainDown: part.soft, stop: { backgroundColor: c.stopSoft }, stopDown: part.dim,
   beside: { flexDirection: 'row', gap: space.s12 }, stack: { gap: space.s12 },
   iconButton: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' }, chosen: { backgroundColor: c.chosen },
   page: { flex: 1, backgroundColor: c.page }, head: { paddingHorizontal: size.gutter, gap: space.s4, paddingBottom: space.s8 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space.s8, minHeight: size.target }, barEnd: { flexDirection: 'row', gap: space.s8, alignItems: 'center' },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space.s8, minHeight: size.target }, barAlone: { marginBottom: 0, minHeight: 0, alignItems: 'flex-start' }, barEnd: { flexDirection: 'row', gap: space.s8, alignItems: 'center' },
   content: { paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s32 },
   clock: { position: 'absolute', top: 0, left: 0, right: 0 }, footer: { paddingHorizontal: size.gutter, paddingTop: space.s12, backgroundColor: c.page, borderTopWidth: size.line, borderTopColor: c.line },
   sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.gutter, gap: space.s20 }, sheetFooter: { paddingHorizontal: size.gutter, paddingTop: space.s12 },
