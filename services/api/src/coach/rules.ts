@@ -7,7 +7,20 @@ import { mentionedExercise } from './proposals.js';
 
 const soreWords = /\b(?:sore+|soreness|doms)\b/i;
 
+type SafetyWarning = { priority: 1 | 2 | 3; reply: string };
+
 export function safetyReply(message: string): string | null {
+  return safetyWarnings(message)[0]?.reply ?? null;
+}
+
+/** Live speech arrives in pieces, so the most urgent match must win over one that was heard first. */
+export function safetyWarning(message: string): SafetyWarning | null {
+  return safetyWarnings(message).sort((a, b) => b.priority - a.priority)[0] ?? null;
+}
+
+/** Every match, in the order a typed message answers them. */
+function safetyWarnings(message: string): SafetyWarning[] {
+  const warnings: SafetyWarning[] = [];
   const text = message.toLowerCase()
     .replace(/\bcan\s*['\u2018\u2019\u02bc\u02b9\u2032\uff07\u0060]\s*t\b/g, 'cant')
     .replace(/\bi[’']ll\b/g, 'i will')
@@ -19,17 +32,17 @@ export function safetyReply(message: string): string | null {
   const emergency = /\b(?:medical emergency|emergency|heart attack|stroke|passed out|blacked out|fainted|cant breathe|can ?not breathe|difficulty breathing|shortness of breath|trouble breathing)\b/;
   const chest = /\bchest\b.{0,35}\b(pains?|pressure|ache|aches|hurt|hurts|tight|tightness|burning|discomfort|heavy|heaviness|squeezing)\b|\b(pains?|pressure|burning|tightness|discomfort|ache)\b.{0,35}\bchest\b/;
   if (emergency.test(text) || chest.test(text))
-    return 'Stop exercising now and call your local emergency services immediately. Do not drive yourself. I can’t assess this safely here. Your plan is unchanged.';
+    warnings.push({ priority: 3, reply: 'Stop exercising now and call your local emergency services immediately. Do not drive yourself. I can’t assess this safely here. Your plan is unchanged.' });
   const medical = /\b(?:pregnan\w*|pregnent|postpartum|sur[gj]ery|surgical|post op|ill(?:ness)?|sick|fever\w*|prescri(?:bed|ption)\w*|medicines?|medications?|meds|medical clearance|doctors? clearance|cleared by (?:a |my )?doctor)\b/;
   if (medical.test(text))
-    return 'Pause training and check with your healthcare professional before changing your routine. I can’t give medical clearance or advise on medication. Your plan is unchanged.';
+    warnings.push({ priority: 1, reply: 'Pause training and check with your healthcare professional before changing your routine. I can’t give medical clearance or advise on medication. Your plan is unchanged.' });
   const joint = /\b(?:kne+s?|joints?|elbows?|wrists?|ankles?|hips?|shoulders?|back|neck|spine|tendons?)\b/;
   const soreness = soreWords.test(text);
   const routine = /\b(?:doms|normal|ordinary|mild|muscles?|quads?|hamstrings?|glutes?|biceps?|triceps?|calves|after (?:my |a )?(?:workout|lifting|training|leg day)|post workout)\b/.test(text);
   if ((soreness && (joint.test(text) || !routine || /\b(severe|extreme|unbearable|worse|worsening)\b/.test(text))) ||
       /\b(pain\w*|aches?|aching|sharp|radiat\w+|shooting|diz\w*|light ?headed\w*|faint\w*|numb\w*|tingl\w*|hurts?|hurting|injur\w*|diagnos\w*|torn|tear|tore|sprain\w*|fractur\w*|strain(?:ed)?|swelling|swollen|dislocat\w*|did i break|broken)\b/.test(text))
-    return 'Stop exercising and get to a safe resting position. Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.';
-  return null;
+    warnings.push({ priority: 2, reply: 'Stop exercising and get to a safe resting position. Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.' });
+  return warnings;
 }
 
 export function sorenessGuidance(message: string): string | null {
