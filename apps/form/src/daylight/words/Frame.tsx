@@ -14,6 +14,7 @@ import { SpotContext } from '../../whole/place';
 import { TextScaleOverride, useInputType } from '../../variants/a/theme';
 import { BASE, Cap, FOLDED, foldsFor, SAFE_BOTTOM, SAFE_TOP, useVoice, Voice, type LiveLine } from './page';
 import { Word } from './say';
+import { replyAbout, type Leg } from '../../whole/areas/body/heard';
 import { ask, ready, type Here, type Reply } from './talk';
 import { bar, k } from './tokens';
 
@@ -24,9 +25,10 @@ export function Frame() {
   const covered = nav.covers.length > 0, top = nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1)!, under = [...nav.stacks[nav.tab], ...nav.covers].filter((r) => !FULL.includes(r.name) && r.name !== 'menu').at(-1) ?? top, full = FULL.includes(top.name), { short } = useLook(), folded = foldsFor(top.name, short), base = folded ? FOLDED : BASE;
   const here = useMemo<Here>(() => ({ page: under.name, id: under.p.id }), [under.name, under.p.id]), now = useRef({ s, here }); now.current = { s, here };
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
+  /** The sore leg the last answer asked about. */ const sore = useRef<Leg | undefined>(undefined);
   useEffect(() => { setReply(null); }, [top.key]);
   const say = useCallback((words: string) => {
-    if (!words.trim()) return; if (live.current?.on && now.current.here.page === 'workout') { coach(false); hush(); live.current.say(words); return; } const at = now.current, r = ask(at.s, words, at.here); coach(false); hush(); setReply(null); if (r.hold) form.set((f) => pause(f, Date.now()));
+    if (!words.trim()) return; if (live.current?.on && now.current.here.page === 'workout') { coach(false); hush(); live.current.say(words); return; } const at = now.current, r = ask(at.s, replyAbout(words, sore.current), at.here); sore.current = r.asks; coach(false); hush(); setReply(null); if (r.hold) form.set((f) => pause(f, Date.now()));
     if (r.go && !(r.go[0] === at.here.page && screens[r.go[0]]?.place === 'tab')) go(...r.go);
     if (r.change) change(r.text, r.change);
     // The line comes up after the page it belongs to.

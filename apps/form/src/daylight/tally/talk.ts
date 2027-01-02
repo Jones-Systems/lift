@@ -5,6 +5,7 @@ import { answerFor } from '../../whole/core/care';
 import { addDays, longDay, TODAY } from '../../whole/core/dates';
 import { addMove, fewerNow, lastTime, lighterNow, moveWorkout, nameOf, nextWorkout, shorten, skipMove, swapMove, swapNow, todays, workoutOn } from '../../whole/core/facts';
 import type { Facts, SetGoal } from '../../whole/core/types';
+import { soreLeg } from '../../whole/areas/body/heard';
 import { answer, type Answer, type Where } from '../../whole/areas/people/coachTalk';
 import { allLoads, moreNow, near } from './edits';
 
@@ -19,7 +20,7 @@ export function reply(f: Facts, said: string, at?: Where, notes?: readonly strin
   const w = todays(f), ready = !!w && !w.done && !f.live && !f.profile.onHold, m = f.live?.moves[f.live.at], words = said.trim();
   const pair = /(?:swap|change|trade)?\s*(.+?)\s+(?:for|to|with)\s+(.+)/i.exec(words), from = pair && named(pair[1]), to = pair && named(pair[2]);
   // Warning signs come before anything else, in the shared Coach's own words and with every way to get help.
-  const shared = withHelp(words, answer(f, words, at, notes)); if (shared.stop || /(hurt|hurts|hurting|pain|sore|ache|aches)/i.test(words)) return shared;
+  const shared = withHelp(words, answer(f, words, at, notes)); if (shared.stop || soreLeg(words) || /\b(hurt|hurts|hurting|pain|sore|ache|aches)\b/i.test(words)) return shared;
   if (to && (from || /this/i.test(pair[1]))) {
     const no = answerFor(f, to.id); if (no.is === 'never') return { text: `${no.why}, so I left ${low(to.name)} out. These suit you:`, options: near(f, from?.id ?? m?.id ?? to.id).map((id) => `Swap ${from ? from.name : 'this'} for ${nameOf(id)}`) };
     if (m) return { text: `${to.name} is in. Sets you’ve done stay as they are.`, change: [`${to.name} instead of ${nameOf(m.id)}.`, (x) => swapNow(x, to.id)] };

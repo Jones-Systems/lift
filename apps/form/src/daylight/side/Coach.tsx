@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, KeyboardAvoidingView, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
 import { differences, type Changed } from '../../whole/areas/people/changed';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { answer, opening, sampleWords, type Answer, type Where } from '../../whole/areas/people/coachTalk';
 import { Composer, Talking } from '../../whole/areas/people/Composer';
 import { LogCard } from '../../whole/areas/people/LogCard';
@@ -35,7 +36,7 @@ export function Coach({ above }: { /** Where the menu ends, so it stays in reach
   const putBack = () => { undo(); setTurns((was) => { const last = was.findLastIndex((t) => t.changed && !t.undone); return was.map((t, i) => (i === last ? { ...t, undone: true } : t)); }); };
   const canUndo = !!s.notice?.before && turns.findLast((t) => t.changed)?.a.change?.[0] === s.notice.text;
   const say = (said: string) => {
-    const a = answer(s, said, at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
+    const a = answer(s, replyAbout(said, turns.at(-1)!.a.asks), at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
     if (a.undo) { if (canUndo) putBack(); else next.a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
     if (a.keep) set(a.keep);
