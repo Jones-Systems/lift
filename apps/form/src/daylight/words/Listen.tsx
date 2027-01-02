@@ -16,12 +16,17 @@ import { k } from './tokens';
 
 const BARS = 27;
 export function Listen({ p }: { p: Params }) {
-  const { s, back, coach } = useForm(), { say } = useVoice(), styles = useStyles(), { bottom, top } = useSpot(), big = useBig(), type = useInputType(big), under = [...s.nav.stacks[s.nav.tab], ...s.nav.covers].filter((r) => r.name !== 'listen').at(-1), [sample] = useState(() => heardHere(s, { page: under?.name ?? 'today', id: under?.p.id }).split(' '));
-  const [heard, setHeard] = useState(0), [deaf, setDeaf] = useState(p.hear === 'none'), [edit, setEdit] = useState<string | null>(null), words = edit ?? sample.slice(0, heard).join(' '), fixing = edit !== null, all = fixing || heard >= sample.length;
+  const { s, back, coach } = useForm(), { say } = useVoice(), under = [...s.nav.stacks[s.nav.tab], ...s.nav.covers].filter((r) => r.name !== 'listen').at(-1), [sample] = useState(() => heardHere(s, { page: under?.name ?? 'today', id: under?.p.id }));
+  return <Hear sample={sample} silent={p.hear === 'none'} onClose={back} onType={() => { back(); coach(true); }} onWords={(words) => { back(); setTimeout(() => say(words), 0); }} />;
+}
+/** The listening page itself, for the app and for the first launch. */
+export function Hear({ sample: line, silent, onClose, onType, onWords, prompt = 'Say it in your own words' }: { sample: string; silent?: boolean; onClose: () => void; onType: () => void; onWords: (words: string) => void; prompt?: string }) {
+  const styles = useStyles(), { bottom, top } = useSpot(), big = useBig(), type = useInputType(big), sample = line.split(' ');
+  const [heard, setHeard] = useState(0), [deaf, setDeaf] = useState(!!silent), [edit, setEdit] = useState<string | null>(null), words = edit ?? sample.slice(0, heard).join(' '), fixing = edit !== null, all = fixing || heard >= sample.length;
   useEffect(() => { if (deaf || fixing || heard >= sample.length) return undefined; const timer = setTimeout(() => setHeard(heard + 1), heard ? 330 : 1100); return () => clearTimeout(timer); }, [heard, deaf, fixing, sample.length]);
-  const status = fixing ? 'Paused while you change the words' : deaf ? 'We are not hearing anything' : all ? 'Got it' : heard ? 'We can hear you' : 'Say it in your own words';
+  const status = fixing ? 'Paused while you change the words' : deaf ? 'We are not hearing anything' : all ? 'Got it' : heard ? 'We can hear you' : prompt;
   return <View testID="listen" accessibilityViewIsModal style={[styles.page, { paddingTop: top, paddingBottom: bottom + space.s8 }]}>
-    <View style={styles.top}><IconButton bare icon="x" label="Stop listening" testID="listen-close" onPress={back} /></View>
+    <View style={styles.top}><IconButton bare icon="x" label="Stop listening" testID="listen-close" onPress={onClose} /></View>
     <ScrollView keyboardShouldPersistTaps="handled" style={styles.fill} contentContainerStyle={styles.body}>
       <View accessibilityLiveRegion="polite"><Txt role="sectionTitle" tone={deaf ? 'care' : 'action'} testID="listen-status">{status}</Txt></View>
       <Wave on={!deaf && !fixing && !all} />
@@ -30,8 +35,8 @@ export function Listen({ p }: { p: Params }) {
           : words ? <Tap testID="listen-edit" label={`${words}. Tap to change the words`} onPress={() => setEdit(words)} style={styles.words}><Txt role={big}>{words}</Txt></Tap> : null}
       {words && !deaf && !fixing && all ? <Txt tone="soft">Tap the words to change them.</Txt> : null}
     </ScrollView>
-    <View style={styles.foot}>{deaf ? <><Button label="Try again" testID="listen-again" onPress={() => { setHeard(0); setDeaf(false); }} /><Button kind="quiet" label="Type it" onPress={() => { back(); coach(true); }} /></>
-      : <Button label="Do this" testID="coach-heard" disabled={!all || !words.trim()} onPress={() => { back(); setTimeout(() => say(words), 0); }} />}
+    <View style={styles.foot}>{deaf ? <><Button label="Try again" testID="listen-again" onPress={() => { setHeard(0); setDeaf(false); }} /><Button kind="quiet" label="Type it" onPress={onType} /></>
+      : <Button label="Do this" testID="coach-heard" disabled={!all || !words.trim()} onPress={() => onWords(words)} />}
       <Txt role="caption" tone="soft" style={styles.center}>Sample words. This preview does not use your microphone.</Txt></View>
   </View>;
 }

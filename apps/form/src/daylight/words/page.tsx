@@ -1,9 +1,10 @@
 // A page: a quiet top row, its sentence and what follows from it, and the dock, where its one action always sits above the say line.
 import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, IconButton, Tap, Txt } from '../../whole/kit';
+import { Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { useForm } from '../../whole/core/store';
 import { makeStyles, size, space, useLook } from '../../whole/look';
+import { Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { Wordmark } from '../shared/Logo';
 import { lift, wash } from '../shared/tokens';
@@ -43,6 +44,11 @@ export function Page({ title, trailing, action, children, testID, scroller, stil
 }
 /** A part further down a page. Space and a smaller sentence set it apart, never a box. */
 export const Part = ({ children, testID }: { children: ReactNode; testID?: string }) => <View testID={testID} style={useStyles().part}>{children}</View>;
+/** One thing on its own line, under a hairline: a picture or a face, its words, and where it leads. Never a box. */
+export function Line({ pic, left, title, sub, right, onPress, testID, tone, first, label }: { pic?: string; left?: ReactNode; title: string; sub?: string; right?: ReactNode; onPress?: () => void; testID?: string; tone?: 'ink' | 'soft' | 'action' | 'stop'; /** No line above it. */ first?: boolean; label?: string }) {
+  const styles = useStyles(), inside = <>{pic ? <Pic id={pic} box={k.pic} plain /> : left}<View style={styles.fillIn}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{right ?? (onPress ? <Icon name="chevron-right" tone="soft" box={space.s16} /> : null)}</>;
+  return onPress ? <Tap testID={testID} label={label ?? [title, sub].filter(Boolean).join('. ')} onPress={onPress} down={styles.lineDown} style={[styles.oneLine, !first && styles.hair]}>{inside}</Tap> : <View testID={testID} style={[styles.oneLine, !first && styles.hair]}>{inside}</View>;
+}
 /** Lines with a hairline between them. */
 export function Lines({ children, label }: { children: ReactNode; label?: string }) { return <View accessibilityLabel={label} style={useStyles().lines}>{children}</View>; }
 
@@ -51,6 +57,7 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   head: { flexDirection: 'row', alignItems: 'center', minHeight: k.head, paddingHorizontal: k.gutter, gap: space.s8, backgroundColor: c.page }, mark: { minHeight: k.head, justifyContent: 'center' }, title: { flex: 1 }, right: { textAlign: 'right' as const },
   body: { paddingHorizontal: k.gutter, paddingTop: short || roomy ? space.s4 : space.s16, gap: short ? space.s16 : space.s24, width: '100%', maxWidth: k.wide, alignSelf: 'center' },
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.panel, ...k.panel, ...lift.mid, gap: k.actionGap },
+  fillIn: { flex: 1, minWidth: 0 }, oneLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: k.rowTight, paddingVertical: space.s8 }, hair: { borderTopWidth: k.hair, borderTopColor: c.line }, lineDown: { backgroundColor: wash.leafPale },
   part: { gap: space.s16, paddingTop: space.s16 }, lines: { borderTopWidth: k.hair, borderTopColor: wash.leaf },
 }));
 export const gutter = size.gutter;

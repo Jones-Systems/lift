@@ -7,6 +7,7 @@ import { Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { wash } from '../shared/tokens';
+import { Cap } from './page';
 import { k } from './tokens';
 
 /** Left to right for less to more. Drag, tap anywhere on it, or step with the ends. */
@@ -27,7 +28,7 @@ export function Slider({ label, value, min, max, step, say, onChange, testID, bi
       <View pointerEvents="none" style={[styles.room, { left: big ? k.knobIn : k.thinIn, right: room - (big ? k.knobIn : k.thinIn) }]}><View style={[styles.knob, big ? k.knob : k.thinKnob, { left: `${part * 100}%` }]} /></View>
     </View>
     <IconButton bare={!big} icon="plus" label={`More, ${label}`} testID={testID ? `${testID}-up` : undefined} disabled={value >= max} onPress={() => onChange(clamp(value + step))} />
-  </View>{ends ? <View style={styles.ends}><Txt role="meta" tone="soft">{ends[0]}</Txt><Txt role="meta" tone="soft">{ends[1]}</Txt></View> : null}</View>;
+  </View>{ends ? <Cap max={1.2}><View style={styles.ends}><Txt role="meta" tone="soft">{ends[0]}</Txt><Txt role="meta" tone="soft">{ends[1]}</Txt></View></Cap> : null}</View>;
 }
 
 export type Choice = { id: string; text: string; sub?: string; pic?: string; on?: boolean; off?: boolean };
@@ -38,6 +39,13 @@ export function Choices({ list, onPick, many, label }: { list: readonly Choice[]
     {x.pic ? <Pic id={x.pic} box={k.pic} plain /> : null}
     <View style={styles.grow}><Txt role={x.pic ? 'bodyStrong' : 'sectionTitle'} tone={x.on || many || x.pic ? 'ink' : 'soft'}>{x.text}</Txt>{x.sub ? <Txt role="meta" tone="soft">{x.sub}</Txt> : null}</View>
     <View style={[styles.tick, x.on && styles.tickOn]}>{x.on ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : null}</View></Tap>)}</View>;
+}
+
+export type BankWord = { id: string; text: string; on?: boolean };
+/** A bank of words to put into the sentence above it. Each one sits on its own line of ink, and fills when it is in. */
+export function Bank({ list, onPick, one, label, testID = 'bank', small }: { list: readonly BankWord[]; onPick: (id: string) => void; /** Only one can be in. */ one?: boolean; label: string; testID?: string; small?: boolean }) {
+  const styles = useStyles(), { narrow, roomy } = useLook();
+  return <View accessibilityRole={one ? 'radiogroup' : undefined} accessibilityLabel={label} style={styles.bank}>{list.map((x) => <Tap key={x.id} testID={`${testID}-${x.id}`} role={one ? 'radio' : 'checkbox'} chosen={!!x.on} label={x.text} onPress={() => onPick(x.id)} down={k.pressed} style={[styles.bankWord, x.on && styles.bankOn]}><Txt role={small || (narrow && !roomy) ? 'bodyStrong' : 'sectionTitle'} tone={x.on ? 'onAction' : 'ink'} style={styles.bankText}>{x.text}</Txt></Tap>)}</View>;
 }
 
 /** What a change does to the real workout: each movement with its sets. One that goes fades where it was. */
@@ -51,5 +59,6 @@ const useStyles = makeStyles(({ c }) => ({
   track: { flex: 1, backgroundColor: c.quiet, overflow: 'hidden', justifyContent: 'center' }, trackBig: { backgroundColor: c.panel }, room: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' }, fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: wash.aquaDeep, minWidth: k.track.height / 2 },
   /* A plain round handle: white, with a green edge. Nothing is drawn on it, so it can't be read as a button. */ knob: { position: 'absolute', backgroundColor: wash.white, borderColor: c.action },
   choice: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: k.row, paddingVertical: space.s8 }, hair: { borderTopWidth: k.hair, borderTopColor: c.stageDeep }, press: k.pressed, tick: { width: k.tick, height: k.tick, borderRadius: k.tick / 2, borderWidth: k.under, borderColor: c.stageDeep, alignItems: 'center', justifyContent: 'center' }, tickOn: { backgroundColor: c.action, borderColor: c.action },
+  bank: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, bankWord: { minHeight: size.target + space.s4, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: space.s4, backgroundColor: wash.white, borderTopLeftRadius: k.markRadius, borderTopRightRadius: k.markRadius, borderBottomWidth: k.under, borderBottomColor: c.action }, bankOn: { backgroundColor: c.action }, bankText: { flexShrink: 1 },
   effects: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s8, rowGap: space.s12 }, effect: { alignItems: 'center' },
 }));
