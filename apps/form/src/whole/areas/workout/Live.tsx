@@ -40,7 +40,7 @@ function signOf(coach: LiveCoach, held: boolean): { icon: IconName | 'wave'; wor
   const { why } = coach.hears;
   if (!coach.on) return { icon: 'x', words: 'Close' };
   if (held) return { icon: 'wave', words: 'Listening' };
-  if (why === 'refused') return { icon: 'mic-off', words: 'Can’t hear you', act: 'Fix' };
+  if (why === 'refused') return { icon: 'mic-off', words: 'No mic', act: 'Fix' };
   if (coach.mic === 'off') return { icon: 'mic-off', words: 'Mic is off', act: 'Change' };
   if (coach.mic === 'hold') return { icon: 'mic', words: 'Hold to talk' };
   if (coach.muted) return { icon: 'mic-off', words: 'Muted', act: 'Unmute' };
