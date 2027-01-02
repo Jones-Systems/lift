@@ -4,7 +4,7 @@ import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { launch } from '../../src/whole/core/store';
-import { around, asksToReport, blocks, freePlace, itemsOf, mayBeHurt, packetLines, point, reshape, takeAway, toggleWhole, under, type PicPage } from '../../src/whole/report/picture/model';
+import { around, asksToReport, blocks, freePlace, itemsOf, listed, mayBeHurt, packetLines, point, reshape, takeAway, toggleWhole, under, type PicPage } from '../../src/whole/report/picture/model';
 import { emptyReport, newPage, packetOf, type Details } from '../../src/whole/report/report';
 import type { Part, Shot } from '../../src/whole/report/shot';
 import { WholeApp } from '../../src/whole/Shell';
@@ -51,6 +51,10 @@ describe('the whole way through', () => {
 describe('pointing', () => {
   const page = (): PicPage => newPage(mockShot(mockCard, mockStart, mockTitle), 'today', 'Today');
   test('the smallest part wins, a near miss counts, and an empty place can be marked', () => { expect(under(page(), 60, 220)[0].label).toBe('Start'); expect(under(page(), 60, 262)[0].label).toBe('Start'); expect(under(page(), 200, 285)[0].label).toBe('Card'); expect(under(page(), 200, 700)[0].label).toBe('An empty place'); });
+  test('the list leaves out parts with no name, but never one that is marked', () => {
+    const bare = mockPart(7, { kind: 'group', label: 'This part', x: 20, y: 400, w: 360, h: 200 }), short = mockPart(8, { label: 'Mon', x: 20, y: 620 }), all = newPage(mockShot(mockStart, mockTitle, bare, short), 'today', 'Today');
+    expect(listed(all).map((p) => p.label)).toEqual(['Start', 'Full body']); expect(listed(point(all, 200, 500).page).map((p) => p.label)).toEqual(['Start', 'Full body', 'This part']);
+  });
   test('bigger keeps the number and the words', () => { const a = point(page(), 60, 220), said = { ...a.page, spots: a.page.spots.map((s) => ({ ...s, words: 'Stuck' })) }, [big] = around(said, said.spots[0]), after = reshape(said, a.id, big); expect([after.spots[0].id, after.spots[0].label, after.spots[0].words]).toEqual([a.id, 'Card', 'Stuck']); expect(takeAway(after, a.id).spots).toEqual([]); });
   test('the whole page sets spots aside, and changing one’s mind brings them back', () => { const a = point(page(), 60, 220).page, whole = toggleWhole(a); expect([whole.whole, whole.spots.length]).toEqual([true, 0]); expect(toggleWhole(whole).spots).toEqual(a.spots); });
   test('numbers run on through the pages', () => { const a = point(point(page(), 60, 220).page, 60, 130).page, b = toggleWhole(page()); expect(itemsOf({ ...emptyReport, pages: [a, b] }).map((x) => [x.n, x.label])).toEqual([[1, 'Start'], [2, 'Full body'], [3, 'The whole page']]); });

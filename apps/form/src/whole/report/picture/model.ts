@@ -10,6 +10,8 @@ export const marked = (p: Page) => p.whole || p.spots.length > 0;
 
 /** Parts someone can point at. The dimmed space beside a sheet is not one of them. */
 export const pointable = (page: Page) => page.shot.parts.filter((p) => !p.behind && p.code !== 'scrim');
+/** The parts worth reading out in a list: without the ones that have no name of their own, tiny words, or a name that is already there in the same place. What is marked always stays. */
+export const listed = (page: PicPage): Part[] => pointable(page).filter((p, i, all) => isMarked(page, p) || (p.label !== 'This part' && p.label !== 'Picture' && (p.kind !== 'words' || p.label.length > 3) && !all.some((x, j) => j < i && x.label === p.label && x.x < p.x + p.w && p.x < x.x + x.w && x.y < p.y + p.h && p.y < x.y + x.h)));
 const EMPTY = 76, NEAR = 10;
 /** Everything under a finger, smallest first. An empty place counts too: what is missing can be the problem. */
 export function under(page: Page, x: number, y: number): (Box & { label: string; code?: string })[] {

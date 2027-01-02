@@ -82,9 +82,10 @@ function visible(el: Element): string {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found: string[] = []; for (let n = walk.nextNode(); n; n = walk.nextNode()) { const text = n.textContent?.trim(); if (text) found.push(text); }
   return found.join(', ').replace(/\s+/g, ' ');
 }
-/** What the part is called. Where a number is only said out loud, such as a weight on a plus button, the words that show are used, and with no words, what was said without that piece of it. */
+const DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b/g;
+/** What the part is called. A date stays. Where a number is only said out loud, such as a weight on a plus button, the words that show are used, and with no words, what was said without that piece of it. */
 function nameFor(el: Element): string {
-  const shows = visible(el), said = el.getAttribute('aria-label')?.trim(), hides = (words: string) => (words.match(/\d[\d.,:/]*/g) ?? []).some((n) => !shows.includes(n.replace(/[.,:]$/, ''))), name = !said || (hides(said) && /[a-z]{2}/i.test(shows)) ? shows : !hides(said) ? said : said.split(/[.,]\s+/).filter((x) => !hides(x)).join(', ') || shows;
+  const shows = visible(el), said = el.getAttribute('aria-label')?.trim(), hides = (words: string) => (words.replace(DATE, '').match(/\d[\d.,:/]*/g) ?? []).some((n) => !shows.includes(n.replace(/[.,:]$/, ''))), name = !said || (hides(said) && /[a-z]{2}/i.test(shows)) ? shows : !hides(said) ? said : said.split(/[.,]\s+/).filter((x) => !hides(x)).join(', ') || shows;
   return name.length > 60 ? `${name.slice(0, 58).trimEnd()}…` : name;
 }
 /** Words can be narrower than their line, or run past it. */

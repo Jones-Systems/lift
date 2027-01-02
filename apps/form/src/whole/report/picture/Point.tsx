@@ -7,7 +7,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import type { Report } from '../report';
 import { Badge, Canvas } from './Canvas';
 import { Act, Choice, Frame, Line, Tool } from './Frame';
-import { add, around, isCovered, isMarked, itemsOf, marked, point, pointable, reshape, takeAway, toggleWhole, type PicPage } from './model';
+import { add, around, isCovered, isMarked, itemsOf, listed, marked, point, reshape, takeAway, toggleWhole, type PicPage } from './model';
 import { MOST, sizes } from './tokens';
 
 const KIND = { button: 'Button', field: 'A box to type in', words: 'Words', picture: 'Picture', group: 'The whole box' } as const;
@@ -28,7 +28,7 @@ export function Point({ report, page, step, live, twin, list, closer, chosen, on
   return <Frame testID="report-point" fixed step={step} title={page.whole ? 'The whole page' : 'Tap what’s wrong'} live={live} onClose={onClose} tools={page.shot.uri ? tools : undefined}
     footer={<><View style={styles.two}><Choice testID="report-whole" label={narrow ? 'Whole page' : 'The whole page'} spoken="The whole page" on={page.whole} onPress={() => { onPage(toggleWhole(page)); onChosen(null); tell(page.whole ? 'Not the whole page any more' : 'The whole page is marked'); }} /><Choice testID="report-else" label="Something else" spoken="Something else. The problem is on another page" onPress={onElse} /></View>
       <Button label="Next" spoken={any ? `Next. ${itemsOf(report).length === 1 ? '1 spot' : `${itemsOf(report).length} spots`} marked` : 'Next. Mark something first'} testID="report-next" disabled={!any} onPress={onNext} style={short ? styles.nextShort : undefined} /></>}>
-    {list ? <ScrollView testID="report-parts" style={styles.list} contentContainerStyle={styles.lines}><Txt tone="soft">Everything on this page, from the top. Choose each one that’s wrong.</Txt><Rows label="Parts of this page">{[...pointable(page)].sort((a, b) => a.y - b.y || a.x - b.x).map((p) => { const on = isMarked(page, p), n = items.find((x) => x.spot && Math.abs(x.box.x - p.x) < 2 && Math.abs(x.box.y - p.y) < 2 && Math.abs(x.box.w - p.w) < 2)?.n;
+    {list ? <ScrollView testID="report-parts" style={styles.list} contentContainerStyle={styles.lines}><Txt tone="soft">Everything on this page, from the top. Choose each one that’s wrong.</Txt><Rows label="Parts of this page">{listed(page).sort((a, b) => a.y - b.y || a.x - b.x).map((p) => { const on = isMarked(page, p), n = items.find((x) => x.spot && Math.abs(x.box.x - p.x) < 2 && Math.abs(x.box.y - p.y) < 2 && Math.abs(x.box.w - p.w) < 2)?.n;
         return <Line key={p.id} testID={`part-${p.id}`} title={p.label} sub={[KIND[p.kind], isCovered(page, p) ? 'covered' : ''].filter(Boolean).join(', ')} left={on && n ? <View style={styles.numbered}><Badge n={n} small /></View> : undefined} on={on} onPress={() => { onPage(add(page, p)); tell(on ? `${p.label} taken away` : `${p.label} marked`); }} />; })}</Rows></ScrollView>
       : <><Canvas testID="report-picture" page={page} items={items} chosen={chosen} closer={closer} foot={dock ? size.button + space.s24 : 0} onPoint={tap} label={`Picture of ${page.title}. To point without seeing it, choose from the list instead.`} />{dock}</>}
   </Frame>;
