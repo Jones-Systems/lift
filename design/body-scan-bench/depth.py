@@ -1,18 +1,19 @@
 """What a phone's whole LiDAR map adds to a Body Scan: the unseen sweep of the arms, and a second opinion on typed height. See DEPTH.md.
 
-usage: python3 -B depth.py <work> <natural sets> <nhanes folder> <folder with f-natural.jsonl and f-grid.jsonl> [--verdict]
+usage: python3 -B depth.py <work> <natural sets> <nhanes folder> <folder with f-natural.jsonl and f-grid.jsonl> [--real <real-work> <nhanes folder>]
 Needs pandas. Every constant is fitted on ordinary people at the typical setting, leaving out the fold being scored; the grid gets the full fit.
 """
 import json, sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import numpy as np
-from anchor import (DRAWS, IDS, SPREAD, Z80, average, columns, compare, donors, groups, height_errors, interval, louder, readings, resample, table,
+from anchor import (IDS, Z80, average, columns, compare, donors, height_errors, interval, louder, readings, real_people, resample, table,
                     today, widened)
 from depth_arms import JOINTS, SIDES, TOWARD, arm, size
 from people import survey
 
 LEVELS = ('typical', 'pessimistic', 'poor, short')
+WAYS = {'ruler': (LEVELS[:1], 'free'), 'ruler, hedged': (LEVELS[:2], 'differences'), 'ruler, alone': (LEVELS[:2], 'alone')}
 CHAIN = 1.097                                                        # the app's arm constant
 
 
@@ -67,10 +68,11 @@ def load(path, features, tmp, bmi=None):
     return d
 
 
-def ruler_fit(d, typed, people, levels=LEVELS[:1], free=True):
+def ruler_fit(d, typed, people, levels=LEVELS[:1], way='free'):
     """Height from typed height and the map's two rulers: one linear fit for each set of rulers that gave a value.
 
-    Unless `free`, only differences from the typed height count, so nobody is pulled toward an average height.
+    'free' may pull everyone toward an average height; 'differences' only weighs how far the rulers are from the typed height;
+    'alone' does not use the typed height.
     """
     fits = {}
     for both in (True, False):
@@ -81,10 +83,13 @@ def ruler_fit(d, typed, people, levels=LEVELS[:1], free=True):
             k &= people
             X.append(np.stack([typed[k], r[k, 0], r[k, 1] if both else np.zeros(k.sum()), np.ones(k.sum())], 1)); y.append(np.broadcast_to(d['h'], typed.shape)[k])
         X, y = np.concatenate(X), np.concatenate(y)
-        if free: c = np.linalg.lstsq(X, y, rcond=None)[0]
-        else:
+        if way == 'free': c = np.linalg.lstsq(X, y, rcond=None)[0]
+        elif way == 'differences':
             a, b, plus = np.linalg.lstsq(np.stack([X[:, 1] - X[:, 0], (X[:, 2] - X[:, 0])*both, X[:, 3]], 1), y - X[:, 0], rcond=None)[0]
             c = np.array([1 - a - b*both, a, b*both, plus])
+        else:
+            b, plus = np.linalg.lstsq(np.stack([(X[:, 2] - X[:, 1])*both, X[:, 3]], 1), y - X[:, 1], rcond=None)[0]
+            c = np.array([0, 1 - b*both, b*both, plus])
         fits[both] = c, float(np.std(y - X @ c))
     return fits
 
@@ -132,8 +137,8 @@ def answers(d, typed, how, natural, typed_natural):
     def make(use):
         out = {'today': today(d['raw'], typed, d['rounds'])[:2]}
         # B: the app unchanged, with a better height
-        for name, levels in (('ruler', LEVELS[:1]), ('ruler, hedged', LEVELS[:2])):
-            fits = ruler_fit(natural, typed_natural, use, levels, name == 'ruler')
+        for name, (levels, way) in WAYS.items():
+            fits = ruler_fit(natural, typed_natural, use, levels, way)
             H, sd = height(d, typed, how, fits)
             cm, half, w = today(d['raw'], H, d['rounds'])
             out[name] = cm, widened(half, w, H, sd)
@@ -163,7 +168,7 @@ def answers(d, typed, how, natural, typed_natural):
 
 
 NAMES = {'today': 'Today', 're-tuned, no depth': 'Today, re-tuned, no depth', 'arm in 3D': 'A. Arm in 3D', 'ruler': 'B. Height checked by LiDAR',
-         'ruler, hedged': 'B2. The same, trusting LiDAR less', 'arm in 3D, ruler': 'C. Both'}
+         'ruler, hedged': 'B2. The same, trusting LiDAR less', 'ruler, alone': 'LiDAR height, nothing typed', 'arm in 3D, ruler': 'C. Both'}
 
 
 def main(work, natural, nhanes, folder, *flags):
@@ -183,9 +188,9 @@ def main(work, natural, nhanes, folder, *flags):
             for k, what in enumerate(('Nose to ankle x distance', 'Head to floor')):
                 e = d[how]['rulers'][:, k] - d['h']
                 body.append((name, what, how, f'{np.nanmean(e):+.2f}', f'{np.nanstd(e):.2f}', f'{100*np.isnan(e).mean():.0f}%'))
-            for what, levels in (('B. Typed and LiDAR together', LEVELS[:1]), ('B2. The same, trusting LiDAR less', LEVELS[:2])):
-                got = by_fold(d, N, lambda use: {'H': height(d, typed, how, ruler_fit(N, N['h'] + N['err'], use, levels, len(levels) == 1))})['H'][0] - d['h']
-                body.append((name, what, how, f'{got.mean():+.2f}', f'{got.std():.2f}', ''))
+            for what, (levels, way) in WAYS.items():
+                got = by_fold(d, N, lambda use: {'H': height(d, typed, how, ruler_fit(N, N['h'] + N['err'], use, levels, way))})['H'][0] - d['h']
+                body.append((name, NAMES[what], how, f'{got.mean():+.2f}', f'{got.std():.2f}', ''))
     table('Error in height, cm', ['People', 'Ruler', 'Phone', 'Bias', 'SD', 'No value'], body)
     full = {}
     for case in ('US adults', 'exact'):
@@ -203,6 +208,81 @@ def main(work, natural, nhanes, folder, *flags):
                 body.append((name, case, how, words, r['n'], f"{r['bias']:+.2f}", f"{r['rms']:.2f}", f"{r['p90']:.1f}", f"{r['cover']:.0f}%", interval(r) if n != 'today' else '',
                              f"{min(q['change'] for q in mine):+.2f}" if n != 'today' else '', ', '.join(q['group'] for q in mine if q['lo'] > 0) or ''))
         table(f'{label}: change against today', ['People', 'Typed height', 'Phone', 'Estimate', 'n', 'Bias', 'RMS', '90th percentile miss', 'In range', 'RMS change', 'Best group', 'Groups clearly worse'], body)
+
+    extras(sets, full, folder, flags)
+
+
+def group_rows(full, names, wanted):
+    for (name, case, how), rs in full.items():
+        if case != 'US adults': continue
+        for r in rs:
+            if r['name'] in names and (r['length'], r['group']) in wanted:
+                yield name, how, r['group'], NAMES[r['name']], r['n'], f"{r['bias']:+.2f}", f"{r['rms']:.2f}", f"{r['p90']:.1f}", f"{r['cover']:.0f}% (today {r['cover0']:.0f}%)", interval(r)
+
+
+def extras(sets, full, folder, flags):
+    N, typed_N = sets['Ordinary'], sets['Ordinary']['h'] + sets['Ordinary']['err']
+    wanted = [('armSpan', g) for g in ('short span', 'middle span', 'long span')] + [('hipToAnkle', g) for g in ('short leg', 'middle leg', 'long leg')]
+    table('B2 by build, typed height as US adults report it', ['People', 'Phone', 'Build', 'Estimate', 'n', 'Bias', 'RMS', '90th percentile miss', 'In range', 'RMS change'],
+          group_rows(full, ('ruler, hedged',), wanted))
+    body = []
+    for (name, case, how), rs in full.items():                       # does any group's range hold clearly less often?
+        for r in rs:
+            if r['name'] != 'ruler, hedged' or case != 'US adults': continue
+            noise = 200*np.sqrt(.8*.2/r['n'])
+            if r['cover'] < r['cover0'] - noise: body.append((name, how, r['length'], r['group'], f"{r['cover0']:.0f}% → {r['cover']:.0f}%"))
+    table('B2: groups whose range holds less often than today by more than two standard errors', ['People', 'Phone', 'Length', 'Group', 'Holds'], body or [('none',)*5])
+    body = []
+    for name, d in sets.items():                                     # the photos have no image noise, so try larger reading errors
+        typed = d['h'] + d['err']
+        for factor in (1.25, 1.5):
+            loud = louder(d, factor)
+            for how in LEVELS:
+                def make(use):
+                    H, sd = height(d, typed, how, ruler_fit(N, typed_N, use, *WAYS['ruler, hedged']))
+                    cm, half, w = today(loud['raw'], H, d['rounds'])
+                    a, b, _ = today(loud['raw'], typed, d['rounds'])
+                    return {'today': (a, b), 'ruler, hedged': (cm, widened(half, w, H, sd))}
+                rs = [r for r in compare(d, by_fold(d, N, make), resample(d)) if r['name'] == 'ruler, hedged']
+                for key in IDS:
+                    mine = [r for r in rs if r['length'] == key]
+                    body.append((name, f'×{factor}', how, key, interval(mine[0]), f"{mine[0]['cover']:.0f}%", ', '.join(r['group'] for r in mine if r['lo'] > 0 and r['group'] != 'All')))
+    table('B2 with larger reading error than the drawings show', ['People', 'Reading error', 'Phone', 'Length', 'RMS change', 'In range', 'Groups clearly worse'], body)
+    body = []
+    for shift in (-4, -2, 0, 2, 4):                                  # how wrong may the phone's height be before it stops helping?
+        for sd in (1, 2, 3, 4, 6):
+            line = [f'{shift:+d}', sd]
+            for name, d in sets.items():
+                typed = d['h'] + d['err']
+                seen = d['h'] + np.random.default_rng(91).normal(shift, sd, typed.shape)
+                H = .5*typed + .5*seen - .5*d['err'].mean()          # an even split, with only the usual overstatement taken off
+                cm, half, _ = today(d['raw'], H, d['rounds'])
+                rs = compare(d, {'today': today(d['raw'], typed, d['rounds'])[:2], 'x': (cm, half)}, resample(d))
+                line += [interval(next(r for r in rs if (r['length'], r['name'], r['group']) == (key, 'x', 'All'))) for key in IDS]
+            body.append(line)
+    table('An even split of typed height and a phone height with this error: RMS change', ['Bias of the phone, cm', 'SD, cm', 'Ordinary, arm', 'Ordinary, leg', 'Grid, arm', 'Grid, leg'], body)
+    if '--real' in flags:
+        with TemporaryDirectory(dir=folder) as tmp: recorded = real_people(Path(flags[flags.index('--real') + 1]), Path(tmp))
+        body = []
+        for name, d in recorded.items():
+            err = donors(height_errors(flags[flags.index('--real') + 2]), d['h'], d['sex'], np.random.default_rng(5))
+            for how in LEVELS:                                       # errors of B2's height, borrowed from ordinary drawn people
+                H, sd = by_fold(N, N, lambda use: {'H': height(N, typed_N, how, ruler_fit(N, typed_N, use, *WAYS['ruler, hedged']))})['H']
+                pick = np.random.default_rng(6).integers(len(N['h']), size=err.shape)
+                gone = np.arange(len(err))[:, None]
+                typed = d['h'] + N['err'][gone, pick]
+                mine = d['h'] + (H - N['h'])[gone, pick]
+                cm, half, w = today(d['raw'], mine, d['rounds'])
+                rs = compare(d, {'today': today(d['raw'], typed, d['rounds'])[:2], 'B2': (cm, widened(half, w, mine, sd[gone, pick]))}, resample(d))
+                for key in IDS:
+                    a, b = (next((r for r in rs if (r['length'], r['name'], r['group']) == (key, n, 'All')), None) for n in ('today', 'B2'))
+                    if a: body.append((name, how, key, a['n'], f"{a['rms']:.2f} → {b['rms']:.2f}", interval(b), f"{a['cover']:.0f}% → {b['cover']:.0f}%"))
+        table('Recorded people (COMFI), LiDAR simulated', ['Recording', 'Phone', 'Length', 'n', 'RMS', 'RMS change', 'In range'], body)
+    d = sets['Ordinary']                                             # without a depth map nothing may change
+    blind = d | {h: d[h] | dict(rulers=np.full_like(d[h]['rulers'], np.nan)) for h in LEVELS}
+    H, _ = height(blind, typed_N, LEVELS[0], ruler_fit(N, typed_N, np.ones(len(N['h']), bool), *WAYS['ruler, hedged']))
+    assert (H == typed_N).all()
+    print('\nWithout a depth map the height, and so every answer, is exactly the one typed.')
 
 
 if __name__ == '__main__': main(*sys.argv[1:])
