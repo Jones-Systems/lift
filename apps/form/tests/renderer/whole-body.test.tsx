@@ -216,4 +216,9 @@ describe('the headings, in the shared app and in every version', () => {
   test('nothing lies over when to get help: the round Coach button stays away there, and is back on the next page', async () => {
     await show('shared', 'get-help'); expect(screen.queryByTestId('coach-button', hidden)).toBeNull(); await cleanup(); await show('shared', 'body'); expect(screen.getByTestId('coach-button')).toBeTruthy();
   });
+  test('on the smallest phone with large text, the body is there to point at before any button', async () => {
+    const phone = { width: 320, height: 568, scale: 2, fontScale: 2 }; Dimensions.set({ window: phone, screen: phone });
+    await show('shared', 'sore'); expect(screen.queryByTestId('sore-next', hidden)).toBeNull(); const all = words(); expect(all.indexOf('"testID":"figure"')).toBeLessThan(all.indexOf('Tap the spot on the body'));
+    await fireEvent.press(screen.getByTestId('by-name')); await fireEvent.press(screen.getByTestId('place-knee')); expect(screen.getByTestId('sore-next')).toBeTruthy();
+  });
 });
