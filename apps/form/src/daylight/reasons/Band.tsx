@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Animated, View } from 'react-native';
 import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
-import { Person } from '../../whole/person';
+import { Person, Pic } from '../../whole/person';
 import { useForm } from '../../whole/core/store';
 import { at, gutter } from './tokens';
 import { leadOf, type Reason } from './why';
@@ -14,11 +14,15 @@ export function BandHead({ reason, live, t, rise = 0, children }: { reason: Reas
   const styles = useStyles(), { s } = useForm(), { narrow, roomy, short } = useLook(), id = leadOf(s, reason), small = short || narrow;
   const a = small ? at.personShort : at.person, b = small ? at.personOpenShort : at.personOpen, low = small ? at.headLeastShort : at.headLeast, high = small ? at.openLeastShort : at.openLeast;
   const to = (x: number, y: number) => (t ? t.interpolate({ inputRange: [0, 1], outputRange: [x, y] }) : x);
+  const who = live ? <Person id={id} /> : <Pic id={id} box={small ? at.personShort : at.person} start plain />;
+  // In large text the words need the whole width, so the person stands at the end of the lines under the title, never below them.
+  if (roomy) return <Animated.View style={[styles.head, { paddingTop: to(at.band.paddingTop, at.band.paddingTop + rise) }]}><Txt role={small ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{reason.title}</Txt>
+    {children ? <View style={styles.beside}><View style={styles.words}>{children}</View><View pointerEvents="none" style={{ width: small ? at.bandPersonShort : at.bandPerson, height: small ? at.bandPersonShort : at.bandPerson }}>{live ? who : <Pic id={id} box={small ? at.bandPersonShort : at.bandPerson} start plain />}</View></View> : null}</Animated.View>;
   return <Animated.View style={[styles.head, { paddingTop: to(at.band.paddingTop, at.band.paddingTop + rise), minHeight: to(low + at.band.paddingTop, high + rise) }]}>
-    <Animated.View pointerEvents="none" style={[styles.person, t ? { width: b, height: b, transform: [{ scale: to(a / b, 1) }], transformOrigin: 'bottom right' } : { width: a, height: a }, roomy && styles.personRoomy]}><Person id={id} playing={live} /></Animated.View>
-    <View style={roomy ? undefined : small ? at.titleRoomShort : at.titleRoom}><Txt role={small ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{reason.title}</Txt>{children}</View>
+    <Animated.View pointerEvents="none" style={[styles.person, t ? { width: b, height: b, transform: [{ scale: to(a / b, 1) }], transformOrigin: 'bottom right' } : { width: a, height: a }]}>{who}</Animated.View>
+    <View style={small ? at.titleRoomShort : at.titleRoom}><Txt role={small ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{reason.title}</Txt>{children}</View>
   </Animated.View>;
 }
-const useStyles = makeStyles(({ roomy, short, narrow }) => ({
-  head: { paddingHorizontal: gutter, paddingBottom: roomy ? (short || narrow ? at.personShort : at.person) - space.s24 : space.s8 }, person: { position: 'absolute', ...at.personOut }, personRoomy: {},
+const useStyles = makeStyles(() => ({
+  head: { paddingHorizontal: gutter, paddingBottom: space.s8 }, person: { position: 'absolute', ...at.personOut }, beside: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s8 }, words: { flex: 1, minWidth: 0 },
 }));

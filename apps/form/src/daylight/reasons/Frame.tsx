@@ -13,7 +13,7 @@ import { SpotContext, type Spot } from '../../whole/place';
 import { Behind, Screen } from '../shared/Layers';
 import { lift } from '../shared/tokens';
 import { Coach } from './Coach';
-import { GrowContext, useTone } from './parts';
+import { Fade, GrowContext, useTone } from './parts';
 import { at, gutter, time } from './tokens';
 import { chapterAt, nextWorkout, reasonById, type Reason } from './why';
 
@@ -28,14 +28,14 @@ export function useReasonNow(): Reason | null {
 const pagesOf = (nav: Nav): Route[] => (nav.tab === 'today' ? nav.stacks.today.slice(1) : nav.stacks[nav.tab]);
 
 export function Frame() {
-  const { s } = useForm(), { nav } = s, styles = useStyles(), { roomy } = useLook(), pages = pagesOf(nav), covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, room = at.dockRoom + (roomy ? space.s40 : 0);
+  const { s } = useForm(), { nav } = s, styles = useStyles(), pages = pagesOf(nav), covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, [dockHigh, setDockHigh] = useState<number>(at.dock.minHeight), room = at.dock.bottom + dockHigh + space.s12;
   const [there] = useState(() => [...nav.stacks.today, ...nav.stacks[nav.tab], ...nav.covers].map((r) => r.key));
-  const home: Spot = { place: 'tab', top: TOP, bottom: room + space.s16, canBack: false, showing: !pages.length && !covered && !over };
+  const home: Spot = { place: 'tab', top: TOP, bottom: room + space.s24, canBack: false, showing: !pages.length && !covered && !over };
   return <View style={styles.all}>
     <Behind hidden={covered || over}>
       <Behind hidden={pages.length > 0}><SpotContext.Provider value={home}><Screen route={nav.stacks.today[0]} /></SpotContext.Provider></Behind>
-      <Opened still={there} routes={pages} spot={{ place: 'page', top: TOP, bottom: room + space.s16 }} showing={!covered && !over} />
-      <Dock />
+      <Opened still={there} routes={pages} spot={{ place: 'page', top: TOP, bottom: room + space.s24 }} showing={!covered && !over} />
+      <Dock onHigh={setDockHigh} />
     </Behind>
     {covered ? <Behind hidden={over}><Opened still={there} cover routes={nav.covers} spot={{ place: 'cover', top: TOP, bottom: BOTTOM + space.s4 }} showing /></Behind> : null}
     {s.notice && !over ? <Said key={s.notice.id} high={covered} bottom={room} /> : null}
@@ -73,22 +73,23 @@ function Turned({ route, still, leaving, under, spot, hidden, cover, onGone }: {
 /* ---------------- the dock ---------------- */
 
 /** Home, Start, Coach. Start always says what it would start, and never starts it by surprise. */
-function Dock() {
-  const { s, go, home, coach } = useForm(), styles = useStyles(), { nav } = s, atHome = nav.tab === 'today' && nav.stacks.today.length === 1;
-  return <View style={styles.dock}>
+function Dock({ onHigh }: { onHigh: (high: number) => void }) {
+  const { s, go, home, coach } = useForm(), styles = useStyles(), { nav } = s, atHome = nav.tab === 'today' && nav.stacks.today.length === 1, { c } = useLook();
+  return <><View pointerEvents="none" style={styles.dockFoot}><Fade color={c.panel} /></View><View onLayout={(e) => onHigh(Math.round(e.nativeEvent.layout.height))} style={styles.dock}>
     <Tap testID="home" label="Home" chosen={atHome} onPress={() => { home('today'); if (nav.stacks.today.length > 1) go('today'); }} style={[styles.round, atHome && styles.roundOn]}><Icon name="house" tone="action" /></Tap>
     <Middle />
     <Tap testID="coach-button" label="Coach. Talk or type" onPress={() => coach(true)} style={styles.round}><Icon name="message-circle" tone="action" /></Tap>
-  </View>;
+  </View></>;
 }
+/** Words fade out before they reach the dock, so none show beside it or under it. */
 function Middle() {
-  const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), { live } = s, w = todays(s), next = nextWorkout(s);
+  const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), { live } = s, w = todays(s), next = nextWorkout(s);
   const show = (title: string, sub: string, onPress: () => void, testID: string, quiet?: boolean, spoken?: string) => <Tap testID={testID} label={spoken ?? `${title}, ${sub}`} onPress={onPress} down={quiet ? undefined : styles.startDown} style={[styles.start, quiet && styles.startQuiet]}>
     <Txt role="button" tone={quiet ? 'action' : 'onAction'} numberOfLines={roomy ? 2 : 1} maxFontSizeMultiplier={1.4} style={styles.startWords}>{title}</Txt>{roomy ? null : <Txt role="caption" tone={quiet ? 'ink' : 'onAction'} numberOfLines={1}>{sub}</Txt>}</Tap>;
   if (live) { const m = live.moves[Math.min(live.at, live.moves.length - 1)]; return show('Keep going', allDone(live) ? 'Every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`, () => go('workout'), 'live-strip'); }
   if (s.profile.onHold) return show('On hold', 'See someone first', () => go('body'), 'dock-hold', true);
-  if (w && !w.done) return show('Start', `${w.name}, ${w.minutes} min`, () => go('ready', { id: w.id }), 'start', false, `Start ${w.name}, ${w.minutes} minutes. Shows the list first`);
-  return show(w?.done ? 'Done for today' : 'A day to rest', next ? `Next on ${longDay(next.date)}` : 'See your plan', () => (next ? go('day', { id: next.id }) : go('plan')), 'dock-next', true);
+  if (w && !w.done) return show('Start', narrow && w.name.length > 10 ? `Today, ${w.minutes} min` : `${w.name}, ${w.minutes} min`, () => go('ready', { id: w.id }), 'start', false, `Start ${w.name}, ${w.minutes} minutes. Shows the list first`);
+  return show(w?.done ? (narrow ? 'Done today' : 'Done for today') : 'A day to rest', next ? `Next on ${longDay(next.date)}` : 'See your plan', () => (next ? go('day', { id: next.id }) : go('plan')), 'dock-next', true);
 }
 
 /* ---------------- sheets ---------------- */
@@ -129,7 +130,7 @@ export const dayWord = (iso: string) => (iso === TODAY ? 'today' : longDay(iso))
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   all: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, turned: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
-  dock: { position: 'absolute', ...at.dock, backgroundColor: c.panel, flexDirection: 'row', alignItems: 'center', ...lift.high }, round: { width: at.dockRound, height: at.dockRound, borderRadius: at.dockRound / 2, alignItems: 'center', justifyContent: 'center' }, roundOn: { backgroundColor: c.quiet },
+  dockFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: at.dock.bottom + at.dock.minHeight + space.s24 }, dock: { position: 'absolute', ...at.dock, backgroundColor: c.panel, flexDirection: 'row', alignItems: 'center', ...lift.high }, round: { width: at.dockRound, height: at.dockRound, borderRadius: at.dockRound / 2, alignItems: 'center', justifyContent: 'center' }, roundOn: { backgroundColor: c.quiet },
   startWords: { textAlign: 'center' as const }, start: { flex: 1, minHeight: at.dockRound, borderRadius: at.dockRound / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: roomy ? space.s8 : 0 }, startDown: { backgroundColor: c.actionDown }, startQuiet: { backgroundColor: c.quiet },
   over: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, clear: { flex: 1 }, sheet: { borderTopLeftRadius: at.sheetRound, borderTopRightRadius: at.sheetRound, overflow: 'hidden' }, high: { overflow: 'visible', ...lift.high },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: gutter, paddingRight: space.s12, paddingTop: space.s16, paddingBottom: space.s8 },
