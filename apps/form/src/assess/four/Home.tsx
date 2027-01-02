@@ -11,6 +11,7 @@ import { sayDate } from './After';
 import { Duo, Shot } from './parts';
 import { Both } from './Seen';
 import { at } from './tokens';
+import { many } from './words';
 
 function Line({ testID, title, sub, left, right, onPress }: { testID: string; title: string; sub: string; left: string; right: string; onPress: () => void }) {
   const styles = useStyles(), { roomy } = useLook();
@@ -21,17 +22,17 @@ export function OnToday() {
   const id = k.next?.id ?? 'hips', pair = { left: figureOf(s, id, 'left'), right: figureOf(s, id, 'right') };
   if (k.finished || !k.next) return <Line testID="today-check" title="See both sides" sub="Your checks are done. Your plan can follow them." {...pair} onPress={() => go('check-seen')} />;
   return k.doneCount ? <Line testID="today-check" title="Pick up your checks" sub={`Next is ${k.next.name.toLowerCase()}, about ${k.next.minutes} min.`} {...pair} onPress={() => go('check-start')} />
-    : <Line testID="today-check" title="Find your starting point" sub="Seven short checks. A few at a time is fine." {...pair} onPress={() => go('check-start')} />;
+    : <Line testID="today-check" title="Find your starting point" sub={`${many(k.mine.length)} short checks. A few at a time is fine.`} {...pair} onPress={() => go('check-start')} />;
 }
 export function OnPlan() {
-  const k = useCheck(), { s, go } = useForm(), pair = { left: figureOf(s, 'hips', 'left'), right: figureOf(s, 'hips', 'right') };
+  const k = useCheck(), { s, go } = useForm(), pair = { left: figureOf(s, 'hips', 'left'), right: figureOf(s, 'hips', 'right') }; if (s.profile.onHold) return null;
   if (k.again) return <Line testID="plan-again" title="See yourself again" sub={`${sayDate(k.again)}. Tap to change the day.`} {...pair} onPress={() => go('check-again')} />;
   return k.finished && !k.applied ? <Line testID="plan-check" title="Your plan can follow your checks" sub="See it before anything changes." {...pair} onPress={() => go('check-plan')} /> : null;
 }
 export function OnProgress() {
   const k = useCheck(), { s, go } = useForm(), styles = useStyles(), list = k.results.filter((r) => k.said[r.id]?.state === 'done');
-  if (!list.length && s.profile.onHold) return null;
-  if (!list.length) return <Line testID="progress-check" title="See your left beside your right" sub="Seven short checks, any day you like." left={figureOf(s, 'shoulders')} right={figureOf(s, 'hips', 'right')} onPress={() => go('check-start')} />;
+  if (s.profile.onHold) return null;
+  if (!list.length) return <Line testID="progress-check" title="See your left beside your right" sub={`${many(k.mine.length)} short checks, any day you like.`} left={figureOf(s, 'shoulders')} right={figureOf(s, 'hips', 'right')} onPress={() => go('check-start')} />;
   return <Section testID="progress-pairs" title="Left beside right" action="See all" onAction={() => go('check-seen')}>{k.finished ? <Txt role="meta" tone="soft">{`${shortDate(k.finished)}. The next one goes beside it.`}</Txt> : null}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.out} contentContainerStyle={styles.strip}>{list.map((r) => { const x = k.said[r.id]!, c = checkById[r.id]; return <Tap key={r.id} testID={`progress-${r.id}`} label={`${r.name}. ${r.words}`} onPress={() => go('check-one', { id: r.id })} style={styles.card}><View style={styles.cardPic}><Both id={r.id} high={at.strip.height} /></View><Txt role="bodyStrong">{r.name}</Txt><Txt role="meta" tone="soft">{c.sided ? `${shortAnswer(r.id, x.left)}, ${shortAnswer(r.id, x.right).toLowerCase()}` : x.count === 'unsure' ? 'Not sure' : `${x.count} times`}</Txt></Tap>; })}</ScrollView></Section>;
 }

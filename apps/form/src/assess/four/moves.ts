@@ -6,10 +6,10 @@ import type { Clip, Limb, Point, Pose } from '../../movements/figure/athlete/con
 import { brace } from '../../movements/figure/athlete/kinematics';
 import { stills } from '../../movements/figure/body/stills';
 import { clips } from '../../movements/figure/clips';
-import { ease, mix } from '../../movements/figure/poses';
+import { ease } from '../../movements/figure/poses';
 import { checkById, figureOf, type CheckId, type Side } from '../checks';
 import { sampleSaid } from '../moments';
-import type { Answer } from '../results';
+import { pickOf, type Answer } from '../results';
 import type { Facts } from '../../whole/core/types';
 
 export type Who = /** Shows how it goes. */ 'guide' | /** Stands in for someone's own video. */ 'you';
@@ -35,7 +35,7 @@ function nearerWall(pose: Pose, d: number): Pose {
   return { ...pose, left: arm(pose.left, -0.65), right: arm(pose.right, 0.65), support: pose.support && { ...pose.support, center: shifted(pose.support.center, [-d, 0, 0]) } };
 }
 const ARM: Record<string, number> = { touch: 1, near: 0.84, far: 0.68 }, KNEE: Record<string, number> = { above: 24, level: 0, below: -36 }, WALL: Record<string, number> = { fist: 0, fingers: 0.05, close: 0.1 };
-const other = (side: Side): Side => (side === 'left' ? 'right' : 'left');
+
 
 /** One side of one check, ending where `answer` says. `beside` is the answer of the other side, when both move at once. */
 function clipOf(base: string, id: CheckId, side: Side, answer: Answer, beside: Answer): Clip {
@@ -56,16 +56,20 @@ function clipOf(base: string, id: CheckId, side: Side, answer: Answer, beside: A
   if (id === 'balance') { const down = Number(answer) + 1; return pose((phase) => { const s = phase * CLIP.balance; return at(s >= CLIP.balance - 0.05 ? 0 : ease(s, 0.3, 1) * (1 - ease(s, down, down + 0.5))); }, { durationMs: CLIP.balance * 1000 }); }
   return clip;
 }
+/** Getting up from a chair is filmed from the front, the only way the count has been tried. */
+const FRONT = 72;
 
 const made = new Map<string, string>();
 /** The name of that person, for `Person`. Made the first time it is asked for. */
-export function seen(f: Pick<Facts, 'areas' | 'profile'>, who: Who, id: CheckId, side: Side = 'left', answer?: Answer, beside?: Answer): string {
+export function seen(f: Pick<Facts, 'areas' | 'profile'>, who: Who, id: CheckId, side: Side = 'left', given?: Answer, other?: Answer): string {
+  // Measured with a tape shows as the nearest of the three.
+  const answer = pickOf(id, given), beside = pickOf(id, other);
   const base = figureOf(f, id, side);
   // The shared person already ends here, and their picture is ready at once.
   if (who === 'guide' && (answer === 'level' || (typeof answer === 'number' && id !== 'shoulders') || (!checkById[id].choices && answer === undefined) || (side === 'right' && answer === 'touch' && (beside === undefined || beside === 'touch')))) return base;
   const a = answer === undefined || answer === 'unsure' ? best(id) : answer, b = beside === undefined || beside === 'unsure' ? a : beside, key = [who, base, side, a, b].join('|'), was = made.get(key); if (was) return was;
   const name = `see-${who}-${base}-${side}-${a}-${b}`;
-  clips[name] = { ...clipOf(base, id, side, a, b), like: base, shownBy: who === 'you' ? STAND_IN : base }; movementById[name] = { ...movementById[base], id: name };
+  clips[name] = { ...clipOf(base, id, side, a, b), ...(who === 'you' && id === 'chair' ? { azimuth: FRONT } : null), like: base, shownBy: who === 'you' ? STAND_IN : base }; movementById[name] = { ...movementById[base], id: name };
   // A phone build shows kept pictures, and only has the shared ones.
   if (Platform.OS !== 'web' || !clips[name]) stills[name] = stills[base];
   made.set(key, name); return name;
@@ -87,5 +91,3 @@ export const filmed = (id: CheckId, side: Side): Answer | undefined => sampleSai
 export const PEAK: Record<CheckId, number> = { shoulders: 0.5, hips: 0.5, ankles: 0.5, balance: 0.5, chair: 0.5, pushup: 0.5, side: 0.5 };
 /** From a slider, 0 to 1, to the loop. A balance or a hold runs through its seconds; the others go from the start to the furthest point and back. */
 export const phaseAt = (id: CheckId, t: number) => (id === 'balance' ? t * 0.995 : Math.max(0.001, t * 0.985));
-/** The seconds someone had been up at this point of a clip, for a balance or a hold. */
-export const secondsAt = (id: 'balance' | 'side', t: number) => Math.max(0, Math.round(mix(0, CLIP[id], t)) - 1);
