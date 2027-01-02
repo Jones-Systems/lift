@@ -12,6 +12,7 @@ import { Arrive, Button, IconButton, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { RoomContext } from '../../place';
 import { takePicture } from '../capture';
+import { otherNames } from '../names';
 import { emptyReport, MOST_PAGES, newPage, packetOf, toggleCover, toggleSpot, withPage, type Packet, type Page, type Report } from '../report';
 import { partsAt, type Box, type Shot } from '../shot';
 import { asked } from './address';
@@ -42,7 +43,7 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
   const [mode, setMode] = useState<Mode>('off'), [panel, setPanel] = useState<Panel>('point'), [low, setLow] = useState(false), [report, setReport] = useState<Report>(emptyReport), [at, setAt] = useState(''), [hid, setHid] = useState(false);
   const [glow, setGlow] = useState<Box | null>(null), [lift, setLift] = useState(0), [packet, setPacket] = useState<Packet | null>(null), [sent, setSent] = useState<Packet | null>(null), [gone, setGone] = useState<{ title: string; was: Report } | null>(null), [told, setTold] = useState(''), [asking, setAsking] = useState<Panel>('point'), [seeAll, setSeeAll] = useState(false);
   const app = useRef<View>(null), board = useRef<BoardHandle>(null), page = report.pages.find((p) => p.id === at) ?? report.pages[0], live = s.live;
-  const now = useRef({ nav: s.nav, first: s.first, report, mode }); now.current = { nav: s.nav, first: s.first, report, mode };
+  const now = useRef({ areas: s.areas, nav: s.nav, first: s.first, report, mode }); now.current = { areas: s.areas, nav: s.nav, first: s.first, report, mode };
   const still = mode === 'held' || mode === 'sent'; useStill(app, still);
 
   // The last page before someone went looking for help, which is often where the problem was.
@@ -56,7 +57,7 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
   const hold = useCallback(async (before?: () => void, pauseFor = 60, instead?: string) => {
     setMode('taking'); before?.(); await wait(pauseFor + 90);
     const shot = await takePicture('page').catch(() => null), { screen, title, under } = nowShown(now.current.nav, now.current.first);
-    const none: Shot = { uri: '', x: 0, y: 0, w: width, h: height, parts: [], seen: { top: 0, height } }, made: Page = { ...newPage(shot ?? none, screen, title, under), ...(shot ? null : { noPicture: true, whole: true }) };
+    const none: Shot = { uri: '', x: 0, y: 0, w: width, h: height, parts: [], seen: { top: 0, height } }, made: Page = { ...newPage(shot ?? none, screen, title, under, otherNames(now.current)), ...(shot ? null : { noPicture: true, whole: true }) };
     // A page nobody marked was the wrong page, so the new one takes its place.
     setReport((was) => ({ ...was, pages: [...was.pages.filter((p) => marked(p) && p.id !== instead), made] })); setAt(made.id); setMode('held'); show(shot ? 'point' : 'write'); setTold(shot ? `${title} is held still. Choose what is wrong.` : 'This phone could not take a picture. You can still tell us in words.');
     return made;

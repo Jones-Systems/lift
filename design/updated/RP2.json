@@ -12,9 +12,11 @@
     "Ways to start: Coach on every screen that has it, a small button at the top of every sheet, the pause sheet, and Help. Screens without Coach have a small button of their own.",
     "Pull the tray down to see what’s under it, or scroll up until everything is clear of it. You can also pick parts from a list.",
     "Changed your mind? Take away a spot, remove a page and undo that, add up to five pages, or stop looking and get back what you had. Closing asks first.",
-    "Things that may be private start covered. You can cover more, uncover them, or leave the picture out. Details about your phone go only if you say yes.",
+    "Things that may be private, and other people’s names, start covered. You can cover more, uncover them, or leave the picture out. Details about your phone go only if you say yes.",
     "What is a sample: nothing is sent anywhere. The last screen says so, and shows exactly what would have gone.",
-    "Only the web version can take the picture for now. The phone app needs a picture part added first."
+    "In the real phone app, this can be built. It needs a small free picture part and a new build. It does not need to ask for permission to take a picture of Form itself. Nobody has tried it on a phone yet.",
+    "What the phone can’t do: the phone’s own screens, such as permission questions or Apple Health, can’t be in the picture. A live camera view or a playing video may come out blank.",
+    "To really send reports, Form also needs a place to receive them, someone who reads them, and a choice of how long they are kept."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

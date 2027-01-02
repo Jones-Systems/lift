@@ -1,6 +1,7 @@
 // What a problem report holds, and what it never gives away.
 import { describe, expect, test } from '@jest/globals';
 import { emptyReport, newPage, packetOf, privateParts, toggleCover, toggleSpot, withPage, type Details } from '../../src/whole/report/report';
+import { otherNames } from '../../src/whole/report/names';
 import { partsAt, type Part, type Shot } from '../../src/whole/report/shot';
 
 const part = (id: number, patch: Partial<Part>): Part => ({ id, up: null, kind: 'words', label: 'Words', x: 0, y: 0, w: 100, h: 20, ...patch });
@@ -21,6 +22,10 @@ describe('private things', () => {
   const weight = part(0, { label: '168.4 lb' }), title = part(1, { label: 'Body weight', heading: true }), save = part(2, { kind: 'button', label: 'Save' }), slider = part(3, { kind: 'button', label: 'Weight', amount: true }), chart = part(4, { kind: 'picture', label: 'Picture' });
   test('on a health screen numbers, pictures and sliders start covered, and titles and plain buttons do not', () => { expect(privateParts(shot(weight, title, save, slider, chart), 'body-weight').map((p) => p.id)).toEqual([0, 3, 4]); });
   test('a weight that shows behind a sheet is covered too', () => { const behind = { ...weight, behind: true }; expect(privateParts(shot(behind, save), 'help', 'body-weight').map((p) => p.id)).toEqual([0]); });
+  test('other people’s names start covered on every screen, and a word that only holds one does not', () => {
+    const list = shot(part(0, { kind: 'button', label: 'Robin. Started' }), part(1, { kind: 'button', label: 'Cheer Jo' }), part(2, { label: 'Robin is working out now.' }), part(3, { label: 'Joint care' }), part(4, { kind: 'button', label: 'Start' }), part(5, { kind: 'button', label: 'Chat, 2 new', shows: 'Chat, Robin: Starting mine now.' }));
+    expect(privateParts(list, 'today', 'today', otherNames({ areas: {} })).map((p) => p.id)).toEqual([0, 1, 2, 5]);
+  });
   test('ordinary screens stay as they are, apart from words about pain or an address', () => { expect(privateParts(shot(part(0, { label: '3 sets, 25 lb' }), part(1, { label: 'Your knee is sore' }), part(2, { label: 'sam@example.com' })), 'today').map((p) => p.id)).toEqual([1, 2]); });
 });
 
