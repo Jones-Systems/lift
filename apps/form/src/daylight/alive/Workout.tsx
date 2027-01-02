@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { callOutAt, slowFor, slowLength, useLiveCoach } from '../../whole/areas/people/live';
+import { useKept } from '../../whole/areas/workout/Reading';
+import { warmNow } from '../../whole/areas/workout/moves';
 import { answerFor } from '../../whole/core/care';
 import { longDay, shortDate } from '../../whole/core/dates';
 import { lastTime, nameOf, pause, sayAmount, sayLoad, saySet, setDraft } from '../../whole/core/facts';
@@ -24,12 +26,14 @@ import { reachOf } from './shape';
 import { Stand } from './Stand';
 import { big, gutter, k, sizes } from './tokens';
 import { useTurns } from './turns';
+import { WarmUp } from './WarmUp';
 import { Act, Big, Title, Word } from './words';
 
 export function Workout(_: { p: Params }) {
   const t = useTraining({ anyOrder: true }), { s, home, go, coach } = useForm(), { showing, top } = useSpot(), styles = useStyles(), { live, paused, held, resume } = t;
   // Coming back to a paused workout carries on with it.
   useEffect(() => { if (showing && paused && !held) resume(); }, [held, paused, resume, showing]);
+  const [kept] = useKept(); if (live && t.move && warmNow(s, kept.skips)) return <WarmUp t={t} />;
   if (live && t.move) return <Doing t={t} />;
   const hold = s.profile.onHold;
   return <View testID="workout" style={[styles.page, styles.blank, { paddingTop: top + space.s32 }]}><Title>{live ? 'That’s every set' : hold ? 'Check with a doctor first' : 'No workout is open'}</Title><Txt>{live ? live.name : hold ? 'One of your health answers means it’s safest to ask before you start.' : 'Start one from Today or your plan.'}</Txt>

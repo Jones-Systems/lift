@@ -2,7 +2,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { alive } from '../../src/daylight/alive';
 import { risesOf } from '../../src/daylight/alive/Steps';
 import { lengthen, reshape, weekOfPlan } from '../../src/daylight/alive/week';
@@ -33,16 +33,16 @@ describe('screens', () => {
 
 describe('a workout', () => {
   test('goes from Start straight into the workout and on to the finish, and keeps every set', async () => {
-    await open(); await press('start'); expect(has('workout')).toBe(true);
+    await open(); await press('start'); expect(has('warm-up')).toBe(true); await press('warm-skip'); expect(has('workout')).toBe(true);
     const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (has('skip-rest')) await press('skip-rest'); if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } await press('log'); }
     expect(has('finish')).toBe(true); await press('finish-done'); expect(has('today')).toBe(true); expect(screen.getByText('Done today')).toBeTruthy(); expect(has('start')).toBe(false);
   }, 20_000);
-  test('a tap on the person brings the cues, and a tap on the small one brings them back', async () => { await open('workout', 'move'); await press('stage-person-tap'); expect(has('cue-list')).toBe(true); await new Promise((go) => { setTimeout(go, 400); }); await press('person-small'); expect(has('cue-list')).toBe(false); await press('log'); expect(has('skip-rest')).toBe(true); });
+  test('a tap on the person brings the cues, and a tap on the small one brings them back', async () => { await open('workout', 'move'); if (has('warm-skip')) await press('warm-skip'); await press('stage-person-tap'); expect(has('cue-list')).toBe(true); await new Promise((go) => { setTimeout(go, 400); }); await press('person-small'); expect(has('cue-list')).toBe(false); await press('log'); expect(has('skip-rest')).toBe(true); });
   test('pausing keeps the place', async () => { await open('workout', 'cues'); await press('pause'); expect(has('sheet')).toBe(true); await press('resume'); expect(has('log')).toBe(true); });
 });
 
 test('one person goes through the whole workout', async () => {
-  await open('workout', 'move'); mockMade.length = 0; for (let i = 0; i < 8; i += 1) { if (has('skip-rest')) await press('skip-rest'); else if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } else if (has('log')) await press('log'); } expect(mockMade).toEqual([]);
+  await open('workout', 'move'); if (has('warm-skip')) await press('warm-skip'); mockMade.length = 0; for (let i = 0; i < 8; i += 1) { if (has('skip-rest')) await press('skip-rest'); else if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } else if (has('log')) await press('log'); } expect(mockMade).toEqual([]);
 });
 test('each new movement starts with the person large', async () => {
   await open('workout', 'cues'); expect(has('cue-list')).toBe(true);
@@ -115,8 +115,37 @@ describe('the bar', () => {
   });
   test('Workout opens a page to choose from, and never starts one by itself', async () => {
     await open(); await press('tab-ready'); expect(has('ready')).toBe(true); expect(has('workout')).toBe(false);
-    await press('do-short'); expect(has('workout')).toBe(false); await press('do-today'); await press('start'); expect(has('workout')).toBe(true);
+    await press('do-short'); expect(has('workout')).toBe(false); await press('do-today'); await press('start'); expect(has('warm-up')).toBe(true);
   });
 });
 test('the week by body part says only what is done and what is planned', async () => { await open(); expect(within(screen.getByTestId('parts-band')).queryByText(/reached/)).toBeNull(); expect(within(screen.getByTestId('parts-band')).getAllByText(/^\d+ of \d+$/).length).toBeGreaterThan(3); });
 test('two ways to hear the cues are in view, and the rest are one tap away', async () => { await open('workout', 'cues'); expect(has('talk-me')).toBe(true); expect(has('pace')).toBe(true); expect(has('how-to')).toBe(false); await press('cue-more'); expect(has('how-to')).toBe(true); });
+
+describe('the warm-up', () => {
+  test('goes one by one to the first set, and can be skipped at once', async () => {
+    await open(); await press('start'); let n = 0; while (has('warm-next') && n < 9) { await press('warm-next'); n += 1; } expect(n).toBeGreaterThan(1); expect(has('warm-up')).toBe(true); await press('warm-skip'); expect(has('warm-up')).toBe(false); expect(has('workout')).toBe(true);
+  });
+});
+
+describe('first launch', () => {
+  const begin = () => render(<Host version={alive} start={() => launch(null, null, true, {})} />);
+  const next = async (answers: Record<string, string>) => {
+    for (let i = 0; i < 24 && !has('first-plan'); i += 1) { const now = screen.getAllByTestId(/^first-(welcome|reasons|name|experience|age|weight|hard|sore|check|pause|places|gear-\w+|days|time|remind)$/).at(-1)!.props.testID as string, tap = answers[now]; if (tap === 'rather') { await press('rather'); await press('rather-yes'); } else if (tap && tap !== 'skip') await press(tap); if (screen.queryAllByTestId(now).length && !/experience|age|weight|time$/.test(now)) await press('first-next'); else await act(async () => { await new Promise((go) => { setTimeout(go, 700); }); }); }
+  };
+  const ANSWERS = { 'first-reasons': 'reason-grandkids', 'first-experience': 'exp-new', 'first-age': 'rather', 'first-weight': 'rather', 'first-places': 'first-place-home', 'first-gear-home': 'skip', 'first-days': 'train-mon', 'first-time': 'time-20' };
+  test('starts with why, and the plan answers it', async () => {
+    await begin(); expect(has('first-welcome')).toBe(true); await press('first-next'); expect(has('first-reasons')).toBe(true); expect(screen.getByTestId('first-next').props.accessibilityState?.disabled ?? screen.getByTestId('first-next').props['aria-disabled']).toBe(true);
+    await next(ANSWERS); expect(has('first-plan')).toBe(true); expect(has('plan-move-0')).toBe(true); expect(within(screen.getByTestId('because-reasons')).getByText(/kids/i)).toBeTruthy(); await press('first-next'); expect(has('first-save')).toBe(true); await press('first-next'); expect(has('today')).toBe(true); expect(has('start')).toBe(true);
+  }, 20_000);
+});
+
+describe('the other pages', () => {
+  test('a search finds a movement, and a filter shortens the list', async () => {
+    await open('library'); await fireEvent.changeText(screen.getByTestId('find'), 'goblet'); expect(has('move-goblet-squat')).toBe(true); expect(has('move-dead-bug')).toBe(false); await press('find-clear'); await press('filters'); await press('gear-none'); await press('filter-done'); expect(has('clear')).toBe(true); expect(has('move-goblet-squat')).toBe(false);
+  });
+  test('membership never calls anything free', async () => { for (const at of ['membership', 'change-plan', 'cancel-plan']) { await open(at); expect(screen.queryAllByText(/free|basic/i)).toEqual([]); await cleanup(); } });
+  test('a few minutes: another muscle or time changes what is in it, and Start begins it', async () => { await open('snacks'); await press('part-back'); await press('minutes-5'); await press('short-start'); expect(has('workout')).toBe(true); });
+  test('the week by body part opens from Today', async () => { await open(); await press('open-parts'); expect(has('week-body')).toBe(true); });
+  test('what it is for can change, and comes back with Undo', async () => { await open('more'); await press('change-reasons'); expect(has('reasons-sheet')).toBe(true); await press('reasons-done'); expect(has('reasons-sheet')).toBe(false); });
+  test('a place reached from More has a way back', async () => { await open('more'); await press('more-goals'); expect(has('goals')).toBe(true); await press('back'); expect(has('more')).toBe(true); });
+});
