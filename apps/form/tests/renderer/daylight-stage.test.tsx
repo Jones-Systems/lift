@@ -163,3 +163,10 @@ describe('the first launch', () => {
 test('talking to Coach can be sent or called off', async () => {
   await open('today'); await press('coach-button'); await press('coach-mic'); await wait(3000); await press('heard-cancel'); expect(has('hearing')).toBe(false); await press('coach-mic'); await wait(3000); await press('heard-use'); await wait(2000); expect(has('hearing')).toBe(false); expect(screen.getByTestId('start', { includeHiddenElements: true }).props.accessibilityLabel).toBe('Start Full body, 20 minutes');
 });
+test('a past workout in Coach’s answer shows its date and every set', async () => {
+  await open('today'); await press('coach-button'); await fireEvent.press(screen.getByLabelText('What did I do last time?')); await wait(2000);
+  expect(screen.getAllByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]{2} \d+$/).length).toBeGreaterThan(0); expect(screen.queryByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/)).toBeNull(); expect(screen.getAllByText(/^Set 1: \d+ reps/).length).toBeGreaterThan(0);
+});
+test('the warm-up opens with something to do and ends in the workout', async () => {
+  await open('warm-up'); expect(has('warm-next')).toBe(true); for (let i = 0; i < 6 && has('warm-next'); i += 1) await press('warm-next'); expect(has('log')).toBe(true);
+});

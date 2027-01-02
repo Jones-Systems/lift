@@ -21,6 +21,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Choice, Choices, Doors, Steps } from './bits';
 import { Board, Part } from './Board';
+import { sayOn } from './Past';
 import { facingAt, facingOf, sameSpot, type Facing, type Where } from './joints';
 import { useWalk } from './Now';
 import { Line, Lines, Lineup, Words } from './parts';
@@ -172,7 +173,7 @@ function Return() {
   const { s, go, back, home, change } = useForm(), { roomy } = useLook(), { away } = keptOf(s), off = Math.max(away ? daysBetween(away.since, TODAY) : 0, daysOff(s)), ill = !!away?.ill, [day, setDay] = useState<'0' | '1' | '2'>('1'), [pace, setPace] = useState<Pace>('easy');
   const date = addDays(TODAY, Number(day)), one = comeBack(s, date, pace, off).workouts.filter((w) => !w.done && w.date >= date).sort((a, b) => a.date.localeCompare(b.date))[0], n = stepsBack(off, pace).length, { at, pick, walk } = useWalk(one?.moves.length ?? 0), m = one?.moves[at], dayWord = (i: number) => longDay(addDays(TODAY, i)).slice(0, roomy ? 3 : undefined);
   const paces: { id: Pace; label: string }[] = [{ id: 'easier', label: 'Extra easy' }, { id: 'easy', label: 'Easy' }, ...(ill ? [] : [{ id: 'same' as Pace, label: 'As before' }])];
-  return <Board testID="come-back" start="half" title="Ready to come back?" line={away ? `${daysBetween(away.since, TODAY) ? `Resting since ${longDay(away.since)}.` : 'Your break started today.'} No hurry.` : `${plural(off, 'day')} since your last workout. That’s fine.`}
+  return <Board testID="come-back" start="half" title="Ready to come back?" line={away ? `${daysBetween(away.since, TODAY) ? `Resting since ${sayOn(away.since)}.` : 'Your break started today.'} No hurry.` : `${plural(off, 'day')} since your last workout. That’s fine.`}
     scene={m ? { id: m.id, title: nameOf(m.id), line: sayMove(m, s.profile.units) } : { ...STAND, title: 'Good to see you' }} acts={{ walk }}
     foot={<Button testID="come-back-do" label={one ? `Start ${day === '0' ? 'today' : longDay(date)}` : 'I’m back'} onPress={() => { back(); home('today'); change('Welcome back. Your plan is on again.', (f) => comeBack(f, date, pace, off)); }} />} also={away ? <Button kind="quiet" testID="stay-away" label="Not yet" onPress={back} /> : null}>
     {away?.why === 'fever' ? <Note kind="care" icon="shield-check">Wait until the fever is gone. Give it a full day without one before you train.</Note> : null}

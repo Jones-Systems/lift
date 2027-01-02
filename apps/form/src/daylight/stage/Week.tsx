@@ -7,8 +7,7 @@ import { addMove, countSets, moveWorkout, nameOf, nextWorkout, plural, removeMov
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params, PlannedMove, Workout } from '../../whole/core/types';
-import { Button, Buttons, Chip, Chips, Icon, Note, Tap } from '../../whole/kit';
-import { Txt } from './Txt';
+import { Button, Buttons, Chip, Chips, Icon, Note, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Board, Hair, Part } from './Board';

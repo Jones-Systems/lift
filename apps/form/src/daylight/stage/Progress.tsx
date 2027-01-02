@@ -6,8 +6,7 @@ import { addDays, dayIds, longDay, monday, monthName, sayDay, shortDate, shortDa
 import { countSets, lifted, nameOf, plural, sayLoad, saySet, timesDone, totalLifted } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params, Session, SetGoal } from '../../whole/core/types';
-import { Button, Buttons, IconButton, Tap } from '../../whole/kit';
-import { Txt } from './Txt';
+import { Button, Buttons, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { chart } from '../shared/tokens';
 import { Doors } from './bits';

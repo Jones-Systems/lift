@@ -7,8 +7,7 @@ import { L } from '../../variants/a/theme';
 import { nameOf, pause } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Route, TabId } from '../../whole/core/types';
-import { Arrive, Icon, IconButton, Tap } from '../../whole/kit';
-import { Txt } from './Txt';
+import { Arrive, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { SpotContext } from '../../whole/place';
 import { points } from '../../whole/areas/snacks/tokens';
@@ -53,7 +52,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     const key = JSON.stringify(next); if (keys.current[to] === key) return; keys.current[to] = key; setPosts((was) => ({ ...was, [to]: next }));
   }, []);
   const now = mine ? posts[slot] : undefined, scene = (over && own.has(route.name) && !nav.coach ? posts.sheet?.scene : undefined) ?? posts.main?.scene, level: Level = now?.level ?? 'full', levels = now?.levels ?? ['full'], seat: Slot = posts.main?.scene === scene ? 'main' : 'sheet';
-  const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - k.lowMost), half = clamp(Math.max(Math.round(H * k.half), low + (short ? k.stepShort : k.step)), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
+  const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - (short && roomy ? k.lowMostTight : k.lowMost)), half = clamp(Math.max(Math.round(H * k.half), low + (short ? k.stepShort : k.step)), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
 
   /* ---------------- the panel ---------------- */
   const [h] = useState(() => new Animated.Value(target)), height = useRef(target), [sway] = useState(() => new Animated.Value(0)), from = useRef(1);
@@ -101,7 +100,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     const put = (at: 0 | 1, id: string | null) => setWings((was) => (was[at] === id ? was : at === 0 ? [id, was[1]] : [was[0], id]));
     // Nobody has stood here yet: the first one is simply there.
     if (!leaving.current) { if (facing !== undefined) turn.set(facing); put(on, wanted); return undefined; }
-    const goes = Animated.timing(light[on], { toValue: 0, duration: k.off, useNativeDriver: false }), stays = Animated.parallel([Animated.timing(light[on], { toValue: 1, duration: k.off, useNativeDriver: false }), Animated.timing(slides[on], { toValue: 0, duration: calm ? 1 : k.off, useNativeDriver: false })]);
+    const goes = Animated.sequence([Animated.delay(k.holds), Animated.timing(light[on], { toValue: 0, duration: k.off, useNativeDriver: false })]), stays = Animated.parallel([Animated.timing(light[on], { toValue: 1, duration: k.off, useNativeDriver: false }), Animated.timing(slides[on], { toValue: 0, duration: calm ? 1 : k.off, useNativeDriver: false })]);
     if (cast === wanted) { if (wings[other]) { put(other, null); stays.start(); } return undefined; }
     const way = from.current, off = gone.current, since = Date.now(); gone.current = false; turns[other].turn.set(facing ?? 0); light[other].setValue(0); slides[other].setValue(calm ? 0 : way * W * k.aside); put(other, wanted);
     const swap = Animated.parallel([goes, Animated.timing(slides[on], { toValue: calm ? 0 : -way * W * (off ? k.away : k.aside), duration: calm ? 1 : k.off, easing: Easing.in(Easing.quad), useNativeDriver: false }), Animated.timing(light[other], { toValue: 1, duration: k.on, useNativeDriver: false }), Animated.timing(slides[other], { toValue: 0, duration: calm ? 1 : k.on, easing: Easing.out(Easing.cubic), useNativeDriver: false })]);
@@ -194,7 +193,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
       <View style={styles.stripEnd}>{bar === 'pause' ? <IconButton bare icon="settings-2" label="Change this workout" testID="change" onPress={() => go('change')} /> : null}
         {opening ? opening.corner : <Tap testID="coach-button" label="Coach. Talk or type" chosen={nav.coach} onPress={() => coach(!nav.coach)} down={styles.coachDown} style={styles.coach}><Icon name="message-circle" tone="onAction" /></Tap>}</View>
     </View>
-    {scene && scene.pose !== 'stands' && !acts.current[seat]?.walk && level !== 'full' ? <View style={[styles.turnSpot, turnLow && styles.turnLow, { top: turnTop }]}><Tap testID="turn" label="Turn the person" onPress={() => body.nudge()} style={styles.turn}><Icon name="rotate-cw" /></Tap></View> : null}
+    {scene && scene.pose !== 'stands' && !acts.current[seat]?.walk && level !== 'full' && turnTop + size.target <= H - heights[level] ? <View style={[styles.turnSpot, turnLow && styles.turnLow, { top: turnTop }]}><Tap testID="turn" label="Turn the person" onPress={() => body.nudge()} style={styles.turn}><Icon name="rotate-cw" /></Tap></View> : null}
   </View>;
 }
 /** The time since the start, kept to itself so nothing else draws again each second. */

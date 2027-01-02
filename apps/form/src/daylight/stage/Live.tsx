@@ -1,7 +1,7 @@
 // Live coaching on the one workout screen. Coach's words stand where the first cue stood, with one wide place to talk under
 // them. The set, the numbers and the button below never move. In this preview nothing is heard and nothing is played.
 import { useEffect, useRef } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { hearsWords, useLiveCoach, type LiveCoach, type Mic } from '../../whole/areas/people/live';
 import { walkFor } from '../../whole/areas/people/live/scripts';
 import { useForm } from '../../whole/core/store';
@@ -11,7 +11,7 @@ import { useSpot } from '../../whole/place';
 import { clock } from '../shared/useTraining';
 import { Choice, Choices, Doors, Wave } from './bits';
 import { Board, Part } from './Board';
-import { sizes } from './tokens';
+import { k, sizes } from './tokens';
 
 /** One tap and Coach talks through the whole movement. It needs no microphone, so nothing is asked first, and it ends by itself. */
 export function useWalkThrough(coach: LiveCoach, id: string | undefined) {
@@ -29,12 +29,15 @@ export function useWalkThrough(coach: LiveCoach, id: string | undefined) {
 
 /** What Coach says as it says it, moving on by itself. */
 export function Captions({ coach }: { coach: LiveCoach }) {
-  const styles = useStyles(), { roomy, short } = useLook(), w = coach.walk; if (!w) return null;
+  const styles = useStyles(), { roomy, short, narrow } = useLook(), w = coach.walk; if (!w) return null;
+  // Large words on a small phone: every word, with pause and stop beside them, so the set and its button stay where they are.
+  if (roomy && short) return <View testID="walk" style={[styles.box, styles.beside]}><ScrollView style={styles.words} accessibilityLiveRegion="polite"><Txt role="bodyStrong" testID="walk-words" maxFontSizeMultiplier={k.captionWords}>{w.words}</Txt></ScrollView>
+    <View><IconButton icon={w.paused ? 'play' : 'pause'} testID="walk-pause" label={w.paused ? 'Go on' : 'Pause'} onPress={() => coach.pauseWalk(!w.paused)} /><IconButton bare icon="x" testID="walk-stop" label="Stop" onPress={coach.stopWalk} /></View></View>;
   return <View testID="walk" style={styles.box}>
     <View accessibilityLiveRegion="polite">{w.cue && !roomy ? <Txt role="meta" tone="action" numberOfLines={1}>{w.cue}</Txt> : null}<Txt role={roomy || short ? 'bodyStrong' : 'button'} testID="walk-words" maxFontSizeMultiplier={short ? 1.3 : undefined}>{w.words}</Txt></View>
     <View style={styles.row}><Button small kind="quiet" testID="walk-pause" icon={w.paused ? 'play' : 'pause'} label={w.paused ? 'Go on' : 'Pause'} onPress={() => coach.pauseWalk(!w.paused)} />
       {roomy ? null : <IconButton bare icon="rotate-ccw" testID="walk-again" label="Say that again" onPress={coach.againWalk} />}<IconButton bare icon="chevron-right" testID="walk-skip" label="Skip to the next part" onPress={coach.skipStep} />
-      <View style={styles.grow}>{roomy ? null : <Txt role="meta" tone="soft" digits numberOfLines={1} style={styles.right}>{`${w.step + 1} of ${w.of}`}</Txt>}</View><Button small kind="plain" testID="walk-stop" label="Stop" onPress={coach.stopWalk} style={styles.flat} /></View>
+      <View style={styles.grow}>{roomy || narrow ? null : <Txt role="meta" tone="soft" digits numberOfLines={1} style={styles.right}>{`${w.step + 1} of ${w.of}`}</Txt>}</View><Button small kind="plain" testID="walk-stop" label="Stop" onPress={coach.stopWalk} style={styles.flat} /></View>
   </View>;
 }
 
@@ -43,17 +46,17 @@ const MICS: readonly { id: Mic; title: string; word: string; sub: string }[] = [
 ];
 /** Coach's line, one wide place to talk, and whether it can hear right now in words and in shape. */
 export function Talk({ coach }: { coach: LiveCoach }) {
-  const { go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), { hears, mic } = coach, held = useRef(0), always = mic === 'always', off = mic === 'off' || hears.why === 'refused', on = hears.is;
+  const { go } = useForm(), styles = useStyles(), { roomy, short, narrow } = useLook(), most = roomy && short ? k.tightWords : undefined, { hears, mic } = coach, held = useRef(0), always = mic === 'always', off = mic === 'off' || hears.why === 'refused', on = hears.is;
   const line = hears.words || (coach.walk ? '' : coach.line) || '', label = off ? (hears.why === 'refused' ? 'Microphone not allowed' : 'Microphone is off') : always ? (coach.muted ? 'Muted. Tap to unmute' : on ? 'Listening. Tap to mute' : hearsWords[hears.why]) : on ? 'Listening. Let go to send' : hears.why === 'coach-talking' ? 'Hold to talk' : hearsWords[hears.why];
   // Hold it and let go, or tap once to start and once to stop. Always listening mutes, and off opens the choices.
   const down = () => { if (always) { coach.setMuted(!coach.muted); return; } if (off) { go(hears.why === 'refused' ? 'ask-mic' : 'live-mic'); return; } if (on) { held.current = 0; coach.stopTalk(); return; } held.current = Date.now(); coach.talk(); };
   const up = () => { const since = held.current; held.current = 0; if (since && Date.now() - since > 450) coach.stopTalk(); };
   return <View testID="live" style={styles.box}>
-    {coach.walk ? null : <View accessibilityLiveRegion="polite"><Txt role={roomy || short ? 'bodyStrong' : 'button'} numberOfLines={roomy ? 2 : 3} testID="live-line">{hears.words ? `You: ${hears.words}` : line || 'Go ahead. I’m with you.'}</Txt></View>}
+    {coach.walk ? null : <View accessibilityLiveRegion="polite"><Txt role={roomy || short ? 'bodyStrong' : 'button'} numberOfLines={roomy ? 2 : 3} maxFontSizeMultiplier={most} testID="live-line">{hears.words ? `You: ${hears.words}` : line || 'Go ahead. I’m with you.'}</Txt></View>}
     {coach.picks.length && !coach.walk ? <Chips label="Answers">{coach.picks.map((p) => <Chip key={p.say} label={p.label} onPress={() => coach.say(p.say)} />)}</Chips> : null}
     <View style={styles.row}>
       <Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={label} accessibilityHint={mic === 'hold' ? 'Hold it, or tap to start and tap to stop' : undefined} onPressIn={down} onPressOut={up} style={[styles.talk, on && styles.talkOn]}>
-        <View pointerEvents="none" style={styles.talkIn}><View style={[styles.sign, on ? styles.signOn : styles.signOff]} />{on && !roomy && !always ? <View style={styles.grow}><Wave on tone="onAction" /></View> : <Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} numberOfLines={roomy ? 2 : 1} style={styles.shrink}>{label}</Txt>}</View></Pressable>
+        <View pointerEvents="none" style={styles.talkIn}><View style={[styles.sign, on ? styles.signOn : styles.signOff]} />{on && !roomy && !always ? <View style={styles.grow}><Wave on tone="onAction" /></View> : <Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} numberOfLines={roomy && !most ? 2 : 1} maxFontSizeMultiplier={most} style={styles.shrink}>{most && label === 'Hold to talk' ? 'Talk' : narrow ? label.split('. ')[0] : label}</Txt>}</View></Pressable>
       <IconButton icon={off || coach.muted ? 'mic-off' : 'mic'} testID="live-mic" label={`How it hears you: ${MICS.find((m) => m.id === mic)!.title}`} onPress={() => go('live-mic')} /><IconButton bare icon="x" testID="live-end" label="Stop live coaching" onPress={coach.end} />
     </View>
     {coach.secondsLeft <= 300 ? <Txt role="meta" tone="soft" digits>{`${clock(coach.secondsLeft * 1000)} left with Coach. Your workout carries on after.`}</Txt> : null}
@@ -95,7 +98,7 @@ export function LiveLock() {
     foot={<>{always ? <Button testID="lock-mute" icon={coach.muted ? 'mic' : 'mic-off'} label={coach.muted ? 'Unmute' : 'Mute'} onPress={() => coach.setMuted(!coach.muted)} /> : null}<Button kind="quiet" testID="unlock" label="Unlock the phone" onPress={() => { setLocked(false); back(); }} /></>} />;
 }
 const useStyles = makeStyles(({ c }) => ({
-  box: { marginHorizontal: size.gutter, gap: space.s8 }, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, right: { textAlign: 'right' as const }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, flat: { paddingHorizontal: 0 },
+  beside: { flexDirection: 'row', alignItems: 'flex-start' }, words: { flex: 1, maxHeight: k.captions }, box: { marginHorizontal: size.gutter, gap: space.s8 }, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, right: { textAlign: 'right' as const }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, flat: { paddingHorizontal: 0 },
   talk: { flex: 1, ...sizes.talk, backgroundColor: c.quiet, justifyContent: 'center', paddingHorizontal: space.s20 }, talkOn: { backgroundColor: c.action }, talkIn: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
   sign: { ...sizes.sign, borderColor: c.soft }, signOn: { borderColor: c.onAction, backgroundColor: c.onAction }, signOff: { ...sizes.signOff },
 }));

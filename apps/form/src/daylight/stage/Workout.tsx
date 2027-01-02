@@ -9,8 +9,7 @@ import { answerFor } from '../../whole/core/care';
 import { longDay, shortDate, shortDay } from '../../whole/core/dates';
 import { useForm } from '../../whole/core/store';
 import type { Params, SetGoal } from '../../whole/core/types';
-import { Button, Buttons, Icon, IconButton, Tap } from '../../whole/kit';
-import { Txt } from './Txt';
+import { Button, Buttons, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { warmUpFor } from '../../whole/areas/workout/moves';
@@ -31,7 +30,7 @@ export function Workout(_: { p: Params }) {
   // Coming back to a paused workout carries on with it.
   useEffect(() => { if (showing && paused && !held) resume(); }, [held, paused, resume, showing]);
   if (!live) return <Board testID="workout" title="No workout is open" line="Start one from Now or your week." foot={<Button testID="to-now" label="Go to Now" onPress={() => home('today')} />} scene={{ id: 'calf-raise', pose: 'stands', title: 'Ready when you are' }} />;
-  if (!t.move) return <Board testID="workout" trail held levels={['low']} title="That’s every set" line={live.name} scene={{ id: live.moves[live.moves.length - 1].id, title: 'All done', warm: 1, pose: 'settles' }} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
+  if (!t.move) return <Board testID="workout" trail levels={['low']} title="That’s every set" line={live.name} scene={{ id: live.moves[live.moves.length - 1].id, title: 'All done', warm: 1, pose: 'settles' }} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
   return <Doing key={t.move.key} t={t} />;
 }
 
@@ -67,12 +66,13 @@ function Doing({ t }: { t: Training }) {
     : { id: m.id, title: name, line: `Movement ${live.at + 1} of ${live.moves.length}${perSide(m.id) ? ', each side' : ''}${answer.is === 'help' && answer.help ? `. ${answer.help}` : ''}` };
   const where = `Set ${Math.min(live.set + 1, m.sets.length)} of ${m.sets.length}`, scroller = useRef<ScrollView>(null), logAt = useRef(0), toLog = () => { if (own) setUp(true); else turns.showCues(); setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, logAt.current - space.s16), animated: true }), 340); };
   const rest = !resting ? null : <View style={styles.peek}>{just && justId ? <Tap testID="fix-set" label={`Logged ${saySet(just, justId, units)}. Change it`} onPress={() => go('change', { part: 'sets' })} style={[styles.grow, styles.logged]}>{roomy ? null : <Icon name="check" tone="action" box={size.iconSmall} />}<Txt role="bodyStrong" digits style={styles.shrink}>{saySet(just, justId, units)}</Txt><Icon name="pencil" tone="soft" box={size.iconSmall} /></Tap> : <View style={styles.grow} />}<Button small kind="quiet" testID="more-rest" label={short || roomy ? '+30' : '30 sec more'} spoken="30 more seconds of rest" onPress={() => t.rest.more(30)} /></View>;
-  return <Board testID="workout" trail levels={TWO} level={level} onLevel={(next) => { if (own) setUp(next === 'full'); else if (next === 'low') turns.showPerson(); else turns.showCues(); }} scene={scene} scroller={scroller}
+  return <Board testID="workout" trail held levels={TWO} level={level} onLevel={(next) => { if (own) setUp(next === 'full'); else if (next === 'low') turns.showPerson(); else turns.showCues(); }} scene={scene} scroller={scroller}
     acts={{ trail: { at: away, go: (i) => setLook(i === live.at ? null : i) }, walk: own ? stepTo : undefined, tap: own ? () => setUp(true) : turns.showCues, tapLabel: `Show the cues for ${nameOf(seen.id)}` }}
-    title={full ? nameOf(seen.id) : undefined} line={full ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : tight ? undefined : where) : undefined}
-    under={walking ? <Captions coach={coach} /> : coach.on ? <View style={styles.both}>{rest}<Talk coach={coach} /></View> : full ? undefined : away !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{past.length ? `${past.length} of ${seen.sets.length} sets done` : 'Coming up'}</Txt>{past.length ? <Button small kind="plain" icon="pencil" testID="fix-set" label="Change a set" onPress={() => go('change', { part: 'sets' })} style={styles.flat} /> : null}</View>
+    title={full && !(tight && coach.on) ? nameOf(seen.id) : undefined} line={full && !(tight && coach.on) ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : tight ? undefined : where) : undefined}
+    under={walking ? <Captions coach={coach} /> : coach.on ? <View style={styles.both}>{short ? null : rest}<Talk coach={coach} /></View> : full ? undefined : away !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{past.length ? `${past.length} of ${seen.sets.length} sets done` : 'Coming up'}</Txt>{past.length ? <Button small kind="plain" icon="pencil" testID="fix-set" label="Change a set" onPress={() => go('change', { part: 'sets' })} style={styles.flat} /> : null}</View>
       : rest ?? (pace.sec !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{`${slow!.down} seconds down, ${slow!.up} up`}</Txt><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} /></View> : <FirstCue id={m.id} swap={fresh && (answer.is === 'never' || answer.is === 'rather') ? { why: `${answer.why}.`, go: () => go('change', { part: 'swap' }) } : undefined} onPress={turns.showCues} onTalk={walk.can ? walk.start : undefined} />)}
     foot={<View onLayout={(e) => { const n = e.nativeEvent.layout.height; if (away === null && n) setRoom(n); }} style={away === null ? null : [styles.away, { minHeight: room }]}>{away === null ? <Controls t={t} where={where} onLast={() => { const last = lastTime(s, m.id); if (tight && last) go('session', { id: last.session, open: m.id }); else toLog(); }} /> : <><Txt tone="soft">{past.length ? past.map((x, i) => `Set ${i + 1}: ${saySet(x, seen.id, units)}`).join('\n') : sayMove(seen, units)}</Txt><Button testID="back-to-set" label={`Back to ${name}`} onPress={() => setLook(null)} /></>}</View>}>
+    {short && coach.on && !walking && rest ? <View style={styles.wide}>{rest}</View> : null}
     <Part><CueList id={seen.id} lit={coach.walk?.cue ?? undefined} />
       <View style={styles.tools}>{away === null && walk.can && !walking ? <Button small kind="quiet" icon="volume-2" testID="talk-me" label="Talk me through it" onPress={walk.start} /> : null}<Button small kind="plain" icon="pencil" testID="edit-cues" label="Edit cues" onPress={() => go('cues', { id: seen.id })} style={tight ? styles.flat : null} /></View></Part>
     <View onLayout={(e) => { logAt.current = e.nativeEvent.layout.y; }}><Before id={seen.id} sets={seen.sets} now={away === null ? live.set : undefined} /></View>
@@ -116,6 +116,6 @@ function Controls({ t, where, onLast }: { t: Training; where: string; onLast: ()
   </View>;
 }
 const useStyles = makeStyles(({ short, narrow }) => ({
-  grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, both: { gap: space.s4 }, peek: { flexDirection: 'row', alignItems: 'center', gap: space.s12, marginHorizontal: size.gutter, minHeight: size.target }, cue: { flexDirection: 'row', alignItems: 'center', gap: space.s8, marginHorizontal: size.gutter, minHeight: size.target }, logged: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, flat: { paddingHorizontal: 0 }, tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8 },
+  wide: { marginHorizontal: -size.gutter }, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, both: { gap: space.s4 }, peek: { flexDirection: 'row', alignItems: 'center', gap: space.s12, marginHorizontal: size.gutter, minHeight: size.target }, cue: { flexDirection: 'row', alignItems: 'center', gap: space.s8, marginHorizontal: size.gutter, minHeight: size.target }, logged: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, flat: { paddingHorizontal: 0 }, tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8 },
   away: { justifyContent: 'space-between', gap: space.s8 }, controls: { gap: short ? space.s4 : space.s8 }, where: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.s12, minHeight: space.s32 }, last: { flexShrink: 1, minHeight: space.s32, justifyContent: 'center' }, dials: { flexDirection: 'row', gap: narrow ? space.s12 : space.s24 }, tall: { flexDirection: 'column', gap: 0 },
 }));

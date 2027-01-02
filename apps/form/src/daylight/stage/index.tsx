@@ -43,7 +43,9 @@ const screens: Screens = {
   workout: { ...shared.workout, Component: Workout }, change: { ...shared.change, Component: Change }, pause: { ...shared.pause, Component: Pause }, cues: { ...shared.cues, Component: Cues }, finish: { ...shared.finish, Component: Finish },
   progress: { ...shared.progress, Component: Progress, states: { ...shared.progress.states, totals } }, trend: { ...shared.trend, Component: Trend }, session: { ...shared.session, Component: SessionPage },
   movement: { ...shared.movement, Component: Movement }, 'week-body': { ...shared['week-body'], Component: BodyWeek }, more: { ...shared.more, Component: More },
-  ...wear({ weight: Weight, reps: Reps, seconds: Seconds, 'warm-up': WarmUp, 'hands-free': LiveMic, 'live-mic': LiveMic, 'live-guide': LiveGuide, 'live-lock': LiveLock }),
+  // The shared workout has its warm-up inside it. Here it is a page of its own, over an open workout.
+  'warm-up': { title: 'Warm up', Component: WarmUp, place: 'cover', under: 'workout', states: { start: shared.workout.states!.start } },
+  ...wear({ weight: Weight, reps: Reps, seconds: Seconds, 'hands-free': LiveMic, 'live-mic': LiveMic, 'live-guide': LiveGuide, 'live-lock': LiveLock }),
   ...wear({ body: BodyHub, sore: Sore, spot: SpotPage, unwell: Unwell, health: Health, weigh: Weigh, reads: Reads, 'body-weight': BodyWeight, safety: Safety, seen: Seen, limits: Limits, 'get-help': GetHelp }),
   ...wear({ library: Library, 'library-muscle': LibraryMuscle, 'library-level': LibraryLevel, 'library-sort': LibrarySort, snacks: Snacks, reminders: Reminders, 'home-screen': HomeScreen, history: History, 'choose-movement': ChooseMovement, 'movements-done': MovementsDone, 'add-workout': AddWorkout }),
   ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'own-goal': OwnGoal, 'check-in': CheckIn, 'check-in-later': CheckInLater, felt: Felt1, clip: Clip, alignment: Alignment, 'align-check': AlignCheck, learn: Learn, article: Article, practice: Practice }),
