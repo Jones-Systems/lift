@@ -15,6 +15,7 @@ import type { ExportNext } from '../src/lifecycle/types.js';
 import { createScheduleService } from '../src/schedule/service.js';
 import { savedLegacyPlan } from '../src/schemas.js';
 import { fixture } from './integration/account-modules/fixture.js';
+import { aboutFamily, emergencies, sameDay, sameDayReply, urgent } from './voice-coaching/person-messages.js';
 
 function setup(t: TestContext, completion?: CoachCompletionPort) {
   const f = fixture();
@@ -236,6 +237,23 @@ test('safety always precedes proposals, context lookup and optional completion',
   assert.equal((await f.turn('Any ideas for staying motivated?')).engine, 'provider');
   assert.equal((await f.turn('Show me my stats')).engine, 'rules');
   assert.equal(calls, 1); assert.deepEqual(f.current(), f.plan);
+});
+
+test('a typed message gets the most urgent warning from both wording checks before any provider', async t => {
+  let calls = 0;
+  const f = setup(t, { complete: async () => { calls++; return 'Local test provider.'; } });
+  for (const [messages, reply] of [
+    [[...emergencies, aboutFamily], /^Stop exercising(?=.*Do not drive yourself).*call (?:your )?local emergency services (?:now|immediately)/i],
+    [urgent, /^Stop exercising and seek medical care immediately\.$/],
+    [[sameDay], new RegExp(`^${sameDayReply}$`)],
+    // An injury outranks the medical reply that used to answer first.
+    [['My knee hurts since surgery'], /^Stop exercising.*Seek medical evaluation/],
+  ] as const) for (const message of messages) {
+    const turn = await f.turn(message + ', shorten today to 20 minutes');
+    assert.equal(turn.safetyHold, true, message); assert.equal(turn.engine, 'rules'); assert.equal(turn.proposal, null);
+    assert.match(turn.reply, reply, message);
+  }
+  assert.equal(f.options.listCalls, 0); assert.equal(calls, 0); assert.deepEqual(f.current(), f.plan);
 });
 
 test('breathing negations with Unicode or spaced apostrophes stop before context, completion or edits', async t => {

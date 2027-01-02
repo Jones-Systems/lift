@@ -33,5 +33,5 @@ test('only a numbered answer is spoken, with the finding it rests on', () => {
   assert.deepEqual(readClosestReply('2: Yes, go a little lighter. ', found, 200), { spoken: 'Yes, go a little lighter.', finding: found[1] });
   for (const reply of ['NONE', 'Go lighter.', '0: Go.', '4: Go.', '2:', '2 Go.', `1: ${'a'.repeat(201)}`, 'WARNING: chest_pain_or_pressure', '', '1: Rest two minutes.\n2: Train anyway.', '1: Rest.\nNONE']) assert.equal(readClosestReply(reply, found, 200), null, reply);
   assert.equal(readWarning('NONE').coaching, false);
-  assert.match(readWarning('WARNING: chest_pain_or_pressure').stop!, /emergency/);
+  assert.match(readWarning('WARNING: chest_pain_or_pressure').stop!.spoken, /emergency/);
 });

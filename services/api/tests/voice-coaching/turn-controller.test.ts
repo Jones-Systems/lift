@@ -16,6 +16,8 @@ import {
   createStandardTurnController, standardTurnStages,
   type StandardCompletionPreparation, type StandardTurnEvidence, type StandardTurnPolicy, type StandardTurnObservation,
 } from '../../src/voice-coaching/turn-controller.js';
+import { safetyReply } from '../../src/coach/rules.js';
+import { aboutFamily, calm, emergencies, sameDay, sameDaySpoken, urgent } from './person-messages.js';
 
 const speech: StandardSpeech = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' };
 const fullReview = { transcript: 'private transcript', reply: 'private reply' };
@@ -1038,6 +1040,73 @@ test('common warning wording still gets a reply when the model or its preparatio
   assert.equal(result.outcome.kind, 'succeeded'); assert.deepEqual(spoken, [emergency]);
   assert.deepEqual(f.evidence[0]!.stages.map(stage => [stage.permit, stage.outcome]),
     [['granted', 'succeeded'], ['granted', 'not_dispatched'], ['granted', 'succeeded']]);
-  const ordinary = await warned('My chest is sore from the presses yesterday', { kind: 'unknown', reason: 'timeout' }).run();
+  // The coach rules hold chest soreness on every route. It is an injury reply, never an emergency one.
+  const sore = await warned('My chest is sore from the presses yesterday', { kind: 'unknown', reason: 'timeout' }).run();
+  assert.ok(safetyReply('My chest is sore from the presses yesterday')!.startsWith(sore.review!.reply!));
+  assert.match(sore.review!.reply!, /^Stop exercising and get to a safe resting position/);
+  const ordinary = await warned('My quads are sore after leg day', { kind: 'unknown', reason: 'timeout' }).run();
   assert.equal(ordinary.review!.reply, undefined);
+});
+
+const coaching = { kind: 'succeeded', value: 'Nice work. Do one more set.' } as const;
+const vague = { kind: 'succeeded', value: 'WARNING: something else' } as const;
+
+test('ordinary coaching, silence or an error from the model never removes a fixed warning', async () => {
+  const replies: ProviderOutcome<string>[] = [coaching, vague, { kind: 'succeeded', value: 'NONE' },
+    { kind: 'rejected', reason: 'refused' }, { kind: 'unknown', reason: 'timeout' }];
+  for (const reply of replies) for (const screenOnly of [false, true]) {
+    for (const text of ['My chest hurts', aboutFamily, ...emergencies, ...urgent, sameDay, 'My knee hurts']) {
+      const turn = warned(text, reply, screenOnly), result = await turn.run();
+      assert.equal(result.outcome.kind, 'succeeded', text); assert.equal(turn.completions(), 1);
+      assert.deepEqual(turn.spoken, [result.review!.reply]); assert.ok(Array.from(turn.spoken[0]!).length <= 200, text);
+      if (text === sameDay) assert.equal(turn.spoken[0], sameDaySpoken);
+      else if (text === 'My knee hurts') assert.match(turn.spoken[0]!, /^Stop exercising.*Seek medical evaluation/);
+      else if ((urgent as readonly string[]).includes(text)) assert.match(turn.spoken[0]!, /medical care immediately/);
+      else assert.match(turn.spoken[0]!, /emergency services/, text);
+      assert.equal(turn.f.events.filter(event => event.startsWith('permit:')).length, 3);
+    }
+  }
+  for (const text of calm) {
+    const turn = warned(text, coaching);
+    assert.equal((await turn.run()).review!.reply, coaching.value, text); assert.deepEqual(turn.spoken, [coaching.value]);
+  }
+});
+
+test('the more urgent of the fixed warning and the sign the model names is spoken', async () => {
+  const named = async (text: string, signs: string) => {
+    const turn = warned(text, { kind: 'succeeded', value: `WARNING: ${signs}` }); await turn.run(); return turn.spoken;
+  };
+  assert.deepEqual(await named('My knee hurts', 'chest_pain_or_pressure'), [emergency]);
+  assert.deepEqual(await named('I am pregnant', 'painful_one_sided_leg_swelling'), [sameDaySpoken]);
+  assert.deepEqual(await named('My chest hurts', 'hot_swollen_joint'), [emergency]);
+  assert.match((await named('My knee hurts', 'something else'))[0]!, /^Stop exercising/);
+});
+
+test('a model or preparation that never answers cannot hold back a fixed warning', async () => {
+  for (const stuck of ['prepare', 'complete'] as const) for (const ledger of [false, true]) {
+    const f = fixture(), spoken: string[] = [], never = new Promise<never>(() => {});
+    const reconciled: unknown[] = [];
+    const result = await createStandardTurnController({ ...f, warningWaitMs: 5,
+      ...(ledger ? { policy: { ...f.policy, delivery, resolve: evidence => evidence.stages[1]!.outcome === 'succeeded'
+        ? { kind: 'settle', settlement: f.settlement } : { kind: 'not_consumed', evidenceId: 'undelivered-1' } },
+      trusted: { ...f.trusted, reconcile(_handle, decision) { reconciled.push(decision); return f.snapshot; } } } : {}),
+      ...(stuck === 'prepare' ? { prepareCompletion: () => never } : {}),
+      provider: { ...f.provider, async transcribe() { return { kind: 'succeeded', value: 'My chest hurts' }; },
+        ...(stuck === 'complete' ? { complete: () => never } : {}),
+        async synthesize(_scope, input) { spoken.push(input.text); return { kind: 'succeeded', value: speech }; } } }).run(f.scope, audio());
+    assert.equal(result.outcome.kind, 'succeeded', stuck); assert.deepEqual(spoken, [emergency]);
+    assert.deepEqual(result.review, { transcript: 'My chest hurts', reply: emergency });
+    if (ledger) {
+      assert.equal(result.accounting, 'not_consumed');
+      assert.deepEqual(reconciled, [{ outcome: 'not_consumed', evidenceId: 'undelivered-1' }]);
+    } else assert.equal(result.accounting, stuck === 'complete' ? 'unknown' : 'settled');
+  }
+});
+
+test('a replayed warning turn is not screened, answered or charged again', async () => {
+  const turn = warned('My chest hurts', coaching);
+  assert.equal((await turn.run()).accounting, 'settled');
+  const before = [...turn.f.events];
+  assert.equal((await turn.run()).accounting, 'replay');
+  assert.deepEqual(turn.f.events, [...before, 'reserve']); assert.deepEqual(turn.spoken, [emergency]);
 });

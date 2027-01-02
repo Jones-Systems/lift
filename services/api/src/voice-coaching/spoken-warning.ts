@@ -1,3 +1,4 @@
+import type { SafetyWarning } from '../coach/rules.js';
 import type { Symptom } from '../planning/adaptive/contracts.js';
 import { symptomStop } from '../planning/adaptive/conversation.js';
 
@@ -117,15 +118,18 @@ function shorten(symptoms: ReadonlySet<Symptom>, route: string): string {
   return 'Stop exercising. Call local emergency services now. Do not drive yourself.';
 }
 
-function stopFor(symptoms: ReadonlySet<Symptom>): string | null {
+function stopFor(symptoms: ReadonlySet<Symptom>): SafetyWarning | null {
   const stop = symptomStop(symptoms);
   if (!stop) return null;
-  return length(stop.message) <= spokenLimit ? stop.message : shorten(symptoms, stop.route);
+  // A warning the model could not name only pauses training, like the coach's medical reply.
+  const urgency = stop.route === 'emergency' ? 'emergency' : stop.route !== 'clinical_review' ? 'prompt'
+    : symptoms.has('new_or_unusual') ? 'medical' : 'injury';
+  return { urgency, reply: stop.message, spoken: length(stop.message) <= spokenLimit ? stop.message : shorten(symptoms, stop.route) };
 }
 
 /** Reads the model's reply. `stop` is the fixed wording for any sign it named; its own wording is never used.
  * `coaching` is false when the reply is only warning syntax, such as "WARNING: NONE", and must not be read aloud. */
-export function readWarning(reply: string): { stop: string | null; coaching: boolean } {
+export function readWarning(reply: string): { stop: SafetyWarning | null; coaching: boolean } {
   const text = reply.toLowerCase();
   const names = (text.match(/[a-z]+(?:_[a-z]+)+/g) ?? []).filter(name => Object.hasOwn(nameable, name)) as Symptom[];
   if (names.length) return { stop: stopFor(new Set(names)), coaching: false };
@@ -136,7 +140,7 @@ export function readWarning(reply: string): { stop: string | null; coaching: boo
   return rest === undefined ? { stop: null, coaching: true } : { stop: stopFor(new Set(['new_or_unusual' as const])), coaching: false };
 }
 
-/** Fallback for when the model cannot answer. It recognizes common wording only and misses indirect descriptions. */
-export function spokenStop(transcript: string): string | null {
+/** Recognizes common wording only and misses indirect descriptions. Callers screen people through `personWarning`. */
+export function spokenStop(transcript: string): SafetyWarning | null {
   return stopFor(spokenWarnings(transcript));
 }

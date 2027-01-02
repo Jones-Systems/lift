@@ -1,6 +1,8 @@
 import type { CoachingRequestScope, ProviderOutcome } from './contracts.js';
 import { DomainError } from '../errors.js';
-import { readWarning, spokenStop } from './spoken-warning.js';
+import { personWarning } from '../coach/person-warning.js';
+import { mostUrgent } from '../coach/rules.js';
+import { readWarning } from './spoken-warning.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import { replayReason, standardUsageRefusal } from './usage-refusal.js';
 import type {
@@ -117,6 +119,8 @@ export function createStandardTurnController(options: Readonly<{
   observeStages?: StandardTurnObserver;
   /** Checked before accounting, so an answer the response cannot carry is dropped and not charged. */
   canDeliver?(result: StandardTurnResult): boolean;
+  /** How long a warning found in the transcript waits for the model, which can only make it more urgent. */
+  warningWaitMs?: number;
 }>): StandardTurnController {
   const provider = Object.freeze({ ...options.provider });
   const usage = Object.freeze({ ...options.usage });
@@ -135,6 +139,7 @@ export function createStandardTurnController(options: Readonly<{
   const prepareCompletion = options.prepareCompletion;
   const observeStages = options.observeStages;
   const canDeliver = options.canDeliver;
+  const warningWaitMs = options.warningWaitMs ?? 4000;
   const configured = intent !== undefined && typeof resolve === 'function' && typeof prepareCompletion === 'function'
     && intent.dispatchStages.length === standardTurnStages.length
     && standardTurnStages.every((stage, index) => intent.dispatchStages[index] === stage)
@@ -239,11 +244,11 @@ export function createStandardTurnController(options: Readonly<{
         return null;
       }
 
-      async function prepare(transcript: string): Promise<ProviderOutcome<StandardCompletionInput>> {
+      async function prepare(transcript: string, inTime: <T>(work: Promise<T>) => Promise<T>): Promise<ProviderOutcome<StandardCompletionInput>> {
         try { current(scope); } catch { return { kind: 'not_dispatched', reason: 'scope_not_current' }; }
         let result: ProviderOutcome<StandardCompletionInput>;
         try {
-          const prepared = await untilCancelled(scope, prepareCompletion!(scope, Object.freeze({ transcript })));
+          const prepared = await untilCancelled(scope, inTime(prepareCompletion!(scope, Object.freeze({ transcript }))));
           const text = prepared?.text;
           result = typeof text === 'string' && text.trim().length > 0
             ? { kind: 'succeeded', value: Object.freeze({ text, ...(prepared.screenOnly ? { screenOnly: true as const } : {}) }) }
@@ -261,18 +266,26 @@ export function createStandardTurnController(options: Readonly<{
         outcome = transcript;
       } else {
         review = Object.freeze({ transcript: transcript.value });
-        const prepared = await prepare(transcript.value);
+        // Found before the model is asked, so nothing the model does can remove it.
+        const fixed = personWarning(transcript.value);
+        let waiting: ReturnType<typeof setTimeout> | undefined;
+        const late = fixed && new Promise<never>((_, reject) => {
+          waiting = setTimeout(() => reject(new Error('warning_cannot_wait')), warningWaitMs);
+        });
+        late?.catch(() => {});
+        const inTime = <T>(work: Promise<T>): Promise<T> => late ? Promise.race([work, late]) : work;
+        const prepared = await prepare(transcript.value, inTime);
         const reply = prepared.kind === 'succeeded'
           ? await dispatch('complete', async () => {
-            const result = await provider.complete(scope, Object.freeze({ text: prepared.value.text }));
+            const result = await inTime(provider.complete(scope, Object.freeze({ text: prepared.value.text })));
             return deliveryPolicy && result.kind === 'succeeded' && !visible(result.value)
               ? { kind: 'unknown', reason: 'blank_reply', ...(result.metadata ? { metadata: result.metadata } : {}) } : result;
           }) : prepared;
-        // The model may name a warning sign. The words always come from the app's own rules.
+        clearTimeout(waiting);
+        // The model may name a more urgent sign. The words always come from the app's own rules.
         const named = reply.kind === 'succeeded' ? readWarning(reply.value) : null;
         const screened = prepared.kind === 'succeeded' && prepared.value.screenOnly;
-        // A usable coaching reply means the model read the transcript and found no sign. Otherwise the wording rules decide.
-        const warning = named?.stop ?? (named?.coaching && !screened ? null : spokenStop(transcript.value));
+        const warning = mostUrgent([fixed, named?.stop ?? null])?.spoken ?? null;
         stop = warning;
         if (warning) {
           // Kept in the review even if speech or accounting then fails.

@@ -15,6 +15,8 @@ import { classifyRealtimeFailure, createDisabledRealtimeProvider, createLiveProv
 import { unavailable } from '../../../src/voice-coaching/realtime/screen.js';
 import { liveRoutes } from '../../../src/voice-coaching/realtime/routes.js';
 import { createLiveSessions } from '../../../src/voice-coaching/realtime/sessions.js';
+import { personWarning } from '../../../src/coach/person-warning.js';
+import { aboutFamily, calm, cue, emergencies, sameDay, sameDayReply, urgent } from '../person-messages.js';
 
 const actor = { accountId: 'fixture-account', authUserId: 'fixture-user', sessionId: 'fixture-session', epoch: 1 };
 const offer = 'v=0\r\nm=audio 9 RTP/AVP 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -709,3 +711,57 @@ for (const permission of ['grounded', 'disclosed'] as const) {
     assert.equal((await f.status()).state, 'live');
   });
 }
+
+test('live speech gets the most urgent warning from both checks, whole or one word at a time', async t => {
+  for (const text of [...emergencies, ...urgent, aboutFamily, sameDay]) for (const pieces of [[text], text.split(/(?= )/)]) {
+    const f = fixture(t), socket = await f.start();
+    pieces.forEach((piece, index) => socket.input(piece, { start_ms: index * 100, end_ms: index * 100 + 99 }));
+    const { warning, state } = await f.status();
+    assert.equal(warning?.reply, personWarning(text)!.reply, text); assert.equal(state, 'live');
+    assert.equal(socket.sent.at(-1)?.type, 'session.instructions.append');
+  }
+  for (const text of calm) {
+    const f = fixture(t), socket = await f.start();
+    socket.input(text);
+    assert.equal((await f.status()).warning, null, text); assert.deepEqual(socket.sent, []);
+  }
+});
+
+test('a coaching cue never stops the session, though its own warnings still do', async t => {
+  const f = fixture(t), socket = await f.start();
+  cue.split(/(?= )/).forEach((piece, index) => socket.output(piece, { start_ms: index * 100, end_ms: index * 100 + 99 }));
+  const result = await f.status();
+  assert.equal(result.warning, null); assert.equal(result.state, 'live'); assert.deepEqual(socket.sent, []);
+  socket.output('. You are injured');
+  assert.equal((await f.status()).warning?.reply, safetyReply('You are injured'));
+});
+
+test('same-day care outranks an injury and yields to an emergency, which alone ends the wait for a stop', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('My calf', { event_id: 'calf' });
+  socket.input(' hurts', { event_id: 'injury' });
+  assert.deepEqual((await f.status()).warning, { id: 'injury', reply: safetyReply('My calf hurts') });
+  socket.input(' and it is swollen', { event_id: 'same-day' });
+  assert.deepEqual((await f.status('resume', -1, 'injury')).warning, { id: 'same-day', reply: sameDayReply });
+  const stopping = f.status('stop');
+  await flush();
+  socket.input(' after surgery', { event_id: 'medical' });
+  assert.equal(await Promise.race([stopping, flush()]), undefined, 'a lesser warning must not end the wait');
+  socket.input(" and now I can't catch my breath", { event_id: 'emergency' });
+  const result = await Promise.race([stopping, flush()]);
+  assert.ok(result); assert.equal(result.warning?.id, 'emergency');
+});
+
+test('the wider check rereads only recent speech, and still reads a long fragment in full', async t => {
+  // Its cost grows steeply with length, and it runs again for every fragment.
+  for (const [filler, warns] of [[400, true], [1200, false]] as const) {
+    const f = fixture(t), socket = await f.start();
+    socket.input('My face');
+    socket.input(' um'.repeat(filler / 3));
+    socket.input(' is drooping');
+    assert.equal(!!(await f.status()).warning, warns, String(filler));
+  }
+  const f = fixture(t), socket = await f.start();
+  socket.input('My face is drooping. ' + 'What about my squat form? '.repeat(80));
+  assert.match((await f.status()).warning!.reply, /emergency services/);
+});
