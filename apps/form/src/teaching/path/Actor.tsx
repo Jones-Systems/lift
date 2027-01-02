@@ -18,7 +18,7 @@ import { k, sizes } from './tokens';
 /** `turns` marks the side that is moving, right and then left. `stands` marks the other one. Both get the same color. */
 type Whose = Side | 'turns' | 'stands';
 export type Dot =
-  | { kind: 'ring'; at: Joint; side?: Whose; word?: string; /** Amber: worth noticing. Never an alarm. */ notice?: boolean }
+  | { kind: 'ring'; at: Joint; side?: Whose; word?: string; /** Which way the word goes from the ring. */ tag?: Side; /** Amber: worth noticing. Never an alarm. */ notice?: boolean }
   /** A part of the course: filled when known. */ | { kind: 'part'; at: Joint; side?: Side; known: boolean }
   | { kind: 'fold'; at: 'ankle' | 'hip'; side?: Side } | { kind: 'line'; through: readonly Joint[]; side?: Side } | { kind: 'heights'; at: Joint };
 export type Beat = { move: Move; view?: number; near?: { at: Joint; side?: Side; by: number } | null; marks?: readonly Dot[]; /** Stays here, in place of the movement's own moment. */ hold?: number; /** Doesn't move. */ still?: boolean; warm?: boolean };
@@ -70,7 +70,7 @@ const lens = (pose: Pose, w: number, h: number, angle: number) => { const view =
 const closer = (b: Beat, w: number, h: number) => { if (!b.near) return { x: 0, y: 0, by: 1 }; const pose = poseOf(b.move, firstHold(b)), p = lens(pose, w, h, angleOf(b))(placeOn(pose, b.near.at, b.near.side ?? 'right')); return { x: (w / 2 - p.x) * b.near.by, y: (h * (b.near.at === 'ankle' ? k.closerLow : k.closer) - p.y) * b.near.by, by: b.near.by }; };
 
 /** Draws the person in a box of `w` by `h`. `turns` lets a finger turn them, for when they are not being led. */
-export function Actor({ a, w, h, turns, label, testID = 'actor' }: { a: Acting; w: number; h: number; turns?: boolean; label: string; testID?: string }) {
+export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, testID = 'actor' }: { /** How large the box is shown, so marks and their words stay easy to read. */ drawn?: number; a: Acting; w: number; h: number; turns?: boolean; label: string; testID?: string }) {
   const { now, turn: { turn, handlers } } = a, { calm } = useLook(), styles = useStyles(), { beat, to } = now, t = now.t, over = ease(t, 0.04, 0.96), [ready, setReady] = useState(false);
   const way = useMemo(() => (to ? wayTo(beat.move, now.from, to.move, firstHold(to)) : null), [beat, to, now.from]), spare = useRef(itemFor(beat.move)); if (way) spare.current = way.bare;
   // Marks wait for the person, who takes a moment to arrive the first time.
@@ -84,7 +84,7 @@ export function Actor({ a, w, h, turns, label, testID = 'actor' }: { a: Acting; 
     <View style={[StyleSheet.absoluteFill, { transform: [{ translateX: mix(from.x, end.x, over) }, { translateY: mix(from.y, end.y, over) }, { scale: by }] }]}>
       {calm ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: under ? 1 : 0 }, ready && !under && !to && styles.away]}><Mover hero item={spare.current} playing={false} phase={at} turn={turn} warm={hot} heat={working} label="" /></View>}
       <View style={[StyleSheet.absoluteFill, { opacity: alone }]}><Mover hero item={item} playing={false} phase={at} turn={turn} warm={hot} heat={working} beat={here ? undefined : drawn} label={label} /></View>
-      {here ? <Marks pose={pose} beat={beat} to={to} t={t} phase={now.phase} w={w} h={h} angle={angle} shrink={1 / by} /> : null}
+      {here ? <Marks pose={pose} beat={beat} to={to} t={t} phase={now.phase} w={w} h={h} angle={angle} shrink={1 / (by * Math.min(1, Math.max(k.small, shownAt)))} /> : null}
     </View>
   </View>;
 }
@@ -93,12 +93,12 @@ function useRedraw(watch: Set<() => void>) { const [, draw] = useState(0), moved
 /** The way a mark climbs the body. */
 const CHAIN: readonly Joint[] = ['toe', 'ankle', 'knee', 'hip', 'shoulder', 'head'];
 function Marks({ pose, beat, to, t, phase, w, h, angle, shrink }: { pose: Pose; beat: Beat; to: Beat | null; t: number; phase: number; w: number; h: number; angle: number; shrink: number }) {
-  const { c } = useLook(), styles = useStyles(), see = lens(pose, w, h, angle), old = beat.marks ?? [], next = to?.marks ?? [], out = to ? 1 - ease(t, 0, 0.28) : 1, into = ease(t, 0.72, 1), tags: (XY & { word: string; o: number; amber?: boolean; to?: Side })[] = [];
+  const { c } = useLook(), styles = useStyles(), see = lens(pose, w, h, angle), old = beat.marks ?? [], next = to?.marks ?? [], out = to ? 1 - ease(t, 0, 0.28) : 1, into = ease(t, 0.72, 1), tags: (XY & { word: string; o: number; amber?: boolean; to?: Side; way?: Side })[] = [];
   const whose = (side: Whose | undefined, b: Beat): Side => { if (side !== 'turns' && side !== 'stands') return side ?? 'right'; const second = b !== to && isBoth(b.move) && phase >= 0.5; return second === (side === 'turns') ? 'left' : 'right'; }, line = k.line * shrink, r = k.ring * shrink, drawn: React.ReactNode[] = [];
   const ring = (key: string, p: XY, o: number, amber?: boolean) => <G key={key} opacity={o}><Circle cx={p.x} cy={p.y} r={r} fill="none" stroke={c.panel} strokeWidth={k.halo * shrink} /><Circle cx={p.x} cy={p.y} r={r} fill="none" stroke={amber ? c.care : c.action} strokeWidth={k.ringLine * shrink} /></G>;
   const one = (m: Dot, b: Beat, key: string, o: number) => {
     if (o <= 0) return;
-    if (m.kind === 'ring') { const p = see(placeOn(pose, m.at, whose(m.side, b))); drawn.push(ring(key, p, o, m.notice)); if (m.word) tags.push({ ...p, word: m.word, o, amber: m.notice }); return; }
+    if (m.kind === 'ring') { const p = see(placeOn(pose, m.at, whose(m.side, b))); drawn.push(ring(key, p, o, m.notice)); if (m.word) tags.push({ ...p, word: m.word, o, amber: m.notice, way: m.tag }); return; }
     if (m.kind === 'part') { const p = see(placeOn(pose, m.at, m.side ?? 'right')); drawn.push(<Circle key={key} opacity={o} cx={p.x} cy={p.y} r={k.known * shrink} fill={m.known ? c.action : c.panel} stroke={m.known ? c.panel : c.action} strokeWidth={k.thin * shrink} />); return; }
     if (m.kind === 'line') { const list = m.through.map((j) => see(placeOn(pose, j, m.side ?? 'right'))); drawn.push(<G key={key} opacity={o}><Path d={`M${list.map((p) => `${p.x} ${p.y}`).join('L')}`} fill="none" stroke={c.action} strokeWidth={line} strokeLinejoin="round" strokeLinecap="round" />{list.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={k.dot * shrink} fill={c.panel} stroke={c.action} strokeWidth={k.thin * shrink} />)}</G>); return; }
     if (m.kind === 'heights') {
@@ -124,7 +124,7 @@ function Marks({ pose, beat, to, t, phase, w, h, angle, shrink }: { pose: Pose; 
   }
   return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
     <Svg width={w} height={h} style={styles.open}>{drawn}</Svg>
-    {tags.map((g, i) => { const gap = (k.ring + k.tagGap) * shrink, right = g.to ? g.to === 'right' : g.x + gap + g.word.length * k.letter * shrink + space.s24 < w, off = g.to ? k.level * 0.6 * shrink : gap; return <View key={i} style={[styles.tagRoom, { opacity: g.o, top: g.y - k.tagHalf, transform: [{ scale: shrink }] }, right ? { left: g.x + off, transformOrigin: 'left center' } : { left: g.x - off - k.tagRoom, alignItems: 'flex-end', transformOrigin: 'right center' }]}><View style={styles.tag}><Txt role="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: g.amber ? c.care : c.action }}>{g.word}</Txt></View></View>; })}
+    {tags.map((g, i) => { const gap = (k.ring + k.tagGap) * shrink, right = g.to ?? g.way ? (g.to ?? g.way) === 'right' : g.x + gap + g.word.length * k.letter * shrink + space.s24 < w, off = g.to ? k.level * 0.6 * shrink : gap; return <View key={i} style={[styles.tagRoom, { opacity: g.o, top: g.y - k.tagHalf, transform: [{ scale: shrink }] }, right ? { left: g.x + off, transformOrigin: 'left center' } : { left: g.x - off - k.tagRoom, alignItems: 'flex-end', transformOrigin: 'right center' }]}><View style={styles.tag}><Txt role="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: g.amber ? c.care : c.action }}>{g.word}</Txt></View></View>; })}
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({

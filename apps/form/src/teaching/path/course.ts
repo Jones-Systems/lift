@@ -55,11 +55,11 @@ const shown: Partial<Record<LessonId, { point?: Beat; steps?: readonly (Beat | n
   squat: { point: { ...SQUAT, view: 30, marks: [bare(ankle), bare(hip)] }, steps: [{ move: 'squat-held', hold: 0.03, marks: [bare(ankle), bare(hip)] }, null, { move: 'squat-half', view: 16, marks: [{ kind: 'ring', at: 'heel', word: 'Heels down' }] }], tries: { move: 'squat-held' }, easier: { move: 'squat-chair' } },
   sides: { point: HEIGHTS, steps: [{ ...TALL, view: 76, marks: both({ kind: 'ring', at: 'grip' }) }, { ...TALL, view: 76, marks: both({ kind: 'line', through: ['hip', 'knee', 'ankle'] }) }, HEIGHTS], easier: { move: 'knee-straight', marks: [{ kind: 'ring', at: 'knee', side: 'turns' }] }, tries: { move: 'side-foot', marks: [{ kind: 'ring', at: 'ankle', side: 'turns' }] } },
   'sides-time': { point: { move: 'side-weight' }, steps: [{ move: 'side-even' }, { ...TALL, view: 76, marks: both({ kind: 'line', through: ['hip', 'knee', 'ankle'] }) }, { move: 'side-heels-even' }], easier: { move: 'foot-press', marks: [{ kind: 'ring', at: 'ankle', side: 'turns' }] }, tries: { move: 'side-weight', marks: [{ kind: 'ring', at: 'ankle', side: 'turns' }] } },
-  lineup: { easier: { move: 'sit-taller' } },
+  lineup: { steps: [null, null, { move: 'line-front', marks: both({ kind: 'line', through: ['hip', 'knee', 'toe'] }) }], easier: { move: 'sit-taller' } },
 };
 /** The ring goes to the side someone names. Both sides get the same one. */
 const joint: Partial<Record<LessonId, { at: 'ankle' | 'hip' | 'knee'; move: Move; view?: number; near?: Beat['near'] }>> = { ankles: { at: 'ankle', move: 'line-tall', view: 70 }, hips: { at: 'hip', move: 'line-tall', view: 76 }, sides: { at: 'ankle', move: 'line-tall', view: 76 }, 'sides-time': { at: 'ankle', move: 'line-tall', view: 76 }, balance: { at: 'ankle', move: 'line-tall', view: 76 }, 'side-hold': { at: 'hip', move: 'line-tall', view: 76 } };
-export function answerBeat(l: Lesson, sides: readonly ('right' | 'left')[]): Beat | null { const j = joint[l.id]; return j ? { move: j.move, view: j.view, still: true, near: j.near ?? null, marks: sides.map((side) => ({ kind: 'ring', at: j.at, side, word: side === 'right' ? 'Right' : 'Left' })) } : null; }
+export function answerBeat(l: Lesson, sides: readonly ('right' | 'left')[]): Beat | null { const j = joint[l.id]; return j ? { move: j.move, view: j.view, still: true, near: j.near ?? null, marks: sides.map((side) => ({ kind: 'ring', at: j.at, side, word: side === 'right' ? 'Right' : 'Left', tag: side === 'right' ? 'left' : 'right' })) } : null; }
 
 const before = (l: Lesson) => lessons[lessons.findIndex((x) => x.id === l.id) - 1] as Lesson | undefined;
 /** Every step, in order. `again` is the short look after four weeks. */
@@ -67,7 +67,7 @@ export function stopsOf(l: Lesson, kept: Kept, { again, check }: { again?: boole
   const way = shown[l.id], tries: Stop = { id: 'try', kind: 'try', words: l.doThis, beat: way?.tries ?? beat(l.tryIt) }, noticed: Stop = { id: 'noticed', kind: 'noticed', words: l.noticed.ask, beat: answerBeat(l, []) ?? { ...tries.beat, still: true } }, end: Stop = { id: 'end', kind: 'end', words: l.remember, beat: knownBeat(kept, l.id) };
   if (again) return [{ id: 'then', kind: 'then', words: l.remember, beat: way?.point ?? beat(l.main), next: 'Try it again' }, tries, noticed, end];
   const parts = looks[l.id], from = on[l.id].length ? on[l.id] : [], last = before(l);
-  const back: Stop[] = check ? [{ id: 'look-0', kind: 'look', kicker: 'You just tried this', words: 'This is the part of the course that goes with it.', beat: way?.tries ?? beat(l.main) }]
+  const back: Stop[] = check ? [{ id: 'look-0', kind: 'look', kicker: 'You just tried this', words: 'This is the part of the course that goes with it.', beat: l.id === 'squat' ? easierBeat(l) : way?.tries ?? beat(l.main) }]
     : from.length ? from.map((id, i): Stop => { const earlier = lessonOf(id), part = parts?.[i], knew = isDone(kept, id); return { id: `look-${i}`, kind: 'look', kicker: `${knew ? (last?.id === id || from.length === 1 ? 'Last time' : 'You know this') : 'First'}: ${nameFor(id)}`, words: part?.words ?? earlier.point, beat: part?.beat ?? beat(earlier.main), look: part?.look }; })
       : [{ id: 'look-0', kind: 'look', kicker: 'Where it starts', words: l.id === 'ankles' ? 'First your ankles, then your hips. A squat puts the two together.' : 'One small part at a time, on your own body.', beat: { ...SQUAT, marks: l.id === 'ankles' ? [ankle, hip] : undefined } }];
   const steps = l.steps.map((words, i): Stop => ({ id: `step-${i}`, kind: 'step', words, kicker: l.id === 'sides-time' ? 'What studies found' : undefined, beat: way?.steps?.[i] ?? beat(l.beats[i]) }));
@@ -111,8 +111,11 @@ export function sayKnown(kept: Kept): string {
   const known = (['ankles', 'hips', 'squat', 'sides', 'lineup'] as const).filter((id) => isDone(kept, id)), next = lessons.find((l) => !isDone(kept, l.id));
   const now = known.length ? `You know ${list(known.slice(0, 3).map(nameFor))}.` : 'It builds from your ankles up.'; return !next ? 'You’ve seen every part. Look again at any of them.' : `${now} Next is ${nameFor(next.id)}.`;
 }
+const felt: Partial<Record<LessonId, string>> = { hips: 'turned', sides: 'felt steadier', 'sides-time': 'felt easier', balance: 'felt steadier', 'side-hold': 'felt easier' };
+const saw: Partial<Record<LessonId, Record<string, string>>> = { squat: { yes: 'Your heels stayed down', little: 'Your heels lifted a little', unsure: 'You weren’t sure about your heels' }, 'effort-or-pain': { work: 'You felt muscles working', little: 'You didn’t feel much' }, lineup: { lot: 'You could change it a lot', little: 'You could change it a little', none: 'You couldn’t change it much' } };
+const sayOne = (l: Lesson, id: string) => { const how = felt[l.id]; return saw[l.id]?.[id] ?? (how && id === 'same' ? `Both sides ${how === 'turned' ? 'turned' : 'felt'} about the same` : how && (id === 'right' || id === 'left') ? `Your ${id} side ${how === 'turned' ? 'turned more easily' : how}` : sayAnswer(l, id)); };
 /** What someone noticed, as they said it. */
-export function sayNote(l: Lesson, n: NoteOf): string { return n.onRight || n.onLeft ? [n.onRight && `Right: ${sayAnswer(l, n.onRight).toLowerCase()}`, n.onLeft && `Left: ${sayAnswer(l, n.onLeft).toLowerCase()}`].filter(Boolean).join('. ') : n.answer ? sayAnswer(l, n.answer) : ''; }
+export function sayNote(l: Lesson, n: NoteOf): string { return n.onRight || n.onLeft ? [n.onRight && `Right, ${sayAnswer(l, n.onRight).toLowerCase()}`, n.onLeft && `Left, ${sayAnswer(l, n.onLeft).toLowerCase()}`].filter(Boolean).join('. ') : n.answer ? sayOne(l, n.answer) : ''; }
 export const dayOf = (iso: string) => (daysBetween(iso, TODAY) < 2 ? sayDay(iso) : shortDate(iso));
 /** What they noticed before today. */
 export const noteBefore = (kept: Kept, id: LessonId) => notesOf(kept, id).find((n) => n.date !== TODAY);
@@ -125,6 +128,6 @@ export function panelBeats(l: Lesson, first: boolean): readonly Beat[] {
   if (l.id === 'squat') return [{ ...TALL, marks: [ankle, hip] }, { ...SQUAT, view: 24, marks: [ankle, hip] }];
   if (l.id === 'hips') return [{ ...SQUAT, marks: [ankle] }, { ...SQUAT, marks: [hip] }, { move: 'hip-turn', marks: [hip] }];
   if (l.id === 'ankles') return [{ ...TALL, marks: [ankle] }, { ...SQUAT, marks: [ankle] }];
-  if (l.id === 'sides') return [{ ...SQUAT, view: 24 }, { ...TALL, view: 76, marks: [{ kind: 'ring', at: 'ankle', side: 'right', word: 'Right' }, { kind: 'ring', at: 'ankle', side: 'left', word: 'Left' }] }];
+  if (l.id === 'sides') return [{ ...SQUAT, view: 24 }, { ...TALL, view: 76, marks: [{ kind: 'ring', at: 'ankle', side: 'right', word: 'Right', tag: 'left' }, { kind: 'ring', at: 'ankle', side: 'left', word: 'Left', tag: 'right' }] }];
   const own = shown[l.id]?.tries ?? beat(l.main); return [{ ...TALL, view: own.view ?? TALL.view }, { ...own, near: null }];
 }
