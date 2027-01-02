@@ -18,6 +18,7 @@ import { chart, wash } from '../shared/tokens';
 import { around, aroundFor, bodyParts, few, type Around, type BodyPart } from '../shared/training/short';
 import { Band, Rise, useBand, useGrow } from './alive';
 import { forWhat } from './say';
+import { isWide } from './shape';
 import { Stand } from './Stand';
 import { big, gutter, k, sizes } from './tokens';
 import { Act, Choose, Count, Head, Pad, Word } from './words';
@@ -64,7 +65,7 @@ function Short() {
     <View style={{ minHeight: roomy ? undefined : h }}>
       <View style={styles.base}><Count to={k1.minutes} as={short ? big.large : big.hero} cap={1} tone="onAction" accessibilityLabel={`${k1.minutes} minutes`} /><Txt role="sectionTitle" tone="onAction">minutes</Txt></View>
       <View style={styles.shortList}>{one.moves.map((m) => <View key={m.key}><Txt role="bodyStrong" tone="onAction">{nameOf(m.id)}</Txt><Txt role="meta" tone="onAction">{sayShort(m)}</Txt></View>)}</View>
-      {roomy ? null : <View pointerEvents="box-none" style={styles.shortPerson}><Stand id={one.moves[0].id} w={w * 0.6} h={h} warm testID="short-person" /></View>}
+      {roomy ? null : <View pointerEvents="box-none" style={styles.shortPerson}><Stand id={one.moves[0].id} w={w * (isWide(one.moves[0].id) ? 0.72 : 0.6)} h={h} warm testID="short-person" /></View>}
     </View>
     <View style={styles.wide}><Choose run testID="short-part" tone="green" label="Part of the body" options={parts} value={part} onChange={(x) => keep({ part: x, turn: 0 })} />
       <Choose run testID="short-where" tone="green" label="What you have" options={all.map((id) => ({ id, label: around[id].label }))} value={at} onChange={(x) => keep(x === 'weights' ? { around: x, turn: 0 } : { around: x, where: x, turn: 0 })} />
