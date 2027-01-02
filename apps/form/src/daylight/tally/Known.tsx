@@ -39,6 +39,7 @@ export function AboutYou() {
 /** One sentence, changed where it is read. It counts once they have finished with it. */
 function Sentence({ at, note, onDone }: { at: number; note: string; onDone: (text: string) => void }) {
   const styles = useStyles(), type = useInputType('body'), [text, setText] = useState(note), done = () => { if (text.trim() !== note) onDone(text.trim()); };
-  return <TextInput testID={`note-${at}`} accessibilityLabel={`Note ${at + 1}`} multiline value={text} onChangeText={setText} onBlur={done} {...type.scaling} style={[type.style, styles.words]} />;
+  // The same words, unseen, give the field its height, so a long note is never cut off.
+  return <View style={styles.grow}><Txt aria-hidden accessible={false} importantForAccessibility="no-hide-descendants" style={styles.unseen}>{`${text} `}</Txt><TextInput testID={`note-${at}`} accessibilityLabel={`Note ${at + 1}`} multiline value={text} onChangeText={setText} onBlur={done} {...type.scaling} style={[type.style, styles.words]} /></View>;
 }
-const useStyles = makeStyles(({ c }) => ({ grow: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, start: { flexDirection: 'row' }, words: { flex: 1, minWidth: 0, color: c.ink, outlineWidth: 0, padding: 0 } }));
+const useStyles = makeStyles(({ c }) => ({ grow: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, start: { flexDirection: 'row' }, unseen: { opacity: 0 }, words: { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0, color: c.ink, outlineWidth: 0, padding: 0 } }));

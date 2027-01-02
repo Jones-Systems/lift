@@ -124,7 +124,7 @@ export function Trouble() {
       { id: 'camera', q: 'The camera won’t start', a: 'Your phone may have it turned off for Form.', action: 'Check the camera', onAction: () => open('ask-camera') }, { id: 'reminders', q: 'I don’t get reminders', a: 'Two things must be on: the reminder itself, and notifications on your phone.', action: 'Check notifications', onAction: () => open('ask-alerts') }, { id: 'paid', q: 'I paid, but Plus isn’t on', a: 'We can ask Apple what you have bought.', action: 'Find my membership', onAction: () => open('restore') },
     ]} /></Part><Button kind="quiet" icon="mail" testID="to-tell" label="Tell us what happened" onPress={() => open('tell-us', { about: 'broken' })} /></Main></Flat>;
 }
-const topics = [{ id: 'broken', label: 'Something broke' }, { id: 'confusing', label: 'Something is confusing' }, { id: 'idea', label: 'An idea' }] as const;
+const topics = [{ id: 'broken', label: 'Something broke' }, { id: 'confusing', label: 'It’s confusing' }, { id: 'idea', label: 'An idea' }] as const;
 export function TellUs({ p }: { p: Params }) {
   const { back, say } = useForm(), { floor } = useGlance(), [a, keep] = useAccount(), [topic, setTopic] = useState<string>(p.about || 'broken'), [words, setWords] = useState(a.note ?? ''), [facts, setFacts] = useState(true);
   const send = () => { back(); if (a.offline) { keep({ note: words.trim() }); say('Kept on this phone. We send it when you’re back online.'); } else { keep({ note: null }); say('Sent. Thank you for telling us. (Sample)'); } };

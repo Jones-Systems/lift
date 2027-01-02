@@ -68,6 +68,8 @@ test('the numbers add up to what was logged', () => {
 });
 
 test('nothing is borrowed from the shared app', () => { const own = Object.keys(tally.screens); expect(Object.keys(all).filter((name) => !own.includes(name))).toEqual([]); expect(tally.standIns ?? []).toEqual([]); expect(tally.First).toBeDefined(); });
+test('a first workout without weights never adds up to 0 lb', async () => { await render(<Host version={tally} start={() => { const f = launch(), one = f.sessions[0]; return { ...f, sessions: [{ ...one, moves: one.moves.map((m) => ({ ...m, sets: m.sets.map((x) => ({ ...x, load: null })) })) }], nav: { ...f.nav, tab: 'progress' as const } }; }} />); expect(screen.getByTestId('total')).toBeTruthy(); expect(screen.queryByTestId('what-weight')).toBeNull(); expect(screen.getByTestId('total').props.children).not.toBe('0'); });
+test('a plan that no longer fits says so, and one tap fits it', async () => { await render(<Host version={tally} start={() => { const f = launch(); return { ...f, profile: { ...f.profile, limits: ['floor'] } }; }} />); expect(screen.getByText(/Dead bug doesn’t suit you now/)).toBeTruthy(); await press('fit-plan'); expect(screen.queryByTestId('fit-plan')).toBeNull(); expect(screen.queryByText('Dead bug')).toBeNull(); await press('undo'); expect(screen.getByTestId('fit-plan')).toBeTruthy(); });
 describe('the first launch', () => {
   const next = () => press('first-next'), begin = () => render(<Host version={tally} start={() => ({ ...launch(), first: true })} />);
   test('goes from hello to Today, one answer at a time, and the plan leaves out what is hard', async () => {

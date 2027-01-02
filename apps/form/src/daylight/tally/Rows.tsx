@@ -1,9 +1,10 @@
 // A planned workout as rows: each movement with every set in view. A row opens where it stands to see, swap, move or take out.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { movementById, movements, searchMovements } from '../../movements/data/movements';
 import { useInputType } from '../../variants/a/theme';
-import { answerFor, helpFor } from '../../whole/core/care';
+import { answerFor } from '../../whole/core/care';
+import { settle } from '../../whole/areas/body/plan';
 import { addDays, dateNumber, longDay, shortDay, TODAY } from '../../whole/core/dates';
 import { addMove, cuesFor, lastTime, moveWorkout, nameOf, removeMove, shiftMove, shorten, swapMove, workoutOn } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -57,7 +58,7 @@ function Marks({ w, m, sets, last, past, done, still, picking, open }: { w: Work
 }
 /** What a row holds when it is open: how it is done, the last time, and what can change. */
 function Inside({ w, m, at, still, onGone }: { w: Workout; m: PlannedMove; at: number; still?: boolean; onGone: () => void }) {
-  const { s, change } = useForm(), open = useOpen(), styles = useStyles(), { roomy, narrow } = useLook(), [swap, setSwap] = useState(false), name = nameOf(m.id), help = helpFor(s, m.id), taken = w.moves.map((x) => x.id), cues = cuesFor(s, m.id).filter((x) => !x.hidden);
+  const { s, change } = useForm(), open = useOpen(), styles = useStyles(), { roomy, narrow } = useLook(), [swap, setSwap] = useState(false), name = nameOf(m.id), a = answerFor(s, m.id), help = a.help ?? (a.why ? `${a.why}.` : null), taken = w.moves.map((x) => x.id), cues = cuesFor(s, m.id).filter((x) => !x.hidden);
   return <View style={styles.inside}>
     <View style={roomy || narrow ? styles.stack : styles.show}><View style={roomy || narrow ? styles.personWide : styles.person}><Person id={m.id} /></View><View style={[styles.cues, !(roomy || narrow) && styles.grow]}>{cues.map((x) => <CueLine key={x.text} plain text={x.text} />)}{help ? <Txt tone="care">{help}</Txt> : null}{m.why ? <Txt tone="soft">{m.why}</Txt> : null}</View></View>
     <Last id={m.id} />
@@ -83,7 +84,16 @@ export function WorkoutRows({ w, picking, past, still, part, startOpen }: { w: W
     <Unfold open={ask === 'move'}><Days w={w} onDone={() => setAsk(null)} /></Unfold>
   </View>;
   // Opened to change the whole of it: that comes first, and the movements follow.
-  return <View>{part ? [whole, ...rows] : [...rows, whole]}</View>;
+  return <View>{past ? null : <Unfit w={w} />}{part ? [whole, ...rows] : [...rows, whole]}</View>;
+}
+/** A movement in the plan that no longer suits what they told Form: why, and one tap to put in ones that do. */
+function Unfit({ w }: { w: Workout }) {
+  const { s, change } = useForm(), styles = useStyles(), fitted = useMemo(() => settle(s).workouts.find((x) => x.id === w.id)?.moves ?? w.moves, [s, w]);
+  // Only what the plan itself would change, so a movement someone chose to keep is never brought up again.
+  const out = w.moves.filter((m) => !fitted.some((x) => x.id === m.id)).map((m) => ({ id: m.id, a: answerFor(s, m.id) })).filter((x) => x.a.is === 'never' || x.a.is === 'rather');
+  if (!out.length) return null;
+  return <View testID={`unfit-${w.id}`} style={styles.unfit}>{out.map((x) => <Txt key={x.id} tone="care"><Txt role="bodyStrong" tone="care">{`${nameOf(x.id)} ${x.a.is === 'never' ? 'doesn’t' : 'may not'} suit you now. `}</Txt>{`${x.a.why}.`}</Txt>)}
+    <View style={styles.beside}><Act testID="fit-plan" icon="repeat" label={out.length > 1 ? 'Swap them for ones that fit' : 'Swap it for one that fits'} onPress={() => change('Your plan fits what you told Form.', (f) => settle(f))} /></View></View>;
 }
 /** The next days as tall round marks. A day that has a workout changes places with this one. */
 function Days({ w, onDone }: { w: Workout; onDone: () => void }) {
@@ -93,7 +103,7 @@ function Days({ w, onDone }: { w: Workout; onDone: () => void }) {
     <Txt role="meta" tone="soft">A day in green already has a workout. The two change places.</Txt></View>;
 }
 const useStyles = makeStyles(({ c, roomy, narrow }) => ({
-  grow: { flex: 1, minWidth: 0 }, row: { paddingVertical: sizes.rowGap, gap: space.s8 }, held: { gap: space.s8 }, beside: { flexDirection: 'row', gap: narrow ? space.s8 : space.s12 }, pic: { justifyContent: 'flex-start' }, name: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingBottom: space.s8 }, title: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s8 },
+  grow: { flex: 1, minWidth: 0 }, unfit: { gap: space.s8, paddingTop: space.s8, paddingBottom: space.s12 }, row: { paddingVertical: sizes.rowGap, gap: space.s8 }, held: { gap: space.s8 }, beside: { flexDirection: 'row', gap: narrow ? space.s8 : space.s12 }, pic: { justifyContent: 'flex-start' }, name: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingBottom: space.s8 }, title: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s8 },
   inside: { paddingTop: space.s16, paddingBottom: space.s12, gap: space.s16 }, show: { flexDirection: 'row', gap: space.s16, alignItems: 'center' }, stack: { gap: space.s12 }, person: { ...sizes.beside, ...sizes.person }, personWide: { ...sizes.person }, cues: { gap: space.s8 }, acts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   finder: { gap: space.s4 }, offer: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: sizes.day1.minHeight, paddingVertical: space.s4 }, search: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: space.s16, backgroundColor: wash.leafPale, ...sizes.field, marginTop: space.s4 }, input: { flex: 1, minWidth: 0, color: c.ink, paddingVertical: space.s12, outlineWidth: 0 },
   foot: { paddingTop: space.s12, gap: space.s4 }, ask: { paddingTop: space.s12, gap: space.s12 }, days: { flexDirection: 'row', flexWrap: 'wrap', gap: roomy ? space.s12 : space.s8 }, day: { ...sizes.dayPick, alignItems: 'center', justifyContent: 'center', backgroundColor: wash.leafPale }, dayTaken: { backgroundColor: c.quietDown }, dayHere: { backgroundColor: c.action },

@@ -58,7 +58,7 @@ export function Sets({ id, sets, kinds, box = 'mid', onPick, find, more, testID,
   sets.forEach((x, i) => { const last = runs.at(-1), timed = x.secs !== undefined; if (last && last.load === (x.load || null) && last.timed === timed) last.at.push(i); else runs.push({ load: x.load || null, timed, at: [i] }); });
   const kind = (i: number) => (typeof kinds === 'string' ? kinds : kinds(i)), word = { done: ', done', now: ', now', last: ', last time', plan: '', picked: ', being changed' } as const;
   return <View accessible={!onPick} accessibilityLabel={onPick ? undefined : sets.map((x, i) => `Set ${i + 1}, ${saySet(x, id, units)}${word[kind(i)]}`).join('. ')} testID={testID} style={[styles.sets, style]}>
-    {runs.map((run, r) => { const words = run.load ? sayLoad({ load: run.load }, id, units).replace(' each', '') : run.timed ? 'sec' : find ? 'Find your weight' : ''; return <View key={r} style={styles.run}>
+    {runs.map((run, r) => { const words = run.load ? sayLoad({ load: run.load }, id, units).replace(' each', '') : run.timed ? 'sec' : find && run.at.some((i) => kind(i) !== 'done') ? 'Find your weight' : ''; return <View key={r} style={styles.run}>
       {run.at.map((i) => <Mark key={i} n={amount(sets[i])} kind={kind(i)} box={box} after={after === undefined ? undefined : after + i * 70} testID={onPick && testID ? `${testID}-${i}` : undefined} onPress={onPick ? () => onPick(i) : undefined} label={`Set ${i + 1}, ${saySet(sets[i], id, units)}${word[kind(i)]}. Change it`} />)}
       {words ? <Steady to={box === 'tight' ? 1.2 : 3}><Txt role={box === 'small' ? 'meta' : 'bodyStrong'} digits style={styles.load}>{words}</Txt></Steady> : null}</View>; })}
     {more ? <Tap testID={testID ? `${testID}-more` : undefined} label="One more set" onPress={more} style={[styles.mark, styles.more, { width: side, height: side, borderRadius: side / 2 }]}><Icon name="plus" tone="action" box={scale > 1.4 ? size.iconSmall : size.icon} /></Tap> : null}
@@ -134,7 +134,7 @@ export function Link({ label, onPress, testID, spoken }: { label: string; onPres
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, off: sizes.faint, pressed: { transform: [{ scale: 0.94 }] }, clip: { overflow: 'hidden' },
-  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sizes.wordGap }, word: { minHeight: size.buttonSmall, justifyContent: 'center' }, under: { ...sizes.under, marginTop: space.s2 }, underOn: { backgroundColor: c.action },
+  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sizes.wordGap }, word: { maxWidth: '100%', minHeight: size.buttonSmall, justifyContent: 'center' }, under: { ...sizes.under, marginTop: space.s2 }, underOn: { backgroundColor: c.action },
   mark: { alignItems: 'center', justifyContent: 'center' }, plan: { backgroundColor: c.quietDown }, now: { backgroundColor: c.panel, borderWidth: sizes.stroke, borderColor: c.action }, done: { backgroundColor: c.action }, last: { backgroundColor: wash.sun }, picked: { backgroundColor: c.chosen, borderWidth: sizes.stroke, borderColor: c.ink }, more: { borderWidth: size.line, borderColor: c.line },
   sets: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sizes.runGap, rowGap: space.s8 }, run: { flexDirection: 'row', alignItems: 'center', gap: sizes.markGap, flexShrink: 0 }, load: { marginLeft: space.s2 },
   log: { flexDirection: 'row', alignItems: 'center', gap: space.s14, flexWrap: 'wrap', rowGap: space.s4 }, logTall: { flexDirection: 'column', alignItems: 'flex-start' },

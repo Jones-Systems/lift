@@ -40,12 +40,12 @@ function Inside() {
 
 /** Four pages side by side. A page is made the first time it comes into view. */
 function Pages({ top, liveTop, live, still }: { top: number; liveTop: number; live: boolean; still: boolean }) {
-  const { s, home } = useForm(), { nav } = s, { width } = useWindowDimensions(), styles = useStyles(), { calm } = useLook(), strip = useRef<ScrollView>(null), settle = useRef<ReturnType<typeof setTimeout> | null>(null), first = useRef(true), at = isPlace(nav.tab) ? PLACES.indexOf(nav.tab) : -1, [made, setMade] = useState<readonly number[]>([Math.max(0, at)]), now = useRef(at); now.current = at;
+  const { s, home } = useForm(), { nav } = s, { width } = useWindowDimensions(), styles = useStyles(), { calm } = useLook(), strip = useRef<ScrollView>(null), settle = useRef<ReturnType<typeof setTimeout> | null>(null), first = useRef(true), at = isPlace(nav.tab) ? PLACES.indexOf(nav.tab) : -1, [made, setMade] = useState<readonly number[]>([Math.max(0, at)]), now = useRef(at), /** On its way to a page that was asked for, so stopping short of it is not someone turning back. */ going = useRef<{ to: number; until: number } | null>(null), x = useRef(at * width); now.current = at;
   const make = (i: number) => setMade((was) => (was.includes(i) || i < 0 || i >= PLACES.length ? was : [...was, i]));
-  useEffect(() => { if (at < 0) return; make(at); strip.current?.scrollTo({ x: at * width, animated: !first.current && !calm }); first.current = false; }, [at, width, calm]);
+  useEffect(() => { if (at < 0) return; make(at); if (Math.abs(x.current - at * width) > 1) going.current = { to: at, until: Date.now() + 1500 }; strip.current?.scrollTo({ x: at * width, animated: !first.current && !calm }); first.current = false; }, [at, width, calm]);
   useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
-  const moved = (x: number) => { const near = x / width; make(Math.floor(near)); make(Math.ceil(near)); if (settle.current) clearTimeout(settle.current); settle.current = setTimeout(() => { const to = Math.round(near); if (now.current >= 0 && Math.abs(near - to) < 0.04 && to !== now.current) home(PLACES[to]); }, 140); };
-  return <ScrollView ref={strip} testID="pages" horizontal pagingEnabled scrollEnabled={!still} showsHorizontalScrollIndicator={false} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" onScroll={(e) => moved(e.nativeEvent.contentOffset.x)} style={styles.fill} contentContainerStyle={{ width: width * PLACES.length }}>
+  const moved = (to: number) => { const near = to / width, way = going.current; x.current = to; make(Math.floor(near)); make(Math.ceil(near)); if (settle.current) clearTimeout(settle.current); if (way && Date.now() < way.until) { if (Math.abs(near - way.to) < 0.04) going.current = null; return; } settle.current = setTimeout(() => { const to = Math.round(near); if (now.current >= 0 && Math.abs(near - to) < 0.04 && to !== now.current) home(PLACES[to]); }, 140); };
+  return <ScrollView ref={strip} testID="pages" horizontal pagingEnabled scrollEnabled={!still} showsHorizontalScrollIndicator={false} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" onTouchStart={() => { going.current = null; }} onScroll={(e) => moved(e.nativeEvent.contentOffset.x)} style={styles.fill} contentContainerStyle={{ width: width * PLACES.length }}>
     {PLACES.map((id, i) => { const on = i === at; return <View key={id} aria-hidden={!on} accessibilityElementsHidden={!on} importantForAccessibility={on ? 'auto' : 'no-hide-descendants'} style={[styles.page, { width }]}>{made.includes(i) ? <SpotContext.Provider value={{ place: 'page', showing: on && !nav.sheet && nav.stacks[id].length < 2 && !nav.covers.length, canBack: false, top: id === 'today' && live ? liveTop : top, bottom: SAFE.bottom + space.s16 }}><Screen route={nav.stacks[id][0]} /></SpotContext.Provider> : null}</View>; })}
   </ScrollView>;
 }
@@ -62,7 +62,7 @@ function Top({ live, over, menu, covered, from, height, trouble }: { /** How tal
         {menu || covered ? <View style={styles.edge} /> : <Tap testID="menu" label="Menu" onPress={() => home('more')} style={styles.menu}><Steady to={1.2}><Txt role="bodyStrong">Menu</Txt></Steady></Tap>}</View>
     </View>
     {trouble ? <TroubleLine height={trouble} /> : null}
-    <Animated.View pointerEvents={folded ? 'none' : 'auto'} aria-hidden={folded} style={[styles.titles, styles.solid, { height: at.interpolate({ inputRange: [0, 1], outputRange: [0, height] }), opacity: at }]}><Titles now={from} height={height} /></Animated.View>
+    <Animated.View pointerEvents={folded ? 'none' : 'auto'} aria-hidden={folded} style={[styles.solid, /* Clipped only while folded: a clipped box would slide its titles up when one of them is tapped. */ folded && styles.titles, { height: at.interpolate({ inputRange: [0, 1], outputRange: [0, height] }), opacity: at }]}><Titles now={from} height={height} /></Animated.View>
   </View>;
 }
 /** How wide each title is for its type size, so all four always fit on one line. */
