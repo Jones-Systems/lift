@@ -9,7 +9,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { isHurt, useLessons } from '../core/keep';
 import { lessonOf, type Lesson } from '../core/lessons';
-import { StopLine } from './parts';
+import { BACK, StopLine } from './parts';
 
 /** The lesson, unless it hurt today. */
 export function keepsShut(Open: ComponentType<{ p: Params }>): ComponentType<{ p: Params }> {
@@ -18,7 +18,7 @@ export function keepsShut(Open: ComponentType<{ p: Params }>): ComponentType<{ p
 function Left({ l }: { l: Lesson }) {
   const { close } = useLessons(), { roomy, short } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), styles = useStyles(), tight = roomy || short;
   return <View testID="lesson" style={styles.page}><View style={styles.sky}><Fade /></View>
-    <ScrollView contentContainerStyle={[styles.in, { paddingTop: tight ? top + space.s24 : Math.round(height * 0.2) }]}><View style={styles.words}><Txt role="bodyStrong" tone="action">{l.title}</Txt><Txt testID="stopped" role={tight ? 'pageTitle' : 'display'} accessibilityRole="header">Leave it there for today.</Txt><Txt>Nothing was marked as done. You can come back to it another day.</Txt></View>
+    <ScrollView contentContainerStyle={[styles.in, { paddingTop: tight ? top + space.s24 : Math.round(height * 0.2) }]}><View style={styles.words}><Txt role="bodyStrong" tone="action">{l.title}</Txt><Txt testID="stopped" role={tight ? 'pageTitle' : 'display'} accessibilityRole="header">Leave it there for today.</Txt><Txt>Nothing was marked as done. {BACK}</Txt></View>
       <StopLine lesson={l} /></ScrollView>
     <View style={[styles.foot, { paddingBottom: bottom }]}><Button testID="leave" label="Close" onPress={close} /></View></View>;
 }

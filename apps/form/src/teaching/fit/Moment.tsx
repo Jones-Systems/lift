@@ -59,11 +59,11 @@ export function LookStop({ m }: { m: Moment }) { const { go } = useForm(), style
 
 /** In the rest: one question, then the reason. The clock and the button for the next set stay where they are. */
 export function InRest({ m, t, tight, onHigh }: { m: Moment; t: Training; tight: boolean; onHigh: (h: number) => void }) {
-  const styles = useStyles(), { roomy } = useLook(), { ask, answers } = lookOf(m.lesson), said = answers.find((a) => a.id === m.run.answer);
-  const rest = tight ? <Txt role="caption" tone="soft" digits>{`Rest, ${t.rest.words} left`}</Txt> : null; let inside: ReactNode;
+  const styles = useStyles(), { roomy, short } = useLook(), { ask, answers } = lookOf(m.lesson), said = answers.find((a) => a.id === m.run.answer);
+  const rest = tight && m.part !== 'hurt' ? <Txt role="caption" tone="soft" digits>{`Rest, ${t.rest.words} left`}</Txt> : null; let inside: ReactNode;
   if (m.part === 'ask') inside = <><Txt role="bodyStrong" accessibilityRole="header">{ask}</Txt><View accessibilityLabel={ask} style={styles.answers}>{answers.map((a) => <Tap key={a.id} testID={`answer-${a.id}`} label={a.label} onPress={() => m.answer(a.id)} style={styles.answer}><Txt role="bodyStrong" style={styles.mid}>{a.label}</Txt></Tap>)}</View>
     <View style={styles.acts}><Hurt onPress={m.hurt} /><Button small kind="plain" testID="skip" label="Skip this" onPress={m.skip} /></View></>;
-  else if (m.part === 'hurt') inside = <><Txt role="sectionTitle" accessibilityRole="header">Leave it there for today.</Txt><Txt>Your workout waits, and your sets are kept.</Txt></>;
+  else if (m.part === 'hurt') inside = <><Txt role="sectionTitle" accessibilityRole="header">Leave it there for today.</Txt>{roomy && short ? null : <Txt>Your workout waits, and your sets are kept.</Txt>}</>;
   else inside = <><View accessibilityLiveRegion="polite" style={styles.why}>{said ? <Txt role="bodyStrong" tone="action">{said.say}</Txt> : null}<Txt>{lineOf(m.lesson, m.line)}</Txt></View><View style={styles.acts}><Button small kind={tight && !roomy ? 'plain' : 'quiet'} testID="whole-lesson" label={roomy ? 'Whole lesson' : 'See the whole lesson'} spoken="See the whole lesson" onPress={m.whole} /><Button small kind="plain" testID="next" label="Got it" onPress={m.read} /></View></>;
   return <ScrollView testID="in-rest" style={styles.scroll} contentContainerStyle={[styles.cardIn, tight && !roomy && styles.cardTight]} onContentSizeChange={(_, h) => onHigh(Math.round(h))} showsVerticalScrollIndicator={false}>{rest}<Arrive key={m.part} fast rise={6} style={tight && !roomy ? styles.insideTight : styles.inside}>{inside}</Arrive></ScrollView>;
 }

@@ -10,7 +10,7 @@ export const k = {
   panel: 0.3, panelShort: 0.25, panelRoomy: 0.16, panelPerson: 1.06, panelWords: 0.47, panelStay: 4200,
   course: 0.37, courseShort: 0.6, courseRoomy: 0.28, courseFit: 1.12, courseAt: 0.71, courseDisc: 0.44,
   /** The drawing of time. */ time: 290, timeShort: 96, timeDot: 6, timeLine: 4, timeName: 52, closer: 0.54,
-  /** The soft shape around the body, as shares of how tall the person is. */ shapeSeen: 0.2, shapeHead: 0.1, shapeBody: 0.24, shapeArm: 0.12, shapeLeg: 0.15,
+  /** The soft shape around the body, as shares of how tall the person is. */ shapeSeen: 0.75, shapeHead: 0.095, shapeBody: 0.19, shapeArm: 0.1, shapeLeg: 0.13,
 } as const;
 export const sizes = {
   tag: { height: 30, borderRadius: 15 }, bit: { height: 4, borderRadius: 2 }, round: { width: 56, height: 56, borderRadius: 28 }, pick: { minHeight: 52, borderRadius: 26 }, lit: { borderRadius: 22 }, next: { borderRadius: 13, minHeight: 26 }, wide: { minWidth: 88 }, side: { width: 52 }, when: { minWidth: 72 }, away: { left: -4000 }, answer: { minHeight: 64, borderRadius: 32 }, corner: { minHeight: 194, paddingRight: 186 }, cornerSmall: { minHeight: 126, paddingRight: 116 }, edge: { borderWidth: 1 }, two: { width: 150, marginLeft: -75 }, names: { width: '56%' as const }, round2: { borderBottomLeftRadius: 32, borderBottomRightRadius: 32 }, part: { minHeight: 48, borderRadius: 24 },
