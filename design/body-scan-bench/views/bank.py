@@ -17,7 +17,7 @@ for view,x in A.items():
     g=[a for a in x if a]; print(f'\n{view}: read {len(g)}/{len(x)}, names swapped {sum(a[1] for a in g)}')
     for part in('nose','Shoulder','Elbow','Wrist','Hip','Knee','Ankle'):
         for s in(('',) if part=='nose' else('left','right')):
-            E=np.array([a[0][s+part]+[a[3]['height']] for a in g if s+part in a[0]]); 
+            E=np.array([a[0][s+part]+[a[3]['height']] for a in g if s+part in a[0]]);
             if len(E)<3: print('  ',s+part,'n',len(E)); continue
             d=E[:,:2]*E[:,3:]
             print('   %-14s n %d conf<.4 %d | across %+.1f / %.1f  up %+.1f / %.1f cm'%(s+part,len(E),(E[:,2]<.4).sum(),d[:,0].mean(),d[:,0].std(),d[:,1].mean(),d[:,1].std()))
