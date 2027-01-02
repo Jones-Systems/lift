@@ -49,7 +49,7 @@ const shown: Record<LessonId, Shown> = {
     noticed: { ask: 'Did the third feel as smooth as the first?', answers: [{ id: 'yes', label: 'Yes', step: 1 }, { id: 'almost', label: 'Almost', step: 2 }, { id: 'no', label: 'Not yet', step: 2 }] }, moves: [], cue: 'Same pace every time',
   },
   squat: {
-    group: 'Doing it well', main: { show: 'squat-side', warm: true }, beats: [{ show: 'squat-held' }, { show: 'squat-front', marks: [{ kind: 'line', through: ['knee', 'toe'], good: true, side: 'right' }, { kind: 'line', through: ['knee', 'toe'], good: true, side: 'left' }] }, { show: 'squat-half', marks: [{ kind: 'spot', at: 'heel', good: true, word: 'Heels down' }] }], tryIt: { show: 'squat-held' }, gentler: { show: 'squat-chair' },
+    group: 'Doing it well', main: { show: 'squat-side' }, beats: [{ show: 'squat-held' }, { show: 'squat-front', marks: [{ kind: 'line', through: ['knee', 'toe'], good: true, side: 'right' }, { kind: 'line', through: ['knee', 'toe'], good: true, side: 'left' }] }, { show: 'squat-half', marks: [{ kind: 'spot', at: 'heel', good: true, word: 'Heels down' }] }], tryIt: { show: 'squat-held' }, gentler: { show: 'squat-chair' },
     pair: { ask: 'Two good squats', a: { show: 'squat-half', word: 'Smaller' }, b: { show: 'squat-side', word: 'Deeper' } },
     pull: { show: 'squat-side', at: 'pelvis', word: 'Send the hips back and down', low: 'Standing', mid: 'A small squat', high: 'A deeper squat', marks: [{ kind: 'spot', at: 'heel', good: true }] },
     guess: { ask: 'Which goes first, your hips or your knees?', answers: ['Hips', 'Knees', 'Together'] },
@@ -84,7 +84,7 @@ const shown: Record<LessonId, Shown> = {
     guess: { ask: 'When you reach up, what moves?', answers: ['Arm', 'Shoulder blade', 'Both'] }, noticed: { ask: 'Could you feel your shoulder blades move?', answers: [{ id: 'yes', label: 'Yes', step: 1 }, { id: 'little', label: 'A little', step: 1 }, { id: 'no', label: 'Not yet', step: 1 }] }, moves: ['overhead-press', 'side-raise'], cue: 'Go as high as feels comfortable',
   },
   pushup: {
-    group: 'Doing it well', main: { show: 'wall-push-up', warm: true }, beats: [{ show: 'wall-push-up' }, { show: 'wall-push-up', marks: [{ kind: 'line', through: ['shoulder', 'hip', 'ankle'], good: true }] }, { show: 'wall-push-up' }, { show: 'incline-push-up' }], tryIt: { show: 'wall-push-up' },
+    group: 'Doing it well', main: { show: 'wall-push-up' }, beats: [{ show: 'wall-push-up' }, { show: 'wall-push-up', marks: [{ kind: 'line', through: ['shoulder', 'hip', 'ankle'], good: true }] }, { show: 'wall-push-up' }, { show: 'incline-push-up' }], tryIt: { show: 'wall-push-up' },
     pair: { ask: 'The same push, two heights', a: { show: 'wall-push-up', word: 'At a wall' }, b: { show: 'incline-push-up', word: 'Lower' } }, guess: { ask: 'Which is easier, hands high or hands low?', answers: ['High', 'Low', 'The same'] },
     noticed: { ask: 'Did your head and hips arrive together?', answers: [{ id: 'yes', label: 'Yes', step: 1 }, { id: 'most', label: 'Most of the time', step: 1 }, { id: 'no', label: 'Not yet', step: 1 }] }, moves: ['incline-push-up', 'wall-push-up', 'knee-push-up', 'push-up'], cue: 'Head and hips move together',
   },
