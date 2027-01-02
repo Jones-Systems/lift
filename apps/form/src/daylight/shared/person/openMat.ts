@@ -3,7 +3,7 @@
 import type { Drawn } from '../../../movements/figure/body/cast';
 import { HEAD_SCALE } from '../../../variants/d/body/looks';
 import { buildSurface, dressGLSL, EYE, FRIENDLY, HEM, SHOE_TOP, SOCK_TOP, SWELL, swell, WAIST } from '../../../variants/d/body/surface';
-import { him } from '../tokens';
+import { him, working } from '../tokens';
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 const VS = `#version 300 es
@@ -35,15 +35,18 @@ void main(){
 const FS = `#version 300 es
 precision highp float; precision highp int;
 in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vHeat; in vec4 vShadow; out vec4 col;
-uniform highp sampler2DShadow uSM; uniform vec3 uEye, uL, uHot, uSkin, uBlush, uHair, uFace, uTop, uTrim, uShorts, uSock, uShoe, uSole, uShade, uRim; uniform float uGlow;
+uniform highp sampler2DShadow uSM; uniform vec3 uEye, uL, uHot, uSkin, uBlush, uHair, uFace, uTop, uTrim, uShorts, uSock, uShoe, uSole, uShade, uRim, uMain[3], uHelp[3]; uniform float uGlow, uWork;
 DRESS
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float into(float d){ float w=fwidth(d)*.8+.0004; return 1.-smoothstep(-w,w,d); }
 float band(float d, float a, float b){ return into(a-d)*into(d-b); }
 float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0024; float s=texture(uSM,q); for(int k=0;k<4;k++) s+=texture(uSM,q+vec3(vec2(k%2==0?-1.:1.,k<2?-1.:1.)*.0022,0)); return s/5.; }
+/** Light while a muscle rests, darker the harder it works. It never changes to another color. */
+vec3 tone(vec3 c[3]){ return uWork<.5?mix(c[0],c[1],uWork*2.):mix(c[1],c[2],uWork*2.-1.); }
 void main(){
   vec3 p=vRest, V=uEye, N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(0.,.3,dot(N,uL)));
-  bool trunk=vArm<.5||p.y>1.2; float shorts=edge(HEM,p.y)*(1.-edge(WAIST,p.y))*step(vArm,.5), dTop=trunk?tankAt(p):1., top=into(dTop), hair=vHead>.5?into(hairAt(p)):0., shoe=1.-edge(SHOE,p.y), sock=(1.-edge(SOCK,p.y))*(1.-shoe);
+  // The vest ends where the arm begins, however high the arm is lifted.
+  float shorts=edge(HEM,p.y)*(1.-edge(WAIST,p.y))*step(vArm,.5), dTop=max(tankAt(p),(vArm-.5)*.12), top=into(dTop), hair=vHead>.5?into(hairAt(p)):0., shoe=1.-edge(SHOE,p.y), sock=(1.-edge(SOCK,p.y))*(1.-shoe);
   vec3 base=uSkin;
   // The face is painted: two eyes, two brows, a little colour in the cheeks. The sculpt gives the nose and mouth.
   if(vHead>.5&&p.z>.06){ vec2 q=vec2(abs(p.x),p.y)-vec2(EYE_AT).xy; float cheek=length((q-vec2(.013,-.034))/vec2(.017,.012)); base=mix(base,uBlush,(1.-smoothstep(.3,1.,cheek))*.55);
@@ -51,9 +54,9 @@ void main(){
     float brow=max(abs(q.y-.0265+16.*(q.x-.002)*(q.x-.002))-.0024,abs(q.x-.001)-.0115); base=mix(base,uHair,into(brow)); float smile=max(abs(p.y-1.5035-9.*p.x*p.x)-.0014,abs(p.x)-.0215); base=mix(base,mix(uBlush,uFace,.45),into(smile)); }
   base=mix(base,uShorts,shorts); base=mix(base,uTrim,shorts*into(p.y-HEM-.011)); base=mix(base,uTop,top); base=mix(base,uTrim,top*band(dTop,-.0095,0.)*step(TANK+.02,p.y));
   base=mix(base,uSock,sock); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*(1.-edge(.02,p.y))); base=mix(base,uSole,shoe*edge(.052,p.y)*into(-p.z-.012)*into(p.z-.052)*step(.5,fract(p.z*46.+.2))); base=mix(base,uHair,hair);
-  float worn=max(max(shoe,sock),hair), cloth=max(shorts,top), soft_=fwidth(vHeat)*1.2+.02, heat=max(smoothstep(.7-soft_,.7+soft_,vHeat),.5*smoothstep(.28-soft_,.28+soft_,vHeat))*uGlow*(1.-worn), work=heat;
-  // Crisp at a muscle's own edge: full for the main ones, half for those that help.
-  base=mix(base,uHot,heat*mix(.92,.84,cloth));
+  float worn=max(max(shoe,sock),hair), cloth=max(shorts,top), soft_=fwidth(vHeat)*1.2+.02, main_=smoothstep(.38-soft_,.38+soft_,vHeat), help_=smoothstep(.38-soft_,.38+soft_,-vHeat), heat=max(main_,help_)*uGlow*(1.-worn), work=heat;
+  // Crisp at a muscle's own edge: red for the main ones, blue for those that help.
+  base=mix(base,mix(tone(uMain),tone(uHelp),step(main_,help_)),heat*mix(.92,.88,cloth));
   // Light and shade are two tints of the same colour, so nothing on him ever turns grey.
   float d=smoothstep(-.55,.8,dot(N,uL))*mix(.42,1.,sh), ao=smoothstep(-.25,.75,vAo), f=1.-max(dot(N,V),0.);
   float lit=mix(d*mix(.55,1.,ao),1.,.4*work); vec3 c=base*mix(uShade,vec3(1.05,1.035,1.01),lit);
@@ -65,6 +68,6 @@ void main(){
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 export const openMatPerson = (): Drawn => ({
   vs: VS, fs: FS, build: (figure, names) => buildSurface(figure, names, FRIENDLY), swell,
-  paint: Object.fromEntries(Object.entries(him).map(([name, color]) => [`u${name[0].toUpperCase()}${name.slice(1)}`, rgb(color)])),
+  paint: Object.fromEntries(Object.entries({ ...him, 'main[0]': working.main, 'help[0]': working.help }).map(([name, color]) => [`u${name[0].toUpperCase()}${name.slice(1)}`, [color].flat().flatMap(rgb)])),
   /** To the left of whoever looks, and above: one lamp, so the side on show is always lit. */ lamp: [-0.46, 0.84, 0.52],
 });
