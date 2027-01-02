@@ -40,7 +40,7 @@ export function Do({ p }: { p: Params }) {
     if (at.edit && !c.effort) { save({ ...draft, ...said, state: 'done' }); return; } put({ step: 'feel' }, said);
   };
   const onward = () => { if (at.from) { flow.keep({ at: null }); if (at.from === 'later') { flow.finish(); go('check-finish', { step: 'plan' }); } else back(); return; } if (flow.next) flow.keep({ at: { id: flow.next.id, side: 'left', step: 'show' } }); else go('check-carry'); };
-  /** One tap, from anywhere someone is moving. */ const hurts = <Button kind="plain" small label="Something hurts" testID="check-hurts" onPress={() => put({ step: 'where' })} />, skip = <Button kind="plain" small label="Skip this one" testID="check-skip" onPress={() => save({ state: 'skipped' })} />;
+  /** One tap, from anywhere someone is moving. */ const hurts = <Button kind="plain" small label="Something hurts" testID="check-hurts" onPress={() => put({ step: 'where' })} />, skip = <Button kind="plain" small label={roomy ? 'Skip' : 'Skip this one'} spoken="Skip this one" testID="check-skip" onPress={() => save({ state: 'skipped' })} />;
 
   if (flow.unwell) return <Rested />;
   if (!showing) return <View testID="check-do" />;
@@ -69,7 +69,7 @@ export function Do({ p }: { p: Params }) {
   return <Frame testID="check-do" tone={c.kind} bar={bar} trail={trail} tall={roomy || short} stage={roomy || short ? person : <Seen on={camera} id={figure}><Stage plain={camera} key={`${id}-${side}`} id={figure} moveKey={figure} mode="cues" held={held} peekLabel={`Show the steps. ${first}`} peek={<><Txt role="bodyStrong">Steps</Txt>{short || roomy ? null : <Txt role="caption">{`See all ${c.steps.length}`}</Txt>}</>}
     note={roomy || short ? undefined : <View style={styles.beneath}>{camera ? null : <Muscles id={figure} most={1} column />}{c.need === 'A wall' ? <Txt role="bodyStrong">You need a wall</Txt> : null}</View>}
     head={short ? null : <View><Txt role="sectionTitle">What to do</Txt><Txt role="bodyStrong" tone="soft">{sideName}</Txt></View>}><Steps steps={c.steps} cues={short ? undefined : c.cues} /></Stage></Seen>}
-    foot={<>{main}<Under>{hurts}{roomy ? null : skip}</Under></>} second={roomy ? <Under>{skip}{ways}</Under> : undefined}>
+    foot={<>{main}<Under>{hurts}{skip}</Under></>} second={roomy ? <Under>{ways}</Under> : undefined}>
     <View style={styles.title}><View style={styles.row}>{second ? <IconButton icon="chevron-left" label="Back to your left side" testID="check-back" onPress={() => put({ side: 'left', step: 'answer' })} /> : null}<Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={styles.grow}>{second ? 'Now your right side' : c.name}</Txt></View>
       <View style={roomy ? undefined : styles.row}><Txt role="button" digits style={roomy ? undefined : styles.grow}>{second ? c.name : sideName}</Txt><Txt role="meta" tone="soft" digits>{`Check ${n} of ${flow.mine.length}`}</Txt></View></View>
     {second ? null : <Txt>{c.why}</Txt>}
