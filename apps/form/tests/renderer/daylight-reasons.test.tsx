@@ -76,3 +76,8 @@ describe('the whole app', () => {
   test('home leaves out what someone turned off', async () => { await open('today-parts'); await tap('show-group'); await tap('see-home'); expect(screen.queryByTestId('crew')).toBeNull(); expect(screen.getByTestId('body-week')).toBeTruthy(); });
 });
 test('the sample plan is untouched by looking around', () => { expect(nextWorkout(sample())).toBeTruthy(); expect(endRest(logSet(beginWorkout(sample(), todays(sample())!, 0), 0)).live?.set).toBe(1); });
+
+// Shared Coach first asks how bad it is, so the way to help is added here.
+test('something that hurts during a workout comes with a red way to get help', async () => {
+  await open('pause'); await tap('pause-coach'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await tap('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});

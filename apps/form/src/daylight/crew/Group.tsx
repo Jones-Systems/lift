@@ -154,7 +154,7 @@ export function Join({ p }: { p: Params }) {
 }
 const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   grow: { flex: 1, minWidth: 0 }, mid: { alignItems: 'center', alignSelf: 'stretch' }, center: { textAlign: 'center' as const }, strong: { fontWeight: '700' as const }, about: { marginTop: -space.s16 },
-  names: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, namesIn: { alignItems: 'flex-end', gap: space.s20, paddingRight: space.s20 }, nameTap: { minHeight: size.target, justifyContent: 'center' }, nameWords: { maxWidth: box.wordy },
+  names: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, namesIn: { alignItems: 'flex-end', gap: space.s12, paddingRight: space.s20 }, nameTap: { minHeight: size.target, justifyContent: 'center' }, nameWords: { maxWidth: box.wordy },
   faces: roomy ? { gap: space.s12 } : { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s16, marginHorizontal: -space.s8 }, person: roomy ? { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: face.all } : { width: narrow ? part.third : part.quarter, alignItems: 'center', gap: space.s4, paddingHorizontal: space.s2 },
   moving: { backgroundColor: wash.sun, borderRadius: size.radius, padding: space.s16, gap: space.s8, marginHorizontal: -space.s8 }, asked: { gap: space.s4 }, pro: { width: face.entry, height: face.entry, borderRadius: face.entry / 2, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
   stream: { gap: space.s24 }, bit: { gap: space.s8 }, head: { flexDirection: 'row', alignItems: 'center' }, who: { flex: 1, minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, in: { marginLeft: roomy ? 0 : face.entry + space.s12, gap: space.s8 },

@@ -98,3 +98,8 @@ test('the person always stands on the panel and stays out of the words', () => {
     expect(y(box.bottom)).toBeCloseTo(floor); expect(y(box.top)).toBeGreaterThanOrEqual(ceiling - 0.01); expect(x(box.left)).toBeGreaterThanOrEqual(15.99); expect(x(box.right)).toBeLessThanOrEqual(w - 15.99); expect(centerIn(box, wide, high, { left: 20, top: 100, side: 96 }).scale).toBeGreaterThan(0.05);
   }
 });
+
+// Shared Coach first asks how bad it is, so the way to help is added here.
+test('something that hurts during a workout comes with a red way to get help', async () => {
+  await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});

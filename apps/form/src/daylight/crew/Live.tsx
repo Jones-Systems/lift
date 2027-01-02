@@ -71,6 +71,7 @@ export function WalkKeys({ coach }: { coach: LiveCoach }) {
 export function Caption({ coach }: { coach: LiveCoach }) {
   const styles = useStyles(), w = coach.walk; if (!w) return null;
   return <View testID="walk" style={styles.caption}><Lane mine groups={[w.of]} done={w.step} rider={<CoachMark of={face.lane} />} label={`Part ${w.step + 1} of ${w.of}`} />
+    {w.cue ? <Txt testID="walk-cue" role="meta" tone="action">{w.cue}</Txt> : null}
     <Arrive key={w.step} fast><Txt testID="walk-words" role="button" accessibilityLiveRegion="polite">{w.words}</Txt></Arrive>
     <Txt role="caption" tone="soft">{w.paused ? 'Waiting for you. Tap play to go on.' : 'Sample voice. You read it here, and no sound plays.'}</Txt></View>;
 }
@@ -141,6 +142,6 @@ const useStyles = makeStyles(({ c, short, roomy, narrow }) => ({
   area: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: box.mic, borderRadius: box.mic / 2, backgroundColor: c.panel, flexDirection: 'row', alignItems: 'center', gap: short && roomy ? space.s4 : space.s12, paddingHorizontal: short && roomy ? space.s4 : space.s8, paddingVertical: space.s4 }, areaOn: { backgroundColor: wash.leaf },
   sign: { width: size.buttonSmall, height: size.buttonSmall, borderRadius: size.buttonSmall / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.quiet }, signOn: { backgroundColor: c.action }, signOff: { borderRadius: space.s8, borderWidth: box.thin, borderColor: c.soft, backgroundColor: c.panel },
   mute: { minHeight: box.mic, minWidth: box.mic, justifyContent: 'center', borderRadius: box.mic / 2, paddingHorizontal: space.s16, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.panel }, muteOn: { backgroundColor: c.action },
-  wave: { height: box.ticks, flexDirection: 'row', alignItems: 'center', gap: box.waveGap }, waveBar: { width: box.waveBar, borderRadius: box.waveBar, backgroundColor: c.action }, waveStill: { backgroundColor: c.quietDown },
+  wave: { height: box.ticks, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: box.waveGap }, waveBar: { width: box.waveBar, borderRadius: box.waveBar, backgroundColor: c.action }, waveStill: { backgroundColor: c.quietDown },
   ended: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: wash.sand, paddingLeft: size.gutter, paddingRight: space.s8, paddingVertical: space.s4 },
 }));

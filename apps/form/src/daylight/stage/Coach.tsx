@@ -1,4 +1,5 @@
 // Coach answers on the panel, one answer at a time, while the stage behind shows what changed. Talk, type or tap. It is not a chat.
+import { withHelp } from '../shared/care';
 import { useEffect, useState } from 'react';
 import { Animated, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
@@ -22,7 +23,7 @@ export function Coach() {
   const under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, begin = () => opening(s, here).picks ?? [];
   const [now, setNow] = useState<Now>(() => ({ text: opening(s, here).text, picks: begin() }));
   const say = (text: string) => {
-    const said = text.trim(); if (!said) return; let a = answer(s, said, here, about.notes); setWords(''); setTalking(false);
+    const said = text.trim(); if (!said) return; let a = withHelp(said, answer(s, said, here, about.notes)); setWords(''); setTalking(false);
     if (a.undo) { if (s.notice?.before) undo(); else a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
     if (a.keep) set(a.keep);

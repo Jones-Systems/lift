@@ -96,3 +96,8 @@ test('a part of Today that was turned off is gone, and the workout stays', async
 test('nothing in short sessions or the library goes against what is hard or sore', async () => {
   const f: Facts = { ...sample(), profile: { ...sample().profile, limits: ['floor'], helped: ['balance'] } }; for (const id of near(f, 'push-up')) expect(fits(f, id)).toBe(true);
 });
+
+// Shared Coach first asks how bad it is, so the way to help is added here.
+test('something that hurts during a workout comes with a red way to get help', async () => {
+  await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});
