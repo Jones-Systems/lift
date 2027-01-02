@@ -3,6 +3,32 @@
   "new": true,
   "title": "A color for each body part: did I, and when",
   "state": "ready",
+  "style": "standard",
+  "news": "New: each body part is a tile that fills on the day you work it. An open tile says which day it’s planned for.",
+  "choices": [
+    {
+      "id": "tile",
+      "what": "Each body part’s tile fills on the day you work it, and says when it’s coming",
+      "part": "idea",
+      "since": "Stacks of small shapes, one for each set"
+    },
+    {
+      "id": "five-colors",
+      "what": "Five body parts, each with its own color and its name inside it",
+      "part": "color",
+      "since": "Six parts, each with its own shape too"
+    },
+    {
+      "id": "week-grid",
+      "what": "The week opens day by day, with each part’s sets on each day",
+      "part": "layout"
+    },
+    {
+      "id": "sore-spots",
+      "what": "Swipe to see the sets that help support a sore knee or neck",
+      "part": "idea"
+    }
+  ],
   "summary": "Each body part is a tile that fills with its color on the day you work it. Until then it stays open and says when it’s coming. Judge this: in two seconds, can you tell what you worked this week and what you missed?",
   "changes": [
     "In BC1, the stacked week didn’t say what you missed, or when anything happened. Here an open tile is a part you haven’t worked, and it names the day that will fill it.",

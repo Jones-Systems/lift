@@ -3,6 +3,32 @@
   "new": true,
   "title": "A color for each body part: how much",
   "state": "ready",
+  "style": "standard",
+  "news": "New: each body part is a bar that fills as you do its sets, next to what your plan asks for. An empty bar is a part you haven’t worked yet.",
+  "choices": [
+    {
+      "id": "bar",
+      "what": "Each body part’s bar fills as its sets are done, and white is what you missed",
+      "part": "idea",
+      "since": "Stacks of small shapes, one for each set"
+    },
+    {
+      "id": "five-colors",
+      "what": "Five body parts, each with its own color and its name beside it",
+      "part": "color",
+      "since": "Six parts, each with its own shape too"
+    },
+    {
+      "id": "progress-weeks",
+      "what": "Progress shows each part’s last four weeks next to your plan",
+      "part": "idea"
+    },
+    {
+      "id": "sore-spots",
+      "what": "Swipe to see the sets that help support a sore knee or neck",
+      "part": "idea"
+    }
+  ],
   "summary": "Each body part is a bar that fills with its color as you do its sets. Full color is done, the thin line is still planned, and white is missing. Judge this: in two seconds, can you tell what you worked this week and what you missed?",
   "changes": [
     "In BC1, the stacked week showed amounts with nothing to compare them to, and what you missed just wasn’t there. Here an empty bar is a part you haven’t worked, and one sentence says it in words.",
