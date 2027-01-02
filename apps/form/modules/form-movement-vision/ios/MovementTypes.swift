@@ -227,8 +227,10 @@ struct PlateAnchor {
 enum MovementOrientation {
   /// Vision orientation and clockwise display rotation for a track's preferred transform.
   static func from(transform t: CGAffineTransform) -> (orientation: CGImagePropertyOrientation, rotationDeg: Int) {
-    let degrees = Int((atan2(Double(t.b), Double(t.a)) * 180 / .pi).rounded())
     let mirrored = t.a * t.d - t.b * t.c < 0
+    // EXIF mirrors the sensor's x axis before rotation. Undo that reflection to read the true angle.
+    let xAxis = mirrored ? CGVector(dx: -t.a, dy: -t.b) : CGVector(dx: t.a, dy: t.b)
+    let degrees = Int((atan2(Double(xAxis.dy), Double(xAxis.dx)) * 180 / .pi).rounded())
     switch (degrees + 360) % 360 {
     case 90: return (mirrored ? .rightMirrored : .right, 90)
     case 180: return (mirrored ? .downMirrored : .down, 180)

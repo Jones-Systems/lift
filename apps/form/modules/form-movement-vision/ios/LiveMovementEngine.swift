@@ -4,7 +4,6 @@ import CoreVideo
 import Foundation
 import ImageIO
 import QuartzCore
-import UIKit
 import Vision
 
 /// The on-screen surface for a live session: the camera preview plus the native HUD. Called on the main queue.
@@ -65,6 +64,8 @@ enum LiveFrameGovernor {
 /// Confined to the capture queue until `finish`, after which only the writer's completion touches it.
 final class LiveClipRecorder: @unchecked Sendable {
   static let maximumDurationSec = ClipAnalysisOptions.maximumDurationSec
+  private static let limit = CMTime(seconds: maximumDurationSec, preferredTimescale: 600)
+  private static let tick = CMTime(value: 1, timescale: limit.timescale)
 
   // The shared engine can be rebound to a new module while the old recording finishes.
   let store: MovementClipStore
@@ -72,6 +73,8 @@ final class LiveClipRecorder: @unchecked Sendable {
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
   private var firstTime: CMTime?
+  private var writtenTimes: ClosedRange<Double>?
+  private var sessionEnd: CMTime?
   private(set) var truncated = false
 
   init(store: MovementClipStore) throws {
@@ -79,45 +82,92 @@ final class LiveClipRecorder: @unchecked Sendable {
     clip = try store.makeClip(fileExtension: "mov")
   }
 
-  /// Appends one camera frame. Called on the capture queue only.
-  func append(_ sample: CMSampleBuffer) {
+  /// A QuickTime session starts at movie time zero, even when the first input is not ready.
+  func startSession(with sample: CMSampleBuffer) {
     let time = CMSampleBufferGetPresentationTimeStamp(sample)
-    if writer == nil {
-      guard let pixels = CMSampleBufferGetImageBuffer(sample), let created = try? AVAssetWriter(url: clip.video, fileType: .mov)
-      else { return }
-      let settings: [String: Any] = [
-        AVVideoCodecKey: AVVideoCodecType.h264,
-        AVVideoWidthKey: CVPixelBufferGetWidth(pixels),
-        AVVideoHeightKey: CVPixelBufferGetHeight(pixels),
-      ]
-      let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-      videoInput.expectsMediaDataInRealTime = true
-      // Back-camera buffers are landscape; the transform plays them back upright in portrait.
-      videoInput.transform = CGAffineTransform(rotationAngle: .pi / 2)
-      guard created.canAdd(videoInput) else { return }
-      created.add(videoInput)
-      guard created.startWriting() else { return }
-      created.startSession(atSourceTime: time)
-      writer = created
-      input = videoInput
-      firstTime = time
-    }
-    guard let input, let firstTime, !truncated else { return }
-    if (time - firstTime).seconds > Self.maximumDurationSec {
-      truncated = true
-      return
-    }
-    if input.isReadyForMoreMediaData { input.append(sample) }
+    guard writer == nil, time.seconds.isFinite else { return }
+    guard let pixels = CMSampleBufferGetImageBuffer(sample), let created = try? AVAssetWriter(url: clip.video, fileType: .mov)
+    else { return }
+    let settings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: CVPixelBufferGetWidth(pixels),
+      AVVideoHeightKey: CVPixelBufferGetHeight(pixels),
+    ]
+    let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+    videoInput.expectsMediaDataInRealTime = true
+    // Back-camera buffers are landscape; the transform plays them back upright in portrait.
+    videoInput.transform = CGAffineTransform(rotationAngle: .pi / 2)
+    guard created.canAdd(videoInput) else { return }
+    created.add(videoInput)
+    guard created.startWriting() else { return }
+    created.startSession(atSourceTime: time)
+    writer = created
+    input = videoInput
+    firstTime = time
   }
 
-  /// Finishes the file. Completion is true only when a playable file was written.
+  /// The tap belongs to the written sample's movie PTS, including any empty opening edit.
+  func append(_ sample: CMSampleBuffer) -> Double? {
+    if writer == nil { startSession(with: sample) }
+    guard let input, let firstTime, !truncated else { return nil }
+    let elapsed = CMSampleBufferGetPresentationTimeStamp(sample) - firstTime
+    guard elapsed.isNumeric, elapsed.seconds >= (writtenTimes?.upperBound ?? 0) else { return nil }
+    let duration = CMSampleBufferGetDuration(sample)
+    let hasDuration = duration.isNumeric && duration > .zero
+    let limit = Self.limit
+    guard elapsed < limit, !hasDuration || elapsed + duration <= limit else {
+      truncated = true
+      return nil
+    }
+    guard input.isReadyForMoreMediaData, input.append(sample) else { return nil }
+    // QuickTime can round the last PTS and its duration up independently. Within one movie
+    // tick of the cap, set a single end on the movie clock. Never extend a short recording.
+    let end = hasDuration ? elapsed + duration : min(elapsed + CMTime(value: 1, timescale: 30), limit)
+    if end >= limit - Self.tick {
+      sessionEnd = firstTime + end.convertScale(limit.timescale, method: .roundTowardZero)
+    } else {
+      sessionEnd = hasDuration ? nil : firstTime + end
+    }
+    writtenTimes = (writtenTimes?.lowerBound ?? elapsed.seconds)...elapsed.seconds
+    return elapsed.seconds
+  }
+
+  func recordedClip(tap: PlateAnchor?) -> MovementClipStore.Clip {
+    var saved = clip
+    saved.origin = .recording(tap)
+    saved.writtenTimes = writtenTimes
+    return saved
+  }
+
+  /// Report writer completion. The reader validates the movie when it opens it.
   func finish(_ completion: @escaping (Bool) -> Void) {
     guard let writer, let input, writer.status == .writing else {
       completion(false)
       return
     }
+    if let sessionEnd { writer.endSession(atSourceTime: sessionEnd) }
     input.markAsFinished()
     writer.finishWriting { [self] in completion(self.writer?.status == .completed) }
+  }
+}
+
+/// One pending tap at a time. A clear or replacement immediately invalidates the old replay tap.
+struct LivePlateTap {
+  private var pending: PlateAnchor?
+  private(set) var recorded: PlateAnchor?
+
+  mutating func set(_ anchor: PlateAnchor?) {
+    pending = anchor
+    recorded = nil
+  }
+
+  mutating func take(recordedTime: Double?) -> PlateAnchor? {
+    guard let anchor = pending else { return nil }
+    pending = nil
+    if let recordedTime, recordedTime.isFinite, recordedTime >= 0 {
+      recorded = PlateAnchor(x: anchor.x, y: anchor.y, diameterMm: anchor.diameterMm, frameTimeSec: recordedTime)
+    }
+    return anchor
   }
 }
 
@@ -167,7 +217,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     let detector = MovementPoseDetector()
     let kinematics: LiveKinematicsEngine
     var tracker: PlateTracker?
-    var pendingAnchor: PlateAnchor?
+    var tap = LivePlateTap()
     var clearAnchor = false
     var recorder: LiveClipRecorder?
     var lastProcessed = -Double.infinity
@@ -179,7 +229,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       self.id = id
       self.options = options
       kinematics = LiveKinematicsEngine(kind: options.kind, proportions: options.proportions)
-      pendingAnchor = options.anchor
+      tap.set(options.anchor)
       self.recorder = recorder
       if let recorder { recorder.store.beginRecording(id, clipId: recorder.clip.id) }
     }
@@ -483,7 +533,10 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         completion(nil)
         return
       }
-      store.register(recorder.clip)
+      guard recorder.store.register(recorder.recordedClip(tap: session.tap.recorded)) else {
+        completion(nil)
+        return
+      }
       completion(["clipId": recorder.clip.id, "uri": recorder.clip.video.absoluteString, "truncated": recorder.truncated])
     }
   }
@@ -491,13 +544,12 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   /// Anchors (or re-anchors) the plate. Applied to the next analyzed frame.
   func setPlateAnchor(sessionId: String?, _ anchor: PlateAnchor?) throws {
     lock.lock()
-    let session = active
-    lock.unlock()
-    guard let session, sessionId == nil || sessionId == session.id else {
+    defer { lock.unlock() }
+    guard let session = active, sessionId == nil || sessionId == session.id else {
       throw MovementVisionFailure("session_not_found", "No matching live session is running.")
     }
     analysisQueue.async {
-      session.pendingAnchor = anchor
+      session.tap.set(anchor)
       session.clearAnchor = anchor == nil
     }
   }
@@ -566,7 +618,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       return
     }
     guard let session else { return }
-    session.recorder?.append(sampleBuffer)
+    let recordedTime = session.recorder?.append(sampleBuffer)
 
     let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
     let thermal = ProcessInfo.processInfo.thermalState
@@ -585,7 +637,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       defer {
         self.lock.lock(); self.analysisBusy = false; self.lock.unlock()
       }
-      self.analyze(pixels, time: time, thermal: thermal, interval: interval, session: session)
+      self.analyze(pixels, time: time, recordedTime: recordedTime, thermal: thermal, interval: interval, session: session)
     }
   }
 
@@ -636,8 +688,8 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     }
   }
 
-  private func analyze(_ pixels: CVPixelBuffer, time: Double, thermal: ProcessInfo.ThermalState, interval: Double,
-    session: ActiveSession) {
+  private func analyze(_ pixels: CVPixelBuffer, time: Double, recordedTime: Double?,
+    thermal: ProcessInfo.ThermalState, interval: Double, session: ActiveSession) {
     if session.firstTimestamp == nil { session.firstTimestamp = time }
     let t = time - (session.firstTimestamp ?? time)
     let orientation = Self.orientation
@@ -653,8 +705,7 @@ final class LiveMovementEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDe
       session.kinematics.updateCalibration(.none)
       session.kinematics.resetLoadSignal()
     }
-    if let anchor = session.pendingAnchor {
-      session.pendingAnchor = nil
+    if let anchor = session.tap.take(recordedTime: recordedTime) {
       session.tracker?.finish()
       let tracker = PlateTracker(anchor: anchor, trackingLevel: LiveFrameGovernor.trackingLevel(thermal))
       bar = tracker.start(pixels, orientation: orientation, timestampSec: t)

@@ -3,8 +3,12 @@ import CoreMedia
 import CoreVideo
 import Foundation
 import ImageIO
+#if canImport(UIKit)
 import PhotosUI
 import UIKit
+#else
+import AppKit
+#endif
 import UniformTypeIdentifiers
 import Vision
 
@@ -15,6 +19,29 @@ final class MovementClipStore: @unchecked Sendable {
     let id: String
     let directory: URL
     let video: URL
+    enum Origin {
+      case imported
+      case recording(PlateAnchor?)
+    }
+    var origin: Origin = .imported
+    /// First and last accepted movie PTS. Only the live recorder supplies this evidence.
+    var writtenTimes: ClosedRange<Double>?
+    static let movieTick = 1.0 / 600
+
+    // The camera view sends rounded coordinates to JS before the tap has a recording time.
+    // Pair only that same tap with the frame that actually consumed it. Keep diameter consent from the request.
+    func resolve(_ request: PlateAnchor?, trackStart: Double, duration: Double) -> PlateAnchor? {
+      guard case let .recording(tap) = origin else { return request }
+      guard let request, let tap, movementRound(tap.x, 4) == movementRound(request.x, 4),
+        movementRound(tap.y, 4) == movementRound(request.y, 4) else { return nil }
+      // The live writer records movie time. The reader reports times relative to this track.
+      let time = tap.frameTimeSec - trackStart
+      guard let writtenTimes, writtenTimes.contains(tap.frameTimeSec),
+        trackStart.isFinite, trackStart >= 0, duration.isFinite, time >= 0, time < duration,
+        trackStart <= writtenTimes.lowerBound + Self.movieTick,
+        trackStart + duration + Self.movieTick >= writtenTimes.upperBound else { return nil }
+      return PlateAnchor(x: tap.x, y: tap.y, diameterMm: request.diameterMm, frameTimeSec: time)
+    }
   }
 
   // A session owns its movie until the screen discards it or review disposes the clip.
@@ -29,6 +56,7 @@ final class MovementClipStore: @unchecked Sendable {
   let root: URL
   private let lock = NSLock()
   private var clips: [String: Clip] = [:]
+  private var closed = false
 
   init(root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("FormMovementVision", isDirectory: true)) {
     self.root = root
@@ -46,9 +74,18 @@ final class MovementClipStore: @unchecked Sendable {
     return Clip(id: id, directory: directory, video: directory.appendingPathComponent("clip.\(ext)"))
   }
 
-  func register(_ clip: Clip) {
-    lock.lock(); defer { lock.unlock() }
+  /// Module teardown can race a writer or file provider finishing on a background queue.
+  @discardableResult
+  func register(_ clip: Clip) -> Bool {
+    lock.lock()
+    guard !closed else {
+      lock.unlock()
+      removeDirectory(clip.directory)
+      return false
+    }
     clips[clip.id] = clip
+    lock.unlock()
+    return true
   }
 
   func clip(_ id: String) throws -> Clip {
@@ -99,6 +136,7 @@ final class MovementClipStore: @unchecked Sendable {
 
   func disposeAll() {
     lock.lock()
+    closed = true
     let all = Array(clips.values)
     clips.removeAll()
     recordings.removeAll()
@@ -166,6 +204,7 @@ struct ClipAnalysisOptions {
   }
 }
 
+#if canImport(UIKit)
 /// The system video picker. It runs out of process, so no photo-library permission is needed. The chosen
 /// video is copied into the clip store and the picker's own file is left to the system to delete.
 @MainActor
@@ -210,13 +249,16 @@ final class MovementVideoPicker: NSObject, PHPickerViewControllerDelegate {
       completion(.failure(MovementVisionFailure("unsupported_media", "The selection is not a video.")))
       return
     }
-    Self.receive(provider, type: type, store: store, completion: completion)
+    store.receive(provider, type: type, completion: completion)
   }
+}
+#endif
 
-  /// Nonisolated: the provider calls back on a background queue and deletes its file when the callback returns.
-  private nonisolated static func receive(_ provider: NSItemProvider, type: UTType, store: MovementClipStore,
+extension MovementClipStore {
+  /// The provider calls back on a background queue and deletes its file when the callback returns.
+  func receive(_ provider: NSItemProvider, type: UTType,
     completion: @escaping (Result<[String: Any], Error>) -> Void) {
-    provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
+    provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { [store = self] url, error in
       guard let url else {
         completion(.failure(MovementVisionFailure("load_failed", error?.localizedDescription ?? "The video could not be loaded.")))
         return
@@ -225,7 +267,10 @@ final class MovementVideoPicker: NSObject, PHPickerViewControllerDelegate {
       do {
         clip = try store.makeClip(fileExtension: url.pathExtension)
         try FileManager.default.copyItem(at: url, to: clip.video)
-        store.register(clip)
+        guard store.register(clip) else {
+          completion(.success(["status": "cancelled"]))
+          return
+        }
       } catch {
         completion(.failure(MovementVisionFailure("copy_failed", "The video could not be copied for analysis.")))
         return
@@ -249,7 +294,8 @@ final class MovementVideoPicker: NSObject, PHPickerViewControllerDelegate {
 /// Post-clip analysis: a preview frame for the plate tap, and a full Vision pass over the clip. Mutable state is
 /// lock-protected or confined to `queue`; `emit` is set once by the module before any call.
 final class ClipAnalysisEngine: @unchecked Sendable {
-  let store = MovementClipStore()
+  let store: MovementClipStore
+  init(store: MovementClipStore = MovementClipStore()) { self.store = store }
   /// Serial background queue for decoding and Vision; one clip is analyzed at a time.
   let queue = DispatchQueue(label: "form.movement-vision.clip", qos: .userInitiated)
   var emit: ((String, [String: Any]) -> Void)?
@@ -293,7 +339,12 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     let duration = try await asset.load(.duration).seconds
     let clamped = min(max(timeSec, 0), max(duration.isFinite ? duration : 0, 0))
     let (image, actual) = try await generator.image(at: CMTime(seconds: clamped, preferredTimescale: 600))
-    guard let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.8) else {
+    #if canImport(UIKit)
+    let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.8)
+    #else
+    let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    #endif
+    guard let data = jpeg else {
       throw MovementVisionFailure("preview_failed", "The preview frame could not be encoded.")
     }
     let file = clip.directory.appendingPathComponent("preview-\(Int((clamped * 1000).rounded())).jpg")
@@ -356,7 +407,7 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     return try await withCheckedThrowingContinuation { continuation in
       queue.async {
         do {
-          let result = try self.run(asset: asset, track: track, clipId: clipId, options: options, token: token,
+          let result = try self.run(asset: asset, track: track, clip: clip, options: options, token: token,
             orientation: orientation, startSec: timeRange.start.seconds, durationSec: duration, nominalFps: Double(nominalFps))
           continuation.resume(returning: result)
         } catch {
@@ -366,9 +417,10 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     }
   }
 
-  private func run(asset: AVAsset, track: AVAssetTrack, clipId: String, options: ClipAnalysisOptions,
+  private func run(asset: AVAsset, track: AVAssetTrack, clip: MovementClipStore.Clip, options: ClipAnalysisOptions,
     token: MovementCancellation, orientation: (orientation: CGImagePropertyOrientation, rotationDeg: Int),
     startSec: Double, durationSec: Double, nominalFps: Double) throws -> [String: Any] {
+    let clipId = clip.id
     let reader: AVAssetReader
     do { reader = try AVAssetReader(asset: asset) } catch {
       throw MovementVisionFailure("reader_failed", "The clip could not be opened.")
@@ -383,7 +435,10 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     defer { if reader.status == .reading { reader.cancelReading() } }
 
     let detector = MovementPoseDetector()
-    let tracker = options.anchor.map { PlateTracker(anchor: $0, trackingLevel: .accurate) }
+    let anchor = clip.resolve(options.anchor, trackStart: startSec, duration: durationSec)
+    let replayTime: Double?
+    if case .recording = clip.origin { replayTime = anchor?.frameTimeSec } else { replayTime = nil }
+    let tracker = anchor.map { PlateTracker(anchor: $0, trackingLevel: .accurate) }
     let interval = 1 / options.sampleFps
     // Keep a frame once a sampling interval has elapsed, with slack for timestamp jitter in variable-rate clips.
     let slack = nominalFps > 0 ? 0.25 / nominalFps : 0.004
@@ -396,7 +451,11 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     while let sample = output.copyNextSampleBuffer() {
       if token.isCancelled { throw MovementVisionFailure("cancelled", "The analysis was cancelled.") }
       let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds - (startSec.isFinite ? startSec : 0)
-      guard time.isFinite, time - lastKept >= interval - slack, let pixels = CMSampleBufferGetImageBuffer(sample) else {
+      // Preserve the recorded tap even between samples. Allow movie timestamp quantization, never
+      // substitute the next available frame for a missing one.
+      let tappedFrame = replayTime.map { abs(time - $0) <= MovementClipStore.Clip.movieTick } ?? false
+      guard time.isFinite, tappedFrame || time - lastKept >= interval - slack,
+        let pixels = CMSampleBufferGetImageBuffer(sample) else {
         continue
       }
       lastKept = time
@@ -406,9 +465,9 @@ final class ClipAnalysisEngine: @unchecked Sendable {
             height: CVPixelBufferGetHeight(pixels), orientation: orientation.orientation)
         }
         poses.append(detector.detect(pixels, orientation: orientation.orientation, timestampSec: time))
-        if let tracker, let anchor = options.anchor {
+        if let tracker, let anchor {
           if !tracker.started {
-            if time + interval / 2 >= anchor.frameTimeSec {
+            if tappedFrame || (replayTime == nil && time + interval / 2 >= anchor.frameTimeSec) {
               bars.append(tracker.start(pixels, orientation: orientation.orientation, timestampSec: time))
             } else {
               bars.append(.occluded(time))
@@ -430,7 +489,7 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     if reader.status == .failed { throw MovementVisionFailure("reader_failed", "The clip could not be decoded completely.") }
 
     // Second pass: evaluate with short occlusions filled so the rep timing uses the smoothest honest path.
-    let barPath = PlateTracker.fillingShortGaps(bars)
+    let barPath = replayTime != nil && tracker?.started != true ? [] : PlateTracker.fillingShortGaps(bars)
     let calibration = tracker?.calibration ?? .none
     // The load signal never mixes sources: it follows the plate only when the plate was positioned for most of
     // the clip, otherwise it follows the joints for the whole clip and the bar path is reported alone.

@@ -47,18 +47,28 @@ extension LiveMovementEngine {
     try await LiveMovementEngine.shared.checkStarts(in: root)
 
     // Deny unlink, restore access and exercise both retry paths without re-registering the file.
-    let store = MovementClipStore(root: root.appendingPathComponent("retry"))
     let files = FileManager.default
-    for closing in [false, true] {
+    func checkRetry(closedBeforeRegistration: Bool, retryOnClose: Bool) throws {
+      let store = MovementClipStore(root: root.appendingPathComponent(UUID().uuidString))
       let clip = try store.makeClip(fileExtension: "mov")
       try Data([0]).write(to: clip.video)
-      store.register(clip)
       try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: clip.directory.path)
-      precondition(store.dispose(clip.id))
+      if closedBeforeRegistration {
+        // Teardown won the race with a writer finishing on a background queue.
+        store.disposeAll()
+        precondition(!store.register(clip))
+      } else {
+        precondition(store.register(clip))
+        precondition(store.dispose(clip.id))
+      }
       try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: clip.directory.path)
       precondition((try? store.clip(clip.id)) == nil && files.fileExists(atPath: clip.video.path))
-      if closing { store.disposeAll() } else { store.dispose(clip.id) }
+      if retryOnClose { store.disposeAll() } else { store.dispose(clip.id) }
       precondition(!files.fileExists(atPath: clip.directory.path))
+    }
+    for retryOnClose in [false, true] {
+      try checkRetry(closedBeforeRegistration: false, retryOnClose: retryOnClose)
+      try checkRetry(closedBeforeRegistration: true, retryOnClose: retryOnClose)
     }
   }
 }
