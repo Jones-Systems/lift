@@ -1,5 +1,6 @@
 // A small cast of grown-ups from their mid thirties to their mid seventies. Different ages, skin tones and builds in the same kind of plain clothes, so the library feels
 // like a room of real people. Nothing here says who a movement is for.
+import type { Figure } from './asset';
 import type { Wear } from './surface';
 
 /** Colors the shader asks for by name. */
@@ -32,6 +33,11 @@ const shows: Record<string, string> = {
   e: 'bridge-march split-squat push-up back-lift side-raise triceps-kickback forearm-plank',
   f: 'plank-leg-lift sit-to-stand calf-raise side-leg-lift wall-push-up standing-march',
 };
+/** One person, built and painted in a design's own way, who then shows every movement. */
+export type Drawn = {
+  vs: string; fs: string; /** Shade where skin meets skin, distance to a muscle's edge, share of arm, share of head. */ build: (figure: Figure, names: readonly string[]) => { pos: Float32Array; nor: Float32Array; extra: Float32Array };
+  swell: (row: ArrayLike<number>, bind: readonly number[][], names: readonly string[], side: string) => number[]; paint: Record<string, number[]>; /** Where the lamp stands: to the right of whoever looks, up, and toward them. */ lamp: readonly [number, number, number];
+};
 const byId = new Map(cast.flatMap(person => shows[person.name].split(' ').map(id => [id, person] as const)));
 /**
  * What one design of the app may change about the people, set once before the first of them is drawn. Left empty, everyone looks as above.
@@ -39,6 +45,7 @@ const byId = new Map(cast.flatMap(person => shows[person.name].split(' ').map(id
  */
 export const wardrobe: {
   dress?: (person: Person) => Person; /** Colors of handle, weights, padding, frame, wood and wall. */ things?: readonly number[];
+  /** Takes the place of everyone above. */ drawn?: Drawn;
   /** How far a lowered head comes back up on someone who stands or sits, 0 to 1. */ poise?: number;
   /** Strength of the lamp, 1 as usual. */ lamp?: number; /** A mat under everyone large, in this color. */ mat?: number;
 } = {};

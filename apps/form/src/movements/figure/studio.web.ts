@@ -6,7 +6,7 @@ import { loadBody, type Loaded } from './body/load.web';
 import { middleOf, pickVertex } from './body/pick';
 import { createSolver } from './body/pose';
 import { createStage, type Scene } from './body/stage.web';
-import { compile, fit } from './body/track';
+import { compile, fit, STRIDE } from './body/track';
 import { covers, muscleOf, warmth } from './body/warmth';
 import { clipFor } from './clips';
 import type { Turn } from './figure';
@@ -23,7 +23,13 @@ export type Seat = {
   /** Called once, after the first picture is in the canvas. */
   shown?: () => void;
   visible: boolean; stale: boolean; last: number;
+  /** What the last picture was of, for the movement that takes over from it. */ shot?: Shot; /** The person moves over from here, instead of jumping. */ from?: Shot; /** How far along that is, 0 to 1. */ over?: number; /** The last picture, where one fades into the next: nobody is shown falling to the floor or jumping up from it. */ still?: HTMLCanvasElement | null;
 };
+/** One picture: where every bone was, and how the camera stood. */
+export type Shot = { row: Float32Array; scene: Scene; yaw: number; across: number; down: number; target: readonly [number, number, number]; warm: number };
+/** Milliseconds from one movement to the next. */
+const OVER = 900;
+const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 const seats = new Set<Seat>();
 let request = 0;
 /** Milliseconds between two pictures of a small person: 30 a second, fewer on a device that is falling behind. */
@@ -59,13 +65,14 @@ function sceneFor(seat: Seat): Scene | null {
   if (!s || !loaded) return null;
   const { figure, body } = loaded;
   try { s.stage ??= createStage(s.gl, figure, body); } catch (error) { broken = true; throw error; }
+  const apart = !!wardrobe.drawn;
   let scene = scenes.get(seat.id);
   if (!scene) {
     const person = personFor(seat.clip.shownBy ?? seat.id), like = seat.clip.like ?? seat.id;
     scene = { id: like, person, clip: seat.clip, track: compile(body, seat.clip, createSolver(body, like)), heat: null, props: wardrobe.things ?? equipment };
     scenes.set(seat.id, scene);
   }
-  if (Math.max(seat.warm, seat.warmNow) > 0) scene.heat = seat.focus ? warmth(figure, [seat.focus], []) : warmth(figure, seat.main, seat.also, seat.steady);
+  if (Math.max(seat.warm, seat.warmNow) > 0) scene.heat = seat.focus ? warmth(figure, apart && !seat.main.includes(seat.focus) ? [] : [seat.focus], apart && !seat.main.includes(seat.focus) ? [seat.focus] : [], [], apart) : warmth(figure, seat.main, seat.also, seat.steady, apart);
   return scene;
 }
 
@@ -91,6 +98,11 @@ export function spotsOf(seat: Seat, muscles: readonly Muscle[]): ([x: number, y:
   return middleOf(loaded.figure, scene.track, seat.phase, viewOf(seat, scene, w / h), w, h, muscles.map(m => ({ key: m, has: (group: string) => covers(m, group) })));
 }
 
+/** Whether the trunk tips over so far that moving there would look like a fall. */
+function tips(from: Shot, scene: Scene): boolean {
+  const { names } = loaded!.body, [a, b] = ['pelvis', 'thorax'].map(n => names.indexOf(n) * STRIDE + 4), lean = (row: ArrayLike<number>) => { const d = [0, 1, 2].map(k => row[b + k] - row[a + k]), l = Math.hypot(...d) || 1; return d.map(v => v / l); };
+  const was = lean(from.row), now = lean(scene.track.data); return was[0] * now[0] + was[1] * now[1] + was[2] * now[2] < 0.35;
+}
 function paint(seat: Seat): boolean {
   const s = open();
   const { width: w, height: h } = seat.canvas;
@@ -99,11 +111,25 @@ function paint(seat: Seat): boolean {
   if (!scene || !s.stage) return false;
   if (s.canvas.width < w) s.canvas.width = w;
   if (s.canvas.height < h) s.canvas.height = h;
-  const angle = seat.turn?.value ?? 0, view = viewOf(seat, scene, w / h);
+  const angle = seat.turn?.value ?? 0, before = seat.from, fades = !!before && (seat.still !== undefined ? !!seat.still : tips(before, scene)), from = fades ? undefined : before, t = from ? ease(seat.over ?? 0) : 1;
+  if (fades && !seat.still) { const copy = document.createElement('canvas'); copy.width = w; copy.height = h; copy.getContext('2d')?.drawImage(seat.canvas, 0, 0); seat.still = copy; } else if (before && seat.still === undefined) seat.still = null;
+  let view = viewOf(seat, scene, w / h), yaw = seat.clip.azimuth + angle, warm = seat.warmNow;
+  const tall = (k: number) => Math.hypot(view[k], view[4 + k], view[8 + k]), size = [tall(0) * w / h, tall(1)], target = seat.clip.target;
   scene.mat = seat.hero && !seat.plain;
-  s.stage.draw(scene, seat.phase, view, (seat.clip.azimuth + angle) * Math.PI / 180, lens.pitch, w, h, seat.warmNow, seat.heat, !seat.hero, !seat.hero || gap > GAP);
+  if (from) {
+    // The camera goes round the short way while the person moves over, and the old colors leave before the new ones come.
+    const mix = (a: number, b: number) => a + (b - a) * t, round = ((yaw - from.yaw) % 360 + 540) % 360 - 180, at = [0, 1, 2].map(k => mix(from.target[k], target[k])) as [number, number, number];
+    yaw = from.yaw + round * t; view = camera({ ...seat.clip, azimuth: yaw, target: at }, w / h);
+    const now = [tall(0) * w / h, tall(1)], want = [mix(from.across, size[0]), mix(from.down, size[1])];
+    for (let c = 0; c < 4; c++) { view[c * 4] *= want[0] / now[0]; view[c * 4 + 1] *= want[1] / now[1]; }
+    warm = t < 0.5 ? from.warm * (1 - t * 2) : seat.warmNow * (t * 2 - 1);
+  }
+  const row = s.stage.draw(scene, seat.phase, view, yaw * Math.PI / 180, lens.pitch, w, h, warm, seat.heat, !seat.hero, !seat.hero || gap > GAP, from && { row: from.row, scene: from.scene, t }, seat.effort(seat.phase));
+  if (seat.hero) seat.shot = { row: row.slice(), scene, yaw, across: Math.hypot(view[0], view[4], view[8]) * w / h, down: Math.hypot(view[1], view[5], view[9]), target: from ? [0, 1, 2].map(k => from.target[k] + (target[k] - from.target[k]) * t) as [number, number, number] : target, warm: seat.warmNow };
   seat.pen.clearRect(0, 0, w, h);
-  seat.pen.drawImage(s.canvas, 0, s.canvas.height - h, w, h, 0, 0, w, h);
+  const part = seat.over ?? 1, come = fades ? ease(Math.max(0, Math.min(1, (part - 0.3) / 0.7))) : 1;
+  if (fades && seat.still) { seat.pen.globalAlpha = 1 - ease(Math.min(1, part / 0.7)); seat.pen.drawImage(seat.still, 0, 0, w, h); seat.pen.globalAlpha = come; }
+  seat.pen.drawImage(s.canvas, 0, s.canvas.height - h, w, h, 0, 0, w, h); seat.pen.globalAlpha = 1;
   seat.stale = false;
   if (seat.shown) { seat.shown(); seat.shown = undefined; }
   return true;
@@ -124,7 +150,7 @@ function frame(now: number) {
   for (const seat of order) {
     if (!seat.visible) { seat.last = 0; continue; }
     if (!loaded) { fetchBody(); continue; }
-    const warming = Math.abs(seat.warm - seat.warmNow) > 0.01, live = seat.playing || warming;
+    const warming = Math.abs(seat.warm - seat.warmNow) > 0.01, live = seat.playing || warming || !!seat.from;
     if (live) busy = true;
     if (!live && !seat.stale) continue;
     if (!seat.hero && live && !seat.stale && now - seat.last < gap) continue;
@@ -132,7 +158,8 @@ function frame(now: number) {
     if (!seat.hero) small++;
     const passed = seat.last ? Math.min(300, now - seat.last) : 0;
     seat.last = live ? now : 0;
-    if (seat.playing) seat.phase = (seat.phase + passed / seat.clip.durationMs) % 1;
+    if (seat.from) { seat.over = Math.min(1, (seat.over ?? 0) + Math.min(60, passed) / OVER); if (seat.over >= 1) { seat.from = undefined; seat.still = undefined; } }
+    else if (seat.playing) seat.phase = (seat.phase + passed / seat.clip.durationMs) % 1;
     seat.warmNow = warming ? seat.warm + (seat.warmNow - seat.warm) * Math.exp(-Math.max(16, passed) / 95) : seat.warm;
     if (paint(seat)) seat.onBeat?.(seat.effort(seat.phase));
   }
