@@ -17,7 +17,10 @@ import { CoachMark } from './Face';
 import { LogCard } from './LogCard';
 import { sizes } from './tokens';
 
+type Link = NonNullable<Answer['links']>[number];
 type Turn = { said?: string; a: Answer; context?: string; changed?: Changed | null; undone?: boolean };
+/** A warning, or an answer with a way to get help in it. On a small phone, or with the largest text, it gets the whole panel, so the way is in sight. */
+const helps = (a: Answer) => !!a.stop || !!a.links?.some((x) => x.stop);
 /** The talk so far, kept while the app is open. It is not one of the facts, so Undo never takes back what was said. */
 const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
@@ -43,23 +46,27 @@ export function Coach() {
   useEffect(() => { if (began.current || begin === undefined) return; began.current = true; keepAbout({ begin: undefined }); if (begin === 'talk') setTalking('sample'); else if (begin === 'silent') setTalking('silent'); else if (begin.length > 1) say(begin); });
   // On a small phone in a workout there is only room for what changed and the way back.
   const tight = high && short, newest = turns.at(-1)!, earlier = turns.slice(0, -1).some((t) => t.said) ? <Button small kind="plain" icon={all ? 'chevron-down' : 'chevron-up'} testID="coach-earlier" label={all ? 'Hide earlier' : 'Earlier'} onPress={() => setAll(!all)} style={styles.earlier} /> : null;
+  // The largest text leaves no room for it after the words, so the way to get help takes the foot, and typing follows the answers.
+  const pinned = short && roomy ? newest.a.links?.find((x) => x.stop) : undefined, composer = <Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} />;
+  const follow = (link: Link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); };
   const shown = all ? turns : turns.slice(-1), last = turns.length - 1, away = calm ? 0 : high ? -260 : 260, room = height - L.viewport.safeTop - L.viewport.safeBottom;
   return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} style={[styles.over, high && styles.overHigh]} accessibilityViewIsModal role="dialog" aria-modal aria-label="Coach">
-    <Animated.View testID="sheet" style={[styles.dock, high ? styles.dockHigh : styles.dockLow, { maxHeight: Math.round(room * (talking || (short && (newest.a.stop || (roomy && newest.changed))) ? 1 : high ? (short ? (roomy ? 0.86 : 0.7) : 0.62) : roomy || short ? 0.78 : 0.66)) + L.viewport.safeBottom, opacity: calm ? come : 1, transform: [{ translateY: come.interpolate({ inputRange: [0, 1], outputRange: [away, 0] }) }] }]}>
+    <Animated.View testID="sheet" style={[styles.dock, high ? styles.dockHigh : styles.dockLow, { maxHeight: Math.round(room * (talking || ((short || roomy) && helps(newest.a)) || (short && roomy && newest.changed) ? 1 : high ? (short ? (roomy ? 0.86 : 0.7) : 0.62) : roomy || short ? 0.78 : 0.66)) + L.viewport.safeBottom, opacity: calm ? come : 1, transform: [{ translateY: come.interpolate({ inputRange: [0, 1], outputRange: [away, 0] }) }] }]}>
       <View style={styles.head}><CoachMark /><View style={styles.grow}><Txt role="bodyStrong" accessibilityRole="header">Coach</Txt><Txt role="caption" tone="soft" accessibilityLabel="An AI, not a person">{roomy ? 'An AI' : 'An AI, not a person'}</Txt></View>{roomy || narrow ? <IconButton icon="user-round" label="What Coach knows about you" testID="coach-about" onPress={() => go('about-you')} /> : <Button small kind="quiet" label="About you" testID="coach-about" onPress={() => go('about-you')} />}<IconButton icon="x" label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
       {talking ? <View style={styles.talk}><Talking testID="coach" sample={talking === 'silent' ? '' : sampleWords(s, at)} onSend={say} onClose={() => setTalking(null)} /></View> : <>
         <ScrollView ref={scroll} testID="coach" keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.turns} onContentSizeChange={() => { if (all) scroll.current?.scrollToEnd({ animated: !calm }); else scroll.current?.scrollTo({ y: 0, animated: false }); }}>
           {all ? earlier : null}
           {shown.map((t, i) => { const now = all ? i === last : true; return <Arrive key={all ? i : last} fast rise={now ? 8 : 0} style={styles.turn}>
-            {t.said && (all || !tight || !(t.changed || t.a.stop)) ? <View style={styles.saidRow}>{all || tight ? null : earlier}<View style={styles.mine}><Txt>{t.said}</Txt></View></View> : t.context ? <Txt role="meta" tone="soft">{t.context}</Txt> : null}
+            {t.said && (all || !(tight && t.changed) && !(short && helps(t.a))) ? <View style={styles.saidRow}>{all || tight ? null : earlier}<View style={styles.mine}><Txt>{t.said}</Txt></View></View> : t.context ? <Txt role="meta" tone="soft">{t.context}</Txt> : null}
             <View accessibilityLiveRegion="polite"><Said a={t.a} /></View>
             {t.changed ? <ChangedCard changed={t.changed} undone={t.undone} onUndo={now && canUndo && !t.undone ? putBack : undefined} /> : null}
             {t.a.logs?.map((x) => <LogCard key={`${x.name}-${x.date}`} {...x} />)}
-            {now ? <Ways a={t.undone ? opening(s, at) : t.a} onSay={say} onGo={(link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); }} /> : null}
-            {!all && (tight || !t.said) ? earlier : null}
+            {now ? <Ways a={t.undone ? opening(s, at) : t.a} onSay={say} without={pinned} onGo={follow} /> : null}
+            {!all && (tight || (short && helps(t.a)) || !t.said) ? earlier : null}
           </Arrive>; })}
+          {pinned ? composer : null}
         </ScrollView>
-        <View style={styles.foot}><Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} /></View>
+        <View style={styles.foot}>{pinned ? <Button small kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View>
       </>}
     </Animated.View>
   </KeyboardAvoidingView>;
@@ -79,10 +86,10 @@ function ChangedCard({ changed, undone, onUndo }: { changed: Changed; undone?: b
   </View>;
 }
 /** Answers to tap. Movements come with their picture. Typing and talking stay open below. */
-function Ways({ a, onSay, onGo }: { a: Answer; onSay: (words: string) => void; onGo: (link: NonNullable<Answer['links']>[number]) => void }) {
-  const styles = useStyles(), pictures = a.picks?.some((x) => x.id), links = a.links ?? [];
+function Ways({ a, without, onSay, onGo }: { a: Answer; /** Shown somewhere else already. */ without?: Link; onSay: (words: string) => void; onGo: (link: Link) => void }) {
+  const styles = useStyles(), pictures = a.picks?.some((x) => x.id), links = (a.links ?? []).filter((x) => x !== without);
   return <>{a.picks?.length ? pictures ? <Rows label="Answers">{a.picks.map((x) => <Row key={x.say} testID={x.id ? `coach-pick-${x.id}` : undefined} left={x.id ? <Pic id={x.id} box={size.target} /> : undefined} title={x.label} sub={x.sub} plain onPress={() => onSay(x.say)} />)}</Rows> : <Chips label="Answers">{a.picks.map((x) => <Chip key={x.say} label={x.label} onPress={() => onSay(x.say)} />)}</Chips> : null}
-    {links.length ? <View style={styles.links}>{links.map((x) => <Button key={x.label} small kind={x.stop ? 'stop' : 'quiet'} label={x.label} testID={`coach-link-${x.to[0]}`} onPress={() => onGo(x)} />)}</View> : null}</>;
+    {links.length ? <View style={styles.links}>{links.map((x) => <Button key={x.label} small kind={x.stop ? 'stop' : 'quiet'} label={x.label} testID={`coach-link-${x.to[0]}`} onPress={() => onGo(x)} style={styles.way} />)}</View> : null}</>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, overHigh: { justifyContent: 'flex-start' }, grow: { flex: 1, minWidth: 0 },
@@ -93,5 +100,5 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   stop: { flexDirection: 'row', gap: space.s12, backgroundColor: c.stopSoft, borderRadius: size.card, padding: space.s16 }, see: { backgroundColor: c.careSoft },
   changed: { backgroundColor: c.stage, borderRadius: size.card, paddingVertical: space.s12, paddingHorizontal: space.s16, gap: space.s8 }, undone: { backgroundColor: c.quiet }, changedHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall }, light: { backgroundColor: c.panel }, changedName: { flexGrow: 1, flexShrink: 1, flexBasis: '70%' as const },
   change: { flexDirection: 'row', gap: space.s12, alignItems: 'baseline' as const }, changeTall: { flexDirection: 'column', gap: 0, alignItems: 'flex-start' as const }, values: { flex: roomy ? undefined : 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s8 }, was: { textDecorationLine: 'line-through' as const }, now: { flexShrink: 1 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, way: { maxWidth: '100%' },
 }));
