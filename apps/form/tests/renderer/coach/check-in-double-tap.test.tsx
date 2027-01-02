@@ -52,7 +52,7 @@ test.each(cases)('a double-tap on %s reports nothing, and a tap once the list ca
 test('a double-tap on Other warning signs adds nothing to the first report', async () => {
   await open('Confirm and check');
   clock += 1000;
-  await touch('checkbox', 'Dark urine after exertion');
+  await touch('checkbox', 'Weakness that prevents my usual tasks');
   const first = stopped()?.props.children;
   clock += 1000;
   await touch('button', 'Other warning signs');

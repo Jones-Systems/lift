@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AdaptiveFact, AdaptiveHold, AdaptiveRequest, AdaptiveSnapshot, Symptom } from './contracts.js';
+import { careFor, faster, routes, stopMessage, type Care, type Sign } from './advice.js';
 import { symptomSchema } from './contracts.js';
 
 type Field = AdaptiveFact['kind'];
@@ -33,7 +34,6 @@ export function unavailable(code: string, evidenceIds: string[] = []): AdaptiveH
 }
 
 type Route = Extract<AdaptiveHold, { status: 'interrupt' }>['route'];
-const priority: readonly Route[] = ['emergency', 'urgent', 'same_day', 'clinical_review'];
 const firstAid = 'https://cpr.heart.org/en/resuscitation-science/2024-first-aid-guidelines';
 const muscleSymptoms = 'https://www.cdc.gov/niosh/rhabdo/signs-symptoms/index.html';
 const muscleAssessment = 'https://www.healthdirect.gov.au/conditions/kidney-and-urinary-problems/rhabdomyolysis';
@@ -41,90 +41,36 @@ const neurological = 'https://www.nice.org.uk/guidance/ng127/chapter/Recommendat
 const legPain = 'https://www.nhs.uk/conditions/sciatica/';
 const jointPain = 'https://www.nhs.uk/symptoms/joint-pain/';
 
-// Every new symptom must explicitly opt into a stop or the ordinary conversation checks.
-const warnings: Record<Symptom, [route: Route, ...references: string[]] | null> = {
-  none: null,
-  familiar_stable_soreness: null,
-  uncertain: null,
-  new_or_unusual: ['clinical_review'],
-  worsening: ['clinical_review'],
-  loss_of_function: ['clinical_review'],
-  chest_pain_or_pressure: ['emergency', 'https://www.heart.org/en/health-topics/heart-attack/warning-signs-of-a-heart-attack'],
-  severe_breathlessness: ['emergency', 'https://www.nhs.uk/symptoms/shortness-of-breath/'],
-  fainted_during_exercise: ['emergency', 'https://www.nhs.uk/symptoms/fainting/'],
-  sudden_neurological_change: ['emergency', 'https://www.cdc.gov/stroke/signs-symptoms/index.html'],
-  back_pain_with_new_saddle_or_bladder_bowel_changes: ['emergency', legPain, neurological],
-  dark_urine_after_exertion: ['urgent', muscleSymptoms],
-  unexpectedly_severe_muscle_pain: ['urgent', muscleSymptoms],
-  weakness_preventing_usual_tasks: ['urgent', muscleSymptoms],
-  head_injury_on_anticoagulant: ['emergency', 'https://www.nice.org.uk/guidance/ng232/chapter/Recommendations'],
-  painful_one_sided_leg_swelling: ['same_day', 'https://www.nhs.uk/conditions/deep-vein-thrombosis-dvt/'],
-  dark_urine_with_severe_weakness: ['emergency', muscleSymptoms, muscleAssessment],
-  hot_swollen_joint: ['same_day', jointPain],
-  traumatic_loss_of_arm_lift: ['same_day', 'https://www.nhs.uk/symptoms/shoulder-pain/', jointPain],
-  near_fainting_now: ['urgent', firstAid],
-  near_fainting_recurrent_or_persistent: ['emergency', firstAid],
-  new_leg_radiation: ['clinical_review', neurological, legPain],
-  fall_with_unsteadiness: ['clinical_review', 'https://www.nice.org.uk/guidance/ng249/chapter/Recommendations',
+// How fast each sign needs care, and the words for it, are in advice.ts. These are the pages shown with the stop.
+const pages: Record<Sign, readonly string[]> = {
+  new_or_unusual: [],
+  worsening: [],
+  loss_of_function: [],
+  chest_pain_or_pressure: ['https://www.heart.org/en/health-topics/heart-attack/warning-signs-of-a-heart-attack'],
+  severe_breathlessness: ['https://www.nhs.uk/symptoms/shortness-of-breath/'],
+  fainted_during_exercise: ['https://www.nhs.uk/symptoms/fainting/'],
+  sudden_neurological_change: ['https://www.cdc.gov/stroke/signs-symptoms/index.html'],
+  back_pain_with_new_saddle_or_bladder_bowel_changes: [legPain, neurological],
+  dark_urine_after_exertion: [muscleSymptoms],
+  unexpectedly_severe_muscle_pain: [muscleSymptoms],
+  weakness_preventing_usual_tasks: [muscleSymptoms],
+  head_injury_on_anticoagulant: ['https://www.nice.org.uk/guidance/ng232/chapter/Recommendations'],
+  painful_one_sided_leg_swelling: ['https://www.nhs.uk/conditions/deep-vein-thrombosis-dvt/'],
+  dark_urine_with_severe_weakness: [muscleSymptoms, muscleAssessment],
+  hot_swollen_joint: [jointPain],
+  traumatic_loss_of_arm_lift: ['https://www.nhs.uk/symptoms/shoulder-pain/', jointPain],
+  near_fainting_now: [firstAid],
+  near_fainting_recurrent_or_persistent: [firstAid],
+  new_leg_radiation: [neurological, legPain],
+  fall_with_unsteadiness: ['https://www.nice.org.uk/guidance/ng249/chapter/Recommendations',
     'https://www.nhs.uk/conditions/falls/', neurological],
 };
 
-function stopMessage(route: Route, symptoms: ReadonlySet<Symptom>, departmentOnly: boolean): string {
-  const faint = symptoms.has('near_fainting_now') || symptoms.has('near_fainting_recurrent_or_persistent');
-  const position = 'Sit or lie down now if safe, with help if possible.';
-  // A known emergency must never carry a waiting interval, a lower-priority destination or a question.
-  if (route === 'emergency') {
-    if (departmentOnly) {
-      const note = symptoms.has('head_injury_on_anticoagulant')
-        ? ' Tell the team about the head injury and your blood thinner, even if you feel well.' : '';
-      return 'Stop exercising. Have someone take you to the emergency department now. Do not drive yourself. ' +
-        'Call local emergency services now if you cannot travel safely.' + note;
-    }
-    return 'Stop exercising. Call local emergency services now. Do not drive yourself.' + (faint ? ' ' + position : '');
-  }
-
-  const fall = symptoms.has('fall_with_unsteadiness');
-  const leg = symptoms.has('new_leg_radiation');
-  const joint = symptoms.has('hot_swollen_joint');
-  const arm = symptoms.has('traumatic_loss_of_arm_lift');
-  const steps: string[] = [];
-  if (faint) {
-    steps.push('Stop exercising.', position, 'Do not drive or resume this session.',
-      'Call local emergency services immediately if you faint, symptoms worsen or return, ' +
-      'or you do not improve within 1–2 minutes of feeling faint.', 'Seek medical care immediately.');
-  } else if (route === 'urgent') {
-    steps.push('Stop exercising and seek medical care immediately.');
-  } else if (route === 'same_day') {
-    steps.push('Stop exercising and seek urgent medical assessment today.');
-  } else if (fall || leg) {
-    steps.push('Stop exercising. Arrange a prompt review with a healthcare professional before resuming training.');
-  } else {
-    return 'Pause training and discuss the change with a healthcare professional before resuming.';
-  }
-  if (symptoms.has('painful_one_sided_leg_swelling')) {
-    steps.push('Get urgent help now for the painful, swollen leg.',
-      'For chest pain or trouble breathing, call local emergency services now. Do not drive yourself.');
-  }
-  if (fall) {
-    steps.push('Get help and avoid walking unsupported.',
-      'If the unsteadiness started suddenly, you cannot get up, or you may have injured your head, neck, back or hip, ' +
-      'call local emergency services now.');
-    if (route === 'clinical_review') steps.push('Seek urgent help today if you are hurt or feel unwell after the fall.');
-    steps.push('Ask for a falls assessment including gait and balance.');
-  }
-  if (leg) {
-    steps.push('With new pain down the leg, call local emergency services immediately for new changes in bladder, ' +
-      'bowel or sexual function, numbness around the groin or bottom, sudden weakness, pain down both legs, ' +
-      'or severe or worsening weakness or numbness in both legs.');
-  }
-  if (joint) steps.push('Avoid loading the hot, swollen joint.');
-  if (arm) steps.push('Do not try to force the injured arm up.');
-  if (joint || arm) {
-    steps.push('Get emergency help now if you cannot bear weight, a joint looks out of place, ' +
-      'or you have severe pain, tingling or numbness after injury.');
-  }
-  return steps.join(' ');
-}
+// The trusted assessment can stop training without a reported sign.
+const assessed: Partial<Record<Care, string>> = {
+  today: 'Stop exercising and seek urgent medical assessment today.',
+  soon: 'Pause training and discuss the change with a healthcare professional before resuming.',
+};
 
 // Two direct reports spanning the first-aid window warrant escalation. The age of one
 // report, a model echo or an undated feedback record cannot establish persistence.
@@ -142,42 +88,25 @@ function interrupt(reports: Observation[], preflight: AdaptiveSnapshot['constrai
   const screen = preflight?.preflight;
   const state = screen?.trainingState;
   const symptoms = new Set(reports.map(report => report.value));
-  const routes = new Set<Route>();
-  const references = new Set<string>();
-  for (const symptom of symptoms) {
-    const warning = warnings[symptom];
-    if (!warning) continue;
-    const [route, ...links] = warning;
-    routes.add(route);
-    for (const link of links) references.add(link);
-  }
+  const references = new Set([...symptoms].flatMap(symptom => Object.hasOwn(pages, symptom) ? pages[symptom as Sign] : []));
   // Escalate the pair, even when reported over separate turns. A single
   // observation alone is not evidence of both signs.
-  if (symptoms.has('dark_urine_after_exertion') && symptoms.has('weakness_preventing_usual_tasks')) {
-    routes.add('emergency');
-    references.add(muscleAssessment);
-  }
-  const emergencyScreen = state === 'urgent' || screen?.regions.some(region => region.route === 'emergency');
-  if (emergencyScreen) routes.add('emergency');
-  if (symptoms.has('near_fainting_now') && (symptoms.has('worsening') || repeatedNearFainting(reports))) {
-    routes.add('emergency');
-  }
-  if (state === 'same_day' || screen?.regions.some(region => region.route === 'urgent_assessment')) routes.add('same_day');
-  if (state === 'clinical_review') routes.add('clinical_review');
-  const route = priority.find(candidate => routes.has(candidate));
-  if (!route) return null;
-  // Never dilute an emergency-services instruction from another sign or the
-  // trusted assessment with a suggestion to travel by private transport.
-  const departmentOnly = route === 'emergency' && !emergencyScreen && !symptoms.has('near_fainting_now') &&
-    (symptoms.has('head_injury_on_anticoagulant') || symptoms.has('dark_urine_with_severe_weakness') ||
-      (symptoms.has('dark_urine_after_exertion') && symptoms.has('weakness_preventing_usual_tasks'))) &&
-    [...symptoms].every(value => warnings[value]?.[0] !== 'emergency' ||
-      value === 'head_injury_on_anticoagulant' || value === 'dark_urine_with_severe_weakness');
+  if (symptoms.has('dark_urine_after_exertion') && symptoms.has('weakness_preventing_usual_tasks')) references.add(muscleAssessment);
+  const signs = careFor(symptoms);
+  // Never dilute an emergency-services instruction from the trusted assessment
+  // with a suggestion to travel by private transport.
+  const host: Care | null = state === 'urgent' || screen?.regions.some(region => region.route === 'emergency') ? 'services'
+    : state === 'same_day' || screen?.regions.some(region => region.route === 'urgent_assessment') ? 'today'
+      : state === 'clinical_review' ? 'soon' : null;
+  const care = faster(faster(signs, host), repeatedNearFainting(reports) ? 'services' : null);
+  if (!care) return null;
+  const route: Route = routes[care];
+  const message = (signs ? undefined : assessed[care]) ?? stopMessage(symptoms, care);
   const ids = reports.filter(report => report.value !== 'none' && report.value !== 'familiar_stable_soreness')
     .map(report => report.id);
   if (screen) ids.push(screen.source.id);
   return {
-    status: 'interrupt', route, applied: false, message: stopMessage(route, symptoms, departmentOnly),
+    status: 'interrupt', route, applied: false, message,
     evidenceIds: [...new Set(ids)], references: [...references],
     ...(route === 'clinical_review' ? { question: questions.symptoms } : {}),
   };
