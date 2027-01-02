@@ -43,7 +43,7 @@ export function HorizonScroll({ children, style, testID, scroll, follow, behind 
       else if (y - behind < at) scroll.current?.scrollTo({ y: Math.max(0, y - behind), animated: !reduced });
     });
   }, [reduced, scroll, behind, past]);
-  const web: object = Platform.OS === 'web' ? { scrollPaddingTop: behind } : {};
+  const web: object = Platform.OS === 'web' ? { scrollPaddingTop: behind, scrollPaddingBottom: 12 } : {};
   return (
     <Animated.ScrollView ref={scroll as RefObject<Animated.ScrollView | null>} style={[s.fill, web]} testID={testID} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
       scrollEventThrottle={16} onScroll={moved} onLayout={event => { height.current = event.nativeEvent.layout.height; }}>
@@ -58,8 +58,11 @@ export function Opened({ children, style, when }: { children: ReactNode; style?:
   const ref = useRef<View>(null);
   useEffect(() => {
     if (when === null) return;
-    const frame = requestAnimationFrame(() => { if (ref.current) reach(ref.current); });
-    return () => cancelAnimationFrame(frame);
+    const show = () => { if (ref.current) reach(ref.current); };
+    const frame = requestAnimationFrame(show);
+    // A keyboard takes a moment to settle, and the page is only then as tall as it will be.
+    const later = when === undefined ? undefined : setTimeout(show, 320);
+    return () => { cancelAnimationFrame(frame); clearTimeout(later); };
   }, [reach, when]);
   return <View ref={ref} collapsable={false} style={style}>{children}</View>;
 }

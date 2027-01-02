@@ -10,6 +10,7 @@ import { Face } from '../../groups/art';
 import { s } from '../../groups/ui';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
+import { Opened } from './HorizonScroll';
 import { together } from './horizon.tokens';
 import { Words } from './lettering';
 import { Cheer } from './MessageCheer';
@@ -34,8 +35,10 @@ function Card({ fresh, style, children }: { fresh: boolean; style: StyleProp<Vie
 }
 
 /** One person's answer. The one being prepared is this same card in this same place, with a dashed ring while only its writer can see it. */
-function Arrival({ theme, room, item, wide, fresh = false, draft = false, change, takeBack, person }: {
+function Arrival({ theme, room, item, wide, fresh = false, draft = false, brief = false, seen, change, takeBack, person }: {
   theme: Theme; room: Room; item: CheckIn; wide: boolean; fresh?: boolean; draft?: boolean;
+  /** Hardly any height is left, so only the answer itself has to stay in sight. Changing `seen` brings it back there. */
+  brief?: boolean; seen?: string;
   change(room: Room): void; takeBack(): void; person(who: Identity): void;
 }) {
   const mine = item.author === 'me';
@@ -51,23 +54,23 @@ function Arrival({ theme, room, item, wide, fresh = false, draft = false, change
     </>
   );
   return (
-    <Card fresh={fresh || draft} style={wide ? styles.wide : styles.card}>
+    <Opened when={draft && !brief ? seen : null}><Card fresh={fresh || draft} style={[styles.full, wide ? styles.wide : styles.card]}>
       {mine ? <View style={styles.person}>{head}</View> : (
         <PressFeedback accessibilityLabel={`About ${who}. You can also block them there.`} onPress={() => person(who)} style={styles.person}>
           {head}
           <View style={styles.more}><Icon name="ellipsis" size={20} color={theme.muted} /></View>
         </PressFeedback>
       )}
-      <View style={styles.grow}>
+      <Opened when={draft && brief ? seen : null} style={styles.grow}>
         <View style={styles.aura} pointerEvents="none"><Glow active={fresh} radius={crew.radius.card} /></View>
         {draft && <View pointerEvents="none" style={styles.ring} />}
-        <View style={[styles.bubble, { backgroundColor: mine ? crew.color.own : crew.color.sand }]} testID={draft ? 'check-in-preview' : undefined}>
+        <View style={[styles.bubble, brief && styles.low, { backgroundColor: mine ? crew.color.own : crew.color.sand }]} testID={draft ? 'check-in-preview' : undefined}>
           <View style={styles.feeling}>
             <FeelingMark mark={item.mark} size={mine ? 34 : 28} plate={mine} />
             <Words theme={theme} role="strong" color={ink} style={[s.shrink, styles.words, !item.feeling && styles.hint]}>{item.feeling || 'Your words go here'}</Words>
           </View>
           {!!item.note && <Words theme={theme} color={ink}>{item.note}</Words>}
-          <View style={styles.foot}>
+          {!brief && <View style={styles.foot}>
             {draft ? (
               <View style={styles.back}>
                 <Icon name="eye" size={18} color={ink} />
@@ -79,20 +82,20 @@ function Arrival({ theme, room, item, wide, fresh = false, draft = false, change
                 <Words theme={theme} role="noteStrong" color={ink}>Take it back</Words>
               </PressFeedback>
             ) : <Cheer theme={theme} room={room} item={item} author={who} wordy toggle={() => change(cheerFor(room, item.id))} />}
-          </View>
+          </View>}
         </View>
-      </View>
-    </Card>
+      </Opened>
+    </Card></Opened>
   );
 }
 
 /** Today's answers, yours first and then the newest. They go sideways, so the page stays short however many there are. */
-export function TogetherToday({ theme, room, change, padding, fresh, draft, takeBack, person }: {
+export function TogetherToday({ theme, room, change, padding, fresh, draft, brief, seen, takeBack, person }: {
   theme: Theme; room: Room; change(room: Room): void; padding: number; takeBack(): void;
   /** Opens someone's own page, which is also where they can be blocked. */
   person(who: Identity): void;
   /** The reader's answer before it is sent, already where it will stand. */
-  draft?: Draft;
+  draft?: Draft; brief?: boolean; seen?: string;
   /** The check-in that was just added on this visit. */
   fresh?: string;
 }) {
@@ -103,7 +106,7 @@ export function TogetherToday({ theme, room, change, padding, fresh, draft, take
   useEffect(() => { if (fresh || drafting) strip.current?.scrollTo({ x: 0, animated: false }); }, [fresh, drafting]);
   const shared = { theme, room, wide, change, takeBack, person };
   const cards = [...visibleCheckIns(room)].reverse().map(item => <Arrival key={item.id} {...shared} item={item} fresh={item.id === fresh} />);
-  if (draft) cards.unshift(<Arrival key="draft" {...shared} draft item={{ id: 'draft', author: 'me', mark: draft.mark, feeling: draft.feeling.trim(), note: draft.note?.trim() || undefined, when: 'Not sent yet', cheers: [] }} />);
+  if (draft) cards.unshift(<Arrival key="draft" {...shared} draft brief={brief} seen={seen} item={{ id: 'draft', author: 'me', mark: draft.mark, feeling: draft.feeling.trim(), note: draft.note?.trim() || undefined, when: 'Not sent yet', cheers: [] }} />);
   if (wide) return <View style={[styles.stack, { paddingHorizontal: padding }]}>{cards}</View>;
   return (
     <Rise>
@@ -119,11 +122,13 @@ const styles = StyleSheet.create({
   // Every card is as tall as the tallest, so the row ends in one line.
   strip: { gap: v3.space.s12, alignItems: 'stretch', paddingBottom: together.card.ring * 2 },
   stack: { gap: v3.space.s20 },
+  full: { flexGrow: 1 },
   wide: { width: '100%' },
   card: { width: together.card.width },
   grow: { flexGrow: 1 },
   person: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s10, marginBottom: v3.space.s8 },
   bubble: { flexGrow: 1, borderRadius: crew.radius.bubble, borderTopLeftRadius: crew.radius.tail, padding: v3.space.s14, paddingBottom: v3.space.s6, gap: v3.space.s6 },
+  low: { paddingBottom: v3.space.s14 },
   aura: { position: 'absolute', left: -v3.space.s8, right: -v3.space.s8, top: -v3.space.s8, bottom: -v3.space.s8 },
   // Stands just outside the bubble, so the bubble itself is exactly what will be sent.
   ring: { position: 'absolute', left: -together.card.ring, right: -together.card.ring, top: -together.card.ring, bottom: -together.card.ring,

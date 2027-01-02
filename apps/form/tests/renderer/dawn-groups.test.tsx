@@ -29,26 +29,30 @@ describe('Dawn groups', () => {
     expect(screen.queryByText('Two sugars, please.')).toBeNull();
   });
 
-  test('sharing starts private, and only a chosen group receives the workout', async () => {
+  test('from a recap nothing is chosen, and only a chosen crew receives the workout', async () => {
     await open('recap');
     await press('Share a win with a group');
     await settle();
     expect(screen.getByRole('checkbox', { name: 'Morning Crew', checked: false })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show the weights', checked: false })).toBeTruthy();
-    await press('Keep it private');
+    // Leaving is how nothing gets shared. Until a crew is picked the button can't be pressed, and it says why.
+    expect(screen.queryByText('Just me')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send to a crew', disabled: true })).toBeTruthy();
+    expect(screen.getByText(/^Pick a crew above first/)).toBeTruthy();
+    await press('Recap');
     await settle();
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
     await press('Share a win with a group');
     await settle();
     await press('Morning Crew', 'checkbox');
-    await press('Share with Morning Crew');
+    await press('Send to Morning Crew');
     await settle();
     await press('Take it back');
     await settle();
     expect(screen.getByRole('button', { name: /^Put it back/ })).toBeTruthy();
     // Taking it back starts over: nothing is chosen from last time.
     expect(screen.getByRole('checkbox', { name: 'Morning Crew', checked: false })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Keep it private' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send to a crew', disabled: true })).toBeTruthy();
   });
 
   test('check-ins live in Together, and nobody is counted as missing', async () => {
@@ -57,7 +61,10 @@ describe('Dawn groups', () => {
     expect(screen.getByRole('image', { name: 'Four checked in today: Acorn, Sunbeam, Red Kite, Otter.' })).toBeTruthy();
     expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
     await press('Taking it easy', 'radio');
-    await press('Check in');
+    // Picking sends nothing. It only shows the answer where it will stand.
+    expect(screen.getByText('Four checked in today')).toBeTruthy();
+    expect(screen.getByText('Not sent yet')).toBeTruthy();
+    await press('Check in with Morning Crew');
     await settle();
     expect(screen.getByText('Five checked in today')).toBeTruthy();
     await press('Take it back');

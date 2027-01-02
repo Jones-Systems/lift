@@ -29,7 +29,7 @@ export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, 
   undo(): void; see(id: string): void; back(): void;
 }) {
   const reduced = useReduceMotion();
-  const { inset, short } = useSharePage();
+  const { inset, short, narrow } = useSharePage();
   const scale = useStudioFontScale();
   const [said, setSaid] = useState(0);
   const guard = usePressGuard();
@@ -69,7 +69,7 @@ export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, 
       </View>
       <ShareScene theme={theme} land={land} faces={faces} size={tight ? 'tight' : short ? 'short' : 'tall'} inset={inset} sun={sun}>
         <Animated.View style={settle}>
-          <View style={{ marginHorizontal: (inset > art.block ? chat.gutter.wide : chat.gutter.narrow) - inset }}>
+          <View style={{ marginHorizontal: (narrow ? chat.gutter.narrow : chat.gutter.wide) - inset }}>
             <WorkoutPost theme={theme} who="You" own when="Just now" ink={text} words={note} workout={workout} said={setSaid} arriving />
           </View>
         </Animated.View>

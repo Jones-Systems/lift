@@ -32,14 +32,17 @@ export const shareArt = {
   headline: 25, headlineLead: 30, headlineTrack: -0.6, barTitle: 21, barTitleLead: 26, block: 16, dockTop: 8, dockBottom: 10,
   chip: { height: 60, pad: 18, near: 5, radius: 30, disc: 44 },
   toggle: { height: 48, pad: 14, label: 17, labelLead: 23, track: 42, trackHeight: 26, knob: 20, small: 44, off: '#778e87', radius: 24 },
-  field: { height: 50, radius: 25, pad: 18, line: 1.5, size: 17, lead: 23, top: 12, tallest: 96 },
+  field: { height: 50, radius: 25, pad: 18, line: 1.5, size: 17, lead: 23, top: 12, lines: 3 },
   hair: 1.5,
   offscreen: 1,
   /** The crew's land at the top of the page, and the smaller one on each crew to choose from. */
-  land: { tall: { height: 122, face: 46, start: 0.055, spread: 0.128 }, short: { height: 92, face: 38, start: 0.05, spread: 0.13 } },
+  land: {
+    tall: { height: 132, hills: 58, face: 48, sun: 22, high: 50, spread: 0.118 }, short: { height: 104, hills: 46, face: 40, sun: 17, high: 42, spread: 0.125 },
+    start: 0.05, sunAt: '64%', most: 5, stand: [13, 8, 5, 6, 9],
+  },
   crew: { height: 82, face: 30, spread: 0.2, basis: 130, most: 240, edge: 5 },
   /** Below `tight` a keyboard is up on a small phone. `sight` is the air kept around what is being written. */
-  roomy: 700, tight: 420, sight: 8, settle: 60,
+  roomy: 700, past: 56, tight: 420, sight: 8, settle: 60,
 } as const;
 /** The land a shared workout arrives in. */
 export const sceneArt = {

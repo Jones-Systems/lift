@@ -14,11 +14,9 @@ import { ShareSees, ShareToggle } from './ShareParts';
 import { wordsLimit, type ShareChoice } from './ShareWorkout';
 import { WorkoutLane } from './WorkoutLane';
 import { WorkoutMark } from './WorkoutMarks';
-import { WorkoutPost } from './WorkoutPost';
+import { PostHeading, WorkoutPost } from './WorkoutPost';
 import { WorkoutSingle } from './WorkoutSingle';
-import { shareArt } from './workout.tokens';
-
-const { block } = shareArt;
+import { whole } from './ShareAudience';
 
 export type LogExerciseProps = Common & {
   rooms: Room[]; from?: string; unit: Unit;
@@ -44,7 +42,7 @@ const stepOf: Record<Unit, number> = { lb: 5, kg: 2.5 };
 
 /** It is always saved to the person's own history. Posting it in the crew as well is a separate choice, and starts off. */
 export function LogExercise({ theme, rooms, from, unit, posting: begun = false, back, save }: LogExerciseProps) {
-  const { inset, height, large, short } = useSharePage();
+  const { inset, height, large, short, narrow } = useSharePage();
   const guard = usePressGuard();
   // The tap that opened this page never presses a button on it.
   useState(() => guard.take());
@@ -95,9 +93,9 @@ export function LogExercise({ theme, rooms, from, unit, posting: begun = false, 
 
   return (
     <ShareFrame theme={theme} testID="log" back={back} backLabel={from ? home?.group.title : 'Back'} title="Log an exercise" bar={short}
-      button={posting ? `Save and post in ${place}` : 'Save to my history'} onPress={confirm} note={posting ? undefined : 'Only you will see it.'}
+      button={posting ? `Save and post in ${place}` : 'Save to my history'} text={posting ? `Save and post in ${whole(place)}` : undefined} onPress={confirm} note={posting ? undefined : 'Only you will see it.'}
       words={posting ? { value: note, change: setNote, label: 'Add a few words, if you like', limit: wordsLimit, focus: setWriting, testID: 'log-words' } : undefined}
-      sight={{ post, said }}>
+      sight={{ post, said, show: Number(posting) }}>
       <WorkoutLane ref={lane} color={theme.paper} accessibilityRole="radiogroup" accessibilityLabel="Exercise"
         style={{ marginHorizontal: -inset }} contentContainerStyle={[styles.marks, { paddingHorizontal: inset }]}>
         {exercises.map(item => (
@@ -120,10 +118,12 @@ export function LogExercise({ theme, rooms, from, unit, posting: begun = false, 
       <LogPost theme={theme} room={home} on={posting} change={setPosting}>
         {weighted && <ShareToggle theme={theme} label="Weights" spoken="Show the weights" on={weights} change={setWeights} />}
         <ShareSees theme={theme} name={home?.alias} weights={weights} hasWeights={weighted} one />
-        <Words theme={theme} role="strong">How it will look in the chat</Words>
-        <View ref={post} collapsable={false} style={{ marginHorizontal: (inset > block ? chat.gutter.wide : chat.gutter.narrow) - inset }}>
+        <View>
+        <PostHeading theme={theme}>How it will look</PostHeading>
+        <View ref={post} collapsable={false} style={{ marginHorizontal: (narrow ? chat.gutter.narrow : chat.gutter.wide) - inset }}>
           <WorkoutPost theme={theme} who="You" own when="Not sent yet" workout={trimmed(draft, { weights: weights && weighted, minutes: false })}
             words={note.trim() ? note : undefined} hint={writing ? 'Your words go here' : undefined} said={setSaid} preview arriving />
+        </View>
         </View>
       </LogPost>
     </ShareFrame>

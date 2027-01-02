@@ -9,7 +9,7 @@ import { useStudioFontScale } from '../../typeScale';
 import { usePressGuard } from '../../usePressGuard';
 import { useOutOfSight } from './ChatScroll';
 import { landed } from './HorizonGive';
-import { HorizonScroll, Opened } from './HorizonScroll';
+import { HorizonScroll } from './HorizonScroll';
 import { horizon, together } from './horizon.tokens';
 import type { ChatStart } from './index';
 import { Words } from './lettering';
@@ -64,6 +64,8 @@ export function Together({ theme, room, change, chat, short, under, sky, person,
   const [soon, gone] = [v3.space.s20, base + hills];
   const follow = { value: sky, at: [0, soon, base + hills / 2, gone, gone + under - horizon.slim.bar], to: [0, 1, 1, 2, landed] };
   const top = () => scroll.current?.scrollTo({ y: 0, animated: !reduced });
+  // A keyboard is up on a small phone.
+  const brief = writing && tall < together.dock.tight;
   const send = () => {
     if (!draft || !draft.feeling.trim() || !guard.take()) return;
     haptic('success');
@@ -93,14 +95,14 @@ export function Together({ theme, room, change, chat, short, under, sky, person,
       {!mine && asking && <View style={{ paddingHorizontal: padding }}>
         <TogetherCheckIn theme={theme} draft={draft} prepare={prepare} />
       </View>}
-      {(count > 0 || preparing) && <Opened when={preparing ? `${draft.own} ${draft.mark} ${writing} ${tall}` : null} style={styles.section}>
+      {(count > 0 || preparing) && <View style={styles.section}>
         <View style={{ paddingHorizontal: padding }}>
           <Words theme={theme} role="title">{night ? 'This evening’s answers' : 'This morning’s answers'}</Words>
           <Words theme={theme} color={theme.muted}>{`What people said to “${question}”`}</Words>
         </View>
-        <TogetherToday theme={theme} room={room} change={change} padding={padding} fresh={mine && mine.id !== before ? mine.id : undefined} draft={preparing ? draft : undefined} person={person}
+        <TogetherToday theme={theme} room={room} change={change} padding={padding} fresh={mine && mine.id !== before ? mine.id : undefined} draft={preparing ? draft : undefined} brief={brief} seen={`${draft?.own} ${draft?.mark} ${writing} ${tall}`} person={person}
           takeBack={() => { prepare(undefined); setTaken(mine); change(undoCheckIn(room)); top(); }} />
-      </Opened>}
+      </View>}
       <View style={[styles.section, { paddingHorizontal: padding }]}>
         <Words theme={theme} role="title">This week</Words>
         <TogetherWeek theme={theme} room={room} />
@@ -117,7 +119,7 @@ export function Together({ theme, room, change, chat, short, under, sky, person,
       </Rise>
     </HorizonScroll>
     {preparing && <View style={[styles.dock, { paddingHorizontal: padding, backgroundColor: theme.paper, borderColor: theme.line }]}>
-      <TogetherDock theme={theme} room={room} draft={draft} prepare={prepare} send={send} compact={writing && tall < together.dock.tight} focus={setWriting} />
+      <TogetherDock theme={theme} room={room} draft={draft} prepare={prepare} send={send} compact={brief} narrow={width < 365 || large} focus={setWriting} />
     </View>}
     </View>
     </KeyboardAvoidingView>

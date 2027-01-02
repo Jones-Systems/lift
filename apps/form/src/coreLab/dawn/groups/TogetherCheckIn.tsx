@@ -11,6 +11,7 @@ import { Words } from './lettering';
 import { ownWords, readers, type Answer, type Room } from './model';
 import { Faces } from './MessageCheer';
 import { Rise } from './motion';
+import { whole } from './ShareAudience';
 import { ShareDock } from './ShareDock';
 import { TogetherFeelings, TogetherPictures } from './TogetherFeelings';
 
@@ -36,33 +37,33 @@ export function TogetherCheckIn({ theme, draft, prepare }: { theme: Theme; draft
       <View>
         <Words theme={theme} role="title" style={styles.centered}>{question}</Words>
         <Words theme={theme} color={theme.muted} style={styles.centered}>
-          {own ? 'Pick a picture, then write your words below.' : 'Pick one to see how it will look. Nothing is sent yet.'}
+          {own ? 'Pick a picture, then write your words below.' : 'Pick one to try it. Nothing is sent yet.'}
         </Words>
       </View>
       {own ? <Rise key="own" distance={24}><TogetherPictures theme={theme} mark={draft.mark} choose={mark => prepare({ ...draft, mark })} /></Rise>
         : <TogetherFeelings theme={theme} label={question} feeling={draft?.feeling} choose={answer => prepare({ ...answer, note: draft?.note })} />}
-      {own ? <Pill theme={theme} icon="arrow-left" label="Back to the four" onPress={() => prepare(undefined)} />
+      {own ? <Pill theme={theme} icon="arrow-left" label="Back to the four answers" onPress={() => prepare(undefined)} />
         : <Pill theme={theme} icon="pencil" label="Write your own" onPress={() => prepare(blank)} />}
     </View>
   );
 }
 
 /** Comes up once there is an answer to send: a field for the words, who will see it, and the one button that sends it. */
-export function TogetherDock({ theme, room, draft, prepare, send, compact, focus }: {
-  theme: Theme; room: Room; draft: Draft; prepare(draft: Draft | undefined): void; send(): void; compact: boolean; focus(on: boolean): void;
+export function TogetherDock({ theme, room, draft, prepare, send, compact, narrow, focus }: {
+  theme: Theme; room: Room; draft: Draft; prepare(draft: Draft | undefined): void; send(): void; compact: boolean; narrow: boolean; focus(on: boolean): void;
 }) {
   const { faces, names } = readers([room]);
   const { own } = draft;
   const off = own && !draft.feeling.trim() ? 'Write a few words first.' : undefined;
   return (
-    <ShareDock theme={theme} testID="crew-check-in" button={`Check in with ${room.group.title}`} onPress={send} off={off} compact={compact}
+    <ShareDock theme={theme} testID="crew-check-in" button={`Check in with ${room.group.title}`} text={`Check in with ${whole(room.group.title)}`} onPress={send} off={off} compact={compact}
       words={{
         value: (own ? draft.feeling : draft.note) ?? '', label: own ? 'How are you, in your own words?' : 'Add a few words, if you like',
         limit: own ? ownWords : 120, single: true, focus, change: text => prepare({ ...draft, [own ? 'feeling' : 'note']: text }), testID: 'check-in-words',
       }}
       note={(
         <View style={styles.readers}>
-          <Faces who={faces.slice(0, 4)} size={together.dock.face} ring={theme.paper} />
+          {!narrow && <Faces who={faces.slice(0, 4)} size={together.dock.face} ring={theme.paper} />}
           <Words theme={theme} role="note" color={theme.muted} style={styles.shrink}>{names ? `${names} will see it from ${room.alias}.` : `Nobody else is here yet. It will show as ${room.alias}.`}</Words>
           <PressFeedback accessibilityLabel="Never mind, don’t check in" onPress={() => prepare(undefined)} style={styles.stop}><Icon name="x" size={21} color={theme.muted} /></PressFeedback>
         </View>

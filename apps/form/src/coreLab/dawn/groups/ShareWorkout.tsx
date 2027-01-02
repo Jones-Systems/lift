@@ -1,19 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
+import { Icon } from '../../../features/shared/icons';
+import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Session } from '../../contract';
-import { Link } from '../../groups/ui';
 import { usePressGuard } from '../../usePressGuard';
 import { chat } from './chat.tokens';
 import { Words } from './lettering';
 import { fromSession, trimmed, type Room, type Unit } from './model';
 import type { Common } from './shared';
-import { audienceName, readersLine, ShareAudience, ShareLand } from './ShareAudience';
+import { audienceName, readersLine, ShareAudience, ShareLand, whole } from './ShareAudience';
 import { ShareFrame, useSharePage } from './ShareFrame';
 import { ShareOutside, ShareRecent, ShareSees, ShareTaken, ShareToggle } from './ShareParts';
 import { ShareSent } from './ShareSent';
 import { shareArt as art } from './workout.tokens';
-import { WorkoutPost } from './WorkoutPost';
+import { PostHeading, WorkoutPost } from './WorkoutPost';
 
 /** Where it goes and what goes with it. Time and weights are left out until someone turns them on. */
 export type ShareChoice = { rooms: string[]; weights: boolean; minutes: boolean; note?: string };
@@ -50,7 +51,7 @@ export function ShareWorkout(props: ShareWorkoutProps) {
 function Choose({ theme, rooms, from, unit, session, recent, pick, recap, draft, done, send, undo, taken, putBack, see, discover, back, outside }: ShareWorkoutProps & {
   session: Session; recent: Session[]; pick(id: string): void;
 }) {
-  const { inset, short, large } = useSharePage();
+  const { inset, short, narrow } = useSharePage();
   const guard = usePressGuard();
   // The tap that opened this page never presses a button on it.
   useState(() => guard.take());
@@ -63,6 +64,8 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, draft,
   const [settled, settle] = useState(false);
   const [writing, setWriting] = useState(false);
   const [said, setSaid] = useState(0);
+  // A switch was turned: what it did to the post comes into view.
+  const [show, turned] = useState(0);
   const post = useRef<View>(null);
   const full = useMemo(() => fromSession(session, unit), [session, unit]);
   const shown = useMemo(() => trimmed(full, { weights, minutes }), [full, weights, minutes]);
@@ -105,19 +108,24 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, draft,
     if (!guard.take()) return;
     if (there) see(there.group.id); else if (picks.length) send(session, { rooms: picks, weights, minutes, note: note.trim() || undefined });
   };
-  const gutter = large || inset < art.block + 1 ? chat.gutter.narrow : chat.gutter.wide;
+  const gutter = narrow ? chat.gutter.narrow : chat.gutter.wide;
   const single = !picking && home;
   return (
     <ShareFrame theme={theme} testID="share" back={back} backLabel={backLabel} onPress={confirm}
       header={single && <ShareLand theme={theme} room={home} short={short} />}
-      trailing={single && rooms.length > 1 && <View style={styles.change}><Link theme={theme} label="Change crew" icon="users-round" onPress={() => { settle(true); setPicking(true); }} /></View>}
-      button={there ? 'See it in the chat' : picks.length ? `Send to ${place}` : 'Send to a crew'} icon={there ? 'message-square' : undefined}
+      trailing={single && rooms.length > 1 && (
+        <PressFeedback accessibilityLabel="Change crew" accessibilityHint="You can pick another one, or more than one." onPress={() => { settle(true); setPicking(true); }} style={styles.change}>
+          {!narrow && <Icon name="users-round" size={19} color={theme.action} />}
+          <Words theme={theme} role="strong" color={theme.action}>{narrow ? 'Change' : 'Change crew'}</Words>
+        </PressFeedback>
+      )}
+      button={there ? 'See it in the chat' : picks.length ? `Send to ${place}` : 'Send to a crew'} text={!there && picks.length ? `Send to ${audienceName(rooms, picks, whole)}` : undefined} icon={there ? 'message-square' : undefined}
       off={!there && !picks.length ? 'Pick a crew above first, so it has somewhere to go.' : undefined}
       words={there ? undefined : { value: note, change: setNote, label: 'Add a few words, if you like', limit: wordsLimit, focus: setWriting, testID: 'share-words' }}
-      sight={{ post, said }}>
+      sight={{ post, said, show }}>
       <View style={styles.who}>
         {toTaken}
-        <Words theme={theme} role="title" style={styles.headline}>{title}</Words>
+        <Words theme={theme} role="title" style={[styles.headline, short && styles.shorter]}>{title}</Words>
         <Words theme={theme} color={theme.muted}>
           {there ? 'You can take it back from the chat whenever you like. Or pick another workout.' : picks.length ? readersLine(goes) : 'You can pick more than one.'}
         </Words>
@@ -128,14 +136,14 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, draft,
         <View style={styles.see}>
           <Words theme={theme} role="strong">Also show</Words>
           <View style={styles.toggles}>
-            {!!full.minutes && <ShareToggle theme={theme} label="Time" spoken="Show how long it took" on={minutes} change={setMinutes} />}
-            {heavy >= 0 && <ShareToggle theme={theme} label="Weights" spoken="Show the weights" on={weights} change={setWeights} />}
+            {!!full.minutes && <ShareToggle theme={theme} label="Time" spoken="Show how long it took" on={minutes} change={on => { setMinutes(on); turned(show + 1); }} />}
+            {heavy >= 0 && <ShareToggle theme={theme} label="Weights" spoken="Show the weights" on={weights} change={on => { setWeights(on); turned(show + 1); }} />}
           </View>
           <ShareSees theme={theme} name={names.size === 1 ? [...names][0] : undefined} time={minutes} weights={weights} hasTime={!!full.minutes} hasWeights={heavy >= 0} />
         </View>
       )}
-      <View style={styles.see}>
-        <Words theme={theme} role="strong">{there ? 'This is what they have' : 'How it will look in the chat'}</Words>
+      <View>
+        <PostHeading theme={theme}>{there ? 'What they have' : 'How it will look'}</PostHeading>
         <View ref={post} collapsable={false} style={{ marginHorizontal: gutter - inset }}>
           <WorkoutPost key={session.id} theme={theme} who="You" own when={have ? have.when : 'Not sent yet'} workout={have?.workout ?? shown} words={have ? have.text : note.trim() ? note : undefined}
             hint={writing && !have ? 'Your words go here' : undefined} said={setSaid} preview={!have} arriving focus={weights ? heavy : undefined} beat={picks.length} />
@@ -148,8 +156,9 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, draft,
 
 const styles = StyleSheet.create({
   headline: { fontSize: art.headline, lineHeight: art.headlineLead, letterSpacing: art.headlineTrack },
+  shorter: { fontSize: art.barTitle, lineHeight: art.barTitleLead },
+  change: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6, minHeight: v3.size.pt46, minWidth: v3.size.pt46 },
   who: { gap: art.close },
   see: { gap: art.gap },
   toggles: { flexDirection: 'row', flexWrap: 'wrap', gap: art.gap },
-  change: { paddingHorizontal: v3.space.s12 },
 });
