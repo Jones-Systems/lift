@@ -8,7 +8,8 @@ import { soreNames } from '../../whole/core/care';
 import { nameOf, plural } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
-import { Tap, Txt } from '../../whole/kit';
+import { Tap } from '../../whole/kit';
+import { Txt } from './Txt';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { movements } from '../../movements';
@@ -18,7 +19,7 @@ import { k } from './tokens';
 
 export function More(_: { p: Params }) {
   const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [a] = useAccount(), r = keepOf(s), sore = soreNames(s), { profile, prefs } = s, [lead = 'calf-raise', ...rest] = picks(s, [...s.favorites, 'goblet-squat', 'sit-to-stand', 'wall-push-up', 'bicep-curl', 'calf-raise'], 5), sign = (i: number) => rest[i] ?? lead;
-  const places = [{ id: 'library', word: 'Movements', pic: sign(0), sub: `${movements.length} to look through` }, { id: 'snacks', word: 'Short', pic: sign(1), sub: 'Short sessions, 2 to 5 minutes' }, { id: 'body', word: 'Body', pic: 'calf-raise', sub: 'Sore, unwell, health numbers' }, { id: 'goals', word: 'Goals', pic: sign(2), sub: 'What you want to do well' }, { id: 'learn', word: 'Learn', pic: sign(3), sub: 'Short reads' }];
+  const places = [{ id: 'library', word: 'Moves', pic: sign(0), sub: `${movements.length} to look through` }, { id: 'snacks', word: 'Short', pic: sign(1), sub: 'Short sessions, 2 to 5 minutes' }, { id: 'body', word: 'Body', pic: 'calf-raise', sub: 'Sore, unwell, health numbers' }, { id: 'goals', word: 'Goals', pic: sign(2), sub: 'What you want to do well' }, { id: 'learn', word: 'Learn', pic: sign(3), sub: 'Short reads' }];
   const text = prefs.text === 'standard' ? 'Text size, colors, rest, units' : `${textName(prefs.text)} text, ${profile.units === 'kg' ? 'kilograms' : 'pounds'}`;
   return <Board testID="more" title={profile.name || 'More'} line={s.sessions.length ? `${plural(s.sessions.length, 'workout')} ${a.way ? 'kept in your account' : 'kept on this phone only'}` : undefined} scene={{ id: lead, title: nameOf(lead), line: s.favorites[0] === lead ? 'Your favorite' : 'One to try' }} acts={{ tap: () => go('movement', { id: lead }), tapLabel: `Open ${nameOf(lead)}` }}
     under={<View style={styles.crowd}>{places.map((x) => <Tap key={x.id} testID={`more-${x.id}`} label={`${x.word}. ${x.sub}`} onPress={() => go(x.id)} style={styles.one}><Pic id={x.pic} box={narrow || roomy ? k.figureSmall : k.figure} plain playing={false} /><Txt role={narrow ? 'caption' : 'bodyStrong'} numberOfLines={1} maxFontSizeMultiplier={narrow ? 1.1 : 1.2}>{x.word}</Txt></Tap>)}</View>}>

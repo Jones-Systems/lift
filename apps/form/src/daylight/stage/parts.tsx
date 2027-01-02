@@ -4,7 +4,8 @@ import { ScrollView, View } from 'react-native';
 import { nameOf, sayAmount, sayLoad, saySet } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { SetGoal } from '../../whole/core/types';
-import { Icon, Tap, Txt } from '../../whole/kit';
+import { Icon, Tap } from '../../whole/kit';
+import { Txt } from './Txt';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { k, sizes } from './tokens';
@@ -24,12 +25,12 @@ export function Lineup({ ids, at, onPick, done, testID = 'lineup', label }: { id
 
 /** Two days beside each other, set by set, so a change can be seen. With large text they go under each other. */
 export function SetTable({ id, sets, title, then, now }: { id: string; sets: readonly SetGoal[]; title: string; then?: { title: string; sets: readonly SetGoal[] } | null; /** The set that comes next. */ now?: number }) {
-  const styles = useStyles(), { s } = useForm(), { roomy } = useLook(), say = (x?: SetGoal) => (x ? saySet(x, id, s.profile.units) : '');
+  const styles = useStyles(), { s } = useForm(), { roomy, narrow } = useLook(), both = narrow && !!then, say = (x?: SetGoal) => (x ? saySet(x, id, s.profile.units) : '');
   if (roomy) return <View style={styles.stack}>{[{ title, sets }, ...(then ? [then] : [])].map((part) => <View key={part.title} style={styles.pile}><Txt role="meta" tone="soft">{part.title}</Txt>{part.sets.map((x, i) => <Txt key={i} role="bodyStrong" digits>{`Set ${i + 1}: ${say(x)}`}</Txt>)}</View>)}</View>;
   return <View style={styles.pile}>
     <View style={styles.cols}><View style={styles.setName} /><Txt role="meta" tone="soft" style={styles.col}>{title}</Txt>{then ? <Txt role="meta" tone="soft" style={styles.col}>{then.title}</Txt> : null}</View>
     {Array.from({ length: Math.max(sets.length, then?.sets.length ?? 0) }, (_, i) => <View key={i} accessible accessibilityLabel={[`Set ${i + 1}`, sets[i] ? `${title}: ${say(sets[i])}` : '', then?.sets[i] ? `${then.title}: ${say(then.sets[i])}` : ''].filter(Boolean).join('. ')} style={[styles.cols, styles.line]}>
-      <Txt role="meta" tone={i === now ? 'action' : 'soft'} digits style={styles.setName}>{`Set ${i + 1}`}</Txt><Txt role="bodyStrong" digits style={styles.col}>{say(sets[i])}</Txt>{then ? <Txt role="body" tone="soft" digits style={styles.col}>{say(then.sets[i])}</Txt> : null}</View>)}
+      <Txt role="meta" tone={i === now ? 'action' : 'soft'} digits style={styles.setName}>{`Set ${i + 1}`}</Txt><Txt role={both ? 'meta' : 'bodyStrong'} digits style={styles.col}>{say(sets[i])}</Txt>{then ? <Txt role={both ? 'meta' : 'body'} tone="soft" digits style={styles.col}>{say(then.sets[i])}</Txt> : null}</View>)}
   </View>;
 }
 

@@ -7,7 +7,8 @@ import { addMove, countSets, moveWorkout, nameOf, nextWorkout, plural, removeMov
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params, PlannedMove, Workout } from '../../whole/core/types';
-import { Button, Buttons, Chip, Chips, Icon, Note, Tap, Txt } from '../../whole/kit';
+import { Button, Buttons, Chip, Chips, Icon, Note, Tap } from '../../whole/kit';
+import { Txt } from './Txt';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Board, Hair, Part } from './Board';
@@ -46,6 +47,7 @@ function Day({ date, days, testID, first = 0, raised }: { date: string; days?: R
   const when = days ? shortDate(date) : sayDay(date).includes(',') ? sayDay(date) : `${sayDay(date)}, ${shortDate(date)}`, total = done ? totalLifted(done.moves) : 0;
   if (!w || !m) return <Board testID={testID} title="No workout" line={when} under={days} scene={{ id: 'calf-raise', pose: 'stands', title: today ? 'Rest today' : 'A day off', line: next ? `Next is ${next.name}, ${sayWhen(next.date)}` : undefined }}
     foot={date >= TODAY && free.length ? <Button kind="quiet" testID="bring" label={`Move ${free[0].name} here`} onPress={() => change(`${free[0].name} is now on ${longDay(date)}.`, (f) => moveWorkout(f, free[0].id, date))} /> : next ? <Button kind="quiet" label={`See ${next.name}`} onPress={() => go('day', { id: next.id })} /> : undefined}>
+    {date >= TODAY && !s.profile.onHold ? <Lines><Line testID="add-here" title="Plan a new workout here" sub={`For ${sayDay(date)}`} onPress={() => go('add-workout', { date })} /></Lines> : null}
     {date >= TODAY && free.length > 1 ? <Part title="Or bring another one here"><Lines>{free.slice(1).map((x) => <Line key={x.id} testID={`bring-${x.id}`} left={<Pic id={x.moves[0].id} plain playing={false} />} title={x.name} sub={`Now on ${sayDay(x.date)}`} onPress={() => change(`${x.name} is now on ${longDay(date)}.`, (f) => moveWorkout(f, x.id, date))} />)}</Lines></Part> : null}
   </Board>;
   return <Board testID={testID} title={w.name} line={[when, w.time, done ? (total ? `${total.toLocaleString('en-US')} lb lifted` : '') : tight && days ? '' : `${w.minutes} minutes`].filter(Boolean).join(', ')} level={level} onLevel={setLevel}

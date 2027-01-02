@@ -7,7 +7,8 @@ import { L } from '../../variants/a/theme';
 import { nameOf, pause } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Route, TabId } from '../../whole/core/types';
-import { Arrive, Icon, IconButton, Tap, Txt } from '../../whole/kit';
+import { Arrive, Icon, IconButton, Tap } from '../../whole/kit';
+import { Txt } from './Txt';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { SpotContext } from '../../whole/place';
 import { points } from '../../whole/areas/snacks/tokens';
@@ -21,7 +22,7 @@ import { Actor, Rings, useWarm } from './Actor';
 import { Changed } from './Board';
 import { Coach } from './Coach';
 import { Handle, Higher, Marks, PLACES, Places, Trail, WayBack } from './Edge';
-import { boundsOf, centerIn, closeTo, standIn, type Spot } from './fit';
+import { boundsOf, centerIn, closeTo, standIn, type Box, type Spot } from './fit';
 import { pointed, seenAt, STANDS, type Where } from './joints';
 import { StageContext, type Acts, type Level, type Post, type Slot } from './scene';
 import { k, sizes, turnTo } from './tokens';
@@ -35,6 +36,8 @@ const clamp = (n: number, least: number, most: number) => Math.max(least, Math.m
 
 /** The first launch stands on the same stage, with its own edge, its own round button, and one board at a time. */
 export type Opening = { body: ReactNode; edge: ReactNode; corner: ReactNode };
+/** These have their own way on, so no second one is drawn. */
+const CLOSES = new Set(['workout', 'finish', 'live-lock', 'broken', 'deleted', 'signed-out', 'old-version']);
 export function Frame({ own, opening }: { /** This version's screens: they stand on a Board. Others are borrowed and take the whole panel. */ own: ReadonlySet<string>; opening?: Opening }) {
   const { s, home, back, go, coach, hush, set } = useForm(), { nav, live } = s, { calm, short, roomy } = useLook(), styles = useStyles(), { width: W, height: H } = useWindowDimensions();
   const covered = !opening && nav.covers.length > 0, over = !opening && (!!nav.sheet || nav.coach), slot: Slot = over ? 'sheet' : 'main', stack = covered ? nav.covers : nav.stacks[nav.tab], route = nav.sheet ?? stack[stack.length - 1], mine = !!opening || nav.coach || own.has(route.name);
@@ -74,14 +77,21 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
   const [wings, setWings] = useState<readonly [string | null, string | null]>([wanted, null]), [on, setOn] = useState<0 | 1>(0), other = on === 0 ? 1 : 0, cast = wings[on] ?? wanted, [light] = useState(() => [new Animated.Value(1), new Animated.Value(0)] as const), [slides] = useState(() => [new Animated.Value(0), new Animated.Value(0)] as const), spots = useRef<(View | null)[]>([null, null]), slide = slides[on], shown = light[on], body = turns[on], { turn, face, stop } = body, leaving = useRef(scene); if (scene && cast === wanted) leaving.current = scene; const acting = cast === wanted ? scene : leaving.current;
   const bar = opening ? (scene?.brand && !(short && roomy) ? 'brand' : null) : live && covered && route.name === 'workout' ? 'pause' : live && !covered ? 'return' : scene?.brand && !short && !roomy ? 'brand' : null, sayTop = TOP + (bar ? k.strip - 2 : space.s4), sayWide = W - size.gutter - (bar ? size.gutter : k.right);
   const one = scene?.near && cast === wanted ? scene.marks?.find((m) => m.on) : undefined, near = one ? JSON.stringify({ place: one.place, side: one.side, face: scene?.face ?? turnTo.front }) : null;
+  // The button that turns them stands at the end of the words, or under them when large words on a small phone leave no room there.
+  const turnLow = short && roomy && !!bar, turnTop = turnLow || say.w > W - size.gutter * 3 - sizes.round.width ? sayTop + head : top;
   const placesOf = useCallback((id: string, near: string | null) => {
-    const box = boundsOf(id, BW, BOX), at = (l: Level): Spot => l === 'full' ? centerIn(box, BW, BOX, { left: size.gutter, top: top + k.edge, side: k.mini })
-      : standIn(box, BW, BOX, { left: k.side, right: W - k.side, ceiling: sayTop + (l === 'half' ? head * k.say.half : say.h) + k.air, floor: H - heights[l] - k.air });
+    // Under the words. On a small phone beside them instead, when that leaves the person more room.
+    const stand = (box: Box, by: number, floor: number) => {
+      const under = { left: k.side, right: W - k.side, ceiling: sayTop + (by < 1 ? head * by : say.h) + k.air, floor }, left = size.gutter + say.w * by + k.air; if (!short || !say.w) return standIn(box, BW, BOX, under);
+      return [under, { left, right: W - k.right, ceiling: sayTop + k.air, floor }, { left, right: W - k.side, ceiling: (turnLow ? top : turnTop + size.target) + k.air, floor }].filter((r) => r.right - r.left > k.slim && r.floor > r.ceiling).map((r) => standIn(box, BW, BOX, r)).reduce((best, x) => (x.scale > best.scale * 1.1 ? x : best), standIn(box, BW, BOX, under));
+    };
+    const box = boundsOf(id, BW, BOX), at = (l: Level): Spot => l === 'full' ? centerIn(box, BW, BOX, { left: size.gutter, top: top + k.edge, side: short ? k.miniShort : k.mini })
+      : stand(box, l === 'half' ? k.say.half : 1, H - heights[l] - k.air);
     const mark = near ? (JSON.parse(near) as Where & { face: number }) : null, seen = mark ? seenAt(BW, BOX, mark.face, [mark]) : []; if (!seen.length) return { low: at('low'), half: at('half'), full: at('full') };
     // Close to one place: it stands right of the middle, where the words are not.
     const aim = { x: seen.reduce((n, m) => n + m.x, 0) / seen.length, y: seen.reduce((n, m) => n + m.y, 0) / seen.length }, by = (l: Level) => closeTo(aim, BW, BOX, { x: W * k.nearX, y: (sayTop + H - heights[l]) / 2 + k.air * 2 }, k.near);
     return { low: by('low'), half: by('half'), full: at('full') };
-  }, [BOX, BW, H, W, head, heights, say.h, sayTop, top]);
+  }, [BOX, BW, H, W, head, heights, say.h, say.w, sayTop, short, top, turnLow, turnTop]);
   const places = useMemo(() => placesOf(cast, near), [cast, near, placesOf]), coming = wings[other], placesThen = useMemo(() => (coming ? placesOf(coming, null) : places), [coming, places, placesOf]);
   const follow = (at: typeof places, read: (spot: Spot) => number) => h.interpolate({ inputRange: [low, half, full], outputRange: [read(at.low), read(at.half), read(at.full)], extrapolate: 'clamp' });
   const up = useMemo(() => h.interpolate({ inputRange: [half, full], outputRange: [0, 1], extrapolate: 'clamp' }), [full, h, half]);
@@ -141,7 +151,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     if (a.point) { const where = pointed(seenAt(BW, BOX, turn.value), px, py, BOX, hit); if (where) a.point(where); } else if (hit) a.pick?.(hit);
   };
   const smaller = () => { acts.current[slot]?.setLevel(levels.includes('low') && (level === 'half' || !levels.includes('half')) ? 'low' : levels.includes('half') ? 'half' : 'low'); }, last = level === 'full' || levels[levels.length - 1] === level;
-  const sayScale = h.interpolate({ inputRange: [low, half, full], outputRange: [1, k.say.half, k.say.full], extrapolate: 'clamp' }), sayX = h.interpolate({ inputRange: [low, half, full], outputRange: [0, (-sayWide * (1 - k.say.half)) / 2, (-sayWide * (1 - k.say.full)) / 2], extrapolate: 'clamp' }), sayY = h.interpolate({ inputRange: [low, half, full], outputRange: [0, (-say.h * (1 - k.say.half)) / 2, (-say.h * (1 - k.say.full)) / 2], extrapolate: 'clamp' });
+  const sayScale = h.interpolate({ inputRange: [low, half, full], outputRange: [1, k.say.half, k.say.full], extrapolate: 'clamp' }), sayX = h.interpolate({ inputRange: [low, half, full], outputRange: [0, (-(say.w || sayWide) * (1 - k.say.half)) / 2, (-(say.w || sayWide) * (1 - k.say.full)) / 2], extrapolate: 'clamp' }), sayY = h.interpolate({ inputRange: [low, half, full], outputRange: [0, (-say.h * (1 - k.say.half)) / 2, (-say.h * (1 - k.say.full)) / 2], extrapolate: 'clamp' });
   const warm = useWarm(scene?.warm ?? 0, calm), spot = { top: space.s4, bottom: BOTTOM + space.s4 }, arrive = (inside: React.ReactNode) => <Arrive rise={14} style={StyleSheet.absoluteFill}>{inside}</Arrive>, tabs = nav.stacks[nav.tab];
   const word = (r: Route) => (r.name === 'day' && s.workouts.find((w) => w.id === r.p.id)?.name) || wordFor(r), label = nav.sheet || nav.coach ? word(stack[stack.length - 1]) : stack.length > 1 ? word(stack[stack.length - 2]) : '', away = live?.pausedAt ?? Date.now();
 
@@ -149,7 +159,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     <View style={[styles.light, { height: Math.round(H * 0.8) }]}><Glow sun y={0.52} /><Animated.View pointerEvents="none" style={[styles.fill, { opacity: warm }]}><Glow from="sun" to="glow" end="sun" sun y={0.52} /></Animated.View></View>
     <View {...pans.stage} style={[styles.fill, FREE]}><Pressable testID="stage" accessible={!!acts.current[seat]?.tap} accessibilityRole={acts.current[seat]?.tap ? 'button' : undefined} accessibilityLabel={acts.current[seat]?.tapLabel} onPress={touched} style={styles.fill} /></View>
     {scene ? <Animated.View pointerEvents="none" onLayout={(e) => { const { width: w, height: n } = e.nativeEvent.layout; setSay((old) => (Math.abs(old.h - n) < 1 && old.w === w ? old : { w, h: n })); }} accessibilityLiveRegion="polite" testID="stage-words"
-      style={[styles.say, near ? styles.over : null, { top: sayTop, width: sayWide, opacity: bar ? up.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) : 1, transform: [{ translateX: sayX }, { translateY: sayY }, { scale: sayScale }] }]}>
+      style={[styles.say, near ? styles.over : null, { top: sayTop, maxWidth: sayWide, opacity: bar ? up.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) : 1, transform: [{ translateX: sayX }, { translateY: sayY }, { scale: sayScale }] }]}>
       <Txt role={scene.number ? (short || roomy ? 'pageTitle' : 'stat') : short || roomy ? 'sectionTitle' : 'pageTitle'} digits={scene.number} numberOfLines={2} maxFontSizeMultiplier={short ? k.titleMost : undefined} testID="stage-title" onLayout={(e) => { const n = e.nativeEvent.layout.height; if (n) setHead(n); }}>{scene.title}</Txt>
       {scene.line && !(roomy && short) ? <Animated.View style={{ opacity: h.interpolate({ inputRange: [low, low + (half - low) * 0.6], outputRange: [1, 0], extrapolate: 'clamp' }) }}><Txt role={short ? 'meta' : 'body'} tone="soft" numberOfLines={2}>{scene.line}</Txt></Animated.View> : null}
     </Animated.View> : null}
@@ -157,7 +167,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     <StageContext.Provider value={stage}>
       <Animated.View {...pans.panel} testID="panel" style={[styles.panel, !mine && styles.plain, { height: h }]}>
         <View {...pans.edge} style={[styles.edge, FREE]}>
-          {opening ? opening.edge : over ? <WayBack word={label} testID="sheet-close" onBack={back} /> : now?.trail && live ? <Trail live={live} acts={acts.current.main?.trail} /> : now?.marks ? <Marks {...now.marks} /> : stack.length > 1 && mine ? <WayBack word={label} testID="back" onBack={back} /> : covered || stack.length > 1 ? <Handle /> : <Places at={nav.tab} onGo={goPlace} />}
+          {opening ? opening.edge : over ? <WayBack word={label} testID="sheet-close" onBack={back} /> : now?.trail && live ? <Trail live={live} acts={acts.current.main?.trail} /> : now?.marks ? <Marks {...now.marks} /> : stack.length > 1 && mine ? <WayBack word={label} testID="back" onBack={back} /> : covered && mine && !CLOSES.has(route.name) ? <WayBack word={word(tabs[tabs.length - 1])} testID="back" onBack={back} />: covered || stack.length > 1 ? <Handle /> : <Places at={nav.tab} onGo={goPlace} />}
           {levels.length > 1 ? <Higher level={level} last={last} onPress={() => (last ? acts.current[slot]?.setLevel(levels[0]) : acts.current[slot]?.setLevel(levels[levels.indexOf(level) + 1]))} /> : null}
         </View>
         <Animated.View style={[styles.grow, DOWN, { transform: [{ translateX: sway }], opacity: sway.interpolate({ inputRange: [-120, 0, 120], outputRange: [0.25, 1, 0.25], extrapolate: 'clamp' }) }]}>
@@ -184,7 +194,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
       <View style={styles.stripEnd}>{bar === 'pause' ? <IconButton bare icon="settings-2" label="Change this workout" testID="change" onPress={() => go('change')} /> : null}
         {opening ? opening.corner : <Tap testID="coach-button" label="Coach. Talk or type" chosen={nav.coach} onPress={() => coach(!nav.coach)} down={styles.coachDown} style={styles.coach}><Icon name="message-circle" tone="onAction" /></Tap>}</View>
     </View>
-    {scene && scene.pose !== 'stands' && !acts.current[seat]?.walk && level !== 'full' ? <View style={[styles.turnSpot, { top: roomy ? sayTop + head : top }]}><Tap testID="turn" label="Turn the person" onPress={() => body.nudge()} style={styles.turn}><Icon name="rotate-cw" /></Tap></View> : null}
+    {scene && scene.pose !== 'stands' && !acts.current[seat]?.walk && level !== 'full' ? <View style={[styles.turnSpot, turnLow && styles.turnLow, { top: turnTop }]}><Tap testID="turn" label="Turn the person" onPress={() => body.nudge()} style={styles.turn}><Icon name="rotate-cw" /></Tap></View> : null}
   </View>;
 }
 /** The time since the start, kept to itself so nothing else draws again each second. */
@@ -202,14 +212,14 @@ function Pointed({ scene, at, w, wide: bw, box }: { scene: { part: keyof typeof 
     <View style={[styles.tag, left ? styles.tagLeft : styles.tagRight]}><Txt role="bodyStrong">{scene.name}</Txt><Txt role="meta" digits>{scene.count}</Txt></View></View>;
 }
 
-const useStyles = makeStyles(({ c }) => ({
+const useStyles = makeStyles(({ c, short }) => ({
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, grow: { flex: 1 }, light: { position: 'absolute', top: 0, left: 0, right: 0 },
   say: { position: 'absolute', left: size.gutter, gap: space.s2 }, actor: { position: 'absolute', left: 0, top: 0 }, clip: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' }, over: { zIndex: 1 },
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.panel, borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, overflow: 'hidden', ...lift.high }, plain: { backgroundColor: c.page }, edge: { height: k.edge, flexDirection: 'row' }, sheet: { backgroundColor: c.panel },
   borrowed: { paddingHorizontal: size.gutter, paddingBottom: space.s12 }, note: { position: 'absolute', left: size.gutter, right: size.gutter, bottom: BOTTOM + space.s8 },
-  square: { position: 'absolute', left: size.gutter, top: k.edge, width: k.mini, height: k.mini, borderRadius: k.square, backgroundColor: c.stage }, squareTap: { position: 'absolute', left: size.gutter, width: k.mini, height: k.mini, borderRadius: k.square },
+  square: { position: 'absolute', left: size.gutter, top: k.edge, width: short ? k.miniShort : k.mini, height: short ? k.miniShort : k.mini, borderRadius: k.square, backgroundColor: c.stage }, squareTap: { position: 'absolute', left: size.gutter, width: short ? k.miniShort : k.mini, height: short ? k.miniShort : k.mini, borderRadius: k.square },
   strip: { position: 'absolute', top: TOP - space.s2, left: size.gutter, right: size.gutter, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, stripEnd: { flexDirection: 'row', gap: space.s4 },
-  coach: { ...sizes.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }, coachDown: { backgroundColor: c.actionDown }, turnSpot: { position: 'absolute', right: size.gutter }, turn: { ...sizes.round, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
+  coach: { ...sizes.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }, coachDown: { backgroundColor: c.actionDown }, turnSpot: { position: 'absolute', right: size.gutter }, turnLow: { right: undefined, left: size.gutter }, turn: { ...sizes.round, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
   pausing: { ...sizes.pausing, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingRight: space.s16, flexShrink: 1 }, returning: { backgroundColor: c.action, paddingLeft: space.s16, gap: space.s8 }, pause: { flexDirection: 'row', ...sizes.pause }, pauseBar: { ...sizes.pauseBar, backgroundColor: c.ink },
   pointed: { position: 'absolute', left: 0, right: 0, height: 0 }, lead: { position: 'absolute', ...sizes.lead, backgroundColor: c.ink }, leadDot: { position: 'absolute', ...sizes.leadDot, backgroundColor: c.ink }, dotRight: { right: -sizes.leadDot.width / 2 }, dotLeft: { left: -sizes.leadDot.width / 2 },
   tag: { position: 'absolute', ...sizes.tag, bottom: -space.s20 }, tagLeft: { left: size.gutter }, tagRight: { right: size.gutter, alignItems: 'flex-end' as const },

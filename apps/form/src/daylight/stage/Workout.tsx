@@ -5,10 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import { View, type ScrollView } from 'react-native';
 import { callOutAt, slowFor, slowLength, useLiveCoach } from '../../whole/areas/people/live';
 import { cuesFor, lastTime, nameOf, perSide, sayAmount, sayLoad, sayMove, saySet } from '../../whole/core/facts';
-import { longDay, shortDate } from '../../whole/core/dates';
+import { longDay, shortDate, shortDay } from '../../whole/core/dates';
 import { useForm } from '../../whole/core/store';
 import type { Params, SetGoal } from '../../whole/core/types';
-import { Button, Buttons, Icon, IconButton, Tap, Txt } from '../../whole/kit';
+import { Button, Buttons, Icon, IconButton, Tap } from '../../whole/kit';
+import { Txt } from './Txt';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { warmUpFor } from '../../whole/areas/workout/moves';
@@ -28,8 +29,8 @@ export function Workout(_: { p: Params }) {
   const t = useTraining(), { home } = useForm(), { showing } = useSpot(), { live, paused, held, resume } = t;
   // Coming back to a paused workout carries on with it.
   useEffect(() => { if (showing && paused && !held) resume(); }, [held, paused, resume, showing]);
-  if (!live) return <Board testID="workout" title="No workout is open" line="Start one from Now or your week." foot={<Button label="Go to Now" onPress={() => home('today')} />} scene={{ id: 'calf-raise', pose: 'stands', title: 'Ready when you are' }} />;
-  if (!t.move) return <Board testID="workout" trail levels={['low']} title="That’s every set" line={live.name} scene={{ id: live.moves[live.moves.length - 1].id, title: 'All done', warm: 1, pose: 'settles' }} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
+  if (!live) return <Board testID="workout" title="No workout is open" line="Start one from Now or your week." foot={<Button testID="to-now" label="Go to Now" onPress={() => home('today')} />} scene={{ id: 'calf-raise', pose: 'stands', title: 'Ready when you are' }} />;
+  if (!t.move) return <Board testID="workout" trail held levels={['low']} title="That’s every set" line={live.name} scene={{ id: live.moves[live.moves.length - 1].id, title: 'All done', warm: 1, pose: 'settles' }} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
   return <Doing key={t.move.key} t={t} />;
 }
 
@@ -67,10 +68,10 @@ function Doing({ t }: { t: Training }) {
   const rest = !resting ? null : <View style={styles.peek}>{just && justId ? <Tap testID="fix-set" label={`Logged ${saySet(just, justId, units)}. Change it`} onPress={() => go('change', { part: 'sets' })} style={[styles.grow, styles.logged]}>{roomy ? null : <Icon name="check" tone="action" box={size.iconSmall} />}<Txt role="bodyStrong" digits style={styles.shrink}>{saySet(just, justId, units)}</Txt><Icon name="pencil" tone="soft" box={size.iconSmall} /></Tap> : <View style={styles.grow} />}<Button small kind="quiet" testID="more-rest" label={short || roomy ? '+30' : '30 sec more'} spoken="30 more seconds of rest" onPress={() => t.rest.more(30)} /></View>;
   return <Board testID="workout" trail levels={TWO} level={level} onLevel={(next) => { if (own) setUp(next === 'full'); else if (next === 'low') turns.showPerson(); else turns.showCues(); }} scene={scene} scroller={scroller}
     acts={{ trail: { at: away, go: (i) => setLook(i === live.at ? null : i) }, walk: own ? stepTo : undefined, tap: own ? () => setUp(true) : turns.showCues, tapLabel: `Show the cues for ${nameOf(seen.id)}` }}
-    title={full ? nameOf(seen.id) : undefined} line={full ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : where) : undefined}
+    title={full ? nameOf(seen.id) : undefined} line={full ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : tight ? undefined : where) : undefined}
     under={walking ? <Captions coach={coach} /> : coach.on ? <View style={styles.both}>{rest}<Talk coach={coach} /></View> : full ? undefined : away !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{past.length ? `${past.length} of ${seen.sets.length} sets done` : 'Coming up'}</Txt>{past.length ? <Button small kind="plain" icon="pencil" testID="fix-set" label="Change a set" onPress={() => go('change', { part: 'sets' })} style={styles.flat} /> : null}</View>
       : rest ?? (pace.sec !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{`${slow!.down} seconds down, ${slow!.up} up`}</Txt><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} /></View> : <FirstCue id={m.id} onPress={turns.showCues} onTalk={walk.can ? walk.start : undefined} />)}
-    foot={<View onLayout={(e) => { const n = e.nativeEvent.layout.height; if (away === null && n) setRoom(n); }} style={away === null ? null : [styles.away, { minHeight: room }]}>{away === null ? <Controls t={t} where={where} onLast={toLog} /> : <><Txt tone="soft">{past.length ? past.map((x, i) => `Set ${i + 1}: ${saySet(x, seen.id, units)}`).join('\n') : sayMove(seen, units)}</Txt><Button testID="back-to-set" label={`Back to ${name}`} onPress={() => setLook(null)} /></>}</View>}>
+    foot={<View onLayout={(e) => { const n = e.nativeEvent.layout.height; if (away === null && n) setRoom(n); }} style={away === null ? null : [styles.away, { minHeight: room }]}>{away === null ? <Controls t={t} where={where} onLast={() => { const last = lastTime(s, m.id); if (tight && last) go('session', { id: last.session, open: m.id }); else toLog(); }} /> : <><Txt tone="soft">{past.length ? past.map((x, i) => `Set ${i + 1}: ${saySet(x, seen.id, units)}`).join('\n') : sayMove(seen, units)}</Txt><Button testID="back-to-set" label={`Back to ${name}`} onPress={() => setLook(null)} /></>}</View>}>
     <Part><CueList id={seen.id} lit={coach.walk?.cue ?? undefined} />
       <View style={styles.tools}>{away === null && walk.can && !walking ? <Button small kind="quiet" icon="volume-2" testID="talk-me" label="Talk me through it" onPress={walk.start} /> : null}<Button small kind="plain" icon="pencil" testID="edit-cues" label="Edit cues" onPress={() => go('cues', { id: seen.id })} style={tight ? styles.flat : null} /></View></Part>
     <View onLayout={(e) => { logAt.current = e.nativeEvent.layout.y; }}><Before id={seen.id} sets={seen.sets} now={away === null ? live.set : undefined} /></View>
@@ -82,13 +83,13 @@ function Doing({ t }: { t: Training }) {
 /** One line to remember while the person still fills the stage, and Coach to talk through the rest. */
 function FirstCue({ id, onPress, onTalk }: { id: string; onPress: () => void; onTalk?: () => void }) {
   const { s } = useForm(), styles = useStyles(), { roomy, short } = useLook(), text = cuesFor(s, id).find((x) => !x.hidden)?.text; if (!text) return null;
-  return <View style={styles.cue}><Tap testID="peek" label={`Cues. ${text}`} hint="Shows every cue" onPress={onPress} style={[styles.grow, styles.logged]}><Txt role="bodyStrong" style={styles.shrink} numberOfLines={2} maxFontSizeMultiplier={short ? 1.5 : undefined}>{text}</Txt><Icon name="chevron-up" tone="action" /></Tap>
+  return <View style={styles.cue}><Tap testID="peek" label={`Cues. ${text}`} hint="Shows every cue" onPress={onPress} style={[styles.grow, styles.logged]}><Txt role="bodyStrong" style={styles.shrink} numberOfLines={3} maxFontSizeMultiplier={short ? 1.3 : undefined}>{text}</Txt>{roomy && short ? null : <Icon name="chevron-up" tone="action" />}</Tap>
     {!onTalk ? null : roomy || short ? <IconButton icon="volume-2" testID="talk-me-low" label="Talk me through it" onPress={onTalk} /> : <Button small kind="quiet" icon="volume-2" testID="talk-me-low" label="Talk me through it" onPress={onTalk} />}</View>;
 }
 /** All of last time, set by set with its day, then what today asks for. */
 function Before({ id, sets, now }: { id: string; sets: readonly SetGoal[]; now?: number }) {
-  const { s } = useForm(), last = lastTime(s, id);
-  return <Part title={last ? `Last time, ${longDay(last.date)}, ${shortDate(last.date)}` : 'Your first time'} testID="last-time">{last ? <SetTable id={id} sets={last.sets} title="You did" now={now} then={{ title: 'Today', sets }} /> : <SetTable id={id} sets={sets} title="Today" now={now} />}</Part>;
+  const { s } = useForm(), { narrow, roomy } = useLook(), last = lastTime(s, id);
+  return <Part title={last ? `Last time, ${narrow || roomy ? shortDay(last.date) : longDay(last.date)}, ${shortDate(last.date)}` : 'Your first time'} testID="last-time">{last ? <SetTable id={id} sets={last.sets} title="You did" now={now} then={{ title: 'Today', sets }} /> : <SetTable id={id} sets={sets} title="Today" now={now} />}</Part>;
 }
 /** All of last time in one line: "10, 10, 8 reps at 25 lb". */
 function shortLog(sets: readonly SetGoal[], id: string, units: 'lb' | 'kg'): string {
@@ -97,10 +98,10 @@ function shortLog(sets: readonly SetGoal[], id: string, units: 'lb' | 'kg'): str
 }
 /** The part that never moves: which set, the numbers, the button. */
 function Controls({ t, where, onLast }: { t: Training; where: string; onLast: () => void }) {
-  const { s, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), tight = short && roomy, live = t.live!, m = t.move!, units = s.profile.units, last = lastTime(s, m.id), [amount, ...unit] = sayLoad(t.draft, m.id, units).split(' '), [timed, setTimed] = useState(false), { hold } = t, key = `${m.key}-${live.set}`;
+  const { s, go } = useForm(), styles = useStyles(), { roomy, short, narrow } = useLook(), tight = short && roomy, live = t.live!, m = t.move!, units = s.profile.units, last = lastTime(s, m.id), [amount, ...unit] = sayLoad(t.draft, m.id, units).split(' '), [timed, setTimed] = useState(false), { hold } = t, key = `${m.key}-${live.set}`;
   useEffect(() => { setTimed(false); }, [key]);
   return <View testID="controls" style={styles.controls}>
-    <View style={styles.where}><Txt role="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={tight ? 1.4 : undefined}>{where}</Txt>{last ? <Tap testID="see-last" label={`Last time, ${longDay(last.date)}, ${shortDate(last.date)}: ${shortLog(last.sets, m.id, units)}. Show it`} onPress={onLast} style={styles.last}>{roomy ? <Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={tight ? 1.4 : undefined}>Last time</Txt> : <Txt role="meta" tone="action" digits numberOfLines={1} style={styles.shrink}>{`${shortDate(last.date)}: ${shortLog(last.sets, m.id, units)}`}</Txt>}</Tap> : roomy ? null : <Txt role="meta" tone="soft" numberOfLines={1} style={styles.shrink}>{t.loaded && !t.draft.load ? 'Start light, with reps to spare' : 'First time'}</Txt>}</View>
+    <View style={styles.where}><Txt role="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={tight ? 1.3 : undefined}>{where}</Txt>{last ? <Tap testID="see-last" label={`Last time, ${longDay(last.date)}, ${shortDate(last.date)}: ${shortLog(last.sets, m.id, units)}. Show it`} onPress={onLast} style={styles.last}>{roomy ? <Txt role="bodyStrong" tone="action" numberOfLines={1} maxFontSizeMultiplier={tight ? 1.3 : undefined}>Last time</Txt> : <Txt role="meta" tone="action" digits numberOfLines={1} style={styles.shrink}>{`${shortDate(last.date)}: ${narrow && last.sets[live.set] ? saySet(last.sets[live.set], m.id, units) : shortLog(last.sets, m.id, units)}`}</Txt>}</Tap> : roomy ? null : <Txt role="meta" tone="soft" numberOfLines={1} style={styles.shrink}>{t.loaded && !t.draft.load ? 'Start light, with reps to spare' : 'First time'}</Txt>}</View>
     <View style={[styles.dials, roomy && !tight && styles.tall]}>
       {t.timed ? <Dial tight={tight} testID="secs" label="seconds" unit="seconds" value={`${hold.on ? hold.left : t.draft.secs}`} less={t.lessTime} more={t.moreTime} lessOff={hold.on || (t.draft.secs ?? 0) <= 5} onType={() => go('seconds')} /> : <Dial tight={tight} testID="reps" label="reps" unit="reps" value={`${t.draft.reps ?? 0}`} less={t.lessReps} more={t.moreReps} lessOff={(t.draft.reps ?? 0) <= 1} onType={() => go('reps')} />}
       {t.loaded ? <Dial tight={tight} testID="load" label="weight" unit={t.draft.load ? unit.join(' ') : 'weight'} value={t.draft.load ? amount : 'Pick'} less={t.lessLoad} more={t.moreLoad} lessOff={!t.draft.load || t.draft.load <= 5} onType={() => go('weight')} /> : null}

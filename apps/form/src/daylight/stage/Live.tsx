@@ -31,7 +31,7 @@ export function useWalkThrough(coach: LiveCoach, id: string | undefined) {
 export function Captions({ coach }: { coach: LiveCoach }) {
   const styles = useStyles(), { roomy, short } = useLook(), w = coach.walk; if (!w) return null;
   return <View testID="walk" style={styles.box}>
-    <View accessibilityLiveRegion="polite">{w.cue && !roomy ? <Txt role="meta" tone="action" numberOfLines={1}>{w.cue}</Txt> : null}<Txt role={roomy || short ? 'bodyStrong' : 'button'} testID="walk-words">{w.words}</Txt></View>
+    <View accessibilityLiveRegion="polite">{w.cue && !roomy ? <Txt role="meta" tone="action" numberOfLines={1}>{w.cue}</Txt> : null}<Txt role={roomy || short ? 'bodyStrong' : 'button'} testID="walk-words" maxFontSizeMultiplier={short ? 1.3 : undefined}>{w.words}</Txt></View>
     <View style={styles.row}><Button small kind="quiet" testID="walk-pause" icon={w.paused ? 'play' : 'pause'} label={w.paused ? 'Go on' : 'Pause'} onPress={() => coach.pauseWalk(!w.paused)} />
       {roomy ? null : <IconButton bare icon="rotate-ccw" testID="walk-again" label="Say that again" onPress={coach.againWalk} />}<IconButton bare icon="chevron-right" testID="walk-skip" label="Skip to the next part" onPress={coach.skipStep} />
       <View style={styles.grow}>{roomy ? null : <Txt role="meta" tone="soft" digits numberOfLines={1} style={styles.right}>{`${w.step + 1} of ${w.of}`}</Txt>}</View><Button small kind="plain" testID="walk-stop" label="Stop" onPress={coach.stopWalk} style={styles.flat} /></View>

@@ -13,17 +13,17 @@ export type BoardProps = {
   title?: string; line?: string; /** A small word or control at the end of the title. */ aside?: ReactNode;
   /** In view at every height. */ under?: ReactNode; /** Above it. */ shelf?: ReactNode; /** The shelf stands below it instead. */ shelfLow?: boolean; children?: ReactNode; foot?: ReactNode; /** The second thing to press. It stands beside the main button, or under it. */ also?: ReactNode; stacked?: boolean;
   scene?: Scene; acts?: Omit<Acts, 'setLevel'>; /** How high it stands when it opens. */ start?: Level; levels?: readonly Level[];
-  /** Set by the screen instead of by hand. */ level?: Level; onLevel?: (level: Level) => void; trail?: boolean; marks?: Post['marks']; testID?: string; scroller?: Ref<ScrollView>;
+  /** Set by the screen instead of by hand. */ level?: Level; onLevel?: (level: Level) => void; /** What is under the title never moves up out of view. */ held?: boolean; trail?: boolean; marks?: Post['marks']; testID?: string; scroller?: Ref<ScrollView>;
 };
 /** Parts of the head, and what must give way first when a small phone or large text leaves the person no room. Nothing is lost: what
  *  gives way is the first thing further up the panel. */
 type Piece = 'title' | 'line' | 'under' | 'shelf' | 'foot' | 'also';
-export function Board({ title, line, aside, under, shelf, shelfLow, children, foot, also, stacked, scene, acts, start = 'low', levels = LEVELS, level: set, onLevel, trail, marks, testID, scroller }: BoardProps) {
-  const { post, grip, up, open } = useStage(), spot = useSpot(), id = useId(), styles = useStyles(), { short, roomy } = useLook(), { height: H } = useWindowDimensions(), tight = short && roomy, [own, setOwn] = useState(start), level = set ?? own;
+export function Board({ title, line, aside, under, shelf, shelfLow, children, foot, also, stacked, scene, acts, start = 'low', levels = LEVELS, level: set, onLevel, held, trail, marks, testID, scroller }: BoardProps) {
+  const { post, grip, up, open } = useStage(), spot = useSpot(), id = useId(), styles = useStyles(), { short, roomy } = useLook(), { height: H } = useWindowDimensions(), tight = short && roomy, mini = short ? k.miniShort : k.mini, [own, setOwn] = useState(start), level = set ?? own;
   const [high, setHigh] = useState({ head: 0, foot: 0 }), now = useRef(level); now.current = level;
   const [tall, setTall] = useState<Partial<Record<Piece, number>>>({}), size = (piece: Piece) => (e: { nativeEvent: { layout: { height: number } } }) => { const n = Math.round(e.nativeEvent.layout.height); if (n && !(now.current === 'full' && (piece === 'title' || piece === 'line'))) setTall((was) => (Math.abs((was[piece] ?? 0) - n) < 2 ? was : { ...was, [piece]: n })); };
   const gap = short ? space.s8 : space.s12, of = (piece: Piece) => (tall[piece] ? tall[piece]! + gap : 0), share = start === 'half' ? (short ? k.fit.half.short : k.fit.half.tall) : short ? k.fit.low.short : k.fit.low.tall, must = k.edge + of('title') + of('foot') + spot.bottom;
-  const keep = { under: must + of('under') <= H * k.fit.most, also: true, shelf: true, line: true }; let left = H * share - must - (keep.under ? of('under') : 0);
+  const keep = { under: held || must + of('under') <= H * k.fit.most, also: true, shelf: true, line: true }; let left = H * share - must - (keep.under ? of('under') : 0);
   const fits = (piece: 'also' | 'shelf' | 'line') => { const n = stacked || roomy || piece !== 'also' ? of(piece) : 0; if (n <= left) { left -= n; return true; } return false; }; keep.also = fits('also'); keep.shelf = fits('shelf'); keep.line = fits('line');
   // What must be in view and had to move up is in view from the start.
   const lifted = useRef(false), mustRise = !!under && !keep.under && set === undefined && own === 'low' && levels.includes('half'); useEffect(() => { if (mustRise && !lifted.current) { lifted.current = true; setOwn('half'); } }, [mustRise]);
@@ -39,7 +39,7 @@ export function Board({ title, line, aside, under, shelf, shelfLow, children, fo
   const words = line ? <View onLayout={size('line')}><Txt role={short && keep.line ? 'meta' : 'body'} tone="soft">{line}</Txt></View> : null, controls = under ? <View onLayout={size('under')}>{under}</View> : null, row = shelf ? <View onLayout={size('shelf')}>{shelf}</View> : null, second = also ? <View onLayout={size('also')}>{also}</View> : null, parked = (!keep.under && controls) || (!keep.shelf && row) || (tight && aside);
   return <View testID={testID} style={styles.board}>
     <View onLayout={(e) => measure('head', e.nativeEvent.layout.height)} style={styles.head}>
-      {title ? <Animated.View {...grip} style={[styles.titles, { paddingLeft: up.interpolate({ inputRange: [0, 1], outputRange: [0, k.mini + space.s16] }), minHeight: up.interpolate({ inputRange: [0, 1], outputRange: [0, k.mini] }) }]}>
+      {title ? <Animated.View {...grip} style={[styles.titles, { paddingLeft: up.interpolate({ inputRange: [0, 1], outputRange: [0, mini + space.s16] }), minHeight: up.interpolate({ inputRange: [0, 1], outputRange: [0, mini] }) }]}>
         <View style={styles.name}><View onLayout={size('title')}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={roomy ? 3 : 2}>{title}</Txt></View>{keep.line ? words : null}</View>
         {tight ? null : aside}
       </Animated.View> : null}
