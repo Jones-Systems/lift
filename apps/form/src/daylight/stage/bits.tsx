@@ -56,11 +56,11 @@ export function Wave({ on, tone = 'action' }: { on: boolean; tone?: 'action' | '
 }
 /** Listening: says plainly whether it hears anything, and shows the words as they come. Nothing is recorded in this preview. */
 export function Hearing({ sample, onDone, use = 'Use these words' }: { sample: string; onDone: (words: string | null) => void; use?: string }) {
-  const styles = useStyles(), { roomy } = useLook(), words = sample.split(' '), [n, setN] = useState(-3), heard = Math.max(0, n), hears = n >= 0;
+  const styles = useStyles(), words = sample.split(' '), [n, setN] = useState(-3), heard = Math.max(0, n), hears = n >= 0;
   useEffect(() => { const timer = setInterval(() => setN((x) => Math.min(words.length, x + 1)), 380); return () => clearInterval(timer); }, [words.length]);
   return <View testID="hearing" style={styles.hearing}><Wave on={hears && heard < words.length} />
-    <View accessibilityLiveRegion="polite"><Txt role="bodyStrong">{heard ? words.slice(0, heard).join(' ') : hears ? 'Go ahead' : 'We are not hearing anything yet'}</Txt><Txt role="meta" tone="soft">{hears ? 'We can hear you. Sample words, nothing is recorded.' : 'Hold the phone a little closer.'}</Txt></View>
-    <Buttons><Button fill testID="heard-use" label={use} disabled={heard < words.length} onPress={() => onDone(sample)} />{roomy ? null : <Button fill kind="quiet" testID="heard-cancel" label="Cancel" onPress={() => onDone(null)} />}</Buttons></View>;
+    <View accessibilityLiveRegion="polite"><Txt role="bodyStrong">{heard ? words.slice(0, heard).join(' ') : hears ? 'Go ahead' : 'We are not hearing anything yet'}</Txt><Txt role="meta" tone="soft">{heard >= words.length ? 'We heard you. Sample words, nothing is recorded.' : hears ? 'We can hear you. Sample words, nothing is recorded.' : 'Hold the phone a little closer.'}</Txt></View>
+    <Buttons><Button fill testID="heard-use" label={use} disabled={heard < words.length} onPress={() => onDone(sample)} /><Button fill kind="quiet" testID="heard-cancel" label="Cancel" onPress={() => onDone(null)} /></Buttons></View>;
 }
 /** Typed or said, in the same place. */
 export function Say({ label, hideLabel, placeholder, value, onChange, sample, testID, onSend, multiline, numeric }: { label: string; hideLabel?: boolean; placeholder?: string; value: string; onChange: (words: string) => void; /** What this preview pretends to hear. */ sample: string; testID: string; /** Turns the microphone into a send button once there are words. */ onSend?: (words: string) => void; multiline?: boolean; numeric?: boolean }) {

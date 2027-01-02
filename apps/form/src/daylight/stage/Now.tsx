@@ -1,5 +1,6 @@
 // Today. The person does what you will do first; the panel lists the workout and starts it. Everything else is further up.
 import { useState } from 'react';
+import { View } from 'react-native';
 import { answerFor, helpFor } from '../../whole/core/care';
 import { addDays, longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { countSets, lastTime, nameOf, nextWorkout, plural, sayMove, shorten, todays, totalLifted } from '../../whole/core/facts';
@@ -12,7 +13,7 @@ import { shortFor } from '../../whole/areas/snacks/sessions';
 import { keepOf } from '../../whole/areas/snacks/keep';
 import { loggedThisWeek, lowName, roomFor, weekParts } from '../../whole/areas/snacks/week';
 import { Button, Buttons, Note, Txt } from '../../whole/kit';
-import { useLook } from '../../whole/look';
+import { size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Board, Part } from './Board';
 import { Line, Lines, Lineup, SetTable } from './parts';
@@ -29,6 +30,8 @@ export function Now(_: { p: Params }) {
   const shown = done ?? (w && !w.done ? w : next), moves = shown?.moves ?? [], { at, pick, walk } = useWalk(moves.length), m = moves[at], planned = w && !done ? w.moves[at] : undefined, units = s.profile.units;
   const last = m && lastTime(done ? { sessions: s.sessions.filter((x) => x.id !== done.id) } : s, m.id), answer = m && answerFor(s, m.id), total = done ? totalLifted(done.moves) : 0;
   const [, keepGoals] = useLearn(), due = w && !done ? dueGoals(s, partsOf(w.moves)) : [];
+  // Anything in today that doesn't suit someone is said from the start, not when they reach it.
+  const misfits = w && !done && !hold && !live ? w.moves.filter((x) => /never|rather/.test(answerFor(s, x.id).is)) : [], misfit = misfits[0];
   const title = done ? 'Done for today' : w ? w.name : 'No workout today';
   const line = done ? [total ? `${total.toLocaleString('en-US')} lb lifted` : '', plural(countSets(done.moves), 'set'), plural(done.minutes, 'minute')].filter(Boolean).join(', ')
     : hold ? 'On hold until you have asked a doctor.' : w ? [w.time, `${w.minutes} minutes`, plural(countSets(w.moves), 'set')].filter(Boolean).join(', ') : next ? `Next is ${next.name}, ${sayWhen(next.date) === 'Tomorrow' ? 'tomorrow' : `on ${sayWhen(next.date)}`}.` : 'Nothing is planned yet.';
@@ -36,6 +39,7 @@ export function Now(_: { p: Params }) {
   const care = done || !answer || answer.is === 'yes' ? null : answer.is === 'help' ? helpFor(s, m.id)! : `${answer.why}.`;
   return <Board testID="today" title={title} line={short && roomy && care && !hold ? care : line}
     scene={m ? { id: m.id, title: nameOf(m.id), line: !care ? sayMove(m, units) : answer?.is === 'help' ? care : `${care} Swap it below.`, brand: true } : { id: 'calf-raise', title: 'Nothing planned', pose: 'stands', brand: true }} acts={{ walk }}
+    under={misfit && roomy ? <View style={{ marginHorizontal: size.gutter }}><Button small kind="quiet" icon="repeat" testID="swap-misfit" label={`Swap ${nameOf(misfit.id)}`} spoken={`${nameOf(misfit.id)} may not suit you today. Swap it`} onPress={() => go('add-move', { id: w!.id, key: misfit.key })} /></View> : misfit ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s12, marginHorizontal: size.gutter }}><Txt role="meta" tone="care" style={{ flex: 1 }}>{`${nameOf(misfit.id)}${misfits.length > 1 ? ` and ${misfits.length - 1} more` : ''} may not suit you today.`}</Txt><Button small kind="quiet" icon="repeat" testID="swap-misfit" label="Swap" spoken={`Swap ${nameOf(misfit.id)}`} onPress={() => go('add-move', { id: w!.id, key: misfit.key })} /></View> : undefined}
     shelf={moves.length ? <Lineup label={w ? 'Today’s movements' : 'Movements in your next workout'} ids={moves.map((x) => x.id)} at={at} onPick={pick} done={done ? () => true : undefined} /> : undefined}
     foot={live ? <Button testID="start" icon="play" label="Back to your workout" onPress={() => start()} /> : hold ? <Button kind="quiet" label="Body and health" onPress={() => go('body')} />
       : done ? <Button testID="see-done" kind="quiet" label="See the whole workout" onPress={() => go('session', { id: done.id })} /> : w ? <Button testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={() => start(w)} />

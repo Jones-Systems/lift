@@ -26,7 +26,7 @@ import { sizes } from './tokens';
 
 const STAND = { id: 'calf-raise', pose: 'stands' as const };
 export function Snacks() {
-  const { s, go, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy } = useLook(), [k, keep] = mine('snacks', first), here = wheres(s), where = here.includes(k.where) ? k.where : here[0], made = useMemo(() => shortFor(s, { where, minutes: k.minutes, turn: k.turn }), [s, where, k.minutes, k.turn]), hold = s.profile.onHold;
+  const { s, go, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, narrow } = useLook(), [k, keep] = mine('snacks', first), here = wheres(s), where = here.includes(k.where) ? k.where : here[0], made = useMemo(() => shortFor(s, { where, minutes: k.minutes, turn: k.turn }), [s, where, k.minutes, k.turn]), hold = s.profile.onHold;
   const { at, pick, walk } = useWalk(made?.moves.length ?? 0), m = made?.moves[at], all = shortOnes(s), last = all[0], [adding, setAdding] = useState(false), sum = ahead(k.pace, k.minutes), choose = (patch: Partial<typeof k>) => { pick(0); setAdding(false); keep(patch); };
   const controls = <View style={styles.pad}><Words<Where> label="Where you are" testID="where" options={here.map((w) => ({ id: w, label: places[w].label }))} value={where} onChange={(w) => choose({ where: w, turn: 0 })} /><Words<`${Minutes}`> label="How long" testID="minutes" options={([2, 3, 5] as const).map((n) => ({ id: `${n}` as const, label: `${n} minutes` }))} value={`${k.minutes}`} onChange={(n) => choose({ minutes: Number(n) as Minutes, turn: 0 })} /></View>;
   const months = [['A month', sum.month], ['Six months', sum.half], ['A year', sum.year]] as const, week = thisWeek(all);
@@ -39,7 +39,7 @@ export function Snacks() {
   if (hold || !made || !m) return <Board testID="snacks" title={hold ? 'See a doctor first' : 'Nothing here fits today'} line={hold ? 'One of your health answers means it’s safest to ask, even for a few minutes.' : whyNone(s)} scene={{ ...STAND, title: 'A few minutes' }} under={hold ? undefined : controls} foot={hold ? <Button kind="quiet" label="What to do" onPress={() => go('safety')} /> : undefined}>{more}</Board>;
   return <Board testID="snacks" title={made.name} line={all.length ? undefined : 'No warm-up, no gear, in your own clothes.'} scene={adding ? { id: m.id, number: true, title: sayTime(sum.year), line: `in a year, at ${k.pace} a week` } : { id: m.id, title: nameOf(m.id), line: `${sayShort(m)}, ${at + 1} of ${made.moves.length}` }} acts={{ walk }}
     shelf={<Lineup testID="short" label={`Movements in ${made.name}`} ids={made.moves.map((x) => x.id)} at={at} onPick={(i) => { setAdding(false); pick(i); }} />} under={controls}
-    foot={<Button testID="short-start" icon="play" label={s.live ? 'Back to your workout' : 'Start'} spoken={s.live ? undefined : `Start ${made.name}`} onPress={() => start(made)} />} also={!s.live && choicesFor(s, where) > made.moves.length ? <Button kind="quiet" testID="another" label="Another one" onPress={() => choose({ turn: k.turn + 1 })} /> : null}>{more}</Board>;
+    foot={<Button testID="short-start" icon="play" label={s.live ? 'Back to your workout' : 'Start'} spoken={s.live ? undefined : `Start ${made.name}`} onPress={() => start(made)} />} also={!s.live && choicesFor(s, where) > made.moves.length ? <Button kind="quiet" testID="another" label={narrow ? 'Another' : 'Another one'} onPress={() => choose({ turn: k.turn + 1 })} /> : null}>{more}</Board>;
 }
 
 /* ---------------- reminders ---------------- */

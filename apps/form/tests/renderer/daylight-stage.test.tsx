@@ -9,7 +9,7 @@ import { stage } from '../../src/daylight/stage';
 import { boundsOf, centerIn, standIn } from '../../src/daylight/stage/fit';
 import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
-import { fits } from '../../src/whole/core/care';
+import { fits, spotsFrom } from '../../src/whole/core/care';
 import { launch } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
 
@@ -85,9 +85,14 @@ test('what someone can’t do is never offered, and it says so', async () => {
   const f = (s: Facts): Facts => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), who = f(launch());
   await open('add-move', 'start', f); const offered = screen.getAllByTestId(/^pick-/).map((x) => (x.props.testID as string).slice(5)); expect(offered.length).toBeGreaterThan(3); expect(offered.filter((id) => !fits(who, id))).toEqual([]); await press('part-middle'); expect(says('left-out')).toMatch(/left out for you/);
 });
+/** What `&sore=knee` in the address does. */
+const soreKnee = (s: Facts): Facts => ({ ...s, areas: { ...s.areas, body: { ...s.areas.body, sore: spotsFrom(['knee'], false) } } });
 test('a sore knee is said on the stage and in the list, with a way to swap', async () => {
-  await open('today', 'sore'); expect(screen.getByText('Leans on your knee. Swap it below.')).toBeTruthy(); await press('panel-height'); await press('swap-now'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits({ ...launch('today', 'sore') }, id)).toBe(true);
-  await press('use-move'); expect(screen.queryByText(/Leans on your knee/)).toBeNull();
+  await open('today', 'start', soreKnee); expect(screen.getByText('Asks a lot of your knee. Swap it below.')).toBeTruthy(); expect(says('swap-misfit')).toMatch(/^Goblet squat may not suit you today/); await press('swap-misfit'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits(soreKnee(launch()), id)).toBe(true);
+  await press('use-move'); expect(has('swap-misfit') && /Goblet/.test(says('swap-misfit'))).toBe(false);
+});
+test('a workout that opens on something sore says so first, with a way to swap it there', async () => {
+  await open('workout', 'start', soreKnee); expect(screen.getByText('Asks a lot of your knee.')).toBeTruthy(); await press('swap-misfit'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits(soreKnee(launch()), id)).toBe(true);
 });
 test('on hold, nothing can be started', async () => {
   await open('today', 'start', (s) => ({ ...s, profile: { ...s.profile, onHold: true } })); expect(has('start')).toBe(false); await press('place-plan'); expect(has('day-start')).toBe(false);
@@ -125,7 +130,7 @@ describe('Coach talks a movement through', () => {
 });
 
 describe('what someone can’t do, or what is sore, stays out everywhere', () => {
-  const sorry = launch('today', 'sore'), people: Record<string, (s: Facts) => Facts> = { 'the floor is out and balance needs help': (s) => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), 'a knee is sore': (s) => ({ ...s, profile: sorry.profile, areas: { ...s.areas, body: sorry.areas.body } }) };
+  const people: Record<string, (s: Facts) => Facts> = { 'the floor is out and balance needs help': (s) => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), 'a knee is sore': soreKnee };
   const idOf = (name: string) => movements.find((m) => m.name === name)!.id, ids = (at: RegExp) => screen.queryAllByTestId(at, { includeHiddenElements: true }).map((x) => x.props.testID as string);
   test.each(Object.keys(people))('the library: %s', async (who) => {
     const facts = people[who](launch()), seen = new Set<string>(); await open('library', 'start', people[who]);

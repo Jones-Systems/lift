@@ -36,11 +36,10 @@ import { AddMove, DayPage, MoveDay, Week } from './Week';
 import { Workout } from './Workout';
 
 const totals = (f: Parameters<NonNullable<NonNullable<Screens[string]['states']>[string]>>[0]) => ({ ...f, areas: { ...f.areas, stage: { ...f.areas.stage, totals: true } } });
-const sore = (f: Parameters<typeof totals>[0]) => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, sore: ['knee'] } } });
 /** The same place, name and sample states as in the shared app, with this version's own page. */
 const wear = (pages: Record<string, Screens[string]['Component']>): Screens => Object.fromEntries(Object.entries(pages).map(([name, Component]) => [name, { ...shared[name], Component }]));
 const screens: Screens = {
-  today: { ...shared.today, title: 'Now', Component: Now, states: { ...shared.today.states, sore } }, plan: { ...shared.plan, title: 'Week', Component: Week }, day: { ...shared.day, Component: DayPage }, 'move-day': { ...shared['move-day'], Component: MoveDay }, 'add-move': { ...shared['add-move'], Component: AddMove },
+  today: { ...shared.today, title: 'Now', Component: Now, states: shared.today.states }, plan: { ...shared.plan, title: 'Week', Component: Week }, day: { ...shared.day, Component: DayPage }, 'move-day': { ...shared['move-day'], Component: MoveDay }, 'add-move': { ...shared['add-move'], Component: AddMove },
   workout: { ...shared.workout, Component: Workout }, change: { ...shared.change, Component: Change }, pause: { ...shared.pause, Component: Pause }, cues: { ...shared.cues, Component: Cues }, finish: { ...shared.finish, Component: Finish },
   progress: { ...shared.progress, Component: Progress, states: { ...shared.progress.states, totals } }, trend: { ...shared.trend, Component: Trend }, session: { ...shared.session, Component: SessionPage },
   movement: { ...shared.movement, Component: Movement }, 'week-body': { ...shared['week-body'], Component: BodyWeek }, more: { ...shared.more, Component: More },

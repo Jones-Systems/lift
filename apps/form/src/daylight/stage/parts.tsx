@@ -54,8 +54,10 @@ export function SetDials({ id, set, onChange, testID = '' }: { id: string; set: 
 }
 /** A few choices as plain words in a row, the chosen one underlined. */
 export function Words<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testID: string }) {
-  const styles = useStyles();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.words}>{options.map((o) => <Tap key={o.id} role="radio" testID={`${testID}-${o.id}`} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={styles.word}><Txt role="bodyStrong" tone={o.id === value ? 'ink' : 'soft'}>{o.label}</Txt><View style={[styles.under, o.id === value && styles.markOn]} /></Tap>)}</ScrollView>;
+  const styles = useStyles(), { calm } = useLook(), row = useRef<ScrollView>(null), spots = useRef<Record<string, { x: number; w: number }>>({}), wide = useRef(0), put = useRef(false);
+  // The word you are on is always whole and in view, with a little of the next one beside it.
+  const show = () => { const at = spots.current[value]; if (!at || !wide.current) return; row.current?.scrollTo({ x: Math.max(0, at.x + at.w / 2 - wide.current / 2), animated: put.current && !calm }); put.current = true; }; useEffect(show, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(e) => { wide.current = e.nativeEvent.layout.width; show(); }} style={styles.words}>{options.map((o) => <View key={o.id} onLayout={(e) => { const { x, width: w } = e.nativeEvent.layout; spots.current[o.id] = { x, w }; if (o.id === value) show(); }}><Tap role="radio" testID={`${testID}-${o.id}`} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={styles.word}><Txt role="bodyStrong" tone={o.id === value ? 'ink' : 'soft'}>{o.label}</Txt><View style={[styles.under, o.id === value && styles.markOn]} /></Tap></View>)}</ScrollView>;
 }
 /** One line to press, with no box around it. */
 export function Line({ title, sub, left, right, onPress, testID, tone }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode; onPress?: () => void; testID?: string; tone?: 'stop' }) {

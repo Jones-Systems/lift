@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, type ScrollView } from 'react-native';
 import { callOutAt, slowFor, slowLength, useLiveCoach } from '../../whole/areas/people/live';
 import { cuesFor, lastTime, nameOf, perSide, sayAmount, sayLoad, sayMove, saySet } from '../../whole/core/facts';
+import { answerFor } from '../../whole/core/care';
 import { longDay, shortDate, shortDay } from '../../whole/core/dates';
 import { useForm } from '../../whole/core/store';
 import type { Params, SetGoal } from '../../whole/core/types';
@@ -56,21 +57,21 @@ function Doing({ t }: { t: Training }) {
   if (said) heard.current = said; if (!count) heard.current = null;
   const { callOut } = coach; useEffect(() => { if (call) callOut(call); }, [count?.at, said]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const seen = away === null ? m : live.moves[away], own = resting || away !== null, level: Level = own ? (up ? 'full' : 'low') : turns.person ? 'low' : 'full', full = level === 'full', fresh = live.set === 0;
+  const seen = away === null ? m : live.moves[away], own = resting || away !== null, level: Level = own ? (up ? 'full' : 'low') : turns.person ? 'low' : 'full', full = level === 'full', fresh = live.set === 0, answer = answerFor(s, m.id);
   const stepTo = (by: 1 | -1) => { const to = (away ?? live.at) + by; if (live.moves[to]) setLook(to); };
   const past = away !== null ? live.done[seen.key] ?? [] : [], justKey = fresh ? live.moves[live.at - 1]?.key : m.key, just = justKey ? live.done[justKey]?.at(-1) : undefined, justId = fresh ? live.moves[live.at - 1]?.id : m.id;
   const scene: Scene = away !== null ? { id: seen.id, title: nameOf(seen.id), line: `Movement ${away + 1} of ${live.moves.length}`, pose: 'plays' }
     : resting ? { id: m.id, title: t.rest.words, number: true, line: fresh ? `Rest. Next is ${name}.` : `Rest. Next is set ${live.set + 1} of ${m.sets.length}.`, pose: t.rest.left > READY ? 'settles' : 'plays', warm: Math.round((1 - t.rest.share) * 20) / 20 }
     : hold.on ? { id: m.id, number: true, title: `${hold.left}`, line: call?.long ?? 'seconds left', warm: Math.round((1 - hold.left / Math.max(1, t.draft.secs ?? 1)) * 10) / 10 }
     : pace.sec !== null && slow ? { id: m.id, number: true, title: heard.current ?? 'Ready', line: pace.sec >= long ? 'Log it when you’re ready.' : `Rep ${Math.min(t.draft.reps ?? 1, Math.floor(pace.sec / (slow.down + slow.up)) + 1)} of ${t.draft.reps}` }
-    : { id: m.id, title: name, line: `Movement ${live.at + 1} of ${live.moves.length}${perSide(m.id) ? ', each side' : ''}` };
+    : { id: m.id, title: name, line: `Movement ${live.at + 1} of ${live.moves.length}${perSide(m.id) ? ', each side' : ''}${answer.is === 'help' && answer.help ? `. ${answer.help}` : ''}` };
   const where = `Set ${Math.min(live.set + 1, m.sets.length)} of ${m.sets.length}`, scroller = useRef<ScrollView>(null), logAt = useRef(0), toLog = () => { if (own) setUp(true); else turns.showCues(); setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, logAt.current - space.s16), animated: true }), 340); };
   const rest = !resting ? null : <View style={styles.peek}>{just && justId ? <Tap testID="fix-set" label={`Logged ${saySet(just, justId, units)}. Change it`} onPress={() => go('change', { part: 'sets' })} style={[styles.grow, styles.logged]}>{roomy ? null : <Icon name="check" tone="action" box={size.iconSmall} />}<Txt role="bodyStrong" digits style={styles.shrink}>{saySet(just, justId, units)}</Txt><Icon name="pencil" tone="soft" box={size.iconSmall} /></Tap> : <View style={styles.grow} />}<Button small kind="quiet" testID="more-rest" label={short || roomy ? '+30' : '30 sec more'} spoken="30 more seconds of rest" onPress={() => t.rest.more(30)} /></View>;
   return <Board testID="workout" trail levels={TWO} level={level} onLevel={(next) => { if (own) setUp(next === 'full'); else if (next === 'low') turns.showPerson(); else turns.showCues(); }} scene={scene} scroller={scroller}
     acts={{ trail: { at: away, go: (i) => setLook(i === live.at ? null : i) }, walk: own ? stepTo : undefined, tap: own ? () => setUp(true) : turns.showCues, tapLabel: `Show the cues for ${nameOf(seen.id)}` }}
     title={full ? nameOf(seen.id) : undefined} line={full ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : tight ? undefined : where) : undefined}
     under={walking ? <Captions coach={coach} /> : coach.on ? <View style={styles.both}>{rest}<Talk coach={coach} /></View> : full ? undefined : away !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{past.length ? `${past.length} of ${seen.sets.length} sets done` : 'Coming up'}</Txt>{past.length ? <Button small kind="plain" icon="pencil" testID="fix-set" label="Change a set" onPress={() => go('change', { part: 'sets' })} style={styles.flat} /> : null}</View>
-      : rest ?? (pace.sec !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{`${slow!.down} seconds down, ${slow!.up} up`}</Txt><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} /></View> : <FirstCue id={m.id} onPress={turns.showCues} onTalk={walk.can ? walk.start : undefined} />)}
+      : rest ?? (pace.sec !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{`${slow!.down} seconds down, ${slow!.up} up`}</Txt><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} /></View> : <FirstCue id={m.id} swap={fresh && (answer.is === 'never' || answer.is === 'rather') ? { why: `${answer.why}.`, go: () => go('change', { part: 'swap' }) } : undefined} onPress={turns.showCues} onTalk={walk.can ? walk.start : undefined} />)}
     foot={<View onLayout={(e) => { const n = e.nativeEvent.layout.height; if (away === null && n) setRoom(n); }} style={away === null ? null : [styles.away, { minHeight: room }]}>{away === null ? <Controls t={t} where={where} onLast={() => { const last = lastTime(s, m.id); if (tight && last) go('session', { id: last.session, open: m.id }); else toLog(); }} /> : <><Txt tone="soft">{past.length ? past.map((x, i) => `Set ${i + 1}: ${saySet(x, seen.id, units)}`).join('\n') : sayMove(seen, units)}</Txt><Button testID="back-to-set" label={`Back to ${name}`} onPress={() => setLook(null)} /></>}</View>}>
     <Part><CueList id={seen.id} lit={coach.walk?.cue ?? undefined} />
       <View style={styles.tools}>{away === null && walk.can && !walking ? <Button small kind="quiet" icon="volume-2" testID="talk-me" label="Talk me through it" onPress={walk.start} /> : null}<Button small kind="plain" icon="pencil" testID="edit-cues" label="Edit cues" onPress={() => go('cues', { id: seen.id })} style={tight ? styles.flat : null} /></View></Part>
@@ -81,8 +82,10 @@ function Doing({ t }: { t: Training }) {
   </Board>;
 }
 /** One line to remember while the person still fills the stage, and Coach to talk through the rest. */
-function FirstCue({ id, onPress, onTalk }: { id: string; onPress: () => void; onTalk?: () => void }) {
-  const { s } = useForm(), styles = useStyles(), { roomy, short } = useLook(), text = cuesFor(s, id).find((x) => !x.hidden)?.text; if (!text) return null;
+function FirstCue({ id, swap, onPress, onTalk }: { id: string; /** It doesn't suit them today: that is said first. */ swap?: { why: string; go: () => void }; onPress: () => void; onTalk?: () => void }) {
+  const { s } = useForm(), styles = useStyles(), { roomy, short } = useLook(), text = cuesFor(s, id).find((x) => !x.hidden)?.text;
+  if (swap) return <View style={styles.cue}><Txt role="bodyStrong" tone="care" maxFontSizeMultiplier={short ? 1.3 : undefined} style={styles.grow}>{swap.why}</Txt><Button small kind="quiet" icon="repeat" testID="swap-misfit" label="Swap" spoken={`Swap ${nameOf(id)}`} onPress={swap.go} /></View>;
+  if (!text) return null;
   return <View style={styles.cue}><Tap testID="peek" label={`Cues. ${text}`} hint="Shows every cue" onPress={onPress} style={[styles.grow, styles.logged]}><Txt role="bodyStrong" style={styles.shrink} numberOfLines={3} maxFontSizeMultiplier={short ? 1.3 : undefined}>{text}</Txt>{roomy && short ? null : <Icon name="chevron-up" tone="action" />}</Tap>
     {!onTalk ? null : roomy || short ? <IconButton icon="volume-2" testID="talk-me-low" label="Talk me through it" onPress={onTalk} /> : <Button small kind="quiet" icon="volume-2" testID="talk-me-low" label="Talk me through it" onPress={onTalk} />}</View>;
 }
