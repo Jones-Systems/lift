@@ -1,19 +1,200 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { backupAndVerify } from '../../src/storage.js';
 import { DomainError } from '../../src/errors.js';
 import { ACCOUNT_EXPORT_MAX_BYTES } from '../../src/lifecycle/export.js';
 import { shareFields, allFalse } from '../../src/community/index.js';
-import { prepareAdmission } from '../../src/runtime-modules/admission.js';
-import { fileDigest } from '../../src/runtime-modules/files.js';
-import { deployment, provision, start, users, request, login, emails, password, readAdmission, boardInput, type Deployment, type User } from './fixture.js';
+import { initializeAuthority, prepareAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
+import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
+import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
+import { createServer } from '../../src/server.js';
+import { copySeededStorageTemplate } from '../template-db.js';
+import { deployment, start, users, request, login, emails, origin, password, readAdmission, secret, boardInput, type Deployment, type User } from './fixture.js';
 import { populateCommunity } from './community-fixture.js';
 import { usefulActivity } from './http-fixture.js';
 import { disable } from './lifecycle-fixture.js';
+
+type Population = Awaited<ReturnType<typeof populateCommunity>>;
+type UsersTemplate = {
+  root: string;
+  mainPath: string;
+  ledgerPath: string;
+  authorityId: string;
+  currentness: Record<string, unknown>;
+  admission: Record<string, unknown>;
+  users: readonly [User, User];
+};
+type PopulatedCommunityTemplate = UsersTemplate & { population: Population };
+
+let usersTemplatePromise: Promise<UsersTemplate> | undefined;
+let communityTemplatePromise: Promise<PopulatedCommunityTemplate> | undefined;
+
+function getUsersTemplate(): Promise<UsersTemplate> {
+  if (!usersTemplatePromise) {
+    usersTemplatePromise = (async () => {
+      const root = mkdtempSync(join(homedir(), '.form-runtime-late-users-tpl-'));
+      chmodSync(root, 0o700);
+      const cleanup = () => rmSync(root, { recursive: true, force: true });
+      process.on('exit', cleanup);
+      try {
+        const uid = process.getuid!();
+        mkdirSync(join(root, 'backups'), { mode: 0o700 });
+        const mainPath = join(root, 'main.sqlite');
+        await copySeededStorageTemplate(mainPath, 'runtime-seed-7', async templatePath => {
+          const template = await createServer({ dbPath: templatePath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] } });
+          await template.close();
+        });
+        const authorityId = randomUUID();
+        const configuration: RuntimeModulesConfiguration = {
+          version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
+          authorityId, ownerUid: uid, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
+        };
+        initializeAuthority({
+          configuration, mainPath, expectedMainDigest: fileDigest(mainPath, uid),
+          operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
+        });
+        const owner = new RuntimeOwner(configuration, mainPath);
+        const server = await createServer({ dbPath: mainPath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] }, runtimeOwner: owner });
+        let seededUsers: readonly [User, User];
+        try {
+          seededUsers = await users(server);
+        } finally {
+          await server.close();
+        }
+        return {
+          root, mainPath, ledgerPath: join(configuration.authorityDirectory, 'ledger.sqlite'), authorityId,
+          currentness: JSON.parse(readFileSync(join(configuration.authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+          admission: JSON.parse(readFileSync(join(configuration.authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+          users: seededUsers,
+        };
+      } catch (error) {
+        process.off('exit', cleanup);
+        cleanup();
+        throw error;
+      }
+    })();
+    usersTemplatePromise.catch(() => { usersTemplatePromise = undefined; });
+  }
+  return usersTemplatePromise;
+}
+
+function hydrateTemplate(d: Deployment, tpl: UsersTemplate): readonly [User, User] {
+  const uid = d.configuration.ownerUid;
+  d.configuration = { ...d.configuration, authorityId: tpl.authorityId };
+  copyFileSync(tpl.mainPath, d.path);
+  chmodSync(d.path, 0o600);
+  const authorityDir = d.configuration.authorityDirectory;
+  mkdirSync(authorityDir, { mode: 0o700 });
+  chmodSync(authorityDir, 0o700);
+  const ledgerPath = join(authorityDir, 'ledger.sqlite');
+  copyFileSync(tpl.ledgerPath, ledgerPath);
+  chmodSync(ledgerPath, 0o600);
+  const currentnessPath = join(authorityDir, 'currentness.json');
+  writeFileSync(currentnessPath, JSON.stringify({
+    ...tpl.currentness,
+    directory: canonicalPath(authorityDir, uid, true),
+    ledger: canonicalPath(ledgerPath, uid),
+  }), { mode: 0o600 });
+  chmodSync(currentnessPath, 0o600);
+  const admissionPath = join(authorityDir, 'admission.json');
+  writeFileSync(admissionPath, JSON.stringify({
+    ...tpl.admission,
+    mainPath: d.path,
+    main: canonicalPath(d.path, uid),
+  }), { mode: 0o600 });
+  chmodSync(admissionPath, 0o600);
+  return [
+    { token: tpl.users[0].token, actor: Object.freeze({ ...tpl.users[0].actor }) },
+    { token: tpl.users[1].token, actor: Object.freeze({ ...tpl.users[1].actor }) },
+  ] as const;
+}
+
+function getPopulatedCommunityTemplate(): Promise<PopulatedCommunityTemplate> {
+  if (!communityTemplatePromise) {
+    communityTemplatePromise = (async () => {
+      const base = await getUsersTemplate();
+      const root = mkdtempSync(join(homedir(), '.form-runtime-late-community-tpl-'));
+      chmodSync(root, 0o700);
+      const cleanup = () => rmSync(root, { recursive: true, force: true });
+      process.on('exit', cleanup);
+      try {
+        const uid = process.getuid!();
+        mkdirSync(join(root, 'backups'), { mode: 0o700 });
+        const mainPath = join(root, 'main.sqlite');
+        const configuration: RuntimeModulesConfiguration = {
+          version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
+          authorityId: base.authorityId, ownerUid: uid, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
+        };
+        const fakeDeployment: Deployment = { root, path: mainPath, configuration, close: () => {} };
+        const [a, b] = hydrateTemplate(fakeDeployment, base);
+        const owner = new RuntimeOwner(fakeDeployment.configuration, mainPath);
+        const { CommunityLimiter } = await import('../../src/runtime-modules/limiter.js');
+        const { moduleMigrations } = await import('../../src/runtime-modules/migrations.js');
+        owner.beforeOpen(mainPath);
+        let mono = 0, limiter: InstanceType<typeof CommunityLimiter> | undefined;
+        const limited = (actor: User['actor'], action: Parameters<InstanceType<typeof CommunityLimiter>['consume']>[1]) => {
+          assert.ok(limiter);
+          limiter.consume(actor, action);
+        };
+        const server = await createServer({
+          dbPath: mainPath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] },
+          publicStagedLifecycleEnabled: true, moduleMigrations,
+          lifecycle: { ledger: owner.ledger, createAdapters: (_db, bindings) => { limiter = new CommunityLimiter(bindings, () => mono); return []; } },
+          sourceRequestFactories: {
+            mode: 'source-only', activityCommands: 'owner-input', activityProjection: 'read-only', communityModules: 'b2-b4-b5',
+            assertCommunityRateLimit: limited,
+            communityExtension: { assertRateLimit: limited, textModeration: { policyVersion: 'community-v1', checkText: input => input.text.length <= 1000 ? 'allowed' : 'rejected' } },
+          },
+        });
+        mono = 60000;
+        let population: Population;
+        try {
+          owner.attachMain(server.db);
+          assert.ok(server.lifecycle);
+          assert.ok(server.reconcileModulesRestore);
+          owner.admit(() => { server.lifecycle!.reconcileRestore(); return server.lifecycle!; }, server.reconcileModulesRestore);
+          population = await populateCommunity(server, a, b);
+          owner.close(true);
+        } catch (error) {
+          owner.close(false);
+          throw error;
+        } finally {
+          server.close(false);
+        }
+        return {
+          root, mainPath, ledgerPath: join(configuration.authorityDirectory, 'ledger.sqlite'), authorityId: base.authorityId,
+          currentness: JSON.parse(readFileSync(join(configuration.authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+          admission: JSON.parse(readFileSync(join(configuration.authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+          users: [a, b] as const, population,
+        };
+      } catch (error) {
+        process.off('exit', cleanup);
+        cleanup();
+        throw error;
+      }
+    })();
+    communityTemplatePromise.catch(() => { communityTemplatePromise = undefined; });
+  }
+  return communityTemplatePromise;
+}
+
+async function clonedDeployment(t: TestContext): Promise<{ d: Deployment; seededUsers: readonly [User, User] }> {
+  const tpl = await getUsersTemplate();
+  const d = await deployment(t);
+  return { d, seededUsers: hydrateTemplate(d, tpl) };
+}
+
+async function clonedPopulatedDeployment(t: TestContext): Promise<{ d: Deployment; seededUsers: readonly [User, User]; population: Population }> {
+  const tpl = await getPopulatedCommunityTemplate();
+  const d = await deployment(t);
+  return { d, seededUsers: hydrateTemplate(d, tpl), population: structuredClone(tpl.population) };
+}
 
 type Server = Awaited<ReturnType<typeof start>>['server'];
 async function exportGrant(server: Server, actor: User): Promise<string> {
@@ -34,8 +215,8 @@ function rows(db: Database.Database, table: string): unknown[] {
 
 for (const mutation of ['session', 'suppression', 'epoch'] as const) {
   test(`v6 callable facade: actual post-COMMIT ${mutation} denies HTTP bytes with immutable actor`, async t => {
-    const d = await deployment(t); await provision(d);
-    const { server, owner } = await start(d, { publicSynthetic: true }), [a] = await users(server);
+    const { d, seededUsers: [a] } = await clonedDeployment(t);
+    const { server, owner } = await start(d, { publicSynthetic: true });
     server.db.prepare('UPDATE "user" SET name=? WHERE id=?').run('V6-PRIVATE-EXPORT-MARKER', a.actor.authUserId);
     const actorBefore = { ...a.actor }, grant = await exportGrant(server, a);
     const db = server.db, original = db.transaction, realTransaction = original.bind(db);
@@ -72,9 +253,9 @@ for (const mutation of ['session', 'suppression', 'epoch'] as const) {
 }
 
 test('v6 populated backup resets all B2/B4/B5 authority including active assigned preferences, preserving history', async t => {
-  const d = await deployment(t); await provision(d);
-  const first = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(first.server);
-  await usefulActivity(first.server, a); const population = await populateCommunity(first.server, a, b), db = first.server.db;
+  const { d, seededUsers: [a, b], population } = await clonedPopulatedDeployment(t);
+  const first = await start(d, { publicSynthetic: true, textSynthetic: true });
+  await usefulActivity(first.server, a); const db = first.server.db;
   const created = await request(first.server, '/v1/community/groups', b, 'POST', { name: 'Active owner group', alias: 'Active', membershipDisclosureAccepted: true }, 'v6-active-group');
   assert.equal(created.status, 201); const activeGroup = await created.json() as { id: string };
   assert.equal((await request(first.server, `/v1/community/groups/${population.group.id}/leave`, b, 'POST', {}, 'v6-leave-suppressed-owner')).status, 200);
@@ -139,9 +320,9 @@ test('v6 populated backup resets all B2/B4/B5 authority including active assigne
 
 for (const failure of ['transaction-fault', 'b2-receipt-owner', 'b5-receipt-owner'] as const) {
   test(`v6 full restore holds ${failure} with no admitted partial reset`, async t => {
-    const d = await deployment(t); await provision(d);
-    const first = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(first.server);
-    const population = await populateCommunity(first.server, a, b), db = first.server.db;
+    const { d, population } = await clonedPopulatedDeployment(t);
+    const first = await start(d, { publicSynthetic: true, textSynthetic: true });
+    const db = first.server.db;
     if (failure === 'b2-receipt-owner') db.prepare('INSERT INTO community_command_receipts VALUES(?,?,?,?,?,201,?,1,?)')
       .run('v6-unmapped-receipt-owner', 'synthetic', 'v6', null, 'a'.repeat(64), population.group.id, new Date().toISOString());
     if (failure === 'b5-receipt-owner') db.prepare('INSERT INTO community_board_command_receipts VALUES(?,?,?,?,?,?)')
@@ -160,9 +341,8 @@ for (const failure of ['transaction-fault', 'b2-receipt-owner', 'b5-receipt-owne
 }
 
 test('v6 missing authoritative account view cannot conceal receipts or apply partial resets', async t => {
-  const d = await deployment(t); await provision(d);
-  const { server } = await start(d, { textSynthetic: true }), [a, b] = await users(server);
-  await populateCommunity(server, a, b);
+  const { d } = await clonedPopulatedDeployment(t);
+  const { server } = await start(d, { textSynthetic: true });
   const tables = ['community_command_receipts', 'community_extension_receipts', 'community_board_command_receipts', 'community_posts', 'community_share_settings'];
   const before = new Map(tables.map(table => [table, rows(server.db, table)]));
   assert.throws(() => server.db.transaction(() => server.reconcileModulesRestore!({ ready: true, lookup: () => undefined })).immediate(),
@@ -172,9 +352,8 @@ test('v6 missing authoritative account view cannot conceal receipts or apply par
 });
 
 test('v6 clean restart preserves active receipts, cursors and assigned consent while replaying independent suppression', async t => {
-  const d = await deployment(t); await provision(d);
-  const first = await start(d, { publicSynthetic: true, textSynthetic: true }), [a, b] = await users(first.server);
-  const population = await populateCommunity(first.server, a, b);
+  const { d, seededUsers: [a, b], population } = await clonedPopulatedDeployment(t);
+  const first = await start(d, { publicSynthetic: true, textSynthetic: true });
   first.server.db.prepare("UPDATE community_match_enrollments SET state='assigned' WHERE account_id=?").run(a.actor.accountId);
   const tables = ['community_groups', 'community_board_submissions', 'community_command_receipts', 'community_extension_receipts', 'community_board_command_receipts', 'community_post_cursors', 'community_match_enrollments', 'community_profile_shares', 'community_share_settings'];
   const before = new Map(tables.map(table => [table, rows(first.server.db, table)]));

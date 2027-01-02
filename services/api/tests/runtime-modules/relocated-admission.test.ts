@@ -2,30 +2,117 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { prepareRelocatedAdmission, RuntimeOwner, type PrepareRelocatedAdmissionInput } from '../../src/runtime-modules/admission.js';
-import { operateClosedStorage } from '../../src/runtime-modules/storage-operations.js';
+import { initializeAuthority, prepareRelocatedAdmission, RuntimeOwner, type PrepareRelocatedAdmissionInput } from '../../src/runtime-modules/admission.js';
+import { operateClosedStorage, type ClosedStorageManifest } from '../../src/runtime-modules/storage-operations.js';
 import { canonicalPath, fileDigest, JsonFile } from '../../src/runtime-modules/files.js';
-import { witnessSchema } from '../../src/runtime-modules/currentness.js';
+import { ledgerSchemaDigest, witnessSchema } from '../../src/runtime-modules/currentness.js';
+import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
 import { migrationDigests } from '../../src/runtime-modules/migrations.js';
-import { deployment, provision, start } from './fixture.js';
+import { createServer } from '../../src/server.js';
+import { copySeededStorageTemplate } from '../template-db.js';
+import { deployment, emails, origin, secret, start } from './fixture.js';
 import type { TestContext } from 'node:test';
 
+type RelocatedTemplate = {
+  root: string;
+  mainPath: string;
+  ledgerPath: string;
+  backupPath: string;
+  authorityId: string;
+  currentness: Record<string, unknown>;
+  admission: Record<string, unknown>;
+  manifest: ClosedStorageManifest;
+};
+
+let relocatedTemplatePromise: Promise<RelocatedTemplate> | undefined;
+
+function getRelocatedTemplate(): Promise<RelocatedTemplate> {
+  if (!relocatedTemplatePromise) {
+    relocatedTemplatePromise = (async () => {
+      const root = mkdtempSync(join(homedir(), '.form-runtime-relocated-template-'));
+      chmodSync(root, 0o700);
+      const cleanup = () => rmSync(root, { recursive: true, force: true });
+      process.on('exit', cleanup);
+      try {
+        const uid = process.getuid!();
+        const backupsRoot = join(root, 'backups');
+        mkdirSync(backupsRoot, { mode: 0o700 });
+        const mainPath = join(root, 'main.sqlite');
+        await copySeededStorageTemplate(mainPath, 'runtime-seed-7', async templatePath => {
+          const template = await createServer({ dbPath: templatePath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] } });
+          await template.close();
+        });
+        const authorityId = randomUUID();
+        const configuration: RuntimeModulesConfiguration = {
+          version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
+          authorityId, ownerUid: uid, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
+        };
+        initializeAuthority({
+          configuration, mainPath, expectedMainDigest: fileDigest(mainPath, uid),
+          operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
+        });
+        const owner = new RuntimeOwner(configuration, mainPath);
+        const server = await createServer({ dbPath: mainPath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] }, runtimeOwner: owner });
+        await server.close();
+        const backups = join(backupsRoot, 'relocation-test');
+        mkdirSync(backups, { mode: 0o700 });
+        const backupPath = join(backups, 'snapshot.sqlite');
+        const manifest = await operateClosedStorage({
+          configuration, mainPath, expectedClosedDigest: fileDigest(mainPath, uid), action: 'backup', destination: backupPath,
+        });
+        const currentness = JSON.parse(readFileSync(join(configuration.authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>;
+        const admission = JSON.parse(readFileSync(join(configuration.authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>;
+        return {
+          root, mainPath, ledgerPath: join(configuration.authorityDirectory, 'ledger.sqlite'),
+          backupPath, authorityId, currentness, admission, manifest,
+        };
+      } catch (error) {
+        process.off('exit', cleanup);
+        cleanup();
+        throw error;
+      }
+    })();
+    relocatedTemplatePromise.catch(() => { relocatedTemplatePromise = undefined; });
+  }
+  return relocatedTemplatePromise;
+}
+
 async function fixture(t:TestContext) {
-  const d=await deployment(t); await provision(d); const running=await start(d); await running.server.close();
+  const tpl=await getRelocatedTemplate();
+  const d=await deployment(t);
+  const uid=d.configuration.ownerUid;
+  d.configuration={...d.configuration,authorityId:tpl.authorityId};
+  copyFileSync(tpl.mainPath,d.path);chmodSync(d.path,0o600);
+  const authorityDir=d.configuration.authorityDirectory;
+  mkdirSync(authorityDir,{mode:0o700});chmodSync(authorityDir,0o700);
+  const ledgerPath=join(authorityDir,'ledger.sqlite');
+  copyFileSync(tpl.ledgerPath,ledgerPath);chmodSync(ledgerPath,0o600);
+  const currentnessPath=join(authorityDir,'currentness.json');
+  writeFileSync(currentnessPath,JSON.stringify({...tpl.currentness,directory:canonicalPath(authorityDir,uid,true),ledger:canonicalPath(ledgerPath,uid)}),{mode:0o600});
+  chmodSync(currentnessPath,0o600);
+  const admissionPath=join(authorityDir,'admission.json');
+  writeFileSync(admissionPath,JSON.stringify({...tpl.admission,mainPath:d.path,main:canonicalPath(d.path,uid)}),{mode:0o600});
+  chmodSync(admissionPath,0o600);
   const backups=join(d.root,'backups','relocation-test'); mkdirSync(backups,{mode:0o700});
   const backup=join(backups,'snapshot.sqlite');
-  const manifest=await operateClosedStorage({configuration:d.configuration,mainPath:d.path,
-    expectedClosedDigest:fileDigest(d.path,d.configuration.ownerUid),action:'backup',destination:backup});
-  const destination=join(d.root,'relocated.sqlite'), admissionPath=join(d.configuration.authorityDirectory,'admission.json');
+  copyFileSync(tpl.backupPath,backup);chmodSync(backup,0o600);
+  const manifest:ClosedStorageManifest={
+    ...tpl.manifest,
+    source:{path:d.path,digest:tpl.manifest.source.digest},
+    backup:{path:backup,digest:tpl.manifest.backup!.digest},
+    migrationDigests:[...tpl.manifest.migrationDigests],
+  };
+  const destination=join(d.root,'relocated.sqlite');
   const input:PrepareRelocatedAdmissionInput={configuration:d.configuration,mainPath:d.path,
-    expectedMain:canonicalPath(d.path,d.configuration.ownerUid),expectedRevision:manifest.admissionRevision,
+    expectedMain:canonicalPath(d.path,uid),expectedRevision:manifest.admissionRevision,
     expectedGeneration:manifest.databaseGeneration,expectedPredecessorDigest:manifest.source.digest,
     backupPath:backup,expectedBackupDigest:manifest.backup!.digest,destination,operationId:randomUUID(),
     provenance:'synthetic closed snapshot',oldWriterStopped:true};
   const source=readFileSync(d.path), admission=readFileSync(admissionPath);
-  const unchanged=()=>{assert.deepEqual(readFileSync(d.path),source);assert.deepEqual(canonicalPath(d.path,d.configuration.ownerUid),input.expectedMain);
+  const unchanged=()=>{assert.deepEqual(readFileSync(d.path),source);assert.deepEqual(canonicalPath(d.path,uid),input.expectedMain);
     assert.deepEqual(readFileSync(admissionPath),admission);};
   return {d,input,manifest,admissionPath,source,unchanged};
 }

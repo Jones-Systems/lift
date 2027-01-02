@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { stripeLifecycleTableCoverage, stripeWebMigration, stripeWebTables } from '../../src/checkout/index.js';
@@ -13,12 +14,15 @@ import { lifecycleTableCoverage } from '../../src/lifecycle/coverage.js';
 import { bindSuppressionAuthority } from '../../src/lifecycle/guards.js';
 import { createRuntimeRequestFactories } from '../../src/lifecycle/request-factories.js';
 import { AccountLifecycle } from '../../src/lifecycle/service.js';
-import { admissionSchema, prepareRelocatedAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
-import { fileDigest } from '../../src/runtime-modules/files.js';
+import { admissionSchema, initializeAuthority, prepareRelocatedAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
+import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
+import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { migrationDigests, runtimeMigrations } from '../../src/runtime-modules/migrations.js';
 import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
 import { backupAndVerify, openStorage, type Sqlite } from '../../src/storage.js';
-import { deployment, origin, provision, readAdmission, secret, start, type Deployment } from '../runtime-modules/fixture.js';
+import { copySeededStorageTemplate } from '../template-db.js';
+import { deployment, emails, origin, provision, readAdmission, secret, start, type Deployment } from '../runtime-modules/fixture.js';
 
 const selection: TestCommerceConfiguration = {
   mode: 'disposable-test',
@@ -89,6 +93,124 @@ const tables = (db: Sqlite) => (db.prepare("SELECT name FROM sqlite_master WHERE
   .all() as { name: string }[]).map(row => row.name).sort();
 const runtimeTables = lifecycleTableCoverage.filter(row => row.cohort === 'runtime16').map(row => row.table).sort();
 
+type StripeTemplate = {
+  root: string;
+  mainPath: string;
+  ledgerPath: string;
+  beforePath: string;
+  bindingPath: string;
+  authorityId: string;
+  currentness: Record<string, unknown>;
+  admission: Record<string, unknown>;
+};
+
+let stripeTemplatePromise: Promise<StripeTemplate> | undefined;
+
+function getStripeTemplate(): Promise<StripeTemplate> {
+  if (!stripeTemplatePromise) {
+    stripeTemplatePromise = (async () => {
+      const root = mkdtempSync(join(homedir(), '.form-runtime-composition-test-'));
+      chmodSync(root, 0o700);
+      const cleanup = () => rmSync(root, { recursive: true, force: true });
+      process.on('exit', cleanup);
+      try {
+        const uid = process.getuid!();
+        mkdirSync(join(root, 'backups'), { mode: 0o700 });
+        const mainPath = join(root, 'main.sqlite');
+        await copySeededStorageTemplate(mainPath, 'runtime-seed-7', async templatePath => {
+          const template = await createServer({ dbPath: templatePath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] } });
+          await template.close();
+        });
+        const authorityId = randomUUID();
+        const configuration: RuntimeModulesConfiguration = {
+          version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
+          authorityId, ownerUid: uid, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
+        };
+        initializeAuthority({
+          configuration, mainPath, expectedMainDigest: fileDigest(mainPath, uid),
+          operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
+        });
+        const owner = new RuntimeOwner(configuration, mainPath);
+        let db: Awaited<ReturnType<typeof openStorage>>['db'] | undefined;
+        try {
+          const prepare = selectTestCommerce({ runtimeOwner: owner, baseURL: origin, dbPath: mainPath, testCommerce: selection });
+          owner.beforeOpen(mainPath);
+          const storage = await openStorage(mainPath, runtimeMigrations);
+          db = storage.db;
+          owner.attachMain(db);
+          bindSuppressionAuthority(db, owner.ledger);
+          const writer = createCanonicalAccountWriter(db);
+          const host = (await prepare(storage, writer))!;
+          const factories = createRuntimeRequestFactories({
+            owner, db, lifecycle: writer.lifecycle, purgeReadiness: writer.purgeReadiness,
+            subjectEligibilityFor: actor => createSubjectEligibilityProvider(db!, actor),
+          });
+          const modules = createSourceAccountModules(db, writer.lifecycle);
+          owner.admit(() => new AccountLifecycle(db!, [...factories.adapters, ...modules.adapters, host.lifecycleAdapter], owner.ledger), factories.reconcileRestore);
+          owner.close(true);
+        } catch (error) {
+          if (db?.open) db.close();
+          owner.close(false);
+          throw error;
+        }
+        const archive = join(root, 'backups', stripeWebMigration.name);
+        return {
+          root, mainPath, ledgerPath: join(configuration.authorityDirectory, 'ledger.sqlite'),
+          beforePath: join(archive, 'before.sqlite'), bindingPath: join(archive, 'binding.json'),
+          authorityId,
+          currentness: JSON.parse(readFileSync(join(configuration.authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+          admission: JSON.parse(readFileSync(join(configuration.authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+        };
+      } catch (error) {
+        process.off('exit', cleanup);
+        cleanup();
+        throw error;
+      }
+    })();
+    stripeTemplatePromise.catch(() => { stripeTemplatePromise = undefined; });
+  }
+  return stripeTemplatePromise;
+}
+
+async function stripeDeployment(t: TestContext): Promise<{ d: Deployment; rollbackBackup: string }> {
+  const tpl = await getStripeTemplate();
+  const d = await deployment(t);
+  const uid = d.configuration.ownerUid;
+  d.configuration = { ...d.configuration, authorityId: tpl.authorityId };
+  copyFileSync(tpl.mainPath, d.path);
+  chmodSync(d.path, 0o600);
+  const authorityDir = d.configuration.authorityDirectory;
+  mkdirSync(authorityDir, { mode: 0o700 });
+  chmodSync(authorityDir, 0o700);
+  const ledgerPath = join(authorityDir, 'ledger.sqlite');
+  copyFileSync(tpl.ledgerPath, ledgerPath);
+  chmodSync(ledgerPath, 0o600);
+  const currentnessPath = join(authorityDir, 'currentness.json');
+  writeFileSync(currentnessPath, JSON.stringify({
+    ...tpl.currentness,
+    directory: canonicalPath(authorityDir, uid, true),
+    ledger: canonicalPath(ledgerPath, uid),
+  }), { mode: 0o600 });
+  chmodSync(currentnessPath, 0o600);
+  const admissionPath = join(authorityDir, 'admission.json');
+  writeFileSync(admissionPath, JSON.stringify({
+    ...tpl.admission,
+    mainPath: d.path,
+    main: canonicalPath(d.path, uid),
+  }), { mode: 0o600 });
+  chmodSync(admissionPath, 0o600);
+  const archive = join(d.root, 'backups', stripeWebMigration.name);
+  mkdirSync(archive, { mode: 0o700 });
+  chmodSync(archive, 0o700);
+  const rollbackBackup = join(archive, 'before.sqlite');
+  copyFileSync(tpl.beforePath, rollbackBackup);
+  chmodSync(rollbackBackup, 0o600);
+  const bindingPath = join(archive, 'binding.json');
+  copyFileSync(tpl.bindingPath, bindingPath);
+  chmodSync(bindingPath, 0o600);
+  return { d, rollbackBackup };
+}
+
 test('default stays absent, explicit installation preserves runtime receipts and has a reversible pre-Stripe backup', async t => {
   const d = await deployment(t);
   await provision(d);
@@ -128,8 +250,7 @@ test('default stays absent, explicit installation preserves runtime receipts and
 });
 
 test('restore replays independent suppression before service, clean restart preserves the pending cancellation', async t => {
-  const d = await deployment(t);
-  await provision(d);
+  const { d } = await stripeDeployment(t);
   const first = await opening(t, d);
   first.admit((await first.prepare())!);
   const identity = seedSubscription(first.db);
@@ -163,8 +284,7 @@ test('restore replays independent suppression before service, clean restart pres
 });
 
 test('server startup recovers a committed closure and a lost Stripe reply across clean restarts', async t => {
-  const d = await deployment(t);
-  await provision(d);
+  const { d } = await stripeDeployment(t);
   const first = await opening(t, d);
   const lifecycle = first.admit((await first.prepare())!);
   const identity = seedSubscription(first.db);
@@ -227,8 +347,7 @@ test('preparation checks ledger, backup custody, empty adoption and migration hi
 });
 
 test('recovery refuses an uncovered namespace or missing schema object without attempting repair', async t => {
-  const d = await deployment(t);
-  await provision(d);
+  const { d } = await stripeDeployment(t);
   const first = await opening(t, d);
   first.admit((await first.prepare())!);
   const { accountId } = seedSubscription(first.db);
@@ -245,12 +364,8 @@ test('recovery refuses an uncovered namespace or missing schema object without a
 });
 
 test('a changed rollback image holds a clean restart even with an intact Stripe schema', async t => {
-  const d = await deployment(t);
-  await provision(d);
-  const first = await opening(t, d);
-  first.admit((await first.prepare())!);
-  first.owner.close(true);
-  appendFileSync(first.storage.migrationBackups.at(-1)!, 'synthetic drift');
+  const { d, rollbackBackup } = await stripeDeployment(t);
+  appendFileSync(rollbackBackup, 'synthetic drift');
   const next = await opening(t, d);
   await assert.rejects(next.prepare(), /commerce_recovery_held/);
   assert.deepEqual(next.storage.migrationBackups, []);
@@ -259,8 +374,7 @@ test('a changed rollback image holds a clean restart even with an intact Stripe 
 });
 
 test('a pending Apple request survives time and clean admission, with promo checks bound by the host', async t => {
-  const d = await deployment(t);
-  await provision(d);
+  const { d } = await stripeDeployment(t);
   const first = await opening(t, d);
   let promo = true;
   const host = await first.prepare(() => promo);

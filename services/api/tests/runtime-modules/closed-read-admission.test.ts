@@ -2,16 +2,18 @@ import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { openStorage, migrations, integrity } from '../../src/storage.js';
+import { createServer } from '../../src/server.js';
 import { AuthorityLock, canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { readClosedReceipts, assertStrictClosedMain } from '../../src/runtime-modules/closed-read.js';
 import { initializeAuthority, prepareAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
 import { migrationDigests, runtimeMigrations } from '../../src/runtime-modules/migrations.js';
-import { deployment, provision, start, readAdmission } from './fixture.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
+import { deployment, emails, origin, provision, readAdmission, secret, start, type Deployment } from './fixture.js';
 
 import { activityMigration } from '../../src/activity/migration.js';
 import { communityMigration } from '../../src/community/migration.js';
@@ -47,6 +49,99 @@ function noScratch(lockPath: string): void {
 function snapshotPath(lock: AuthorityLock): string {
   const names=readdirSync(lock.lockPath).filter(name=>name.startsWith('.closed-read-'));assert.equal(names.length,1);return join(lock.lockPath,names[0]!);
 }
+let closedReadTemplateRoot: string | null = null;
+const closedReadTemplates = new Map<number, Promise<string>>();
+
+function getClosedReadTemplateRoot(): string {
+  if (!closedReadTemplateRoot) {
+    closedReadTemplateRoot = mkdtempSync(join(homedir(), '.form-closed-read-templates-'));
+    chmodSync(closedReadTemplateRoot, 0o700);
+    process.on('exit', () => {
+      if (closedReadTemplateRoot) rmSync(closedReadTemplateRoot, { recursive: true, force: true });
+    });
+  }
+  return closedReadTemplateRoot;
+}
+
+function getClosedReadTemplate(selected: typeof migrations): Promise<string> {
+  const key = selected.length;
+  let pending = closedReadTemplates.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const dir = join(getClosedReadTemplateRoot(), `m${key}`);
+      mkdirSync(dir, { mode: 0o700 });
+      chmodSync(dir, 0o700);
+      const templatePath = join(dir, 'main.sqlite');
+      try {
+        const { db } = await openStorage(templatePath, selected);
+        db.close();
+        chmodSync(templatePath, 0o600);
+        assertStrictClosedMain(templatePath);
+        return templatePath;
+      } catch (error) {
+        rmSync(dir, { recursive: true, force: true });
+        throw error;
+      }
+    })();
+    pending.catch(() => { closedReadTemplates.delete(key); });
+    closedReadTemplates.set(key, pending);
+  }
+  return pending;
+}
+
+type Provisioned16State = {
+  authorityId: string;
+  ledgerBase64: string;
+  admission: Record<string, unknown>;
+  witness: Record<string, unknown>;
+};
+
+async function provisioned16Deployment(t: TestContext): Promise<Deployment> {
+  const d = await deployment(t);
+  const uid = d.configuration.ownerUid;
+  const state = await copySeededStorageTemplateWithState<Provisioned16State>(d.path, 'closed-read-clean-16', async templatePath => {
+    const buildRoot = mkdtempSync(join(homedir(), '.form-closed-read-clean16-'));
+    chmodSync(buildRoot, 0o700);
+    try {
+      mkdirSync(join(buildRoot, 'backups'), { mode: 0o700 });
+      const mainPath = join(buildRoot, 'main.sqlite');
+      copyFileSync(d.path, mainPath);
+      chmodSync(mainPath, 0o600);
+      const authorityDirectory = join(buildRoot, 'authority');
+      const authorityId = randomUUID();
+      const configuration = { ...d.configuration, authorityDirectory, authorityId };
+      initializeAuthority({ configuration, mainPath, expectedMainDigest: fileDigest(mainPath, uid), operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest });
+      const owner = new RuntimeOwner(configuration, mainPath);
+      const server = await createServer({ dbPath: mainPath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] }, runtimeOwner: owner });
+      await server.close();
+      copyFileSync(mainPath, templatePath);
+      chmodSync(templatePath, 0o600);
+      return {
+        authorityId,
+        ledgerBase64: readFileSync(join(authorityDirectory, 'ledger.sqlite')).toString('base64'),
+        admission: JSON.parse(readFileSync(join(authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+        witness: JSON.parse(readFileSync(join(authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+      };
+    } finally {
+      rmSync(buildRoot, { recursive: true, force: true });
+    }
+  });
+  d.configuration = { ...d.configuration, authorityId: state.authorityId };
+  const authorityDir = d.configuration.authorityDirectory;
+  mkdirSync(authorityDir, { mode: 0o700 });
+  chmodSync(authorityDir, 0o700);
+  const ledgerPath = join(authorityDir, 'ledger.sqlite');
+  writeFileSync(ledgerPath, Buffer.from(state.ledgerBase64, 'base64'), { mode: 0o600 });
+  chmodSync(ledgerPath, 0o600);
+  const witnessPath = join(authorityDir, 'currentness.json');
+  writeFileSync(witnessPath, JSON.stringify({ ...state.witness, directory: canonicalPath(authorityDir, uid, true), ledger: canonicalPath(ledgerPath, uid) }), { mode: 0o600 });
+  chmodSync(witnessPath, 0o600);
+  const admissionPath = join(authorityDir, 'admission.json');
+  writeFileSync(admissionPath, JSON.stringify({ ...state.admission, mainPath: d.path, main: canonicalPath(d.path, uid), closedDigest: fileDigest(d.path, uid) }), { mode: 0o600 });
+  chmodSync(admissionPath, 0o600);
+  return d;
+}
+
 async function synthetic(t: TestContext, selected = migrations) {
   const root=mkdtempSync(join(homedir(),'.form-closed-read-test-'));chmodSync(root,0o700);
   t.diagnostic(`closed-read synthetic scratch cleanup owner: ${root}`);
@@ -57,7 +152,8 @@ async function synthetic(t: TestContext, selected = migrations) {
   const interrupted=()=>{try{cleanup();}finally{process.exitCode=130;}},terminated=()=>{try{cleanup();}finally{process.exitCode=143;}};
   process.once('SIGINT',interrupted);process.once('SIGTERM',terminated);t.after(()=>{process.off('SIGINT',interrupted);process.off('SIGTERM',terminated);});
   const parent=join(root,'main');mkdirSync(parent,{mode:0o700});const path=join(parent,'main.sqlite');
-  const {db}=await openStorage(path,selected);handles.add(db);db.close();assertStrictClosedMain(path);
+  const templatePath=await getClosedReadTemplate(selected);
+  copyFileSync(templatePath,path);chmodSync(path,0o600);assertStrictClosedMain(path);
   const directory=join(root,'authority');mkdirSync(directory,{mode:0o700});const lock=new AuthorityLock(directory,process.getuid!(),randomUUID());
   const expected=canonicalPath(path,lock.uid),digest=fileDigest(path,lock.uid);
   return {root,path,lock,expected,digest,handles};
@@ -78,14 +174,15 @@ test('closed WAL actual7 initializes, upgrades through16, clean closes and resta
 });
 
 test('actual clean restart reaches clean close again with exact16 receipts',async t=>{
-  const d=await deployment(t);await provision(d);const first=await start(d);await first.server.close();const before=unchanged(d.path);
+  const d=await provisioned16Deployment(t);const before=unchanged(d.path);
   const second=await start(d);assert.equal(second.owner.fullBarrier,false);assert.deepEqual((second.server.db.prepare('SELECT checksum FROM form_migrations ORDER BY version').all() as {checksum:string}[]).map(row=>row.checksum),migrationDigests);
   await second.server.close();assertStrictClosedMain(d.path);assert.deepEqual(unchanged(d.path).identity,before.identity);assert.deepEqual(unchanged(d.path).header,before.header);
   assert.equal(readAdmission(d).closedDigest,fileDigest(d.path,d.configuration.ownerUid));assert.equal(existsSync(join(d.configuration.authorityDirectory,'owner.lock')),false);
 });
 
 for(const mode of ['restore','recovery'] as const)test(`exact prepared closed ${mode} retains current authority and adds no read sidecars`,async t=>{
-  const d=await deployment(t);await provision(d);const first=await start(d);await first.server.close(mode==='restore');
+  const d=await provisioned16Deployment(t);
+  if(mode==='recovery'){const first=await start(d);await first.server.close(false);}
   const predecessor=readAdmission(d),before=unchanged(d.path);
   const priorLock=mode==='recovery'?JSON.parse(readFileSync(join(d.configuration.authorityDirectory,'owner.lock','owner.json'),'utf8')) as {nonce:string;operationId:string}:undefined;
   prepareAdmission({configuration:d.configuration,mainPath:d.path,mode,operationId:randomUUID(),expectedRevision:predecessor.revision as number,expectedGeneration:predecessor.databaseGeneration as number,
@@ -96,7 +193,7 @@ for(const mode of ['restore','recovery'] as const)test(`exact prepared closed ${
 });
 
 test('recovery clears a lock from any moment a server can be killed, and keeps one it does not know',async t=>{
-  const d=await deployment(t);await provision(d);const {authorityDirectory,ownerUid}=d.configuration,lockPath=join(authorityDirectory,'owner.lock'),signature=join(lockPath,'owner.json');
+  const d=await provisioned16Deployment(t);const {authorityDirectory,ownerUid}=d.configuration,lockPath=join(authorityDirectory,'owner.lock'),signature=join(lockPath,'owner.json');
   type Owner={nonce:string;operationId:string};
   const recover=(priorLock?:Owner)=>{const predecessor=readAdmission(d);
     prepareAdmission({configuration:d.configuration,mainPath:d.path,mode:'recovery',operationId:randomUUID(),expectedRevision:predecessor.revision as number,expectedGeneration:predecessor.databaseGeneration as number,
@@ -132,7 +229,7 @@ test('initial receipt failure occurs under exclusive lock and preserves partial 
 });
 
 test('beforeOpen rejects changed closed bytes after inspection and close(false) cannot record clean success',async t=>{
-  const d=await deployment(t);await provision(d);const owner=new RuntimeOwner(d.configuration,d.path);
+  const d=await provisioned16Deployment(t);const owner=new RuntimeOwner(d.configuration,d.path);
   const bytes=readFileSync(d.path);bytes[100]=bytes[100]!^1;writeFileSync(d.path,bytes);
   assert.throws(()=>owner.beforeOpen(d.path),/changed before open/);owner.close(false);assert.equal(readAdmission(d).state,'opening');assert.ok(existsSync(join(d.configuration.authorityDirectory,'owner.lock')));
 });
@@ -238,7 +335,7 @@ test('foreign structural/released lock and retained prior snapshot are denied wi
 });
 
 test('clean-close inspection failure retains running admission and lock instead of publishing closed_clean',async t=>{
-  const d=await deployment(t);await provision(d);let armed=false,closedSource:ReturnType<typeof unchanged>|undefined;
+  const d=await provisioned16Deployment(t);let armed=false,closedSource:ReturnType<typeof unchanged>|undefined;
   const runtime=await start(d,{fault:point=>{if(armed&&point==='closed-read:inspection'){closedSource=unchanged(d.path);throw new Error('synthetic close inspection failure');}}});
   armed=true;await assert.rejects(async()=>runtime.server.close(),error=>messages(error).includes('synthetic close inspection failure'));
   assert.equal(runtime.server.db.open,false);assert.equal(readAdmission(d).state,'running');assert.ok(closedSource);assert.deepEqual(unchanged(d.path),closedSource);
@@ -256,7 +353,7 @@ for(const kind of ['main-replacement','directory-replacement','uncaptured-sideca
 });
 
 test('clean close cannot downgrade stored actual16 migration provenance to a shorter valid prefix',async t=>{
-  const d=await deployment(t);await provision(d);const runtime=await start(d);
+  const d=await provisioned16Deployment(t);const runtime=await start(d);
   runtime.server.db.prepare('DELETE FROM form_migrations WHERE version=16').run();
   await assert.rejects(async()=>runtime.server.close(),error=>messages(error).includes('receipts changed before clean close'));
   assert.equal(readAdmission(d).state,'running');assert.equal((readAdmission(d).appliedDigests as unknown[]).length,16);assertStrictClosedMain(d.path);
