@@ -15,7 +15,7 @@ import { Month } from './Month';
 import { comma, forWhat, weightOf } from './say';
 import { big, gutter, k, SAFE, sizes } from './tokens';
 import { Top } from './Top';
-import { weekOfPlan } from './week';
+import { weekOfPlan } from './weekRules';
 import { Act, Choose, Count, Pad, Title, Word } from './words';
 import { Work } from './Work';
 

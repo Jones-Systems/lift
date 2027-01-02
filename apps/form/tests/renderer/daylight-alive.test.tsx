@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { alive } from '../../src/daylight/alive';
 import { risesOf } from '../../src/daylight/alive/Steps';
-import { lengthen, reshape, weekOfPlan } from '../../src/daylight/alive/week';
+import { lengthen, reshape, weekOfPlan } from '../../src/daylight/alive/weekRules';
 import { Host } from '../../src/daylight/shared/Host';
 import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';

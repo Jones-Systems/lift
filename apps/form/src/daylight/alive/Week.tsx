@@ -9,7 +9,7 @@ import { wash } from '../shared/tokens';
 import { Small } from './Panels';
 import { join } from './say';
 import { sizes } from './tokens';
-import { LENGTHS, planned, reshape, weekOfPlan, type Hard, type Week as Shape } from './week';
+import { LENGTHS, planned, reshape, weekOfPlan, type Hard, type Week as Shape } from './weekRules';
 import { Choose } from './words';
 
 const called = (d: number) => longDay(addDays(monday(TODAY), d)), hards = [{ id: 'light', label: 'Lighter' }, { id: 'plan', label: 'As planned' }, { id: 'heavy', label: 'Heavier' }] as const;
