@@ -9,6 +9,6 @@ const keep = (f: Facts, p: Partial<Kept>): Facts => ({ ...f, areas: { ...f.areas
 const { state: _done, ...given } = { ...sides('fist', 'unsure'), right: undefined };
 export const moments: Record<string, (f: Facts) => Facts> = {
   /** Their left knee is done, their right one isn't. */ half: (f) => keep(shared.part(f), { said: { shoulders: sampleSaid.shoulders }, more: { drafts: { ankles: { step: 'try', side: 'right', ...given } } } satisfies More as Record<string, unknown> }),
-  /** Five weeks later, the next check is due. */ due: (f) => keep(shared.applied(f), { finished: FIRST, again: '2027-01-06' }),
+  /** Five weeks later, the next check is due. */ due: (f) => ({ ...keep(shared.applied(f), { finished: FIRST, again: '2027-01-06' }), sessions: f.sessions.filter((x) => x.date >= FIRST) }),
   /** Some of it done again, with the earlier answers kept. */ then: (f) => keep(again(keep(shared.applied(f), { finished: FIRST })), { ready: true, fell: 'no', said: { shoulders: sides('touch', 'touch'), ankles: sides('fist', 'fingers'), balance: sides(10, 9) } }),
 };

@@ -11,7 +11,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { Amount } from '../Amount';
 import { SCAN, scanSample } from '../results';
-import { scanAt } from './body';
+import { ARMS_OUT, scanAt } from './body';
 import { Sky, Top } from './parts';
 import { Standing, useAngle, useTurn } from './Standing';
 import { k, sizes } from './tokens';
@@ -33,7 +33,7 @@ export function Scan({ p }: { p: Params }) {
   return <Sky testID="check-scan" tone="room"><Top coach={false} onBack={step === 'height' ? () => setStep('ask') : step === 'wall' || step === 'look' ? () => setStep('height') : back} middle={step === 'ask' || asks ? null : <Txt role="bodyStrong">A sample</Txt>} />
     <ScrollView contentContainerStyle={[styles.all, { paddingBottom: bottom }]}>
       <View style={styles.room}>{step === 'found' ? <View style={styles.span} accessible><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{scanSample.armSpan.name}</Txt><Txt tone="action" role="bodyStrong" maxFontSizeMultiplier={1.4}>{`${scanSample.armSpan.from} to ${scanSample.armSpan.to}`}</Txt>{map.more.marked ? <Txt role="meta" maxFontSizeMultiplier={1.4}>{`On your wall: ${feet(map.more.marked)}`}</Txt> : null}</View> : null}
-        <Standing w={width} h={asks ? (short ? k.scanLowShort : k.scanLow) : h} hand={hand} marks={[]} words={false}>{step === 'found' ? <><Svg pointerEvents="none" width={width} height={h} style={styles.lines}><Path d={`M${from} ${y}H${end}M${from} ${y - tick}V${y + tick}M${end} ${y - tick}V${y + tick}M${x} ${at.hip[1]}V${at.ankle[1]}M${x - tick} ${at.hip[1]}H${x + tick}M${x - tick} ${at.ankle[1]}H${x + tick}`} stroke={c.action} strokeWidth={k.line + 0.5} strokeLinecap="round" fill="none" /></Svg>
+        <Standing w={width} h={asks ? (short ? k.scanLowShort : k.scanLow) : h} hand={hand} marks={[]} words={false} figure={step === 'wall' || step === 'look' || step === 'found' ? ARMS_OUT : undefined}>{step === 'found' ? <><Svg pointerEvents="none" width={width} height={h} style={styles.lines}><Path d={`M${from} ${y}H${end}M${from} ${y - tick}V${y + tick}M${end} ${y - tick}V${y + tick}M${x} ${at.hip[1]}V${at.ankle[1]}M${x - tick} ${at.hip[1]}H${x + tick}M${x - tick} ${at.ankle[1]}H${x + tick}`} stroke={c.action} strokeWidth={k.line + 0.5} strokeLinecap="round" fill="none" /></Svg>
           <View accessible style={[styles.leg, { left: x + space.s12, top: (at.hip[1] + at.ankle[1]) / 2 - space.s24 }]}><Txt role="bodyStrong" maxFontSizeMultiplier={1}>{scanSample.hipToAnkle.name}</Txt><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={1}>{`${scanSample.hipToAnkle.from} to${narrow ? '\n' : ' '}${scanSample.hipToAnkle.to}`}</Txt></View></> : null}</Standing></View>
       <Arrive key={step} style={styles.body}><View style={styles.say}><Txt role="exerciseTitle" accessibilityRole="header">{title}</Txt><Txt tone="soft">{line}</Txt></View>
         {step === 'ask' ? <><Button testID="scan-yes" kind="quiet" style={styles.white} label="Try it" onPress={() => to('height')} /><Button testID="scan-no" kind="quiet" style={styles.white} label="Skip it" onPress={back} /></>

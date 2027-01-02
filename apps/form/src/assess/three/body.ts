@@ -8,14 +8,17 @@ import { stills } from '../../movements/figure/body/stills';
 import type { CheckId, Side } from '../checks';
 import { k } from './tokens';
 
-export const STANDS = 'check-stands', CHAIR = 'check-chair', still = 0.03;
+export const STANDS = 'check-stands', CHAIR = 'check-chair', ARMS_OUT = 'check-arms-out', still = 0.03;
 /** One and the same person stands on the map and shows every check. Standing works no muscle, so none is colored in. Runs once, before anything is drawn. */
 export function stand() {
   for (const [id, from, picture] of [[STANDS, 'calf-raise', 'hip-hinge'], [CHAIR, 'sit-to-stand', 'sit-to-stand']] as const) {
     clips[id] = clips[from]; movementById[id] = { ...movementById[from], id, name: id === STANDS ? 'Standing' : 'Up from a chair', ...(id === STANDS ? { main: [], also: [], steady: [] } : null) };
     if (stills[picture]) stills[id] = id === STANDS ? [stills[picture][1], stills[picture][1]] : stills[picture];
   }
+  reach();
 }
+/** The standing person with both arms straight out, seen by the same camera, for the two lengths. */
+export function reach() { const out = clips['side-raise'].pose(0.37); clips[ARMS_OUT] = { ...clips[STANDS], pose: () => ({ ...out, weights: [] }) }; movementById[ARMS_OUT] = { ...movementById[STANDS], id: ARMS_OUT, name: 'Standing, arms out' }; }
 /** The same movement, shown by the map's own person. */
 export const ours = (figure: string) => (figure === 'sit-to-stand' ? CHAIR : figure);
 

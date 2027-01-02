@@ -32,7 +32,8 @@ export function useTurn(start: number = k.front) {
 export type UseTurn = ReturnType<typeof useTurn>;
 export function useAngle(turn: Turn) { const [angle, setAngle] = useState(turn.value); useEffect(() => { const moved = () => setAngle(turn.value); moved(); turn.watch.add(moved); return () => { turn.watch.delete(moved); }; }, [turn]); return angle; }
 
-export function Standing({ w, h, hand, marks, zoom, near, aim, fresh, onPick, words = true, heads = true, children }: {
+export function Standing({ w, h, hand, marks, zoom, near, aim, fresh, onPick, words = true, heads = true, figure = STANDS, children }: {
+  /** Another way of standing. */ figure?: string;
   w: number; h: number; hand: UseTurn; marks: readonly Mark[]; /** 0 for the whole person, 1 close to `near`. */ zoom?: Animated.Value; near?: CheckId | null; /** How far down the picture the place comes to rest when close. */ aim?: number;
   /** Just filled in. */ fresh?: CheckId | null; onPick?: (id: CheckId) => void; /** Names and answers at the sides. */ words?: boolean; heads?: boolean; children?: ReactNode;
 }) {
@@ -50,7 +51,7 @@ export function Standing({ w, h, hand, marks, zoom, near, aim, fresh, onPick, wo
   };
   return <View style={{ width: w, height: h }} {...hand.pan} testID="standing">
     <Animated.View style={[styles.fill, { transform: [{ translateX: move(0, (goal.x - w / 2) - (spot.x - w / 2) * grow) }, { translateY: move(0, (goal.y - h / 2) - (spot.y - h / 2) * grow) }, { scale: move(1, grow) }] }]}>
-      <Person id={STANDS} playing={false} phase={still} turn={hand.turn} label={`A person standing, seen from the ${away ? 'back' : 'front'}`} />
+      <Person id={figure} playing={false} phase={still} turn={hand.turn} label={`A person standing, seen from the ${away ? 'back' : 'front'}`} />
     </Animated.View>
     {words ? <Animated.View pointerEvents={near ? 'none' : 'box-none'} style={[styles.fill, { opacity: fade }]}>
       <Svg pointerEvents="none" width={w} height={h} style={styles.fill}>{shown.map((id, i) => { const m = marks.find((x) => x.id === id)!, home = HOME[id], other = home === 'a' ? 'b' : 'a'; return [line(`${id}-${home}`, home, rows[i], at[id][sideOf(home)], m.is === 'open' || m.is === 'rest'), m.left !== undefined && m.is !== 'open' ? line(`${id}-${other}`, other, rows[i], at[id][sideOf(other)], m.is === 'rest') : null]; })}
