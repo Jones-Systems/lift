@@ -65,6 +65,7 @@ everything under People, and More with everything in `account`.
 | Your group at a glance (`CrewGlance` in `people/Crew.tsx`): who has started, one tap to cheer, or the way to a first group | `people` | Today, People |
 | Typing and talking (`Composer`, `Talking`, `Words` in `people/Composer.tsx`): the voice, whether someone is heard, and their words to fix | `people` | Coach, chats, a trainer, first launch |
 | What Coach knows about you (`about-you`) | `people` | Coach, and a row in More or Settings |
+| Live coaching on the workout screen (`workout/Live.tsx`, `workout/calls.ts`): the coach’s words and the place to talk sit above the log, and holds and slow reps are called out with or without the coach. `hands-free` is its sheet: start, end, how it hears you, what was said | `workout` | The workout |
 | Live coaching (`people/live`): `useLiveCoach()` for what it says, whether it can hear and the time left, `callOutAt()` for the seconds left and slow reps, `walkFor()` for a movement in the coach’s own sentences. Written cues are never read aloud | `people` | The workout, a locked phone |
 | How a goal feels now: offered when a check-in is due (`workout/CheckInSpot.tsx`, from `learn/data.ts`) | `learn`, `workout` | The first set of a workout, and Change |
 | The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
