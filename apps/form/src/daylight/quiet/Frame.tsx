@@ -22,7 +22,7 @@ const tabs = ['today', 'plan', 'progress', 'people', 'more'] as const;
 export function Frame() {
   const { s } = useForm(), { nav } = s, styles = useStyles(), { scale } = useLook(), covered = nav.covers.length > 0, going = !!s.live && !covered && !(nav.tab === 'today' && nav.stacks.today.length < 2), trouble = troubleRoom(s, scale);
   const big = Math.min(scale, 1.4), foot = k.foot + SAFE.bottom + (going ? Math.round(k.head * big) : 0), page = useMemo(() => ({ top: SAFE.top + trouble, bottom: foot, place: 'page' as const }), [trouble, foot]), cover = useMemo(() => ({ top: SAFE.top + trouble, bottom: SAFE.bottom, place: 'cover' as const }), [trouble]);
-  // While something is open over the page, only what is inside it can be reached by a screen reader, so the note goes in there too.
+  // While something is open over the page, only what is inside it can be reached by a screen reader, so the note goes in there too. Coach says what changed itself, with the words that put it back.
   const changed = s.notice ? <Changed key={s.notice.id} /> : null;
   const tone = covered ? (nav.covers.at(-1)!.name === 'finish' ? paper.finish : paper.workout) : paper[nav.tab];
   return <View style={styles.app}><PaperContext.Provider value={tone}>
@@ -30,7 +30,7 @@ export function Frame() {
     {covered ? <Behind hidden={!!nav.sheet || nav.coach}><View style={styles.cover}><Layers routes={nav.covers} showing cover spot={cover} /></View></Behind> : null}
     {trouble ? <View style={styles.trouble}><TroubleLine height={trouble} /></View> : null}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={nav.sheet.name === 'change' && nav.sheet.p.part === 'swap' ? 'Swap it for' : screens[nav.sheet.name].title} note={nav.coach ? null : changed}><Screen route={nav.sheet} /></Sheet> : null}
-    {nav.coach ? <Over onClose="coach" note={changed}><Coach /></Over> : null}
+    {nav.coach ? <Over onClose="coach"><Coach /></Over> : null}
     {nav.sheet || nav.coach ? null : changed}</PaperContext.Provider></View>;
 }
 /** The menu: a solid bar with five words on one line. The heavier piece sits over the page that is open. */
@@ -53,7 +53,7 @@ function Going() {
   return <View><Rule ink /><Tap testID="live-strip" label={`Keep going with ${name}, ${time}`} onPress={() => go('workout')} style={styles.going}><Steady to={1.3}><Txt role="bodyStrong" numberOfLines={1} style={styles.grow}>{name}</Txt><Txt role="body" digits>{time}</Txt><Txt role="bodyStrong" tone="action">Keep going</Txt></Steady></Tap></View>;
 }
 /** What slides up from the bottom. The page stays in view over it. */
-function Over({ children, onClose, note }: { children: ReactNode; onClose: 'coach' | 'back'; note: ReactNode }) {
+function Over({ children, onClose, note }: { children: ReactNode; onClose: 'coach' | 'back'; note?: ReactNode }) {
   const { back, coach } = useForm(), styles = useStyles(), { height } = useWindowDimensions(), { short, roomy } = useLook(), close = () => (onClose === 'coach' ? coach(false) : back());
   return <View role="dialog" aria-modal accessibilityViewIsModal style={styles.over}><Tap testID="scrim" label="Close" onPress={close} style={styles.scrim}><View /></Tap>
     <Arrive rise={48} fast><View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE.top - (short || roomy ? 0 : k.head) }]}><Ground /><SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE.bottom }}>{children}</SpotContext.Provider></View></Arrive>{note}</View>;
