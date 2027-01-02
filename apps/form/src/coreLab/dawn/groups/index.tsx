@@ -35,7 +35,7 @@ type Place =
   /** One person's own page, opened by tapping them anywhere. `from` is where Back goes. */
   | { at: 'person'; id: string; who: Identity; start?: PersonStart; from: Place }
   /** A picture of one workout for outside Form. It is given the whole workout, and decides nothing for the person. */
-  | { at: 'outside'; workout: SharedWorkout; start?: OutsideStart; from: Place }
+  | { at: 'outside'; workout: SharedWorkout; day?: number; start?: OutsideStart; from: Place }
   | { at: 'preview'; group: Listing; creating?: boolean; from?: 'find' }
   | { at: 'room'; id: string; tab: Tab; start?: ChatStart; justShared?: { rooms: string[]; receipt: string } }
   | { at: 'manage'; id: string } | { at: 'safety'; id: string; messageId: string; replyId?: string }
@@ -68,7 +68,7 @@ function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; pl
   const room = (tab: Tab, start?: ChatStart, value = base) => ({ rooms: [value, second], place: { at: 'room', id, tab, start } as Place });
   const at = (place: Place) => ({ rooms: [base, second], place });
   const workout = () => ({ ...fromSession(sampleHistory(Date.now())[0], 'lb'), weights: true });
-  const outside = (start?: OutsideStart) => at({ at: 'outside', workout: workout(), start, from: { at: 'share', id } });
+  const outside = (start?: OutsideStart) => at({ at: 'outside', workout: workout(), day: sampleHistory(Date.now())[0].savedAt, start, from: { at: 'share', id } });
   const person = (start?: PersonStart) => at({ at: 'person', id, who: 'Acorn', start, from: { at: 'room', id, tab: 'people' } });
   switch (view) {
     case 'preview': return at({ at: 'preview', group: discover[1] });
@@ -82,8 +82,13 @@ function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; pl
     case 'outside': return outside();
     case 'outside-photo': return outside('photo');
     case 'outside-list': return outside('list');
+    case 'outside-top': return outside('top');
+    case 'outside-sticker': return outside('sticker');
+    case 'outside-square': return outside('square');
     case 'outside-more': return outside('more');
+    case 'outside-list-more': return outside('list-more');
     case 'outside-send': return outside('send');
+    case 'outside-text': return outside('text');
     case 'chat': return room('chat');
     case 'replies': return room('chat', { open: first.id });
     case 'reply': return room('chat', { replyTo: first.id });
@@ -162,7 +167,11 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       backLabel={shareId ? 'Recap' : 'Groups'} back={shareId ? back : directory} manage={() => go({ at: 'manage', id: room.group.id })}
       safety={(messageId, replyId) => go({ at: 'safety', id: room.group.id, messageId, replyId })}
       person={who => go({ at: 'person', id: room.group.id, who, from: { at: 'room', id: room.group.id, tab: place.tab } })}
-      outside={workout => go({ at: 'outside', workout, from: { at: 'room', id: room.group.id, tab: place.tab } })}
+      outside={shared => {
+        // The room only has what it was shown. The picture starts from the person's own record, with everything private off again.
+        const own = sessions.find(session => session.id === room.messages.find(message => message.workout === shared)?.from);
+        go({ at: 'outside', workout: own ? { ...fromSession(own, unit), weights: true } : shared, day: own && (own.savedAt ?? own.startedAt), from: { at: 'room', id: room.group.id, tab: place.tab } });
+      }}
       log={() => go({ at: 'log', id: room.group.id })} share={() => { setVisit(visit + 1); go({ at: 'share', id: room.group.id }); }} />
   );
   else if (place.at === 'manage' && room) page = (
@@ -184,7 +193,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
     <PersonPage key={place.who} {...common} room={room} rooms={rooms} who={place.who} start={place.start} change={change} back={() => go(place.from)} />
   );
   else if (place.at === 'outside') page = (
-    <OutsideShare {...common} workout={place.workout} name={rooms[0]?.alias} start={place.start} back={() => go(place.from)} />
+    <OutsideShare {...common} workout={place.workout} day={place.day} name={rooms[0]?.alias} start={place.start} back={() => go(place.from)} />
   );
   else if (place.at === 'find') page = (
     <Find {...common} rooms={rooms} start={place.start} back={directory} open={group => go({ at: 'preview', group, from: 'find' })} />
@@ -226,7 +235,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
         go({ ...place, taken: undefined, sessionId: shareId ?? taken.receipt, done: { rooms: taken.rooms, receipt: taken.receipt } });
       }}
       see={id => enter(id, 'chat', { arrived: rooms.find(r => r.group.id === id)?.messages.findLast(m => m.author === 'me' && !!m.workout)?.id })}
-      outside={session => go({ at: 'outside', workout: { ...fromSession(session, unit), weights: true }, from: { ...place, sessionId: session.id } })}
+      outside={session => go({ at: 'outside', workout: { ...fromSession(session, unit), weights: true }, day: session.savedAt ?? session.startedAt, from: { ...place, sessionId: session.id } })}
       discover={directory}
       back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />
   );

@@ -5,7 +5,8 @@ import { Platform } from 'react-native';
 export const views = [
   'groups', 'preview', 'invite', 'create', 'chat', 'replies', 'reply', 'workout', 'add', 'log', 'share', 'shared',
   'together', 'checked-in', 'people', 'manage', 'safety', 'quiet', 'fresh',
-  'find', 'find-filtered', 'find-none', 'person', 'block', 'outside', 'outside-photo', 'outside-list', 'outside-more', 'outside-send',
+  'find', 'find-filtered', 'find-none', 'person', 'block', 'outside', 'outside-photo', 'outside-top', 'outside-sticker',
+  'outside-list', 'outside-square', 'outside-more', 'outside-list-more', 'outside-send', 'outside-text',
 ] as const;
 export type View = typeof views[number];
 
