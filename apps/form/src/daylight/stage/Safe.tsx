@@ -92,11 +92,11 @@ function Signs() {
   </Board>;
 }
 function Act({ sign, done }: { sign: Sign; done: boolean }) {
-  const { s, go, set } = useForm(), list = useAllSigns(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), call = sign.urgency === 'now' || sign.urgency === 'help';
-  return <Board testID="help-now" start="half" title={urgencyTitle[sign.urgency]} line={nameFor(sign)} scene={sign.urgency === 'now' ? SIT : { ...SIT, title: 'Rest it' }} foot={<>{call ? <Call /> : null}{all && !held ? <Button kind="quiet" testID="put-away" label="Put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /> : held ? <Button kind="quiet" testID="to-hold" label="What to ask, and what’s open" onPress={() => go('safety')} /> : sign.id === 'fever' ? null : <Button testID="help-where" label="Show us where it is" onPress={() => go('sore')} />}</>}>
+  const { s, go, set } = useForm(), list = useAllSigns(), { short, roomy } = useLook(), /** Two buttons at the foot would leave no room for the words. */ tight = short && roomy, all = sign.waits === 'all', held = s.profile.onHold && (done || all), call = sign.urgency === 'now' || sign.urgency === 'help', away = <Button kind="quiet" testID="put-away" label="Put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} />;
+  return <Board testID="help-now" start={tight ? 'full' : 'half'} title={urgencyTitle[sign.urgency]} line={nameFor(sign)} scene={sign.urgency === 'now' ? SIT : { ...SIT, title: 'Rest it' }} foot={<>{call ? <Call /> : null}{all && !held ? (tight ? null : away) : held ? <Button kind="quiet" testID="to-hold" label="What to ask, and what’s open" onPress={() => go('safety')} /> : sign.id === 'fever' ? null : <Button testID="help-where" label="Show us where it is" onPress={() => go('sore')} />}</>}>
     <Steps tone="stop" of={sign.steps} />
     {all ? <Txt tone={held ? 'care' : 'soft'}>{held ? 'Your workouts are put away. They stay that way until you tell us you’ve been seen, even if you feel better. Everything you logged is saved.' : 'If this is you now, put your workouts away. We save what you’ve logged and wait until you’ve been seen.'}</Txt> : sign.id === 'fever' ? null : <Txt tone="soft">We’ll leave that part alone until someone has looked.</Txt>}
-    {held ? null : <Button kind="plain" label="All the signs" testID="all-signs" onPress={list} />}
+    {tight && all && !held ? away : null}{held ? null : <Button kind="plain" label="All the signs" testID="all-signs" onPress={list} />}
   </Board>;
 }
 const useStyles = makeStyles(({ c }) => ({ call: { minHeight: size.button, borderRadius: size.button / 2, backgroundColor: c.stop, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s20 } }));

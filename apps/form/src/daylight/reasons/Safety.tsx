@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useInputType } from '../../variants/a/theme';
-import { useAllSigns } from '../../whole/areas/body/Help';
+import { useAllSigns, useCallFirst } from '../../whole/areas/body/Help';
 import { Line as Graph } from '../../whole/areas/body/Line';
 import { readIds, reads, usual, type ReadId } from '../../whole/areas/body/numbers';
 import { changeSpot, cleared as clearedSpot, keep, keptOf, leaving, putAway, seen, settle, type Said } from '../../whole/areas/body/plan';
@@ -24,15 +24,15 @@ import { onDay } from './times';
 export function GetHelp({ p }: { p: Params }) { const sign = signById(p.sign); return sign ? <Now sign={sign} done={!!p.now} /> : <Signs />; }
 const Call = () => { const { say } = useForm(); return <Button kind="stop" testID="call" label="Call 911" onPress={() => say('This sample doesn’t place calls.')} style={useStyles().call} />; };
 function Signs() {
-  const { go } = useForm(), some = (of: string) => signs.filter((x) => x.urgency === of && !x.only), styles = useStyles();
+  const { go } = useForm(), some = (of: string) => signs.filter((x) => x.urgency === of && !x.only), styles = useStyles(), first = useCallFirst();
   return <Pile testID="get-help" title="When to get help">
-    <Band tone="stop" title="Call 911 now for"><View style={styles.gaps}>{wholeBody.map((x) => <Txt key={x} role="bodyStrong">{signById(x)!.name}</Txt>)}</View><Call /><Pills><Pill ground testID="happening" label="This is happening to me" onPress={() => go('get-help', { sign: 'heart' })} /></Pills><Txt role="meta">Outside the US, call your local emergency number. Don’t drive yourself.</Txt></Band>
+    {first ? <Band tone="stop"><Call /></Band> : null}<Band tone="stop" title="Call 911 now for"><View style={styles.gaps}>{wholeBody.map((x) => <Txt key={x} role="bodyStrong">{signById(x)!.name}</Txt>)}</View>{first ? null : <Call />}<Pills><Pill ground testID="happening" label="This is happening to me" onPress={() => go('get-help', { sign: 'heart' })} /></Pills><Txt role="meta">Outside the US, call your local emergency number. Don’t drive yourself.</Txt></Band>
     {([['help', 'Get medical help right away', 'care'], ['today', 'See someone today', 'sun'], ['soon', 'See someone soon', 'aqua']] as const).filter(([of]) => some(of).length).map(([of, title, tone]) => <Band key={of} tone={tone as Tone} title={title}><View>{some(of).map((x, i, list) => <Line key={x.id} testID={`help-${x.id}`} title={of === 'help' && x.id === 'severe' ? 'Sudden or severe pain' : x.id === 'sharp' ? 'New, sharp pain' : x.name.replace('Wakes me', 'Pain that wakes you')} last={i === list.length - 1} onPress={() => go('get-help', { sign: x.id })} />)}</View></Band>)}
     <Band sub="Form can’t tell you what’s wrong. It can leave things out until you know." /></Pile>;
 }
 function Now({ sign, done }: { sign: NonNullable<ReturnType<typeof signById>>; done: boolean }) {
-  const { s, go, set } = useForm(), list = useAllSigns(), all = sign.waits === 'all', held = s.profile.onHold && (done || all);
-  return <Pile testID="help-now" title={urgencyTitle[sign.urgency]}><Band tone="stop"><Steps tone="stop" of={sign.steps} />{sign.urgency === 'now' || sign.urgency === 'help' ? <Call /> : null}</Band>
+  const { s, go, set } = useForm(), list = useAllSigns(), first = useCallFirst(), call = sign.urgency === 'now' || sign.urgency === 'help' ? <Call /> : null, all = sign.waits === 'all', held = s.profile.onHold && (done || all);
+  return <Pile testID="help-now" title={urgencyTitle[sign.urgency]}><Band tone="stop">{first ? call : null}<Steps tone="stop" of={sign.steps} />{first ? null : call}</Band>
     {all ? held ? <Band tone="sun" title="Your workouts are put away" sub="They stay that way until you say you’ve been seen, even if you feel better. Everything you logged is saved."><Pills><Pill ground testID="to-hold" label="What to ask, and what’s still open" onPress={() => go('safety')} /></Pills></Band> : <Band tone="sun" title="Is this you, now?" sub="Form saves what you’ve logged and puts your workouts away until you’ve been seen."><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Band>
       : sign.id === 'fever' ? null : <Band tone="aqua" title="Show where it is" sub="Form leaves it alone until someone has looked."><Pills><Pill ground testID="help-where" label="Show where" onPress={() => go('sore')} /></Pills></Band>}
     {held ? null : <Band><Pills><Pill label="All the signs" testID="all-signs" onPress={list} /></Pills></Band>}</Pile>;

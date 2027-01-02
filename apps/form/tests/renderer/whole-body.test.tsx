@@ -1,8 +1,9 @@
 // Body and health: what is sore is left alone and given back, warning signs are never softened, and only being seen opens a hold.
 import 'react-native-gesture-handler/jestSetup';
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test, beforeEach } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
+import { Dimensions } from 'react-native';
 import { versions } from '../../src/daylight/versions';
 import { screens } from '../../src/whole/areas';
 import { localStop, type Warning } from '../../src/features/adaptive/safety';
@@ -184,7 +185,7 @@ describe('every moment has an address', () => {
 
 describe('the headings, in the shared app and in every version', () => {
   const own = { ...screens }, apps = ['shared', ...Object.keys(versions)];
-  afterEach(() => { Object.assign(screens, own); });
+  const sizes = { window: Dimensions.get('window'), screen: Dimensions.get('screen') }; afterEach(() => { Object.assign(screens, own); Dimensions.set(sizes); });
   const show = async (app: string, at: string, p: Record<string, string> = {}, change = (f: Facts) => f) => {
     const version = versions[app], start = () => { const s = launch(at, undefined, false, p); return { ...s, ...change(s) }; };
     if (version) Object.assign(screens, version.screens); await render(version ? <Host version={version} start={start} /> : <WholeApp start={start} />);
@@ -203,5 +204,16 @@ describe('the headings, in the shared app and in every version', () => {
   test.each(apps)('%s: a sign Coach opened by itself still leads to all the signs', async (app) => {
     await show(app, 'get-help', { sign: 'swollen' }); expect(screen.getAllByTestId('call', hidden).length).toBeGreaterThan(0); const list = screen.queryByTestId('all-signs'); if (!list) return;
     await fireEvent.press(list); expect(screen.getAllByTestId('help-severe').length).toBeGreaterThan(0);
+  });
+
+  // On the smallest phone with large text, and with large text on any phone, the button comes before the words. Two versions keep it at the foot, always in view.
+  describe.each<[string, number, number, number]>([['the smallest phone', 320, 568, 1], ['the smallest phone with large text', 320, 568, 2], ['large text', 402, 874, 2]])('on %s', (_size, width, height, fontScale) => {
+    beforeEach(() => { const phone = { width, height, scale: 2, fontScale }; Dimensions.set({ window: phone, screen: phone }); });
+    test.each(apps.flatMap((app) => ['the list', 'severe', 'swollen', 'numb', 'fall'].map((page) => [app, page] as const)))('%s: Call 911 is in view before the words of %s', async (app, page) => {
+      const list = page === 'the list', first = list ? /Chest pain, pressure or tightness/ : /Call 911 (if|for) [a-z]/; await show(app, 'get-help', list ? {} : { sign: page }); const all = words().replace(/"accessibilityLabel":"[^"]*"/g, ''), call = all.indexOf('"testID":"call"'), said = all.search(first); expect([call > 0, said > 0]).toEqual([true, true]); if (!['words', 'stage'].includes(app)) expect(call).toBeLessThan(said);
+    });
+  });
+  test('nothing lies over when to get help: the round Coach button stays away there, and is back on the next page', async () => {
+    await show('shared', 'get-help'); expect(screen.queryByTestId('coach-button', hidden)).toBeNull(); await cleanup(); await show('shared', 'body'); expect(screen.getByTestId('coach-button')).toBeTruthy();
   });
 });
