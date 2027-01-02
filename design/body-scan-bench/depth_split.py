@@ -1,6 +1,6 @@
 """Where the gain between today's wrist sample and perfect joint depth goes. Arm span, two stands, exact height. See DEPTH.md.
 
-usage: python3 -B depth_split.py <work> <natural sets> <folder with grid/ and natural/ distance images>
+usage: python3 -B depth_split.py <work> <natural sets> <folder with grid/ and natural/ distance images> [natural|grid]
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -11,6 +11,8 @@ from depth_arms import JOINTS, arm, follow, look, place, rays, rows, size, usual
 from depth_sensor import SETTINGS, sense
 
 SETTINGS['no mixing'] = SETTINGS['typical'] | dict(edge=0)           # the typical phone, but with clean edges
+SETTINGS['half mixing'] = SETTINGS['typical'] | dict(edge=.5)
+CALLED = {'perfect': 'no noise', 'typical': 'typical phone', 'no mixing': 'typical phone with clean edges', 'half mixing': 'typical phone with half the edge mixing', 'pessimistic': 'poor phone'}
 
 ARMS = ('Shoulder', 'Elbow', 'Wrist')
 
@@ -26,7 +28,7 @@ def stand(photo, row, images, k, seed):
     true = {j: truth[j][2]*100 for j in JOINTS}
     hips = (true['leftHip'] + true['rightHip'])/2
     person, again = (lambda: np.random.default_rng([seed, 1])), (lambda: np.random.default_rng([seed, 2, k]))
-    maps = {how: sense(images[f'z{k}'], float(images[f'wall{k}']), images[f'pose{k}'], f, how, person(), again()) for how in ('perfect', 'typical', 'no mixing', 'pessimistic')}
+    maps = {how: sense(images[f'z{k}'], float(images[f'wall{k}']), images[f'pose{k}'], f, how, person(), again()) for how in CALLED}
     got = {how: {j: look(m, *v[j]) for j in JOINTS} for how, m in maps.items()}
     noise = np.random.default_rng([seed, 3, k])
     got['noisy'] = {j: z + noise.normal(0, 2) for j, z in got['perfect'].items()}
@@ -46,7 +48,8 @@ def stand(photo, row, images, k, seed):
     def solid(d, keep=ARMS):
         """The arm in 3D from a depth at each joint, other joints at their usual depth; a joint with no value goes to its usual place."""
         depth = {j: hips*(1 - {'nose': .095, 'Elbow': -.025, 'Knee': -.015, 'Ankle': -.045}.get(j.replace('left', '').replace('right', ''), 0)*tall) for j in JOINTS}
-        middle = np.nanmean([d[s + 'Shoulder'] for s in ('left', 'right')])
+        shoulders = [d[s + 'Shoulder'] for s in ('left', 'right') if np.isfinite(d[s + 'Shoulder'])]
+        middle = np.mean(shoulders) if shoulders else np.nan
         for s in ('left', 'right'):
             for p in keep:
                 z = d[s + p] - middle + hips
@@ -69,7 +72,7 @@ def stand(photo, row, images, k, seed):
             x, _, l = follow(m, v, s, hips, f, np.array([0, 0, 0.]))
             a = x + 0
             fit |= {s + 'Shoulder': hips + a[0], s + 'Elbow': hips + a[0] + a[1]*l[0], s + 'Wrist': hips + a[0] + a[1]*l.sum() + a[2]*l[1]}
-        out[f'3D: line along the arm, {dict(perfect="no noise", typical="typical phone", **{"no mixing": "typical phone with clean edges"}, pessimistic="poor phone")[how]}'] = solid(fit)
+        out[f'3D: line along the arm, {CALLED[how]}'] = solid(fit)
     return out, {how: {j: z/100 for j, z in d.items() if np.isfinite(z)} for how, d in got.items()}
 
 
@@ -93,8 +96,9 @@ def app_itself(path, people, depths):
         yield how or 'no depth', ok.sum(), np.sqrt(new.sum()/ok.sum()), 100*out[how][ok, 1].mean(), interval(dict(change=change[0], lo=lo, hi=hi))
 
 
-def main(work, natural, folder):
+def main(work, natural, folder, only=None):
     for title, path, images in (('Ordinary people', natural, 'natural'), ('Stress grid', f'{work}/types-dev/primary', 'grid')):
+        if only not in (None, images): continue
         seen = {r['id']: r for r in rows(path, 'seen')}
         people, values, depths = [], [], {}
         for n, s in enumerate(rows(path, 'scans')):
@@ -121,7 +125,7 @@ def main(work, natural, folder):
         low, high = best[0][1], best[names.index('3D: true joint depth')][1]
         for name, (noise, post) in zip(names, best): print(f'| {name} | {noise:.2f} | {post:.2f} | {100*(low - post)/(low - high):.0f}% |')
         print('\n| The app itself, given | People | Arm RMS, cm | Stands-pair used depth | Change |\n|---|---|---|---|---|')
-        for how, n, rms, share, change in app_itself(path, people, {h: depths[h] for h in ('perfect', 'noisy', 'no mixing', 'typical', 'pessimistic')}):
+        for how, n, rms, share, change in app_itself(path, people, {h: depths[h] for h in ('perfect', 'noisy', 'no mixing', 'half mixing', 'typical', 'pessimistic')}):
             print(f'| {how} | {n} | {rms:.2f} | {share:.0f}% | {change} |')
 
 
