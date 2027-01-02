@@ -110,9 +110,10 @@ API_BREADTH_WEIGHTS = {
 APP_BREADTH_SHARDS = 4
 APP_BREADTH_DEFAULT_WEIGHT = 1
 APP_BREADTH_WEIGHTS = {
+    "apps/form/src/features/training/__tests__/useWorkout-orders.test.cjs": 115,
     # Include the emitted API module loading cost, outside the timed test bodies.
-    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 77,
-    "apps/form/src/api/tests/session-lifetime.test.cjs": 23,
+    "apps/form/src/integration/tests/manual-progress-http.test.cjs": 35,
+    "apps/form/src/api/tests/session-lifetime.test.cjs": 15,
     "apps/form/src/api/tests/source-reported-load.test.cjs": 18,
     "apps/form/src/features/training/__tests__/source-model.test.cjs": 18,
     "apps/form/scripts/run-app-tests.test.cjs": 16,

@@ -296,7 +296,18 @@ for(const fail of ['capture','throw','lost'] as const)test(`original ${fail} cus
 
 test('actual timeout fences late transport, does not equate cancellation request with settlement, and requires original-handle reconciliation',async t=>{
   const f=await source27Fixture(t),facade=f.compose().source.forOwner(A),resume=f.pause('status-transport');f.cancellation(true);
-  const started=performance.now();await assert.rejects(()=>facade.refreshStatus('10000','timeout'));
+  const started=performance.now();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const pending=facade.refreshStatus('10000','timeout');
+    const rejection=assert.rejects(()=>pending);
+    t.mock.timers.tick(9_500);
+    await Promise.resolve();
+    t.mock.timers.tick(500);
+    await rejection;
+  } finally {
+    t.mock.timers.reset();
+  }
   assert.ok(performance.now()-started<10500,'10s facade bound plus scheduler observation tolerance');
   assert.equal(count(f.base.db,'apple_purchase_status_observations'),1);assert.throws(()=>facade.reconcileStatusRequest('timeout'));
   resume();await new Promise<void>(resolve=>setImmediate(resolve));f.finishResources();

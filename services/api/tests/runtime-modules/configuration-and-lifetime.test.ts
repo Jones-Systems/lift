@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,7 +17,7 @@ import { deployment, login, provision, request, start, users, readAdmission, ori
 import { usefulActivity } from './http-fixture.js';
 import { usageSettings } from '../usage-limits/policy-fixture.js';
 
-test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', t => {
+test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', async t => {
   const root = mkdtempSync(join(tmpdir(), 'form-startup-config-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const cli = new URL('../../src/cli.js', import.meta.url);
@@ -37,17 +37,42 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     } });
   `;
   const guard = 'data:text/javascript,' + encodeURIComponent(noRuntime);
-  const dbPath = join(root, 'data', 'main.sqlite');
-  function check(overrides: Record<string, string> = {}, args = ['--check-config']) {
-    const child = spawnSync(process.execPath, ['--import', guard, fileURLToPath(cli), ...args], {
-      env: { FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: origin, ...overrides },
-      encoding: 'utf8', timeout: 5000,
+  type CliOutcome = {
+    status: number | null;
+    signal: NodeJS.Signals | null;
+    spawnError: Error | null;
+    stdout: string;
+    stderr: string;
+    entries: string[];
+    guardStatus?: number;
+    emptyMessage: string;
+  };
+  type EnvOverrides = Record<string, string> | ((caseRoot: string) => Record<string, string>);
+  function runCli(args: string[], overrides: EnvOverrides, timeout: number, emptyMessage: string, guardStatus?: number): Promise<CliOutcome> {
+    const caseRoot = mkdtempSync(join(root, 'case-'));
+    const dbPath = join(caseRoot, 'data', 'main.sqlite');
+    const resolvedOverrides = typeof overrides === 'function' ? overrides(caseRoot) : overrides;
+    return new Promise(resolve => {
+      execFile(process.execPath, args, {
+        env: { FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: origin, ...resolvedOverrides },
+        encoding: 'utf8', timeout,
+      }, (error, stdout, stderr) => {
+        const spawnError = error && (error.killed || error.signal !== null || typeof error.code !== 'number') ? error : null;
+        const status = error ? (typeof error.code === 'number' ? error.code : null) : 0;
+        const signal = error?.signal ?? null;
+        resolve({ status, signal, spawnError, stdout, stderr, entries: readdirSync(caseRoot), ...(guardStatus !== undefined ? { guardStatus } : {}), emptyMessage });
+      });
     });
-    assert.ifError(child.error);
-    assert.equal(child.signal, null);
-    assert.notEqual(child.status, 97, 'preflight attempted to load or use runtime resources');
-    assert.deepEqual(readdirSync(root), [], 'preflight created database or authority files');
-    return { status: child.status, stdout: child.stdout, stderr: child.stderr };
+  }
+  function check(overrides: EnvOverrides = {}, args = ['--check-config']): Promise<CliOutcome> {
+    return runCli(['--import', guard, fileURLToPath(cli), ...args], overrides, 5000, 'preflight created database or authority files', 97);
+  }
+  function assertCliClean(outcome: CliOutcome): { status: number | null; stdout: string; stderr: string } {
+    assert.ifError(outcome.spawnError);
+    assert.equal(outcome.signal, null);
+    if (outcome.guardStatus !== undefined) assert.notEqual(outcome.status, outcome.guardStatus, 'preflight attempted to load or use runtime resources');
+    assert.deepEqual(outcome.entries, [], outcome.emptyMessage);
+    return { status: outcome.status, stdout: outcome.stdout, stderr: outcome.stderr };
   }
 
   const defaults = {
@@ -56,21 +81,29 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     grokTranscriptionConfigured: false, phoneConfigured: false, credentialMailConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
     accountDeletionConfigured: false,
   };
-  function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults & { plusPreviewConfigured?: true }) {
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr, '');
-    assert.deepEqual(JSON.parse(result.stdout), expected);
+  const queued: (() => Promise<() => void>)[] = [];
+  function queueSuccess(overrides: EnvOverrides, expected: typeof defaults & { plusPreviewConfigured?: true }, args = ['--check-config']) {
+    queued.push(async () => {
+      const outcome = await check(overrides, args);
+      return () => {
+        const result = assertCliClean(outcome);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stderr, '');
+        assert.deepEqual(JSON.parse(result.stdout), expected);
+      };
+    });
   }
-  assertSuccess(check(), defaults);
-  assertSuccess(check({ BETTER_AUTH_SECRET: ' ' + secret.slice(0, 30) + ' ' }), defaults);
+  queueSuccess({}, defaults);
+  queueSuccess({ BETTER_AUTH_SECRET: ' ' + secret.slice(0, 30) + ' ' }, defaults);
 
-  assertSuccess(check({ FORM_STARTER_FIRST_PLAN: 'true' }), { ...defaults, starterPlanEnabled: true });
+  queueSuccess({ FORM_STARTER_FIRST_PLAN: 'true' }, { ...defaults, starterPlanEnabled: true });
 
-  const modules = {
-    version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'), authorityId: randomUUID(),
+  const modulesBase = {
+    version: 1, mode: 'private-modules', authorityId: randomUUID(),
     ownerUid: 1000, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
   };
-  assertSuccess(check({
+  const modulesFor = (caseRoot: string) => ({ ...modulesBase, authorityDirectory: join(caseRoot, 'authority') });
+  queueSuccess(caseRoot => ({
     FORM_HOST: 'localhost',
     FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: ['preflight@synthetic.invalid'] }),
     FORM_PROMOS: JSON.stringify([{ code: 'TEST_PROMO', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }]),
@@ -85,7 +118,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     FORM_CREDENTIAL_MAIL: JSON.stringify({ apiKey: secret, from: 'codes@synthetic.invalid' }),
     FORM_APPLE_PURCHASES: JSON.stringify({ bundleId: 'invalid.synthetic.form',
       products: [{ productId: 'synthetic.product', type: 'Non-Consumable', entitlement: 'form_plus' }] }),
-    FORM_RUNTIME_MODULES: JSON.stringify(modules),
+    FORM_RUNTIME_MODULES: JSON.stringify(modulesFor(caseRoot)),
     FORM_USAGE_LIMITS: JSON.stringify(usageSettings()),
   }), {
     ...defaults, registration: 'allowlist', runtimeModulesConfigured: true, promosConfigured: true,
@@ -93,30 +126,40 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     grokTranscriptionConfigured: true, phoneConfigured: true, credentialMailConfigured: true, applePurchasesConfigured: true, usageLimitsConfigured: true,
   });
 
+  // Startup loads the server before it reads settings, so this run has no import guard.
+  function boot(overrides: EnvOverrides, ...args: string[]): Promise<CliOutcome> {
+    return runCli([fileURLToPath(cli), ...args], overrides, 20000, 'a refused start created files');
+  }
+
   // Each wrong setting is named with what it accepts, and its value never appears.
   // Startup reads settings through the same function, so three kinds of failure cover it: missing, malformed and refused.
   const alsoAtStartup = new Set(['BETTER_AUTH_SECRET', 'FORM_BASE_URL', 'FORM_PHONE']);
-  function rejects(name: string, value: string, hint: RegExp, others: Record<string, string> = {}, hidden: string[] = []) {
-    const settings = { ...others, [name]: value };
-    const results = [['Form startup config preflight failed: ', check(settings)] as const,
-      ...(alsoAtStartup.delete(name) ? [['Form did not start: ', boot(settings)] as const] : [])];
-    for (const [opening, result] of results) {
-      assert.equal(result.status, 1, `${name}: ${result.stderr}`);
-      assert.equal(result.stdout, '');
-      assert.ok(result.stderr.startsWith(`${opening}${name} must be `), result.stderr);
-      assert.match(result.stderr, hint);
-      assert.equal(result.stderr.split('\n').length, 2, 'one line');
-      // "true" is also part of the hint for an on/off setting.
-      for (const text of [value, secret, ...hidden]) if (text && text !== 'true') assert.ok(!result.stderr.includes(text), `${name} printed its value`);
-    }
-  }
-  // Startup loads the server before it reads settings, so this run has no import guard.
-  function boot(overrides: Record<string, string>, ...args: string[]) {
-    const child = spawnSync(process.execPath, [fileURLToPath(cli), ...args], {
-      env: { FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: origin, ...overrides }, encoding: 'utf8', timeout: 20000 });
-    assert.ifError(child.error);
-    assert.deepEqual(readdirSync(root), [], 'a refused start created files');
-    return { status: child.status, stdout: child.stdout, stderr: child.stderr };
+  function rejects(name: string, value: string | ((caseRoot: string) => string), hint: RegExp, others: EnvOverrides = {}, hidden: string[] | ((caseRoot: string) => string[]) = []) {
+    const includeBoot = alsoAtStartup.delete(name);
+    const enqueue = (opening: string, run: (overrides: EnvOverrides) => Promise<CliOutcome>) => {
+      queued.push(async () => {
+        let resolvedValue = '';
+        let resolvedHidden: string[] = [];
+        const outcome = await run(caseRoot => {
+          resolvedValue = typeof value === 'function' ? value(caseRoot) : value;
+          resolvedHidden = typeof hidden === 'function' ? hidden(caseRoot) : hidden;
+          const base = typeof others === 'function' ? others(caseRoot) : others;
+          return { ...base, [name]: resolvedValue };
+        });
+        return () => {
+          const result = assertCliClean(outcome);
+          assert.equal(result.status, 1, `${name}: ${result.stderr}`);
+          assert.equal(result.stdout, '');
+          assert.ok(result.stderr.startsWith(`${opening}${name} must be `), result.stderr);
+          assert.match(result.stderr, hint);
+          assert.equal(result.stderr.split('\n').length, 2, 'one line');
+          // "true" is also part of the hint for an on/off setting.
+          for (const text of [resolvedValue, secret, ...resolvedHidden]) if (text && text !== 'true') assert.ok(!result.stderr.includes(text), `${name} printed its value`);
+        };
+      });
+    };
+    enqueue('Form startup config preflight failed: ', overrides => check(overrides));
+    if (includeBoot) enqueue('Form did not start: ', overrides => boot(overrides));
   }
   rejects('FORM_DATABASE_PATH', '', /absolute path/);
   rejects('FORM_DATABASE_PATH', 'relative.sqlite', /absolute path/);
@@ -131,7 +174,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('FORM_REGISTRATION', '{"mode":"allowlist","emails":["ok@synthetic.invalid","hidden-word"]}', /check emails\[1\]/, {}, ['hidden-word', 'ok@synthetic']);
   rejects('FORM_PROMOS', '[{"code":"HIDDEN"}]', /list of up to 100 promos/, {}, ['HIDDEN']);
   const testers = Array.from({ length: 5 }, () => randomUUID());
-  assertSuccess(check({ FORM_PLUS_PREVIEW_ACCOUNT_IDS: JSON.stringify(testers) }), { ...defaults, plusPreviewConfigured: true });
+  queueSuccess({ FORM_PLUS_PREVIEW_ACCOUNT_IDS: JSON.stringify(testers) }, { ...defaults, plusPreviewConfigured: true });
   for (const invalid of [null, testers[0], ['Private Name'], ['private@synthetic.invalid'], [testers[0], testers[0]], [...testers, randomUUID()]])
     rejects('FORM_PLUS_PREVIEW_ACCOUNT_IDS', JSON.stringify(invalid), /up to five distinct Form account IDs/, {}, [...testers, 'Private Name', 'private@synthetic.invalid']);
   rejects('FORM_SOCIAL_PROVIDERS', `{"google":{"clientSecret":"${secret}"`, /valid JSON/);
@@ -147,14 +190,20 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   for (const proxy of [{}, { addresses: [] }, { addresses: ['10.0.0.0/8'] }, { addresses: ['*'] }, { addresses: ['proxy.invalid'] },
     { addresses: ['127.0.0.1'], header: 'x-form-peer-ip' }, { addresses: ['127.0.0.1'], trustAll: true }])
     rejects('FORM_TRUSTED_PROXY', JSON.stringify(proxy), /exact IP addresses/);
-  for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
-    rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
-  rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, ownerUid: 1001 }), /ownerUid has to be 1000, and that user has to run the server/);
-  const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
+  rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modulesBase, authorityDirectory: fileURLToPath(new URL('./authority', cli)) }), /outside the server’s folder and apart from the database/, {}, [fileURLToPath(new URL('./authority', cli))]);
+  rejects('FORM_RUNTIME_MODULES', caseRoot => JSON.stringify({ ...modulesBase, authorityDirectory: caseRoot }), /outside the server’s folder and apart from the database/, {}, caseRoot => [caseRoot]);
+  rejects('FORM_RUNTIME_MODULES', caseRoot => JSON.stringify({ ...modulesFor(caseRoot), ownerUid: 1001 }), /ownerUid has to be 1000, and that user has to run the server/);
+  const limits = usageSettings();
+  const withModules = (caseRoot: string) => ({ FORM_RUNTIME_MODULES: JSON.stringify(modulesFor(caseRoot)) });
   rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES/);
   // Both settings read well together. What is left to do is setting up the ledger, which the server refuses to start without.
-  const unready = boot({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }, '--check-config');
-  assert.equal(unready.status, 1); assert.match(unready.stderr, /^Form startup config preflight failed: Account deletion is not set up for this database\./);
+  queued.push(async () => {
+    const outcome = await boot(caseRoot => ({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(caseRoot, 'ledger', 'closed.sqlite') }) }), '--check-config');
+    return () => {
+      const unready = assertCliClean(outcome);
+      assert.equal(unready.status, 1); assert.match(unready.stderr, /^Form startup config preflight failed: Account deletion is not set up for this database\./);
+    };
+  });
   const grants = (change: object) => ({ ...limits, grants: { ...limits.grants, ...change } });
   for (const [invalid, hint] of [
     [{}, /check policy/], [{ policy: limits.policy }, /check grants/], [{ ...limits, enabled: true }, /field that isn’t accepted/],
@@ -166,7 +215,23 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   ] as const) rejects('FORM_USAGE_LIMITS', JSON.stringify(invalid), hint, withModules);
   rejects('FORM_ACCOUNT_DELETION', JSON.stringify({ ledgerPath: 'hidden-word.sqlite' }), /check ledgerPath/, {}, ['hidden-word']);
   assert.equal(alsoAtStartup.size, 0);
-  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion [--first-time | --ledger ID --closed-accounts NUMBER] | --finish-account-deletion REQUEST_ID]\n' });
+  queued.push(async () => {
+    const outcome = await check({}, ['--check-config', 'unexpected']);
+    return () => {
+      assert.deepEqual(assertCliClean(outcome), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion [--first-time | --ledger ID --closed-accounts NUMBER] | --finish-account-deletion REQUEST_ID]\n' });
+    };
+  });
+
+  const concurrency = 4;
+  const verifiers = new Array<() => void>(queued.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(concurrency, queued.length) }, async () => {
+    while (next < queued.length) {
+      const index = next++;
+      verifiers[index] = await queued[index]!();
+    }
+  }));
+  for (const verify of verifiers) verify();
 });
 
 test('omission keeps ordinary7; strict explicit selects actual contiguous16',()=>{

@@ -3,21 +3,79 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { connect, createServer as listen, type AddressInfo } from 'node:net';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { localDate, type ActivityEntry } from '../../src/activity/index.js';
 import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
-import { RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import { initializeAuthority, RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
+import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { createSourceRequestFactories } from '../../src/lifecycle/request-factories.js';
 import { assertActive, withActiveWrite, adultEligibility } from '../../src/lifecycle/guards.js';
 import { personalFields, unknownLoad } from '../activity/fixture.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
 import { deployment, provision, start, users, login, request, boardInput, origin, readAdmission, secret, emails, type Deployment, type User } from './fixture.js';
 import {usefulActivity,paused} from './http-fixture.js';
+type SeededRuntimeState = {
+  users: readonly [User, User];
+  authorityId: string;
+  ledgerBase64: string;
+  admission: Record<string, unknown>;
+  witness: Record<string, unknown>;
+};
+async function seededDeployment(t:TestContext):Promise<{d:Deployment;seededUsers:readonly [User,User]}> {
+ const d=await deployment(t);
+ const uid=d.configuration.ownerUid;
+ const state=await copySeededStorageTemplateWithState<SeededRuntimeState>(d.path,'runtime-composition-users-16',async templatePath=>{
+  const buildRoot=mkdtempSync(join(homedir(),'.form-runtime-composition-seed-'));chmodSync(buildRoot,0o700);
+  try {
+   mkdirSync(join(buildRoot,'backups'),{mode:0o700});
+   const mainPath=join(buildRoot,'main.sqlite');
+   copyFileSync(d.path,mainPath);chmodSync(mainPath,0o600);
+   const authorityDirectory=join(buildRoot,'authority');
+   const authorityId=randomUUID();
+   const configuration={...d.configuration,authorityDirectory,authorityId};
+   initializeAuthority({configuration,mainPath,expectedMainDigest:fileDigest(mainPath,uid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest});
+   const owner=new RuntimeOwner(configuration,mainPath);
+   const server=await createServer({dbPath:mainPath,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]},runtimeOwner:owner});
+   let seeded:[User,User];
+   try {
+    const [a,b]=await users(server);
+    seeded=[a,b];
+   } finally {
+    await server.close();
+   }
+   copyFileSync(mainPath,templatePath);chmodSync(templatePath,0o600);
+   return {
+    users:seeded,
+    authorityId,
+    ledgerBase64:readFileSync(join(authorityDirectory,'ledger.sqlite')).toString('base64'),
+    admission:JSON.parse(readFileSync(join(authorityDirectory,'admission.json'),'utf8')) as Record<string,unknown>,
+    witness:JSON.parse(readFileSync(join(authorityDirectory,'currentness.json'),'utf8')) as Record<string,unknown>,
+   };
+  } finally {
+   rmSync(buildRoot,{recursive:true,force:true});
+  }
+ });
+ d.configuration={...d.configuration,authorityId:state.authorityId};
+ const authorityDir=d.configuration.authorityDirectory;
+ mkdirSync(authorityDir,{mode:0o700});chmodSync(authorityDir,0o700);
+ const ledgerPath=join(authorityDir,'ledger.sqlite');
+ writeFileSync(ledgerPath,Buffer.from(state.ledgerBase64,'base64'),{mode:0o600});chmodSync(ledgerPath,0o600);
+ const witnessPath=join(authorityDir,'currentness.json');
+ writeFileSync(witnessPath,JSON.stringify({...state.witness,directory:canonicalPath(authorityDir,uid,true),ledger:canonicalPath(ledgerPath,uid)}),{mode:0o600});chmodSync(witnessPath,0o600);
+ const admissionPath=join(authorityDir,'admission.json');
+ writeFileSync(admissionPath,JSON.stringify({...state.admission,mainPath:d.path,main:canonicalPath(d.path,uid),closedDigest:fileDigest(d.path,uid)}),{mode:0o600});chmodSync(admissionPath,0o600);
+ const [a,b]=state.users;
+ return {d,seededUsers:[{token:a.token,actor:Object.freeze({...a.actor})},{token:b.token,actor:Object.freeze({...b.actor})}] as const};
+}
 test('Activity can be turned off after use, keeps every entry, and shows them again when it is back on',async t=>{
- const d=await deployment(t);await provision(d);const first=await start(d);const [a]=await users(first.server);
+ const {d,seededUsers:[a]}=await seededDeployment(t);const first=await start(d);
  const {entry}=await usefulActivity(first.server,a);await first.server.close();
  const off={...d,configuration:{...d.configuration,activity:'off' as const}};
  const owner=new RuntimeOwner(off.configuration,d.path);
@@ -36,7 +94,7 @@ test('Activity can be turned off after use, keeps every entry, and shows them ag
  assert.equal((await kept.json() as ActivityEntry).revision,entry.revision);
 });
 test('maintained auth plus durable witness actual16 supports useful isolated Activity and private pending board',async t=>{
- const d=await deployment(t);await provision(d);const {server,owner}=await start(d);const [a,b]=await users(server);
+ const {d,seededUsers:[a,b]}=await seededDeployment(t);const {server,owner}=await start(d);
  const {entry,exerciseId}=await usefulActivity(server,a);
  assert.equal((await request(server,'/v1/activity/entries/'+entry.id,b)).status,404);
  assert.equal((await request(server,'/v1/activity/exercises/'+exerciseId,b)).status,404);
@@ -50,7 +108,7 @@ test('maintained auth plus durable witness actual16 supports useful isolated Act
  assert.equal((await request(server,'/v1/community/me/blocks',a)).status,200);
 });
 for(const mutation of ['session','epoch','disable'])test(`durable runtime Activity retains actor across interleaved body and denies late ${mutation}`,async t=>{
- const d=await deployment(t);await provision(d);const {server,owner}=await start(d),[a,b]=await users(server);
+ const {d,seededUsers:[a,b]}=await seededDeployment(t);const {server,owner}=await start(d);
  const slow=paused(server,a,'/v1/activity/calendar',{timeZone:'America/New_York',confirmed:true},t);await slow.ready;
  assert.equal((await request(server,'/v1/activity/calendar',b)).status,200);
  if(mutation==='session')server.db.prepare('DELETE FROM session WHERE id=?').run(a.actor.sessionId);
@@ -59,7 +117,7 @@ for(const mutation of ['session','epoch','disable'])test(`durable runtime Activi
  slow.finish();assert.ok([401,403].includes((await slow.pending).status));assert.equal((server.db.prepare('SELECT count(*) n FROM activity_calendar').get() as {n:number}).n,0);
 });
 test('Activity owner lease cannot be copied or reused after release; legacy remains absent',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d),[a]=await users(server);
+ const {d,seededUsers:[a]}=await seededDeployment(t);const {server}=await start(d);
  const db=server.db,lifecycle={assertActive:(actor:User['actor'])=>assertActive(db,actor),withActiveWrite:<T>(actor:User['actor'],fn:()=>T)=>withActiveWrite(db,actor,fn),adultEligibility:(actor:User['actor'])=>adultEligibility(db,actor)};
  // Source-only lease boundary probe; this separate probe adapter is never registered on the runtime.
  const probe=createSourceRequestFactories({db,lifecycle,configuration:{mode:'source-only',activityCommands:'owner-input'},subjectEligibilityFor:actor=>createSubjectEligibilityProvider(db,actor)});
@@ -68,7 +126,7 @@ test('Activity owner lease cannot be copied or reused after release; legacy rema
  assert.throws(()=>integration.service.createCalendar(lease.context,'released',{timeZone:'America/New_York',confirmed:true}));
 });
 test('B4 real durable actor dispatch can block/unblock independently of parent invitation gating',async t=>{
- const d=await deployment(t);await provision(d);const first=await start(d,{textSynthetic:true}),[a,b]=await users(first.server);
+ const {d,seededUsers:[a,b]}=await seededDeployment(t);const first=await start(d,{textSynthetic:true});
  const {populateCommunity}=await import('./community-fixture.js');const populated=await populateCommunity(first.server,a,b);
  const member=(first.server.db.prepare('SELECT member_id FROM community_members WHERE group_id=? AND account_id=?').get(populated.group.id,b.actor.accountId) as {member_id:string}).member_id;
  await first.server.close();const {server}=await start(d);
@@ -86,7 +144,7 @@ test('B4 real durable actor dispatch can block/unblock independently of parent i
  assert.equal((server.db.prepare('SELECT active FROM community_blocks WHERE id=?').get(block.id) as {active:number}).active,0);
 });
 test('streamed B4 enrollment retains A while B reads and late minor profile denies all positive effects',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d,{textSynthetic:true}),[a,b]=await users(server);
+ const {d,seededUsers:[a,b]}=await seededDeployment(t);const {server}=await start(d,{textSynthetic:true});
  const input={expectedRevision:0,preferences:{alias:'Owner',intent:'accountability',language:'en',goals:['consistency'],region:null,location:'anywhere',priorities:['location','goals'],relax:{broaderRegion:false,mixedGoals:false},willingHost:true,fillExistingGroups:false,membershipDisclosureAccepted:true,policyVersion:'community-v1'}};
  const slow=paused(server,a,'/v1/community/me/matching/enroll',input,t);await slow.ready;
  assert.equal((await request(server,'/v1/community/me/matching',b)).status,200);
@@ -111,9 +169,9 @@ async function launch(t: TestContext, d: Deployment, { port, preload = [] }: { p
 }
 async function serve(t: TestContext, d: Deployment, options?: Parameters<typeof launch>[2]) {
   const server = await launch(t, d, options);
-  for (let tries = 0; tries < 150 && server.running(); tries++) {
+  for (let tries = 0; tries < 1500 && server.running(); tries++) {
     if (await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } }).then(response => response.ok, () => false)) return server;
-    await delay(100);
+    await delay(10);
   }
   const code = await server.stop();
   return assert.fail(`the server did not start: it ended with ${code} and said ${server.errors() || 'nothing'}`);
@@ -193,10 +251,10 @@ test('the commands in the README unlock a server that was killed, and one whose 
   unlock('restore'); assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {
-  const d = await deployment(t); await provision(d);
+  const { d, seededUsers: [a, b] } = await seededDeployment(t);
   const calendar = '/v1/activity/calendar', input = { timeZone: 'America/New_York', confirmed: true };
   const saved = (server: Awaited<ReturnType<typeof start>>['server']) => server.db.prepare('SELECT count(*) FROM activity_calendar').pluck().get();
-  const first = await start(d), [a, b] = await users(first.server);
+  const first = await start(d);
   const stuck = paused(first.server, a, calendar, input, t); await stuck.ready;
   const began = performance.now(); await first.server.stop(100); assert.ok(performance.now() - began < 2000);
   assert.equal(readAdmission(d).state, 'closed_clean');

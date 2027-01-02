@@ -1,6 +1,44 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fixture, deferred, settle, cleanupCalls, json, noop, loader } = require('../../integration/tests/fixtures/authenticated-runtime.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('typescript');
+const { fixture, deferred, settle, cleanupCalls, json, noop } = require('../../integration/tests/fixtures/authenticated-runtime.cjs');
+const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+
+const srcRoot = path.resolve(__dirname, '../..');
+const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
+// Cache compiled wrapper functions per resolved source path; every call executes with a fresh module object and mocks.
+const compiledWrappers = new Map();
+function compiledWrapper(file) {
+  let wrapper = compiledWrappers.get(file);
+  if (!wrapper) {
+    const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
+    wrapper = new Function('require', 'module', 'exports', code);
+    compiledWrappers.set(file, wrapper);
+  }
+  return wrapper;
+}
+function loader(mocks = {}) {
+  const cache = new Map();
+  function load(name) {
+    let file = path.resolve(srcRoot, name);
+    if (!fs.existsSync(file)) file += '.ts';
+    else if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.ts');
+    assert.ok(file.startsWith(srcRoot + path.sep));
+    const relative = path.relative(srcRoot, file);
+    if (Object.hasOwn(mocks, relative)) return mocks[relative];
+    if (cache.has(file)) return cache.get(file).exports;
+    const module = { exports: {} }; cache.set(file, module);
+    compiledWrapper(file)(dep => {
+      if (Object.hasOwn(mocks, dep)) return mocks[dep];
+      assert.ok(dep.startsWith('.'), `Unexpected runtime dependency: ${dep}`);
+      return load(path.relative(srcRoot, path.resolve(path.dirname(file), dep)));
+    }, module, module.exports);
+    return module.exports;
+  }
+  return load;
+}
 
 async function reviewed(f) {
   const activity = f.mountActivity(), session = activity.createStandardCoaching(noop), consumer = session.props.consumer;
