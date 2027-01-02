@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 import {
-  analyzeLiftSet, barCoverage, createBarTracker, smoothBarTrack, splitBarPath, stickingSlowdown, type BarTrackPoint,
+  analyzeLiftSet, barCoverage, createBarTracker, findReps, smoothBarTrack, splitBarPath, stickingSlowdown, type BarTrackPoint,
 } from '../../../src/pose';
 import { BAR_REACQUIRE_AFTER } from '../../../src/pose/thresholds';
 import { MOVEMENTS, benchMovement, generateClip, hingeMovement, plateCalibrationFor, seededRandom } from '../../../src/pose/fixtures';
@@ -221,5 +221,30 @@ describe('velocity', () => {
     expect(stickingSlowdown([0.1, 0.4, 0.6, 0.7, 0.6, 0.3, 0.1])).toBe(0);
     expect(stickingSlowdown([0.1, 0.5, 0.8, 0.4, 0.3, 0.6, 0.7, 0.2])).toBeCloseTo((0.7 - 0.3) / 0.8);
     expect(stickingSlowdown([])).toBe(0);
+  });
+});
+
+describe('rep boundaries when the plate disappears', () => {
+  const clip = generateClip(MOVEMENTS.deadlift, { fps: 30, reps: 5 });
+  const { turnT } = clip.truth.reps[2]!;
+  const read = (points: readonly BarTrackPoint[]) => findReps(clip.frames, 'deadlift', {
+    bar: smoothBarTrack(points, { aspectRatio: clip.truth.aspectRatio }),
+  })!;
+
+  test.each(['missing', 'low confidence'])('discard the interrupted rep with %s samples', mode => {
+    const visible = (p: BarTrackPoint) => p.t < turnT - 0.55 || p.t > turnT + 0.15;
+    const reps = read(mode === 'missing' ? clip.bar!.filter(visible)
+      : clip.bar!.map(p => visible(p) ? p : { ...p, confidence: 0 }));
+    expect(reps.map(r => r.index)).toEqual([0, 1, 2, 3]);
+    expect(reps.every(r => r.start === 'bottom')).toBe(true);
+    expect(reps[1]!.endT).toBeLessThan(turnT - 0.55);
+    expect(reps[2]!.startT).toBeGreaterThan(clip.truth.reps[2]!.endT);
+    expect(reps[3]!.endT).toBeCloseTo(clip.truth.reps[4]!.endT, 0);
+  });
+
+  test('an uninterrupted set, a short loss and a joint-only set keep all five reps', () => {
+    expect(read(clip.bar!)).toHaveLength(5);
+    expect(read(clip.bar!.filter(p => Math.abs(p.t - turnT) > 0.15))).toHaveLength(5);
+    expect(findReps(clip.frames.filter(f => Math.abs(f.t - turnT) > 0.35), 'deadlift')).toHaveLength(5);
   });
 });

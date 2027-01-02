@@ -11,11 +11,15 @@ No video frame or image crosses the JavaScript bridge, and the module makes no n
 
 ## Plate tracking and calibration
 
-The user taps the near plate or sleeve. `PlateTracker` looks for the most circular contour around the tap. If none is found it falls back to a fixed region and marks the detection `roi_fallback`. It then follows the plate with `VNTrackObjectRequest` through a constant-velocity Kalman filter, which gates outliers and rejects jumps. Unseen frames are marked `occluded`. Gaps up to 0.5 s are interpolated in clip results; longer gaps stay occluded. `pixelsPerMeter`, and every metric value derived from it, exists only when the user explicitly confirmed the plate diameter *and* the rim came from a measured contour (`calibrated: true`). The TypeScript bridge enforces the same rule on every payload it receives.
+Tap the near plate or sleeve at the resting position. `PlateTracker` looks for a circular contour around the tap. If none is found it uses a fallback region and reports `roi_fallback`. A Kalman filter predicts where to search. The tracker compares brightness patterns inside a small circle with the last reliable view. It marks weak or ambiguous matches `occluded`. A tap on the wrong object can still track that object.
+
+After losing sight of the plate, the tracker checks the original appearance. After more than 0.5 seconds it waits for a distinct match near the tap that stays in place for four consecutive frames. A changed view or a plate that never returns there can leave the path incomplete. In a live session the user can tap again. Recorded clips interpolate only short interior gaps with at most 0.5 seconds between measured endpoints. Longer gaps remain empty.
+
+`pixelsPerMeter`, and every metric value derived from it, exists only when the user explicitly confirmed the plate diameter *and* the rim came from a measured contour (`calibrated: true`). The TypeScript bridge enforces the same rule on every payload it receives.
 
 ## Kinematics
 
-`LiveKinematicsEngine` is a deterministic streaming evaluator for `squat`, `hack_squat`, `rdl`, `deadlift`, `bench_press` and `overhead_press`. It follows the load: the plate when tracked, otherwise the relevant joint. A rep state machine produces eccentric and concentric timing. The engine also reports knee, hip, thigh, torso and elbow angles, horizontal bar drift and an `inTargetZone` flag (depth or lockout). Saved Body Scan ratios (`torsoToLeg`, `femurToTibia`) use the same cut points as the app's structural notes. They only raise or lower the expected torso lean and never relax a depth or lockout criterion.
+`LiveKinematicsEngine` is a deterministic streaming evaluator for `squat`, `hack_squat`, `rdl`, `deadlift`, `bench_press` and `overhead_press`. It follows the plate when a bar path is in use and the relevant joint for joint-only lifts. In live analysis and recorded review, more than 0.5 seconds without a plate measurement discards any open bar-based rep. Counting resumes after the plate returns to rest. The count covers observed reps and may miss lifts during a gap. A rep state machine produces eccentric and concentric timing. The engine also reports knee, hip, thigh, torso and elbow angles, horizontal bar drift and an `inTargetZone` flag (depth or lockout). Saved Body Scan ratios (`torsoToLeg`, `femurToTibia`) use the same cut points as the app's structural notes. They only raise or lower the expected torso lean and never relax a depth or lockout criterion.
 
 ## Bridge and evidence
 
