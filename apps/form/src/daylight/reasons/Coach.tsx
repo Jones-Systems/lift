@@ -1,5 +1,5 @@
 // Coach, over the lower half of any page and in its tone. Talk, type or pick. What it changes shows above it, with Undo.
-import { withHelp } from '../shared/care';
+import { withHelp, yesNo } from '../shared/care';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
@@ -17,7 +17,7 @@ import type { Reason } from './why';
 
 type Said = { you: boolean; text: string; options?: string[]; a?: Answer };
 export function Coach({ reason, onRise }: { reason: Reason | null; /** On a small screen, an answer about something that hurts needs the room. */ onRise: (tall: boolean) => void }) {
-  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), [about, keepAbout] = mine('coach', aboutStart), under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, styles = useStyles(), { bottom } = useSpot(), { roomy, short } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), /* Where the newest question starts, so a long answer is read from its first line. */ asked = useRef(0), last = lines.at(-1), options = last ? last.options : openers(s, reason, here), /* A way to get help stands in red at the foot, in view at every size. */ urgent = last?.a?.links?.filter((x) => x.stop) ?? [], tight = short || roomy, helping = tight && urgent.length > 0;
+  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), [about, keepAbout] = mine('coach', aboutStart), under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, styles = useStyles(), { bottom } = useSpot(), { roomy, short } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), /* Where the newest question starts, so a long answer is read from its first line. */ asked = useRef(0), last = lines.at(-1), options = last ? last.options : openers(s, reason, here), /* A way to get help stands in red at the foot, in view at every size. */ urgent = last?.a?.links?.filter((x) => x.stop) ?? [], tight = short || roomy, helping = tight && urgent.length > 0, asks = short && helping ? yesNo(options ?? []) : null;
   useEffect(() => { onRise(helping); }, [helping, onRise]);
   const say = (words: string) => {
     const said = words.trim(); if (!said) return; let a = withHelp(said, answer(s, said, reason, here, about.notes)); setWords('');
@@ -33,9 +33,9 @@ export function Coach({ reason, onRise }: { reason: Reason | null; /** On a smal
     {talking ? <Talking onDone={(text) => { setTalking(false); if (text) say(text); }} bottom={bottom} /> : <>
       <ScrollView ref={scroll} style={styles.grow} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lines} onContentSizeChange={() => { if (lines.length) scroll.current?.scrollTo({ y: asked.current, animated: true }); }}>
         {lines.map((x, i) => (x.you ? <View key={i} onLayout={(e) => { if (i < lines.length - 2) return; asked.current = Math.max(0, e.nativeEvent.layout.y - space.s12) + (helping ? e.nativeEvent.layout.height + space.s16 : 0); scroll.current?.scrollTo({ y: asked.current, animated: true }); }} style={styles.you}><Txt tone="onAction">{x.text}</Txt></View> : <Reply key={i} a={x.a ?? { text: x.text }} last={i === lines.length - 1} onLink={follow} ground={!!reason} />))}
-        {options?.length ? <Pills>{options.map((x) => <Pill ground={!!reason} key={x} label={x} onPress={() => say(x)} />)}</Pills> : null}</ScrollView>
+        {options?.length && !asks ? <Pills>{options.map((x) => <Pill ground={!!reason} key={x} label={x} onPress={() => say(x)} />)}</Pills> : null}</ScrollView>
       {urgent.length ? <View style={styles.urgent}>{urgent.map((x) => <Button key={x.label} kind="stop" label={short && roomy ? 'Get help' : x.label} testID={`coach-link-${x.to[0]}`} onPress={() => follow(x)} />)}</View> : null}
-      <View style={[styles.foot, { paddingBottom: bottom + space.s4 }]}><View style={styles.grow}><Field hideLabel label="Tell Coach" placeholder={roomy ? 'Type' : 'Type, or tap to talk'} value={words} onChangeText={setWords} onSubmitEditing={() => say(words)} testID="coach-input" style={[at.input, styles.input]} /></View>
+      <View style={[styles.foot, { paddingBottom: bottom + space.s4 }]}>{asks ? asks.map((x) => <Button key={x.word} fill kind="quiet" label={x.word} spoken={x.say} testID={`coach-${x.word.toLowerCase()}`} onPress={() => say(x.say)} style={styles.input} />) : <View style={styles.grow}><Field hideLabel label="Tell Coach" placeholder={roomy ? 'Type' : 'Type, or tap to talk'} value={words} onChangeText={setWords} onSubmitEditing={() => say(words)} testID="coach-input" style={[at.input, styles.input]} /></View>}
         {words.trim() ? <IconButton icon="send" tone="action" label="Send" testID="coach-send" onPress={() => say(words)} /> : <IconButton icon="mic" tone="action" label="Talk" testID="coach-mic" onPress={() => setTalking(true)} />}</View></>}
   </View>;
 }

@@ -1,5 +1,6 @@
 // On the mat: every screen of this version opens on its own stage, a workout goes from Start to Finish, changes can be undone,
 // and what someone can't do is kept out.
+import { yesNo } from '../../src/daylight/shared/care';
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
@@ -199,4 +200,7 @@ test('the library says first how much it left out', async () => {
 // Shared Coach first asks how bad it is, so the way to help is added here.
 test('something that hurts during a workout comes with a red way to get help', async () => {
   await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});
+test('a yes-or-no safety question becomes two short answers, and nothing else does', () => {
+  expect(yesNo(['Yes, it’s sharp', 'No, just sore'])).toEqual([{ say: 'Yes, it’s sharp', word: 'Yes' }, { say: 'No, just sore', word: 'No' }]); expect(yesNo(['Hold my workout', 'No, just sore'])).toBeNull(); expect(yesNo(['Nothing', 'Yes'])).toBeNull();
 });

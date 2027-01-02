@@ -77,7 +77,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
   const bar = opening ? (scene?.brand && !(short && roomy) ? 'brand' : null) : live && covered && route.name === 'workout' ? 'pause' : live && !covered ? 'return' : scene?.brand && !short && !roomy ? 'brand' : null, sayTop = TOP + (bar ? k.strip - 2 : space.s4), sayWide = W - size.gutter - (bar ? size.gutter : k.right);
   const one = scene?.near && cast === wanted ? scene.marks?.find((m) => m.on) : undefined, near = one ? JSON.stringify({ place: one.place, side: one.side, face: scene?.face ?? turnTo.front }) : null;
   // The button that turns them stands at the end of the words, or under them when large words on a small phone leave no room there.
-  const turnLow = short && roomy && !!bar, turnTop = turnLow || say.w > W - size.gutter * 3 - sizes.round.width ? sayTop + head : top;
+  const turnLow = short && roomy && !!bar, turnTop = turnLow ? sayTop + head : say.w > W - size.gutter * 3 - sizes.round.width ? Math.max(top, sayTop + head) : top;
   const placesOf = useCallback((id: string, near: string | null) => {
     // Under the words. On a small phone beside them instead, when that leaves the person more room.
     const stand = (box: Box, by: number, floor: number) => {

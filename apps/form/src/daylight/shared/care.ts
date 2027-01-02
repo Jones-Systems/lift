@@ -6,3 +6,6 @@ export function withHelp<T extends Pick<Answer, 'links' | 'change'>>(said: strin
   if (!(HURTS.test(said) || /\bsharp\b/i.test(said)) || FINE.test(said) || a.change || a.links?.some((x) => x.stop)) return a;
   return { ...a, links: [...(a.links ?? []), { label: 'When to get help', to: ['get-help'], stop: true }] };
 }
+
+/** The answers to a yes-or-no question about something that hurts, as one short word each, so both fit beside the microphone on a small phone. */
+export const yesNo = (answers: readonly string[]) => (answers.length === 2 && answers.every((x) => /^(yes|no)\b/i.test(x)) ? answers.map((say) => ({ say, word: /^yes/i.test(say) ? 'Yes' : 'No' })) : null);
