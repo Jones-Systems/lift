@@ -9,7 +9,8 @@ import { stage } from '../../src/daylight/stage';
 import { boundsOf, centerIn, standIn } from '../../src/daylight/stage/fit';
 import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
-import { fits } from '../../src/whole/core/care';
+import { fits, spotsFrom } from '../../src/whole/core/care';
+import { totalLifted } from '../../src/whole/core/facts';
 import { launch } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
 
@@ -31,7 +32,7 @@ describe('every screen of this version', () => {
   test.each(all)('%s (%s) opens on its own stage with a person, Coach and a way on', async (name, state) => {
     await open(name, state);
     expect(has('placeholder-screen')).toBe(false); expect(has('panel')).toBe(true); expect(has('coach-button')).toBe(true); expect(title()).toBeTruthy();
-    expect(has('place-today') || has('back') || has('sheet-close') || name === 'workout' || name === 'finish').toBe(true);
+    expect(has('place-today') || has('back') || has('sheet-close') || ['to-now', 'log', 'skip-rest', 'hold-start', 'hold-stop', 'pause', 'finish-done', 'broken-again', 'start-over', 'no-account', 'later', 'update', 'live-unlock'].some(has)).toBe(true);
   });
 });
 
@@ -83,11 +84,16 @@ describe('changing the plan', () => {
 
 test('what someone can’t do is never offered, and it says so', async () => {
   const f = (s: Facts): Facts => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), who = f(launch());
-  await open('add-move', 'start', f); const offered = screen.getAllByTestId(/^pick-/).map((x) => (x.props.testID as string).slice(5)); expect(offered.length).toBeGreaterThan(3); expect(offered.filter((id) => !fits(who, id))).toEqual([]); expect(screen.getByText(/left out because of what you told us/)).toBeTruthy();
+  await open('add-move', 'start', f); const offered = screen.getAllByTestId(/^pick-/).map((x) => (x.props.testID as string).slice(5)); expect(offered.length).toBeGreaterThan(3); expect(offered.filter((id) => !fits(who, id))).toEqual([]); await press('part-middle'); expect(says('left-out')).toMatch(/left out for you/);
 });
+/** What `&sore=knee` in the address does. */
+const soreKnee = (s: Facts): Facts => ({ ...s, areas: { ...s.areas, body: { ...s.areas.body, sore: spotsFrom(['knee'], false) } } });
 test('a sore knee is said on the stage and in the list, with a way to swap', async () => {
-  await open('today', 'sore'); expect(screen.getByText('Leans on your knee. Swap it below.')).toBeTruthy(); await press('panel-height'); await press('swap-now'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits({ ...launch('today', 'sore') }, id)).toBe(true);
-  await press('use-move'); expect(screen.queryByText(/Leans on your knee/)).toBeNull();
+  await open('today', 'start', soreKnee); expect(screen.getByText('Asks a lot of your knee. Swap it below.')).toBeTruthy(); expect(says('swap-misfit')).toMatch(/^Goblet squat may not suit you today/); await press('swap-misfit'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits(soreKnee(launch()), id)).toBe(true);
+  await press('use-move'); expect(has('swap-misfit') && /Goblet/.test(says('swap-misfit'))).toBe(false);
+});
+test('a workout that opens on something sore says so first, with a way to swap it there', async () => {
+  await open('workout', 'start', soreKnee); expect(screen.getByText('Asks a lot of your knee.')).toBeTruthy(); await press('swap-misfit'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits(soreKnee(launch()), id)).toBe(true);
 });
 test('on hold, nothing can be started', async () => {
   await open('today', 'start', (s) => ({ ...s, profile: { ...s.profile, onHold: true } })); expect(has('start')).toBe(false); await press('place-plan'); expect(has('day-start')).toBe(false);
@@ -102,4 +108,74 @@ test('the person always stands on the panel and stays out of the words', () => {
 // Shared Coach first asks how bad it is, so the way to help is added here.
 test('something that hurts during a workout comes with a red way to get help', async () => {
   await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});
+describe('pages that have nothing to show say so, with a way on', () => {
+  test.each([['workout', 'none'], ['workout', 'hold'], ['finish', 'none']])('%s (%s)', async (name, state) => {
+    await open(name, state); const ways = screen.getAllByRole('button').map((x) => x.props.accessibilityLabel as string).filter((x) => !/Coach|Turn|Show more|Show the person/.test(x ?? '')); expect(ways.length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByLabelText(ways[0])); await wait(400); expect(has('place-today')).toBe(true);
+  });
+});
+
+describe('the log', () => {
+  test('last time shows its day and every set, and is one tap away', async () => {
+    await open('today'); await press('start'); expect(says('see-last')).toMatch(/^Last time, \w+, \w+ \d+: .*(,.*){2}/); await press('see-last'); await wait(600);
+    expect(screen.getByText(/^Last time, \w+, \w+ \d+$/)).toBeTruthy(); expect(screen.getAllByText(/^Set 3: 7 reps, 30 lb$/).length).toBeGreaterThan(0); expect(screen.queryByText(/\b0 lb/)).toBeNull();
+  });
+  test('a set in a past workout can be put right, and put back', async () => {
+    await open('progress'); await press('panel-height'); const id = (screen.getAllByTestId(/^past-/)[0].props.testID as string); await press(id); await press('done-set-0'); const before = says('done-set-0'); await press('done-reps-up'); expect(says('done-set-0')).not.toBe(before); await press('undo'); expect(says('done-set-0')).toBe(before);
+    await press('delete-session'); await press('delete-it'); expect(has(id)).toBe(false); await press('undo'); expect(has(id)).toBe(true);
+  });
+});
+
+describe('Coach talks a movement through', () => {
+  test('one tap starts it, it moves on by itself, and it can be paused and stopped', async () => {
+    await open('today'); await press('start'); await press('talk-me-low'); await wait(500); const words = () => top('walk-words').props.children as string, first = words(); expect(first).toBeTruthy(); expect(has('log')).toBe(true);
+    await wait(30_000); const second = words(); expect(second).not.toBe(first); await press('walk-pause'); const held = words(); await wait(30_000); expect(words()).toBe(held); await press('walk-stop'); expect(has('walk')).toBe(false); expect(has('log')).toBe(true);
+  });
+});
+
+describe('what someone can’t do, or what is sore, stays out everywhere', () => {
+  const people: Record<string, (s: Facts) => Facts> = { 'the floor is out and balance needs help': (s) => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), 'a knee is sore': soreKnee };
+  const idOf = (name: string) => movements.find((m) => m.name === name)!.id, ids = (at: RegExp) => screen.queryAllByTestId(at, { includeHiddenElements: true }).map((x) => x.props.testID as string);
+  test.each(Object.keys(people))('the library: %s', async (who) => {
+    const facts = people[who](launch()), seen = new Set<string>(); await open('library', 'start', people[who]);
+    for (const way of ['part', 'gear', 'level']) { await press(`by-${way}`); for (const word of ids(new RegExp(`^${way}-`))) { await press(word); for (const id of ids(/^pick-/)) seen.add(id.slice(5)); } }
+    expect(seen.size).toBeGreaterThan(20); expect([...seen].filter((id) => !fits(facts, id))).toEqual([]);
+  });
+  test.each(Object.keys(people))('short sessions: %s', async (who) => {
+    const facts = people[who](launch()), seen = new Set<string>(); await open('snacks', 'start', people[who]);
+    for (const where of ids(/^where-/)) { await press(where); for (const long of ids(/^minutes-/)) { await press(long); for (let turn = 0; turn < 3; turn += 1) { for (const one of ids(/^short-\d/)) { await press(one); seen.add(idOf(title())); } if (has('another')) await press('another'); } } }
+    expect(seen.size).toBeGreaterThan(3); expect([...seen].filter((id) => !fits(facts, id))).toEqual([]);
+  });
+});
+
+describe('the first launch', () => {
+  const ids = (at: RegExp) => screen.queryAllByTestId(at).map((x) => x.props.testID as string), first = async (at: RegExp, n = 0) => { const one = ids(at)[n]; if (one) await press(one); };
+  test('goes from hello to a plan of its own, and holds only what fits', async () => {
+    await render(<Host version={stage} start={() => launch(undefined, undefined, true)} />); await wait(50); const walked: string[] = [];
+    for (let i = 0; i < 60 && !has('place-today'); i += 1) {
+      const step = ids(/^first-(welcome|name|goals|experience|age|weight|limits|careful|places|gear-.*|week|time|plan|save)$/).at(-1) ?? '?'; if (walked.at(-1) !== step) walked.push(step);
+      if (step === 'first-name') await fireEvent.changeText(top('first-name-words'), 'Sam'); if (step === 'first-goals') { await first(/^goal-(?!note)/); await first(/^goal-(?!note)/, 1); } if (step === 'first-experience') await first(/^exp-/); if (step === 'first-age') await first(/^age-/, 2); if (step === 'first-weight') await press('first-pounds-up');
+      if (step === 'first-limits') { const id = ids(/^limit-.*-cant$/)[0].split('-')[1]; await press(`limit-${id}-${id === 'floor' ? 'cant' : id === 'balance' ? 'help' : 'fine'}`); await press(has('limit-next') ? 'limit-next' : 'first-next'); continue; }
+      if (step === 'first-careful') await press('careful-none'); if (step === 'first-places') await first(/^first-place-/); if (step.startsWith('first-gear-')) await first(/^have-/); if (step === 'first-week') for (const n of [0, 2, 4]) await first(/^train-/, n); if (step === 'first-time') await first(/^time-/, 1);
+      const on = top('first-next').props.accessibilityState?.disabled; if (on) throw new Error(`No way on from ${step}, after ${walked.join(' ')}`); await press('first-next');
+    }
+    expect(walked.length).toBeGreaterThan(9); expect(has('place-today')).toBe(true); expect(has('start')).toBe(true);
+    const offered = new Set<string>(); await press('panel-height'); for (const one of ids(/^lineup-\d/)) { await press(one); offered.add(title()); }
+    const who = { ...launch(), profile: { ...launch().profile, limits: ['floor'], helped: ['balance'] } } as Facts; expect([...offered].map((n) => movements.find((m) => m.name === n)).filter((m) => m && !fits(who, m.id))).toEqual([]);
+  });
+});
+test('talking to Coach can be sent or called off', async () => {
+  await open('today'); await press('coach-button'); await press('coach-mic'); await wait(3000); await press('heard-cancel'); expect(has('hearing')).toBe(false); await press('coach-mic'); await wait(3000); await press('heard-use'); await wait(2000); expect(has('hearing')).toBe(false); expect(screen.getByTestId('start', { includeHiddenElements: true }).props.accessibilityLabel).toBe('Start Full body, 20 minutes');
+});
+test('a past workout in Coach’s answer shows its date and every set', async () => {
+  await open('today'); await press('coach-button'); await fireEvent.press(screen.getByLabelText('What did I do last time?')); await wait(2000);
+  expect(screen.getAllByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]{2} \d+$/).length).toBeGreaterThan(0); expect(screen.queryByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/)).toBeNull(); expect(screen.getAllByText(/^Set 1: \d+ reps/).length).toBeGreaterThan(0);
+});
+test('the warm-up opens with something to do and ends in the workout', async () => {
+  await open('warm-up'); expect(has('warm-next')).toBe(true); for (let i = 0; i < 6 && has('warm-next'); i += 1) await press('warm-next'); expect(has('log')).toBe(true);
+});
+test('the finish page says the true total from the very first moment', async () => {
+  await render(<Host version={stage} start={() => launch('finish')} />); await act(async () => { jest.advanceTimersByTime(1); }); const done = launch('finish').sessions[0].moves, total = totalLifted(done); expect(total).toBeGreaterThan(0);
+  for (let i = 0; i < 20; i += 1) { expect(title()).toBe(`${total.toLocaleString('en-US')} lb`); await wait(200); }
 });

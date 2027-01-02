@@ -1,18 +1,20 @@
 // What you lifted, shown by someone lifting it. Slide along a movement's own line and each day comes back as a log. The totals
 // are one swipe away.
-import { useMemo, useRef, useState } from 'react';
-import { PanResponder, View } from 'react-native';
-import Svg, { Circle, Line as Rule, Polyline } from 'react-native-svg';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
 import { addDays, dayIds, longDay, monday, monthName, sayDay, shortDate, shortDay, TODAY } from '../../whole/core/dates';
-import { countSets, lifted, nameOf, plural, sayLoad, timesDone, totalLifted } from '../../whole/core/facts';
+import { countSets, lifted, nameOf, plural, sayLoad, saySet, timesDone, totalLifted } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params, Session, SetGoal } from '../../whole/core/types';
-import { Button, IconButton, Tap, Txt } from '../../whole/kit';
+import { Button, Buttons, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { chart } from '../shared/tokens';
+import { Doors } from './bits';
 import { Board, Part } from './Board';
+import { Graph } from './Graph';
 import { useWalk } from './Now';
-import { Line, Lines, Lineup, SetTable, Words } from './parts';
+import { sayOn } from './Past';
+import { Line, Lines, Lineup, SetDials, SetTable, Words } from './parts';
 import { k, sizes } from './tokens';
 
 type Time = { date: string; sets: SetGoal[]; session: string };
@@ -35,24 +37,14 @@ function One({ ids, first = 0, onTotals, testID = 'progress' }: { ids: string[];
     aside={onTotals ? <Button small kind="plain" testID="totals" label="Totals" onPress={onTotals} /> : undefined}
     scene={{ id, title: say(value), line: `${i === times.length - 1 ? 'Last time, ' : ''}${shortDate(x.date)}` }} acts={{ walk: walk && ((by) => { setDay(null); walk(by); }), swipe: onTotals ? (by) => { if (by === 1) onTotals(); return by === 1; } : undefined }}
     shelf={<Lineup label="Your movements, favorites first" ids={ids} at={at} onPick={choose} />}
-    under={<Trace times={times} loaded={loaded} at={i} onAt={setDay} say={(t) => `${sayDay(t.date)}, ${say(best(t, loaded))}`} />}>
+    under={<Graph dots={times.map((t) => ({ value: best(t, loaded), label: shortDate(t.date) }))} at={i} onAt={setDay} say={(n) => `${sayDay(times[n].date)}, ${say(best(times[n], loaded))}`} />}>
     <Part><View style={styles.dayHead}><IconButton icon="chevron-left" label="The time before" testID="earlier-day" disabled={i === 0} onPress={() => setDay(i - 1)} /><Txt role="bodyStrong" style={styles.middle}>{`${longDay(x.date)}, ${shortDate(x.date)}`}</Txt><IconButton icon="chevron-right" label="The time after" testID="later-day" disabled={i === times.length - 1} onPress={() => setDay(i + 1)} /></View>
       <SetTable id={id} sets={x.sets} title="That day" then={i > 0 ? { title: `First time, ${shortDate(start.date)}`, sets: start.sets } : null} />{sum ? <Txt tone="soft">{`${sum.toLocaleString('en-US')} lb in all that day.`}</Txt> : null}</Part>
     <Lines><Line testID="star" title={star ? 'One of your favorites' : 'Make it a favorite'} sub={star ? 'Tap to take it out' : 'Favorites come first'} onPress={() => { const next = star ? s.favorites.filter((y) => y !== id) : [id, ...s.favorites]; set((f) => ({ ...f, favorites: next })); choose(order({ ...s, favorites: next }).indexOf(id)); }} /><Line testID="how" title="How to do it" onPress={() => go('movement', { id })} /><Line title="Your alignment" sub="How this one lines up over time" onPress={() => go('alignment', { id })} /></Lines>
     <Past />
+    {onTotals ? <Part title="Also yours"><Doors list={[{ id: 'to-goals', title: 'Goals', sub: 'What you want to do well', onPress: () => go('goals') }, { id: 'to-done', title: 'Every movement', sub: 'How often, and how long ago', onPress: () => go('movements-done') }, { id: 'to-weight', title: 'Body weight', sub: 'Only if you want it', onPress: () => go('body-weight') }]} /></Part> : null}
   </Board>;
 }
-/** The line of one movement. Slide along it, or step with the arrows below. */
-function Trace({ times, loaded, at, onAt, say }: { times: Time[]; loaded: boolean; at: number; onAt: (i: number) => void; say: (t: Time) => string }) {
-  const { c, short } = useLook(), styles = useStyles(), [w, setW] = useState(0), h = short ? k.chartShort : k.chart, pad = 16, values = times.map((t) => best(t, loaded)), low = Math.min(...values), high = Math.max(...values), x = (i: number) => (times.length < 2 ? w / 2 : pad + (i / (times.length - 1)) * (w - pad * 2)), y = (v: number) => (high === low ? h / 2 : h - pad - ((v - low) / (high - low)) * (h - pad * 2));
-  const now = useRef({ w, n: times.length, at, onAt }); now.current = { w, n: times.length, at, onAt };
-  const pan = useRef(PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false, onPanResponderGrant: (e) => { left.current = e.nativeEvent.locationX; to(left.current); }, onPanResponderMove: (_, g) => to(left.current + g.dx) })).current, left = useRef(0);
-  function to(px: number) { const q = now.current, i = Math.max(0, Math.min(q.n - 1, Math.round(((px - 16) / Math.max(1, q.w - 32)) * (q.n - 1)))); if (i !== q.at) q.onAt(i); }
-  return <View style={styles.trace}><View testID="trace" accessible accessibilityRole="adjustable" accessibilityLabel="Slide through the days" accessibilityValue={{ text: say(times[at]) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onAt(Math.max(0, Math.min(times.length - 1, at + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...pan.panHandlers} style={{ height: h }}>
-    {w ? <View pointerEvents="none"><Svg width={w} height={h}><Rule x1={x(at)} x2={x(at)} y1={0} y2={h} stroke={c.line} strokeWidth={2} /><Polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={chart.bar} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />{values.map((v, i) => (i === at ? null : <Circle key={i} cx={x(i)} cy={y(v)} r={4} fill={c.panel} stroke={chart.bar} strokeWidth={2} />))}<Circle cx={x(at)} cy={y(values[at])} r={11} fill={c.action} stroke={c.panel} strokeWidth={4} /></Svg></View> : null}
-  </View><View style={styles.ends}><Txt role="caption" tone="soft">{shortDate(times[0].date)}</Txt><Txt role="caption" tone="soft">{times.length > 1 ? shortDate(times[times.length - 1].date) : ''}</Txt></View></View>;
-}
-
 type What = 'weight' | 'sets' | 'minutes' | 'workouts'; type Span = 'week' | 'month' | 'all';
 const whats: readonly { id: What; label: string }[] = [{ id: 'weight', label: 'Weight' }, { id: 'sets', label: 'Sets' }, { id: 'minutes', label: 'Minutes' }, { id: 'workouts', label: 'Workouts' }], spans: readonly { id: Span; label: string }[] = [{ id: 'week', label: 'This week' }, { id: 'month', label: 'Month' }, { id: 'all', label: 'All time' }];
 const count: Record<What, (x: Session) => number> = { weight: (x) => totalLifted(x.moves), sets: (x) => countSets(x.moves), minutes: (x) => x.minutes, workouts: (x) => (x.snack ? 0 : 1) };
@@ -83,19 +75,23 @@ function Totals({ onBack }: { onBack: () => void }) {
 }
 /** Past workouts, newest first. */
 function Past({ list }: { list?: Session[] }) {
-  const { s, go } = useForm(), [all, setAll] = useState(false), from = list ?? s.sessions; if (!from.length) return null;
-  return <Part title="Past workouts"><Lines>{from.slice(0, all ? 40 : 4).map((x) => { const total = totalLifted(x.moves); return <Line key={x.id} testID={`past-${x.id}`} title={x.name} sub={[sayDay(x.date), plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} onPress={() => go('session', { id: x.id })} />; })}</Lines>{from.length > 4 ? <Button kind="quiet" testID="all-past" label={all ? 'Show fewer' : `All ${Math.min(40, from.length)}`} onPress={() => setAll(!all)} /> : null}</Part>;
+  const { s, go } = useForm(), from = list ?? s.sessions; if (!from.length) return null;
+  return <Part title="Past workouts"><Lines>{from.slice(0, 4).map((x) => { const total = totalLifted(x.moves); return <Line key={x.id} testID={`past-${x.id}`} title={x.name} sub={[sayOn(x.date), plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} onPress={() => go('session', { id: x.id })} />; })}</Lines>{from.length > 4 ? <Button kind="quiet" testID="all-past" label={`All ${s.sessions.length}`} onPress={() => go('history')} /> : null}</Part>;
 }
 /** One past workout, done again on the stage and listed set by set. */
 export function SessionPage({ p }: { p: Params }) {
-  const { s, go } = useForm(), x = s.sessions.find((y) => y.id === p.id), { at, pick, walk } = useWalk(x?.moves.length ?? 0), styles = useStyles(), m = x?.moves[at]; if (!x || !m) return <Board testID="session" title="Not here any more" />;
-  const total = totalLifted(x.moves);
-  return <Board testID="session" start="half" title={x.name} line={[sayDay(x.date), plural(x.minutes, 'minute'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} scene={{ id: m.id, title: nameOf(m.id), line: `${at + 1} of ${x.moves.length}` }} acts={{ walk }} shelf={<Lineup label={`What you did on ${shortDate(x.date)}`} ids={x.moves.map((y) => y.id)} at={at} onPick={pick} />}
-    foot={<Button kind="quiet" icon="share" testID="share" label="Share this workout" onPress={() => go('share', { id: x.id })} />}>
-    {x.moves.map((y, i) => <Tap key={`${y.id}-${i}`} testID={`did-${i}`} label={`Show ${nameOf(y.id)}`} chosen={i === at} onPress={() => pick(i)} style={styles.did}><Txt role="sectionTitle" tone={i === at ? 'action' : 'ink'}>{nameOf(y.id)}</Txt><SetTable id={y.id} sets={y.sets} title={plural(y.sets.length, 'set')} /></Tap>)}
+  const { s, go, change, back } = useForm(), x = s.sessions.find((y) => y.id === p.id), { at, pick, walk } = useWalk(x?.moves.length ?? 0, Math.max(0, x?.moves.findIndex((y) => y.id === p.open) ?? 0)), styles = useStyles(), [fix, setFix] = useState<number | null>(null), [sure, setSure] = useState(false), m = x?.moves[at]; if (!x || !m) return <Board testID="session" title="Not here any more" foot={<Button kind="quiet" label="Go back" onPress={back} />} />;
+  const total = totalLifted(x.moves), units = s.profile.units, put = (n: number, next: SetGoal) => change(`${nameOf(m.id)}, set ${n + 1}: ${saySet(next, m.id, units)}.`, (f) => ({ ...f, sessions: f.sessions.map((y) => (y.id === x.id ? { ...y, moves: y.moves.map((z, i) => (i === at ? { ...z, sets: z.sets.map((q, k) => (k === n ? next : q)) } : z)) } : y)) }));
+  const drop = () => { change(`${x.name}, ${shortDate(x.date)}, is deleted.`, (f) => ({ ...f, sessions: f.sessions.filter((y) => y.id !== x.id), workouts: f.workouts.map((w) => (w.done === x.id ? { ...w, done: undefined } : w)) })); back(); }, show = (i: number) => { setFix(null); pick(i); };
+  return <Board testID="session" start="half" title={x.name} line={[sayOn(x.date), plural(x.minutes, 'minute'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} scene={{ id: m.id, title: nameOf(m.id), line: `${at + 1} of ${x.moves.length}` }} acts={{ walk: walk && ((by) => { setFix(null); walk(by); }) }} shelf={<Lineup label={`What you did on ${shortDate(x.date)}`} ids={x.moves.map((y) => y.id)} at={at} onPick={show} />}
+    foot={s.live ? undefined : <Button kind="quiet" icon="share" testID="share" label="Share this workout" onPress={() => go('share', { id: x.id })} />}>
+    {/* The one on the stage comes first, set by set, and a tap on a set corrects it. */}
+    <Part title={nameOf(m.id)} action="Over time" onAction={() => go('trend', { id: m.id })}>{m.sets.map((set, n) => <View key={n}><Line testID={`done-set-${n}`} title={`Set ${n + 1}: ${saySet(set, m.id, units)}`} sub={fix === n ? 'Tap again when it is right' : undefined} onPress={() => setFix(fix === n ? null : n)} />{fix === n ? <SetDials testID="done-" id={m.id} set={set} onChange={(next) => put(n, next)} /> : null}</View>)}</Part>
+    {x.moves.map((y, i) => (i === at ? null : <Tap key={`${y.id}-${i}`} testID={`did-${i}`} label={`Show ${nameOf(y.id)}`} onPress={() => show(i)} style={styles.did}><Txt role="sectionTitle">{nameOf(y.id)}</Txt><SetTable id={y.id} sets={y.sets} title={plural(y.sets.length, 'set')} /></Tap>))}
+    {s.live ? null : sure ? <Part title="Delete this workout?"><Txt tone="soft">Its sets come out of your totals and lines.</Txt><Buttons><Button fill kind="quiet" testID="keep-it" label="Keep it" onPress={() => setSure(false)} /><Button fill testID="delete-it" label="Delete" onPress={drop} /></Buttons></Part> : <Button kind="plain" testID="delete-session" label="Delete this workout" onPress={() => setSure(true)} />}
   </Board>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  trace: { marginHorizontal: size.gutter }, ends: { flexDirection: 'row', justifyContent: 'space-between' }, dayHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, middle: { flex: 1, textAlign: 'center' as const },
+  ends: { flexDirection: 'row', justifyContent: 'space-between' }, dayHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, middle: { flex: 1, textAlign: 'center' as const },
   totals: { marginHorizontal: size.gutter, gap: space.s4 }, bars: { flexDirection: 'row', gap: space.s8 }, barBox: { flex: 1, alignItems: 'stretch', gap: space.s4 }, barRoom: { flex: 1, justifyContent: 'flex-end' }, bar: { ...sizes.bar }, none: sizes.off, did: { gap: space.s8 },
 }));

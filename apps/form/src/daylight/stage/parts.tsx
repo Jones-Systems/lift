@@ -17,29 +17,30 @@ export function Lineup({ ids, at, onPick, done, testID = 'lineup', label }: { id
     {ids.map((id, i) => { const on = i === at; return <Tap key={`${id}-${i}`} role="tab" testID={`${testID}-${i}`} chosen={on} label={`${nameOf(id)}, ${i + 1} of ${ids.length}${done?.(i) ? ', done' : ''}`} onPress={() => onPick(i)} style={[styles.one, { width: each }]}>
       <View><View style={on ? null : styles.faded}><Pic id={id} box={box} plain playing={false} /></View>{done?.(i) ? <View style={styles.tick}><Icon name="circle-check" tone="action" box={size.iconSmall} /></View> : null}</View>
       <View style={[styles.mark, on && styles.markOn]} />
-      {narrow || roomy ? null : <Txt role="caption" tone={on ? 'ink' : 'soft'} numberOfLines={2} style={styles.center}>{nameOf(id)}</Txt>}
+      {narrow || roomy ? null : <Txt role="caption" tone={on ? 'ink' : 'soft'} numberOfLines={2} maxFontSizeMultiplier={k.lineupWords} style={styles.center}>{nameOf(id)}</Txt>}
     </Tap>; })}
   </ScrollView>;
 }
 
 /** Two days beside each other, set by set, so a change can be seen. With large text they go under each other. */
 export function SetTable({ id, sets, title, then, now }: { id: string; sets: readonly SetGoal[]; title: string; then?: { title: string; sets: readonly SetGoal[] } | null; /** The set that comes next. */ now?: number }) {
-  const styles = useStyles(), { s } = useForm(), { roomy } = useLook(), say = (x?: SetGoal) => (x ? saySet(x, id, s.profile.units) : '');
+  const styles = useStyles(), { s } = useForm(), { roomy, narrow } = useLook(), both = narrow && !!then, say = (x?: SetGoal) => (x ? saySet(x, id, s.profile.units) : '');
   if (roomy) return <View style={styles.stack}>{[{ title, sets }, ...(then ? [then] : [])].map((part) => <View key={part.title} style={styles.pile}><Txt role="meta" tone="soft">{part.title}</Txt>{part.sets.map((x, i) => <Txt key={i} role="bodyStrong" digits>{`Set ${i + 1}: ${say(x)}`}</Txt>)}</View>)}</View>;
   return <View style={styles.pile}>
     <View style={styles.cols}><View style={styles.setName} /><Txt role="meta" tone="soft" style={styles.col}>{title}</Txt>{then ? <Txt role="meta" tone="soft" style={styles.col}>{then.title}</Txt> : null}</View>
     {Array.from({ length: Math.max(sets.length, then?.sets.length ?? 0) }, (_, i) => <View key={i} accessible accessibilityLabel={[`Set ${i + 1}`, sets[i] ? `${title}: ${say(sets[i])}` : '', then?.sets[i] ? `${then.title}: ${say(then.sets[i])}` : ''].filter(Boolean).join('. ')} style={[styles.cols, styles.line]}>
-      <Txt role="meta" tone={i === now ? 'action' : 'soft'} digits style={styles.setName}>{`Set ${i + 1}`}</Txt><Txt role="bodyStrong" digits style={styles.col}>{say(sets[i])}</Txt>{then ? <Txt role="body" tone="soft" digits style={styles.col}>{say(then.sets[i])}</Txt> : null}</View>)}
+      <Txt role="meta" tone={i === now ? 'action' : 'soft'} digits style={styles.setName}>{`Set ${i + 1}`}</Txt><Txt role={both ? 'meta' : 'bodyStrong'} digits style={styles.col}>{say(sets[i])}</Txt>{then ? <Txt role={both ? 'meta' : 'body'} tone="soft" digits style={styles.col}>{say(then.sets[i])}</Txt> : null}</View>)}
   </View>;
 }
 
 /** A number with less and more. Side by side it stands as a column; with large text it is a row with its name first. */
-export function Dial({ value, unit, label, less, more, lessOff, testID }: { value: string; unit: string; label: string; less: () => void; more: () => void; lessOff?: boolean; testID: string }) {
+export function Dial({ value, unit, label, less, more, lessOff, testID, tight, onType }: { value: string; unit: string; label: string; less: () => void; more: () => void; lessOff?: boolean; testID: string; /** Two stay beside each other even with the largest text, on a small phone. */ tight?: boolean; /** Tapping the number itself opens a page to type it. */ onType?: () => void }) {
   const styles = useStyles(), { narrow, roomy } = useLook(), act = (e: { nativeEvent: { actionName: string } }) => (e.nativeEvent.actionName === 'increment' ? more : less)();
   const down = <Tap testID={`${testID}-down`} label={`Less, ${label}`} disabled={lessOff} onPress={less} down={styles.stepDown} style={[styles.step, narrow && styles.stepNarrow, lessOff && styles.off]}><Icon name="minus" /></Tap>, up = <Tap testID={`${testID}-up`} label={`More, ${label}`} onPress={more} down={styles.stepDown} style={[styles.step, narrow && styles.stepNarrow]}><Icon name="plus" /></Tap>;
   const shared = { accessibilityRole: 'adjustable' as const, accessibilityLabel: label, accessibilityValue: { text: `${value} ${unit}` }, accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }], onAccessibilityAction: act };
-  if (roomy) return <View {...shared} style={styles.dialRow}><Txt style={styles.grow} numberOfLines={1}>{unit}</Txt>{down}<Txt role="sectionTitle" digits testID={testID} style={styles.dialNumber}>{value}</Txt>{up}</View>;
-  return <View {...shared} style={styles.dial}>{down}<View style={styles.dialMid}><Txt role={narrow ? 'sectionTitle' : 'value'} digits testID={testID} numberOfLines={1}>{value}</Txt><Txt role="caption" tone="soft" numberOfLines={1}>{unit}</Txt></View>{up}</View>;
+  const press = (inside: ReactNode, style?: object) => (onType ? <Tap testID={`${testID}-type`} label={`${value} ${unit}. Type it`} onPress={onType} style={style}>{inside}</Tap> : <View style={style}>{inside}</View>);
+  if (roomy && !tight) return <View {...shared} style={styles.dialRow}><Txt style={styles.grow} numberOfLines={1}>{unit}</Txt>{down}{press(<Txt role="sectionTitle" digits testID={testID} style={styles.dialNumber}>{value}</Txt>)}{up}</View>;
+  return <View {...shared} style={styles.dial}>{down}{press(<><Txt role={narrow ? 'sectionTitle' : 'value'} digits testID={testID} numberOfLines={1} maxFontSizeMultiplier={tight ? 1.3 : undefined}>{value}</Txt><Txt role="caption" tone="soft" numberOfLines={1} maxFontSizeMultiplier={tight ? 1.3 : undefined}>{unit}</Txt></>, styles.dialMid)}{up}</View>;
 }
 /** The reps or seconds, and the weight, of one set. */
 export function SetDials({ id, set, onChange, testID = '' }: { id: string; set: SetGoal; onChange: (next: SetGoal) => void; testID?: string }) {
@@ -52,8 +53,10 @@ export function SetDials({ id, set, onChange, testID = '' }: { id: string; set: 
 }
 /** A few choices as plain words in a row, the chosen one underlined. */
 export function Words<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testID: string }) {
-  const styles = useStyles();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.words}>{options.map((o) => <Tap key={o.id} role="radio" testID={`${testID}-${o.id}`} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={styles.word}><Txt role="bodyStrong" tone={o.id === value ? 'ink' : 'soft'}>{o.label}</Txt><View style={[styles.under, o.id === value && styles.markOn]} /></Tap>)}</ScrollView>;
+  const styles = useStyles(), { calm } = useLook(), row = useRef<ScrollView>(null), spots = useRef<Record<string, { x: number; w: number }>>({}), wide = useRef(0), put = useRef(false);
+  // The word you are on is always whole and in view, with a little of the next one beside it.
+  const show = () => { const at = spots.current[value]; if (!at || !wide.current) return; row.current?.scrollTo({ x: Math.max(0, at.x + at.w / 2 - wide.current / 2), animated: put.current && !calm }); put.current = true; }; useEffect(show, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(e) => { wide.current = e.nativeEvent.layout.width; show(); }} style={styles.words}>{options.map((o) => <View key={o.id} onLayout={(e) => { const { x, width: w } = e.nativeEvent.layout; spots.current[o.id] = { x, w }; if (o.id === value) show(); }}><Tap role="radio" testID={`${testID}-${o.id}`} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={styles.word}><Txt role="bodyStrong" tone={o.id === value ? 'ink' : 'soft'}>{o.label}</Txt><View style={[styles.under, o.id === value && styles.markOn]} /></Tap></View>)}</ScrollView>;
 }
 /** One line to press, with no box around it. */
 export function Line({ title, sub, left, right, onPress, testID, tone }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode; onPress?: () => void; testID?: string; tone?: 'stop' }) {

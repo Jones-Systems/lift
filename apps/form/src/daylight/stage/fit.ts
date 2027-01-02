@@ -34,3 +34,5 @@ export function centerIn(box: Box, w: number, h: number, square: { left: number;
   const scale = Math.min(square.side / (box.right - box.left), square.side / (box.bottom - box.top)) * 0.9, cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
   return { scale, x: square.left + square.side / 2 - (w / 2 + (cx - w / 2) * scale), y: square.top + square.side / 2 - (h / 2 + (cy - h / 2) * scale) };
 }
+/** Brings one point of the picture to `to`, this much larger. */
+export const closeTo = (aim: { x: number; y: number }, w: number, h: number, to: { x: number; y: number }, scale: number): Spot => ({ scale, x: to.x - (w / 2 + (aim.x - w / 2) * scale), y: to.y - (h / 2 + (aim.y - h / 2) * scale) });

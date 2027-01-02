@@ -13,18 +13,19 @@ export const PLACES: readonly { id: TabId; word: string }[] = [{ id: 'today', wo
 
 /** The handle sits over the word you are on, so one mark says both "this place" and "pull me". */
 export function Places({ at, onGo }: { at: TabId; onGo: (id: TabId) => void }) {
-  const styles = useStyles(), { calm } = useLook(), [spots, setSpots] = useState<Partial<Record<TabId, { x: number; w: number }>>>({}), [x] = useState(() => new Animated.Value(-1)), scroll = useRef<ScrollView>(null), put = useRef(false), [wide, setWide] = useState(0), here = spots[at];
+  const styles = useStyles(), { calm, narrow, width } = useLook(), most = narrow ? k.placesNarrow : Math.max(1, Math.min(k.places, (width - k.placesBeside) / k.placesWide)), [spots, setSpots] = useState<Partial<Record<TabId, { x: number; w: number }>>>({}), [x] = useState(() => new Animated.Value(-1)), scroll = useRef<ScrollView>(null), put = useRef(false), [wide, setWide] = useState(0), [long, setLong] = useState(0), [from, setFrom] = useState(0), here = spots[at], more = wide > 0 && from + wide < long - 8;
   useEffect(() => {
     if (!here) return undefined; const to = here.x + here.w / 2 - sizes.handle.width / 2;
     if (wide) scroll.current?.scrollTo({ x: Math.max(0, here.x + here.w / 2 - wide / 2), animated: !calm });
     if (!put.current) { put.current = true; x.setValue(to); return undefined; }
     const run = Animated.timing(x, { toValue: to, duration: calm ? 1 : 260, useNativeDriver: false }); run.start(); return () => run.stop();
   }, [calm, here, wide, x]);
-  return <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={styles.grow} contentContainerStyle={styles.places}>
+  return <View style={[styles.grow, styles.rowed]}><ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" onLayout={(e) => setWide(e.nativeEvent.layout.width)} onContentSizeChange={(w) => setLong(w)} scrollEventThrottle={32} onScroll={(e) => setFrom(e.nativeEvent.contentOffset.x)} style={styles.grow} contentContainerStyle={styles.places}>
     {PLACES.map(({ id, word }) => <View key={id} onLayout={(e) => { const { x: left, width: w } = e.nativeEvent.layout; setSpots((was) => (was[id]?.x === left && was[id]?.w === w ? was : { ...was, [id]: { x: left, w } })); }}>
-      <Tap role="tab" testID={`place-${id}`} label={word} chosen={id === at} onPress={() => onGo(id)} style={styles.word}><Txt role="bodyStrong" maxFontSizeMultiplier={1.5} tone={id === at ? 'ink' : 'soft'}>{word}</Txt></Tap></View>)}
+      <Tap role="tab" testID={`place-${id}`} label={word} chosen={id === at} onPress={() => onGo(id)} style={styles.word}><Txt role="bodyStrong" maxFontSizeMultiplier={most} tone={id === at ? 'ink' : 'soft'}>{word}</Txt></Tap></View>)}
     {here ? <Animated.View pointerEvents="none" style={[styles.handle, { transform: [{ translateX: x }] }]} /> : null}
-  </ScrollView>;
+  </ScrollView>{/* The rest of the words are a tap away, and it shows that there are more. */}
+    {wide > 0 && long > wide + 8 ? <Tap testID="more-places" label={more ? 'More places' : 'Back to the first places'} onPress={() => scroll.current?.scrollTo({ x: more ? long : 0, animated: !calm })} style={styles.further}><Icon name={more ? 'chevron-right' : 'chevron-left'} tone="soft" box={size.iconSmall} /></Tap> : null}</View>;
 }
 export function WayBack({ word, onBack, testID }: { word: string; onBack: () => void; testID: string }) {
   const styles = useStyles();
@@ -54,8 +55,8 @@ export function Higher({ level, last, onPress }: { level: Level; last: boolean; 
   return <Tap testID="panel-height" label={last ? 'Show the person large' : 'Show more'} open={level !== 'low'} onPress={onPress} style={styles.higher}><Icon name={last ? 'chevron-down' : 'chevron-up'} tone="action" /></Tap>;
 }
 
-const useStyles = makeStyles(({ c }) => ({
-  grow: { flex: 1, minWidth: 0 }, places: { paddingLeft: size.gutter - space.s8, paddingRight: space.s8 }, word: { ...sizes.word, paddingHorizontal: space.s8, alignItems: 'center', justifyContent: 'center' },
+const useStyles = makeStyles(({ c, scale, narrow, width }) => ({
+  grow: { flex: 1, minWidth: 0 }, rowed: { flexDirection: 'row' }, further: { ...sizes.further, alignItems: 'center', justifyContent: 'center', paddingTop: space.s8, borderLeftColor: c.line }, places: { paddingLeft: size.gutter - (!narrow && (scale > 1 || width < k.placesRoom) ? space.s4 : space.s8), paddingRight: space.s8 }, word: { ...sizes.word, paddingHorizontal: !narrow && (scale > 1 || width < k.placesRoom) ? space.s4 : space.s8, alignItems: 'center', justifyContent: 'center' },
   handle: { position: 'absolute', left: 0, ...sizes.handle, backgroundColor: c.action }, handleSpot: { position: 'absolute', left: 0, right: 0, top: sizes.handle.top, alignItems: 'center' }, handleMid: { width: sizes.handle.width, height: sizes.handle.height, borderRadius: sizes.handle.borderRadius, backgroundColor: c.line },
   back: { ...sizes.word, flexDirection: 'row', alignItems: 'center', gap: space.s4, paddingLeft: space.s12, paddingRight: space.s16, alignSelf: 'flex-start', maxWidth: '100%' },
   trail: { flexDirection: 'row', paddingLeft: size.gutter, ...sizes.trail, height: k.edge }, ended: { alignItems: 'center', paddingTop: space.s8 }, piece: { ...sizes.trailTap, justifyContent: 'center', paddingTop: space.s8 }, sets: { flexDirection: 'row', ...sizes.sets }, setMark: { flex: 1, ...sizes.setMark, backgroundColor: c.line }, now: { backgroundColor: c.panel, borderWidth: size.line * 2, borderColor: c.action },

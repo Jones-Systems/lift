@@ -108,12 +108,12 @@ function Sheet({ title, tone, children }: { title: string; tone: Reason | null; 
 }
 /** Coach lies over the lower half, in the tone someone is in. The page above stays clear, because it changes. */
 function CoachSheet() {
-  const { s, coach } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), r = useReasonNow(), ground = useTone(r), { c } = useLook(), [t] = useState(() => new Animated.Value(0));
+  const { s, coach } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), r = useReasonNow(), ground = useTone(r), { c } = useLook(), [tall, setTall] = useState(false), [t] = useState(() => new Animated.Value(0));
   useEffect(() => { const run = Animated.timing(t, { toValue: 1, duration: motion.settle, easing: Easing.out(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [t]);
   return <View style={styles.over} role="dialog" aria-modal aria-label="Coach" accessibilityViewIsModal>
     <Tap label="Close Coach" testID="scrim" onPress={() => coach(false)} down={null} style={styles.clear}><View /></Tap>
-    <Animated.View testID="sheet" style={[styles.sheet, styles.high, { height: Math.round(Math.max(height * at.coachShare, Math.min(height - TOP - at.sheetTop, 380))), backgroundColor: r ? ground : c.panel, opacity: calm ? t : 1, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : height / 2, 0] }) }] }]}>
-      <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: BOTTOM }}><Coach reason={r} /></SpotContext.Provider>
+    <Animated.View testID="sheet" style={[styles.sheet, styles.high, { height: Math.round(tall ? height - TOP - at.sheetTop : Math.max(height * at.coachShare, Math.min(height - TOP - at.sheetTop, 380))), backgroundColor: r ? ground : c.panel, opacity: calm ? t : 1, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : height / 2, 0] }) }] }]}>
+      <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: BOTTOM }}><Coach reason={r} onRise={setTall} /></SpotContext.Provider>
     </Animated.View>
     {s.notice ? <Said key={s.notice.id} high bottom={0} /> : null}
   </View>;

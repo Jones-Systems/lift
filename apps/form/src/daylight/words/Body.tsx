@@ -64,7 +64,7 @@ function Becomes({ list }: { list: readonly Change[] }) {
 }
 type Act = 'swap' | 'light' | 'stay' | 'skip' | 'end';
 export function Sore({ p }: { p: Params }) {
-  const { s, go, back, home, set, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), tall = useTall(), during = p.from === 'workout' && !!s.live, id = p.id ?? '', given = places.includes(p.place as Place) ? { place: p.place as Place, side: (p.side || undefined) as Side | undefined } : null;
+  const { s, go, back, home, set, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), tall = useTall(), { short, roomy } = useLook(), during = p.from === 'workout' && !!s.live, id = p.id ?? '', given = places.includes(p.place as Place) ? { place: p.place as Place, side: (p.side || undefined) as Side | undefined } : null;
   const [where, setWhere] = useState<Where | null>(given), [picked, setPicked] = useState<string[]>([]), [feel, setFeel] = useState<'sore' | 'hurts' | null>(p.feel === 'sore' || p.feel === 'hurts' ? p.feel : null), [how, setHow] = useState<'light' | 'swap' | 'out' | null>(null), [act, setAct] = useState<Act | null>(null), [names, setNames] = useState(false);
   // The workout's clock stops while someone decides, and goes on when they come back.
   useEffect(() => { if (!during) return undefined; set((f) => pause(f, Date.now())); return () => set((f) => resume(f, Date.now())); }, [during, set]);
@@ -82,7 +82,7 @@ export function Sore({ p }: { p: Params }) {
   };
   const likely = during ? places.filter((x) => leans(id, x) === 2).slice(0, 5) : [], feelSaid = sign ? sign.name.toLowerCase() : feel === 'sore' ? 'is sore or stiff' : feel === 'hurts' ? 'hurts when I use it' : 'is how?';
   const bits: Bit[] = where ? ['My', { id: 'where', text: sayPlace(where).replace('your ', ''), hint: 'Point somewhere else', onPress: () => setWhere(null) }, ...(sign ? [':', { id: 'feel', text: feelSaid, on: true, onPress: () => setPicked([]) } as Bit, '.'] : [{ id: 'feel', text: feelSaid, on: !!feel, onPress: () => setFeel(null) } as Bit, '.'])] : [{ id: 'where', text: 'Where', hint: 'Point at the body', onPress: () => setNames(true) }, 'does it hurt?'];
-  return <Page testID="sore" title={during ? 'Your workout is paused' : 'Something is sore'} still root={false} action={<Button testID="sore-next" kind={sign ? 'stop' : 'main'} disabled={!spot} label={!where ? 'Point at it first' : !spot ? 'Say how it is' : all ? 'Get help' : during ? (chosen === 'end' ? 'Finish here' : chosen === 'stay' ? 'Back to my set' : 'Do that') : touched.length ? 'Change today' : 'Keep this'} onPress={save} />}>
+  return <Page testID="sore" title={during ? 'Your workout is paused' : 'Something is sore'} still root={false} action={!spot && short && roomy ? undefined : <Button testID="sore-next" kind={sign ? 'stop' : 'main'} disabled={!spot} label={!where ? 'Point at it first' : !spot ? 'Say how it is' : all ? 'Get help' : during ? (chosen === 'end' ? 'Finish here' : chosen === 'stay' ? 'Back to my set' : 'Do that') : touched.length ? 'Change today' : 'Keep this'} onPress={save} />}>
     {p.said ? <View testID="sore-first" style={styles.group}><Txt role="sectionTitle">{during ? 'Stop, and put the weight down. Leave it alone for now.' : 'Leave it alone for now.'}</Txt><HelpLine /></View> : null}
     <Sentence bits={bits} />
     {during && !where && !p.said ? <Txt>Put the weight down. Your place is kept.</Txt> : null}
