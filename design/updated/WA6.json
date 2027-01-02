@@ -1,0 +1,141 @@
+{
+  "code": "WA6",
+  "new": true,
+  "title": "Together",
+  "state": "draft",
+  "summary": "You move around by the people you train with, and your own day sits beside theirs.",
+  "changes": [
+    "A row of faces takes the place of tabs: you, today, each person in your group, then Coach. Tap a face to go there.",
+    "Every workout is one thin line with a mark for each set, and a face rides along it. It looks the same on Today, in the workout and on a person's page.",
+    "You see who has started while you train, and one tap cheers them on. Replies are typed freely.",
+    "Nothing is shared until you choose, and nobody is picked ahead of time. Sharing sends the workout as a log.",
+    "It still works alone. With no group, your own past workouts stand in the row, and you train beside last time.",
+    "First pass. Today, the plan, the workout, the finish and sharing, progress, a movement's page, a person's page and Coach are designed. The group page and the other pages under More are still stand-ins. The other people are samples."
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew"
+    },
+    {
+      "title": "Today, training alone",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&state=alone"
+    },
+    {
+      "title": "Today, when someone is training now",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&state=live"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=plan"
+    },
+    {
+      "title": "One workout in the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=day"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=move-day"
+    },
+    {
+      "title": "Add a movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=add-move"
+    },
+    {
+      "title": "Workout: see the movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=show"
+    },
+    {
+      "title": "Workout: read the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=rest"
+    },
+    {
+      "title": "Workout, training alone",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=alone"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=timed"
+    },
+    {
+      "title": "Change the workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=change"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=pause"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=finish"
+    },
+    {
+      "title": "Share a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=share"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&state=done"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=progress"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=trend"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=session"
+    },
+    {
+      "title": "One movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=movement"
+    },
+    {
+      "title": "A person in your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=friend"
+    },
+    {
+      "title": "Staying safe with people",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=safety"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=more"
+    },
+    {
+      "title": "People (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=people"
+    },
+    {
+      "title": "Movement library (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=library"
+    },
+    {
+      "title": "Short sessions (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=snacks"
+    },
+    {
+      "title": "Body and health (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=body"
+    },
+    {
+      "title": "Settings (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=settings"
+    },
+    {
+      "title": "Today, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&text=ax2"
+    },
+    {
+      "title": "Workout, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=cues&text=ax2"
+    }
+  ]
+}
