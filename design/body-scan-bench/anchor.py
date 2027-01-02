@@ -200,6 +200,15 @@ def widened(half, w, typed, height_sd):
     return np.hypot(half, Z80*slope*np.asarray(height_sd)[..., None])
 
 
+def louder(d, factor, seed=4409):
+    """The same readings with extra error the app does not know about, so that their total SD grows by this factor.
+
+    The drawings carry no image noise, so real photos may read worse. The extra error is new in every draw.
+    """
+    sd = np.nanstd(d['raw']*d['h'][:, None] - d['truth'], 0)*np.sqrt(factor**2 - 1)
+    return d | dict(raw=d['raw'] + np.random.default_rng(seed).normal(0, 1, (DRAWS, len(d['h']), 2))*sd/d['h'][:, None])
+
+
 def own_reports(d, marks):
     """Each ANSUR person's own self-reported height, where they gave one: the one real pairing of report and proportions."""
     who = {k[0][0] + k[1]: v for k, v in marks['own'].items()}
@@ -504,6 +513,22 @@ def main():
                 right, speaks = np.sign(away) == np.sign(true), np.abs(away) > half
                 body.append((label[length], case, NAMES.get(n, 'Today'), f'±{half[ok].mean():.1f}', f'±{Z80*SPREAD[i]:.1f}', f'{100*right[ok].mean():.0f}%', f'{100*speaks[ok].mean():.0f}%', f'{100*right[ok & speaks].mean():.0f}%'))
     table('Can the range say more than “about average for your height”?', ['Length', 'Typed height', 'With', 'Half width', 'Average alone', 'Right side of average', 'Range leaves the average out', 'Right when it does'], body)
+
+    for length in IDS:
+        body = []
+        for name in ('Ordinary', 'Stress grid'):
+            d = sets[name]
+            typed = d['h'] + donors(t, d['h'], d['sex'], np.random.default_rng(5))
+            for factor in (1, 1.25, 1.5):
+                a, b, z = ({(r['name'], r['group']): r for r in compare(d, candidates(louder(d, factor), h, level, marks, bias), resample(d)) if r['length'] == length}
+                           for h, level in ((typed, 'central'), (typed, 'pessimistic'), (np.broadcast_to(d['h'], typed.shape), 'central')))
+                r, e, wide = a['today', 'All'], z['today', 'All'], a['range', 'All']
+                line = [name, f'×{factor}', f"{e['rms']:.2f}, {e['cover']:.0f}%", f"{r['rms']:.2f}, {r['cover']:.0f}%", f"{wide['cover']:.0f}% / {wide['cover95']:.0f}%"]
+                for n in ('wall height', 'span', 'span, wall height', 'hip bone'):
+                    bad = [g for (m, g), q in (*a.items(), *b.items()) if m == n and q['lo'] > 0]
+                    line.append(f"{interval(a[n, 'All'])} / {interval(b[n, 'All'])}" + (f"; worse: {', '.join(dict.fromkeys(bad))}" if bad else ''))
+                body.append(line)
+        table(f'{label[length]}: if real photos read worse than drawn ones', ['People', 'Reading error', 'Today, exact height: RMS, in range', 'Today, typed height: RMS, in range', 'Widened: 80% / 95%', *(NAMES[n] for n in ('wall height', 'span', 'span, wall height', 'hip bone'))], body)
 
     body = []
     for name in ('Ordinary', 'Stress grid'):
