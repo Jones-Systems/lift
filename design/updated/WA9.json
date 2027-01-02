@@ -1,0 +1,142 @@
+{
+  "code": "WA9",
+  "new": true,
+  "title": "Quiet pages",
+  "state": "draft",
+  "summary": "Calm pages with large lettering and a lot of room, and one thing to do on each.",
+  "placeholders": false,
+  "changes": [
+    "A calm app: large lettering on thin lines, hardly any boxes, and a lot of room.",
+    "Today goes down your exercises by itself. The name you're on grows large in the list, and the person moves on to it.",
+    "Start opens the whole workout on one page first, with its length, what to have ready and a swap for each exercise. Begin starts it.",
+    "In a workout, Movement, Cues and Last time slide sideways. The person is large for the movement and small beside the cues.",
+    "A rest shows the time, your next set and one cue at a time.",
+    "The person is M6v2's own. Main muscles are red and helping ones are blue, and both are named.",
+    "Plan is one list for the week. Open a day to see it, change its length or do it today.",
+    "Progress starts with one big number. Each exercise's best sets are drawn as steps going up.",
+    "The menu has five parts, all level, with Workout in its own color. It never starts anything by itself.",
+    "Still to come: the first questions, short sessions, goals, every movement, your group and the smaller pages."
+  ],
+  "style": "standard",
+  "has": [
+    "person",
+    "motion",
+    "coach"
+  ],
+  "choices": [
+    {
+      "id": "quiet-walking-type",
+      "what": "The movement's name grows large in the list as the person moves on to it",
+      "part": "motion"
+    },
+    {
+      "id": "quiet-sliding-pages",
+      "what": "Movement, Cues and Last time slide sideways; the person shrinks into the corner",
+      "part": "execution"
+    },
+    {
+      "id": "quiet-one-line",
+      "what": "Thin lines with one heavy piece that slides to what you picked, instead of boxes",
+      "part": "layout"
+    },
+    {
+      "id": "quiet-page-before",
+      "what": "Start opens the whole workout on one page, with length and swaps, then Begin",
+      "part": "idea"
+    }
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=today"
+    },
+    {
+      "title": "Today on a rest day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=today&state=off"
+    },
+    {
+      "title": "Today, when the workout is done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=today&state=done"
+    },
+    {
+      "title": "Workout tab",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=ready"
+    },
+    {
+      "title": "Workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=workout"
+    },
+    {
+      "title": "Workout, the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=workout&state=rest"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=workout&state=timed"
+    },
+    {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=workout&state=live"
+    },
+    {
+      "title": "Coach talks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=workout&state=live-walk"
+    },
+    {
+      "title": "Finish",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=finish"
+    },
+    {
+      "title": "A movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=movement"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=plan"
+    },
+    {
+      "title": "Plan, another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=plan&state=friday"
+    },
+    {
+      "title": "Change your week",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=week"
+    },
+    {
+      "title": "Move a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=move-day"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=progress"
+    },
+    {
+      "title": "Progress for one movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=trend&id=goblet-squat"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=session"
+    },
+    {
+      "title": "Past workouts",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=history"
+    },
+    {
+      "title": "Your movements",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=movements-done"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=more"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=today&coach="
+    }
+  ]
+}
