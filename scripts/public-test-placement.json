@@ -446,6 +446,7 @@
         "apps/form/tests/renderer/toast.test.tsx",
         "apps/form/tests/renderer/today-first-plan.test.tsx",
         "apps/form/tests/renderer/daylight.test.tsx",
+        "apps/form/tests/renderer/daylight-side.test.tsx",
         "apps/form/tests/renderer/daylight-stage.test.tsx",
         "apps/form/tests/renderer/daylight-reasons.test.tsx",
         "apps/form/tests/renderer/daylight-crew.test.tsx",
