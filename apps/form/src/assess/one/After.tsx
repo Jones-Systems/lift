@@ -22,12 +22,12 @@ import { at, sized } from './tokens';
 const wordsOf = (c: UseCheck, r: Result, steady?: boolean) => (r.state === 'hurt' ? `You stopped because your ${c.said[r.id]?.where || 'body'} hurt. We’ll leave it alone.` : c.out[r.id] && r.state === 'notyet' ? `We left this one out. ${c.out[r.id]}.` : r.id === 'balance' && r.state === 'skipped' && steady === false ? 'We left this one out, because you didn’t feel steady today.' : r.words);
 
 export function Results({ p }: { p: Params }) {
-  const { s, go, back, home } = useForm(), c = useCheck(), { scale, roomy } = useLook(), styles = useStyles(), lesson = useLesson(), steady = moreOf(s).steady;
+  const { s, go, back, home } = useForm(), c = useCheck(), { scale, roomy } = useLook(), styles = useStyles(), lesson = useLesson(), { short } = useLook(), steady = moreOf(s).steady;
   const list = c.results, [i, setI] = useState(p.step === 'all' ? list.length : Math.max(0, list.findIndex((r) => r.id === p.id))), r = list[i], end = { label: 'See all', testID: 'see-all', onPress: () => setI(list.length) };
   if (r) {
     const said = c.said[r.id], check = checkById[r.id], known = said?.state === 'done', two = known && check.sided && r.id !== 'shoulders', flat = figureOf(s, r.id).startsWith('check-side'), one = (side: Side) => <Lead id={figureOf(s, r.id, side)} mode={known ? 'holds' : 'starts'} peak={poseFor(r.id, said?.[side])} label={`${check.name}, ${side} side`} />;
     const person = two ? <View style={flat ? styles.over : styles.beside}>{(['left', 'right'] as const).map((side) => <View key={side} style={at.grow}>{one(side)}</View>)}</View> : one('left');
-    return <Scene testID="check-results" wash={check.kind} beat={r.id} onBack={() => (i ? setI(i - 1) : back())} beside={r.name} end={end} line={<CheckLine of={list.length} done={i + 1} />} person={<View key={r.id} style={at.grow}>{person}</View>} say={wordsOf(c, r, steady)} sentence
+    return <Scene testID="check-results" aside={short} wash={check.kind} beat={r.id} onBack={() => (i ? setI(i - 1) : back())} beside={r.name} end={end} line={<CheckLine of={list.length} done={i + 1} />} person={<View key={r.id} style={at.grow}>{person}</View>} say={wordsOf(c, r, steady)} sentence
       foot={<Main label={i === list.length - 1 ? 'All together' : 'Next'} testID="result-next" onPress={() => setI(i + 1)} />}>
       {known && check.sided ? <Both id={r.id} said={said} middle={!flat && two} /> : known && said.effort ? <Txt tone="soft" style={sized('side', scale)}>{sayOne(r.id, said)}</Txt> : null}</Scene>;
   }

@@ -1,6 +1,7 @@
 // The hand-over from first launch, the few things asked first, and the place to pick up again.
 import { useState } from 'react';
 import { View } from 'react-native';
+import { TODAY } from '../../whole/core/dates';
 import { todays } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
@@ -23,13 +24,14 @@ const standing = <Lead id={STANDS} mode="starts" label="The person who leads you
 /** Two equal ways on. Later, the place to pick up. */
 export function Start(_: { p: Params }) {
   const { s, go, home } = useForm(), c = useCheck(), { start } = useWorkout(), { short } = useLook(), w = todays(s), close = { label: 'Close', testID: 'check-close', onPress: () => home() };
+  const well = moreOf(s).unwellOn, another = !!well && well !== TODAY;
   const easy = () => { c.patch({ later: true }); home(); if (w && !w.done && !s.profile.onHold) start(w); };
-  if (c.unwell) return <Scene testID="check-start" person={standing} end={close} say="Another day is fine" more="What you did is kept. Your plan starts easy until then." foot={<Main label="Go to Today" testID="to-today" onPress={() => home()} />} also={<Quiet label="When to get help" testID="to-help" onPress={() => go('get-help')} />} />;
+  if (c.unwell) return <Scene testID="check-start" person={standing} end={close} say="Another day is fine" more="What you did is kept. Your plan starts easy until then. From tomorrow you can pick it up here." foot={another ? <Main label="I’m well again" testID="well-again" onPress={() => { c.patch({ unwell: false, ready: false }); go('check-before'); }} /> : <Main label="Go to Today" testID="to-today" onPress={() => home()} />} also={<Quiet label="When to get help" testID="to-help" onPress={() => go('get-help')} />} />;
   const begun = c.ready && Object.keys(c.said).length > 0, next = c.next, left = c.left.length;
   if (begun && next) return <Scene testID="check-start" person={<Lead id={figureOf(s, next.id)} mode="plays" label={`${next.name}, shown by a person`} />} flat={figureOf(s, next.id).startsWith('check-side')} end={close} line={<CheckLine of={c.mine.length} done={c.doneCount} />} kicker="Next" say={next.name} more={`${c.doneCount} done. ${left === 1 ? 'One' : left} to go, whenever you like.`}
     foot={<Main label="Carry on" icon="play" testID="check-go" onPress={() => go('check-do', { id: next.id })} />} also={<View style={at.middleRow}><Quiet label="All seven" testID="see-all" onPress={() => go('check-list')} /><Quiet label="What we know so far" testID="so-far" onPress={() => go('check-results', { step: 'all' })} /></View>} />;
   if (begun) return <Scene testID="check-start" person={standing} end={close} say={c.applied ? 'Your plan follows your check' : 'You’ve done them all'} sentence foot={<Main label={c.applied ? 'See what changed' : 'See your results'} onPress={() => go(c.applied ? 'check-plan' : 'check-results')} />} also={<Quiet label="See every answer" testID="see-all" onPress={() => go('check-results', { step: 'all' })} />} />;
-  return <Scene testID="check-start" person={<Lead id="check-shoulders" mode="plays" label="A person raising both arms at a wall" />} end={close} say={DOORS.title} sentence={short} more={DOORS.same} flow also={<Quiet label="See the seven checks" testID="see-all" onPress={() => go('check-list')} />}
+  return <Scene testID="check-start" person={<Lead id="check-shoulders" mode="plays" label="A person raising both arms at a wall" />} end={close} say={DOORS.title} sentence={short} aside={short} more={DOORS.same} flow also={<Quiet label="See the seven checks" testID="see-all" onPress={() => go('check-list')} />}
     foot={<Under><Door title={DOORS.check.name} sub={DOORS.check.sub} testID="door-check" onPress={() => go(c.ready ? 'check-do' : 'check-before')} /><Door title={DOORS.easy.name} sub={DOORS.easy.sub} testID="door-easy" onPress={easy} /></Under>} />;
 }
 /** Both look the same, because neither is the lesser one. */
@@ -42,9 +44,9 @@ const ORDER = ['well', 'steady', 'hurts', 'near'] as const;
 /** Four short questions. Nothing starts until they are answered. */
 export function Before({ p }: { p: Params }) {
   const { go, back } = useForm(), c = useCheck(), { s } = useForm(), asked = ORDER.indexOf(p.step as 'well'), [i, setI] = useState(Math.max(0, asked)), step = ORDER[i], [hurts, setHurts] = useState(c.hurts), { short } = useLook(), styles = useStyles();
-  const on = () => setI(i + 1), steady = (yes: boolean) => { c.remember({ steady: yes }); if (!yes && !c.out.balance) c.say('balance', { state: 'skipped' }); else if (moreOf(s).steady === false) c.say('balance', null); on(); };
+  const ill = (to: string) => { c.patch({ unwell: true }); c.remember({ unwellOn: TODAY }); back(); go(to); }, on = () => setI(i + 1), steady = (yes: boolean) => { c.remember({ steady: yes }); if (!yes && !c.out.balance) c.say('balance', { state: 'skipped' }); else if (moreOf(s).steady === false) c.say('balance', null); on(); };
   const shared = { testID: 'check-before', person: standing, aside: true, onBack: () => (i ? setI(i - 1) : back()), beside: BEFORE.title, beat: step };
-  if (step === 'well') return <Scene {...shared} say={BEFORE.well} sentence flow foot={<Under><Main label="Yes, and none of these" testID="well-yes" onPress={on} /><Pick quiet label="I have one of these" testID="well-sign" onPress={() => { c.patch({ unwell: true }); back(); go('get-help'); }} /><Pick quiet label="I’m not feeling well" testID="well-no" onPress={() => { c.patch({ unwell: true }); back(); go('unwell'); }} /></Under>}>
+  if (step === 'well') return <Scene {...shared} say={BEFORE.well} sentence flow foot={<Under><Main label="Yes, and none of these" testID="well-yes" onPress={on} /><Pick quiet label="I have one of these" testID="well-sign" onPress={() => { ill('get-help'); }} /><Pick quiet label="I’m not feeling well" testID="well-no" onPress={() => { ill('unwell'); }} /></Under>}>
     <View><Txt role="bodyStrong">{BEFORE.signs}</Txt>{warnings.map((x) => <Txt key={x.id}>{x.name}</Txt>)}</View></Scene>;
   if (step === 'steady') return <Scene {...shared} aside={false} say={BEFORE.steady} sentence flow more={BEFORE.notSteady.replace('We’ll', 'If not, we’ll')} foot={<Under><Main label="Yes, steady" testID="steady-yes" onPress={() => steady(true)} /><Pick quiet label="No, or not sure" testID="steady-no" onPress={() => steady(false)} /></Under>} />;
   if (step === 'hurts') return <Scene {...shared} say={BEFORE.hurts} sentence more={BEFORE.hurtsHelp} foot={<Main label={hurts.length ? 'Next' : 'Nothing hurts'} testID="hurts-next" onPress={() => { c.patch({ hurts }); on(); }} />}>

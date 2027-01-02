@@ -6,7 +6,7 @@ import type { CheckId } from '../checks';
 import type { Answer, SaidAll } from '../results';
 import { applied, keptOf } from '../useCheck';
 
-type More = { /** Movements left as they were, by library id. */ stays?: string[]; /** The answers the plan was made from. */ from?: string; /** They didn't feel steady today. */ steady?: boolean };
+type More = { /** Movements left as they were, by library id. */ stays?: string[]; /** The answers the plan was made from. */ from?: string; /** They didn't feel steady today. */ steady?: boolean; /** The day they felt unwell. The check waits until another day. */ unwellOn?: string };
 export const moreOf = (f: Pick<Facts, 'areas'>) => keptOf(f).more as More;
 /** Takes up the results, apart from what stays. */
 export function agreed(f: Facts, stays: readonly string[]): Facts {

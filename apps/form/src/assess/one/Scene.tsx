@@ -17,9 +17,9 @@ type Props = {
 };
 export function Scene({ testID, wash = 'strength', onBack, end, beside, line, kicker, say, sentence, more, count, person, flat, aside, corner, children, foot: pinned, also, flow, beat }: Props) {
   const styles = useStyles(), { scale, short, calm, roomy, width } = useLook(), { height } = useWindowDimensions(), { top, bottom } = useSpot(), scroll = useRef<ScrollView>(null);
-  const loose = flow && (roomy || short), foot = loose ? null : pinned;
+  const tiny = height < 600, apart = roomy || tiny, loose = flow && (roomy || short), foot = loose ? null : pinned;
   const [room, setRoom] = useState<{ y: number; h: number } | null>(null), tall = Math.min(width * (flat ? at.flat : at.tall), height * (short ? 0.5 : 0.56));
-  const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
+  const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = tiny ? (aside ? at.leastTiny : at.leastShort) : aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
   const placed = (e: LayoutChangeEvent) => { const { y, height: h } = e.nativeEvent.layout; setRoom((was) => (was && Math.abs(was.y - y) < 1 && Math.abs(was.h - h) < 1 ? was : { y, h })); };
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [beat]);
   return <View testID={testID} style={styles.all}>
@@ -39,9 +39,9 @@ export function Scene({ testID, wash = 'strength', onBack, end, beside, line, ki
         {more ? <Txt tone="soft" style={sized(short ? 'moreShort' : 'more', scale)}>{more}</Txt> : null}
       </Arrive>
       {person ? <View pointerEvents="box-none" onLayout={placed} style={[styles.room, { minHeight: least }]}>{corner ? <View style={styles.corner}>{corner}</View> : null}</View> : null}
-      {children || loose || (also && roomy) ? <View style={[styles.under, person ? null : styles.underAlone]}>{children}{loose ? pinned : null}{loose || roomy ? also : null}</View> : null}
+      {children || loose || (also && apart) ? <View style={[styles.under, person ? null : styles.underAlone]}>{children}{loose ? pinned : null}{loose || apart ? also : null}</View> : null}
     </ScrollView>
-    {foot ? <View style={[styles.foot, { paddingBottom: bottom }]}>{foot}{roomy ? null : also}</View> : null}
+    {foot ? <View style={[styles.foot, { paddingBottom: bottom }]}>{foot}{apart ? null : also}</View> : null}
   </View>;
 }
 /** White where the words are, and a clear soft color where the person stands. */

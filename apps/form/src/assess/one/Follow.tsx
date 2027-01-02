@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { clipFor } from '../../movements/figure/clips';
 import type { Place } from '../../whole/core/care';
+import { TODAY } from '../../whole/core/dates';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { IconButton, Stack, Txt } from '../../whole/kit';
@@ -40,7 +41,9 @@ export function Follow({ p }: { p: Params }) {
   /** On to the next line. What was counted on the way is kept for the answer. */
   const on = useCallback((full: boolean) => {
     const b = take[at.beat]; if (b.end) { const counted = b.count === 'reps' ? Math.min(check.count!.max, Math.floor(gone.current / (clipFor(leadOf(s, id, 'left', easy)).durationMs / 1000))) : b.count === 'up' ? (full ? b.secs : Math.floor(gone.current)) : undefined; if (counted !== undefined) setSeen((was) => ({ ...was, [b.side ?? 'count']: counted })); }
-    gone.current = 0; if (at.beat + 1 < take.length) setAt((was) => ({ ...was, beat: was.beat + 1 })); else if (noAnswer(id, easy)) { c.say(id, { state: 'cant' }); setAt((was) => ({ ...was, step: 'after' })); } else setAt((was) => ({ ...was, step: 'answer', ask: 0 }));
+    // Two ticks or two taps in a row still count as one.
+    gone.current = 0; const then = (to: Partial<At>) => setAt((was) => (was.step === 'take' && was.beat === at.beat ? { ...was, ...to } : was));
+    if (at.beat + 1 < take.length) then({ beat: at.beat + 1 }); else if (noAnswer(id, easy)) { c.say(id, { state: 'cant' }); then({ step: 'after' }); } else then({ step: 'answer', ask: 0 });
   }, [at.beat, take, check, id, s, easy, c]);
   const next = useRef(on); next.current = on;
   const running = step === 'take' && !paused && showing;
@@ -61,7 +64,7 @@ export function Follow({ p }: { p: Params }) {
     const said: Said = { ...draft, ...patch, state: 'done' }; setDraft(said);
     if (at.ask + 1 < asks.length && !unsure) { move({ ask: at.ask + 1 }); return; } c.say(id, said); if (edit) back(); else move({ step: 'after' });
   };
-  const unwell = () => { c.patch({ unwell: true }); move({ step: 'ended' }); go('get-help'); };
+  const unwell = () => { c.patch({ unwell: true }); c.remember({ unwellOn: TODAY }); move({ step: 'ended' }); go('get-help'); };
   /** Opens the ways out. A count that was under way starts again from its own beginning. */
   const stop = () => { if (beat.count && step === 'take') { let i = at.beat; while (i > 0 && take[i].count !== 'in') i -= 1; gone.current = 0; move({ step: 'stop', from: 'take', beat: take[i].count === 'in' ? i : at.beat }); } else move({ step: 'stop', from: step }); };
   const goBack = () => {

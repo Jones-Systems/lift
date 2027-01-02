@@ -15,7 +15,7 @@ const MOST: Record<keyof typeof type, number> = { head: 1.16, headShort: 1.14, s
 export const sized = (name: keyof typeof type, scale: number): TextStyle => { const by = Math.min(scale, MOST[name]), x: Type = type[name]; return { fontSize: x.fontSize * by, lineHeight: x.lineHeight * by, letterSpacing: x.letterSpacing ?? 0 }; };
 
 export const at = {
-  /** The person: as tall as this many widths, and the least room they keep. */ tall: 1.16, flat: 0.72, least: 150, leastShort: 104, leastRoomy: 130, under: 10,
+  /** The person: as tall as this many widths, and the least room they keep. */ tall: 1.16, flat: 0.72, least: 150, leastShort: 104, leastTiny: 78, leastRoomy: 130, under: 10,
   takeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, grow: { flex: 1 }, whole: { alignSelf: 'stretch' }, line: { height: 8, borderRadius: 4 }, lineGap: { gap: 4 }, pick: { minHeight: 60, borderRadius: 30, paddingHorizontal: 22 }, pickShort: { minHeight: 50, borderRadius: 25, paddingHorizontal: 18 },
   big: { minHeight: 92, borderRadius: 46 }, bigShort: { minHeight: 72, borderRadius: 36 }, round: { width: 60, height: 60, borderRadius: 30 }, main: { minHeight: 60, borderRadius: 30 },
   stop: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18 }, door: { minHeight: 92, borderRadius: 30, paddingHorizontal: 22, paddingVertical: 16 }, tick: { width: 26, height: 26, borderRadius: 13 },
