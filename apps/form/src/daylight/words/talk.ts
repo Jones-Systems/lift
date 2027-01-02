@@ -1,4 +1,5 @@
 // What someone says or types, turned into a change of the page in front of them. It answers from the shared facts and changes only them.
+import { soreLeg, type Leg } from '../../whole/areas/body/heard';
 import { answer, HURTS } from '../../whole/areas/people/coachTalk';
 import type { Place } from '../../whole/core/care';
 import { movements } from '../../movements/data/movements';
@@ -13,6 +14,7 @@ import { capital, low, numberWord } from './say';
 export type Reply = {
   /** Shown in the line. Empty when the page it opens says it all. */ text: string; /** Stops the workout's clock first. */ hold?: boolean; change?: (f: Facts) => Facts; go?: [name: string, p?: Record<string, string>];
   /** A real choice: the words to show, and what they say when tapped. */ choices?: { text: string; say: string }[];
+  /** Waits for an answer about this sore leg. */ asks?: Leg;
   /** What someone did, always listed as a log. */ log?: { id: string; date: string; sets: SetGoal[] };
 };
 /** Where someone is when they say it. */
@@ -54,7 +56,9 @@ export function hurtAt(f: Facts, words: string): Record<string, string> {
 }
 /** Safety comes before everything else, and shared Coach decides what it is, so the two never disagree. Each answer is a page that leads with what to do and a red way to get help. */
 function safety(f: Facts, words: string): Reply | null {
-  const { stop, sign } = answer(f, words);
+  const { stop, sign, asks, text, picks } = answer(f, words);
+  if (asks) return { text, asks, choices: picks!.map((x) => ({ text: x.label, say: x.say })) };
+  if (soreLeg(words)?.is === 'calm') return { text, go: ['sore', hurtAt(f, words)] };
   return stop === 'now' ? { text: '', go: sign ? ['get-help', { sign }] : ['get-help'], hold: true } : stop === 'see' || HURTS.test(words) || /\bach(e|es|ing)\b/i.test(words) ? { text: '', go: ['sore', hurtAt(f, words)] } : null;
 }
 const anywhere: Rule[] = [
