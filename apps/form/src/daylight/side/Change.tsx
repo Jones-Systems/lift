@@ -43,7 +43,7 @@ export function Pause() {
     <Line first testID="not-right" icon="settings-2" title="This workout isn’t right today" sub="Lighter, shorter or something else" onPress={() => go('change')} />
     <Line testID="unwell" icon="heart" title="I’m not feeling well" onPress={() => go('unwell', { from: 'workout' })} />
     <Line testID="ask-coach" icon="message-circle" title="Ask Coach" onPress={() => coach(true)} />
-    <Line testID="leave" icon="arrow-left" title="Look around the app" sub="Keep going stays in the bar" onPress={() => home('today')} />
+    <Line testID="leave" icon="arrow-left" title="Look around the app" sub="Workout in the menu brings you back" onPress={() => home('today')} />
     {done ? <Line testID="end-save" icon="flag" title="Finish here" sub={`Keeps the ${plural(done, 'set')} you did`} onPress={finish} /> : null}
     <Line testID="end-drop" icon="x" tone="stop" title={done ? 'Leave and save nothing' : 'Leave the workout'} onPress={() => { home('today'); change(done ? 'Workout closed. Nothing was saved.' : 'Workout closed.', (f) => stopWorkout(pause(f, Date.now()))); }} /></View></SheetBody>;
 }

@@ -9,7 +9,7 @@ import type { Params, Session } from '../../whole/core/types';
 import { Button, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
-import { livesOf } from '../shared/training/life';
+import { lifeOf, livesOf } from '../shared/training/life';
 import { Pic } from '../../whole/person';
 import { Big, Flow, Line, Part, sayLast, Top, Words } from './parts';
 import { useSeam } from './Stand';
@@ -21,7 +21,7 @@ export function Finish(_: { p: Params }) {
   return <View style={{ flex: 1 }} testID="finish"><Top title="Nothing logged yet" /><Flow><Line first title="Go to Today" testID="to-today" onPress={() => home('today')} /></Flow></View>;
 }
 function Done({ done }: { done: Session }) {
-  const { s, set, home, go } = useForm(), styles = useStyles(), { calm, short, narrow, roomy } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { width, edge } = useSeam(), r = useMemo(() => resultsOf(s, done), [done, s]), sets = countSets(done.moves), next = nextWorkout(s), life = livesOf(s, done.moves)[0];
+  const { s, set, home, go } = useForm(), styles = useStyles(), { calm, short, narrow, roomy } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { width, edge } = useSeam(), r = useMemo(() => resultsOf(s, done), [done, s]), sets = countSets(done.moves), next = nextWorkout(s), plan = s.workouts.find((x) => x.done === done.id), life = plan ? lifeOf(s, plan) : livesOf(s, done.moves)[0];
   const [at] = useState(() => new Animated.Value(calm ? 1 : 0)), [n, setN] = useState(calm ? r.total : 0), [tall, setTall] = useState(360), few = done.moves.slice(0, 5), each = Math.min(k.lineUp, (width - edge * 2) / few.length);
   useEffect(() => { if (calm) { setN(r.total); return undefined; } const ear = at.addListener(({ value }) => setN(Math.round(r.total * Math.min(1, Math.max(0, value * 1.25 - 0.25))))), run = Animated.timing(at, { toValue: 1, duration: k.finish * 1.6, delay: 250, easing: Easing.bezier(0.3, 0, 0.1, 1), useNativeDriver: false }); run.start(({ finished }) => { if (finished) setN(r.total); }); return () => { at.removeListener(ear); run.stop(); }; }, [at, calm, r.total]);
   const from = (a: number, b: number) => at.interpolate({ inputRange: [0, 0.7, 1], outputRange: [a, b, b] });

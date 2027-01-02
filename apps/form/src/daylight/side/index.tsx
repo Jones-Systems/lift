@@ -1,7 +1,8 @@
 // Side by side: a person on one side of a straight seam and the words on the other, on every page where someone is shown.
 //   Stand   the person, the field behind them and the line to the words      fit     who stands, who lies, and how large
 //   Weeks   one week of days, and the month                                  Short   a few minutes
-//   Beside  the person going through a list                                  Frame   the bar with Start in it, Coach, sheets, Undo
+//   Beside  the person going through a list                                  Frame   the menu, sheets, Undo
+//   Ready   the Workout page, before Start
 import { screens as shared } from '../../whole/areas';
 import type { Screens } from '../../whole/core/screen';
 import { wardrobe } from '../../movements/figure/body/cast';
@@ -11,11 +12,13 @@ import type { Version } from '../shared/version';
 import { Change, Pause, Reps, Seconds, Weight } from './Change';
 import { CuesSheet } from './Cues';
 import { Finish } from './Finish';
+import { First } from './First';
 import { makeFrame } from './Frame';
 import { More } from './More';
 import { Movement } from './Movement';
 import { AddMove, AddWorkout, DayPage, MoveDay, Plan } from './Plan';
 import { History, MovementsDone, Progress, SessionPage, Trend } from './Progress';
+import { Ready } from './Ready';
 import { Short } from './Short';
 import { Today } from './Today';
 import { WeekEdit } from './WeekEdit';
@@ -24,6 +27,7 @@ import { letters } from './tokens';
 
 const screens: Screens = {
   today: { ...shared.today, Component: Today },
+  ready: { title: 'Workout', Component: Ready, place: 'page', tab: 'today', states: { hold: shared.today.states!.hold, off: shared.today.states!.off, empty: shared.today.states!.empty, live: shared.today.states!.live } },
   plan: { ...shared.plan, Component: Plan }, day: { ...shared.day, Component: DayPage }, 'move-day': { ...shared['move-day'], Component: MoveDay }, 'add-move': { ...shared['add-move'], Component: AddMove }, 'add-workout': { ...shared['add-workout'], Component: AddWorkout },
   'week-edit': { title: 'Your week', Component: WeekEdit, place: 'sheet', tab: 'plan', under: 'plan' },
   progress: { ...shared.progress, Component: Progress }, trend: { ...shared.trend, Component: Trend }, session: { ...shared.session, Component: SessionPage }, history: { ...shared.history, Component: History }, 'movements-done': { title: 'Then and now', Component: MovementsDone, place: 'page', tab: 'progress' },
@@ -33,4 +37,4 @@ const screens: Screens = {
 };
 /** Screens that set their own top row. */
 const own = new Set(Object.keys(screens).filter((name) => screens[name].place !== 'sheet'));
-export const side: Version = { name: 'Side by side', line: 'The person stands beside the words, so you read and watch at the same time.', Frame: makeFrame(own), screens, rich: true, before: () => { wearCalm(); /* The field is the mat. */ wardrobe.mat = undefined; wearLetters(letters); }, standIns: [] };
+export const side: Version = { name: 'Side by side', line: 'The person stands beside the words, so you read and watch at the same time.', Frame: makeFrame(own), screens, First, rich: true, before: () => { wearCalm(); /* The field is the mat. */ wardrobe.mat = undefined; wearLetters(letters); }, standIns: [] };

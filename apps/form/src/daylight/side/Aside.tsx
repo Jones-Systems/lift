@@ -7,11 +7,11 @@ import { partsOf } from './parts';
 import { Stand, useSeam } from './Stand';
 import { k } from './tokens';
 
-export function Aside({ id, mirror, tint, h, children, detail, lineTo, warm = true }: { id: string; mirror?: boolean; tint?: string; /** At least this tall. */ h: number; children: ReactNode; /** Large numbers, under the words or where the person is not. */ detail?: ReactNode; /** How far down the words the line ends. */ lineTo?: number | null; warm?: boolean }) {
+export function Aside({ id, mirror, tint, h, children, detail, lineTo, warm = true, seen }: { id: string; mirror?: boolean; tint?: string; /** At least this tall. */ h: number; children: ReactNode; /** Large numbers, under the words or where the person is not. */ detail?: ReactNode; /** How far down the words the line ends. */ lineTo?: number | null; warm?: boolean; /** The height that shows at once. The person never stands below it. */ seen?: number }) {
   const { roomy, short } = useLook(), { seam, gap, edge, width } = useSeam(), [low, setLow] = useState(0), [more, setMore] = useState(0), styles = useStyles(), least = short ? k.bandShort : k.bandLeast;
-  const way = useMemo(() => fitIn(id, width, h, seam).way, [h, id, seam, width]), lies = way === 'lie', tall = Math.max(h, low + space.s12 + (lies ? least : more ? more + space.s16 : 0)), band = Math.round(Math.max(least, Math.min(k.bandMost, tall - low - space.s8)));
+  const close = short || (!!seen && seen < k.stageLeast), way = useMemo(() => fitIn(id, width, h, seam, { only: close ? 'stand' : undefined, band: least }).way, [close, h, id, least, seam, width]), lies = way === 'lie', tall = Math.max(h, low + space.s12 + (lies ? least : more ? more + space.s16 : 0)), band = Math.round(Math.max(least, Math.min(k.bandMost, tall - low - space.s8))), stage = seen && !lies ? Math.min(tall, seen) : tall;
   const side = (wide: boolean) => (wide ? { left: edge, right: edge } : mirror ? { left: edge, right: seam + gap } : { left: seam + gap, right: edge });
-  return <View style={{ height: tall }}><Stand mirror={mirror} tint={tint} id={id} w={width} h={tall} band={band} upright={!lies} hold warm={warm} muscle={partsOf(id)[0]} to={lineTo && !roomy && !mirror ? { x: seam + gap, y: lineTo } : null} />
+  return <View style={{ height: tall }}><Stand mirror={mirror} tint={tint} id={id} w={width} h={stage} band={band} upright={!lies} hold warm={warm} muscle={partsOf(id)[0]} to={lineTo && !roomy && !mirror ? { x: seam + gap, y: lineTo } : null} />
     <View onLayout={(e) => setLow(e.nativeEvent.layout.height)} style={[styles.at, styles.top, side(roomy && lies)]}>{children}</View>
     {detail ? <View onLayout={(e) => setMore(e.nativeEvent.layout.height)} style={[styles.at, lies && !roomy ? [styles.top, { [mirror ? 'right' : 'left']: edge, width: seam - edge - space.s8 }] : [styles.foot, side(false)], lies && roomy && styles.none]}>{detail}</View> : null}</View>;
 }

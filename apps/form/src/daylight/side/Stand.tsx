@@ -31,15 +31,15 @@ function useGlide(to: Nine, calm: boolean, ms: number) {
 }
 
 export type StandProps = {
-  id: string; w: number; h: number; /** Stands on the right, with the words on the left. */ mirror?: boolean; /** The color behind them, and what fills it during a rest. */ tint?: string; fill?: string; /** Keeps them on their side even when lying down. */ upright?: boolean; /** How high the low field may be. */ band?: number;
+  id: string; w: number; h: number; /** Stands on the right, with the words on the left. */ mirror?: boolean; /** The color behind them, and what fills it during a rest. */ tint?: string; fill?: string; /** Keeps them on their side even when lying down. */ upright?: boolean; /** Words stand at the top of the field, this far down. */ top?: number; /** How high the low field may be. */ band?: number;
   /** The lit words: the line ends here, before them or, mirrored, after them. */ to?: { x: number; y: number } | null; muscle?: Muscle;
   /** The person waits in a small square here. */ small?: Rect | null; onSmall?: () => void; onTap?: () => void; tapLabel?: string;
   playing?: boolean; beat?: Animated.Value; warm?: boolean; phase?: number; /** How full the field is, from 1 down to 0, for a rest. */ full?: number;
   /** A small button to hold them still. */ hold?: boolean; label?: string; children?: ReactNode;
 };
-export function Stand({ id, w, h, mirror = false, tint = tone.today, fill = tone.restFull, upright, band, to, muscle, small, onSmall, onTap, tapLabel, playing = true, beat, warm = true, phase, full, hold, label, children }: StandProps) {
+export function Stand({ id, w, h, mirror = false, tint = tone.today, fill = tone.restFull, upright, band, top: over, to, muscle, small, onSmall, onTap, tapLabel, playing = true, beat, warm = true, phase, full, hold, label, children }: StandProps) {
   const { calm, c } = useLook(), styles = useStyles(), showing = useShowing(), { seam } = useSeam(), [still, setStill] = useState(false), item = movementById[id] ?? movementById['calf-raise'], was = useRef(id);
-  const { turn, handlers, onPressIn, wasDrag, stop } = useTurn(calm), spots: Spots = useRef(null), fit = useMemo(() => turnOver(fitIn(id, w, h, seam, { only: upright ? 'stand' : undefined, band }), w, mirror), [band, h, id, mirror, seam, upright, w]), isSmall = !!small, [inBox, setInBox] = useState(false);
+  const { turn, handlers, onPressIn, wasDrag, stop } = useTurn(calm), spots: Spots = useRef(null), fit = useMemo(() => turnOver(fitIn(id, w, h, seam, { only: upright ? 'stand' : undefined, band, top: over }), w, mirror), [over, band, h, id, mirror, seam, upright, w]), isSmall = !!small, [inBox, setInBox] = useState(false);
   useEffect(() => { stop(); turn.set(fit.angle); setStill(false); }, [fit.angle, id, isSmall, stop, turn]);
   // The same person goes from one movement to the next, and the field goes with them in the same time.
   const field = small ?? fit.field, spot = small ? centerIn(boundsOf(id, w, h, fit.angle), w, h, small) : fit.spot, at = useGlide(nine(field, spot), calm, was.current === id ? k.glide : k.pass), [left, top, wide, high, r, x, y, scale] = at, runs = playing && showing && !calm && !still, near = useMemo(() => Animated.multiply(left.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }), r), [left, r]), far = useMemo(() => Animated.multiply(Animated.add(left, wide).interpolate({ inputRange: [w - 1, w], outputRange: [1, 0], extrapolate: 'clamp' }), r), [left, r, w, wide]);

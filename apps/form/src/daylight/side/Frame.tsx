@@ -1,54 +1,46 @@
-// The frame. One short bar of plain words with Start as its last part, and Coach at the same place at the top of every page.
+// The frame. One solid bar of plain words, all level, with Workout in its own color. Everything else is behind one button at the top.
 import { useEffect, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { screens } from '../../whole/areas';
 import { TroubleLine, troubleRoom } from '../../whole/areas/account/Trouble';
 import { Coach } from '../../whole/areas/people/Coach';
-import { shortFor } from '../../whole/areas/snacks/sessions';
-import { keepOf } from '../../whole/areas/snacks/keep';
-import { todays } from '../../whole/core/facts';
-import { useWorkout } from '../../whole/core/live';
 import { TAB_IDS, useForm } from '../../whole/core/store';
-import type { TabId } from '../../whole/core/types';
 import { Arrive, Button, Icon, IconButton, OpenLists, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { SpotContext } from '../../whole/place';
 import { Behind, Layers, Screen } from '../shared/Layers';
 import { lift } from '../shared/tokens';
 import { Big, Steady } from './parts';
-import { useShort } from './Short';
 import { useSeam } from './Stand';
 import { k, SAFE, sizes, tone } from './tokens';
 
-const PAGES: readonly { id: TabId; word: string; icon: IconName }[] = [{ id: 'today', word: 'Today', icon: 'person-standing' }, { id: 'plan', word: 'Plan', icon: 'calendar-days' }, { id: 'progress', word: 'Progress', icon: 'trending-up' }, { id: 'more', word: 'More', icon: 'ellipsis' }];
+const PAGES: readonly { id: 'today' | 'plan' | 'ready' | 'coach' | 'progress'; word: string; icon: IconName }[] = [{ id: 'today', word: 'Today', icon: 'person-standing' }, { id: 'plan', word: 'Plan', icon: 'calendar-days' }, { id: 'ready', word: 'Workout', icon: 'dumbbell' }, { id: 'coach', word: 'Coach', icon: 'message-circle' }, { id: 'progress', word: 'Progress', icon: 'trending-up' }];
+/** Pages with something pinned above the menu. */
+const PINNED = new Set(['today', 'ready', 'snacks']);
 /** Screens that set their own top row. Every other one starts under it. */
 export function makeFrame(own: ReadonlySet<string>) { return function Side() { return <Frame own={own} />; }; }
 
 function Frame({ own }: { own: ReadonlySet<string> }) {
-  const { s, back, coach } = useForm(), { nav } = s, styles = useStyles(), { scale, roomy, narrow } = useLook(), { edge } = useSeam(), covered = nav.covers.length > 0, trouble = troubleRoom(s, scale), bar = (roomy ? k.barRoomy : k.bar) + SAFE.bottom, stack = nav.stacks[nav.tab], deep = covered ? nav.covers.length > 1 && nav.covers.at(-1)!.name !== 'finish' : stack.length > 1, at = covered ? nav.covers.at(-1)! : stack.at(-1)!, mine = own.has(at.name), top = SAFE.top + trouble;
+  const { s, back, coach, home } = useForm(), { nav } = s, styles = useStyles(), { scale, roomy, narrow } = useLook(), { edge } = useSeam(), covered = nav.covers.length > 0, trouble = troubleRoom(s, scale), bar = (roomy ? k.barRoomy : k.bar) + SAFE.bottom, stack = nav.stacks[nav.tab], deep = covered ? nav.covers.length > 1 && nav.covers.at(-1)!.name !== 'finish' : stack.length > 1, at = covered ? nav.covers.at(-1)! : stack.at(-1)!, mine = own.has(at.name), top = SAFE.top + trouble;
   const room = (name: string) => (own.has(name) ? top : top + k.row);
   return <OpenLists.Provider value><View style={styles.app}>
     <Behind hidden={!!nav.sheet || covered}>{TAB_IDS.filter((id) => id === nav.tab).map((id) => <Layers key={id} routes={nav.stacks[id]} showing={!covered} spot={{ place: 'page', top: room(at.name), bottom: bar + space.s24 }} />)}</Behind>
     {covered ? <Behind hidden={!!nav.sheet}><View style={[styles.fill, styles.app]}><Layers cover routes={nav.covers} showing spot={{ place: 'cover', top: room(at.name), bottom: SAFE.bottom + space.s8 }} /></View></Behind> : null}
-    <View pointerEvents="box-none" style={[styles.top, { paddingTop: top, height: top + k.row }, !mine && styles.solid]}>{/* A shared page brings its own way back. */ deep && mine && !covered ? <Tap testID="back" label="Back" onPress={back} style={[styles.back, { paddingLeft: edge - space.s4 }]}><Icon name="chevron-left" /><Steady><Txt role="bodyStrong">Back</Txt></Steady></Tap> : <View pointerEvents="none" />}
-      <Tap testID={nav.sheet ? undefined : 'coach-button'} label="Coach. Talk or type" open={nav.coach} onPress={() => coach(!nav.coach)} style={[styles.coach, narrow && styles.coachRound, { marginRight: edge }]}><Icon name="message-circle" box={size.iconSmall + space.s2} />{narrow ? null : <Steady to={1.1}><Txt role="bodyStrong">Coach</Txt></Steady>}</Tap></View>
+    <View pointerEvents="box-none" style={[styles.top, { paddingTop: top, height: top + k.row }, !mine && styles.solid]}>{/* A shared page brings its own way back. */ deep && mine && !covered && at.name !== 'ready' ? <Tap testID="back" label="Back" onPress={back} style={[styles.back, { paddingLeft: edge - space.s4 }]}><Icon name="chevron-left" /><Steady><Txt role="bodyStrong">Back</Txt></Steady></Tap> : <View pointerEvents="none" />}
+      {covered ? <Tap testID={nav.sheet ? undefined : 'coach-button'} label="Coach. Talk or type" open={nav.coach} onPress={() => coach(!nav.coach)} style={[styles.coach, narrow && styles.coachRound, { marginRight: edge }]}><Icon name="message-circle" box={size.iconSmall + space.s2} />{narrow ? null : <Steady to={1.1}><Txt role="bodyStrong">Coach</Txt></Steady>}</Tap> : nav.tab === 'more' ? null : <Tap testID="tab-more" label="You, settings and everything else" onPress={() => home('more')} style={[styles.coach, styles.coachRound, { marginRight: edge }]}><Icon name="user-round" /></Tap>}</View>
     {trouble ? <View style={[styles.trouble, { top: SAFE.top }]}><TroubleLine height={trouble} /></View> : null}
     {covered ? null : <Bar height={bar} />}
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Coach /> : null}
-    {s.notice && !nav.coach ? <Changed key={s.notice.id} above={nav.sheet ? SAFE.bottom + size.button + space.s20 : covered ? SAFE.bottom + space.s8 : bar + space.s8} high={covered && at.name === 'workout'} /> : null}
+    {s.notice && !nav.coach ? <Changed key={s.notice.id} above={nav.sheet ? SAFE.bottom + size.button + space.s20 : covered ? SAFE.bottom + space.s8 : bar + space.s8 + (PINNED.has(at.name) ? k.foot : 0)} high={covered && at.name === 'workout'} /> : null}
   </View></OpenLists.Provider>;
 }
 function Bar({ height }: { height: number }) {
-  const { s, home } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), { edge } = useSeam(), { nav } = s, here = nav.tab === 'people' ? 'more' : nav.tab;
-  return <View style={[styles.bar, { height, paddingHorizontal: edge }]}><View accessibilityRole="tablist" style={[styles.tabs, narrow && styles.tabsNarrow]}>{PAGES.map((p) => { const on = here === p.id; return <Tap key={p.id} role="tab" testID={`tab-${p.id}`} chosen={on} label={p.word} onPress={() => home(p.id)} style={styles.tab}>{roomy ? <Icon name={p.icon} tone={on ? 'action' : 'soft'} box={size.iconSmall} /> : null}<Big as={narrow || roomy ? sizes.tabNarrow : sizes.tabWord} cap={roomy ? 1.1 : 1.15} tone={on ? 'ink' : 'soft'} numberOfLines={1} style={on ? styles.onWord : styles.offWord}>{p.word}</Big>{roomy ? null : <View style={[styles.mark, on && styles.markOn]} />}</Tap>; })}</View><Go /></View>;
-}
-/** The last part of the bar: into today's workout, or back to the one under way. */
-function Go() {
-  const { s } = useForm(), chosen = useShort(), few = !s.live && s.nav.stacks[s.nav.tab].at(-1)?.name === 'snacks' ? chosen.plan : null, { start } = useWorkout(), styles = useStyles(), { narrow, roomy } = useLook(), w = todays(s), { live } = s, five = !live && !few && !s.profile.onHold && (!w || w.done) ? shortFor(s, { ...keepOf(s), minutes: 5 }) : null, tight = narrow || roomy;
-  if (!live && s.profile.onHold) return null; if (!live && !few && (!w || w.done) && !five) return null;
-  const [words, said, run] = live ? ['Keep going', `Keep going with ${live.name}`, () => start()] as const : few ? [`${few.minutes} min`, `Start ${few.name.toLowerCase()}`, () => start(few)] as const : five ? ['5 min', `Start ${five.name.toLowerCase()}`, () => start(five)] as const : ['Start', `Start ${w!.name}, ${w!.minutes} minutes`, () => start(w)] as const;
-  return <Tap testID={few ? 'start-few' : five ? 'start-short' : 'start'} label={said} onPress={run} down={styles.goDown} style={[styles.go, tight && styles.goTight, five && styles.goQuiet]}>{tight && words !== 'Start' ? null : <Icon name="play" tone={five ? 'action' : 'onAction'} box={size.iconSmall} />}<Steady to={narrow ? 1 : 1.1}><Txt role={tight ? 'bodyStrong' : 'button'} tone={five ? 'action' : 'onAction'} numberOfLines={1}>{words}</Txt></Steady></Tap>;
+  const { s, go, home, coach } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), { edge } = useSeam(), { nav, live } = s, here = nav.tab === 'today' && nav.stacks.today.some((x) => x.name === 'ready') ? 'ready' : nav.tab;
+  // Workout only opens. With one under way it goes back to it; otherwise its own page has Start.
+  const open = (id: (typeof PAGES)[number]['id']) => { if (id === 'coach') { coach(true); return; } if (id === 'ready') { if (live) { go('workout'); return; } home('today'); go('today'); go('ready'); return; } home(id); if (id === 'today' || nav.tab === id) go(id); };
+  return <View accessibilityRole="tablist" style={[styles.bar, { height, paddingHorizontal: edge - space.s4 }]}>{PAGES.map((p) => { const work = p.id === 'ready', on = p.id === 'coach' ? nav.coach : here === p.id, ink = work ? 'onAction' : on ? 'ink' : 'soft';
+    return <Tap key={p.id} role="tab" testID={p.id === 'coach' ? (nav.sheet ? undefined : 'coach-button') : `tab-${p.id}`} chosen={on} label={p.id === 'coach' ? 'Coach. Talk or type' : work && live ? 'Back to your workout' : p.word} onPress={() => open(p.id)} style={styles.tab}><View style={[styles.tabIn, work && styles.work, work && on && styles.workOn]}>{roomy ? <Icon name={p.icon} tone={work ? 'onAction' : on ? 'action' : 'soft'} box={size.iconSmall} /> : null}<Big as={narrow || roomy ? sizes.tabNarrow : sizes.tabWord} cap={roomy ? 1.1 : 1.15} tone={ink} numberOfLines={1} style={on || work ? styles.onWord : styles.offWord}>{p.word}</Big>{roomy || work ? null : <View style={[styles.mark, on && styles.markOn]} />}{work && live ? <View style={styles.liveDot} /> : null}</View></Tap>; })}</View>;
 }
 function Sheet({ title, children }: { title: string; children: ReactNode }) {
   const { back, coach } = useForm(), styles = useStyles(), { height } = useWindowDimensions(), { edge } = useSeam();
@@ -65,8 +57,8 @@ function Changed({ above, high }: { above: number; /** In a workout the buttons 
 const useStyles = makeStyles(({ c, roomy }) => ({
   app: { flex: 1, backgroundColor: c.page }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, grow: { flex: 1, minWidth: 0 }, solid: { backgroundColor: c.page },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, back: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: size.target, paddingRight: space.s16 }, coach: { ...sizes.coach, flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingLeft: space.s12, marginLeft: 'auto' }, coachRound: { width: size.buttonSmall, paddingLeft: 0, justifyContent: 'flex-end' }, trouble: { position: 'absolute', left: 0, right: 0 },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: SAFE.bottom, flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.page, ...sizes.bar, borderTopColor: tone.hair }, tabs: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', justifyContent: 'space-between', marginLeft: -space.s4 }, tabsNarrow: {}, tab: { minHeight: size.target, alignItems: 'center', justifyContent: 'center', gap: roomy ? 0 : space.s4, paddingHorizontal: space.s4, paddingTop: roomy ? 0 : space.s4 }, onWord: sizes.bold, offWord: sizes.half, mark: sizes.tabMark, markOn: { backgroundColor: c.action },
-  go: { ...sizes.start, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, paddingHorizontal: space.s20, marginLeft: space.s8, backgroundColor: c.action }, goTight: { paddingHorizontal: space.s12, marginLeft: 0, gap: space.s4 }, goDown: { backgroundColor: c.actionDown }, goQuiet: { backgroundColor: tone.control },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: SAFE.bottom, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: c.page, ...sizes.bar, borderTopColor: tone.hair }, tab: { minHeight: size.target, alignItems: 'center', justifyContent: 'center' }, tabIn: { alignItems: 'center', justifyContent: 'center', gap: roomy ? 0 : space.s4, paddingHorizontal: space.s4, paddingTop: roomy ? 0 : space.s4 }, onWord: sizes.bold, offWord: sizes.half, mark: sizes.tabMark, markOn: { backgroundColor: c.action },
+  work: { ...(roomy ? sizes.workTall : sizes.workTab), paddingTop: 0, paddingHorizontal: space.s12, backgroundColor: c.action }, workOn: { backgroundColor: c.ink }, liveDot: { position: 'absolute', ...sizes.liveDot, backgroundColor: tone.todo },
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' }, scrim: { flex: 1, backgroundColor: c.scrim }, sheet: { backgroundColor: c.page, ...sizes.sheet, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingRight: space.s8, paddingTop: space.s12, paddingBottom: space.s4 },
   changed: { position: 'absolute', left: space.s12, right: space.s12 }, notice: { ...sizes.notice, flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.ink, paddingLeft: space.s20, paddingRight: space.s8, paddingVertical: space.s4 },
 }));

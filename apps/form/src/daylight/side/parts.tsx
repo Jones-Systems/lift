@@ -7,6 +7,7 @@ import { movementById } from '../../movements/data/movements';
 import { TextScaleOverride } from '../../variants/a/theme';
 import { lifted, sayLoad } from '../../whole/core/facts';
 import { shortDate } from '../../whole/core/dates';
+import { useForm } from '../../whole/core/store';
 import type { SetGoal } from '../../whole/core/types';
 import { Icon, Tap, Txt, type IconName, type TxtProps } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
@@ -51,8 +52,8 @@ export const sayLast = (sets: readonly SetGoal[], id: string, units: 'lb' | 'kg'
 
 /** The one row at the top of every page: what this page is, and Coach at its end, which the frame draws. */
 export function Top({ title, children, end }: { title?: string; children?: ReactNode; /** A word or two beside Coach. */ end?: ReactNode }) {
-  const styles = useStyles(), { top } = useSpot(), { edge } = useSeam(), { narrow } = useLook();
-  return <View style={[styles.top, { paddingTop: top, height: top + k.row, paddingLeft: edge, paddingRight: (narrow ? size.target : k.peek) + edge }]}>{title ? <Steady to={k.big}><Txt role="pageTitle" accessibilityRole="header" numberOfLines={1} style={styles.grow}>{title}</Txt></Steady> : null}{children}<Steady>{end}</Steady></View>;
+  const styles = useStyles(), { top, place } = useSpot(), { edge } = useSeam(), { narrow } = useLook(), { nav } = useForm().s;
+  return <View style={[styles.top, { paddingTop: top, height: top + k.row, paddingLeft: edge, paddingRight: (place !== 'cover' && nav.tab === 'more' ? 0 : narrow || place !== 'cover' ? size.target : k.peek) + edge }]}>{title ? <Steady to={k.big}><Txt role="pageTitle" accessibilityRole="header" numberOfLines={1} style={styles.grow}>{title}</Txt></Steady> : null}{children}<Steady>{end}</Steady></View>;
 }
 /** A quiet word that does something. */
 export function Word({ label, icon, onPress, testID, tone = 'action', spoken, style, disabled, strong = true }: { label: string; icon?: IconName; onPress: () => void; testID?: string; tone?: 'action' | 'ink' | 'soft' | 'stop'; spoken?: string; style?: StyleProp<ViewStyle>; disabled?: boolean; strong?: boolean }) {
@@ -90,12 +91,14 @@ export function Dial({ value, unit, less, more, lessOff, onType, testID, label, 
     <Tap testID={`${testID}-up`} label={`More, ${label}`} onPress={more} down={styles.down} style={styles.step}><Icon name="plus" /></Tap></View>;
 }
 /** Everything a page scrolls, clear of the bar. */
-export function Flow({ children, testID, inside }: { children: ReactNode; testID?: string; inside?: StyleProp<ViewStyle> }) { const { bottom } = useSpot(); return <ScrollView testID={testID} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[{ paddingBottom: bottom }, inside]}>{children}</ScrollView>; }
+export function Flow({ children, testID, inside, foot }: { children: ReactNode; /** Something is pinned above the menu. */ foot?: boolean; testID?: string; inside?: StyleProp<ViewStyle> }) { const { bottom } = useSpot(); return <ScrollView testID={testID} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[{ paddingBottom: bottom + (foot ? k.foot : 0) }, inside]}>{children}</ScrollView>; }
+/** What to do on this page, always in reach above the menu. */
+export function Foot({ children }: { children: ReactNode }) { const styles = useStyles(), { bottom } = useSpot(), { edge } = useSeam(); return <View testID="foot" style={[styles.foot, { bottom: bottom - space.s24, paddingHorizontal: edge }]}>{children}</View>; }
 export const between = (list: ReactNode[], by: ReactNode) => list.map((x, i) => <Fragment key={i}>{i ? by : null}{x}</Fragment>);
 export function useLater(run: () => void, when: number | null) { useEffect(() => { if (when === null) return undefined; const timer = setTimeout(run, when); return () => clearTimeout(timer); }, [when]); } // eslint-disable-line react-hooks/exhaustive-deps
 
 const useStyles = makeStyles(({ c, roomy }) => ({
-  names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s12, alignSelf: 'flex-start' }, nameOf: { flexDirection: 'row', alignItems: 'center', gap: space.s4 }, nameDot: sizes.nameDot, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, top: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.page }, word: { ...sizes.tapWord, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  foot: { position: 'absolute', left: 0, right: 0, minHeight: k.foot, flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.page }, names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s12, alignSelf: 'flex-start' }, nameOf: { flexDirection: 'row', alignItems: 'center', gap: space.s4 }, nameDot: sizes.nameDot, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, top: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.page }, word: { ...sizes.tapWord, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s20 }, choice: { ...sizes.tapWord, justifyContent: 'center', gap: space.s4 }, under: { ...sizes.under, marginTop: -space.s2 }, underOn: { backgroundColor: c.action },
   line: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, hair: { ...sizes.hairline, borderTopColor: tone.hair }, down: { backgroundColor: tone.control }, part: { gap: space.s8 }, partHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall, flexWrap: roomy ? 'wrap' : 'nowrap' },
   log: { flexDirection: 'row', alignItems: 'center', ...sizes.logLine, gap: space.s4, paddingVertical: space.s4 }, logTall: { flexDirection: 'column', alignItems: 'flex-start' }, side: { flexDirection: 'row', alignItems: 'flex-start' },

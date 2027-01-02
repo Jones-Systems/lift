@@ -1,4 +1,5 @@
 // One movement. The person does it beside its cues, with your numbers under them, then how it is done, step by step.
+import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { muscles } from '../../movements/data/muscles';
 import { movementById } from '../../movements/data/movements';
@@ -21,13 +22,13 @@ import { k, sizes, tone } from './tokens';
 
 const names = (list: readonly (keyof typeof muscles)[]) => list.map((m, i) => (i ? muscles[m].name.toLowerCase() : muscles[m].name)).join(', ');
 export function Movement({ p }: { p: Params }) {
-  const { s, set, go, change } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { seam, gap, edge } = useSeam(), { short, roomy } = useLook(), m = movementById[p.id], { units, onHold } = s.profile;
+  const { s, set, go, change } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { seam, gap, edge } = useSeam(), { short, roomy } = useLook(), m = movementById[p.id], [head, setHead] = useState(0), seen = height - top - k.row - bottom + space.s24 - head, { units, onHold } = s.profile;
   if (!m) return <View testID="movement" style={styles.page}><Top /><View style={{ paddingHorizontal: edge }}><Txt role="exerciseTitle">This movement isn’t here</Txt></View></View>;
   const star = s.favorites.includes(m.id), a = answerFor(s, m.id), w = todays(s), planned = (s.live?.moves ?? (w && !w.done ? w.moves : [])).find((x) => x.id === m.id), times = timesDone(s, m.id), last = times[0], can = !s.live && !!w && !w.done && !planned && a.is !== 'never' && !onHold, item = planned ?? (last ? { id: m.id, sets: last.sets } : null);
   const other = (x: NonNullable<typeof m.easier>, word: string) => <Tap testID={`step-${x.id}`} label={`${word}: ${nameOf(x.id)}. ${x.how}`} onPress={() => go('movement', { id: x.id })} style={styles.other}><Pic id={x.id} box={sizes.picTall} plain /><View style={roomy ? styles.grow : undefined}><Txt role="meta" tone="soft">{word}</Txt><Txt role="bodyStrong">{nameOf(x.id)}</Txt><Txt role="meta" tone="soft">{answerFor(s, x.id).is === 'never' ? answerFor(s, x.id).why : x.how}</Txt></View></Tap>;
   return <View testID="movement" style={styles.page}><Top end={<View style={styles.end}><Tap testID="favorite" role="button" chosen={star} label={star ? 'Take the star off' : 'Star it'} onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [...f.favorites, m.id] }))} style={[styles.star, star && styles.starOn]}><Icon name="star" tone={star ? 'action' : 'soft'} /></Tap></View>} /><Flow testID="movement-scroll">
-    <View style={styles.hero}><View style={[styles.head, { paddingHorizontal: edge }]}><Txt role={roomy || short ? 'pageTitle' : 'display'} accessibilityRole="header">{m.name}</Txt><PartNames id={m.id} show="all" tone="ink" /><Txt role="bodyStrong" tone="action" testID="life">{lifeFor(s, m.id).words}</Txt></View>
-    <Aside mirror tint={tone.move} id={m.id} h={height - top - k.row - bottom - k.peek - (short ? 0 : k.heroLess)} detail={item ? <View><Txt role="meta" tone="soft">{planned ? 'Today' : `Last time, ${shortDate(last!.date)}`}</Txt><Figures item={{ key: m.id, ...item }} units={units} /></View> : undefined}>
+    <View style={styles.hero}><View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={[styles.head, { paddingHorizontal: edge }]}><Txt role={roomy || short ? 'pageTitle' : 'display'} accessibilityRole="header">{m.name}</Txt><PartNames id={m.id} show="all" tone="ink" /><Txt role="bodyStrong" tone="action" testID="life">{lifeFor(s, m.id).words}</Txt></View>
+    <Aside mirror tint={tone.move} id={m.id} seen={seen} h={short ? seen : height - top - k.row - bottom - k.peek - k.heroLess} detail={item ? <View><Txt role="meta" tone="soft">{planned ? 'Today' : `Last time, ${shortDate(last!.date)}`}</Txt><Figures item={{ key: m.id, ...item }} units={units} /></View> : undefined}>
       {a.is === 'yes' ? null : <Txt tone="care">{a.is === 'help' ? a.help : a.is === 'rather' ? `${a.why}. You can still add it.` : `${a.why}, so it is left out for now.`}</Txt>}
       <CueList id={m.id} plain />{can ? <Word testID="add-today" icon="plus" label="Add to today" onPress={() => change(`${m.name} is in ${w.name.toLowerCase()}.`, (f) => addMove(f, w.id, m.id))} /> : null}</Aside></View>
     <View style={[styles.under, { paddingHorizontal: edge }]}>

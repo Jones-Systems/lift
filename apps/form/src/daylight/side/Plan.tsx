@@ -55,7 +55,7 @@ function Row({ title, sub, onPress, testID, first, care }: { title: string; sub?
 /** What can happen to a whole planned workout. */
 function Acts({ w, onMoved }: { w: Workout; onMoved?: (day: string) => void }) {
   const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { onHold } = s.profile, today = w.date === TODAY, here = !today && !onHold && canGo(s, w.id, TODAY);
-  return <View style={styles.acts}>{here ? <Button small kind="quiet" testID="do-today" label="Do it today" onPress={() => { const shifts = shiftsFor(s, w.id, TODAY); change(sayShifts(shifts), (f) => place(f, shifts)); onMoved?.(TODAY); }} style={styles.first} /> : null}
+  return <View style={styles.acts}>{today && !onHold && !s.live ? <Button small testID="day-start" icon="play" label="Start" onPress={() => start(w)} style={styles.first} /> : null}{here ? <Button small kind="quiet" testID="do-today" label="Do it today" onPress={() => { const shifts = shiftsFor(s, w.id, TODAY); change(sayShifts(shifts), (f) => place(f, shifts)); onMoved?.(TODAY); }} style={styles.first} /> : null}
     <Word testID="day-add" icon="plus" label="Add a movement" onPress={() => go('add-move', { id: w.id })} /><Word testID="day-move" icon="calendar-days" label="Move to another day" onPress={() => go('move-day', { id: w.id })} />
     {today || onHold || s.live ? null : <Word testID="day-start" icon="play" label="Start it now" onPress={() => start(w)} />}<Word testID="day-out" icon="x" tone="soft" label="Take it out" onPress={() => change(`${w.name} is out of your plan.`, (f) => leaveOut(f, w.id))} /></View>;
 }

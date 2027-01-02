@@ -1,5 +1,5 @@
 // The side by side itself: the person on the left goes through a list on the right, and the line for what they are doing lights up.
-// The list never moves. The large numbers stand wherever the person leaves room: under the list, or where they stood before lying down.
+// Every name is as strong as the next; the line and the weight say which one it is. The large numbers stand wherever the person leaves room: under the list, or where they stood before lying down.
 import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { nameOf, perSide } from '../../whole/core/facts';
@@ -12,7 +12,7 @@ import { useShowing } from '../../whole/place';
 import { useRounds } from '../shared/person/useRounds';
 import { fitIn } from './fit';
 import { lifeFor } from '../shared/training/life';
-import { Big, fitted, Steady, loadOf, PartNames, partsOf, sayLast, sayParts, shortSets } from './parts';
+import { Big, fitted, Steady, loadOf, PartNames, partsOf, sayLast, sayParts, shortSets, Word } from './parts';
 import { Stand, useSeam } from './Stand';
 import { k, sizes } from './tokens';
 
@@ -23,20 +23,20 @@ export function Beside({ moves, h, head, start = 0, held, chosen, onChoose, onOp
   const { roomy, calm, narrow, short } = useLook(), showing = useShowing(), { seam, edge, gap, width } = useSeam(), styles = useStyles(), { s } = useForm(), [own, setOwn] = useState<number | null>(null), rounds = useRounds(moves.length, showing && !calm && !held && chosen === undefined), at = chosen ?? own ?? (held ? start : rounds.at), m = moves[at] ?? moves[0], [ys, setYs] = useState<Record<string, number>>({}), [listTop, setListTop] = useState(0), [listLow, setListLow] = useState(0), [low, setLow] = useState(0), least = short ? k.bandShort : k.bandLeast;
   // Without anyone moving, a tap still shows the one that was asked for.
   const pick = (i: number) => { if (onChoose) { onChoose(i); return; } if (i === at && onOpen) { onOpen(moves[i]); return; } if (calm || held) setOwn(i); else { setOwn(null); rounds.pick(i); } };
-  const close = short && !roomy, foot = roomy ? low : listLow, tall = Math.max(h, foot + space.s8 + (close ? 0 : least), roomy || short ? 0 : foot + space.s16 + 148), band = Math.round(Math.max(least, Math.min(k.bandMost, tall - foot - space.s8))), fit = useMemo(() => fitIn(m.id, width, tall, seam, { band, only: close ? 'stand' : undefined }), [band, close, m.id, seam, tall, width]), lies = fit.way === 'lie';
+  const close = short && !roomy, foot = roomy ? low : listLow, stands = useMemo(() => fitIn(m.id, width, h, seam, { band: least }).way === 'stand', [h, least, m.id, seam, width]), tall = Math.max(h, foot + space.s8 + (close || (roomy && stands) ? 0 : least), roomy || short ? 0 : foot + space.s16 + k.detail), band = Math.round(Math.max(least, Math.min(k.bandMost, tall - foot - space.s8))), fit = useMemo(() => fitIn(m.id, width, tall, seam, { band, only: close ? 'stand' : undefined }), [band, close, m.id, seam, tall, width]), lies = fit.way === 'lie', /* With the largest words the page is longer than the phone, so they stand where they can be seen. */ stage = roomy && !lies ? h : tall;
   const words = { left: roomy && lies ? edge : seam + gap, right: edge }, y = ys[m.key], room = width - words.left - edge, name = nameOf(m.id), type = fitted(name, room, sizes.name.fontSize * k.big);
-  const detail = <View testID="detail" key={m.key} style={roomy ? null : lies ? [styles.detail, { left: edge, top: listTop, width: seam - edge - space.s8 }] : [styles.detail, { left: seam + gap, right: edge, bottom: space.s4 }]}>{roomy ? null : <><PartNames id={m.id} show="help" /><Txt role="bodyStrong" tone="action" style={styles.life}>{lifeFor(s, m.id).words}</Txt></>}<Figures item={m} units={s.profile.units} /></View>;
+  const swap = () => { pick(at); onSwap?.(m); };
+  const detail = <View testID="detail" key={m.key} style={roomy ? null : lies ? [styles.detail, { left: edge, top: listTop, width: seam - edge - space.s8 }] : [styles.detail, { left: seam + gap, right: edge, bottom: space.s4 }]}>{roomy ? null : <Txt role="bodyStrong" tone="action" style={styles.life}>{lifeFor(s, m.id).words}</Txt>}<Figures item={m} units={s.profile.units} />{onSwap && !held ? <Word testID="swap-it" icon="repeat" label="Swap it" spoken={`Swap ${name.toLowerCase()} for another one`} onPress={swap} /> : null}</View>;
   return <><View testID={testID} style={{ height: tall }}>
-    <Stand id={m.id} w={width} h={tall} band={band} upright={close} beat={rounds.beat} muscle={partsOf(m.id)[0]} to={!roomy && y !== undefined ? { x: words.left, y: listTop + y + space.s4 + 10 } : null} hold playing={!s.nav.sheet} />
+    <Stand id={m.id} w={width} h={stage} band={band} upright={close} beat={rounds.beat} muscle={partsOf(m.id)[0]} to={!roomy && y !== undefined ? { x: words.left, y: listTop + y + space.s4 + 10 } : null} hold playing={!s.nav.sheet} />
     {roomy || short ? null : detail}
-    {onSwap && !held ? <Tap testID="swap-it" label={`Swap ${name.toLowerCase()} for another one`} onPress={() => { pick(at); onSwap(m); }} style={[styles.swap, { left: fit.field.x + (calm ? space.s4 : size.target) }, lies && { bottom: fit.field.h - size.target }]}><Icon name="repeat" tone="action" box={size.iconSmall} /><Steady to={1.1}><Txt role="bodyStrong" tone="action">Swap</Txt></Steady></Tap> : null}
     <View pointerEvents="box-none" style={[styles.words, words]} onLayout={(e) => setLow(e.nativeEvent.layout.height)}><Steady to={k.words}>
       {head}
-      {roomy ? <><View style={styles.one}><Big as={{ fontSize: type, lineHeight: type * k.nameLead, letterSpacing: sizes.name.letterSpacing }} cap={1}>{name}</Big><PartNames id={m.id} /></View>{detail}</>
+      {roomy ? <><View style={styles.one}><Big as={{ fontSize: type, lineHeight: type * k.nameLead, letterSpacing: sizes.name.letterSpacing }} cap={1}>{name}</Big><PartNames id={m.id} show="all" /></View>{detail}</>
         : <View onLayout={(e) => { setListTop(e.nativeEvent.layout.y); setListLow(e.nativeEvent.layout.y + e.nativeEvent.layout.height); }}>{moves.map((x, i) => { const on = i === at, parts = sayParts(x.id); return <View key={x.key} onLayout={(e) => { const top = e.nativeEvent.layout.y; setYs((was) => (was[x.key] === top ? was : { ...was, [x.key]: top })); }}>
-          <Tap testID={`line-${i}`} chosen={on} label={`${nameOf(x.id)}. Works ${parts.toLowerCase()}${x.done ? '. Done' : ''}`} onPress={() => pick(i)} style={[styles.line, narrow && !on && styles.lineShort]}>
-            <View style={styles.name}><Txt role="bodyStrong" tone={on ? 'ink' : 'soft'} style={[styles.shrink, on && styles.lit]}>{nameOf(x.id)}</Txt>{x.done ? <Icon name="check" tone="action" box={size.iconSmall - space.s2} /> : null}</View>
-            {narrow && !on ? null : <PartNames id={x.id} tone={on ? 'ink' : 'soft'} />}{on && short ? <Txt role="meta">{sayLast(x.sets, x.id, s.profile.units)}</Txt> : null}</Tap></View>; })}</View>}
+          <Tap testID={`line-${i}`} chosen={on} label={`${nameOf(x.id)}. Works ${parts.toLowerCase()}${x.done ? '. Done' : ''}`} onPress={() => pick(i)} style={[styles.line, !on && (narrow ? styles.lineShort : styles.lineName)]}>
+            <View style={styles.name}><Txt role={on ? 'bodyStrong' : 'body'} style={[styles.shrink, on && styles.lit]}>{nameOf(x.id)}</Txt>{x.done ? <Icon name="check" tone="action" box={size.iconSmall - space.s2} /> : null}</View>
+            {on ? <PartNames id={x.id} show="all" tone="ink" /> : null}{on && short ? <Txt role="meta">{sayLast(x.sets, x.id, s.profile.units)}</Txt> : null}</Tap>{on && short && onSwap && !held ? <Tap testID="swap-it" label={`Swap ${name.toLowerCase()} for another one`} onPress={swap} style={styles.swap}><Icon name="repeat" tone="action" /></Tap> : null}</View>; })}</View>}
     </Steady></View>
   </View>
     {roomy && moves.length > 1 ? <Picks moves={moves} at={at} onPick={pick} /> : null}</>;
@@ -55,5 +55,5 @@ export function Figures({ item, units }: { item: Item; units: 'lb' | 'kg' }) {
 }
 const useStyles = makeStyles(({ c, narrow }) => ({
   words: { position: 'absolute', top: 0 }, shrink: { flexShrink: 1 }, line: { ...sizes.lit, justifyContent: 'center', paddingVertical: space.s4 }, lineShort: sizes.litNarrow, name: { flexDirection: 'row', alignItems: 'center', gap: space.s4 }, lit: { ...sizes.heavy, color: c.ink }, one: { gap: space.s2, paddingTop: space.s8, paddingBottom: space.s8 },
-  detail: { position: 'absolute' }, swap: { position: 'absolute', bottom: 0, minHeight: size.target, paddingHorizontal: space.s4, flexDirection: 'row', alignItems: 'center', gap: space.s4 }, life: { marginTop: space.s2, marginBottom: space.s4 }, figures: { flexDirection: 'row', alignItems: 'center', gap: narrow ? space.s4 : space.s8 }, by: {}, under: { marginTop: -space.s2 }, picks: { gap: space.s4 }, pick: { alignItems: 'center' }, pickMark: { ...sizes.under, alignSelf: 'stretch', marginHorizontal: space.s8 }, pickOn: { backgroundColor: c.action },
+  detail: { position: 'absolute' }, swap: { position: 'absolute', right: -space.s8, top: -space.s8, ...sizes.step, alignItems: 'center', justifyContent: 'center' }, lineName: sizes.name1, life: { marginTop: space.s2, marginBottom: space.s4 }, figures: { flexDirection: 'row', alignItems: 'center', gap: narrow ? space.s4 : space.s8 }, by: {}, under: { marginTop: -space.s2 }, picks: { gap: space.s4 }, pick: { alignItems: 'center' }, pickMark: { ...sizes.under, alignSelf: 'stretch', marginHorizontal: space.s8 }, pickOn: { backgroundColor: c.action },
 }));

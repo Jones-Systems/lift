@@ -37,14 +37,19 @@ export function centerIn(box: Box, w: number, h: number, at: Rect): Spot {
   return { scale, x: at.x + at.w / 2 - (w / 2 + (cx - w / 2) * scale), y: at.y + at.h / 2 - (h / 2 + (cy - h / 2) * scale) };
 }
 /** The best way to show this movement in a stage of `w` by `h` whose words begin at `seam`. */
-export function fitIn(id: string, w: number, h: number, seam: number, { only, band = Math.round(Math.max(k.bandLeast, Math.min(k.bandMost, h * k.band))) }: { only?: 'stand'; /** How high the low field may be. */ band?: number } = {}): Fit {
-  const column: Room = { left: k.side, right: seam - k.side, ceiling: k.head, floor: h - k.feet }, [least, most] = turnLimits[id] ?? [-k.turn, k.turn];
+export function fitIn(id: string, w: number, h: number, seam: number, { only, top = 0, band = Math.round(Math.max(k.bandLeast, Math.min(k.bandMost, h * k.band))) }: { only?: 'stand'; /** Words stand in the field, this far down. */ top?: number; /** How high the low field may be. */ band?: number } = {}): Fit {
+  const column: Room = { left: k.side, right: seam - k.side, ceiling: k.head + top, floor: h - Math.min(k.feet, h * k.feetShare) }, [least, most] = turnLimits[id] ?? [-k.turn, k.turn];
   let angle = 0, spot = standIn(boundsOf(id, w, h), w, h, column), best = spot.scale;
-  for (let a = k.turnStep; a <= k.turn; a += k.turnStep) for (const way of [a, -a]) { if (way < least || way > most) continue; const next = standIn(boundsOf(id, w, h, way), w, h, column), worth = next.scale * (1 - a / 240); if (worth > best * 1.01) { best = worth; spot = next; angle = way; } }
+  const plain = boundsOf(id, w, h), bent = (plain.bottom - plain.top) * spot.scale < h * k.hollow;
+  // Bent over, they turn further toward you and reach a little past the edge, so they stay as large as someone standing.
+  if (bent) { column.left = -k.side; column.right = seam + k.side; spot = standIn(plain, w, h, column); best = spot.scale; }
+  for (let a = k.turnStep; a <= (bent ? k.turnBent : k.turn); a += k.turnStep) for (const way of [a, -a]) { if (way < least || way > most) continue; const next = standIn(boundsOf(id, w, h, way), w, h, column), worth = next.scale * (1 - a / 240); if (worth > best * 1.01) { best = worth; spot = next; angle = way; } }
   const low = standIn(boundsOf(id, w, h), w, h, { left: k.inset + k.side, right: w - k.inset * 2 - k.side, ceiling: h - band - k.poke, floor: h - k.feet });
   const own = boundsOf(id, w, h, angle), hollow = (own.bottom - own.top) * spot.scale < h * k.hollow;
   // Someone bent over or sitting would leave a tall field half empty, so they get the low one too, unless it shrinks them.
   if (!only && low.scale > spot.scale * (hollow ? k.spare : k.wide)) { const box = boundsOf(id, w, h); return { way: 'lie', field: { x: 0, y: h - band, w: w - k.inset, h: band, r: k.round }, spot: low, angle: 0, top: low.y + h / 2 + (box.top - h / 2) * low.scale }; }
+  // Still shorter than the field: they stand nearer its middle than its foot.
+  const free = h - k.feet - k.head - top - (own.bottom - own.top) * spot.scale; if (bent && free > 0) spot = { ...spot, y: spot.y - free * k.lift };
   return { way: 'stand', field: { x: 0, y: 0, w: seam, h, r: k.round }, spot, angle, top: spot.y + h / 2 + (own.top - h / 2) * spot.scale };
 }
 /** The same fit on the other side: the person on the right, the words on the left. */
