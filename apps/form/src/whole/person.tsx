@@ -6,15 +6,16 @@ import type { Turn } from '../movements/figure/figure';
 import { Mover } from '../movements/figure/Mover';
 import { Moving } from '../movements/figure/Moving';
 import { nameOf } from './core/facts';
+import { extras } from './extras';
 import { size, useLook } from './look';
 import { useShowing } from './place';
 
 export { bodyCredit, figureCredit } from '../movements/figure/body/credits';
 
 /** The large person doing a movement. Fills its parent. Still when less motion is asked for, unless `always`. */
-export function Person({ id, playing = true, phase, turn, beat, label }: { id: string; playing?: boolean; phase?: number; /** Degrees away from the movement's own view. */ turn?: Turn; /** Follows the movement from 0 to 1 and back, once the person is really moving. */ beat?: Animated.Value; label?: string }) {
+export function Person({ id, playing = true, phase, turn, beat, label, muscles = phase === undefined }: { /** Red for the main muscles, blue for the helping ones, where a design asks for it. Off for someone held in one pose, who stands for an answer rather than for work. */ muscles?: boolean; id: string; playing?: boolean; phase?: number; /** Degrees away from the movement's own view. */ turn?: Turn; /** Follows the movement from 0 to 1 and back, once the person is really moving. */ beat?: Animated.Value; label?: string }) {
   const { calm } = useLook(), showing = useShowing(), item = movementById[id];
-  return item ? <Mover item={item} hero playing={playing && showing && !calm} phase={phase} turn={turn} beat={beat} label={label ?? `${item.name}, shown by a person`} /> : null;
+  return item ? <Mover item={item} hero playing={playing && showing && !calm} phase={phase} turn={turn} beat={beat} warm={extras.muscles && muscles ? 1 : 0} label={label ?? `${item.name}, shown by a person`} /> : null;
 }
 
 /** A small moving picture of a movement, for rows and corners. */
