@@ -6,32 +6,42 @@ import type { Facts, PlannedMove, SetGoal } from '../whole/core/types';
 import { checkById, checks, SIDES, standing, type CheckId, type Side } from './checks';
 
 export type Effort = 'easy' | 'okay' | 'hard';
-/** One side's answer: a choice, a number, or not sure. */
+/** One side's answer: a choice, a number, or not sure. For the knee to the wall a number is inches, from their own tape measure. */
 export type Answer = string | number | 'unsure';
 /** What came of one check. Everything but `done` counts as not known, never as a zero. */
 export type Said = { state: 'done' | 'cant' | 'skipped' | 'hurt' | 'unseen'; left?: Answer; right?: Answer; count?: number | 'unsure'; hands?: boolean; effort?: Effort; /** Where it hurt. */ where?: string; /** The camera offered this and the person agreed. */ camera?: boolean };
 export type SaidAll = Partial<Record<CheckId, Said>>;
-export const effortName: Record<Effort, string> = { easy: 'Easy', okay: 'About right', hard: 'Hard' };
+export const effortName: Record<Effort, string> = { easy: 'Five or more', okay: 'About three', hard: 'One or none' };
+/** Asked after a counted check, and after the first real set. */
+export const EFFORT_ASK = 'How many more could you have done?';
+const left: Record<Effort, string> = { easy: ', with five or more left', okay: ', with about three left', hard: ', with one or none left' }, spare = (e?: Effort) => (e ? left[e] : '');
 
 /* ---------------- one side ---------------- */
+
+/** The knee to the wall can be measured with a tape instead of picked. The person measures and types it; the camera never does. */
+export const TAPE = { ask: 'How many inches from your @ toes to the wall?', open: 'Use a tape measure', from: 4, max: 8 } as const;
+/** An answer as one of the check's own choices, so a measured one works everywhere a picked one does. A fist is about four inches. */
+export const pickOf = (id: CheckId, a?: Answer): Answer | undefined => (id === 'ankles' && typeof a === 'number' ? (a >= 4 ? 'fist' : a >= 1 ? 'fingers' : 'close') : a);
+const inches = (n: number) => `${n} ${n === 1 ? 'inch' : 'inches'}`;
 
 const known = (a?: Answer): a is string | number => a !== undefined && a !== 'unsure';
 /** The answer as it is read back: "touched the wall", "6 seconds", "Not sure". */
 export function sayAnswer(id: CheckId, a?: Answer): string {
   const c = checkById[id]; if (a === undefined) return 'Not done yet'; if (a === 'unsure') return 'Not sure';
+  if (c.choices && typeof a === 'number') return a < 1 ? 'right at the wall' : `${inches(a)} from the wall`;
   if (c.choices) return c.choices.find((x) => x.id === a)?.said ?? 'Not sure';
-  return `${a} ${c.count!.unit === 'sec' ? (a === 1 ? 'second' : 'seconds') : a === 1 ? 'time' : 'times'}${Number(a) >= c.count!.max ? ', the whole time' : ''}`;
+  return `${a} ${c.count!.unit === 'sec' ? (a === 1 ? 'second' : 'seconds') : a === 1 ? 'time' : 'times'}${c.count!.unit === 'sec' && Number(a) >= c.count!.max ? ', the whole time' : ''}`;
 }
 /** The same in a word or two, for a small space. */
-export const shortAnswer = (id: CheckId, a?: Answer): string => (known(a) ? checkById[id].choices ? { touch: 'Touched', near: 'Nearly', far: 'Further', above: 'Above hip', level: 'Hip height', below: 'Below hip', fist: 'A fist', fingers: 'A few fingers', close: 'At the wall' }[String(a)] ?? '' : `${a} ${checkById[id].count!.unit === 'sec' ? 'sec' : ''}`.trim() : a === 'unsure' ? 'Not sure' : 'Not yet');
+export const shortAnswer = (id: CheckId, a?: Answer): string => (known(a) ? checkById[id].choices ? typeof a === 'number' ? inches(a) : { touch: 'Touched', near: 'Nearly', far: 'Further', above: 'Above hip', level: 'Hip height', below: 'Below hip', fist: 'A fist', fingers: 'A few fingers', close: 'At the wall' }[String(a)] ?? '' : `${a} ${checkById[id].count!.unit === 'sec' ? 'sec' : ''}`.trim() : a === 'unsure' ? 'Not sure' : 'Not yet');
 /** How far along an answer is, 0 to 1, for a drawing. Null when it isn't known. Never call it a score. */
 export function reachOf(id: CheckId, a?: Answer): number | null {
-  if (!known(a)) return null; const c = checkById[id]; if (c.choices) return 1 - c.choices.findIndex((x) => x.id === a) / c.choices.length; return Math.min(1, Number(a) / c.count!.max);
+  if (!known(a)) return null; const c = checkById[id]; if (c.choices) return 1 - c.choices.findIndex((x) => x.id === pickOf(id, a)) / c.choices.length; return Math.min(1, Number(a) / c.count!.max);
 }
 /** Which side went further, `same`, or null when one of them isn't known. Seconds need to be three apart to count as different. */
 export function further(id: CheckId, said?: Said): Side | 'same' | null {
   if (!said || said.state !== 'done' || !known(said.left) || !known(said.right) || !checkById[id].sided) return null;
-  const c = checkById[id], place = (a: Answer) => (c.choices ? -c.choices.findIndex((x) => x.id === a) : Number(a)), by = place(said.left) - place(said.right);
+  const c = checkById[id], taped = typeof said.left === 'number' && typeof said.right === 'number', place = (a: Answer) => (c.choices && !taped ? -c.choices.findIndex((x) => x.id === pickOf(id, a)) : Number(a)), by = place(said.left) - place(said.right);
   return Math.abs(by) < (c.choices ? 1 : 3) ? 'same' : by > 0 ? 'left' : 'right';
 }
 
@@ -51,7 +61,7 @@ export function resultOf(id: CheckId, said?: Said): Result {
   if (!said) return { ...base, state: 'notyet', words: 'Not done yet. Do it any day.' };
   if (said.state === 'hurt') return { ...base, state: 'hurt', words: 'You stopped because it hurt. We’ll leave it alone.' };
   if (said.state === 'cant') return { ...base, state: 'cant', words: 'You couldn’t do this one today. Your plan starts easy here.' };
-  if (said.state === 'unseen') return { ...base, state: 'unseen', words: 'The camera couldn’t see it. Your plan starts easy here, or you can do it without the camera.' };
+  if (said.state === 'unseen') return { ...base, state: 'unseen', words: 'Couldn’t see this one. Your plan starts easy here, or you can do it without the camera.' };
   if (said.state === 'skipped') return { ...base, state: 'skipped', words: 'You skipped it. Your plan starts easy here.' };
   if (c.sided) {
     if (!known(said.left) && !known(said.right)) return { ...base, state: 'unsure', words: 'Not sure. Your plan starts easy here.' };
@@ -60,7 +70,7 @@ export function resultOf(id: CheckId, said?: Said): Result {
   }
   if (typeof said.count !== 'number') return { ...base, state: 'unsure', words: 'Not sure how many. Your plan starts easy here.' };
   const n = said.count, full = n >= c.count!.max;
-  return { ...base, state: 'known', words: id === 'chair' ? `You stood up ${n} ${n === 1 ? 'time' : 'times'}${said.hands ? ' with your hands helping' : ' without your hands'}.` : `You did ${full ? `all ${n}` : n} at the counter.` };
+  return { ...base, state: 'known', words: id === 'chair' ? `You stood up ${n} ${n === 1 ? 'time' : 'times'}${said.hands ? ' with your hands helping' : ' without your hands'}${spare(said.effort)}.` : `You did ${full ? `all ${n}` : n} at the counter${spare(said.effort)}.` };
 }
 export const resultsOf = (said: SaidAll) => checks.map((c) => resultOf(c.id, said[c.id]));
 /** Said under every list of results. */
@@ -93,7 +103,7 @@ export function changesFor(f: Facts, said: SaidAll): Change[] {
       const c = said.chair, a = said.ankles, n = typeof c?.count === 'number' ? c.count : 0;
       if (!has('chair')) return to('chair', 'sit-to-stand', reps(2, 6), 'We don’t know this one yet, so it starts easy, with a chair.');
       if (c!.hands) return to('chair', 'sit-to-stand', reps(2, share(n, c!.effort)), 'Your hands helped you up, so start to a chair and use them as much as you like.');
-      if (c!.effort === 'easy' && a?.left === 'fist' && a.right === 'fist') return to('chair', m.id, reps(3, share(n)), `You stood up ${n} times and it felt easy, so squats stay in.`);
+      if (c!.effort === 'easy' && pickOf('ankles', a?.left) === 'fist' && pickOf('ankles', a?.right) === 'fist') return to('chair', m.id, reps(3, share(n)), `You stood up ${n} times with plenty left, so squats stay in.`);
       return to('chair', 'sit-to-stand', reps(c!.effort === 'hard' ? 2 : 3, share(n, c!.effort)), `You stood up ${n} times, so sets of ${share(n, c!.effort)} leave you some to spare. The chair keeps every one the same depth.`);
     }
     if (first(m, 'over')) {
@@ -130,8 +140,8 @@ export type Lesson = { id: LessonId; title: string; /** What happened that opens
 /** At most two, the one that helps most first. Nothing that hurt, was skipped or isn't known opens a lesson. */
 export function lessonsFor(said: SaidAll): Lesson[] {
   const list: Lesson[] = [], ok = (id: CheckId) => resultOf(id, said[id]).state === 'known', add = (id: LessonId, title: string, because: string) => list.push({ id, title, because, minutes: 2 });
-  if (ok('chair') && (said.chair!.hands || said.chair!.effort === 'hard')) add('squat', 'Getting up from a chair', said.chair!.hands ? 'Your hands helped you up.' : 'Getting up felt hard.');
-  if (ok('ankles') && SIDES.some((x) => said.ankles![x] !== 'fist')) add('ankles', 'Room for your knees', 'One or both knees reached the wall from close in.');
+  if (ok('chair') && (said.chair!.hands || said.chair!.effort === 'hard')) add('squat', 'Getting up from a chair', said.chair!.hands ? 'Your hands helped you up.' : 'You had one or none left.');
+  if (ok('ankles') && SIDES.some((x) => pickOf('ankles', said.ankles![x]) !== 'fist')) add('ankles', 'Room for your knees', 'One or both knees reached the wall from close in.');
   const apart = checks.filter((c) => ['left', 'right'].includes(String(further(c.id, said[c.id]))));
   if (apart.length > 1) add('sides', 'When one side goes further', `${apart.length} checks went further on one side.`);
   if (ok('balance') && SIDES.some((x) => Number(said.balance![x]) < 10)) add('balance', 'Steady on one leg', 'One leg was up for less than ten seconds.');
@@ -150,10 +160,15 @@ export const againOn = (from = TODAY) => addDays(from, AGAIN);
 
 /* ---------------- the camera and the body scan: made-up results ---------------- */
 
-/** What the camera would offer, for the picture only. No real film has been checked. It may offer a count, which someone corrects; where a knee, thumb or foot got to is always theirs to say. */
+/**
+ * What the camera would offer, for the picture only. It counts one thing, getting up from a chair, seen from the front, and someone can correct it.
+ * Nothing else has been tested, so nothing else shows a reading: no seconds, no reach, no heel, back or hip position.
+ */
 export const cameraOffers: Record<CheckId, { count: number } | { unsure: string }> = {
-  shoulders: { unsure: 'We can’t tell where your thumbs are. You say.' }, hips: { unsure: 'We can’t tell how high your knee is. You say.' }, ankles: { unsure: 'We can’t see whether your heel stayed down. You say.' }, balance: { unsure: 'We couldn’t see your feet. You say.' },
-  chair: { count: 11 }, pushup: { count: 8 }, side: { unsure: 'Your arm is in the way. You say.' },
+  shoulders: { unsure: 'We can’t tell where your thumbs are. You say.' }, hips: { unsure: 'We can’t tell how high your knee is. You say.' }, ankles: { unsure: 'We can’t see whether your heel stayed down. You say.' }, balance: { unsure: 'The camera doesn’t time this yet. You say.' },
+  chair: { count: 11 }, pushup: { unsure: 'The camera doesn’t count these yet. You say.' }, side: { unsure: 'The camera doesn’t time this yet. You say.' },
 };
 /** What the body scan could show one day: two lengths, each as a range, and sometimes nothing. They change nothing in the plan. */
-export const scanSample = { armSpan: { name: 'Arm span', from: '5 ft 7 in', to: '5 ft 10 in' }, hipToAnkle: { name: 'Hip to ankle', from: '32 in', to: '34 in' } } as const;
+export const scanSample = { armSpan: { name: 'Arm span', from: '5 ft 6 in', to: '5 ft 10 in' }, hipToAnkle: { name: 'Hip to ankle', from: '32 in', to: '35 in' } } as const;
+/** Before a scan. A height that is a little off moves both lengths, so it is checked first. The wall mark is optional and has not passed its own test. */
+export const SCAN = { before: 'Check your height against a wall first. Even an inch changes the ranges.', wall: 'Want a closer range? Mark how far your arms reach on a wall.', ranges: 'These are ranges, and your real length can fall outside them.' } as const;
