@@ -192,9 +192,8 @@ from 3.96 to 4.85 cm, which 15 people measured both times can't settle.
 
 **Where the levels come from.** [Brooks et al., CVPR 2019](https://arxiv.org/abs/1811.11127) fitted real raw photos: the variance is
 read + shot × brightness, with shot between 0.0001 and 0.012. We use 0.0011 for an ordinary room, the middle on a log scale,
-and 0.012 for a dim one. By our own light sums, for a small phone pixel at 1/30 s, those are about 40 and 4 lux. Evening living
-rooms in [30 US homes](https://www.energy.gov/sites/prod/files/2018/07/f53/Home%20Nighttime%20Light%20Exposures.pdf) had a median of 23 lux, measured at the eye. Each photo gets one noise level, set for
-the brightness of the skin. Phones also remove noise, which is left out. Blur assumes hands drifting 10 cm a second, about the
+and 0.012 for a dim one. By our own light sums, for a small phone pixel at 1/30 s, those are about 40 and 4 lux. Each photo gets
+one noise level, set for the brightness of the skin. Phones also remove noise, which is left out. Blur assumes hands drifting 10 cm a second, about the
 most the live guide accepts as still.
 
 ## What should change in the app

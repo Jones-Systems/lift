@@ -3,8 +3,11 @@
 Measures how well Body Scan reads a person's build. It takes photos of made-up people whose joints and lengths are known
 exactly, runs Apple's pose reader on them, hands the points to the app's own estimator, and compares the answer with the
 truth. The numbers are in [RESULTS.md](RESULTS.md).
-See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring, and [Capture](CAPTURE.md) for what to ask
-the person to do.
+See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring, and [Several readings](SEVERAL.md) for
+what repeat visits, moving arms and more arm positions add.
+See [One check by the person](ANCHOR.md) for what typed height costs and what a tape check adds.
+See [Views](VIEWS.md) for why a second angle, a knee raise or a seated photo did not clear the bar.
+See [Capture](CAPTURE.md) for what the camera and the live guide could do to get a better photo.
 
 ```sh
 ./run.sh <work folder>                       # original sets, camera only
@@ -36,6 +39,8 @@ Each noise test repeats the estimates on the same photos. Keep the work folder p
 | `draw_capture.py`, `score_capture.py` | Redraw a photo with one thing about the capture changed, and compare it with the original |
 | `capture_geometry.py` | Moves the phone or the arms around points already read, without drawing |
 | `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
+| `anchor_natural.py`, `anchor.py`, `anchor_sitting.py` | Draw ordinary people; score typed-height error, one check by the person, and sitting height |
+| `several_*.py` | Repeat visits, moving arms and joint fits; see [SEVERAL.md](SEVERAL.md) |
 
 ## When one arm cannot be read
 
