@@ -83,13 +83,13 @@ function Dock({ onHigh }: { onHigh: (high: number) => void }) {
 }
 /** Words fade out before they reach the dock, so none show beside it or under it. */
 function Middle() {
-  const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), { live } = s, w = todays(s), next = nextWorkout(s);
+  const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), { live } = s, w = todays(s), next = nextWorkout(s);
   const show = (title: string, sub: string, onPress: () => void, testID: string, quiet?: boolean, spoken?: string) => <Tap testID={testID} label={spoken ?? `${title}, ${sub}`} onPress={onPress} down={quiet ? undefined : styles.startDown} style={[styles.start, quiet && styles.startQuiet]}>
     <Txt role="button" tone={quiet ? 'action' : 'onAction'} numberOfLines={roomy ? 2 : 1} maxFontSizeMultiplier={1.4} style={styles.startWords}>{title}</Txt>{roomy ? null : <Txt role="caption" tone={quiet ? 'ink' : 'onAction'} numberOfLines={1}>{sub}</Txt>}</Tap>;
   if (live) { const m = live.moves[Math.min(live.at, live.moves.length - 1)]; return show('Keep going', allDone(live) ? 'Every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`, () => go('workout'), 'live-strip'); }
   if (s.profile.onHold) return show('On hold', 'See someone first', () => go('body'), 'dock-hold', true);
-  if (w && !w.done) return show('Start', `${w.name}, ${w.minutes} min`, () => go('ready', { id: w.id }), 'start', false, `Start ${w.name}, ${w.minutes} minutes. Shows the list first`);
-  return show(w?.done ? 'Done for today' : 'A day to rest', next ? `Next on ${longDay(next.date)}` : 'See your plan', () => (next ? go('day', { id: next.id }) : go('plan')), 'dock-next', true);
+  if (w && !w.done) return show('Start', narrow && w.name.length > 10 ? `Today, ${w.minutes} min` : `${w.name}, ${w.minutes} min`, () => go('ready', { id: w.id }), 'start', false, `Start ${w.name}, ${w.minutes} minutes. Shows the list first`);
+  return show(w?.done ? (narrow ? 'Done today' : 'Done for today') : 'A day to rest', next ? `Next on ${longDay(next.date)}` : 'See your plan', () => (next ? go('day', { id: next.id }) : go('plan')), 'dock-next', true);
 }
 
 /* ---------------- sheets ---------------- */

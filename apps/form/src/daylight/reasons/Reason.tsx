@@ -49,7 +49,7 @@ function Open({ r }: { r: Why }) {
         </Part>
         <Part title="What serves it">
           <View>{done.map((x) => <MoveLine key={x.id} id={x.id} testID={`serves-${x.id}`} sub={`${adds(r, x.id) ?? ''}\n${sayGain(x, units)}`} onPress={() => go('movement', { id: x.id })} />)}
-            {fresh.map((m, i) => <MoveLine key={m.id} id={m.id} testID={`serves-${m.id}`} sub={[adds(r, m.id), 'New to you', helpFor(s, m.id)].filter(Boolean).join(' ')} last={i === fresh.length - 1} onPress={() => go('movement', { id: m.id })} />)}</View>
+            {fresh.map((m, i) => <MoveLine key={m.id} id={m.id} testID={`serves-${m.id}`} sub={[adds(r, m.id), 'New to you.', helpFor(s, m.id)].filter(Boolean).join(' ')} last={i === fresh.length - 1} onPress={() => go('movement', { id: m.id })} />)}</View>
         </Part>
         {log.length ? <Part title="Everything logged for this" testID="reason-log">
           <View style={styles.log}>{(all ? log : log.slice(0, 2)).map((x) => <View key={x.session} style={styles.entry}><Tap label={`${sayDay(x.date)}, ${x.name}. Open the whole workout`} onPress={() => go('session', { id: x.session })} style={styles.when}><Txt role="bodyStrong" style={styles.grow}>{sayDay(x.date)}</Txt><Txt role="meta" tone="soft">{narrow ? '' : x.name}</Txt><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>

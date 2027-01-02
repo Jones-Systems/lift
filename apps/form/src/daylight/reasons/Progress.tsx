@@ -1,5 +1,5 @@
 // Is it working? First by reason, from someone's own check-ins. One tap away: all the numbers, every movement and every workout.
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { addDays, longDay, monday, monthName, sayDay, shortDate, shortDay, TODAY } from '../../whole/core/dates';
 import { countSets, lifted, nameOf, plural, timesDone, totalLifted } from '../../whole/core/facts';
@@ -9,10 +9,11 @@ import type { Params, Session } from '../../whole/core/types';
 import { Button, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { chart } from '../shared/tokens';
-import { Climb, ClimbDates, For, Leaf, Line, MoveLine, Part, Pill, Pills, Sets, useTone } from './parts';
+import { Climb, ClimbDates, For, Leaf, Line, MoveLine, Part, Pill, Pills, Sets } from './parts';
+import { Band, Pile } from './Pile';
 import { sayGain } from './Reason';
 import { heading } from './Ready';
-import { at, gutter } from './tokens';
+import { at } from './tokens';
 import { behind, chaptersOf, checkFor, feelName, line, mainFor, reasonsOf, sayLine, served, type Reason } from './why';
 
 /** Two pages, one tap apart, in the same place on both. */
@@ -20,16 +21,18 @@ function Which({ now, onNow }: { now: 'reasons' | 'numbers'; onNow: (x: 'reasons
 export function Progress({ p }: { p: Params }) {
   const { s, home } = useForm(), [see, setSee] = useState<'reasons' | 'numbers'>(p.see === 'numbers' ? 'numbers' : 'reasons'), reasons = reasonsOf(s);
   if (!s.sessions.length) return <Leaf testID="progress" title="Progress"><Txt>Your first workout starts this page. Every set you log shows up here, under the reason it serves and by movement.</Txt><Button label="Go home" onPress={() => home('today')} /></Leaf>;
-  return <Leaf testID="progress" title="Progress"><Which now={see} onNow={setSee} />{see === 'numbers' || !reasons.length ? <Numbers /> : <View style={useStyles().reasons}>{reasons.map((r) => <ByReason key={r.id} r={r} />)}<Txt role="meta" tone="soft">Check-ins are your own measure, counted at home. They are not a medical test, and they go up and down.</Txt></View>}</Leaf>;
+  const which = <Which now={see} onNow={setSee} />;
+  if (see === 'numbers' || !reasons.length) return <Numbers which={which} />;
+  return <Pile testID="progress" title="Progress"><Band>{which}</Band>{reasons.map((r) => <ByReason key={r.id} r={r} />)}<Band><Txt role="meta" tone="soft">Check-ins are your own measure, counted at home. They are not a medical test, and they go up and down.</Txt></Band></Pile>;
 }
 /** A reason as a line of its own check-ins, and the movements behind it from first to now. */
 function ByReason({ r }: { r: Reason }) {
-  const { s, go } = useForm(), styles = useStyles(), tone = useTone(r), points = line(s, r), list = behind(s, r), units = s.profile.units, [all, setAll] = useState(false), said = sayLine(s, r);
-  return <View testID={`progress-${r.id}`} style={[styles.reason, { backgroundColor: tone }]}>
+  const { s, go } = useForm(), styles = useStyles(), points = line(s, r), list = behind(s, r), units = s.profile.units, [all, setAll] = useState(false), said = sayLine(s, r);
+  return <Band testID={`progress-${r.id}`} tone={r.tone}>
     <Tap label={`${r.title}. Open it`} testID={`progress-open-${r.id}`} onPress={() => go('reason', { id: r.id })}><Txt role="exerciseTitle" accessibilityRole="header">{r.title}</Txt></Tap>
     {said ? <><Txt>{`${checkFor(s, r).name}:`}</Txt><Txt role="sectionTitle" digits>{said}</Txt><Climb points={points} tone={r} /><ClimbDates points={points} /></> : <><Txt>{`Nothing counted yet. ${checkFor(s, r).name} would be a start.`}</Txt><Pills><Pill ground label="Count it for the first time" onPress={() => go('check-in', { reason: r.id })} /></Pills></>}
     {list.length ? <View style={styles.behind}><Txt role="bodyStrong">Behind it</Txt>{(all ? list : list.slice(0, 2)).map((x, i, shown) => <Line key={x.id} testID={`behind-${x.id}`} title={nameOf(x.id)} sub={`${sayGain(x, units)}, ${plural(x.times, 'day')}`} last={i === shown.length - 1} onPress={() => go('trend', { id: x.id })} />)}{list.length > 2 ? <Pills><Pill ground label={all ? 'Show fewer' : `All ${list.length} movements`} testID={`behind-all-${r.id}`} onPress={() => setAll(!all)} /></Pills> : null}</View> : null}
-  </View>;
+  </Band>;
 }
 
 /* ---------------- all the numbers ---------------- */
@@ -44,19 +47,18 @@ function barsFor(span: Span, sessions: readonly Session[], of: (s: Session) => n
   const year = Number(TODAY.slice(0, 4)), month = Number(TODAY.slice(5, 7)) - 1, first = sessions.reduce((a, s) => (s.date < a ? s.date : a), TODAY), many = Math.max(4, (year - Number(first.slice(0, 4))) * 12 + month - Number(first.slice(5, 7)) + 2);
   return Array.from({ length: many }, (_, i) => { const d = (k: number) => new Date(Date.UTC(year, month - many + 1 + k, 1)).toISOString().slice(0, 10); return { key: d(i), label: monthName(d(i)), long: `${monthName(d(i))} ${d(i).slice(0, 4)}`, n: sum(d(i), d(i + 1)) }; });
 }
-function Numbers() {
-  const { s, go } = useForm(), styles = useStyles(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<What>('weight'), [all, setAll] = useState(false), units = s.profile.units, kg = (n: number) => (units === 'kg' ? Math.round(n / 2.205) : n);
+function Numbers({ which }: { which: ReactNode }) {
+  const { s, go } = useForm(), styles = useStyles(), [span, setSpan] = useState<Span>('month'), any = s.sessions.some((x) => totalLifted(x.moves)), [what, setWhat] = useState<What>(any ? 'weight' : 'sets'), [all, setAll] = useState(false), units = s.profile.units, kg = (n: number) => (units === 'kg' ? Math.round(n / 2.205) : n);
   const since = span === 'week' ? monday(TODAY) : span === 'month' ? `${TODAY.slice(0, 8)}01` : '', within = s.sessions.filter((x) => x.date >= since), say = (id: What, n: number) => (id === 'weight' ? `${kg(n).toLocaleString('en-US')} ${units}` : id === 'minutes' ? `${n.toLocaleString('en-US')} min` : `${n.toLocaleString('en-US')}`);
   const bars = useMemo(() => barsFor(span, s.sessions, whats.find((w) => w[0] === what)![2]), [span, what, s.sessions]);
   const ids = [...new Set(s.sessions.flatMap((x) => x.moves.map((m) => m.id)))].map((id) => ({ id, n: timesDone(s, id).length, star: s.favorites.indexOf(id) })).sort((a, b) => (a.star < 0 ? 99 : a.star) - (b.star < 0 ? 99 : b.star) || b.n - a.n);
-  return <View testID="numbers" style={styles.reasons}>
-    <View style={styles.totals}><Pills>{spans.map(([id, label]) => <Pill key={id} role="radio" testID={`span-${id}`} label={label} on={span === id} onPress={() => setSpan(id)} />)}</Pills>
-      <View>{whats.map(([id, label, of]) => { const on = id === what; return <Tap key={id} testID={`what-${id}`} role="radio" chosen={on} label={`${label}, ${say(id, within.reduce((n, x) => n + of(x), 0))}`} onPress={() => setWhat(id)} style={styles.total}><Txt role={on ? 'bodyStrong' : 'body'} tone={on ? 'ink' : 'soft'} style={styles.grow}>{label}</Txt><Txt role={on ? 'exerciseTitle' : 'button'} tone={on ? 'ink' : 'soft'} digits>{say(id, within.reduce((n, x) => n + of(x), 0))}</Txt></Tap>; })}</View>
-      <Bars key={`${span}-${what}`} bars={bars} say={(n) => say(what, n)} /></View>
-    <Part title="Every movement"><View>{(all ? ids : ids.slice(0, 5)).map(({ id, n, star }, i, shown) => { const r = mainFor(s, id); return <MoveLine key={id} id={id} testID={`trend-${id}`} sub={[star >= 0 ? 'Favorite' : '', plural(n, 'day'), r ? `for ${r.about}` : ''].filter(Boolean).join(', ')} last={i === shown.length - 1} onPress={() => go('trend', { id })} />; })}</View><Pills>{ids.length > 5 ? <Pill testID="all-moves" label={all ? 'Show fewer' : `All ${ids.length} movements`} onPress={() => setAll(!all)} /> : null}<Pill testID="order-moves" label="Choose favorites" onPress={() => go('movements-done')} /></Pills></Part>
-    <Part title="Past workouts"><View>{s.sessions.slice(0, 6).map((x, i) => <Line key={x.id} testID={`past-${x.id}`} title={x.name} sub={`${sayDay(x.date)}, ${x.minutes} min`} right={plural(countSets(x.moves), 'set')} last={i === 5} onPress={() => go('session', { id: x.id })} />)}</View><Pills><Pill testID="past-all" label={`All ${s.sessions.length}, set by set`} onPress={() => go('history')} /></Pills></Part>
-    <Part title="You"><Line title="Body weight and health" sub="Body weight, sleep and heart rate" testID="open-health" last onPress={() => go('health')} /></Part>
-  </View>;
+  return <Pile testID="progress" title="Progress"><Band testID="numbers">{which}<View style={styles.totals}><Pills>{spans.map(([id, label]) => <Pill key={id} role="radio" testID={`span-${id}`} label={label} on={span === id} onPress={() => setSpan(id)} />)}</Pills>
+      {/* Nobody who lifts only themselves is shown a zero. */}<View>{whats.filter((w) => any || w[0] !== 'weight').map(([id, label, of]) => { const on = id === what; return <Tap key={id} testID={`what-${id}`} role="radio" chosen={on} label={`${label}, ${say(id, within.reduce((n, x) => n + of(x), 0))}`} onPress={() => setWhat(id)} style={styles.total}><Txt role={on ? 'bodyStrong' : 'body'} tone={on ? 'ink' : 'soft'} style={styles.grow}>{label}</Txt><Txt role={on ? 'exerciseTitle' : 'button'} tone={on ? 'ink' : 'soft'} digits>{say(id, within.reduce((n, x) => n + of(x), 0))}</Txt></Tap>; })}</View>
+      <Bars key={`${span}-${what}`} bars={bars} say={(n) => say(what, n)} /></View></Band>
+    <Band tone="aqua" title="Every movement"><View>{(all ? ids : ids.slice(0, 5)).map(({ id, n, star }, i, shown) => { const r = mainFor(s, id); return <MoveLine bare key={id} id={id} testID={`trend-${id}`} sub={[star >= 0 ? 'Favorite' : '', plural(n, 'day'), r ? `for ${r.about}` : ''].filter(Boolean).join(', ')} last={i === shown.length - 1} onPress={() => go('trend', { id })} />; })}</View><Pills>{ids.length > 5 ? <Pill ground testID="all-moves" label={all ? 'Show fewer' : `All ${ids.length} movements`} onPress={() => setAll(!all)} /> : null}<Pill ground testID="order-moves" label="Choose favorites" onPress={() => go('movements-done')} /></Pills></Band>
+    <Band tone="sun" title="Past workouts"><View>{s.sessions.slice(0, 6).map((x, i) => <Line key={x.id} testID={`past-${x.id}`} title={x.name} sub={`${sayDay(x.date)}, ${x.minutes} min`} right={plural(countSets(x.moves), 'set')} last={i === Math.min(6, s.sessions.length) - 1} onPress={() => go('session', { id: x.id })} />)}</View><Pills><Pill ground testID="past-all" label={s.sessions.length > 1 ? `All ${s.sessions.length}, set by set` : 'See every set'} onPress={() => go('history')} /></Pills></Band>
+    <Band tone="leaf" title="You"><Line title="Body weight and health" sub="Body weight, sleep and heart rate" testID="open-health" last onPress={() => go('health')} /></Band>
+  </Pile>;
 }
 /** Bars that say their number when tapped. The newest one with something in it starts picked. */
 export function Bars({ bars, say }: { bars: readonly Bar[]; say: (n: number) => string }) {
@@ -92,7 +94,7 @@ function Felt({ id }: { id: string }) {
   return <Part title="How it felt">{list.length ? <View>{list.map((x, i) => <Line key={x.id} title={[x.feel && feelName(x.feel), shortDate(x.date)].filter(Boolean).join(', ')} sub={x.words ? `“${x.words}”` : null} last={i === list.length - 1} right={x.clip ? <Pill testID={`clip-${x.id}`} icon="play" label="Clip" onPress={() => go('clip', { id: x.id })} /> : undefined} />)}</View> : null}<Pills><Pill testID="trend-felt" label="Say how it felt" onPress={() => go('felt', { id })} /><Pill testID="trend-align" label="See how I line up" onPress={() => go('alignment', { id })} /></Pills></Part>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  grow: { flex: 1, minWidth: 0 }, reasons: { gap: space.s40 }, reason: { marginHorizontal: -gutter + space.s8, paddingHorizontal: gutter - space.s8, paddingVertical: space.s24, borderRadius: at.sheetRound, gap: space.s8 }, behind: { paddingTop: space.s12 },
+  grow: { flex: 1, minWidth: 0 }, behind: { paddingTop: space.s12 },
   totals: { gap: space.s16 }, total: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, borderBottomWidth: at.line, borderBottomColor: c.line }, chart: { gap: space.s12 }, ends: { flexDirection: 'row', justifyContent: 'space-between' }, bars: { flexDirection: 'row', ...at.barGap }, slot: { flex: 1, gap: space.s4, alignItems: 'center', minWidth: 0 }, well: { ...at.bars, alignSelf: 'stretch', justifyContent: 'flex-end' }, bar: at.bar,
   sets: { gap: space.s20 }, trendTop: { gap: space.s8 },
 }));
