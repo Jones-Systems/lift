@@ -16,10 +16,11 @@ import { warmUpFor } from '../../whole/areas/workout/moves';
 import { useTraining, useTurns, type Training } from '../shared/useTraining';
 import { Doors } from './bits';
 import { Board, Part } from './Board';
-import { Captions, Talk, useWalkThrough } from './Live';
+import { Captions, Over, Talk, useWalkThrough } from './Live';
 import { CueList } from './Movement';
 import { Dial, SetTable } from './parts';
 import type { Level, Scene } from './scene';
+import { k } from './tokens';
 
 const TWO: readonly Level[] = ['low', 'full'];
 /** The person starts moving again for the last seconds of a rest. */
@@ -47,7 +48,7 @@ function Doing({ t }: { t: Training }) {
   const { s, go } = useForm(), styles = useStyles(), { short, roomy } = useLook(), tight = short && roomy, live = t.live!, m = t.move!, name = nameOf(m.id), { resting, hold } = t, units = s.profile.units;
   const slow = t.timed ? null : slowFor(m.id), long = slowLength({ reps: t.draft.reps, slow }), pace = usePace(`${m.key}-${live.set}-${live.phase}`, !t.paused && !t.held && !resting, long);
   const coach = useLiveCoach({ ...(resting ? { ready: t.rest.skip } : { log: () => t.log() }), ...(slow && !resting ? { pace: pace.start } : null) }), walk = useWalkThrough(coach, m.id), walking = !!coach.walk;
-  const [look, setLook] = useState<number | null>(null), [up, setUp] = useState(false), [room, setRoom] = useState(0), away = look !== null && look !== live.at ? look : null, turns = useTurns(m.id, m.key, t.held || t.paused || resting || away !== null || walking || pace.sec !== null);
+  const [look, setLook] = useState<number | null>(null), [up, setUp] = useState(false), [put, setPut] = useState<string | null>(null), [room, setRoom] = useState(0), away = look !== null && look !== live.at ? look : null, turns = useTurns(m.id, m.key, t.held || t.paused || resting || away !== null || walking || pace.sec !== null);
   useEffect(() => { setLook(null); setUp(false); }, [live.at, live.set, live.phase]);
   // The walk-through is watched, so the person comes forward for it.
   const { showPerson } = turns; useEffect(() => { if (walking) showPerson(); }, [walking]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,21 +65,22 @@ function Doing({ t }: { t: Training }) {
     : hold.on ? { id: m.id, number: true, title: `${hold.left}`, line: call?.long ?? 'seconds left', warm: Math.round((1 - hold.left / Math.max(1, t.draft.secs ?? 1)) * 10) / 10 }
     : pace.sec !== null && slow ? { id: m.id, number: true, title: heard.current ?? 'Ready', line: pace.sec >= long ? 'Log it when you’re ready.' : `Rep ${Math.min(t.draft.reps ?? 1, Math.floor(pace.sec / (slow.down + slow.up)) + 1)} of ${t.draft.reps}` }
     : { id: m.id, title: name, line: `Movement ${live.at + 1} of ${live.moves.length}${perSide(m.id) ? ', each side' : ''}${answer.is === 'help' && answer.help ? `. ${answer.help}` : ''}` };
+  const ended = (coach.ended === 'time' || coach.ended === 'offline') && !coach.on && away === null && put !== coach.ended ? coach.line : null, bare = tight && (coach.on || !!ended);
   const where = `Set ${Math.min(live.set + 1, m.sets.length)} of ${m.sets.length}`, scroller = useRef<ScrollView>(null), logAt = useRef(0), toLog = () => { if (own) setUp(true); else turns.showCues(); setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, logAt.current - space.s16), animated: true }), 340); };
   const rest = !resting ? null : <View style={styles.peek}>{just && justId ? <Tap testID="fix-set" label={`Logged ${saySet(just, justId, units)}. Change it`} onPress={() => go('change', { part: 'sets' })} style={[styles.grow, styles.logged]}>{roomy ? null : <Icon name="check" tone="action" box={size.iconSmall} />}<Txt role="bodyStrong" digits style={styles.shrink}>{saySet(just, justId, units)}</Txt><Icon name="pencil" tone="soft" box={size.iconSmall} /></Tap> : <View style={styles.grow} />}<Button small kind="quiet" testID="more-rest" label={short || roomy ? '+30' : '30 sec more'} spoken="30 more seconds of rest" onPress={() => t.rest.more(30)} /></View>;
   return <Board testID="workout" trail held levels={TWO} level={level} onLevel={(next) => { if (own) setUp(next === 'full'); else if (next === 'low') turns.showPerson(); else turns.showCues(); }} scene={scene} scroller={scroller}
     acts={{ trail: { at: away, go: (i) => setLook(i === live.at ? null : i) }, walk: own ? stepTo : undefined, tap: own ? () => setUp(true) : turns.showCues, tapLabel: `Show the cues for ${nameOf(seen.id)}` }}
-    title={full && !(tight && coach.on) ? nameOf(seen.id) : undefined} line={full && !(tight && coach.on) ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : tight ? undefined : where) : undefined}
-    under={walking ? <Captions coach={coach} /> : coach.on ? <View style={styles.both}>{short ? null : rest}<Talk coach={coach} /></View> : full ? undefined : away !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{past.length ? `${past.length} of ${seen.sets.length} sets done` : 'Coming up'}</Txt>{past.length ? <Button small kind="plain" icon="pencil" testID="fix-set" label="Change a set" onPress={() => go('change', { part: 'sets' })} style={styles.flat} /> : null}</View>
+    title={full && !bare ? nameOf(seen.id) : undefined} line={full && !bare ? (away !== null ? scene.line : resting ? 'Next, after your rest' : hold.on ? `${hold.left} seconds left` : undefined) : undefined}
+    under={walking ? <Captions coach={coach} /> : coach.on ? <View style={styles.both}>{short ? null : rest}<Talk coach={coach} /></View> : ended ? <Over line={ended} onClose={() => setPut(coach.ended)} /> : full ? undefined : away !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{past.length ? `${past.length} of ${seen.sets.length} sets done` : 'Coming up'}</Txt>{past.length ? <Button small kind="plain" icon="pencil" testID="fix-set" label="Change a set" onPress={() => go('change', { part: 'sets' })} style={styles.flat} /> : null}</View>
       : rest ?? (pace.sec !== null ? <View style={styles.peek}><Txt role="bodyStrong" style={styles.grow}>{`${slow!.down} seconds down, ${slow!.up} up`}</Txt><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} /></View> : <FirstCue id={m.id} swap={fresh && (answer.is === 'never' || answer.is === 'rather') ? { why: `${answer.why}.`, go: () => go('change', { part: 'swap' }) } : undefined} onPress={turns.showCues} onTalk={walk.can ? walk.start : undefined} />)}
     foot={<View onLayout={(e) => { const n = e.nativeEvent.layout.height; if (away === null && n) setRoom(n); }} style={away === null ? null : [styles.away, { minHeight: room }]}>{away === null ? <Controls t={t} where={where} onLast={() => { const last = lastTime(s, m.id); if (tight && last) go('session', { id: last.session, open: m.id }); else toLog(); }} /> : <><Txt tone="soft">{past.length ? past.map((x, i) => `Set ${i + 1}: ${saySet(x, seen.id, units)}`).join('\n') : sayMove(seen, units)}</Txt><Button testID="back-to-set" label={`Back to ${name}`} onPress={() => setLook(null)} /></>}</View>}>
-    {short && coach.on && !walking && rest ? <View style={styles.wide}>{rest}</View> : null}
-    <Part><CueList id={seen.id} lit={coach.walk?.cue ?? undefined} />
+    {((short && coach.on) || ended) && !walking && rest ? <View style={styles.wide}>{rest}</View> : null}
+    <Part><CueList id={seen.id} lit={coach.walk?.cue ?? undefined} most={tight ? k.cueWords : undefined} />
       <View style={styles.tools}>{away === null && walk.can && !walking ? <Button small kind="quiet" icon="volume-2" testID="talk-me" label="Talk me through it" onPress={walk.start} /> : null}<Button small kind="plain" icon="pencil" testID="edit-cues" label="Edit cues" onPress={() => go('cues', { id: seen.id })} style={tight ? styles.flat : null} /></View></Part>
     <View onLayout={(e) => { logAt.current = e.nativeEvent.layout.y; }}><Before id={seen.id} sets={seen.sets} now={away === null ? live.set : undefined} /></View>
     {away === null ? <Part title="With Coach"><Doors list={[
       !coach.on && { id: 'go-live', title: 'Coach me live', sub: 'Talk with Coach while you train', onPress: () => { turns.showPerson(); coach.start(); } }, slow && !resting && { id: 'pace', title: 'Count slow reps', sub: `${slow.down} seconds down, ${slow.up} up`, onPress: () => { turns.showPerson(); pace.start(); } },
-      { id: 'open-mic', title: 'How Coach hears you', sub: coach.mic === 'always' ? 'Always listening' : coach.mic === 'off' ? 'Off' : 'Hold to talk', onPress: () => go('live-mic') }, !live.at && !live.set && warmUpFor(s, live.moves).length > 0 && { id: 'go-warm', title: 'Warm up first', sub: 'A few easy movements', onPress: () => go('warm-up') }]} /></Part> : null}
+      { id: 'open-mic', title: 'How Coach hears you', sub: coach.hears.why === 'refused' ? 'Your phone won’t let it listen' : coach.mic === 'always' ? 'Always listening' : coach.mic === 'off' ? 'Off' : 'Hold to talk', onPress: () => go('live-mic') }, !live.at && !live.set && warmUpFor(s, live.moves).length > 0 && { id: 'go-warm', title: 'Warm up first', sub: 'A few easy movements', onPress: () => go('warm-up') }]} /></Part> : null}
   </Board>;
 }
 /** One line to remember while the person still fills the stage, and Coach to talk through the rest. */

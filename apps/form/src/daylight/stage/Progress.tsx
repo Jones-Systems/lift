@@ -16,6 +16,7 @@ import { useWalk } from './Now';
 import { sayOn } from './Past';
 import { Line, Lines, Lineup, SetDials, SetTable, Words } from './parts';
 import { k, sizes } from './tokens';
+import { Whole } from './whole';
 
 type Time = { date: string; sets: SetGoal[]; session: string };
 /** Favorites first, then what you do most. */
@@ -80,13 +81,13 @@ function Past({ list }: { list?: Session[] }) {
 }
 /** One past workout, done again on the stage and listed set by set. */
 export function SessionPage({ p }: { p: Params }) {
-  const { s, go, change, back } = useForm(), x = s.sessions.find((y) => y.id === p.id), { at, pick, walk } = useWalk(x?.moves.length ?? 0, Math.max(0, x?.moves.findIndex((y) => y.id === p.open) ?? 0)), styles = useStyles(), [fix, setFix] = useState<number | null>(null), [sure, setSure] = useState(false), m = x?.moves[at]; if (!x || !m) return <Board testID="session" title="Not here any more" foot={<Button kind="quiet" label="Go back" onPress={back} />} />;
+  const { s, go, change, back } = useForm(), { roomy } = useLook(), x = s.sessions.find((y) => y.id === p.id), { at, pick, walk } = useWalk(x?.moves.length ?? 0, Math.max(0, x?.moves.findIndex((y) => y.id === p.open) ?? 0)), styles = useStyles(), [fix, setFix] = useState<number | null>(null), [sure, setSure] = useState(false), m = x?.moves[at]; if (!x || !m) return <Board testID="session" title="Not here any more" foot={<Button kind="quiet" label="Go back" onPress={back} />} />;
   const total = totalLifted(x.moves), units = s.profile.units, put = (n: number, next: SetGoal) => change(`${nameOf(m.id)}, set ${n + 1}: ${saySet(next, m.id, units)}.`, (f) => ({ ...f, sessions: f.sessions.map((y) => (y.id === x.id ? { ...y, moves: y.moves.map((z, i) => (i === at ? { ...z, sets: z.sets.map((q, k) => (k === n ? next : q)) } : z)) } : y)) }));
   const drop = () => { change(`${x.name}, ${shortDate(x.date)}, is deleted.`, (f) => ({ ...f, sessions: f.sessions.filter((y) => y.id !== x.id), workouts: f.workouts.map((w) => (w.done === x.id ? { ...w, done: undefined } : w)) })); back(); }, show = (i: number) => { setFix(null); pick(i); };
   return <Board testID="session" start="half" title={x.name} line={[sayOn(x.date), plural(x.minutes, 'minute'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} scene={{ id: m.id, title: nameOf(m.id), line: `${at + 1} of ${x.moves.length}` }} acts={{ walk: walk && ((by) => { setFix(null); walk(by); }) }} shelf={<Lineup label={`What you did on ${shortDate(x.date)}`} ids={x.moves.map((y) => y.id)} at={at} onPick={show} />}
-    foot={s.live ? undefined : <Button kind="quiet" icon="share" testID="share" label="Share this workout" onPress={() => go('share', { id: x.id })} />}>
+    foot={s.live ? undefined : <Button kind="quiet" icon="share" testID="share" label={roomy ? 'Share' : 'Share this workout'} spoken="Share this workout" onPress={() => go('share', { id: x.id })} />}>
     {/* The one on the stage comes first, set by set, and a tap on a set corrects it. */}
-    <Part title={nameOf(m.id)} action="Over time" onAction={() => go('trend', { id: m.id })}>{m.sets.map((set, n) => <View key={n}><Line testID={`done-set-${n}`} title={`Set ${n + 1}: ${saySet(set, m.id, units)}`} sub={fix === n ? 'Tap again when it is right' : undefined} onPress={() => setFix(fix === n ? null : n)} />{fix === n ? <SetDials testID="done-" id={m.id} set={set} onChange={(next) => put(n, next)} /> : null}</View>)}</Part>
+    <Part title={nameOf(m.id)} action="Over time" onAction={() => go('trend', { id: m.id })}>{m.sets.map((set, n) => <Whole key={n}><Line testID={`done-set-${n}`} title={`Set ${n + 1}: ${saySet(set, m.id, units)}`} sub={fix === n ? 'Tap again when it is right' : undefined} onPress={() => setFix(fix === n ? null : n)} />{fix === n ? <SetDials testID="done-" id={m.id} set={set} onChange={(next) => put(n, next)} /> : null}</Whole>)}</Part>
     {x.moves.map((y, i) => (i === at ? null : <Tap key={`${y.id}-${i}`} testID={`did-${i}`} label={`Show ${nameOf(y.id)}`} onPress={() => show(i)} style={styles.did}><Txt role="sectionTitle">{nameOf(y.id)}</Txt><SetTable id={y.id} sets={y.sets} title={plural(y.sets.length, 'set')} /></Tap>))}
     {s.live ? null : sure ? <Part title="Delete this workout?"><Txt tone="soft">Its sets come out of your totals and lines.</Txt><Buttons><Button fill kind="quiet" testID="keep-it" label="Keep it" onPress={() => setSure(false)} /><Button fill testID="delete-it" label="Delete" onPress={drop} /></Buttons></Part> : <Button kind="plain" testID="delete-session" label="Delete this workout" onPress={() => setSure(true)} />}
   </Board>;

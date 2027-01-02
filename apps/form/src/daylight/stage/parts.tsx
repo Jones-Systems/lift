@@ -8,6 +8,7 @@ import { Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { k, sizes } from './tokens';
+import { Whole } from './whole';
 
 /** The same person, small, once for each movement. It lists what there is, marks the one on the stage, and picks another. */
 export function Lineup({ ids, at, onPick, done, testID = 'lineup', label }: { ids: readonly string[]; at: number; onPick: (i: number) => void; /** Carries a tick. */ done?: (i: number) => boolean; testID?: string; label: string }) {
@@ -25,11 +26,11 @@ export function Lineup({ ids, at, onPick, done, testID = 'lineup', label }: { id
 /** Two days beside each other, set by set, so a change can be seen. With large text they go under each other. */
 export function SetTable({ id, sets, title, then, now }: { id: string; sets: readonly SetGoal[]; title: string; then?: { title: string; sets: readonly SetGoal[] } | null; /** The set that comes next. */ now?: number }) {
   const styles = useStyles(), { s } = useForm(), { roomy, narrow } = useLook(), both = narrow && !!then, say = (x?: SetGoal) => (x ? saySet(x, id, s.profile.units) : '');
-  if (roomy) return <View style={styles.stack}>{[{ title, sets }, ...(then ? [then] : [])].map((part) => <View key={part.title} style={styles.pile}><Txt role="meta" tone="soft">{part.title}</Txt>{part.sets.map((x, i) => <Txt key={i} role="bodyStrong" digits>{`Set ${i + 1}: ${say(x)}`}</Txt>)}</View>)}</View>;
+  if (roomy) return <View style={styles.stack}>{[{ title, sets }, ...(then ? [then] : [])].map((part) => <View key={part.title} style={styles.pile}><Whole lead><Txt role="meta" tone="soft">{part.title}</Txt></Whole>{part.sets.map((x, i) => <Whole key={i}><Txt role="bodyStrong" digits>{`Set ${i + 1}: ${say(x)}`}</Txt></Whole>)}</View>)}</View>;
   return <View style={styles.pile}>
-    <View style={styles.cols}><View style={styles.setName} /><Txt role="meta" tone="soft" style={styles.col}>{title}</Txt>{then ? <Txt role="meta" tone="soft" style={styles.col}>{then.title}</Txt> : null}</View>
-    {Array.from({ length: Math.max(sets.length, then?.sets.length ?? 0) }, (_, i) => <View key={i} accessible accessibilityLabel={[`Set ${i + 1}`, sets[i] ? `${title}: ${say(sets[i])}` : '', then?.sets[i] ? `${then.title}: ${say(then.sets[i])}` : ''].filter(Boolean).join('. ')} style={[styles.cols, styles.line]}>
-      <Txt role="meta" tone={i === now ? 'action' : 'soft'} digits style={styles.setName}>{`Set ${i + 1}`}</Txt><Txt role={both ? 'meta' : 'bodyStrong'} digits style={styles.col}>{say(sets[i])}</Txt>{then ? <Txt role={both ? 'meta' : 'body'} tone="soft" digits style={styles.col}>{say(then.sets[i])}</Txt> : null}</View>)}
+    <Whole lead style={styles.cols}><View style={styles.setName} /><Txt role="meta" tone="soft" style={styles.col}>{title}</Txt>{then ? <Txt role="meta" tone="soft" style={styles.col}>{then.title}</Txt> : null}</Whole>
+    {Array.from({ length: Math.max(sets.length, then?.sets.length ?? 0) }, (_, i) => <Whole key={i} accessible accessibilityLabel={[`Set ${i + 1}`, sets[i] ? `${title}: ${say(sets[i])}` : '', then?.sets[i] ? `${then.title}: ${say(then.sets[i])}` : ''].filter(Boolean).join('. ')} style={[styles.cols, styles.line]}>
+      <Txt role="meta" tone={i === now ? 'action' : 'soft'} digits style={styles.setName}>{`Set ${i + 1}`}</Txt><Txt role={both ? 'meta' : 'bodyStrong'} digits style={styles.col}>{say(sets[i])}</Txt>{then ? <Txt role={both ? 'meta' : 'body'} tone="soft" digits style={styles.col}>{say(then.sets[i])}</Txt> : null}</Whole>)}
   </View>;
 }
 
@@ -63,7 +64,7 @@ export function Line({ title, sub, left, right, onPress, testID, tone }: { title
   const styles = useStyles(), inside = <>{left}<View style={styles.grow}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{right ?? (onPress ? <Icon name="chevron-right" tone="soft" box={size.iconSmall} /> : null)}</>;
   return onPress ? <Tap testID={testID} label={[title, sub].filter(Boolean).join(', ')} onPress={onPress} style={styles.row}>{inside}</Tap> : <View testID={testID} style={styles.row}>{inside}</View>;
 }
-export function Lines({ children }: { children: ReactNode[] | ReactNode }) { const styles = useStyles(); return <View style={styles.lines}>{(Array.isArray(children) ? children.flat() : [children]).filter(Boolean).map((child, i) => <View key={i} style={i ? styles.lineTop : null}>{child}</View>)}</View>; }
+export function Lines({ children }: { children: ReactNode[] | ReactNode }) { const styles = useStyles(); return <View style={styles.lines}>{(Array.isArray(children) ? children.flat() : [children]).filter(Boolean).map((child, i) => <Whole key={i} style={i ? styles.lineTop : null}>{child}</Whole>)}</View>; }
 export const sayOne = (set: SetGoal) => sayAmount(set);
 
 const useStyles = makeStyles(({ c, narrow }) => ({

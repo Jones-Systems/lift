@@ -77,7 +77,7 @@ export function Sore({ p }: { p: Params }) {
   if (step === 0 || !where) {
     const quick = during ? places.filter((x) => leans(id, x) === 2).slice(0, 5) : [];
     return <Board testID="sore" title={during ? 'Stop for a moment. Where is it?' : 'Where is it?'} line={where ? titlePlace(where) : 'Tap the person, or pick it by name.'} scene={stage} acts={{ point: choose, turned: point.turned }}
-      under={<View style={{ marginHorizontal: size.gutter }}>{where && which ? which : <Words label="Side of the body" testID="side-of" options={views} value={point.side} onChange={point.setSide} />}</View>} foot={foot(where ? 'Next' : 'Point to it first', () => setStep(1), !where)}>
+      under={<View style={{ marginHorizontal: size.gutter }}>{where && which ? which : <Words label="Side of the body" testID="side-of" options={views} value={point.side} onChange={point.setSide} />}</View>} foot={foot(where ? 'Next' : roomy ? 'Tap a spot' : 'Point to it first', () => setStep(1), !where)}>
       {quick.length ? <Part title={`${nameOf(id)} uses these`}><Chips label="Likely places">{quick.map((x) => <Chip key={x} role="radio" testID={`quick-${x}`} label={shortName(x)} on={where?.place === x} onPress={() => choose({ place: x })} />)}</Chips></Part> : null}
       <Part title="By name"><Doors list={places.map((x) => ({ id: `place-${x}`, title: shortName(x), onPress: () => choose({ place: x }) }))} /></Part>{help}
     </Board>;
