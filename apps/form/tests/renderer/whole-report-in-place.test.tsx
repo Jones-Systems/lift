@@ -4,11 +4,11 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { launch } from '../../src/whole/core/store';
-import { emptyReport, newPage, toggleSpot } from '../../src/whole/report/report';
+import { newPage, toggleSpot } from '../../src/whole/report/report';
 import type { Part, Shot } from '../../src/whole/report/shot';
 import { asked } from '../../src/whole/report/in-place/address';
 import { asksToReport } from '../../src/whole/report/in-place/start';
-import { aim, around, EMPTY, pinsOf, placeOn } from '../../src/whole/report/in-place/still';
+import { aim, around, behindPin, EMPTY, numberAt, numberUnder, pinsOf, placeOn } from '../../src/whole/report/in-place/still';
 import { everyLine, soundsHurt } from '../../src/whole/report/in-place/words';
 import { takePicture } from '../../src/whole/report/capture';
 import { WholeApp } from '../../src/whole/Shell';
@@ -37,9 +37,11 @@ test('without the address nothing of it exists', async () => {
 
 test('several spots, one taken away, words, a look, and sent', async () => {
   await open('weigh'); await press('report-here'); await held(); expect(screen.getByText('Tap what’s wrong')).toBeTruthy();
-  await point(30, 130); await point(250, 280); expect(screen.getByText('2 spots marked')).toBeTruthy(); await point(30, 130); expect(screen.getByText('1 spot marked')).toBeTruthy(); await point(30, 130);
+  await point(30, 130); await point(250, 280); expect(screen.getByText('2 spots marked')).toBeTruthy(); await point(30, 130); expect(screen.getByText('1 spot marked')).toBeTruthy();
+  await point(30, 130); expect(screen.getByText('Tap what’s wrong')).toBeTruthy(); await point(30, 700); await point(30, 130); expect(screen.getByText('2 spots marked')).toBeTruthy(); // Start lies in the marked card, so that tap took the card away.
+ 
   await press('to-write'); expect(screen.getByTestId('to-check').props.accessibilityState?.disabled ?? screen.getByTestId('to-check').props['aria-disabled']).toBe(true); await fireEvent.changeText(screen.getByTestId('report-words'), 'Nothing happens.'); await press('to-check'); await held();
-  await press('every-line'); expect(screen.getByText(/Mark 2: Start \(start\)/)).toBeTruthy(); expect(screen.getByText('Nothing')).toBeTruthy();
+  await press('every-line'); expect(screen.getByText(/Mark 2: Start \(start\)/)).toBeTruthy(); expect(screen.getByText(/^Version: Form/)).toBeTruthy(); expect(screen.queryByTestId('details')).toBeNull();
   await press('send'); await held(); expect(screen.getByText('This is a sample, so nothing was really sent.')).toBeTruthy(); await press('sent-done'); expect(screen.queryByTestId('report-sent')).toBeNull(); expect(screen.getByTestId('sheet')).toBeTruthy();
 });
 
@@ -74,17 +76,22 @@ describe('a long page, laid out as the screen it was', () => {
   test('the tabs and Coach stand where they stood', () => { expect(pins.map((p) => [p.y, p.at, p.round])).toEqual([[1899, 699, 0], [1830, 630, 28]]); });
   test('a finger on a tab finds the tab, and elsewhere what is scrolled under it', () => { expect(placeOn(pins, 100, 720, 300)).toEqual({ x: 100, y: 1920 }); expect(placeOn(pins, 100, 200, 300)).toEqual({ x: 100, y: 500 }); });
   test('a Coach button above the part that moves stays with the top', () => { expect(pinsOf(shot([part(4, { code: 'coach-button', x: 320, y: 66, w: 48, h: 48 })], { h: 840, seen: { top: 0, height: 800 }, moves: { from: 142, to: 500 } }), 28).map((p) => p.round)).toEqual([0, 0]); });
+  test('what scrolls under the tabs is behind them, until everything moves', () => { expect([behindPin(pins, 100, 1020, 300, 1200), behindPin(pins, 100, 900, 300, 1200), behindPin(pins, 100, 1020, 0, 1200)]).toEqual([true, false, false]); });
   test('a screen that fits has nothing to lay out again', () => { expect(pinsOf(shot([TAB]), 28)).toEqual([]); });
 });
 
 describe('aiming', () => {
   const page = newPage(shot([CARD, START]), 'today', 'Today');
   test('an empty place can be marked, and a tap on it takes it away', () => { const spot = aim(page, 200, 600); expect(spot.label).toBe(EMPTY); const with1 = toggleSpot(page, spot); expect(toggleSpot(with1, aim(with1, 205, 610)).spots).toEqual([]); });
+  test('the next tap anywhere on a mark, or on its number, is that mark and nothing behind it', () => {
+    const grown = toggleSpot(page, CARD), inside = aim(grown, START.x + 5, START.y + 5); expect(inside.label).toBe('Card'); expect(toggleSpot(grown, inside).spots).toEqual([]);
+    const two = toggleSpot(toggleSpot(page, CARD), START), at = numberAt(two.spots[1]); expect(aim(two, START.x + 5, START.y + 5).label).toBe('Start'); expect(numberUnder(two.spots, [], at, at)?.label).toBe('Start'); expect(numberUnder(two.spots, [], { x: at.x + 60, y: at.y + 60 }, null)).toBeUndefined();
+  });
   test('a mark can grow to what is around it', () => { const with1 = toggleSpot(page, START); expect(around(page.shot, with1.spots[0])?.label).toBe('Card'); });
 });
 
-test('a covered mark loses its name in every line that goes, and details wait for a yes', () => {
-  const lines = everyLine({ words: 'Hi', details: null, pages: [{ screen: 'sore', title: 'Sore', whole: false, spots: [{ x: 1, y: 2, w: 3, h: 4, label: 'Covered' }], picture: null }] }).flatMap((x) => x.lines); expect(lines).toEqual(['Hi', 'Page name: sore', 'Mark 1: Covered, 1 across, 2 down, 3 by 4', 'No picture', 'Nothing']); expect(emptyReport.details).toBeNull();
+test('a covered mark loses its name in every line that goes, and the phone’s details are in them', () => {
+  const lines = everyLine({ words: 'Hi', details: { version: '1.0', device: 'A phone', screenSize: '400 by 800', textSize: 'Standard', when: 'Jan 6' }, pages: [{ screen: 'sore', title: 'Sore', whole: false, spots: [{ x: 1, y: 2, w: 3, h: 4, label: 'Hidden' }], picture: null }] }).flatMap((x) => x.lines); expect(lines).toEqual(['Hi', 'Page name: sore', 'Mark 1: Hidden, 1 across, 2 down, 3 by 4', 'No picture', 'Version: 1.0', 'Phone: A phone', 'Screen: 400 by 800', 'Text size: Standard', 'Time: Jan 6']);
 });
 test('words that sound hurt bring help first, and Coach knows when someone wants to report', () => {
   expect(['My knee hurts now', 'I feel dizzy'].map(soundsHurt)).toEqual([true, true]); expect(soundsHurt('The button is slow')).toBe(false);

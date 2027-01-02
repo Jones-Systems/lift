@@ -15,6 +15,7 @@ import { peopleStart, proStart, YOU, type Pro } from './groups';
 import { sizes } from './tokens';
 
 const PRO = { name: 'Dana', job: 'Physical therapist' };
+export const notesWith = (pro: Pro) => [{ id: 'n1', from: PRO.name, text: 'Good week. Tell me how the squats feel on Wednesday.', day: addDays(TODAY, -1) }, ...pro.notes];
 type Idea = { id: string; move: string; /** The movement it asks for, when it is another one. */ to?: string; why: string; now: (m: PlannedMove, f: Facts) => { says: string; words: string; update: (f: Facts, w: Workout) => Facts } | null };
 /** Two sample suggestions. Each finds its movement in the plan as it is now, so an old one never changes the wrong thing. */
 const IDEAS: Idea[] = [
@@ -53,7 +54,7 @@ function Before() {
 function With() {
   const { s, change } = useForm(), { pro, keep } = usePro(), styles = useStyles(), [words, setWords] = useState(''), [talking, setTalking] = useState(false);
   const until = pro.months === 'open' ? 'Until you stop it' : `Until ${shortDate(addDays(TODAY, pro.months === '1' ? 30 : 90))}`, ideas = IDEAS.flatMap((idea) => { const w = s.workouts.filter((x) => !x.done).sort((a, b) => a.date.localeCompare(b.date)).find((x) => x.moves.some((m) => m.id === idea.move)); return !pro.answers[idea.id] && w && pro.plan ? [{ idea, w, m: w.moves.find((m) => m.id === idea.move)! }] : []; });
-  const answered = Object.entries(pro.answers), notes = [{ id: 'n1', from: PRO.name, text: 'Good week. Tell me how the squats feel on Wednesday.', day: addDays(TODAY, -1) }, ...pro.notes];
+  const answered = Object.entries(pro.answers), notes = notesWith(pro);
   const write = (text: string) => { keep({ notes: [...pro.notes, { id: `n-${pro.notes.length + 2}`, from: YOU, day: TODAY, time: 'Now', text }] }); setWords(''); setTalking(false); };
   const yes = (idea: Idea, w: Workout, done: NonNullable<ReturnType<Idea['now']>>) => change(done.words, (f) => { const next = done.update(f, w); return { ...next, areas: { ...next.areas, people: { ...peopleStart, ...next.areas.people, trainer: { ...pro, answers: { ...pro.answers, [idea.id]: 'used' } } } } }; });
   return <Page testID="trainer" title="Trainer or therapist">

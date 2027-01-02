@@ -12,7 +12,7 @@ color back. Everything else is in one tray at the foot. Only with `&report=2` in
 | `start.tsx` | The ways to begin: Coach, the top of a sheet, the pause sheet, Help. Each draws nothing without `&report=2` |
 | `words.ts` | The words, and every line of what would go, made from the packet itself |
 | `page.web.ts` | What only a browser needs: focus, `inert`, Escape, the keyboard's room |
-| `moments.ts` | `&step=` for each moment: `point marked whole low list where elsewhere find write hurt two check details sent close`. `&mark=<codes>` chooses the parts, `&wrote=<words>` the words |
+| `moments.ts` | `&step=` for each moment: `point marked whole low list where elsewhere find write hurt two check shown sent close`. `&mark=<codes>` chooses the parts, `&wrote=<words>` the words |
 
 - The app under a held screen stays mounted and running. It is only out of reach, so a rest or a workout goes on, and the tray says so.
 - Started from Coach, Coach closes for the picture unless someone has already talked with it.

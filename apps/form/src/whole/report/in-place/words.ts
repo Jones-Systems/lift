@@ -31,6 +31,6 @@ export function everyLine(packet: Packet): { title: string; lines: string[] }[] 
   return [
     { title: 'Your words', lines: [packet.words || 'None'] },
     ...packet.pages.map((p) => ({ title: p.title, lines: [`Page name: ${p.screen}`, ...(p.whole ? ['Marked: the whole page'] : p.spots.map((s, i) => `Mark ${i + 1}: ${s.label}${s.code ? ` (${s.code})` : ''}, ${box(s)}`)), p.picture ? 'The picture, as shown' : 'No picture'] })),
-    { title: 'About your phone', lines: packet.details ? detailLines(packet.details).map(([a, b]) => `${a}: ${b}`) : ['Nothing'] },
+    { title: 'About your phone', lines: detailLines(packet.details).map(([a, b]) => `${a}: ${b}`) },
   ];
 }

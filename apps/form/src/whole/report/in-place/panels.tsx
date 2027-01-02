@@ -1,17 +1,16 @@
 // What the tray holds at each moment.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
-import { plural } from '../../core/facts';
 import type { Live } from '../../core/types';
-import { Button, Buttons, Chip, Chips, Field, Icon, IconButton, Row, Rows, Segments, Stack, Tap, Toggle, Txt } from '../../kit';
+import { Button, Buttons, Chip, Chips, Field, Icon, IconButton, Row, Rows, Tap, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { clock } from '../../areas/workout/parts';
-import { MOST_PAGES, type Details, type Packet, type Page, type Report } from '../report';
+import { MOST_PAGES, type Packet, type Page, type Report } from '../report';
 import type { Part } from '../shot';
 import { BarPicture } from './Bar';
 import { named } from './still';
 import { sizes } from './tokens';
-import { detailLines, everyLine, marked, saidMarks, soundsHurt } from './words';
+import { everyLine, marked, saidMarks, soundsHurt } from './words';
 
 /** The picture is still, the workout is not. This line moves, so nobody wonders. */
 export function StillGoing({ live, brief }: { live: Live; /** One plain line. */ brief?: boolean }) {
@@ -67,19 +66,16 @@ export function Where({ last, onLast, onBack }: { onBack?: () => void; /** The p
     {last ? <Button kind="quiet" icon="arrow-left" testID="where-last" label={`Go back to ${last}`} onPress={onLast} /> : null}{onBack ? <Button kind="plain" small testID="where-back" label="Back to my report" onPress={onBack} /> : null}</>;
 }
 
-/** Exactly what goes, before it goes. */
-export function Checking({ report, packet, at, details, onEdit, onLook, onPicture, onDetails }: { report: Report; packet: Packet | null; at: string; details: Details; onEdit: () => void; /** The tray hides the picture, so this lowers it. */ onLook?: () => void; onPicture: (page: string) => void; onDetails: (yes: boolean) => void }) {
-  const styles = useStyles(), { roomy } = useLook(), [all, setAll] = useState(false), yes = report.details === true;
+/** One look at exactly what goes, before it goes. */
+export function Checking({ report, packet, at, onEdit, onLook }: { report: Report; packet: Packet | null; at: string; onEdit: () => void; /** The tray hides the picture, so this lowers it. */ onLook?: () => void }) {
+  const styles = useStyles(), [all, setAll] = useState(false);
   return <>
     {onLook ? <Button small kind="quiet" icon="eye" testID="look-picture" label="Look at the picture" onPress={onLook} /> : null}
     <View style={styles.card}><View style={styles.cardHead}><Txt role="bodyStrong" style={styles.grow}>Your words</Txt><Button small kind="plain" label="Change" spoken="Change your words" testID="edit-words" onPress={onEdit} /></View><Txt testID="goes-words" style={styles.cardEnd}>{report.words.trim()}</Txt></View>
     {(packet?.pages ?? []).map((p, i) => { const own = report.pages[i]; return own ? <View key={own.id} style={[styles.card, report.pages.length > 1 && own.id === at && styles.cardOn]}>
-      <View style={styles.cardEnd}><Txt role="bodyStrong" style={styles.cardTop}>{p.title}</Txt>{p.whole ? <Txt>The whole page</Txt> : p.spots.map((s, n) => <Txt key={n}>{`${n + 1}. ${s.label}`}</Txt>)}{!p.whole && !p.spots.length ? <Txt tone="soft">Nothing is marked on it</Txt> : null}</View>
-      {own.shot.uri ? <Toggle testID={`picture-${p.screen}`} title="Send the picture" sub={own.noPicture ? 'It stays on your phone' : `${own.covers.length ? `${plural(own.covers.length, 'place')} covered` : 'Nothing is covered'}. We can miss things, so look it over.`} on={!own.noPicture} onChange={() => onPicture(own.id)} /> : <Txt tone="soft" style={styles.cardEnd}>No picture. This phone couldn’t take one.</Txt>}
+      <View style={styles.cardEnd}><Txt role="bodyStrong" style={styles.cardTop}>{p.title}</Txt>{p.whole ? <Txt>The whole page</Txt> : p.spots.map((s, n) => <Txt key={n}>{`${n + 1}. ${s.label}`}</Txt>)}{!p.whole && !p.spots.length ? <Txt tone="soft">Nothing is marked on it</Txt> : null}{own.shot.uri ? null : <Txt tone="soft">No picture. This phone couldn’t take one.</Txt>}</View>
     </View> : null; })}
-    <View style={styles.card}><Stack gap="s8" style={styles.cardAll}><Txt role="bodyStrong">Add these details about your phone?</Txt><Txt role="meta" tone="soft">They can help us find the problem.</Txt>
-      <View style={styles.details}>{detailLines(details).map(([a, b]) => <View key={a} style={roomy ? undefined : styles.detail}><Txt role="meta" tone="soft" style={roomy ? undefined : styles.detailName}>{a}</Txt><Txt role="meta" style={styles.shrink}>{b}</Txt></View>)}</View>
-      <Segments label="Add details about your phone" testID="details" value={(report.details === null ? '' : yes ? 'yes' : 'no') as 'yes' | 'no'} options={[{ id: 'no', label: 'Leave out' }, { id: 'yes', label: 'Add them' }]} onChange={(id) => onDetails(id === 'yes')} /></Stack></View>
+    <Txt role="meta" tone="soft" testID="phone-goes">Details about your phone go too, so we can find the problem.</Txt>
     <View style={styles.card}><Row testID="every-line" title="Every line that goes" open={all} onPress={() => setAll(!all)} />{all && packet ? <EveryLine packet={packet} /> : null}</View>
   </>;
 }
@@ -98,7 +94,7 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   wider: { alignSelf: 'flex-start', marginLeft: space.s48, marginTop: -space.s8 },
   choice: { minHeight: size.target, borderRadius: size.radius, paddingHorizontal: space.s4, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, backgroundColor: c.quiet }, on: { backgroundColor: c.chosen },
   list: { backgroundColor: c.panel, borderRadius: size.card, borderWidth: size.line, borderColor: c.line, overflow: 'hidden' }, listRow: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s16, paddingVertical: space.s8 }, box: { width: size.icon + space.s4, height: size.icon + space.s4, borderRadius: space.s8, ...sizes.thin, borderColor: c.soft, alignItems: 'center', justifyContent: 'center' }, boxOn: { backgroundColor: c.action, borderColor: c.action },
-  card: { backgroundColor: c.panel, borderRadius: size.card, borderWidth: size.line, borderColor: c.line, overflow: 'hidden' }, cardOn: { borderColor: c.action }, cardHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.s16, paddingRight: space.s8, minHeight: size.button }, cardName: { flex: 1, minWidth: 0, minHeight: size.target, flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', justifyContent: 'space-between', paddingRight: space.s8 }, cardEnd: { paddingHorizontal: space.s16, paddingBottom: space.s12 }, cardTop: { paddingTop: space.s12 }, cardAll: { padding: space.s16 },
+  card: { backgroundColor: c.panel, borderRadius: size.card, borderWidth: size.line, borderColor: c.line, overflow: 'hidden' }, cardOn: { borderColor: c.action }, cardHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.s16, paddingRight: space.s8, minHeight: size.button }, cardName: { flex: 1, minWidth: 0, minHeight: size.target, flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', justifyContent: 'space-between', paddingRight: space.s8 }, cardEnd: { paddingHorizontal: space.s16, paddingBottom: space.s12 }, cardTop: { paddingTop: space.s12 },
   markRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s16, paddingRight: space.s8, minHeight: size.target }, number: { ...sizes.number, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
-  details: { paddingVertical: space.s4 }, detail: { flexDirection: 'row', gap: space.s12 }, detailName: { width: size.tabs + space.s12 }, lines: { gap: space.s12, paddingHorizontal: space.s16, paddingBottom: space.s16 }, sentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s12 }, sent: { borderRadius: size.small, overflow: 'hidden', borderWidth: size.line, borderColor: c.line }, sentPicture: { backgroundColor: c.quiet },
+  lines: { gap: space.s12, paddingHorizontal: space.s16, paddingBottom: space.s16 }, sentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s12 }, sent: { borderRadius: size.small, overflow: 'hidden', borderWidth: size.line, borderColor: c.line }, sentPicture: { backgroundColor: c.quiet },
 }));

@@ -26,6 +26,7 @@ const helps = (a: Answer) => !!a.stop || !!a.links?.some((x) => x.stop);
 /** The talk so far, kept while the app is open. It is not one of the facts, so Undo never takes back what was said. */
 const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
+export const talkWith = (owner: object): readonly Turn[] => talks.get(owner) ?? [];
 
 export function Coach() {
   const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), height = useWindowDimensions().height - useRoom(), report = useReport(), [about, keepAbout] = mine('coach', aboutStart);

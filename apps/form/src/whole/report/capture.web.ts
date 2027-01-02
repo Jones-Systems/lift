@@ -75,6 +75,8 @@ function stretch(long: Scroller, copy: HTMLElement) {
 
 /* ---------------- what can be pointed at ---------------- */
 
+/** Someone's own video, live, playing or a still from it. Screens name that place `film`. */
+const FILM = 'video,[data-testid="film"]';
 const PRESS = ['button', 'tab', 'link', 'switch', 'checkbox', 'radio', 'menuitem', 'slider', 'adjustable'];
 /** The words that show, piece by piece. The copy is not painted, so `innerText` has nothing to say. */
 function visible(el: Element): string {
@@ -96,18 +98,20 @@ function partsOf(copy: HTMLElement): Part[] {
     if (el.getAttribute('data-testid') === 'chrome-status') return;
     const text = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && !!n.textContent?.trim()), at = (order += 1), css = getComputedStyle(el), r = text ? spread(el) : el.getBoundingClientRect(), box = meet({ x: r.x - base.x, y: r.y - base.y, w: r.width, h: r.height }, clip);
     const hidden = el.getAttribute('aria-hidden') === 'true', layer = hidden && !!el.querySelector('[role],[data-testid]');
-    const role = el.getAttribute('role') ?? '', tag = el.tagName.toLowerCase(), press = PRESS.includes(role), field = tag === 'input' || tag === 'textarea', picture = !layer && (role === 'img' || role === 'image' || tag === 'img' || tag === 'svg' || (hidden && !!el.querySelector('img,svg,canvas')));
+    const role = el.getAttribute('role') ?? '', tag = el.tagName.toLowerCase(), press = PRESS.includes(role), field = tag === 'input' || tag === 'textarea', film = el.matches(FILM), holds = !film && !!el.querySelector(FILM), picture = film || (!layer && !holds && (role === 'img' || role === 'image' || tag === 'img' || tag === 'svg' || (hidden && !!el.querySelector('img,svg,canvas'))));
     const solid = !clear(css.backgroundColor), card = solid && parseFloat(css.borderTopLeftRadius) >= 8;
     if (solid && box.w > 0 && box.h > 0) solids.push({ at, box });
-    const kind: Part['kind'] | null = press && box.h >= 140 && el.querySelector('canvas') ? 'picture' : press ? 'button' : field ? 'field' : pressed && !picture ? null : picture ? 'picture' : text ? 'words' : card ? 'group' : null;
+    const kind: Part['kind'] | null = film || (press && !holds && box.h >= 140 && el.querySelector('canvas')) ? 'picture' : press ? 'button' : field ? 'field' : pressed && !picture ? null : picture ? 'picture' : text ? 'words' : card ? 'group' : null;
     let next = up, mine: (Part & { end: number }) | null = null;
-    if (kind && box.w >= (kind === 'picture' ? 32 : kind === 'words' ? 6 : 16) && box.h >= (kind === 'picture' ? 32 : 10) && box.w * box.h < all * 0.85) {
+    // Film always counts, however small, large or covered by its own button, so nothing of it is missed.
+    if (film && box.w > 0 && box.h > 0) { mine = { ...box, id: parts.length, up, kind: 'picture', label: 'Your video', film: true, end: at, ...(behind || layer ? { behind: true } : null) }; parts.push(mine); }
+    else if (kind && box.w >= (kind === 'picture' ? 32 : kind === 'words' ? 6 : 16) && box.h >= (kind === 'picture' ? 32 : 10) && box.w * box.h < all * 0.85) {
       const around = up === null ? null : parts[up], same = !!around && Math.abs(around.w - box.w) < 6 && Math.abs(around.h - box.h) < 6;
       const label = nameFor(el) || (field ? el.getAttribute('placeholder') ?? 'A box to type in' : kind === 'picture' ? 'Picture' : kind === 'group' ? 'This part' : kind === 'button' ? 'A button' : '');
       const seen = kind === 'group' ? '' : visible(el);
       // A card around a single row is that row: it takes the row's name and its words.
       if (same && around.kind === 'group' && kind !== 'group' && label) Object.assign(around, { kind, label, ...(seen && seen !== label ? { shows: seen } : null), ...(el.getAttribute('data-testid') ? { code: el.getAttribute('data-testid')! } : null) });
-      if (!same && label) { next = parts.length; mine = { ...box, id: next, up, kind, label, ...(seen && seen !== label ? { shows: seen } : null), end: at, ...(el.getAttribute('data-testid') ? { code: el.getAttribute('data-testid')! } : null), ...(role === 'heading' ? { heading: true } : null), ...(role === 'slider' || role === 'adjustable' ? { amount: true } : null), ...(behind || layer ? { behind: true } : null) }; parts.push(mine); }
+      if (!same && label) { next = parts.length; mine = { ...box, id: next, up, kind, label, ...(seen && seen !== label ? { shows: seen } : null), end: at, ...(el.getAttribute('data-testid') ? { code: el.getAttribute('data-testid')! } : null), ...(field && (el as HTMLInputElement).value ? { filled: true } : null), ...(tag === 'input' && ((el as HTMLInputElement).type === 'password' || /^(cc-|one-time-code|current-password|new-password)/.test(el.getAttribute('autocomplete') ?? '')) ? { secret: true } : null), ...(role === 'heading' ? { heading: true } : null), ...(role === 'slider' || role === 'adjustable' ? { amount: true } : null), ...(behind || layer ? { behind: true } : null) }; parts.push(mine); }
     }
     const inner = css.overflow !== 'visible' ? box : clip, within = pressed || (press && box.h < 140);
     if (kind !== 'picture' && !picture && inner.w > 0 && inner.h > 0) for (const child of Array.from(el.children)) visit(child, inner, next, within, behind || layer);
@@ -118,7 +122,7 @@ function partsOf(copy: HTMLElement): Part[] {
   const shown = (p: Part & { end: number }): Box | null => {
     let box: Box = p;
     for (const { at, box: over } of solids) {
-      if (at <= p.end) continue;
+      if (at <= p.end) continue; if (p.film && !(over.x <= box.x && over.y <= box.y && over.x + over.w >= box.x + box.w && over.y + over.h >= box.y + box.h)) continue;
       const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
       if (over.x <= box.x + 1 && over.x + over.w >= box.x + box.w - 1 && over.y > box.y && over.y < box.y + box.h && over.y + over.h >= box.y + box.h - 1) { box = { ...box, h: over.y - box.y }; if (box.h < 8) return null; }
       else if (mid.x > over.x && mid.x < over.x + over.w && mid.y > over.y && mid.y < over.y + over.h) return null;
@@ -164,6 +168,7 @@ export async function takePicture(length: Length = 'view'): Promise<Shot | null>
 export async function paintOver(shot: Shot, places: readonly Box[], color: string): Promise<string> {
   if (!places.length) return shot.uri;
   const img = await load(shot.uri), { page, pen } = sheetOf(shot.w, shot.h); pen.drawImage(img, 0, 0, shot.w, shot.h); pen.fillStyle = color;
-  for (const p of places) { pen.beginPath(); pen.roundRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4, 8); pen.fill(); }
+  // Rounder than this, and the very corners of the place would show.
+  for (const p of places) { pen.beginPath(); pen.roundRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4, 4); pen.fill(); }
   return page.toDataURL('image/png');
 }

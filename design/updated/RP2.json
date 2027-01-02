@@ -11,11 +11,14 @@
     "While you look for the page, the app moves down a little to make room for the bar. So the bar never covers the tabs, Coach, a set or a button.",
     "Ways to start: Coach on every screen that has it, a small button at the top of every sheet, the pause sheet, and Help. Screens without Coach have a small button of their own.",
     "Pull the tray down to see what’s under it, or scroll up until everything is clear of it. You can also pick parts from a list.",
-    "Changed your mind? Take away a spot, remove a page and undo that, add up to five pages, or stop looking and get back what you had. Closing asks first.",
-    "Things that may be private, and other people’s names, start covered. You can cover more, uncover them, or leave the picture out. Details about your phone go only if you say yes.",
+    "Tap something to mark it, and tap it again, or its number, to unmark it. You can also remove a page and undo that, add up to five pages, or stop looking and get back what you had. Closing asks first.",
+    "Only chats start hidden. Names, workouts and the weights you lift show. Each hidden part has an eye with a line through it: press it to show that part, and press it again to hide it. Before you send, you can tap anything else to hide it too.",
+    "Body weight, symptoms, body pictures and notes about pain still start hidden, until you decide. Passwords and card numbers are always hidden, with no eye.",
+    "Your workout video is never in a report, and neither is a still from it. The place where it shows is always covered, with no eye, and says “Your video stays on your phone”. The words and numbers around it stay.",
+    "Details about your phone always go. One quiet line says so. There is one look at everything before you send, and no other questions.",
     "What is a sample: nothing is sent anywhere. The last screen says so, and shows exactly what would have gone.",
     "In the real phone app, this can be built. It needs a small free picture part and a new build. It does not need to ask for permission to take a picture of Form itself. Nobody has tried it on a phone yet.",
-    "What the phone can’t do: the phone’s own screens, such as permission questions or Apple Health, can’t be in the picture. A live camera view or a playing video may come out blank.",
+    "What the phone can’t do: the phone’s own screens, such as permission questions or Apple Health, can’t be in the picture.",
     "To really send reports, Form also needs a place to receive them, someone who reads them, and a choice of how long they are kept."
   ],
   "build": {
@@ -43,6 +46,18 @@
     {
       "title": "The whole page",
       "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=whole"
+    },
+    {
+      "title": "On People, only the chats are hidden",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=people&step=point"
+    },
+    {
+      "title": "Press the eye, and that chat shows",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=people&step=shown"
+    },
+    {
+      "title": "A page with your video: it is always covered",
+      "path": "?gallery=1&page=app&chrome=0&report=2&at=align-check&step=point"
     },
     {
       "title": "The tray pulled down, to see what’s under it",
@@ -73,7 +88,7 @@
       "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=hurt"
     },
     {
-      "title": "Exactly what goes, before it goes",
+      "title": "One look at what goes, before it goes",
       "path": "?gallery=1&page=app&chrome=0&report=2&at=today&step=check"
     },
     {
@@ -97,7 +112,7 @@
       "path": "?gallery=1&page=app&chrome=0&report=2&at=pause"
     },
     {
-      "title": "Over an open sheet, with private things tinted",
+      "title": "Over an open sheet: body weight starts hidden",
       "path": "?gallery=1&page=app&chrome=0&report=2&at=weigh&step=point"
     },
     {

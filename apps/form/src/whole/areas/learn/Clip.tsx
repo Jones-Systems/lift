@@ -25,7 +25,7 @@ export function Recorder({ testID, move, onBack, onKeep }: { testID: string; mov
   useEffect(() => { if (state !== 'on') return undefined; const timer = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(timer); }, [state]);
   useEffect(() => { if (secs >= LONGEST) setState('done'); }, [secs]);
   const clock = `0:${String(secs).padStart(2, '0')}`;
-  return <Cover testID={testID} id={move} playing={state !== 'done'} onBack={onBack} over={<>{can ? <Frame /> : null}{state === 'on' ? <View style={styles.live}><View style={styles.dot} /><Txt role="bodyStrong" digits>{clock}</Txt></View> : null}</>}
+  return <Cover film testID={testID} id={move} playing={state !== 'done'} onBack={onBack} over={<>{can ? <Frame /> : null}{state === 'on' ? <View style={styles.live}><View style={styles.dot} /><Txt role="bodyStrong" digits>{clock}</Txt></View> : null}</>}
     footer={!can ? <><Button testID="camera-allow" icon="camera" label="Turn on the camera" onPress={allow} /><Button kind="plain" label="No clip" onPress={onBack} /></>
       : state === 'ready' ? <Button testID="clip-start" icon="camera" label="Record" onPress={() => { setSecs(0); setState('on'); }} /> : state === 'on' ? <Button testID="clip-stop" label="Stop" onPress={() => setState('done')} />
       : <><Button testID="clip-keep" label="Keep it" onPress={() => onKeep(Math.max(1, secs))} /><Button kind="plain" label="Record again" onPress={() => { setSecs(0); setState('ready'); }} /></>}>
@@ -37,13 +37,13 @@ export function Recorder({ testID, move, onBack, onKeep }: { testID: string; mov
 /** A kept clip, small. Opens it. */
 export function ClipPic({ felt, move }: { felt: Felt; move: string }) {
   const { go } = useForm(), styles = useStyles();
-  return <Tap testID={`clip-${felt.id}`} label={`Your clip, ${sayDay(felt.date)}, ${felt.clip} seconds`} onPress={() => go('clip', { id: felt.id })}><Pic id={move} box={sizes.clip.width} playing={false} /><View style={styles.play}><Icon name="play" box={size.small} tone="onAction" /></View></Tap>;
+  return <Tap testID={`clip-${felt.id}`} label={`Your clip, ${sayDay(felt.date)}, ${felt.clip} seconds`} onPress={() => go('clip', { id: felt.id })}><View testID="film"><Pic id={move} box={sizes.clip.width} playing={false} /></View><View style={styles.play}><Icon name="play" box={size.small} tone="onAction" /></View></Tap>;
 }
 export function ClipSheet({ p }: { p: Params }) {
   const { back } = useForm(), styles = useStyles(), [kept, keep] = useLearn(), x = kept.felt.find((y) => y.id === p.id), thing = x && thingOf(kept, x.of); if (!x?.clip) return <SheetBody><Empty title="This clip is deleted" /></SheetBody>;
   const drop = () => { back(); keep({ felt: kept.felt.map((y) => (y === x ? { ...y, clip: undefined } : y)) }, 'Clip deleted.'); };
   return <SheetBody testID="clip-sheet" footer={<Button kind="stop" icon="trash-2" testID="clip-delete" label="Delete this clip" onPress={drop} />}>
-    <View style={styles.view}><Person id={thing?.move ?? x.of} /></View><View style={styles.words}><Txt role="bodyStrong">{`${thing?.name ?? nameOf(x.of)}, ${shortDate(x.date)}`}</Txt><Txt tone="soft">{[x.feel && feelName(x.feel), x.words].filter(Boolean).join('. ')}</Txt><Txt role="meta" tone="soft">Only on this phone. Sample picture.</Txt></View></SheetBody>;
+    <View testID="film" style={styles.view}><Person id={thing?.move ?? x.of} /></View><View style={styles.words}><Txt role="bodyStrong">{`${thing?.name ?? nameOf(x.of)}, ${shortDate(x.date)}`}</Txt><Txt tone="soft">{[x.feel && feelName(x.feel), x.words].filter(Boolean).join('. ')}</Txt><Txt role="meta" tone="soft">Only on this phone. Sample picture.</Txt></View></SheetBody>;
 }
 const useStyles = makeStyles(({ c, short, roomy }) => ({
   frame: { position: 'absolute', ...sizes.frame }, corner: { position: 'absolute', ...sizes.corner, borderColor: c.ink }, tl: { top: 0, left: 0, borderTopWidth: sizes.cornerLine, borderLeftWidth: sizes.cornerLine, borderTopLeftRadius: size.small }, tr: { top: 0, right: 0, borderTopWidth: sizes.cornerLine, borderRightWidth: sizes.cornerLine, borderTopRightRadius: size.small }, bl: { bottom: 0, left: 0, borderBottomWidth: sizes.cornerLine, borderLeftWidth: sizes.cornerLine, borderBottomLeftRadius: size.small }, br: { bottom: 0, right: 0, borderBottomWidth: sizes.cornerLine, borderRightWidth: sizes.cornerLine, borderBottomRightRadius: size.small },

@@ -12,8 +12,8 @@ import { Arrive, Button, IconButton, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { RoomContext } from '../../place';
 import { takePicture } from '../capture';
-import { otherNames } from '../names';
-import { emptyReport, MOST_PAGES, newPage, packetOf, toggleCover, toggleSpot, withPage, type Packet, type Page, type Report } from '../report';
+import { chatWords } from '../chat';
+import { emptyReport, flipCover, MOST_PAGES, newPage, packetOf, toggleCover, toggleSpot, withPage, wordless, type Cover, type Packet, type Page, type Report, type Spot } from '../report';
 import { partsAt, type Box, type Shot } from '../shot';
 import { asked } from './address';
 import { Bar, FirstLine } from './Bar';
@@ -57,11 +57,11 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
   const hold = useCallback(async (before?: () => void, pauseFor = 60, instead?: string) => {
     setMode('taking'); before?.(); await wait(pauseFor + 90);
     const shot = await takePicture('page').catch(() => null), { screen, title, under } = nowShown(now.current.nav, now.current.first);
-    const none: Shot = { uri: '', x: 0, y: 0, w: width, h: height, parts: [], seen: { top: 0, height } }, made: Page = { ...newPage(shot ?? none, screen, title, under, otherNames(now.current)), ...(shot ? null : { noPicture: true, whole: true }) };
+    const none: Shot = { uri: '', x: 0, y: 0, w: width, h: height, parts: [], seen: { top: 0, height } }, made: Page = { ...newPage(shot ?? none, screen, title, under, chatWords(now.current, coach)), ...(shot ? null : { noPicture: true, whole: true }) };
     // A page nobody marked was the wrong page, so the new one takes its place.
     setReport((was) => ({ ...was, pages: [...was.pages.filter((p) => marked(p) && p.id !== instead), made] })); setAt(made.id); setMode('held'); show(shot ? 'point' : 'write'); setTold(shot ? `${title} is held still. Choose what is wrong.` : 'This phone could not take a picture. You can still tell us in words.');
     return made;
-  }, [height, width, show]);
+  }, [coach, height, width, show]);
   const start = useCallback((from: From = 'here') => {
     const { mode: on, nav: n } = now.current; if (on === 'taking' || on === 'held') return undefined;
     if (from === 'elsewhere') { if (on === 'find') { setTold('Go to the page with the problem, then press Report this page.'); return undefined; } setMode('held'); show('where'); return undefined; }
@@ -77,24 +77,28 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
   /* ---------------- marking, covering and sending ---------------- */
   const change = useCallback((id: string, make: (p: Page) => Page) => { setGone(null); setReport((was) => withPage(was, id, make)); }, []);
   const mark = (p: Page, part: Box & { label: string; code?: string }) => { const next = toggleSpot(p, part), on = next.spots.length > p.spots.length; change(p.id, () => next); setTold(`${on ? 'Marked' : 'Not marked any more'}: ${part.label}. ${next.spots.length} marked.`); };
-  const point = (x: number, y: number) => {
-    if (!page) return; if (panel === 'check') { const part = partsAt(page.shot, x, y)[0], had = page.covers.find((k) => x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h), box = had ?? part; if (!box || page.noPicture) return; change(page.id, (p) => toggleCover(p, box)); setTold(had ? 'Uncovered.' : `Covered: ${part.label}.`); return; }
-    if (panel === 'point' || panel === 'write') { mark(page, aim(page, x, y)); if (panel === 'write') show('point'); }
+  const eye = (k: Cover) => { if (!page) return; change(page.id, (p) => flipCover(p, k.id)); setTold(k.film ? 'Your video stays on your phone.' : k.never ? 'Passwords and card numbers never go.' : k.shown ? 'Hidden again.' : 'Shown. It goes with the picture.'); };
+  const point = (x: number, y: number, on?: Spot) => {
+    if (!page) return; if (panel === 'check') { const over = page.covers.find((k) => x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h), part = partsAt(page.shot, x, y)[0]; if (page.noPicture) return; if (over) eye(over); else if (part) { change(page.id, (p) => toggleCover(p, part)); setTold(`Hidden: ${part.label}.`); } return; }
+    if (panel === 'point' || panel === 'write') { mark(page, on ?? aim(page, x, y)); if (panel === 'write') show('point'); }
   };
-  const text = s.prefs.text, [when, setWhen] = useState(() => new Date()), details = useMemo(() => detailsNow(width, height, text, when), [width, height, text, when]), cover = c.stageDeep;
+  const text = s.prefs.text, [when, setWhen] = useState(() => new Date()), details = useMemo(() => detailsNow(width, height, text, when), [width, height, text, when]), cover = c.soft;
   useEffect(() => { if (panel !== 'check' || mode !== 'held') return undefined; let old = false; void packetOf(report, details, cover).then((p) => { if (!old) setPacket(p); }); return () => { old = true; }; }, [panel, mode, report, details, cover]);
+  // The last look opens at what is marked, above the tray.
+  const shownAt = panel === 'check' && mode === 'held' ? page?.id : undefined, spot = useRef<Box | undefined>(undefined); spot.current = page?.spots[0] ?? page?.covers[0];
+  useEffect(() => { if (!shownAt) return undefined; const timer = setTimeout(() => { if (spot.current) board.current?.show(spot.current); }, 400); return () => clearTimeout(timer); }, [shownAt]);
   const check = () => { setWhen(new Date()); show('check'); }, send = async () => { const made = await packetOf(report, details, cover); setSent(made); setMode('sent'); focusOn('tray-title'); setTold('Thank you. This is a sample, so nothing was really sent.'); };
   const close = () => { if (mode === 'sent' || !anything(report)) end(); else { setAsking(panel); show('close'); } };
   useEscape(() => { if (mode === 'sent') end(); else if (mode === 'held') { if (panel === 'point') close(); else if (panel === 'where' && !page) end(); else if (panel === 'check') show('write'); else show(panel === 'where' || panel === 'close' ? asking : 'point'); } });
 
   // A moment an address asks for, reached by the same steps a person takes.
-  const look = (p: Box) => { if (p.y + p.h - (page?.shot.seen.top ?? 0) > height - lift) board.current?.show(p); }, began = useRef(false), steps = { look, ask, start, hold, find, show, change, setReport, setLow, check, send, go, report: () => now.current.report }, latest = useRef(steps); latest.current = steps;
+  const look = (p: Box) => { if (p.y + p.h - (page?.shot.seen.top ?? 0) > height - lift) board.current?.show(p); }, began = useRef(false), steps = { look, ask, start, hold, find, show, change, setReport, setLow, check, send, go, eye, report: () => now.current.report }, latest = useRef(steps); latest.current = steps;
   // An address that opens a moment says so from the start, because the picture takes a little while.
   const [due, setDue] = useState(!!ask.step && ask.step !== 'find');
   useEffect(() => { if (began.current || !ask.step) return; began.current = true; void moment(() => latest.current).finally(() => setDue(false)); }, [ask.step]);
 
-  const count = page?.spots.length ?? 0, title = { point: page?.whole ? 'Whole page marked' : count ? `${count} ${count === 1 ? 'spot' : 'spots'} marked` : 'Tap what’s wrong', list: 'Pick from a list', write: 'What’s wrong?', where: 'Where is the problem?', check: low ? 'Tap to cover or uncover' : 'This is what goes', close: 'Throw this report away?' }[panel];
-  const sub = { point: count ? `“${page!.spots.at(-1)!.label}” ${count > 1 ? 'and more. ' : 'is marked. '}Tap again to undo.` : page?.covers.length ? 'A still picture to mark. Tinted parts may be private, so they go covered.' : 'A still picture. Taps only mark it.', list: `The parts of ${page?.title ?? ''}, from the top`, write: undefined, where: undefined, check: page?.noPicture || !page?.shot.uri ? undefined : 'Tap the picture to cover something private, or to uncover it.', close: 'Your marks and words would be gone.' }[panel];
+  const count = page?.spots.length ?? 0, title = { point: page?.whole ? 'Whole page marked' : count ? `${count} ${count === 1 ? 'spot' : 'spots'} marked` : 'Tap what’s wrong', list: 'Pick from a list', write: 'What’s wrong?', where: 'Where is the problem?', check: low ? 'Tap to hide or show' : 'This is what goes', close: 'Throw this report away?' }[panel];
+  const sub = { point: count ? `${wordless(page!, page!.spots.at(-1)!) ? 'A hidden part' : `“${page!.spots.at(-1)!.label}”`} ${count > 1 ? 'and more. ' : 'is marked. '}Tap again to undo.` : page?.covers.some((k) => !k.never) ? 'Taps only mark it. Press an eye to show what is hidden.' : 'A still picture. Taps only mark it.', list: `The parts of ${page?.title ?? ''}, from the top`, write: undefined, where: undefined, check: page?.noPicture || !page?.shot.uri ? undefined : page.covers.some((k) => !k.never) ? 'Press an eye to show or hide that part. Tap anything else to hide it too.' : 'Tap anything on the picture to hide it.', close: 'Your marks and words would be gone.' }[panel];
   const lower = panel === 'write' || panel === 'list' ? () => show('point') : panel === 'point' || panel === 'check' ? () => setLow(true) : undefined, ready = !!page && marked(page), raise = low ? () => setLow(false) : panel === 'point' && ready ? () => show('write') : undefined;
   const many = page && (panel === 'point' || panel === 'check' || panel === 'list') ? <PageChips report={report} at={page.id} onPick={(id) => { setAt(id); setGlow(null); }} /> : null, going = live && (panel === 'point' || panel === 'write') ? <StillGoing live={live} /> : null;
   const inside = !page && panel !== 'where' ? null : panel === 'point' ? <>{going}{many}<Pointing page={page} more={report.pages.some(marked)} full={report.pages.length >= MOST_PAGES} onList={() => show('list')} onWhole={() => { change(page.id, (p) => ({ ...p, whole: !p.whole, spots: [] })); setTold(page.whole ? 'Not marked any more.' : 'The whole page is marked.'); }} onElse={elsewhere} coach={hid && !marked(page)} onCoach={() => { setHid(false); void hold(() => coach(true), 500, page.id); }} /></>
@@ -104,7 +108,7 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
           onDrop={(id) => { const was = report, title = was.pages.find((p) => p.id === id)?.title ?? 'The page'; setReport({ ...was, pages: was.pages.filter((p) => p.id !== id) }); setGone({ title, was }); setTold(`${title} was removed from the report.`); }}
           wider={(() => { const spot = page.spots.at(-1), up = spot && around(page.shot, spot); return up ? () => change(page.id, (p) => toggleSpot({ ...p, spots: p.spots.filter((x) => x.id !== spot.id) }, up)) : undefined; })()} /></>
         : panel === 'where' ? <Where onBack={page ? () => show(asking === 'where' ? 'point' : asking) : undefined} last={!page && last && HELPING.includes(top.name) ? last.title : undefined} onLast={toLast} />
-          : panel === 'check' ? <>{many}<Checking report={report} packet={packet} at={page.id} details={details} onEdit={() => show('write')} onLook={roomy || short ? () => setLow(true) : undefined} onPicture={(id) => { setAt(id); change(id, (p) => ({ ...p, noPicture: !p.noPicture })); }} onDetails={(yes) => { setReport((was) => ({ ...was, details: yes })); setTold(yes ? 'The details about your phone go too.' : 'The details about your phone are left out.'); }} /></> : null;
+          : panel === 'check' ? <>{many}<Checking report={report} packet={packet} at={page.id} onEdit={() => show('write')} onLook={roomy || short ? () => setLow(true) : undefined} /></> : null;
   const footer = panel === 'point' ? <Button testID="to-write" label={tiny ? 'Next' : 'Say what’s wrong'} disabled={!report.pages.some(marked)} onPress={() => show('write')} /> : panel === 'list' ? <Button testID="list-done" label="Done" onPress={() => show('point')} /> : panel === 'write' ? <Button testID="to-check" label={tiny ? 'Next' : 'Check what goes'} disabled={!report.words.trim() || !report.pages.some(marked)} onPress={check} />
     : panel === 'where' ? <Button testID="where-go" label={tiny ? 'OK' : 'OK, show me the app'} onPress={find} /> : panel === 'check' ? <Button testID="send" label="Send" disabled={!packet} onPress={() => void send()} /> : <Ask yes="Keep it" no="Throw it away" onYes={() => show(asking)} onNo={end} />;
   const alone = mode === 'off' && !s.first && !s.nav.sheet && !s.nav.coach && ALONE.includes(s.nav.covers.at(-1)?.name ?? ''), early = mode === 'off' && (s.first || (alone && short)), slot = mode === 'find' || early ? sizes.slot : 0;
@@ -115,7 +119,7 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
     {alone && !early ? <View style={styles.corner}><IconButton bare icon="bug" testID="report-corner" label="Report a problem here" onPress={() => void start('here')} /></View> : null}
     {mode === 'taking' || (due && mode === 'off') ? <View style={styles.fill} testID="taking"><Tray testID="report-taking" waiting title="Holding the screen still" sub="One moment" onHeight={() => undefined} /></View> : null}
     {mode === 'held' && page ? <View style={styles.held}>
-      <Board key={page.id} ref={board} page={page} packed={panel === 'check' ? packet?.pages[report.pages.indexOf(page)]?.picture ?? null : undefined} lift={lift} glow={glow} onPoint={point} onList={() => show('list')} label={`A still picture of ${page.title}. Press to pick parts from a list`} />
+      <Board key={page.id} ref={board} page={page} packed={panel === 'check' ? packet?.pages[report.pages.indexOf(page)]?.picture ?? null : undefined} lift={lift} glow={glow} onPoint={point} onEye={eye} onList={() => show('list')} label={`A still picture of ${page.title}. Press to pick parts from a list`} />
       <View pointerEvents="none" style={[styles.edge, page.whole && panel !== 'check' && styles.edgeOn]} /><View pointerEvents="none" style={styles.band} />
     </View> : null}
     {(mode === 'held' && !page) || mode === 'sent' ? <Pressable accessibilityLabel="Close" testID="report-scrim" onPress={end} style={styles.scrim} /> : null}
