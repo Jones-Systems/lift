@@ -1,0 +1,129 @@
+{
+  "code": "WA10",
+  "new": true,
+  "title": "Comes alive",
+  "state": "draft",
+  "summary": "Big numbers and a person who moves with everything you touch.",
+  "placeholders": false,
+  "changes": [
+    "One huge number leads each page, with a person who moves beside it.",
+    "Each wide section wakes up as you reach it: numbers count up and charts draw themselves.",
+    "Log a set and the green button rises to fill the screen. That is your rest, with the time, your next set and one cue at a time.",
+    "Today goes through your exercises by itself. Pick 20, 35 or 50 minutes, or swap the exercise you see.",
+    "The person is M6v2's own. Main muscles are red and helping ones are blue, with a line from each name to the muscle.",
+    "Plan is one week of tall columns. Tap a day to see it, or do it today.",
+    "Progress starts with one big number and four wide columns, then shows how much stronger you are at each exercise.",
+    "The Workout button opens a page where you pick today's workout, a quick one or the next one planned. It never starts anything by itself.",
+    "Still to come: the first questions, short sessions, goals, every movement, your group and the smaller pages."
+  ],
+  "style": "standard",
+  "has": [
+    "person",
+    "motion",
+    "coach"
+  ],
+  "choices": [
+    {
+      "id": "sections-wake",
+      "what": "Each wide section wakes up as you reach it: numbers count up and charts draw themselves",
+      "part": "motion"
+    },
+    {
+      "id": "big-numbers",
+      "what": "One huge number leads each page, and on Today the person stands right in front of it",
+      "part": "layout"
+    },
+    {
+      "id": "green-rest",
+      "what": "Log a set and the green button rises to fill the screen. That is your rest",
+      "part": "execution"
+    },
+    {
+      "id": "week-columns",
+      "what": "Plan is one week of tall columns that grow and move while you change your week",
+      "part": "idea"
+    }
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today"
+    },
+    {
+      "title": "Today on a rest day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today&state=off"
+    },
+    {
+      "title": "Today, when the workout is done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today&state=done"
+    },
+    {
+      "title": "Workout tab",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=ready"
+    },
+    {
+      "title": "Workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout"
+    },
+    {
+      "title": "Workout, the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=rest"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=timed"
+    },
+    {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=live"
+    },
+    {
+      "title": "Coach talks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=live-walk"
+    },
+    {
+      "title": "Finish",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=finish"
+    },
+    {
+      "title": "A movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=movement"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=plan"
+    },
+    {
+      "title": "Plan, another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=plan&state=friday"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=progress"
+    },
+    {
+      "title": "Progress for one movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=trend&id=goblet-squat"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=session"
+    },
+    {
+      "title": "Your week by body part",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=week-body"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=more"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today&coach="
+    }
+  ]
+}
