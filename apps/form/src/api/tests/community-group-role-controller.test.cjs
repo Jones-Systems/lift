@@ -225,3 +225,77 @@ test('controller resource account and mount teardown fence in-flight role respon
     assert.equal(mutations(f).length, 1);
   }
 });
+
+test('generic group commands guard against concurrent in-flight commands and observers without deadlocking on error', async () => {
+  const genericCommands = [
+    ['create', (c, key) => c.createGroup({ name: 'New', alias: 'Own', membershipDisclosureAccepted: true }, key), () => group()],
+    ['sharing', (c, key) => c.updateSharing(G, { flags: flags(), expectedRevision: 1 }, key), () => ({ revision: 2, flags: flags(), enabledAt: {} })],
+    ['ballot', (c, key) => c.setBallot(G, P, { choice: 'yes', expectedRevision: 0 }, key), () => ({
+      id: P, kind: 'friend', places: null, subjectMemberId: null, revision: 1, state: 'open',
+      expiresAt: '2026-10-09T12:00:00.000Z', electorateSize: 4, requiredYes: 3, ownBallot: 'yes', ballotRevision: 1,
+    })],
+  ];
+  for (const [kind, invoke, reply] of genericCommands) {
+    const f = await fixture(), c = f.controller; await prime(c);
+    let finish, observerChecked = false; const observerAttempts = [];
+    f.state.handler = () => new Promise(resolve => { if (!finish) finish = resolve; else resolve(reply()); });
+    c.subscribe(() => {
+      if (observerChecked || c.getSnapshot().command.status !== 'pending') return;
+      observerChecked = true;
+      for (const [otherKind, other] of genericCommands) observerAttempts.push(assert.rejects(other(c, `obs-${kind}-${otherKind}`), { code: 'community_intent_in_flight' }));
+      if (c.inspectIntent(`orig-${kind}`)) observerAttempts.push(assert.rejects(c.retry(`orig-${kind}`), { code: 'community_intent_in_flight' }));
+    });
+    const pending = invoke(c, `orig-${kind}`);
+    for (const [otherKind, other] of genericCommands) await assert.rejects(other(c, `concurrent-${kind}-${otherKind}`), { code: 'community_intent_in_flight' });
+    await assert.rejects(c.retry(`orig-${kind}`), { code: 'community_intent_in_flight' });
+    assert.equal(mutations(f).length, 1, kind);
+    finish(reply()); await pending; await Promise.all(observerAttempts);
+    assert.equal(c.getSnapshot().command.status, 'confirmed', kind);
+    // After a known rejection, commandInFlight must reset cleanly so the next command works.
+    f.state.handler = () => json({ error: { code: 'stale_revision' } }, 409);
+    await assert.rejects(invoke(c, `reject-${kind}`), { code: 'stale_revision' });
+    f.state.handler = () => reply();
+    await invoke(c, `after-reject-${kind}`);
+    assert.equal(c.getSnapshot().command.status, 'confirmed', kind);
+  }
+});
+
+test('generic group commands block same-target replacement commands while an unknown intent is unreconciled and allow same-key retry', async () => {
+  const genericCommands = [
+    ['create', (c, key) => c.createGroup({ name: 'New', alias: 'Own', membershipDisclosureAccepted: true }, key), () => group()],
+    ['sharing', (c, key) => c.updateSharing(G, { flags: flags(), expectedRevision: 1 }, key), () => ({ revision: 2, flags: flags(), enabledAt: {} })],
+    ['ballot', (c, key) => c.setBallot(G, P, { choice: 'yes', expectedRevision: 0 }, key), () => ({
+      id: P, kind: 'friend', places: null, subjectMemberId: null, revision: 1, state: 'open',
+      expiresAt: '2026-10-09T12:00:00.000Z', electorateSize: 4, requiredYes: 3, ownBallot: 'yes', ballotRevision: 1,
+    })],
+  ];
+  for (const [kind, invoke, reply] of genericCommands) {
+    const f = await fixture(), c = f.controller; await prime(c);
+    // Seed an earlier confirmed intent on the same target so retry(oldKey) is also tested against the unknown fence.
+    f.state.handler = () => reply();
+    await invoke(c, `earlier-${kind}`);
+    f.state.handler = () => { throw new Error('network lost'); };
+    await assert.rejects(invoke(c, `unknown-${kind}`), unknown);
+    const frozenCommand = c.getSnapshot().command;
+    assert.equal(c.inspectIntent(`unknown-${kind}`).state, 'unknown', kind);
+    const beforeCount = mutations(f).length;
+
+    await assert.rejects(
+      invoke(c, `different-${kind}`),
+      error => error instanceof ApiError && error.status === 409 && error.code === 'community_command_reconcile_required' && error.originalEffectUnknown,
+    );
+    await assert.rejects(
+      c.retry(`earlier-${kind}`),
+      error => error instanceof ApiError && error.status === 409 && error.code === 'community_command_reconcile_required' && error.originalEffectUnknown,
+    );
+    assert.equal(c.getSnapshot().command, frozenCommand, kind);
+    assert.equal(mutations(f).length, beforeCount, kind);
+
+    // Same-key retry succeeds and clears the unknown fence for subsequent commands.
+    f.state.handler = () => reply();
+    await c.retry(`unknown-${kind}`);
+    assert.equal(c.getSnapshot().command.status, 'confirmed', kind);
+    await invoke(c, `next-${kind}`);
+    assert.equal(c.getSnapshot().command.status, 'confirmed', kind);
+  }
+});

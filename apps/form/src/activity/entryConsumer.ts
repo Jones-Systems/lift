@@ -4,7 +4,7 @@ import type { DraftController, DraftState } from './drafts/controller';
 import { initialDraftState } from './drafts/controller';
 import { chooseExercise, confirmStructuredReview, freezeCaptureContext, replaceDraftExercise, resolveDraftIssue } from './drafts/model';
 import type { DraftResult } from './drafts/model';
-import { commandId, resourceId, sanitizePersonalExercise, sanitizeSchedule } from './drafts/validation';
+import { commandId, resourceId, sanitizeLoad, sanitizePersonalExercise, sanitizeSchedule } from './drafts/validation';
 import { localDateAt, validTimeZone } from './drafts/dates';
 import type { ResourceState } from './screens/model';
 
@@ -255,9 +255,30 @@ export class ActivityEntryConsumer {
     if (index < 0) throw new Error('draft_item_unavailable');
     const item = result.candidate.items[index];
     const unchanged = item.exercise.state === 'selected' && sameRef(item.exercise.ref, snapshot.ref);
-    if (!unchanged) result = this.state.draft.editTarget
-      ? replaceDraftExercise(result, itemId, resourceId(this.binding.activity.newSecureKey()), snapshot)
-      : chooseExercise(result, itemId, snapshot);
+    if (!unchanged) {
+      if (this.state.draft.editTarget) {
+        result = replaceDraftExercise(result, itemId, resourceId(this.binding.activity.newSecureKey()), snapshot);
+      } else {
+        const wasRun = item.exercise.state === 'selected' && item.exercise.snapshot.kind === 'run';
+        result = chooseExercise(result, itemId, snapshot);
+        if (snapshot.kind !== 'run') {
+          const updatedItem = result.candidate.items[index];
+          let loadValid = updatedItem.load.state === 'missing';
+          if (!loadValid) {
+            try { sanitizeLoad(updatedItem.load); loadValid = true; } catch { loadValid = false; }
+          }
+          result = {
+            ...result,
+            issues: result.issues.filter(issue => {
+              const path = issue.fieldPath.trim();
+              if (issue.code === 'durationMissing' && (path === `items.${index}.durationSeconds` || path === `items[${index}].durationSeconds`)) return false;
+              if (wasRun && loadValid && issue.code === 'invalidValue' && (path === `items.${index}.load` || path === `items[${index}].load`)) return false;
+              return true;
+            }),
+          };
+        }
+      }
+    }
     for (const issue of result.issues) {
       if (issue.fieldPath === `items.${index}.exercise` && ['customExercise', 'exerciseMissing', 'exerciseAmbiguous'].includes(issue.code))
         result = resolveDraftIssue(result, issue.id, { kind: 'edited' });
@@ -536,7 +557,7 @@ export class ActivityEntryConsumer {
       const detail = { status: failure?.status ?? 0, code: failure?.code ?? 'request_unconfirmed',
         ...(failure?.originalEffectUnknown ? { originalEffectUnknown: true } : {}) };
       if (!this.current() || detail.status === 401 || detail.code === 'session_changed') { this.invalidate(detail); return; }
-      const unknown = failure?.effectUnknown === true || detail.status === 0 || detail.status >= 500;
+      const unknown = failure?.effectUnknown === true || failure?.originalEffectUnknown === true || detail.status === 0 || detail.status >= 500;
       if (!unknown) this.pendingVoid = null;
       this.state.voidIntent = { phase: unknown ? 'unknown' : detail.status === 409 ? 'stale' : 'rejected', target: this.voidTarget(command), error: detail };
       this.emit();

@@ -84,8 +84,19 @@ export function draftFromEntry(accountGeneration: string, entry: ActivityEntry):
 // Replacing a saved exercise must use a fresh caller-generated item identity, including across later revisions.
 export function replaceDraftExercise(result: DraftResult, oldItemId: string, newItemId: string, snapshot: ExerciseSnapshot): DraftResult {
   if (oldItemId === newItemId || result.candidate.items.some(item => item.id === newItemId)) throw new Error('replacement_identity_required');
-  return { ...result, candidate: { ...result.candidate, items: result.candidate.items.map(item => item.id === oldItemId
-    ? { id: newItemId, exercise: { state: 'selected', ref: { ...snapshot.ref }, snapshot: copyExerciseSnapshot(snapshot) }, load: { state: 'missing' } } : item) } };
+  const itemIndex = result.candidate.items.findIndex(item => item.id === oldItemId);
+  return {
+    ...result,
+    candidate: {
+      ...result.candidate,
+      items: result.candidate.items.map(item => item.id === oldItemId
+        ? { id: newItemId, exercise: { state: 'selected', ref: { ...snapshot.ref }, snapshot: copyExerciseSnapshot(snapshot) }, load: { state: 'missing' } } : item),
+    },
+    issues: itemIndex < 0 ? result.issues : result.issues.filter(issue => {
+      const match = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(issue.fieldPath.trim());
+      return !match || Number(match[1] ?? match[2]) !== itemIndex;
+    }),
+  };
 }
 export function confirmStructuredReview(result: DraftResult): DraftResult {
   if (!result.candidate.date) throw new Error('date_context_unavailable');
