@@ -137,6 +137,7 @@ export function answerFor(f: Who, id: string): Answer {
   const m = movementById[id]; if (!m) return { is: 'never', why: 'Not in the library' };
   const asks = limitIds.filter((x) => limits[x].out(m)), cant = asks.find((x) => limitWord(f, x) === 'cant'); if (cant) return { is: 'never', why: limits[cant].why };
   const spots = soreSpots(f).filter((x) => leftOutBy(x, id)), hurts = spots.find((x) => x.feel !== 'careful'); if (hurts) return { is: 'never', why: `Leans on ${yourPlace(hurts)}` };
+  if (f.profile.leaveOut?.includes(id)) return { is: 'never', why: 'Doesn’t fit what you told Coach' };
   if (takenOut(f).includes(id)) return { is: 'rather', why: 'You took it out because of what you were told to avoid' };
   const rather = asks.find((x) => limitWord(f, x) === 'rather'); if (rather) return { is: 'rather', why: `You’d rather skip ${limits[rather].said}` };
   if (spots[0]) return { is: 'rather', why: `Asks a lot of ${yourPlace(spots[0])}` };

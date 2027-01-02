@@ -4,13 +4,15 @@ import { Animated, View, useWindowDimensions } from 'react-native';
 import { SimulatedChrome } from '../variants/a/frame';
 import { L, TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../variants/a/theme';
 import { screens } from './areas';
+import { withAccount } from './areas/account/facts';
+import { SignInHeard, type SignedIn } from './SignIn';
 import { Catch, TroubleLine, troubleRoom } from './areas/account/Trouble';
 import { isStandIn } from './core/standIns';
 import { Coach } from './areas/people/Coach';
 import { noOneYet } from './areas/people/groups';
 import { allDone, nameOf } from './core/facts';
 import { FormProvider, TAB_IDS, useForm } from './core/store';
-import type { Route, State, TabId } from './core/types';
+import type { Facts, Route, State, TabId } from './core/types';
 import { firstLaunches } from './first';
 import { fromFirst } from './core/facts';
 import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from './kit';
@@ -35,14 +37,17 @@ function Frame({ first, onScreen }: { first?: string; onScreen?: (name: string) 
   </LookProvider>;
 }
 
+/** Someone brand new: no groups, no notes, and only the account they made themselves. */
+const newcomer = (f: Facts, who: SignedIn | null): Facts => withAccount({ ...f, areas: { ...f.areas, coach: { notes: [], ...f.areas.coach }, people: { ...noOneYet, ...f.areas.people } } }, { way: who?.by ?? null, email: who?.email ?? '', tablet: false });
 function Inside({ first, onScreen }: { first?: string; onScreen?: (name: string) => void }) {
   const { s, endFirst } = useForm(), { nav } = s, styles = useStyles(), { roomy, scale } = useLook(), [visited, setVisited] = useState<TabId[]>([nav.tab]), [pins, setPins] = useState<Record<string, number>>({}), pin = useCallback((key: string, height: number) => setPins((was) => (was[key] === height ? was : { ...was, [key]: height })), []), page = nav.stacks[nav.tab].at(-1);
   const top = nav.sheet ?? nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1), name = s.first ? 'first' : nav.coach ? 'coach' : top?.name ?? 'today';
   useEffect(() => { onScreen?.(name); }, [name, onScreen]);
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
+  const account = useRef<SignedIn | null>(null);
   if (s.first) {
     const First = (first && firstLaunches[first]) || firstLaunches.simple;
-    return <View testID="first" style={styles.app}><First onDone={(result) => endFirst((facts) => { const next = fromFirst(facts, result); return { ...next, areas: { ...next.areas, coach: { notes: [], ...next.areas.coach }, people: { ...noOneYet, ...next.areas.people } } }; })} />{First === firstLaunches.simple ? <Placeholder /> : null}<SimulatedChrome /></View>;
+    return <View testID="first" style={styles.app}><SignInHeard.Provider value={(who) => { account.current = who; }}><First onDone={(result) => endFirst((facts) => newcomer(fromFirst(facts, result), account.current))} /></SignInHeard.Provider>{First === firstLaunches.simple ? <Placeholder /> : null}<SimulatedChrome /></View>;
   }
   const covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, strip = !!s.live && !covered, trouble = troubleRoom(s, scale);
   const dock = size.tabs + SAFE_BOTTOM + trouble + (strip ? size.strip + (roomy ? size.strip / 2 : 0) + space.s8 : 0), bottom = dock + size.coach + space.s24;

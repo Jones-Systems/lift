@@ -17,7 +17,7 @@ const sheetName: Record<LibraryChoiceName, string> = { muscle: 'library-muscle',
 
 /** Why a movement cannot be added for this person, in their own terms. What they would rather skip stays theirs to choose. */
 function cannot(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | undefined {
-  const { is, why } = answerFor(facts, id); return is === 'never' ? `${why}, so Form leaves it out for now. You can change that in Body and health.` : undefined;
+  const { is, why } = answerFor(facts, id); return is === 'never' ? `${why}, so Form leaves it out for now. You can change that in ${facts.profile.leaveOut?.includes(id) ? 'About you' : 'Body and health'}.` : undefined;
 }
 /** Said beside a movement that is theirs to choose, but not one Form would pick. */
 function beside(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | null { const { is, why, help } = answerFor(facts, id); return is === 'help' ? help! : is === 'rather' ? `${why}, so Form doesn’t suggest this one. You can still add it.` : null; }
