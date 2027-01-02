@@ -27,7 +27,7 @@ export function Travel({ from, order = 0, children, style }: { from: 1 | -1; ord
   const { calm } = useLook(), at = useSharedValue(calm ? 1 : 0);
   useEffect(() => { at.value = calm ? 1 : withDelay(order * 45, withTiming(1, { duration: pace.turn, easing: EASE })); }, [at, calm, order]);
   const moving = useAnimatedStyle(() => ({ opacity: see.from + (1 - see.from) * at.value, transform: [{ translateX: (1 - at.value) * from * pace.travel }] }));
-  return <Reanimated.View style={[style, moving]}>{children}</Reanimated.View>;
+  return <Reanimated.View pointerEvents="box-none" style={[style, moving]}>{children}</Reanimated.View>;
 }
 /** A reply that settles into its place each time it says something new. */
 export function Settle({ on, children, style }: { on: string; children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -94,7 +94,7 @@ export function Chip({ label, detail, on, onPress, testID, many, style, spoken }
   const { p, id } = useLook();
   return (
     <Pressable accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} accessibilityLabel={spoken ?? (detail ? `${label}. ${detail}` : label)} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? p.lit : p.quiet, borderColor: on ? p.lit : id === 'clear' ? p.edge : p.wallClear }, pressed && s.pressed, style]}>
+      style={({ pressed }) => [s.chip, { backgroundColor: on ? p.lit : p.quiet, borderColor: on ? p.lit : p.edge }, pressed && s.pressed, style]}>
       <T role="strong" tone={on ? 'onLit' : 'ink'} style={s.center}>{label}</T>
       {detail ? <T role="small" tone={on ? 'onLit' : 'soft'} style={s.center}>{detail}</T> : null}
     </Pressable>
@@ -140,7 +140,7 @@ export function SourceView({ id, applied }: { id: SourceId; applied?: string }) 
 
 /** More detail on demand, over the lower part of the screen. The body stays in view above it. */
 export function Sheet({ title, onClose, children, footer, testID }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; testID?: string }) {
-  const { p, calm } = useLook(), insets = useSafeAreaInsets(), at = useSharedValue(calm ? 1 : 0), box = useRef<View | null>(null);
+  const { p, calm, large } = useLook(), insets = useSafeAreaInsets(), at = useSharedValue(calm ? 1 : 0), box = useRef<View | null>(null);
   useEffect(() => { at.value = calm ? 1 : withTiming(1, { duration: pace.sheet, easing: EASE }); }, [at, calm]);
   const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
@@ -160,10 +160,10 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
   return (
     <View style={s.over} ref={box} accessibilityViewIsModal testID={testID}>
       <Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: p.veil }, veil]}><Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} focusable={false} /></Reanimated.View>
-      <Reanimated.View style={[s.sheet, { backgroundColor: p.sheet, maxHeight: `${layout.sheetMax * 100}%` }, up]}>
+      <Reanimated.View style={[s.sheet, { backgroundColor: p.sheet, maxHeight: `${(large ? layout.sheetLarge : layout.sheetMax) * 100}%` }, up]}>
         <View style={s.sheetHead}><T role="title" accessibilityRole="header" style={s.fill}>{title}</T><RoundButton icon="x" label="Close" onPress={onClose} testID="on18-sheet-close" /></View>
-        <ScrollView contentContainerStyle={[s.sheetBody, { paddingBottom: footer ? space.l : insets.bottom + space.xxl }]} showsVerticalScrollIndicator={false}>{children}</ScrollView>
-        {footer ? <View style={[s.sheetFoot, { paddingBottom: insets.bottom + space.l }]}>{footer}</View> : null}
+        <ScrollView contentContainerStyle={[s.sheetBody, { paddingBottom: footer ? space.l : insets.bottom + space.xxl }]} showsVerticalScrollIndicator={false}>{children}{large ? footer : null}</ScrollView>
+        {footer && !large ? <View style={[s.sheetFoot, { paddingBottom: insets.bottom + space.l }]}>{footer}</View> : null}
       </Reanimated.View>
     </View>
   );

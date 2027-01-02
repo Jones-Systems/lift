@@ -17,13 +17,13 @@ export type Look = {
   /** Benches, bars and weights. */ prop: Hex; seat: Hex;
 };
 const paper: Omit<Look, 'id'> = {
-  stone: '#cfa081', cloth: '#8fa3a6', shorts: '#3d5157', hair: '#4f4540', dark: '#76696a', bright: '#fff8f0', lamp: 1.06, cool: '#dbe9ea', coolness: 0.16,
+  stone: '#cfa081', cloth: '#8fa3a6', shorts: '#3d5157', hair: '#8f8a84', dark: '#76696a', bright: '#fff8f0', lamp: 1.06, cool: '#dbe9ea', coolness: 0.16,
   main: ['#97452f', '#c4694c'], help: ['#8eabb3', '#c9dade'], halo: 0.1, joint: '#e6f1ec', ring: '#0b6957', ink: '#193d38', line: '#56706a',
   shadow: '#64706b', shade: 0.36, pool: 0, prop: '#59666a', seat: '#cdd6d4',
 };
 export const LOOKS: Readonly<Record<StageLook, Look>> = { gallery: { id: 'gallery', ...paper }, clear: { id: 'clear', ...paper } };
-/** A fit adult who is no bodybuilder: every muscle can be made out, none of them stands proud. */
-export const BUILD: Shape = { definition: 0.55, mass: -1 };
+/** An adult of about sixty in everyday shape: the muscles can be made out where they are lit, and none of them stands proud. */
+export const BUILD: Shape = { definition: 0.34, mass: -1.25, settled: 1 };
 
 /** The wall far from the body, right behind it, and just round the names. */
 export type Wall = { edge: Hex; core: Hex; quiet: Hex };

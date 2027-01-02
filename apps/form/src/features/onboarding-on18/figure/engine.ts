@@ -8,6 +8,7 @@ import { STRIDE, type Track } from '../../shared/figure3d/track';
 import { readFigure, type Figure, type FigureHeader } from './asset';
 import { GROUPS, JOINT_IDS, JOINT_SLOTS, JOINTS } from './groups';
 import { BUILD, LOOKS, WALLS, type Look, type Wall } from './looks';
+import type { Fitted } from './gear';
 import { Mover } from './mover';
 import { poseFile } from './moves';
 import { Overlay, type Ring } from './overlay';
@@ -72,7 +73,7 @@ export class BodyEngine {
   private readonly mains = GROUPS.map(() => new Dimmer()); private readonly helps = GROUPS.map(() => new Dimmer()); private readonly marks = new Map<JointId, Dimmer>(JOINT_IDS.map((j) => [j, new Dimmer()])); private readonly seat = new Dimmer();
   private readonly lights: Lights = { main: new Float32Array(GROUPS.length), help: new Float32Array(GROUPS.length), joints: new Float32Array(JOINT_SLOTS * 4), jointOn: new Float32Array(JOINT_SLOTS), halo: 1 };
   private wallFrom: number[]; private wallTo: number[]; private wall: Wall; private readonly wallTurn = new Glide(1); private from: Look; private to: Look; private readonly room = new Glide(1); private dip = 1; private pending: (() => void) | null = null;
-  private box: Bounds = { y0: 0, y1: 1.8, z0: -0.4, z1: 0.4, r: 0.6 }; private boxOf: Track | null = null;
+  private box: Bounds = { y0: 0, y1: 1.8, z0: -0.4, z1: 0.4, r: 0.6 }; private boxOf: Fitted | null = null;
   private raf = 0; private last = 0; private dirty = true; private seen = true; private alone = 0; private breath = 0; private slow = 0; private heavy = 0; private sharp: number; private readonly sharpest = Math.min(2, window.devicePixelRatio || 1); private gone = false; private live = false; private idle = 0;
   /** The first look round had to wait, because the screen had no size yet. */ private owed = false;
   private spin = 0; private readonly watch: IntersectionObserver; private readonly resize: ResizeObserver; private readonly shown = (): void => { if (!document.hidden) this.wake(); };
@@ -92,7 +93,7 @@ export class BodyEngine {
   /** Takes over what the screen asks for now. Only what differs from before sets off. */
   set(o: StageOptions): void {
     const was = this.options, first = this.first, calm = o.reduceMotion; this.options = o; this.first = false; this.alone = 0;
-    if (first || o.pose !== was.pose || o.mode !== was.mode || o.at !== was.at || calm !== was.reduceMotion) this.mover.set(this.mover.track(o.pose, poseFile(o.pose)), o.mode, clamp(o.at ?? 0, 0, 1), calm);
+    if (first || o.pose !== was.pose || o.mode !== was.mode || o.at !== was.at || o.gear !== was.gear || calm !== was.reduceMotion) this.mover.set(this.mover.track(o.pose, poseFile(o.pose), o.gear), o.mode, clamp(o.at ?? 0, 0, 1), calm);
     if (o.look !== this.to.id) { this.from = this.room.now < 0.5 ? this.from : this.to; this.to = LOOKS[o.look]; this.room.jump(0); this.room.to(1, calm ? 1 : LOOK_MS); }
     const wall = WALLS[o.look][o.wall ?? 'green']; if (wall !== this.wall) { this.wallFrom = this.wallNow(); this.wallTo = numbers(wall); this.wall = wall; this.wallTurn.jump(0); this.wallTurn.to(1, calm ? 0 : o.look !== was.look ? LOOK_MS : WALL_MS); }
     // New lights come up one after another, the main ones first. The old ones go out together.
@@ -101,7 +102,7 @@ export class BodyEngine {
     light(this.mains, o.main); light(this.helps, o.help.filter((g) => !o.main.includes(g)));
     for (const [id, d] of this.marks) d.to(o.joints?.includes(id) ? 1 : 0, calm ? 200 : 420, late(d));
     this.seat.to(o.pose === 'sit-to-stand' ? 1 : 0, calm ? 1 : 320, 0);
-    if (first || o.names !== was.names || !same(o.main, was.main) || !same(o.help, was.help)) this.overlay.set(o.names ? [...o.main, ...o.help] : []);
+    if (first || o.names !== was.names || o.textScale !== was.textScale || !same(o.main, was.main) || !same(o.help, was.help)) this.overlay.set(o.names ? o.main : [], o.names ? o.help : [], clamp(o.textScale ?? 1, 1, 1.4));
     const s = o.shot, w = was.shot, moved = first || s.turn !== w.turn || s.tilt !== w.tilt || s.close !== w.close || s.on !== w.on;
     if (first) this.aim(true, true); else if (moved && calm) this.pending = () => this.aim(true, true); else this.aim(moved);
     window.clearTimeout(this.idle); this.idle = window.setTimeout(() => this.prepare(), 700); this.wake();
@@ -117,7 +118,7 @@ export class BodyEngine {
    * goes to either side of its middle, and how deep it is. Words beside the body leave it little room, so there the arms may
    * reach over their edge: a picture should not shrink because someone lifts an arm.
    */
-  private extent(track: Track, row: Float32Array | null, yaw: number, beside: boolean): Extent {
+  private extent(track: Fitted, row: Float32Array | null, yaw: number, beside: boolean): Extent {
     const e: Extent = { y1: 0, u0: 9, u1: -9, z0: 9, z1: -9 }, arms = { u0: 9, u1: -9 }, data = row ?? track.data, c = Math.cos(yaw), s = Math.sin(yaw), arm = this.bones.map((n) => /^(ulna|rad|hand|th[ABC]|[imrl]\d|elbH)/.test(n));
     for (let f = 0; f < (row ? 1 : track.samples); f += 6) for (let b = 0; b < track.bones; b += 1) {
       const o = f * track.row + b * STRIDE + 4, x = data[o], y = data[o + 1], z = data[o + 2], u = x * c - z * s, w = arm[b] ? arms : e, skin = arm[b] ? 0.05 : 0.085;
@@ -127,6 +128,7 @@ export class BodyEngine {
     }
     const reach = beside ? 0.2 : 1; e.u0 = Math.min(e.u0, mix(e.u0, arms.u0, reach)); e.u1 = Math.max(e.u1, mix(e.u1, arms.u1, reach));
     const add = (x: number, z: number) => { const u = x * c - z * s; e.u0 = Math.min(e.u0, u); e.u1 = Math.max(e.u1, u); };
+    for (const b of track.blocks ?? []) { e.y1 = Math.max(e.y1, b.mid[1] + b.half[1]); for (const x of [-1, 1]) for (const z of [-1, 1]) add(b.mid[0] + x * b.half[0], b.mid[2] + z * b.half[2]); }
     if (track.id === 'sit-to-stand') for (const x of [-1, 1]) for (const z of [-1, beside ? 0 : 1]) add(x * SEAT.half[0], SEAT.back - z * SEAT.half[1]);
     if (track.hasBar) { for (const x of [-0.5, 0.5]) add(x, (e.z0 + e.z1) / 2); for (let f = 0; f < (row ? 1 : track.samples); f += 6) e.y1 = Math.max(e.y1, data[f * track.row + track.bones * STRIDE + 1] + 0.24); }
     return e;
@@ -206,13 +208,21 @@ export class BodyEngine {
     const wall = this.wallNow(), peak = Math.min(...['head', 'handL', 'handR'].map((n) => { const o = this.bones.indexOf(n) * STRIDE + 4; return this.renderer.place([now.row[o], now.row[o + 1] + 0.16, now.row[o + 2]], view).y; })), cut = ease(clamp((frame.top.now - 4 - peak) / 36, 0, 1));
     const middle = [(frame.left.now + view.w - frame.right.now) / 2, frame.top.now + room * 0.42] as const, soft = (x: number) => x > 1 ? x : -60;
     this.renderer.render(visible < 1 ? { ...now, opacity: visible } : now, view, lights, { from: this.from, to: this.to, mix: k, edge: wall.slice(0, 3), core: wall.slice(3, 6), pool: [middle[0], middle[1], Math.max(view.w * 0.72, room * 0.8)], veil: [soft(frame.top.now) + cut * 62, soft(frame.bottom.now), soft(frame.left.now), soft(frame.right.now)], breath: this.breath * BREATH, seat: this.seat.now * visible }, this.box);
-    return this.overlay.draw(view, now.version, { top: frame.top.now + cut * 44, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, hexOf(wall.slice(6)), look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried, now.track.bench?.height ?? 0);
+    return this.overlay.draw(view, now.version, { top: frame.top.now + cut * 44, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, hexOf(wall.slice(6)), look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried, now.track.bench?.height ?? 0, this.things(now.track, now.row));
+  }
+  /** Points spread over the chair, the counter and the weights. */
+  private things(t: Fitted, row: Float32Array): number[][] {
+    const out: number[][] = [], x = t.bones * STRIDE; if (this.seat.goal > 0) for (const s of [-1, 1]) for (let k = 0; k <= 12; k += 1) { const y = k / 12 * SEAT.tall; out.push([s * SEAT.half[0], y, SEAT.back - SEAT.half[1] - 0.03 * k / 12]); out.push([s * k / 12 * SEAT.half[0], SEAT.tall, SEAT.back - SEAT.half[1] - 0.03]); if (y < SEAT.rise + 0.02) out.push([s * SEAT.half[0], y, SEAT.back + SEAT.half[1]]); }
+    for (const b of t.blocks ?? []) for (const s of [-1, 1]) for (const z of [-1, 1]) for (let k = 0; k <= 14; k += 1) out.push([b.mid[0] + s * b.half[0], b.mid[1] + (k / 7 - 1) * b.half[1], b.mid[2] + z * b.half[2]]);
+    for (let i = 0; i < t.bells; i += 1) for (const s of [-1, 1]) for (const y of [-0.055, -0.02, 0.02, 0.055]) out.push([0, 1, 2].map((k) => row[x + 3 + i * 3 + k] + row[x + 9 + i * 3 + k] * s * 0.13 + (k === 1 ? y : 0)));
+    return out;
   }
   /** Everything that can throw a shadow during a repetition, soft tissue included. */
-  private bounds(t: Track): Bounds {
+  private bounds(t: Fitted): Bounds {
     const b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
     for (let s = 0; s < t.samples; s += 6) for (let n = 0; n < t.bones; n += 1) { const o = s * t.row + n * STRIDE + 4, [x, y, z] = [t.data[o], t.data[o + 1], t.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
     b.y1 += 0.2; b.z0 -= 0.14; b.z1 += 0.16; b.r += 0.14;
+    for (const k of t.blocks ?? []) { b.y1 = Math.max(b.y1, k.mid[1] + k.half[1]); b.z0 = Math.min(b.z0, k.mid[2] - k.half[2]); b.z1 = Math.max(b.z1, k.mid[2] + k.half[2]); b.r = Math.max(b.r, k.half[0]); }
     if (t.hasBar) { for (let s = 0; s < t.samples; s += 6) { const o = s * t.row + t.bones * STRIDE; b.y1 = Math.max(b.y1, t.data[o + 1] + 0.24); b.z0 = Math.min(b.z0, t.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, t.data[o + 2] + 0.24); } b.r = Math.max(b.r, 0.46); }
     return b;
   }

@@ -6,7 +6,7 @@ import type { SourceId } from './sources';
 import { space } from './tokens';
 import { Act, Sheet, T } from './ui';
 
-export type InfoId = 'made' | 'goal' | 'figure' | 'experience' | 'about' | 'place' | 'week' | 'careful' | 'privacy' | 'urgent';
+export type InfoId = 'made' | 'goal' | 'figure' | 'experience' | 'about' | 'place' | 'week' | 'careful' | 'privacy' | 'terms' | 'urgent';
 type Info = Readonly<{ title: string; text: readonly string[]; points?: readonly string[]; sources?: readonly (readonly [SourceId, string])[] }>;
 const INFO: Record<InfoId, Info> = {
   made: { title: 'How the plan is made', text: ['form’s rules are built from published research: guidelines, pooled trials and long-running studies. Each rule keeps its source, and you can open it wherever it is used.', 'One example. A World Health Organization guideline asks for all major muscle groups on two days a week. So your plan spreads the whole body over the week.'], points: UNKNOWN, sources: [['strength', 'What strength training changes'], ['twoDays', 'Why at least two days'], ['effort', 'Why you stop before your limit']] },
@@ -15,9 +15,10 @@ const INFO: Record<InfoId, Info> = {
   experience: { title: 'Why we ask', text: ['It sets how many sets you begin with, and whether you start with the simpler or the fuller version of a movement.', 'If you are between two answers, take the lighter one. Moving up is quick.'] },
   about: { title: 'Why we ask', text: ['Results differ between age groups in studies, so your age decides which ones we show. It does not make the plan harder or easier.', 'We do not ask for your name, sex, height or weight. Nothing in the first plan uses them.'] },
   place: { title: 'How equipment changes the plan', text: ['Each part of the plan has several versions. We pick one you can do with what you have, and you can swap any of them later.'] },
-  week: { title: 'How the week shares the work', text: ['A and B are two workouts that take turns. A leans on legs, chest and back. B leans on hips, shoulders and back.', 'Between them, every major muscle group comes round more than once, and each gets time to recover.'] },
+  week: { title: 'How the week shares the work', text: ['A and B are two workouts that take turns. A begins with the legs, B begins with the hips.', 'Between them they share out the whole body, so no single day has to do everything.'] },
   careful: { title: 'Why we ask', text: ['It lets us choose gentler versions and leave some movements out. You can skip it, and change it at any time.', 'It is used for your plan only. form does not diagnose or treat, and does not replace a clinician.'] },
   privacy: { title: 'What is saved', text: ['With your consent: your answers, your plan and the workouts you log.', 'What you go easy on is saved only if you tick it separately. Without it the plan still works, and you can mark areas again on this device.', 'You can change or delete all of it in Account.'] },
+  terms: { title: 'Terms and Privacy Policy', text: ['In the app, both documents open from here before you agree to anything. They are not part of this preview, and nothing you type in it is sent.'] },
   urgent: { title: 'Get help now', text: ['Stop exercising and call 911 or go to an emergency department if you have any one of these:'], points: RED_FLAGS },
 };
 export function InfoSheet({ id, onClose, onSource }: { id: InfoId; answers: Answers; onClose: () => void; onSource: (id: SourceId) => void }) {

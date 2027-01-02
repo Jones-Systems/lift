@@ -1,4 +1,4 @@
-// The muscle groups in plain words, and the joints a person can point at. Shared by the live body, its names and the pictures.
+// The muscle groups in a fixed order, and the joints a person can point at. The words for them live in ../model.ts.
 import type { Group, JointId } from './stageProps';
 
 /** The order in which each point of the body keeps its share of every group. Six groups of four, one for each shader input. */
@@ -6,14 +6,6 @@ export const GROUPS: readonly Group[] = [
   'abs', 'adductors', 'biceps', 'calves', 'cuff', 'deltFront', 'deltRear', 'deltSide', 'erectors', 'forearm', 'gluteMax', 'gluteMed',
   'hams', 'lats', 'neck', 'obliques', 'pecs', 'quads', 'serratus', 'shin', 'trapLower', 'trapMid', 'trapUpper', 'triceps',
 ];
-
-/** Everyday names. Groups that share a name are pointed at once. */
-export const GROUP_NAMES: Readonly<Record<Group, string>> = {
-  abs: 'Abdominals', adductors: 'Inner thigh', biceps: 'Biceps', calves: 'Calves', cuff: 'Shoulder blade', deltFront: 'Shoulders', deltRear: 'Shoulders',
-  deltSide: 'Shoulders', erectors: 'Lower back', forearm: 'Forearms', gluteMax: 'Glutes', gluteMed: 'Side of hip', hams: 'Hamstrings', lats: 'Side of back',
-  neck: 'Neck', obliques: 'Waist', pecs: 'Chest', quads: 'Front of thigh', serratus: 'Side of ribs', shin: 'Shins', trapLower: 'Middle back',
-  trapMid: 'Upper back', trapUpper: 'Upper shoulders', triceps: 'Triceps',
-};
 
 /**
  * Where each joint sits: the bones between which it lies, and how large its mark is, in metres. A joint on both sides lists
