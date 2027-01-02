@@ -87,3 +87,8 @@ describe('what it says and shows', () => {
     for (const move of ['ankle-sit', 'knee-out', 'press', 'sit-tall', 'sit-fold', 'arm-up', 'ankle-wall', 'side-wall'] as const) for (const side of ['right', 'left'] as const) for (let i = 0; i <= 20; i += 1) { const pose = clipOf(ownMove(move, side)).pose(i / 20); for (const x of [pose.left, pose.right]) { expect(far(x.hip, x.knee)).toBeCloseTo(thigh, 1); expect(far(x.knee, x.ankle)).toBeCloseTo(shin, 1); expect(far(x.ankle, x.toe)).toBeCloseTo(foot, 1); } }
   });
 });
+describe('places to tap on the body', () => {
+  const toQuestion = async () => { await open('lesson', undefined, { lesson: 'side-hold' }); await press('guess-0'); for (const _ of turnsOf(lessons.find((l) => l.id === 'side-hold')!)) { await press('start'); await press('next'); } };
+  test('stand beside the body when there is room', async () => { await toQuestion(); expect(has('answer-waist')).toBe(true); });
+  test('are plain answers under the question on a small phone, with none cut off', async () => { const small = { ...phone, width: 320, height: 568 }; Dimensions.set({ window: small, screen: small }); await toQuestion(); expect(has('answer-waist')).toBe(false); expect(screen.getAllByTestId(/^answer-\d$/)).toHaveLength(lessons.find((l) => l.id === 'side-hold')!.noticed.answers.length); });
+});

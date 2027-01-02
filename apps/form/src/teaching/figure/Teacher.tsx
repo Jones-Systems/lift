@@ -59,8 +59,9 @@ export function Teacher({ show, w, h, phase, marks, face = 0, near, warm, focus 
   const still = showsBoth(show) ? 0.25 : 0.47, aim = near ? spotIn(show, still, near.at, near.side ?? 'right', w, h, face, fits) : null, by = near?.by ?? 1, [view] = useState(() => new Animated.Value(near ? 1 : 0)), held = useRef({ x: w / 2, y: h / 2, by: 1 }); if (aim) held.current = { ...aim, by };
   useEffect(() => { const run = Animated.timing(view, { toValue: near ? 1 : 0, duration: calm ? 1 : mark.zoom, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [calm, near, view]);
   const to = held.current, move = { transform: [{ translateX: view.interpolate({ inputRange: [0, 1], outputRange: [0, (w / 2 - to.x) * to.by] }) }, { translateY: view.interpolate({ inputRange: [0, 1], outputRange: [0, (h * 0.56 - to.y) * to.by] }) }, { scale: view.interpolate({ inputRange: [0, 1], outputRange: [1, to.by] }) }] };
-  // The shared figure holds its clearest moment at exactly half way, so that one value is stepped past.
-  const at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, spot = (joint: Joint, side: Side = 'right') => spotIn(show, at, joint, side, w, h, angle, fits);
+  // The shared figure puts its waiting picture back at exactly the start and half way. Once the person has moved, both are stepped past.
+  const gone = useRef<Show | null>(null); if (phase) gone.current = show;
+  const at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : !phase && gone.current === show ? 1e-4 : phase, spot = (joint: Joint, side: Side = 'right') => spotIn(show, at, joint, side, w, h, angle, fits);
   return <View testID={testID} style={{ width: w, height: h }} {...(turns ? handlers : null)}>
     <Animated.View style={[StyleSheet.absoluteFill, move]}>
       <Mover hero item={item} playing={false} phase={at} turn={turn} warm={warm || focus ? 1 : 0} heat={working} focus={focus} label={label ?? `${sayShow(show)}, shown by a person`} />

@@ -9,7 +9,7 @@ import { Glass } from '../../daylight/open/Mat';
 import { StopLine } from '../base/parts';
 import { notesOf, useLessons } from '../core/keep';
 import { lessonOf, type Beat } from '../core/lessons';
-import { BodyTags, Choices, PairStage, Sides, Stage, Thread, Under, useHigh, Word, Words, type Mode, type Told } from './parts';
+import { BodyTags, Choices, PairStage, Sides, Stage, Thread, tagsFit, Under, useHigh, Word, Words, type Mode, type Told } from './parts';
 import { k, sizes } from './tokens';
 import { bySide, draftIn, ideasFor, paceOf, placesFor, reached, repsOf, sawIn, sayAgo, sayNoticed, sayShort, sayWhen, secondsOf, some, tryFor, turnsOf, useDraft, wordsFor, type Got } from './tries';
 
@@ -43,7 +43,7 @@ export function Lesson({ p }: { p: Params }) {
   const timeUp = at === 'going' && told.left === 0; useEffect(() => { if (!timeUp) return undefined; const t = setTimeout(() => ended.current(), k.goes); return () => clearTimeout(t); }, [timeUp]);
 
   const highs = { guess: useHigh(k.guess), ready: useHigh(k.ready), going: useHigh(k.going), ask: useHigh(k.ask), why: useHigh(k.why), end: useHigh(k.end), stopped: useHigh(k.why) }, h = short && at === 'going' ? highs.ready : highs[at];
-  const waits: Mode = { is: 'holds', share: 0, side }, stopsFirst = l.stopFirst || only, part = paceOf(l).part ?? 'side', turnName = side ? (side === 'right' ? `Right ${part}` : `Left ${part}`) : null, places = placesFor(l, side);
+  const waits: Mode = { is: 'holds', share: 0, side }, stopsFirst = l.stopFirst || only, part = paceOf(l).part ?? 'side', turnName = side ? (side === 'right' ? `Right ${part}` : `Left ${part}`) : null, onBody = placesFor(l, side), places = onBody && tagsFit(onBody.length, highs.ask) ? onBody : null;
   const quiet = <Words>{at === 'ready' || at === 'going' ? <Word testID="easier" tone="action" on={easy} icon={easy ? 'check' : undefined} label="Easier way" onPress={() => setEasy(!easy)} /> : null}<Word testID="hurt" label="It hurt" onPress={hurts} /><Word testID="skip" label="Skip this" onPress={skip} /></Words>;
   const common = { testID: 'lesson', onBack: back, onClose: at === 'end' ? undefined : leave, turnOf: `${at}${turn}` };
 
@@ -52,12 +52,12 @@ export function Lesson({ p }: { p: Params }) {
     <Choices testID="guess" label={l.guess.ask} list={l.guess.answers.map((x) => ({ id: x, label: x }))} value={guess} onPick={(x) => { setGuess(x); setAt('ready'); }} /></Under>;
 
   if (at === 'ready' || at === 'going') {
-    const going = at === 'going', mode: Mode = { is: 'tries', lesson: l, turn: side, easy, running: going && !hold && !s.nav.sheet && !s.nav.coach, round }, left = told.left, count = paceOf(l).count, reps = repsOf(l, easy), stop = <StopLine lesson={l} />;
-    const stage = <Stage h={h} beat={beat} mode={mode} tell={setTold} ringed={going}>{() => <View pointerEvents="box-none" style={styles.onStage}>{going ? <Glass icon={hold ? 'play' : 'pause'} label={hold ? 'Keep going' : 'Pause'} testID="hold" onPress={() => setHold(!hold)} /> : null}</View>}</Stage>;
+    const going = at === 'going', mode: Mode = { is: 'tries', lesson: l, turn: side, easy, running: going && !hold && !s.nav.sheet && !s.nav.coach, round }, left = told.left, count = paceOf(l).count, reps = repsOf(l, easy), stop = <StopLine lesson={l} />, pause = going ? <Glass icon={hold ? 'play' : 'pause'} label={hold ? 'Keep going' : 'Pause'} testID="hold" onPress={() => setHold(!hold)} /> : null;
+    const stage = <Stage h={h} beat={beat} mode={mode} tell={setTold} ringed={going}>{() => <View pointerEvents="box-none" style={styles.onStage}>{short ? null : pause}</View>}</Stage>;
     const earlier = p.again && !turn && old[0] ? sayShort(l, old[0]) : null;
     return <Under {...common} stage={stage} foot={<>{quiet}<Button testID={going ? 'next' : 'start'} label={going ? 'I’m done' : 'Start'} kind={going ? 'quiet' : 'main'} spoken={going ? undefined : `Start${turnName ? `, ${turnName.toLowerCase()}` : ''}, ${secondsOf(l)} seconds`} onPress={going ? over : () => begin()} /></>}>
       {stopsFirst && !going ? stop : null}
-      {going ? <View style={styles.timeRow}><View style={styles.fill}><Txt role="sectionTitle" accessibilityRole="header">{turnName ?? 'Your turn'}</Txt><Txt tone="soft" digits accessibilityLiveRegion="polite">{left === null ? 'Get in place' : hold ? 'Paused' : count ? `${Math.min(reps, told.done + 1)} of ${reps}` : 'Nice and slow'}</Txt></View><View accessible accessibilityRole="timer" accessibilityLabel={left === null ? 'Starting soon' : `${left} seconds left`} style={styles.time}><Txt role="value" digits maxFontSizeMultiplier={1.5}>{left ?? secondsOf(l)}</Txt></View></View>
+      {going ? <View style={styles.timeRow}><View style={styles.fill}><Txt role="sectionTitle" accessibilityRole="header">{turnName ?? 'Your turn'}</Txt><Txt tone="soft" digits accessibilityLiveRegion="polite">{left === null ? 'Get in place' : hold ? 'Paused' : count ? `${Math.min(reps, told.done + 1)} of ${reps}` : 'Nice and slow'}</Txt></View>{short ? pause : null}<View accessible accessibilityRole="timer" accessibilityLabel={left === null ? 'Starting soon' : `${left} seconds left`} style={styles.time}><Txt role="value" digits maxFontSizeMultiplier={1.5}>{left ?? secondsOf(l)}</Txt></View></View>
         : <View style={styles.tight}><Txt role="sectionTitle" accessibilityRole="header">{turnName ? (turn ? `Now your ${turnName.toLowerCase()}` : `${turnName} first`) : 'Try it'}</Txt>{earlier ? <Txt tone="soft">{`${sayAgo(old[0].date)}: ${earlier}`}</Txt> : null}{wordsFor(l, easy).map((x) => <Txt key={x}>{x}</Txt>)}</View>}
       <Txt><Txt role="bodyStrong">Notice: </Txt>{`${l.notice[0].toLowerCase()}${l.notice.slice(1)}`}</Txt>
       {stopsFirst && !going ? null : stop}</Under>;

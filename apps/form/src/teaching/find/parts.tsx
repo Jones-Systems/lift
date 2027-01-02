@@ -47,12 +47,13 @@ function usePhase(beat: Beat, mode: Mode, tell?: (now: Told) => void): { phase: 
   return now.key === key && !(calm && !lesson) ? now : { phase: rest, ring: 0 };
 }
 
+/** The whole person is always in the picture. Going closer would cut off the head and put an arm behind the buttons. */
 export type StageProps = { h: number; beat: Beat; mode: Mode; tell?: (now: Told) => void; /** Room above the person. */ top?: number; ringed?: boolean; label?: string; children?: (box: { w: number; h: number; top: number; phase: number }) => ReactNode; testID?: string };
 export function Stage({ h, beat, mode, tell, top = k.head, ringed, label, children, testID = 'stage' }: StageProps) {
   const { width: w } = useLook(), styles = useStyles(), { phase, ring } = usePhase(beat, mode, tell), high = h - top - k.under;
   return <View testID={testID} style={[styles.stage, { height: h }]}>
     <Ground w={w} h={h} disc={{ x: w / 2, y: top + high / 2, r: Math.min(w * k.discWide, high * k.disc) }} ring={ringed ? ring : undefined} />
-    <View style={{ top }}><Teacher show={beat.show} marks={beat.marks} face={beat.face} near={beat.near} warm={beat.warm} phase={phase} w={w} h={high} label={label} /></View>
+    <View style={{ top }}><Teacher show={beat.show} marks={beat.marks} face={beat.face} warm={beat.warm} phase={phase} w={w} h={high} label={label} /></View>
     {children ? <View pointerEvents="box-none" style={[StyleSheet.absoluteFill]}>{children({ w, h: high, top, phase })}</View> : null}
     <Curve />
   </View>;
@@ -84,11 +85,14 @@ export function Choices({ list, value, onPick, label, testID }: { list: readonly
 }
 /** An answer that is a place on the body. `up` moves it from there toward the shoulder. */
 export type Place = { id: string; label: string; at: Joint; side: Side; up?: number };
+/** True when that many answers have room beside the body, clear of the back button and the curve. Otherwise they go under the question. */
+export const tagsFit = (n: number, h: number) => n <= 2 || lastTag(n, h) >= k.head + k.tagsFrom;
+const lastTag = (n: number, h: number) => h - k.curve - sizes.tag.minHeight / 2 - (n - 1) * (sizes.tag.minHeight + space.s8);
 /** Answers tied to the body itself: one on each side, or one under the other beside it. */
 export function BodyTags({ beat, places, value, onPick, box, label }: { beat: Beat; places: readonly Place[]; value?: string; onPick: (id: string) => void; box: { w: number; h: number; top: number; phase: number }; label: string }) {
   const styles = useStyles(), { c } = useLook(), { w, h, top, phase } = box, size1 = useSize(beat.show, w / h), spot = (at: Joint, side: Side) => spotIn(beat.show, phase, at, side, w, h, beat.face ?? 0, size1), edge = k.tagEdge + sizes.tag.minWidth, pair = places.length === 2;
   const dots = places.map((p) => { const a = spot(p.at, p.side), b = p.up ? spot('shoulder', p.side) : a, t = p.up ?? 0; return { ...p, x: a.x + (b.x - a.x) * t, y: top + a.y + (b.y - a.y) * t }; }), firstY = Math.min(...dots.map((p) => p.y)), pairY = top + Math.min(h * k.hangs, Math.max(k.tagHigh, dots.reduce((n, p) => n + p.y, 0) / dots.length - top - k.tagHigh));
-  const tags = (pair ? [...dots].sort((a, b) => a.x - b.x) : dots).map((p, i) => ({ ...p, left: !pair || i === 0, tagY: pair ? pairY : Math.max(top + k.tagsFrom, firstY) + i * (sizes.tag.minHeight + space.s8) }));
+  const tags = (pair ? [...dots].sort((a, b) => a.x - b.x) : dots).map((p, i) => ({ ...p, left: !pair || i === 0, tagY: pair ? pairY : Math.max(top + k.tagsFrom, Math.min(firstY, lastTag(dots.length, top + h + k.under))) + i * (sizes.tag.minHeight + space.s8) }));
   return <><Svg pointerEvents="none" width={w} height={top + h} style={StyleSheet.absoluteFill}>{tags.map((p) => { const on = value === p.id || value === 'same'; return [<Line key={`${p.id}-l`} x1={p.left ? edge : w - edge} y1={p.tagY} x2={p.x} y2={p.y} stroke={on ? c.action : c.ink} strokeWidth={k.lead2} />, <Circle key={`${p.id}-c`} cx={p.x} cy={p.y} r={k.dot + (on ? k.lead2 : 0)} fill={on ? c.action : c.panel} stroke={on ? c.panel : c.ink} strokeWidth={k.lead2} />]; })}</Svg>
     <View pointerEvents="box-none" accessibilityRole="radiogroup" accessibilityLabel={label} style={StyleSheet.absoluteFill}>{tags.map((p) => { const on = value === p.id; return <Tap key={p.id} role="radio" testID={`answer-${p.id}`} chosen={on} label={p.label} onPress={() => onPick(p.id)} style={[styles.tag, lift.low, { top: p.tagY - sizes.tag.minHeight / 2 }, p.left ? styles.tagLeft : styles.tagRight, on && styles.answerOn]}><Txt role="bodyStrong" maxFontSizeMultiplier={1.5} tone={on ? 'onAction' : 'ink'}>{p.label}</Txt></Tap>; })}</View></>;
 }
@@ -97,11 +101,11 @@ export function BodyTags({ beat, places, value, onPick, box, label }: { beat: Be
 
 /** The stage, the words under it, and the buttons that stay in reach. `turnOf` starts the page at its top again. */
 export function Under({ stage, children, foot, onBack, onClose, turnOf, testID, backLabel = 'Back' }: { stage: ReactNode; children: ReactNode; foot?: ReactNode; onBack?: () => void; onClose?: () => void; turnOf: string; testID: string; backLabel?: string }) {
-  const styles = useStyles(), { top, bottom, place } = useSpot(), ref = useRef<ScrollView>(null), [under, setUnder] = useState(false), clock = top || size.target;
+  const styles = useStyles(), { top, bottom, place } = useSpot(), ref = useRef<ScrollView>(null), [under, setUnder] = useState(false), words = useRef<number>(k.least), clock = top || size.target, cover = onBack || onClose ? clock + sizes.glass.height + space.s4 : clock - space.s8;
   useEffect(() => { ref.current?.scrollTo?.({ y: 0, animated: false }); setUnder(false); }, [turnOf]);
   return <View testID={testID} style={styles.page}>
-    <ScrollView ref={ref} testID={`${testID}-scroll`} showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => { const on = e.nativeEvent.contentOffset.y > space.s24; if (on !== under) setUnder(on); }} contentContainerStyle={{ paddingBottom: foot ? space.s16 : bottom }}>{stage}<View style={styles.body}>{children}</View></ScrollView>
-    {under ? <View pointerEvents="none" style={[styles.clock, { height: clock - space.s8 }]} /> : null}
+    <ScrollView ref={ref} testID={`${testID}-scroll`} showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => { const on = e.nativeEvent.contentOffset.y > words.current - cover; if (on !== under) setUnder(on); }} contentContainerStyle={{ paddingBottom: foot ? space.s16 : bottom }}>{stage}<View onLayout={(e) => { words.current = e.nativeEvent.layout.y; }} style={styles.body}>{children}</View></ScrollView>
+    {under ? <View pointerEvents="none" style={[styles.clock, { height: cover }]} /> : null}
     {onBack ? <View style={[styles.corner, { top: clock, left: space.s12 }]}><Glass icon="chevron-left" label={backLabel} testID="back" onPress={onBack} /></View> : null}
     {onClose ? <View style={[styles.corner, { top: clock, right: space.s12 }]}><Glass icon="x" label="Close" testID="lesson-close" onPress={onClose} /></View> : null}
     {foot ? <View style={[styles.foot, { paddingBottom: place === 'cover' ? bottom : bottom - space.s12 }]}>{foot}</View> : null}

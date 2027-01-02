@@ -13,7 +13,7 @@ const PACES: readonly { id: Often; label: string; said: string }[] = [{ id: 'dai
 export const sayPace = (often: Often | null) => PACES.find((x) => x.id === often)?.label ?? 'How often';
 export function Panel() {
   const { due, open, notNow, kept } = useLessons(), { s, go, mine } = useForm(), [, change] = mine('teaching', {}), styles = useStyles(), { bottom } = useSpot(), { short, roomy } = useLook(), first = !kept.often, h = useHigh(first || roomy ? k.panelFirst : k.panel, k.panelLeast); if (!due) return null;
-  const { lesson: l, kind } = due, beat = { ...tryFor(l, turnsOf(l)[0], false), marks: undefined }, draft = draftIn(s), mineNow = draft?.id === l.id ? draft : null, old = notesOf(keptIn(s), l.id)[0], noticed = kind === 'resume' ? (mineNow && some(mineNow) ? sayNoticed(l, mineNow) : null) : kind === 'again' && old ? sayNoticed(l, old) : null, last = lastDone(kept, l.id);
+  const { lesson: l, kind } = due, beat = { ...tryFor(l, turnsOf(l)[0], false), marks: undefined }, draft = draftIn(s), mineNow = draft?.id === l.id ? draft : null, old = notesOf(keptIn(s), l.id)[0], noticed = kind === 'resume' ? (mineNow && some(mineNow) ? sayNoticed(l, mineNow) : null) : kind === 'again' && old ? sayNoticed(l, old) : null, last = old?.date ?? lastDone(kept, l.id);
   const line = kind === 'new' ? l.guess.ask : noticed ?? (kind === 'resume' ? 'You were about to try this one.' : l.guess.ask);
   return <ScrollView testID="find-panel" bounces={false} showsVerticalScrollIndicator={false} style={styles.panel} contentContainerStyle={{ paddingBottom: bottom }}>
     <Stage h={short && !first ? k.panelLeast + space.s20 : h} top={space.s8} beat={beat} mode={l.stopFirst ? { is: 'holds', share: 0 } : { is: 'plays', times: k.panelPlays }} />
