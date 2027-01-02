@@ -10,7 +10,7 @@ export const k = {
   /** The map never gets lower than this; the page scrolls instead. */ mapLeast: 430, mapLeastShort: 372, mapRoomy: 300, startRoomy: 150,
   dot: 5, dotOpen: 4.5, ring: 9, line: 1.5, halo: 20, /** Half of what a finger may miss. */ reach: 24,
   /** Closer to one place. */ near: 1.85, nearAt: 0.5, closeUp: 26, closeTop: 116, zoom: 460, zoomOut: 380, pop: 620,
-  /** The most of the screen the panel takes. */ panel: 0.62, panelTall: 0.58, panelRoomy: 0.68, /** The person's least share of a check. */ stageLeast: 180, stageRoomy: 150,
+  /** The most of the screen the panel takes. */ panel: 0.62, panelTall: 0.58, panelShort: 0.7, panelRoomy: 0.68, /** The person's least share of a check. */ stageLeast: 180, stageRoomy: 150,
   /** Headings to read from across the room. */ far: 46, farNarrow: 38, farLine: 1.06, farMost: 1.25, digits: 168, digitsShort: 124, digitsLine: 1.02, digitsMost: 1.1,
   /** The plan change: the person beside their movements. */ beside: 122, besideNarrow: 84, besideBox: 300, besideHigh: 620, besideTurn: 24, besideShift: 8, rowGap: 28, bend: 26,
   ready: 5, chairSecs: 30, tick: 100, glide: 24, drag: 0.7, quarter: 180,

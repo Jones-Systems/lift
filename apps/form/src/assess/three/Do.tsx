@@ -27,7 +27,7 @@ export function wayOf(id: CheckId, sided: boolean, asks: boolean, timed: boolean
   return [{ step: 'about', side: 'left' }, { step: 'how', side: 'left' }, ...(id === 'shoulders' ? [{ step: 'try', side: 'left' }, { step: 'answer', side: 'left' }, { step: 'answer', side: 'right' }] as At[] : sided ? SIDES.flatMap(one) : one('left')), ...(asks ? [{ step: 'more', side: 'left' } as At] : []), { step: 'after', side: 'left' }];
 }
 export function Do({ p }: { p: Params }) {
-  const { s, go, back, say } = useForm(), map = useMap(), id = (p.id as CheckId) ?? 'shoulders', check = forPerson(s, id), styles = useStyles(), { calm, short, roomy, narrow } = useLook(), { bottom } = useSpot(), { height } = useWindowDimensions(), hand = useTurn(0);
+  const { s, go, back } = useForm(), map = useMap(), id = (p.id as CheckId) ?? 'shoulders', check = forPerson(s, id), styles = useStyles(), { calm, short, roomy, narrow } = useLook(), { bottom } = useSpot(), { height } = useWindowDimensions(), hand = useTurn(0);
   const timed = check.count?.unit === 'sec' || id === 'chair', way = useMemo(() => wayOf(id, check.sided, !!(check.hands || check.effort), timed), [id, check.sided, check.hands, check.effort, timed]);
   const edit = p.edit === '1', kept = map.more.drafts?.[id], was = map.said[id], [draft, setDraft] = useState<Draft>(() => ({ step: 'about', side: 'left', ...(edit && was ? { left: was.left, right: was.right, count: was.count, hands: was.hands, effort: was.effort } : null), ...kept, ...(p.step ? { step: p.step as Step } : null), ...(p.side ? { side: p.side as Side } : null) }));
   const { step, side } = draft, [at] = useState(() => new Animated.Value(0)), [stage, setStage] = useState(0), [foot, setFoot] = useState(0), live = useRef(true);
@@ -47,7 +47,7 @@ export function Do({ p }: { p: Params }) {
     write({ ...d, ...(by < 0 && next.step === 'count' ? way[index - 2] : next) });
   };
   const goBack = () => (asking ? move(-1) : setDraft({ ...draft, step: step === 'where' && from === 'after' ? 'after' : from }));
-  const stop = () => { back(); if (!edit && asking && index > 1) say('Kept. Go on any day.'); };
+  /** The map itself shows what was kept and where to go on. */ const stop = back;
   const leave = (said: Said) => { map.draft(id, null); map.say(id, said); back(); };
   const answer = (a: Answer) => move(1, check.sided ? { ...draft, [side]: a } : { ...draft, count: a as number | 'unsure' });
   const unwell = () => { map.patch({ unwell: true }); finish(draft); go('unwell'); };
@@ -102,7 +102,7 @@ export function Do({ p }: { p: Params }) {
         {step === 'try' ? <View style={styles.call}><Far testID="call">{callOf(s, id, side)}</Far>{roomy || short ? null : <Txt tone="soft">{check.cues[0]}</Txt>}</View> : null}
         {panelled ? null : stageView}
         {step === 'try' ? <View style={[styles.foot, { paddingBottom: bottom }]}>{timed ? <Button testID="start-count" icon="play" label="Start the count" onPress={() => move(1)} /> : <Button testID="tried" label={doneOf(id, side)} onPress={() => move(1)} />}{ways}</View>
-          : <Panel key={`${step}-${side}`} testID={`panel-${step}`} footer={foots ?? (step === 'answer' ? ways : null)} onHigh={setFoot}>{inside}</Panel>}</>}
+          : <Panel key={`${step}-${side}`} testID={`panel-${step}`} most={short ? k.panelShort : k.panel} footer={foots ?? (step === 'answer' ? ways : null)} onHigh={setFoot}>{inside}</Panel>}</>}
   </Sky>;
 }
 

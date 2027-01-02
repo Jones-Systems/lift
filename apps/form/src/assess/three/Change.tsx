@@ -33,7 +33,7 @@ export function ChangePage() {
   return <Sky testID="check-change"><Top onBack={back} coach title={<Txt role={narrow ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{map.applied ? 'What changed' : 'What changes'}</Txt>} />
     <Txt tone="soft" style={styles.line}>{map.applied ? 'Your plan starts where you are.' : map.open.length ? 'Places still open start easy. Nothing changes until you say so.' : 'Nothing changes until you say so.'}</Txt>
     <View style={styles.room} onLayout={(e) => setRoom(Math.round(e.nativeEvent.layout.height))}>
-      {roomy || !room ? null : <View style={[styles.person, { left, width: k.besideBox, height: tall }]}><Standing w={k.besideBox} h={tall} hand={hand} marks={[]} words={false} /></View>}
+      {roomy || !room ? null : <View style={[styles.column, { width: beside + space.s8, height: tall }]}><View style={[styles.person, { left, width: k.besideBox, height: tall }]}><Standing w={k.besideBox} h={tall} hand={hand} marks={[]} words={false} /></View></View>}
       <ScrollView scrollEventThrottle={16} onScroll={(e) => setY(e.nativeEvent.contentOffset.y)} contentContainerStyle={{ paddingBottom: foot + space.s24 }}>
         <View style={[styles.rows, { paddingLeft: roomy ? size.gutter : beside + space.s16 }]}>{joined.map(row)}{rest.map((x) => <View key={x.from.key}><Txt role="bodyStrong">{sayPlanned(x.to)}</Txt><Txt role="meta" tone="soft">{x.why}</Txt></View>)}</View>
       </ScrollView>
@@ -46,6 +46,6 @@ export function ChangePage() {
   </Sky>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  line: { paddingHorizontal: space.s24, paddingBottom: space.s12 }, room: { flex: 1, minHeight: 0, overflow: 'hidden' }, person: { position: 'absolute', top: 0 }, lines: { position: 'absolute', top: 0, left: 0 }, rows: { gap: k.rowGap, paddingRight: size.gutter }, row: { gap: space.s4 }, keep: { alignSelf: 'flex-start', marginLeft: -space.s8 },
+  line: { paddingHorizontal: space.s24, paddingBottom: space.s12 }, room: { flex: 1, minHeight: 0, overflow: 'hidden' }, column: { position: 'absolute', top: 0, left: 0, overflow: 'hidden' }, person: { position: 'absolute', top: 0 }, lines: { position: 'absolute', top: 0, left: 0 }, rows: { gap: k.rowGap, paddingRight: size.gutter }, row: { gap: space.s4 }, keep: { alignSelf: 'flex-start', marginLeft: -space.s8 },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s4, backgroundColor: c.panel, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius },
 }));

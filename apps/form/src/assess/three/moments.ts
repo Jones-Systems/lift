@@ -9,6 +9,7 @@ const keep = (f: Facts, p: Partial<Kept>): Facts => ({ ...f, areas: { ...f.areas
 const { state: _done, ...given } = { ...sides('fist', 'unsure'), right: undefined };
 export const moments: Record<string, (f: Facts) => Facts> = {
   /** Their left knee is done, their right one isn't. */ half: (f) => keep(shared.part(f), { said: { shoulders: sampleSaid.shoulders }, more: { drafts: { ankles: { step: 'try', side: 'right', ...given } } } satisfies More as Record<string, unknown> }),
+  /** An answer in first launch means: see someone first. */ hold: (f) => { const x = shared.start(f); return { ...x, profile: { ...x.profile, onHold: true } }; },
   /** Not steady today. */ unsteady: (f) => keep(shared.ready(f), { more: { steady: false } }),
   /** Five weeks later, the next check is due. */ due: (f) => keep(shared.applied(f), { finished: FIRST, again: '2027-01-06' }),
   /** Some of it done again, with the earlier answers kept. */ then: (f) => keep(again(keep(shared.applied(f), { finished: FIRST })), { ready: true, said: { shoulders: sides('touch', 'touch'), ankles: sides('fist', 'fingers'), balance: sides(10, 9) } }),
