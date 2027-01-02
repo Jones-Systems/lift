@@ -2,7 +2,7 @@
 // then the other. Each says where the body is for one amount, 0 to 1. They show an idea. They are not measurements or targets.
 import type { Limb, Point, Pose } from '../../movements/figure/athlete/contract';
 import {
-  along, athlete, brace, direction, foot, hold, offset, palm, palmHeight, planted, reach, shin, stance, thigh, toeHeight, upperArm, forearm,
+  along, athlete, brace, direction, foot, hold, joint, offset, palm, palmHeight, planted, reach, shin, stance, thigh, toeHeight, upperArm, forearm,
 } from '../../movements/figure/athlete/kinematics';
 import { sub } from '../../movements/figure/athlete/space';
 import { ease, legOf, mix, tall, type Side } from '../../movements/figure/poses';
@@ -134,11 +134,27 @@ export function armsUp(t: number, left = 1): Pose {
   const pose = athlete([0, tall[1] - 0.002, 0], 0, (side, hip, shoulder) => { const to = mix(172, mix(172, 5, side === -1 ? left : 1), t); return { ...stance(hip, side, 0.13, 0.05, 6), ...reach(shoulder, direction(to, side * mix(40, 8, Math.min(1, t * 2))), direction(to - 3, side * 3)) }; }, 0);
   pose.support = { center: [-0.19, 0.96, 0], size: [0.06, 1.92, 0.94] }; return pose;
 }
-/** On one forearm and the side of the feet, in one long line. Made standing, then laid over. */
-export function sideHold(t: number): Pose {
-  const tilt = 16.65 * RAD, dip = (1 - t) * 0.1, lie = ([x, y, z]: Point): Point => { const sag = dip * Math.sin(Math.PI * Math.min(1, Math.max(0, (y - 0.09) / 1.35))); return [y * Math.cos(tilt) - z * Math.sin(tilt) - 0.78, y * Math.sin(tilt) + z * Math.cos(tilt) + 0.115 - sag, x]; };
-  const up = athlete(tall, 0, (side, hip, shoulder) => ({ ...legOf(hip, [0.01, -0.9999, 0], [-0.01, -0.9999, 0], direction(112)), ...reach(shoulder, [0, -0.995, side * 0.1], [0.05, -0.9987, 0]) }), 0);
-  const limb = (l: Limb) => Object.fromEntries(Object.entries(l).map(([k, p]) => [k, lie(p as Point)])) as Limb, left = limb(up.left), elbow: Point = [left.shoulder[0], left.shoulder[1] - upperArm * 0.995, left.shoulder[2] + upperArm * 0.0998], wrist = along(elbow, direction(91, 72), forearm);
-  const origin = lie([0, 0, 0]), ahead = lie([1, 0, 0]);
-  return { ...up, pelvis: lie(up.pelvis), ribcage: lie(up.ribcage), neck: lie(up.neck), head: lie(up.head), forward: sub(ahead, origin), right: limb(up.right), left: { ...left, elbow, wrist, grip: along(wrist, direction(92, 72), palm) } };
+
+/** Facing a wall with both forearms on it, palms toward each other. They slide up and down. */
+export function wallSlide(t: number): Pose {
+  const wall = 0.3, face = wall - 0.05;
+  const pose = athlete([0, tall[1] - 0.004, 0], 2, (side, hip, shoulder) => {
+    const ahead = face - shoulder[0], up = mix(-0.17, 0.19, t), out = Math.sqrt(Math.max(0, upperArm ** 2 - ahead ** 2 - up ** 2)), elbow = offset(shoulder, ahead, up, side * out), fore = direction(4, side * 90);
+    const wrist = along(elbow, fore, forearm); return { ...stance(hip, side, 0.13, -0.02, 6), elbow, wrist, grip: along(wrist, fore, palm) };
+  }, mix(0, -5, t));
+  pose.support = wallAt(wall); return pose;
+}
+/** Side-on to a wall with one forearm on it, the body in one slanted line. It leans in, then holds. */
+export function sideWall(t: number): Pose {
+  const tilt = mix(7, 13, ease(t, 0, 0.5)) * RAD, lie = ([x, y, z]: Point): Point => [x, y * Math.cos(tilt) + z * Math.sin(tilt) - 0.03, z * Math.cos(tilt) - y * Math.sin(tilt)], wall = -0.69, face = wall + 0.05;
+  const up = athlete(tall, 0, (side, hip, shoulder) => ({ ...stance(hip, side, 0.085, 0, 4), ...reach(shoulder, direction(178, side * 20), direction(172, side * 4)) }), 0);
+  const limb = (l: Limb, side: Side): Limb => { const turned = Object.fromEntries(Object.entries(l).map(([k, p]) => [k, lie(p as Point)])) as Limb, { ankle, toe } = flatOn(0, side * 0.085); return { ...turned, ankle, toe, knee: joint(turned.hip, ankle, thigh, shin + 0.004, [1, 0, 0]) }; };
+  const left = limb(up.left, -1), across = face - left.shoulder[2], drop = -0.05, ahead = Math.sqrt(Math.max(0, upperArm ** 2 - across ** 2 - drop ** 2)), elbow = offset(left.shoulder, ahead, drop, across), wrist = along(elbow, direction(8), forearm);
+  return { ...up, pelvis: lie(up.pelvis), ribcage: lie(up.ribcage), neck: lie(up.neck), head: lie(up.head), right: limb(up.right, 1), left: { ...left, elbow, wrist, grip: along(wrist, direction(8), palm) }, support: { center: [0.05, 0.94, wall - 0.03], size: [0.94, 1.88, 0.06] } };
+}
+/** Hips go back with both hands staying on a counter. */
+export function hingeHeld(t: number): Pose {
+  const pelvis: Point = [mix(-0.06, -0.24, t), tall[1] - mix(0.004, 0.05, t), 0];
+  const pose = athlete(pelvis, mix(4, 38, t), (side, hip, shoulder) => ({ ...stance(hip, side, 0.13, -0.06, 6), ...onLedge(shoulder, side, 0.42) }), mix(4, 26, t));
+  pose.support = ledge(0.55); return pose;
 }
