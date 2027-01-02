@@ -31,4 +31,4 @@ const screens: Screens = {
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'today', sample: { id: 'goblet-squat' }, states: { floor, sore, rather } },
   more: { title: 'More', Component: More, place: 'tab', states: { sore, alone: people.people.states!.none } },
 };
-export const quiet: Version = { name: 'Quiet pages', line: 'White pages and large type that you slide through one at a time.', Frame, screens, before: () => { wearCalm(); wearLetters(serif); }, standIns: [] };
+export const quiet: Version = { name: 'Quiet pages', line: 'White pages and large type that you slide through one at a time.', Frame, screens, before: () => { wearCalm(); wearLetters(serif); }, rich: true, standIns: [] };

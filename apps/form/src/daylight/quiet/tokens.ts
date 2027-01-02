@@ -1,9 +1,11 @@
 // Exact sizes of Quiet pages. One thin line with one heavier piece on it is the whole look, so most of this is lines and large type.
 // Colors come from `useLook().c` and the shared Daylight tokens.
-import { chart, wash } from '../shared/tokens';
+import { rich } from '../shared/tokens';
+
+const { chart, wash } = rich;
 
 /** Every part of the app is printed on paper of its own color, from edge to edge: nothing is white with boxes on it. */
-export const paper = { today: wash.sun, plan: wash.leafDeep, progress: wash.aqua, people: wash.glow, more: wash.glow, workout: wash.leafDeep, rest: wash.glow, finish: wash.glow } as const;
+export const paper = { today: wash.leaf, plan: wash.sun, progress: wash.aqua, people: wash.sand, more: wash.sand, workout: wash.leafDeep, rest: wash.sandDeep, finish: wash.glow } as const;
 /** The thin line in rows, and the one that something heavier sits on. Green at two strengths, so they belong to any paper. */
 export const hair = `${chart.bar}59`, rail = `${chart.bar}a6`;
 /** The paper shows through. */
