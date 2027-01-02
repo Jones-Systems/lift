@@ -38,7 +38,7 @@ export function Yourself({ figure }: { figure: string }) {
 export function Count({ n, unit, say }: { n: number; unit?: string; /** The line beside it. */ say: string }) {
   const { calm, short, scale } = useLook(), styles = useStyles(), [pop] = useState(() => new Animated.Value(1));
   useEffect(() => { if (calm) return undefined; pop.setValue(0.94); const run = Animated.timing(pop, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: false }); run.start(); return () => run.stop(); }, [n, calm, pop]);
-  return <View style={styles.count}><Animated.View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [{ scale: pop }], transformOrigin: 'left bottom' }}><Txt role="display" digits testID="check-count" style={sized(short ? 'countShort' : 'count', scale)}>{String(n)}</Txt></Animated.View><View style={styles.unit}><Txt role="display" accessibilityRole="header" accessibilityLiveRegion="polite" testID="check-say" style={sized(short ? 'moreShort' : 'more', Math.min(scale, n > 9 ? 1.1 : 1.3))}>{say}</Txt>{unit ? <Txt tone="soft" style={sized(short ? 'moreShort' : 'more', Math.min(scale, n > 9 ? 1.1 : 1.3))}>{unit}</Txt> : null}</View></View>;
+  return <View style={styles.count}><Animated.View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [{ scale: pop }], transformOrigin: 'left bottom' }}><Txt role="display" digits testID="check-count" style={sized(short ? 'countShort' : 'count', scale)}>{String(n)}</Txt></Animated.View><View style={styles.unit}><Txt role="display" accessibilityRole="header" accessibilityLiveRegion="polite" testID="check-say" style={sized(short ? 'moreShort' : 'more', Math.min(scale, n > 9 ? 1 : 1.3))}>{say}</Txt>{unit ? <Txt tone="soft" style={sized(short ? 'moreShort' : 'more', Math.min(scale, n > 9 ? 1 : 1.3))}>{unit}</Txt> : null}</View></View>;
 }
 const big = (w: string) => w[0].toUpperCase() + w.slice(1);
 /** Left beside right, in someone's own answers. */
@@ -52,6 +52,11 @@ export function sayOne(id: CheckId, said: Said): string {
   const c = checkById[id]; if (c.sided) return ''; const effort = said.effort && `${effortName[said.effort].toLowerCase()} left`;
   return big([sayAnswer(id, said.count ?? 'unsure').replace(', the whole time', ''), said.hands === undefined ? '' : said.hands ? 'hands helped' : 'no hands', effort].filter(Boolean).join(', '));
 }
+/** The warning signs, one to a line, each with its own dot. */
+export function Signs({ of }: { of: readonly { id: string; name: string }[] }) {
+  const styles = useStyles(), { scale, short } = useLook();
+  return <View style={styles.signs}>{of.map((x) => <View key={x.id} style={styles.sign}><View style={styles.dot} /><Txt role="bodyStrong" style={[styles.unitless, sized(short ? 'moreShort' : 'pick', Math.min(scale, 1.3))]}>{x.name}</Txt></View>)}</View>;
+}
 /** Quiet words that open something. */
 export const Quiet = ({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) => <Button kind="plain" small label={label} testID={testID} onPress={onPress} />;
 
@@ -59,5 +64,6 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   line: { flexDirection: 'row', ...at.lineGap, paddingHorizontal: space.s8 }, piece: { ...at.line, backgroundColor: c.quietDown, overflow: 'hidden' }, gone: { height: '100%', backgroundColor: c.action }, full: { backgroundColor: c.action },
   seenBox: { alignItems: 'center', gap: space.s4 }, seen: { ...(short ? at.seenShort : at.seen), backgroundColor: c.stage, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   count: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s12 }, unit: { flex: 1, minWidth: 0, paddingBottom: short ? space.s8 : space.s20 },
+  signs: { gap: short ? space.s4 : space.s8, paddingTop: space.s8 }, sign: { flexDirection: 'row', gap: space.s12 }, dot: { ...at.dot, backgroundColor: c.care }, unitless: { flex: 1, minWidth: 0 },
   both: { flexDirection: 'row', gap: space.s16 }, stacked: { flexDirection: 'column', gap: space.s4 }, whole: at.whole, half: { flex: 1, minWidth: 0, gap: space.s4, minHeight: size.target }, middle: { textAlign: 'center' }, edit: { flexDirection: 'row', alignItems: 'center', gap: space.s4, flexWrap: roomy ? 'wrap' : 'nowrap' },
 }));

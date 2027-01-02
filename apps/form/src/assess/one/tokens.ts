@@ -21,7 +21,7 @@ export const at = {
   takeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, grow: { flex: 1 }, whole: { alignSelf: 'stretch' }, line: { height: 8, borderRadius: 4 }, lineGap: { gap: 4 }, pick: { minHeight: 60, borderRadius: 30, paddingHorizontal: 22 }, pickShort: { minHeight: 50, borderRadius: 25, paddingHorizontal: 18 },
   big: { minHeight: 92, borderRadius: 46 }, bigShort: { minHeight: 72, borderRadius: 36 }, main: { minHeight: 60, borderRadius: 30 },
   stop: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18 }, door: { minHeight: 92, borderRadius: 30, paddingHorizontal: 22, paddingVertical: 16 }, tick: { width: 26, height: 26, borderRadius: 13 },
-  sign: { width: 42, height: 30 }, seen: { width: 92, height: 122, borderRadius: 22 }, seenShort: { width: 70, height: 92, borderRadius: 18 }, seenPic: 92, seenPicShort: 70,
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 }, sign: { width: 42, height: 30 }, seen: { width: 92, height: 122, borderRadius: 22 }, seenShort: { width: 70, height: 92, borderRadius: 18 }, seenPic: 92, seenPicShort: 70,
   row: { minHeight: 68 }, found: { minHeight: 52, paddingVertical: 4 }, changeRow: { borderRadius: 26 }, soft: { shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } }, pairGap: { gap: 4 }, linkRow: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18 }, middleRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }, rowPic: 64, number: { width: 220, alignSelf: 'center' }, extra: { borderRadius: 28, paddingHorizontal: 18, paddingVertical: 16 }, extraPic: 72, off: { opacity: 0.45 }, clear: { backgroundColor: 'transparent', shadowOpacity: 0 },
 } as const;
 /** How long the person takes to change, in milliseconds. */

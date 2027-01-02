@@ -15,7 +15,7 @@ import { Amount } from '../Amount';
 import { askOf, checkById, forPerson, leftOut, type CheckId, type Side } from '../checks';
 import { cameraOffers, EFFORT_ASK, effortName, TAPE, type Said } from '../results';
 import { useCheck } from '../useCheck';
-import { Both, Count, meaning, Quiet, sayOne, Sign, TimeLine, Yourself } from './parts';
+import { Both, Count, meaning, Quiet, sayOne, Sign, Signs, TimeLine, Yourself } from './parts';
 import { Lead } from './Lead';
 import { Main, Pick, Scene, Small, Under } from './Scene';
 import { at as sizes } from './tokens';
@@ -108,7 +108,7 @@ export function Follow({ p }: { p: Params }) {
       const was = draft[ask as 'count' | Side], start = typeof was === 'number' ? was : counted ?? (offer && 'count' in offer ? offer.count : check.count!.from);
       const why = offer && 'count' in offer ? `The camera counted ${offer.count}. That’s a sample. Put it right if it isn’t.` : offer && 'unsure' in offer ? offer.unsure : counted !== undefined ? (counted >= check.count!.max ? 'The count ran to the end. Put it right if you stopped sooner.' : 'That’s when you tapped. Put it right if it isn’t.') : 'Close is good enough.';
       return <Counted key={`${id}-${ask}`} start={start} max={check.count!.max} unit={check.count!.unit === 'sec' ? 'seconds' : 'times'} label={askOf(check, side)} onYes={(n) => answer({ [ask]: n, ...(offer && 'count' in offer && n === offer.count ? { camera: true } : null) })} onUnsure={() => answer({ [ask]: 'unsure' }, ask === 'count')}
-        draw={(body, foot, also) => <Scene {...shared} look="head" end={end} say={askOf(check, side)} sentence more={why} corner={short ? undefined : corner} foot={foot} also={also}>{body}</Scene>} />;
+        draw={(body, foot, also) => <Scene {...shared} look="head" end={end} say={askOf(check, side)} sentence more={why} foot={foot} also={also}>{body}</Scene>} />;
     }
     if (ask === 'hands' || ask === 'effort') return <Scene {...shared} look="head" end={end} say={ask === 'hands' ? 'Did your hands help?' : EFFORT_ASK} sentence>
       <Under>{ask === 'hands' ? <><Pick label="No, just my legs" testID="pick-no" on={draft.hands === false} onPress={() => answer({ hands: false })} /><Pick label="Yes, a little or a lot" testID="pick-yes" on={draft.hands === true} onPress={() => answer({ hands: true })} /></> : (['easy', 'okay', 'hard'] as const).map((x) => <Pick key={x} label={effortName[x]} testID={`pick-${x}`} on={draft.effort === x} onPress={() => answer({ effort: x })} />)}</Under></Scene>;
@@ -135,7 +135,7 @@ export function Follow({ p }: { p: Params }) {
   if (step === 'rest') { const more = c.mine.some((x) => x.id !== id && !c.said[x.id]); return <Scene {...shared} beside="" onBack={undefined} say={`We’ll leave ${hurtAt ? `your ${hurtAt.toLowerCase().replace('ankle or foot', 'ankle and foot')}` : 'that'} alone today`} sentence more="Your plan starts easy there. You won’t be asked to try this one again today."
     foot={<Main label={more ? 'Go on with the rest' : 'See your results'} testID="hurt-on" onPress={() => onward()} />} also={<View style={sizes.middleRow}><Quiet label="Stop for now" testID="stop-now" onPress={() => home()} /><Quiet label="When to get help" testID="hurt-help" onPress={() => go('get-help')} /></View>} />; }
   return <Scene {...shared} onBack={undefined} beside="" aside say="That’s enough for today" sentence more="Sit down and rest. What you did is kept." also={<Quiet label="When to get help" testID="to-help" onPress={() => go('get-help')} />} flow>
-    <View><Txt role="bodyStrong">Did you have any of these, even for a moment?</Txt>{warnings.map((x) => <Txt key={x.id}>{x.name}</Txt>)}</View>
+    <View><Txt role="bodyStrong">Did you have any of these, even for a moment?</Txt><Signs of={warnings} /></View>
     <Under><Pick label="Yes, one of these" testID="ended-sign" onPress={() => { c.warned(); go('get-help'); }} /><Pick label="No, none of these" testID="ended-none" onPress={() => home()} /></Under></Scene>;
 }
 /** A number to put right, and the two ways to answer. */
