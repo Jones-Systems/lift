@@ -32,7 +32,7 @@ export function Start(_: { p: Params }) {
   if (begun && next) return <Scene testID="check-start" person={<Lead id={figureOf(s, next.id)} mode="plays" label={`${next.name}, shown by a person`} />} names={figureOf(s, next.id)} flat={figureOf(s, next.id).startsWith('check-side')} end={close} line={<CheckLine of={c.mine.length} done={c.doneCount} />} kicker="Next" say={next.name} more={`${c.doneCount} done. ${left === 1 ? 'One' : left} to go, whenever you like.`}
     foot={<Main label="Carry on" icon="play" testID="check-go" onPress={() => go('check-do', { id: next.id })} />} also={<View style={at.middleRow}><Quiet label="All seven" testID="see-all" onPress={() => go('check-list')} /><Quiet label="What we know so far" testID="so-far" onPress={() => go('check-results', { step: 'all' })} /></View>} />;
   if (begun) return <Scene testID="check-start" person={standing} end={close} say={c.applied ? 'Your plan follows your check' : 'You’ve done them all'} sentence foot={<Main label={c.applied ? 'See what changed' : 'See your results'} onPress={() => go(c.applied ? 'check-plan' : 'check-results')} />} also={<Quiet label="See every answer" testID="see-all" onPress={() => go('check-results', { step: 'all' })} />} />;
-  return <Scene testID="check-start" wash="hello" full sheet hero={<View style={[styles.hello, { height: height * (height < 600 ? 0.18 : short ? 0.26 : 0.36) }]}><View style={at.close}><Lead id="check-shoulders" mode="plays" label="A person raising both arms at a wall" /></View><View style={styles.names}><Muscles id="check-shoulders" column /></View></View>} end={close} say={DOORS.title} sentence more={DOORS.same} flow also={<Quiet label="See the seven checks" testID="see-all" onPress={() => go('check-list')} />}
+  return <Scene testID="check-start" wash="hello" full sheet hero={<View style={[styles.hello, { height: height * (height < 600 ? 0.18 : short ? 0.26 : 0.32) }]}><View style={at.close}><Lead id="check-shoulders" mode="plays" label="A person raising both arms at a wall" /></View><View style={styles.names}><Muscles id="check-shoulders" column /></View></View>} end={close} say={DOORS.title} sentence more={DOORS.same} flow also={<Quiet label="See the seven checks" testID="see-all" onPress={() => go('check-list')} />}
     foot={<Under><Door title={DOORS.check.name} sub={DOORS.check.sub} testID="door-check" onPress={() => go(c.ready ? 'check-do' : 'check-before')} /><Door title={DOORS.easy.name} sub={DOORS.easy.sub} testID="door-easy" onPress={easy} /></Under>} />;
 }
 /** Both look the same, because neither is the lesser one. */
@@ -66,16 +66,17 @@ export function Before({ p }: { p: Params }) {
     <Under><Pick label="Just follow along" on={!c.camera} testID="camera-off" onPress={() => c.patch({ camera: false })} /><Pick label="See myself too" sub="It only counts getting up from a chair. Your plan comes out the same." on={c.camera} testID="camera-on" onPress={() => c.patch({ camera: true })} /></Under></Scene>;
 }
 
+const NUMBER = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
 /** All seven, what each can change, and where someone is. */
 export function List(_: { p: Params }) {
   const { s, go, back } = useForm(), c = useCheck(), { scale, roomy } = useLook(), styles = useStyles();
-  return <Scene testID="check-list" onBack={back} say="Seven short checks" sentence more={`About ${MINUTES} minutes for all of them. Do them in any order, on any day.`}>
+  return <Scene testID="check-list" onBack={back} say={`${NUMBER[c.mine.length]} short checks`} sentence more={`${c.mine.length === checks.length ? 'About' : 'Under'} ${MINUTES} minutes for all of them. Do them in any order, on any day.`}>
     {checks.map((x) => { const done = !!c.said[x.id], out = c.out[x.id]; return <Tap key={x.id} testID={`list-${x.id}`} disabled={!!out || c.unwell} label={`${x.name}. ${out ? `Left out. ${out}` : done ? 'Done' : x.why}`} onPress={() => (c.ready ? go('check-do', { id: x.id, ...(done ? { step: 'intro' } : null) }) : go('check-before'))} style={styles.row}>
       {roomy ? null : <Pic id={figureOf(s, x.id)} box={at.rowPic} plain playing={false} />}<View style={at.grow}><Txt role="meta" tone="action">{kindName[x.kind]}</Txt><Txt role="bodyStrong" style={sized('side', scale)}>{x.name}</Txt><Txt role="meta" tone="soft">{out ? `Left out. ${out}.` : x.changes}</Txt></View>{out ? null : <Icon name={done ? 'check' : 'chevron-right'} tone={done ? 'action' : 'soft'} />}</Tap>; })}
   </Scene>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  hello: { overflow: 'hidden' }, names: { position: 'absolute', right: space.s16, bottom: space.s16 }, door: { ...at.door, backgroundColor: c.quiet, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, doorDown: { backgroundColor: c.quietDown },
+  hello: { overflow: 'hidden' }, names: { position: 'absolute', left: space.s16, bottom: space.s16 }, door: { ...at.door, backgroundColor: c.quiet, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, doorDown: { backgroundColor: c.quietDown },
   spot: { ...at.stop, backgroundColor: c.panel, justifyContent: 'center' }, spotOn: { backgroundColor: c.action },
   row: { ...at.row, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 },
 }));

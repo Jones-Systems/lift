@@ -46,9 +46,9 @@ export function Results({ p }: { p: Params }) {
   const some = c.left.length > 0 && !c.finished;
   return <Scene testID="check-all" beat="all" onBack={() => (p.step === 'all' ? back() : setI(list.length - 1))} wash="found" say={known.length ? (on ? 'Here’s where you start' : 'Here’s where you could start') : 'Your plan starts easy'} sentence more={known.length ? ONE_TRY : 'Nothing is known yet, and that’s fine. Do any check on any day.'}
     foot={some ? <Main label="Carry on with the checks" testID="check-go" onPress={() => { const n = c.next; if (n) go('check-do', { id: n.id }); }} /> : c.unwell ? <Main label="Go to Today" testID="to-today" onPress={() => home()} /> : <Main label={c.applied && !answersMoved(s) ? 'See your plan' : 'See what changes'} testID="to-plan" onPress={() => go('check-plan')} />}>
+    {left.map((x) => <Txt key={x.id} testID={`out-${x.id}`} tone="soft">{`We left out ${x.name.toLowerCase()}. ${c.out[x.id]}.`}</Txt>)}
     {groups.map(({ x, mine }) => { const to = chosenOf(s, x); return <View key={x.from.key} testID={`start-${x.check}`} style={styles.group}><View style={styles.head}>{roomy ? null : <Pic id={to.id} box={at.rowPic} plain playing={false} />}<View style={at.grow}><Txt role="bodyStrong" accessibilityRole="header" style={sized('side', scale)}>{nameOf(to.id)}</Txt><Txt role="bodyStrong" tone="action">{sayMove({ ...to, find: undefined })}</Txt></View></View>{mine.map(line)}</View>; })}
     {rest.length ? <View style={styles.group}>{rest.map(line)}</View> : null}
-    {left.map((x) => <Txt key={x.id} testID={`out-${x.id}`} tone="soft">{`We left out ${x.name.toLowerCase()}. ${c.out[x.id]}.`}</Txt>)}
     {known.length ? <Txt tone="soft">{`${differs ? `${BOTH_SIDES} ` : ''}${NOT_A_GRADE}`}</Txt> : null}
     {some ? null : <View style={styles.part}><Txt role="sectionTitle" accessibilityRole="header">{c.lessons.length > 1 ? 'Two short lessons, if you’d like' : 'A short lesson, if you’d like'}</Txt><Rows>{c.lessons.map((x) => <Row key={x.id} testID={`lesson-${x.id}`} title={x.title} sub={`${x.because} ${x.minutes} minutes.`} onPress={() => lesson(x.id)} />)}</Rows></View>}
   </Scene>;

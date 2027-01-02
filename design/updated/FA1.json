@@ -314,7 +314,7 @@
     },
     {
       "title": "All together, one leg left out",
-      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-results&step=all&state=unsteady"
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-results&step=all&state=leftout"
     },
     {
       "title": "All together, measured in inches",
