@@ -1,10 +1,13 @@
 // Real people: your groups, their chats, sharing a workout, and a trainer or therapist. Coach, the AI, is in Coach.tsx and has no tab.
 import { View } from 'react-native';
 import { TODAY } from '../../core/dates';
-import { beginWorkout, plural, todays } from '../../core/facts';
+import { beginWorkout, fromFirst, plural, todays } from '../../core/facts';
 import type { Screens } from '../../core/screen';
 import { useForm } from '../../core/store';
 import type { Facts } from '../../core/types';
+import { resultOf } from '../../first/on20/keep';
+import { PEOPLE } from '../../first/on20/people';
+import { played } from '../../first/on20/ready';
 import { Button, Buttons, IconButton, Page, Row, Rows, Section, Txt } from '../../kit';
 import { makeStyles, size, space } from '../../look';
 import { AboutYou } from './AboutYou';
@@ -46,6 +49,6 @@ export const screens: Screens = {
   'chat-log': { title: 'Log for the group', Component: ChatLog, place: 'sheet', tab: 'people', under: 'group', sample: { group: 'movers', view: 'chat' } },
   share: { title: 'Share a workout', Component: Share, place: 'sheet', tab: 'people' },
   trainer: { title: 'Trainer or therapist', Component: Trainer, place: 'page', tab: 'people', states: { on: kept({ trainer: on }), sent: kept({ trainer: { ...proStart, stage: 'sent' } }), ended: kept({ trainer: { ...proStart, stage: 'ended' } }), floor: (f) => ({ ...kept({ trainer: on })(f), profile: { ...f.profile, limits: ['floor'] } }) } },
-  'about-you': { title: 'What Coach knows about you', Component: AboutYou, place: 'page', tab: 'more', states: { limits: (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'], helped: ['balance'] }, areas: { ...f.areas, body: { sore: ['knee'], avoid: 'Lifting over my head' } } }), empty: (f) => ({ ...f, sessions: [], areas: { ...f.areas, coach: { notes: [] } } }) } },
+  'about-you': { title: 'What Coach knows about you', Component: AboutYou, place: 'page', tab: 'more', states: { limits: (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'], helped: ['balance'] }, areas: { ...f.areas, body: { sore: ['knee'], avoid: 'Lifting over my head' } } }), /** As it is after an invented person's first conversation. */ told: (f) => fromFirst(f, resultOf(played(PEOPLE[0]).known, 'lb')), empty: (f) => ({ ...f, sessions: [], areas: { ...f.areas, coach: { notes: [] } } }) } },
 };
 const useStyles = makeStyles(({ c }) => ({ asked: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 }, light: { backgroundColor: c.panel }, fresh: { backgroundColor: c.action, borderRadius: size.chip, paddingHorizontal: space.s12, paddingVertical: space.s4 } }));

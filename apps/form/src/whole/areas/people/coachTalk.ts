@@ -5,7 +5,9 @@ import { movementById, movements } from '../../../movements/data/movements';
 import { fits, helpFor, insteadOf, mayChoose, soreNames, suitable, toGoThrough, whyNot } from '../../core/care';
 import { addDays, longDay, monday, sayDay, TODAY, weekday } from '../../core/dates';
 import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, plural, sayLoad, sayMove, setDraft, setSets, shorten, skipMove, swapMove, swapNow, timesDone, todays, workoutOn } from '../../core/facts';
+import { tell } from '../../first/on20/keep';
 import { aboutTold, beforeFirst } from './told';
+import { differences } from './changed';
 import type { DoneMove, Facts, Live, Params, PlannedMove, Workout } from '../../core/types';
 
 export type Where = { name: string; p: Params };
@@ -141,6 +143,15 @@ function planned(f: Facts, said: string, at: Where): Answer | null {
 
 const readPlan = (f: Facts, w: Workout): Answer => ({ text: `${w.name}, ${low(sayDay(w.date)).replace(/^(mon|tues|wednes|thurs|fri|satur|sun)day/, (x) => x[0].toUpperCase() + x.slice(1))}. ${w.minutes} minutes.`, lines: w.moves.map((m) => `${nameOf(m.id)}: ${sayMove(m, f.profile.units)}`), links: [{ label: 'Open it', to: ['day', { id: w.id }] }] });
 
+/** Something about themselves, kept in About you. When the plan follows from it, it shows as a change that can be put back. */
+function aboutThem(f: Facts, said: string, at: Where): Answer | null {
+  if (/\?\s*$/.test(said)) return null;
+  const { next, reply, urgent } = tell(f, said); if (!next) return null;
+  const after = next(f), links = at.name === 'about-you' ? undefined : [{ label: 'About you', to: ['about-you'] as To }];
+  if (urgent) return { stop: 'now', text: reply, keep: next, links: [{ label: 'When to get help', to: ['get-help'], stop: true }] };
+  // A hold has no Undo: only having been seen lifts it.
+  return after.profile.onHold === f.profile.onHold && differences(f, after)?.rows.length ? { text: reply, change: [reply, next], links } : { text: reply, keep: next, links };
+}
 export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {} }, notes: readonly string[] = []): Answer {
   const live = liveMove(f), inView = live?.id ?? (at.name === 'movement' || at.name === 'trend' ? at.p.id : undefined), w = meant(f, at), today = todays(f);
   const mention = named(said, [...(live ? [live.id] : []), ...(w?.moves.map((m) => m.id) ?? [])]), about = mention[0] ?? inView;
@@ -179,5 +190,6 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   // Changes.
   if (f.profile.onHold) return { text: 'I can’t change workouts while they are on hold. A doctor needs to say yes first.', picks: [pick('Why am I on hold?'), pick('What is in my plan?')] };
   if (f.live && live) { const change = during(f, f.live, live, said, at); if (change) return change; } else { const change = planned(f, said, at); if (change) return change; if (/tired|not up (to|for)|worn out/i.test(said)) return { text: 'That happens. What would help today?', picks: [pick('Make today shorter'), pick('Make it lighter'), pick('Move today to tomorrow')] }; }
+  const heard = aboutThem(f, said, at); if (heard) return heard;
   return { text: soreNames(f).length ? 'I didn’t follow that. I can change your plan around what is sore, or show what you did last time.' : 'I didn’t follow that. I can change your plan, or show what you did last time.', picks: opening(f, at).picks };
 }
