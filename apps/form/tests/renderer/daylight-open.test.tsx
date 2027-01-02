@@ -159,3 +159,8 @@ test('Coach changes the length to what someone asks for', async () => {
   await open('today'); await press('coach-button'); await fireEvent.changeText(top('coach-input'), 'Make it 50 minutes'); await press('coach-send'); await wait(2500);
   expect(screen.getAllByText(/Done by 8:20 AM/, { includeHiddenElements: true }).length).toBe(1);
 });
+
+test('the sample reminder is about the day it comes, and live coaching keeps Coach and the cues together', async () => {
+  await open('reminders'); await press('workout-on'); expect(screen.getAllByText('Hips and back is today').length).toBe(1);
+  await open('workout', 'live'); expect(screen.getAllByTestId('live-line').length).toBe(1); expect(screen.getAllByTestId('cue-0').length).toBe(1); expect(screen.queryByTestId('swap')).toBeNull();
+});
