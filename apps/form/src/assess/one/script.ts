@@ -9,8 +9,8 @@ export type Part = 'ready' | 'left' | 'change' | 'right' | 'go';
 export type Mode = 'starts' | 'plays' | 'holds';
 export type Beat = {
   part: Part; say: string; more?: string; secs: number; mode: Mode; side?: Side;
-  /** Very large digits instead of the line: seconds up, seconds left, or the person's own reps. */ count?: 'in' | 'up' | 'down' | 'reps';
-  /** One big button that ends it. */ end?: string;
+  /** Very large digits instead of the line: seconds up, or the person's own reps. */ count?: 'in' | 'up' | 'reps';
+  /** One big button that ends it. */ end?: string; /** No clock: it goes on until they say they’re done. */ open?: boolean;
 };
 export const partName = (part: Part): string => (part === 'ready' ? 'Get ready' : part === 'change' ? 'Change sides' : part === 'go' ? 'Now you' : `${part === 'left' ? 'Left' : 'Right'} side`);
 const loops = (figure: string, n: number) => (clipFor(figure).durationMs * n) / 1000;
@@ -56,17 +56,14 @@ export function takeFor(f: Who, id: CheckId, easy?: boolean): Beat[] {
       ]),
     ];
     case 'chair': return [
-      { part: 'ready', say: 'Sit near the front', more: 'A sturdy chair that can’t slide. Feet flat.', secs: 9, mode: 'starts' },
-      { part: 'go', say: 'Five slow ones', more: 'Use your hands if you’d like.', secs: loops(fig(), 5), mode: 'plays' },
-      { part: 'ready', say: 'Sit a moment', more: 'Next, your own steady pace for up to 30 seconds. Count your stands.', secs: 9, mode: 'starts' },
-      count('go', 'Begin in'),
-      { part: 'go', say: 'Count your stands', secs: 30, mode: 'plays', count: 'down', end: 'I’m done' },
+      { part: 'ready', say: 'Sit near the front', more: 'A sturdy chair that can’t slide. Use your hands if you’d like.', secs: 10, mode: 'starts' },
+      { part: 'go', say: 'Stand up, sit down', more: 'Your own pace. Count as you go, and stop with about three left.', secs: 20, mode: 'plays', end: 'I’m done', open: true },
     ];
     case 'pushup': return [
       { part: 'ready', say: easy ? 'Hands on a wall' : 'Hands on a counter', more: `${easy ? '' : 'One that can’t move. '}A little wider than your shoulders.`, secs: 9, mode: 'starts' },
       { part: 'ready', say: 'Step back', more: 'Your body in one straight line.', secs: 7, mode: 'starts' },
       count('go', 'Begin in'),
-      { part: 'go', say: 'Up to ten. Stop any time.', secs: loops(fig(), checkById.pushup.count!.max), mode: 'plays', count: 'reps', end: 'I’m done' },
+      { part: 'go', say: 'Up to ten', more: 'Stop before it gets hard.', secs: loops(fig(), checkById.pushup.count!.max), mode: 'plays', count: 'reps', end: 'I’m done' },
     ];
     case 'side': return [
       lean ? { part: 'ready', say: 'Left side to the wall', more: 'Forearm on it. Feet out until you lean in one line.', secs: 11, mode: 'starts' } : { part: 'ready', say: 'Lie on your left side', more: 'Elbow under your shoulder, knees bent.', secs: 12, mode: 'starts' },

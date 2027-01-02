@@ -10,9 +10,10 @@
     "Each check runs as one take. Tap Start once, and the person leads you through left, changing sides and right. Pause, back and stop are always there.",
     "Words and counts are very large, so you can read them with the phone propped up across the room.",
     "You answer with one tap for each side. Not sure, can’t, rather not and it hurts are all fine, and none counts as a zero.",
-    "Results walk back through what you did, one at a time, left beside right, in plain words.",
+    "Results lead with where each exercise starts, then what you did, left beside right, in plain words.",
+    "It asks all seven checks on purpose, beside the short set in version 2. Nobody over 64, or who has fallen or felt unsteady, is asked to stand on one leg.",
+    "Something hurts and Skip stay in view the whole time you move. A warning sign puts every workout on hold.",
     "You see each movement before and after, with the reason. Nothing changes until you agree, you can leave one as it was, and you can put it all back.",
-    "The next check is about five weeks on and easy to move. It shows on Plan.",
     "All results, camera pictures, scan ranges, times and amounts are samples. No trainer or clinician has checked them, and the lessons only hold a place."
   ],
   "build": {
@@ -33,7 +34,7 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-before&step=well"
     },
     {
-      "title": "Before you start: Steady standing up?",
+      "title": "Before you start: Fallen or unsteady?",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-before&step=steady"
     },
     {
@@ -53,8 +54,20 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-list"
     },
     {
+      "title": "Before you start: fallen or unsteady, yes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-before&step=steady&state=unsteady"
+    },
+    {
       "title": "All seven, some left out",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-list&state=limits"
+    },
+    {
+      "title": "One leg left out",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-list&state=unsteady"
+    },
+    {
+      "title": "After a warning sign",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-start&state=warned"
     },
     {
       "title": "Arms overhead",
@@ -125,6 +138,10 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=ankles&step=answer&side=right"
     },
     {
+      "title": "Knee to the wall: with a tape measure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=ankles&step=answer&side=left&tape=1"
+    },
+    {
       "title": "How was that?",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=ankles&step=after&state=done"
     },
@@ -149,8 +166,8 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=chair"
     },
     {
-      "title": "Up from a chair: 30 seconds",
-      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=chair&step=hold&now=8"
+      "title": "Up from a chair: your own pace",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=chair&step=hold"
     },
     {
       "title": "Up from a chair: how many",
@@ -161,7 +178,7 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=chair&step=answer&ask=hands"
     },
     {
-      "title": "Up from a chair: how hard",
+      "title": "Up from a chair: how many more",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-do&id=chair&step=answer&ask=effort"
     },
     {
@@ -277,6 +294,14 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-results&step=all&state=unsure"
     },
     {
+      "title": "All together, one leg left out",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-results&step=all&state=unsteady"
+    },
+    {
+      "title": "All together, measured in inches",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-results&step=all&state=measured"
+    },
+    {
       "title": "All together, one unseen",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-results&step=all&state=unseen"
     },
@@ -311,6 +336,10 @@
     {
       "title": "Body scan",
       "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-scan&state=applied"
+    },
+    {
+      "title": "Body scan: height first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=1&at=check-scan&step=height&state=applied"
     },
     {
       "title": "Body scan: a sample",

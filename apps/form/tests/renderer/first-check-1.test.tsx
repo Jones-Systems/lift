@@ -31,7 +31,7 @@ const line = () => screen.getByTestId('check-say').props.children as string;
 
 describe('follow along', () => {
   it('has a take for every check, with a person for every line, and no dashes', () => {
-    for (const f of [at('start'), at('limits')]) for (const c of checks) for (const easy of [false, true]) { const take = takeFor(f, c.id, easy); expect(take.length).toBeGreaterThan(2); for (const b of take) { expect(clips[figureOf(f, c.id, b.side)]).toBeTruthy(); expect(`${b.say}${b.more}`).not.toMatch(/—/); expect(b.secs).toBeGreaterThan(2); } }
+    for (const f of [at('start'), at('limits')]) for (const c of checks) for (const easy of [false, true]) { const take = takeFor(f, c.id, easy); expect(take.length).toBeGreaterThan(1); for (const b of take) { expect(clips[figureOf(f, c.id, b.side)]).toBeTruthy(); expect(`${b.say}${b.more}`).not.toMatch(/—/); expect(b.secs).toBeGreaterThan(2); } }
   });
   it('waits for Start, then leads by itself, and stands still while paused', async () => {
     await open('check-do', 'ready', { id: 'ankles' }); await pass(60); expect(line()).toBe('Knee to the wall'); await press('check-main'); expect(line()).toBe('Face the wall');
@@ -42,7 +42,7 @@ describe('follow along', () => {
     await open('check-do', 'ready', { id: 'ankles', step: 'answer' }); await press('pick-fist', 'pick-unsure'); expect(keptOf(now).said.ankles).toEqual({ state: 'done', left: 'fist', right: 'unsure' }); await press('after-fine'); expect(line()).toBe('Arms overhead');
   });
   it('offers the seconds someone tapped at, to put right', async () => {
-    await open('check-do', 'ready', { id: 'balance', step: 'hold', side: 'right' }); await pass(6.3); await press('check-end'); await press('count-yes'); expect(Number(screen.getByTestId('count-value').props.children)).toBe(6); await press('count-up', 'count-yes'); expect(keptOf(now).said.balance?.right).toBe(7);
+    await open('check-do', 'ready', { id: 'balance', step: 'hold', side: 'right' }); await pass(6.3); await press('check-end'); await press('count-yes'); expect(Number(screen.getByTestId('count').props.children)).toBe(6); await press('count-up', 'count-yes'); expect(keptOf(now).said.balance?.right).toBe(7);
   });
   it('keeps every way out, and never as a number', async () => {
     await open('check-do', 'ready', { id: 'hips', step: 'stop' }); await press('way-skipped'); expect(keptOf(now).said.hips).toEqual({ state: 'skipped' });
@@ -50,9 +50,25 @@ describe('follow along', () => {
     await screen.unmount(); await open('check-do', 'ready', { id: 'hips', step: 'stop' }); await press('way-cant', 'move-on'); expect(keptOf(now).said.hips).toEqual({ state: 'cant' });
     await screen.unmount(); await open('check-do', 'camera', { id: 'hips', step: 'stop' }); await press('way-unseen', 'check-main'); expect(keptOf(now).camera).toBe(false);
   });
-  it('ends everything when someone feels unwell', async () => { await open('check-do', 'part', { id: 'chair', step: 'stop' }); await press('way-unwell'); expect(keptOf(now).unwell).toBe(true); expect(line()).toBe('That’s enough for today'); });
+  it('ends for today when someone feels unwell, and holds every workout after a warning sign', async () => {
+    await open('check-do', 'part', { id: 'chair', step: 'stop' }); await press('way-unwell'); expect(keptOf(now).unwell).toBe(true); expect(now.profile.onHold).toBe(false); expect(line()).toBe('That’s enough for today');
+    await press('ended-sign'); expect(now.profile.onHold).toBe(true); expect(line()).toBe('Your workouts are on hold');
+    await screen.unmount(); await open('check-before', 'start', { step: 'well' }); await press('well-sign'); expect(now.profile.onHold).toBe(true); expect(keptOf(now).unwell).toBe(true);
+  });
+  it('shows no exercise and no way back in on any screen while workouts are on hold', async () => { for (const name of Object.keys(one.screens)) { await open(name, 'warned', { step: 'all' }); expect(line()).toBe('Your workouts are on hold'); expect(screen.queryByTestId('well-again')).toBeNull(); await screen.unmount(); } });
+  it('has no clock for getting up from a chair', async () => { await open('check-do', 'ready', { id: 'chair', step: 'hold' }); await pass(120); expect(line()).toBe('Stand up, sit down'); await press('check-end'); expect(line()).toMatch(/How many times/); await press('count-yes', 'pick-no'); expect(line()).toBe('How many more could you have done?'); });
+  it('keeps hurt and skip in view while someone moves, one tap each', async () => {
+    for (const c of checks) for (let i = 0; i < takeFor(at('ready'), c.id).length; i += 1) { await open('check-do', 'ready', { id: c.id, step: takeFor(at('ready'), c.id)[i].part, side: takeFor(at('ready'), c.id)[i].side ?? '' }); expect(screen.getByTestId('take-hurts')).toBeTruthy(); expect(screen.getByTestId('check-skip')).toBeTruthy(); await screen.unmount(); }
+    await open('check-do', 'ready', { id: 'balance', step: 'hold', side: 'left' }); await press('take-hurts'); expect(line()).toMatch(/Where does it hurt/); await screen.unmount();
+    await open('check-do', 'ready', { id: 'balance', step: 'hold', side: 'left' }); await press('check-skip'); expect(keptOf(now).said.balance).toEqual({ state: 'skipped' });
+  });
+  it('takes inches from their own tape', async () => { await open('check-do', 'ready', { id: 'ankles', step: 'answer' }); await press('tape-on', 'count-up', 'count-yes', 'count-down', 'count-yes'); expect(keptOf(now).said.ankles).toEqual({ state: 'done', left: 5, right: 3 }); });
   it('never counts an easier way as the check itself', () => { expect(noAnswer('pushup', true)).toBe(true); expect(noAnswer('pushup', false)).toBe(false); expect(noAnswer('hips', true)).toBe(false); });
-  it('leaves out standing on one leg when someone isn’t steady', async () => { await open('check-before', 'start', { step: 'steady' }); await press('steady-no'); expect(keptOf(now).said.balance).toEqual({ state: 'skipped' }); await press('check-back', 'steady-yes'); expect(keptOf(now).said.balance).toBeUndefined(); });
+  it('keeps standing on one leg only for No, and never lists it as a result', async () => {
+    for (const fell of ['yes', 'unsure'] as const) { await open('check-before', 'start', { step: 'steady' }); await press(`steady-${fell}`); expect(keptOf(now).fell).toBe(fell); expect(keptOf(now).said.balance).toBeUndefined(); expect(screen.getByText(/Then we leave out standing on one leg/)).toBeTruthy(); await press('steady-next'); await screen.unmount(); }
+    await open('check-before', 'start', { step: 'steady' }); await press('steady-no'); expect(keptOf(now).fell).toBe('no'); expect(screen.getByTestId('hurts-next')).toBeTruthy(); await screen.unmount();
+    await open('check-results', 'unsteady', { step: 'all' }); expect(screen.getByTestId('out-balance')).toBeTruthy(); expect(screen.queryByTestId('result-balance')).toBeNull();
+  });
   it('changes the plan only when agreed, leaves one as it was, and puts it all back', async () => {
     const f = at('done'); await open('check-plan', 'done'); expect(now.workouts).toEqual(f.workouts); await press('change-overhead-press', 'keep-overhead-press', 'plan-apply');
     const moves = now.workouts.find((w) => !w.done)!.moves.map((m) => m.id); expect(moves).toContain('overhead-press'); expect(moves).toContain('sit-to-stand'); await press('plan-undo'); expect(now.workouts).toEqual(f.workouts);

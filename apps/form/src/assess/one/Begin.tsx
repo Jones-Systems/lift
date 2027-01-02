@@ -9,7 +9,7 @@ import type { Params } from '../../whole/core/types';
 import { Chips, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
-import { BEFORE, DOORS, MINUTES, nearby, places, warnings } from '../before';
+import { BEFORE, DOORS, MINUTES, nearby, places, STEADY, warnings } from '../before';
 import { checks, figureOf, kindName } from '../checks';
 import { useCheck } from '../useCheck';
 import { Lead } from './Lead';
@@ -40,20 +40,29 @@ function Door({ title, sub, onPress, testID }: { title: string; sub: string; onP
   return <Tap testID={testID} label={`${title}. ${sub}`} onPress={onPress} down={styles.doorDown} style={styles.door}><View style={at.grow}><Txt role="bodyStrong" tone="action" style={sized('side', scale)}>{title}</Txt><Txt>{sub}</Txt></View><Icon name="chevron-right" tone="action" /></Tap>;
 }
 
+/** After a warning sign, or while workouts wait for a doctor. Nothing here offers exercise, now or later. */
+export function Held() {
+  const { go, home } = useForm();
+  return <Scene testID="check-held" person={standing} end={{ label: 'Close', testID: 'check-close', onPress: () => home() }} say="Your workouts are on hold" sentence more="Talk with a doctor before you go on. Anything you did here is kept." foot={<Main label="When to get help" testID="to-help" onPress={() => go('get-help')} />} also={<Quiet label="Go to Today" testID="to-today" onPress={() => home()} />} />;
+}
+
 const ORDER = ['well', 'steady', 'hurts', 'near'] as const;
 /** Four short questions. Nothing starts until they are answered. */
 export function Before({ p }: { p: Params }) {
-  const { go, back } = useForm(), c = useCheck(), { s } = useForm(), asked = ORDER.indexOf(p.step as 'well'), [i, setI] = useState(Math.max(0, asked)), step = ORDER[i], [hurts, setHurts] = useState(c.hurts), { short } = useLook(), styles = useStyles();
-  const ill = (to: string) => { c.patch({ unwell: true }); c.remember({ unwellOn: TODAY }); back(); go(to); }, on = () => setI(i + 1), steady = (yes: boolean) => { c.remember({ steady: yes }); if (!yes && !c.out.balance) c.say('balance', { state: 'skipped' }); else if (moreOf(s).steady === false) c.say('balance', null); on(); };
+  const { go, back } = useForm(), c = useCheck(), asked = ORDER.indexOf(p.step as 'well'), [i, setI] = useState(Math.max(0, asked)), step = ORDER[i], [hurts, setHurts] = useState(c.hurts), { short, roomy } = useLook(), styles = useStyles();
+  const ill = (sign: boolean) => { c.remember({ unwellOn: TODAY }); if (sign) c.warned(); else c.patch({ unwell: true }); back(); go(sign ? 'get-help' : 'unwell'); }, on = () => setI(i + 1);
+  // Only No keeps standing on one leg in. The other answers say so first, and an earlier answer to it goes.
+  const steady = (fell: 'no' | 'yes' | 'unsure') => { c.patch({ fell }); if (fell === 'no') on(); else c.say('balance', null); }, careful = c.fell === 'yes' || c.fell === 'unsure';
   const shared = { testID: 'check-before', person: standing, aside: true, onBack: () => (i ? setI(i - 1) : back()), beside: BEFORE.title, beat: step };
-  if (step === 'well') return <Scene {...shared} say={BEFORE.well} sentence flow foot={<Under><Main label="Yes, and none of these" testID="well-yes" onPress={on} /><Pick quiet label="I have one of these" testID="well-sign" onPress={() => { ill('get-help'); }} /><Pick quiet label="I’m not feeling well" testID="well-no" onPress={() => { ill('unwell'); }} /></Under>}>
+  if (step === 'well') return <Scene {...shared} say={BEFORE.well} sentence flow foot={<Under><Main label="Yes, and none of these" testID="well-yes" onPress={on} /><Pick quiet label="I have one of these" testID="well-sign" onPress={() => { ill(true); }} /><Pick quiet label="I’m not feeling well" testID="well-no" onPress={() => { ill(false); }} /></Under>}>
     <View><Txt role="bodyStrong">{BEFORE.signs}</Txt>{warnings.map((x) => <Txt key={x.id}>{x.name}</Txt>)}</View></Scene>;
-  if (step === 'steady') return <Scene {...shared} aside={false} say={BEFORE.steady} sentence flow more={BEFORE.notSteady.replace('We’ll', 'If not, we’ll')} foot={<Under><Main label="Yes, steady" testID="steady-yes" onPress={() => steady(true)} /><Pick quiet label="No, or not sure" testID="steady-no" onPress={() => steady(false)} /></Under>} />;
+  if (step === 'steady') return <Scene {...shared} person={careful && (short || roomy) ? undefined : standing} tight={careful} say={BEFORE.steady} sentence more={careful ? BEFORE.notSteady : undefined} foot={careful ? <Main label="Next" testID="steady-next" onPress={on} /> : undefined}>
+    <Under>{STEADY.map((x) => <Pick key={x.id} unsure={x.id === 'unsure'} label={x.name} on={c.fell === x.id} testID={`steady-${x.id}`} onPress={() => steady(x.id)} />)}</Under></Scene>;
   if (step === 'hurts') return <Scene {...shared} say={BEFORE.hurts} sentence more={BEFORE.hurtsHelp} foot={<Main label={hurts.length ? 'Next' : 'Nothing hurts'} testID="hurts-next" onPress={() => { c.patch({ hurts }); on(); }} />}>
     <Chips label={BEFORE.hurts}>{places.map((x) => { const on = hurts.includes(x.id); return <Tap key={x.id} role="checkbox" chosen={on} testID={`hurts-${x.id}`} label={x.name} onPress={() => setHurts(on ? hurts.filter((y) => y !== x.id) : [...hurts, x.id])} style={[styles.spot, on && styles.spotOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'}>{x.name}</Txt></Tap>; })}</Chips></Scene>;
-  return <Scene {...shared} say="Stand your phone where you can see it" sentence more={`Have these close: ${nearby.map((x) => x.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')}.`} corner={c.camera && !short ? <Yourself figure="check-shoulders" /> : undefined}
+  return <Scene {...shared} say="Stand your phone where you can see it" sentence more={`Have these close: ${nearby.map((x) => x.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')}.${c.fell === 'no' ? '' : ' Keep the counter within reach the whole time.'}`} corner={c.camera && !short ? <Yourself figure="check-shoulders" /> : undefined}
     foot={<Main label="I’m ready" icon="play" testID="ready" onPress={() => { c.patch({ ready: true }); back(); go('check-do'); }} />}>
-    <Under><Pick label="Just follow along" on={!c.camera} testID="camera-off" onPress={() => c.patch({ camera: false })} /><Pick label="See myself too" sub="Uses the camera. Your plan comes out the same." on={c.camera} testID="camera-on" onPress={() => c.patch({ camera: true })} /></Under></Scene>;
+    <Under><Pick label="Just follow along" on={!c.camera} testID="camera-off" onPress={() => c.patch({ camera: false })} /><Pick label="See myself too" sub="It only counts getting up from a chair. Your plan comes out the same." on={c.camera} testID="camera-on" onPress={() => c.patch({ camera: true })} /></Under></Scene>;
 }
 
 /** All seven, what each can change, and where someone is. */

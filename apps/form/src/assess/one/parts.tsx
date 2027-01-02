@@ -1,12 +1,12 @@
-// Small pieces: the line of time, the drawing beside an answer, the picture of yourself, a number to set, and answers read back.
+// Small pieces: the line of time, the drawing beside an answer, the picture of yourself, and answers read back.
 import { useEffect, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import Svg, { Circle, Line as Stroke, Rect } from 'react-native-svg';
-import { Arrive, Button, Icon, Tap, Txt } from '../../whole/kit';
+import { Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { checkById, type CheckId, type Side } from '../checks';
-import { sayAnswer, type Answer, type Said } from '../results';
+import { effortName, sayAnswer, type Answer, type Said } from '../results';
 import type { Beat } from './script';
 import { at, sized } from './tokens';
 
@@ -40,16 +40,6 @@ export function Count({ n, unit, say }: { n: number; unit?: string; /** The line
   useEffect(() => { if (calm) return undefined; pop.setValue(0.94); const run = Animated.timing(pop, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: false }); run.start(); return () => run.stop(); }, [n, calm, pop]);
   return <View style={styles.count}><Animated.View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ transform: [{ scale: pop }], transformOrigin: 'left bottom' }}><Txt role="display" digits testID="check-count" style={sized(short ? 'countShort' : 'count', scale)}>{String(n)}</Txt></Animated.View><View style={styles.unit}><Txt role="display" accessibilityRole="header" accessibilityLiveRegion="polite" testID="check-say" style={sized(short ? 'moreShort' : 'more', Math.min(scale, n > 9 ? 1.1 : 1.3))}>{say}</Txt>{unit ? <Txt tone="soft" style={sized(short ? 'moreShort' : 'more', Math.min(scale, n > 9 ? 1.1 : 1.3))}>{unit}</Txt> : null}</View></View>;
 }
-/** A number to put right, with less and more on either side. */
-export function SetNumber({ value, max, unit, label, onChange }: { value: number; max: number; unit: string; label: string; onChange: (n: number) => void }) {
-  const styles = useStyles(), { short, scale } = useLook(), go = (by: number) => onChange(Math.max(0, Math.min(max, value + by)));
-  return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => go(e.nativeEvent.actionName === 'increment' ? 1 : -1)} style={styles.set}>
-    <Tap testID="count-down" label="One less" disabled={value <= 0} onPress={() => go(-1)} style={[styles.round, value <= 0 && at.off]}><Icon name="minus" /></Tap>
-    <View style={styles.mid}><Txt role="display" digits testID="count-value" style={sized(short ? 'setShort' : 'set', scale)}>{String(value)}</Txt><Txt tone="soft" style={sized('side', scale)}>{unit}</Txt></View>
-    <Tap testID="count-up" label="One more" disabled={value >= max} onPress={() => go(1)} style={[styles.round, value >= max && at.off]}><Icon name="plus" /></Tap>
-  </View>;
-}
-
 const big = (w: string) => w[0].toUpperCase() + w.slice(1);
 /** Left beside right, in someone's own answers. */
 export function Both({ id, said, onEdit, middle, small }: { id: CheckId; said: Said; onEdit?: (side: Side) => void; middle?: boolean; /** In a list. */ small?: boolean }) {
@@ -57,19 +47,17 @@ export function Both({ id, said, onEdit, middle, small }: { id: CheckId; said: S
   return <View style={[styles.both, small && roomy && styles.stacked]}>{(['left', 'right'] as const).map((side) => { const inside = <><Txt tone="action" role="bodyStrong" style={[small ? null : sized('kicker', scale), middle && styles.middle]}>{big(side)}</Txt><Txt role={small ? 'body' : 'bodyStrong'} style={[small ? null : sized('side', scale), middle && styles.middle]}>{big(sayAnswer(id, said[side] as Answer))}</Txt>{onEdit ? <View style={styles.edit}><Icon name="pencil" tone="soft" box={size.iconSmall} /><Txt role="meta" tone="soft">Change</Txt></View> : null}</>;
     return onEdit ? <Tap key={side} testID={`edit-${side}`} label={`${big(side)}, ${sayAnswer(id, said[side] as Answer)}. Change`} onPress={() => onEdit(side)} style={styles.half}>{inside}</Tap> : <View key={side} style={small && roomy ? styles.whole : styles.half}>{inside}</View>; })}</View>;
 }
-/** One line for a check without sides: "11 times, without hands, about right". */
+/** One line for a check without sides: "11 times, no hands, about three left". */
 export function sayOne(id: CheckId, said: Said): string {
-  const c = checkById[id]; if (c.sided) return ''; const effort = said.effort && { easy: 'felt easy', okay: 'felt about right', hard: 'felt hard' }[said.effort];
+  const c = checkById[id]; if (c.sided) return ''; const effort = said.effort && `${effortName[said.effort].toLowerCase()} left`;
   return big([sayAnswer(id, said.count ?? 'unsure').replace(', the whole time', ''), said.hands === undefined ? '' : said.hands ? 'hands helped' : 'no hands', effort].filter(Boolean).join(', '));
 }
 /** Quiet words that open something. */
 export const Quiet = ({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) => <Button kind="plain" small label={label} testID={testID} onPress={onPress} />;
-export const Soft = ({ children }: { children: string }) => { const { scale } = useLook(); return <Arrive fast><Txt tone="soft" style={sized('moreShort', Math.min(scale, 1.4))}>{children}</Txt></Arrive>; };
 
 const useStyles = makeStyles(({ c, short, roomy }) => ({
   line: { flexDirection: 'row', ...at.lineGap, paddingHorizontal: space.s8 }, piece: { ...at.line, backgroundColor: c.quietDown, overflow: 'hidden' }, gone: { height: '100%', backgroundColor: c.action }, full: { backgroundColor: c.action },
   seenBox: { alignItems: 'center', gap: space.s4 }, seen: { ...(short ? at.seenShort : at.seen), backgroundColor: c.stage, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   count: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s12 }, unit: { flex: 1, minWidth: 0, paddingBottom: short ? space.s8 : space.s20 },
-  set: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, round: { ...at.round, backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center' }, mid: { alignItems: 'center', flexShrink: 1 },
   both: { flexDirection: 'row', gap: space.s16 }, stacked: { flexDirection: 'column', gap: space.s4 }, whole: at.whole, half: { flex: 1, minWidth: 0, gap: space.s4, minHeight: size.target }, middle: { textAlign: 'center' }, edit: { flexDirection: 'row', alignItems: 'center', gap: space.s4, flexWrap: roomy ? 'wrap' : 'nowrap' },
 }));

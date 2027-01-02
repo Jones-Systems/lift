@@ -2,11 +2,11 @@
 import { addDays, longDay, shortDate, TODAY } from '../../whole/core/dates';
 import type { Facts } from '../../whole/core/types';
 import { ease } from '../../movements/figure/poses';
-import type { CheckId } from '../checks';
-import type { Answer, SaidAll } from '../results';
+import { checks, type CheckId } from '../checks';
+import { sayPlanned, type Answer, type Change } from '../results';
 import { applied, keptOf } from '../useCheck';
 
-type More = { /** Movements left as they were, by library id. */ stays?: string[]; /** The answers the plan was made from. */ from?: string; /** They didn't feel steady today. */ steady?: boolean; /** The day they felt unwell. The check waits until another day. */ unwellOn?: string };
+type More = { /** Movements left as they were, by library id. */ stays?: string[]; /** The answers the plan was made from. */ from?: string; /** The day they felt unwell. The check waits until another day. */ unwellOn?: string };
 export const moreOf = (f: Pick<Facts, 'areas'>) => keptOf(f).more as More;
 /** Takes up the results, apart from what stays. */
 export function agreed(f: Facts, stays: readonly string[]): Facts {
@@ -24,4 +24,10 @@ export function poseFor(id: CheckId, a?: Answer): number | undefined {
   const lift = id === 'hips' ? { level: 0.93, below: 0.7 }[String(a)] : id === 'shoulders' ? { near: 0.95, far: 0.86 }[String(a)] : undefined; if (!lift) return undefined;
   let low = 0.03, high = 0.3; for (let i = 0; i < 20; i += 1) { const mid = (low + high) / 2; if (ease(mid, 0.03, 0.3) < lift) low = mid; else high = mid; } return low;
 }
-export const nothingSaid = (said: SaidAll) => !Object.values(said).some((x) => x?.state === 'done');
+/** Two checks help decide a movement that another one leads. */
+const withIt: Partial<Record<CheckId, CheckId>> = { hips: 'balance', ankles: 'chair' };
+export const decides = (x: Change) => checks.filter((c) => x.check !== null && (c.id === x.check || withIt[c.id] === x.check)).map((c) => c.id);
+/** Where the movement a check decides would start, in words: "Sit to stand, 3 sets, 8 reps". */
+export const startOf = (f: Pick<Facts, 'areas'>, list: readonly Change[], id: CheckId): string | undefined => { const x = list.find((y) => decides(y).includes(id)); return x && sayPlanned(chosenOf(f, x)); };
+/** What is in the plan for one movement: the change, or what it was when they left it alone. */
+export const chosenOf = (f: Pick<Facts, 'areas'>, x: Change) => (keptOf(f).applied && !answersMoved(f) && (moreOf(f).stays ?? []).includes(x.from.id) ? x.from : x.to);
