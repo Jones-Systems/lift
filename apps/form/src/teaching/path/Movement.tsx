@@ -14,13 +14,14 @@ import { Glass } from '../../daylight/open/Mat';
 import { Cues } from '../../daylight/open/Movement';
 import { partsOf, Round, SetDots, useStage } from '../../daylight/open/parts';
 import { k as open, SAFE } from '../../daylight/open/tokens';
-import { isDone, useLessons } from '../core/keep';
+import { LEFT } from '../base/parts';
+import { isDone, isHurt, useLessons } from '../core/keep';
 import { belongsTo, nameFor, start } from './course';
 
 /** The lessons this movement puts to use, in the order they build. */
 function Belongs({ id }: { id: string }) {
   const { kept, open: openIt } = useLessons(), styles = useStyles(), { roomy } = useLook(), list = belongsTo(id); if (!list.length) return null;
-  return <Part testID="course" title="What goes into it"><View>{list.map((l, i) => { const known = isDone(kept, l.id); return <View key={l.id}>{i ? <View style={styles.hair} /> : null}<Tap testID={`learn-${l.id}`} label={`${start(nameFor(l.id))}. ${l.point} Open the lesson`} onPress={() => openIt(l.id, { from: 'movement' })} style={styles.row}><View style={styles.grow}><View style={roomy ? undefined : styles.top}><Txt role="bodyStrong" style={roomy ? undefined : styles.grow}>{start(nameFor(l.id))}</Txt><Txt role="meta" tone={known ? 'soft' : 'action'}>{known ? 'You know this' : 'A 2 minute lesson'}</Txt></View><Txt tone="soft">{l.point}</Txt></View><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap></View>; })}</View></Part>;
+  return <Part testID="course" title="What goes into it"><View>{list.map((l, i) => { const left = isHurt(kept, l.id), known = isDone(kept, l.id); return <View key={l.id}>{i ? <View style={styles.hair} /> : null}<Tap testID={`learn-${l.id}`} label={`${start(nameFor(l.id))}. ${l.point} Open the lesson`} onPress={() => openIt(l.id, { from: 'movement' })} style={styles.row}><View style={styles.grow}><View style={roomy ? undefined : styles.top}><Txt role="bodyStrong" style={roomy ? undefined : styles.grow}>{start(nameFor(l.id))}</Txt><Txt role="meta" tone={left ? 'care' : known ? 'soft' : 'action'}>{left ? LEFT : known ? 'You know this' : 'A 2 minute lesson'}</Txt></View><Txt tone="soft">{l.point}</Txt></View><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap></View>; })}</View></Part>;
 }
 export function Movement({ p }: { p: Params }) {
   const { s, go, set } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), spot = useSpot(), h = useStage(open.move), m = movementById[p.id] ?? movementById['goblet-squat'], done = timesDone(s, m.id), star = s.favorites.includes(m.id), answer = answerFor(s, m.id), last = done[0];

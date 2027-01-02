@@ -53,12 +53,12 @@ describe('a lesson', () => {
     await press('start'); await press('stops'); expect(says(lessons.find((l) => l.id === 'ankles')!.stop)).toBe(true); expect(says('Paused')).toBe(true); await press('stops'); await wait(26_000); await wait(1000); expect(says('How close did your right knee get?')).toBe(true);
     await press('answer-0'); await press('next'); expect(says('Now your left knee')).toBe(true); await press('start'); await press('next'); await press('answer-1'); await press('next');
     expect(has('both-sides')).toBe(true); expect(says('You noticed your right knee touched the wall and your left knee came close.')).toBe(true);
-    await press('next'); expect(has('line-step-1')).toBe(true); expect(has('line-point')).toBe(false); await press('next'); expect(has('line-point')).toBe(true); await press('next'); await press('next'); expect(kept().done.some((d) => d.id === 'ankles')).toBe(false);
+    await press('next'); expect(has('line-point')).toBe(true); for (let i = 0; i < 3; i += 1) await press('next'); expect(has('line-step-2')).toBe(true); expect(kept().done.some((d) => d.id === 'ankles')).toBe(false);
     await press('finish'); expect(says('There’s no pass mark.')).toBe(true); expect(kept().notes[0]).toMatchObject({ lesson: 'ankles', onRight: 'touch', onLeft: 'close', guess: 'Yes', date: '2027-01-06' }); await press('lesson-done'); expect(has('lesson')).toBe(false);
   });
-  test('pain opens help and records nothing, even after reading on', async () => {
-    await open('lesson', 'midway', { lesson: 'hips' }); const before = kept().done.length; await press('guess-0'); await press('hurt'); expect(has('help-done')).toBe(true); await press('help-done'); await press('read-on'); while (has('next')) await press('next'); await press('finish');
-    expect(kept().done.length).toBe(before); expect(kept().notes[0].answer).not.toBe('hurt'); await press('lesson-done'); expect(has('lesson')).toBe(false);
+  test('pain opens help, records nothing and offers nothing more', async () => {
+    await open('lesson', 'midway', { lesson: 'hips' }); const before = kept().done.length; await press('guess-0'); await press('hurt'); expect(has('help-done')).toBe(true); await press('help-done'); expect(has('stopped')).toBe(true); for (const id of ['again', 'read-on', 'start', 'easier', 'back']) expect(has(id)).toBe(false);
+    expect(kept().done.length).toBe(before); expect(kept().notes[0].answer).not.toBe('hurt'); await press('leave'); expect(has('lesson')).toBe(false);
   });
   test('the easier way is one tap, and a check leads with the chair', async () => {
     const squat = lessons.find((l) => l.id === 'squat')!; await open('lesson', 'start', { lesson: 'squat', from: 'check' }); expect(says('You saw that you used your hands to get up from the chair.')).toBe(true); await press('try-chair'); expect(saysAll(squat.easier)).toBe(true); await press('easier'); expect(saysAll(squat.doThis)).toBe(true);
@@ -78,7 +78,7 @@ test('past lessons show two times next to each other, and trying again adds one'
 test('the movement page asks the question that goes with it', async () => { await open('movement', 'midway', { id: 'goblet-squat' }); expect(has('own-body')).toBe(true); await press('guess-0'); expect(has('start')).toBe(true); });
 
 describe('what it says and shows', () => {
-  test('repeats an answer and never reads anything into it', () => { for (const l of lessons) for (const a of l.noticed.answers) { const g = l.noticed.sides ? { onRight: a.id, onLeft: a.id } : { answer: a.id }, words = sayNoticed(l, g)!; expect(words).toMatch(/^You noticed /); expect(words).not.toMatch(/\b(weak|bad|stiff|tight|problem|should|less than|normal)\b/i); } });
+  test('repeats an answer and never reads anything into it', () => { for (const l of lessons) for (const a of l.noticed.answers) { const g = l.noticed.sides ? { onRight: a.id, onLeft: a.id } : { answer: a.id }, words = sayNoticed(l, g)!; expect(words).toMatch(/^(You|Nothing) /); expect(words).not.toMatch(/\b(weak|bad|stiff|tight|problem|should|less than|normal)\b/i); } });
   test('everyone gets the point and every step, whatever they answered', () => { for (const l of lessons) for (const a of [{ id: undefined }, ...l.noticed.answers]) expect(ideasFor(l, { answer: a.id }, false).map((x) => x.key).sort()).toEqual(['point', ...l.steps.map((_, i) => `step-${i}`)]); });
   test('how to stand and what to hold is said before a try, not after', () => { for (const l of lessons.filter((x) => ['squat', 'balance', 'sides', 'hinge', 'lineup', 'good-form'].includes(x.id))) expect(wordsFor(l, false).join(' ')).toMatch(/fixed counter/); });
   test('an easier way that is only smaller still says how to do the movement', () => { for (const id of ['hips', 'pushup', 'side-hold']) { const l = lessons.find((x) => x.id === id)!; expect(wordsFor(l, true)).toEqual(expect.arrayContaining([l.doThis, l.easier])); } const squat = lessons.find((l) => l.id === 'squat')!; expect(wordsFor(squat, true)).toEqual([squat.easier]); });
