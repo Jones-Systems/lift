@@ -13,11 +13,11 @@ import type {
   CapabilityComponent, CheckId, CheckStatus, LiftSetAnalysis, MovementCapability, RepAnalysis, WithheldReason,
 } from './types';
 
-/** Average points of a per-rep check across reps; null when it was not run or any rep was withheld. */
+/** Average points of a per-rep check across reps; null when it was not run or any rep was withheld or couldn't be sized. */
 function statusPoints(reps: readonly RepAnalysis[], id: CheckId): number | null {
   const results = reps.map(r => r.checks.find(c => c.id === id));
-  if (!results.length || results.some(r => !r || r.status === 'withheld')) return null;
-  return mean(results.map(r => SCORE_STATUS_POINTS[r!.status as Exclude<CheckStatus, 'withheld'>]));
+  if (!results.length || results.some(r => !r || r.status === 'withheld' || r.status === 'unsized')) return null;
+  return mean(results.map(r => SCORE_STATUS_POINTS[r!.status as Exclude<CheckStatus, 'withheld' | 'unsized'>]));
 }
 
 /** Stable text naming everything that changes what the scores mean. */
@@ -78,7 +78,7 @@ export function computeMovementCapability(analysis: LiftSetAnalysis): MovementCa
 
   for (const rep of reps) {
     for (const check of rep.checks) {
-      if (check.status === 'warn' || check.status === 'issue') faultCounts[check.id] = (faultCounts[check.id] ?? 0) + 1;
+      if (check.status === 'unsized' || check.status === 'warn' || check.status === 'issue') faultCounts[check.id] = (faultCounts[check.id] ?? 0) + 1;
     }
   }
   for (const check of analysis.checks) {

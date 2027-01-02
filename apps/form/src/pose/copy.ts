@@ -4,7 +4,7 @@
 // device. No health claims of any kind; the banned term list is PROHIBITED_CLAIM_TERMS and the claims test.
 import { RULES } from './thresholds';
 import type {
-  CheckId, ConfidenceLevel, ExerciseKind, LowConfidenceReason, PreSetIssue, PreSetUncertainty, RatioEstimate, RatioId, SetupIssue, WithheldReason,
+  CheckId, ConfidenceLevel, CritiqueSeverity, ExerciseKind, LowConfidenceReason, PreSetIssue, PreSetUncertainty, RatioEstimate, RatioId, SetupIssue, WithheldReason,
 } from './types';
 
 export const POSE_COPY = {
@@ -274,6 +274,8 @@ export type FindingFacts = {
   lossPct?: number | null;
   calibrated?: boolean;
   adapted?: boolean;
+  /** Flagged reps whose size the camera missed. */
+  unsized?: number[];
 };
 
 /** Which side of mid-foot the bar was on, from signed offsets (positive is in front). */
@@ -313,12 +315,19 @@ export function passSentence(id: CheckId, f: FindingFacts): string {
 }
 
 /** What was seen for a check that was flagged (without the confidence prefix). */
-export function issueSentence(id: CheckId, severity: 'warn' | 'issue', f: FindingFacts): string {
+export function issueSentence(id: CheckId, severity: CritiqueSeverity, f: FindingFacts): string {
   const who = repsText(f.reps, f.total);
   const r = f.range;
   const on = `on ${who}`;
   switch (id) {
-    case 'depth': return `${capital(who)} stopped ${severity === 'issue' ? 'well' : 'just'} above parallel${r ? ` (${signedRangeText(r[0], r[1])} thigh angle)` : ''}`;
+    case 'depth': {
+      const unsized = f.unsized ?? []; const sized = f.reps.filter(rep => !unsized.includes(rep));
+      const parts = [
+        ...(sized.length ? [`${repsText(sized, f.total)} stopped ${severity === 'issue' ? 'well' : 'just'} above parallel${r ? ` (${signedRangeText(r[0], r[1])} thigh angle)` : ''}`] : []),
+        ...(unsized.length ? [`${repsText(unsized, f.total)} stopped above parallel, but the camera missed the lowest point, so how far isn’t shown`] : []),
+      ];
+      return capital(parts.join('; '));
+    }
     case 'eccentricTempo': return `Fast descent${r ? ` (${rangeText(r[0], r[1], 1, ' s')})` : ''} ${on}`;
     case 'torsoLean': return `Torso leaned further forward than expected at the bottom${r ? ` (${rangeText(r[0], r[1], 0, '°', true)}${f.extra ? `; up to ${f.extra} expected` : ''})` : ''} ${on}`;
     case 'hipsFirst': return isPull(f.exercise) ? `Hips rose before the bar left the floor ${on}` : `Hips rose faster than chest out of the bottom ${on}`;
