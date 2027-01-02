@@ -302,7 +302,7 @@ describe('movement capability', () => {
     expect(capabilitiesComparable(base, otherTempo)).toBe(false);
     const otherLift = computeMovementCapability(analyzeLiftSet(input('hack_squat', squat)));
     expect(capabilitiesComparable(base, otherLift)).toBe(false);
-    expect(protocolFingerprint(clean)).toBe('engine:3|lift:squat|view:side|bar:tracker|proportions:reference|tempo:2-3');
+    expect(protocolFingerprint(clean)).toBe('engine:4|lift:squat|view:side|bar:tracker|path:scored|proportions:reference|tempo:2-3');
   });
 
   test('faults lower the matching scores and are counted', () => {
@@ -341,6 +341,24 @@ describe('movement capability', () => {
     expect(computeMovementCapability(clean).scores.depthConsistency).toBeGreaterThan(90);
     expect(scores.scores.depthConsistency).toBeNull();
     expect(scores.withheld.depthConsistency).toBe('joints_not_seen');
+    // Lowering speed was still measured, but an average of what is left isn't this set's score.
+    expect(scores.scores.tempoControl).not.toBeNull();
+    expect(scores.overallScore).toBeNull();
+  });
+
+  test('the bar path counts only on a film that could show it, and its loss then leaves no overall score', () => {
+    const { scores: all, overallScore } = computeMovementCapability(clean);
+    expect(overallScore).toBe(Math.round((all.depthConsistency! + all.tempoControl! + all.barPathEfficiency! + all.romScore!) / 4));
+    // No bar was followed: three parts count, and the set is never compared with one that had four.
+    const noBar = computeMovementCapability(analyzeLiftSet({ exercise: 'squat', frames: squat.frames }));
+    expect(noBar.overallScore).toBe(Math.round((noBar.scores.depthConsistency! + noBar.scores.tempoControl! + noBar.scores.romScore!) / 3));
+    expect(noBar.protocolFingerprint).toContain('path:none');
+    // The bar was followed for the first rep only.
+    const { endT } = clean.reps[0]!;
+    const lost = computeMovementCapability(analyzeLiftSet(input('squat', { ...squat, bar: squat.bar!.map(p => (p.t > endT ? { ...p, confidence: 0 } : p)) })));
+    expect(lost.scores.barPathEfficiency).toBeNull();
+    expect(lost.scores.romScore).not.toBeNull();
+    expect(lost.overallScore).toBeNull();
   });
 
   test('a machine lift withholds bar path efficiency; an abstained set withholds everything', () => {

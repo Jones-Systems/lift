@@ -223,7 +223,7 @@ export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): 
     saveInput: null, saveBlocked: null, savedId: null, createdAt: null,
   };
   if (review.sample) return { ...review, saveBlocked: MC.saveSampleBlocked };
-  if (critique.status !== 'reviewed' || reps.length === 0 || scores.overall === null) return { ...review, saveBlocked: MC.saveAbstained };
+  if (critique.status !== 'reviewed' || reps.length === 0 || !anyScore(scores)) return { ...review, saveBlocked: MC.saveAbstained };
   const fingerprint = assessmentFingerprint(capability.protocolFingerprint, plateDiameterMm);
   return { ...review, saveInput: assessmentInput(review, {
     fps: analysis.protocol.nominalFps || 30, coverage: analysis.coverage,
@@ -238,6 +238,9 @@ function barPathSummary(paths: readonly ReplayPath[], repCount: number): Movemen
   const kept = all.filter((_, i) => i % step === 0).slice(0, MOVEMENT_LIMITS.barPathPoints);
   return kept.map(p => ({ x: round(clamp(p.x, 0, 1), 4), y: round(clamp(p.y, 0, 1), 4), phase: p.phase, repIndex: p.repIndex }));
 }
+
+/** With no part scored there is nothing to compare later, so there is nothing to save. */
+const anyScore = ({ depth, tempo, barPath, rom }: ReviewScores) => [depth, tempo, barPath, rom].some(score => score !== null);
 
 const severityOf = (severity: ReviewIssue['severity']): MovementSeverity => (severity === 'issue' ? 'high' : 'medium');
 
@@ -308,7 +311,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     },
     capability: {
       depthConsistency: review.scores.depth, tempoControl: review.scores.tempo, barPathEfficiency: review.scores.barPath,
-      romScore: review.scores.rom, overallScore: review.scores.overall!,
+      romScore: review.scores.rom, overallScore: review.scores.overall,
     },
   };
   return input;
@@ -415,12 +418,12 @@ function liveScores(reps: readonly LiveRep[], grades: readonly LiveGrades[], exe
   const tempoPoints = TEMPO_TARGETS[exercise] ? livePoints(grades, 'eccentricTempo') : allGraded ? SCORE_STATUS_POINTS.pass : null;
   const cv = reps.length > 1 ? coefficientOfVariation(reps.map(r => r.eccentricSec)) : 0;
   const tempo = tempoPoints === null ? null : Math.round(clamp(tempoPoints - SCORE_TEMPO_CV_PENALTY * (Number.isFinite(cv) ? cv : 0), 0, 100));
-  const romParts = [livePoints(grades, 'zone'), livePoints(grades, 'lockout')].filter(finite);
-  const rom = romParts.length ? Math.round(mean(romParts)!) : null;
+  const romParts = [livePoints(grades, 'zone'), livePoints(grades, 'lockout')];
+  const rom = romParts.every(finite) ? Math.round(mean(romParts)!) : null;
+  // The same rule as the full engine: a missing part leaves no overall score.
   const parts: [number | null, number][] = [[depth, SCORE_WEIGHTS.depthConsistency], [tempo, SCORE_WEIGHTS.tempoControl], [rom, SCORE_WEIGHTS.romScore]];
-  const weighted = parts.filter((p): p is [number, number] => p[0] !== null);
-  const total = weighted.reduce((sum, [, w]) => sum + w, 0);
-  const overall = total > 0 ? Math.round(weighted.reduce((sum, [v, w]) => sum + v * w, 0) / total) : null;
+  const overall = parts.every(([v]) => v !== null)
+    ? Math.round(parts.reduce((sum, [v, w]) => sum + v! * w, 0) / parts.reduce((sum, [, w]) => sum + w, 0)) : null;
   return { overall, depth, tempo, barPath: null, rom };
 }
 
@@ -514,7 +517,7 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: {
     ...base, status: 'reviewed', summary: summaryText(exercise, reps.length, issues.length, strengths.length, notSeen.length),
     reps, strengths, issues, notSeen, notes: [MC.liveSummaryOnly, ...(calibrated ? [] : [POSE_COPY.review.speedWithheld])], scores, saveBlocked: null,
   };
-  if (scores.overall === null) return { ...review, saveBlocked: MC.saveAbstained };
+  if (!anyScore(scores)) return { ...review, saveBlocked: MC.saveAbstained };
   const fingerprint = assessmentFingerprint(['engine:' + ENGINE_VERSION + '-live', `lift:${exercise}`, 'view:side', 'bar:none',
     `proportions:${options.proportionAdjusted ? 'body_scan' : 'reference'}`,
     `tempo:${TEMPO_TARGETS[exercise] ? `${TEMPO_TARGETS[exercise]!.eccentricMinS}-${TEMPO_TARGETS[exercise]!.eccentricMaxS}` : 'none'}`].join('|'),
@@ -546,5 +549,6 @@ export function sampleInput(exercise: ExerciseKind, plateDiameterMm: number | nu
 
 /** Status shown for a set-level badge: the saved score and rep count. */
 export function badgeText(record: Pick<MovementAssessmentRecord, 'capability' | 'summary'>): string {
-  return MC.formCheckBadge(Math.round(record.capability.overallScore), record.summary.totalRepCount ?? record.summary.repCount);
+  const { overallScore } = record.capability;
+  return MC.formCheckBadge(overallScore === null ? null : Math.round(overallScore), record.summary.totalRepCount ?? record.summary.repCount);
 }

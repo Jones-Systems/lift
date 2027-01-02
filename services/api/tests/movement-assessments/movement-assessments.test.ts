@@ -288,6 +288,39 @@ test('the installed app can read newer checks and its save and delete replies st
   assert.equal((await f.request(`${path}?include=review`, command)).status, 404);
 }));
 
+test('a check without an overall score keeps a number only for earlier apps, and never enters a trend', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  for (const overall of [60, 70]) assert.equal((await save(f, token, assessment({}, overall))).status, 201);
+  const parts = { depthConsistency: null, tempoControl: 20, barPathEfficiency: null, romScore: 31 };
+  const body = assessment({ capability: { ...parts, overallScore: null } });
+  const command = { method: 'POST', token, body, key: 'partial' };
+  const saved = await f.request(`${path}?include=review`, command);
+  assert.equal(saved.status, 201);
+  const { id, accountId, createdAt } = saved.body;
+  const expected = { ...body, id, accountId, createdAt, capability: { ...parts, overallScore: 26, overallMissing: true } };
+  assert.deepEqual(saved.body, expected);
+  assert.deepEqual((await f.request(`${path}?include=review`, command)).body, expected);
+  assert.deepEqual((await f.request(`${path}/${id}?include=review`, { token })).body, expected);
+  assert.deepEqual((await f.request(`${path}?include=review&limit=1`, { token })).body.items, [expected]);
+
+  // The Dec 23 app refuses a null and an unknown name, so it gets the average it would have worked out itself. So does an API rolled back to before this.
+  const legacy = { ...expected, capability: { ...parts, overallScore: 26 } };
+  const installed = await f.request(`${path}/${id}`, { token });
+  assert.deepEqual(decodeInstalled(installed.body), legacy);
+  const stored = f.backend.db.prepare('SELECT assessment FROM movement_assessments WHERE id=?').get(id) as { assessment: string };
+  assert.deepEqual(JSON.parse(stored.assessment).capability, legacy.capability);
+  // An app that can't read the answer back can't send one either, and a check with no part at all is refused.
+  assert.equal((await save(f, token, body)).status, 422);
+  const none = { depthConsistency: null, tempoControl: null, barPathEfficiency: null, romScore: null, overallScore: null };
+  assert.equal((await f.request(`${path}?include=review`, { ...command, key: 'none', body: assessment({ capability: none }) })).status, 422);
+
+  const [squat] = (await f.request(`${path}/capabilities`, { token })).body.exercises;
+  const { metrics, assessmentCount, latestAssessmentId } = squat.cohorts[0];
+  assert.deepEqual([assessmentCount, latestAssessmentId], [3, id]);
+  assert.deepEqual([metrics.overallScore.sampleCount, metrics.overallScore.latest, metrics.overallScore.baseline], [2, 70, 60]);
+  assert.deepEqual([metrics.tempoControl.sampleCount, metrics.tempoControl.latest], [3, 20]);
+}));
+
 test('elbow angles are optional, nulls are absent in storage and on the wire, and review opt-in is exact', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
   const body = assessment({ exerciseKind: 'overhead_press', summary: { ...assessment().summary, avgBottomElbowAngleDeg: null },

@@ -224,7 +224,7 @@ export const SCORE_STATUS_POINTS: Readonly<Record<'pass' | 'close' | 'warn' | 'i
 /** Weights of the components in the overall score. */
 export const SCORE_WEIGHTS = Object.freeze({ depthConsistency: 1, tempoControl: 1, barPathEfficiency: 1, romScore: 1 });
 /** Bump when anything that changes scores changes, so old and new snapshots never compare. */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 
 /** Suggestion rule cut-offs on the ratio value; only medium or high estimates are used. */
 export const RULES = Object.freeze({
