@@ -1,0 +1,117 @@
+import anatomy from '../../../apps/form/assets/figure/anatomy.json';
+import { createBody, type AnatomyHeader } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
+import { readFigure, type Figure, type FigureHeader } from './asset'; import { BUILDS, LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type View } from './renderer';
+import { Names } from './names';
+import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
+const EXERCISES = EXERCISE_FILES as Record<string, Exercise>;
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const MUSCLE: Record<string, string> = { abs: 'Abs', adductors: 'Inner thigh', biceps: 'Biceps', calves: 'Calves', cuff: 'Rotator cuff', deltFront: 'Front delt', deltRear: 'Rear delt', deltSide: 'Side delt', erectors: 'Spinal erectors', forearm: 'Forearm', gluteMax: 'Glutes', gluteMed: 'Side glutes', hams: 'Hamstrings', hipflex: 'Hip flexors', lats: 'Lats', neck: 'Neck', obliques: 'Obliques', pecs: 'Chest', quads: 'Quads', rhomboids: 'Rhomboids', serratus: 'Serratus', shin: 'Shin', trapLower: 'Lower traps', trapMid: 'Middle traps', trapUpper: 'Upper traps', triceps: 'Triceps' };
+const ORDER = ['back-squat', 'deadlift', 'romanian-deadlift', 'reverse-lunge', 'bench-press', 'push-up', 'overhead-press', 'pull-up', 'bent-over-row', 'biceps-curl', 'lateral-raise', 'calf-raise'];
+const PHASE: Record<string, string> = { start: 'Start', lower: 'Lower', lift: 'Lift', end: 'Hold' };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+type Packed = { header: FigureHeader; data: string };
+async function load(): Promise<Figure> {
+  // A single-file page carries the figure inside it, compressed.
+  const packed = (window as unknown as { FIGURE?: Packed }).FIGURE;
+  if (packed) { const raw = Uint8Array.from(atob(packed.data), (c) => c.charCodeAt(0)); return readFigure(packed.header, await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
+  const header = await (await fetch('figure.json')).json() as FigureHeader, res = await fetch(`figure.bin?v=${header.adler}`);
+  if (!res.ok || !res.body) throw new Error('The figure did not download');
+  const rd = res.body.getReader(), parts: Uint8Array[] = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; $('wait').textContent = `Loading the figure, ${(n / 1e6).toFixed(1)} of ${(header.bytes / 1e6).toFixed(1)} MB`; }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  return readFigure(header, all.buffer);
+}
+
+(async () => {
+  const figure = await load(), body = createBody(anatomy as unknown as AnatomyHeader), canvas = $<HTMLCanvasElement>('figure');
+  const player = new MotionPlayer(body, { cache: 12, onError: (id, errors) => { $('note').textContent = `${id} could not load: ${errors[0]}`; } });
+  type Mode = 'turn' | 'pair' | 'builds';
+  let look: Look = LOOKS[0], build = BUILDS[1], mode: Mode = 'turn', current = 'back-squat', dirty = true;
+  const renderer = new FormRenderer(canvas, figure, body, look, build.shape);
+  const names = new Names($('stage'), renderer, figure); let named = true;
+  const HOME = { pair: [[0, 0.06], [Math.PI / 2, 0.06]], turn: [[0.62, 0.1]], builds: [[0.4, 0.06]] }, cams = { pair: HOME.pair.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), turn: HOME.turn.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), builds: HOME.builds.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1.45, spin: 0 })) };
+  const maxScale = Math.min(2, devicePixelRatio || 1); renderer.scale = maxScale;
+  const views = (): View[] => { const W = canvas.clientWidth, H = canvas.clientHeight, list = mode === 'builds' ? BUILDS.map((b) => ({ ...cams.builds[0], shape: b.shape })) : cams[mode].map((c) => ({ ...c, shape: undefined })), w = W / list.length; const vs: View[] = list.map((v, i) => ({ x: i * w, y: 0, w, h: H, yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, shape: v.shape })), distance = Math.max(...vs.map((v) => renderer.fit(v))); return vs.map((v) => ({ ...v, distance })); };
+
+  const chips = $('exercises'), looks = $('looks');
+  chips.innerHTML = ORDER.map((id) => `<button data-id="${id}">${EXERCISES[id].name}</button>`).join('');
+  looks.innerHTML = LOOKS.map((l) => `<button data-id="${l.id}"><i style="background:linear-gradient(135deg,${l.primary} 50%,${l.secondary} 50%)"></i>${l.name}</button>`).join('');
+  $('builds').innerHTML = BUILDS.map((b) => `<button data-id="${b.id}">${b.name}</button>`).join('');
+  const mark = (box: HTMLElement, id: string) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+
+  const setExercise = (id: string) => {
+    if (!player.load(EXERCISES[id])) return;
+    current = id; const t = player.chosen!, e = t.exercise; mark(chips, id); dirty = true;
+    $('name').textContent = e.name; $('note').textContent = '';
+    const list = (m: string[]) => m.map((k) => MUSCLE[k] ?? k).join(', ');
+    $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('help').parentElement!.hidden = !e.muscles.secondary.length; $('hold').textContent = list(e.muscles.stabilizer);
+    $('cues').innerHTML = ''; for (const c of e.cues) { const li = document.createElement('li'); li.textContent = c; $('cues').append(li); }
+    const T = e.tempo, seg: [string, number][] = [[PHASE.start, T.start], [T.first === 'lower' ? 'Lower' : 'Lift', T.out], ['Hold', T.end], [T.first === 'lower' ? 'Lift' : 'Lower', T.back]];
+    $('phases').innerHTML = seg.map(([n, s]) => `<span style="flex:${s} 0 0">${s >= 0.8 ? `${n} ${s} s` : ''}</span>`).join('');
+    $('size').textContent = `${(JSON.stringify(e).length / 1024).toFixed(1)} KB`;
+    if (calm) { player.pause(); player.seek((T.start + T.out) / t.seconds * 0.999); }
+    const next = ORDER[(ORDER.indexOf(id) + 1) % ORDER.length]; setTimeout(() => player.preload(EXERCISES[next]), 400);
+    playLabel();
+  };
+  const setLook = (id: string) => {
+    look = LOOKS.find((l) => l.id === id) ?? LOOKS[0]; renderer.look = look; mark(looks, look.id); dirty = true;
+    const r = document.documentElement.style; r.setProperty('--bg', look.bg[1]); r.setProperty('--top', look.bg[0]); r.setProperty('--ink', look.ink); r.setProperty('--dim', look.dim); r.setProperty('--hot', look.primary); r.setProperty('--warm', look.secondary); r.colorScheme = look.dark ? 'dark' : 'light';
+    const [a, b, c] = rgb(look.primary); r.setProperty('--on', a * 0.3 + b * 0.59 + c * 0.11 > 0.55 ? '#111' : '#fff');
+    $('line').textContent = look.line;
+  };
+  const setBuild = (id: string) => { build = BUILDS.find((b) => b.id === id) ?? BUILDS[1]; renderer.shape = build.shape; mark($('builds'), build.id); dirty = true; };
+  const setMode = (m: Mode) => { mode = m; names.clear(); mark($('modes'), m); $('stage').dataset.mode = m; $('sides').innerHTML = (m === 'pair' ? ['Front', 'Side'] : m === 'builds' ? BUILDS.map((b) => b.name) : []).map((n) => `<span>${n}</span>`).join(''); dirty = true; };
+  $('named').onclick = () => { named = !named; $('named').setAttribute('aria-pressed', String(named)); dirty = true; };
+  const playLabel = () => { $('play').textContent = player.playing ? 'Pause' : 'Play'; };
+  chips.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) setExercise(b.dataset.id!); };
+  looks.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { setLook(b.dataset.id!); history.replaceState(null, '', '#' + b.dataset.id); } };
+  $('modes').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) setMode(b.dataset.id as Mode); };
+  $('builds').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { setBuild(b.dataset.id!); if (mode === 'builds') setMode('turn'); } };
+  $('angles').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; const c = cams.turn[0], [y, p] = b.dataset.to!.split(',').map(Number); goal = { yaw: c.yaw + Math.atan2(Math.sin(y - c.yaw), Math.cos(y - c.yaw)), pitch: p }; c.zoom = 1; c.spin = 0; };
+  $('play').onclick = () => { if (player.playing) player.pause(); else player.play(); playLabel(); };
+  $('speeds').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { player.setSpeed(+b.dataset.id!); mark($('speeds'), b.dataset.id!); } };
+  const scrub = $<HTMLInputElement>('scrub'); let held = false;
+  scrub.oninput = () => { if (!held) { held = player.playing; } player.pause(); player.seek(+scrub.value / 1000 * 0.9999); dirty = true; }; scrub.onchange = () => { if (held) player.play(); held = false; playLabel(); };
+
+  // Drag to turn, two fingers or the wheel to come closer, double tap to go back to the standard angle.
+  let goal: { yaw: number; pitch: number } | null = null; const touch = new Map<number, [number, number]>(); let moved = 0, pane = 0, lastTap = 0, pinch = 0;
+  const which = (x: number) => Math.min(cams[mode].length - 1, Math.max(0, Math.floor((x - canvas.getBoundingClientRect().left) / canvas.clientWidth * cams[mode].length)));
+  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); if (!touch.size) pane = which(e.clientX); touch.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; moved = touch.size > 1 ? 99 : 0; goal = null; cams[mode][pane].spin = 0; const now = performance.now(); if (touch.size === 1 && now - lastTap < 300) { const h = HOME[mode][pane]; Object.assign(cams[mode][pane], { yaw: h[0], pitch: h[1], zoom: mode === 'builds' ? 1.45 : 1 }); dirty = true; } lastTap = now; };
+  canvas.onpointermove = (e) => {
+    const p = touch.get(e.pointerId); if (!p) return; const c = cams[mode][pane], dx = e.clientX - p[0], dy = e.clientY - p[1]; touch.set(e.pointerId, [e.clientX, e.clientY]);
+    moved += Math.abs(dx) + Math.abs(dy); if (moved > 6) lastTap = 0;
+    if (touch.size === 1) { c.yaw -= dx * 0.011; c.pitch = Math.min(1.35, Math.max(-0.25, c.pitch + dy * 0.008)); c.spin = -dx * 0.011; } else { const [a, b] = [...touch.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) c.zoom = Math.min(4, Math.max(0.8, c.zoom * d / pinch)); pinch = d; }
+    dirty = true;
+  };
+  const up = (e: PointerEvent) => { touch.delete(e.pointerId); pinch = 0; }; canvas.onpointerup = (e) => { up(e); if (moved > 6) return; const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; $('said').textContent = names.tap(x, y, views()[mode === 'builds' ? Math.min(2, Math.floor(x / canvas.clientWidth * 3)) : which(e.clientX)]) ?? ''; dirty = true; }; canvas.onpointercancel = up;
+  // Over the figure the wheel comes closer (forward) or goes back; anywhere else it scrolls the page. Mice report big steps,
+  // trackpads many small ones, and some browsers count lines or pages, so the step is evened out first.
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const c = cams[mode][which(e.clientX)], unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1, step = Math.min(120, Math.max(-120, e.deltaY * unit)); c.zoom = Math.min(4, Math.max(0.8, c.zoom * Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0022)))); dirty = true; }, { passive: false });
+  canvas.onkeydown = (e) => { const c = cams[mode][pane], k = e.key; if (k === 'ArrowLeft') c.yaw -= 0.12; else if (k === 'ArrowRight') c.yaw += 0.12; else if (k === 'ArrowUp') c.pitch = Math.min(1.35, c.pitch + 0.08); else if (k === 'ArrowDown') c.pitch = Math.max(-0.25, c.pitch - 0.08); else if (k === ' ') $('play').click(); else return; e.preventDefault(); dirty = true; };
+
+  renderer.onLost = () => { $('note').textContent = 'Restoring the 3D view'; }; renderer.onRestored = () => { $('note').textContent = ''; dirty = true; };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) player.suspend(); });
+  let seen = true; new IntersectionObserver((e) => { seen = e[0].isIntersecting; if (!seen) player.suspend(); }).observe(canvas); new ResizeObserver(() => { dirty = true; }).observe(canvas);
+  let last = 0, slow = 0, fast = 0, pointing: unknown = null; const stats = { frames: 0, worst: 0 };
+  const tick = (now: number) => {
+    requestAnimationFrame(tick); if (!seen || !renderer.ready) return;
+    const dt = Math.min(100, last ? now - last : 16); last = now;
+    let draw = player.advance(now);
+    for (const c of cams[mode]) if (!touch.size && Math.abs(c.spin) > 0.0006 && !calm) { c.yaw += c.spin; c.spin *= Math.exp(-dt / 260); draw = true; }
+    if (goal && mode === 'turn') { const c = cams.turn[0], k = calm ? 1 : 1 - Math.exp(-dt / 90); c.yaw += (goal.yaw - c.yaw) * k; c.pitch += (goal.pitch - c.pitch) * k; if (Math.abs(goal.yaw - c.yaw) + Math.abs(goal.pitch - c.pitch) < 0.002) goal = null; draw = true; }
+    if (!draw && !dirty) return; dirty = false;
+    // Sharpness gives way before smoothness: a device that cannot keep up draws fewer pixels, not fewer frames.
+    if (dt > 24) { slow += 1; fast = 0; } else { fast += 1; slow = Math.max(0, slow - 0.25); } if (slow > 14 && renderer.scale > 1) { renderer.scale = Math.max(1, renderer.scale - 0.25); slow = 0; } else if (fast > 900 && renderer.scale < maxScale) { renderer.scale = Math.min(maxScale, renderer.scale + 0.25); fast = 0; }
+    const f = player.frame; renderer.follow(f); const vs = views();
+    // Names belong to the exercise on screen, so they change and fade with it.
+    if (f.track && f.track !== pointing) { pointing = f.track; const m = f.track.exercise.muscles; names.set({ main: m.primary, help: m.secondary }, (g) => MUSCLE[g] ?? g); }
+    $('names').style.opacity = String(f.opacity);
+    renderer.render(f, vs); names.draw(vs, named);
+    if (!held) scrub.value = String(Math.round(f.t * 1000)); scrub.style.setProperty('--at', `${f.t * 100}%`); $('phase').textContent = PHASE[f.phase]; stats.frames += 1; stats.worst = Math.max(stats.worst, dt);
+  };
+  setExercise(current); setLook(location.hash.slice(1) || (window as unknown as { LOOK?: string }).LOOK || ''); setBuild('athletic'); setMode('turn'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
+  // Make the other builds one at a time while nothing else is happening, so changing build is instant.
+  const later = BUILDS.slice(), warm = () => { const b = later.shift(); if (b) { renderer.prepare(b.shape); setTimeout(warm, 120); } }; setTimeout(warm, 900);
+  $('wait').remove(); (window as any).form = { player, renderer, names, views, setExercise, setLook, setBuild, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;
+})().catch((e) => { $('wait').textContent = e instanceof Error ? e.message : 'The figure could not load'; });
