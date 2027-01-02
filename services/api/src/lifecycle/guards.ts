@@ -62,7 +62,7 @@ export function ledgerForDatabase(db: Sqlite, ledger: SuppressionLedger): Suppre
       const accountId = accountOf(entry);
       if (accountId === null) conflict(entry);
       else apply(accountId === entry.accountId ? entry : Object.freeze({ ...entry, accountId }));
-    }),
+    }, conflict),
   } satisfies SuppressionLedger);
 }
 export function boundSuppressionAuthority(db: Sqlite): SuppressionLedger {

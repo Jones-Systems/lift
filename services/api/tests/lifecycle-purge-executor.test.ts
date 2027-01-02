@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { migrations } from '../src/storage.js';
 import { DomainError } from '../src/errors.js';
-import { bindSuppressionAuthority } from '../src/lifecycle/guards.js';
+import { bindSuppressionAuthority, ledgerForDatabase } from '../src/lifecycle/guards.js';
 import { createSourceAccountModules } from '../src/integration/account-modules/index.js';
 import { usageMigrationSql } from '../src/usage-limits/index.js';
 import { bugIntakeMigrationSql } from '../src/bug-intake/index.js';
@@ -236,4 +236,31 @@ test('verification exceptions and unknown verification cannot claim module compl
   const result = f.lifecycle.purgeLocal(f.mint());
   assert.equal(result.localPurged, false);
   assert.equal(result.steps.find(step => step.category === 'activity')?.status, 'unknown');
+});
+
+test('ledgerForDatabase forwards upstream reconcileRestore conflict callbacks', t => {
+  const f = fixture(t);
+  const conflictRecord: DisableRecord = {
+    accountId: '99999999-9999-4999-8999-999999999999',
+    authUserId: 'auth-unknown',
+    epoch: 1,
+    requestId,
+    disabledAtMs: Date.now(),
+    sequence: 1,
+  };
+  const upstream: SuppressionLedger = {
+    currentSequence: () => 1,
+    lookup: () => null,
+    recordDisable: entry => ({ ...entry, sequence: 1 }),
+    reconcileRestore: (_apply, conflict) => {
+      conflict?.(conflictRecord);
+      return 1;
+    },
+  };
+  const wrapped = ledgerForDatabase(f.db, upstream);
+  const applied: DisableRecord[] = [];
+  const conflicts: DisableRecord[] = [];
+  assert.equal(wrapped.reconcileRestore(record => applied.push(record), record => conflicts.push(record)), 1);
+  assert.deepEqual(applied, []);
+  assert.deepEqual(conflicts, [conflictRecord]);
 });

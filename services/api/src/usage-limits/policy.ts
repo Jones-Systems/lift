@@ -192,18 +192,24 @@ function accountMonthPeriodResolver(fallbackTimeZone: string): NonNullable<Usage
       try { timeZone = assertTimeZone(savedTimeZone); } catch { /* An unusable saved zone resets on the fallback. */ }
     }
     const { monthIndex, boundary } = monthsIn(timeZone);
-    let key = monthIndex(atMs);
-    // A repeated local midnight can briefly read as the old month after the new one has started.
-    if (atMs >= boundary(key + 1)) key += 1;
-    let startMs = boundary(key);
+    let key = monthIndex(atMs), startMs = boundary(key), endMs = boundary(key + 1);
+    for (let steps = 0; atMs < startMs; steps++) {
+      if (steps >= 2) return refuse('usage_period_invalid');
+      key -= 1; startMs = boundary(key); endMs = boundary(key + 1);
+    }
+    for (let steps = 0; atMs >= endMs; steps++) {
+      if (steps >= 2) return refuse('usage_period_invalid');
+      key += 1; startMs = boundary(key); endMs = boundary(key + 1);
+    }
     if (previous) {
       const match = periodMonthPattern.exec(previous.id);
       if (!match) return refuse('usage_period_invalid');
       const previousKey = Number(match[1]) * 12 + Number(match[2]) - 1;
-      if (previousKey >= key) { key = previousKey + 1; startMs = previous.endMs; }
+      if (previousKey >= key) { key = previousKey + 1; startMs = previous.endMs; endMs = boundary(key + 1); }
       else startMs = Math.max(startMs, previous.endMs);
     }
-    return Object.freeze({ id: periodId(timeZone, key), startMs, endMs: boundary(key + 1) });
+    if (startMs < 0 || startMs > atMs || atMs >= endMs) return refuse('usage_period_invalid');
+    return Object.freeze({ id: periodId(timeZone, key), startMs, endMs });
   };
 }
 

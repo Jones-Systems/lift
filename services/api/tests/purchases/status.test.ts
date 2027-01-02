@@ -181,7 +181,7 @@ test('renewal evidence must correlate with the verified transaction and installe
 
 test('malformed decoded payloads and oversized signed or decoded payloads yield no partial observations', async () => {
   const f = fixture();
-  for (const tx of [null, { ...proof(), expiresDate: 'tomorrow' }, { ...proof(), quantity: 2 }, { ...proof(), signedDate: -1 },
+  for (const tx of [null, { ...proof(), expiresDate: 'tomorrow' }, { ...proof(), expiresDate: now - 1000 }, { ...proof(), quantity: 2 }, { ...proof(), signedDate: -1 },
     { ...proof(), extra: 'x'.repeat(60_001) }]) {
     f.setResponse(envelope([group([f.item(1, tx)])])); rejected(await f.reader.read(owner), 'apple_status_transaction_invalid');
   }

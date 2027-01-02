@@ -24,6 +24,7 @@ import { createAppleSandboxReconciliationVerifier } from '../../src/purchases/ap
 import { createAppleHistoryReader } from '../../src/purchases/history-adapter.js';
 import { appleBillingPending, applePurchaseMigrationSql, applePurchaseReconciliationMigrationSql, onUndeliveredRevocation,
   createAppleSandboxLifecycle, createAppleSandboxPurchases, createAppleSandboxReconciliation } from '../../src/purchases/index.js';
+import { onUndeliveredExpiry } from '../../src/purchases/undelivered-expiry.js';
 import { AppleProofError, type AppleSandboxConfiguration, type VerifiedAppleTransaction } from '../../src/purchases/types.js';
 import type { AppleReconciliationVerifier, PurchaseOwner, PurchaseOwnerWriter, PurchaseBackgroundWriter } from '../../src/purchases/reconciliation.types.js';
 
@@ -1289,4 +1290,46 @@ test('Restore verifies V2 history for installed one-time purchases without adopt
   assert.equal(count(f.db, 'apple_purchase_transactions'), 1);
   assert.equal(count(f.db, 'apple_purchase_owners'), 1);
   assert.equal(count(f.db, 'apple_purchase_deliveries'), 1);
+});
+
+test('undelivered expiry and revocation reject non-integer/NaN timestamps and honor injected clocks', async t => {
+  const f = await lifecycleFixture(t, undefined, false);
+  const request = { transactionId: '10001', productId: 'form.plus.month', jwsRepresentation: f.transaction(), idempotencyKey: 'term-clock' };
+  const expiredHandler = onUndeliveredExpiry(f.db, accountA, config.bundleId, request, () => {
+    throw new Error('should not resolve invalid terminal proof');
+  });
+  const revokedHandler = onUndeliveredRevocation(f.db, accountA, config.bundleId, request, () => {
+    throw new Error('should not resolve invalid terminal proof');
+  });
+  const badProofs = [
+    { accountId: accountA, transactionId: '10001', originalTransactionId: '10000', productId: 'form.plus.month',
+      entitlement: 'form_plus', purchaseDateMs: Number.NaN, expiresDateMs: now - 1000 },
+    { accountId: accountA, transactionId: '10001', originalTransactionId: '10000', productId: 'form.plus.month',
+      entitlement: 'form_plus', purchaseDateMs: now - 2000, expiresDateMs: Number.NaN },
+    { accountId: accountA, transactionId: '10001', originalTransactionId: '10000', productId: 'form.plus.month',
+      entitlement: 'form_plus', purchaseDateMs: -1, expiresDateMs: now - 1000 },
+  ];
+  f.db.transaction(() => {
+    for (const bad of badProofs) {
+      assert.throws(() => expiredHandler(bad), /apple_terminal_proof_mismatch/);
+      assert.throws(() => revokedHandler({ ...bad, reason: 'apple_revoked' }), /apple_terminal_proof_mismatch/);
+    }
+  })();
+
+  const futureNow = Math.max(Date.now(), now) + 3_600_000;
+  const futureReq = {
+    transactionId: '10002',
+    productId: 'form.plus.month',
+    jwsRepresentation: f.transaction(proof({ transactionId: '10002', purchaseDate: futureNow - 2000, signedDate: futureNow, expiresDate: futureNow - 1000 })),
+    idempotencyKey: 'future-expired',
+  };
+  const futureLedger = new ApplePurchaseService(f.db, config, f.verifier, () => futureNow);
+  let resolved = false;
+  const decision = await futureLedger.deliver(accountA, futureReq, liveActor,
+    onUndeliveredExpiry(f.db, accountA, config.bundleId, futureReq, () => { resolved = true; return true; }, () => futureNow));
+  assert.deepEqual(decision, { status: 'rejected', code: 'apple_expired' });
+  assert.equal(resolved, true);
+  const receipt = f.db.prepare("SELECT created_at FROM command_receipts WHERE account_id=? AND operation='apple.checkout.undelivered-expiry.v1'")
+    .get(accountA) as { created_at: string } | undefined;
+  assert.equal(receipt?.created_at, new Date(futureNow).toISOString());
 });
