@@ -19,7 +19,7 @@ export function mountActivityRoutes<E extends Env>(app: Hono<E>, bindings: Activ
   };
   const parseBody = async (c: Context<E>, context: AccountContext): Promise<unknown> => {
     service.assertActive(context);
-    if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
+    if (c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new DomainError(415, 'json_required');
     const reader = c.req.raw.body?.getReader();
     if (!reader) throw new DomainError(400, 'invalid_json');
     const chunks: Uint8Array[] = []; let size = 0;

@@ -12,7 +12,7 @@ function injuryReason(history: string): readonly string[] {
 const reasons: Readonly<Record<string, Reason>> = {
   starter_adult_eligibility_unavailable: () => ['Starter plans need an age of 18 or over, and your answers don’t give one.'],
   starter_goal_unsupported: ({ profile }) => {
-    const named = profile.goals.map(goal => goals[goal]).find(Boolean);
+    const named = profile.goals.map(goal => Object.hasOwn(goals, goal) ? goals[goal] : undefined).find(Boolean);
     return [named ? `Starter plans don’t cover your goal of ${named} yet.` : 'Starter plans don’t cover one of your goals yet.'];
   },
   starter_context_requires_review: ({ profile }) => [...injuryReason(profile.injuryHistory),
@@ -25,4 +25,4 @@ const reasons: Readonly<Record<string, Reason>> = {
 
 /** Names every answer that stopped a starter plan, or nothing when no single answer explains it. It never repeats what the person wrote. */
 export const blockedReason = (codes: readonly string[], context: PlanningContext): string =>
-  [...new Set(codes)].flatMap(code => reasons[code]?.(context) ?? []).join(' ');
+  [...new Set(codes)].flatMap(code => Object.hasOwn(reasons, code) ? reasons[code]!(context) : []).join(' ');

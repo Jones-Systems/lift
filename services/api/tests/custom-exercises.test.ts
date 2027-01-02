@@ -50,9 +50,9 @@ function setup(t: TestContext) {
     app.get('/v1/stats', c => c.json(domain.stats(account)));
     app.get('/v1/exercises', c => c.json({ items: domain.exercises(account) }));
     app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(account, c.req.param('exerciseId'))));
-    async function request<T = unknown>(path: string, status = 200, method = 'GET', data?: unknown, key?: string): Promise<T> {
+    async function request<T = unknown>(path: string, status = 200, method = 'GET', data?: unknown, key?: string, contentType = 'application/json'): Promise<T> {
       const response = await app.request(path, { method,
-        headers: { 'content-type': 'application/json', ...(key ? { 'idempotency-key': key } : {}) },
+        headers: { 'content-type': contentType, ...(key ? { 'idempotency-key': key } : {}) },
         ...(data !== undefined ? { body: JSON.stringify(data) } : {}) });
       const body = await response.json() as T;
       assert.equal(response.status, status, JSON.stringify({ method, path, body }));
@@ -318,4 +318,10 @@ test('one retired anchor keeps two accounts and their custom workouts, frozen la
     { exercises: [edited, second].map(x => ({ exerciseId: x.id, definitionRevision: x.revision, name: x.name, loadLabel: x.loadLabel })) });
   assert.deepEqual(db.pragma('foreign_key_check'), []);
   assert.deepEqual([migrations, runtimeMigrations, selectSourceSubscriptionStatusMigrations()].map(x => x.at(-1)?.version), [7, 16, 27]);
+});
+
+test('regression: custom-exercise routes accept case-insensitive application/json media type', async t => {
+  const { a } = setup(t);
+  const created = await a.request<CustomExercise>(base, 201, 'POST', fields, 'mixed-case-ct', 'Application/JSON; charset=utf-8');
+  assert.equal(created.name, fields.name);
 });
