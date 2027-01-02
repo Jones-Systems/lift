@@ -183,11 +183,11 @@ function Days({ a, set, next, shell }: Q) {
       <View style={styles.week}>{DAYS.map((d) => <View key={d.id} style={styles.dayName}><Steady to={1.1}><Txt role={a.days.includes(d.id) ? 'bodyStrong' : 'body'} tone={a.days.includes(d.id) ? 'ink' : 'soft'}>{narrow ? d.short.slice(0, 2) : d.short.slice(0, 3)}</Txt></Steady></View>)}</View></View>
     <Txt testID="week-says" accessibilityLiveRegion="polite">{a.days.length === 2 || a.days.length === 3 ? `${weekSays(a.days)} That is enough to get stronger.` : weekSays(a.days)}</Txt></Ask>;
 }
-/** Three lengths, set as long as they are. */
+/** Three lengths. The one that is chosen is the large one. */
 function Time({ a, one, shell }: Q) {
-  const styles = useStyles(), { short } = useLook(), lengths = [{ n: 20, as: 'countShort' }, { n: 30, as: 'count' }, { n: 45, as: short ? 'huge' : 'clock' }] as const;
-  return <Ask low shell={shell} tone={paper.rest} testID="first-time"><Say as="lead" why="On a normal day. A shorter one is always a tap away.">How long do you have?</Say>
-    <View accessibilityRole="radiogroup"><Rule ink />{lengths.map(({ n, as }) => { const on = a.minutes === n; return <Tap key={n} role="radio" testID={`time-${n}`} chosen={on} label={`${n} minutes, ${MOVES_IN[n]} movements`} onPress={() => one({ minutes: n })} style={styles.length}><Serif as={as} cap={1} digits tone={on ? 'action' : 'ink'}>{`${n}`}</Serif><View style={styles.grow}><Txt role="bodyStrong" tone={on ? 'action' : 'ink'}>minutes</Txt><Txt tone="soft">{`${MOVES_IN[n]} movements`}</Txt></View>{on ? <Icon name="check" tone="action" box={k.slide} /> : null}</Tap>; })}</View></Ask>;
+  const styles = useStyles(), { short, roomy } = useLook(), /** With the largest words the numbers give way, so no word is broken. */ chosen = roomy ? (short ? 'countShort' : 'count') : short ? 'huge' : 'clock', lengths = [20, 30, 45] as const;
+  return <Ask low shell={shell} tone={paper.rest} testID="first-time"><Say as="lead" why={short && roomy ? undefined : 'On a normal day. A shorter one is always a tap away.'}>How long do you have?</Say>
+    <View accessibilityRole="radiogroup"><Rule ink />{lengths.map((n) => { const on = a.minutes === n; return <Tap key={n} role="radio" testID={`time-${n}`} chosen={on} label={`${n} minutes, ${MOVES_IN[n]} movements`} onPress={() => one({ minutes: n })} style={styles.length}><Serif as={on ? chosen : 'countShort'} cap={1} digits tone={on ? 'action' : 'ink'}>{`${n}`}</Serif><View style={styles.grow}><Txt role="bodyStrong" tone={on ? 'action' : 'ink'}>minutes</Txt>{short && roomy ? null : <Txt tone="soft">{`${MOVES_IN[n]} movements`}</Txt>}</View>{on ? <Icon name="check" tone="action" box={k.slide} /> : null}</Tap>; })}</View></Ask>;
 }
 const names = (days: readonly DayKey[]) => { const list = DAYS.filter((d) => days.includes(d.id)).map((d) => (days.length > 2 ? d.short : d.name)); return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] ?? ''; };
 function Remind({ a, set, next, shell }: Q) {
