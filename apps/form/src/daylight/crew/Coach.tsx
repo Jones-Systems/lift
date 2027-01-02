@@ -57,7 +57,7 @@ export function Coach() {
     {links.length > stops.length ? <View style={styles.values}>{links.filter((x) => !x.stop).map((x) => <Button key={x.label} small kind="quiet" label={plain(x.label)} testID={`coach-link-${x.to[0]}`} onPress={() => link(x)} />)}</View> : null}
     {earlier ? <View style={styles.past}>{before.map((t, i) => <View key={i}><Txt role="meta" tone="soft">{`You: ${t.said}`}</Txt><Txt>{plain(t.a.text)}</Txt></View>)}</View> : null}
     <Links>{before.length ? <Link tone="soft" testID="coach-earlier" label={earlier ? 'Hide what you said before' : 'What you said before'} onPress={() => setEarlier(!earlier)} /> : null}<Link tone="soft" testID="coach-about" label="What Coach knows about you" onPress={() => go('about-you')} /></Links></ScrollView>
-    <View style={[styles.foot, { paddingBottom: bottom }]}><View style={styles.grow}><Field hideLabel label="Ask Coach" placeholder="Say it your own way" value={words} onChangeText={setWords} onSubmitEditing={() => ask(words)} testID="coach-input" /></View>{words.trim() ? <IconButton icon="send" label="Send" testID="coach-send" onPress={() => ask(words)} /> : <IconButton icon="mic" label="Talk" testID="coach-mic" onPress={() => setHearing(true)} />}</View>
+    <View style={[styles.foot, { paddingBottom: bottom }]}><View style={styles.grow}><Field hideLabel label="Ask Coach" placeholder={roomy ? 'Ask' : 'Say it your own way'} value={words} onChangeText={setWords} onSubmitEditing={() => ask(words)} testID="coach-input" /></View>{words.trim() ? <IconButton icon="send" label="Send" testID="coach-send" onPress={() => ask(words)} /> : <IconButton icon="mic" label="Talk" testID="coach-mic" onPress={() => setHearing(true)} />}</View>
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({

@@ -30,7 +30,7 @@ export function Workout() {
         <View style={styles.barEnd}><IconButton bare icon="settings-2" label="Change this workout" testID="change" onPress={() => go('change')} /><CoachButton /></View></View>
       <Lanes live={live} brief={talk.live && (short || !shown)} />
     </View>
-    {t.move ? <>{t.resting ? <Rest key={`${live.at}-${live.set}`} t={t} line={talk.live && short ? talk.coach.line : null} /> : <Middle key={t.move.key} id={t.move.id} moveKey={t.move.key} held={t.held || t.paused} live={talk}>{short ? <Sees /> : null}</Middle>}<TalkBar live={talk} resting={t.resting} /><Writing t={t} low={bottom} brief={short && talk.live} /></>
+    {t.move ? <>{t.resting ? <Rest key={`${live.at}-${live.set}`} t={t} line={talk.live && short ? talk.coach.line : null} /> : <Middle key={t.move.key} id={t.move.id} moveKey={t.move.key} held={t.held || t.paused} live={talk}>{short ? <Sees /> : null}</Middle>}<TalkBar live={talk} resting={t.resting} /><Writing t={t} low={bottom} brief={short && talk.live} talked={short && !!talk.walking} /></>
       : <View style={styles.end}><Txt role="display" style={styles.center}>{count ? "That's every set" : 'Nothing logged yet'}</Txt>{count ? null : <Txt tone="soft" style={styles.center}>You skipped every movement. That's all right.</Txt>}<Button label={count ? 'Finish' : 'Close the workout'} testID="finish-now" onPress={count ? t.finish : finish} /></View>}
   </View>;
 }
@@ -72,11 +72,11 @@ function Rest({ t, line }: { t: Training; /** Coach's words, where the phone is 
 
 /** The log as it is being written: last time above, today under it, then the numbers and the button. It stays put through every set and rest.
  * In large text the numbers fold into one line, so the cues keep the room. A tap opens them right there. */
-function Writing({ t, low, brief }: { t: Training; low: number; /** Little height is left. */ brief?: boolean }) {
+function Writing({ t, low, brief, talked }: { t: Training; low: number; /** Little height is left. */ brief?: boolean; /** Coach is talking on a small phone, so in large text only the button stays under the words. */ talked?: boolean }) {
   const { s, go } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { kept } = useCrew(), folds = roomy || !!kept.calmly, live = t.live!, m = t.move!, [timed, setTimed] = useState(false), [open, setOpen] = useState(false), n = live.set + 1, { draft } = t, units = s.profile.units;
   useEffect(() => { setTimed(false); setOpen(false); }, [m.key, live.set]);
   return <View testID="panel" style={[styles.panel, { paddingBottom: low }]}>
-    {folds ? <>{short ? null : <Txt tone="soft" digits>{t.resting ? `Next, ${nameOf(m.id)}` : `Set ${n} of ${m.sets.length}`}</Txt>}<Tap testID="numbers" open={open} label={`${saySet(draft, m.id, units)}. Change the numbers`} onPress={() => setOpen(!open)} style={styles.fold}><Txt role="button" digits style={styles.grow}>{draft.load || !m.find ? saySet(draft, m.id, units) : `${sayAmount(draft)}, pick a weight`}</Txt><Icon name={open ? 'chevron-down' : 'pencil'} tone="action" /></Tap></>
+    {folds && talked && roomy ? null : folds ? <><Txt tone="soft" digits numberOfLines={short ? 1 : undefined}>{t.resting ? `Next, ${nameOf(m.id)}` : short ? nameOf(m.id) : `Set ${n} of ${m.sets.length}`}</Txt><Tap testID="numbers" open={open} label={`${saySet(draft, m.id, units)}. Change the numbers`} onPress={() => setOpen(!open)} style={styles.fold}><Txt role="button" digits style={styles.grow}>{draft.load || !m.find ? saySet(draft, m.id, units) : `${sayAmount(draft)}, pick a weight`}</Txt><Icon name={open ? 'chevron-down' : 'pencil'} tone="action" /></Tap></>
       : <View style={styles.title}><Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={1} style={styles.grow}>{nameOf(m.id)}</Txt><Txt tone="soft" digits>{`Set ${n} of ${m.sets.length}`}</Txt></View>}
     {folds || brief || s.prefs.hide.includes('set-by-set') ? null : <Ledger live={live} draft={draft} tight={short} />}
     {!folds || open ? <SetDials id={m.id} set={draft} find={m.find} onChange={t.change} onOpen={(what) => go(what)} /> : null}
