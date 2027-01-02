@@ -24,7 +24,7 @@ export function Start() {
   const door = (id: 'check' | 'easy', pic: string, onPress: () => void) => <Tap testID={`door-${id}`} label={`${DOORS[id].name}. ${sub[id]}`} onPress={onPress} style={[styles.door, { backgroundColor: id === 'check' ? soft.door : soft.easy }]}>{roomy ? null : <Pic id={pic} box={short ? k.doorShort : k.door} plain />}<View style={styles.grow}><Txt role="sectionTitle">{DOORS[id].name}</Txt><Txt role={short ? 'caption' : 'meta'}>{sub[id]}</Txt></View></Tap>;
   return <Frame testID="check-start" tone="strength" tall bar={<Bar close={away} />} stage={roomy ? undefined : <Big id="check-pushup" />}>
     <View><Txt role="bodyStrong" tone="action">{`Your first workout${s.profile.name && !roomy ? `, ${s.profile.name}` : ''}`}</Txt><Txt role={short ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{DOORS.title}</Txt></View>
-    <View style={styles.doors}>{door('check', 'sit-to-stand', check)}{door('easy', w.moves[0].id, easy)}</View>
+    <View style={styles.doors}>{door('check', 'sit-to-stand', check)}{door('easy', (w.moves.find((m) => m.id !== 'sit-to-stand') ?? w.moves[0]).id, easy)}</View>
     <Txt role="meta" tone="soft" style={styles.middle}>{DOORS.same}</Txt>
   </Frame>;
 }
