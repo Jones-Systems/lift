@@ -13,7 +13,7 @@ import { Pic } from '../../person';
 import { Figure } from './Figure';
 import { answerSpot, ASK, answerWord, dropSpot, due, feelWord, keptOf, long, type Answer } from './plan';
 import { listed, Steps } from './Sore';
-import { strongest } from './signs';
+import { strongest, urgencyTitle } from './signs';
 import { sizes } from './tokens';
 
 /** "Hurts when used, since Monday" */
@@ -35,7 +35,7 @@ export function SpotPage({ p }: { p: Params }) {
   const nextAsk = () => addDays(TODAY, ASK.hurts);
   return <Page testID="spot" kicker={spot.since === TODAY ? 'Since today' : `Since ${longDay(spot.since)}, ${shortDate(spot.since)}`} footer={spot.feel === 'wait' ? <Button testID="been-seen" label="I’ve been seen" onPress={() => go('seen', { spot: spot.id })} /> : !asks ? <Button kind="quiet" testID="ask-again" label="It changed" onPress={() => setAgain(true)} /> : <Button testID="save-answer" label={said ? 'Save' : 'Pick how it is first'} disabled={!said} onPress={save} />} title={titlePlace(spot)}>
     <Figure tall={sizes.pick} near={short ? sizes.closeShort : sizes.close} picked={spot} />
-    {spot.feel === 'wait' ? <Section title={sign?.urgency === 'today' ? 'See someone today' : 'See someone about this'}>{sign ? <Steps of={sign.steps} /> : <Txt>{`You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Txt>}</Section>
+    {spot.feel === 'wait' ? <Section title={sign ? urgencyTitle[sign.urgency] : 'See someone about this'}>{sign ? <Steps of={sign.steps} /> : <Txt>{`You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Txt>}</Section>
       : !asks ? <Note icon="calendar-days" title={spotLine(spot)}>{spot.feel === 'careful' ? `We’ll ask again on ${shortDate(spot.ask)}.` : `We’ll ask again on ${longDay(spot.ask)}.`}</Note> : <Section title="How is it today?">
         {long(spot) ? <Note kind="care" icon="shield-check" title="Two weeks is long enough to ask">{`If ${mine} isn’t getting better, have a doctor or physical therapist look at it.`}</Note> : null}
         <Rows label="How it is">{answers(spot).map((x) => <Row key={x} role="radio" testID={`is-${x}`} title={answerWord[x]} sub={spot.feel === 'careful' && x === 'same' ? 'Keep it gentle there' : spot.feel === 'careful' && x === 'gone' ? 'Stop being careful with it' : sub[x]} chosen={said === x} onPress={() => setSaid(x)} />)}</Rows></Section>}
