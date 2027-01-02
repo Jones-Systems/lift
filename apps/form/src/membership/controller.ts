@@ -77,7 +77,7 @@ export class MembershipController {
   private promo: MembershipRecovery['promo'] = null;
   private previewKey: string | null = null;
   private previewSubmitted = false;
-  private deliveryFailure: string | null = null;
+  private deliveryFailure: { code: string; transactionId?: string } | null = null;
   private readonly store?: MembershipStore;
   private observing = false;
   private purchaseBlock: string | null = null;
@@ -289,7 +289,7 @@ export class MembershipController {
           if (!session.isCurrent()) return;
           await this.reconcileStore(session, store, true, result);
           if (result.transactions.some(proof => proof.productAllowed && !store.accepts(proof))) {
-            this.deliveryFailure ??= 'purchase_account_mismatch';
+            this.deliveryFailure ??= { code: 'purchase_account_mismatch' };
           }
         } catch { this.incomplete = true; }
         if (!session.isCurrent()) return;
@@ -374,8 +374,10 @@ export class MembershipController {
       if (!session.isCurrent()) return;
       if (this.configured()) {
         const result = await this.ports.native.currentEntitlements();
-        const retried = new Set(retained.map(item => item.proof.transactionId));
-        await this.deliverAll(session, { ...result, transactions: result.transactions.filter(proof => !retried.has(proof.transactionId)) });
+        if (!session.isCurrent()) return;
+        const proofKey = (proof: StoreKitProof) => JSON.stringify([proof.transactionId, proof.jwsRepresentation, proof.localVerification]);
+        const retried = new Set(retained.map(item => proofKey(item.proof)));
+        await this.deliverAll(session, { ...result, transactions: result.transactions.filter(proof => !retried.has(proofKey(proof))) });
       }
       if (session.isCurrent()) await this.read(session);
       this.settle();
@@ -478,7 +480,7 @@ export class MembershipController {
     if (this.incomplete) { this.publish('unknown', 'scan_incomplete'); return; }
     if (this.deliveries.size || this.promo || this.purchaseEffect === 'unknown') { this.publish('unknown'); return; }
     if (this.purchaseEffect === 'pending') { this.publish('pending'); return; }
-    if (this.deliveryFailure) { this.publish('failed', this.deliveryFailure); return; }
+    if (this.deliveryFailure) { this.publish('failed', this.deliveryFailure.code); return; }
     if (this.configured()) this.publish(empty, this.purchaseBlock);
     else this.publish('unavailable', this.purchaseBlock === 'sandbox_unconfirmed' ? this.purchaseBlock : 'purchases_unavailable');
   }
@@ -580,6 +582,7 @@ export class MembershipController {
         Number.isFinite(snapshot.purchaseDateMs) && snapshot.purchaseDateMs >= checkout.startedAt);
     if (outcome.status === 'finished' && outcome.transactionId === snapshot.transactionId) {
       this.deliveries.delete(snapshot.transactionId);
+      if (this.deliveryFailure?.transactionId === snapshot.transactionId) this.deliveryFailure = null;
       if (matches) {
         checkout.transactionId = snapshot.transactionId;
         checkout.finished = true;
@@ -590,7 +593,7 @@ export class MembershipController {
         this.purchaseEffect = null;
         this.checkout = null;
       }
-      this.deliveryFailure = outcome.code;
+      this.deliveryFailure = { code: outcome.code, transactionId: snapshot.transactionId };
     }
   }
 }

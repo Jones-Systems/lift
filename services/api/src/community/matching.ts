@@ -44,7 +44,8 @@ export function planCommunityBatch(snapshot: BatchSnapshot, policy: MatchBatchPo
  const cohorts: PlannedCohort[] = []; const skipped = new Set<string>();
  while (waiting.length >= 4 && cohorts.length < 50) {
   const seed = waiting.find(c => !skipped.has(c.enrollmentId)); if (!seed) break;
-  const count = Math.ceil(waiting.length / 12), size = Math.max(4, Math.min(12, Math.ceil(waiting.length / count)));
+  const poolSize = 1 + waiting.filter(c => c !== seed && !skipped.has(c.enrollmentId) && compatible(seed, c)).length;
+  const count = Math.ceil(poolSize / 12), size = Math.max(4, Math.min(12, Math.ceil(poolSize / count)));
   const selected = [seed];
   const score = (c: BatchCandidate, dimension: 'location' | 'goals'): number => dimension === 'goals' ? seed.preferences.goals.filter(g => c.preferences.goals.includes(g)).length : !seed.preferences.region || !c.preferences.region ? 0 : seed.preferences.location === 'local_preferred' ? Number(seed.preferences.region === c.preferences.region) : seed.preferences.location === 'anywhere' ? 0 : Number(seed.preferences.region !== c.preferences.region);
   const candidates = waiting.filter(c => c !== seed).sort((a, b) => { for (const p of seed.preferences.priorities) { const delta = score(b, p) - score(a, p); if (delta) return delta; } return a.queuedAt.localeCompare(b.queuedAt) || a.enrollmentId.localeCompare(b.enrollmentId); });

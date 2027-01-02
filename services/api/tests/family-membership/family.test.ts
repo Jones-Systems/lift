@@ -174,3 +174,34 @@ test('service refuses foreign-key or durability downgrades and stale family revi
   f.db.pragma('foreign_keys = ON'); f.db.pragma('synchronous = OFF');
   assert.throws(() => f.service.read(f.owner), /family_storage_unqualified/);
 });
+
+test('suppressing a family owner immediately frees surviving members to create or join another family before purge', t => {
+  const createCase = fixture(t);
+  assert.equal(createCase.join(createCase.member).status, 'applied');
+  createCase.service.suppressAccount(createCase.owner.accountId, 1);
+  assert.equal(createCase.service.read(createCase.member), null);
+  assert.equal(createCase.command(createCase.member, { type: 'create' }).status, 'applied');
+  const createdFamily = createCase.service.read(createCase.member)!;
+  assert.equal(createdFamily.ownerAccountId, createCase.member.accountId);
+  assert.equal(createCase.service.verifySuppressed(createCase.owner.accountId), true);
+  assert.ok(createCase.service.purgeAccount(createCase.owner.accountId) >= 1);
+  assert.deepEqual(createCase.db.pragma('foreign_key_check'), []);
+  assert.equal(createCase.service.read(createCase.member)!.familyId, createdFamily.familyId);
+
+  const joinCase = fixture(t);
+  assert.equal(joinCase.join(joinCase.member).status, 'applied');
+  joinCase.service.suppressAccount(joinCase.owner.accountId, 1);
+  assert.equal(joinCase.service.read(joinCase.member), null);
+  assert.equal(joinCase.command(joinCase.outsider, { type: 'create' }).status, 'applied');
+  const outsiderFamily = joinCase.service.read(joinCase.outsider)!;
+  assert.equal(joinCase.command(joinCase.outsider, {
+    type: 'invite', familyId: outsiderFamily.familyId, expectedRevision: outsiderFamily.revision, inviteeAccountId: joinCase.member.accountId,
+  }).status, 'applied');
+  const inviteId = joinCase.service.invitations(joinCase.member)[0]!.invitationId;
+  assert.equal(joinCase.command(joinCase.member, { type: 'accept', invitationId: inviteId }).status, 'applied');
+  assert.equal(joinCase.service.read(joinCase.member)!.familyId, outsiderFamily.familyId);
+  assert.equal(joinCase.service.verifySuppressed(joinCase.owner.accountId), true);
+  assert.ok(joinCase.service.purgeAccount(joinCase.owner.accountId) >= 1);
+  assert.deepEqual(joinCase.db.pragma('foreign_key_check'), []);
+  assert.equal(joinCase.service.read(joinCase.member)!.familyId, outsiderFamily.familyId);
+});

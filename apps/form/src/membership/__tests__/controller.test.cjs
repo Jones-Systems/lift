@@ -477,3 +477,87 @@ test('store-attached checkAgain retains exact promo idempotencyKey across repeat
   assert.equal(f.controller.getState().canRedeem, true);
   assert.equal(f.controller.getState().canPurchase, true);
 });
+
+test('checkAgain delivers a fresh proof for the same transactionId after a stale retained proof is rejected without redelivering identical proofs', async () => {
+  const f = fixture();
+  const stale = { ...PROOF, transactionId: '100', jwsRepresentation: 'stale.jws' };
+  const fresh = { ...PROOF, transactionId: '100', jwsRepresentation: 'fresh.jws' };
+  let active = false;
+  let staleAttempts = 0;
+  f.ports.native.purchase = async (product, token) => {
+    f.calls.push(['purchase', product, token]);
+    return { status: 'transaction', transaction: { ...stale } };
+  };
+  f.ports.native.currentEntitlements = async () => {
+    f.calls.push(['currentEntitlements']);
+    return { transactions: [{ ...fresh }], truncated: false };
+  };
+  f.session.deliver = async (request, proof) => {
+    f.calls.push(['deliver', request, proof]);
+    if (proof.jwsRepresentation === 'stale.jws') {
+      staleAttempts++;
+      return staleAttempts === 1
+        ? { status: 'unknown', code: 'synthetic_timeout' }
+        : { status: 'rejected', code: 'apple_stale_proof' };
+    }
+    if (proof.jwsRepresentation === 'fresh.jws') {
+      active = true;
+      return { status: 'finished', transactionId: proof.transactionId, serverDeliveryId: 'fresh-delivery' };
+    }
+    throw new Error('unexpected proof');
+  };
+  f.session.readEntitlements = async () => {
+    f.calls.push(['read']);
+    return entitlement(active ? ['form_plus'] : []);
+  };
+  await f.controller.load();
+  await f.controller.purchase(PRODUCT.id);
+  assert.equal(f.controller.getState().status, 'unknown');
+  assert.equal(f.controller.getRecovery().deliveries[0].proof.jwsRepresentation, 'stale.jws');
+
+  await f.controller.checkAgain();
+  const deliveredJws = f.calls.filter(call => call[0] === 'deliver').map(call => call[2].jwsRepresentation);
+  assert.deepEqual(deliveredJws, ['stale.jws', 'stale.jws', 'fresh.jws']);
+  assert.equal(f.controller.getRecovery().deliveries.length, 0);
+  assert.equal(f.controller.getState().status, 'active');
+  assert.equal(f.controller.getState().reason, null);
+
+  // Even when readEntitlements stays inactive after the fresh proof finishes, the prior stale-proof failure for that transaction is cleared.
+  const inactive = fixture();
+  let inactiveStaleAttempts = 0;
+  inactive.ports.native.purchase = async () => ({ status: 'transaction', transaction: { ...stale } });
+  inactive.ports.native.currentEntitlements = async () => ({ transactions: [{ ...fresh }], truncated: false });
+  inactive.session.deliver = async (request, proof) => {
+    inactive.calls.push(['deliver', request, proof]);
+    if (proof.jwsRepresentation === 'stale.jws') {
+      return ++inactiveStaleAttempts === 1
+        ? { status: 'unknown', code: 'synthetic_timeout' }
+        : { status: 'rejected', code: 'apple_stale_proof' };
+    }
+    return { status: 'finished', transactionId: proof.transactionId, serverDeliveryId: 'fresh-delivery' };
+  };
+  await inactive.controller.load();
+  await inactive.controller.purchase(PRODUCT.id);
+  await inactive.controller.checkAgain();
+  assert.equal(inactive.controller.getState().status, 'products');
+  assert.equal(inactive.controller.getState().reason, null);
+
+  // An identical retained proof returned again by currentEntitlements is not redelivered twice in one checkAgain pass.
+  const dup = fixture();
+  let dupAttempts = 0;
+  dup.ports.native.purchase = async () => ({ status: 'transaction', transaction: { ...stale } });
+  dup.ports.native.currentEntitlements = async () => ({ transactions: [{ ...stale }], truncated: false });
+  dup.session.deliver = async (request, proof) => {
+    dup.calls.push(['deliver', request, proof]);
+    return ++dupAttempts === 1
+      ? { status: 'unknown', code: 'synthetic_timeout' }
+      : { status: 'rejected', code: 'apple_stale_proof' };
+  };
+  await dup.controller.load();
+  await dup.controller.purchase(PRODUCT.id);
+  await dup.controller.checkAgain();
+  const dupDeliveredJws = dup.calls.filter(call => call[0] === 'deliver').map(call => call[2].jwsRepresentation);
+  assert.deepEqual(dupDeliveredJws, ['stale.jws', 'stale.jws']);
+  assert.equal(dup.controller.getState().status, 'failed');
+  assert.equal(dup.controller.getState().reason, 'apple_stale_proof');
+});
