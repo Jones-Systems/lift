@@ -5,6 +5,8 @@
 import { screens as shared } from '../../whole/areas';
 import type { Screens } from '../../whole/core/screen';
 import type { Version } from '../shared/version';
+import { AboutYou } from './About';
+import { AccountPage, Deleted, DeleteAccount, DeleteLast, SignedOut, SignInSet, SignInSheet, SignOut, YourData } from './Account';
 import { Reps, Seconds, WarmUp, Weight } from './Amount';
 import { BodyWeek } from './Body';
 import { BodyHub, Sore, SpotPage, Unwell } from './Care';
@@ -13,6 +15,7 @@ import { Finish } from './Finish';
 import { Frame as Stage } from './Frame';
 import { CheckIn, CheckInLater, Clip, Felt1, Goal, Goals, OwnGoal, SortGoals } from './Goals';
 import { BodyWeight, Health, Reads, Weigh } from './Health';
+import { AskAlerts, AskCamera, AskHealth, AskMic, Broken, Help, OldVersion, Permissions, TellUs, Trouble, Waiting } from './Help';
 import { AlignCheck, Alignment, Article, Learn, Practice } from './Learn';
 import { Library, LibraryLevel, LibraryMuscle, LibrarySort } from './Library';
 import { LiveGuide, LiveLock, LiveMic } from './Live';
@@ -20,9 +23,14 @@ import { More } from './More';
 import { Cues, Movement } from './Movement';
 import { Now } from './Now';
 import { AddWorkout, ChooseMovement, History, MovementsDone } from './Past';
+import { FindGroup, Group, Join, Manage, MessageSheet, People, Person } from './People';
+import { CancelPlan, ChangePlan, Membership, PaySheet, PlusCode, Restore } from './Plus';
 import { Progress, SessionPage, Trend } from './Progress';
 import { GetHelp, Limits, Safety, Seen } from './Safe';
+import { Settings, TodayParts } from './Settings';
+import { ChatAdd, ChatLog, Share } from './Share';
 import { HomeScreen, Reminders, Snacks } from './Short';
+import { Trainer } from './Trainer';
 import { AddMove, DayPage, MoveDay, Week } from './Week';
 import { Workout } from './Workout';
 
@@ -39,6 +47,9 @@ const screens: Screens = {
   ...wear({ body: BodyHub, sore: Sore, spot: SpotPage, unwell: Unwell, health: Health, weigh: Weigh, reads: Reads, 'body-weight': BodyWeight, safety: Safety, seen: Seen, limits: Limits, 'get-help': GetHelp }),
   ...wear({ library: Library, 'library-muscle': LibraryMuscle, 'library-level': LibraryLevel, 'library-sort': LibrarySort, snacks: Snacks, reminders: Reminders, 'home-screen': HomeScreen, history: History, 'choose-movement': ChooseMovement, 'movements-done': MovementsDone, 'add-workout': AddWorkout }),
   ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'own-goal': OwnGoal, 'check-in': CheckIn, 'check-in-later': CheckInLater, felt: Felt1, clip: Clip, alignment: Alignment, 'align-check': AlignCheck, learn: Learn, article: Article, practice: Practice }),
+  ...wear({ people: People, group: Group, 'group-manage': Manage, 'find-group': FindGroup, join: Join, person: Person, message: MessageSheet, 'chat-add': ChatAdd, 'chat-log': ChatLog, share: Share, trainer: Trainer, 'about-you': AboutYou }),
+  ...wear({ account: AccountPage, 'your-data': YourData, 'sign-in': SignInSheet, 'sign-in-set': SignInSet, 'sign-out': SignOut, 'signed-out': SignedOut, 'delete-account': DeleteAccount, 'delete-last': DeleteLast, deleted: Deleted, membership: Membership, pay: PaySheet, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, restore: Restore, 'plus-code': PlusCode }),
+  ...wear({ settings: Settings, 'today-parts': TodayParts, permissions: Permissions, 'ask-camera': AskCamera, 'ask-mic': AskMic, 'ask-health': AskHealth, 'ask-alerts': AskAlerts, help: Help, trouble: Trouble, 'tell-us': TellUs, waiting: Waiting, 'old-version': OldVersion, broken: Broken }),
 };
 const own = new Set(Object.keys(screens)), Frame = () => <Stage own={own} />;
 export const stage: Version = { name: 'On the mat', line: 'One person fills the screen and acts out whatever you look at, with everything else on a panel you pull up.', Frame, screens, standIns: [] };

@@ -1,7 +1,8 @@
 // Small parts the pages past the first ones are made of. None of them draws a box: a choice is words with a mark, a group of
 // movements is a group of small people, and whatever can be typed can be said.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, View } from 'react-native';
+import { Animated, TextInput, View } from 'react-native';
+import { useInputType } from '../../variants/a/theme';
 import { nameOf } from '../../whole/core/facts';
 import { Button, Buttons, Field, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
@@ -69,12 +70,31 @@ export function Say({ label, hideLabel, placeholder, value, onChange, sample, te
     {onSend && value.trim() ? <IconButton icon="send" label="Send" testID={`${testID}-send`} onPress={() => onSend(value)} /> : <IconButton icon="mic" label="Say it instead" testID={`${testID}-mic`} onPress={() => setTalking(true)} />}</View>;
 }
 
+export type Question = { id: string; q: string; a: string; action?: string; onAction?: () => void };
+/** Questions as the words they are. Tapping one puts its answer right under it. */
+export function Answers({ list }: { list: readonly Question[] }) {
+  const styles = useStyles(), [open, setOpen] = useState<string | null>(null);
+  return <View style={styles.answers}>{list.map((x) => { const on = open === x.id; return <View key={x.id}><Tap testID={`ask-${x.id}`} open={on} label={x.q} onPress={() => setOpen(on ? null : x.id)} style={styles.question}><Txt role="button" tone={on ? 'action' : 'ink'} style={styles.grow}>{x.q}</Txt><Icon name={on ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /></Tap>
+    {on ? <View accessibilityLiveRegion="polite" style={styles.steps}><Txt>{x.a}</Txt>{x.action ? <Buttons><Button small fill kind="quiet" testID={`answer-${x.id}`} label={x.action} onPress={x.onAction} /></Buttons> : null}</View> : null}</View>; })}</View>;
+}
+/** What happens on which day, along one line. */
+export function Dates({ list }: { list: readonly { when: string; what: string; now?: boolean }[] }) {
+  const styles = useStyles();
+  return <View>{list.map((x, i) => <View key={x.when} accessible accessibilityLabel={`${x.when}. ${x.what}`} style={styles.date}>{i < list.length - 1 ? <View style={styles.dateLine} /> : null}<View style={[styles.dateDot, x.now && styles.markOn]} /><View style={styles.grow}><Txt role="button">{x.when}</Txt><Txt tone="soft">{x.what}</Txt></View></View>)}</View>;
+}
+/** Words that are changed right where they are read. They count once someone has finished with them. */
+export function Inline({ value, onDone, label, testID, placeholder }: { value: string; onDone: (words: string) => void; label: string; testID: string; placeholder?: string }) {
+  const styles = useStyles(), { c } = useLook(), type = useInputType('button'), [words, setWords] = useState(value), done = () => { if (words.trim() !== value) onDone(words.trim()); }; useEffect(() => setWords(value), [value]);
+  return <TextInput testID={testID} accessibilityLabel={label} accessibilityHint="Tap to change it" multiline value={words} placeholder={placeholder} placeholderTextColor={c.soft} {...type.scaling} onChangeText={setWords} onBlur={done} onSubmitEditing={done} submitBehavior="blurAndSubmit" style={[type.style, styles.inline]} />;
+}
+
 const useStyles = makeStyles(({ c, narrow }) => ({
   grow: { flex: 1, minWidth: 0 }, center: { textAlign: 'center' as const }, faded: sizes.faded, mark: { ...sizes.mark }, markOn: { backgroundColor: c.action },
   cast: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s16, marginHorizontal: -space.s4 }, member: { width: narrow ? '33.33%' : '25%', alignItems: 'center', gap: space.s4, paddingHorizontal: space.s4, minHeight: size.target }, memberWide: { width: '100%', flexDirection: 'row', gap: space.s12 }, memberWords: { alignItems: 'center', gap: space.s4, alignSelf: 'stretch' },
   doors: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s8, columnGap: space.s16 }, door: { flexGrow: 1, flexBasis: '44%', ...sizes.half, paddingVertical: space.s8, minHeight: size.target, justifyContent: 'flex-start' }, doorWide: { maxWidth: '100%', flexBasis: '100%' },
   choices: { gap: 0 }, choice: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.button, paddingVertical: space.s8 }, tick: { ...sizes.tick, borderColor: c.soft, alignItems: 'center', justifyContent: 'center' }, tickSquare: sizes.tickSquare, tickOn: { backgroundColor: c.action, borderColor: c.action },
   track: { ...sizes.track, backgroundColor: c.quietDown, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...sizes.trackKnob, backgroundColor: c.panel }, knobOn: { alignSelf: 'flex-end' },
-  steps: { gap: space.s16 }, step: { flexDirection: 'row', gap: space.s12 }, number: { minWidth: space.s16 }, facts: { gap: space.s12 }, fact: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
+  answers: { gap: space.s4 }, question: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.target, paddingVertical: space.s8 }, date: { flexDirection: 'row', gap: space.s16, paddingBottom: space.s16 }, dateDot: { ...sizes.dateDot, backgroundColor: c.quietDown }, dateLine: { ...sizes.dateLine, position: 'absolute', backgroundColor: c.line },
+  inline: { flex: 1, color: c.ink, minHeight: size.target, paddingVertical: space.s8 }, steps: { gap: space.s16 }, step: { flexDirection: 'row', gap: space.s12 }, number: { minWidth: space.s16 }, facts: { gap: space.s12 }, fact: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
   hearing: { gap: space.s12 }, wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }, waveBar: { ...sizes.waveBar }, say: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s8 },
 }));
