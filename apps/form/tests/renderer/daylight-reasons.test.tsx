@@ -68,6 +68,11 @@ describe('the whole app', () => {
   });
   test('blocking takes someone out everywhere, and can be undone in the group', async () => { await open('group-manage'); await tap('manage-jo'); await tap('block'); expect(screen.getByTestId('unblock-jo')).toBeTruthy(); await tap('unblock-jo'); expect(screen.queryByTestId('unblock-jo')).toBeNull(); });
   test('a trainer’s idea changes nothing until it is used', async () => { await open('trainer', 'on'); expect(screen.getByTestId('idea-bridge')).toBeTruthy(); await tap('use-bridge'); expect(screen.queryByTestId('idea-bridge')).toBeNull(); expect(screen.getByTestId('notice')).toBeTruthy(); });
+  test('a past workout says its date, in Coach and in a log', async () => {
+    await open(); await tap('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'What did I do last time?'); await tap('coach-send');
+    expect(screen.getAllByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]{2} \d+$/).length).toBeGreaterThan(0); expect(screen.queryByText(/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/)).toBeNull();
+  });
+  test.each([['workout', 'none'], ['workout', 'hold'], ['finish', 'none']])('%s opens to a way on with nothing there: %s', async (at, state) => { await open(at, state); expect(screen.getByTestId(`${at}-none`)).toBeTruthy(); await tap('back'); expect(screen.getByTestId('today')).toBeTruthy(); });
   test('home leaves out what someone turned off', async () => { await open('today-parts'); await tap('show-group'); await tap('see-home'); expect(screen.queryByTestId('crew')).toBeNull(); expect(screen.getByTestId('body-week')).toBeTruthy(); });
 });
 test('the sample plan is untouched by looking around', () => { expect(nextWorkout(sample())).toBeTruthy(); expect(endRest(logSet(beginWorkout(sample(), todays(sample())!, 0), 0)).live?.set).toBe(1); });

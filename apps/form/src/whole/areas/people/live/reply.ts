@@ -67,6 +67,8 @@ export function replyTo(f: Facts, said: string, notes: readonly string[] = [], o
   if (/^(thank you|thanks)\b/i.test(said)) return { line: open ? null : 'You’re welcome.' };
   if (/what can you do|help me with/i.test(said)) return { line: 'I can walk you through a movement, make it lighter, swap it, log your sets, and tell you what you did last time.' };
   if (over && (a.change || a.picks) && !a.logs) return { line: 'You’ve done every set, so all that’s left is to finish.' };
+  // It could be the weight or the music, so it asks. Music already gets quieter while either side talks.
+  if (/^(can|could|would)? ?(you )?(please )?turn (it|this|that) down/i.test(said) && f.live?.draft.load) return { line: 'Do you mean the weight? I can make it lighter for you.', picks: [{ label: 'Yes, lighter', say: 'Make this lighter' }, { label: 'No', say: '' }] };
   if (a.lost) return { line: 'I didn’t catch that. You can ask me to make it lighter, swap it, or tell you what’s left.' };
   if (a.undo) return { line: 'Okay, it’s back how it was.', undo: true };
   if (a.lines && /^For /.test(a.text)) return { line: null, walk: true };

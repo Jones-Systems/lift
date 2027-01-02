@@ -35,7 +35,7 @@ export function LiveMic() {
     <Rows label="How your coach hears you">{MICS.map((x) => <Row key={x.id} role="radio" testID={`live-mic-${x.id}`} title={x.title} sub={x.sub} chosen={x.id === mic} onPress={() => setMic(x.id)} />)}</Rows>
     <Stack gap="s8"><Txt role="bodyStrong">Good to know</Txt>
       <Txt tone="soft">Music gets quieter while either of you talks. It never stops.</Txt>
-      {mic === 'off' ? null : <Txt tone="soft">{mic === 'always' ? 'If other people are talking, it acts only on words about your workout. If it isn’t sure, it asks on the screen.' : 'With the phone locked, it can’t hear you. Unlock it to talk.'}</Txt>}
+      {mic === 'off' ? null : <Txt tone="soft">{mic === 'always' ? 'If other people are talking, it acts only on words about your workout. If it isn’t sure, it asks on the screen.' : 'With the phone locked, Hold to talk can’t hear you. Unlock it to talk, or choose Always listening.'}</Txt>}
       {mic === 'always' ? <Txt tone="soft">With the phone locked, it keeps listening while your workout is open. Mute is on the lock screen.</Txt> : null}
       {mic === 'off' ? null : <Txt tone="soft">A phone call turns the microphone off. So does ending your workout.</Txt>}</Stack>
     <Rows><Row icon="info" testID="live-mic-guide" title="What your coach can do" onPress={() => go('live-guide')} /></Rows>

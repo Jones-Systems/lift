@@ -22,7 +22,7 @@ import { Pill, Pills, Sets, Slider } from './parts';
 import { Band, Mark, OneOf, useWash } from './Pile';
 import { at, gutter } from './tokens';
 import { kinds, line, Name, reasonsOf, sayLine, type Reason } from './why';
-import { sayTime } from './times';
+import { onDay, sayTime } from './times';
 
 const TOP = L.viewport.safeTop, BOTTOM = L.viewport.safeBottom;
 const pages = ['want', 'before', 'hard', 'sore', 'where', 'when', 'you', 'plan', 'keep'] as const;
@@ -76,7 +76,7 @@ function Again({ onDone }: { onDone: () => void }) {
   const { s } = useForm(), styles = useStyles(), reasons = reasonsOf(s), last = s.sessions.find((x) => !x.snack), m = last?.moves[0];
   return <View testID="first-again" style={styles.all}><ScrollView contentContainerStyle={[styles.grows, { paddingTop: TOP + space.s24 }]}><View style={styles.ask}><Txt role="pageTitle" accessibilityRole="header">{`Welcome back${s.profile.name ? `, ${s.profile.name}` : ''}`}</Txt><Txt tone="soft">Everything is where you left it.</Txt></View>
     {reasons.map((r, i) => <Band key={r.id} tone={r.tone} title={r.title} sub={sayLine(s, r) ?? (line(s, r).length ? null : 'Nothing counted yet')} move={kinds[r.kind].leads.find((id) => lastTime(s, id)) ?? kinds[r.kind].leads[0]} live={!i} />)}
-    {last && m ? <Band title={`Last time, ${longDay(last.date)}`}><View><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>{last.moves.length > 1 ? <Txt tone="soft">{`And ${plural(last.moves.length - 1, 'more movement')}.`}</Txt> : null}</Band> : null}</ScrollView>
+    {last && m ? <Band title={`Last time, ${onDay(last.date)}`}><View><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>{last.moves.length > 1 ? <Txt tone="soft">{`And ${plural(last.moves.length - 1, 'more movement')}.`}</Txt> : null}</Band> : null}</ScrollView>
     <View style={[styles.foot, { paddingBottom: BOTTOM + space.s8 }]}><Button testID="again-go" label="Go to today" onPress={onDone} /></View></View>;
 }
 

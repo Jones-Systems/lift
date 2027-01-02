@@ -12,6 +12,7 @@ import { bodyCredit, figureCredit } from '../../whole/person';
 import { Inside, Pill, Pills, Sets } from './parts';
 import { Band, Mark, OneOf, Pile } from './Pile';
 import { at } from './tokens';
+import { onDay } from './times';
 
 type Ask = { id: string; q: string; a: string; go?: string; on?: () => void };
 /** One opens at a time, right under its own words. */
@@ -50,7 +51,7 @@ export function Trouble() {
     <Band title="None of these?"><Pills><Pill icon="mail" testID="to-tell" label="Tell us what happened" onPress={() => go('tell-us', { about: 'broken' })} /></Pills></Band></Pile>;
 }
 export function Waiting() {
-  const { s, set, back, say } = useForm(), [a] = useAccount(), { sessions, live, sets } = waiting(s), send = () => { back(); set(sendAll); say(sets ? `${a.offline ? 'Back online. ' : ''}${plural(sets, 'set')} sent to your account.` : 'You’re back online.'); }, logs = [...(live.length && s.live ? [{ id: 'live', when: `${s.live.name}, still open`, moves: live }] : []), ...sessions.map((x) => ({ id: x.id, when: `${x.name}, ${sayDay(x.date).toLowerCase()}`, moves: x.moves }))], styles = useStyles();
+  const { s, set, back, say } = useForm(), [a] = useAccount(), { sessions, live, sets } = waiting(s), send = () => { back(); set(sendAll); say(sets ? `${a.offline ? 'Back online. ' : ''}${plural(sets, 'set')} sent to your account.` : 'You’re back online.'); }, logs = [...(live.length && s.live ? [{ id: 'live', when: `${s.live.name}, still open`, moves: live }] : []), ...sessions.map((x) => ({ id: x.id, when: `${x.name}, ${onDay(x.date)}`, moves: x.moves }))], styles = useStyles();
   return <Inside testID="waiting" foot={a.offline || sets ? <Button kind="quiet" icon="rotate-cw" testID="send" label="Try again now" onPress={send} /> : undefined}><Txt>{a.offline ? 'There is no internet here. Keep going: workouts, weights and rest all work without it.' : sets ? 'We couldn’t send these to your account. They are safe on this phone, and Form keeps trying.' : 'Everything you logged is in your account.'}</Txt>
     {logs.map((x) => <View key={x.id} style={styles.gaps}><Txt role="meta" tone="soft">{x.when}</Txt>{x.moves.map((m, i) => <View key={`${m.id}-${i}`}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>)}</View>)}</Inside>;
 }

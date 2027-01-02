@@ -7,7 +7,7 @@ import { first, keepOf, type Minutes, type Pace, type Where } from '../../whole/
 import { ahead, minutesOf, NUMBER, places, sayShort, sayTime, shortFor as placeFor, shortOnes, thisWeek, wheres, type Short as Ready } from '../../whole/areas/snacks/sessions';
 import { allParts, gentle, goalOf, logFor, lowName, MOST, nothingFor, partName, quickFor, quickSession, roomFor, sayCount, sayState, sideOf, soreFor, weekParts, type Part } from '../../whole/areas/snacks/week';
 import { limits, soreNames } from '../../whole/core/care';
-import { sayDay, TODAY } from '../../whole/core/dates';
+import { TODAY, sayDay } from '../../whole/core/dates';
 import { nameOf, plannedFrom, plural } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
@@ -19,6 +19,7 @@ import { Line, MoveLine, Pill, Pills, Sets } from './parts';
 import { Band, OneOf, Pile } from './Pile';
 import { at } from './tokens';
 import { adds, keep as keepReasons, mainFor, reasonsOf, type Reason } from './why';
+import { onDay } from './times';
 
 /** The movements of a place that serve this reason come first; the rest of the session is what that place has. Null when nothing here serves it. */
 export function shortAt(f: Facts, r: Reason | null, where: Where, minutes: Minutes, turn: number): Ready | null {
@@ -40,7 +41,7 @@ export function Snacks() {
         <Pills>{s.live || more <= short.moves.length ? null : <Pill ground testID="another" label="Something else" onPress={() => keep({ turn: k.turn + 1 })} />}{fit.filter((x) => x.id !== r?.id).map((x) => <Pill key={x.id} ground testID={`short-for-${x.id}`} label={`For ${x.about}`} onPress={() => { setWant(x.id); keep({ turn: 0 }); }} />)}{r ? <Pill ground testID="short-for-any" label="For all of me" onPress={() => { setWant('any'); keep({ turn: 0 }); }} /> : null}</Pills></>
         : <Txt>{sore.length ? `Everything here uses your ${sore.join(' or ')}. Let it rest, or try another place.` : 'Nothing here fits. Try another place.'}</Txt>}</Band>}
     <Sums />
-    {all[0] ? <Band tone="leaf" title={`Last one, ${sayDay(all[0].date).toLowerCase()}`} sub={all[0].name}>{all[0].moves.map((m, i) => <View key={`${m.id}-${i}`}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>)}<Pills><Pill ground testID="short-open" label="Open it" onPress={() => go('session', { id: all[0].id })} /></Pills></Band> : null}
+    {all[0] ? <Band tone="leaf" title={`Last one, ${onDay(all[0].date)}`} sub={all[0].name}>{all[0].moves.map((m, i) => <View key={`${m.id}-${i}`}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} /></View>)}<Pills><Pill ground testID="short-open" label="Open it" onPress={() => go('session', { id: all[0].id })} /></Pills></Band> : null}
     <Band><View><Line testID="to-week" title="Your week by body part" sub={roomFor(s).length ? `Room for more: ${roomFor(s).slice(0, 3).map((p) => lowName(p.id)).join(', ')}` : 'What each part has had'} onPress={() => go('week-body')} /><Line testID="to-reminders" title="Remind me" sub={k.snack ? 'On' : 'Off'} last onPress={() => go('reminders')} /></View></Band>
   </Pile>;
 }
@@ -64,7 +65,7 @@ export function BodyWeek({ p: asked }: { p: Params }) {
       {roomy ? <Pills>{parts.filter((x) => sideOf(x.id) === side).map((x) => <Pill key={x.id} ground testID={`part-${x.id}`} label={partName(x.id)} on={x.id === chosen} onPress={() => setChosen(x.id === chosen ? null : x.id)} />)}</Pills> : <Txt role="meta" style={styles.middle}>Dark is what you logged. Tap a part to see it.</Txt>}</Band>
     {part ? <Band key={part.id} tone="sun" testID="part-panel" title={partName(part.id)} sub={[`${sayCount(part)} this week`, sayState(part)].filter(Boolean).join('. ')} side={<Pill ground testID="part-close" label="Close" onPress={() => setChosen(null)} />}>
       {why(s, part) ? <Txt>{why(s, part)}</Txt> : null}{part.state === 'open' && part.planned ? <Txt>{`${plural(part.planned, 'more set')} in your plan this week.`}</Txt> : null}
-      {logFor(s, part.id).map((x, i) => <View key={`${x.session}-${i}`}><Txt role="bodyStrong">{`${nameOf(x.id)}, ${sayDay(x.date).toLowerCase()}`}</Txt><Sets id={x.id} sets={x.sets} /></View>)}
+      {logFor(s, part.id).map((x, i) => <View key={`${x.session}-${i}`}><Txt role="bodyStrong">{`${nameOf(x.id)}, ${onDay(x.date)}`}</Txt><Sets id={x.id} sets={x.sets} /></View>)}
       {hold || s.live || !['open', 'reached'].includes(part.state) ? null : <View><Txt role="bodyStrong">Two sets, right now</Txt>{quickFor(s, part.id).map((m, i, list) => <MoveLine key={m.id} bare id={m.id} testID={`quick-${m.id}`} plain right={play} last={i === list.length - 1} onPress={() => go(part.id, m.id)} />)}</View>}
       {k.leave.includes(part.id) ? <Pills><Pill ground testID="bring-back" label={`Bring ${lowName(part.id)} back`} onPress={() => keep({ leave: k.leave.filter((m) => m !== part.id) }, `${partName(part.id)} is back in your week.`)} /></Pills>
         : <View><Txt role="bodyStrong" digits>{`Goal: ${plural(goalOf(s, part.id), 'set')} a week`}</Txt><Slide testID="goal" label={`Sets a week for ${lowName(part.id)}`} value={goalOf(s, part.id)} min={1} max={MOST} step={1} say={(n) => `${n} sets`} onChange={(n) => keep({ goals: { ...k.goals, [part.id]: n } })} /><Pills><Pill ground testID="leave-out" label="Leave this part out" onPress={() => keep({ leave: [...k.leave, part.id] }, `${partName(part.id)} is left out. Nothing will ask for it.`)} /></Pills></View>}</Band> : null}

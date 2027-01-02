@@ -46,7 +46,7 @@ export function WorkoutPlan({ w, opened }: { w: Workout; /** A movement that is 
 
 /** One tap to do this workout in another place. Nothing shows for someone who trains in one place. */
 export function Places({ w }: { w: Workout }) {
-  const { s, change } = useForm(), list = placesOf(s); if (!list.length || w.done || s.live?.workoutId === w.id) return null;
+  const { s, change } = useForm(), list = placesOf(s, w.id); if (!list.length || w.done || s.live?.workoutId === w.id) return null;
   return <Segments testID="where" label="Where" options={list.map((id) => ({ id, label: placeName(s, id) }))} value={placeOf(s, w.id)} onChange={(to) => change(sayPlace(s, w.id, to), (f) => goTo(f, w.id, to))} />;
 }
 

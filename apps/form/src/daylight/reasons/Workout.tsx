@@ -14,15 +14,16 @@ import { useSpot } from '../../whole/place';
 import { useTraining, useTurns, type Training } from '../shared/useTraining';
 import { CoachBand, Call, useCoaching, type Coaching } from './Live';
 import { Pill, Pills, Sets, Slider, useTone } from './parts';
+import { NothingOpen } from './Before';
 import { at, gutter } from './tokens';
 import { adds, chapterAt, liveChapters, Name, type Chapter } from './why';
 import { LoadSlider } from './sliders';
 
 export function Workout() {
-  const t = useTraining(), { s, set, go, home, coach } = useForm(), styles = useStyles(), spot = useSpot(), { live } = t, c = useCoaching(t), { short, roomy } = useLook(), chapters = live ? liveChapters(s, live) : [], now = live ? chapterAt(s, live, Math.min(live.at, live.moves.length - 1)) : undefined, tone = useTone(now?.reason);
+  const t = useTraining(), { s, set, go, coach } = useForm(), styles = useStyles(), spot = useSpot(), { live } = t, c = useCoaching(t), { short, roomy } = useLook(), chapters = live ? liveChapters(s, live) : [], now = live ? chapterAt(s, live, Math.min(live.at, live.moves.length - 1)) : undefined, tone = useTone(now?.reason);
   // Back from a pause, the clock goes on by itself.
   useEffect(() => { if (t.paused && !t.held && spot.showing) set((f) => resume(f, Date.now())); }, [t.paused, t.held, spot.showing, set]);
-  if (!live || !now) return <View style={[styles.page, styles.none, { backgroundColor: tone, paddingTop: spot.top }]}><Txt role="sectionTitle">No workout is open</Txt><Button label="Go home" onPress={() => home('today')} /></View>;
+  if (!live || !now) return <NothingOpen testID="workout-none" title={s.profile.onHold ? 'Your workouts are waiting' : 'No workout is open'} words={s.profile.onHold ? 'See someone first, then tell Form what they said. Your plan is kept.' : 'Start one from home. It shows the list before anything begins.'} />;
   const before = t.resting && live.set === 0 && live.at === now.from ? chapters[chapters.indexOf(now as (typeof chapters)[number]) - 1] : undefined;
   return <View testID="workout" style={[styles.page, { backgroundColor: tone, paddingTop: spot.top }]}>
     <View style={styles.bar}>

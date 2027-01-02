@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { Moment } from '../../sign-in';
 import { shows } from '../../whole/areas/account/Settings';
-import { warmMinutes, warmUpFor } from '../../whole/areas/workout/moves';
-import { useKept } from '../../whole/areas/workout/Reading';
+import { warmMinutes, warmOver, warmUpFor } from '../../whole/areas/workout/moves';
 import { helpFor } from '../../whole/core/care';
-import { cuesFor, nameOf, setDraft } from '../../whole/core/facts';
+import { cuesFor, nameOf, setDraft, todays } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import { Button, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
@@ -20,11 +19,17 @@ import { mainFor } from './why';
 
 /** A few minutes with no weight, for the parts today asks most of. Anything they can’t do is never in it. */
 export function WarmUp() {
-  const { s, back } = useForm(), styles = useStyles(), { short, roomy } = useLook(), [, keep] = useKept(), [list] = useState(() => warmUpFor(s, s.live?.moves ?? [])), [i, setI] = useState(0), now = list[i], first = s.live?.moves[s.live.at], over = () => { keep({ warm: true }); back(); };
+  const { s, set, back } = useForm(), styles = useStyles(), { short, roomy } = useLook(), [list] = useState(() => warmUpFor(s, s.live?.moves ?? [])), [i, setI] = useState(0), now = list[i], first = s.live?.moves[s.live.at], over = () => { set(warmOver); back(); };
   if (!now || !first) return <Stand testID="warm-up" out="Close" onLeave={back}><Txt role="exerciseTitle" accessibilityRole="header">Walk around for a few minutes</Txt><Txt>That is enough to start with today.</Txt></Stand>;
   const unit = now.id === 'standing-march' ? 'steps' : 'times', help = helpFor(s, now.id);
   return <Stand testID="warm-up" name={`An easy start, ${warmMinutes(list)} min`} tone={mainFor(s, first.id)} move={now.id} out="Skip it" onLeave={over} foot={<View style={styles.foot}><View style={styles.trail}>{list.map((x, n) => <View key={x.id} style={[styles.bead, n <= i && styles.beadOn]} />)}</View><Button testID="warm-next" label={list[i + 1] ? 'Next' : `On to ${nameOf(first.id).toLowerCase()}`} onPress={() => (list[i + 1] ? setI(i + 1) : over())} /></View>}>
     <Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{nameOf(now.id)}</Txt><Txt role={short || roomy ? 'sectionTitle' : 'stat'} digits>{`${now.reps} ${unit}`}</Txt><Txt>{now.why}</Txt>{help ? <Txt>{help}</Txt> : null}<Txt tone="soft">{cuesFor(s, now.id)[0]?.text ?? ''}</Txt></Stand>;
+}
+/** The workout or its end, opened with nothing there: what is so, and the way on. */
+export function NothingOpen({ testID, title, words }: { testID: string; title: string; words: string }) {
+  const { s, home, go } = useForm(), held = s.profile.onHold, w = todays(s), ready = w && !w.done && !held, leave = () => home('today');
+  return <Stand testID={testID} move={held ? undefined : 'sit-to-stand'} out="Go home" onLeave={leave} foot={held ? <Button testID="nothing-hold" label="What to do" onPress={() => { leave(); go('safety'); }} /> : ready ? <Button testID="nothing-ready" label="See today’s workout" onPress={() => { leave(); go('ready', { id: w.id }); }} /> : undefined}>
+    <Txt role="exerciseTitle" accessibilityRole="header">{title}</Txt><Txt>{words}</Txt></Stand>;
 }
 /** The set someone is on, to change before it is logged. */
 export function NowNumbers() {

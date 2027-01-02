@@ -21,7 +21,7 @@ type Props = {
 };
 
 export function Weeks({ from, rows = 1, picked, onPick, onMove, onOver, facts, moving, off, say, testID = 'day' }: Props) {
-  const { s } = useForm(), f: Facts = facts ?? s, styles = useStyles(), { roomy, short, calm } = useLook(), window = useWindowDimensions().width;
+  const { s } = useForm(), f: Facts = facts ?? s, styles = useStyles(), { roomy, short, narrow, calm } = useLook(), window = useWindowDimensions().width;
   const [wide, setWide] = useState(Math.max(1, window - size.gutter * 2)), [lift, setLift] = useState<Over | null>(null);
   const rowTall = roomy ? size.step + space.s12 : short ? sizes.rowShort : sizes.row, cell = wide / COLUMNS, days = Array.from({ length: rows * COLUMNS }, (_, i) => addDays(from, i)), last = days[days.length - 1];
   const spot = (date: string) => { const at = daysBetween(from, date); return { x: (at % COLUMNS) * cell + cell / 2, y: Math.floor(at / COLUMNS) * rowTall + rowTall / 2 }; };
@@ -84,7 +84,7 @@ export function Weeks({ from, rows = 1, picked, onPick, onMove, onOver, facts, m
           onPressOut={() => { pressed.current = null; setTimeout(() => { if (held.current && !sliding.current) settle(false); }, 0); }} onPress={() => onPick?.(d)}
           style={[styles.cell, { width: cell, height: rowTall, left: (i % COLUMNS) * cell, top: Math.floor(i / COLUMNS) * rowTall }]}>
           <View pointerEvents="none" style={[styles.ring, on && styles.ringOn, on && lift && w?.id !== lift.id && !canGo(f, lift.id, d) && styles.ringNo]} />
-          {is === 'done' ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : <Txt role={w || d === TODAY ? 'bodyStrong' : rows > 1 && dateNumber(d) === 1 ? 'caption' : 'body'} digits maxFontSizeMultiplier={1.3} tone={strong ? 'onAction' : d === TODAY ? 'action' : w ? 'ink' : 'soft'} style={no && styles.past}>{rows > 1 && dateNumber(d) === 1 && !w ? shortDate(d) : dateNumber(d)}</Txt>}
+          {is === 'done' ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : <Txt role={w || d === TODAY ? 'bodyStrong' : rows > 1 && dateNumber(d) === 1 ? 'caption' : 'body'} digits maxFontSizeMultiplier={narrow ? 1.25 : 1.6} tone={strong ? 'onAction' : d === TODAY ? 'action' : w ? 'ink' : 'soft'} style={no && styles.past}>{rows > 1 && dateNumber(d) === 1 && !w ? shortDate(d) : dateNumber(d)}</Txt>}
           {d === TODAY && rows > 1 && !on ? <View pointerEvents="none" style={[styles.now, (strong || is === 'done') && styles.nowOn]} /> : null}
         </Pressable>;
       })}

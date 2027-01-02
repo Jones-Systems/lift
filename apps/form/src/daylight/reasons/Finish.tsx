@@ -12,6 +12,7 @@ import { useSpot } from '../../whole/place';
 import { clipFor } from '../../movements/figure/clips';
 import { Glow } from '../shared/Glow';
 import { Both, Part, Pill, Pills, Sets } from './parts';
+import { NothingOpen } from './Before';
 import { Band } from './Pile';
 import { at, gutter } from './tokens';
 import { chaptersOf, nextFor, nextWorkout, reasonById, keptBy, reasonsOf, type Chapter } from './why';
@@ -22,7 +23,7 @@ const feels = [['easy', 'Easy'], ['right', 'Just right'], ['hard', 'Hard']] as c
 const after = (feel: NonNullable<Session['feel']>) => (feel === 'easy' ? 'Noted. Coach can add a little next time if you ask.' : feel === 'right' ? 'Noted. Next time stays about the same.' : 'Noted. Coach can take a little off next time if you ask.');
 
 export function Finish() {
-  const { s, set, home, go } = useForm(), styles = useStyles(), spot = useSpot(), { short, roomy } = useLook(), [under, setUnder] = useState(false), done = s.sessions[0]; if (!done) return <View style={[styles.page, { paddingTop: spot.top }]}><Button label="Go home" onPress={() => home('today')} /></View>;
+  const { s, set, home, go } = useForm(), styles = useStyles(), spot = useSpot(), { short, roomy } = useLook(), [under, setUnder] = useState(false), done = s.sessions[0]; if (!done) return <NothingOpen testID="finish-none" title="Nothing finished yet" words="When you finish a workout, every set you did shows here." />;
   const only = done.snack ? keptBy(s).only : null, chapters: Chapter<DoneMove>[] = only ? [{ key: only, reason: reasonById(s, only) ?? null, moves: done.moves }] : chaptersOf(s, done.moves), total = totalLifted(done.moves), best = heaviest(done.moves), units = s.profile.units, next = nextWorkout(s), missed = done.snack ? [] : reasonsOf(s).filter((r) => !chapters.some((c) => c.reason?.id === r.id)), name = s.profile.name;
   const weight = (lb: number) => `${(units === 'kg' ? Math.round(lb / 2.205) : lb).toLocaleString('en-US')} ${units}`, sets = countSets(done.moves), lead = chapters[0]?.moves[0]?.id;
   return <View testID="finish" style={styles.page}><ScrollView testID="finish-scroll" scrollEventThrottle={32} onScroll={(e) => { const now = e.nativeEvent.contentOffset.y > space.s8; if (now !== under) setUnder(now); }} contentContainerStyle={styles.grows}>

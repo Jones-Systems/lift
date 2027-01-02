@@ -16,6 +16,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Inside, Line, Pill, Pills } from './parts';
 import { Band, Mark, OneOf, Pile, Steps, type Tone } from './Pile';
 import { at } from './tokens';
+import { onDay } from './times';
 
 /* ---------------- when to get help ---------------- */
 
@@ -44,7 +45,7 @@ function Questions() {
   const pick = (id: string) => { setNone(false); setFine(fine.filter((x) => x !== id)); setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]); }, save = () => { const put = { answers: picked, answered: TODAY }; if (waits.length) set((f) => putAway(keep(f, put), { from: 'answers', items: waits }, Date.now())); else if (joint) { set((f) => keep(f, put)); back(); go('sore', { feel: 'hurts' }); } else { back(); change('Your answers are saved.', (f) => keep(f, put)); } };
   return <Pile testID="safety" title="Is any of this true for you?" intro="Some answers mean it’s safest to ask a doctor before you train." foot={<Button testID="save-safety" disabled={!picked.length && !none} label={waits.length ? 'Save and wait' : joint ? 'Next, show where' : none ? 'None of these' : 'Save'} onPress={save} />}>
     <Band tone="aqua"><View>{topics.map((x) => { const on = picked.includes(x.id); return <View key={x.id}><Mark role="checkbox" testID={`topic-${x.id}`} title={x.name} sub={x.sub} on={on} onPress={() => pick(x.id)} />{on && x.waits === 'talked' ? <View style={styles.asked}><Txt role="bodyStrong">Did a doctor say it’s fine to train with this?</Txt><OneOf testID={`told-${x.id}`} label="What the doctor said" options={[{ id: 'yes', label: 'Yes, they did' }, { id: 'no', label: 'Not yet' }]} value={fine.includes(x.id) ? 'yes' : 'no'} onChange={(y) => setFine(y === 'yes' ? [...fine, x.id] : fine.filter((z) => z !== x.id))} /></View> : null}</View>; })}<Mark role="checkbox" testID="topic-none" title="None of these" on={none} last onPress={() => { setNone(true); setPicked([]); setFine([]); }} /></View></Band>
-    <Band sub={`Your answers stay on this phone. Form doesn’t diagnose anything. ${kept.answered ? `You last answered ${sayDay(kept.answered).toLowerCase()}.` : 'You answered these when you started.'}`} /></Pile>;
+    <Band sub={`Your answers stay on this phone. Form doesn’t diagnose anything. ${kept.answered ? `You last answered ${onDay(kept.answered)}.` : 'You answered these when you started.'}`} /></Pile>;
 }
 /** Why workouts wait, a note to take along, and what stays open. */
 function Waits() {

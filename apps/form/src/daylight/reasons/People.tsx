@@ -17,6 +17,7 @@ import { Inside, Line, MenuButton, Pill, Pills, Sets } from './parts';
 import { Band, Mark, OneOf, Pile, turn, useWash } from './Pile';
 import { at, gutter } from './tokens';
 import { andList, keep as keepMine, keptBy, kinds, reasonsOf } from './why';
+import { onDay } from './times';
 
 /** What each made-up person in the sample groups is working toward, for those who tell their group. */
 const wants: Record<string, string> = { jo: 'tennis', robin: 'carry', reed: 'pushup', mina: 'kids', alexandrina: 'garden', 'nina-0': 'hike', 'luis-1': 'stairs', 'ines-4': 'reach', 'omar-5': 'floor', 'ruth-6': 'steady', 'marin-0': 'stairs', 'lee-1': 'hike', 'nadia-0': 'carry', 'theo-0': 'pushup' };
@@ -66,7 +67,7 @@ function Together({ group, which }: { group: GroupType; which: ReactNode }) {
     <Band>{which}</Band>
     {list.length ? <Band tone="aqua" title={crewLine(list)} move={who?.id} live testID="together"><View>{shown.map((f, i) => <PersonLine key={f.id} f={f} group={group.id} last={i === shown.length - 1} />)}</View>{shown.length < list.length ? <Pills><Pill ground testID="everyone" label={`All ${list.length}`} onPress={() => setAll(true)} /></Pills> : null}</Band> : <Band tone="aqua" title="Ask someone in"><Invite group={group} /></Band>}
     <Band tone="sun" title="You, as they see you"><AsTheySeeYou group={group.id} sees={kept.sees[group.id] ?? hidden} /><Pills><Pill ground testID="what-they-see" label="Change what they see" onPress={() => go('group-manage', { id: group.id })} /></Pills></Band>
-    {list.length ? <Band tone="leaf" title={logs.length ? 'Shared workouts' : 'Nobody has shared a workout yet'}>{logs.map((m) => <View key={m.id} style={styles.log}><Txt role="bodyStrong">{`${m.from === YOU ? s.profile.name || YOU : m.from}, ${sayDay(m.log!.date).toLowerCase()}`}</Txt><Log log={m.log!} /></View>)}<Pills><Pill ground testID="first-share" icon="share" label="Share yours" onPress={() => go('share', { group: group.id })} /></Pills></Band> : null}
+    {list.length ? <Band tone="leaf" title={logs.length ? 'Shared workouts' : 'Nobody has shared a workout yet'}>{logs.map((m) => <View key={m.id} style={styles.log}><Txt role="bodyStrong">{`${m.from === YOU ? s.profile.name || YOU : m.from}, ${onDay(m.log!.date)}`}</Txt><Log log={m.log!} /></View>)}<Pills><Pill ground testID="first-share" icon="share" label="Share yours" onPress={() => go('share', { group: group.id })} /></Pills></Band> : null}
     <Band><Pills><Pill testID="group-manage" icon="settings-2" label="Manage this group" onPress={() => go('group-manage', { id: group.id })} /></Pills></Band>
   </Pile>;
 }
@@ -151,7 +152,7 @@ export function Person({ p }: { p: Params }) {
   return <Inside testID="person-sheet">{report ? <Report about={f.name} onSend={() => { back(); say('Report sent (sample). Thank you.'); }} /> : <>
     <View>{p.title ? null : <Txt role="exerciseTitle">{f.name}</Txt>}{want ? <Txt>{want.title}</Txt> : null}<Txt tone="soft">{fully(f)}</Txt></View>
     {f.today === 'resting' ? null : <Pills><Cheer quiet f={f} /></Pills>}
-    {logs[0] ? <View><Txt role="bodyStrong">{`Shared ${sayDay(logs[0].log!.date).toLowerCase()}`}</Txt><Log log={logs[0].log!} first={1} /></View> : null}
+    {logs[0] ? <View><Txt role="bodyStrong">{`Shared ${onDay(logs[0].log!.date)}`}</Txt><Log log={logs[0].log!} first={1} /></View> : null}
     <View><Line testID="block" title={`Block ${f.name}`} sub="You stop seeing each other, in every group" plain onPress={() => block(f.name)} /><Line testID="report" tone="stop" title={`Report ${f.name}`} plain last onPress={() => setReport(true)} /></View></>}</Inside>;
 }
 export function MessageSheet({ p }: { p: Params }) {
