@@ -152,7 +152,7 @@ export function shiftInside(f: Facts, workout: string, key: string, by: -1 | 1):
 /* ---------------- a week, by reason ---------------- */
 
 /** Fewer sets than this in a week and a reason is nearly left out. A plain rule of thumb. */
-export const FEW = 4;
+export const FEW = 2;
 export type Share = { reason: Reason; sets: number; done: number; /** Nearly left out, and the week still has a day to fix it. */ thin: boolean };
 const setsFor = (f: Has, r: Reason, moves: readonly (PlannedMove | DoneMove)[]) => moves.reduce((n, m) => n + (mainFor(f, m.id)?.id === r.id ? m.sets.length : 0), 0);
 export function weekShare(f: Facts, from: string): Share[] {

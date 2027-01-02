@@ -39,8 +39,8 @@ test('a change from Coach can be undone', async () => {
 describe('reasons', () => {
   test('nothing offered breaks a limit', () => { const f = { ...sample(), profile: { ...sample().profile, limits: ['floor'] } }; for (const r of reasonsOf(f)) { expect(options(f, r, []).filter((m) => whyNot(f, m.id))).toEqual([]); expect(whyNot(f, checkFor(f, r).move)).toBeNull(); } });
   test('a reason the week leaves out can be fixed in one step', () => {
-    const f = keep(sample(), { picks: ['stairs', 'steady', 'tennis'].map((kind) => ({ id: kind, kind })) }), week = monday(TODAY);
-    for (const r of reasonsOf(f)) { const way = fixFor(f, r, week); if (!way) continue; const had = weekShare(f, week).find((x) => x.reason.id === r.id)!.sets; expect(weekShare(fix(f, way), week).find((x) => x.reason.id === r.id)!.sets).toBeGreaterThan(had); }
+    const f = keep(sample(), { picks: ['stairs', 'hike', 'carry'].map((kind) => ({ id: kind, kind })) }), week = monday(TODAY); expect(weekShare(f, week).filter((x) => x.thin).map((x) => x.reason.id)).toEqual(['hike']);
+    for (const r of reasonsOf(f)) { const way = fixFor(f, r, week); if (!way || !weekShare(f, week).find((x) => x.reason.id === r.id)!.thin) continue; expect(weekShare(fix(f, way), week).find((x) => x.reason.id === r.id)!.thin).toBe(false); const had = weekShare(f, week).find((x) => x.reason.id === r.id)!.sets; expect(weekShare(fix(f, way), week).find((x) => x.reason.id === r.id)!.sets).toBeGreaterThan(had); }
   });
   test('a check-in is kept, and is not asked for again straight away', () => { const f = sample(), r = reasonsOf(f)[0], g = addCheck(f, r, 15); expect(due(g)?.id).not.toBe(r.id); });
   test('Coach says why, and a swap stays with the same reason', () => {

@@ -22,10 +22,10 @@ export function Plan() {
   return <Leaf testID="plan" title="Your plan">{[0, 7].map((by) => <Week key={by} from={addDays(first, by)} title={by ? 'Next week' : 'This week'} />)}<Pills><Pill testID="plan-reasons" icon="pencil" label="Change your reasons" onPress={() => go('reasons')} /></Pills>{s.profile.onHold ? <Txt tone="soft">Your plan is on hold. Nothing here starts until you say it is fine.</Txt> : null}</Leaf>;
 }
 function Week({ from, title }: { from: string; title: string }) {
-  const { s, change } = useForm(), styles = useStyles(), share = weekShare(s, from), most = Math.max(FEW * 2, ...share.map((x) => x.sets)), thin = share.filter((x) => x.thin).map((x) => ({ ...x, fix: fixFor(s, x.reason, from) }));
+  const { s, change } = useForm(), styles = useStyles(), share = weekShare(s, from), most = Math.max(FEW * 2, ...share.map((x) => x.sets)), thin = share.filter((x) => x.thin).map((x) => ({ ...x, fix: fixFor(s, x.reason, from) })), on = from > TODAY ? sayDay : longDay;
   return <Part title={title} side={<Txt role="meta" tone="soft">{`${shortDate(from)} to ${shortDate(addDays(from, 6))}`}</Txt>}>
     {share.length ? <View style={styles.shares}>{share.map((x) => <ShareLine key={x.reason.id} {...x} most={most} />)}</View> : null}
-    {thin.map(({ reason, sets, fix: way }) => <View key={reason.id} style={styles.thin}><Txt>{sets ? `Only ${plural(sets, 'set')} for ${reason.about}.` : `Nothing for ${reason.about} yet.`}</Txt>{way ? <Pills><Pill testID={`fix-${reason.id}`} icon="plus" label={`Add ${nameOf(way.id).toLowerCase()} on ${longDay(way.workout.date)}`} onPress={() => change(`${nameOf(way.id)} is added on ${longDay(way.workout.date)}, for ${reason.about}.`, (f) => fix(f, way))} /></Pills> : null}</View>)}
+    {thin.map(({ reason, sets, fix: way }) => <View key={reason.id} style={styles.thin}><Txt>{sets ? `Only ${plural(sets, 'set')} for ${reason.about}.` : `Nothing for ${reason.about} yet.`}</Txt>{way ? <Pills><Pill testID={`fix-${reason.id}`} icon="plus" label={`Add ${nameOf(way.id).toLowerCase()} on ${on(way.workout.date)}`} onPress={() => change(`${nameOf(way.id)} is added on ${on(way.workout.date)}, for ${reason.about}.`, (f) => fix(f, way))} /></Pills> : null}</View>)}
     <View>{weekOf(from).map((d) => <Day key={d} date={d} w={workoutOn(s, d)} />)}</View>
   </Part>;
 }
