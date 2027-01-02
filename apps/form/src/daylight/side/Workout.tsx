@@ -14,12 +14,12 @@ import { Arrive, Button, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { useTraining, useTurns, type Training } from '../shared/useTraining';
-import { Amounts } from '../shared/training/Amount';
 import { lifeFor } from '../shared/training/life';
 import { useCues } from '../shared/training/useCues';
 import { Captions, Over, Talk, useWalkThrough } from '../stage/Live';
 import { CueList } from './Cues';
 import { fitIn } from './fit';
+import { Amounts } from './Pair';
 import { Big, fitted, Line, Log, PartNames, partsOf, Steady, Ticks, Top, Word } from './parts';
 import { Stand, useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
@@ -64,7 +64,7 @@ function Doing({ t }: { t: Training }) {
   const big = resting || turns.person || !!count, h = Math.max(150, height - top - k.row - k.track - low), side = roomy || short ? k.cornerRoomy : narrow ? k.cornerNarrow : k.corner, corner = { x: edge, y: space.s8, w: side, h: side, r: k.cornerRound };
   const [wordsLow, setWordsLow] = useState(0), [partsWide, setPartsWide] = useState(0), lies = fitIn(m.id, width, h, seam, { band: bandFor(h) }).way === 'lie', answer = answerFor(s, m.id), misfit = fresh && !resting && (answer.is === 'never' || answer.is === 'rather') ? answer.why : null, last = lastTime(s, m.id);
   const ended = (coach.ended === 'time' || coach.ended === 'offline') && !coach.on && put !== coach.ended ? coach.line : null, room = width - seam - gap - edge, type = fitted(name, roomy && lies ? width - edge * 2 : room, sizes.name.fontSize * (roomy ? k.big : 1)), cues = cuesFor(s, m.id).filter((x) => !x.hidden);
-  const naming = <><Big as={{ fontSize: type, lineHeight: type * 1.1, letterSpacing: -type / 32 }} cap={1} accessibilityRole="header">{name}</Big><PartNames id={m.id} onWide={setPartsWide} /></>;
+  const naming = <><Big as={{ fontSize: type, lineHeight: type * 1.1, letterSpacing: -type / 32 }} cap={1} accessibilityRole="header">{name}</Big><PartNames id={m.id} show={roomy ? 'short' : 'all'} onWide={setPartsWide} /></>;
   const words = { left: edge, right: roomy && lies ? edge : seam + gap }, other = { right: edge, width: seam - edge - space.s8 };
   const most = roomy ? (short ? 1 : 2) : short ? 2 : lies ? 3 : 4, life = short || roomy ? null : <View testID="life"><Txt role="caption" tone="soft">Helps with</Txt><Txt role="bodyStrong" tone="action">{lifeFor(s, m.id).words}</Txt></View>;
 
@@ -89,7 +89,7 @@ function Doing({ t }: { t: Training }) {
           </ScrollView></Arrive></>}
     </View>
     <View onLayout={(e) => { const n = Math.round(e.nativeEvent.layout.height); if (n) setLow(n); }} style={[styles.foot, { paddingBottom: bottom }]}>
-      {walking ? <Captions coach={coach} /> : coach.on ? <Talk coach={coach} /> : ended ? <Over line={ended} onClose={() => setPut(coach.ended)} /> : null}
+      {walking ? <Captions coach={coach} brief={short} /> : coach.on ? <Talk coach={coach} brief={short} /> : ended ? <Over line={ended} onClose={() => setPut(coach.ended)} /> : null}
       <Controls t={t} />
     </View>
   </View>;

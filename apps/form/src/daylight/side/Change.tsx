@@ -8,8 +8,8 @@ import { useForm } from '../../whole/core/store';
 import type { Live, Params, SetGoal } from '../../whole/core/types';
 import { Button, Empty, Icon, SheetBody, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space } from '../../whole/look';
-import { Amounts } from '../shared/training/Amount';
 import { Choose } from './Choose';
+import { Amounts } from './Pair';
 import { Line, Log, Part } from './parts';
 import { sizes } from './tokens';
 

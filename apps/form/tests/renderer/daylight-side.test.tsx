@@ -2,7 +2,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
 import { side } from '../../src/daylight/side';
 import { fitIn } from '../../src/daylight/side/fit';
@@ -29,7 +29,7 @@ describe('screens', () => {
 
 describe('a workout', () => {
   test('goes from Start to the finish and keeps every set', async () => {
-    await open(); await press('start'); expect(screen.getByTestId('workout')).toBeTruthy();
+    await open(); await press('start'); expect(screen.getByTestId('workout')).toBeTruthy(); await press('warm-skip');
     const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (screen.queryByTestId('skip-rest')) await press('skip-rest'); await press('log'); }
     expect(screen.getByTestId('finish')).toBeTruthy(); await press('finish-done'); expect(screen.getByText('Done for today')).toBeTruthy(); expect(screen.queryByTestId('start')).toBeNull();
   });
@@ -77,4 +77,34 @@ test('short sessions never offer the floor to someone who can’t get down there
 test('goals are on Progress, with the check-in beside them when it is time', async () => { await open('progress'); expect(screen.getByTestId('goals-part')).toBeTruthy(); });
 test('every movement fits its field on a small and a large phone', () => {
   for (const [w, h, seam] of [[402, 540, 197], [320, 340, 141]] as const) for (const m of movements) { const fit = fitIn(m.id, w, h, seam); expect(fit.spot.scale).toBeGreaterThan(0.2); expect(fit.field.x + fit.field.w).toBeLessThanOrEqual(w); expect(fit.top).toBeGreaterThan(-4); }
+});
+
+describe('the pages around the workout', () => {
+  test('a warm-up comes before the first set, and one tap skips it', async () => {
+    await open('workout'); expect(screen.getByTestId('warm-up')).toBeTruthy(); await press('warm-next'); await press('warm-skip'); expect(screen.queryByTestId('warm-up')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy();
+  });
+  test('Coach makes today 50 minutes, shows both lengths, and puts it back', async () => {
+    await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'make it 50 minutes'); await press('coach-send');
+    expect(screen.getByTestId('coach-said')).toBeTruthy(); const changed = within(screen.getByTestId('notice')); expect(changed.getByText('35')).toBeTruthy(); expect(changed.getByText('50 min')).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back as it was.')).toBeTruthy(); await press('sheet-close'); expect(screen.getByText('Done by 10:16 AM')).toBeTruthy();
+  });
+  test('the menu stays in reach while Coach is open, and Coach closes from it', async () => { await open(); await press('coach-button'); expect(screen.getByTestId('coach')).toBeTruthy(); await press('coach-button'); expect(screen.queryByTestId('coach')).toBeNull(); await press('coach-button'); await press('tab-plan'); expect(screen.queryByTestId('coach')).toBeNull(); expect(screen.getByTestId('plan')).toBeTruthy(); });
+  test('chest pain said to Coach opens a way to get help', async () => { await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'I have chest pain'); await press('coach-send'); expect(screen.getByTestId('coach-stop')).toBeTruthy(); await press('coach-link-get-help'); expect(screen.queryByTestId('coach-stop')).toBeNull(); });
+  test('a group has its people and its messages, and a message can be sent', async () => {
+    await open('people'); await press('crew'); expect(screen.getByTestId('chat')).toBeTruthy(); await fireEvent.changeText(screen.getByTestId('group-input'), 'See you Friday'); await press('group-send'); expect(screen.getByText('See you Friday')).toBeTruthy();
+    await press('group-view-people'); await press('cheer-sam'); expect(screen.getByText('Cheered')).toBeTruthy();
+  });
+  test('an invitation goes away without telling anyone', async () => { await open('people'); await press('decline-sunday'); expect(screen.queryByTestId('asked-sunday')).toBeNull(); await press('undo'); expect(screen.getByTestId('asked-sunday')).toBeTruthy(); });
+  test('what is hard is told to Coach, and the floor leaves the plan', async () => { await open('about-you'); await press('part-hard'); await press('hard-floor'); await press('hard-floor-cant'); await press('tab-today'); expect(screen.queryAllByText('Dead bug')).toHaveLength(0); });
+  test('a goal shows then and now, and a check-in can be finished', async () => {
+    await open('goals'); await press('goal-chair'); expect(screen.getByTestId('goal')).toBeTruthy(); await press('back'); await press('check-in-go'); expect(screen.getByTestId('check-in')).toBeTruthy(); await press('cover-close'); expect(screen.getByTestId('goals')).toBeTruthy();
+  });
+  test('movements follow the part and the search', async () => { await open('library'); await press('family-back'); expect(screen.getByTestId('move-supported-row')).toBeTruthy(); expect(screen.queryByTestId('move-goblet-squat')).toBeNull(); await press('move-supported-row'); expect(screen.getByTestId('movement')).toBeTruthy(); });
+  test('a setting shows itself at once and can be put back', async () => { await open('settings'); await press('part-weights'); await press('units-kg'); expect(screen.getByText('11 kg')).toBeTruthy(); await press('settings-reset'); expect(screen.getByText('25 lb')).toBeTruthy(); });
+  test('a reminder turns on with its time', async () => { await open('reminders'); await press('remind-workout'); expect(screen.getByTestId('workout-time-words')).toBeTruthy(); });
+  test('a sore place leads to what to do about it', async () => { await open('body'); await press('tell-sore'); expect(screen.getByTestId('sore')).toBeTruthy(); });
+  test('Plan opens on the day another page asked for', async () => { await open('plan', 'friday'); expect(screen.getAllByText('Hips and back').length).toBeGreaterThan(0); expect(screen.getByTestId('do-today')).toBeTruthy(); });
+  test('a question that is already answered has a way on', async () => {
+    await render(<Host version={side} start={() => launch(undefined, undefined, true)} />); expect(screen.getByTestId('first-welcome')).toBeTruthy(); await press('first-next'); await press('reason-stronger'); await press('first-next'); expect(screen.queryByTestId('first-next')).toBeNull();
+    await press('exp-some'); await new Promise((done) => { setTimeout(done, 700); }); expect(screen.getByTestId('first-hard')).toBeTruthy(); await press('first-back'); await press('first-next'); expect(screen.getByTestId('first-hard')).toBeTruthy();
+  });
 });

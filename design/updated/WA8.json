@@ -9,14 +9,18 @@
     "The person stands on one side and the words on the other, so you read and watch at the same time.",
     "A thin line runs from the working muscle to the name of the movement.",
     "Today goes through your exercises by itself. Swap one, or pick 20, 35 or 50 minutes, right there.",
-    "In a workout, tap the person and they shrink to the corner while the cues fill the page.",
+    "In a workout the person shows a few reps, then shrinks to the corner by themselves while the cues fill the page. Tap to do either one yourself.",
     "A rest keeps the person, the time, one cue at a time and your next set in view.",
     "The person is M6v2's own. Main muscles are red and helping ones are blue.",
     "Plan has the week on one side and the day you picked on the other.",
     "Progress for one movement is a set of stairs made of your best sets, with the person on the top step.",
     "The first questions start with why you want to be strong, and the person shows what each answer changes.",
     "The Workout button is level with the others and opens its own page. It never starts anything by itself.",
-    "Still to come: goals, every movement, your group and the smaller pages."
+    "Coach rises from the menu. What you said, and how things were, are on one side. What is new is on the other.",
+    "A group has its people on one side and what they say on the other.",
+    "Goals, settings, reminders, membership and health numbers are two columns without the person.",
+    "Every movement, and your week by body part, open beside a list you can tap.",
+    "A short warm-up comes before the first set, and one tap skips it."
   ],
   "style": "standard",
   "has": [
@@ -64,12 +68,20 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=hard"
     },
     {
+      "title": "Where you train",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=places"
+    },
+    {
       "title": "What you have at home",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=gear-home"
     },
     {
       "title": "Your days",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=days"
+    },
+    {
+      "title": "How long you have",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&first=1&step=time"
     },
     {
       "title": "Your name",
@@ -96,8 +108,12 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=ready"
     },
     {
-      "title": "Workout",
+      "title": "Warm up",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout"
+    },
+    {
+      "title": "Workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=workout&state=movement"
     },
     {
       "title": "Workout, the cues",
@@ -124,12 +140,32 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=finish"
     },
     {
-      "title": "A movement",
-      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=movement"
+      "title": "Coach",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today&coach="
+    },
+    {
+      "title": "Coach makes today 50 minutes",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today&coach=Make%20it%2050%20minutes"
+    },
+    {
+      "title": "What Coach knows about you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=about-you"
     },
     {
       "title": "Plan",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=plan"
+    },
+    {
+      "title": "Plan, another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=plan&state=friday"
+    },
+    {
+      "title": "A few minutes",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=snacks"
+    },
+    {
+      "title": "Your week by body part",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=week-body"
     },
     {
       "title": "Progress",
@@ -144,16 +180,68 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=session"
     },
     {
-      "title": "Your week by body part",
-      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=week-body"
+      "title": "Goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=goals"
+    },
+    {
+      "title": "One goal",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=goal&id=chair"
+    },
+    {
+      "title": "Check-in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=check-in"
+    },
+    {
+      "title": "Every movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=library"
+    },
+    {
+      "title": "A movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=movement"
+    },
+    {
+      "title": "Your people",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=people"
+    },
+    {
+      "title": "Your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=group"
     },
     {
       "title": "More",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=more"
     },
     {
-      "title": "Coach",
-      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=today&coach="
+      "title": "Body and health",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=body"
+    },
+    {
+      "title": "Health numbers",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=health&state=linked"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=learn"
+    },
+    {
+      "title": "An article",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=article&id=start"
+    },
+    {
+      "title": "Practice slowly",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=practice&id=goblet-squat"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=reminders"
+    },
+    {
+      "title": "Membership",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=membership"
+    },
+    {
+      "title": "Settings",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=settings"
     }
   ]
 }

@@ -2,7 +2,7 @@
 // left, with the person doing it on the right.
 import { useEffect, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import { addWorkout, canGo, capital, dayIs, dayWord, kinds, leaveOut, loggedOn, onDay, place, sayShifts, shiftsFor } from '../../whole/areas/today/changes';
+import { addWorkout, canGo, capital, dayIs, dayWord, kinds, leaveOut, loggedOn, onDay, place, sayShifts, shiftsFor, todayStart } from '../../whole/areas/today/changes';
 import { answerFor } from '../../whole/core/care';
 import { addDays, longDay, monday, shortDate, TODAY } from '../../whole/core/dates';
 import { addMove, countSets, moveWorkout, nameOf, plural, removeMove, saySet, shiftMove, swapMove, workoutOn } from '../../whole/core/facts';
@@ -25,9 +25,8 @@ import { useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
 import { DayList, DayStrip, Month, WeekHead } from './Weeks';
 
-type Kept = { day: string }; const begin: Kept = { day: TODAY };
 export function Plan() {
-  const { s, go, mine } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { roomy } = useLook(), { seam, gap, edge } = useSeam(), [{ day }, keep] = mine('side-plan', begin), [open, setOpen] = useState<string | null>(null), [month, setMonth] = useState<string | null>(null), w = workoutOn(s, day), m = w?.moves.find((x) => x.key === open), h = height - top - k.row - bottom + space.s24, here = s.nav.tab === 'plan', from = monday(day), low = h - k.weekHead;
+  const { s, go, mine } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { roomy } = useLook(), { seam, gap, edge } = useSeam(), [{ day: kept }, keep] = mine('today', todayStart), day = kept || TODAY, [open, setOpen] = useState<string | null>(null), [month, setMonth] = useState<string | null>(null), w = workoutOn(s, day), m = w?.moves.find((x) => x.key === open), h = height - top - k.row - bottom + space.s24, here = s.nav.tab === 'plan', from = monday(day), low = h - k.weekHead;
   useEffect(() => { if (!here) { setOpen(null); setMonth(null); } }, [here]);
   // Another week opens on today, or on its first workout.
   const pick = (d: string) => { setOpen(null); setMonth(null); keep({ day: d }); }, week = (to: string) => { const days = Array.from({ length: 7 }, (_, i) => addDays(to, i)); pick(days.includes(TODAY) ? TODAY : days.find((d) => workoutOn(s, d)) ?? to); }, body = <DayWords key={day} day={day} onOpen={setOpen} onPick={pick} />;
@@ -91,7 +90,7 @@ export function DayPage({ p }: { p: Params }) {
 
 /** To another day: the days on one side, what happens on the other. */
 export function MoveDay({ p }: { p: Params }) {
-  const { s, back, change, mine } = useForm(), [, keep] = mine('side-plan', begin), styles = useStyles(), { bottom } = useSpot(), { roomy, short } = useLook(), across = roomy || short, { seam, gap, edge } = useSeam(), w = s.workouts.find((x) => x.id === p.id), [to, setTo] = useState<string | null>(null), [week, setWeek] = useState(monday(!w || w.date < TODAY ? TODAY : w.date)), { height } = useWindowDimensions(); if (!w) return <View style={{ padding: edge }}><Txt>This workout isn’t in your plan now.</Txt></View>;
+  const { s, back, change, mine } = useForm(), [, keep] = mine('today', todayStart), styles = useStyles(), { bottom } = useSpot(), { roomy, short } = useLook(), across = roomy || short, { seam, gap, edge } = useSeam(), w = s.workouts.find((x) => x.id === p.id), [to, setTo] = useState<string | null>(null), [week, setWeek] = useState(monday(!w || w.date < TODAY ? TODAY : w.date)), { height } = useWindowDimensions(); if (!w) return <View style={{ padding: edge }}><Txt>This workout isn’t in your plan now.</Txt></View>;
   const there = to ? workoutOn(s, to) : undefined, off = (d: string) => d < TODAY || d === w.date || !canGo(s, w.id, d), said = (d: string) => (d === TODAY ? 'today' : longDay(d)), high = Math.max(k.dayRow * 7 + space.s24, Math.min(height * 0.5, k.dayTall * 7 + space.s24));
   const words = <View style={styles.words}><View style={styles.head}><Txt role="meta" tone="soft">{w.name}</Txt><Txt role="exerciseTitle" accessibilityLiveRegion="polite">{to ? capital(said(to)) : capital(said(w.date))}</Txt>{to ? <Txt role="bodyStrong">{shortDate(to)}</Txt> : null}</View><Txt>{!to ? 'Pick another day.' : there ? `${there.name} goes to ${said(w.date)}. They change places.` : 'This day is free.'}</Txt></View>;
   return <View testID="move-day" style={styles.shrink}><WeekHead from={week} least={monday(TODAY)} onWeek={setWeek} />{across ? <><DayStrip from={week} at={to ?? w.date} onPick={setTo} off={off} /><ScrollView style={styles.scroll} contentContainerStyle={{ paddingHorizontal: edge }}>{words}</ScrollView></> : <View style={{ height: high }}><View style={[styles.field, { width: seam }]}><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.fieldIn}><DayList h={high - space.s24} at={to ?? w.date} onPick={setTo} from={week} off={off} /></ScrollView></View><View style={[styles.beside, { left: seam + gap, right: edge }]}>{words}</View></View>}
@@ -103,7 +102,7 @@ export function AddMove({ p }: { p: Params }) {
 }
 /** A workout for an empty day. Each one shows its movements in a row, so it is known at a glance. */
 export function AddWorkout({ p }: { p: Params }) {
-  const { s, back, change, mine } = useForm(), [, keep] = mine('side-plan', begin), { roomy } = useLook(), styles = useStyles(), { bottom } = useSpot(), { edge, width } = useSeam(), day = p.date ?? TODAY, move = s.workouts.filter((w) => canGo(s, w.id, day) && w.date > TODAY && w.date <= addDays(day, 13)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 2);
+  const { s, back, change, mine } = useForm(), [, keep] = mine('today', todayStart), { roomy } = useLook(), styles = useStyles(), { bottom } = useSpot(), { edge, width } = useSeam(), day = p.date ?? TODAY, move = s.workouts.filter((w) => canGo(s, w.id, day) && w.date > TODAY && w.date <= addDays(day, 13)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 2);
   const all = [...kinds(s).slice(0, 4).map((w) => ({ key: `new-${w.name}`, w, from: null as Workout | null })), ...move.map((w) => ({ key: w.id, w, from: w as Workout | null }))], [key, setKey] = useState(all[0]?.key), now = all.find((x) => x.key === key) ?? all[0], each = Math.min(sizes.picRow, (width - edge * 2 - space.s32) / 5);
   if (s.profile.onHold || !now) return <View style={[styles.words, { padding: edge }]}><Txt>Check with a doctor first. Your plan waits for you.</Txt></View>;
   const use = () => { back(); keep({ day }); if (now.from) { const shifts = shiftsFor(s, now.from.id, day); change(sayShifts(shifts), (f) => place(f, shifts)); } else change(`${now.w.name} is now ${onDay(day)}.`, (f) => addWorkout(f, now.w, day)); };

@@ -67,10 +67,10 @@ function Head({ at, of, onBack, onTalk, title }: Pick<Q, 'at' | 'of' | 'onBack' 
   return <View style={{ paddingHorizontal: edge }}><View style={styles.head}>{onBack ? <Tap testID="first-back" label="Back to the last question" onPress={onBack} style={styles.round}><Icon name="chevron-left" /></Tap> : <View style={styles.round} />}<View accessible accessibilityLabel={`Question ${at} of ${of}`} style={styles.rail}><View style={[styles.railOn, { width: `${Math.round((Math.max(0, at) / of) * 100)}%` }]} /></View>{onTalk ? <Tap testID="talk" label="Say or type your answer" onPress={onTalk} style={[styles.round, styles.end]}><Icon name="mic" tone="action" /></Tap> : <View style={styles.round} />}</View><Steady to={k.words}><Txt role="pageTitle" accessibilityRole="header">{title}</Txt></Steady></View>;
 }
 /** One question. Someone, or a field of color, on the left stays in view while the answers on the right scroll past. */
-function Ask({ q, title = TITLE[q.step], who, left, tint, children, foot, testID, under }: { q: Q; title?: string; who?: Act; /** Without a movement to show: what the answer does. */ left?: ReactNode; tint?: string; children?: ReactNode; foot?: ReactNode; testID: string; /** Needs the whole width. */ under?: ReactNode }) {
-  const styles = useStyles(), { edge } = useSeam();
+function Ask({ q, title = TITLE[q.step], who, left, tint, children, foot: own, testID, under, wide, answered }: { wide?: boolean; /** One tap answers it and goes on. Someone who comes back to it can also just go on. */ answered?: boolean; q: Q; title?: string; who?: Act; /** Without a movement to show: what the answer does. */ left?: ReactNode; tint?: string; children?: ReactNode; foot?: ReactNode; testID: string; /** Needs the whole width. */ under?: ReactNode }) {
+  const styles = useStyles(), { edge } = useSeam(), [had] = useState(answered), foot = own ?? (had ? <Next onPress={q.next} /> : null);
   return <View testID={testID} style={styles.page}><Head {...q} title={title} />
-    {who ? <Split who={who} tint={tint} testID={testID}>{children}</Split>
+    {who ? <Split wide={wide} who={who} tint={tint} testID={testID}>{children}</Split>
       : <ScrollView testID={`${testID}-scroll`} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.grow} contentContainerStyle={styles.room}><Facing tint={tint} left={left} h={k.askLeast} style={styles.fills}>{children}</Facing>{under ? <View style={{ paddingHorizontal: edge }}>{under}</View> : null}</ScrollView>}
     {foot ? <View style={[styles.foot, { paddingHorizontal: edge }]}>{foot}</View> : null}</View>;
 }
@@ -94,7 +94,7 @@ function Reasons(q: Q) {
 }
 function Experience(q: Q) {
   const { a, one } = q, now = EXPERIENCES.find((x) => x.id === a.experience);
-  return <Ask q={q} testID="first-experience" who={now ? { id: now.move, says: now.id === 'regular' ? '3 sets of each' : '2 sets of each', sub: now.id === 'new' ? 'Each movement is shown first' : now.id === 'some' ? 'A little lighter than you remember' : 'Harder ones from the start' } : { id: 'calf-raise', still: true, says: 'This sets where you start' }}>
+  return <Ask q={q} answered={!!a.experience} testID="first-experience" who={now ? { id: now.move, says: now.id === 'regular' ? '3 sets of each' : '2 sets of each', sub: now.id === 'new' ? 'Each movement is shown first' : now.id === 'some' ? 'A little lighter than you remember' : 'Harder ones from the start' } : { id: 'calf-raise', still: true, says: 'This sets where you start' }}>
     <Choices testID="exp" label="Lifting before" options={EXPERIENCES.map((x) => ({ id: x.id, label: x.label, sub: x.detail }))} value={a.experience ? [a.experience] : []} onPick={(experience) => one({ experience })} /></Ask>;
 }
 
@@ -117,7 +117,7 @@ const URGENT = ['Chest pain or pressure, severe or unusual shortness of breath, 
 const Urgent = () => <Part title="Call 911 now for">{URGENT.map((x) => <Txt key={x} role="meta">{x}</Txt>)}<Txt role="meta" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a doctor.</Txt></Part>;
 function Check(q: Q) {
   const { a, one } = q;
-  return <Ask q={q} testID="first-check" tint={tone.rest} left={<Says icon="heart" words={`Your ${areasPhrase(a.areas)}`} sub="If it is, someone should look at it before you train it" />} under={<Urgent />}>
+  return <Ask q={q} answered={!!a.worsening} testID="first-check" tint={tone.rest} left={<Says icon="heart" words={`Your ${areasPhrase(a.areas)}`} sub="If it is, someone should look at it before you train it" />} under={<Urgent />}>
     <Choices testID="worse" label="Is it getting worse?" options={[{ id: 'no', label: 'No, it’s been like this' }, { id: 'yes', label: 'Yes' }, { id: 'unsure', label: 'I’m not sure' }]} value={a.worsening ? [a.worsening] : []} onPick={(worsening) => one({ worsening })} /></Ask>;
 }
 function Pause(q: Q) {
@@ -133,7 +133,7 @@ function Places(q: Q) {
 }
 function Gear({ place, ...q }: Q & { place: Place }) {
   const { a, set, next } = q, styles = useStyles(), mine = a.gear[place], [last, setLast] = useState<string | null>(() => [...mine].reverse().find((x) => gearOf(x)?.move) ?? null), item = last && mine.includes(last) ? gearOf(last) : null, put = (ids: readonly string[]) => set({ gear: { ...a.gear, [place]: ids } }), many = opens(a.places.flatMap((p) => a.gear[p]).filter((x) => x !== 'none'));
-  return <Ask q={q} testID={`first-gear-${place}`} who={item?.move ? { id: item.move, says: nameOf(item.move), sub: `${many} movements with what you have` } : { id: 'bodyweight-squat', says: `${many} movements with what you have` }} foot={<Next label={mine.length || a.gearNote[place] ? 'Next' : place === 'outdoors' ? 'Just space' : place === 'gym' ? 'I’m not sure yet' : 'Nothing yet'} onPress={() => { if (!mine.length) put(['none']); next(); }} />}>
+  return <Ask wide q={q} testID={`first-gear-${place}`} who={item?.move ? { id: item.move, says: nameOf(item.move), sub: `${many} movements with what you have` } : { id: 'bodyweight-squat', says: `${many} movements with what you have` }} foot={<Next label={mine.length || a.gearNote[place] ? 'Next' : place === 'outdoors' ? 'Just space' : place === 'gym' ? 'I’m not sure yet' : 'Nothing yet'} onPress={() => { if (!mine.length) put(['none']); next(); }} />}>
     {GEAR[place].map((g) => <View key={g.title} accessibilityLabel={g.title}>{g.items.map((id) => { const on = mine.includes(id), it = gearOf(id); return <Tap key={id} role="checkbox" chosen={on} testID={`have-${id}`} label={it.label} onPress={() => { put(toggle(mine.filter((x) => x !== 'none'), id)); setLast(id); }} style={[styles.kit, on && styles.kitOn]}><Image source={kitArt[id]} resizeMode="contain" accessible={false} style={sizes.kitArt} /><Txt role="bodyStrong" style={styles.grow}>{it.label}</Txt>{on ? <Icon name="check" tone="action" box={size.iconSmall} /> : null}</Tap>; })}</View>)}
     <Field label="Something else?" placeholder="Type it" testID="gear-note" value={a.gearNote[place]} onChangeText={(words) => set({ gearNote: { ...a.gearNote, [place]: words }, ...(mine.includes('none') ? { gear: { ...a.gear, [place]: [] } } : null) })} /></Ask>;
 }
@@ -144,12 +144,12 @@ function Week(q: Q) {
 }
 function Time(q: Q) {
   const { a, one, plan } = q, n = a.minutes ?? 30;
-  return <Ask q={q} testID="first-time" tint={tone.work} left={<Says big={`${MOVES_IN[n]}`} words={`movements in ${n} minutes`} sub={plan.moves.slice(0, MOVES_IN[n]).map((m) => m.name).join(', ')} />}>
+  return <Ask q={q} answered={!!a.minutes} testID="first-time" tint={tone.work} left={<Says big={`${MOVES_IN[n]}`} words={`movements in ${n} minutes`} sub={plan.moves.slice(0, MOVES_IN[n]).map((m) => m.name).join(', ')} />}>
     <Choices testID="time" label="Minutes" options={(['20', '30', '45'] as const).map((id) => ({ id, label: `${id} minutes`, sub: id === '20' ? 'Short and full' : id === '30' ? 'Most people start here' : 'More for each part' }))} value={a.minutes ? [`${a.minutes}` as '20' | '30' | '45'] : []} onPick={(id) => one({ minutes: Number(id) as Minutes })} /></Ask>;
 }
 function Age(q: Q) {
   const { a, set, one } = q;
-  return <Ask q={q} testID="first-age" tint={tone.rest} left={<Says big={`${restOf(a)}`} words="seconds of rest between sets" sub="You can change it any time" />} under={<Word testID="from-health" icon="heart" label="Fill in from Apple Health" onPress={() => { set({ pounds: HEALTH_SAMPLE.pounds, fromHealth: true }); one({ age: ageBand(HEALTH_SAMPLE.years), pounds: HEALTH_SAMPLE.pounds, fromHealth: true }); }} />}>
+  return <Ask q={q} answered={!!a.age} testID="first-age" tint={tone.rest} left={<Says big={`${restOf(a)}`} words="seconds of rest between sets" sub="You can change it any time" />} under={<Word testID="from-health" icon="heart" label="Fill in from Apple Health" onPress={() => { set({ pounds: HEALTH_SAMPLE.pounds, fromHealth: true }); one({ age: ageBand(HEALTH_SAMPLE.years), pounds: HEALTH_SAMPLE.pounds, fromHealth: true }); }} />}>
     <Choices testID="age" label="Your age" options={AGES.map((x) => ({ id: x.id, label: x.label }))} value={a.age && a.age !== 'private' ? [a.age] : []} onPick={(age) => one({ age })} />
     <Rather why="Then you start with 75 seconds of rest." onYes={() => one({ age: 'private' })} /></Ask>;
 }

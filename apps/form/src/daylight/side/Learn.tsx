@@ -31,7 +31,7 @@ export function Article({ p }: { p: Params }) {
   const { s, go, back } = useForm(), styles = useStyles(), { edge } = useSeam(), { bottom } = useSpot(), [kept, keep] = useLearn(), r = reads[p.id], done = kept.read.includes(p.id);
   if (!r) return <View testID="article" style={styles.page}><Top /><Txt role="pageTitle" style={{ paddingHorizontal: edge }}>This one isn’t here</Txt></View>;
   return <View testID="article" style={styles.page}><Top /><View style={{ paddingHorizontal: edge }}><Txt role="pageTitle" accessibilityRole="header">{r.title}</Txt></View>
-    <View style={[styles.grow, { paddingBottom: bottom - space.s24 + k.foot }]}><Split testID="article" who={{ id: r.id, says: nameOf(r.id) }} tint={tone.days}><View style={styles.prose}>{r.words.map((x) => <Txt key={x}>{x}</Txt>)}{fits(s, r.id) ? <Word testID="article-practice" label="Practice it" onPress={() => go('practice', { id: r.id })} /> : null}</View></Split></View>
+    <View style={[styles.grow, { paddingBottom: bottom - space.s24 + k.foot }]}><Split wide testID="article" who={{ id: r.id, says: nameOf(r.id) }} tint={tone.days}><View style={styles.prose}>{r.words.map((x) => <Txt key={x}>{x}</Txt>)}{fits(s, r.id) ? <Word testID="article-practice" label="Practice it" onPress={() => go('practice', { id: r.id })} /> : null}</View></Split></View>
     <Foot><Button testID="article-done" kind={done ? 'quiet' : 'main'} label="Done" onPress={() => { back(); if (!done) keep({ read: [...kept.read, p.id] }); }} style={styles.grow} /></Foot></View>;
 }
 /** Every step in view, one of them lit. Nothing is logged. */

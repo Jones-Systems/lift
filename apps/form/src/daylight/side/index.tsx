@@ -24,10 +24,13 @@ import { Today } from './Today';
 import { WeekEdit } from './WeekEdit';
 import { Workout } from './Workout';
 import { letters } from './tokens';
+import { AboutYou } from './About';
+import { Body, Health } from './Body';
 import { CheckIn, FeltPage, Goal, Goals, SortGoals } from './Goals';
 import { Article, Learn, Practice } from './Learn';
 import { Filters, Library } from './Library';
 import { CancelPlan, ChangePlan, Membership } from './Member';
+import { Group, People } from './People';
 import { Reminders } from './Reminders';
 import { Settings } from './Settings';
 import { WeekBody } from './WeekBody';
@@ -35,7 +38,7 @@ import { WeekBody } from './WeekBody';
 /** The same place, name and sample states as in the shared app, with this version's own page. */
 const wear = (pages: Record<string, Screens[string]['Component']>): Screens => Object.fromEntries(Object.entries(pages).map(([name, Component]) => [name, { ...shared[name], Component }]));
 const screens: Screens = {
-  ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'check-in': CheckIn, felt: FeltPage, learn: Learn, article: Article, practice: Practice, library: Library, membership: Membership, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, reminders: Reminders, settings: Settings, 'week-body': WeekBody }),
+  ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'check-in': CheckIn, felt: FeltPage, learn: Learn, article: Article, practice: Practice, library: Library, membership: Membership, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, reminders: Reminders, settings: Settings, 'week-body': WeekBody, people: People, group: Group, 'about-you': AboutYou, body: Body, health: Health }),
   'library-filter': { title: 'Filters', Component: Filters, place: 'sheet', tab: 'more', under: 'library' },
   today: { ...shared.today, Component: Today },
   ready: { title: 'Workout', Component: Ready, place: 'page', tab: 'today', states: { hold: shared.today.states!.hold, off: shared.today.states!.off, empty: shared.today.states!.empty, live: shared.today.states!.live } },
@@ -48,4 +51,4 @@ const screens: Screens = {
 };
 /** Screens that set their own top row. */
 const own = new Set(Object.keys(screens).filter((name) => screens[name].place !== 'sheet'));
-export const side: Version = { name: 'Side by side', line: 'The person stands beside the words, so you read and watch at the same time.', Frame: makeFrame(own), screens, First, rich: true, before: () => { wearCalm(); /* The field is the mat. */ wardrobe.mat = undefined; wearLetters(letters); }, standIns: [] };
+export const side: Version = { name: 'Side by side', line: 'The person stands beside the words, so you read and watch at the same time.', Frame: makeFrame(own), screens, First, rich: true, shares: true, before: () => { wearCalm(); /* The field is the mat. */ wardrobe.mat = undefined; wearLetters(letters); }, standIns: [] };

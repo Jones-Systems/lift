@@ -17,8 +17,8 @@ export function boundsOf(id: string, w: number, h: number, angle = 0): Box {
   const key = `${id}|${Math.round(w)}|${Math.round(h)}|${angle}`, kept = made.get(key); if (kept) return kept;
   const clip: Clip = clipFor(id), view = camera(clip, w / h, angle), metre = (Math.hypot(view[1], view[5], view[9]) * h) / 2, box: Box = { left: w, right: 0, top: h, bottom: 0 };
   const take = (p: Point, r: number) => { const [x, y] = project(view, p), px = ((x + 1) / 2) * w, py = ((1 - y) / 2) * h, far = r * metre; box.left = Math.min(box.left, px - far); box.right = Math.max(box.right, px + far); box.top = Math.min(box.top, py - far); box.bottom = Math.max(box.bottom, py + far); };
-  for (const phase of [0, 0.25, 0.5]) {
-    const pose = clip.pose(phase); take(pose.head, 0.15); take(pose.pelvis, 0.16);
+  for (const phase of [0, 0.125, 0.25, 0.375, 0.5]) {
+    const pose = clip.pose(phase); take(pose.head, 0.15); /* The hair. */ take([pose.head[0], pose.head[1] + 0.09, pose.head[2]], 0.13); take(pose.pelvis, 0.21);
     for (const limb of [pose.left, pose.right]) { take(limb.shoulder, 0.1); take(limb.elbow, 0.07); take(limb.grip, 0.1); take(limb.knee, 0.08); take(limb.ankle, 0.09); take(limb.toe, 0.06); }
     for (const weight of pose.weights) take(weight.center, 0.15);
     if (pose.support) { const { center, size } = pose.support; for (const a of [-1, 1]) for (const b of [-1, 1]) for (const d of [-1, 1]) take([center[0] + (size[0] * a) / 2, center[1] + (size[1] * b) / 2, center[2] + (size[2] * d) / 2], 0.02); }
@@ -42,7 +42,7 @@ export function fitIn(id: string, w: number, h: number, seam: number, { only, to
   let angle = 0, spot = standIn(boundsOf(id, w, h), w, h, column), best = spot.scale;
   const plain = boundsOf(id, w, h), bent = (plain.bottom - plain.top) * spot.scale < h * k.hollow;
   // Bent over, they turn further toward you and reach a little past the edge, so they stay as large as someone standing.
-  if (bent) { column.left = -k.side; column.right = seam + k.side; spot = standIn(plain, w, h, column); best = spot.scale; }
+  if (bent) { column.left = k.side / 2; column.right = seam + k.side * 2; spot = standIn(plain, w, h, column); best = spot.scale; }
   for (let a = k.turnStep; a <= (bent ? k.turnBent : k.turn); a += k.turnStep) for (const way of [a, -a]) { if (way < least || way > most) continue; const next = standIn(boundsOf(id, w, h, way), w, h, column), worth = next.scale * (1 - a / 240); if (worth > best * 1.01) { best = worth; spot = next; angle = way; } }
   const low = standIn(boundsOf(id, w, h), w, h, { left: k.inset + k.side, right: w - k.inset * 2 - k.side, ceiling: h - band - k.poke, floor: h - k.feet });
   const own = boundsOf(id, w, h, angle), hollow = (own.bottom - own.top) * spot.scale < h * k.hollow;
