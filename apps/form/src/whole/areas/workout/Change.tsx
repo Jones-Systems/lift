@@ -41,7 +41,7 @@ function Main({ live, whole, onSwap }: { live: Live; whole: boolean; onSwap: () 
       {warm.length && !warmNow(s, kept.skips) ? <Row icon="activity" testID="warm-row" title="Warm up now" sub={`${warmMinutes(warm)} minutes, ${plural(warm.length, 'easy movement')}`} onPress={() => { set(warmAgain); back(); }} /> : null}
       {live.snack ? null : <Toggle testID="warm-first" title="Start with a warm-up" sub="Every workout. Skip it any time." on={kept.skips < SKIPS} onChange={(on) => keep({ skips: on ? 0 : SKIPS })} />}
       {count ? null : <CheckInRow />}
-      <Row icon="mic" testID="hands-row" title="Hands-free" sub="Say “done”, or hear your cues" onPress={() => go('hands-free')} />
+      <Row icon="mic" testID="hands-row" title="Live coaching" sub="Talk with your coach while you work out" onPress={() => go('hands-free')} />
       <View style={styles.rest}><View style={styles.grow}><Txt role="bodyStrong">Rest between sets</Txt></View><View style={styles.restDial}><Dial testID="rest-length" label="rest between sets" value={clock(s.prefs.rest * 1000)} unit="minutes" downOff={s.prefs.rest <= 15} onDown={() => set((f) => ({ ...f, prefs: { ...f.prefs, rest: Math.max(15, f.prefs.rest - 15) } }))} onUp={() => set((f) => ({ ...f, prefs: { ...f.prefs, rest: Math.min(300, f.prefs.rest + 15) } }))} /></View></View>
     </Rows></Section>
     <Button kind="quiet" icon="flag" testID="finish-early" label={count ? 'Finish here' : 'Close this workout'} spoken={count ? `Finish here and keep ${plural(count, 'set')}` : undefined} onPress={finish} />
