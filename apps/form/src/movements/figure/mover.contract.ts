@@ -9,6 +9,8 @@ export type MoverProps = {
   item: MovementItem;
   /** Off holds the still pose, or `phase` when given. */
   playing: boolean;
+  /** The person also moves over to a new movement while `playing` is off, for a page that leads the movement itself. */
+  glide?: boolean;
   phase?: number;
   /** Degrees added to the movement's own best view. */
   turn?: Turn;
