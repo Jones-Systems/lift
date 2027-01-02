@@ -14,7 +14,7 @@ export const clock = (ms: number) => { const sec = Math.max(0, Math.floor(ms / 1
 export function useNow(on: boolean) { const [now, setNow] = useState(() => Date.now()); useEffect(() => { if (!on) return undefined; setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(timer); }, [on]); return now; }
 /** On the smallest phones the largest text would leave no room for the person or the cues. During a set it stops growing a little sooner. */
 const SMALL_PHONE = 1.1;
-export function Fitted({ children }: { children: ReactNode }) { const { short, roomy, palette, scale, calm } = useLook(); return <LookProvider palette={palette} scale={short && roomy ? SMALL_PHONE : scale} calm={calm}>{children}</LookProvider>; }
+export function Fitted({ children }: { children: ReactNode }) { const { short, roomy, palette, scale, calm } = useLook(); return <LookProvider palette={palette} scale={short ? Math.min(scale, SMALL_PHONE) : scale} calm={calm}>{children}</LookProvider>; }
 /** The number and the words after it: "30" and "lb each". */
 export const loadParts = (load: number, id: string, units: 'lb' | 'kg') => { const [number, ...unit] = sayLoad({ load }, id, units).split(' '); return [number, unit.join(' ')] as const; };
 
