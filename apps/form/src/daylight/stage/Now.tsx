@@ -28,7 +28,7 @@ export function Now(_: { p: Params }) {
   const shown = done ?? (w && !w.done ? w : next), moves = shown?.moves ?? [], { at, pick, walk } = useWalk(moves.length), m = moves[at], planned = w && !done ? w.moves[at] : undefined, units = s.profile.units;
   const last = m && lastTime(done ? { sessions: s.sessions.filter((x) => x.id !== done.id) } : s, m.id), answer = m && answerFor(s, m.id), total = done ? totalLifted(done.moves) : 0;
   const title = done ? 'Done for today' : w ? w.name : 'No workout today';
-  const line = done ? [total ? `${total.toLocaleString('en-US')} lb lifted` : '', plural(countSets(done.moves), 'set'), `${done.minutes} minutes`].filter(Boolean).join(', ')
+  const line = done ? [total ? `${total.toLocaleString('en-US')} lb lifted` : '', plural(countSets(done.moves), 'set'), plural(done.minutes, 'minute')].filter(Boolean).join(', ')
     : hold ? 'On hold until you have asked a doctor.' : w ? `${w.minutes} minutes, ${plural(w.moves.length, 'movement')}, ${plural(countSets(w.moves), 'set')}` : next ? `Next is ${next.name}, ${sayWhen(next.date) === 'Tomorrow' ? 'tomorrow' : `on ${sayWhen(next.date)}`}.` : 'Nothing is planned yet.';
   // With large text on a small phone the stage has only room for the name, so what to watch for is said on the panel.
   const care = done || !answer || answer.is === 'yes' ? null : answer.is === 'help' ? helpFor(s, m.id)! : `${answer.why}.`;

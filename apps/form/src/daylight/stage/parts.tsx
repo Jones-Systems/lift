@@ -15,10 +15,9 @@ export function Lineup({ ids, at, onPick, done, testID = 'lineup', label }: { id
   useEffect(() => { if (wide && ids.length > 5) scroll.current?.scrollTo({ x: Math.max(0, size.gutter + each * (at + 0.5) - wide / 2), animated: !calm }); }, [at, calm, each, ids.length, wide]);
   return <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} testID={testID} accessibilityRole="tablist" accessibilityLabel={label} onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={styles.lineup} contentContainerStyle={styles.lineupRow}>
     {ids.map((id, i) => { const on = i === at; return <Tap key={`${id}-${i}`} role="tab" testID={`${testID}-${i}`} chosen={on} label={`${nameOf(id)}, ${i + 1} of ${ids.length}${done?.(i) ? ', done' : ''}`} onPress={() => onPick(i)} style={[styles.one, { width: each }]}>
-      <View style={on ? null : styles.faded}><Pic id={id} box={box} plain playing={false} /></View>
+      <View><View style={on ? null : styles.faded}><Pic id={id} box={box} plain playing={false} /></View>{done?.(i) ? <View style={styles.tick}><Icon name="circle-check" tone="action" box={size.iconSmall} /></View> : null}</View>
       <View style={[styles.mark, on && styles.markOn]} />
       {narrow || roomy ? null : <Txt role="caption" tone={on ? 'ink' : 'soft'} numberOfLines={2} style={styles.center}>{nameOf(id)}</Txt>}
-      {done?.(i) ? <View style={styles.tick}><Icon name="circle-check" tone="action" box={size.iconSmall} /></View> : null}
     </Tap>; })}
   </ScrollView>;
 }
