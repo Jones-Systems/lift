@@ -1,0 +1,135 @@
+{
+  "code": "WA3",
+  "new": true,
+  "title": "On the mat",
+  "state": "draft",
+  "summary": "One person fills the screen and acts out whatever you look at, with everything else on a panel you pull up.",
+  "placeholders": true,
+  "changes": [
+    "One realistic person fills the screen and acts out whatever you look at: today's movement, a day in your week, a lift in your progress.",
+    "Everything else is on one panel with three heights. Pull it up, or tap the arrow. The places are words along its top edge.",
+    "Your workout is a line of small people doing each movement. Tap one, or swipe the big person, and the screen follows.",
+    "In a workout the person is large for two plays, then moves to the corner and the cues take over. The set, the numbers and Log never move.",
+    "Your body this week is the same person, turned front or back, greener where you did more.",
+    "First pass. Now, the week, the workout, the finish, progress, a movement's page, the body page, More and Coach are designed. People, the movement library, short sessions, body and health, settings and first launch are still stand-ins."
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=plan"
+    },
+    {
+      "title": "One workout in the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=day"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=move-day"
+    },
+    {
+      "title": "Add a movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=add-move"
+    },
+    {
+      "title": "Workout: see the movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout"
+    },
+    {
+      "title": "Workout: read the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=rest"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=timed"
+    },
+    {
+      "title": "Change the workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=change"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=pause"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=finish"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&state=done"
+    },
+    {
+      "title": "Today, with a sore knee",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&state=sore"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=progress"
+    },
+    {
+      "title": "Progress: all of it, added up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=progress&state=totals"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=trend"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=session"
+    },
+    {
+      "title": "One movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=movement"
+    },
+    {
+      "title": "Your body this week",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=week-body"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=more"
+    },
+    {
+      "title": "People (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=people",
+      "placeholder": true
+    },
+    {
+      "title": "Movement library (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=library",
+      "placeholder": true
+    },
+    {
+      "title": "Short sessions (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=snacks",
+      "placeholder": true
+    },
+    {
+      "title": "Body and health (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=body",
+      "placeholder": true
+    },
+    {
+      "title": "Settings (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=settings",
+      "placeholder": true
+    },
+    {
+      "title": "Today, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&text=ax2"
+    },
+    {
+      "title": "Workout, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=cues&text=ax2"
+    }
+  ]
+}
