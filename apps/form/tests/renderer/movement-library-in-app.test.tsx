@@ -29,9 +29,14 @@ test('a muscle is chosen in the app’s own sheet', async () => {
   expect(screen.queryByTestId('sheet')).toBeNull(); expect(screen.queryByTestId('open-calf-raise')).toBeNull(); expect(screen.getByTestId('open-push-up')).toBeTruthy();
 });
 test('during a workout the page lies over it, adds nothing and leads back to the set', async () => {
-  await render(<WholeApp start={() => { const s = launch('workout'); return { ...s, nav: opened(s.nav, 'movement', { id: 'goblet-squat' }) }; }} />);
+  await render(<WholeApp start={() => { const s = launch('workout', 'cues'); return { ...s, nav: opened(s.nav, 'movement', { id: 'goblet-squat' }) }; }} />);
   expect(screen.queryByTestId('log')).toBeNull(); expect(screen.queryByTestId('add')).toBeNull();
   await press('movement-back'); expect(screen.getByTestId('log')).toBeTruthy();
+});
+test('opened from the warm-up, the page leads back to the warm-up', async () => {
+  await render(<WholeApp start={() => { const s = launch('workout'); return { ...s, nav: opened(s.nav, 'movement', { id: 'goblet-squat' }) }; }} />);
+  expect(screen.queryByTestId('skip-warm-up')).toBeNull(); expect(screen.queryByTestId('add')).toBeNull();
+  await press('movement-back'); expect(screen.getByTestId('skip-warm-up')).toBeTruthy();
 });
 test('says why a movement does not fit a sore spot', async () => {
   await render(<WholeApp start={() => { const s = launch('library'); return { ...s, areas: { ...s.areas, body: { sore: ['knee'] } }, nav: opened(s.nav, 'movement', { id: 'step-up' }) }; }} />);
