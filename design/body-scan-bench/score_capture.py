@@ -1,8 +1,9 @@
 """Compares photos taken as asked with the same people's photos taken as today. See CAPTURE.md.
 
-usage: python3 score_capture.py <output of draw_capture.py> [--types <work>/types-dev] [--ask NAME] [--single | --why]
+usage: python3 score_capture.py <output of draw_capture.py> [--types <work>/types-dev] [--ask NAME] [--base NAME] [--single | --why]
 The folder holds scans-*.jsonl and seen-*.jsonl. --types adds the grid's existing photos as the controls. --single scores every
 photo as its own visit; otherwise the two stands of one person are one visit, as in the app. --why counts what stopped each photo.
+--base names the photos to compare with, when they are not today's. People marked as unchanged count as the same photo twice.
 """
 import argparse, json, subprocess, tempfile
 from collections import defaultdict
@@ -49,11 +50,11 @@ def outcome(visit, result):
     return out
 
 
-def paired(new, old, block, draws=4000):
+def paired(new, old, block, weight=1., draws=4000):
     """Changes in RMS (people measured both times) and in no-result rate (everyone), with 95% intervals over blocks."""
     _, at = np.unique(block, return_inverse=True)
     both = np.isfinite(new) & np.isfinite(old)
-    sums = np.stack([np.bincount(at, x) for x in (np.where(both, new, 0)**2, np.where(both, old, 0)**2, both, np.isnan(new)*1., np.isnan(old)*1., np.ones(len(new)))], 1)
+    sums = np.stack([np.bincount(at, x*weight) for x in (np.where(both, new, 0)**2, np.where(both, old, 0)**2, both*1., np.isnan(new)*1., np.isnan(old)*1., np.ones(len(new)))], 1)
     pick = np.random.default_rng(183794).integers(len(sums), size=(draws, len(sums)))
     a, b, n, x, y, m = np.vstack([sums.sum(0), sums[pick].sum(1)]).T
     with np.errstate(all='ignore'): change = np.sqrt(a/n) - np.sqrt(b/n)
@@ -61,12 +62,16 @@ def paired(new, old, block, draws=4000):
     return show(change), show(100*(x-y)/m)
 
 
-def line(label, old, new, block, key):
+def line(label, old, new, block, key, w):
     a, b = old[:, key], new[:, key]
-    rms = lambda e: f'{np.nanmean(e):+.2f} / {np.sqrt(np.nanmean(e**2)):.2f} / {np.nanpercentile(abs(e), 90):.2f}' if np.isfinite(e).any() else '—'
-    cover = lambda e: f'{100*np.nanmean(e):.0f}' if np.isfinite(e).any() else '—'
-    change, refused = paired(b, a, block)
-    return f'| {label} | {len(a)} | {np.isnan(a).sum()} → {np.isnan(b).sum()} | {refused} | {rms(a)} | {rms(b)} | {change} | {cover(old[:, key+1])} → {cover(new[:, key+1])} |'
+    mean = lambda e: np.average(e[np.isfinite(e)], weights=w[np.isfinite(e)])
+    def rms(e):
+        if not np.isfinite(e).any(): return '—'
+        order = np.argsort(abs(e)); order = order[np.isfinite(e[order])]; share = np.cumsum(w[order])/w[order].sum()
+        return f'{mean(e):+.2f} / {np.sqrt(mean(e**2)):.2f} / {abs(e[order][min(np.searchsorted(share, .9), len(order)-1)]):.2f}'
+    cover = lambda e: f'{100*mean(e):.0f}' if np.isfinite(e).any() else '—'
+    change, refused = paired(b, a, block, w)
+    return f'| {label} | {len(a)} | {w[np.isnan(a)].sum():.0f} → {w[np.isnan(b)].sum():.0f} of {w.sum():.0f} | {refused} | {rms(a)} | {rms(b)} | {change} | {cover(old[:, key+1])} → {cover(new[:, key+1])} |'
 
 
 def groups(v):
@@ -108,14 +113,15 @@ def why(visits, seen, results):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('folder', type=Path); p.add_argument('--types', type=Path); p.add_argument('--ask'); p.add_argument('--single', action='store_true'); p.add_argument('--why', action='store_true')
+    p.add_argument('folder', type=Path); p.add_argument('--types', type=Path); p.add_argument('--ask'); p.add_argument('--base', default='today'); p.add_argument('--single', action='store_true'); p.add_argument('--why', action='store_true')
     args = p.parse_args()
     visits, seen = load(args.folder, args.types, args.single or args.why)
     results = estimates(visits, seen)
     if args.why: return why(visits, seen, results)
-    for name in [args.ask] if args.ask else sorted({k[0] for k in visits} - {'today'}):
+    for name in [args.ask] if args.ask else sorted({k[0] for k in visits} - {args.base}):
         for kind in ('natural', 'grid'):
-            pairs = [(('today', *k[1:]), k) for k, v in visits.items() if k[0] == name and v['set'] == kind and ('today', *k[1:]) in visits]
+            pairs = [((args.base, *k[1:]), k) for k, v in visits.items() if k[0] == name and v['set'] == kind and (args.base, *k[1:]) in visits]
+            pairs += [(k, k) for k, v in visits.items() if pairs and k[0] == args.base and v['set'] == kind and v.get('unchanged')]
             # A half-drawn visit must not meet a whole one.
             pairs = [(a, b) for a, b in pairs if len(visits[a]['photos']) == len(visits[b]['photos'])]
             if not pairs: continue
@@ -124,10 +130,11 @@ def main():
             for i, (a, _) in enumerate(pairs):
                 for g in groups(visits[a]): members[g].append(i)
             block = np.array([str(visits[a].get('scene', visits[a]['person'])) for a, _ in pairs])
+            w = np.array([visits[a].get('weight', 1.) for a, _ in pairs])
             for key, label in ((0, 'Arm span'), (2, 'Hip to ankle')):
                 print(f'\n### {name}, {kind}: {label}\n\n| Group | Visits | No result | Change, points | Today: bias / RMS / p90 | Asked: bias / RMS / p90 | RMS change | In range % |\n|---|---|---|---|---|---|---|---|')
                 for g in sorted(members, key=lambda g: (g != 'All', g)):
-                    i = np.array(members[g]); print(line(g, old[i], new[i], block[i], key))
+                    i = np.array(members[g]); print(line(g, old[i], new[i], block[i], key, w[i]))
                 saved = np.isnan(old[:, key]) & np.isfinite(new[:, key])
                 lost = np.isfinite(old[:, key]) & np.isnan(new[:, key])
                 rest = np.isfinite(old[:, key]) & np.isfinite(new[:, key])

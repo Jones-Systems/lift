@@ -3,6 +3,7 @@
 The body, its pose, its clothes and every random draw stay the same, so a changed photo is matched to its control.
 usage: python3 draw_capture.py <work> <output folder> <plan.json>
 The plan is a list of {"set": "natural", "i": 0} or {"set": "grid", "scene": 0, "stand": 1, "tone": 7}, each with "ask": a name in ASKS.
+A natural item can also carry "weight", how many people it stands for, and "unchanged", when the ask being tested would change nothing.
 """
 import json, sys
 from pathlib import Path
@@ -20,10 +21,11 @@ ASKS = {
     'halflamp': dict(light=dict(key=500., ambient=.7), source=[1.6, 2.0, 3.0]),
     'plain': dict(plain=.82),                                  # nothing behind, a light wall at least 1 m away
     'expose': dict(ev=2.),                                     # the camera's exposure set for the person, so the wall washes out
-    'gain': dict(ev=2., grain=4.),                             # the same brightening where it also multiplies the noise
-    'gain1': dict(ev=1., grain=2.),
+    'gain': dict(ev=2.), 'gain1': dict(ev=1.),
     'bright': dict(person=4.),                                 # only the person is brighter
-    'noisy': dict(noisy=1),                                    # noise that reaches the picture; every other photo here has none
+    'noisy': dict(shot=1.1e-3),                                # an ordinary room's noise and blur; photos without this have no noise
+    'dimnoisy': dict(shot=1.2e-2),                             # a dim room's
+    'up1': dict(ev=1., boost=1.),                              # the meter wrong by a whole stop, on someone who needed nothing
     'darkhair': dict(hair=0),
     'again': dict(again=1),                                    # the next frame of the same burst
     'metered': dict(meter=.2),                                 # brightened, by up to 2 EV, until the person's skin is mid-grey
@@ -68,15 +70,25 @@ def gravity(pose):
     return [float(np.degrees(np.arctan2(down[i], -down[1]))) for i in (2, 0)]
 
 
+def skin_light(skin, job):
+    """About how bright the person's skin comes out, 0 to 1 in linear light. The bench exposes for the whole middle of the photo."""
+    light = lambda c: float(np.array(c)**2.2 @ [.2126, .7152, .0722])
+    room = .6*light(job['room']['wallColor']) + .25*light(job['room']['floorColor']) + .15*light(skin)
+    return .3*light(skin)/room*2**job['light']['ev']
+
+
+def grain(shot, brightness):
+    """Width of an even noise with the spread that Brooks et al. (CVPR 2019, eq. 1 and 3) give a pixel this bright."""
+    read = np.exp(2.18*np.log(shot) + 1.2)
+    return float(np.sqrt(12*(read + shot*brightness)))
+
+
 def exposure_for(skin, job, target, seed):
     """Extra exposure for a meter on the person. The bench exposes for the whole middle of the photo, mostly wall and floor.
 
     Brightness is estimated from surface colours, so the meter is given a random error of half a stop. It never darkens.
     """
-    light = lambda c: float(np.array(c)**2.2 @ [.2126, .7152, .0722])
-    room = .6*light(job['room']['wallColor']) + .25*light(job['room']['floorColor']) + .15*light(skin)
-    found = .3*light(skin)/room*2**job['light']['ev']
-    return float(np.clip(np.log2(target/found) + np.random.default_rng([849201, seed]).normal(0, .5), 0, 2))
+    return float(np.clip(np.log2(target/skin_light(skin, job)) + np.random.default_rng([849201, seed]).normal(0, .5), 0, 2))
 
 
 def ask(job, photo, hip, change, skin, seed):
@@ -86,13 +98,17 @@ def ask(job, photo, hip, change, skin, seed):
     if 'source' in change: light['from'] = change['source']
     if 'plain' in change:
         room.update(things=[], wall=max(room['wall'], 1.), wallColor=[change['plain']]*3)
+    boost = change.get('boost', 0)
+    if 'shot' in change: light['grain'] = grain(change['shot'], skin_light(skin, job))
     light['ev'] += change.get('ev', 0)
-    if 'noisy' in change: light['grain'] = light['noise']
-    if 'grain' in light: light['grain'] *= change.get('grain', 1)
-    if 'meter' in change:  # the noise grows as much as the picture, as in a room with no light to spare
-        extra = exposure_for(skin, job, change['meter'], seed)*change.get('share', 1)
-        light['ev'] += extra; photo['extraEV'] = extra
-        if 'grain' in light: light['grain'] *= 2**extra
+    if 'meter' in change:
+        boost = exposure_for(skin, job, change['meter'], seed)*change.get('share', 1)
+        light['ev'] += boost; photo['extraEV'] = boost
+    if 'grain' in light:
+        # Charge the extra exposure twice: as pure gain, which multiplies the noise, and as a longer shutter, which smears.
+        # Hands drifting 10 cm/s, about the most the live guide lets pass as still, smear 0.9 px in 1/60 s at 2.6 m.
+        light['grain'] *= 2**boost
+        light['blur'] = float(np.hypot(light['blur'], .26*2**boost))
     if 'again' in change: light['seed'] += 40*change['again']
     pose = np.reshape(job['camera']['pose'], (4, 4)).T.copy()
     if 'distance' in change: pose[2, 3] = change['distance'] + change.get('jitter', 0)
@@ -161,7 +177,7 @@ class Studio:
         for old in self.folder.glob(f'{mesh.stem.removesuffix("-bright")}.mesh'): old.unlink()
         job.update(id=name, mesh=f'{name}.mesh', faces='faces.bin', skipMirror=True)
         photo.update(id=name, stand=body['stand'])
-        info.update(body, distanceM=float(np.reshape(job['camera']['pose'], (4, 4))[3, 2]), photos=[photo], scan=name, ask=item['ask'], tone=info['wear']['skin']+1, set=item['set'],
+        info.update(body, weight=item.get('weight', 1), unchanged=item.get('unchanged', False), distanceM=float(np.reshape(job['camera']['pose'], (4, 4))[3, 2]), photos=[photo], scan=name, ask=item['ask'], tone=info['wear']['skin']+1, set=item['set'],
                     light=job['light'], things=len(job['room']['things']), wall=job['room']['wallColor'])
         return job, info
 

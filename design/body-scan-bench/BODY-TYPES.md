@@ -1,5 +1,8 @@
 # Where the two-stand Body Scan misses
 
+> **Correction, 2 January 2027:** the drawn photos behind these numbers had no camera noise, though the bench said they did.
+> See [CAPTURE.md](CAPTURE.md).
+
 On a balanced stress test, Body Scan beat height alone overall but overestimated short spans
 and short legs. Its nominal 80% range included only **3.3% of short legs**. These are
 simulated people. The error rates depend on our choice to give rare builds equal weight.

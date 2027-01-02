@@ -136,7 +136,7 @@ func middleColor(_ image: CIImage) -> [Double] {
   return pixel[0..<3].map { max(0.002, Double($0)) }
 }
 
-/// Blur, exposure, white balance and noise of a photo taken indoors.
+/// Blur, exposure and white balance of a photo taken indoors, and noise when the job sets `grain`.
 func photograph(_ image: CGImage, _ light: Fields) -> CGImage {
   let source = CIImage(cgImage: image)
   var x = source.clampedToExtent().applyingGaussianBlur(sigma: number(light["blur"]))
