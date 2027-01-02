@@ -35,7 +35,7 @@ describe('understanding', () => {
     expect(ids('walter').some((x) => FLOOR.includes(x))).toBe(false); expect(hips.instead).toBe('Glute bridge'); expect(hips.why.said).toMatch(/can’t get down on the floor/); expect(p.left.map((l) => l.what)).toContain('Anything on the floor');
   });
   test('a bad shoulder keeps lifting overhead out, and "the other one" corrects the side', () => {
-    expect(ids('elena')).not.toContain('overhead-press'); expect(known('marion').sore).toMatchObject([{ area: 'hips', side: 'left' }]); expect(known('marion').days).toEqual(['wed', 'sat']); expect(known('marion').weight?.value).toBe(164);
+    expect(ids('elena')).not.toContain('overhead-press'); expect(known('marion').sore).toMatchObject([{ area: 'hips', side: 'left' }]); expect(known('marion').days).toEqual(['wed', 'sat']); expect(known('marion').weekSaid).toBeNull(); expect(known('marion').gearSaid).toBeNull(); expect(known('walter').weekSaid).toMatch(/Monday/); expect(known('ruth').gearSaid).toMatch(/dumbbells/); expect(known('marion').weight?.value).toBe(164);
   });
   test('not wanting to talk about health is never kept as "nothing to mention"', () => {
     const k = known('pat'); expect(k.passed).toContain('health'); expect(k.nothingElse).toBe(false); expect(plan('pat').gaps.join(' ')).toMatch(/ask a doctor or nurse/); expect(ids('pat').some((x) => FLOOR.includes(x))).toBe(false);
