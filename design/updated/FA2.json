@@ -3,6 +3,30 @@
   "new": true,
   "title": "In your first workout",
   "state": "draft",
+  "style": "standard",
+  "news": "New: the first check inside your first workout. Two checks count as your first sets, and today’s sets change as you answer.",
+  "choices": [
+    {
+      "id": "in-workout",
+      "what": "The checks are the first sets of your first workout",
+      "part": "idea"
+    },
+    {
+      "id": "live",
+      "what": "Today’s sets change in front of you after each answer",
+      "part": "idea"
+    },
+    {
+      "id": "two",
+      "what": "Only two checks on day one, the others later",
+      "part": "idea"
+    },
+    {
+      "id": "more-left",
+      "what": "After a set it asks how many more you could have done",
+      "part": "idea"
+    }
+  ],
   "summary": "Two short checks are the first sets of your first workout, and today’s sets change as you answer.",
   "placeholders": true,
   "changes": [
