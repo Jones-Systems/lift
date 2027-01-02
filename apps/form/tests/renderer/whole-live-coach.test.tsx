@@ -140,6 +140,9 @@ describe('on a screen', () => {
   test.each([['No, but my foot is numb', 'numb'], ['No, my toes are tingling', 'numb'], ['No, but I fell on it', 'fall'], ['No, I can’t put weight on it', 'fall'], ['No, but the pain is severe', 'severe'], ['Nope, it just hurts really badly', 'severe'], ['No, but I feel dizzy', undefined], ['No, but I have a fever', 'swollen'], ['Yes, and my foot is numb', 'numb']] as [string, string | undefined][])('asked out loud about a sore calf, a spoken "%s" holds the workout and opens help', async (said, sign) => {
     await mount(liveAs({})); await act(async () => live.say('my calf is sore')); await act(async () => live.say(said)); expect(form.s.live!.pausedAt).not.toBeNull(); const page = form.s.nav.covers.at(-1) ?? form.s.nav.stacks[form.s.nav.tab].at(-1); expect([page!.name, page!.p.sign]).toEqual(['get-help', sign]);
   });
+  test.each(['No, it did last night', 'No, only a little', 'No, all of those', 'No, it is', 'Not anymore'])('asked out loud about a sore calf, a spoken "%s" is asked again', async (said) => {
+    await mount(liveAs({})); await act(async () => live.say('my calf is sore')); await act(async () => live.say(said)); expect(live.line).toMatch(/Is your calf swollen/); expect(live.picks).toHaveLength(3); await act(async () => live.say('yes')); expect(form.s.live!.pausedAt).not.toBeNull();
+  });
   test('asks the phone before it first hears anything, and a no leaves the rest working', async () => {
     await mount((f) => ({ ...f, areas: { ...f.areas, live: { guideSeen: true, mic: 'hold' } } })); await act(async () => live.start()); await wait(500); await act(async () => live.talk()); expect(live.hears.is).toBe(false); expect(form.s.nav.sheet?.name).toBe('ask-mic');
     await cleanup(); await mount(liveAs({ refused: true })); expect(live.hears.why).toBe('refused'); await act(async () => live.say('make it lighter')); expect(form.s.notice!.before).toBeTruthy();
