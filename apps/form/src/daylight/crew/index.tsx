@@ -1,5 +1,5 @@
 // Together. See README.md one folder up for the idea. Addresses: `at` names a screen, `state` one of the moments below.
-import { TODAY } from '../../whole/core/dates';
+import { addDays, TODAY } from '../../whole/core/dates';
 import { beginWorkout, endRest, finishWorkout, logSet, markSeen, todays } from '../../whole/core/facts';
 import { proStart, type Pro } from '../../whole/areas/people/groups';
 import type { Facts } from '../../whole/core/types';
@@ -18,7 +18,8 @@ import { Broken, HelpPage, OldVersion, TellUs, Trouble } from './Aid';
 import { exact, LiveLock, SignInMoments, WarmUp } from './Around';
 import { Body, Sore, SpotPage } from './Body';
 import { Help, Limits, Safety, Seen, Unwell } from './Care';
-import { AddMove, Day, MoveDay } from './Day';
+import { AddMove, AddWorkout, Day, MoveDay } from './Day';
+import { First } from './First';
 import { Finish, Share } from './Finish';
 import { Frame } from './Frame';
 import { Friend, Together } from './Friend';
@@ -68,6 +69,7 @@ const screens: Screens = {
   day: { title: 'Workout', Component: Day, place: 'page', tab: 'plan', sample: { id: 'w1-full' }, states: { ...groups, limited } },
   'move-day': { title: 'Which day?', Component: MoveDay, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: groups },
   'add-move': { title: 'Choose a movement', Component: AddMove, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: { limited } },
+  'add-workout': { title: 'Add a workout', Component: AddWorkout, place: 'sheet', tab: 'plan', under: 'plan', sample: { date: addDays(TODAY, 1) } },
   suggest: { title: 'Train together', Component: Suggest, place: 'sheet', tab: 'plan', under: 'day', sample: { id: 'w1-full' }, states: groups },
   together: { title: 'Start alongside', Component: Together, place: 'sheet', tab: 'today', under: 'friend', sample: { id: 'robin' } },
   block: { title: 'Block or report', Component: Block, place: 'sheet', tab: 'today', under: 'friend', sample: { id: 'robin' } },
@@ -102,4 +104,4 @@ const screens: Screens = {
   finish: { title: 'Finished', Component: Finish, place: 'cover', states: { start: all, none: empty, alone: (f) => all(onMyOwn(f)), twelve: (f) => all(of('twelve')(f)), early: (f) => finishWorkout(endRest(sets(4)(f)), now()) } },
   share: { title: 'Share a workout', Component: Share, place: 'sheet', tab: 'progress', under: 'progress', states: groups },
 };
-export const crew: Version = { name: 'Together', line: 'You move around by the people you train with, and your own day sits beside theirs.', Frame, screens, standIns: [] };
+export const crew: Version = { name: 'Together', line: 'You move around by the people you train with, and your own day sits beside theirs.', Frame, First, screens, standIns: [] };

@@ -65,12 +65,12 @@ export function Aside({ kind = 'care', title, children, testID }: { kind?: 'care
 /* ---------------- full-screen moments ---------------- */
 
 /** A moment of its own, with your face riding a lane when it has steps. */
-export function Full({ children, footer, later, testID, onClose, closeWord = 'Close', onBack, steps, at, label, trailing, scroller, middle }: {
-  children: ReactNode; footer?: ReactNode; /** Nothing to press yet, so on a small phone or with large text it waits at the end. */ later?: boolean; testID?: string; onClose?: () => void; closeWord?: string; onBack?: () => void; /** The lane: how many marks in each group, and how many are behind you. */ steps?: readonly number[]; at?: number; label?: string; trailing?: ReactNode; scroller?: Ref<ScrollView>; /** Sits in the middle of the page when there is room. */ middle?: boolean;
+export function Full({ rider, children, footer, later, testID, onClose, closeWord = 'Close', onBack, steps, at, label, trailing, scroller, middle }: {
+  /** Who rides the lane. You, when left out. */ rider?: ReactNode; children: ReactNode; footer?: ReactNode; /** Nothing to press yet, so on a small phone or with large text it waits at the end. */ later?: boolean; testID?: string; onClose?: () => void; closeWord?: string; onBack?: () => void; /** The lane: how many marks in each group, and how many are behind you. */ steps?: readonly number[]; at?: number; label?: string; trailing?: ReactNode; scroller?: Ref<ScrollView>; /** Sits in the middle of the page when there is room. */ middle?: boolean;
 }) {
   const styles = useStyles(), { top, bottom } = useSpot(), { short, roomy } = useLook(), pinned = footer && !(later && (short || roomy));
   return <View testID={testID} style={styles.full}>
-    <View style={[styles.fullTop, { paddingTop: top }]}><View style={styles.fullBar}>{onBack ? <IconButton bare icon="chevron-left" label="Back" testID="step-back" onPress={onBack} /> : null}<View style={styles.grow}>{steps ? <Lane mine groups={steps} done={at ?? 0} rider={<Face me of={face.lane} />} label={label ?? 'How far along'} /> : null}</View>{trailing}{onClose ? <IconButton bare icon="x" label={closeWord} testID="close" onPress={onClose} /> : null}</View></View>
+    <View style={[styles.fullTop, { paddingTop: top }]}><View style={styles.fullBar}>{onBack ? <IconButton bare icon="chevron-left" label="Back" testID="step-back" onPress={onBack} /> : null}<View style={styles.grow}>{steps ? <Lane mine groups={steps} done={at ?? 0} rider={rider ?? <Face me of={face.lane} />} label={label ?? 'How far along'} /> : null}</View>{trailing}{onClose ? <IconButton bare icon="x" label={closeWord} testID="close" onPress={onClose} /> : null}</View></View>
     <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" style={styles.grow} contentContainerStyle={[styles.fullIn, middle && styles.middle]}>{children}{footer && !pinned ? footer : null}</ScrollView>
     {pinned ? <View style={[styles.fullFoot, { paddingBottom: bottom }]}>{footer}</View> : null}
   </View>;
@@ -95,7 +95,7 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
 /* ---------------- a line with a few places on it ---------------- */
 
 /** A line with named places and your face at the one you chose. Until you choose, nobody stands on it. */
-export function Stops<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string; sub?: string }[]; value: T | null; onChange: (id: T) => void; label: string; testID: string }) {
+export function Stops<T extends string>({ options, value, onChange, label, testID, rider }: { /** Who stands on the line. You, when left out. */ rider?: ReactNode; options: readonly { id: T; label: string; sub?: string }[]; value: T | null; onChange: (id: T) => void; label: string; testID: string }) {
   const styles = useStyles(), { roomy, calm, narrow } = useLook(), [wide, setWide] = useState(0), i = options.findIndex((o) => o.id === value), [at] = useState(() => new Animated.Value(Math.max(0, i))), was = useRef(i);
   useEffect(() => { if (i < 0) { was.current = i; return undefined; } if (was.current < 0) { was.current = i; at.setValue(i); return undefined; } was.current = i; const run = Animated.timing(at, { toValue: i, duration: calm ? 1 : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm, i]);
   if (roomy) return <Picks label={label}>{options.map((o) => <Pick key={o.id} testID={`${testID}-${o.id}`} title={o.label} sub={o.sub} on={o.id === value} onPress={() => onChange(o.id)} />)}</Picks>;
@@ -103,7 +103,7 @@ export function Stops<T extends string>({ options, value, onChange, label, testI
   return <View style={styles.stopsAll}><View accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={styles.stops}>
     <View style={[styles.stopsLine, { left: each / 2, right: each / 2 }]} />
     {options.map((o) => <Tap key={o.id} role="radio" testID={`${testID}-${o.id}`} chosen={o.id === value} label={[o.label, o.sub].filter(Boolean).join('. ')} onPress={() => onChange(o.id)} style={styles.stopTap}><View style={styles.stopSpot}><View style={styles.stopDot} /></View><Txt role={narrow && options.length > 3 ? 'caption' : 'meta'} tone={o.id === value ? 'ink' : 'soft'} style={[styles.center, o.id === value && styles.strong]}>{o.label}</Txt></Tap>)}
-    {wide && i > -1 ? <Animated.View pointerEvents="none" style={[styles.stopFace, { transform: [{ translateX: at.interpolate({ inputRange: options.map((_, n) => n), outputRange: options.map((_, n) => (n + 0.5) * each - face.stops / 2) }) }] }]}><Face me of={face.stops} /></Animated.View> : null}
+    {wide && i > -1 ? <Animated.View pointerEvents="none" style={[styles.stopFace, { transform: [{ translateX: at.interpolate({ inputRange: options.map((_, n) => n), outputRange: options.map((_, n) => (n + 0.5) * each - face.stops / 2) }) }] }]}>{rider ?? <Face me of={face.stops} />}</Animated.View> : null}
   </View>{said ? <Txt role="meta" tone="soft">{said}</Txt> : null}</View>;
 }
 /** A number to slide along a ruler, step, or tap and type. */

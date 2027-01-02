@@ -6,6 +6,7 @@ import type { Family } from '../../movements/contract';
 import { answerFor, helpFor, insteadOf, mayChoose, suitable } from '../../whole/core/care';
 import { addDays, longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { addMove, countSets, cuesFor, moveWorkout, nameOf, plural, removeMove, saySet, setSets, shiftMove, swapMove, workoutOn } from '../../whole/core/facts';
+import { addWorkout as addWorkoutTo, canGo, kinds as workouts, place as placeDays, shiftsFor } from '../../whole/areas/today/changes';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params, PlannedMove } from '../../whole/core/types';
@@ -13,7 +14,7 @@ import { Button, Field, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { FaceStack } from './Faces';
-import { Below, bigTitle, Line, Link, Links, Paper, SetDials, Sets, Words } from './parts';
+import { Below, bigTitle, Line, Link, Links, Paper, Part, SetDials, Sets, Words } from './parts';
 import { together, trainsOn, useCrew } from './people';
 import { box, round } from './tokens';
 
@@ -53,6 +54,13 @@ export function MoveDay({ p }: { p: Params }) {
   return <Below testID="move-day"><Txt tone="soft">{`${w.name} is on ${longDay(w.date)}. If the new day already has a workout, the two change places.`}</Txt>
     <View>{days.map((d, i) => { const there = workoutOn(s, d), too = pals.filter((x) => trainsOn(x, d)); return <Line key={d} last={i === days.length - 1} testID={`to-${d}`} title={d === TODAY ? 'Today' : `${longDay(d)}, ${shortDate(d)}`} sub={[there ? `Changes places with ${there.name}` : 'Free', too.length ? `${together(too.slice(0, 3).map((x) => x.name))} ${too.length > 1 ? 'train' : 'trains'} then` : ''].filter(Boolean).join('. ')} right={<FaceStack pals={too} all={pals} />}
       onPress={() => { back(); change(`${w.name} is now on ${d === TODAY ? 'today' : longDay(d)}.`, (f) => moveWorkout(f, w.id, d)); }} />; })}</View></Below>;
+}
+/** A free day: bring a workout that is already planned, or do one more. */
+export function AddWorkout({ p }: { p: Params }) {
+  const { s, back, change } = useForm(), day = p.date ?? TODAY, move = s.workouts.filter((w) => canGo(s, w.id, day) && w.date <= addDays(day, 13)).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3), more = workouts(s), name = sayDay(day), size = (w: { minutes: number; moves: readonly { id: string }[] }) => `${w.minutes} min, ${plural(w.moves.length, 'movement')}`;
+  if (s.profile.onHold) return <Below testID="add-workout"><Txt>Check with a doctor first. Your plan waits for you.</Txt></Below>;
+  return <Below testID="add-workout"><Txt tone="soft">{`${name} is free.`}</Txt>{move.length ? <Part title="Bring one here"><View>{move.map((w, i) => <Line key={w.id} last={i === move.length - 1} testID={`bring-${w.id}`} left={<Pic id={w.moves[0]?.id ?? ''} box={box.pic} plain />} title={w.name} sub={`Now on ${sayDay(w.date)}`} onPress={() => { back(); change(`${w.name} is now on ${name}.`, (f) => placeDays(f, shiftsFor(f, w.id, day))); }} />)}</View></Part> : null}
+    <Part title={move.length ? 'Or do one more' : 'Choose a workout'}><View>{more.map((w, i) => <Line key={w.name} last={i === more.length - 1} testID={`add-${w.name}`} left={<Pic id={w.moves[0]?.id ?? ''} box={box.pic} plain />} title={w.name} sub={size(w)} onPress={() => { back(); change(`${w.name} is on ${name} too.`, (f) => addWorkoutTo(f, w, day)); }} />)}</View></Part></Below>;
 }
 const kinds: readonly { id: Family | 'all'; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'legs', label: 'Legs' }, { id: 'hips', label: 'Hips' }, { id: 'chest', label: 'Chest' }, { id: 'back', label: 'Back' }, { id: 'arms', label: 'Arms' }, { id: 'middle', label: 'Core' }];
 /** Adds a movement, or swaps the one named by `key`. What does not suit this person is never offered; what they would rather skip only shows when they look for it by name. */

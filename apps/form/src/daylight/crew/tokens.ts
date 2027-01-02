@@ -20,4 +20,4 @@ export const fade = { dim: 0.55, out: 0.45, half: 0.7, none: 0, veil: 0.14 } as 
 /** How far a finger goes for one step of a number. */
 export const drag = 15;
 /** Parts of a row. */
-export const part = { side: '42%', third: '33.33%', half: '50%', lines: '52%', person: '58%', quarter: '25%', whole: '100%' } as const;
+export const part = { most: '88%', side: '42%', third: '33.33%', half: '50%', lines: '52%', person: '58%', quarter: '25%', whole: '100%' } as const;
