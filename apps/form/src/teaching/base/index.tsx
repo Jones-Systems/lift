@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { open } from '../../daylight/open';
 import type { Version } from '../../daylight/shared/version';
 import type { Screens } from '../../whole/core/screen';
+import { wearClear } from './skin';
 import { moments } from '../core/keep';
 import { CheckResult } from './CheckResult';
 import { makeFrame } from './Frame';
@@ -20,5 +21,5 @@ export function teach({ name, line, Panel, screens, standIns = [] }: { name: str
   };
   // Learn, in More, is where past lessons live.
   if (screens.lessons) all.learn = { ...screens.lessons, tab: 'more' };
-  return { name, line, Frame: makeFrame(Panel), screens: all, before: open.before, shares: true, standIns: ['check-result', ...standIns] };
+  return { name, line, Frame: makeFrame(Panel), screens: all, before: () => { open.before?.(); wearClear(); }, shares: true, standIns: ['check-result', ...standIns] };
 }
