@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, TextInput, View } from 'react-native';
 import { useInputType } from '../../variants/a/theme';
 import { nameOf } from '../../whole/core/facts';
-import { Button, Buttons, Field, Icon, IconButton, Tap, Txt } from '../../whole/kit';
+import { Button, Buttons, Field, Icon, IconButton, Tap } from '../../whole/kit';
+import { Txt } from './Txt';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { k, sizes } from './tokens';
@@ -56,11 +57,11 @@ export function Wave({ on, tone = 'action' }: { on: boolean; tone?: 'action' | '
 }
 /** Listening: says plainly whether it hears anything, and shows the words as they come. Nothing is recorded in this preview. */
 export function Hearing({ sample, onDone, use = 'Use these words' }: { sample: string; onDone: (words: string | null) => void; use?: string }) {
-  const styles = useStyles(), words = sample.split(' '), [n, setN] = useState(-3), heard = Math.max(0, n), hears = n >= 0;
+  const styles = useStyles(), { roomy, short } = useLook(), most = short ? 1.3 : undefined, words = sample.split(' '), [n, setN] = useState(-3), heard = Math.max(0, n), hears = n >= 0;
   useEffect(() => { const timer = setInterval(() => setN((x) => Math.min(words.length, x + 1)), 380); return () => clearInterval(timer); }, [words.length]);
-  return <View testID="hearing" style={styles.hearing}><Wave on={hears && heard < words.length} />
-    <View accessibilityLiveRegion="polite"><Txt role="bodyStrong">{heard ? words.slice(0, heard).join(' ') : hears ? 'Go ahead' : 'We are not hearing anything yet'}</Txt><Txt role="meta" tone="soft">{heard >= words.length ? 'We heard you. Sample words, nothing is recorded.' : hears ? 'We can hear you. Sample words, nothing is recorded.' : 'Hold the phone a little closer.'}</Txt></View>
-    <Buttons><Button fill testID="heard-use" label={use} disabled={heard < words.length} onPress={() => onDone(sample)} /><Button fill kind="quiet" testID="heard-cancel" label="Cancel" onPress={() => onDone(null)} /></Buttons></View>;
+  return <View testID="hearing" style={styles.hearing}>{roomy ? <View style={styles.hearTop}><View style={styles.hearWave}><Wave on={hears && heard < words.length} /></View><IconButton icon="x" testID="heard-cancel" label="Cancel" onPress={() => onDone(null)} /></View> : <Wave on={hears && heard < words.length} />}
+    <View accessibilityLiveRegion="polite"><Txt role="bodyStrong" maxFontSizeMultiplier={most}>{heard ? words.slice(0, heard).join(' ') : hears ? 'Go ahead' : 'We are not hearing anything yet'}</Txt><Txt role="meta" tone="soft" maxFontSizeMultiplier={most}>{heard >= words.length ? 'We heard you. Sample words, nothing is recorded.' : hears ? 'We can hear you. Sample words, nothing is recorded.' : 'Hold the phone a little closer.'}</Txt></View>
+    <Buttons><Button fill testID="heard-use" label={use} disabled={heard < words.length} onPress={() => onDone(sample)} />{roomy ? null : <Button fill kind="quiet" testID="heard-cancel" label="Cancel" onPress={() => onDone(null)} />}</Buttons></View>;
 }
 /** Typed or said, in the same place. */
 export function Say({ label, hideLabel, placeholder, value, onChange, sample, testID, onSend, multiline, numeric }: { label: string; hideLabel?: boolean; placeholder?: string; value: string; onChange: (words: string) => void; /** What this preview pretends to hear. */ sample: string; testID: string; /** Turns the microphone into a send button once there are words. */ onSend?: (words: string) => void; multiline?: boolean; numeric?: boolean }) {
@@ -96,5 +97,5 @@ const useStyles = makeStyles(({ c, narrow }) => ({
   track: { ...sizes.track, backgroundColor: c.quietDown, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...sizes.trackKnob, backgroundColor: c.panel }, knobOn: { alignSelf: 'flex-end' },
   answers: { gap: space.s4 }, question: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.target, paddingVertical: space.s8 }, date: { flexDirection: 'row', gap: space.s16, paddingBottom: space.s16 }, dateDot: { ...sizes.dateDot, backgroundColor: c.quietDown }, dateLine: { ...sizes.dateLine, position: 'absolute', backgroundColor: c.line },
   inline: { flex: 1, color: c.ink, minHeight: size.target, paddingVertical: space.s8 }, steps: { gap: space.s16 }, step: { flexDirection: 'row', gap: space.s12 }, number: { minWidth: space.s16 }, facts: { gap: space.s12 }, fact: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
-  hearing: { gap: space.s12 }, wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }, waveBar: { ...sizes.waveBar }, say: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s8 },
+  hearTop: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, hearWave: { flex: 1, overflow: 'hidden' }, hearing: { gap: space.s12 }, wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }, waveBar: { ...sizes.waveBar }, say: { flexDirection: 'row', alignItems: 'flex-end', gap: space.s8 },
 }));

@@ -160,3 +160,6 @@ describe('the first launch', () => {
     const who = { ...launch(), profile: { ...launch().profile, limits: ['floor'], helped: ['balance'] } } as Facts; expect([...offered].map((n) => movements.find((m) => m.name === n)).filter((m) => m && !fits(who, m.id))).toEqual([]);
   });
 });
+test('talking to Coach can be sent or called off', async () => {
+  await open('today'); await press('coach-button'); await press('coach-mic'); await wait(3000); await press('heard-cancel'); expect(has('hearing')).toBe(false); await press('coach-mic'); await wait(3000); await press('heard-use'); await wait(2000); expect(has('hearing')).toBe(false); expect(screen.getByTestId('start', { includeHiddenElements: true }).props.accessibilityLabel).toBe('Start Full body, 20 minutes');
+});
