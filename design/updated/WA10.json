@@ -14,7 +14,11 @@
     "Plan is one week of tall columns. Tap a day to see it, or do it today.",
     "Progress starts with one big number and four wide columns, then shows how much stronger you are at each exercise.",
     "The Workout button opens a page where you pick today's workout, a quick one or the next one planned. It never starts anything by itself.",
-    "Still to come: the first questions, short sessions, goals, every movement, your group and the smaller pages."
+    "First launch starts with why you want to get strong, and the plan it makes says how it answers that.",
+    "In a workout the person goes small after a few seconds and the cues come up large. A tap brings the person back.",
+    "A workout opens with a few easy movements to warm up. One tap skips them.",
+    "A short session fills one page: pick the minutes, the muscle and what you have, and press Start.",
+    "Goals, groups, learning, reminders, body and health, membership and settings each have their own page, led by one big number or your own words."
   ],
   "style": "standard",
   "has": [
@@ -46,6 +50,30 @@
   ],
   "screens": [
     {
+      "title": "First launch",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&first=1"
+    },
+    {
+      "title": "First launch, why",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&first=1&step=reasons"
+    },
+    {
+      "title": "First launch, your weight",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&first=1&step=weight"
+    },
+    {
+      "title": "First launch, your days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&first=1&step=days"
+    },
+    {
+      "title": "First launch, how long",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&first=1&step=time"
+    },
+    {
+      "title": "First launch, the plan it makes",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&first=1&step=plan"
+    },
+    {
       "title": "Today",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today"
     },
@@ -60,6 +88,10 @@
     {
       "title": "Workout tab",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=ready"
+    },
+    {
+      "title": "Warm-up, which can be skipped",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=workout&state=warm"
     },
     {
       "title": "Workout",
@@ -90,6 +122,14 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=finish"
     },
     {
+      "title": "A short session",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=snacks"
+    },
+    {
+      "title": "Every movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=library"
+    },
+    {
       "title": "A movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=movement"
     },
@@ -100,6 +140,10 @@
     {
       "title": "Plan, another day",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=plan&state=friday"
+    },
+    {
+      "title": "Change your week",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=week"
     },
     {
       "title": "Progress",
@@ -114,16 +158,52 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=session"
     },
     {
+      "title": "Goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=goals"
+    },
+    {
+      "title": "One goal",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=goal"
+    },
+    {
       "title": "Your week by body part",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=week-body"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today&coach="
+    },
+    {
+      "title": "Group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=group"
     },
     {
       "title": "More",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=more"
     },
     {
-      "title": "Coach",
-      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=today&coach="
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=learn"
+    },
+    {
+      "title": "An article",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=article"
+    },
+    {
+      "title": "Body and health",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=body"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=reminders"
+    },
+    {
+      "title": "Membership",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=membership"
+    },
+    {
+      "title": "Settings",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=settings"
     }
   ]
 }

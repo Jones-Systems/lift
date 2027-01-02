@@ -37,7 +37,7 @@ export function Ready(_: { p: Params }) {
   return <Scroll testID="ready">
     <Band id="name" first><View style={[styles.name, { paddingTop: top }]}><Title>{hold ? 'On hold for now' : 'Pick a workout'}</Title></View></Band>
     {hold ? <Band id="hold" tone="sun" first><Pad tight><Txt>One of your health answers means it’s safest to ask a doctor before you start. Your plan waits here.</Txt><Act small kind="quiet" testID="to-hold" label="What to do" onPress={() => go('safety')} /></Pad></Band>
-      : <View accessibilityRole="radiogroup" accessibilityLabel="What to do now">{list.map((x, i) => <Band key={x.id} id={x.id} first tone={x.id === at ? 'green' : GROUND[x.id]}>{x.id === at ? <Open x={x} /> : <Shut x={x} i={i} onPress={() => setOn(x.id)} />}</Band>)}</View>}
+      : <>{list.map((x, i) => <Band key={x.id} id={x.id} first tone={x.id === at ? 'green' : GROUND[x.id]}>{x.id === at ? <Open x={x} /> : <Shut x={x} i={i} onPress={() => setOn(x.id)} />}</Band>)}</>}
     {hold || w || next ? null : <Band id="none" first tone="leaf"><Pad tight><Txt role="sectionTitle">Nothing planned yet</Txt><Act small testID="to-plan" label="Plan your week" onPress={() => go('plan')} /></Pad></Band>}
     <Band id="more" first>{more.map(([id, icon, title, to]) => <Tap key={id} testID={`go-${id}`} label={title} onPress={to} style={styles.row}><Icon name={icon} tone="action" /><Txt role="bodyStrong" style={styles.grow}>{title}</Txt><Icon name="chevron-right" tone="action" box={size.iconSmall} /></Tap>)}</Band>
   </Scroll>;

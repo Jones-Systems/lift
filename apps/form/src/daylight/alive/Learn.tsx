@@ -34,5 +34,5 @@ export function Article({ p }: { p: Params }) {
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, read: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: gutter, paddingVertical: space.s24 }, play: { ...sizes.initial, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
-  thought: { flexDirection: roomy ? 'column' : 'row', gap: space.s12, paddingHorizontal: gutter, paddingVertical: space.s24 }, count: { minWidth: space.s40 }, words: { flex: roomy ? undefined : 1, ...sizes.reading },
+  thought: { flexDirection: roomy ? 'column' : 'row', gap: roomy ? space.s4 : space.s12, paddingHorizontal: gutter, paddingVertical: space.s24 }, count: { minWidth: space.s40 }, words: roomy ? {} : { flex: 1, ...sizes.reading },
 }));

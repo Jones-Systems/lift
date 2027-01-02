@@ -1,7 +1,7 @@
 // The end: the green comes up and stays. What was lifted counts up in white with the person in front of it, then the white page
 // below goes through every set.
 import { useRef, useState } from 'react';
-import { Animated, View, type ScrollView } from 'react-native';
+import { Animated, View, type ScrollView, useWindowDimensions } from 'react-native';
 import { fixDone, resultsOf } from '../../whole/areas/workout/results';
 import { lifted, nameOf, plural, saySet } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -21,20 +21,20 @@ import { Act, Choose, Count, Head, Pad, Word } from './words';
 
 const feels = [{ id: 'easy', label: 'Easy' }, { id: 'right', label: 'Just right' }, { id: 'hard', label: 'Hard' }] as const;
 export function Finish(_: { p: Params }) {
-  const { s, home, set, go, coach } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { calm, roomy, short } = useLook(), showing = useShowing(), scroller = useRef<ScrollView>(null), pin = useFoot(), done = s.sessions[0], rounds = useRounds(done?.moves.length ?? 0, showing && !calm), [foot, setFoot] = useState<number>(k.slab);
+  const { s, home, set, go, coach } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { calm, short, roomy } = useLook(), { height: H } = useWindowDimensions(), showing = useShowing(), scroller = useRef<ScrollView>(null), pin = useFoot(), done = s.sessions[0], rounds = useRounds(done?.moves.length ?? 0, showing && !calm), [foot, setFoot] = useState<number>(k.slab);
   if (!done) return <View style={[styles.none, { paddingTop: top + space.s32 }]}><Txt role="pageTitle">Nothing logged yet</Txt><Act testID="to-today" label="Go to Today" onPress={() => home('today')} /><Word testID="coach-button" icon="message-circle" label="Ask Coach" onPress={() => coach(true)} /></View>;
   const r = resultsOf(s, done), { units } = s.profile, m = done.moves[rounds.at], feel = (x: NonNullable<Session['feel']>) => set((f) => ({ ...f, sessions: f.sessions.map((y) => (y.id === done.id ? { ...y, feel: x } : y)) }));
   return <View testID="finish" style={styles.page}><Scroll testID="finish-scroll" scroller={scroller} foot={foot + space.s24}>
     <Band id="done" tone="green" first person style={{ paddingTop: top }}>
       <View style={styles.line}><Word testID="finish-share" tone="onAction" icon="share" label="Share" onPress={() => go('share', { id: done.id })} /><Word testID="coach-button" tone="onAction" icon="message-circle" label="Coach" onPress={() => coach(true)} /></View>
-      <Hero tone="onAction" title={r.title} above={[done.name, forWhat(s, done)].filter(Boolean).join('. ')} number={r.total} say={comma} unit={r.of} size={short ? big.large : big.giant} life={[plural(r.sets, 'set'), plural(done.minutes, 'minute')].join(', ')} rest={short ? -k.tabs : 0} id={m.id} beat={rounds.beat} />
+      <Hero tone="onAction" title={r.title} above={[done.name, roomy ? '' : forWhat(s, done)].filter(Boolean).join('. ')} number={r.total} say={comma} unit={r.of} size={short ? big.large : big.giant} life={[plural(r.sets, 'set'), plural(done.minutes, 'minute')].join(', ')} fit={short || roomy ? { free: H - top - k.line - foot, under: 0 } : undefined} id={m.id} beat={rounds.beat} />
     </Band>
     {r.ups.length || r.found.length ? <Band id="ups" tone="leaf"><Pad tight><Head>{r.ups.length ? 'Up since last time' : 'Your weights from now on'}</Head>{r.ups.map((x) => <View key={x.id}><Txt role="bodyStrong">{nameOf(x.id)}</Txt><Txt>{x.words}</Txt></View>)}{r.ups.length ? null : r.found.map((x) => <Txt key={x.id}>{`${nameOf(x.id)}, ${x.load} ${units}`}</Txt>)}</Pad></Band> : null}
     <Band id="sets" testID="finish-sets"><Pad><Head>Every set</Head><Sets done={done} at={rounds.at} onPick={(i) => { rounds.pick(i); }} /></Pad></Band>
     <Band id="feel" tone="pale"><Pad><Head>How did it feel?</Head><Choose testID="feel" label="How did it feel?" options={feels} value={(done.feel ?? '') as 'easy'} onChange={feel} /><Txt tone="soft">{!done.feel ? 'Coach uses this to set your next weights.' : done.feel === 'right' ? 'Next time stays about the same.' : done.feel === 'easy' ? 'Coach can suggest a little more next time.' : 'Coach can suggest a little less next time.'}</Txt></Pad></Band>
     {r.planned ? <Band id="week"><Pad><View style={styles.week}><Count to={r.finished} as={big.large} /><Txt role="sectionTitle" style={styles.shrink}>{`of ${plural(r.planned, 'workout')} this week`}</Txt></View>{r.next ? <Txt>{r.next}</Txt> : null}<Word testID="finish-view" label="Open it in Progress" onPress={() => { home('progress'); go('session', { id: done.id }); }} /></Pad></Band> : null}
   </Scroll>
-    <View onLayout={(e) => { const h = e.nativeEvent.layout.height; if (h) { setFoot(h); pin(h); } }} style={[styles.foot, { paddingBottom: bottom }]}><Act testID="finish-done" label="Done" onPress={() => home('today')} style={roomy ? null : styles.grow} /></View>
+    <View onLayout={(e) => { const h = e.nativeEvent.layout.height; if (h) { setFoot(h); pin(h); } }} style={[styles.foot, { paddingBottom: bottom }]}><Act testID="finish-done" label="Done" onPress={() => { home('today'); /* To Today itself, even when it began on the Workout page. */ go('today'); }} style={styles.grow} /></View>
   </View>;
 }
 /** One bar for each set, by movement, as wide as what it added. A tap puts a set right. */

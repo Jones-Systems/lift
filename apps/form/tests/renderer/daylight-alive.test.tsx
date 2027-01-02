@@ -99,7 +99,7 @@ describe('progress', () => {
   test('the total changes with what it counts, and a column says what was in it', async () => {
     await open('progress'); expect(screen.getByText(/lb lifted/)).toBeTruthy(); await press('measure-minutes'); expect(screen.queryByText(/lb lifted/)).toBeNull(); await press('column-2'); expect(has('in-it')).toBe(true);
   });
-  test('offers a check-in on goals, and every movement is one tap away', async () => { await open('progress'); expect(has('all-movements')).toBe(true); await press('check-in'); expect(has('progress')).toBe(true); expect(screen.queryAllByText(/feel/i).length).toBeGreaterThan(0); });
+  test('offers a check-in on goals, and every movement is one tap away', async () => { await open('progress'); expect(has('all-movements')).toBe(true); await press('check-in'); expect(has('feel-easier')).toBe(true); });
   test('steps only ever go up', () => { const tops = risesOf(storyOf(sample(), 'goblet-squat')).map((x) => x.top); expect(tops.length).toBeGreaterThan(2); expect([...tops].sort((a, b) => a - b)).toEqual(tops); });
   test('nothing logged yet has a page of its own', async () => { await open('progress', 'empty'); expect(has('chart')).toBe(false); await press('to-today'); expect(has('today')).toBe(true); });
 });
@@ -135,7 +135,7 @@ describe('first launch', () => {
   const ANSWERS = { 'first-reasons': 'reason-grandkids', 'first-experience': 'exp-new', 'first-age': 'rather', 'first-weight': 'rather', 'first-places': 'first-place-home', 'first-gear-home': 'skip', 'first-days': 'train-mon', 'first-time': 'time-20' };
   test('starts with why, and the plan answers it', async () => {
     await begin(); expect(has('first-welcome')).toBe(true); await press('first-next'); expect(has('first-reasons')).toBe(true); expect(screen.getByTestId('first-next').props.accessibilityState?.disabled ?? screen.getByTestId('first-next').props['aria-disabled']).toBe(true);
-    await next(ANSWERS); expect(has('first-plan')).toBe(true); expect(has('plan-move-0')).toBe(true); expect(within(screen.getByTestId('because-reasons')).getByText(/kids/i)).toBeTruthy(); await press('first-next'); expect(has('first-save')).toBe(true); await press('first-next'); expect(has('today')).toBe(true); expect(has('start')).toBe(true);
+    await next(ANSWERS); expect(has('first-plan')).toBe(true); expect(has('plan-move-0')).toBe(true); expect(within(screen.getByTestId('because-reasons')).getByText(/kids/i)).toBeTruthy(); await press('first-next'); expect(has('first-save')).toBe(true); await press('first-next'); expect(has('today')).toBe(true);
   }, 20_000);
 });
 
@@ -149,3 +149,7 @@ describe('the other pages', () => {
   test('what it is for can change, and comes back with Undo', async () => { await open('more'); await press('change-reasons'); expect(has('reasons-sheet')).toBe(true); await press('reasons-done'); expect(has('reasons-sheet')).toBe(false); });
   test('a place reached from More has a way back', async () => { await open('more'); await press('more-goals'); expect(has('goals')).toBe(true); await press('back'); expect(has('more')).toBe(true); });
 });
+test('Done after a workout begun on the Workout page goes to Today', async () => {
+  await open(); await press('tab-ready'); await press('start'); await press('warm-skip'); const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (has('skip-rest')) await press('skip-rest'); if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } await press('log'); }
+  await press('finish-done'); expect(has('ready')).toBe(false); expect(has('today')).toBe(true);
+}, 20_000);

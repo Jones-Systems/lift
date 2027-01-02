@@ -1,7 +1,7 @@
 // The first time someone opens the app. It starts with why they want to get strong. Every question is one full page of color with
 // wide answers, a staircase at the top goes up with each one, and at the end the plan stands there as the real Today will.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Image, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Animated, Image, Platform, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { announceScreen } from '../../gallery/announce';
 import { useInputType } from '../../variants/a/theme';
 import { clock } from '../../whole/areas/today/changes';
@@ -81,11 +81,11 @@ function Rather({ why, onYes }: { why: string; onYes: () => void }) { const [ope
 const WHY = REASONS.filter((x) => x.id !== 'unsure');
 /** One huge word for each reason, with the person doing it right in front. */
 function Welcome({ next, go }: Q) {
-  const styles = useStyles(), { calm, short, width: w } = useLook(), [room, setRoom] = useState(0), { at, beat } = useRounds(WHY.length, !calm), now = WHY[at], { word, move } = SHOWN[now.id], as = Math.min((w - gutter * 2) / (word.length * 0.46), short ? big.hero : big.behindShort);
+  const styles = useStyles(), { calm, short, roomy, width: w } = useLook(), [room, setRoom] = useState(0), { at, beat } = useRounds(WHY.length, !calm), now = WHY[at], { word, move } = SHOWN[now.id], as = Math.min((w - gutter * 2) / (word.length * 0.46), short ? big.hero : big.behindShort);
   return <View testID="first-welcome" style={[styles.page, styles.hello]}><View style={styles.brand}><Wordmark /></View>
-    <View style={styles.title}><Title>Get strong for what you love</Title></View>
-    <View onLayout={(e) => setRoom(e.nativeEvent.layout.height)} style={styles.grow}>{room > 80 ? <><Arrive key={now.id} fast rise={40} style={styles.word}><Big as={as} cap={1} tone="action" accessibilityLabel={now.title}>{word}</Big></Arrive><View style={styles.front}><Stand id={move} w={w} h={room - as * 0.42} beat={beat} warm plain testID="hello-person" /></View></> : null}</View>
-    <View style={styles.helloFoot}><Arrive key={now.id} fast><Txt role="sectionTitle" style={styles.center}>{now.title}</Txt></Arrive><Act testID="first-next" label="Start with why" onPress={next} /><Word testID="have-account" label="I already have an account" onPress={() => go('back')} style={sizes.middle} /></View></View>;
+    <View style={styles.title}><Title maxFontSizeMultiplier={roomy ? 1.1 : undefined}>Get strong for what you love</Title></View>
+    <View onLayout={(e) => setRoom(e.nativeEvent.layout.height)} style={styles.grow}>{room > k.helloLeast ? <><Arrive key={now.id} fast rise={40} style={styles.word}><Big as={as} cap={1} tone="action" accessibilityLabel={now.title}>{word}</Big></Arrive><View style={styles.front}><Stand id={move} w={w} h={room - as * 0.42} beat={beat} warm plain testID="hello-person" /></View></> : null}</View>
+    <View style={styles.helloFoot}>{roomy ? null : <Arrive key={now.id} fast><Txt role="sectionTitle" style={styles.center}>{now.title}</Txt></Arrive>}<Act testID="first-next" label="Start with why" onPress={next} /><Word testID="have-account" label={roomy ? 'I have an account' : 'I already have an account'} onPress={() => go('back')} style={sizes.middle} /></View></View>;
 }
 function Reasons({ a, set, next, frame }: Q) {
   return <Question {...frame} testID="first-reasons" title="Why do you want to get strong?" line="Pick as many as you like. The first one leads your plan." foot={<Next off={!a.reasons.length} onPress={next} />}>{REASONS.map((r) => <Why key={r.id} id={r.id} list={a.reasons} onPick={(id) => { const reasons = pickReason(a.reasons, id); set({ reasons, goals: goalsFor(reasons) }); }} />)}</Question>;
@@ -130,9 +130,9 @@ function Gear({ a, set, next, frame, place }: Q & { place: Place }) {
 }
 /** The week as tall columns, the way Plan shows it. A tap raises a day. */
 function Week({ a, set, next, frame }: Q) {
-  const styles = useStyles(), { short } = useLook(), many = a.days.length > 5;
+  const styles = useStyles(), { short, roomy, narrow } = useLook(), many = a.days.length > 5;
   return <Question {...frame} testID="first-days" title="Which days suit you?" line="You can move a workout whenever life gets in the way." foot={<Next label={many && !a.keepDays ? 'Keep these days' : 'Next'} off={!a.days.length} onPress={() => { if (many) set({ keepDays: true }); next(); }} />}>
-    <View style={[styles.days, { height: short ? k.daysShort : k.days }]}>{DAYS.map((d) => <Day key={d.id} name={d.short} spoken={d.name} on={a.days.includes(d.id)} testID={`train-${d.id}`} onPress={() => set({ days: inOrder(toggle(a.days, d.id)), keepDays: false })} />)}</View>
+    <View style={[styles.days, { height: short ? k.daysShort : k.days }]}>{DAYS.map((d) => <Day key={d.id} name={roomy && narrow ? d.short.slice(0, 2) : d.short} spoken={d.name} on={a.days.includes(d.id)} testID={`train-${d.id}`} onPress={() => set({ days: inOrder(toggle(a.days, d.id)), keepDays: false })} />)}</View>
     <Pad tight><View style={styles.base}><Count to={a.days.length} as={big.work} /><Txt role="sectionTitle">{a.days.length === 1 ? 'day a week' : 'days a week'}</Txt></View><Txt testID="week-says" accessibilityLiveRegion="polite">{weekSays(a.days)}</Txt><Ask testID="how-much" q="How much is enough?">Two days a week is enough to get stronger. Three is a little faster. Past that, rest matters as much as the lifting.</Ask></Pad></Question>;
 }
 function Day({ name, spoken, on, onPress, testID }: { name: string; spoken: string; on: boolean; onPress: () => void; testID: string }) {
@@ -150,11 +150,11 @@ function Remind({ a, set, next, frame }: Q) {
 
 /** Today as it will be: how long, what it is for, the person going through it, and why each part is there. */
 function Made({ a, next, go, plan, frame }: Q) {
-  const styles = useStyles(), { calm, roomy, short } = useLook(), { at, pick, beat } = useRounds(plan.moves.length, !calm), m = plan.moves[at], name = a.name.trim(), [high, setHigh] = useState(100);
+  const styles = useStyles(), { calm, roomy, short } = useLook(), { at, pick, beat } = useRounds(plan.moves.length, !calm), m = plan.moves[at], name = a.name.trim(), [high, setHigh] = useState<number>(k.keep + space.s24), { height: H } = useWindowDimensions(), small = short || roomy;
   const why: { id: Step; title: string; sub: string }[] = [{ id: 'reasons', title: `For ${join(a.reasons.slice(0, 2).map((x) => reasonOf(x).echo))}`, sub: `${plan.moves[0]?.name ?? 'It'} comes first` }, { id: 'experience', title: EXPERIENCES.find((x) => x.id === a.experience)?.label ?? 'New to it', sub: `${plan.moves[0]?.sets ?? 2} sets of each` }, ...(Object.keys(a.limits) as LimitId[]).map((x) => ({ id: 'hard' as const, title: SHORTER[x], sub: a.limits[x] === 'help' ? `With ${limitOf(x).help}` : 'Nothing here asks for it' })), ...(a.areas.length ? [{ id: 'sore' as const, title: `Your ${areasPhrase(a.areas)}`, sub: plan.onHold ? 'Waits until it’s checked' : 'Gentler movements around it' }] : []), { id: 'places', title: join(a.places.map((p) => PLACES.find((x) => x.id === p)!.label)) || 'Anywhere', sub: 'Only what you have there' }, { id: 'days', title: daysOf(a.days) || 'Your days', sub: a.remindOn ? `A reminder at ${clock(a.remindAt)}` : 'No reminders' }, { id: 'time', title: `${plan.minutes} minutes`, sub: `${restOf(a)} seconds of rest between sets` }];
   if (!m) return <Question {...frame} testID="first-plan" title="Your plan waits for now" line={`Nothing is safe to start until your ${areasPhrase(a.areas)} has been looked at.`} foot={<Next label="Keep my answers" onPress={next} />}><Because list={why} go={go} /></Question>;
   return <View testID="first-plan" style={styles.page}><Scroll foot={high}><Band id="top" tone="dawn" first person><View style={[styles.top, { paddingTop: SAFE.top }]}>{frame.onBack ? <Round icon="chevron-left" on="white" label="Back to the last question" testID="first-back" onPress={frame.onBack} /> : null}<Stairs at={frame.at} of={frame.of} /><View style={styles.side} /></View>
-      <Hero above={name ? `Made for you, ${name}` : 'Made for you'} title="Your first workout" life={`For ${reasonOf(a.reasons[0] ?? 'unsure').echo}`} number={plan.minutes} unit="minutes" id={m.id} beat={beat} rest={short ? -60 : -40} onSwipe={(way) => pick((at + way + plan.moves.length) % plan.moves.length)} /></Band>
+      <Hero above={name ? (roomy ? `Made for ${name}` : `Made for you, ${name}`) : 'Made for you'} title="Your first workout" life={small ? undefined : `For ${reasonOf(a.reasons[0] ?? 'unsure').echo}`} number={plan.minutes} unit="minutes" id={m.id} beat={beat} rest={-40} fit={small ? { free: H - SAFE.top - k.line - high, under: 0 } : undefined} onSwipe={(way) => pick((at + way + plan.moves.length) % plan.moves.length)} /></Band>
     {plan.onHold ? <Band id="hold" tone="sun" first><Pad tight><Txt role="sectionTitle">Get checked before you start</Txt><Txt>You can read this plan now. It starts once you tell us you’ve been seen.</Txt></Pad></Band> : null}
     <Band id="moves" first testID="plan-moves">{plan.moves.map((x, i) => { const on = i === at; return <Tap key={x.id} testID={`plan-move-${i}`} chosen={on} label={`${x.name}. ${x.sets} sets of ${x.amount} ${x.unit}. ${x.why}`} onPress={() => pick(i)} style={[styles.move, on && styles.moveOn]}><View style={styles.grow}><Txt role="bodyStrong" tone={on ? 'action' : 'ink'}>{x.name}</Txt>{on ? <Arrive fast><Txt role="meta">{[x.why, x.instead, x.gentler].filter(Boolean).join(' ')}</Txt></Arrive> : null}</View><Txt role="meta" digits tone="soft">{`${x.sets} of ${x.amount}${x.unit === 'seconds' ? ' sec' : ''}`}</Txt></Tap>; })}</Band>
     <Because list={why} go={go} /></Scroll><View onLayout={(e) => setHigh(Math.round(e.nativeEvent.layout.height))} style={[styles.foot, roomy && styles.footTight]}><Next label={plan.onHold ? 'Keep it for later' : 'Keep this plan'} onPress={next} /></View></View>;

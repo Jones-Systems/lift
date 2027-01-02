@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import { hearsWords, type LiveCoach } from '../../whole/areas/people/live';
+import { hello } from '../../whole/areas/people/live/session';
 import { walkFor } from '../../whole/areas/people/live/scripts';
 import { useForm } from '../../whole/core/store';
 import { Txt } from '../../whole/kit';
@@ -23,10 +24,12 @@ export function useWalkThrough(coach: LiveCoach, id: string | undefined) {
 }
 /** What Coach says as it says it. */
 export function Captions({ coach }: { coach: LiveCoach }) {
-  const styles = useStyles(), { short } = useLook(), w = coach.walk; if (!w) return null;
+  const styles = useStyles(), { short, roomy } = useLook(), w = coach.walk; if (!w) return null;
   return <View testID="walk" style={styles.box}><View accessibilityLiveRegion="polite" style={styles.grow}>{w.cue && !short ? <Txt role="meta" tone="action" testID="walk-cue" maxFontSizeMultiplier={1.3}>{w.cue}</Txt> : null}<Txt role="bodyStrong" testID="walk-words" maxFontSizeMultiplier={short ? 1.2 : 1.4}>{w.words}</Txt></View>
-    <View style={styles.row}><Round icon={w.paused ? 'play' : 'pause'} testID="walk-pause" label={w.paused ? 'Go on' : 'Pause'} onPress={() => coach.pauseWalk(!w.paused)} /><Round icon="rotate-ccw" testID="walk-again" label="Say that again" onPress={coach.againWalk} /><Round icon="chevron-right" testID="walk-skip" label="Skip to the next part" onPress={coach.skipStep} /><View style={styles.grow}><Txt role="meta" tone="soft" digits style={styles.right}>{`${w.step + 1} of ${w.of}`}</Txt></View><Word testID="walk-stop" label="Stop" onPress={coach.stopWalk} /></View></View>;
+    <View style={styles.row}><Round icon={w.paused ? 'play' : 'pause'} testID="walk-pause" label={w.paused ? 'Go on' : 'Pause'} onPress={() => coach.pauseWalk(!w.paused)} /><Round icon="rotate-ccw" testID="walk-again" label="Say that again" onPress={coach.againWalk} /><Round icon="chevron-right" testID="walk-skip" label="Skip to the next part" onPress={coach.skipStep} /><View style={styles.grow}>{roomy ? null : <Txt role="meta" tone="soft" digits style={styles.right}>{`${w.step + 1} of ${w.of}`}</Txt>}</View><Word testID="walk-stop" label="Stop" onPress={coach.stopWalk} /></View></View>;
 }
+/** What the small screen already shows another way: the first hello, and that the rest has begun. */
+const shown = (line: string, mic: LiveCoach['mic']) => line === hello(mic) || line.startsWith('Take your rest.') || / left together\./.test(line);
 /** Coach's line, and one wide place to talk that says plainly whether it can hear. */
 export function Talk({ coach }: { coach: LiveCoach }) {
   const { go, coach: type } = useForm(), styles = useStyles(), { short, roomy } = useLook(), { hears, mic } = coach, held = useRef(0), always = mic === 'always', refused = hears.why === 'refused', off = mic === 'off' || refused, on = hears.is, tight = short || roomy;
@@ -35,10 +38,11 @@ export function Talk({ coach }: { coach: LiveCoach }) {
   // Hold it and let go, or tap once to start and once to stop. Always listening mutes, and off opens the choices.
   const down = () => { if (always) { coach.setMuted(!coach.muted); return; } if (off) { go('hands-free'); return; } if (on) { held.current = 0; coach.stopTalk(); return; } held.current = Date.now(); coach.talk(); };
   const up = () => { const since = held.current; held.current = 0; if (since && Date.now() - since > 450) coach.stopTalk(); };
-  return <View testID="live" style={styles.box}><View accessibilityLiveRegion="polite"><Txt role="bodyStrong" testID="live-line" numberOfLines={tight ? 2 : 4} maxFontSizeMultiplier={short ? 1.2 : 1.4}>{line}</Txt></View>
+  const brief = tight && !hears.words && !coach.ask && !refused && shown(coach.line ?? '', mic), says = tight && label === 'Hold to talk' && roomy ? 'Talk' : tight && off ? (refused ? 'Allow' : 'Mic is off') : tight ? label.split('. ')[0] : label;
+  return <View testID="live" style={[styles.box, tight && styles.tight]}>{brief ? null : <View accessibilityLiveRegion="polite"><Txt role="bodyStrong" testID="live-line" numberOfLines={tight ? 2 : 4} maxFontSizeMultiplier={short ? 1.2 : 1.4}>{line}</Txt></View>}
     {picks.length ? <View style={styles.row}>{picks.map((p) => <Act small key={p.label} kind={p.say ? 'main' : 'quiet'} testID={p.say ? 'live-yes' : 'live-no'} label={p.label} onPress={() => coach.say(p.say)} style={picks.length < 3 ? styles.grow : null} />)}</View> : null}
-    {picks.length && short ? null : <View style={styles.row}><Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={label} onPressIn={down} onPressOut={up} style={[styles.talk, on && styles.talkOn]}>{on ? <Wave /> : <Txt role="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={1.25}>{label}</Txt>}</Pressable>
-      <Round icon="pencil" testID="live-type" label="Type instead" onPress={() => type(true)} /><Round icon={off || coach.muted ? 'mic-off' : 'mic'} testID="live-mic" label="How Coach hears you" onPress={() => go('hands-free')} /><Round icon="x" testID="live-end" label="Stop coaching by voice" onPress={coach.end} /></View>}
+    {picks.length && short ? null : <View style={styles.row}><Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={label} onPressIn={down} onPressOut={up} style={[styles.talk, on && styles.talkOn]}>{on ? <Wave /> : <Txt role="bodyStrong" numberOfLines={1} maxFontSizeMultiplier={1.25}>{says}</Txt>}</Pressable>
+      {tight ? null : <Round icon="pencil" testID="live-type" label="Type instead" onPress={() => type(true)} />}<Round icon={off || coach.muted ? 'mic-off' : 'mic'} testID="live-mic" label="How Coach hears you" onPress={() => go('hands-free')} /><Round icon="x" testID="live-end" label="Stop coaching by voice" onPress={coach.end} /></View>}
     {coach.secondsLeft <= 300 ? <Txt role="meta" tone="soft" digits>{`${clock(coach.secondsLeft * 1000)} left with Coach. Your workout carries on after.`}</Txt> : null}
   </View>;
 }
@@ -49,5 +53,5 @@ function Wave() {
   return <View aria-hidden style={styles.wave}>{bars.map((b, i) => <Animated.View key={i} style={[styles.waveBar, { height: b.interpolate({ inputRange: [0, 1], outputRange: [4, sizes.wave.height] }) }]} />)}</View>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  box: { backgroundColor: wash.leaf, paddingHorizontal: gutter, paddingVertical: space.s12, gap: space.s8 }, grow: { flex: 1, minWidth: 0 }, right: { textAlign: 'right' }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, talk: { flex: 1, minWidth: 0, ...sizes.talk, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12 }, talkOn: { backgroundColor: c.action }, wave: { flexDirection: 'row', alignItems: 'center', ...sizes.wave }, waveBar: { ...sizes.waveBar, backgroundColor: c.onAction },
+  tight: { paddingVertical: space.s4 }, box: { backgroundColor: wash.leaf, paddingHorizontal: gutter, paddingVertical: space.s12, gap: space.s8 }, grow: { flex: 1, minWidth: 0 }, right: { textAlign: 'right' }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, talk: { flex: 1, minWidth: 0, ...sizes.talk, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12 }, talkOn: { backgroundColor: c.action }, wave: { flexDirection: 'row', alignItems: 'center', ...sizes.wave }, waveBar: { ...sizes.waveBar, backgroundColor: c.onAction },
 }));

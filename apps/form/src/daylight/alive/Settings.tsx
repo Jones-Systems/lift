@@ -28,6 +28,6 @@ export function Settings(_: { p: Params }) {
   </Scroll>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  rest: { paddingHorizontal: gutter, paddingBottom: space.s16 }, base: { flexDirection: 'row', alignItems: 'baseline', gap: space.s12 }, reading: { paddingTop: space.s20, paddingBottom: space.s8, gap: space.s12 }, inset: { paddingHorizontal: gutter },
+  rest: { paddingHorizontal: gutter, paddingBottom: space.s16 }, base: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s12 }, reading: { paddingTop: space.s20, paddingBottom: space.s8, gap: space.s12 }, inset: { paddingHorizontal: gutter },
   texts: { flexDirection: 'row', backgroundColor: wash.leafDeep }, text: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: space.s12 }, textOn: { backgroundColor: c.action }, letters: { height: sizes.letters.height, justifyContent: 'flex-end' },
 }));
