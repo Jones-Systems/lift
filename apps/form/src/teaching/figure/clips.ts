@@ -1,5 +1,6 @@
 // The lesson movements as clips the shared 3D person can play. Each lesson keeps one person from start to end.
 import type { MovementItem, Muscle } from '../../movements/contract';
+import { movementById } from '../../movements/data/movements';
 import type { Clip, Pose } from '../../movements/figure/athlete/contract';
 import { clipFor, clips, stillPhase, swaps, turnLimits } from '../../movements/figure/clips';
 import { chairs, counters, handsOn, walls } from '../../movements/figure/body/setup';
@@ -82,6 +83,6 @@ export const clipOf = (x: Show): Clip => (isTeach(x) ? made[x] : clipFor(x));
 export const showsBoth = (x: Show) => isTeach(x) && !!(made[x] as Made).both;
 export const sayShow = (x: Show, name?: string) => (isTeach(x) ? made[x].name : name ?? x);
 /** What the shared person needs to know about a movement. */
-export const itemOf = (x: Show): MovementItem => { const m = isTeach(x) ? made[x] : { name: x, main: [] as Muscle[], also: [] as Muscle[] }; return { id: clipIdOf(x), name: m.name, family: 'legs', everyday: '', level: 1, gear: [], main: m.main, also: m.also, steady: [], steps: [], cues: [], care: '', loadLabel: '', start: { sets: 1 }, words: [] }; };
+export const itemOf = (x: Show): MovementItem => { const known = isTeach(x) ? undefined : movementById[x]; if (known) return known; const m = isTeach(x) ? made[x] : { name: x, main: [] as Muscle[], also: [] as Muscle[] }; return { id: clipIdOf(x), name: m.name, family: 'legs', everyday: '', level: 1, gear: [], main: m.main, also: m.also, steady: [], steps: [], cues: [], care: '', loadLabel: '', start: { sets: 1 }, words: [] }; };
 export { mix };
 export const madeClips = Object.keys(made) as TeachClip[];

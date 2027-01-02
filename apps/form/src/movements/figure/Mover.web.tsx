@@ -15,7 +15,7 @@ const scaleOf = (view: Float32Array) => Math.hypot(view[1], view[5], view[9]);
 
 /** The moving person. Fills its parent. A small still of the same person holds the place until the first drawing is ready. */
 export function Mover(props: MoverProps) {
-  const { item, playing, phase, turn, warm = 0, heat = HEAT, focus = null, pick, spots, beat, hero = false, label } = props;
+  const { item, playing, phase, turn, warm = 0, heat = HEAT, glide = false, focus = null, pick, spots, beat, hero = false, label } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const still = useRef<HTMLImageElement>(null);
   const seat = useRef<Seat | null>(null), before = useRef<Seat | null>(null);
@@ -44,7 +44,7 @@ export function Mover(props: MoverProps) {
         },
       };
       // The same person moves over from what they were doing, unless someone holds the picture still.
-      const last = before.current; if (hero && playing && wardrobe.drawn && last?.shot && last.id !== item.id) { next.from = last.shot; next.over = 0; next.warmNow = warm; next.phase = phase === undefined ? 0 : resting; }
+      const last = before.current; if (hero && (playing || glide) && wardrobe.drawn && last?.shot && last.id !== item.id) { next.from = last.shot; next.over = 0; next.warmNow = warm; next.phase = phase === undefined ? 0 : resting; }
       if (turn) turn.limits = turnLimits[item.id];
     }
     seat.current = next;
