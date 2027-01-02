@@ -787,6 +787,8 @@ class MountedCommunityInvitationJoinController implements CommunityInvitationJoi
 }
 class MountedCommunityGroupController implements CommunityGroupController {
   private state = groupSnapshot();
+  private commandInFlight = false;
+  private readonly commandTargets = new Map<string, string>();
   private invitationInFlight = false;
   private invitationKey: string | null = null;
   private readonly invitationTargets = new Map<string, InvitationCommandTarget>();
@@ -823,6 +825,7 @@ class MountedCommunityGroupController implements CommunityGroupController {
     if (this.state.disposed) return;
     this.commandGeneration++;
     for (const name of Object.keys(this.reads) as GroupReadName[]) this.reads[name]++;
+    this.commandTargets.clear();
     this.removalKey = null; this.removalTargets.clear();
     this.membershipKey = null; this.membershipTargets.clear();
     this.invitationKey = null; this.invitationTargets.clear();
@@ -918,28 +921,54 @@ class MountedCommunityGroupController implements CommunityGroupController {
     if (this.state[name].groupId !== target.groupId) return;
     this.reads[name]++; this.setRead(name, { status: 'stale', groupId: target.groupId, data: null, error: null });
   }
+  private commandTargetKey(target: { kind: string; groupId: string | null; motionId: string | null; memberId?: string | null; invitationId?: string | null }): string {
+    return `${target.kind}:${target.groupId ?? ''}:${target.motionId ?? ''}:${target.memberId ?? ''}:${target.invitationId ?? ''}`;
+  }
+  private recordCommandTarget(target: GroupCommandTarget, key: string): void {
+    if (!this.current()) return;
+    const intent = this.resources.inspectIntent(key);
+    if (intent && this.commandTargetKey(this.target(intent)) === this.commandTargetKey(target))
+      this.commandTargets.set(this.commandTargetKey(target), key);
+  }
+  private commandAvailable(target: GroupCommandTarget, retryKey?: string): void {
+    this.removalAvailable();
+    const retainedKey = this.commandTargets.get(this.commandTargetKey(target));
+    const retainedIntent = retainedKey ? this.resources.inspectIntent(retainedKey) : null;
+    if (retainedIntent?.state === 'unknown' && retryKey !== retainedKey)
+      throw new ApiError(409, 'community_command_reconcile_required', 'Retry the original change before starting another change.', false, true);
+  }
   private async command<T>(target: GroupCommandTarget, key: string, effect: () => Promise<T>): Promise<T> {
-    this.removalAvailable(); commandKey(key); const generation = ++this.commandGeneration;
-    this.invalidate(target);
-    const pending: CommunityGroupCommandState = { ...target, memberId: null, removed: null, motion: null, membershipResult: null, invitationResult: null, status: 'pending', key, intent: this.inspectIntent(key), error: null, createdGroup: null };
-    if (generation === this.commandGeneration) this.publish({ ...this.state, command: pending });
+    this.commandAvailable(target, key); commandKey(key);
+    const initialIntent = this.inspectIntent(key);
+    if (initialIntent && this.commandTargetKey(this.target(initialIntent)) !== this.commandTargetKey(target))
+      throw new ApiError(409, 'idempotency_conflict', 'Use the retained key with its exact original fields and revision.', false, initialIntent.originalEffectUnknown);
+    this.commandInFlight = true;
+    const generation = ++this.commandGeneration;
+    const pending: CommunityGroupCommandState = { ...target, memberId: null, removed: null, motion: null, membershipResult: null, invitationResult: null, status: 'pending', key, intent: initialIntent, error: null, createdGroup: null };
     try {
-      this.assertCurrent(); const request = effect();
-      if (this.current() && generation === this.commandGeneration)
-        this.publish({ ...this.state, command: { ...pending, intent: this.resources.inspectIntent(key) } });
-      const result = await request; this.assertCurrent(true);
+      if (generation === this.commandGeneration) this.publish({ ...this.state, command: pending });
+      this.assertCurrent(initialIntent?.originalEffectUnknown ?? false);
       this.invalidate(target);
+      this.assertCurrent(initialIntent?.originalEffectUnknown ?? false); const request = effect();
+      if (this.current() && generation === this.commandGeneration) {
+        this.recordCommandTarget(target, key);
+        this.publish({ ...this.state, command: { ...pending, intent: this.resources.inspectIntent(key) } });
+      }
+      const result = await request; this.assertCurrent(true);
+      this.recordCommandTarget(target, key);
+      this.invalidate(target); this.assertCurrent(true);
       if (generation === this.commandGeneration) this.publish({ ...this.state, command: { ...pending, status: 'confirmed', intent: this.inspectIntent(key),
         createdGroup: target.kind === 'create' ? result as CommunityGroup : null } });
       this.assertCurrent(true); return result;
     } catch (error) {
       const failure = error instanceof ApiError ? error : new ApiError(0, 'community_outcome_unknown', 'The change could not be confirmed.', true, true);
       if (!this.current()) { this.dispose(); throw this.changed(failure.originalEffectUnknown || failure.effectUnknown, failure.effectUnknown); }
+      this.recordCommandTarget(target, key);
       this.invalidate(target);
       if (!this.current()) throw this.changed(failure.originalEffectUnknown || failure.effectUnknown, failure.effectUnknown);
       if (generation === this.commandGeneration) this.publish({ ...this.state, command: { ...pending, status: 'error', intent: this.inspectIntent(key), error: viewError(failure) } });
       throw failure;
-    }
+    } finally { this.commandInFlight = false; }
   }
   private removalAvailable(retryKey?: string): void {
     this.invitationFence(retryKey);
@@ -949,6 +978,9 @@ class MountedCommunityGroupController implements CommunityGroupController {
     const growth = kind === 'growth_motion' || kind === 'finalize_growth';
     if (this.removalInFlight || intent?.state === 'pending')
       throw new ApiError(409, 'community_intent_in_flight', growth ? 'Wait for the original expansion.' : 'Wait for the original removal.', false, intent?.originalEffectUnknown ?? false);
+    const commandIntent = this.state.command.key ? this.resources.inspectIntent(this.state.command.key) : null;
+    if (this.commandInFlight || this.state.command.status === 'pending' || commandIntent?.state === 'pending')
+      throw new ApiError(409, 'community_intent_in_flight', 'Wait for the original change.', false, commandIntent?.originalEffectUnknown ?? false);
     if (intent?.state === 'unknown' && retryKey !== this.removalKey)
       throw new ApiError(409, growth ? 'community_growth_reconcile_required' : 'community_removal_reconcile_required',
         growth ? 'Retry the original expansion before starting another change.' : 'Retry the original removal before starting another change.', false, true);
@@ -1030,7 +1062,7 @@ class MountedCommunityGroupController implements CommunityGroupController {
   private invitationAvailable(retryKey?: string): void {
     this.removalAvailable(retryKey);
     const intent = this.state.command.key ? this.resources.inspectIntent(this.state.command.key) : null;
-    if (this.state.command.status === 'pending' || intent?.state === 'pending')
+    if (this.commandInFlight || this.state.command.status === 'pending' || intent?.state === 'pending')
       throw new ApiError(409, 'community_intent_in_flight', 'Wait for the original change.', false, intent?.originalEffectUnknown ?? false);
     if (intent?.state === 'unknown' && retryKey !== this.state.command.key)
       throw new ApiError(409, 'community_invitation_reconcile_required', 'Retry the original change before managing invitations.', false, true);
@@ -1117,7 +1149,7 @@ class MountedCommunityGroupController implements CommunityGroupController {
   private membershipAvailable(retryKey?: string): void {
     this.removalAvailable(retryKey);
     const intent = this.state.command.key ? this.resources.inspectIntent(this.state.command.key) : null;
-    if (this.state.command.status === 'pending' || intent?.state === 'pending')
+    if (this.commandInFlight || this.state.command.status === 'pending' || intent?.state === 'pending')
       throw new ApiError(409, 'community_intent_in_flight', 'Wait for the original change.', false, intent?.originalEffectUnknown ?? false);
     if (intent?.state === 'unknown' && retryKey !== this.state.command.key)
       throw new ApiError(409, 'community_membership_reconcile_required', 'Retry the original change before starting a membership change.', false, true);
@@ -1228,8 +1260,6 @@ class MountedCommunityGroupController implements CommunityGroupController {
   private growthAvailable(retryKey?: string): void {
     this.removalAvailable(retryKey);
     const intent = this.state.command.key ? this.resources.inspectIntent(this.state.command.key) : null;
-    if (this.state.command.status === 'pending' || intent?.state === 'pending')
-      throw new ApiError(409, 'community_intent_in_flight', 'Wait for the original change.');
     if (intent?.state === 'unknown' && retryKey !== this.state.command.key)
       throw new ApiError(409, 'community_growth_reconcile_required', 'Retry the original change before requesting expansion.', false, true);
   }

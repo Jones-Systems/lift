@@ -1714,3 +1714,206 @@ test('trailing splits marker without durations omits empty splits/coverage, bloc
   assert.ok(mixed.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits.0' && /fast/i.test(issue.fragment ?? '')));
   assert.ok(mixed.issues.some(issue => issue.code === 'metricConflict' && issue.fieldPath === 'items.0.splits.0'));
 });
+
+test('executeVoid retains unknown phase and pendingVoid when retryVoid receives originalEffectUnknown on non-5xx error', async () => {
+  const recorded = entry(write());
+  for (const retryFailure of [
+    { status: 409, code: 'stale_revision', originalEffectUnknown: true },
+    { status: 422, code: 'invalid_request', originalEffectUnknown: true },
+  ]) {
+    const calls = [];
+    const { consumer, keys } = personalConsumer(async (path, method, payload, key) => {
+      if (method !== 'POST') return recorded;
+      calls.push({ path, method, payload, key });
+      if (calls.length === 1) throw { status: 0, effectUnknown: true };
+      if (calls.length === 2) throw retryFailure;
+      return { ...recorded, status: 'voided', revision: recorded.revision + 1 };
+    });
+    await consumer.beginVoid(recorded.id);
+    await consumer.confirmVoid();
+    assert.equal(consumer.getState().voidIntent.phase, 'unknown', retryFailure.code);
+
+    await consumer.retryVoid();
+    const afterRetryFailure = consumer.getState();
+    assert.equal(afterRetryFailure.voidIntent.phase, 'unknown', retryFailure.code);
+    assert.equal(afterRetryFailure.voidIntent.error.code, retryFailure.code);
+    assert.equal(afterRetryFailure.voidIntent.error.originalEffectUnknown, true);
+    assert.deepEqual(afterRetryFailure.voidIntent.target, { id: recorded.id, expectedRevision: recorded.revision });
+    await assert.rejects(consumer.beginVoid(recorded.id), /void_intent_in_progress/);
+
+    await consumer.retryVoid();
+    assert.equal(consumer.getState().voidIntent.phase, 'voided', retryFailure.code);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(calls[0], calls[1]);
+    assert.deepEqual(calls[0], calls[2]);
+    assert.equal(keys(), 1);
+    await consumer.dispose();
+  }
+
+  // Known 409 without originalEffectUnknown still transitions to stale and clears pendingVoid.
+  const knownCalls = [];
+  const { consumer } = personalConsumer(async (_path, method, payload, key) => {
+    if (method !== 'POST') return recorded;
+    knownCalls.push({ payload, key });
+    throw { status: 409, code: 'stale_revision' };
+  });
+  await consumer.beginVoid(recorded.id);
+  await consumer.confirmVoid();
+  assert.equal(consumer.getState().voidIntent.phase, 'stale');
+  assert.equal(consumer.getState().voidIntent.error.originalEffectUnknown, undefined);
+  await assert.rejects(consumer.retryVoid(), /void_retry_unavailable/);
+  await consumer.dispose();
+});
+
+test('replaceDraftExercise drops replaced-item dot and bracket issues while preserving sibling and date issues', () => {
+  const runDraft = parse('I ran 56 minutes 6 mph 5 miles complete incremental splits 20 minutes 6 mph 5 miles');
+  const acked = runDraft.issues.reduce((current, issue) => d.resolveDraftIssue(current, issue.id,
+    { kind: 'acknowledged', code: 'approximateMetrics' }), confirm(runDraft));
+  const created = d.draftToActivityWrite(acked);
+  const saved = {
+    ...entry(created),
+    items: [
+      { ...created.items[0], id: 'run-0', snapshot: run },
+      { ...created.items[0], id: 'run-1', splits: undefined, splitCoverage: undefined, snapshot: run },
+    ],
+    acknowledgedIssues: [
+      { fieldPath: 'items[0]', code: 'approximateMetrics' },
+      { fieldPath: 'items[0].splits[0]', code: 'approximateMetrics' },
+      { fieldPath: 'items[0].splits', code: 'approximateMetrics' },
+      { fieldPath: 'items[1]', code: 'approximateMetrics' },
+    ],
+  };
+  const correction = d.draftFromEntry('account-generation-1', saved);
+  correction.issues.push(
+    { id: 'date-issue', fieldPath: 'date', code: 'dateConflict', blocking: true, message: 'Check date.' },
+    { id: 'dot-item-0', fieldPath: 'items.0.durationSeconds', code: 'durationMissing', blocking: true, message: 'Duration.' },
+    { id: 'dot-item-10', fieldPath: 'items.10.load', code: 'loadMissing', blocking: true, message: 'Item 10.' },
+    { id: 'bracket-item-10', fieldPath: 'items[10].splits[0]', code: 'metricConflict', blocking: true, message: 'Item 10 split.' },
+  );
+
+  const replaced = d.replaceDraftExercise(correction, 'run-0', 'replacement-item-0', chest);
+  assert.equal(replaced.candidate.items[0].id, 'replacement-item-0');
+  assert.deepEqual(
+    replaced.issues.map(issue => issue.fieldPath),
+    ['items[1]', 'date', 'items.10.load', 'items[10].splits[0]'],
+  );
+
+  // Also verify replacing index 1 does not collide with items.10 / items[10].
+  const replacedSecond = d.replaceDraftExercise(replaced, 'run-1', 'replacement-item-1', chest);
+  assert.deepEqual(
+    replacedSecond.issues.map(issue => issue.fieldPath),
+    ['date', 'items.10.load', 'items[10].splits[0]'],
+  );
+
+  // Single-item recorded run with split metric conflicts saves cleanly after replacing exercise and setting load.
+  const singleSaved = {
+    ...entry(created),
+    items: [{ ...created.items[0], snapshot: run }],
+  };
+  const singleCorrection = d.draftFromEntry('account-generation-1', singleSaved);
+  assert.equal(singleCorrection.issues.length, 3);
+  const singleReplaced = d.replaceDraftExercise(singleCorrection, singleCorrection.candidate.items[0].id, 'fresh-chest-0', chest);
+  assert.deepEqual(singleReplaced.issues, []);
+  const ready = confirm(d.setDraftLoad(singleReplaced, 'fresh-chest-0', { state: 'unknown', confirmed: true }));
+  const writeOut = d.draftToActivityWrite(ready);
+  assert.equal(writeOut.items[0].id, 'fresh-chest-0');
+  assert.deepEqual(writeOut.acknowledgedIssues, []);
+});
+
+test('selectCatalogExercise clears run-only issues on non-run switch while preserving real invalid values and sibling issues', async () => {
+  const speech = speechPort(), writes = [];
+  const { consumer } = personalConsumer(async (path, method, payload) => {
+    if (path === '/v1/activity/calendar') return configuredCalendar();
+    if (path === '/v1/activity/catalog') return { items: [chest, run], selectionUses: ['manual', 'nativeSpeech'] };
+    if (method === 'POST' && path === '/v1/activity/entries') {
+      writes.push(payload);
+      return { ...entry(payload), items: payload.items.map(item => ({ ...item, snapshot: chest })) };
+    }
+    throw new Error(`Unexpected ${method} ${path}`);
+  }, speech);
+  await consumer.loadCalendar();
+  await consumer.loadCatalog();
+
+  // 1) "I ran 20 pounds" creates run-only invalidValue on items.0.load + durationMissing on items.0.durationSeconds.
+  await consumer.beginSpeech({ capturedAt: '2026-10-09T03:59:00Z', timeZone: 'America/New_York', selectedDate: null }, 'en-US');
+  speech.emit({ state: 'review', isFinal: true, text: 'I ran 20 pounds' });
+  consumer.acceptTranscript('I ran 20 pounds');
+  const before = consumer.getState().draft.result;
+  assert.ok(before.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.durationSeconds'));
+  assert.ok(before.issues.some(issue => issue.code === 'invalidValue' && issue.fieldPath === 'items.0.load'));
+
+  consumer.selectCatalogExercise(before.candidate.items[0].id, chest.ref);
+  const after = consumer.getState().draft.result;
+  assert.deepEqual(after.issues, []);
+  consumer.confirmReview();
+  await consumer.save();
+  assert.equal(consumer.getState().draft.phase, 'saved');
+  assert.equal(writes.length, 1);
+
+  // 2) Switching item 0 from run to chest preserves item 1's run issues, split durationMissing, and bad-duration invalidValue.
+  await consumer.cancel();
+  await consumer.loadCalendar();
+  await consumer.loadCatalog();
+  await consumer.beginSpeech({ capturedAt: '2026-10-09T03:59:00Z', timeZone: 'America/New_York', selectedDate: null }, 'en-US');
+  speech.emit({ state: 'review', isFinal: true, text: 'I ran 25:75 minutes complete incremental splits; I ran' });
+  consumer.acceptTranscript('I ran 25:75 minutes complete incremental splits; I ran');
+  const multiBefore = consumer.getState().draft.result;
+  assert.ok(multiBefore.issues.some(issue => issue.code === 'invalidValue' && issue.fieldPath === 'items.0.durationSeconds'));
+  assert.ok(multiBefore.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(multiBefore.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.1.durationSeconds'));
+
+  consumer.selectCatalogExercise(multiBefore.candidate.items[0].id, chest.ref);
+  const multiAfter = consumer.getState().draft.result;
+  assert.ok(multiAfter.issues.some(issue => issue.code === 'invalidValue' && issue.fieldPath === 'items.0.durationSeconds'));
+  assert.ok(multiAfter.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(multiAfter.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.1.durationSeconds'));
+
+  // 3) Genuinely invalid load on items.0.load is NOT cleared when switching from run to chest.
+  await consumer.cancel();
+  await consumer.loadCalendar();
+  await consumer.loadCatalog();
+  await consumer.beginSpeech({ capturedAt: '2026-10-09T03:59:00Z', timeZone: 'America/New_York', selectedDate: null }, 'en-US');
+  speech.emit({ state: 'review', isFinal: true, text: 'I ran 20 pounds' });
+  consumer.acceptTranscript('I ran 20 pounds');
+  const invalidLoadDraft = consumer.getState().draft.result;
+  invalidLoadDraft.candidate.items[0].load = { state: 'knownValue', value: -5, unit: 'lb', basis: 'total' };
+  consumer.edit(invalidLoadDraft);
+  consumer.selectCatalogExercise(invalidLoadDraft.candidate.items[0].id, chest.ref);
+  const afterInvalidLoad = consumer.getState().draft.result;
+  assert.ok(!afterInvalidLoad.issues.some(issue => issue.code === 'durationMissing'));
+  assert.ok(afterInvalidLoad.issues.some(issue => issue.code === 'invalidValue' && issue.fieldPath === 'items.0.load'));
+
+  // 4) On a recorded entry edit (editTarget present), selectCatalogExercise drops replaced-item draftFromEntry conflicts while keeping sibling issues.
+  const runDraft = parse('I ran 56 minutes 6 mph 5 miles complete incremental splits 20 minutes 6 mph 5 miles');
+  const ackedRun = runDraft.issues.reduce((current, issue) => d.resolveDraftIssue(current, issue.id,
+    { kind: 'acknowledged', code: 'approximateMetrics' }), confirm(runDraft));
+  const createdRun = d.draftToActivityWrite(ackedRun);
+  const recordedTwo = {
+    ...entry(createdRun),
+    items: [
+      { ...createdRun.items[0], id: 'recorded-run-0', snapshot: run },
+      { ...createdRun.items[0], id: 'recorded-run-1', splits: undefined, splitCoverage: undefined, snapshot: run },
+    ],
+    acknowledgedIssues: [
+      { fieldPath: 'items[0]', code: 'approximateMetrics' },
+      { fieldPath: 'items[0].splits[0]', code: 'approximateMetrics' },
+      { fieldPath: 'items[0].splits', code: 'approximateMetrics' },
+      { fieldPath: 'items[1]', code: 'approximateMetrics' },
+    ],
+  };
+  const { consumer: editConsumer } = personalConsumer(async path => {
+    if (path === '/v1/activity/catalog') return { items: [chest, run], selectionUses: ['manual', 'nativeSpeech'] };
+    if (path === `/v1/activity/entries/${recordedTwo.id}`) return recordedTwo;
+    throw new Error(`Unexpected ${path}`);
+  });
+  await editConsumer.beginEntryEdit(recordedTwo.id);
+  await editConsumer.loadCatalog();
+  assert.equal(editConsumer.getState().draft.result.issues.length, 4);
+  editConsumer.selectCatalogExercise('recorded-run-0', chest.ref);
+  const afterEditReplace = editConsumer.getState().draft.result;
+  assert.notEqual(afterEditReplace.candidate.items[0].id, 'recorded-run-0');
+  assert.deepEqual(afterEditReplace.issues.map(issue => issue.fieldPath), ['items[1]']);
+  await editConsumer.dispose();
+
+  await consumer.dispose();
+});

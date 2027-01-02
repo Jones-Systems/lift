@@ -331,3 +331,94 @@ test('removeItem handles multi-digit indices without prefix collisions and remov
   const afterRemoveA = e.removeSplit(twoRuns, twoRuns.candidate.items[0].id, 'split-a0');
   assert.deepEqual(afterRemoveA.issues.map(issue => [issue.id, issue.fieldPath]), [['b-issue', 'items.1.splits.0']]);
 });
+
+test('removeSet drops orphaned metricConflict and removed-set issues, reindexes dot/bracket set paths, and preserves unreviewed speech', () => {
+  const parser = load('activity/drafts/parser.ts');
+  const speech = text => ({ reviewed: true, source: 'apple_on_device', sessionId: 'speech-1', locale: 'en-US', text });
+
+  // 1) Parsed 3 sets 8 reps conflict resolves cleanly when removing the last set.
+  const parsed = parser.parseReviewedActivity(speech('Press 3 sets 8 reps 75 pounds'), context, [exercise]);
+  assert.ok(parsed.issues.some(issue => issue.code === 'metricConflict' && issue.fieldPath === 'items.0.sets'));
+  const parsedAfterRemove = e.removeSet(parsed, parsed.candidate.items[0].id, parsed.candidate.items[0].sets[0].id);
+  assert.equal(parsedAfterRemove.candidate.items[0].sets, undefined);
+  assert.deepEqual(parsedAfterRemove.issues, []);
+  assert.deepEqual(e.reviewProblems(parsedAfterRemove), []);
+  assert.equal(write(parsedAfterRemove).items[0].reportedSetCount, 3);
+
+  // 2) Removing a set reindexes dot & bracket per-set paths, handles multi-digit indices, drops metricConflict when count matches, and isolates siblings.
+  const base = draft();
+  const item0Id = base.candidate.items[0].id;
+  base.candidate.items[0] = {
+    ...base.candidate.items[0],
+    load: { state: 'knownValue', value: 75, unit: 'lb', basis: 'total' },
+    reportedSetCount: 2,
+    sets: [
+      { id: 'set-0', repetitions: 8, load: { state: 'knownValue', value: 75, unit: 'lb', basis: 'total' } },
+      { id: 'set-1', repetitions: 8, load: { state: 'knownValue', value: 75, unit: 'lb', basis: 'total' } },
+      { id: 'set-2', repetitions: 6, load: { state: 'knownValue', value: 75, unit: 'lb', basis: 'total' } },
+    ],
+  };
+  base.candidate.items.push({
+    id: 'item-1',
+    exercise: { state: 'selected', ref: { ...exercise.ref }, snapshot: exercise },
+    load: { state: 'knownValue', value: 50, unit: 'lb', basis: 'total' },
+    reportedSetCount: 3,
+    sets: [{ id: 'other-set-0', repetitions: 10, load: { state: 'knownValue', value: 50, unit: 'lb', basis: 'total' } }],
+  });
+  base.issues.push(
+    { id: 'sets-conflict-dot', fieldPath: 'items.0.sets', code: 'metricConflict', blocking: true, message: 'Set count differs.' },
+    { id: 'sets-conflict-bracket', fieldPath: 'items[0].sets', code: 'metricConflict', blocking: true, message: 'Set count differs bracket.' },
+    { id: 'sets-speech', fieldPath: 'items.0.sets', code: 'unsupportedPhrase', blocking: true, message: 'Unreviewed speech on sets.' },
+    { id: 'set-0-issue', fieldPath: 'items.0.sets.0.load', code: 'loadMissing', blocking: true, message: 'Set 0 load.' },
+    { id: 'set-1-issue', fieldPath: 'items.0.sets.1.repetitions', code: 'invalidValue', blocking: true, message: 'Set 1 reps.' },
+    { id: 'set-2-bracket', fieldPath: 'items[0].sets[2].load', code: 'loadMissing', blocking: true, message: 'Set 2 load.' },
+    { id: 'set-10-issue', fieldPath: 'items.0.sets.10.load', code: 'loadMissing', blocking: true, message: 'Set 10 load.' },
+    { id: 'sibling-conflict', fieldPath: 'items.1.sets', code: 'metricConflict', blocking: true, message: 'Sibling conflict.' },
+    { id: 'sibling-set', fieldPath: 'items.1.sets.0.load', code: 'loadMissing', blocking: true, message: 'Sibling set.' },
+  );
+
+  // Removing set-0 leaves 2 sets === reportedSetCount (2): drops metricConflict on items.0.sets & items[0].sets, keeps unsupportedPhrase.
+  const afterRemoveFirst = e.removeSet(base, item0Id, 'set-0');
+  assert.deepEqual(
+    afterRemoveFirst.issues.map(issue => [issue.id, issue.fieldPath]),
+    [
+      ['sets-speech', 'items.0.sets'],
+      ['set-1-issue', 'items.0.sets.0.repetitions'],
+      ['set-2-bracket', 'items[0].sets[1].load'],
+      ['set-10-issue', 'items.0.sets.9.load'],
+      ['sibling-conflict', 'items.1.sets'],
+      ['sibling-set', 'items.1.sets.0.load'],
+    ],
+  );
+
+  // 3) When remainingSets > 0 and remainingSets !== reportedSetCount, metricConflict stays.
+  const stillConflicting = e.clone(base);
+  stillConflicting.candidate.items[0].reportedSetCount = 4;
+  const afterRemoveStillConflicting = e.removeSet(stillConflicting, item0Id, 'set-0');
+  assert.ok(afterRemoveStillConflicting.issues.some(issue => issue.id === 'sets-conflict-dot'));
+  assert.ok(afterRemoveStillConflicting.issues.some(issue => issue.id === 'sets-conflict-bracket'));
+});
+
+test('addSet resolves sets metricConflict when set count reaches reportedSetCount while preserving speech and sibling issues', () => {
+  const parser = load('activity/drafts/parser.ts');
+  const speech = text => ({ reviewed: true, source: 'apple_on_device', sessionId: 'speech-1', locale: 'en-US', text });
+
+  let serial = 0;
+  const key = () => `added-set-${++serial}`;
+  const parsed = parser.parseReviewedActivity(speech('Press 3 sets 8 reps 75 pounds'), context, [exercise]);
+  const itemId = parsed.candidate.items[0].id;
+  parsed.issues.push(
+    { id: 'sets-speech', fieldPath: 'items.0.sets', code: 'unsupportedPhrase', blocking: true, message: 'Keep speech.' },
+    { id: 'sibling-conflict', fieldPath: 'items.1.sets', code: 'metricConflict', blocking: true, message: 'Keep sibling.' },
+  );
+
+  // 1 -> 2 sets: still !== 3, metricConflict remains.
+  const twoSets = e.addSet(parsed, itemId, key);
+  assert.ok(twoSets.issues.some(issue => issue.code === 'metricConflict' && issue.fieldPath === 'items.0.sets'));
+
+  // 2 -> 3 sets: === reportedSetCount (3), metricConflict on items.0.sets is dropped; speech and sibling survive.
+  const threeSets = e.addSet(twoSets, itemId, key);
+  assert.ok(!threeSets.issues.some(issue => issue.code === 'metricConflict' && issue.fieldPath === 'items.0.sets'));
+  assert.ok(threeSets.issues.some(issue => issue.id === 'sets-speech'));
+  assert.ok(threeSets.issues.some(issue => issue.id === 'sibling-conflict'));
+});

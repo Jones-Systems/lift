@@ -46,6 +46,31 @@ function remapRemovedSplitPath(issue: DraftResult['issues'][number], itemIndex: 
   const replacement = splitMatch[1] !== undefined ? `.splits.${splitIndex - 1}` : `.splits[${splitIndex - 1}]`;
   return itemMatch[0] + replacement + tail.slice(splitMatch[0].length);
 }
+function isExactSetsPath(tail: string): boolean {
+  return tail === '.sets';
+}
+function remapRemovedSetPath(
+  issue: DraftResult['issues'][number],
+  itemIndex: number,
+  removedSetIndex: number,
+  remainingSets: number,
+  reportedSetCount: number | undefined,
+): string | null {
+  const itemMatch = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(issue.fieldPath);
+  if (!itemMatch || Number(itemMatch[1] ?? itemMatch[2]) !== itemIndex) return issue.fieldPath;
+  const tail = issue.fieldPath.slice(itemMatch[0].length);
+  if (isExactSetsPath(tail) && issue.code === 'metricConflict'
+    && (remainingSets === 0 || (reportedSetCount !== undefined && remainingSets === reportedSetCount))) {
+    return null;
+  }
+  const setMatch = /^\.sets(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(tail);
+  if (!setMatch) return issue.fieldPath;
+  const setIndex = Number(setMatch[1] ?? setMatch[2]);
+  if (setIndex === removedSetIndex) return null;
+  if (setIndex < removedSetIndex) return issue.fieldPath;
+  const replacement = setMatch[1] !== undefined ? `.sets.${setIndex - 1}` : `.sets[${setIndex - 1}]`;
+  return itemMatch[0] + replacement + tail.slice(setMatch[0].length);
+}
 
 export function invalidateReview(result: DraftResult, dateAffected = false): DraftResult {
   return { ...result, candidate: { ...result.candidate, performedConfirmed: false,
@@ -101,8 +126,29 @@ export function removeItem(result: DraftResult, id: string): DraftResult {
   }), ['items']);
 }
 export function addSet(result: DraftResult, itemId: string, issueKey: () => string): DraftResult {
+  const itemIndex = result.candidate.items.findIndex(item => item.id === itemId);
+  if (itemIndex < 0) throw new Error('draft_item_unavailable');
   const id = freshId(result, issueKey);
-  return changeItem(result, itemId, item => ({ ...item, sets: [...(item.sets ?? []), { id, load: { state: 'missing' } }] }), 'sets');
+  return editDraft(result, current => {
+    let nextSets = 0;
+    let reportedSetCount: number | undefined;
+    const items = current.candidate.items.map(item => {
+      if (item.id !== itemId) return item;
+      const sets: DraftSet[] = [...(item.sets ?? []), { id, load: { state: 'missing' } }];
+      nextSets = sets.length;
+      reportedSetCount = item.reportedSetCount;
+      return { ...item, sets };
+    });
+    const issues = reportedSetCount !== undefined && nextSets === reportedSetCount
+      ? current.issues.filter(issue => {
+        if (issue.code !== 'metricConflict') return true;
+        const itemMatch = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(issue.fieldPath);
+        if (!itemMatch || Number(itemMatch[1] ?? itemMatch[2]) !== itemIndex) return true;
+        return !isExactSetsPath(issue.fieldPath.slice(itemMatch[0].length));
+      })
+      : current.issues;
+    return { ...current, candidate: { ...current.candidate, items }, issues };
+  }, [`items.${itemIndex}.sets`]);
 }
 export function changeSet(result: DraftResult, itemId: string, setId: string, change: (set: DraftSet) => DraftSet): DraftResult {
   return changeItem(result, itemId, item => {
@@ -111,11 +157,26 @@ export function changeSet(result: DraftResult, itemId: string, setId: string, ch
   }, 'sets');
 }
 export function removeSet(result: DraftResult, itemId: string, setId: string): DraftResult {
-  return changeItem(result, itemId, item => {
-    const sets = item.sets?.filter(set => set.id !== setId);
-    const next = { ...item }; delete next.sets;
-    return sets?.length ? { ...next, sets } : next;
-  }, 'sets');
+  const itemIndex = result.candidate.items.findIndex(item => item.id === itemId);
+  if (itemIndex < 0) throw new Error('draft_item_unavailable');
+  const removedSetIndex = result.candidate.items[itemIndex].sets?.findIndex(set => set.id === setId) ?? -1;
+  return editDraft(result, current => {
+    let remainingSets = 0;
+    let reportedSetCount: number | undefined;
+    const items = current.candidate.items.map(item => {
+      if (item.id !== itemId) return item;
+      const sets = item.sets?.filter(set => set.id !== setId);
+      remainingSets = sets?.length ?? 0;
+      reportedSetCount = item.reportedSetCount;
+      const next = { ...item }; delete next.sets;
+      return sets?.length ? { ...next, sets } : next;
+    });
+    const issues = removedSetIndex < 0 ? current.issues : current.issues.flatMap(issue => {
+      const fieldPath = remapRemovedSetPath(issue, itemIndex, removedSetIndex, remainingSets, reportedSetCount);
+      return fieldPath === null ? [] : [{ ...issue, fieldPath }];
+    });
+    return { ...current, candidate: { ...current.candidate, items }, issues };
+  }, [`items.${itemIndex}.sets`]);
 }
 export function addSplit(result: DraftResult, itemId: string, issueKey: () => string): DraftResult {
   const id = freshId(result, issueKey);
