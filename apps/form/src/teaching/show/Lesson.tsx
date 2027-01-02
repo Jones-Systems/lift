@@ -9,7 +9,8 @@ import type { Facts, Params } from '../../whole/core/types';
 import { Arrive, Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
-import { HURT, HURT_SHORT, MuscleKey, OFTEN } from '../base/parts';
+import { DRAFT, HURT, HURT_SHORT, MuscleKey, OFTEN } from '../base/parts';
+import { Veil } from '../base/Veil';
 import { isDone, nextLesson, notesOf, useLessons, type NoteOf } from '../core/keep';
 import { cueFor, lessonOf, type Beat, type Lesson as Taught } from '../core/lessons';
 import { Beside, Live } from './Body';
@@ -32,7 +33,7 @@ const howFar = (share: number) => where(share, { low: 'The start', mid: 'On the 
 const sayLife = (s: Facts, l: Taught) => { for (const id of l.moves) { const life = lifeFor(s, id); if (life.from === 'reason') return `${reasonTitle(life.reason!)}: ${life.words.charAt(0).toLowerCase()}${life.words.slice(1)}`; } return null; };
 
 export function Lesson({ p }: { p: Params }) {
-  const l = lessonOf(p.lesson), chair = p.from === 'check' && !!l.gentler, { kept, keep, due, leaveAt, finish, hurts, close } = useLessons(), { say, go: open } = useForm(), list = useMemo(() => parts(l), [l]), { calm } = useLook(), on = useShowing(), [again] = useState(() => isDone(kept, l.id) && !!cueFor(l));
+  const l = lessonOf(p.lesson), chair = p.from === 'check' && !!l.gentler, { kept, keep, due, leaveAt, finish, hurts, close } = useLessons(), { say, go: open } = useForm(), list = useMemo(() => parts(l), [l]), { c, calm, palette } = useLook(), on = useShowing(), [again] = useState(() => isDone(kept, l.id) && !!cueFor(l));
   const [i, setI] = useState(() => opensAt(l, p.part) ?? (p.part !== 'stop' && kept.at?.id === l.id ? Math.min(Math.max(0, kept.at.step), list.length - 2) : 0)), [turn, setTurn] = useState<Turn>(TURNS[p.part] ?? 'ready'), [easy, setEasy] = useState(chair), [said, setSaid] = useState<Said>({}), [zone, setZone] = useState<Zone | null>(null), part = list[i];
   // Some lessons aren't for everyone. Those say so, in full, before the person shows anything.
   const [told, setTold] = useState(!l.stopFirst || opensAt(l, p.part) !== null);
@@ -49,7 +50,7 @@ export function Lesson({ p }: { p: Params }) {
   const move = useMove({ key: `${l.id}-${String(part)}-${turn === 'doing'}`, show: beat.show, calm, plays: part !== 'move' && seen.is !== 'none', nudges: part === 'move' && told, pace: part === 'now' ? k.slower : k.slow, on: on && seen.is !== 'none', first: pair && isBoth(beat.show) ? 'left' : 'right' }), { face, turn: look } = useFaces(beat), led = part === 'move' || (step !== null && l.pull?.show === beat.show);
   const { rounds, stop } = move; useEffect(() => { if (part === 'end' && rounds >= k.ends) stop(); }, [part, rounds, stop]);
   const spoken = part === 'move' ? (x: number) => where(x, pull) : howFar, shared: Shared = { l, next, back, move, zone: setZone, beat, look }, hurt = () => { hurts(l.id); open('lesson-help', { lesson: l.id, hurt: '1' }); }, skip = () => done({ answer: 'skip' });
-  const reading = !told || (part === 'now' && turn === 'ready');
+  const closeColor = palette === 'day' ? tone.aqua : c.stage, reading = !told || (part === 'now' && turn === 'ready');
   return <View testID={part === 'end' ? 'lesson-end' : 'lesson'} style={{ flex: 1 }}><Behind seen={seen} stop={reading} zone={zone} />
     <Person seen={seen} zone={zone} move={move} beat={beat} at={led ? pull.at : undefined} word={led ? pull.word : undefined} say={spoken} face={pair ? undefined : face} second={pair?.b} />
     {!told ? <Stop l={l} first again={false} onStart={() => setTold(true)} onSkip={() => { finish(l.id, { answer: 'skip' }); close(); }} />
@@ -57,7 +58,7 @@ export function Lesson({ p }: { p: Params }) {
       : step !== null ? <Step key={step} {...shared} n={step} seen={seen} />
       : turn === 'ready' ? <Stop l={l} back={back} again={again} onStart={() => setTurn(again ? 'focus' : 'doing')} onSkip={skip} /> : turn === 'focus' ? <Focus l={l} back={() => setTurn('ready')} onStart={() => setTurn('doing')} /> : turn === 'doing' ? <Doing {...shared} easy={easy} setEasy={setEasy} back={() => setTurn('ready')} next={() => setTurn('noticed')} onHurt={hurt} onSkip={skip} />
       : <Noticed l={l} back={() => setTurn('doing')} onDone={done} onHurt={hurt} onSkip={skip} />}
-    <Top at={i} of={list.length} bars={told && part !== 'end'} onClose={leave} />
+    {seen.is === 'close' ? <Veil color={closeColor} /> : null}<Top at={i} of={list.length} bars={told && part !== 'end'} onClose={leave} />
   </View>;
 }
 /** What every part is given. */
@@ -122,7 +123,7 @@ function Stop({ l, first, again, back, onStart, onSkip }: { l: Taught; /** Befor
   return <><View style={{ height: top + size.target + (tight ? space.s8 : space.s48) }} />
     <ScrollView ref={read.scroller} testID="now-scroll" onLayout={(e) => read.measure({ high: e.nativeEvent.layout.height })} onScroll={(e) => read.measure({ y: e.nativeEvent.contentOffset.y })} scrollEventThrottle={32} style={styles.fill} contentContainerStyle={styles.stop}><Txt role={roomy ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{first ? 'Is this one for you?' : 'Before you try'}</Txt>
       <View testID="stop-line" onLayout={(e) => { const { y, height } = e.nativeEvent.layout; read.measure({ end: y + height }); }} style={styles.stopLines}>{stopLines(l).map((x) => <View key={x} style={styles.stopRow}><View style={styles.stopEdge} /><Txt role={tight ? 'body' : 'bodyStrong'} style={styles.fill}>{x}</Txt></View>)}</View>
-      <Tap testID="lesson-help" label="When to get help" onPress={() => go('lesson-help', { lesson: l.id })} style={styles.help}><Txt role="bodyStrong" tone="action">When to get help</Txt><Icon name="chevron-right" tone="action" box={size.iconSmall} /></Tap></ScrollView>
+      <Tap testID="lesson-help" label="When to get help" onPress={() => go('lesson-help', { lesson: l.id })} style={styles.help}><Txt role="bodyStrong" tone="action">When to get help</Txt><Icon name="chevron-right" tone="action" box={size.iconSmall} /></Tap><Txt role="meta">{DRAFT}</Txt></ScrollView>
     <Foot back={back} under={<Leave onSkip={onSkip} />}><Button testID="start" label={!read.all ? 'Read on' : first ? 'Start' : again ? 'Next' : 'I’m ready'} onPress={() => (read.all ? onStart() : read.on())} style={styles.fill} /></Foot></>;
 }
 /** Whether the whole stop line has been in view. Nobody is sent off to try something before it has. */

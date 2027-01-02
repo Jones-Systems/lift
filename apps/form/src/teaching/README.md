@@ -17,7 +17,7 @@ Four ways to teach people how to move, each inside the whole app. Open with `?ga
 - **They open from** the panel, a check's result (`open(id, { from: 'check' })`), a movement or a set, and Learn. Closing goes back to where you were.
 - **No panel** on hold, during a workout, or on the first day back after two weeks or more.
 - Never say that a difference, a posture or a way of moving causes pain or injury. Never color a side as weak or show a target angle. 
-- **"Pain, unwell or unsteady" shuts that lesson for the day.** `base/Left.tsx` stands in front of every version's lesson, so going back, closing and opening it again, a check or a set can't lead to another try, a cue or an easier way. In a workout the clock waits too. Lists say "Left for today".
+- **"Pain, unwell or unsteady" shuts that lesson for the day.** `base/Left.tsx` stands in front of every version's lesson, so going back, closing and opening it again, a check or a set can't lead to another try, a cue or an easier way. In a workout the clock waits too, and going on means the next movement, never another set of the one that hurt. Lists leave out the line to remember, and say "Left for today".
 - A cue shows only on the movements it fits (`cueOn`). Every help card is a stand-in and says so on the screen.
 
 ## Files
