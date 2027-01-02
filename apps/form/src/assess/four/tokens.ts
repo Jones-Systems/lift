@@ -12,13 +12,13 @@ export const quiet: Letters = {
 /** The thin white line between two pictures. */
 export const GAP = 3;
 /** How much of the screen's height the pictures take. */
-export const share = { tall: 0.53, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.4, holdShort: 0.38, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
+export const share = { tall: 0.53, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.4, holdShort: 0.32, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
 export const at = {
   pair: { gap: GAP }, halfWide: { flex: 1, minWidth: 0 }, full: { width: '100%', height: '100%' },
   round: { width: 44, height: 44, borderRadius: 22 }, top: { left: 14, right: 14 }, count: { minHeight: 32, borderRadius: 16, paddingHorizontal: 12 },
   body: { paddingTop: 20, gap: 10 }, foot: { paddingTop: 12, gap: 8 }, caption: { paddingTop: 10, paddingHorizontal: 14, gap: 1 },
   tile: { height: 132 }, tileShort: { height: 100 }, tileRow: { width: 104, height: 104 }, tileWords: { paddingTop: 8, paddingHorizontal: 8, paddingBottom: 10 }, tiles: { gap: GAP }, tickSpot: { top: 8, right: 8, width: 28, height: 28, borderRadius: 14 }, edge: { borderWidth: 3 },
-  digits: { fontSize: 190, lineHeight: 190, letterSpacing: -10 }, digitsShort: { fontSize: 120, lineHeight: 122, letterSpacing: -6 }, stop: { minHeight: 84, borderRadius: 42 }, stopShort: { minHeight: 64, borderRadius: 32 },
+  digits: { fontSize: 190, lineHeight: 190, letterSpacing: -10 }, digitsShort: { fontSize: 104, lineHeight: 106, letterSpacing: -6 }, stop: { minHeight: 84, borderRadius: 42 }, stopShort: { minHeight: 64, borderRadius: 32 },
   rowPair: { width: 124, height: 92, borderRadius: 20 }, step: { width: 22 }, door: { paddingHorizontal: 16, paddingTop: 14, gap: 6 }, doorButton: { paddingHorizontal: 8 },
   reply: { minHeight: 76, borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12, gap: 2 }, replyNarrow: { paddingHorizontal: 8, minHeight: 96, alignItems: 'center' }, part: { minHeight: 46, borderRadius: 23, paddingHorizontal: 18 }, person: 300, way: { paddingHorizontal: 6 },
   signs: { borderBottomLeftRadius: 36, borderBottomRightRadius: 36 }, band: { minHeight: 104 }, bandPic: { width: 190, alignSelf: 'stretch' }, bandPicRoomy: { width: 120, alignSelf: 'stretch' },

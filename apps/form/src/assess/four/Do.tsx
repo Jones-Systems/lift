@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import type { Place } from '../../whole/core/care';
-import { Button, Icon, Row, Slide, Tap, Txt } from '../../whole/kit';
+import { Button, Buttons, Icon, Row, Slide, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Amount } from '../Amount';
 import { AFTER, places, warnings } from '../before';
@@ -101,13 +101,15 @@ export function Do({ p }: { p: Params }) {
     </Screen>;
   }
 
+  // On a small phone the two stand beside each other, so the numbers stay in view.
+  const saying = (label: string, yes: () => void, no: () => void) => { const beside = short && !roomy, one = <Button key="yes" fill={beside} testID="answer-next" label={label} onPress={yes} />, two = <Button key="no" fill={beside} kind="quiet" testID="answer-unsure" label="Not sure" style={unsure} onPress={no} />; return beside ? <Buttons>{[two, one]}</Buttons> : <>{one}{two}</>; };
   // Seconds, or inches from their own tape measure. The camera gives neither.
   if (step === 'tape' || (step === 'answer' && check.sided)) {
     const tape = step === 'tape', from = tape ? TAPE.from : check.count!.from, max = tape ? TAPE.max : check.count!.max, value = (x: Side) => (typeof given[x] === 'number' ? Number(given[x]) : from), change = (x: Side, to: number) => setGiven((g) => ({ ...g, left: value('left'), right: value('right'), [x]: to })), offer = cameraOffers[id];
     const film = (x: Side) => <AnswerShot near={id !== 'side'} check={id} side={x} who={who} answer={tape ? value(x) : max} phase={tape ? undefined : 0.4} />;
-    return <Screen {...frame} testID={tape ? 'check-tape' : 'check-answer'} title={tape ? TAPE.ask.replace('@ ', '') : 'Your left and your right'} line={tape ? 'Measure at the last place your knee still touched.' : cam && 'unsure' in offer ? offer.unsure : 'Change a number if it’s off.'} high={roomy || short ? low : mid} tight
+    return <Screen {...frame} testID={tape ? 'check-tape' : 'check-answer'} title={tape ? TAPE.ask.replace('@ ', '') : 'Your left and your right'} line={tape ? (short ? undefined : 'Measure at the last place your knee still touched.') : cam && 'unsure' in offer ? offer.unsure : 'Change a number if it’s off.'} high={roomy || short ? low : mid} tight
       pictures={<><Duo high={roomy || short ? low : mid} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
-      footer={<><Button testID="answer-next" label="That’s right" onPress={() => { setGiven((g) => ({ ...g, left: value('left'), right: value('right') })); to('after'); }} /><Button kind="quiet" testID="answer-unsure" label="Not sure" style={unsure} onPress={() => { setGiven((g) => ({ ...g, ...neither })); to('after'); }} /></>}>
+      footer={saying('That’s right', () => { setGiven((g) => ({ ...g, left: value('left'), right: value('right') })); to('after'); }, () => { setGiven((g) => ({ ...g, ...neither })); to('after'); })}>
       <View style={roomy ? styles.under : styles.beside}>{(['left', 'right'] as const).map((x) => <View key={x} style={[styles.amount, !roomy && styles.fill]}><Txt role="bodyStrong" style={styles.mid}>{cap(x)}</Txt><Amount testID={`sec-${x}`} label={`${tape ? 'Inches' : 'Seconds'}, ${x}`} value={value(x)} unit={tape ? 'inches' : 'seconds'} max={max} onChange={(n) => change(x, n)} /></View>)}</View></Screen>;
   }
 
@@ -115,7 +117,7 @@ export function Do({ p }: { p: Params }) {
     const offer = cameraOffers[id], start = cam && 'count' in offer ? offer.count : check.count!.from, value = typeof given.count === 'number' ? given.count : start, on = (count: number | 'unsure') => { setGiven((g) => ({ ...g, count })); to(check.hands ? 'hands' : count === 'unsure' ? 'after' : 'effort'); };
     return <Screen {...frame} testID="check-answer" title={askOf(check)} line={cam ? ('count' in offer ? 'Estimated. Check it before you save.' : offer.unsure) : undefined} high={roomy || short ? low : high}
       pictures={<On tone={tone}><Duo high={roomy || short ? low : high} wide={wide}><Shot id={seen(s, who, id)} who={who} phase={0} /><Shot id={seen(s, who, id)} who={who} phase={0.5} /></Duo>{cam ? <Sample /> : null}</On>}
-      footer={<><Button testID="answer-next" label="Save" onPress={() => on(value)} /><Button kind="quiet" testID="answer-unsure" label="Not sure" style={unsure} onPress={() => on('unsure')} /></>}>
+      footer={saying('Save', () => on(value), () => on('unsure'))}>
       <View style={styles.amountOne}><Amount testID="count" label={askOf(check)} value={value} unit={id === 'chair' ? 'times' : 'push-ups'} max={check.count!.max} onChange={(count) => setGiven((g) => ({ ...g, count }))} /></View></Screen>;
   }
 

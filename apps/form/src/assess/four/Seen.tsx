@@ -45,7 +45,7 @@ export function Seen({ p }: { p: Params }) {
         {again ? <Button kind="quiet" small testID="seen-do" label="Do this one" onPress={() => go('check-do', { id })} style={styles.start} /> : null}
         {known ? <Txt role="meta" tone="soft">{checkById[id].sided && said.left !== said.right ? BOTH_SIDES : i % 2 ? ONE_TRY : NOT_A_GRADE}</Txt> : null}</View></Arrive>
     </ScrollView>
-    <View style={[styles.foot, { paddingBottom: spot.bottom }]}><Buttons><Button fill={!roomy} kind="quiet" testID="seen-on" label="Next one" spoken={`Next, ${next.name}`} onPress={() => setId(next.id)} /><Button fill={!roomy} testID="seen-next" label={k.applied ? 'Your plan' : 'Your new plan'} onPress={() => go('check-plan')} /></Buttons></View></View>;
+    <View style={[styles.foot, { paddingBottom: spot.bottom }]}><Buttons><Button fill={!roomy} kind="quiet" testID="seen-on" label="Next one" spoken={`Next, ${next.name}`} onPress={() => setId(next.id)} /><Button fill={!roomy} testID="seen-next" label={k.applied || short ? 'Your plan' : 'Your new plan'} onPress={() => go('check-plan')} /></Buttons></View></View>;
 }
 /** One check, close up. */
 export function One({ p }: { p: Params }) {
