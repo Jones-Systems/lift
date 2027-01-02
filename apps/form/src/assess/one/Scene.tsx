@@ -12,13 +12,13 @@ import { at, floor, sized, time } from './tokens';
 type Props = {
   testID: string; /** What kind of check this is, which colors the floor. */ wash?: Check['kind']; onBack?: () => void; /** A quiet word at the top right. */ end?: { label: string; onPress: () => void; testID?: string }; /** Beside Back: how far along. */ beside?: string;
   /** The line of time, under the top row. */ line?: ReactNode; kicker?: string; /** The one line. */ say: string; /** A whole sentence, so a size smaller. */ sentence?: boolean; more?: string; /** Takes the place of the words. */ count?: ReactNode;
-  /** The person. Omitted, the words take the room. */ person?: ReactNode; /** Lying down takes less height. */ flat?: boolean; /** Small, to leave room for answers. */ aside?: boolean; /** In the corner of the person's room. */ corner?: ReactNode;
+  /** The person. Omitted, the words take the room. */ person?: ReactNode; /** Lying down takes less height. */ flat?: boolean; /** Two people side by side. */ pair?: boolean; /** Small, to leave room for answers. */ aside?: boolean; /** In the corner of the person's room. */ corner?: ReactNode;
   children?: ReactNode; /** Always in reach at the bottom. */ foot?: ReactNode; /** A second, quieter way on. With large text it scrolls, so the person keeps their room. */ also?: ReactNode; /** With large text everything scrolls, so nothing can be agreed to unread. */ flow?: boolean; /** Changes when the words do, so they arrive again. */ beat?: string;
 };
-export function Scene({ testID, wash = 'strength', onBack, end, beside, line, kicker, say, sentence, more, count, person, flat, aside, corner, children, foot: pinned, also, flow, beat }: Props) {
+export function Scene({ testID, wash = 'strength', onBack, end, beside, line, kicker, say, sentence, more, count, person, flat, pair, aside, corner, children, foot: pinned, also, flow, beat }: Props) {
   const styles = useStyles(), { scale, short, calm, roomy, width } = useLook(), { height } = useWindowDimensions(), { top, bottom } = useSpot(), scroll = useRef<ScrollView>(null);
   const tiny = height < 600, apart = roomy || tiny, loose = flow && (roomy || short), foot = loose ? null : pinned;
-  const [room, setRoom] = useState<{ y: number; h: number } | null>(null), tall = Math.min(width * (flat ? at.flat : at.tall), height * (short ? 0.5 : 0.56));
+  const [room, setRoom] = useState<{ y: number; h: number } | null>(null), tall = Math.min(width * (flat ? at.flat : pair ? at.pair : at.tall), height * (short ? 0.5 : 0.56));
   const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = tiny ? (aside ? at.leastTiny : at.leastShort) : aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
   const placed = (e: LayoutChangeEvent) => { const { y, height: h } = e.nativeEvent.layout; setRoom((was) => (was && Math.abs(was.y - y) < 1 && Math.abs(was.h - h) < 1 ? was : { y, h })); };
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [beat]);

@@ -26,8 +26,8 @@ export function Results({ p }: { p: Params }) {
   const list = c.results, [i, setI] = useState(p.step === 'all' ? list.length : Math.max(0, list.findIndex((r) => r.id === p.id))), r = list[i], end = { label: 'See all', testID: 'see-all', onPress: () => setI(list.length) };
   if (r) {
     const said = c.said[r.id], check = checkById[r.id], known = said?.state === 'done', two = known && check.sided && r.id !== 'shoulders', flat = figureOf(s, r.id).startsWith('check-side'), one = (side: Side) => <Lead id={figureOf(s, r.id, side)} mode={known ? 'holds' : 'starts'} peak={poseFor(r.id, said?.[side])} label={`${check.name}, ${side} side`} />;
-    const person = two ? <View style={flat ? styles.over : styles.beside}>{(['left', 'right'] as const).map((side) => <View key={side} style={at.grow}>{one(side)}</View>)}</View> : one('left');
-    return <Scene testID="check-results" aside={short} wash={check.kind} beat={r.id} onBack={() => (i ? setI(i - 1) : back())} beside={r.name} end={end} line={<CheckLine of={list.length} done={i + 1} />} person={<View key={r.id} style={at.grow}>{person}</View>} say={wordsOf(c, r, steady)} sentence
+    const person = two ? <View style={flat ? styles.over : styles.beside}>{(['left', 'right'] as const).map((side) => <View key={side} style={flat ? at.grow : side === 'left' ? styles.leftOne : styles.rightOne}>{one(side)}</View>)}</View> : one('left');
+    return <Scene testID="check-results" aside={short} wash={check.kind} beat={r.id} onBack={() => (i ? setI(i - 1) : back())} beside={r.name} end={end} line={<CheckLine of={list.length} done={i + 1} />} pair={two && !flat} person={<View key={r.id} style={at.grow}>{person}</View>} say={wordsOf(c, r, steady)} sentence
       foot={<Main label={i === list.length - 1 ? 'All together' : 'Next'} testID="result-next" onPress={() => setI(i + 1)} />}>
       {known && check.sided ? <Both id={r.id} said={said} middle={!flat && two} /> : known && said.effort ? <Txt tone="soft" style={sized('side', scale)}>{sayOne(r.id, said)}</Txt> : null}</Scene>;
   }
@@ -82,7 +82,7 @@ export function Scan({ p }: { p: Params }) {
 }
 
 const useStyles = makeStyles(({ c, roomy }) => ({
-  beside: { flex: 1, flexDirection: 'row' }, over: { flex: 1 }, part: { gap: space.s12, paddingTop: space.s12 }, was: { flexDirection: 'row' },
+  beside: { flex: 1 }, leftOne: { position: 'absolute', top: 0, bottom: 0, ...at.leftOne }, rightOne: { position: 'absolute', top: 0, bottom: 0, ...at.rightOne }, over: { flex: 1 }, part: { gap: space.s12, paddingTop: space.s12 }, was: { flexDirection: 'row' },
   row: { ...at.row, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, change: { ...at.changeRow, paddingHorizontal: space.s12, marginHorizontal: -space.s12 }, picked: { backgroundColor: c.panel }, keep: { paddingLeft: roomy ? 0 : at.rowPic, paddingBottom: space.s8, alignItems: 'flex-start' },
   ends: { flexDirection: 'row', justifyContent: 'space-between' }, length: { flexDirection: roomy ? 'column' : 'row', justifyContent: 'space-between', alignItems: roomy ? 'flex-start' : 'center' },
 }));
