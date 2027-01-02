@@ -336,6 +336,8 @@ export type RepAnalysis = Rep & {
   /** Share of this rep's frames in which the joints the lift needs are seen. */
   coverage: number;
   measures: RepMeasures;
+  /** The rep's one fixed upright line through mid-foot (0 to 1 across the picture), for drawing. Never judged by itself. */
+  centreLineX: number | null;
   bar: RepBarMetrics | null;
   velocity: RepVelocity;
   checks: RepCheck[];
@@ -381,8 +383,6 @@ export type LiftSetAnalysis = {
     | { status: 'withheld'; bestMeanMps: null; lastMeanMps: null; lossPct: null; reason: WithheldReason };
   /** Lean the engine expected at the bottom for these proportions, and the most it accepts (squat only). */
   leanEnvelope: { expectedDeg: number; maxDeg: number; referenceMaxDeg: number } | null;
-  /** The one fixed upright line through mid-foot for the set (0 to 1 across the picture), for drawing. Never judged by itself. */
-  centreLineX: number | null;
 };
 
 // Bar path -------------------------------------------------------------------------------------

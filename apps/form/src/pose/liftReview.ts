@@ -892,13 +892,13 @@ function levelledBar(track: readonly BarTrackPoint[], aspectRatio: number, rollD
   });
 }
 
-function emptyAnalysis(base: Omit<LiftSetAnalysis, 'reps' | 'checks' | 'abstained' | 'bar' | 'velocity' | 'leanEnvelope' | 'centreLineX'>,
+function emptyAnalysis(base: Omit<LiftSetAnalysis, 'reps' | 'checks' | 'abstained' | 'bar' | 'velocity' | 'leanEnvelope'>,
   reason: WithheldReason): LiftSetAnalysis {
   return {
     ...base, abstained: reason, reps: [], checks: LIFT_CHECKS[base.exercise].map(id => withheldCheck(id, reason)),
     bar: { source: null, coverage: 0, track: [], segments: [] },
     velocity: { status: 'withheld', bestMeanMps: null, lastMeanMps: null, lossPct: null, reason },
-    leanEnvelope: null, centreLineX: null,
+    leanEnvelope: null,
   };
 }
 
@@ -948,12 +948,11 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
     unknownRollDeg: rollDeg === null ? CLOSE_CALL_UNKNOWN_ROLL_DEG : 0,
   };
   const stature = statureOf(frames, exercise, chain);
-  // One line for the whole set, from the set itself: walking in or out can't move it.
-  const midfoot = midfootOf(inSpan(frames, reps[0]!.startT, reps[reps.length - 1]!.endT), exercise, chain, facing, stature);
-  const barCtx: RepBarContext = {
+  // One line per rep, from that rep's planted foot: a hand-held camera drifts between reps, and people step.
+  const barCtx = (midfoot: number | null): RepBarContext => ({
     aspectRatio, source: barSource ?? 'pose_proxy', stature, midfootX: midfoot === null ? null : () => midfoot,
     forward: facing, metresPerFrameHeight: metres,
-  };
+  });
   const reference: ResolvedProportions = resolveProportions(null);
   const perRepChecks = spec.checks.filter(id => id !== 'eccentricTempo' || tempo !== null);
   let adaptedLean = false;
@@ -962,7 +961,8 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   const analysed: RepAnalysis[] = reps.map(rep => {
     const repFrames = inSpan(frames, rep.startT, rep.endT);
     const measures = measureRep(ctx, rep);
-    const bar = barUsable ? measureRepBar(track, rep, barCtx) : null;
+    const midfoot = midfootOf(repFrames, exercise, chain, facing, stature);
+    const bar = barUsable ? measureRepBar(track, rep, barCtx(midfoot)) : null;
     const velocity = barUsable ? measureRepVelocity(track, rep, aspectRatio, metres)
       : { status: 'withheld' as const, meanConcentricMps: null, peakConcentricMps: null, stickingSlowdown: null, lossVsBestPct: null,
         reason: (metres === null ? 'not_calibrated' : 'bar_not_seen') as WithheldReason };
@@ -983,7 +983,8 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
     });
     const { bottomShinDeg, bottomThighFromVerticalDeg: _thigh, ...publicMeasures } = measures;
     if (bottomShinDeg !== null) shins.push(bottomShinDeg);
-    return { ...rep, coverage: sightedShare(repFrames, sideJoints(exercise, chain)), measures: publicMeasures, bar, velocity, checks };
+    return { ...rep, coverage: sightedShare(repFrames, sideJoints(exercise, chain)), measures: publicMeasures,
+      centreLineX: midfoot === null ? null : midfoot / aspectRatio, bar, velocity, checks };
   });
 
   // Velocity loss against the fastest rep, only when every rep has a measured speed.
@@ -1034,7 +1035,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   return {
     ...base, abstained: null, reps: analysed, checks,
     bar: { source: barUsable ? barSource : null, coverage: trackCoverage, track: barUsable ? track : [], segments: barUsable ? splitBarPath(track, reps) : [] },
-    velocity, leanEnvelope, centreLineX: midfoot === null ? null : midfoot / aspectRatio,
+    velocity, leanEnvelope,
   };
 }
 

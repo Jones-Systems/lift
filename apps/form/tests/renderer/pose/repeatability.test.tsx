@@ -101,14 +101,24 @@ describe('the same lift filmed again', () => {
       expect(Math.abs(rep.measures.bottomT - before.measures.bottomT)).toBeLessThan(0.3);
     });
     // The line is found in the levelled picture, so undo only the move, the zoom and the flip.
-    const level = { ...take, rollDeg: 0 };
-    const pivot = place({ ...take, dx: 0, dy: 0 }, first.centreLineX!, 0.85);
-    const shifted = { x: pivot.x + (take.dx ?? 0), y: pivot.y + (take.dy ?? 0) };
     const a = (-(take.rollDeg ?? 0) * Math.PI) / 180;
-    const expected = take.rollDeg
-      ? ((shifted.x - 0.5) * ASPECT * Math.cos(a) - (shifted.y - 0.5) * Math.sin(a)) / ASPECT + 0.5 : place(level, first.centreLineX!, 0.85).x;
-    expect(Math.abs(again.centreLineX! - expected)).toBeLessThan(0.012);
+    again.reps.forEach((rep, i) => {
+      const moved = place(take, first.reps[i]!.centreLineX!, 0.85);
+      const expected = ((moved.x - 0.5) * ASPECT * Math.cos(a) - (moved.y - 0.5) * Math.sin(a)) / ASPECT + 0.5;
+      expect(Math.abs(rep.centreLineX! - expected)).toBeLessThan(0.012);
+    });
     expect(opposites(first, again)).toEqual([]);
+  });
+
+  test('the centre line stays on the foot while a hand-held camera drifts', () => {
+    const still = film(SQUAT, FIRST); const end = still[still.length - 1]!.t;
+    const drift = (t: number) => (0.08 * t) / end;
+    const again = analyzeLiftSet({ exercise: 'squat', rollDeg: 0, frames: still.map(f => ({ ...f, joints: Object.fromEntries(
+      Object.entries(f.joints).map(([joint, l]) => [joint, { ...l!, x: l!.x + drift(f.t) }])) })) });
+    again.reps.forEach((rep, i) => {
+      const middle = (rep.startT + rep.endT) / 2;
+      expect(Math.abs(rep.centreLineX! - drift(middle) - first.reps[i]!.centreLineX!)).toBeLessThan(0.01);
+    });
   });
 
   test('no depth turns from good to not good between two films, wherever the lifter stops', () => {
