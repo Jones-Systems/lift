@@ -92,6 +92,8 @@ function Said({ words, talking, role }: { words: string; talking: boolean; role:
 }
 const SIGN: Record<LiveCoach['hears']['why'], IconName> = { listening: 'mic', off: 'mic-off', muted: 'mic-off', 'coach-talking': 'message-circle', 'not-held': 'mic', refused: 'mic-off', interrupted: 'mic-off', paused: 'pause' };
 const HOLD = 400;
+/** A spoken line with more letters than this is set a little smaller on a small phone, so it never covers the cue it is about. */
+const LONG = 76;
 /** Just above the workout: what Coach says, and the large place to talk. Hold it, or tap it once to start and again to stop. */
 export function Strip({ live }: { live: Coached }) {
   const { coach } = live, { go, coach: type } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { hears, mic, on, walk } = coach, down = useRef<{ at: number; began: boolean } | null>(null), held = mic === 'hold' && hears.is, yours = hears.words, [tapped, setTapped] = useState(false);
@@ -109,7 +111,7 @@ export function Strip({ live }: { live: Coached }) {
   if (!on) return <View testID="live-strip-over" style={[styles.strip, styles.row]}><View style={styles.grow} accessibilityLiveRegion="polite"><Cap max={1.5}><Txt role="body" testID="coach-line">{coach.line}</Txt></Cap></View>{closed}</View>;
   const talk = { onPressIn: begin, onPressOut: end, onPress: press }, button = { ...talk, testID: 'live-talk', accessibilityRole: 'button' as const, accessibilityHint: 'Hold it, or tap once to start and again to stop', accessibilityLabel: held ? 'Stop talking' : mic === 'off' ? 'Type to Coach' : mic === 'always' ? (coach.muted ? 'Unmute' : 'Talk now') : 'Talk to Coach' };
   // Anywhere on the strip is a place to talk. One part of it carries the name for a screen reader.
-  return <Pressable testID="live" accessible={false} tabIndex={-1} {...talk} style={({ pressed }) => [styles.strip, (held || pressed) && styles.hearing]}><Cap max={short ? 1.35 : 1.5}>
+  return <Pressable testID="live" accessible={false} tabIndex={-1} {...talk} style={({ pressed }) => [styles.strip, (held || pressed) && styles.hearing]}><Cap max={short ? (walk && (coach.line?.length ?? 0) > LONG ? 1.1 : 1.35) : 1.5}>
     {quiet ? null : <Pressable {...button} style={styles.talk}>
       <View accessibilityLiveRegion="polite" style={styles.fillIn}>{yours ? <Txt role={role} tone="action" testID="your-words">{`“${yours}”`}</Txt> : held ? <Wave low on /> : live.pace.on ? <Txt role={role}>I’ll count. You move.</Txt> : walk?.paused ? <Txt role={role}>Paused. Go on when you’re ready.</Txt> : coach.line ? <Said key={coach.line} words={coach.line} talking={coach.talking} role={role} /> : <Txt role={role} tone="soft">{idle}</Txt>}</View>
     </Pressable>}
