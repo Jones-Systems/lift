@@ -1,5 +1,6 @@
 // What Coach understands here, on top of what it understands everywhere: anything about a reason. It changes only the shared facts.
 import { movements } from '../../movements/data/movements';
+import { soreLeg } from '../../whole/areas/body/heard';
 import { answer as everywhere, opening, type Answer as Everywhere, type Where } from '../../whole/areas/people/coachTalk';
 import { longDay, TODAY } from '../../whole/core/dates';
 import { addMove, nameOf, saySet, swapMove, swapNow, todays } from '../../whole/core/facts';
@@ -19,7 +20,7 @@ export function openers(f: Facts, now: Reason | null, at: Where = HERE): string[
 }
 export function answer(f: Facts, said: string, now: Reason | null, at: Where = HERE, notes: readonly string[] = []): Answer {
   const r = meant(f, said, now), w = todays(f), live = f.live?.moves[f.live.at];
-  const safe = everywhere(f, said, at, notes); if (safe.stop || /hurt|pain|dizzy|faint|breathe/i.test(said)) return plain(safe);
+  const safe = everywhere(f, said, at, notes); if (safe.stop || soreLeg(said) || /hurt|pain|dizzy|faint|breathe/i.test(said)) return plain(safe);
   if (/^why|what.*(is|are).*(this|it|today).* for|why am i/i.test(said)) {
     if (live) { const c = chapterAt(f, f.live!, f.live!.at)?.reason; return { text: c ? `${nameOf(live.id)} is for ${c.about}. ${adds(c, live.id)}` : `${nameOf(live.id)} keeps the rest of you strong.`, options: ['Swap this one'] }; }
     const named = movements.find((m) => said.toLowerCase().includes(m.name.toLowerCase())); if (named) { const s = served(f, named.id); return { text: s.length ? s.map((x) => `For ${x.about}: ${adds(x, named.id)}`).join('\n') : named.everyday }; }
