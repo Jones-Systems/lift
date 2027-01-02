@@ -1,5 +1,6 @@
 // Puts the measured body into the library's poses. The clips say where hips, feet, hands and gaze are; the engine in
 // features/shared/figure3d finds the joint angles that get there with real bone lengths.
+import { chairs, counters, handsOn, walls } from './setup';
 import type { Limb, Point, Pose } from '../athlete/contract';
 import type { Body, Hold, Side } from '../../../features/shared/figure3d/body';
 import { wardrobe } from './cast';
@@ -30,7 +31,7 @@ const kinds: Record<string, Hands | [Hands, Hands]> = {
   'side-raise': 'bells', 'triceps-kickback': 'bells', 'floor-press': 'press', 'overhead-press': 'press',
   'supported-row': ['floor', 'bells'], 'suitcase-carry': ['free', 'bells'],
 };
-const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
+const kindOf = (id: string, S: Side): Hands => { const k = kinds[id] ?? handsOn.get(id) ?? 'free'; return typeof k === 'string' ? k : k[S === 'L' ? 0 : 1]; };
 
 export type Solved = { bones: Bones; bells: { at: Vec; dir: Vec }[] };
 export type Solver = (pose: Pose) => Solved;
@@ -46,10 +47,10 @@ export function createSolver(body: Body, id: string): Solver {
   const graspOf = (hold: Hold) => grasp[hold] ??= createGrasp(body, hold, HANDLE);
   const lying = ['floor-press', 'dead-bug', 'toe-taps', 'glute-bridge', 'bridge-march', 'single-leg-bridge'].includes(id);
 
-  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)));
+  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)) && !counters.has(id));
   return pose => {
     const limbs: Record<Side, Limb> = { L: pose.left, R: pose.right };
-    const surface = pose.support && !['wall-sit', 'wall-push-up', 'sit-to-stand', 'single-leg-sit'].includes(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
+    const surface = pose.support && !walls.has(id) && !chairs.has(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
     let hips = point(pose.pelvis);
     const shoulders = scale(add(point(limbs.L.shoulder), point(limbs.R.shoulder)), 0.5);
     const slope = (to: Vec, from: Vec) => { const d = sub(to, from); return Math.atan2(d[2], d[1]) * 180 / Math.PI; };
@@ -234,7 +235,7 @@ export function createSolver(body: Body, id: string): Solver {
     }
 
     // Flat on the floor, the bench or a wall.
-    const wall = id === 'wall-push-up';
+    const wall = kindOf(id, S) === 'wall';
     const run = unit(sub(wrist, grip)), up = wall ? (pose.support!.center[0] - pose.support!.size[0] / 2) / SCALE : surface;
     const away = wall ? 0 : Math.max(0, grip[1] - surface - 0.0225);
     const loose = smooth(0.002, 0.1, away);

@@ -12,6 +12,7 @@ import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGaller
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
 import { DaylightPage } from '../daylight';
+import { TeachingPage } from '../teaching';
 import { WholeAppPage } from '../whole';
 
 export type GalleryPage = Readonly<{
@@ -43,6 +44,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Foundation', Page: FoundationGallery,
       limits: 'Synthetic copy and inert actions. Toasts sit in the device column. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'teaching',
+    title: 'Form, four ways to teach',
+    description: 'Four ways to teach inside the whole app. `v=` names one: show, find, fit or path.',
+    Component: TeachingPage,
   },
   {
     id: 'figure',
