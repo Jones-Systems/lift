@@ -11,7 +11,7 @@ const legs: Record<string, string> = { a: cloth.pine, b: cloth.moss, c: cloth.oa
 
 /** Runs once, before the first person is drawn. */
 export function wearCalm() {
-  lens.pitch = 0.2; keepPictures();
+  lens.pitch = 0.2; lens.room = 1.1; keepPictures();
   Object.assign(wardrobe, {
     drawn: openMatPerson(),
     poise: 0.85, lamp: 1.12, mat: hex(cloth.mat), things: [cloth.steel, cloth.plate, cloth.pad, cloth.frame, cloth.wood, cloth.wall].map(hex),
