@@ -32,6 +32,13 @@ final class MovementPoseDetector {
     observe(pixelBuffer, orientation: orientation, timestampSec: timestampSec).pose
   }
 
+  /// The person being followed, as `detect` gives them, and everybody else seen in the same frame.
+  func detectEveryone(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double)
+    -> (followed: MovementPoseFrame, people: [MovementPoseFrame]) {
+    let observation = observe(pixelBuffer, orientation: orientation, timestampSec: timestampSec)
+    return (observation.pose, observation.people)
+  }
+
   /// Report ambiguity without passing landmarks from a different person into the preview window.
   func detectForPreview(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double)
     -> (pose: MovementPoseFrame, singleSubject: Bool?) {
@@ -41,12 +48,12 @@ final class MovementPoseDetector {
   }
 
   private func observe(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double)
-    -> (pose: MovementPoseFrame, count: Int) {
+    -> (pose: MovementPoseFrame, count: Int, people: [MovementPoseFrame]) {
     let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
     do {
       try handler.perform([request])
     } catch {
-      return (.empty(timestampSec), 0)
+      return (.empty(timestampSec), 0, [])
     }
     if let last = followed, !(0...Self.followSec ~= timestampSec - last.timestampSec) { followed = nil }
     let observations = request.results ?? []
@@ -62,9 +69,9 @@ final class MovementPoseDetector {
       let total = joints.values.reduce(0) { $0 + $1.confidence }
       return MovementPoseFrame(timestampSec: timestampSec, joints: joints, confidence: total / Double(joints.count))
     }
-    guard let chosen = Self.choose(among: people, following: followed) else { return (.empty(timestampSec), observations.count) }
+    guard let chosen = Self.choose(among: people, following: followed) else { return (.empty(timestampSec), observations.count, people) }
     followed = chosen
-    return (chosen, observations.count)
+    return (chosen, observations.count, people)
   }
 
   /// The person nearest to the one being followed, or nil when nobody is near enough to be them. With nobody to
@@ -73,8 +80,13 @@ final class MovementPoseDetector {
     guard let last else {
       return people.max { prominence($0) < prominence($1) }
     }
-    let reach = followReach * max(extent(last).height, 0.05)
+    let reach = reach(of: last)
     return people.map { (person: $0, away: distance($0, last)) }.filter { $0.away <= reach }.min { $0.away < $1.away }?.person
+  }
+
+  /// How far the followed person can be from one sighting to the next.
+  static func reach(of pose: MovementPoseFrame) -> Double {
+    followReach * max(extent(pose).height, 0.05)
   }
 
   private static func extent(_ pose: MovementPoseFrame) -> (width: Double, height: Double) {
@@ -88,7 +100,7 @@ final class MovementPoseDetector {
   }
 
   /// Middle distance between the joints two sightings share, so a stray wrist can't decide who is who.
-  private static func distance(_ a: MovementPoseFrame, _ b: MovementPoseFrame) -> Double {
+  static func distance(_ a: MovementPoseFrame, _ b: MovementPoseFrame) -> Double {
     let gaps = a.joints.compactMap { name, joint in b.joints[name].map { hypot(joint.x - $0.x, joint.y - $0.y) } }.sorted()
     return gaps.isEmpty ? .infinity : gaps[gaps.count / 2]
   }

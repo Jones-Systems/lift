@@ -158,6 +158,8 @@ struct ClipAnalysisOptions {
   let anchor: PlateAnchor?
   let proportions: BodyProportionsHint?
   let includePoseFrames: Bool
+  /// Review whoever does the lifting instead of the first person followed. Off unless asked for.
+  let followLifter: Bool
 
   init(_ value: [String: Any]) throws {
     kind = try MovementArguments.exercise(value)
@@ -165,6 +167,7 @@ struct ClipAnalysisOptions {
     if let raw = value["plateAnchor"], !(raw is NSNull) { anchor = try PlateAnchor(raw) } else { anchor = nil }
     proportions = try BodyProportionsHint(value["proportions"])
     includePoseFrames = try MovementArguments.optionalBool(value, "includePoseFrames") ?? true
+    followLifter = try MovementArguments.optionalBool(value, "followLifter") ?? false
   }
 }
 
@@ -392,6 +395,7 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     let slack = nominalFps > 0 ? 0.25 / nominalFps : 0.004
     var lastKept = -Double.infinity
     var poses: [MovementPoseFrame] = []
+    var people: [[MovementPoseFrame]] = []
     var bars: [BarTrackPoint] = []
     var uprightSize = CGSize.zero
     var lastProgress = Date.distantPast
@@ -408,7 +412,13 @@ final class ClipAnalysisEngine: @unchecked Sendable {
           uprightSize = MovementOrientation.uprightSize(width: CVPixelBufferGetWidth(pixels),
             height: CVPixelBufferGetHeight(pixels), orientation: orientation.orientation)
         }
-        poses.append(detector.detect(pixels, orientation: orientation.orientation, timestampSec: time))
+        if options.followLifter {
+          let seen = detector.detectEveryone(pixels, orientation: orientation.orientation, timestampSec: time)
+          poses.append(seen.followed)
+          people.append(seen.people)
+        } else {
+          poses.append(detector.detect(pixels, orientation: orientation.orientation, timestampSec: time))
+        }
         if let tracker, let anchor = options.anchor {
           if !tracker.started {
             if time + interval / 2 >= anchor.frameTimeSec {
@@ -431,6 +441,8 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     tracker?.finish()
     if token.isCancelled { throw MovementVisionFailure("cancelled", "The analysis was cancelled.") }
     if reader.status == .failed { throw MovementVisionFailure("reader_failed", "The clip could not be decoded completely.") }
+
+    if options.followLifter, let lifter = LifterFollower.lifter(insteadOf: poses, among: people) { poses = lifter }
 
     // Second pass: evaluate with short occlusions filled so the rep timing uses the smoothest honest path.
     let barPath = PlateTracker.fillingShortGaps(bars)

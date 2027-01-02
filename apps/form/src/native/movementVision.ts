@@ -110,6 +110,8 @@ export type ClipAnalysisOptions = {
   plateAnchor?: PlateAnchorInput | null;
   proportions?: BodyProportionsHint | null;
   includePoseFrames?: boolean;
+  /** Review whoever does the lifting instead of the first person followed. Off by default: not yet proven on side-on films. */
+  followLifter?: boolean;
 };
 
 export type ClipAnalysisResult = {
@@ -316,11 +318,13 @@ function nativeClipOptions(options: ClipAnalysisOptions): Record<string, unknown
   if (options.includePoseFrames !== undefined && typeof options.includePoseFrames !== 'boolean') {
     throw invalid('includePoseFrames must be a boolean.');
   }
+  if (options.followLifter !== undefined && typeof options.followLifter !== 'boolean') throw invalid('followLifter must be a boolean.');
   return {
     exerciseKind: options.exerciseKind, sampleFps,
     plateAnchor: options.plateAnchor ? normalizePlateAnchor(options.plateAnchor) : null,
     proportions: normalizeProportions(options.proportions),
     includePoseFrames: options.includePoseFrames ?? true,
+    ...(options.followLifter ? { followLifter: true } : {}),
   };
 }
 
