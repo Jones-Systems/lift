@@ -2,12 +2,12 @@
 import type { Place } from '../whole/core/care';
 import { signById, wholeBody } from '../whole/areas/body/signs';
 
-/** Any of these now, or during a check, ends everything for today and opens `get-help`. */
+/** Any of these today, yesterday or during a check ends everything: `useCheck().warned()`, then `get-help`. Nothing offers exercise after it, not even an easy workout. */
 export const warnings = wholeBody.map((id) => ({ id, name: signById(id)!.name }));
 /** Said on the first page of every version, before anything starts. */
 export const BEFORE = {
-  title: 'Before you start', well: 'Are you feeling well today?', signs: 'Don’t start if you have any of these now', steady: 'In the past year, have you fallen or felt unsteady on your feet?', hurts: 'Does anything hurt today?',
-  hurtsHelp: 'We’ll leave out the checks that use it.', notWell: 'Then leave it for another day. Your plan starts easy until then.', /** For yes, not sure, and no answer. */ notSteady: 'Then we leave out standing on one leg, and you keep a counter within reach for everything else.',
+  title: 'Before you start', well: 'Are you feeling well today?', signs: 'Don’t start if you’ve had any of these today or yesterday, even if it has passed', steady: 'In the past year, have you fallen or felt unsteady on your feet?', hurts: 'Does anything hurt today?',
+  hurtsHelp: 'We’ll leave out the checks that use it.', notWell: 'Then rest today. Your plan is here when you feel well.', /** For yes, not sure, and no answer. */ notSteady: 'Then we leave out standing on one leg, and you keep a counter within reach for everything else.',
 } as const;
 /** Answers to `BEFORE.steady`. Save with `patch({ fell })`. Only `no` keeps the one-leg check in. */
 export const STEADY = [{ id: 'no', name: 'No' }, { id: 'yes', name: 'Yes' }, { id: 'unsure', name: 'Not sure' }] as const;

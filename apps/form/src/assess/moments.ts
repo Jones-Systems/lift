@@ -4,7 +4,7 @@ import { fromFirst } from '../whole/core/facts';
 import type { Facts, FirstResult } from '../whole/core/types';
 import type { CheckId } from './checks';
 import type { Answer, SaidAll } from './results';
-import { applied, START, type Kept } from './useCheck';
+import { applied, START, warned, type Kept } from './useCheck';
 
 /** What first launch hands over: a first plan that has not seen them move yet. */
 export const firstPlan: FirstResult = {
@@ -37,6 +37,8 @@ export const moments = {
   /** One the camera couldn't see, and one they couldn't do. */ unseen: (f) => fresh(f, { ...all, camera: true, said: { ...sampleSaid, balance: { state: 'unseen' }, side: { state: 'cant' } } }),
   /** One side hurt, so it stopped there. */ hurt: (f) => fresh(f, { ready: true, hurts: ['knee'], said: { ...some(['shoulders', 'hips']), ankles: { state: 'hurt', where: 'right knee' } } }),
   /** Felt unwell, so everything ended for today. */ unwell: (f) => fresh(f, { ready: true, unwell: true, said: some(['shoulders', 'hips']) }),
+  /** Picked a warning sign, so workouts wait. */ warned: (f) => warned(fresh(f)),
+  /** Used a tape measure for the knee to the wall. */ measured: (f) => fresh(f, { ...all, said: { ...sampleSaid, ankles: { state: 'done', ...sides(5, 3) } } }),
   /** Left out everything. */ none: (f) => fresh(f, { ready: true, finished: '2027-01-06', said: Object.fromEntries((['shoulders', 'hips', 'ankles', 'balance', 'chair', 'pushup', 'side'] as const).map((id) => [id, { state: 'skipped' as const }])) }),
   /** With the camera on. */ camera: (f) => fresh(f, { ready: true, camera: true }),
   /** Fell in the past year, so nobody asks them to stand on one leg. */ unsteady: (f) => fresh(f, { ready: true, fell: 'yes' }),

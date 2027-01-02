@@ -4,7 +4,7 @@ Someone's first assessment, from the end of first launch to a plan that follows 
 
 Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `state` a moment from `moments.ts`, `text=large` or `text=largest` the text size, and `at=first` starts at first launch.
 
-**Draft.** No clinician or trainer has approved the checks, the words or the amounts. Every result is made up. No real film has been checked, and nobody has been timed.
+**Draft.** No clinician or trainer has approved the checks, the words or the amounts. Every result is made up. Nothing here opens a camera, and nobody has been timed.
 
 ## What is shared
 
@@ -24,12 +24,14 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 
 1. First launch has no exercise in it. The check comes after, and starting easy is an equal choice.
 2. Each check says what it is for and what it can change before it starts.
-3. The camera is optional. Without it, the same checks give the same plan. With it, someone sees themself and answers. It may offer a count, marked as a sample, which they correct. It never says where a heel, knee or thumb got to, never grades and never gives a cause.
+3. The camera is optional. Without it, the same checks give the same plan. With it, someone sees themself and answers. It may count one thing, getting up from a chair seen from the front, marked as a sample, which they correct. Everything else shows no reading: no seconds, reach, sway, heel, back, hip or trunk position. It never grades and never gives a cause. Couldn't see is a calm result, and the way by hand is always there.
 4. Unknown is never a zero: can't, rather not, it hurt, couldn't see and not sure each start that part of the plan easy.
-5. Pain stops that check and is never tried again the same day. Feeling unwell ends everything and opens `get-help`.
+5. Pain stops that check and is never tried again the same day. Feeling unwell ends the checks for today. A warning sign today, yesterday or during a check calls `warned()` and opens `get-help`: workouts wait, and nothing offers an easier one.
 6. Left and right are shown together, with what happened and not why. Both sides get the same work.
 7. Nothing changes the plan until someone agrees. Undo puts the old plan back.
 8. Nothing makes a sound, and nothing moves on by itself unless someone started it and can stop it.
 9. At most two lessons follow. A scan, if shown, gives ranges, sometimes gives nothing, and changes nothing in the plan.
 10. Standing on one leg is only for someone under 65 who says they haven't fallen or felt unsteady in the past year. Anything else, or no answer, leaves it out without calling it a result.
-11. Nothing is gray. Not sure is words on white with a dashed dark green edge. Every page has its own layout, no page scrolls far, and the app's menu stays at the bottom.
+11. The plan never changes because of a health condition, a medicine or a blood pressure number. Those say to check with a clinician first. There is no less-pain goal and no pain statistic.
+12. The knee to the wall is picked, or measured with the person's own tape (`TAPE`, a number of inches). The camera never measures it.
+13. Nothing is gray. Not sure is words on white with a dashed dark green edge. Every page has its own layout, no page scrolls far, and the app's menu stays at the bottom.

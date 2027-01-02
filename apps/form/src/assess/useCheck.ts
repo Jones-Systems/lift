@@ -22,6 +22,8 @@ const keep = (f: Facts, patch: Partial<Kept>): Facts => ({ ...f, areas: { ...f.a
 export const notOnOneLeg = (k: Pick<Kept, 'ready' | 'fell' | 'age'>): string | null => (k.age === null || k.age >= 65 ? 'We leave this one out for you' : k.fell === 'yes' ? 'You’ve fallen or felt unsteady' : k.fell === 'unsure' || (k.ready && k.fell === null) ? 'You weren’t sure about feeling steady' : null);
 /** Saves one answer. */
 export const withSaid = (f: Facts, id: CheckId, said: Said | null): Facts => { const all = { ...keptOf(f).said }; if (said) all[id] = said; else delete all[id]; return keep(f, { said: all }); };
+/** A warning sign. Everything ends, and the whole app holds workouts until they say a clinician has seen them. */
+export const warned = (f: Facts): Facts => { const x = keep(f, { unwell: true }); return { ...x, profile: { ...x.profile, onHold: true } }; };
 /** The plan takes up the results. */
 export const applied = (f: Facts): Facts => { const k = keptOf(f), base: Facts = k.before ? { ...f, workouts: k.before } : f; return keep(withChanges(base, changesFor(base, k.said)), { applied: true, before: k.before ?? f.workouts, finished: k.finished ?? TODAY, again: k.again ?? againOn() }); };
 /** Back to the plan from before. The answers stay. */
@@ -37,6 +39,7 @@ export function useCheck() {
       results: resultsOf(k.said), changes: changesFor(base, k.said), lessons: lessonsFor(k.said),
       patch: (p: Partial<Kept>) => set((f) => keep(f, p)), remember: (more: Record<string, unknown>) => set((f) => keep(f, { more: { ...keptOf(f).more, ...more } })),
       say: (id: CheckId, said: Said | null) => set((f) => withSaid(f, id, said)),
+      /** They picked a warning sign. Open `get-help` right after. */ warned: () => set(warned),
       finish: () => set((f) => keep(f, { finished: keptOf(f).finished ?? TODAY })),
       /** Changes every workout to come, says so, and offers Undo. */ apply: () => change('Your plan starts where you are.', applied),
       undoPlan: () => change('Your plan is back to how it was.', putBack),
