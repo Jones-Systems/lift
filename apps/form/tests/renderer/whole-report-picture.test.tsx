@@ -13,7 +13,8 @@ const mockPart = (id: number, patch: Partial<Part>): Part => ({ id, up: null, ki
 const mockShot = (...parts: Part[]): Shot => ({ uri: 'data:image/png;base64,AAAA', x: 0, y: 0, w: 400, h: 800, parts, seen: { top: 0, height: 800 } });
 const mockCard = mockPart(0, { kind: 'group', label: 'Card', x: 20, y: 100, w: 360, h: 200 }), mockStart = mockPart(1, { up: 0, kind: 'button', label: 'Start', code: 'start', x: 40, y: 200, w: 300, h: 56 }), mockTitle = mockPart(2, { label: 'Full body', x: 40, y: 120, w: 120, h: 24 }), mockFriend = mockPart(3, { label: 'Robin is working out now.', x: 40, y: 500, w: 200, h: 20 });
 // The test runtime has no screen to take a picture of.
-jest.mock('../../src/whole/report/capture', () => ({ canPicture: true, takePicture: () => Promise.resolve(mockShot(mockCard, mockStart, mockTitle, mockFriend)), paintOver: (shot: Shot) => Promise.resolve(shot.uri) }));
+let mockReady: Promise<void> = Promise.resolve();
+jest.mock('../../src/whole/report/capture', () => ({ canPicture: true, takePicture: () => mockReady.then(() => mockShot(mockCard, mockStart, mockTitle, mockFriend)), paintOver: (shot: Shot) => Promise.resolve(shot.uri) }));
 jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 afterEach(async () => { await cleanup(); });
 const open = (at: string, on = true) => render(<WholeApp start={() => launch(at)} report={on ? {} : undefined} />), press = (id: string) => fireEvent.press(screen.getByTestId(id));
@@ -27,6 +28,11 @@ describe('the whole way through', () => {
     expect(screen.getByTestId('report-item-1')).toBeTruthy(); expect(screen.queryByTestId('report-item-2')).toBeNull(); await fireEvent.changeText(screen.getByTestId('report-note'), 'Start did nothing'); await press('report-next');
     await screen.findByTestId('report-check'); await press('report-lines'); expect(screen.getAllByText(/Start did nothing/).length).toBeGreaterThan(1); expect(screen.queryByText(/Version: /)).toBeNull();
     await press('report-details-yes'); await press('report-send'); expect(await screen.findByTestId('report-sample')).toBeTruthy(); await press('report-done'); expect(screen.queryByTestId('report')).toBeNull();
+  });
+  test('while the picture is being taken, the screen says so', async () => {
+    let ready = () => {}; mockReady = new Promise<void>((done) => { ready = done; });
+    try { await open('today'); await press('coach-button'); await press('report-start'); expect(screen.getByText('Taking the picture…')).toBeTruthy(); } finally { ready(); mockReady = Promise.resolve(); }
+    await screen.findByTestId('report-point'); expect(screen.queryByText('Taking the picture…')).toBeNull();
   });
   test('something else: the app can be used, Stop brings the same marks back, and a second page keeps the first', async () => {
     await begin('today'); await press('report-list'); await press('part-1'); await press('report-else'); await press('report-go'); expect(screen.queryByTestId('report')).toBeNull();

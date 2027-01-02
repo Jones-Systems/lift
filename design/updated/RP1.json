@@ -12,7 +12,10 @@
     "Step 3 shows exactly what would go: the pictures, your words and every line. Numbers about your body and your friends’ names start covered. You can cover more, show something again, or leave a picture out. Please look for yourself: we can’t promise that every private thing is found.",
     "Facts about your phone are a question of their own. They stay out unless you say yes.",
     "A workout stays open and its timer keeps running. Coach, sheets and pause are still there when you’re done. If your words sound like you’re hurt, Form shows the way to get help.",
-    "Sending is a sample. Nothing leaves your device. In the phone app, taking the picture still needs a part we haven’t added."
+    "Sending is a sample. Nothing leaves your device.",
+    "In the real phone app, this can be built. It needs a small free picture part and a new build. It does not need to ask for permission to take a picture of Form itself. Nobody has tried it on a phone yet.",
+    "What the phone can’t do: the phone’s own screens, such as permission questions or Apple Health, can’t be in the picture. A live camera view or a playing video may come out blank.",
+    "To really send reports, Form also needs a place to receive them, someone who reads them, and a choice of how long they are kept."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

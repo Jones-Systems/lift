@@ -32,7 +32,7 @@ export function Frame({ step, title, live, onBack, onClose, tools, children, foo
   const styles = useStyles(), { short, roomy, narrow } = useLook(), snug = fixed && short, flow = !fixed && short && roomy;
   const name = <Txt role={snug ? 'bodyStrong' : fixed && (narrow || roomy) ? 'button' : 'sectionTitle'} accessibilityRole="header" testID="report-title" {...({ tabIndex: -1 } as object)} maxFontSizeMultiplier={fixed ? MOST : undefined} style={[(snug || !fixed) && styles.grow, styles.title]}>{title}</Txt>, close = onClose ? <IconButton icon="x" label="Close the report" testID="report-close" onPress={onClose} /> : null;
   return <View testID={testID} style={styles.page}>
-    {!step && !onBack && !close && !live ? null : <View style={styles.bar}>{onBack ? <IconButton icon="chevron-left" label="Back" testID="report-back" onPress={onBack} /> : null}
+    {(!fixed || snug) && !step && !onBack && !close && !live ? null : <View style={styles.bar}>{onBack ? <IconButton icon="chevron-left" label="Back" testID="report-back" onPress={onBack} /> : null}
       {snug ? name : <View style={styles.grow}>{step ? <Txt role="meta" tone="soft" maxFontSizeMultiplier={MOST}>{step}</Txt> : null}{fixed ? name : null}</View>}
       {live && !snug ? <StillGoing live={live} brief={narrow} /> : null}{snug ? tools : null}{close}</View>}
     {snug ? null : fixed ? tools ? <View style={styles.tools}>{tools}</View> : null : <View style={styles.head}>{name}</View>}

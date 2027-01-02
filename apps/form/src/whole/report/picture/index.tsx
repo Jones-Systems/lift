@@ -12,7 +12,7 @@ import { takePicture } from '../capture';
 import { otherNames } from '../names';
 import { emptyReport, MOST_PAGES, newPage, packetOf, toggleCover, withPage, type Details, type Packet, type Report } from '../report';
 import type { Shot } from '../shot';
-import { bring, coachShows, focusOn, keepFocus, onEscape, still } from './around';
+import { bring, coachShows, focusSoon, keepFocus, onEscape, still } from './around';
 import { Check, Cover, Sent } from './Check';
 import { BackFloat, FindFloat, ReportButton, StartFloat, useReportWords } from './Float';
 import { Ask, Frame, HelpWay } from './Frame';
@@ -36,7 +36,7 @@ export function ReportLayer({ on, moment, children }: { on: boolean; moment?: Mo
 
 function Layer({ moment, children }: { moment?: Moment; children: ReactNode }) {
   const { s, go, coach, home } = useForm(), look = useLook(), styles = useStyles(), { width, height } = useWindowDimensions(), { nav, live } = s;
-  const [mode, setMode] = useState<Mode>('off'), [step, setStep] = useState<Step>('point'), [asking, setAsking] = useState<Asking>(null), [report, setReport] = useState<Report>(emptyReport), [at, setAt] = useState<string | null>(null), [twins, setTwins] = useState<Record<string, { page: PicPage; names: [string, string] }>>({}), [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<Mode>('off'), [step, setStep] = useState<Step>('point'), [asking, setAsking] = useState<Asking>(null), [report, setReport] = useState<Report>(emptyReport), [at, setAt] = useState<string | null>(null), [twins, setTwins] = useState<Record<string, { page: PicPage; names: [string, string] }>>({}), [busy, setBusy] = useState(false), [due, setDue] = useState(!!moment?.step);
   const [list, setList] = useState(false), [closer, setCloser] = useState(false), [chosen, setChosen] = useState<string | null>(null), [open, setOpen] = useState<number | null>(null), [lines, setLines] = useState(false), [shown, setShown] = useState(false), [packet, setPacket] = useState<Packet | null>(null), [said, setSaid] = useState(''), from = useRef<From>('here'), giveBack = useRef<() => void>(() => undefined);
   const tell = useCallback((words: string) => setSaid((was) => (was === words ? `${words} ` : words)), []);
   const page = report.pages.find((p) => p.id === at) as PicPage | undefined, count = report.pages.length, put = (id: string, next: PicPage) => setReport((r) => withPage(r, id, () => next));
@@ -78,7 +78,7 @@ function Layer({ moment, children }: { moment?: Moment; children: ReactNode }) {
 
   // Escape is one step back, and each new moment starts at its title.
   const full = mode === 'open', backNow = useRef(back); backNow.current = back; useEffect(() => (full ? onEscape(() => backNow.current()) : undefined), [full]);
-  useEffect(() => { if (!full) return undefined; const timer = setTimeout(() => focusOn(asking ? 'report-ask-title' : 'report-title'), 30); return () => clearTimeout(timer); }, [full, step, asking, busy]);
+  useEffect(() => (full ? focusSoon(asking ? 'report-ask-title' : 'report-title') : undefined), [full, step, asking, busy]);
 
   /* ---------------- an address can open any moment ---------------- */
 
@@ -96,7 +96,7 @@ function Layer({ moment, children }: { moment?: Moment; children: ReactNode }) {
       else if (want === 'else') setAsking('find'); else if (want === 'find') ready.current.find(); else if (want === 'leave') setAsking('leave'); else if (want === 'say') setStep('say');
       else if (want === 'pages') { home('progress'); await wait(900); const second = choose(await ready.current.snap(false)); ready.current.arrive(second); setStep('say'); }
       else if (['words', 'check', 'details', 'lines', 'cover', 'sent', 'gone'].includes(want)) { const filled = { ...emptyReport, pages: [wordy(first)], words: 'I tapped Start and nothing happened. I had to close Form and open it again.', details: want === 'details' ? true : null }; setReport(filled); if (want === 'sent' || want === 'gone') { setPacket(await packetOf(filled, details, look.c.soft)); setShown(want === 'gone'); } setLines(want === 'lines'); setStep(want === 'words' ? 'say' : want === 'details' || want === 'lines' ? 'check' : want === 'gone' ? 'sent' : want as Step); const to = { details: 'report-details-yes', lines: 'report-lines', gone: 'report-gone' }[want]; if (to) { await wait(700); bring(to); } }
-    })();
+    })().finally(() => setDue(false));
     return undefined;
   }, [moment, home, coach, details, look.c.soft]);
 
@@ -109,9 +109,10 @@ function Layer({ moment, children }: { moment?: Moment; children: ReactNode }) {
     {offer ? <StartFloat screen={showing} onPress={() => start('here')} /> : null}
     {mode === 'find' && !busy ? <FindFloat screen={showing} onPress={here} onStop={stop} /> : null}
     {mode === 'away' ? <BackFloat screen={showing} onPress={() => { setMode('open'); tell('Back to your report'); }} /> : null}
+    {due && mode === 'off' ? <View style={styles.fill}><Frame testID="report-due" fixed title="One moment…"><View style={styles.fill} /></Frame></View> : null}
     {full ? <View role="dialog" aria-modal accessibilityViewIsModal aria-label="Report a problem" testID="report" style={styles.fill} pointerEvents="box-none">
       <View style={styles.fill} pointerEvents="box-none" {...({ inert: !!asking || undefined } as object)}>
-        {busy ? <Frame testID="report-busy" fixed title="Taking the picture…"><View style={styles.fill} /></Frame>
+        {busy ? <Frame testID="report-busy" fixed title="Taking the picture…" live={live}><View style={styles.fill} /></Frame>
           : step === 'sent' && packet ? <Sent report={report} packet={packet} live={live} onDone={shut} shown={shown} onShown={() => setShown(!shown)} lines={lines} onLines={() => setLines(!lines)} />
           : !page && !count ? null
           : step === 'say' ? <Say report={report} step={where} live={live} open={open} onOpen={setOpen} onNote={(text) => setReport((r) => ({ ...r, words: text }))} onWords={words} onSpots={(id) => { setAt(id); setChosen(null); setStep('point'); }} onRemove={remove} onAdd={look_for} onHelp={help} onNext={() => setStep('check')} onBack={back} onClose={close} />

@@ -4,7 +4,7 @@ import type { Things } from './model';
 export const thingsNow = (_careful?: boolean): Things | null => null;
 /** Whether Coach can be opened from what shows. */
 export const coachShows = (): boolean => true;
-export const focusOn = (_id: string): void => undefined;
+export const focusSoon = (_id: string): (() => void) => () => undefined;
 /** What had the keyboard, and the way to give it back. */
 export const keepFocus = (): (() => void) => () => undefined;
 /** Waits until nothing is fading or sliding in, so a picture is never half drawn. Never longer than `most`. */

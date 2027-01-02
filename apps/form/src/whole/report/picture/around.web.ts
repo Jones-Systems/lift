@@ -28,7 +28,11 @@ export function thingsNow(careful = false): Things | null {
   return { hard, firm, soft };
 }
 export const coachShows = (): boolean => Array.from(document.querySelectorAll('[data-testid="coach-button"]')).some((x) => !x.closest('[aria-hidden="true"]') && x.getBoundingClientRect().width > 0);
-export const focusOn = (id: string): void => { document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.focus({ preventScroll: true }); };
+/** Takes the keyboard to a new title. A busy device can be late with this, so a field the person went into meanwhile keeps it. Returns how to call it off. */
+export const focusSoon = (id: string): (() => void) => {
+  const had = document.activeElement, timer = setTimeout(() => { const now = document.activeElement; if (now !== had && now?.matches('input, textarea')) return; document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.focus({ preventScroll: true }); }, 30);
+  return () => clearTimeout(timer);
+};
 export function keepFocus(): () => void {
   const had = document.activeElement as HTMLElement | null, id = had?.getAttribute('data-testid');
   return () => { const to = had?.isConnected ? had : id ? document.querySelector<HTMLElement>(`[data-testid="${id}"]`) : null; to?.focus({ preventScroll: true }); };
