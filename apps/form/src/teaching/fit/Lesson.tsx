@@ -59,8 +59,8 @@ export function Lesson({ p }: { p: Params }) {
   } else if (scene === 'try') {
     const top = <><Txt role="pageTitle" accessibilityRole="header">Your turn</Txt><Button small kind="quiet" testID="easier" icon="repeat" label={easy ? (check ? 'No chair' : 'First way') : 'Easier way'} onPress={() => setEasy(!easy)} style={styles.start} /></>;
     words = <>{flows ? <View style={styles.beginBig}>{shown && !tiny ? <View style={[styles.corner, { width: corner, height: corner }]}><Person shown={shown} w={corner} h={corner} turns={false} /></View> : null}<View style={[styles.head, styles.beginWords]}>{top}</View></View> : <View style={[styles.beside, { height: corner, width: w - size.gutter * 2 - corner - space.s12 }]}>{top}</View>}
-      <Arrive key={easy ? 'easy' : 'first'} fast rise={6}><Txt testID="do-this" role={short ? 'body' : 'bodyStrong'}>{easy ? l.easier : l.doThis}</Txt></Arrive>{soon ? <StopLine lesson={l} /> : null}
-      <View style={styles.notice}><Icon name="eye" tone="action" /><View style={styles.grow}><Txt role="meta" tone="action">Notice</Txt><Txt role="bodyStrong">{l.notice}</Txt></View></View>{colored}{soon ? null : <StopLine lesson={l} />}</>;
+      {flows ? <StopLine lesson={l} /> : null}<Arrive key={easy ? 'easy' : 'first'} fast rise={6}><Txt testID="do-this" role={short ? 'body' : 'bodyStrong'}>{easy ? l.easier : l.doThis}</Txt></Arrive>{soon && !flows ? <StopLine lesson={l} /> : null}
+      <View style={styles.notice}><Icon name="eye" tone="action" /><View style={styles.grow}><Txt role="meta" tone="action">Notice</Txt><Txt role="bodyStrong">{l.notice}</Txt></View></View>{colored}{soon || flows ? null : <StopLine lesson={l} />}</>;
     foot = <><Button testID="next" label="I did it" onPress={() => turn(at + 1)} />{quiet}</>;
   } else if (scene === 'ask') {
     const answer = [styles.big, short && sizes.answer, flows && styles.bigPage], label = (id: string) => l.noticed.answers.find((a) => a.id === id)!.label;
