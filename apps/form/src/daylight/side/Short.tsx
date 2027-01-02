@@ -34,7 +34,7 @@ export function Short() {
     <Aside mirror tint={tone.today} id={m.id} h={Math.max(across ? k.acrossLeast : k.shortLeast, high)} detail={across ? undefined : move}>
       {across ? move : <View accessibilityRole="radiogroup" accessibilityLabel="What to work" style={styles.parts}>{open.map((p) => { const on = p.id === part; return <Tap key={p.id} role="radio" chosen={on} testID={`part-${p.id}`} label={p.label} onPress={() => set({ part: p.id })} style={[styles.part, on && styles.partOn]}><Steady to={k.big}><Txt role={on ? 'sectionTitle' : 'body'} tone={on ? 'ink' : 'soft'}>{p.label}</Txt></Steady></Tap>; })}</View>}</Aside>
     <View style={[styles.rows, { paddingHorizontal: edge }]}>{row('Minutes', <Words testID="minutes" label="How many minutes" options={lengths} value={`${kept.minutes}`} onChange={(n) => set({ minutes: Number(n) as Minutes })} />)}
-      {row('What you have', <Words testID="where" label="What you have" options={at.map((w) => ({ id: w, label: around[w].label }))} value={where} onChange={(w) => set({ around: w })} style={styles.grow} />)}</View></Flow></View>;
+      <Words testID="where" label="What you have" options={at.map((w) => ({ id: w, label: around[w].label }))} value={where} onChange={(w) => set({ around: w })} style={styles.grow} /></View></Flow></View>;
 }
 const useStyles = makeStyles(({ c }) => ({
   page: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, none: { gap: space.s16 }, across: { flexGrow: 0, marginBottom: space.s8 }, one: { flexWrap: 'nowrap' }, detail: { gap: space.s2 }, parts: { paddingTop: space.s8 }, part: { minHeight: size.target, justifyContent: 'center', paddingHorizontal: space.s12, marginLeft: -space.s12, ...sizes.setRow }, partOn: { backgroundColor: tone.days },

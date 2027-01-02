@@ -28,7 +28,7 @@ export const k = {
   /** The field behind the person. */ round: 34, inset: 18, feet: 46, head: 14, side: 6, poke: 6, band: 0.37, bandLeast: 128, bandShort: 104, bandMost: 236, most: 1.3, wide: 1.12, turn: 34, turnStep: 6,
   gut: 7, corner: 104, cornerNarrow: 84, cornerRoomy: 76, cornerRound: 24,
   glide: 460, pass: 900, tick: 50, dot: 4.5, lead: 1.5, elbow: 7, leadGap: 4, bend: 6, over: 5, hollow: 0.52, spare: 0.84,
-  peek: 92, heroLess: 70, least: 300, stageMost: 640, days: 116, daysNarrow: 78, daysRoomy: 104, dayRow: 44, dayTall: 58, weekHead: 48, shortRows: 196, shortLeast: 400, acrossLeast: 200, monthCell: 48, editHigh: 0.56, editShort: 0.46, editMost: 330, plan: 190, planNarrow: 168, planRound: 24,
+  peek: 92, heroLess: 70, least: 300, stageMost: 640, days: 116, daysNarrow: 78, daysRoomy: 104, dayRow: 44, dayTall: 58, weekHead: 48, shortRows: 150, shortLeast: 400, acrossLeast: 200, monthCell: 48, editHigh: 0.56, editShort: 0.46, editMost: 330, plan: 190, planNarrow: 168, planRound: 24,
   lineUp: 84, stairs: 330, stairDates: 24, stairWords: 48, stairLow: 34, stairPerson: 96, barRow: 34, barRowTall: 46, barThick: 18, barMost: 1, stepHigh: 132, line: 116, still: 0.5, drain: 250,
   nameLead: 1.1, cue: 1.35, words: 1.5, digit: 0.585, big: 1.3, chrome: 1.2, hold: 450, notice: 8000, said: 4500, week: 124, weekLeast: 10, sheetRise: 70, mini: 48, finish: 900, feel: 52,
 } as const;
