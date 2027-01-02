@@ -12,7 +12,7 @@ export const quiet: Letters = {
 /** The thin white line between two pictures. */
 export const GAP = 3;
 /** How much of the screen's height the pictures take. */
-export const share = { tall: 0.49, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.4, holdShort: 0.32, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
+export const share = { tall: 0.49, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.4, holdShort: 0.32, low: 0.36, lowShort: 0.28, lowRoomy: 0.2, /** Under a number there is room for the whole person below the buttons. */ count: 0.38, countRoomy: 0.29 } as const;
 export const at = {
   pair: { gap: GAP }, halfWide: { flex: 1, minWidth: 0 }, full: { width: '100%', height: '100%' },
   round: { width: 44, height: 44, borderRadius: 22 }, top: { left: 14, right: 14 }, count: { minHeight: 32, borderRadius: 16, paddingHorizontal: 12 },

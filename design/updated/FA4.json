@@ -3,6 +3,30 @@
   "new": true,
   "title": "See yourself",
   "state": "draft",
+  "style": "standard",
+  "news": "New: the first check as left beside right. Pick the picture that looks like you, with your camera or without it.",
+  "choices": [
+    {
+      "id": "beside",
+      "what": "Left always sits right beside your right",
+      "part": "layout"
+    },
+    {
+      "id": "pick-picture",
+      "what": "You pick the picture that looks like you",
+      "part": "idea"
+    },
+    {
+      "id": "camera-two-ways",
+      "what": "With your camera or without it, switched at any step",
+      "part": "idea"
+    },
+    {
+      "id": "then-now",
+      "what": "Five weeks on, you slide between then and now",
+      "part": "idea"
+    }
+  ],
   "summary": "You see your left beside your right, with your own camera or without it, and you say what you see.",
   "placeholders": true,
   "changes": [
@@ -38,7 +62,7 @@
     },
     {
       "title": "What to have nearby",
-      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=near"
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=near&state=ready"
     },
     {
       "title": "What to have nearby, without standing on one leg",

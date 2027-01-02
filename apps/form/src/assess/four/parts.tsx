@@ -10,6 +10,7 @@ import { Person } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { checkById, standing, type CheckId, type Side } from '../checks';
 import type { Answer } from '../results';
+import { ClockFade } from '../ClockFade';
 import { field, unsure } from '../tokens';
 import { useCheck } from '../useCheck';
 import { PEAK, seen, type Who } from './moves';
@@ -36,7 +37,7 @@ const Headroom = createContext(0);
 export function Shot({ id, who = 'guide', near, phase, playing = false, check, side, label, tile, bare, cut, muscles }: { /** Shows the working muscles on someone held still, because the person looking is doing it right now. */ muscles?: boolean; /** A small one to choose from: closer still. */ tile?: boolean; /** Nothing behind them. */ bare?: boolean; /** The feet fall outside the picture. */ cut?: boolean; /** The person, by name. */ id: string; who?: Who; near?: boolean; phase?: number; playing?: boolean; check?: CheckId; side?: Side; label?: string }) {
   const styles = useStyles(), head = useContext(Headroom), c = cut ? cropped : near && check ? { ...crop[check], ...(tile ? closer[check] : null) } : null, x = c ? (side === 'left' ? 1 - c.x : c.x) : 0;
   return <View style={styles.shot}>{bare ? null : <Backdrop room={who === 'you'} tone={check && toneOf(check)} />}<View style={[styles.room, { top: head }]}>
-    <View style={[StyleSheet.absoluteFill, c && { width: `${c.zoom * 100}%`, height: `${c.zoom * 100}%`, left: `${-(c.zoom - 1) * x * 100}%`, top: `${-(c.zoom - 1) * c.y * 100}%` }]}><Person muscles={who === 'guide' && (muscles || phase === undefined)} id={id} playing={playing} phase={phase} label={label} /></View></View></View>;
+    <View style={[StyleSheet.absoluteFill, c && { width: `${c.zoom * 100}%`, height: `${c.zoom * 100}%`, left: `${-(c.zoom - 1) * x * 100}%`, top: `${-(c.zoom - 1) * c.y * 100}%` }]}><Person muscles={who === 'guide' && (muscles || phase === undefined)} id={id} playing={playing} phase={phase} label={label} /></View></View>{c && head && !cut ? <ClockFade color={who === 'you' ? wash.sand : field[check ? toneOf(check) : 'move']} /> : null}</View>;
 }
 /** The person at the answer someone gave for one side. Not asked yet: they wait at the start. Not sure: words, and nobody posed as if we knew. */
 export function AnswerShot({ check, side, answer, beside, who = 'guide', near, tile, phase, playing }: { tile?: boolean; check: CheckId; side: Side; answer?: Answer; beside?: Answer; who?: Who; near?: boolean; phase?: number; playing?: boolean }) {
@@ -48,8 +49,9 @@ export function AnswerShot({ check, side, answer, beside, who = 'guide', near, t
 export const Unknown = ({ words = 'Not sure' }: { words?: string }) => { const styles = useStyles(), head = useContext(Headroom); return <View style={[styles.unknown, { paddingTop: head || at.unknown.padding }]}><View style={[styles.unknownIn, unsure]}><Txt role="bodyStrong" style={styles.center}>{words}</Txt></View></View>; };
 /** Two pictures edge to edge: beside each other, or one over the other when someone lies down or the picture is wide. */
 export function Duo({ children, high, wide }: { children: [ReactNode, ReactNode]; high: number; wide?: boolean }) {
-  const styles = useStyles();
-  return <View style={[styles.duo, wide && styles.duoWide, { height: high }]}><View style={styles.half}>{children[0]}</View><View style={styles.half}>{children[1]}</View></View>;
+  // Over each other only while both fit under the buttons.
+  const styles = useStyles(), head = useContext(Headroom);
+  return <View style={[styles.duo, wide && head < high * 0.3 && styles.duoWide, { height: high }]}><View style={styles.half}>{children[0]}</View><View style={styles.half}>{children[1]}</View></View>;
 }
 /** The words under two pictures, each under its own. */
 export function Captions({ items }: { items: readonly { title: string; sub?: string; testID?: string }[] }) {
@@ -64,12 +66,16 @@ export const Sample = ({ words = 'Sample picture' }: { words?: string }) => { co
 /* ---------------- a full screen ---------------- */
 
 /** How tall the pictures are on this phone, at this text size. */
-export function useHigh(kind: 'tall' | 'mid' | 'low' | 'hold' = 'tall') {
+export function useHigh(kind: 'tall' | 'mid' | 'low' | 'hold' | 'count' = 'tall') {
   const { height } = useWindowDimensions(), { short, roomy } = useLook();
-  return Math.round(height * (kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : kind === 'mid' ? (short ? share.midShort : share.mid) : short ? share.short : share.tall));
+  return Math.round(height * (kind === 'count' ? (roomy ? share.countRoomy : share.count) : kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : kind === 'mid' ? (short ? share.midShort : share.mid) : short ? share.short : share.tall));
 }
 /** Pictures at the very top of the screen, under the clock. */
-export const Under = ({ top, high, children }: { top: number; high: number; children: ReactNode }) => <Headroom.Provider value={Math.min(top + space.s20, high * 0.27)}><View style={{ height: high }}>{children}</View></Headroom.Provider>;
+export function Under({ top, high, children }: { top: number; high: number; children: ReactNode }) {
+  // On a small screen, and with large text, the buttons are as large but the picture is not: the person stands below them.
+  const { short, roomy } = useLook(), head = short || roomy ? Math.min(top + size.target, high * 0.5) : Math.min(top + space.s20, high * 0.27);
+  return <Headroom.Provider value={head}><View style={{ height: high }}>{children}</View></Headroom.Provider>;
+}
 export type Top = { /** "3 of 7", at the top. */ count?: string; onBack?: () => void; /** Stops for now. What is done is kept. */ onStop?: () => void; /** Shows the switch between camera and no camera. */ camera?: boolean };
 /** The way back, where they are, and the way out, over whatever is at the top. */
 export function Bar({ count, onBack, onStop, camera }: Top) {

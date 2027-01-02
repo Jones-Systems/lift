@@ -35,7 +35,7 @@ export function Do({ p }: { p: Params }) {
   const [now, setNow] = useState<At>({ step: (p.step as Step) ?? (again?.step === 'hold' ? 'do' : again?.step) ?? 'show', side: (p.side as Side) ?? again?.side ?? 'left' }), past = useRef<At[]>([]);
   const [given, setGiven] = useState<Pick<Draft, 'left' | 'right' | 'count' | 'hands' | 'effort'>>(() => ({ left: (p.left as Answer) ?? again?.left ?? was?.left, right: (p.right as Answer) ?? again?.right ?? was?.right, count: again?.count ?? was?.count, hands: again?.hands ?? was?.hands, effort: again?.effort ?? was?.effort }));
   const [asking, setAsking] = useState<Side | null>(null), [t, setT] = useState(Number(p.t ?? 0.45)), [easy, setEasy] = useState(false), [hurt, setHurt] = useState<Place | null>((p.where as Place) ?? null);
-  const { step, side } = now, high = useHigh(), low = useHigh('low'), mid = useHigh('mid'), who = cam ? 'you' : 'guide';
+  const { step, side } = now, high = useHigh(), low = useHigh('low'), few = useHigh('count'), mid = useHigh('mid'), who = cam ? 'you' : 'guide';
   const total = checks.filter((c) => !k.out[c.id] || k.said[c.id]).length, count = `${Math.min(total, checks.filter((c) => c.id !== id && k.said[c.id]).length + 1)} of ${total}`;
   // Stopping halfway keeps the last answer.
   useEffect(() => { k.remember({ draft: step === 'signs' ? undefined : { id, ...now, ...given } satisfies Draft }); // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,16 +109,16 @@ export function Do({ p }: { p: Params }) {
   if (step === 'tape' || (step === 'answer' && check.sided)) {
     const tape = step === 'tape', from = tape ? TAPE.from : check.count!.from, max = tape ? TAPE.max : check.count!.max, value = (x: Side) => (typeof given[x] === 'number' ? Number(given[x]) : from), change = (x: Side, to: number) => setGiven((g) => ({ ...g, left: value('left'), right: value('right'), [x]: to })), offer = cameraOffers[id];
     const film = (x: Side) => <AnswerShot near={id !== 'side'} check={id} side={x} who={who} answer={tape ? value(x) : max} phase={tape ? undefined : 0.4} />;
-    return <Screen {...frame} testID={tape ? 'check-tape' : 'check-answer'} title={tape ? TAPE.ask.replace('@ ', '') : 'Your left and your right'} line={tape ? (short ? undefined : 'Measure at the last place your knee still touched.') : cam && 'unsure' in offer ? offer.unsure : 'Change a number if it’s off.'} high={roomy || short ? low : mid} tight
-      pictures={<><Duo high={roomy || short ? low : mid} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
+    return <Screen {...frame} testID={tape ? 'check-tape' : 'check-answer'} title={tape ? TAPE.ask.replace('@ ', '') : 'Your left and your right'} line={tape ? (short ? undefined : 'Measure at the last place your knee still touched.') : cam && 'unsure' in offer ? offer.unsure : 'Change a number if it’s off.'} high={roomy || short ? few : mid} tight
+      pictures={<><Duo high={roomy || short ? few : mid} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
       footer={saying('That’s right', () => { setGiven((g) => ({ ...g, left: value('left'), right: value('right') })); to('after'); }, () => { setGiven((g) => ({ ...g, ...neither })); to('after'); })}>
       <View style={roomy ? styles.under : styles.beside}>{(['left', 'right'] as const).map((x) => <View key={x} style={[styles.amount, !roomy && styles.fill]}><Txt role="bodyStrong" style={styles.mid}>{cap(x)}</Txt><Amount testID={`sec-${x}`} label={`${tape ? 'Inches' : 'Seconds'}, ${x}`} value={value(x)} unit={tape ? (short ? 'in' : 'inches') : short ? 'sec' : 'seconds'} max={max} onChange={(n) => change(x, n)} /></View>)}</View></Screen>;
   }
 
   if (step === 'answer') {
     const offer = cameraOffers[id], start = cam && 'count' in offer ? offer.count : check.count!.from, value = typeof given.count === 'number' ? given.count : start, on = (count: number | 'unsure') => { setGiven((g) => ({ ...g, count })); to(check.hands ? 'hands' : count === 'unsure' ? 'after' : 'effort'); };
-    return <Screen {...frame} testID="check-answer" title={askOf(check)} line={cam ? ('count' in offer ? 'Estimated. Check it before you save.' : offer.unsure) : undefined} high={roomy || short ? low : high}
-      pictures={<On tone={tone}><Duo high={roomy || short ? low : high} wide={wide}><Shot id={seen(s, who, id)} who={who} phase={0} /><Shot id={seen(s, who, id)} who={who} phase={0.5} /></Duo>{cam ? <Sample /> : null}</On>}
+    return <Screen {...frame} testID="check-answer" title={askOf(check)} line={cam ? ('count' in offer ? 'Estimated. Check it before you save.' : offer.unsure) : undefined} high={roomy || short ? few : high}
+      pictures={<On tone={tone}><Duo high={roomy || short ? few : high} wide={wide}><Shot id={seen(s, who, id)} who={who} phase={0} /><Shot id={seen(s, who, id)} who={who} phase={0.5} /></Duo>{cam ? <Sample /> : null}</On>}
       footer={saying('Save', () => on(value), () => on('unsure'))}>
       <View style={styles.amountOne}><Amount testID="count" label={askOf(check)} value={value} unit={id === 'chair' ? 'times' : 'push-ups'} max={check.count!.max} onChange={(count) => setGiven((g) => ({ ...g, count }))} /></View></Screen>;
   }
