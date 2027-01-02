@@ -55,7 +55,7 @@ export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, s
       {isSmall ? null : <Pressable accessible={false} testID="mat-tap" style={StyleSheet.absoluteFill} onPressIn={onPressIn} onPress={(e) => { if (wasDrag(e)) return; const hit = tags ? pick.current?.(...spotOf(e)) ?? null : null; if (hit && list.includes(hit)) setFocus(focus === hit ? null : hit); else if (focus) setFocus(null); else onTap?.(); }} />}
       {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames key={item.id} spots={spots} list={list} helping={item.also} w={w} h={high} head={head} up={item.family === 'back' ? k.overBack : 0} aside={head ? sizes.glass.width + space.s8 : 0} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
     </Animated.View>
-    {box && isSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
+    {box && isSmall && onSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
     {children ? <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View> : null}
     {hint && !isSmall && !roomy && controls && !quiet ? <View pointerEvents="none" style={[styles.hint, { bottom: k.curve + space.s12 + foot }]}><Txt role="caption">{onSwipe ? 'Swipe for the next' : 'Drag to turn'}</Txt></View> : null}
     {controls && !isSmall ? <View pointerEvents="box-none" style={[styles.controls, { bottom: k.curve + space.s8 + foot }]}>
