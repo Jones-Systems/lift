@@ -14,7 +14,6 @@ import type { AdaptiveCandidate, AdaptiveDecisionResult, AdaptiveProposal, Adapt
 import type { SourceRef } from '../../src/planning/constraints/index.js';
 import { prescriptionKey } from '../../src/planning/first-plan/index.js';
 import type { PlanItem, Preferences, Profile } from '../../src/schemas.js';
-import type { Sqlite } from '../../src/storage.js';
 import { baseMigrations, install, suppressionLedger } from './account-modules/fixture.js';
 import { cloneMemoryDatabaseWithState } from '../template-db.js';
 

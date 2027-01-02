@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Domain } from '../../../src/domain.js';
 import { DomainError } from '../../../src/errors.js';
-import { hash, type Sqlite } from '../../../src/storage.js';
+import { hash } from '../../../src/storage.js';
 import { sourcePrescriptionMigration } from '../../../src/source-prescription-migration.js';
 import { createFirstPlanHost, type PreparedSourceFirstPlan } from '../../../src/integration/first-plan/index.js';
 import type { AccountContext } from '../../../src/lifecycle/types.js';

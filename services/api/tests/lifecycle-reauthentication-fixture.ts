@@ -79,14 +79,10 @@ type SharedZeroAuthority = {
   lock: AuthorityLock;
   root: string;
   expectedHeadDigest: string;
+  disposedBySignal: boolean;
   dispose: () => void;
 };
 let sharedZeroAuthority: SharedZeroAuthority | null = null;
-function disposeSharedZeroAuthority(): void {
-  const entry = sharedZeroAuthority;
-  if (!entry) return;
-  entry.dispose();
-}
 function getSharedZeroAuthority(): SharedZeroAuthority {
   if (sharedZeroAuthority) return sharedZeroAuthority;
   const root = mkdtempSync(join(source26ScratchParent(homedir()), 'shared-auth-'));
@@ -124,8 +120,8 @@ function getSharedZeroAuthority(): SharedZeroAuthority {
     authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId);
     let disposed = false;
     const onExit = () => dispose();
-    const onInterrupt = () => { try { dispose(); } finally { process.exitCode = 130; } };
-    const onTerminate = () => { try { dispose(); } finally { process.exitCode = 143; } };
+    const onInterrupt = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 130; } };
+    const onTerminate = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 143; } };
     const dispose = () => {
       if (disposed) return;
       disposed = true;
@@ -135,7 +131,7 @@ function getSharedZeroAuthority(): SharedZeroAuthority {
       process.off('SIGTERM', onTerminate);
       cleanupResources();
     };
-    const entry: SharedZeroAuthority = { authority, witnessFile, lock, root, expectedHeadDigest, dispose };
+    const entry: SharedZeroAuthority = { authority, witnessFile, lock, root, expectedHeadDigest, disposedBySignal: false, dispose };
     sharedZeroAuthority = entry;
     process.on('exit', onExit);
     process.once('SIGINT', onInterrupt);
@@ -261,6 +257,7 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
     witnessFile = shared.witnessFile;
     authority = shared.authority;
     closers.push(() => {
+      if (shared.disposedBySignal) return;
       try {
         const cp = authority.checkpoint();
         assert.equal(cp.revision, 0, 'shared read-only authority revision must remain 0');
@@ -268,7 +265,7 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
         assert.equal(cp.committedHeadDigest, shared.expectedHeadDigest, 'shared read-only authority head digest must remain genesis');
         assert.equal(cp.pending, null, 'shared read-only authority pending must remain null');
       } catch (error) {
-        disposeSharedZeroAuthority();
+        shared.dispose();
         throw error;
       }
     });

@@ -215,14 +215,10 @@ type SharedConfirmedAuthority = {
   expectedSequence: number;
   expectedHeadDigest: string;
   root: string;
+  disposedBySignal: boolean;
   dispose: () => void;
 };
 let sharedConfirmedAuthority: SharedConfirmedAuthority | null = null;
-function disposeSharedConfirmedAuthority(): void {
-  const entry = sharedConfirmedAuthority;
-  if (!entry) return;
-  entry.dispose();
-}
 function getSharedConfirmedAuthority(state: ConfirmedTemplateState): SharedConfirmedAuthority {
   if (sharedConfirmedAuthority) return sharedConfirmedAuthority;
   const root = mkdtempSync(join(homedir(), '.form-provider-revocation-shared-auth-'));
@@ -243,8 +239,8 @@ function getSharedConfirmedAuthority(state: ConfirmedTemplateState): SharedConfi
     const cp = auth.current.checkpoint();
     let disposed = false;
     const onExit = () => dispose();
-    const onInterrupt = () => { try { dispose(); } finally { process.exitCode = 130; } };
-    const onTerminate = () => { try { dispose(); } finally { process.exitCode = 143; } };
+    const onInterrupt = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 130; } };
+    const onTerminate = () => { entry.disposedBySignal = true; try { dispose(); } finally { process.exitCode = 143; } };
     const dispose = () => {
       if (disposed) return;
       disposed = true;
@@ -256,7 +252,7 @@ function getSharedConfirmedAuthority(state: ConfirmedTemplateState): SharedConfi
     };
     const entry: SharedConfirmedAuthority = {
       auth, expectedRevision: cp.revision, expectedSequence: cp.committedSequence,
-      expectedHeadDigest: cp.committedHeadDigest, root, dispose,
+      expectedHeadDigest: cp.committedHeadDigest, root, disposedBySignal: false, dispose,
     };
     sharedConfirmedAuthority = entry;
     process.on('exit', onExit);
@@ -330,6 +326,7 @@ async function confirmedFixture(t: TestContext, isolateAuthority = false, fault?
     const shared = getSharedConfirmedAuthority(state);
     auth = shared.auth;
     f.closers.push(() => {
+      if (shared.disposedBySignal) return;
       try {
         const cp = auth.current.checkpoint();
         assert.equal(cp.revision, shared.expectedRevision, 'shared confirmed authority revision must remain unmutated');
@@ -337,7 +334,7 @@ async function confirmedFixture(t: TestContext, isolateAuthority = false, fault?
         assert.equal(cp.committedHeadDigest, shared.expectedHeadDigest, 'shared confirmed authority head digest must remain unmutated');
         assert.equal(cp.pending, null, 'shared confirmed authority pending must remain null');
       } catch (error) {
-        disposeSharedConfirmedAuthority();
+        shared.dispose();
         throw error;
       }
     });
