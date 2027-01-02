@@ -9,8 +9,9 @@ instead of 1.8 (RMS). The 80% range then holds 70% of people, so it misses about
 - **A wall-and-book height** helps both lengths, by 1.1 cm for arms and 0.5 cm for legs if done well. It **failed** too:
   done badly it gains little, and it slightly hurts people who already typed the right height.
 - **Nothing tested repairs short legs.** Even a hip-bone tape held by a trained measurer leaves a third of ordinary short-legged people outside the range.
-- **Widening the range for typed height passed.** It changes no estimate. It needs about ±6 cm for arms and ±3 cm for legs,
-  almost as wide as knowing height alone.
+- **Widening the range for typed height passed on these noise-free drawings only.** It changes no estimate. It needs about ±6 cm for
+  arms and ±3 cm for legs, almost as wide as knowing height alone. With 1.5 times the scan error its 95% leg range falls short,
+  and we had said beforehand that a pass must survive that. So it is not settled until real image noise has been measured.
 
 The app is unchanged. Everything here is simulated from drawn people and published measuring errors, except 17 recorded people
 whose typed heights and checks are still simulated.
@@ -168,7 +169,8 @@ are as adults 18–59 report them. We set this test before seeing its results.
 | Hip bone, leg change, well / badly | −0.33 / −0.04 | −0.36 / −0.08 | −0.39 / −0.13 |
 
 No verdict on a check changes. The widened range keeps its 80% promise throughout. At × 1.5 its 95% range slips just below
-the 93% floor for legs (92%), so the pass holds only for smaller increases.
+the 93% floor for legs (92%). This test was added, before its results were seen, as something a pass must survive, so the widened
+range does not fully pass.
 
 ## The rule
 
