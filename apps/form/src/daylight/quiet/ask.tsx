@@ -15,7 +15,7 @@ export function Ask({ shell: { at, of, onBack, onTalk, reply, soFar, fresh }, to
   return <View testID={testID} style={styles.page}><Ground tone={tone} />
     <View style={[styles.head, { paddingHorizontal: edge }]}>{onBack ? <View testID="first-back"><BackWord onPress={onBack} /></View> : null}<View accessible accessibilityLabel={`Question ${at} of ${of}`} style={styles.grow}><Along part={at / of} tone="action" style={styles.far} /></View>{onTalk ? <Link testID="talk" icon="mic" label="Say it" spoken="Say or type your answer" onPress={onTalk} /> : null}</View>
     <ScrollView testID={`${testID}-scroll`} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.room, { paddingHorizontal: edge }]}>
-      {reply ? <Enter key={reply} from={k.slide}><Txt role="bodyStrong" tone="action" testID="reply">{reply}</Txt></Enter> : null}{low ? <View style={styles.push} /> : null}{children}</ScrollView>
+      {reply ? <Enter key={reply} from={k.slide}><Steady to={1.4}><Txt role="bodyStrong" tone="action" testID="reply">{reply}</Txt></Steady></Enter> : null}{low ? <View style={styles.push} /> : null}{children}</ScrollView>
     <View style={[styles.foot, { paddingHorizontal: edge }]}>{soFar?.length ? <SoFar ids={soFar} fresh={fresh ?? []} /> : null}{foot}</View></View>;
 }
 /** The workout as it stands, by name. What the last answer brought in comes first to the eye. */
@@ -27,7 +27,7 @@ function SoFar({ ids, fresh }: { ids: readonly string[]; fresh: readonly string[
 /** The question itself, large, and why it is asked. */
 export function Say({ children, why, as }: { children: string; why?: string; as?: 'title' | 'lead' | 'cue' }) {
   const { short, narrow } = useLook(), size = as ?? 'title';
-  return <View style={useStyles().say}><Serif as={short ? size === 'title' ? 'titleShort' : size === 'lead' ? 'leadShort' : 'cueShort' : size} cap={narrow ? 1.12 : 1.25} accessibilityRole="header">{children}</Serif>{why ? <Txt tone="soft">{why}</Txt> : null}</View>;
+  return <View style={useStyles().say}><Serif as={short ? size === 'title' ? 'titleShort' : size === 'lead' ? 'leadShort' : 'cueShort' : size} cap={narrow ? 1.12 : 1.25} accessibilityRole="header">{children}</Serif>{why ? <Steady to={1.4}><Txt tone="soft">{why}</Txt></Steady> : null}</View>;
 }
 export const Next = ({ label = 'Next', off, onPress }: { label?: string; off?: boolean; onPress: () => void }) => <Act testID="first-next" label={label} disabled={off} onPress={onPress} />;
 /** Leaving something out is fine. What it costs is said first, and then it is theirs to decide. */

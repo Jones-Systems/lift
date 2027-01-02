@@ -8,7 +8,7 @@ import { sayStory } from '../../whole/areas/learn/numbers';
 import { movementById } from '../../movements/data/movements';
 import { helpFor, suitable } from '../../whole/core/care';
 import { addDays, longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
-import { nameOf, pause, plural, resume } from '../../whole/core/facts';
+import { nameOf, pause, resume } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { Icon, Tap, Txt } from '../../whole/kit';
@@ -18,7 +18,7 @@ import { useSpot } from '../../whole/place';
 import { Aside, BigField, Places } from './big';
 import { CoachWord } from './CoachWord';
 import { Figure } from './Figure';
-import { Act, BackWord, Enter, Ground, Leaf, Link, Links, Part, Row, Rule, Serif, useGutter, Words } from './parts';
+import { Act, BackWord, Enter, Ground, Leaf, Link, Links, Part, Row, Rule, Serif, Steady, useGutter, Words } from './parts';
 import { hair, k, line, paper } from './tokens';
 
 const COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'], count = (n: number) => COUNT[n] ?? `${n}`, rank = (id: Place) => places.findIndex((x) => x.id === id);
@@ -75,10 +75,10 @@ export function CheckIn({ p }: { p: Params }) {
     {harder ? <Txt>Some days feel harder. Sleep, stress and a busy week all do that. Your plan stays as it is.</Txt> : null}{next && !s.live ? <Txt tone="soft">{`Next check-in: ${next <= TODAY ? 'when you like' : `${longDay(next)}, ${shortDate(next)}`}.`}</Txt> : null}</View>, <Act testID="check-in-done" label={during && s.live ? 'Back to the workout' : 'Done'} onPress={back} />); }
   const said = answerOf(s, t), worry = worrying(words), ask = was && !feel, answers = ask ? feels : [...places].reverse();
   return page(<ScrollView testID="check-in-scroll" keyboardShouldPersistTaps="handled" style={styles.grow} contentContainerStyle={styles.fills}><View style={styles.stage} onLayout={(e) => setH(Math.round(e.nativeEvent.layout.height))}>{h ? <Figure id={t.move} h={h} w={width} /> : null}</View>
-    <View style={[styles.ends, { paddingHorizontal: edge }]}><Enter key={`${t.id}-${ask}`} from={k.slide}><Txt tone="soft">{t.name}</Txt><Serif as={short || roomy ? 'cue' : 'title'} cap={1.1} accessibilityRole="header">{ask ? 'How does it feel next to last time?' : 'How is it for you now?'}</Serif><Txt tone={said.help ? 'care' : 'soft'}>{ask ? [`Last time, ${shortDate(was.date)}${was.words ? `: “${was.words}”` : ''}`, ''].filter(Boolean).join(' ') : said.help ?? (said.is === 'rather' ? 'Think of the last time you did it. No need to try it now.' : t.ask)}</Txt></Enter>
+    <View style={[styles.ends, { paddingHorizontal: edge }]}><Enter key={`${t.id}-${ask}`} from={k.slide}><Steady to={short ? 1.25 : 1.4}><Txt tone="soft">{t.name}</Txt><Serif as={short || roomy ? 'cue' : 'title'} cap={1.1} accessibilityRole="header">{ask ? 'How does it feel next to last time?' : 'How is it for you now?'}</Serif><Txt tone={said.help ? 'care' : 'soft'}>{ask ? [`Last time, ${shortDate(was.date)}${was.words ? `: “${was.words}”` : ''}`, ''].filter(Boolean).join(' ') : said.help ?? (said.is === 'rather' ? 'Think of the last time you did it. No need to try it now.' : t.ask)}</Txt></Steady></Enter>
       {noting ? <><BigField as="cue" label="In your own words" placeholder="In your own words" value={words} onChangeText={setWords} testID="ask-words" autoFocus />{worry ? <Aside tone="care"><Txt tone="care">Pain is worth a closer look. Leave this one alone until you know more.</Txt><Link tone="care" label="When to get help" onPress={() => go('get-help')} /></Aside> : null}</> : null}
       <View accessibilityRole="radiogroup" accessibilityLabel="Your answer"><Rule ink />{answers.map((x) => <Tap key={x.id} role="radio" chosen={false} testID={ask ? `feel-${x.id}` : `place-${x.id}`} label={x.label} onPress={() => (ask ? setFeel(x.id as Feel) : save(x.id as Place))} style={styles.answer}><Serif as={short || roomy ? 'cue' : 'lead'} cap={1.2}>{x.label}</Serif></Tap>)}</View></View></ScrollView>,
-  <Links style={styles.low}>{noting ? null : <Link testID="ask-note" label="Add a note" onPress={() => setNoting(true)} />}<Link testID="ask-hurts" tone="care" label="It hurts" onPress={() => { step(); go('sore'); }} /><Link testID="ask-skip" label="Skip" spoken="Skip this one" onPress={() => (at === list.length - 1 && !told.length ? back() : step())} /></Links>, list.length > 1 ? <Txt role="meta" tone="soft" digits>{`${at + 1} of ${plural(list.length, 'goal')}`}</Txt> : null);
+  <Links style={styles.low}>{noting ? null : <Link testID="ask-note" label="Add a note" onPress={() => setNoting(true)} />}<Link testID="ask-hurts" tone="care" label="It hurts" onPress={() => { step(); go('sore'); }} /><Link testID="ask-skip" label="Skip" spoken="Skip this one" onPress={() => (at === list.length - 1 && !told.length ? back() : step())} /></Links>, list.length > 1 ? <Steady to={1.3}><Txt role="meta" tone="soft" digits>{`${at + 1} of ${list.length}`}</Txt></Steady> : null);
 }
 const useStyles = makeStyles(({ c, short }) => ({
   page: { flex: 1, backgroundColor: c.panel }, grow: { flex: 1, minWidth: 0 }, gap: { gap: space.s20 }, head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, foot: { paddingTop: space.s8 }, low: { justifyContent: 'space-between' },
