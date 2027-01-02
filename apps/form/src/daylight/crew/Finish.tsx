@@ -38,11 +38,11 @@ export function Finish() {
 }
 /** A bar for each set, grouped by movement. Taller means more weight moved. Tap a group to read it. */
 function Rise({ x }: { x: Session }) {
-  const { s } = useForm(), { c, calm } = useLook(), styles = useStyles(), [at] = useState(() => new Animated.Value(calm ? 1 : 0)), [pick, setPick] = useState<number | null>(null), sets = x.moves.flatMap((m, g) => m.sets.map((y) => ({ g, n: lifted(y, m.id) }))), most = Math.max(1, ...sets.map((y) => y.n)), all = sets.length; let seen = 0;
+  const { s } = useForm(), { c, calm, short } = useLook(), high = short ? box.barsShort : box.bars, styles = useStyles(), [at] = useState(() => new Animated.Value(calm ? 1 : 0)), [pick, setPick] = useState<number | null>(null), sets = x.moves.flatMap((m, g) => m.sets.map((y) => ({ g, n: lifted(y, m.id) }))), most = Math.max(1, ...sets.map((y) => y.n)), all = sets.length; let seen = 0;
   useEffect(() => { const run = Animated.timing(at, { toValue: 1, duration: calm ? 1 : 1500, easing: Easing.out(Easing.quad), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm]);
   const on = pick === null ? null : x.moves[pick], flat = sets.every((y) => !y.n);
   return <View style={styles.rise}><View style={styles.bars}>{x.moves.map((m, g) => <Tap key={`${m.id}-${g}`} testID={`bar-${m.id}`} chosen={pick === g} label={`${nameOf(m.id)}, ${m.sets.map((y) => saySet(y, m.id, s.profile.units)).join('; ')}`} onPress={() => setPick(pick === g ? null : g)} style={[styles.group, { flex: m.sets.length }]}>{m.sets.map((y, i) => {
-    const n = lifted(y, m.id), from = (seen / all) * 0.7, tall = n ? Math.max(box.barLeast * 2, (n / most) * box.bars) : flat ? box.bars / 2 : box.barLeast; seen += 1;
+    const n = lifted(y, m.id), from = (seen / all) * 0.7, tall = n ? Math.max(box.barLeast * 2, (n / most) * high) : flat ? high / 2 : box.barLeast; seen += 1;
     return <Animated.View key={i} style={[styles.bar, { backgroundColor: pick === g ? c.ink : n || flat ? c.action : chart.rail, opacity: pick === null || pick === g ? 1 : 0.4, height: at.interpolate({ inputRange: [0, from, from + 0.3, 1], outputRange: [0, 0, tall, tall] }) }]} />; })}</Tap>)}</View>
     <View style={styles.floor} /><Txt role="meta" tone="soft" accessibilityLiveRegion="polite">{on ? `${nameOf(on.id)}: ${on.sets.map((y) => saySet(y, on.id, s.profile.units)).join('; ')}` : flat ? 'Each bar is a set.' : 'Each bar is a set. Taller ones moved more.'}</Txt></View>;
 }
@@ -73,10 +73,10 @@ export function Share({ p }: { p: Params }) {
   if (alone) return <Below testID="share-sheet"><Txt tone="soft">There is no one to share with yet. Your workouts stay with you.</Txt></Below>;
   return <Below testID="share-sheet" footer={<Button testID="share-send" disabled={!share.to.length} label={share.to.length ? share.words : 'Choose who sees it'} onPress={() => { back(); share.send(); }} />}><Txt tone="soft">{`${x.name}, ${longDay(x.date)}, ${plural(countSets(x.moves), 'set')}`}</Txt><ShareWith {...share} /></Below>;
 }
-const useStyles = makeStyles(({ c, roomy, narrow }) => ({
+const useStyles = makeStyles(({ c, roomy, narrow, short }) => ({
   page: { flex: 1, backgroundColor: wash.sand }, none: { justifyContent: 'center', padding: size.gutter, gap: space.s20 }, grow: { flex: 1, minWidth: 0 },
   top: { backgroundColor: c.panel, paddingHorizontal: size.gutter, paddingBottom: space.s24, gap: space.s16, borderBottomLeftRadius: round.stage, borderBottomRightRadius: round.stage },
-  rise: { gap: space.s8 }, bars: { height: box.bars, flexDirection: 'row', alignItems: 'flex-end', gap: space.s12 }, group: { height: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: box.inner }, bar: { flex: 1, borderTopLeftRadius: box.barRound, borderTopRightRadius: box.barRound }, floor: { height: box.hair, backgroundColor: c.line, marginTop: -space.s8 },
+  rise: { gap: space.s8 }, bars: { height: short ? box.barsShort : box.bars, flexDirection: 'row', alignItems: 'flex-end', gap: space.s12 }, group: { height: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: box.inner }, bar: { flex: 1, borderTopLeftRadius: box.barRound, borderTopRightRadius: box.barRound }, floor: { height: box.hair, backgroundColor: c.line, marginTop: -space.s8 },
   facts: { flexDirection: roomy || narrow ? 'column' : 'row', alignItems: roomy || narrow ? 'flex-start' : 'flex-end', gap: space.s12 }, small: narrow && !roomy ? { flexDirection: 'row', gap: space.s16 } : { alignItems: roomy ? 'flex-start' : 'flex-end' },
   body: { paddingHorizontal: size.gutter, paddingTop: space.s24, gap: space.s32 }, logs: { gap: space.s12 }, foot: { backgroundColor: c.panel, paddingHorizontal: size.gutter, paddingTop: space.s12, borderTopWidth: box.hair, borderTopColor: c.line }, done: { minHeight: box.log },
   share: { gap: space.s8 }, faces: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8, marginLeft: -space.s8 }, pick: { width: box.labelRoom, alignItems: 'center', gap: space.s4, minHeight: size.target }, ring: { borderWidth: face.ring, borderRadius: box.full, borderColor: clear, padding: box.thin }, ringOn: { borderColor: c.action },

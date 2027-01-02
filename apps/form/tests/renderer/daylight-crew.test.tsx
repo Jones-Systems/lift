@@ -131,3 +131,11 @@ test('a trainer changes nothing until someone says yes', async () => { await ope
 test('a few minutes start with one tap', async () => { await open('snacks'); await tap('short-start'); expect(screen.getByTestId('log')).toBeTruthy(); });
 test('reminders stay off until they are turned on', async () => { await open('reminders'); expect(screen.getAllByRole('switch').every((x) => !x.props.accessibilityState?.checked && !x.props['aria-checked'])).toBe(true); });
 test('progress never says 0 lb', async () => { await open('progress', undefined, undefined, (f) => ({ ...f, sessions: f.sessions.slice(0, 1).map((x) => ({ ...x, moves: x.moves.map((m) => ({ ...m, sets: m.sets.map((y) => ({ ...y, load: null })) })) })) })); expect(screen.queryByText('0 lb')).toBeNull(); });
+
+describe('live coaching', () => {
+  test('never says hold to talk when there is no microphone', async () => { await open('workout', 'live-refused'); expect(screen.queryByText(/Hold to talk/)).toBeNull(); expect(screen.getAllByText("I can't hear you, but I can still talk you through it and count for you.").length).toBeGreaterThan(0); });
+  test('asks with a yes and a no, and no changes nothing', async () => { await open('workout', 'live-ask'); expect(screen.getByTestId('ask-yes')).toBeTruthy(); await tap('ask-no'); expect(screen.queryByTestId('ask-yes')).toBeNull(); });
+  test('yes acts on the words that were heard', async () => { await open('workout', 'live-ask'); await tap('ask-yes'); expect(screen.queryByTestId('ask-yes')).toBeNull(); expect(screen.queryByText(/“Yes”/)).toBeNull(); });
+  test('the walk-through shows its words', async () => { await open('workout', 'live-walk'); expect(screen.getByTestId('walk-words')).toHaveTextContent(/your heels should stay on the floor/); });
+});
+test('the library says at the top how many were left out', async () => { await open('library', undefined, undefined, hard('floor')); expect(screen.getByTestId('left-out')).toHaveTextContent(/movements left out for you/); });

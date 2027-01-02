@@ -48,6 +48,7 @@ export function Library({ p }: { p: Params }) {
   const choice = (id: string, label: string, chosen: string | null) => <Tap key={id} testID={`by-${id}`} label={chosen ? `${label}: ${chosen}. Change it` : `Choose ${label.toLowerCase()}`} onPress={() => { set({}); go(`library-${id}`); }} style={styles.choice}><Txt role={chosen ? 'bodyStrong' : 'body'} tone={chosen ? 'action' : 'soft'}>{chosen ?? label}</Txt><Icon name="chevron-down" tone={chosen ? 'action' : 'soft'} box={size.iconSmall} /></Tap>;
   return <Paper testID="library" back>
     <Top title={swap ? `Instead of ${nameOf(swap.id).toLowerCase()}` : 'Movements'} />
+    {out && list.length ? <Links><Link tone="soft" icon="shield-check" testID="left-out" label={`${plural(out, 'movement')} left out for you`} onPress={() => go('limits')} /></Links> : null}
     {s.profile.onHold ? <Aside title="On hold for now">Check with a doctor first. You can still look around.</Aside> : null}
     {talking ? <Hearing testID="find" sample="Something for my back" send="Look" onDone={(x) => { setTalking(false); if (x) setQuery(x); }} /> : <View style={styles.row}><View style={styles.grow}><Field hideLabel label="Search movements" placeholder={roomy ? 'Search' : 'Name or body part'} value={query} onChangeText={setQuery} testID="find" /></View>{asked ? <IconButton icon="x" label="Clear the search" testID="find-clear" onPress={() => setQuery('')} /> : <IconButton icon="mic" label="Say what you are looking for" testID="find-mic" onPress={() => setTalking(true)} />}</View>}
     {asked ? null : <>
@@ -58,7 +59,6 @@ export function Library({ p }: { p: Params }) {
     {hurts ? <Aside title="Something hurts?"><Txt>Show us where, and we will work around it. We can't pick a movement to treat pain.</Txt><Links><Link testID="find-sore" label="Show where" onPress={() => go('sore')} /></Links></Aside>
       : !list.length ? <Txt>{k.of === 'favorites' && !s.favorites.length ? 'Tap the heart on a movement, and it waits here.' : out ? `${plural(out, 'movement')} fit your search, but not what you told us about your body.` : asked ? `Nothing for "${asked}". Try a part of the body, like legs or back.` : 'Nothing has all of these. Clear one of them.'}</Txt>
       : tight || roomy ? groups.map(([title, items]) => items.length ? <Rows key={title} title={title} items={items} best={best} swap={!!swap} onPress={press} /> : null) : groups.map(([title, items]) => items.length ? <Shelf key={title} title={title} items={items} onPress={press} /> : null)}
-    {out && list.length ? <Links><Link tone="soft" icon="shield-check" testID="left-out" label={`${plural(out, 'movement')} left out for you`} onPress={() => go('limits')} /></Links> : null}
   </Paper>;
 }
 /** One part of the body along a line: gentle where it starts, hardest at the end. */

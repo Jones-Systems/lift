@@ -31,7 +31,7 @@ export function Frame() {
       {strip ? <Going /> : null}
     </Behind>
     {covered ? <Behind hidden={over}><Layers routes={nav.covers} showing cover spot={{ place: 'cover', top: TOP, bottom: LOW + (short ? 0 : space.s8) }} /></Behind> : null}
-    {s.notice && !over ? <Changed key={s.notice.id} style={covered ? { top: TOP } : { bottom: LOW + space.s4 + (strip ? size.strip + space.s8 : 0) }} /> : null}
+    {s.notice && !over ? <Changed key={s.notice.id} style={covered ? { /* Under Pause, Change and Coach, so they always work. */ top: TOP + size.button + space.s8 } : { bottom: LOW + space.s4 + (strip ? size.strip + space.s8 : 0) }} /> : null}
     {nav.sheet ? <Below key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Below> : null}
     {nav.coach ? <Below title="Coach" coach><Coach /></Below> : null}
   </Reading.Provider></View>;
