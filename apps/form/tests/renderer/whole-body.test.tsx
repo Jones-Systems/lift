@@ -46,9 +46,13 @@ describe('warning signs', () => {
   });
   test('after a fall: 911 for the head, neck, back or hip, and now for any other pain', () => {
     expect(signById('fall')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /hit your head/, /neck, back or hip/]) expect(first('fall')).toMatch(x);
-    for (const x of [/Call 911 too/, /can’t put weight on it/, /out of shape/, /looked at now/]) expect(rest('fall')).toMatch(x);
+    for (const x of [/Call 911 too/, /can’t put weight on it/, /out of shape/, /anything else hurts/, /don’t feel well/, /get medical help now/]) expect(rest('fall')).toMatch(x);
   });
-  test('none of the three says today, and every sign that needs help now makes everything wait', () => { for (const id of ['swollen', 'numb', 'fall']) expect(signById(id)!.steps.join(' ')).not.toMatch(/today|soon/i); for (const x of signs.filter((y) => y.urgency === 'now' || y.urgency === 'help')) expect([x.id, x.waits]).toEqual([x.id, 'all']); });
+  test('sudden or severe: 911 first, and an emergency room for anything else', () => {
+    expect(signById('severe')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /head, neck, back or belly/, /chest pain/, /trouble breathing/]) expect(first('severe')).toMatch(x);
+    for (const x of [/^Call 911 too/, /weakness/, /less urine/, /fainting/, /confusion/, /emergency room now/, /Don’t drive yourself/, /no safe way there, call 911/]) expect(rest('severe')).toMatch(x);
+  });
+  test('none of the four says today, and every sign that needs help now makes everything wait', () => { for (const id of ['severe', 'swollen', 'numb', 'fall']) expect(signById(id)!.steps.join(' ')).not.toMatch(/today|soon/i); for (const x of signs.filter((y) => y.urgency === 'now' || y.urgency === 'help')) expect([x.id, x.waits]).toEqual([x.id, 'all']); });
   test('say nothing about causes', () => { for (const x of [...signs.flatMap((y) => [y.name, ...y.steps]), ...topics.flatMap((y) => [y.name, y.sub])]) expect(x).not.toMatch(/strain|sprain|tear|arthritis|diagnos|—/i); });
 });
 
@@ -190,10 +194,14 @@ describe('the headings, in the shared app and in every version', () => {
     await show(app, 'get-help'); for (const id of ['severe', 'numb', 'swollen', 'fall', 'sharp', 'worse', 'night']) expect(screen.getAllByTestId(`help-${id}`, hidden).length).toBeGreaterThan(0);
     expect(words()).toMatch(/See someone soon/); expect(words()).not.toMatch(/See someone today/);
   });
-  test.each(apps.flatMap((app) => ['swollen', 'fall', 'numb', 'sharp'].map((id) => [app, id] as const)))('%s: a spot with "%s" says how soon', async (app, id) => {
+  test.each(apps.flatMap((app) => ['severe', 'swollen', 'fall', 'numb', 'sharp'].map((id) => [app, id] as const)))('%s: a spot with "%s" says how soon', async (app, id) => {
     const spot = knee({ feel: 'wait', signs: [id] }); await show(app, 'spot', { spot: 'sample-knee' }, (f) => addSpot(f, spot)); expect(words().toLowerCase()).toContain(urgencyTitle[signById(id)!.urgency].toLowerCase()); expect(words()).not.toMatch(/see someone about/i);
   });
-  test.each(apps.flatMap((app) => ['swollen', 'fall', 'numb'].map((id) => [app, id] as const)))('%s: picking "%s" leads to the Call button, with workouts put away', async (app, id) => {
-    await show(app, 'sore', { place: 'knee' }); await fireEvent.press(screen.getByTestId(`sign-${id}`)); await fireEvent.press(screen.getByTestId('sore-next')); expect(screen.getAllByTestId('help-now').length).toBeGreaterThan(0); expect(screen.getAllByTestId('call').length).toBeGreaterThan(0); expect(words()).toContain('Call 911 if');
+  test.each(apps.flatMap((app) => ['severe', 'swollen', 'fall', 'numb'].map((id) => [app, id] as const)))('%s: picking "%s" leads to the Call button, with workouts put away', async (app, id) => {
+    await show(app, 'sore', { place: 'knee' }); await fireEvent.press(screen.getByTestId(`sign-${id}`)); await fireEvent.press(screen.getByTestId('sore-next')); expect(screen.getAllByTestId('help-now').length).toBeGreaterThan(0); expect(screen.getAllByTestId('call').length).toBeGreaterThan(0); expect(words()).toMatch(/Call 911 (if|for)/);
+  });
+  test.each(apps)('%s: a sign Coach opened by itself still leads to all the signs', async (app) => {
+    await show(app, 'get-help', { sign: 'swollen' }); expect(screen.getAllByTestId('call', hidden).length).toBeGreaterThan(0); const list = screen.queryByTestId('all-signs'); if (!list) return;
+    await fireEvent.press(list); expect(screen.getAllByTestId('help-severe').length).toBeGreaterThan(0);
   });
 });

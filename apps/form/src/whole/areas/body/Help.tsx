@@ -10,6 +10,11 @@ import { Steps } from './Sore';
 
 export function Help({ p }: { p: Params }) { const sign = signById(p.sign); return sign ? <Now sign={sign} done={!!p.now} /> : <List />; }
 
+/** Back to the list when it is underneath. Coach opens a sign by itself, so then the list opens. */
+export function useAllSigns() {
+  const { s, go, back } = useForm(), under = [...s.nav.stacks[s.nav.tab], ...s.nav.covers].at(-2);
+  return () => { if (under?.name === 'get-help' && !under.p.sign) back(); else go('get-help'); };
+}
 function Call() {
   const { say } = useForm(), styles = useStyles();
   return <Tap testID="call" label="Call 911" onPress={() => say('This sample doesn’t place calls.')} style={styles.call}><Txt role="button" tone="onAction">Call 911</Txt></Tap>;
@@ -25,14 +30,14 @@ function List() {
   </Page>;
 }
 function Now({ sign, done }: { sign: NonNullable<ReturnType<typeof signById>>; done: boolean }) {
-  const { s, go, set, back } = useForm(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), now = sign.urgency === 'now';
+  const { s, go, set } = useForm(), list = useAllSigns(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), now = sign.urgency === 'now';
   return <Page testID="help-now" title={urgencyTitle[sign.urgency]}>
     <Stack gap="s16"><Steps of={sign.steps} />{now || sign.urgency === 'help' ? <Call /> : null}</Stack>
     {all ? held ? <Note kind="care" icon="shield-check" title="Your workouts are put away">They stay that way until you tell us you’ve been seen, even if you feel better. Everything you logged is saved.</Note>
       : <Section title="Is this you, now?"><Txt tone="soft">We’ll save what you’ve logged and put your workouts away until you’ve been seen.</Txt><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Section> : sign.id === 'fever' ? null
       : <Rows><Row icon="heart" testID="help-where" title="Show us where it is" sub="We’ll leave it alone until someone has looked" onPress={() => go('sore')} /></Rows>}
     {held ? <Rows><Row testID="to-hold" icon="clipboard-list" title="What to ask, and what’s still open" onPress={() => go('safety')} /></Rows> : null}
-    {held ? null : <Button kind="quiet" label="All the signs" onPress={back} />}
+    {held ? null : <Button kind="quiet" label="All the signs" testID="all-signs" onPress={list} />}
   </Page>;
 }
 const useStyles = makeStyles(({ c }) => ({ card: { backgroundColor: c.stopSoft, borderRadius: size.card, padding: space.s20, gap: space.s16 }, line: { flexDirection: 'row', gap: space.s12 }, grow: { flex: 1 }, call: { minHeight: size.button, borderRadius: size.radius, backgroundColor: c.stop, flexDirection: 'row', gap: space.s8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s20 } }));

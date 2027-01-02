@@ -8,6 +8,7 @@ import { countSets, doneMoves, finishWorkout, nameOf, nextWorkout, plural, resum
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Facts, Params } from '../../whole/core/types';
+import { useAllSigns } from '../../whole/areas/body/Help';
 import { changeSpot, cleared, comeBack, daysOff, easeLive, goAway, keep, keptOf, leaving, letGo, lighten, putAway, seen, settle, stepsBack, tomorrow, type Pace, type Said } from '../../whole/areas/body/plan';
 import { signById, signs, topicById, topics, urgencyTitle, waitsFor, wholeBody, type Urgency } from '../../whole/areas/body/signs';
 import { Arrive, Button, Tap, Txt, type IconName } from '../../whole/kit';
@@ -117,9 +118,9 @@ function List() {
   </Paper>;
 }
 function Now({ sign, done }: { sign: NonNullable<ReturnType<typeof signById>>; done: boolean }) {
-  const { s, go, set, back } = useForm(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), now = sign.urgency === 'now' || sign.urgency === 'help';
+  const { s, go, set } = useForm(), list = useAllSigns(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), now = sign.urgency === 'now' || sign.urgency === 'help';
   return <Paper testID="help-now" back><Txt role="display" accessibilityRole="header" tone={now ? 'stop' : 'ink'}>{urgencyTitle[sign.urgency]}</Txt><Steps tone="stop" list={sign.steps} />{now ? <Call /> : null}
     {all ? held ? <Aside title="Your workouts are put away">{"They stay that way until you tell us you've been seen, even if you feel better. Everything you logged is saved."}</Aside> : <Part title="Is this you, now?"><Txt>{"We'll save what you logged and put your workouts away until you've been seen."}</Txt><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Part> : sign.id === 'fever' ? null : <Links><Link icon="person-standing" testID="help-where" label="Show us where, and we leave it alone" onPress={() => go('sore')} /></Links>}
-    <Links>{held ? <Link testID="to-hold" label="What to ask, and what is still open" onPress={() => go('safety')} /> : <Link testID="all-signs" label="See all the signs" onPress={back} />}</Links></Paper>;
+    <Links>{held ? <Link testID="to-hold" label="What to ask, and what is still open" onPress={() => go('safety')} /> : <Link testID="all-signs" label="See all the signs" onPress={list} />}</Links></Paper>;
 }
 const useStyles = makeStyles(({ c }) => ({ row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, grow: { flex: 1, minWidth: 0 }, asked: { gap: space.s8 }, note: { backgroundColor: c.stage, borderRadius: round.card, padding: space.s20, gap: space.s16 }, call: { minHeight: size.button, borderRadius: size.button, backgroundColor: c.stop, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s20 } }));

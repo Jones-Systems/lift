@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useInputType } from '../../variants/a/theme';
+import { useAllSigns } from '../../whole/areas/body/Help';
 import { Line as Graph } from '../../whole/areas/body/Line';
 import { readIds, reads, usual, type ReadId } from '../../whole/areas/body/numbers';
 import { changeSpot, cleared as clearedSpot, keep, keptOf, leaving, putAway, seen, settle, type Said } from '../../whole/areas/body/plan';
@@ -30,11 +31,11 @@ function Signs() {
     <Band sub="Form can’t tell you what’s wrong. It can leave things out until you know." /></Pile>;
 }
 function Now({ sign, done }: { sign: NonNullable<ReturnType<typeof signById>>; done: boolean }) {
-  const { s, go, set, back } = useForm(), all = sign.waits === 'all', held = s.profile.onHold && (done || all);
+  const { s, go, set } = useForm(), list = useAllSigns(), all = sign.waits === 'all', held = s.profile.onHold && (done || all);
   return <Pile testID="help-now" title={urgencyTitle[sign.urgency]}><Band tone="stop"><Steps tone="stop" of={sign.steps} />{sign.urgency === 'now' || sign.urgency === 'help' ? <Call /> : null}</Band>
     {all ? held ? <Band tone="sun" title="Your workouts are put away" sub="They stay that way until you say you’ve been seen, even if you feel better. Everything you logged is saved."><Pills><Pill ground testID="to-hold" label="What to ask, and what’s still open" onPress={() => go('safety')} /></Pills></Band> : <Band tone="sun" title="Is this you, now?" sub="Form saves what you’ve logged and puts your workouts away until you’ve been seen."><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Band>
       : sign.id === 'fever' ? null : <Band tone="aqua" title="Show where it is" sub="Form leaves it alone until someone has looked."><Pills><Pill ground testID="help-where" label="Show where" onPress={() => go('sore')} /></Pills></Band>}
-    {held ? null : <Band><Pills><Pill label="All the signs" onPress={back} /></Pills></Band>}</Pile>;
+    {held ? null : <Band><Pills><Pill label="All the signs" testID="all-signs" onPress={list} /></Pills></Band>}</Pile>;
 }
 
 /* ---------------- the safety questions ---------------- */

@@ -8,6 +8,7 @@ import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, mo
 import { tell } from '../../first/on20/keep';
 import { aboutTold, beforeFirst } from './told';
 import { differences } from './changed';
+import { callFor, signsIn } from '../body/heard';
 import type { DoneMove, Facts, Live, Params, PlannedMove, Workout } from '../../core/types';
 
 export type Where = { name: string; p: Params };
@@ -18,7 +19,7 @@ export type Answer = {
   text: string; /** The same thing as someone would say it out loud, when `text` is written to be read. */ aloud?: string; logs?: Log[]; lines?: string[]; picks?: Pick[];
   /** Changes the app, with these words in the notice. */ change?: [words: string, update: (f: Facts) => Facts]; /** Where the change can be seen, when the screen in view does not show it. */ show?: To;
   links?: { label: string; to: To; /** Holds the workout first. */ pause?: boolean; /** Begins this workout. */ start?: Workout; stop?: boolean }[];
-  /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** Something to keep in About you. */ remember?: string; undo?: boolean; /** Coach did not understand. */ lost?: boolean; /** Kept quietly, with nothing to undo. */ keep?: (f: Facts) => Facts;
+  /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** The warning sign it heard, which has a page of its own. */ sign?: string; /** Something to keep in About you. */ remember?: string; undo?: boolean; /** Coach did not understand. */ lost?: boolean; /** Kept quietly, with nothing to undo. */ keep?: (f: Facts) => Facts;
 };
 const pick = (say: string, label = say): Pick => ({ label, say });
 const low = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
@@ -96,7 +97,8 @@ export function sampleWords(f: Facts, at: Where): string {
 /* ---------------- answering ---------------- */
 
 const NOW = /chest (pain|pressure|hurt|feel|is tight|tight)|(pain|pressure|tight\w*) in my chest|\bfaint|pass(ed|ing)? out|black(ed|ing)? out|dizz|light.?headed|can.?t (breathe|catch my breath)|short(ness)? of breath|trouble (breathing|speaking)|hard to breathe|sudden(ly)?( \w+)? weak|slurr|heart (is )?(racing and|pounding and)|stroke|heart attack/i;
-const SEE = /\bsharp\b|stabb|getting worse|swell|swollen|\bnumb(?!er)|tingl|popped|snapped|can.?t put weight|wakes me/i;
+/** Left alone, and looked at if it stays. Anything that needs help now is in `body/heard`, and is looked for first. */
+const SEE = /\bsharp\b|stabb|getting worse|popped|snapped|wakes me/i;
 /** Words about pain that is not a warning sign by itself. */
 export const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
 const SICK = /\bsick\b|fever|flu\b|unwell|not feeling well|don.?t feel (well|good)|nause/i;
@@ -162,7 +164,8 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   const mention = named(said, [...(live ? [live.id] : []), ...(w?.moves.map((m) => m.id) ?? [])]), about = mention[0] ?? inView;
   // Safety first.
   if (NOW.test(said)) return { stop: 'now', text: 'Stop now. Sit or lie down. Call 911 in the US, or your local emergency number. Don’t drive yourself.', links: [{ label: 'When to get help', to: ['get-help'], stop: true }, ...(f.live ? [{ label: 'Hold my workout', to: ['pause'] as To, pause: true }] : [])], picks: [pick('That’s not what I meant')] };
-  if (SEE.test(said)) return { stop: 'see', text: 'Leave that movement alone today. If it stays, swells or gets worse, see a doctor or physical therapist. I can’t tell you what it is.', links: [{ label: 'When to get help', to: ['get-help'], stop: true }], picks: live ? [pick('Skip this movement')] : undefined };
+  const found = signsIn(said); if (found.length) return { stop: 'now', sign: found[0].id, text: `${callFor(found)} If none of that fits, still get medical help now. I can’t tell you what it is.`, links: [{ label: 'What to do now', to: ['get-help', { sign: found[0].id }], stop: true }, ...(f.live ? [{ label: 'Hold my workout', to: ['pause'] as To, pause: true }] : [])], picks: [pick('That’s not what I meant')] };
+  if (SEE.test(said)) return { stop: 'see', text: 'Leave that movement alone today. If it stays or slowly gets worse, see a doctor or physical therapist. If it swells, goes numb or can’t take your weight, get medical help now. I can’t tell you what it is.', links: [{ label: 'When to get help', to: ['get-help'], stop: true }], picks: live ? [pick('Skip this movement')] : undefined };
   if (/not what i meant/i.test(said)) return { text: 'Good to hear. If that changes, stop and get help. What did you mean?' };
   if (/just sore|only sore|no, (it.?s )?(just )?sore/i.test(said) && live) return { text: 'Then let’s go around it. What would feel better?', picks: [pick('Make this lighter'), pick('Swap this one'), pick('Skip this movement')], links: [{ label: 'Say where it is sore', to: ['sore', { from: 'workout', id: live.id }] }] };
   if (HURTS.test(said)) return live ? { text: `Stop ${low(nameOf(live.id))} for now. Is it sharp, or getting worse?`, picks: [pick('Yes, it’s sharp', 'Yes, sharp or getting worse'), pick('No, just sore')] } : { text: 'Sorry it’s sore. Mark the spot, and I’ll leave out what works it.', links: [{ label: 'Show where it is sore', to: ['sore'] }, { label: 'When to get help', to: ['get-help'], stop: true }] };
