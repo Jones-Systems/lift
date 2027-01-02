@@ -1,5 +1,7 @@
 // The words of the lessons. Every lesson here is a DRAFT, and no clinician has reviewed any of them. Nothing in the app may say otherwise.
 // A lesson marked `standIn` has no words of its own yet: `held()` only keeps the place and the length. The help cards are stand-ins too.
+import { signById, wholeBody } from '../../whole/areas/body/signs';
+
 export type HelpId = 'everyone' | 'fall' | 'ankle-foot' | 'hip' | 'knee' | 'back' | 'shoulder-arm' | 'one-side' | 'after-hard';
 export type Words = {
   order: number; title: string; /** The one thing to understand. */ point: string; /** Three or four. */ steps: readonly string[];
@@ -66,7 +68,7 @@ export const words = {
     easier: 'Sit and press one foot into the floor, then the other.',
     notice: 'Which side feels easier.', seconds: 30,
     remember: 'New or growing? Get it checked.',
-    stop: 'Weakness or numbness that’s sudden or grows over minutes or hours: call 911, even if it passes. One limb weaker over days: get checked today. Over weeks: book a visit.',
+    stop: 'Weakness or numbness that’s sudden or grows over minutes or hours: call 911, even if it passes. One limb weaker over days: get checked now. Over weeks: book a visit.',
     help: ['everyone', 'one-side', 'knee', 'fall'], draft: true, clinicianReview: 'not yet' },
   hinge: { order: 8, title: 'Hinge: fold at your hips',
     point: 'A hinge is a fold at your hips, with your knees a little bent.',
@@ -102,7 +104,7 @@ export const words = {
     easier: 'Sit in a firm chair. Lift one empty arm in front of you to a comfortable height, then the other.',
     notice: 'Your shoulder blades move with your arms.', seconds: 30,
     remember: 'Go as high as feels comfortable today.',
-    stop: 'Stop for pain. Recent shoulder injury or surgery? Ask first. Arm suddenly weak, numb or won’t move: call 911. Can’t move it after an injury: emergency department now.',
+    stop: 'Stop for pain. Recent shoulder injury or surgery? Ask first. Arm goes weak, numb or won’t move, suddenly or over hours: call 911. Can’t move it after an injury: emergency department now.',
     help: ['everyone', 'one-side', 'shoulder-arm', 'fall'], draft: true, clinicianReview: 'not yet' },
   pushup: { order: 20, title: 'Push-ups start at the wall',
     point: 'Higher hands make a push-up easier. Your feet carry more of your weight.',
@@ -127,8 +129,12 @@ export type LessonId = keyof typeof words;
 
 export type HelpCard = { title: string; call911?: readonly string[]; emergency?: readonly string[]; today?: readonly string[]; soon?: readonly string[] };
 const line = 'The signs for this part go here.';
+/** Said on every help card, because each one is a stand-in. */
+export const helpDraft = 'This is a short draft list. It doesn’t cover every sign. If you’re worried, call 911 or get help now.';
+/** The app's own emergency words, unchanged. */
+const named = (...ids: readonly string[]) => ids.map((id) => signById(id)!.name);
 export const helpCards: Record<HelpId, HelpCard> = {
-  everyone: { title: 'Stop and get help', call911: ['Chest pain, fainting or sudden trouble breathing.', 'Sudden weakness or numbness, even if it passes.'] },
-  fall: { title: 'After a fall', today: [line] }, 'ankle-foot': { title: 'Ankle, calf and foot', today: [line], soon: [line] }, hip: { title: 'Hip', today: [line], soon: [line] }, knee: { title: 'Knee', today: [line], soon: [line] },
-  back: { title: 'Back', today: [line], soon: [line] }, 'shoulder-arm': { title: 'Shoulder and arm', today: [line], soon: [line] }, 'after-hard': { title: 'After hard exercise', today: [line] }, 'one-side': { title: 'One side weaker', call911: ['Sudden weakness or numbness on one side, even if it passes.'], today: [line] },
+  everyone: { title: 'Stop and get help', call911: named(...wholeBody) },
+  fall: { title: 'After a fall', emergency: signById('fall')!.steps.slice(-1), today: [line] }, 'ankle-foot': { title: 'Ankle, calf and foot', today: [line], soon: [line] }, hip: { title: 'Hip', today: [line], soon: [line] }, knee: { title: 'Knee', today: [line], soon: [line] },
+  back: { title: 'Back', call911: named('saddle', 'bladder'), today: [line], soon: [line] }, 'shoulder-arm': { title: 'Shoulder and arm', today: [line], soon: [line] }, 'after-hard': { title: 'After hard exercise', today: [line] }, 'one-side': { title: 'One side weaker', call911: named('speech'), today: [line] },
 };

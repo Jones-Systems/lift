@@ -7,6 +7,7 @@ import type { Screens } from '../../whole/core/screen';
 import { moments } from '../core/keep';
 import { CheckResult } from './CheckResult';
 import { makeFrame } from './Frame';
+import { keepsShut } from './Left';
 import { HelpSheet, OftenSheet } from './parts';
 
 const base = open.screens, todays = base.today.states ?? {};
@@ -18,6 +19,8 @@ export function teach({ name, line, Panel, screens, standIns = [] }: { name: str
     'lesson-help': { title: 'When to get help', place: 'sheet', Component: HelpSheet, sample: { lesson: 'ankles' }, under: 'lesson', states: { start: moments.midway } },
     'check-result': { title: 'What you saw', place: 'cover', Component: CheckResult, sample: { lesson: 'ankles' }, states: { start: moments.ankles } }, ...screens,
   };
+  // After pain, the same page in every version, whatever its lesson does.
+  if (screens.lesson) all.lesson = { ...screens.lesson, Component: keepsShut(screens.lesson.Component) };
   // Learn, in More, is where past lessons live.
   if (screens.lessons) all.learn = { ...screens.lessons, tab: 'more' };
   return { name, line, Frame: makeFrame(Panel), screens: all, before: open.before, First: open.First, rich: true, shares: true, standIns: ['check-result', ...standIns] };

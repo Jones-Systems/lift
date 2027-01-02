@@ -49,11 +49,12 @@ const each: Partial<Record<LessonId, { part: string; say: Record<string, { one: 
   ankles: { part: 'knee', say: { touch: { one: 'touched the wall', both: 'both knees touched the wall' }, close: { one: 'came close', both: 'both knees came close' }, far: { one: 'wasn’t close', both: 'neither knee was close' } } },
 };
 const level: Partial<Record<LessonId, [one: string, same: string]>> = { hips: ['turned more easily', 'both sides turned about the same'], sides: ['felt steadier', 'both sides felt about the same'], 'sides-time': ['felt easier', 'both sides felt about the same'] };
+/** What comes after "You noticed". One that starts with a capital is a sentence of its own. */
 const single: Partial<Record<LessonId, Record<string, string>>> = {
-  'effort-or-pain': { work: 'your muscles working', little: 'you didn’t feel much' }, squat: { yes: 'your heels stayed down', little: 'your heels lifted a little', unsure: 'it was hard to tell about your heels' }, lineup: { lot: 'you could change it a lot', little: 'you could change it a little', none: 'it didn’t change much' },
-  'good-form': { yes: 'the third felt as smooth as the first', almost: 'the third felt almost as smooth as the first', no: 'the third didn’t feel as smooth yet' }, hinge: { yes: 'your hips went back more than down', down: 'your hips went down more than back', unsure: 'it was hard to tell about your hips' },
-  balance: { yes: 'your ankle made small movements', little: 'your ankle made a few small movements', no: 'you didn’t feel your ankle moving' }, shoulders: { yes: 'your shoulder blades moved', little: 'your shoulder blades moved a little', no: 'you didn’t feel your shoulder blades move yet' },
-  pushup: { yes: 'your head and hips arrived together', most: 'your head and hips arrived together most of the time', no: 'your head and hips didn’t arrive together yet' }, 'side-hold': { arm: 'your arm tired first', waist: 'your waist tired first', hip: 'your hip tired first', none: 'nothing tired' },
+  'effort-or-pain': { work: 'your muscles working', little: 'You didn’t feel much' }, squat: { yes: 'your heels stayed down', little: 'your heels lifted a little', unsure: 'You weren’t sure about your heels' }, lineup: { lot: 'you could change it a lot', little: 'you could change it a little', none: 'it didn’t change much' },
+  'good-form': { yes: 'the third felt as smooth as the first', almost: 'the third felt almost as smooth as the first', no: 'the third didn’t feel as smooth yet' }, hinge: { yes: 'your hips went back more than down', down: 'your hips went down more than back', unsure: 'You weren’t sure about your hips' },
+  balance: { yes: 'You felt your ankle making small movements', little: 'You felt your ankle move a little', no: 'You didn’t feel your ankle moving' }, shoulders: { yes: 'You felt your shoulder blades move', little: 'You felt your shoulder blades move a little', no: 'You didn’t feel your shoulder blades move yet' },
+  pushup: { yes: 'your head and hips arrived together', most: 'your head and hips arrived together most of the time', no: 'your head and hips didn’t arrive together yet' }, 'side-hold': { arm: 'your arm tired first', waist: 'your waist tired first', hip: 'your hip tired first', none: 'Nothing got tired' },
 };
 /** "your right knee touched the wall and your left knee came close" */
 function tell(l: Lesson, g: Got): string | null {
@@ -62,7 +63,7 @@ function tell(l: Lesson, g: Got): string | null {
   if (!g.answer) return null; if (!l.noticed.answers.some((a) => a.id === g.answer)) return null; const lv = level[l.id]; if (lv) return g.answer === 'same' ? lv[1] : `your ${g.answer} side ${lv[0]}`;
   return single[l.id]?.[g.answer] ?? null;
 }
-export const sayNoticed = (l: Lesson, g: Got) => { const words = tell(l, g); return words ? `You noticed ${words}.` : null; };
+export const sayNoticed = (l: Lesson, g: Got) => { const words = tell(l, g); return !words ? null : /^[A-Z]/.test(words) ? `${words}.` : `You noticed ${words}.`; };
 export const sayShort = (l: Lesson, g: Got) => { const words = tell(l, g); return words ? `${words[0].toUpperCase()}${words.slice(1)}.` : null; };
 /** One line for each side, when each side had its own answer. */
 export const bySide = (l: Lesson, g: Got) => (g.onRight || g.onLeft ? ([['left', g.onLeft], ['right', g.onRight]] as const).map(([side, id]) => ({ side, id, word: id ? sayAnswer(l, id) : 'Not tried' })) : null);
@@ -92,9 +93,9 @@ export const sawIn = (l: Lesson, /** What the check itself says they saw. Withou
 /* ---------------- the explanation, built around the answer ---------------- */
 
 export type Idea = { key: string; text: string; beat: Beat };
-/** The step the answer points to first, then the one point, then the rest. Everyone gets all of it. */
+/** The step the answer points to first, then the one point, then the rest. An answer without a step starts with the point. Everyone gets all of it. */
 export function ideasFor(l: Lesson, g: Got, chair: boolean): Idea[] {
-  const at = [g.onRight, g.onLeft, g.answer].map((id) => l.noticed.answers.find((a) => a.id === id)?.step).filter((x) => x !== undefined), lead = at.length ? Math.max(...at) : null, steps = l.steps.map((text, i): Idea => ({ key: `step-${i}`, text, beat: l.beats[i] ?? l.main })), point: Idea = { key: 'point', text: l.point, beat: chair && l.gentler ? l.gentler : l.main };
+  const at = [g.onRight, g.onLeft, g.answer].map((id) => l.noticed.answers.find((a) => a.id === id)), own = at.filter((a) => a !== undefined), lead = own.length && own.every((a) => a.step !== undefined) ? Math.max(...own.map((a) => a.step!)) : null, steps = l.steps.map((text, i): Idea => ({ key: `step-${i}`, text, beat: l.beats[i] ?? l.main })), point: Idea = { key: 'point', text: l.point, beat: chair && l.gentler ? l.gentler : l.main };
   return lead === null ? [point, ...steps] : [steps[lead], point, ...steps.filter((_, i) => i !== lead)];
 }
 

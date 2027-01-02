@@ -25,6 +25,7 @@ import { InRest, LookBeside, LookFor, LookPill, LookRow, LookStop, useMoment, ty
 import { Stage } from './person';
 import { Ground } from '../../daylight/open/Mat';
 import { k, SAFE, sizes } from '../../daylight/open/tokens';
+import { waitsAfterPain } from './match';
 import { sizes as own } from './tokens';
 
 /** The person starts moving again for the last seconds of a rest. */
@@ -33,7 +34,7 @@ const READY = 10_000;
 export function Workout(_: { p: Params }) {
   const t = useTraining(), { s, home, go } = useForm(), { showing } = useSpot(), { live, paused, held, resume } = t, hold = s.profile.onHold, [kept] = useKept();
   // Coming back to a paused workout carries on with it.
-  useEffect(() => { if (showing && paused && !held) resume(); }, [held, paused, resume, showing]);
+  const sore = waitsAfterPain(s); useEffect(() => { if (showing && paused && !held && !sore) resume(); }, [held, paused, resume, showing, sore]);
   if (!live) return <Alone title={hold ? 'Check with a doctor first' : 'No workout is open'} line={hold ? 'One of your answers means it’s safest to ask before you start.' : 'Start one from Today.'} foot={<>{hold ? <Button testID="to-hold" label="What to do" onPress={() => go('safety')} /> : null}<Button testID="to-today" kind={hold ? 'quiet' : 'main'} label="Go to Today" onPress={() => home('today')} /></>} />;
   if (!t.move) return <Alone id={live.moves[live.moves.length - 1].id} title="That’s every set" line={live.name} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
   if (warmNow(s, kept.skips)) return <WarmUp t={t} onPause={() => { t.pause(); go('pause'); }} />;
@@ -93,7 +94,7 @@ function Doing({ t }: { t: Training }) {
       {counting && !hold.on ? <View style={styles.stop}><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} style={styles.white} /></View> : null}
       {calm && !cues && !resting && !counting && !talking && roomy ? <View style={styles.stop}><Button small kind="quiet" testID="to-cues" label="Show the cues" onPress={turns.showCues} style={styles.white} /></View> : null}
     </Mat>}
-    <View onLayout={(e) => { const n = Math.round(e.nativeEvent.layout.height) - k.curve; if (Math.abs(n - foot) > 1) setFoot(n); }} style={styles.foot}><View style={styles.curve}><Curve /></View><Controls t={t} name={name} fresh={fresh} brief={little && (resting || !!talking)} /></View>
+    <View onLayout={(e) => { const n = Math.round(e.nativeEvent.layout.height) - k.curve; if (Math.abs(n - foot) > 1) setFoot(n); }} style={styles.foot}><View style={styles.curve}><Curve /></View>{lesson?.part === 'hurt' ? <AfterPain m={lesson} /> : <Controls t={t} name={name} fresh={fresh} brief={little && (resting || !!talking)} />}</View>
   </View>;
 }
 /** Every cue at once, beside the small person and then below them. Tap the words to change them. */
@@ -118,6 +119,8 @@ function Between({ t, onLayout }: { t: Training; onLayout: (e: LayoutChangeEvent
     {cues.list.length > 1 && !tiny && !little ? <View pointerEvents="none" style={styles.dots}>{cues.list.map((x, i) => <View key={x} style={[styles.dot, i === cues.at && styles.dotOn]} />)}</View> : null}
   </View>;
 }
+/** After pain, no set is offered. What hurts comes first, and going back to the workout is a choice. */
+function AfterPain({ m }: { m: Moment }) { const { go } = useForm(), styles = useStyles(), { bottom } = useSpot(); return <View testID="after-pain" style={[styles.controls, { paddingBottom: bottom }]}><Button testID="hurt-sore" label="Something hurts" onPress={() => go('sore', { from: 'workout', id: m.run.move })} /><Button kind="quiet" testID="skip" label="Back to my workout" onPress={m.skip} /></View>; }
 /** The part that never moves: which set, the numbers, the button. */
 function Controls({ t, name, fresh, brief }: { t: Training; name: string; fresh: boolean; /** Very little room: last time is left out. */ brief: boolean }) {
   const { s, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), { bottom } = useSpot(), tight = short && roomy, live = t.live!, m = t.move!, units = s.profile.units, last = lastTime(s, m.id), then = last?.sets[Math.min(live.set, last.sets.length - 1)], [timed, setTimed] = useState(false), { hold } = t, key = `${m.key}-${live.set}`;

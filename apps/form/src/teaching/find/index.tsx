@@ -15,7 +15,7 @@ import { Past } from './Past';
 import type { Draft } from './tries';
 
 /** Left part way yesterday, after trying it: the explanation is still to come. */
-const partway = (f: Facts): Facts => { const s = moments.partway(f), draft: Draft = { id: 'squat', guess: 'Hips', answer: 'little' }; return { ...s, areas: { ...s.areas, find: { draft } } }; };
+const partway = (f: Facts): Facts => { const s = moments.partway(f), draft: Draft = { id: 'squat', guess: 'As low as you can control', answer: 'little' }; return { ...s, areas: { ...s.areas, find: { draft } } }; };
 /** A note that isn't one of its lesson's own answers can't be said back, so these moments use one that can. */
 const clean = (make: (f: Facts) => Facts) => (f: Facts): Facts => { const s = make(f), kept = keptIn(s); return { ...s, areas: { ...s.areas, teaching: { ...kept, notes: kept.notes.map((n) => (n.answer && !lessonOf(n.lesson).noticed.answers.some((a) => a.id === n.answer) ? { ...n, answer: lessonOf(n.lesson).noticed.answers.at(-1)!.id } : n)) } } }; };
 const ours = Object.fromEntries(Object.entries({ ...moments, partway }).map(([name, make]) => [name, clean(make)])), made = teach({
