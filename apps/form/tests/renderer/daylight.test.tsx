@@ -19,7 +19,7 @@ const T0 = Date.UTC(2027, 0, 6, 12);
 test.each(Object.keys(versions))('%s opens on the shared facts', async (id) => {
   const version = versions[id]; Object.assign(screens, version.screens);
   await render(<Host version={version} start={() => launch()} />);
-  expect(screen.getByTestId('form-app')).toBeTruthy(); expect(!!screen.queryByTestId('stand-in')).toBe(holdsPlace(version, 'today'));
+  expect(screen.getByTestId('form-app')).toBeTruthy(); expect(!!screen.queryByTestId('placeholder-screen')).toBe(holdsPlace(version, 'today'));
   expect(version.standIns.filter((name) => !version.screens[name])).toEqual([]);
 });
 

@@ -4,6 +4,7 @@
   "title": "At a glance",
   "state": "draft",
   "summary": "The whole workout sits on one page, and you log any set right where it stands.",
+  "placeholders": true,
   "changes": [
     "Every set is a round mark with its reps inside. Tap a mark and the bar at the bottom changes it or logs it. It works the same on Today, in the workout, on the plan and in the log.",
     "No bottom tabs. Today, Plan, Numbers and People are words along the top: tap one or swipe. Coach and Menu are always at the top right.",
@@ -80,23 +81,28 @@
     },
     {
       "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=people"
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=people",
+      "placeholder": true
     },
     {
       "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=library"
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=library",
+      "placeholder": true
     },
     {
       "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=snacks"
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=snacks",
+      "placeholder": true
     },
     {
       "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=body"
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=body",
+      "placeholder": true
     },
     {
       "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=settings"
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=settings",
+      "placeholder": true
     },
     {
       "title": "Today, largest text",

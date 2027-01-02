@@ -21,7 +21,7 @@ const open = (at?: string, state?: string) => render(<Host version={reasons} sta
 const tap = async (id: string) => { await fireEvent.press(screen.getAllByTestId(id).at(-1)!); };
 const every = Object.entries(reasons.screens).flatMap(([name, d]) => [[name, ''], ...Object.keys(d.states ?? {}).map((state) => [name, state])]);
 
-test.each(every)('%s %s opens', async (at, state) => { await open(at, state || undefined); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('stand-in')).toBeNull(); });
+test.each(every)('%s %s opens', async (at, state) => { await open(at, state || undefined); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('placeholder-screen')).toBeNull(); });
 
 describe('a workout', () => {
   test('Start shows the list, Begin starts it, and every set reaches the finish', async () => {

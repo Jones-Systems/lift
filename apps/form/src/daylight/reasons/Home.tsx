@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { movementById } from '../../movements/data/movements';
-import { groups, peopleStart, type Friend } from '../../whole/areas/people/groups';
+import { friendsOf, myGroups, peopleStart, type Friend } from '../../whole/areas/people/groups';
 import { BodyPair } from '../../whole/areas/snacks/Figure';
 import { partName, quickFor, roomFor, sayCount, weekParts } from '../../whole/areas/snacks/week';
 import { helpFor, insteadOf, whyNot } from '../../whole/core/care';
@@ -84,8 +84,8 @@ function NoneYet() {
 const say = (f: Friend) => (f.today === 'doing' ? 'Training now' : f.today === 'done' ? 'Done for today' : f.today === 'resting' ? 'Resting today' : f.week ? `${f.week.done} of ${f.week.of} this week` : null);
 /** Who is moving today, in words. One tap cheers them. */
 function CrewToday() {
-  const { go, mine } = useForm(), [kept, keep] = mine('people', peopleStart), group = groups.find((g) => !kept.left.includes(g.id)); if (!group) return null;
-  const order = (f: Friend) => ['doing', 'done', 'resting'].indexOf(f.today ?? '') + 1 || 9, list = group.friends.filter((f) => say(f) && !kept.hushed.includes(f.id)).sort((a, b) => order(a) - order(b)).slice(0, 3);
+  const { go, mine } = useForm(), [kept, keep] = mine('people', peopleStart), group = myGroups(kept)[0]; if (!group) return null;
+  const order = (f: Friend) => ['doing', 'done', 'resting'].indexOf(f.today ?? '') + 1 || 9, list = friendsOf(kept, group).filter((f) => say(f)).sort((a, b) => order(a) - order(b)).slice(0, 3);
   return <Part testID="crew" title={group.name} side={<Pill label="Open" testID="crew-open" spoken={`Open ${group.name}`} onPress={() => go('group', { id: group.id })} />}>
     <View>{list.map((f, i) => { const sent = kept.cheers.includes(f.id); return <Line key={f.id} title={f.name} sub={say(f)} last={i === list.length - 1} right={<Pill testID={`cheer-${f.id}`} icon={sent ? 'check' : 'heart'} label={sent ? 'Cheered' : 'Cheer'} spoken={sent ? `Cheer sent to ${f.name}` : `Cheer ${f.name} on`} onPress={() => { if (!sent) keep({ cheers: [...kept.cheers, f.id] }, `Cheer sent to ${f.name}.`); }} />} />; })}</View>
   </Part>;
