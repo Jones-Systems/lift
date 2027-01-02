@@ -17,3 +17,5 @@ const hex = (color: string) => parseInt(color.slice(1), 16);
 export function wearFresh() { Object.assign(palettes.day, fresh); wardrobe.things = ['#f3efe2', '#1f6a57', '#7cc4a8', '#a5dcc1', '#e5bf85', '#fff0d2'].map(hex); }
 /** The key to the red and blue muscles. */
 export const key = { row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4 }, column: { gap: 4 }, one: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }, dot: { width: 10, height: 10, borderRadius: 5 } } as const;
+/** Over the top of a close-up, and how far past the clock it goes. */
+export const fade = { box: { position: 'absolute', top: 0, left: 0, right: 0 }, past: 26 } as const;
