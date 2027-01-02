@@ -4,7 +4,7 @@
   "title": "In your first workout",
   "state": "ready",
   "style": "standard",
-  "news": "New: the first check inside your first workout. Two checks count as your first sets, and today’s sets change as you answer.",
+  "news": "New: the first check inside your first workout. Two checks count as your first sets, and today’s sets change as you answer. New tonight: the short lesson at the end now opens.",
   "choices": [
     {
       "id": "in-workout",
@@ -37,7 +37,7 @@
     "Starting easy is an equal choice: the same workout without the checks.",
     "Nothing is timed except short holds, and “Something hurts” stays in view while you move.",
     "Later workouts change only when you say so, and you can undo it.",
-    "A sample: every result, the camera count, the minutes and the amounts are made up or unproven, and no trainer or clinician has approved them. The lesson is a stand-in."
+    "A sample: every result, the camera count, the minutes and the amounts are made up or unproven, and no trainer or clinician has approved them. The lesson is a draft no clinician has reviewed."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -283,6 +283,10 @@
     {
       "title": "Where you start, largest text",
       "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=done&text=largest"
+    },
+    {
+      "title": "A short lesson: what to try",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=lesson&state=applied&lesson=lineup"
     }
   ]
 }
