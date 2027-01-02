@@ -86,3 +86,39 @@ test('a sore knee is pointed out on Today and can be worked around on Plan', asy
   await open('plan', undefined, (f) => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, sore: spotsFrom(['knee'], false) } } }));
   expect(has('work-around')).toBe(true); await press('work-around'); expect(has('work-around')).toBe(false); expect(has('undo')).toBe(true);
 });
+
+describe('the first launch', () => {
+  const ids = (name: string) => screen.queryAllByTestId(name).length;
+  const begin = async () => { await render(<Host version={version} start={() => launch('today', null, true)} />); await wait(50); };
+  const next = () => press('first-next');
+  test('reasons are picked in order, and “Not sure yet” stands alone', async () => {
+    await begin(); await next(); await press('reason-grandkids'); await press('reason-travel');
+    expect(says('reason-grandkids')).toContain('picked 1'); expect(says('reason-travel')).toContain('picked 2');
+    await press('reason-unsure'); expect(says('reason-grandkids')).not.toContain('picked'); await press('reason-travel'); expect(says('reason-travel')).toContain('picked 1');
+  });
+  test('one answer moves on by itself, several wait for Next, and the reasons reach the app in the order picked', async () => {
+    await begin(); await next(); await press('reason-grandkids'); await press('reason-travel'); expect(ids('first-reasons')).toBe(1); await next();
+    await fireEvent.changeText(top('first-name-words'), 'Robin'); await next(); await press('exp-some'); expect(ids('first-age')).toBe(1); await press('age-55'); expect(ids('first-weight')).toBe(1);
+    await press('rather'); await press('rather-yes'); await press('limit-floor'); await next(); await next(); expect(ids('first-places')).toBe(1); await press('first-place-home'); await next(); await next();
+    await press('train-mon'); await press('train-wed'); await next(); await press('time-30'); expect(ids('first-remind')).toBe(1); expect(says('remind-on')).toContain(', on'); await press('remind-on'); await next();
+    expect(ids('first-plan')).toBe(1); await next(); await next();
+    expect(has('today')).toBe(true); await press('tab-more'); expect(screen.getAllByText('Robin').length).toBe(1); expect(says('change-reasons')).toBe('Training for keeping up with the kids and long days out. Change it'); expect(says('more-reminders')).toContain('Off');
+  });
+  test('changing one answer from the plan comes straight back to it', async () => {
+    await begin(); await next(); await press('reason-stronger'); await next(); await press('name-later'); await press('exp-new'); await press('age-45'); await press('rather'); await press('rather-yes'); await next(); await next(); await press('first-place-gym'); await next(); await next(); await press('train-tue'); await next(); await press('time-20'); await next();
+    await press('because-time'); expect(ids('first-time')).toBe(1); await press('time-45'); expect(ids('first-plan')).toBe(1);
+  });
+});
+
+describe('what surrounds it', () => {
+  test('there is one membership, and it never says free', async () => {
+    for (const at of ['more', 'membership', 'cancel-plan', 'change-plan']) { await open(at); expect(JSON.stringify(screen.toJSON())).not.toMatch(/free plan|form is free|membership, free|"Free"|basic/i); await cleanup(); }
+  });
+  test('the library narrows by part, equipment and favorites', async () => {
+    await open('library'); await press('family-arms'); expect(has('move-bicep-curl')).toBe(true); expect(has('move-goblet-squat')).toBe(false);
+    await press('filters'); await press('gear-none'); expect(has('move-bicep-curl')).toBe(false); await press('filter-clear'); await press('filter-done'); expect(has('move-bicep-curl')).toBe(true);
+  });
+  test('what someone trains for can change later, and go back', async () => {
+    await open('more'); await press('change-reasons'); await press('reason-travel'); await press('reasons-done'); expect(says('change-reasons')).toBe('Training for keeping up with the kids. Change it'); await press('undo'); expect(says('change-reasons')).toContain('long days out');
+  });
+});

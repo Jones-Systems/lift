@@ -1,6 +1,7 @@
 // A whole rep, solved once and then only blended, so drawing a frame costs the same for every movement.
 import type { Clip } from '../athlete/contract';
 import type { Body } from '../../../features/shared/figure3d/body';
+import { add, inv, len, mix, mul, rotate, slerp, sub, type Quat, type Vec } from '../../../features/shared/figure3d/math';
 import { heading, point, SCALE, type Solver } from './pose';
 
 /** Numbers for one bone: its turn, then where its joint is. */
@@ -76,4 +77,37 @@ export function sample(track: Track, phase: number, out: Float32Array): void {
     for (let k = 4; k < 7; k += 1) out[o + k] = data[a + o + k] * (1 - f) + data[b + o + k] * f;
   }
   for (let o = track.bones * STRIDE; o < track.row; o += 1) out[o] = data[a + o] * (1 - f) + data[b + o] * f;
+}
+
+/** How high each of these joints is when it rests on the floor. */
+const LOW: readonly [name: RegExp, high: number][] = [[/^foot[LR]$/, 0.076], [/^toe[LR]$/, 0.018], [/^hand[LR]$/, 0.04], [/^(tib|tibia)[LR]$/, 0.06], [/^(pelvis|thorax|head)$/, 0.12]];
+const turned = (row: Float32Array, o: number): Quat => [row[o], row[o + 1], row[o + 2], row[o + 3]], placed = (row: Float32Array, o: number): Vec => [row[o + 4], row[o + 5], row[o + 6]];
+/**
+ * Moves a person from one pose to another: `row` holds the pose to reach and becomes the one in between. Every bone turns in its
+ * own joint, so arms and legs keep their length, and the lowest part of the body stays on the floor. Weights go along with the
+ * hand that holds them. Returns where the weights of the first pose are now.
+ */
+export function blend(row: Float32Array, was: Float32Array, t: number, body: Body, bells: number): Float32Array {
+  const { names, parent } = body, n = names.length, goal = row.slice(), at = n * STRIDE, hands = ['handL', 'handR'].map(x => names.indexOf(x) * STRIDE);
+  const low = (of: Float32Array) => { let y = 9; names.forEach((name, b) => { const hit = LOW.find(([x]) => x.test(name)); if (hit) y = Math.min(y, of[b * STRIDE + 5] - hit[1]); }); return y; };
+  const order = names.map((_, b) => b), deep = (b: number): number => (parent[b] >= 0 ? 1 + deep(parent[b]) : 0); order.sort((a, b) => deep(a) - deep(b));
+  for (const b of order) {
+    const o = b * STRIDE, p = parent[b] * STRIDE, qa = turned(was, o), qb = turned(goal, o);
+    let q: Quat, where: Vec;
+    if (parent[b] < 0) { q = slerp(qa, qb, t); where = mix(placed(was, o), placed(goal, o), t); } else {
+      // The turn and the place of a bone as its own parent sees them, in each pose.
+      const pa = turned(was, p), pb = turned(goal, p), now = turned(row, p);
+      q = mul(now, slerp(mul(inv(pa), qa), mul(inv(pb), qb), t));
+      where = add(placed(row, p), rotate(now, mix(rotate(inv(pa), sub(placed(was, o), placed(was, p))), rotate(inv(pb), sub(placed(goal, o), placed(goal, p))), t)));
+    }
+    row.set(q, o); row.set(where, o + 4);
+  }
+  const lift = low(was) + (low(goal) - low(was)) * t - low(row); for (let b = 0; b < n; b += 1) row[b * STRIDE + 5] += lift;
+  const carry = (from: Float32Array, b: number, out: Float32Array, to: number) => {
+    const spot: Vec = [from[at + b * 6], from[at + b * 6 + 1], from[at + b * 6 + 2]], h = hands.reduce((a, x) => (len(sub(spot, placed(from, x))) < len(sub(spot, placed(from, a))) ? x : a)), r = mul(turned(row, h), inv(turned(from, h)));
+    out.set(add(placed(row, h), rotate(r, sub(spot, placed(from, h)))), to); out.set(rotate(r, [from[at + b * 6 + 3], from[at + b * 6 + 4], from[at + b * 6 + 5]]), to + 3);
+  };
+  for (let b = 0; b < bells; b += 1) carry(goal, b, row, at + b * 6);
+  const old = new Float32Array(was.length - at); for (let b = 0; b < old.length / 6; b += 1) carry(was, b, old, b * 6);
+  return old;
 }

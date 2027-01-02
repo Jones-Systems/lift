@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { camera } from '../../movements/figure/athlete/space';
+import { clipFor } from '../../movements/figure/clips';
 import { Mover } from '../../movements/figure/Mover';
 import type { Muscle } from '../../movements/contract';
 import { movementById } from '../../movements/data/movements';
@@ -13,9 +15,11 @@ import { Icon, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useShowing } from '../../whole/place';
 import { MuscleNames, type Spots } from '../shared/person/MuscleNames';
-import { lift, wash, working } from '../shared/tokens';
+import { lift, wash } from '../shared/tokens';
 import { k, sizes } from './tokens';
 
+/** How much smaller a person gets so the whole movement stays inside a square of this side. */
+const fitted = (id: string, side: number, w: number, h: number) => { const clip = clipFor(id), high = (wide: number) => { const m = camera(clip, wide); return Math.hypot(m[1], m[5], m[9]); }; return (side * high(1)) / (h * high(w / h)); };
 /** Nobody needs to be told twice that the person turns. */
 let told = false;
 
@@ -36,20 +40,20 @@ export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, s
   const turned = useCallback(() => { told = true; setHint(false); }, []), { turn, handlers, onPressIn, wasDrag, nudge, stop } = useTurn(calm, turned), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null);
   useEffect(() => { stop(); turn.set(0); setFocus(null); setChoice(null); }, [id, stop, turn]);
   useEffect(() => { if (!hint) return undefined; const timer = setTimeout(() => { told = true; setHint(false); }, k.hint); return () => clearTimeout(timer); }, [hint]);
-  const list = useMemo(() => [item.main[0], item.main[1] ?? item.also[0]].filter(Boolean) as Muscle[], [item]);
+  const list = useMemo(() => [item.main[0], item.also[0] ?? item.main[1]].filter(Boolean) as Muscle[], [item]);
 
   // The person's own box, and how it goes into the square.
   const high = Math.max(1, h - top - k.curve * 0.55 - low), controls = asked && high > k.controlsNeed, isSmall = !!small, [at] = useState(() => new Animated.Value(isSmall ? 1 : 0)), spot = useRef(small); if (small) spot.current = small;
   useEffect(() => { if (isSmall) turn.set(0); const run = Animated.timing(at, { toValue: isSmall ? 1 : 0, duration: calm ? 1 : k.moves, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm, isSmall, turn]);
-  const go = (to: number, from = 0) => at.interpolate({ inputRange: [0, 1], outputRange: [from, to] }), box = spot.current, move = box ? { transform: [{ translateX: go(box.x + box.side / 2 - w / 2) }, { translateY: go(box.y + box.side / 2 - top - high / 2) }, { scale: go(Math.min(box.side / high, (box.side * 1.18) / w), 1) }] } : null;
+  const go = (to: number, from = 0) => at.interpolate({ inputRange: [0, 1], outputRange: [from, to] }), box = spot.current, move = box ? { transform: [{ translateX: go(box.x + box.side / 2 - w / 2) }, { translateY: go(box.y + box.side / 2 - top - high / 2) }, { scale: go(fitted(id, box.side, w, high), 1) }] } : null;
   const radius = Math.min(w * k.discWide, high * k.disc), aside = w * shift;
   return <View testID={testID} style={[styles.stage, { height: h }]}>
     <Ground w={w} h={h} disc={{ x: w / 2 + aside, y: top + high * 0.5, r: radius }} at={at} ring={ring} />
     {box ? <Animated.View pointerEvents="none" style={[styles.square, { left: box.x, top: box.y, width: box.side, height: box.side, opacity: at }]} /> : null}
     <Animated.View style={[styles.person, { top, height: high, left: aside, right: -aside }, move]} pointerEvents={isSmall ? 'none' : 'auto'} {...(isSmall ? null : handlers)}>
-      <Mover item={item} hero playing={playing} phase={phase ?? (pose === 'stands' ? 0 : undefined)} turn={turn} warm={(warm || tags) && !isSmall ? 1 : 0} heat={working} focus={focus} spots={spots} pick={pick} beat={beat} label={label ?? `${nameOf(item.id)}, shown by a person`} />
+      <Mover item={item} hero playing={playing} phase={phase ?? (pose === 'stands' ? 0 : undefined)} turn={turn} warm={(warm || tags) && !isSmall ? 1 : 0} focus={focus} spots={spots} pick={pick} beat={beat} label={label ?? `${nameOf(item.id)}, shown by a person`} />
       {isSmall ? null : <Pressable accessible={false} testID="mat-tap" style={StyleSheet.absoluteFill} onPressIn={onPressIn} onPress={(e) => { if (wasDrag(e)) return; const hit = tags ? pick.current?.(...spotOf(e)) ?? null : null; if (hit && list.includes(hit)) setFocus(focus === hit ? null : hit); else if (focus) setFocus(null); else onTap?.(); }} />}
-      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames spots={spots} list={list} w={w} h={high} head={head} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
+      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames key={item.id} spots={spots} list={list} helping={item.also} w={w} h={high} head={head} up={item.family === 'back' ? k.overBack : 0} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
     </Animated.View>
     {box && isSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
     {children ? <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View> : null}
@@ -70,6 +74,11 @@ export function Glass({ icon, label, onPress, testID, on }: { icon: IconName | '
 export function Curve() {
   const { c } = useLook(), styles = useStyles();
   return <View pointerEvents="none" style={styles.curve}><Svg width="100%" height={k.curve + 1} viewBox="0 0 400 27" preserveAspectRatio="none"><Path d="M0 20C92 3 178 0 262 7C322 12 364 15 400 10V27H0Z" fill={c.page} /></Svg></View>;
+}
+/** The stage's color, fading into the page: behind the title of every page that no person leads. */
+export function Fade() {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, ''), { c, width } = useLook();
+  return <Svg width={width} height={k.pageTop} aria-hidden><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.stage} /><Stop offset="1" stopColor={c.page} /></LinearGradient></Defs><Rect width={width} height={k.pageTop} fill={`url(#${id})`} /></Svg>;
 }
 /** Aqua into pale green, with a plain round shape behind the person. Nothing in it is a picture of anything. */
 export function Ground({ w, h, disc, at, ring }: { w: number; h: number; disc?: { x: number; y: number; r: number }; at?: Animated.Value; ring?: number }) {

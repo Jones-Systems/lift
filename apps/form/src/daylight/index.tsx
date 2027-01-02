@@ -25,7 +25,7 @@ export function DaylightPage() {
   const { version, start } = useMemo(() => {
     const query = new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''), version = versions[query.get('v') ?? ''] ?? versions.words;
     // One version runs for the life of the page, so its screens can simply take their names over.
-    wearDaylight(); version.before?.(); Object.assign(screens, version.screens);
+    wearDaylight(version.rich); version.before?.(); Object.assign(screens, version.screens);
     return { version, start: startOf(query) };
   }, []);
   return <Host version={version} start={start} />;
