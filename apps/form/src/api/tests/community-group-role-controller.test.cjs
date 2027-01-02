@@ -299,3 +299,71 @@ test('generic group commands block same-target replacement commands while an unk
     assert.equal(c.getSnapshot().command.status, 'confirmed', kind);
   }
 });
+
+test('in-flight generic group commands block concurrent removal actions and observers', async () => {
+  const genericCommands = [
+    ['create', (c, key) => c.createGroup({ name: 'New', alias: 'Own', membershipDisclosureAccepted: true }, key), () => group()],
+    ['sharing', (c, key) => c.updateSharing(G, { flags: flags(), expectedRevision: 1 }, key), () => ({ revision: 2, flags: flags(), enabledAt: {} })],
+    ['ballot', (c, key) => c.setBallot(G, P, { choice: 'yes', expectedRevision: 0 }, key), () => ({
+      id: P, kind: 'friend', places: null, subjectMemberId: null, revision: 1, state: 'open',
+      expiresAt: '2026-10-09T12:00:00.000Z', electorateSize: 4, requiredYes: 3, ownBallot: 'yes', ballotRevision: 1,
+    })],
+  ];
+  for (const [kind, invoke, reply] of genericCommands) {
+    const f = await fixture(), c = f.controller; await prime(c);
+    let finish, observerChecked = false; const observerAttempts = [];
+    f.state.handler = () => new Promise(resolve => { if (!finish) finish = resolve; else resolve(reply()); });
+    c.subscribe(() => {
+      if (observerChecked || c.getSnapshot().command.status !== 'pending') return;
+      observerChecked = true;
+      observerAttempts.push(assert.rejects(c.removeMember(G, M, { expectedRevision: 2, confirmed: true }, `obs-rm-${kind}`), { code: 'community_intent_in_flight' }));
+      observerAttempts.push(assert.rejects(c.createRemovalMotion(G, M, { expectedRevision: 1, confirmed: true }, `obs-crm-${kind}`), { code: 'community_intent_in_flight' }));
+      observerAttempts.push(assert.rejects(c.finalizeRemovalMotion(G, P, { confirmed: true }, `obs-frm-${kind}`), { code: 'community_intent_in_flight' }));
+    });
+    const pending = invoke(c, `orig-${kind}`);
+    await assert.rejects(c.removeMember(G, M, { expectedRevision: 2, confirmed: true }, `conc-rm-${kind}`), { code: 'community_intent_in_flight' });
+    await assert.rejects(c.createRemovalMotion(G, M, { expectedRevision: 1, confirmed: true }, `conc-crm-${kind}`), { code: 'community_intent_in_flight' });
+    await assert.rejects(c.finalizeRemovalMotion(G, P, { confirmed: true }, `conc-frm-${kind}`), { code: 'community_intent_in_flight' });
+    assert.equal(mutations(f).length, 1, kind);
+    finish(reply()); await pending; await Promise.all(observerAttempts);
+    assert.equal(c.getSnapshot().command.status, 'confirmed', kind);
+  }
+});
+
+test('generic group commands keep per-target unknown fences across different targets and reject cross-route key reuse without corrupting state', async () => {
+  const f = await fixture(), c = f.controller; await prime(c);
+  f.state.handler = () => { throw new Error('network lost'); };
+  await assert.rejects(c.updateSharing(G, { flags: flags(), expectedRevision: 1 }, 'share-unknown-1'), unknown);
+  const frozenSharing = c.getSnapshot().command;
+  const countAfterUnknown = mutations(f).length;
+
+  // Cross-route key reuse rejects before mutating snapshot or invalidating reads.
+  await assert.rejects(
+    c.createGroup({ name: 'New', alias: 'Own', membershipDisclosureAccepted: true }, 'share-unknown-1'),
+    error => error instanceof ApiError && error.status === 409 && error.code === 'idempotency_conflict' && error.originalEffectUnknown,
+  );
+  assert.equal(c.getSnapshot().command, frozenSharing);
+  assert.equal(mutations(f).length, countAfterUnknown);
+
+  // An allowed different-target command or client-side validation failure must not erase the sharing unknown fence.
+  f.state.handler = () => group();
+  await c.createGroup({ name: 'Other', alias: 'Own', membershipDisclosureAccepted: true }, 'create-other-1');
+  assert.equal(c.getSnapshot().command.kind, 'create');
+  assert.equal(c.getSnapshot().command.status, 'confirmed');
+  await assert.rejects(c.createGroup({ name: 'N', alias: 'A' }, 'bad-create-key'), { code: 'community_invalid_input' });
+
+  const countBeforeBlocked = mutations(f).length;
+  await assert.rejects(
+    c.updateSharing(G, { flags: flags(), expectedRevision: 1 }, 'share-replacement-2'),
+    error => error instanceof ApiError && error.status === 409 && error.code === 'community_command_reconcile_required' && error.originalEffectUnknown,
+  );
+  assert.equal(mutations(f).length, countBeforeBlocked);
+
+  // Same-key retry reconciles the sharing intent and unblocks subsequent sharing updates.
+  f.state.handler = () => ({ revision: 2, flags: flags(), enabledAt: {} });
+  await c.retry('share-unknown-1');
+  assert.equal(c.getSnapshot().command.kind, 'sharing');
+  assert.equal(c.getSnapshot().command.status, 'confirmed');
+  await c.updateSharing(G, { flags: flags(), expectedRevision: 2 }, 'share-after-reconcile');
+  assert.equal(c.getSnapshot().command.status, 'confirmed');
+});
