@@ -8,7 +8,7 @@ import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, mo
 import { tell } from '../../first/on20/keep';
 import { aboutTold, beforeFirst } from './told';
 import { differences } from './changed';
-import { callFor, legSays, signsIn, soreLeg, type Leg } from '../body/heard';
+import { callFor, legSays, NOW, SEE, SICK, signsIn, soreLeg, type Leg } from '../body/heard';
 import type { DoneMove, Facts, Live, Params, PlannedMove, Workout } from '../../core/types';
 
 export type Where = { name: string; p: Params };
@@ -97,12 +97,8 @@ export function sampleWords(f: Facts, at: Where): string {
 
 /* ---------------- answering ---------------- */
 
-const NOW = /chest (pain|pressure|hurt|feel|is tight|tight)|(pain|pressure|tight\w*) in my chest|\bfaint|pass(ed|ing)? out|black(ed|ing)? out|dizz|light.?headed|can.?t (breathe|catch my breath)|short(ness)? of breath|trouble (breathing|speaking)|hard to breathe|sudden(ly)?( \w+)? weak|slurr|heart (is )?(racing and|pounding and)|stroke|heart attack/i;
-/** Left alone, and looked at if it stays. Anything that needs help now is in `body/heard`, and is looked for first. */
-const SEE = /\bsharp\b|stabb|getting worse|popped|snapped|wakes me/i;
 /** Words about pain that is not a warning sign by itself. */
 export const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
-const SICK = /\bsick\b|fever|flu\b|unwell|not feeling well|don.?t feel (well|good)|nause/i;
 const swapWords = /\bswap|instead|replace|different (one|move|exercise)|something else|easier (one|version)|\buse\b.*\bfor\b/i;
 
 /** About a workout under way. Null when the words are about something else. */
