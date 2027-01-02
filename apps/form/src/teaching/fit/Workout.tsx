@@ -25,16 +25,16 @@ import { InRest, LookBeside, LookFor, LookPill, LookRow, LookStop, useMoment, ty
 import { Stage } from './person';
 import { Ground } from '../../daylight/open/Mat';
 import { k, SAFE, sizes } from '../../daylight/open/tokens';
-import { waitsAfterPain } from './match';
+import { passHurt, waitsAfterPain } from './match';
 import { sizes as own } from './tokens';
 
 /** The person starts moving again for the last seconds of a rest. */
 const READY = 10_000;
 
 export function Workout(_: { p: Params }) {
-  const t = useTraining(), { s, home, go } = useForm(), { showing } = useSpot(), { live, paused, held, resume } = t, hold = s.profile.onHold, [kept] = useKept();
+  const t = useTraining(), { s, home, go } = useForm(), { showing } = useSpot(), { live, paused, held, pause, resume } = t, hold = s.profile.onHold, [kept] = useKept();
   // Coming back to a paused workout carries on with it.
-  const sore = waitsAfterPain(s); useEffect(() => { if (showing && paused && !held && !sore) resume(); }, [held, paused, resume, showing, sore]);
+  const sore = waitsAfterPain(s); useEffect(() => { if (showing && paused && !held && !sore) resume(); if (showing && !paused && sore) pause(); }, [held, pause, paused, resume, showing, sore]);
   if (!live) return <Alone title={hold ? 'Check with a doctor first' : 'No workout is open'} line={hold ? 'One of your answers means it’s safest to ask before you start.' : 'Start one from Today.'} foot={<>{hold ? <Button testID="to-hold" label="What to do" onPress={() => go('safety')} /> : null}<Button testID="to-today" kind={hold ? 'quiet' : 'main'} label="Go to Today" onPress={() => home('today')} /></>} />;
   if (!t.move) return <Alone id={live.moves[live.moves.length - 1].id} title="That’s every set" line={live.name} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
   if (warmNow(s, kept.skips)) return <WarmUp t={t} onPause={() => { t.pause(); go('pause'); }} />;
@@ -66,12 +66,12 @@ function Doing({ t }: { t: Training }) {
 
   const ended = (coach.ended === 'time' || coach.ended === 'offline') && !coach.on && put !== coach.ended ? coach.line : null, talking = walking ? <Captions slim brief={little} coach={coach} /> : coach.on ? <Talk slim brief={little} coach={coach} /> : ended ? <Over line={ended} onClose={() => setPut(coach.ended)} /> : null;
   // On a small phone, or with large words, a rest or Coach's words take the place of the row of sets.
-  const h = Math.max(k.least, height - (foot || height * 0.34)), cues = !resting && !turns.person && !looking, tightLook = short || roomy, inRest = lesson && (lesson.part === 'ask' || lesson.part === 'why' || lesson.part === 'hurt') ? lesson : null, covers = !!inRest && tightLook, side = short || roomy ? k.miniShort : k.mini, tuck = resting && (short || roomy), plain = tuck || (!!talking && (short || roomy)) || (little && roomy), headH = SAFE.top + sizes.glass.height + space.s8 + (plain ? 0 : size.buttonSmall + space.s8);
+  const h = Math.max(k.least, height - (foot || height * 0.34)), cues = !resting && !turns.person && !looking, tightLook = short || roomy, inRest = lesson && (lesson.part === 'ask' || lesson.part === 'why' || lesson.part === 'hurt') ? lesson : null, hurt = inRest?.part === 'hurt', covers = !!inRest && tightLook, side = short || roomy ? k.miniShort : k.mini, tuck = resting && (short || roomy), plain = tuck || (!!talking && (short || roomy)) || (little && roomy), headH = SAFE.top + sizes.glass.height + space.s8 + (plain ? 0 : size.buttonSmall + space.s8);
   const pause = () => { t.pause(); go('pause'); }, last = lastTime(s, m.id), answer = answerFor(s, m.id), pages = resting && !talking && !inRest, low = tuck ? 0 : inRest || looking ? cardHigh + space.s20 : talking || resting ? (card || k.talk) + space.s16 : 0;
-  const big = covers ? null : resting ? { n: t.rest.words, of: '' } : hold.on ? { n: `${hold.left}`, of: call?.long ?? 'seconds left' } : pace.sec !== null && slow ? { n: heard.current ?? 'Ready', of: pace.sec >= long ? 'Log it when you’re ready' : `Rep ${Math.min(t.draft.reps ?? 1, Math.floor(pace.sec / (slow.down + slow.up)) + 1)} of ${t.draft.reps}` } : null;
-  const bar = <View style={styles.bar}><Tap testID="pause" label={`Pause. ${t.elapsed} so far`} onPress={pause} style={styles.time}><Icon name={t.paused ? 'play' : 'pause'} box={size.iconSmall} /><Txt role="button" digits maxFontSizeMultiplier={1.4}>{t.elapsed}</Txt></Tap><View style={styles.barEnd}><Glass icon={coach.on ? 'mic' : 'message-circle'} on={coach.on} label={coach.on ? 'Coach is with you. Change how it hears you' : 'Coach me live'} testID="coach-button" onPress={() => (coach.on ? go('live-mic') : coach.start())} /><Glass icon="ellipsis" label="Change this workout" testID="change" onPress={() => go('change')} /></View></View>;
+  const big = covers || hurt ? null : resting ? { n: t.rest.words, of: '' } : hold.on ? { n: `${hold.left}`, of: call?.long ?? 'seconds left' } : pace.sec !== null && slow ? { n: heard.current ?? 'Ready', of: pace.sec >= long ? 'Log it when you’re ready' : `Rep ${Math.min(t.draft.reps ?? 1, Math.floor(pace.sec / (slow.down + slow.up)) + 1)} of ${t.draft.reps}` } : null;
+  const bar = <View style={styles.bar}><Tap testID="pause" label={hurt ? `Paused. ${t.elapsed} so far` : `Pause. ${t.elapsed} so far`} disabled={hurt} onPress={pause} style={styles.time}><Icon name={t.paused && !hurt ? 'play' : 'pause'} box={size.iconSmall} /><Txt role="button" digits maxFontSizeMultiplier={1.4}>{t.elapsed}</Txt></Tap>{hurt ? null : <View style={styles.barEnd}><Glass icon={coach.on ? 'mic' : 'message-circle'} on={coach.on} label={coach.on ? 'Coach is with you. Change how it hears you' : 'Coach me live'} testID="coach-button" onPress={() => (coach.on ? go('live-mic') : coach.start())} /><Glass icon="ellipsis" label="Change this workout" testID="change" onPress={() => go('change')} /></View>}</View>;
   const head = <>{bar}
-      {plain ? null : <View style={styles.steps}><Steps moves={live.moves.map((x) => ({ id: x.id, sets: x.sets.length, done: live.done[x.key]?.length ?? 0 }))} at={live.at} set={live.set} resting={resting} onPress={() => go('change', { part: 'all' })} /></View>}
+      {plain ? null : <View style={styles.steps}><Steps moves={live.moves.map((x) => ({ id: x.id, sets: x.sets.length, done: live.done[x.key]?.length ?? 0 }))} at={live.at} set={live.set} resting={resting} onPress={() => { if (!hurt) go('change', { part: 'all' }); }} /></View>}
   </>;
   const clockPart = big ? <View pointerEvents="box-none" style={[styles.big, { top: headH }, tuck && styles.bigTuck, little && { top: headH - space.s8 }]}>{resting && !tuck ? <Tap testID="less-rest" label="15 seconds less rest" onPress={() => t.rest.more(-15)} disabled={t.rest.left < 16_000} style={styles.by}><Txt role="bodyStrong" digits maxFontSizeMultiplier={1.2}>−15</Txt></Tap> : null}
         <View accessible accessibilityRole="timer" accessibilityLabel={resting ? `Rest, ${t.rest.words} left` : `${big.n} ${big.of}`} style={styles.bigWords}><Txt digits maxFontSizeMultiplier={1.15} style={[styles.bigText, short ? sizes.bigShort : sizes.big]}>{big.n}</Txt>{big.of ? <Txt role="bodyStrong" maxFontSizeMultiplier={1.3}>{big.of}</Txt> : null}</View>
@@ -83,7 +83,7 @@ function Doing({ t }: { t: Training }) {
     : covers ? <View style={[styles.plain, { height: h }]}><Ground w={width} h={h} />{head}{lessonCard}</View>
     : inRest?.part === 'why' && !covers && !tuck ? <Stage shown={inRest.shown} h={h} top={headH + k.bigRoom} low={low} ring={t.rest.share}>{head}{clockPart}{lessonCard}</Stage> : null;
   return <View testID="workout" style={styles.page}>
-    {stage ?? <Mat bare quiet id={m.id} h={h} top={headH + (big && !tuck ? k.bigRoom : 0)} low={low} tags={!resting && !counting && lesson?.part !== 'during'} warm={counting} pose={resting && t.rest.left > READY ? 'stands' : 'plays'} held={t.paused || t.held} ring={resting ? t.rest.share : hold.on ? hold.left / Math.max(1, t.draft.secs ?? 1) : undefined} small={cues ? { x: size.gutter, y: headH, side } : tuck && !covers ? { x: size.gutter, y: headH, side: k.miniRest } : null} onTap={resting ? undefined : turns.showCues} controls={!resting && !talking && !counting && lesson?.part !== 'during'}>
+    {stage ?? <Mat bare quiet id={m.id} h={h} top={headH + (big && !tuck ? k.bigRoom : 0)} low={low} tags={!resting && !counting && lesson?.part !== 'during'} warm={counting} pose={resting && t.rest.left > READY ? 'stands' : 'plays'} held={t.paused || t.held} ring={hurt ? undefined : resting ? t.rest.share : hold.on ? hold.left / Math.max(1, t.draft.secs ?? 1) : undefined} small={cues ? { x: size.gutter, y: headH, side } : tuck && !covers ? { x: size.gutter, y: headH, side: k.miniRest } : null} onTap={resting ? undefined : turns.showCues} controls={!resting && !talking && !counting && lesson?.part !== 'during'}>
       {head}
       {clockPart}
       {cues ? <CueSheet lesson={lesson?.part === 'during' ? lesson : null} onPerson={turns.showPerson} wait={begun.current && !calm} id={m.id} top={headH} side={side} h={talking ? h - (card || k.talk) - space.s8 : h} answer={answer} below={<View style={styles.tools}>{walk.can && !walking ? <Button small kind="quiet" icon="volume-2" testID="talk-me" label="Guide me" spoken="Talk me through it" onPress={walk.start} style={styles.white} /> : null}{slow ? <Button small kind="quiet" icon="timer" testID="pace" label="Count slow" onPress={pace.start} style={styles.white} /> : null}{talking ? null : <Button small kind="quiet" icon="repeat" testID="swap" label="Swap" onPress={() => go('change', { part: 'swap' })} style={styles.white} />}</View>} /> : null}
@@ -94,7 +94,7 @@ function Doing({ t }: { t: Training }) {
       {counting && !hold.on ? <View style={styles.stop}><Button small kind="quiet" testID="pace-stop" label="Stop counting" onPress={pace.stop} style={styles.white} /></View> : null}
       {calm && !cues && !resting && !counting && !talking && roomy ? <View style={styles.stop}><Button small kind="quiet" testID="to-cues" label="Show the cues" onPress={turns.showCues} style={styles.white} /></View> : null}
     </Mat>}
-    <View onLayout={(e) => { const n = Math.round(e.nativeEvent.layout.height) - k.curve; if (Math.abs(n - foot) > 1) setFoot(n); }} style={styles.foot}><View style={styles.curve}><Curve /></View>{lesson?.part === 'hurt' ? <AfterPain m={lesson} /> : <Controls t={t} name={name} fresh={fresh} brief={little && (resting || !!talking)} />}</View>
+    <View onLayout={(e) => { const n = Math.round(e.nativeEvent.layout.height) - k.curve; if (Math.abs(n - foot) > 1) setFoot(n); }} style={styles.foot}><View style={styles.curve}><Curve /></View>{lesson?.part === 'hurt' ? <AfterPain m={lesson} t={t} /> : <Controls t={t} name={name} fresh={fresh} brief={little && (resting || !!talking)} />}</View>
   </View>;
 }
 /** Every cue at once, beside the small person and then below them. Tap the words to change them. */
@@ -119,8 +119,11 @@ function Between({ t, onLayout }: { t: Training; onLayout: (e: LayoutChangeEvent
     {cues.list.length > 1 && !tiny && !little ? <View pointerEvents="none" style={styles.dots}>{cues.list.map((x, i) => <View key={x} style={[styles.dot, i === cues.at && styles.dotOn]} />)}</View> : null}
   </View>;
 }
-/** After pain, no set is offered. What hurts comes first, and going back to the workout is a choice. */
-function AfterPain({ m }: { m: Moment }) { const { go } = useForm(), styles = useStyles(), { bottom } = useSpot(); return <View testID="after-pain" style={[styles.controls, { paddingBottom: bottom }]}><Button testID="hurt-sore" label="Something hurts" onPress={() => go('sore', { from: 'workout', id: m.run.move })} /><Button kind="quiet" testID="skip" label="Back to my workout" onPress={m.skip} /></View>; }
+/** After pain, no set of that movement is offered. What hurts comes first, then going past it, or stopping here. */
+function AfterPain({ m, t }: { m: Moment; t: Training }) {
+  const { set, go } = useForm(), styles = useStyles(), { bottom } = useSpot(), { roomy } = useLook(), more = t.move?.key === m.run.key;
+  return <View testID="after-pain" style={[styles.controls, { paddingBottom: bottom }]}><Button small={roomy} testID="hurt-sore" label="Something hurts" onPress={() => go('sore', { from: 'workout', id: m.run.move })} /><Button small={roomy} kind="quiet" testID="skip-move" label={more ? 'Skip this movement' : 'Go to the next movement'} onPress={() => set(passHurt)} /><Button small={roomy} kind="quiet" testID="end-workout" label="End my workout" onPress={t.finish} /></View>;
+}
 /** The part that never moves: which set, the numbers, the button. */
 function Controls({ t, name, fresh, brief }: { t: Training; name: string; fresh: boolean; /** Very little room: last time is left out. */ brief: boolean }) {
   const { s, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), { bottom } = useSpot(), tight = short && roomy, live = t.live!, m = t.move!, units = s.profile.units, last = lastTime(s, m.id), then = last?.sets[Math.min(live.set, last.sets.length - 1)], [timed, setTimed] = useState(false), { hold } = t, key = `${m.key}-${live.set}`;
