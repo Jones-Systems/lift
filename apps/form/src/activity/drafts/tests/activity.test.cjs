@@ -1668,3 +1668,42 @@ test('key issuance cannot transfer the original payload into a replacement accou
   assert.equal(state.phase, 'structuredReview'); assert.equal(state.result.draftId, 'replacement-draft');
   assert.equal(state.pending, null); assert.equal(state.saved, null); await controller.dispose();
 });
+
+test('run and timed exercises with parsed reps normalize set loads to timedActivity and save cleanly', () => {
+  const plank = { ...chest, ref: { source: 'global', id: 'plank' }, name: 'Plank', kind: 'timed',
+    measurementType: 'duration', loadApplicability: 'notApplicable', loadLabel: null };
+  for (const [text, catalog] of [
+    ['I ran 20 minutes 10 reps', [chest, run]],
+    ['Plank 60 seconds 10 reps', [chest, run, plank]],
+  ]) {
+    const result = parse(text, context(), catalog);
+    assert.deepEqual(result.issues, [], text);
+    assert.deepEqual(result.candidate.items[0].load, { state: 'notApplicable', reason: 'timedActivity' }, text);
+    assert.equal(result.candidate.items[0].sets.length, 1, text);
+    assert.deepEqual(result.candidate.items[0].sets[0].load, { state: 'notApplicable', reason: 'timedActivity' }, text);
+    const written = d.draftToActivityWrite(confirm(result));
+    assert.deepEqual(written.items[0].sets[0].load, { state: 'notApplicable', reason: 'timedActivity' }, text);
+  }
+});
+
+test('trailing splits marker without durations omits empty splits/coverage, blocks with durationMissing, and keeps valid split sequences contiguous', () => {
+  for (const text of [
+    'I ran 56 minutes complete incremental splits',
+    'I ran 56 minutes partial incremental splits',
+  ]) {
+    const result = parse(text);
+    assert.equal(result.candidate.items[0].splits, undefined, text);
+    assert.equal(result.candidate.items[0].splitCoverage, undefined, text);
+    assert.ok(result.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits.0' && issue.blocking), text);
+  }
+  const allMissing = parse('I ran 56 minutes complete incremental splits warm up, cool down');
+  assert.equal(allMissing.candidate.items[0].splits, undefined);
+  assert.equal(allMissing.candidate.items[0].splitCoverage, undefined);
+  assert.deepEqual(allMissing.issues.filter(issue => issue.code === 'durationMissing').map(issue => issue.fieldPath), ['items.0.splits.0', 'items.0.splits.1']);
+
+  const mixed = parse('I ran 56 minutes partial incremental splits warm up, 28 minutes');
+  assert.equal(mixed.candidate.items[0].splits.length, 1);
+  assert.equal(mixed.candidate.items[0].splits[0].sequence, 1);
+  assert.equal(mixed.candidate.items[0].splits[0].durationSeconds, 1680);
+  assert.ok(mixed.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits.0'));
+});

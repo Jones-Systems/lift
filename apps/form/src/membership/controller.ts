@@ -121,6 +121,17 @@ export class MembershipController {
     try {
       this.publish(retry ? 'verifying' : 'products-loading');
       this.products = [];
+      if (retry && this.promo) {
+        if (!session.isCurrent()) return;
+        try {
+          await session.redeem(this.promo.code, this.promo.idempotencyKey);
+        } catch {
+          this.publish('unknown', 'promo_effect_unknown');
+          return;
+        }
+        this.promo = null;
+        if (!session.isCurrent()) return;
+      }
       await this.read(session);
       if (!this.current()) return;
       if (this.store && this.sandboxConfigured()) {
