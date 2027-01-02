@@ -7,7 +7,6 @@ import { answerFor, helpFor, insteadOf, mayChoose, suitable } from '../../whole/
 import { addDays, longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { addMove, countSets, cuesFor, moveWorkout, nameOf, plural, removeMove, saySet, setSets, shiftMove, swapMove, workoutOn } from '../../whole/core/facts';
 import { addWorkout as addWorkoutTo, canGo, kinds as workouts, place as placeDays, shiftsFor } from '../../whole/areas/today/changes';
-import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params, PlannedMove } from '../../whole/core/types';
 import { Button, Field, Tap, Txt } from '../../whole/kit';
@@ -17,15 +16,17 @@ import { FaceStack } from './Faces';
 import { Below, bigTitle, Line, Link, Links, Paper, Part, SetDials, Sets, Words } from './parts';
 import { together, trainsOn, useCrew } from './people';
 import { box, round } from './tokens';
+import { Suit, useStart } from './Suit';
 
 export function Day({ p }: { p: Params }) {
-  const { s, go } = useForm(), { start } = useWorkout(), { pals } = useCrew(), styles = useStyles(), { roomy } = useLook(), w = s.workouts.find((x) => x.id === p.id), [open, setOpen] = useState<string | null>(p.open ?? null);
+  const { s, go } = useForm(), start = useStart(), { pals } = useCrew(), styles = useStyles(), { roomy } = useLook(), w = s.workouts.find((x) => x.id === p.id), [open, setOpen] = useState<string | null>(p.open ?? null);
   if (!w) return <Paper testID="day" back><Txt role="pageTitle">This workout isn't in your plan any more</Txt><Links><Link label="Open your plan" onPress={() => go('plan')} /></Links></Paper>;
   const too = pals.filter((x) => trainsOn(x, w.date)), mayStart = !w.done && !s.live && !s.profile.onHold;
   return <Paper testID="day" back footer={mayStart ? <Button icon="play" testID="day-start" label={w.date === TODAY ? 'Start' : 'Do it today instead'} onPress={() => start(w)} /> : undefined}>
     <View style={styles.head}><Txt tone="soft">{[sayDay(w.date), w.time].filter(Boolean).join(', ')}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{w.name}</Txt><Txt tone="soft">{`${w.minutes} min, ${plural(w.moves.length, 'movement')}, ${plural(countSets(w.moves), 'set')}`}</Txt>
       {too.length ? <View style={styles.too}><FaceStack pals={too} all={pals} /><Txt role="meta" tone="soft" style={styles.grow}>{`${together(too.slice(0, 3).map((x) => x.name))} ${too.length > 1 ? 'train' : 'trains'} that day too`}</Txt></View> : null}
       {w.done ? null : <Links><Link icon="calendar-days" testID="day-move" label="Another day" onPress={() => go('move-day', { id: w.id })} />{pals.length ? <Link icon="users-round" testID="day-suggest" label="Ask someone to join" onPress={() => go('suggest', { id: w.id })} /> : null}</Links>}</View>
+    {w.done ? null : <Suit of={[w]} />}
     <View>{w.moves.map((m, i) => <Move key={m.key} workout={w.id} m={m} at={i} of={w.moves.length} open={open === m.key} locked={!!w.done} onOpen={() => setOpen(open === m.key ? null : m.key)} />)}</View>
     {w.done ? null : <Links><Link icon="plus" testID="day-add" label="Add a movement" onPress={() => go('add-move', { id: w.id })} /></Links>}
   </Paper>;

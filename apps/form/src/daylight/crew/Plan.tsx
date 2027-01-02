@@ -17,9 +17,11 @@ import { Below, Line, Link, Links, Own, Paper, Part } from './parts';
 import { together, trainsOn, useCrew } from './people';
 import { Little } from './Today';
 import { box, face, round, wash } from './tokens';
+import { Suit } from './Suit';
 
 export function Plan() {
-  return <Paper testID="plan" under={<><Body /><Part title="A few minutes"><Little /></Part></>}><Own on="plan" />
+  const { s } = useForm(), last = addDays(monday(TODAY), 14);
+  return <Paper testID="plan" under={<><Body /><Part title="A few minutes"><Little /></Part></>}><Own on="plan" /><Suit of={s.workouts.filter((w) => w.date >= TODAY && w.date < last)} />
     {[0, 7].map((by) => <Week key={by} title={by ? 'Next week' : 'This week'} from={addDays(monday(TODAY), by)} />)}
   </Paper>;
 }

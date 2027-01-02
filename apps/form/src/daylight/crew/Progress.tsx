@@ -47,9 +47,9 @@ export function Progress() {
   </Paper>;
 }
 function Totals() {
-  const { s } = useForm(), styles = useStyles(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<What>('weight'), cols = useMemo(() => columns(span, s.sessions, whats[what].of), [span, what, s.sessions]), from = span === 'all' ? '' : cols[0].key, inside = s.sessions.filter((x) => x.date >= from), sum = inside.reduce((n, x) => n + whats[what].of(x), 0), short = inside.filter((x) => x.snack);
+  const { s } = useForm(), styles = useStyles(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<What>(() => (s.sessions.some((x) => whats.weight.of(x)) ? 'weight' : 'sets')), cols = useMemo(() => columns(span, s.sessions, whats[what].of), [span, what, s.sessions]), from = span === 'all' ? '' : cols[0].key, inside = s.sessions.filter((x) => x.date >= from), sum = inside.reduce((n, x) => n + whats[what].of(x), 0), short = inside.filter((x) => x.snack);
   return <Part title="All of it, added up" testID="totals"><Words testID="measure" label="What to add up" options={(Object.keys(whats) as What[]).map((id) => ({ id, label: whats[id].label }))} value={what} onChange={setWhat} />
-    <Blocks key={`${span}-${what}`} columns={cols} say={whats[what].say} total={whats[what].say(sum)} span={span === 'week' ? 'This week' : span === 'month' ? 'The last five weeks' : `Since ${shortDate(s.sessions.at(-1)?.date ?? TODAY)}`} />
+    <Blocks key={`${span}-${what}`} columns={cols} say={whats[what].say} total={sum ? whats[what].say(sum) : what === 'weight' ? 'No weight yet' : 'None yet'} span={span === 'week' ? 'This week' : span === 'month' ? 'The last five weeks' : `Since ${shortDate(s.sessions.at(-1)?.date ?? TODAY)}`} />
     <View style={styles.spans}><Words testID="span" label="How far back" options={spans} value={span} onChange={setSpan} /></View>
     {short.length ? <Txt tone="soft">{`${plural(short.length, 'short session')} in there, ${short.reduce((n, x) => n + x.minutes, 0)} minutes that count like any other.`}</Txt> : null}</Part>;
 }

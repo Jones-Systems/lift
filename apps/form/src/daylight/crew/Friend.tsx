@@ -2,7 +2,6 @@
 import { View } from 'react-native';
 import { longDay, TODAY } from '../../whole/core/dates';
 import { todays } from '../../whole/core/facts';
-import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { Button, Icon, Txt } from '../../whole/kit';
@@ -13,6 +12,7 @@ import { Below, bigTitle, Cheer, Link, Links, Paper, Part } from './parts';
 import { Write } from './Say';
 import { logDay, daysIn, sayNow, useCrew } from './people';
 import { box, face, round } from './tokens';
+import { useStart } from './Suit';
 
 export function Friend({ p }: { p: Params }) {
   const { s, go } = useForm(), { named, pals, kept, keep, cheer } = useCrew(), styles = useStyles(), { roomy, narrow } = useLook(), pal = named(p.id);
@@ -34,7 +34,7 @@ export function Friend({ p }: { p: Params }) {
 }
 /** Starting beside someone who is training now. It says what they will see before anything starts. */
 export function Together({ p }: { p: Params }) {
-  const { s, back } = useForm(), { start } = useWorkout(), { named, keep } = useCrew(), pal = named(p.id), w = todays(s); if (!pal || !w) return null;
+  const { s, back } = useForm(), start = useStart(), { named, keep } = useCrew(), pal = named(p.id), w = todays(s); if (!pal || !w) return null;
   return <Below testID="together" footer={<Button icon="play" testID="start-together" label={`Start with ${pal.name}`} onPress={() => { back(); keep({ show: true }); start(w); }} />}><Txt>{`You each do your own workout: ${w.name}, ${w.minutes} minutes, for you. ${pal.name} is already going.`}</Txt><Txt tone="soft">{`${pal.name} sees your name and your sets as you finish them. Never your weights. You can turn that off at any time.`}</Txt></Below>;
 }
 const useStyles = makeStyles(({ c }) => ({

@@ -9,7 +9,7 @@ import { useForm } from '../../whole/core/store';
 import type { Facts } from '../../whole/core/types';
 import { saidOf, tell, unsay, unsayAll } from '../../whole/first/on20/keep';
 import { Field, IconButton, Tap, Txt } from '../../whole/kit';
-import { makeStyles, size, space } from '../../whole/look';
+import { makeStyles, size, space, useLook } from '../../whole/look';
 import { spotLine } from './Body';
 import { forgetTalk } from './Coach';
 import { CoachMark } from './Faces';
@@ -38,7 +38,7 @@ export function Knows() {
 }
 /** One thing you said, large. Tap it to put it another way. */
 function Sentence({ at, note, onDone, onDrop }: { at: number; note: string; onDone: (text: string) => void; onDrop: () => void }) {
-  const styles = useStyles(), [edit, setEdit] = useState<string | null>(null), save = () => { const said = edit?.trim(); setEdit(null); if (said !== undefined && said !== note) onDone(said); };
-  return <View style={styles.said}>{edit === null ? <Tap testID={`note-${at}`} label={`${note}. Change it`} onPress={() => setEdit(note)} style={styles.words}><Txt style={type.said}>{note}</Txt></Tap> : <View style={styles.grow}><Field hideLabel autoFocus multiline label={`Note ${at + 1}`} value={edit} onChangeText={setEdit} onBlur={save} testID={`note-${at}-type`} /></View>}<IconButton bare icon="trash-2" tone="soft" label={`Delete: ${note}`} testID={`forget-${at}`} onPress={onDrop} /></View>;
+  const styles = useStyles(), { roomy } = useLook(), [edit, setEdit] = useState<string | null>(null), save = () => { const said = edit?.trim(); setEdit(null); if (said !== undefined && said !== note) onDone(said); };
+  return <View style={styles.said}>{edit === null ? <Tap testID={`note-${at}`} label={`${note}. Change it`} onPress={() => setEdit(note)} style={styles.words}><Txt style={roomy ? undefined : type.said}>{note}</Txt></Tap> : <View style={styles.grow}><Field hideLabel autoFocus multiline label={`Note ${at + 1}`} value={edit} onChangeText={setEdit} onBlur={save} testID={`note-${at}-type`} /></View>}<IconButton bare icon="trash-2" tone="soft" label={`Delete: ${note}`} testID={`forget-${at}`} onPress={onDrop} /></View>;
 }
 const useStyles = makeStyles(({ c }) => ({ grow: { flex: 1, minWidth: 0 }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s16 }, said: { flexDirection: 'row', alignItems: 'center', gap: space.s8, borderBottomWidth: box.hair, borderBottomColor: c.line }, words: { flex: 1, minHeight: size.target, justifyContent: 'center', paddingVertical: space.s12 } }));

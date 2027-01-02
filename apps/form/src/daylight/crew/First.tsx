@@ -50,7 +50,7 @@ export function First() {
   const word = page === 'plan' ? (onHold(a) ? 'Keep it for later' : 'Keep this plan') : page === 'save' ? 'Look around first' : page === 'company' ? 'Open my plan' : page === 'name' && !a.name.trim() ? 'Go on without a name' : 'Next', Body = bodies[page];
   return <View testID="first-crew" style={styles.all}><SpotContext.Provider value={{ place: 'cover', showing: !sheet, canBack: at > 0, top: L.viewport.safeTop, bottom: L.viewport.safeBottom + space.s8 }}>
     {page === 'welcome' ? <Welcome onStart={next} onBack={() => open('Welcome back', <><Txt>Sign in the way you did before. Your plan and everything you logged come with you.</Txt><SignIn onDone={() => endFirst((f) => f)} /></>)} onSize={() => open('Text size', <Sizes />)} />
-      : <Full key={page} testID={`first-${page}`} steps={inside} at={done} label={`Question ${done + 1} of ${pages.length - 1}`} rider={<Mine name={a.name} of={face.lane} />} onBack={back} later={!!wait} footer={<Button testID="first-next" kind={page === 'save' || (page === 'name' && !a.name.trim()) ? 'quiet' : 'main'} label={wait ?? word} disabled={!!wait} onPress={next} />}>
+      : <Full key={page} testID={`first-${page}`} steps={inside} at={done} label={`Question ${done + 1} of ${pages.length - 1}`} rider={<Mine name={a.name} of={face.lane} />} onBack={back} later={!!wait || page === 'save' || page === 'name'} footer={<Button testID="first-next" kind={page === 'save' || (page === 'name' && !a.name.trim()) ? 'quiet' : 'main'} label={wait ?? word} disabled={!!wait} onPress={next} />}>
         <Arrive rise={calm ? 0 : undefined} style={styles.page}><Body {...kit} />{samples[page] ? <Own page={page as PageId} a={a} set={set} /> : null}</Arrive></Full>}
     {sheet ? <Pop title={sheet.title} onClose={close}>{sheet.body}</Pop> : null}
   </SpotContext.Provider></View>;
@@ -83,8 +83,8 @@ function Welcome({ onStart, onBack, onSize }: { onStart: () => void; onBack: () 
 /* ---------------- you ---------------- */
 
 function Name({ a, set }: Kit) {
-  const styles = useStyles();
-  return <><View style={styles.middle}><Mine name={a.name} of={face.big + space.s32} /></View><Top title={a.name.trim() ? `Hello, ${a.name.trim()}` : 'What should we call you?'} sub="This is you in the app. Coach uses your name, and so does anyone you train with." /><Field hideLabel label="Your first name" placeholder="Your first name" value={a.name} maxLength={30} autoCapitalize="words" autoComplete="given-name" onChangeText={(name) => set({ name })} testID="first-name" /></>;
+  const styles = useStyles(), { short, roomy } = useLook();
+  return <><View style={styles.middle}><Mine name={a.name} of={short || roomy ? face.pick : face.big + space.s32} /></View><Top title={a.name.trim() ? `Hello, ${a.name.trim()}` : 'What should we call you?'} sub="This is you in the app. Coach uses your name, and so does anyone you train with." /><Field hideLabel label="Your first name" placeholder="Your first name" value={a.name} maxLength={30} autoCapitalize="words" autoComplete="given-name" onChangeText={(name) => set({ name })} testID="name-type" /></>;
 }
 function Goals({ a, set }: Kit) {
   const { roomy } = useLook();

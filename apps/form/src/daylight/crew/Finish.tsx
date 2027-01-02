@@ -23,7 +23,7 @@ export function Finish() {
     <View style={[styles.top, { paddingTop: top + space.s16 }]}>
       <View><Txt tone="soft">{s.profile.name ? `Well done, ${s.profile.name}` : 'Well done'}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{`${x.name}, done`}</Txt></View>
       <Rise x={x} />
-      <View style={styles.facts}><View style={styles.grow}><Count to={total || countSets(x.moves)} /><Txt role="bodyStrong">{total ? 'pounds lifted' : 'sets done'}</Txt></View><View style={styles.small}><Txt digits>{plural(countSets(x.moves), 'set')}</Txt><Txt digits>{`${x.minutes} minutes`}</Txt><Txt digits>{plural(x.moves.length, 'movement')}</Txt></View></View>
+      <View style={styles.facts}><View style={styles.grow}><Count to={total || countSets(x.moves)} /><Txt role="bodyStrong">{total ? 'pounds lifted' : 'sets done'}</Txt></View><View style={styles.small}><Txt digits>{plural(countSets(x.moves), 'set')}</Txt><Txt digits>{plural(x.minutes, 'minute')}</Txt><Txt digits>{plural(x.moves.length, 'movement')}</Txt></View></View>
       {best ? <Txt tone="soft">{`Heaviest: ${nameOf(best.id)}, ${saySet(best.set, best.id, s.profile.units)}.${more > 0 ? ` ${more.toLocaleString('en-US')} lb more than last time.` : ''}`}</Txt> : null}
       <Txt tone="soft">{`${done} of ${plural(week.length, 'workout')} this week.${next ? ` Next is ${next.name} on ${longDay(next.date)}.` : ''}`}</Txt>
     </View>
