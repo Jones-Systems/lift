@@ -17,19 +17,21 @@ const signs: Record<LiveCoach['hears']['why'], IconName> = { listening: 'activit
 /** A walk-through, a live session, or nothing. */
 export function CoachStrip({ coach }: { coach: LiveCoach }) {
   const styles = useStyles(), { short } = useLook(), { walk } = coach;
-  if (!coach.on) return coach.ended && coach.ended !== 'asked' && coach.line ? <View testID="live-over" style={styles.strip}><Txt role="bodyStrong">{coach.line}</Txt></View> : null;
-  const lines = short && !coach.walk ? 3 : undefined;
+  if (!coach.on) return coach.ended && coach.ended !== 'asked' && coach.line ? <View testID="live-over" style={styles.strip}><Steady to={short ? 1.15 : 1.35}><Txt role="bodyStrong">{coach.line}</Txt></Steady></View> : null;
+  const lines = short && !coach.walk ? 3 : undefined, heard = /“(.+)”/.exec(coach.ask ?? '')?.[1], deaf = coach.hears.why === 'refused' && coach.lines.length < 2, picks = coach.ask && !coach.picks.length ? [{ label: 'Yes, do it', say: heard ?? '' }, { label: 'No', say: '' }] : coach.picks;
   return <View testID="live-strip-coach" style={styles.strip}><Steady to={short ? 1.15 : 1.35}>
     {walk ? <>
       <View style={styles.top}><Steps at={walk.step} of={walk.of} /><View style={styles.controls}>
         <IconButton bare testID="walk-pause" icon={walk.paused ? 'play' : 'pause'} label={walk.paused ? 'Go on' : 'Pause Coach'} onPress={() => coach.pauseWalk(!walk.paused)} /><IconButton bare testID="walk-again" icon="rotate-ccw" label="Say that again" onPress={coach.againWalk} /><IconButton bare testID="walk-skip" icon="chevrons-right" label="Skip to the next step" onPress={coach.skipStep} /><IconButton bare testID="walk-stop" icon="x" label="Stop the walk-through" onPress={coach.stopWalk} /></View></View>
-      <Said words={walk.words} lines={lines} /></>
-      : <View style={styles.top}><View style={styles.grow}><Said words={coach.line ?? 'I’m here. Ask for anything about this set.'} lines={lines} /></View><IconButton bare testID="live-end" icon="x" label="End live coaching" onPress={coach.end} /></View>}
-    {coach.picks.length && !walk ? <View style={styles.picks}>{coach.picks.slice(0, 3).map((x, i) => <Act white key={x.label} testID={`live-pick-${i}`} label={x.label} onPress={() => coach.say(x.say)} />)}</View> : null}
+      {short && walk.cue ? <Txt role="bodyStrong" tone="action" testID="walk-cue">{walk.cue}</Txt> : null}
+      <Said soft={short && !!walk.cue} words={walk.words} lines={lines} /></>
+      : <View style={styles.top}><View style={styles.grow}><Said words={deaf ? 'I can’t hear you, but I can still talk you through it and count for you.' : coach.line ?? 'I’m here. Ask for anything about this set.'} lines={lines} /></View><IconButton bare testID="live-end" icon="x" label="End live coaching" onPress={coach.end} /></View>}
+    {picks.length && !walk ? <View style={styles.picks}>{picks.slice(0, 3).map((x, i) => <Act white key={x.label} testID={`live-pick-${i}`} label={x.label} onPress={() => coach.say(x.say)} />)}</View> : null}
     {coach.solo || (short && walk) ? null : <Talk coach={coach} />}
   </Steady></View>;
 }
-const Said = ({ words, lines }: { words: string; lines?: number }) => <View accessibilityLiveRegion="polite"><Txt role="bodyStrong" testID="coach-says" numberOfLines={lines}>{words}</Txt></View>;
+/** `soft` when the written cue leads above it. */
+const Said = ({ words, lines, soft }: { words: string; lines?: number; soft?: boolean }) => <View accessibilityLiveRegion="polite"><Txt role={soft ? 'body' : 'bodyStrong'} testID="coach-says" numberOfLines={lines}>{words}</Txt></View>;
 /** The steps of the walk-through, as small marks that fill. */
 const Steps = ({ at, of }: { at: number; of: number }) => { const styles = useStyles(); return <View accessible accessibilityLabel={`Step ${at + 1} of ${of}`} style={styles.steps}>{Array.from({ length: of }, (_, i) => <View key={i} style={[styles.step, i < at && styles.stepDone, i === at && styles.stepNow]} />)}</View>; };
 
@@ -43,8 +45,8 @@ function Talk({ coach }: { coach: LiveCoach }) {
   return <View style={styles.talking}>
     {mic === 'off' ? null : <Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={title} onPressIn={() => { if (held) setOpen(true); press?.(); }} onPressOut={() => { if (open && held) { setOpen(false); coach.stopTalk(); } else lift?.(); }} onPress={always ? () => coach.setMuted(!muted) : blocked ? () => go('ask-mic') : undefined} style={[styles.talk, short && styles.talkShort, hears.is && styles.talkOn, always && muted && styles.talkOff]}>
       {hears.is ? <Wave /> : <Icon name={signs[hears.why]} tone="action" />}<Txt role="button" numberOfLines={short ? 1 : 2} style={styles.shrink}>{title}</Txt></Pressable>}
-    {short && mic !== 'off' ? null : <View style={styles.foot}><Words label="How Coach hears you" testID="mic" options={mics} value={mic} onChange={(x: Mic) => coach.setMic(x)} /></View>}
-    {short ? null : <View style={styles.note}><Txt role="meta" tone="soft" digits style={styles.grow}>{`${Math.ceil(coach.secondsLeft / 60)} min left. Sample voice.`}</Txt><Link testID="live-help" label="What can it do?" onPress={() => go('live-guide')} /></View>}
+    {(short || coach.ask) && mic !== 'off' ? null : <View style={styles.foot}><Words label="How Coach hears you" testID="mic" options={mics} value={mic} onChange={(x: Mic) => coach.setMic(x)} /></View>}
+    {short || coach.ask ? null : <View style={styles.note}><Txt role="meta" tone="soft" digits style={styles.grow}>{`${Math.ceil(coach.secondsLeft / 60)} min left. Sample voice.`}</Txt><Link testID="live-help" label="What can it do?" onPress={() => go('live-guide')} /></View>}
   </View>;
 }
 /** Moves while a voice is heard. */

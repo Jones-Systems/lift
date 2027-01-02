@@ -1,7 +1,7 @@
 // The same page while the workout runs. The movement being done is open and the rest are folded lines; every set stays in view, and
 // the bar at the bottom logs, corrects and moves on without ever changing place.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { helpFor } from '../../whole/core/care';
 import { cuesFor, fewerNow, lighterNow, nameOf, plural, sayLoad, saySet, setsDone, skipMove, stopWorkout, swapNow } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -101,15 +101,18 @@ function Showing({ id, moveKey, held, playing, resting, onNeed, coach }: { coach
   // While Coach goes through it, its cue is lit and comes into view.
   const walk = coach?.walk?.id === id ? coach.walk : null, lit = walk?.cue, places = useRef<Record<string, number>>({}); useEffect(() => { if (lit && places.current[lit] !== undefined) list.current?.scrollTo({ y: Math.max(0, places.current[lit] - space.s8), animated: !calm }); }, [lit, calm]);
   const { showCues } = turns; useEffect(() => { if (walk && !walk.step) showCues(); }, [walk?.step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const line = (x: (typeof cues)[number], i: number) => <View key={x.text} onLayout={(e) => { places.current[x.text] = e.nativeEvent.layout.y + (i >= near ? mini : 0); }}><CueLine text={x.text} dim={!!lit && lit !== x.text} onPress={() => setEdit(true)} /></View>, talk = !!coach?.canWalk(id) && !walk;
+  // The list ends after a whole line, never through the middle of one.
+  const ends = useRef<Record<string, number>>({}), [whole, setWhole] = useState<number | null>(null), fit = () => { const room = box?.h ?? 0, { all } = tall.current, cut = Math.max(0, ...Object.values(ends.current).filter((x) => x <= room)); setWhole(room && all > room && cut > mini ? Math.ceil(cut) : null); }, end = (key: string) => (e: LayoutChangeEvent) => { const { y, height } = e.nativeEvent.layout; ends.current[key] = y + height; fit(); };
+  useEffect(fit, [box?.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  const line = (x: (typeof cues)[number], i: number) => <View key={x.text} onLayout={(e) => { end(x.text)(e); places.current[x.text] = e.nativeEvent.layout.y + (i >= near ? mini : 0); }}><CueLine text={x.text} dim={!!lit && lit !== x.text} onPress={() => setEdit(true)} /></View>, talk = !!coach?.canWalk(id) && !walk;
   return <View style={styles.showing} testID={big ? 'person-large' : 'cues-large'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox((was) => (was?.w === w && was.h === h ? was : { w, h })); }}>
     <Animated.View pointerEvents={big ? 'none' : 'auto'} aria-hidden={big} accessibilityElementsHidden={big} style={[styles.fill, { opacity: at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }) }]}>
-      <ScrollView ref={list} testID="cue-list" scrollEventThrottle={32} onContentSizeChange={(_, h) => look({ all: h })} onLayout={(e) => look({ seen: e.nativeEvent.layout.height })} onScroll={(e) => look({ y: e.nativeEvent.contentOffset.y })} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cues}>
+      <ScrollView ref={list} testID="cue-list" style={whole && !edit ? { flexGrow: 0, height: whole } : undefined} scrollEventThrottle={32} onContentSizeChange={(_, h) => { look({ all: h }); fit(); }} onLayout={(e) => look({ seen: e.nativeEvent.layout.height })} onScroll={(e) => look({ y: e.nativeEvent.contentOffset.y })} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cues}>
         {edit ? <View style={styles.beside}><EditCues id={id} onDone={() => setEdit(false)} /></View> : <>
           <View style={[styles.beside, { marginLeft: mini + (narrow ? space.s12 : space.s16), minHeight: mini + sizes.underPic }]}>{beside.map(line)}{cues.length ? null : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}</View>
           {under.map((x, i) => line(x, near + i))}{help ? <Txt role="bodyStrong" tone="care">{help}</Txt> : null}
-          {talk ? <Tap testID="walk" label="Coach, talk me through it" onPress={() => coach?.startWalk(id)} style={styles.walk}><Icon name="message-circle" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action">Talk me through it</Txt></Tap> : null}
-          {s.prefs.hide.includes('set-by-set') ? null : <Last id={id} />}</>}
+          {talk ? <View onLayout={end('talk')}><Tap testID="walk" label="Coach, talk me through it" onPress={() => coach?.startWalk(id)} style={styles.walk}><Icon name="message-circle" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action">Talk me through it</Txt></Tap></View> : null}
+          {s.prefs.hide.includes('set-by-set') ? null : <View onLayout={end('last')}><Last id={id} /></View>}</>}
       </ScrollView>
     </Animated.View>
     {big || edit ? null : <Tap testID={more ? 'more-cues' : 'edit-cues'} label={more ? 'More cues' : 'Edit cues'} onPress={() => (more ? list.current?.scrollTo({ y: tall.current.y + tall.current.seen * 0.7, animated: !calm }) : setEdit(true))} style={[styles.under, { top: mini, width: mini + space.s8 }]}><Steady to={1}><Txt role="meta" tone="action" numberOfLines={1}>{more ? 'More' : 'Edit cues'}</Txt></Steady>{more ? <Icon name="chevron-down" tone="action" box={size.iconSmall} /> : null}</Tap>}
