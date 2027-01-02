@@ -4,7 +4,7 @@
   "title": "A map of you",
   "state": "ready",
   "style": "standard",
-  "news": "New: tell Coach about swelling, numbness, a fall or severe pain and it says when to call 911. The help page shows Call 911 first on small phones.",
+  "news": "New: tell Coach one calf or thigh is sore and it asks a short question first. “Yes” and “Not sure” open when to get help. A clear “No” stays calm.",
   "choices": [
     {
       "id": "map",
