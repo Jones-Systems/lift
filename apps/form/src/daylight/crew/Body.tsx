@@ -12,7 +12,7 @@ import type { Facts, Params } from '../../whole/core/types';
 import { keepsWeight, sayBody, weightsOf } from '../../whole/core/weights';
 import { Figure, type Where } from '../../whole/areas/body/Figure';
 import { addSpot, answerSpot, ASK, dropSpot, due, feelWord, keptOf, long, newSpot, putAway, quietFor, settleLive, type Answer } from '../../whole/areas/body/plan';
-import { signsFor, strongest } from '../../whole/areas/body/signs';
+import { signsFor, strongest, urgencyTitle } from '../../whole/areas/body/signs';
 import { around, type Line as Became } from '../../whole/areas/body/Sore';
 import { Arrive, Button, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
@@ -127,7 +127,7 @@ export function SpotPage({ p }: { p: Params }) {
     {spot.feel === 'wait' ? null : <Links><Link testID="drop-spot" icon="undo-2" label={spot.feel === 'careful' ? 'It is fine now' : 'It is fine. Put everything back'} onPress={() => { back(); change(`Everything for ${mine} is back.`, (f) => dropSpot(f, spot.id)); }} /></Links>}</>}>
     <Top title={titlePlace(spot)} sub={spot.since === TODAY ? 'Since today' : `Since ${sayDay(spot.since)}`} />
     <View style={styles.figure}><Figure tall={low ? box.figureShort : box.figure} near={low ? box.nearShort : box.near} picked={spot} /></View>
-    {spot.feel === 'wait' ? <Aside kind="stop" title={sign?.urgency === 'today' ? 'See someone today' : 'See someone about this'}>{sign ? <Steps tone="stop" list={sign.steps} /> : `You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Aside>
+    {spot.feel === 'wait' ? <Aside kind="stop" title={sign ? urgencyTitle[sign.urgency] : 'See someone about this'}>{sign ? <Steps tone="stop" list={sign.steps} /> : `You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Aside>
       : asks ? <Part title="How is it today?">{long(spot) ? <Aside title="Two weeks is long enough to ask">{`If ${mine} is not getting better, have a doctor or physical therapist look at it.`}</Aside> : null}<Stops label="How it is" testID="is" options={answers(spot).map((x) => ({ id: x, label: short[x], sub: spot.feel === 'careful' && x === 'same' ? 'Keep it gentle there.' : spot.feel === 'careful' && x === 'gone' ? 'Stop being careful with it.' : sub[x] }))} value={said} onChange={setSaid} /></Part>
       : <View style={styles.spot}><Lane mine groups={[4]} done={far(spot)} rider={<Face me of={face.lane} />} label={spotLine(spot)} /><Txt role="bodyStrong">{spotLine(spot)}</Txt><Txt tone="soft">{`We ask again on ${spot.feel === 'careful' ? shortDate(spot.ask) : longDay(spot.ask)}.`}</Txt><Links><Link testID="ask-again" label="It changed" onPress={() => setAgain(true)} /></Links></View>}
   </Paper>;
