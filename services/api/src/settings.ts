@@ -1,3 +1,5 @@
+import type { DeletionMethod } from './lifecycle/deletion-proof.js';
+import type { AccountDeletionOffer } from './lifecycle/account-deletion.js';
 import { credentialMailFor, type CredentialMailStatus } from './credentials/mail.js';
 import { assertAccountActive } from './lifecycle/guards.js';
 import { DomainError } from './errors.js';
@@ -16,10 +18,10 @@ type SessionAction<Scope extends string> = {
 };
 
 export type AccountDeletionCapability =
-  | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' }
+  | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' | 'outsideHeld' | 'dataHeld' }
   | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
     confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
-    reauthentication: 'password'; billingCancellation: 'notIncluded' };
+    reauthentication: 'password' | 'apple' | 'google' | 'facebook' | 'phone'; activeAppleSubscription?: boolean; billingCancellation: 'notIncluded' };
 
 export type AccountSettings = {
   accountId: string;
@@ -73,7 +75,7 @@ type IdentityRow = {
 
 /** Both IDs must come from validated session middleware, never request parameters. */
 export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, authUserId: string,
-  deletion: 'unavailable' | 'offered' | 'passwordRequired' | 'communityHeld' = 'unavailable'): AccountSettings {
+  deletion: AccountDeletionOffer = 'unavailable', reauthentication: DeletionMethod = 'password', activeAppleSubscription = false): AccountSettings {
   if (!authenticatedAccountId || !authUserId) throw new DomainError(403, 'account_session_mismatch');
   return db.transaction((): AccountSettings => {
     assertAccountActive(db, authenticatedAccountId);
@@ -130,7 +132,7 @@ export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, 
         },
         accountDeletion: deletion === 'offered' ? { supported: true, status: 'available', method: 'POST', path: '/v1/me/deletion-requests',
           confirmPath: '/v1/me/deletion-requests/{requestId}/confirm', statusPath: '/v1/account-deletion/status',
-          reauthentication: 'password', billingCancellation: 'notIncluded' }
+          reauthentication, ...(activeAppleSubscription ? { activeAppleSubscription } : {}), billingCancellation: 'notIncluded' }
           : { supported: false, status: 'unavailable', reason: deletion === 'unavailable' ? 'retentionCleanupNotImplemented' : deletion },
       },
       policies: {

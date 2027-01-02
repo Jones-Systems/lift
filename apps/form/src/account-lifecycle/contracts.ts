@@ -7,10 +7,15 @@ export type RecoveryReceipt = Readonly<{
   // Only this durable marker proves that initiation has never been dispatched.
   dispatch?: 'prepared';
 }>;
+export type SocialMethod = 'apple' | 'google' | 'facebook';
+export type DeletionMethod = 'password' | 'phone' | SocialMethod;
+export type DeletionProof = { method: 'phone'; challengeId: string; code: string } |
+  { method: SocialMethod; nonce: string; token: string; authorizationCode?: string };
 export type DeletionReceipt = Readonly<{
   requestId: string; phase: 'awaiting_reauthentication' | 'disabled_pending_purge' | 'disabled_pending_reconciliation' | 'purging' | 'pending_external' | 'complete';
   initiated: true; disabled: boolean; localPurged: boolean; complete: boolean; requestedAt: string;
-  backupExpiryAt: null; billingCancellation: 'not_performed'; reauthentication: 'password_only_qualified_source';
+  backupExpiryAt: null; billingCancellation: 'not_performed'; reauthentication: 'password_only_qualified_source' | 'phone' | SocialMethod;
+  appleRevocation?: 'pending' | 'acknowledged' | 'unavailable';
   steps: readonly { category: string; status: string; retain_until_ms: number | null }[];
 }>;
 export type ExportReceipt = Readonly<{ records: readonly { category: string; value: unknown }[]; manifest: {
@@ -43,8 +48,10 @@ export function availableSettings(value: unknown, accountId: string): boolean {
   // Deletion is offered only by a server that says it can finish one for this account.
   if (!root.capabilities || object(object(root.capabilities).accountDeletion).supported !== true) return false;
   const c = object(root.stagedAccountLifecycle);
-  return c.status === 'configured_unverified' && c.initiation === true && c.passwordActionReauthentication === true
-    && c.phoneActionReauthentication === false && c.oauthActionReauthentication === false
+  const method = object(object(root.capabilities).accountDeletion).reauthentication ?? 'password';
+  if (!['password', 'phone', 'apple', 'google', 'facebook'].includes(String(method)) || typeof method !== 'string') return false;
+  return c.status === 'configured_unverified' && c.initiation === true && c.passwordActionReauthentication === (method === 'password')
+    && c.phoneActionReauthentication === (method === 'phone') && c.oauthActionReauthentication === (method !== 'phone' && method !== 'password')
     && c.wholeAccountDeletionComplete === true && c.exportMaxBytes === EXPORT_MAX_BYTES && c.billingCancellation === 'not_performed';
 }
 export function recoveryReceipt(value: unknown, accountId: string, baseURL: string): RecoveryReceipt {
@@ -65,7 +72,10 @@ export function deletionReceipt(value: unknown, requestId: string): DeletionRece
     || r.initiated !== true || typeof r.disabled !== 'boolean' || r.disabled === awaiting
     || typeof r.localPurged !== 'boolean' || (r.localPurged && r.phase !== 'pending_external' && !complete)
     || r.complete !== complete || (complete && !r.localPurged) || !date(r.requestedAt) || r.backupExpiryAt !== null
-    || r.billingCancellation !== 'not_performed' || r.reauthentication !== 'password_only_qualified_source' || !Array.isArray(r.steps)
+    || r.billingCancellation !== 'not_performed' || (r.reauthentication !== 'password_only_qualified_source' && r.reauthentication !== 'phone' &&
+      r.reauthentication !== 'apple' && r.reauthentication !== 'google' && r.reauthentication !== 'facebook') ||
+    (r.appleRevocation !== undefined && (r.reauthentication !== 'apple' || awaiting ||
+      (r.appleRevocation !== 'pending' && r.appleRevocation !== 'acknowledged' && r.appleRevocation !== 'unavailable'))) || !Array.isArray(r.steps)
     || r.steps.length > 256)
     throw new LifecycleError('invalid_deletion_receipt', true);
   const categories = new Set<string>();
@@ -85,11 +95,12 @@ export function deletionReceipt(value: unknown, requestId: string): DeletionRece
     throw new LifecycleError('invalid_deletion_receipt', true);
   return Object.freeze({ requestId, phase: r.phase as DeletionReceipt['phase'], initiated: true, disabled: r.disabled,
     localPurged: r.localPurged, complete, requestedAt: r.requestedAt as string, backupExpiryAt: null,
-    billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source', steps: Object.freeze(steps) });
+    billingCancellation: 'not_performed', reauthentication: r.reauthentication,
+    ...(r.appleRevocation ? { appleRevocation: r.appleRevocation } : {}), steps: Object.freeze(steps) });
 }
-export function grantReceipt(value: unknown, purpose: 'account_export' | 'account_delete', now: number): string {
+export function grantReceipt(value: unknown, purpose: 'account_export' | 'account_delete', now: number, method: DeletionMethod = 'password'): string {
   const r = object(value);
-  if (typeof r.grant !== 'string' || !SECRET.test(r.grant) || r.purpose !== purpose || r.method !== 'password'
+  if (typeof r.grant !== 'string' || !SECRET.test(r.grant) || r.purpose !== purpose || r.method !== method || (purpose === 'account_export' && method !== 'password')
     || !date(r.expiresAt) || Date.parse(r.expiresAt as string) <= now) throw new LifecycleError('invalid_action_grant', true);
   return r.grant;
 }

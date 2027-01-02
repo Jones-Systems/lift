@@ -154,7 +154,9 @@ export type SettingsFacts = {
 function deletionFacts(capability: AccountSettings['capabilities']['accountDeletion'] | undefined): SettingsFacts['accountDeletion'] {
   if (capability?.supported === true) return { available: true, description: 'Delete your account and the data saved in it.' };
   return { available: false, description: capability?.reason === 'passwordRequired'
-    ? 'Deleting an account here needs a password, and this account signs in another way.'
+    ? 'Form can’t verify your sign-in here. This server needs a password or a connected sign-in method. Contact support.'
+    : capability?.reason === 'outsideHeld' ? 'A connected service, coaching request or issue report still needs attention. Contact support before deleting your account.'
+    : capability?.reason === 'dataHeld' ? 'Form can’t safely remove all of your saved data yet. Your account is still open. Contact support.'
     : capability?.reason === 'communityHeld' ? 'This account can’t be deleted here yet because it has Community data. Contact support.' : "Account deletion isn't available yet." };
 }
 

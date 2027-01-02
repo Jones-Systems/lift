@@ -25,6 +25,8 @@ import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.
 import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
 import { ACCOUNT_EXPORT_MAX_BYTES, ACCOUNT_EXPORT_PART_BYTES, buildAccountExport } from './lifecycle/export.js';
+import { AppleDeletionQueue } from './lifecycle/providers/deletion-apple.js';
+import { challengeRequest, deletionGrantRequest, deletionProofs } from './lifecycle/deletion-proof.js';
 import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as offerDeletion, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
@@ -148,7 +150,7 @@ async function body<T>(c: ApiContext, schema: z.ZodType<T>, syntax: 'json' | 'st
   return result.data;
 }
 function isPublicLifecyclePath(path:string):boolean {
-  return ['/v1/me/account-action-grants','/v1/me/deletion-requests','/v1/account-deletion/status','/v1/me/account-export'].includes(path) || /^\/v1\/me\/deletion-requests\/[^/]+\/confirm$/.test(path);
+  return ['/v1/me/account-action-grants','/v1/me/deletion-requests','/v1/account-deletion/status','/v1/me/account-export'].includes(path) || /^\/v1\/me\/deletion-requests\/[^/]+\/(confirm|challenge)$/.test(path);
 }
 function isTrainingFeedbackPath(path: string): boolean {
   return path === '/v1/training-feedback' || path.startsWith('/v1/training-feedback/');
@@ -332,20 +334,24 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
-    const deletionOpen = config.accountDeletion?.acceptRequests === true;
-    const deletionOffer = (accountId: string, authUserId: string) => deletionOpen ? offerDeletion(db, accountId, authUserId, adapters) : 'unavailable';
-    const assertDeletable = (actor: AccountContext): void => {
-      if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
-    };
-    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
-      undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
-    if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
-    domain.configurePromos(promos);
     const auth = createAuth(db, { baseURL: url.origin, secret: config.secret, trustedOrigins, registration,
       ...(config.socialProviders ? { socialProviders: config.socialProviders } : {}), ...(phone ? { phone } : {}),
       ...(config.credentialMail ? { credentialMail: config.credentialMail } : {}) });
     const providers = Object.entries(config.socialProviders ?? {}).filter(([, provider]) => !!provider).map(([name]) => name);
     const nativeFacebook = config.socialProviders?.facebook && nativeFacebookAvailable(await auth.$context);
+    const authContext = config.accountDeletion ? await auth.$context : undefined;
+    const appleQueue = authContext && new AppleDeletionQueue(db, config.secret, authContext.socialProviders.find(p => p.id === 'apple'));
+    const proofs = authContext && appleQueue && deletionProofs(db, authContext, config.secret, phone, appleQueue);
+    const resumeApple = () => { void appleQueue?.resume().catch(() => writeLine('Apple sign-in removal needs attention.')); };
+    const deletionOpen = config.accountDeletion?.acceptRequests === true;
+    const deletionOffer = (accountId: string, authUserId: string) => deletionOpen ? offerDeletion(db, accountId, authUserId, adapters, !!proofs?.method(authUserId)) : 'unavailable';
+    const assertDeletable = (actor: AccountContext): void => {
+      if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
+    };
+    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
+      undefined, undefined, undefined, proofs && appleQueue ? { assertDeletable, proofs, apple: appleQueue } : undefined) : undefined);
+    if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
+    domain.configurePromos(promos);
     runtime?.stage('server:auth-schema');
     const schema = await getMigrations(auth.options);
     if (schema.toBeCreated.length || schema.toBeAdded.length || schema.unsafeChanges.length || schema.schemaProblems.length)
@@ -448,7 +454,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const input = await body(c, deletionStatusRequest);
       const authorization = c.req.header('authorization');
       if (!authorization?.startsWith('DeletionReceipt ')) throw new DomainError(401, 'status_receipt_invalid');
-      return c.json(staged.status(input.requestId, authorization.slice('DeletionReceipt '.length)));
+      return c.json(staged.status(input.requestId, authorization.slice('DeletionReceipt '.length), c.req.query('receipt') === 'sign-in-v1'));
     });
     app.use('/v1/*', async (c, next) => {
       const session = await errorLog.quietly(c, () => auth.api.getSession({ headers: c.req.raw.headers }));
@@ -614,13 +620,29 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(firstPlan.pending(account(c)) ? { firstPlanPending: true } : {}) }));
     app.get('/v1/me/settings', c => {
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
-      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), registration: { mode: registration.mode }, runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
-        status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
-        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
+      const method = proofs?.method(c.get('authUserId'));
+      const activeAppleSubscription = offer === 'offered' && purchases.entitlements(account(c)).grants.some(g => g.active && g.expiresAt !== null);
+      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer, method, activeAppleSubscription), registration: { mode: registration.mode }, runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
+        status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation && (!proofs || method === 'password'),
+        phoneActionReauthentication: offer === 'offered' && method === 'phone',
+        oauthActionReauthentication: offer === 'offered' && (method === 'apple' || method === 'google' || method === 'facebook'), wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
+    });
+    app.post('/v1/me/deletion-requests/:requestId/challenge', async c => {
+      if (!proofs || !lifecycle) throw new DomainError(501, 'account_deletion_unavailable');
+      const input = await body(c, challengeRequest), actor = c.get('accountContext');
+      assertDeletable(actor);
+      c.header('Cache-Control', 'no-store');
+      return c.json(await lifecycle.deletionChallenge(actor, z.uuid().parse(c.req.param('requestId')), input));
     });
     app.post('/v1/me/account-action-grants', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
-      const input = await body(c, actionGrantRequest);
+      c.header('Cache-Control', 'no-store');
+      const input = await body(c, z.union([actionGrantRequest, deletionGrantRequest]));
+      if ('proof' in input) {
+        if (!proofs) throw new DomainError(501, 'account_deletion_unavailable');
+        assertDeletable(c.get('accountContext'));
+        return c.json(await proofs.issue(c.get('accountContext'), input), 201);
+      }
       if (input.purpose === 'account_export' && !publicExport) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       if (input.purpose === 'account_delete') assertDeletable(c.get('accountContext'));
       const activeLifecycle = staged;
@@ -647,7 +669,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         throw error;
       }
       deletion.finish(requestId);
-      return c.json(lifecycle.receipt(requestId));
+      resumeApple();
+      return c.json(lifecycle.receipt(requestId, c.req.query('receipt') === 'sign-in-v1'));
     });
     app.post('/v1/me/account-export', async c => {
       if (!publicExport || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
@@ -892,6 +915,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const stopCancellations = () => { clearInterval(cancellationTimer); cancellations.abort(); };
     const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
     deletionTimer?.unref();
+    const appleTimer = appleQueue?.enabled ? setInterval(resumeApple, 30_000) : undefined;
+    appleTimer?.unref();
+    resumeApple();
     return { ...(lifecycle?{lifecycle}:{}), ...(deletion?{accountDeletion:deletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
         if(closing||stopping) return new Response(null,{status:503});
@@ -911,10 +937,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         stopping=true; stopCancellations(); liveSessions?.drain();
         for(const end=performance.now()+waitMs; (activeRequests || liveSessions?.pending) && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
-        if(closing) return; closing=true; clearInterval(deletionTimer); liveSessions?.close(); nutrition?.close(); finishOwnTurns();
+        if(closing) return; closing=true; clearInterval(deletionTimer); clearInterval(appleTimer); appleQueue?.close(); liveSessions?.close(); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); liveSessions?.close(); nutrition?.close(); if(clean) finishOwnTurns();
+        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); clearInterval(appleTimer); appleQueue?.close(); liveSessions?.close(); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };

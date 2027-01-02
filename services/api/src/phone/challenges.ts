@@ -72,7 +72,7 @@ export class PhoneChallenges {
     this.db.prepare('INSERT INTO phone_operations VALUES (?,?,?,?,?,?)').run(row.id, operation, key, intent, 'claimed', this.now());
     return true;
   }
-  async start(input: ChallengeInput, key: string) {
+  async start(input: ChallengeInput, key: string, deletionUser?: string) {
     if (!/^[A-Za-z0-9_-]{43,128}$/.test(input.binding)) throw new DomainError(422, 'invalid_phone_binding');
     const phone = this.phone(input.phoneNumber); this.key(key);
     const claimed = this.db.transaction(() => {
@@ -86,8 +86,11 @@ export class PhoneChallenges {
         .get(phone, this.now() - phoneLifetimeMs)) throw new DomainError(429, 'phone_challenge_cooldown');
       this.sendBudget(phone);
       const timestamp = this.now();
-      this.db.prepare(`INSERT INTO phone_challenges(id,phone,binding_hash,start_key,status,created_at,expires_at,last_send_at)
-        VALUES (?,?,?,?,'sending',?,?,?)`).run(randomUUID(), phone, digest(input.binding), key, timestamp, timestamp + phoneLifetimeMs, timestamp);
+      // Attribute even an interrupted deletion challenge to the already verified owner for local purge.
+      if (deletionUser && !this.db.prepare('SELECT 1 FROM "user" WHERE id=? AND phoneNumber=? AND phoneNumberVerified=1 AND email=?')
+        .get(deletionUser, phone, phoneEmail(phone))) throw new DomainError(409, 'phone_subject_mismatch');
+      this.db.prepare(`INSERT INTO phone_challenges(id,phone,binding_hash,start_key,status,created_at,expires_at,last_send_at,auth_user_id)
+        VALUES (?,?,?,?,'sending',?,?,?,?)`).run(randomUUID(), phone, digest(input.binding), key, timestamp, timestamp + phoneLifetimeMs, timestamp, deletionUser ?? null);
       const row = this.db.prepare('SELECT * FROM phone_challenges WHERE start_key=?').get(key) as Challenge;
       return { row, send: this.claim(row, 'start', key, { phone, binding: input.binding }) };
     }).immediate();

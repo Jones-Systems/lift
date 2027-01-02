@@ -1,5 +1,5 @@
 import { availableSettings, DeviceCleanupError, deletionReceipt, grantReceipt, LifecycleError, recoveryReceipt,
-  type DeletionReceipt, type DevicePart, type RecoveryReceipt } from './contracts';
+  object, UUID, type DeletionMethod, type DeletionProof, type DeletionReceipt, type DevicePart, type RecoveryReceipt } from './contracts';
 import type { LifecycleApi } from './api';
 import type { AccountExport } from './wholeExport';
 
@@ -13,6 +13,9 @@ export type ReceiptStore = {
 };
 export type LifecycleContext = {
   accountId: string; sessionKey: string; isCurrent(): boolean; api: LifecycleApi;
+  readonly deletionMethod?: DeletionMethod;
+  readonly activeAppleSubscription?: boolean;
+  requestIdentity?: typeof import('./identity').requestDeletionIdentity;
   actionsQualified?: boolean; onAccessDisabled?: (receipt?: DeletionReceipt) => Promise<void>;
   readonly accountExport?: AccountExport | null;
   recoveryOnly?: boolean; lastDisabledReceipt?: DeletionReceipt; refreshDeletionAccess?: () => Promise<boolean>;
@@ -22,7 +25,7 @@ export type LifecycleContext = {
 };
 export type LifecycleState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'unavailable' | 'pending' | 'unknown' | 'error' | 'disabled' | 'disposed';
-  available: boolean; deletionAvailable: boolean;
+  available: boolean; deletionAvailable: boolean; codeSent?: boolean;
   receipt: DeletionReceipt | null;
   /** False from the moment a confirmation is sent until the server answers, so an older state is not shown as true. */
   receiptCurrent: boolean; canCheckStatus: boolean; canConfirmDeletion: boolean;
@@ -46,6 +49,8 @@ export function createAccountLifecycleController(context: LifecycleContext) {
   let disposed = false, busy = false, initialized = false, recovery: RecoveryReceipt | null = null, held = false;
   let state: LifecycleState = { phase: 'idle', available: false, deletionAvailable: false,
     receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, message: '' };
+  let phoneChallenge: string | undefined;
+  const method = () => context.deletionMethod ?? 'password';
   const listeners = new Set<() => void>();
   const current = () => !disposed && context.isCurrent();
   const publish = (patch: Partial<LifecycleState>) => {
@@ -61,9 +66,14 @@ export function createAccountLifecycleController(context: LifecycleContext) {
     const canClearDevice = context.recoveryOnly === true && !!context.onAccessDisabled && e?.code === 'status_receipt_invalid';
     publish({ phase: unknown ? 'unknown' : 'error', canConfirmDeletion: !held && state.canConfirmDeletion, canClearDevice, message: unknown
       ? 'We don’t know if that worked. Don’t try again yet. Check the deletion status first.'
-      : e?.code === 'action_reauthentication_failed' ? 'That password didn’t work. Enter it again.'
+      : e?.code === 'phone_resend_limit' ? 'Use the code you have, or wait before asking for another.'
+      : e?.code === 'phone_send_limit' ? 'Too many codes requested. Try again in an hour.'
+      : e?.code === 'phone_challenge_cooldown' ? 'A recent code is still active. Wait up to 10 minutes, then request a new code.'
+      : e?.code === 'phone_attempt_limit' || e?.code === 'phone_challenge_expired' ? 'That code can’t be used again. Request a new code after 10 minutes.'
+      : e?.code === 'invalid_phone_code' || (e?.code === 'action_reauthentication_failed' && method() === 'phone') ? 'That code didn’t work. Check it and try again.'
+      : e?.code === 'action_reauthentication_failed' ? method() === 'password' ? 'That password didn’t work. Enter it again.' : 'We couldn’t verify your sign-in. Try again with the same account.'
       : e?.code === 'action_reauthentication_rate_limited' ? 'Too many attempts. Wait before trying again.'
-      : e?.code === 'action_reauthentication_unqualified' ? 'This account can’t be deleted here because it doesn’t use a password.'
+      : e?.code === 'action_reauthentication_unqualified' ? 'We can’t verify this sign-in method right now. Your account is still open.'
       : e?.code === 'device_data_unlisted' ? 'We couldn’t check this phone for workout sets that never sent, so nothing was deleted. Try again.'
       : canClearDevice ? 'The server can’t confirm this request any more. It may have expired.'
       : e?.code === 'status_receipt_invalid' ? 'This request is no longer valid or has expired. Contact support.'
@@ -91,7 +101,8 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       eligible = await context.refreshDeletionAccess();
       if (!current()) return;
     }
-    const canConfirmDeletion = eligible && context.actionsQualified === true && !!context.onAccessDisabled;
+    const expectedMethod = receipt.reauthentication === 'password_only_qualified_source' ? 'password' : receipt.reauthentication;
+    const canConfirmDeletion = eligible && expectedMethod === method() && context.actionsQualified === true && !!context.onAccessDisabled;
     held = false;
     publish({ receipt, receiptCurrent: true, phase: receipt.disabled ? 'disabled' : 'ready', canCheckStatus: true, canConfirmDeletion, canClearDevice: false,
       deletionAvailable: false,
@@ -114,9 +125,9 @@ export function createAccountLifecycleController(context: LifecycleContext) {
     try { offered = await context.refreshDeletionAccess(); } catch { return false; }
     if (!current()) return true;
     await store.discard(recovery);
-    recovery = null; held = false;
+    recovery = null; held = false; phoneChallenge = undefined;
     const deletionAvailable = offered && !!context.createReceipt && !!context.onAccessDisabled;
-    publish({ phase: deletionAvailable ? 'ready' : 'unavailable', receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, deletionAvailable,
+    publish({ phase: deletionAvailable ? 'ready' : 'unavailable', codeSent: false, receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, deletionAvailable,
       message: 'Your earlier request ended and nothing was deleted. ' + (deletionAvailable ? 'Choose Continue to start again.' : 'This account can’t be deleted here right now.') });
     return true;
   }
@@ -198,21 +209,51 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (sent) await accept(result, 'initiate', candidate.requestId);
       }, () => sent);
     },
+    sendCode: () => run(async () => {
+      if (!state.canConfirmDeletion || held || !recovery || method() !== 'phone' || !context.api.challenge) return;
+      publish({ phase: 'pending', message: 'Requesting a code…' });
+      const reply = object(await context.api.challenge(recovery.requestId, 'phone', phoneChallenge));
+      if (!current()) return;
+      if (reply.method !== 'phone' || typeof reply.challengeId !== 'string' || !UUID.test(reply.challengeId)) throw new LifecycleError('invalid_challenge');
+      phoneChallenge = reply.challengeId;
+      publish({ phase: 'ready', codeSent: true, message: 'Enter the code sent to the phone number you use to sign in.' });
+    }),
     confirmDeletion: (password: string, confirmation: string) => {
       let sent = false;
       return run(async () => {
         if (!state.canConfirmDeletion || context.actionsQualified !== true || !context.onAccessDisabled || held || !recovery ||
-          state.receipt?.phase !== 'awaiting_reauthentication' || confirmation !== 'DELETE' || !password || password.length > 128) return;
-        publish({ phase: 'pending', message: 'Deleting your account…' });
+          state.receipt?.phase !== 'awaiting_reauthentication' || confirmation !== 'DELETE') return;
+        const selected = method(), { requestId } = recovery;
+        if (selected === 'password' && (!password || password.length > 128)) return;
+        if (selected === 'phone' && (!phoneChallenge || !/^[0-9]{4,10}$/.test(password))) return;
+        publish({ phase: 'pending', message: 'Verifying your sign-in…' });
         try { await context.prepareConfirmation?.(); } catch { throw new LifecycleError('device_data_unlisted'); }
         if (!current()) return;
-        sent = true;
-        const grant = grantReceipt(await context.api.grant('account_delete', password), 'account_delete', Date.now());
+        let reply: unknown;
+        if (selected === 'password') reply = await context.api.grant('account_delete', password);
+        else {
+          if (!context.api.challenge || !context.api.proofGrant) throw new LifecycleError('action_reauthentication_unqualified');
+          let proof: DeletionProof;
+          if (selected === 'phone') proof = { method: selected, challengeId: phoneChallenge!, code: password };
+          else {
+            const challenge = object(await context.api.challenge(requestId, selected));
+            if (!current()) return;
+            if (challenge.method !== selected || typeof challenge.nonce !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(challenge.nonce))
+              throw new LifecycleError('invalid_challenge');
+            const prompt = context.requestIdentity ?? (await import('./identity')).requestDeletionIdentity;
+            if (!current()) return;
+            const assertion = await prompt(selected, challenge.nonce).catch(() => { throw new LifecycleError('action_reauthentication_failed'); });
+            if (!current()) return;
+            proof = { ...assertion, method: selected, nonce: challenge.nonce };
+          }
+          reply = await context.api.proofGrant(requestId, proof);
+        }
         if (!current()) return;
-        if (context.actionsQualified !== true) throw new LifecycleError('action_reauthentication_unqualified');
-        const { requestId } = recovery;
+        const grant = grantReceipt(reply, 'account_delete', Date.now(), selected);
+        if (context.actionsQualified !== true || selected !== method()) throw new LifecycleError('action_reauthentication_unqualified');
         held = true;
-        publish({ receiptCurrent: false });
+        publish({ receiptCurrent: false, message: 'Deleting your account…' });
+        sent = true;
         await accept(await context.api.confirm(requestId, grant), 'confirm', requestId);
       }, () => sent);
     },

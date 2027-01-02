@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, sign, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs, { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -17,6 +17,7 @@ import { assertActive, bindSuppressionAuthority } from '../src/lifecycle/guards.
 import { ExistingSuppressionLedger } from '../src/lifecycle/ledger.js';
 import { createBodyScans } from '../src/body/scans.js';
 import { createMovementAssessments } from '../src/movement-assessments/assessments.js';
+import { phoneEmail } from '../src/phone/challenges.js';
 import { tombstoneEmail } from '../src/lifecycle/account-deletion.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import { ACCOUNT_EXPORT_PART_BYTES, buildAccountExport } from '../src/lifecycle/export.js';
@@ -1332,7 +1333,7 @@ test("a confirmed deletion stays done when someone else's sign-up fails at that 
   await f.start(); assertErased(f, one);
 });
 
-test('only accounts whose sole sign-in is a password are offered deletion', async t => {
+test('a linked identity or a provider without a verifier is never offered deletion', async t => {
   const f = await fixture(t);
   const one = await f.join(first), now = Date.now();
   const link = () => f.db.prepare("INSERT INTO account(id,accountId,providerId,userId,createdAt,updatedAt) VALUES('linked','subject','apple',?,?,?)").run(one.authUserId, now, now);
@@ -1620,4 +1621,190 @@ test('account export and erasure include both customization schemas, history and
     assert.deepEqual(values('operationHistory').find(r => r.operation === operation)?.result, result);
   assert.equal((await f.erase(one)).confirmed.value.complete, true);
   assertErased(f, one);
+});
+
+test('deletion requires a new, matching Google proof even on a signed-in account', async t => {
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('unexpected provider request'));
+  const f = await fixture(t, { server: { socialProviders: { google: { clientId: 'synthetic-client', clientSecret: secret } } } });
+  const one = await f.join(first);
+  f.db.prepare("UPDATE account SET accountId='subject',providerId='google',password=NULL WHERE userId=?").run(one.authUserId);
+  const settings = await f.ok(f.request('/v1/me/settings', one.token));
+  assert.equal(settings.capabilities.accountDeletion.reauthentication, 'google');
+  assert.equal(settings.stagedAccountLifecycle.oauthActionReauthentication, true);
+  assert.equal(settings.stagedAccountLifecycle.passwordActionReauthentication, false);
+  const requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+  await f.ok(f.request('/v1/me/deletion-requests', one.token, 'POST', { ...intent, requestId, statusSecret: 's'.repeat(43) }, 'delete'));
+  const { nonce } = await f.ok(f.request(`/v1/me/deletion-requests/${requestId}/challenge`, one.token, 'POST', { method: 'google' }));
+  assert.match(nonce, /^[A-Za-z0-9_-]{43}$/);
+  const proof = { method: 'google', nonce, token: 'invalid.test.proof' };
+  assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', requestId, proof })).status, 403);
+  assert.equal((await f.request('/v1/me', one.token)).status, 200);
+});
+
+async function beginDeletion(f: Fixture, one: Person, method: string) {
+  const requestId = randomUUID(), statusSecret = randomBytes(32).toString('base64url');
+  const intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+  const send = (path: string, body: unknown, key?: string) => f.request(path, one.token, 'POST', body, key);
+  const start = () => send('/v1/me/deletion-requests', { ...intent, requestId, statusSecret }, requestId);
+  const receipt = await f.ok(start());
+  assert.equal(receipt.reauthentication, method);
+  assert.deepEqual(await f.ok(start()), receipt);
+  return { requestId, challenge: () => f.ok(send(`/v1/me/deletion-requests/${requestId}/challenge`, { method })),
+    grant: (proof: unknown) => send('/v1/me/account-action-grants', { purpose: 'account_delete', requestId, proof }),
+    confirm: (grant: string) => send(`/v1/me/deletion-requests/${requestId}/confirm?receipt=sign-in-v1`, { ...intent, grant }),
+    status: (legacy = false) => f.ok(f.request('/v1/account-deletion/status' + (legacy ? '' : '?receipt=sign-in-v1'), undefined, 'POST',
+      { requestId }, undefined, `DeletionReceipt ${statusSecret}`)) };
+}
+
+// Keep the maintained provider verifier and sign synthetic claims locally. No call may reach a provider.
+for (const method of ['apple', 'google', 'facebook'] as const) test(`${method} deletion binds a fresh proof to the request and original identity`, async t => {
+  const clientId = '123456', sub = 'synthetic-provider-subject';
+  let exchanged = '', exchanges = 0, attempts = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(method, 'apple');
+    const body = new URLSearchParams(String(init.body));
+    assert.equal(init.redirect, 'error');
+    if (url === 'https://appleid.apple.com/auth/token') {
+      assert.equal(body.get('code'), 'synthetic-authorization-code');
+      exchanges++;
+      return Response.json({ id_token: exchanged, refresh_token: 'synthetic-verified-refresh' });
+    }
+    assert.equal(url, 'https://appleid.apple.com/auth/revoke');
+    assert.equal(body.get('token'), 'synthetic-verified-refresh');
+    attempts++;
+    return new Response(null, { status: attempts === 1 ? 503 : 200 });
+  });
+
+  const f = await fixture(t, { server: { socialProviders: { [method]: { clientId, clientSecret: secret,
+    ...(method === 'facebook' ? { limitedLogin: true } : {}) } } } });
+  const one = await f.join(first);
+  const otherSession = await f.request('/api/auth/sign-in/email', undefined, 'POST', { email: first.email, password });
+  const otherToken = otherSession.headers.get('set-auth-token');
+  assert.ok(otherToken);
+  f.db.prepare(`UPDATE account SET accountId=?,providerId=?,password=NULL,refreshToken='untrusted-old-value' WHERE userId=?`)
+    .run(sub, method, one.authUserId);
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const verifier = (await f.server.auth.$context).socialProviders.find(p => p.id === method)!.idToken!;
+  assert.ok('jwks' in verifier);
+  Object.assign(verifier, { jwks: async () => publicKey });
+  const issuer = Array.isArray(verifier.issuer) ? verifier.issuer[0] : verifier.issuer;
+  const encode = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token = (nonce: string, subject = sub) => {
+    const iat = Math.floor(Date.now() / 1000);
+    const text = encode({ alg: 'RS256', kid: 'test' }) + '.' + encode({ sub: subject, aud: clientId, iss: issuer, nonce,
+      email: first.email, email_verified: true, jti: randomUUID(), iat, exp: iat + 300 });
+    return text + '.' + sign('sha256', Buffer.from(text), privateKey).toString('base64url');
+  };
+  const flow = await beginDeletion(f, one, method);
+  const beforeGrant = method === 'apple' ? await f.backup('before-grant') : undefined;
+  const firstChallenge = await flow.challenge();
+  const bad = { method, nonce: firstChallenge.nonce, token: token(firstChallenge.nonce, 'someone-else') };
+  assert.equal((await flow.grant(bad)).status, 403);
+  assert.equal((await flow.grant({ ...bad, token: token(firstChallenge.nonce) })).status, 403, 'failed attempt spent its nonce');
+  const { nonce } = await flow.challenge();
+  exchanged = token(nonce);
+  const proof = { method, nonce, token: exchanged, ...(method === 'apple' ? { authorizationCode: 'synthetic-authorization-code' } : {}) };
+  const wrongSession = await f.request('/v1/me/account-action-grants', otherToken, 'POST',
+    { purpose: 'account_delete', requestId: flow.requestId, proof });
+  assert.equal(wrongSession.status, 403);
+  const grant = await f.ok(flow.grant(proof));
+  assert.equal(grant.method, method);
+  const otherConfirmation = await f.request(`/v1/me/deletion-requests/${flow.requestId}/confirm`, otherToken, 'POST',
+    { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account', grant: grant.grant });
+  assert.equal(otherConfirmation.status, 403);
+  assert.equal((await flow.grant(proof)).status, 403);
+  assert.equal((await f.request('/v1/me/account-export', one.token, 'POST', { grant: grant.grant })).status, 501);
+  assert.equal(attempts, 0);
+  f.db.prepare("UPDATE account SET accountId='different' WHERE userId=?").run(one.authUserId);
+  assert.equal((await flow.confirm(grant.grant)).status, 403);
+  assert.equal((await flow.status()).disabled, false);
+  f.db.prepare('UPDATE account SET accountId=? WHERE userId=?').run(sub, one.authUserId);
+  const done = await f.ok(flow.confirm(grant.grant));
+  assert.equal(done.complete, true);
+  assert.equal(done.billingCancellation, 'not_performed');
+  assert.equal((await flow.confirm(grant.grant)).status, 401);
+  assertErased(f, one);
+  assert.deepEqual(mentions(f.db, sub, 'untrusted-old-value', 'synthetic-authorization-code', 'synthetic-verified-refresh'), {});
+  if (method === 'apple') {
+    assert.equal(done.appleRevocation, 'pending');
+    assert.equal('appleRevocation' in (await flow.status(true)), false);
+    const waitFor = async (outcome: string) => {
+      for (let i = 0; i < 100; i++) {
+        if (f.db.prepare('SELECT outcome FROM account_deletion_apple').pluck().get() === outcome) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      assert.fail('Missing recorded Apple outcome: ' + outcome);
+    };
+    await waitFor('provider_error');
+    assert.equal((await flow.status()).complete, true);
+    f.db.prepare('UPDATE account_deletion_apple SET next_at_ms=0').run();
+    await f.start({ acceptRequests: false });
+    await waitFor('apple_ack');
+    assert.equal((await flow.status()).appleRevocation, 'acknowledged');
+    assert.equal(f.db.prepare('SELECT sealed FROM account_deletion_apple').pluck().get(), null);
+    await f.start();
+    assert.equal(exchanges, 1); assert.equal(attempts, 2);
+    await f.stop(); f.restore(beforeGrant!); await f.start();
+    assertErased(f, one);
+    const restored = await flow.status();
+    assert.equal(restored.complete, true);
+    assert.equal(restored.appleRevocation, 'unavailable');
+    assert.equal(f.db.prepare('SELECT verification_method FROM account_deletion_requests').pluck().get(), null);
+    assert.equal(exchanges, 1); assert.equal(attempts, 2);
+  } else { assert.equal(done.appleRevocation, undefined); assert.equal(exchanges, 0); }
+});
+
+test('phone deletion sends only to the verified number and consumes a new managed code', async t => {
+  const number = '+12025550101', sid = 'VE' + '4'.repeat(32);
+  const phone = { allowCloudRequests: true as const, allowedPhones: [number], accountSid: 'AC' + '1'.repeat(32),
+    serviceSid: 'VA' + '2'.repeat(32), apiKeySid: 'SK' + '3'.repeat(32), apiKeySecret: secret };
+  // TwilioVerify binds its transport in the constructor. Install the stub before constructing either client.
+  let sends = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const body = new URLSearchParams(String(init.body));
+    if (url.endsWith('/Verifications')) { assert.equal(body.get('To'), number); sends++; }
+    else { assert.ok(url.endsWith('/VerificationCheck')); assert.equal(body.get('VerificationSid'), sid); }
+    return Response.json({ sid, to: number, status: body.get('Code') === '123456' ? 'approved' : 'pending',
+      account_sid: phone.accountSid, service_sid: phone.serviceSid });
+  });
+  const f = await fixture(t, { server: { phone } });
+  const one = await f.join(first);
+  f.db.prepare('DELETE FROM account WHERE userId=?').run(one.authUserId);
+  f.db.prepare('UPDATE "user" SET phoneNumber=?,phoneNumberVerified=1,email=? WHERE id=?').run(number, phoneEmail(number), one.authUserId);
+  assert.equal((await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.supported, false);
+  const now = Date.now() - 700_000;
+  f.db.prepare("INSERT INTO phone_challenges VALUES(?,?,?,?,'consumed',?,?,?,?,1,1,?,?)")
+    .run(randomUUID(), number, 'synthetic', randomUUID(), sid, now, now + 600_000, now, now, one.authUserId);
+  const flow = await beginDeletion(f, one, 'phone');
+  const { challengeId } = await flow.challenge();
+  assert.equal((await flow.challenge()).challengeId, challengeId);
+  assert.equal(sends, 1);
+  const resend = () => f.request(`/v1/me/deletion-requests/${flow.requestId}/challenge`, one.token, 'POST', { method: 'phone', resend: challengeId });
+  assert.equal((await resend()).status, 429);
+  f.db.prepare('UPDATE phone_challenges SET last_send_at=last_send_at-31000 WHERE id=?').run(challengeId);
+  assert.equal((await f.ok(resend())).challengeId, challengeId);
+  assert.equal(sends, 2);
+  const proof = { method: 'phone', challengeId, code: '123456' };
+  assert.equal((await flow.grant({ ...proof, code: '000000' })).status, 403);
+  const grant = await f.ok(flow.grant(proof));
+  assert.equal(grant.method, 'phone');
+  assert.ok((await flow.grant(proof)).status >= 400);
+  assert.equal((await f.ok(flow.confirm(grant.grant))).complete, true);
+  assertErased(f, one);
+  assert.deepEqual(mentions(f.db, number, phoneEmail(number)), {});
+});
+
+test('active Apple access is disclosed before deletion and purchase records survive without a cancellation claim', async t => {
+  const f = await fixture(t, { server: { applePurchases: { bundleId: 'invalid.synthetic', products: [
+    { productId: 'plus', type: 'Auto-Renewable Subscription', entitlement: 'form_plus' }] } } });
+  const one = await f.join(first), now = Date.now();
+  f.db.prepare("INSERT INTO apple_purchase_owners VALUES('1',?,'invalid.synthetic','Sandbox',?)").run(one.accountId, now);
+  f.db.prepare(`INSERT INTO apple_purchase_transactions VALUES('1','1',?,'plus','Auto-Renewable Subscription',?,?,?,?,NULL,0,'proof','synthetic',?)`)
+    .run(one.accountId, one.accountId, now, now, now + 600_000, now);
+  f.db.prepare("INSERT INTO apple_purchase_grants VALUES('1',?,'grant','form_plus',?)").run(one.accountId, now);
+  assert.equal((await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.activeAppleSubscription, true);
+  const { confirmed } = await f.erase(one);
+  assert.equal(confirmed.value.complete, true); assert.equal(confirmed.value.billingCancellation, 'not_performed');
+  assert.equal(f.db.prepare('SELECT count(*) FROM apple_purchase_grants').pluck().get(), 0);
+  assert.equal(f.db.prepare('SELECT count(*) FROM apple_purchase_transactions').pluck().get(), 1);
 });
