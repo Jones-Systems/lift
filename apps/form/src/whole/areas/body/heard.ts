@@ -9,6 +9,11 @@ const MOVES = /\b(calf|calves|thighs?|hamstrings?|quads?|legs?) (raises?|stretch
 const LONG_AGO = /\b(years?|months?) ago\b|\blast (year|winter|spring|summer|autumn|fall|month)\b|\bas a (kid|child)\b|\bwhen i was\b/i;
 const ACHES = /hurt|pain|\b(head)?aches?\b|\baching|\bsore\b|tender|throb|cramp/i;
 
+/** An emergency by itself: 911 before anything else. */
+export const NOW = /chest (pain|pressure|hurt|feel|is tight|tight)|(pain|pressure|tight\w*) in my chest|\bfaint|pass(ed|ing)? out|black(ed|ing)? out|dizz|light.?headed|can.?t (breathe|catch my breath)|short(ness)? of breath|trouble (breathing|speaking)|hard to breathe|sudden(ly)?( \w+)? weak|slurr|heart (is )?(racing and|pounding and)|stroke|heart attack/i;
+/** Left alone, and looked at if it stays. Anything that needs help now is looked for first. */
+export const SEE = /\bsharp\b|stabb|getting worse|popped|snapped|wakes me/i;
+export const SICK = /\bsick\b|fever|flu\b|unwell|not feeling well|don.?t feel (well|good)|nause/i;
 const NUMB = /\bnumb(?!er)|\btingl|\bpins and needles\b|(can.?t|cannot|can not|couldn.?t) feel (my|the|one|either) (\w+ )?(foot|feet|toes?|legs?|hands?|fingers?|arms?|face|side)\b|\b(arm|hand|leg|foot|side|grip)\b( \w+){0,2} (feels|felt|went|gone|goes|going|got|gotten) (\w+ )?weak\b|\b(arm|hand|leg|foot|side|grip)\b( \w+){0,2} (getting|gets|got|gotten|growing) (\w+ )?weaker\b/i;
 const WEIGHT = /(can.?t|cannot|can not|couldn.?t|unable to|not able to|hard to|hurts to) (\w+ )?(put|bear|take) (\w+ )?weight\b(?! on (the|a|my) (bar|barbell|dumbbells?|rack))|(can.?t|cannot|can not|couldn.?t) (walk|stand|step) on (it|my|that|this)\b/i;
 const FELL = /\bfell\b(?! (asleep|behind|short|in love|apart|through|for\b|back (on|into)|off (track|schedule|the wagon|my (plan|routine|schedule))|out of (the )?(habit|practice|routine)))|\b(i|i.?ve|have|has|had|just) (\w+ )?fallen\b(?! (asleep|behind|short|in love|off|out))|\b(had|took|taken|after|since|from) (a|an|my|the|that|this) (\w+ )?(fall|tumble|spill)\b|\b(i|just) (tripped|slipped)\b|\b(twisted|rolled|turned) (my|an|the) (\w+ )?(ankle|knee|foot)\b|\b(hit|banged|bumped|knocked|smacked) my (\w+ )?head\b/i;
@@ -47,14 +52,24 @@ export function soreLeg(said: string): { leg: Leg; is: '911' | 'help' | 'ask' | 
   const words = said.replace(NOT, ' ').replace(NOT_SORE, ' ').replace(MOVES, ' '), both = BOTH.test(words), single = ONE.find(([, x]) => x.test(words)), leg = (single ?? PAIR.find(([, x]) => x.test(words)))?.[0]; if (!leg) return null;
   const one = !both && (!!single || ONE_SIDE.test(words)), sore = ACHES.test(words), signs = LOOKS.test(words) || SWOLLEN.test(words);
   if ((sore || signs) && (BREATH.test(words) || (one && CHEST.test(words)))) return { leg, is: '911' };
-  return signs || (sore && NO_REASON.test(words)) ? { leg, is: 'help' } : one && sore ? { leg, is: 'ask' } : null;
+  return signs || (sore && (NO_REASON.test(words) || (one && UNWELL(words)))) ? { leg, is: 'help' } : one && sore ? { leg, is: 'ask' } : null;
 }
-/** A reply to that question, typed or said out loud, turned into one of its answers. Only a clear no is a no. Half an answer is asked again, and words about something else are left as they are. */
+/** A fever, chills or feeling sick along with a sore leg is not ordinary soreness. */
+const UNWELL = (words: string) => SICK.test(words) || /\bchills?\b|\bshiver/i.test(words);
+/** Another part of the body, so the words are not about the sore leg. */
+const ELSEWHERE = /\b(knees?|ankles?|foot|feet|toes?|heels?|hips?|back(?! of)|shoulders?|neck|arms?|elbows?|wrists?|hands?|fingers?|head|stomach|belly|groin|shins?|ribs?|other leg)\b/i;
+/** All that may stand beside a no for it to be a clear one: that it is only sore, and what made it sore. Anything else is asked about again. */
+const PLAIN = new Set('no nope nah none neither nothing anything any not-at-all of those them these that it its is was just only a bit little sore soreness tired from after because i im ive my the in and or so yesterday today earlier this morning last night on monday tuesday wednesday thursday friday saturday sunday ran run running jog jogged jogging walk walked walking hike hiked hiking bike biked biking cycling long workout workouts worked working out exercise exercised exercising trained training day squat squats squatted lunges deadlifts raises stairs climbed gym class played playing tennis soccer basketball football danced dancing did think know why all good fine ok okay thanks thank you calf calves thigh thighs leg legs'.split(' '));
+const plain = (words: string) => words.toLowerCase().replace(/not at all/g, 'not-at-all').replace(/['’]/g, '').replace(/[^a-z-]+/g, ' ').trim().split(' ').every((x) => PLAIN.has(x));
+/** A reply to that question, typed or said out loud, turned into one of its answers. Another warning sign in it always counts, whatever it starts with. Only a clear no is a no. Half an answer is asked again, and words about something else are left as they are. */
 export function replyAbout(said: string, leg?: Leg): string {
-  if (!leg) return said; const says = legSays(leg), all = said.trim(), words = all.replace(NOT, ' '), again = `My ${leg} is sore`, no = /^(no|nope|nah|none|neither|not at all)\b/i.test(all);
-  if (BREATH.test(words) || CHEST.test(words)) return `${all}. ${again}`;
-  if (LOOKS.test(words) || SWOLLEN.test(words) || NO_REASON.test(words) || /\bnot (really|so sure|too sure|sure|certain|exactly|quite)\b|\b(unsure|maybe|perhaps|possibly|might|dunno|probably)\b|\b(don.?t|do not) know\b|\bno idea\b|\bcan.?t tell\b|\bhard to (say|tell)\b|\bi (think|guess)\b/i.test(words)) return says.yes;
-  if (no) return words === all || /\b(none|nothing|anything|any of)\b/i.test(all) ? says.no : again;
-  if (/^(yes|yeah|yep|yup|ya|uh.?huh|sure|correct|all of|some of|one of|a (little|bit)|kind of|sort of|slightly|it (is|does)\b(?! (just|only)))\b/i.test(all)) return says.yes;
-  return words !== all || /\b(just|only) sore\b/i.test(all) ? again : said;
+  if (!leg) return said; const says = legSays(leg), all = said.trim(), words = all.replace(NOT, ' '), aches = words.replace(NOT_SORE, ' '), again = `My ${leg} is sore`, no = /^(no|nope|nah|none|neither|not at all)\b/i.test(all);
+  if (NOW.test(all)) return said; if (BREATH.test(words) || CHEST.test(words)) return `${all}. ${again}`;
+  const yes = LOOKS.test(words) || SWOLLEN.test(words) || NO_REASON.test(words) || UNWELL(words) || /\bnot (really|so sure|too sure|sure|certain|exactly|quite|that i)\b|\b(unsure|maybe|perhaps|possibly|might|dunno|probably)\b|\b(don.?t|do not) know\b|\bno (idea|clue)\b|\bcan.?t tell\b|\bhard to (say|tell)\b|\bi guess\b|\bi think so\b/i.test(words) || (leg === 'calf' && CALF_HURTS.test(aches) && !ELSEWHERE.test(words)) || /^(yes|yeah|yep|yup|ya|uh.?huh|sure|correct|all of|some of|one of|a (little|bit)|kind of|sort of|slightly|it (is|does)\b(?! (just|only)))\b/i.test(all);
+  // What another sign asks for comes with what this one asks for.
+  if (signsIn(all).some((x) => x.id !== 'swollen')) return yes ? `${all}. ${again} for no clear reason` : said;
+  if (yes) return says.yes;
+  if (no && plain(words) && (words === all || /\b(none|nothing|anything|any of)\b/i.test(all))) return says.no;
+  if (SEE.test(words) || (ELSEWHERE.test(words) && ACHES.test(aches))) return said;
+  return no || words !== all || /\b(just|only) sore\b/i.test(all) ? again : said;
 }
