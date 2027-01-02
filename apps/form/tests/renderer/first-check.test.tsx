@@ -53,6 +53,9 @@ describe('the first check', () => {
     const taped: Said = { state: 'done', left: 5, right: 3 }; expect(further('ankles', taped)).toBe('left'); expect(sayAnswer('ankles', 1)).toBe('1 inch from the wall'); expect(further('ankles', { state: 'done', left: 5, right: 'fist' })).toBe('same');
     expect(changesFor(at('measured'), keptOf(at('measured')).said)).toEqual(changesFor(at('done'), sampleSaid)); expect(lessonsFor({ ...sampleSaid, ankles: taped })).toEqual(lessonsFor(sampleSaid));
   });
+  it('times nothing on a chair, and says what was left instead of how hard it was', () => {
+    expect(checks.find((c) => c.id === 'chair')!.steps.join(' ')).not.toMatch(/second|minute/); expect(resultOf('chair', sampleSaid.chair).words).toBe('You stood up 11 times without your hands, with about three left.');
+  });
   it('holds every workout after a warning sign', () => {
     const f = warned(at('ready')); expect(f.profile.onHold).toBe(true); expect(keptOf(f).unwell).toBe(true);
   });

@@ -10,12 +10,13 @@ import { againOn, changesFor, lessonsFor, resultsOf, withChanges, type Said, typ
 export type Kept = {
   said: SaidAll; /** They answered what we ask before starting. */ ready: boolean; /** Parts that hurt today. */ hurts: Place[];
   /** Fallen or unsteady in the past year. Anything but `no` leaves out standing on one leg. */ fell: 'no' | 'yes' | 'unsure' | null; /** First launch asks this. From 65 on, or when it isn't known, nobody is asked to stand on one leg. */ age: number | null;
+  /** The only checks asked about, for a version with a short set. Null asks all seven. Add one with `patch({ only: [...only, id] })`. */ only: CheckId[] | null;
   /** They chose to see themselves with the camera. */ camera: boolean; /** Ended for today because they felt unwell. */ unwell: boolean;
   /** The day the results were first read. */ finished: string | null; /** The plan follows the results. */ applied: boolean; /** The plan as it was. */ before: Workout[] | null;
   /** When to check again. */ again: string | null; /** They said not now. */ later: boolean;
   /** Anything more one version keeps. */ more: Record<string, unknown>;
 };
-export const START: Kept = { said: {}, ready: false, hurts: [], fell: null, age: 52, camera: false, unwell: false, finished: null, applied: false, before: null, again: null, later: false, more: {} };
+export const START: Kept = { said: {}, ready: false, hurts: [], fell: null, age: 52, only: null, camera: false, unwell: false, finished: null, applied: false, before: null, again: null, later: false, more: {} };
 export const keptOf = (f: Pick<Facts, 'areas'>): Kept => ({ ...START, ...(f.areas.check as Partial<Kept> | undefined) });
 const keep = (f: Facts, patch: Partial<Kept>): Facts => ({ ...f, areas: { ...f.areas, check: { ...f.areas.check, ...patch } } });
 /** Why someone isn't asked to stand on one leg. Null when they may, and before they were asked. */
@@ -33,7 +34,7 @@ export function useCheck() {
   const { s, set, change } = useForm(), k = keptOf(s);
   return useMemo(() => {
     /** The checks this person is asked to do, and those left out, with why. */
-    const out = Object.fromEntries(checks.map((c) => [c.id, leftOut(s, c.id, k.hurts) ?? (c.id === 'balance' ? notOnOneLeg(k) : null)])) as Record<CheckId, string | null>, mine = checks.filter((c) => !out[c.id]), left = mine.filter((c) => !k.said[c.id]), base: Facts = k.before ? { ...s, workouts: k.before } : s;
+    const out = Object.fromEntries(checks.map((c) => [c.id, leftOut(s, c.id, k.hurts) ?? (c.id === 'balance' ? notOnOneLeg(k) : null)])) as Record<CheckId, string | null>, mine = checks.filter((c) => !out[c.id] && (!k.only || k.only.includes(c.id))), left = mine.filter((c) => !k.said[c.id]), base: Facts = k.before ? { ...s, workouts: k.before } : s;
     return {
       ...k, out, mine, left, next: left[0] ?? null, doneCount: mine.length - left.length, /** Checks with something to show. */ answered: mine.filter((c) => k.said[c.id]?.state === 'done').length,
       results: resultsOf(k.said), changes: changesFor(base, k.said), lessons: lessonsFor(k.said),

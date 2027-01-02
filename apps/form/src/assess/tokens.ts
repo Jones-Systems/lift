@@ -15,3 +15,10 @@ export const unsure = { backgroundColor: '#ffffff', borderColor: '#0b4a3d', bord
 const hex = (color: string) => parseInt(color.slice(1), 16);
 /** Runs once, before the first screen is drawn. Things people hold and lean on: handle, weights, pads, frames, wood, and a warm wall. */
 export function wearFresh() { Object.assign(palettes.day, fresh); wardrobe.things = ['#f3efe2', '#1f6a57', '#7cc4a8', '#a5dcc1', '#e5bf85', '#fff0d2'].map(hex); }
+export const wheelRow = 44;
+/** The one number control, kept small. The wheel shows three numbers and lies over what is below it. */
+export const amount = {
+  box: { alignItems: 'center', zIndex: 5 }, row: { flexDirection: 'row', alignItems: 'center', gap: 8 }, step: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }, off: { opacity: 0.35 },
+  middle: { minWidth: 76, minHeight: 48, alignItems: 'center', justifyContent: 'center' }, type: { width: 76, height: 48, borderRadius: 14, borderWidth: 2, textAlign: 'center', fontSize: 24, fontWeight: '600' },
+  wheel: { position: 'absolute', top: '100%', width: 96, height: 132, marginTop: 4, borderRadius: 20, borderWidth: 1.5, overflow: 'hidden', zIndex: 6 }, band: { position: 'absolute', top: 44, left: 6, right: 6, height: 44, borderRadius: 12 }, ends: { paddingVertical: 44 }, wheelRow: { height: 44, alignItems: 'center', justifyContent: 'center' },
+} as const;

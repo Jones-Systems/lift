@@ -14,11 +14,16 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 | `results.ts` | Answers in plain words, left beside right, what each changes in the plan, lessons, the next check, made-up camera and scan results |
 | `before.ts` | The two ways to start, what is asked before and after, the four ways out |
 | `useCheck.ts` | `useCheck()`: where someone is, saving answers, changing the plan with Undo. It lives in the app's facts, so stopping and coming back works |
+| `Amount.tsx` | The one way to change a number: minus and plus, tap to type, hold for a wheel |
 | `tokens.ts` | The colors, in one place: `field` for large areas, `unsure` for anything that can't be told |
 | `moments.ts` | Ready-made people for `&state=` |
 | `Lesson.tsx` | `useLesson()` opens a short lesson. The lesson itself is a marked stand-in |
 | `../whole/extras.ts` | Places on Today, Plan and Progress where a version adds its own part |
 | `../movements/figure/checks.ts` | The moving person for each check, left and right |
+
+## Which checks
+
+One version asks a short set: getting up from a chair, push-ups at a counter, then how many more they could have done after the first real set, and at most one more if they want it. It sets `only`. The others ask all seven on purpose, so the two can be compared; they say so in `design/updated`. Nothing shows that more checks give a better first plan than starting easy and adjusting, and no version says it does.
 
 ## Rules every version keeps
 
@@ -35,3 +40,6 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 11. The plan never changes because of a health condition, a medicine or a blood pressure number. Those say to check with a clinician first. There is no less-pain goal and no pain statistic.
 12. The knee to the wall is picked, or measured with the person's own tape (`TAPE`, a number of inches). The camera never measures it.
 13. Nothing is gray. Not sure is words on white with a dashed dark green edge. Every page has its own layout, no page scrolls far, and the app's menu stays at the bottom.
+14. A result is where each exercise starts, such as "counter push-up, 6 reps", not a score. Nothing is timed on day one except short holds someone can end, and nothing is a maximum.
+15. "Something hurts" is in view for as long as someone is moving, and one tap skips any check.
+16. `life` names something ordinary that asks the same of them. It never promises that it gets easier.

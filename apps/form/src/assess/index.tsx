@@ -27,7 +27,7 @@ export function FirstCheckPage() {
   const start = useMemo(() => {
     const query = new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''), version = versions[query.get('v') ?? ''] ?? one, asked = query.get('at'), at = asked ?? version.entry, state = query.get('state') ?? 'start', text = query.get('text');
     // One version runs for the life of the page, so its screens can simply take their names over.
-    wearDaylight(); wearCalm(); wearFresh(); version.before?.(); Object.assign(screens, { lesson: { title: 'Lesson', Component: Lesson, place: 'page', tab: 'today' } }, version.screens); Object.assign(extras, version.extras);
+    wearDaylight(true); wearCalm(); wearFresh(); version.before?.(); Object.assign(screens, { lesson: { title: 'Lesson', Component: Lesson, place: 'page', tab: 'today' } }, version.screens); Object.assign(extras, version.extras);
     const First = version.First ?? firstLaunches.on6;
     // First launch ends where the first check begins, on the real app.
     firstLaunches.check = function ThenCheck({ onDone }: FirstLaunchProps) { const { go } = useForm(); return <First onDone={(result) => { onDone(result); go(version.entry); }} />; };

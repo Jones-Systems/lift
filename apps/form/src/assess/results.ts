@@ -11,7 +11,10 @@ export type Answer = string | number | 'unsure';
 /** What came of one check. Everything but `done` counts as not known, never as a zero. */
 export type Said = { state: 'done' | 'cant' | 'skipped' | 'hurt' | 'unseen'; left?: Answer; right?: Answer; count?: number | 'unsure'; hands?: boolean; effort?: Effort; /** Where it hurt. */ where?: string; /** The camera offered this and the person agreed. */ camera?: boolean };
 export type SaidAll = Partial<Record<CheckId, Said>>;
-export const effortName: Record<Effort, string> = { easy: 'Easy', okay: 'About right', hard: 'Hard' };
+export const effortName: Record<Effort, string> = { easy: 'Five or more', okay: 'About three', hard: 'One or none' };
+/** Asked after a counted check, and after the first real set. */
+export const EFFORT_ASK = 'How many more could you have done?';
+const left: Record<Effort, string> = { easy: ', with five or more left', okay: ', with about three left', hard: ', with one or none left' }, spare = (e?: Effort) => (e ? left[e] : '');
 
 /* ---------------- one side ---------------- */
 
@@ -27,7 +30,7 @@ export function sayAnswer(id: CheckId, a?: Answer): string {
   const c = checkById[id]; if (a === undefined) return 'Not done yet'; if (a === 'unsure') return 'Not sure';
   if (c.choices && typeof a === 'number') return a < 1 ? 'right at the wall' : `${inches(a)} from the wall`;
   if (c.choices) return c.choices.find((x) => x.id === a)?.said ?? 'Not sure';
-  return `${a} ${c.count!.unit === 'sec' ? (a === 1 ? 'second' : 'seconds') : a === 1 ? 'time' : 'times'}${Number(a) >= c.count!.max ? ', the whole time' : ''}`;
+  return `${a} ${c.count!.unit === 'sec' ? (a === 1 ? 'second' : 'seconds') : a === 1 ? 'time' : 'times'}${c.count!.unit === 'sec' && Number(a) >= c.count!.max ? ', the whole time' : ''}`;
 }
 /** The same in a word or two, for a small space. */
 export const shortAnswer = (id: CheckId, a?: Answer): string => (known(a) ? checkById[id].choices ? typeof a === 'number' ? inches(a) : { touch: 'Touched', near: 'Nearly', far: 'Further', above: 'Above hip', level: 'Hip height', below: 'Below hip', fist: 'A fist', fingers: 'A few fingers', close: 'At the wall' }[String(a)] ?? '' : `${a} ${checkById[id].count!.unit === 'sec' ? 'sec' : ''}`.trim() : a === 'unsure' ? 'Not sure' : 'Not yet');
@@ -67,7 +70,7 @@ export function resultOf(id: CheckId, said?: Said): Result {
   }
   if (typeof said.count !== 'number') return { ...base, state: 'unsure', words: 'Not sure how many. Your plan starts easy here.' };
   const n = said.count, full = n >= c.count!.max;
-  return { ...base, state: 'known', words: id === 'chair' ? `You stood up ${n} ${n === 1 ? 'time' : 'times'}${said.hands ? ' with your hands helping' : ' without your hands'}.` : `You did ${full ? `all ${n}` : n} at the counter.` };
+  return { ...base, state: 'known', words: id === 'chair' ? `You stood up ${n} ${n === 1 ? 'time' : 'times'}${said.hands ? ' with your hands helping' : ' without your hands'}${spare(said.effort)}.` : `You did ${full ? `all ${n}` : n} at the counter${spare(said.effort)}.` };
 }
 export const resultsOf = (said: SaidAll) => checks.map((c) => resultOf(c.id, said[c.id]));
 /** Said under every list of results. */
@@ -100,7 +103,7 @@ export function changesFor(f: Facts, said: SaidAll): Change[] {
       const c = said.chair, a = said.ankles, n = typeof c?.count === 'number' ? c.count : 0;
       if (!has('chair')) return to('chair', 'sit-to-stand', reps(2, 6), 'We don’t know this one yet, so it starts easy, with a chair.');
       if (c!.hands) return to('chair', 'sit-to-stand', reps(2, share(n, c!.effort)), 'Your hands helped you up, so start to a chair and use them as much as you like.');
-      if (c!.effort === 'easy' && pickOf('ankles', a?.left) === 'fist' && pickOf('ankles', a?.right) === 'fist') return to('chair', m.id, reps(3, share(n)), `You stood up ${n} times and it felt easy, so squats stay in.`);
+      if (c!.effort === 'easy' && pickOf('ankles', a?.left) === 'fist' && pickOf('ankles', a?.right) === 'fist') return to('chair', m.id, reps(3, share(n)), `You stood up ${n} times with plenty left, so squats stay in.`);
       return to('chair', 'sit-to-stand', reps(c!.effort === 'hard' ? 2 : 3, share(n, c!.effort)), `You stood up ${n} times, so sets of ${share(n, c!.effort)} leave you some to spare. The chair keeps every one the same depth.`);
     }
     if (first(m, 'over')) {
@@ -137,7 +140,7 @@ export type Lesson = { id: LessonId; title: string; /** What happened that opens
 /** At most two, the one that helps most first. Nothing that hurt, was skipped or isn't known opens a lesson. */
 export function lessonsFor(said: SaidAll): Lesson[] {
   const list: Lesson[] = [], ok = (id: CheckId) => resultOf(id, said[id]).state === 'known', add = (id: LessonId, title: string, because: string) => list.push({ id, title, because, minutes: 2 });
-  if (ok('chair') && (said.chair!.hands || said.chair!.effort === 'hard')) add('squat', 'Getting up from a chair', said.chair!.hands ? 'Your hands helped you up.' : 'Getting up felt hard.');
+  if (ok('chair') && (said.chair!.hands || said.chair!.effort === 'hard')) add('squat', 'Getting up from a chair', said.chair!.hands ? 'Your hands helped you up.' : 'You had one or none left.');
   if (ok('ankles') && SIDES.some((x) => pickOf('ankles', said.ankles![x]) !== 'fist')) add('ankles', 'Room for your knees', 'One or both knees reached the wall from close in.');
   const apart = checks.filter((c) => ['left', 'right'].includes(String(further(c.id, said[c.id]))));
   if (apart.length > 1) add('sides', 'When one side goes further', `${apart.length} checks went further on one side.`);
