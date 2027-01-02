@@ -542,6 +542,21 @@ test('Grok adapter uses bounded multipart and permanent attempt claims; syntheti
     };
     const invalid = wav(); invalid.writeUInt16LE(2, 22);
     assert.equal((await send('invalid', invalid)).status, 422); assert.equal(calls, 0);
+    const path = '/v1/me/ai-permissions';
+    assert.equal((await send('once')).status, 403);
+    assert.equal(calls, 0);
+    const before = (await f.request(path, first)).body;
+    assert.equal(before.choices.length, 1);
+    const choice = before.choices[0];
+    assert.equal(choice.company, 'xAI');
+    assert.equal(choice.decision, null);
+    const decide = (allowed: boolean, revision: number, version = choice.version, token = first) =>
+      f.request(path, token, 'POST', { accountId: before.accountId, feature: 'transcription', version, revision, allowed });
+    assert.equal((await decide(true, 0, 'old')).status, 409);
+    assert.equal((await decide(true, 0, choice.version, second)).status, 403);
+    assert.equal((await decide(true, 0)).status, 200);
+    assert.equal((await send('once', wav(), second)).status, 403);
+    assert.equal(calls, 0);
     const success = await send('once'); assert.equal(success.status, 201); assert.equal(success.body.status, 'succeeded'); assert.equal(calls, 1);
     assert.deepEqual((await send('once')).body, success.body); assert.equal(calls, 1);
     const changed = wav(); changed[50] = 1;
@@ -555,6 +570,12 @@ test('Grok adapter uses bounded multipart and permanent attempt claims; syntheti
     await f.restart();
     assert.equal((await send('ambiguous')).status, 409); assert.equal(calls, 2, 'restart cannot replay an ambiguous upload');
     assert.deepEqual((await send('once')).body, success.body); assert.equal(calls, 2);
+    assert.equal((await f.request(path, first)).body.choices[0].decision, true);
+    assert.equal((await decide(false, 1)).status, 200);
+    assert.equal((await decide(true, 1)).status, 409, 'a stale screen cannot undo revocation');
+    assert.equal((await send('after')).status, 403);
+    assert.equal((await f.request(path, first)).body.choices[0].decision, false);
+    assert.equal(calls, 2);
   }, { grok: { apiKey: 'synthetic-not-a-provider-key', allowCloudRequests: true, fetch: provider } }, true);
 });
 

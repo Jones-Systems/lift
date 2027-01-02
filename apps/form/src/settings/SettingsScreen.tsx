@@ -5,6 +5,7 @@ import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
+import { AiSettingsRow } from '../features/shared/AiPermissions';
 import { BuildInfo } from '../features/shared/BuildInfo';
 import { PolicyRows, policyLinks } from '../features/shared/policyLinks';
 import { L, t } from '../features/shared/tokens';
@@ -338,6 +339,9 @@ function PrivacyScreen({ model, onBack, onBodyChoices, deletion }: {
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
     <SettingsGroup heading="Voice answers" first>
       <Txt role="body" tone="secondary" testID="a-voice-status">{PRIVACY.voice}</Txt>
+    </SettingsGroup>
+    <SettingsGroup heading="AI services">
+      <AiSettingsRow source={{ api: model.resources.api, accountId: model.account.accountId }} />
     </SettingsGroup>
     <SettingsGroup heading="Form Check" testID="a-form-check-privacy">
       <PrivacyFacts facts={PRIVACY.formCheck} />

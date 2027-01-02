@@ -21,6 +21,8 @@ export type StandardCoachingTurnRequest = Readonly<{ idempotencyKey: string | un
 /** The server's own ledger, present only when usage limits are on. */
 export type StandardCoachingLedger = Pick<UsageLedger, 'usage' | 'trusted'>;
 export type StandardCoachingConfiguration = Readonly<{
+  /** The server requires a named recipient matching the provider selected on each turn. */
+  company?: string;
   limits: StandardWireLimits;
   /** With usage limits on, at most `standardTurnMaxDeadlineMs`, which is when the ledger gives up on a turn. */
   deadlineMs: number;
@@ -39,7 +41,7 @@ export type StandardCoachingAnswer = Readonly<{ body: string; delivery?: Standar
 export function createStandardCoachingComposition(configuration?: StandardCoachingConfiguration, ledger?: StandardCoachingLedger) {
   if (!configuration) return undefined;
   const limits = Object.freeze({ ...configuration.limits });
-  const deadlineMs = configuration.deadlineMs, forTurn = configuration.forTurn;
+  const deadlineMs = configuration.deadlineMs, forTurn = configuration.forTurn, company = configuration.company;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > (ledger ? standardTurnMaxDeadlineMs : 2_147_483_647)
     || typeof forTurn !== 'function') throw new DomainError(503, 'standard_coaching_configuration_required');
   if (ledger && configuration.accounting !== 'server_ledger') throw new DomainError(503, 'standard_coaching_server_ledger_required',
@@ -77,6 +79,8 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           receivedScope.assertCurrent();
           const bindings = forTurn(receivedScope, turn, ledger);
           if (!bindings) throw new DomainError(503, 'standard_coaching_unavailable');
+          if (company && bindings.provider.company !== company)
+            throw new DomainError(503, 'standard_coaching_company_mismatch');
           if (ledger && !usesServerLedger(bindings, ledger, turn)) throw new DomainError(503, 'standard_coaching_server_ledger_required');
           if (typeof bindings.assertCurrent !== 'function') throw new DomainError(503, 'standard_coaching_currentness_required');
           assertTurnCurrent = bindings.assertCurrent.bind(bindings);

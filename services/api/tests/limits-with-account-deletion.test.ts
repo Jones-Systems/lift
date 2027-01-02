@@ -96,12 +96,12 @@ async function coaching(t: TestContext) {
   const gate: { complete?: Promise<void>; entered?: () => void } = {};
   const host = { configured: true, answer(received: unknown, _request: unknown, assertCurrent: (actor: unknown) => void) {
     assertCurrent(received); return { status: 'informative' }; } } as unknown as ReturnType<typeof createGroundedAnswerHost>;
-  const configuration: StandardCoachingConfiguration = { accounting: 'server_ledger', limits, deadlineMs: 30_000, forTurn: (_scope, turn, ledger) => ({
+  const configuration: StandardCoachingConfiguration = { company: 'Synthetic', accounting: 'server_ledger', limits, deadlineMs: 30_000, forTurn: (_scope, turn, ledger) => ({
     assertCurrent() {},
     grounding: { host, request: { retrieval: { query: 'FLE-S01', topic: 'EXU-B5', access: 'full', limit: 1 },
       context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } }, maxTextCharacters: 32_000, maxProviderTextBytes: 200_000,
       assertAuthorized(received) { received.assertCurrent(); }, assertDisclosureAllowed(received) { received.assertCurrent(); } },
-    provider: { enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }), synthesize: async () => ({ kind: 'succeeded', value: speech }),
+    provider: { company: 'Synthetic', enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }), synthesize: async () => ({ kind: 'succeeded', value: speech }),
       complete: async () => { gate.entered?.(); await gate.complete; return { kind: 'succeeded', value: 'reply' }; } },
     ...createStandardTurnUsageBinding({ ledger: ledger!, turn, subjectId: 'synthetic-subject' }),
   }) };
@@ -124,8 +124,16 @@ async function coaching(t: TestContext) {
   return { ...client(base, send), ask, gate, start, stop, unfinished, get db() { return server!.db; } };
 }
 
+async function joinCoaching(api: Awaited<ReturnType<typeof coaching>>, email: string) {
+  const person = await api.join(email), path = '/v1/me/ai-permissions';
+  const [choice] = (await api.request(path, person.token)).value.choices;
+  assert.equal((await api.request(path, person.token, { accountId: person.accountId,
+    feature: 'standard', revision: 0, version: choice.version, allowed: true })).status, 200);
+  return person;
+}
+
 test('a charged answer is deleted with its account, and a running turn holds a deletion only until it ends', async t => {
-  const f = await coaching(t), one = await f.join(emails[0]!), two = await f.join(emails[1]!);
+  const f = await coaching(t), one = await joinCoaching(f, emails[0]!), two = await joinCoaching(f, emails[1]!);
   for (const person of [one, two]) assert.equal(codec.decodeResult(await (await f.ask(person.token, 'key-first-001')).text()).accounting, 'delivered');
   assert.equal(await f.left(one.token), 1);
   let release!: () => void; f.gate.complete = new Promise(resolve => { release = resolve; });
@@ -134,12 +142,15 @@ test('a charged answer is deleted with its account, and a running turn holds a d
   assert.equal((await f.erase(one.token)).status, 501, 'an account with a question at a provider is not closed');
   release(); assert.equal((await running).status, 200); await (await running).text();
   assert.equal((await f.erase(one.token)).value.complete, true);
+  for (const table of ['documents', 'document_revisions']) {
+    assert.deepEqual(f.db.prepare(`SELECT account_id FROM ${table} WHERE kind='ai-permission:standard'`).all(), [{ account_id: two.accountId }]);
+  }
   assert.equal(usageRows(f.db, one.accountId), 0); assert.ok(usageRows(f.db, two.accountId) > 0);
   assert.equal(await f.left(two.token), 1);
 });
 
 test('stopping the server finishes its own turns, so an earlier version finds none that would block a deletion', async t => {
-  const f = await coaching(t), one = await f.join(emails[0]!);
+  const f = await coaching(t), one = await joinCoaching(f, emails[0]!);
   // The answer is read, but its charge cannot be saved.
   f.db.exec("CREATE TEMP TRIGGER synthetic_failure BEFORE UPDATE OF state ON usage_reservations WHEN NEW.state='settled' BEGIN SELECT RAISE(ABORT,'synthetic_failure'); END");
   assert.equal(codec.decodeResult(await (await f.ask(one.token, 'key-unsaved-1')).text()).review?.reply, 'reply');

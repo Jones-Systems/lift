@@ -5904,12 +5904,20 @@
         {
           "path": "apps/form/src/settings/SettingsScreen.tsx",
           "symbol": "function PrivacyScreen"
+        },
+        {
+          "path": "apps/form/src/features/shared/AiPermissions.tsx",
+          "symbol": "export function AiSettingsRow"
         }
       ],
       "selectors": [
         {
           "testID": "screen-settings-privacy",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-ai-sharing",
+          "file": "apps/form/src/features/shared/AiPermissions.tsx"
         },
         {
           "testID": "a-privacy-title",
@@ -5953,6 +5961,7 @@
         "Settings > Privacy & data"
       ],
       "states": [
+        "AI sharing collapsed, loading, unavailable, on, off or retry",
         "body rows ready",
         "body loading",
         "body error",
@@ -10151,6 +10160,10 @@
           "symbol": "export function StandardCoach"
         },
         {
+          "path": "apps/form/src/features/shared/AiPermissions.tsx",
+          "symbol": "export function AiPermissions"
+        },
+        {
           "path": "apps/form/src/FormRuntime.tsx",
           "symbol": "function SpokenCoachingBoundary"
         }
@@ -10171,6 +10184,7 @@
       ],
       "states": [
         "idle",
+        "first-use AI sharing choice, refused or unavailable",
         "listening",
         "waiting",
         "answering",

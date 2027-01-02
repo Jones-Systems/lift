@@ -3,11 +3,13 @@ import { ScrollView, StyleSheet } from 'react-native';
 import type { StandardCoachingSession } from '../../integration/standardCoachingSession';
 import type { StandardTurnReview } from '../../voice-coaching/contracts';
 import { standardCoachingNotice, type StandardVoiceSnapshot } from '../../voice-coaching/standard';
+import { AiPermissions, type PermissionSource } from '../shared/AiPermissions';
 import { Gutter, Nav, Notice, OutlineAction, PrimaryAction, Screen, Section, Title, Txt } from '../shared/ui';
 
 export type StandardCoachProps = Readonly<{
   /** Whether this device can record a question now; false until native recording is qualified. */
   canRecord(): Promise<boolean>;
+  permissions: PermissionSource;
   /** Reads `/v1/usage`, which exists only while the server has coaching limits turned on. */
   readUsage(): Promise<unknown>;
   create(onManual: () => void): StandardCoachingSession | null;
@@ -25,7 +27,8 @@ const progress: Partial<Record<StandardVoiceSnapshot['phase'], string>> = {
 };
 
 /** Spoken coaching on the Coach tab. It stays hidden until this device can record and the server confirms that coaching limits are on. */
-export function StandardCoach({ canRecord, readUsage, create, fallback }: StandardCoachProps) {
+export function StandardCoach({ canRecord, readUsage, create, fallback, permissions }: StandardCoachProps) {
+  const [checking, setChecking] = useState(false);
   const ports = useRef({ canRecord, readUsage, create });
   const [session, setSession] = useState<StandardCoachingSession | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -64,10 +67,11 @@ export function StandardCoach({ canRecord, readUsage, create, fallback }: Standa
       {!working && notice ? <Notice kind="info" announce text={`${notice.title}. ${notice.message}`} /> : null}
       {reply ? <Txt selectable>{reply}</Txt> : null}
       {phase === 'capturing' ? <PrimaryAction label="Send question" onPress={send} /> : null}
-      {closed ? null
+      {checking ? <AiPermissions source={permissions} onReady={() => { setChecking(false); void ask(); }}
+        onClose={() => setChecking(false)} /> : closed ? null
         : working ? <OutlineAction label={phase === 'playing' ? 'Stop audio' : 'Cancel'} onPress={stop} />
           : <PrimaryAction label={phase === 'idle' && !notice && !reply ? 'Ask a question' : 'Ask another question'}
-              onPress={() => { void ask(); }} />}
+              onPress={() => setChecking(true)} />}
     </Section>
   );
   if (fallback === null) return <ScrollView testID="a-coach-spoken" style={s.docked}>{panel}</ScrollView>;

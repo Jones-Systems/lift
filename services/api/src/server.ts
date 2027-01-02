@@ -71,6 +71,7 @@ import { writeLine } from './safe-output.js';
 import { createErrorLog } from './error-log.js';
 import * as s from './schemas.js';
 import { openStorage, command, type CommandResult, type Sqlite, type Migration } from './storage.js';
+import { aiPermissions, permissionChange } from './ai-permissions.js';
 import { Transcription, maxWavBytes, type GrokConfig } from './transcription.js';
 import { phoneConfiguration, type PhoneConfiguration } from './phone/index.js';
 import { createAdaptiveContextPort, type AdaptiveContextSources } from './integration/adaptive/context.js';
@@ -375,6 +376,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ? createAppleSandboxLifecycle(db, appleConfig, writer, lifecycleOptions) : null;
     const notification = commerce?.appleNotification ?? appleEvents?.notification;
     const reconcile = commerce?.appleReconcile ?? appleEvents?.reconcile;
+    const permissions = aiPermissions(db, config);
     const app = new Hono<Env>(), transcription = new Transcription(db, config.grok);
     const errorLog = createErrorLog();
     app.use('*', errorLog.observe);
@@ -484,13 +486,34 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       }
       await next();
     });
+    app.get('/v1/me/ai-permissions', c => {
+      c.header('Cache-Control', 'no-store');
+      return c.json(permissions.list(c.get('accountContext')));
+    });
+    app.post('/v1/me/ai-permissions', async c => {
+      const input = await body(c, permissionChange, 'strict');
+      const choices = permissions.change(c.get('accountContext'), input);
+      if (input.feature === 'live' && !input.allowed) liveSessions?.tick();
+      c.header('Cache-Control', 'no-store');
+      return c.json(choices);
+    });
+    const standard = config.sourceStandardCoaching;
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
-      context: c => c.get('accountContext'), lifecycle: bindings,
-      ...(config.sourceStandardCoaching ? { configuration: config.sourceStandardCoaching } : {}),
+      context: c => c.get('accountContext'),
+      // Every provider stage rechecks this scope, including calls after an awaited transcript.
+      lifecycle: { assertActive(actor) {
+        bindings.assertActive(actor);
+        if (standard) permissions.require(actor.accountId, 'standard');
+      } },
+      ...(standard ? { configuration: standard } : {}),
       ...(usageLimits && lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
     }));
     if (config.liveCoaching) {
-      liveSessions = openLiveSessions(config.liveCoaching, config.dbPath, config.secret, bindings);
+      const live = config.liveCoaching;
+      liveSessions = openLiveSessions({ ...live, authorized(actor) {
+        permissions.require(actor.accountId, 'live');
+        return live.authorized(actor);
+      } }, config.dbPath, config.secret, bindings);
       app.route('/v1/coaching/live', liveRoutes<Env>(liveSessions, c => c.get('accountContext')));
     }
     if (usageLimits && lifecycleAccountModules) app.route('/v1/usage', createUsageStatusRoutes<Env>({

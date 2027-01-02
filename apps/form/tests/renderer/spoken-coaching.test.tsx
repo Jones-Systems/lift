@@ -7,6 +7,7 @@ import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../src/api/transport';
 import { StandardCoach } from '../../src/features/adaptive/StandardCoach';
+import { AiSettingsRow } from '../../src/features/shared/AiPermissions';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 import type { StandardClientTurnResult, StandardVoiceHandle } from '../../src/voice-coaching/standard';
@@ -39,8 +40,8 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ canRecord = async () => true, interrupted, readUsage = limitsOn, turn, closing, play = async () => {}, adaptiveCoach = false, spoken = true }: {
-  canRecord?: () => Promise<boolean>; interrupted?: (stop: (reason: 'interruption' | 'background' | 'account_changed') => void) => void;
+async function mount({ decision = true, canRecord = async () => true, interrupted, readUsage = limitsOn, turn, closing, play = async () => {}, adaptiveCoach = false, spoken = true }: {
+  decision?: boolean | null; canRecord?: () => Promise<boolean>; interrupted?: (stop: (reason: 'interruption' | 'background' | 'account_changed') => void) => void;
   readUsage?: () => Promise<unknown>; turn?: () => StandardClientTurnResult | Promise<StandardClientTurnResult>;
   closing?: Promise<void>; play?: () => Promise<void>; adaptiveCoach?: boolean; spoken?: boolean;
 } = {}) {
@@ -70,6 +71,16 @@ async function mount({ canRecord = async () => true, interrupted, readUsage = li
     async load() { return null; }, async save() {}, async clear() {},
   }, async (url, init) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
+    if (route.endsWith(' /v1/me/ai-permissions')) {
+      if (init?.method === 'POST') {
+        const write = JSON.parse(String(init.body));
+        expect(write).toEqual({ accountId: account.accountId, feature: 'standard', version: 'v1', revision: 0, allowed: write.allowed });
+        decision = write.allowed;
+      }
+      return json({ accountId: account.accountId, choices: [{ feature: 'standard', title: 'Spoken coaching',
+        company: 'Synthetic Voice', purpose: 'answer out loud', data: 'your recording and training details',
+        revision: 0, version: 'v1', available: true, decision }] });
+    }
     if (route === 'GET /v1/history') return json({ items: [], nextBefore: null });
     if (route === 'GET /v1/workout-sessions/active') return json({ session: null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0,
@@ -86,7 +97,7 @@ async function mount({ canRecord = async () => true, interrupted, readUsage = li
     exercises={[]} entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}}
     openSettings={() => {}} savedFirstPlanDestination={() => null} reload={async () => {}}
     {...(spoken ? { renderSpokenCoaching: (fallback: React.ReactNode) =>
-      <StandardCoach canRecord={canRecord} readUsage={readUsage} create={create} fallback={fallback} /> } : {})} />, {
+      <StandardCoach permissions={{ api, accountId: account.accountId }} canRecord={canRecord} readUsage={readUsage} create={create} fallback={fallback} /> } : {})} />, {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
   });
   await fireEvent.press(screen.getByRole('tab', { name: 'Coach' }));
@@ -100,6 +111,44 @@ async function askOnce() {
 const refused = (extra: Partial<StandardClientTurnResult>): StandardClientTurnResult =>
   ({ outcome: { kind: 'not_dispatched', reason: 'synthetic' }, accounting: 'not_reserved', ...extra });
 afterEach(async () => { await cleanup(); });
+
+test('the Settings row reads and revokes the named permission', async () => {
+  const saved = { title: 'Spoken coaching', feature: 'standard', purpose: 'reply', data: 'voice', company: 'Synthetic Voice',
+    revision: 1, version: 'v1', decision: true, available: true };
+  const request = async <T,>(path: string, method?: string, body?: unknown) => {
+    expect(path).toBe('/v1/me/ai-permissions');
+    if (method === 'POST') {
+      expect(body).toEqual({ accountId: 'one', feature: 'standard', version: 'v1', revision: 1, allowed: false });
+      saved.decision = false;
+    }
+    return { accountId: 'one', choices: [{ ...saved }] } as T;
+  };
+  await render(<FoundationProvider reduceMotion><AiSettingsRow source={{ api: { request }, accountId: 'one' }} /></FoundationProvider>);
+  await fireEvent.press(screen.getByTestId('a-ai-sharing'));
+  await press('Turn off spoken coaching');
+  expect(await screen.findByText('Spoken coaching · Off')).toBeTruthy();
+});
+
+test('first use waits for a named choice and remembers Not now without recording', async () => {
+  const { calls } = await mount({ decision: null });
+  await press('Ask a question');
+  expect(await screen.findByText(/your recording and training details to Synthetic Voice to answer out loud/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Yes' })).toBeTruthy();
+  await press('Not now');
+  await press('Back');
+  await press('Ask a question');
+  expect(await screen.findByText(/Spoken coaching is off/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+test('first use starts the microphone only after confirmation', async () => {
+  const { calls } = await mount({ decision: null });
+  await press('Ask a question');
+  await press('Yes');
+  await screen.findByText('Send question');
+  expect(calls).toEqual(['capture']);
+});
 
 test('spoken coaching stays hidden without a transport or a way to record, while limits are off and when the server cannot say', async () => {
   for (const options of [{ spoken: false }, { canRecord: async () => false }, { canRecord: async () => { throw new Error('native'); } }, { readUsage: async () => { throw new Error('404'); } },
