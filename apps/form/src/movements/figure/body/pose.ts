@@ -2,6 +2,7 @@
 // features/shared/figure3d finds the joint angles that get there with real bone lengths.
 import type { Limb, Point, Pose } from '../athlete/contract';
 import type { Body, Hold, Side } from '../../../features/shared/figure3d/body';
+import { wardrobe } from './cast';
 import { add, clamp, cross, dot, frame, inv, len, mix, mul, reject, rotate, scale, slerp, sub, turn, unit, type Vec } from '../../../features/shared/figure3d/math';
 import {
   at, createGrasp, seatOf, solveArm, solveHelpers, solveLeg, solveTrunk, type Bones, type HandContact,
@@ -45,13 +46,14 @@ export function createSolver(body: Body, id: string): Solver {
   const graspOf = (hold: Hold) => grasp[hold] ??= createGrasp(body, hold, HANDLE);
   const lying = ['floor-press', 'dead-bug', 'toe-taps', 'glute-bridge', 'bridge-march', 'single-leg-bridge'].includes(id);
 
+  const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)));
   return pose => {
     const limbs: Record<Side, Limb> = { L: pose.left, R: pose.right };
     const surface = pose.support && !['wall-sit', 'wall-push-up', 'sit-to-stand', 'single-leg-sit'].includes(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
     let hips = point(pose.pelvis);
     const shoulders = scale(add(point(limbs.L.shoulder), point(limbs.R.shoulder)), 0.5);
     const slope = (to: Vec, from: Vec) => { const d = sub(to, from); return Math.atan2(d[2], d[1]) * 180 / Math.PI; };
-    const gaze = Math.atan2(-pose.forward[1], pose.forward[0]) * 180 / Math.PI;
+    const looks = Math.atan2(-pose.forward[1], pose.forward[0]) * 180 / Math.PI, gaze = upright && looks > 0 && looks < 60 ? looks * (1 - (wardrobe.poise ?? 0)) : looks;
 
     // ---------------------------------------------------------------- feet
     type Foot = { ankle: Vec; toe: Vec; foot: ReturnType<typeof turn>; toes: ReturnType<typeof turn>; down: boolean; ahead: Vec; planned: Vec };

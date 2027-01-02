@@ -7,14 +7,14 @@ import { clipFor, effortOf, momentOf, stillPhase, turnLimits } from './clips';
 import './draw.web';
 import { rgb } from './figure';
 import { HEAT, type MoverProps } from './mover.contract';
-import { canDraw, muscleAt, take, wake, type Seat } from './studio.web';
+import { canDraw, muscleAt, spotsOf, take, wake, type Seat } from './studio.web';
 
 /** How much of a picture's height one metre takes up. */
 const scaleOf = (view: Float32Array) => Math.hypot(view[1], view[5], view[9]);
 
 /** The moving person. Fills its parent. A small still of the same person holds the place until the first drawing is ready. */
 export function Mover(props: MoverProps) {
-  const { item, playing, phase, turn, warm = 0, heat = HEAT, focus = null, pick, beat, hero = false, label } = props;
+  const { item, playing, phase, turn, warm = 0, heat = HEAT, focus = null, pick, spots, beat, hero = false, label } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const still = useRef<HTMLImageElement>(null);
   const seat = useRef<Seat | null>(null);
@@ -94,6 +94,11 @@ export function Mover(props: MoverProps) {
     pick.current = (x, y) => seat.current ? muscleAt(seat.current, x, y) : null;
     return () => { pick.current = null; };
   }, [pick]);
+  useEffect(() => {
+    if (!spots) return;
+    spots.current = muscles => seat.current ? spotsOf(seat.current, muscles) : null;
+    return () => { spots.current = null; };
+  }, [spots]);
 
   return <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
     {picture && <img ref={still} src={picture} alt="" aria-hidden draggable={false} loading={hero ? 'eager' : 'lazy'} style={{ position: 'absolute' }} />}

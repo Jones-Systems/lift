@@ -33,7 +33,21 @@ const shows: Record<string, string> = {
   f: 'plank-leg-lift sit-to-stand calf-raise side-leg-lift wall-push-up standing-march',
 };
 const byId = new Map(cast.flatMap(person => shows[person.name].split(' ').map(id => [id, person] as const)));
+/**
+ * What one design of the app may change about the people, set once before the first of them is drawn. Left empty, everyone looks as above.
+ * The pictures kept with the app have to be drawn again in the same clothes, or they won't match the live person.
+ */
+export const wardrobe: {
+  dress?: (person: Person) => Person; /** Colors of handle, weights, padding, frame, wood and wall. */ things?: readonly number[];
+  /** How far a lowered head comes back up on someone who stands or sits, 0 to 1. */ poise?: number;
+  /** Strength of the lamp, 1 as usual. */ lamp?: number; /** A mat under everyone large, in this color. */ mat?: number;
+} = {};
+const dressed = new Map<string, Person>();
 /** The same person always shows the same movement. */
-export const personFor = (id: string): Person => byId.get(id) ?? cast[id.length % cast.length];
+export function personFor(id: string): Person {
+  const who = byId.get(id) ?? cast[id.length % cast.length];
+  if (!wardrobe.dress) return who;
+  let worn = dressed.get(who.name); if (!worn) dressed.set(who.name, worn = wardrobe.dress(who)); return worn;
+}
 /** Handle, weights, padding, frame, wood and wall. */
 export const equipment = [0xc9ced1, 0x454d55, 0x8a949c, 0xaeb4b8, 0xb99a76, 0xd8dcd8] as const;

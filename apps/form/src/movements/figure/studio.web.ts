@@ -1,13 +1,13 @@
 import type { Clip } from './athlete/contract';
-import { camera } from './athlete/space';
+import { camera, lens } from './athlete/space';
 import type { Muscle } from '../contract';
-import { equipment, personFor } from './body/cast';
+import { equipment, personFor, wardrobe } from './body/cast';
 import { loadBody, type Loaded } from './body/load.web';
-import { pickVertex } from './body/pick';
+import { middleOf, pickVertex } from './body/pick';
 import { createSolver } from './body/pose';
 import { createStage, type Scene } from './body/stage.web';
 import { compile, fit } from './body/track';
-import { muscleOf, warmth } from './body/warmth';
+import { covers, muscleOf, warmth } from './body/warmth';
 import { clipFor } from './clips';
 import type { Turn } from './figure';
 
@@ -18,7 +18,7 @@ import type { Turn } from './figure';
 export type Seat = {
   id: string; main: Muscle[]; also: Muscle[]; steady: Muscle[]; /** One muscle to show alone. */ focus?: Muscle | null;
   effort: (phase: number) => number; canvas: HTMLCanvasElement; pen: CanvasRenderingContext2D; clip: Clip;
-  phase: number; playing: boolean; warm: number; warmNow: number; heat: [number, number, number]; turn?: Turn; hero: boolean;
+  phase: number; playing: boolean; warm: number; warmNow: number; heat: [number, number, number]; turn?: Turn; hero: boolean; /** Large, but without the mat. */ plain?: boolean;
   onBeat?: (amount: number) => void;
   /** Called once, after the first picture is in the canvas. */
   shown?: () => void;
@@ -62,7 +62,7 @@ function sceneFor(seat: Seat): Scene | null {
   let scene = scenes.get(seat.id);
   if (!scene) {
     const person = personFor(seat.id);
-    scene = { id: seat.id, person, clip: seat.clip, track: compile(body, seat.clip, createSolver(body, seat.id)), heat: null, props: equipment };
+    scene = { id: seat.id, person, clip: seat.clip, track: compile(body, seat.clip, createSolver(body, seat.id)), heat: null, props: wardrobe.things ?? equipment };
     scenes.set(seat.id, scene);
   }
   if (Math.max(seat.warm, seat.warmNow) > 0) scene.heat = seat.focus ? warmth(figure, [seat.focus], []) : warmth(figure, seat.main, seat.also, seat.steady);
@@ -84,6 +84,13 @@ export function muscleAt(seat: Seat, x: number, y: number): Muscle | null {
   return vertex < 0 ? null : muscleOf(loaded.figure.labels[loaded.figure.label[vertex]].group);
 }
 
+/** Where each muscle is in a seat's picture right now, from its top left corner. Null while the body is still on its way. */
+export function spotsOf(seat: Seat, muscles: readonly Muscle[]): ([x: number, y: number] | null)[] | null {
+  const { clientWidth: w, clientHeight: h } = seat.canvas, scene = loaded && w && h ? sceneFor(seat) : null;
+  if (!scene || !loaded) return null;
+  return middleOf(loaded.figure, scene.track, seat.phase, viewOf(seat, scene, w / h), w, h, muscles.map(m => ({ key: m, has: (group: string) => covers(m, group) })));
+}
+
 function paint(seat: Seat): boolean {
   const s = open();
   const { width: w, height: h } = seat.canvas;
@@ -93,7 +100,8 @@ function paint(seat: Seat): boolean {
   if (s.canvas.width < w) s.canvas.width = w;
   if (s.canvas.height < h) s.canvas.height = h;
   const angle = seat.turn?.value ?? 0, view = viewOf(seat, scene, w / h);
-  s.stage.draw(scene, seat.phase, view, (seat.clip.azimuth + angle) * Math.PI / 180, 0.115, w, h, seat.warmNow, seat.heat, !seat.hero, !seat.hero || gap > GAP);
+  scene.mat = seat.hero && !seat.plain;
+  s.stage.draw(scene, seat.phase, view, (seat.clip.azimuth + angle) * Math.PI / 180, lens.pitch, w, h, seat.warmNow, seat.heat, !seat.hero, !seat.hero || gap > GAP);
   seat.pen.clearRect(0, 0, w, h);
   seat.pen.drawImage(s.canvas, 0, s.canvas.height - h, w, h, 0, 0, w, h);
   seat.stale = false;
@@ -142,10 +150,10 @@ export function take(seat: Seat) {
 }
 
 /** Draws one movement at one moment on a square canvas, for the pictures kept with the app. Null until the body has loaded. */
-export function portrait(item: Pick<Seat, 'id' | 'main' | 'also' | 'steady'>, phase: number, side: number): HTMLCanvasElement | null {
+export function portrait(item: Pick<Seat, 'id' | 'main' | 'also' | 'steady'>, phase: number, side: number, { plain = false, warm = 0, heat = [0, 0, 0] }: Partial<Pick<Seat, 'plain' | 'warm' | 'heat'>> = {}): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
   canvas.width = canvas.height = side;
   if (!pen || !loaded) { fetchBody(); return null; }
-  const seat: Seat = { ...item, canvas, pen, clip: clipFor(item.id), phase, effort: () => 0, playing: false, warm: 0, warmNow: 0, heat: [0, 0, 0], hero: true, visible: true, stale: true, last: 0 };
+  const seat: Seat = { ...item, canvas, pen, clip: clipFor(item.id), phase, effort: () => 0, playing: false, warm, warmNow: warm, heat, hero: true, plain, visible: true, stale: true, last: 0 };
   return paint(seat) ? canvas : null;
 }

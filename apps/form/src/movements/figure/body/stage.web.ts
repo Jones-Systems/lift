@@ -3,7 +3,7 @@
 import type { Body } from '../../../features/shared/figure3d/body';
 import type { Clip } from '../athlete/contract';
 import type { Figure } from './asset';
-import type { Person } from './cast';
+import { wardrobe, type Person } from './cast';
 import { lookAt, mulM, ortho, type M4 } from './mat';
 import { SCALE } from './pose';
 import { dumbbell, furniture, type Shape } from './props';
@@ -39,7 +39,7 @@ void main(){
 }`;
 /** Soft light worked out in linear colour: a warm lamp, a cool sky, light coming back off the floor and a thin rim. */
 const LIGHT = `
-uniform highp sampler2DShadow uSM; uniform vec3 uL, uR, uEye; uniform float uSoft;
+uniform highp sampler2DShadow uSM; uniform vec3 uL, uR, uEye; uniform float uSoft, uLamp;
 vec3 lin(vec3 c){ return c*c*(c*.305+.682)+c*.0125; }
 /** 1 in the light, 0 in shadow; the graphics chip blends the four nearest points by itself. */
 float lit(vec3 q){ return texture(uSM,q); }
@@ -48,7 +48,7 @@ vec3 relight(vec3 base, vec3 N, float sh, float ao, vec3 wrap, float gloss, floa
   float d=dot(N,uL); vec3 key=smoothstep(vec3(0.),vec3(1.),(d+wrap)/(1.+wrap))*mix(vec3(.12),vec3(1.),sh);
   vec3 sky=mix(vec3(.30,.29,.28),vec3(.62,.66,.70),N.y*.5+.5)*ao; float back=max(dot(N,uR)*.6+.4,0.);
   float f=1.-max(dot(N,uEye),0.); vec3 H=normalize(uL+uEye);
-  vec3 c=base*(key*vec3(1.42,1.34,1.24)+sky*.72+back*back*vec3(.16,.17,.19)*ao);
+  vec3 c=base*uLamp*(key*vec3(1.42,1.34,1.24)+sky*.72+back*back*vec3(.16,.17,.19)*ao);
   c+=gloss*pow(max(dot(N,H),0.),22.)*sh; c+=sheen*pow(f,2.6)*smoothstep(-.12,.06,dot(N,uEye))*(.45+.55*N.y)*vec3(.9,.95,1.)*ao;
   c+=pow(f,4.)*smoothstep(-.12,.06,dot(N,uEye))*smoothstep(-.3,.6,dot(N,uR))*vec3(.20,.215,.22);
   return c;
@@ -156,11 +156,12 @@ const VS_FLOOR = `#version 300 es
 precision highp float; uniform mat4 uVP, uSVP; uniform vec4 uArea; out vec2 vP; out vec4 vShadow; void main(){ vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); vec3 p=vec3(mix(uArea.x,uArea.z,c.x),0.,mix(uArea.y,uArea.w,c.y)); vP=p.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 /** Shadow and touch only, so the page's own colour is the floor. */
 const FS_FLOOR = `#version 300 es
-precision highp float; precision highp int; in vec2 vP; in vec4 vShadow; uniform vec4 uTouch[8]; uniform vec4 uArea, uNear; out vec4 col;
+precision highp float; precision highp int; in vec2 vP; in vec4 vShadow; uniform vec4 uTouch[8]; uniform vec4 uArea, uNear, uMatAt; uniform vec3 uMat; out vec4 col;
 ${LIGHT}
-void main(){ vec2 off=max(max(uNear.xy-vP,vP-uNear.zw),0.); if(dot(off,off)>.23){ col=vec4(0.); return; } vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++) s+=lit(vec3(q.xy+vec2(x,y)*.0046,q.z-.001)); float a=(1.-s/49.)*.30*(1.-smoothstep(.0,.46,length(off)));
+float mat(vec2 p){ if(uMatAt.z<=0.) return 0.; vec2 q=abs(p-uMatAt.xy)-uMatAt.zw+.05; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-.05, w=fwidth(d)+.0004; return 1.-smoothstep(-w,w,d); }
+void main(){ float m=mat(vP); vec3 cloth=lin(uMat)*(1.-.10*mat(uMatAt.xy+(vP-uMatAt.xy)*(uMatAt.zw/(uMatAt.zw-.045)))); cloth=pow(cloth,vec3(1./2.2)); vec2 off=max(max(uNear.xy-vP,vP-uNear.zw),0.); if(dot(off,off)>.23){ col=vec4(cloth*m,m); return; } vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-3;y<=3;y++) for(int x=-3;x<=3;x++) s+=lit(vec3(q.xy+vec2(x,y)*.0046,q.z-.001)); float a=(1.-s/49.)*.30*(1.-smoothstep(.0,.46,length(off)));
   for(int i=0;i<8;i++){ vec2 d=vP-uTouch[i].xy; a+=exp(-dot(d,d)*uTouch[i].w)*uTouch[i].z*(1.-a); }
-  vec2 e=min(vP-uArea.xy,uArea.zw-vP); a*=smoothstep(0.,.18,min(e.x,e.y)); col=vec4(vec3(.015,.05,.055)*a,a); }`;
+  vec2 e=min(vP-uArea.xy,uArea.zw-vP); a*=smoothstep(0.,.18,min(e.x,e.y)); vec3 dark=mix(vec3(.015,.05,.055),cloth*.30,m); col=vec4(dark*a+cloth*m*(1.-a),a+m*(1.-a)); }`;
 
 type Prog = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number };
@@ -168,7 +169,7 @@ export const colour = (n: number): [number, number, number] => [(n >> 16) / 255,
 const norm = (a: number[]) => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
 
 /** What the stage needs to draw one movement. */
-export type Scene = { id: string; person: Person; clip: Clip; track: Track; /** One warmth per point, or none. */ heat: Float32Array | null; props: readonly number[] };
+export type Scene = { id: string; person: Person; clip: Clip; track: Track; /** One warmth per point, or none. */ heat: Float32Array | null; props: readonly number[]; /** Stands on the mat, when this design has one. */ mat?: boolean };
 
 export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Body) {
   const names = body.names, programs = new Map<string, Prog>(), people = new Map<string, { vao: WebGLVertexArrayObject; few: { index: WebGLBuffer | null; count: number } }>(), shells = new Map<string, Mesh>(), things = new Map<string, Mesh>();
@@ -285,12 +286,18 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, depthMap);
 
       gl.viewport(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST);
-      const shared = (p: Prog) => { gl.useProgram(p.p); gl.uniform1i(p.u('uSM'), 1); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uR'), R); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1f(p.u('uSoft'), 0.0022); };
+      const shared = (p: Prog) => { gl.useProgram(p.p); gl.uniform1i(p.u('uSM'), 1); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uR'), R); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1f(p.u('uSoft'), 0.0022); gl.uniform1f(p.u('uLamp'), wardrobe.lamp ?? 1); };
 
       if (pitch > 0) {
         const floor = program('floor', VS_FLOOR, FS_FLOOR); shared(floor);
         gl.uniformMatrix4fv(floor.u('uVP'), false, vp); gl.uniformMatrix4fv(floor.u('uSVP'), false, svp);
-        const area = [lo[0] - 0.75, lo[2] - 0.75, hi[0] + 0.75, hi[2] + 0.75]; gl.uniform4fv(floor.u('uArea'), area); gl.uniform4fv(floor.u('uNear'), [lo[0] + 0.16, lo[2] + 0.16, hi[0] - 0.17, hi[2] - 0.17]);
+        const area = [lo[0] - 0.75, lo[2] - 0.75, hi[0] + 0.75, hi[2] + 0.75];
+        if (scene.mat && wardrobe.mat !== undefined) {
+          const half = [Math.min(0.5, Math.max(0.34, (hi[0] - lo[0]) / 2 - 0.02)), Math.max(0.62, (hi[2] - lo[2]) / 2 - 0.02)], at = [(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
+          area[0] = Math.min(area[0], at[0] - half[0] - 0.02); area[1] = Math.min(area[1], at[1] - half[1] - 0.02); area[2] = Math.max(area[2], at[0] + half[0] + 0.02); area[3] = Math.max(area[3], at[1] + half[1] + 0.02);
+          gl.uniform4fv(floor.u('uMatAt'), [...at, ...half]); gl.uniform3fv(floor.u('uMat'), colour(wardrobe.mat));
+        } else gl.uniform4fv(floor.u('uMatAt'), [0, 0, 0, 0]);
+        gl.uniform4fv(floor.u('uArea'), area); gl.uniform4fv(floor.u('uNear'), [lo[0] + 0.16, lo[2] + 0.16, hi[0] - 0.17, hi[2] - 0.17]);
         const touch = new Float32Array(32);
         touches.forEach((n, i) => { const o = n * STRIDE + 4, high = row[o + 1] - restHeight[i]; touch.set([row[o], row[o + 2], Math.max(0, 1 - high * 9) * [0.34, 0.30, 0.2, 0.26][i >> 1], [240, 330, 260, 110][i >> 1]], i * 4); });
         gl.uniform4fv(floor.u('uTouch'), touch);

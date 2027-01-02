@@ -19,6 +19,8 @@ export type MoverProps = {
   focus?: Muscle | null;
   /** Set to a function that names the muscle at a point of the picture, in pixels from its top left corner. */
   pick?: RefObject<((x: number, y: number) => Muscle | null) | null>;
+  /** Set to a function that says where each of these muscles is in the picture right now, in pixels from its top left corner. */
+  spots?: RefObject<((muscles: readonly Muscle[]) => ([x: number, y: number] | null)[] | null) | null>;
   /** Follows the rep from 0 to 1 and back. */
   beat?: Animated.Value;
   /** The one large figure on a page draws every frame. Small ones take turns. */

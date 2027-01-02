@@ -27,10 +27,12 @@ export function place(f: Frame, p: Point): Point {
   return add(f.o, add(mul(f.x, p[0]), add(mul(f.y, p[1]), mul(f.z, p[2]))));
 }
 
+/** How far the camera looks down, in radians. One design may look from a little higher, set before anything is drawn. */
+export const lens = { pitch: 0.115 };
 // Column-major matrices. Points are in metres, with the camera looking toward -Z at zero azimuth.
 export function camera(clip: Clip, aspect: number, angle = 0, mirrored = false) {
   const yaw = (clip.azimuth + angle) * Math.PI / 180;
-  const pitch = 0.115;
+  const { pitch } = lens;
   const eye: Point = [Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), Math.cos(yaw)*Math.cos(pitch)];
   const across: Point = [Math.cos(yaw), 0, -Math.sin(yaw)];
   // Fix framing for the whole rep. A prone athlete can use a wide canvas, while

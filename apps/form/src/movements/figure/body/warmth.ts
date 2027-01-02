@@ -8,6 +8,8 @@ const groups: Record<Muscle, string[]> = {
   'front-thighs': ['quads'], 'back-thighs': ['hams'], calves: ['calves'],
   'lower-back': ['erectors'], forearms: ['forearm'],
 };
+/** Whether a muscle this library names covers a group of the body map. */
+export const covers = (muscle: Muscle, group: string) => groups[muscle].includes(group);
 const kept = new Map<string, Float32Array>();
 /** The muscle a point of the body belongs to, if this library names it. */
 export const muscleOf = (group: string) => (Object.keys(groups) as Muscle[]).find(m => groups[m].includes(group)) ?? null;

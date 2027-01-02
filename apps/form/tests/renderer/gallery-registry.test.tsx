@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('gallery page registry', () => {
   test('registers the whole app first, then foundation, and the paper figure page, with unique ids', () => {
-    expect(galleryPages.slice(0, 2).map((page) => page.id)).toEqual(['app', 'foundation']);
+    expect(galleryPages.slice(0, 3).map((page) => page.id)).toEqual(['app', 'daylight', 'foundation']);
     expect(findGalleryPage('figure')?.title).toBe('Paper figure');
     expect(findGalleryPage(' Foundation ')?.id).toBe('foundation');
     expect(findGalleryPage('missing')).toBeNull();
