@@ -34,10 +34,10 @@ export function Hear({ sample: line, silent, onClose, onType, onWords, prompt = 
         : fixing ? <TextInput autoFocus multiline testID="listen-words" accessibilityLabel="Your words" value={words} onChangeText={setEdit} {...type.scaling} style={[type.style, styles.input]} />
           : words ? <Tap testID="listen-edit" label={`${words}. Tap to change the words`} onPress={() => setEdit(words)} style={styles.words}><Txt role={big}>{words}</Txt></Tap> : null}
       {words && !deaf && !fixing && all ? <Txt tone="soft">Tap the words to change them.</Txt> : null}
+      <Txt role="caption" tone="soft">Sample words. This preview does not use your microphone.</Txt>
     </ScrollView>
     <View style={styles.foot}>{deaf ? <><Button label="Try again" testID="listen-again" onPress={() => { setHeard(0); setDeaf(false); }} /><Button kind="quiet" label="Type it" onPress={onType} /></>
-      : <Button label="Do this" testID="coach-heard" disabled={!all || !words.trim()} onPress={() => onWords(words)} />}
-      <Txt role="caption" tone="soft" style={styles.center}>Sample words. This preview does not use your microphone.</Txt></View>
+      : <Button label="Do this" testID="coach-heard" disabled={!all || !words.trim()} onPress={() => onWords(words)} />}</View>
   </View>;
 }
 /** Rises and falls with the voice. Flat when nothing is heard. */
