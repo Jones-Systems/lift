@@ -4,6 +4,7 @@
 
 **Simulated depth cut two-round arm span error by 0.125 cm on new drawn people. A real phone benefit remains
 unproved.** The leg estimates and every result without depth stayed the same. Body Scan remains off.
+A later test on a more realistic simulated map [reversed the gain](DEPTH.md#what-the-shipped-app-does-with-each-map).
 
 Before changing the estimator, we reran the original bench with 316 real frames. On the previous 253 successful
 drawn scans, arm and leg RMS errors were 3.42 and 1.69 cm, with median misses of 2.50 and 1.24 cm. The leg share
