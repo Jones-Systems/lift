@@ -1,0 +1,352 @@
+{
+  "code": "FA2",
+  "new": true,
+  "title": "In your first workout",
+  "state": "draft",
+  "summary": "The checks are the warm-up and the first sets of your first workout, and today's sets change as you answer.",
+  "placeholders": true,
+  "changes": [
+    "There is no separate assessment. First launch opens your first workout, and you choose to find your starting point or start easy.",
+    "Each check looks and works like a set in the workout: the person first and large, then the steps, then the log.",
+    "After each answer, one line of today's sets changes in front of you, with the reason and a way to put it back.",
+    "The strength checks count as your first sets, so the rest of the workout is lighter. You can also stop there, or do one check a day.",
+    "The finish shows left beside right, then asks before later workouts change. You can keep any line as it was, and Undo puts the old plan back.",
+    "Balance and holds start with a tap, count in very large numbers and have one big Stop.",
+    "Today, Plan and Progress show where to pick up, when to look again and where you started.",
+    "Every result, camera picture, count and body length is a sample. No trainer or clinician has checked the checks, words or amounts, the times are estimates, and the short lessons are still stand-ins."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Your first workout: two ways to start",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-start"
+    },
+    {
+      "title": "Straight after first launch",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=first"
+    },
+    {
+      "title": "Before you start: feeling well",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before"
+    },
+    {
+      "title": "Before you start: steady",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before&step=steady"
+    },
+    {
+      "title": "Before you start: does anything hurt",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before&step=hurts"
+    },
+    {
+      "title": "Before you start: what to have close by",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-before&step=near"
+    },
+    {
+      "title": "Arms overhead: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&state=ready"
+    },
+    {
+      "title": "Arms overhead: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&step=answer&state=ready"
+    },
+    {
+      "title": "Arms overhead: answer, right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&side=right&step=answer&state=ready"
+    },
+    {
+      "title": "Arms overhead: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&step=feel&state=ready"
+    },
+    {
+      "title": "Arms overhead: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=shoulders&step=changed&state=part"
+    },
+    {
+      "title": "Knee up: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=hips&state=ready"
+    },
+    {
+      "title": "Knee up: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=hips&step=answer&state=ready"
+    },
+    {
+      "title": "Knee up: right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=hips&side=right&state=ready"
+    },
+    {
+      "title": "Knee up: answer, right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=hips&side=right&step=answer&state=ready"
+    },
+    {
+      "title": "Knee up: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=hips&step=feel&state=ready"
+    },
+    {
+      "title": "Knee up: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=hips&step=changed&state=part"
+    },
+    {
+      "title": "Knee to the wall: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&state=ready"
+    },
+    {
+      "title": "Knee to the wall: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=answer&state=ready"
+    },
+    {
+      "title": "Knee to the wall: right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&side=right&state=ready"
+    },
+    {
+      "title": "Knee to the wall: answer, right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&side=right&step=answer&state=ready"
+    },
+    {
+      "title": "Knee to the wall: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=feel&state=ready"
+    },
+    {
+      "title": "Knee to the wall: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=changed&state=part"
+    },
+    {
+      "title": "Stand on one leg: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&state=ready"
+    },
+    {
+      "title": "Stand on one leg: the count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&step=count&sec=6&state=ready"
+    },
+    {
+      "title": "Stand on one leg: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&step=answer&state=ready"
+    },
+    {
+      "title": "Stand on one leg: right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&side=right&state=ready"
+    },
+    {
+      "title": "Stand on one leg: answer, right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&side=right&step=answer&state=ready"
+    },
+    {
+      "title": "Stand on one leg: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&step=feel&state=ready"
+    },
+    {
+      "title": "Stand on one leg: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=balance&step=changed&state=checked"
+    },
+    {
+      "title": "Up from a chair: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&state=ready"
+    },
+    {
+      "title": "Up from a chair: the count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=count&sec=6&state=ready"
+    },
+    {
+      "title": "Up from a chair: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=answer&state=ready"
+    },
+    {
+      "title": "Up from a chair: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=feel&state=ready"
+    },
+    {
+      "title": "Up from a chair: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=changed&state=checked"
+    },
+    {
+      "title": "Push-up at a counter: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&state=ready"
+    },
+    {
+      "title": "Push-up at a counter: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=answer&state=ready"
+    },
+    {
+      "title": "Push-up at a counter: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=feel&state=ready"
+    },
+    {
+      "title": "Push-up at a counter: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=changed&state=checked"
+    },
+    {
+      "title": "Side hold: see it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&state=ready"
+    },
+    {
+      "title": "Side hold: the count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&step=count&sec=6&state=ready"
+    },
+    {
+      "title": "Side hold: answer",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&step=answer&state=ready"
+    },
+    {
+      "title": "Side hold: right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&side=right&state=ready"
+    },
+    {
+      "title": "Side hold: answer, right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&side=right&step=answer&state=ready"
+    },
+    {
+      "title": "Side hold: how was that",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&step=feel&state=ready"
+    },
+    {
+      "title": "Side hold: what it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&step=changed&state=checked"
+    },
+    {
+      "title": "An easier way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=pushup&step=easier&state=ready"
+    },
+    {
+      "title": "Not this one",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-ways&state=camera"
+    },
+    {
+      "title": "Something hurts",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=where&state=ready"
+    },
+    {
+      "title": "After it hurt",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&step=changed&state=hurt"
+    },
+    {
+      "title": "Side hold, standing at a wall",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=side&state=limits"
+    },
+    {
+      "title": "With the camera on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&state=camera"
+    },
+    {
+      "title": "With the camera: correct the count",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=chair&step=answer&state=camera"
+    },
+    {
+      "title": "Today's sets, part way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-sets&state=part"
+    },
+    {
+      "title": "Stop for now",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-stop&state=part"
+    },
+    {
+      "title": "Felt unwell",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-rested&state=unwell"
+    },
+    {
+      "title": "The rest of today, fitted",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-carry&state=checked"
+    },
+    {
+      "title": "The workout carries on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=workout&state=carrying"
+    },
+    {
+      "title": "Finish: your first workout is done",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&state=done"
+    },
+    {
+      "title": "Finish: what you did",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=done"
+    },
+    {
+      "title": "Finish: what you did, some not sure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=unsure"
+    },
+    {
+      "title": "Finish: what you did, camera couldn't see",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=unseen"
+    },
+    {
+      "title": "Finish: everything skipped",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=none"
+    },
+    {
+      "title": "Finish: a gentler day",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=gentle"
+    },
+    {
+      "title": "Finish: use these from now on",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=plan&state=done"
+    },
+    {
+      "title": "Finish: one kept as it was",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=plan&state=back"
+    },
+    {
+      "title": "Finish: the plan follows",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=plan&state=applied"
+    },
+    {
+      "title": "Finish: when to look again",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=next&state=applied"
+    },
+    {
+      "title": "Change when to look again",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-again&state=applied"
+    },
+    {
+      "title": "Body lengths",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&state=applied"
+    },
+    {
+      "title": "Body lengths: a sample",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&step=result&state=applied"
+    },
+    {
+      "title": "Body lengths: nothing this time",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-scan&step=none&state=applied"
+    },
+    {
+      "title": "Today, not started",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today"
+    },
+    {
+      "title": "Today, part way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today&state=part"
+    },
+    {
+      "title": "Today, one check a day",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today&state=spread"
+    },
+    {
+      "title": "Today, done",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=today&state=done"
+    },
+    {
+      "title": "Plan, one check a day",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=plan&state=spread"
+    },
+    {
+      "title": "Plan, after",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=plan&state=applied"
+    },
+    {
+      "title": "Progress, after",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=progress&state=applied"
+    },
+    {
+      "title": "Two ways to start, largest text",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-start&text=largest"
+    },
+    {
+      "title": "A check, largest text",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-do&id=ankles&state=ready&text=largest"
+    },
+    {
+      "title": "What you did, largest text",
+      "path": "?gallery=1&page=first-check&chrome=0&v=2&at=check-finish&step=results&state=done&text=largest"
+    }
+  ]
+}
