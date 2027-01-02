@@ -95,14 +95,14 @@ describe('what a doctor said to avoid', () => {
   const start = (words: string) => render(<WholeApp start={() => ({ ...launch('today'), ...told(words) })} />);
   test('Start brings Coach first, just once, and the plan follows what they say', async () => {
     await start('No twisting'); await tap('start'); expect(no('log')).toBeNull(); expect(text('Before your first workout')).toBe(1); expect(text(/“No twisting”/)).toBe(1);
-    await tap('coach-pick-dead-bug'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy(); await tap('coach-pick-dead-bug'); await fireEvent.press(screen.getByLabelText('Nothing else does', hidden)); await tap('coach-link-workout'); expect(by('log')).toBeTruthy();
+    await tap('coach-pick-dead-bug'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy(); await tap('coach-pick-dead-bug'); await fireEvent.press(screen.getByLabelText('Nothing else does', hidden)); await tap('coach-link-workout'); expect(by('skip-warm-up')).toBeTruthy();
   });
   test('words that sound like one of the eight are asked about, never assumed', () => {
     const f = told('Lifting over my head'), a = answer(f, 'Go through what I was told to avoid', TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('reaching overhead'); const yes = done(f, a.picks![0].say);
     expect(limitWord(yes.next, 'overhead')).toBe('cant'); expect(yes.next.workouts.filter((w) => w.date >= TODAY).flatMap((w) => w.moves).some((m) => limits.overhead.out(movementById[m.id]))).toBe(false); expect(differences(f, yes.next)!.rows[0]).toEqual({ label: 'Never offered', now: 'Reaching overhead' });
   });
   test('what is taken out is no longer suggested anywhere, and stays theirs to choose', () => { const f = takeOut(told('No twisting'), 'dead-bug'); expect([fits(f, 'dead-bug'), mayChoose(f, 'dead-bug')]).toEqual([false, true]); for (const w of f.workouts) expect(w.moves.length).toBeGreaterThan(0); });
-  test('someone who was told nothing starts straight away', async () => { await start(''); await tap('start'); expect(by('log')).toBeTruthy(); });
+  test('someone who was told nothing starts straight away', async () => { await start(''); await tap('start'); expect(by('skip-warm-up')).toBeTruthy(); });
 });
 
 describe('a group', () => {

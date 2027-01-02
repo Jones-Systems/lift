@@ -2,7 +2,7 @@
 import { movementById } from '../../../movements/data/movements';
 import { answerFor, fits, helpFor, insteadOf, limits, mayChoose, whyNot } from '../../core/care';
 import { shortDate } from '../../core/dates';
-import { lastTime, nameOf, sayLoad } from '../../core/facts';
+import { allDone, lastTime, markSeen, nameOf, sayLoad } from '../../core/facts';
 import type { Facts, Live, PlannedMove, SetGoal } from '../../core/types';
 
 type Who = Pick<Facts, 'areas' | 'profile'>;
@@ -121,6 +121,25 @@ export function warmUpFor(f: Who, moves: readonly PlannedMove[]): Warm[] {
     { id: legs, reps: 8, why: 'Your legs, with no weight.', on: used.has('legs') },
     { id: 'wall-push-up', reps: 8, why: 'Chest, shoulders and arms.', on: used.has('chest') || used.has('arms') },
   ];
-  return all.filter((x) => x.on && fits(f, x.id)).map(({ on: _, ...x }) => x);
+  const ok = all.filter((x) => x.on && fits(f, x.id)).map(({ on: _, ...x }) => x);
+  // When little of that suits someone, other gentle movements fill in.
+  const more: Warm[] = [{ id: 'sit-to-stand', reps: 8, why: 'Your legs, with a chair behind you.' }, { id: 'wall-push-up', reps: 8, why: 'Chest, shoulders and arms.' }, { id: 'calf-raise', reps: 10, why: 'Gets your ankles moving.' }, { id: 'glute-bridge', reps: 8, why: 'Wakes up your hips.' }];
+  return ok.length > 1 ? ok : [...ok, ...more.filter((x) => fits(f, x.id) && !ok.some((y) => y.id === x.id))].slice(0, 3);
 }
-export const warmMinutes = (list: readonly Warm[]) => Math.max(1, Math.ceil(list.length * 0.75));
+/** How long each one lasts, in seconds. */
+export const WARM = 45;
+export const warmMinutes = (list: readonly Warm[]) => Math.max(1, Math.round((list.length * WARM) / 60));
+/** Skipped this many times in a row, it stops coming first. It can still be done any time. */
+export const SKIPS = 3;
+const OVER = 'warm-up', ASKED = 'warm-up-asked', step = (id: string) => `warm-up-${id}`;
+/** Nothing is logged yet, so a warm-up still makes sense. A short session has none: it would last longer than the session. */
+export const canWarm = (live: Live) => !live.snack && live.at === 0 && live.phase === 'move' && !allDone(live) && !Object.values(live.done).some((x) => x.length);
+/** The warm-up under way, or null. What is over is kept with the open workout, never in what was logged. */
+export function warmNow(f: Pick<Facts, 'areas' | 'profile' | 'live'>, skips: number): { now: Warm; at: number; of: number } | null {
+  const { live } = f; if (!live || !canWarm(live) || live.seen.includes(OVER) || (skips >= SKIPS && !live.seen.includes(ASKED))) return null;
+  const list = warmUpFor(f, live.moves), at = list.findIndex((x) => !live.seen.includes(step(x.id))); return at < 0 ? null : { now: list[at], at, of: list.length };
+}
+export const warmNext = (f: Facts, id: string): Facts => markSeen(f, step(id));
+export const warmOver = (f: Facts): Facts => markSeen(f, OVER);
+/** From the start, because someone asked for it. */
+export const warmAgain = (f: Facts): Facts => withLive(f, (live) => ({ ...live, seen: [...live.seen.filter((x) => !x.startsWith(OVER)), ASKED] }));

@@ -75,7 +75,7 @@ export function Today() {
     {short && main ? <View style={styles.besideCoach}>{main}</View> : main}{w && today && is === 'planned' && short ? <Places w={w} /> : null}{quick}
   </View>}>
     {roomy && list ? <Section title={is === 'done' ? 'What you did' : going ? 'Your workout' : "What you'll do"}>{list}</Section> : null}
-    {w && is !== 'done' && !live ? <Around key={w.id} w={w} left={today && placesOf(s).length > 0} /> : null}
+    {w && is !== 'done' && !live ? <Around key={w.id} w={w} left={today && placesOf(s, w.id).length > 0} /> : null}
     {first && now && !hold && now.moves.some((m) => m.find) ? <Note icon="dumbbell" title="Start light">Pick a weight you could lift a few more times. Form remembers it for next time.</Note> : null}
     {late && day !== late.date && !hold ? <Rows><Row testID="waiting" left={<Pic id={late.moves[0]?.id ?? ''} />} title={`${late.name} is still here`} sub={`From ${dayWord(late.date)}. Do it when it suits you, or let it go.`} onPress={() => setDay(late.date)} /></Rows> : null}
     {shows(s.prefs, 'group') ? <CrewGlance /> : null}

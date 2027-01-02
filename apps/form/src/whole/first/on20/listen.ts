@@ -4,7 +4,7 @@
 // understanding already written and tested for the talk with the coach (talk/understand).
 import { EMPTY, type Answers, type Care, type Goal } from './talk/model';
 import { understand } from './talk/understand';
-import { MOVES, fromKilos, type Can, type CareArea, type Condition, type Known, type Limit, type MoveId, type Pass, type Place, type Side, type Sore, type Want } from './model';
+import { DAY_KEYS, MOVES, fromKilos, type Can, type CareArea, type Condition, type Known, type Limit, type MoveId, type Pass, type Place, type Side, type Sore, type Want } from './model';
 import { plain, quoted, type Clause, type Plain } from './words';
 
 /** What the coach just asked, so a bare "yes", "no" or "68" can be read. */
@@ -454,6 +454,9 @@ export function listen(raw: string, ask: AskId, before: Known, units: 'lb' | 'kg
   const near = understand(raw, ask === 'health' || ask === 'worse' || ask === 'cleared' ? 'care' : 'goal', EMPTY).urgent;
   hearPasses(c);
   hearName(c); hearNumbers(c); hearMoves(c); hearHealth(c); hearWants(c); hearExperience(c); hearPlaces(c); hearGear(c); hearWeek(c);
+  // Words they have taken back are never quoted to them: "Tuesdays and Saturdays" goes once it is Wednesday.
+  if (c.k.weekSaid && DAY_KEYS.some((d) => !c.k.days.includes(d) && new RegExp(`\\b${d}`, 'i').test(c.k.weekSaid!))) c.k.weekSaid = null;
+  const owned = [...(c.k.gear ?? []), ...(c.k.gymGear ?? [])].join(' '); if (c.k.gearSaid && ['kettlebell', 'dumbbell', 'barbell', 'band', 'bench', 'rack'].some((x) => c.k.gearSaid!.toLowerCase().includes(x) && !owned.includes(x))) c.k.gearSaid = null;
   // Saying it after all takes back an earlier refusal.
   const told: Pass[] = [...(c.k.age ? ['age' as const] : []), ...(c.k.weight ? ['weight' as const] : []), ...(c.k.height ? ['height' as const] : []), ...(c.k.days !== before.days ? ['days' as const] : []), ...(c.k.minutes !== before.minutes ? ['minutes' as const] : [])];
   const passed = c.k.passed.filter((id) => !told.includes(id) || c.passed.includes(id)); if (passed.length !== c.k.passed.length) c.k.passed = passed;
