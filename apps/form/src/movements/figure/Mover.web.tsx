@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import { camera } from './athlete/space';
+import { wardrobe } from './body/cast';
 import { stills } from './body/stills';
 import { clipFor, effortOf, momentOf, stillPhase, turnLimits } from './clips';
 import './draw.web';
@@ -17,13 +18,13 @@ export function Mover(props: MoverProps) {
   const { item, playing, phase, turn, warm = 0, heat = HEAT, focus = null, pick, spots, beat, hero = false, label } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const still = useRef<HTMLImageElement>(null);
-  const seat = useRef<Seat | null>(null);
+  const seat = useRef<Seat | null>(null), before = useRef<Seat | null>(null);
   const clearest = stillPhase[item.id] ?? 0.35;
   const resting = phase === undefined ? clearest : momentOf(item.id, phase);
-  // The still has to be the very picture the drawing begins with. Without WebGL 2 the nearest one has to do.
+  // The still nearest to where the drawing begins: the same picture for a pause at the start or at the clearest moment.
   const moves = canDraw(), pair = stills[item.id];
-  const fits = resting === 0 ? pair?.[1] : resting === clearest || !moves ? pair?.[0] : undefined;
-  const picture = fits !== undefined && (!moves || !turn?.value) ? Asset.fromModule(fits).uri : null;
+  const fits = pair?.[resting < clearest / 2 ? 1 : 0];
+  const picture = fits !== undefined ? Asset.fromModule(fits).uri : null;
 
   useLayoutEffect(() => {
     const node = canvas.current;
@@ -35,14 +36,15 @@ export function Mover(props: MoverProps) {
       next = {
         id: item.id, main: item.main, also: item.also, steady: item.steady, focus, effort: at => effortOf(item.id, at), canvas: node, pen, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(heat), turn, hero,
         visible: false, stale: true, last: 0,
-        // The drawing takes the still's place at once, because the two match. With no still yet, the person fades in.
+        // The drawing takes the still's place at once. Nobody ever waits for a person to fade in.
         shown: () => {
           const held = still.current;
-          if (held?.complete && held.naturalWidth) node.style.transition = 'none';
           node.style.opacity = '1';
           if (held) held.style.visibility = 'hidden';
         },
       };
+      // The same person moves over from what they were doing, unless someone holds the picture still.
+      const last = before.current; if (hero && playing && wardrobe.drawn && last?.shot && last.id !== item.id) { next.from = last.shot; next.over = 0; next.warmNow = warm; next.phase = phase === undefined ? 0 : resting; }
       if (turn) turn.limits = turnLimits[item.id];
     }
     seat.current = next;
@@ -72,7 +74,7 @@ export function Mover(props: MoverProps) {
     sight.observe(node);
     const turned = () => { if (next) { next.stale = true; wake(); } };
     turn?.watch.add(turned);
-    return () => { leave?.(); size.disconnect(); sight.disconnect(); turn?.watch.delete(turned); seat.current = null; };
+    return () => { leave?.(); size.disconnect(); sight.disconnect(); turn?.watch.delete(turned); before.current = seat.current; seat.current = null; };
     // A new item or color takes a new seat. Everything else updates the seat below.
   }, [item, heat, turn, hero]);
 
@@ -102,6 +104,6 @@ export function Mover(props: MoverProps) {
 
   return <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
     {picture && <img ref={still} src={picture} alt="" aria-hidden draggable={false} loading={hero ? 'eager' : 'lazy'} style={{ position: 'absolute' }} />}
-    <canvas ref={canvas} aria-hidden style={{ position: 'relative', display: 'block', width: '100%', height: '100%', opacity: 0, transition: 'opacity 260ms ease-out' }} />
+    <canvas ref={canvas} aria-hidden style={{ position: 'relative', display: 'block', width: '100%', height: '100%', opacity: 0 }} />
   </View>;
 }
