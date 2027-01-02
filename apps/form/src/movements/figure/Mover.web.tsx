@@ -61,7 +61,11 @@ export function Mover(props: MoverProps) {
       const density = Math.min(hero ? 2.5 : 2, window.devicePixelRatio || 1);
       const w = Math.round(wide * density), h = Math.round(high * density);
       if (node.width === w && node.height === h) return;
+      // A new size clears the canvas. What was drawn stays, at the new height, until the next drawing takes its place.
+      const old = node.style.opacity === '1' && node.width && node.height ? document.createElement('canvas') : null;
+      if (old) { old.width = node.width; old.height = node.height; old.getContext('2d')?.drawImage(node, 0, 0); }
       node.width = w; node.height = h;
+      if (old) { const across = old.width * h / old.height; next.pen.drawImage(old, (w - across) / 2, 0, across, h); }
       next.stale = true;
       wake();
     });

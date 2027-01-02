@@ -9,6 +9,8 @@ import { FormProvider, useForm } from '../../whole/core/store';
 import type { Nav, State } from '../../whole/core/types';
 import { firstLaunches } from '../../whole/first';
 import { LookProvider, makeStyles, textScale } from '../../whole/look';
+import { useClockLight } from './clock';
+import { wash } from './tokens';
 import { holdsPlace, type Version } from './version';
 
 /** The screen on top right now. */
@@ -22,13 +24,13 @@ function Lit({ version }: { version: Version }) {
   return <LookProvider palette={system.increaseContrast ? 'clear' : s.prefs.palette} scale={Math.max(asked, textScale[s.prefs.text])} calm={s.prefs.calm || system.reduceMotion}><Inside version={version} /></LookProvider>;
 }
 function Inside({ version }: { version: Version }) {
-  const { s, endFirst } = useForm(), styles = useStyles(), { Frame } = version, First = version.First ?? firstLaunches.on6 ?? firstLaunches.simple;
+  const { s, endFirst } = useForm(), styles = useStyles(), light = useClockLight(), { Frame } = version, First = version.First ?? firstLaunches.on6 ?? firstLaunches.simple;
   const name = s.first ? 'first' : s.nav.coach ? 'coach' : inView(s.nav)?.name ?? 'today', holding = s.first ? !version.First : holdsPlace(version, name);
   useEffect(() => { announceScreen(name); }, [name]);
   return <View testID={s.first ? 'first' : 'form-app'} style={styles.app}>
     {s.first ? <First onDone={(result) => endFirst((facts) => fromFirst(facts, result))} /> : <Frame />}
     {holding ? <View testID="placeholder-screen" pointerEvents="none" /> : null}
-    <SimulatedChrome />
+    <SimulatedChrome over={light ? wash.white : undefined} />
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({
