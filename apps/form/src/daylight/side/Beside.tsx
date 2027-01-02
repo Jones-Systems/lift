@@ -1,7 +1,7 @@
 // The side by side itself: the person on the left goes through a list on the right, and the line for what they are doing lights up.
 // Every name is as strong as the next; the line and the weight say which one it is. The large numbers stand wherever the person leaves room: under the list, or where they stood before lying down.
-import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import { nameOf, perSide } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { SetGoal } from '../../whole/core/types';
@@ -27,7 +27,8 @@ export function Beside({ moves, h, all = h, head, start = 0, held, chosen, onCho
   const close = short && !roomy, stands = useMemo(() => fitIn(m.id, width, h, seam, { band: least }).way === 'stand', [h, least, m.id, seam, width]), asks = Math.max(h, foot + space.s8 + (close || (roomy && stands) ? 0 : least), roomy || short ? 0 : foot + space.s16 + k.detail), tall = asks > h ? Math.max(asks, all) : asks, band = Math.round(Math.max(least, Math.min(k.bandMost, tall - foot - space.s8))), seen = close ? h : tall, fit = useMemo(() => fitIn(m.id, width, seen, seam, { band, only: close ? 'stand' : undefined }), [band, close, m.id, seen, seam, width]), lies = fit.way === 'lie', /* Where the page is longer than the phone, they stand where they can be seen. */ stage = close || (roomy && !lies) ? h : tall;
   const words = { left: roomy && lies ? edge : seam + gap, right: edge }, y = ys[m.key], room = width - words.left - edge, name = nameOf(m.id), type = fitted(name, room, sizes.name.fontSize * k.big);
   const swap = () => { pick(at); onSwap?.(m); };
-  const detail = <View testID="detail" key={m.key} style={roomy ? null : lies ? [styles.detail, { left: edge, top: listTop, width: seam - edge - space.s8 }] : [styles.detail, { left: seam + gap, right: edge, bottom: space.s4 }]}>{roomy ? null : <Txt role="bodyStrong" tone="action" style={styles.life}>{lifeFor(s, m.id).words}</Txt>}<Figures item={m} units={s.profile.units} />{onSwap && !held ? <Word testID="swap-it" icon="repeat" label="Swap it" spoken={`Swap ${name.toLowerCase()} for another one`} onPress={swap} /> : null}</View>;
+  const way = useRef(fit.way), moved = way.current !== fit.way; useEffect(() => { way.current = fit.way; }, [fit.way]);
+  const detail = <Late wait={moved && !calm && !roomy} testID="detail" key={m.key} style={roomy ? null : lies ? [styles.detail, { left: edge, top: listTop, width: seam - edge - space.s8 }] : [styles.detail, { left: seam + gap, right: edge, bottom: space.s4 }]}>{roomy ? null : <Txt role="bodyStrong" tone="action" style={styles.life}>{lifeFor(s, m.id).words}</Txt>}<Figures item={m} units={s.profile.units} />{onSwap && !held ? <Word testID="swap-it" icon="repeat" label="Swap it" spoken={`Swap ${name.toLowerCase()} for another one`} onPress={swap} /> : null}</Late>;
   return <><View testID={testID} style={{ height: tall }}>
     <Stand id={m.id} w={width} h={stage} band={band} upright={close} beat={rounds.beat} muscle={partsOf(m.id)[0]} to={!roomy && y !== undefined && listTop + y + space.s24 < stage ? { x: words.left, y: listTop + y + space.s4 + 10 } : null} hold playing={!s.nav.sheet} />
     {roomy || short ? null : detail}
@@ -41,6 +42,12 @@ export function Beside({ moves, h, all = h, head, start = 0, held, chosen, onCho
     </Steady></View>
   </View>
     {roomy && moves.length > 1 ? <Picks moves={moves} at={at} onPick={pick} /> : null}</>;
+}
+/** The numbers stand where the person just was, so when someone lies down or gets up they wait until the person is out of the way. */
+function Late({ wait, testID, style, children }: { wait: boolean; testID: string; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  const [seen] = useState(() => new Animated.Value(wait ? 0 : 1));
+  useEffect(() => { const run = Animated.timing(seen, { toValue: 1, duration: 160, delay: wait ? k.pass : 0, useNativeDriver: false }); run.start(); return () => run.stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Animated.View testID={testID} style={[style, { opacity: seen }]}>{children}</Animated.View>;
 }
 /** With the largest words the list becomes a row of small pictures under the person. */
 export function Picks({ moves, at, onPick }: { moves: readonly Item[]; at: number; onPick: (i: number) => void }) {
