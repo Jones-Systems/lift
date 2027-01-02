@@ -1,20 +1,34 @@
 // At a glance: the whole workout on one page, every set a round mark, and one bar that changes or logs the mark you tap.
-import type { Screens } from '../../whole/core/screen';
+import type { ScreenDef, Screens } from '../../whole/core/screen';
 import type { Params } from '../../whole/core/types';
 import type { Version } from '../shared/version';
 import { finishStates, Finish, workoutStates } from './Finish';
 import { Frame } from './Frame';
 import { Jump } from './glance';
+import { screens as body } from '../../whole/areas/body';
+import { screens as learn } from '../../whole/areas/learn';
+import { screens as snacks } from '../../whole/areas/snacks';
+import { screens as people } from '../../whole/areas/people';
 import { liveStates } from './coaching';
 import { Menu } from './Menu';
 import { Movement } from './Movement';
 import { Numbers } from './Numbers';
 import { Plan } from './Plan';
+import { Library } from './Library';
+import { Body, GetHelp, HealthNumbers, Limits, Sore } from './Health';
+import { Safety, Seen, Unwell } from './Unwell';
+import { Short, WeekBody } from './Short';
+import { FindGroup, People } from './People';
+import { ChatLog, Share, Trainer } from './Share';
 import { Today, todayStates } from './Today';
 import { LiveGuide } from './Voice';
 
 /** A screen that is a row on one of the pages here. Opening it by name goes to that row. */
 const row = (name: string) => function Row({ p }: { p: Params }) { return <Jump name={name} p={p} />; };
+/** The shared app's addresses and ready-made moments for a screen, drawn here. */
+const as = (def: ScreenDef, Component: ScreenDef['Component'], more: Partial<ScreenDef> = {}): ScreenDef => ({ ...def, place: def.place === 'sheet' ? 'page' : def.place, under: undefined, ...more, Component });
+const shown = (show: string) => function Shown({ p }: { p: Params }) { return <Library p={{ ...p, show }} />; };
+const Reads = ({ p }: { p: Params }) => <HealthNumbers p={{ ...p, choose: '1' }} />;
 const Cues = ({ p }: { p: Params }) => <Movement p={{ ...p, edit: '1' }} />;
 const screens: Screens = {
   today: { title: 'Today', Component: Today, place: 'tab', states: todayStates }, plan: { title: 'Plan', Component: Plan, place: 'tab' }, more: { title: 'Menu', Component: Menu, place: 'tab' },
@@ -25,5 +39,10 @@ const screens: Screens = {
   'live-guide': { title: 'What Coach can do', Component: LiveGuide, place: 'page', tab: 'today', states: { start: workoutStates.cues } },
   finish: { title: 'Finished', Component: Finish, place: 'cover', states: finishStates },
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'today', sample: { id: 'goblet-squat' } }, cues: { title: 'Your cues', Component: Cues, place: 'page', tab: 'today', sample: { id: 'goblet-squat' } },
+  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more' }, 'library-muscle': { title: 'Movements', Component: shown('muscle'), place: 'page', tab: 'more' }, 'library-level': { title: 'Movements', Component: shown('level'), place: 'page', tab: 'more' }, 'library-sort': { title: 'Movements', Component: shown('sort'), place: 'page', tab: 'more' },
+  people: as(people.people, People), group: as(people.group, row('group')), 'group-manage': as(people['group-manage'], row('group-manage')), person: as(people.person, row('person')), message: as(people.message, row('message')), 'chat-add': as(people['chat-add'], row('chat-add')),
+  'find-group': as(people['find-group'], FindGroup), join: as(people.join, FindGroup), share: as(people.share, Share), 'chat-log': as(people['chat-log'], ChatLog), trainer: as(people.trainer, Trainer),
+  body: as(body.body, Body), spot: as(body.spot, Body), sore: as(body.sore, Sore), unwell: as(body.unwell, Unwell), health: as(body.health, HealthNumbers), reads: as(body.reads, Reads), safety: as(body.safety, Safety), seen: as(body.seen, Seen), limits: as(body.limits, Limits), 'get-help': as(body['get-help'], GetHelp),
+  'body-weight': as(learn['body-weight'], row('body-weight')), weigh: as(body.weigh, row('weigh')), snacks: as(snacks.snacks, Short), 'week-body': as(snacks['week-body'], WeekBody),
 };
 export const tally: Version = { name: 'At a glance', line: 'The whole workout sits on one page, and you log any set where it stands.', Frame, screens, standIns: [] };

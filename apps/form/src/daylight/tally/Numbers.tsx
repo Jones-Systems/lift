@@ -8,16 +8,17 @@ import type { Session } from '../../whole/core/types';
 import { Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
+import { inUnits, keepsWeight, putWeights, sayBody, toPounds, weightsOf } from '../../whole/core/weights';
 import { Columns, Line, Spark } from './charts';
 import { useGlance, useOpen } from './glance';
 import { Act, Band, Big, each, Flat, Link, Log, Num, Part, Sets, Steady, Unfold, useLand, Words } from './parts';
-import { byMovement, changed, columns, follows, since, weightsOf, whats, within, type Span, type Times, type What } from './sums';
+import { byMovement, changed, columns, follows, since, whats, within, type Span, type Times, type What } from './sums';
 import { gutter, sizes } from './tokens';
 
 const spans = [{ id: 'week', label: 'This week' }, { id: 'month', label: '5 weeks' }, { id: 'all', label: 'All time' }] as const;
 export function Numbers() {
   const { s, home } = useForm(), { ask, send } = useGlance(), styles = useStyles(), [what, setWhat] = useState<What>('weight'), [span, setSpan] = useState<Span>('month'), [picked, setPicked] = useState<number | null>(null), [move, setMove] = useState<string | null>(null), [past, setPast] = useState<string | null>(null), [land, setLand] = useState<string | null>(null);
-  useEffect(() => { if (ask?.kind === 'trend') { setSpan('all'); setMove(ask.id); } else if (ask?.kind === 'session') setPast(ask.id); else return; setLand(ask.id); send(null); }, [ask, send]);
+  useEffect(() => { if (ask?.kind === 'trend') { setSpan('all'); setMove(ask.id); } else if (ask?.kind === 'session') setPast(ask.id); else if (ask?.kind !== 'weight') return; setLand(ask.kind === 'weight' ? (ask.add ? 'weigh' : 'weight') : ask.id); send(null); }, [ask, send]);
   const units = s.profile.units, list = useMemo(() => columns(span, what, s.sessions, units), [span, what, s.sessions, units]), one = picked === null ? null : list[picked], total = one ? one.value : list.reduce((n, x) => n + x.value, 0);
   if (!s.sessions.length) return <Flat testID="progress"><View style={styles.main}><Big as={sizes.menu}>Your first workout starts this page</Big><Txt tone="soft">Every set you log shows up here, by movement and by day.</Txt><Button kind="quiet" label="Go to Today" onPress={() => home('today')} style={styles.left} /></View></Flat>;
   return <Flat testID="progress">
@@ -29,7 +30,7 @@ export function Numbers() {
       <Words label="How far back" testID="span" options={spans} value={span} onChange={(x) => { setSpan(x); setPicked(null); }} />
     </View>
     <Movements span={span} open={move} onOpen={setMove} land={land} />
-    <Band><BodyWeight /><PastWorkouts open={past} onOpen={setPast} land={land} /></Band>
+    <Band><BodyWeight land={land === 'weight' || land === 'weigh'} add={land === 'weigh'} /><PastWorkouts open={past} onOpen={setPast} land={land} /></Band>
   </Flat>;
 }
 
@@ -67,14 +68,17 @@ function Movement({ id, times, star, land, open, onOpen, onUp }: { id: string; l
 
 /* ---------------- body weight and past workouts ---------------- */
 
-function BodyWeight() {
-  const { s, change } = useForm(), styles = useStyles(), list = weightsOf(s), units = s.profile.units, now = list[0], [open, setOpen] = useState(false), [draft, setDraft] = useState(now.lb), say = (lb: number) => `${units === 'kg' ? (lb / 2.205).toFixed(1) : lb} ${units}`, diff = Math.round((now.lb - list.at(-1)!.lb) * 10) / 10;
-  const save = () => { setOpen(false); change(`Body weight today: ${say(draft)}.`, (f) => ({ ...f, areas: { ...f.areas, tally: { ...f.areas.tally, weights: [{ date: TODAY, lb: draft }, ...weightsOf(f).filter((x) => x.date !== TODAY)] } } })); };
-  return <Part testID="weight" title="Body weight" end={<Link testID="weigh" label={open ? 'Close' : 'Add today'} onPress={() => { setDraft(now.lb); setOpen(!open); }} />}>
-    <Unfold open={open}><View style={styles.weigh}><View style={styles.weighNum}><Num testID="lb" label="body weight" unit={units} value={say(draft).split(' ')[0]} onStep={(by) => setDraft((x) => Math.max(50, Math.round((x + by * 0.5) * 10) / 10))} /></View><Button small testID="weigh-save" label="Save" onPress={save} /></View></Unfold>
-    <Line label="Body weight over time" say={say} points={[...list].reverse().map((x) => ({ key: x.date, value: x.lb, when: x.date === TODAY ? 'Today' : shortDate(x.date) }))} />
-    <Txt tone="soft" digits>{diff ? `${Math.abs(diff)} lb ${diff < 0 ? 'less' : 'more'} than ${shortDate(list.at(-1)!.date)}` : `The same as ${shortDate(list.at(-1)!.date)}`}</Txt>
-  </Part>;
+function BodyWeight({ land, add }: { land: boolean; add: boolean }) {
+  const { s, change } = useForm(), styles = useStyles(), row = useLand(land), list = weightsOf(s), units = s.profile.units, now = list[0], [open, setOpen] = useState(add), [draft, setDraft] = useState(now?.lb ?? 165), say = (lb: number) => sayBody(lb, units), diff = now ? Math.round((inUnits(now.lb, units) - inUnits(list.at(-1)!.lb, units)) * 10) / 10 : 0, step = units === 'kg' ? 0.2 : 0.5;
+  useEffect(() => { if (add) setOpen(true); }, [add]);
+  const save = () => { setOpen(false); change(`Body weight today: ${say(draft)}.`, (f) => putWeights(f, { weights: [{ date: TODAY, lb: draft }, ...weightsOf(f).filter((x) => x.date !== TODAY)] })); }, move = (by: number) => setDraft((x) => Math.min(700, Math.max(60, toPounds(Math.round((inUnits(x, units) + by * step) * 10) / 10, units))));
+  if (!keepsWeight(s)) return <View ref={row} collapsable={false}><Part testID="weight" title="Body weight" end={<Link testID="weight-on" label="Turn it on" onPress={() => change('Body weight is on again.', (f) => putWeights(f, { weightOff: false }))} />}><Txt tone="soft">Off. Nothing was deleted, and it shows nowhere.</Txt></Part></View>;
+  return <View ref={row} collapsable={false}><Part testID="weight" title="Body weight" end={<Link testID="weigh" label={open ? 'Close' : 'Add today'} onPress={() => { setDraft(now?.lb ?? 165); setOpen(!open); }} />}>
+    <Unfold open={open}><View style={styles.inside}><View style={styles.weigh}><View style={styles.weighNum}><Num testID="lb" label="body weight" unit={units} value={`${inUnits(draft, units)}`} onStep={move} /></View><Button small testID="weigh-save" label="Save" onPress={save} /></View>
+      {now?.date === TODAY ? <Act white testID="delete-weight" icon="trash-2" label="Delete today’s" onPress={() => { setOpen(false); change('Weight deleted.', (f) => putWeights(f, { weights: weightsOf(f).filter((x) => x.date !== TODAY) })); }} /> : null}<Link testID="weight-off" label="I’d rather not keep my weight" onPress={() => { setOpen(false); change('Body weight is off. Nothing was deleted.', (f) => putWeights(f, { weightOff: true })); }} /></View></Unfold>
+    {list.length > 1 ? <Line label="Body weight over time" say={say} points={[...list].reverse().map((x) => ({ key: x.date, value: x.lb, when: x.date === TODAY ? 'Today' : shortDate(x.date) }))} /> : now ? <Txt digits>{`${say(now.lb)} on ${shortDate(now.date)}`}</Txt> : <Txt tone="soft">Add it if you’d like to. Nobody else sees it.</Txt>}
+    {list.length > 1 ? <Txt tone="soft" digits>{diff ? `${Math.abs(diff)} ${units} ${diff < 0 ? 'less' : 'more'} than ${shortDate(list.at(-1)!.date)}` : `The same as ${shortDate(list.at(-1)!.date)}`}</Txt> : null}
+  </Part></View>;
 }
 function PastWorkouts({ open, onOpen, land }: { land: string | null; open: string | null; onOpen: (id: string | null) => void }) {
   const { s } = useForm(), styles = useStyles(), [many, setMany] = useState(6), at = s.sessions.findIndex((x) => x.id === open), list = s.sessions.slice(0, Math.max(many, at + 1));

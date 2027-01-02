@@ -1,20 +1,23 @@
 // More parts every page shares: a row that opens where it stands, a mark to turn something on, and words someone types or says.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, TextInput, View } from 'react-native';
+import { Animated, TextInput, useWindowDimensions, View } from 'react-native';
 import { useInputType } from '../../variants/a/theme';
-import { Icon, IconButton, Tap, Txt, type IconName } from '../../whole/kit';
+import { Button, Icon, IconButton, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { wash } from '../shared/tokens';
-import { Big, Steady, Unfold, useLand } from './parts';
+import type { SetGoal } from '../../whole/core/types';
+import { Bar, Two } from './Bar';
+import { MOST } from './edits';
+import { Big, Link, Sets, Steady, Unfold, useLand } from './parts';
 import { gutter, sizes } from './tokens';
 
 /** One line of a page. Tapping it opens what it holds right there; without `children` it leads somewhere. */
-export function Opens({ title, sub, left, end, open = false, onPress, children, testID, land = false, big, label, icon }: {
-  title: string; sub?: string; left?: ReactNode; /** At the right, before the arrow. */ end?: ReactNode; open?: boolean; onPress: () => void; children?: ReactNode; testID?: string; /** An address named it. */ land?: boolean; big?: boolean; label?: string; /** In place of the arrow. */ icon?: IconName;
+export function Opens({ title, sub, left, end, beside, bare, open = false, onPress, children, testID, land = false, big, label, icon }: {
+  title: string; sub?: string; left?: ReactNode; /** At the right, before the arrow. */ end?: ReactNode; /** Its own button, next to the row. */ beside?: ReactNode; /** Without the arrow. */ bare?: boolean; open?: boolean; onPress: () => void; children?: ReactNode; testID?: string; /** An address named it. */ land?: boolean; big?: boolean; label?: string; /** In place of the arrow. */ icon?: IconName;
 }) {
   const row = useLand(land), styles = useStyles();
-  return <View ref={row} collapsable={false}><Tap testID={testID} open={children === undefined ? undefined : open} label={label ?? [title, sub].filter(Boolean).join('. ')} onPress={onPress} style={styles.row}>{left}<View style={styles.grow}>{big ? <Big as={sizes.name}>{title}</Big> : <Txt role="bodyStrong">{title}</Txt>}{sub ? <Txt role="meta" tone="soft" digits>{sub}</Txt> : null}</View>{end}
-    <Icon name={icon ?? (children === undefined ? 'chevron-right' : open ? 'chevron-up' : 'chevron-down')} tone="soft" box={size.iconSmall} /></Tap>
+  return <View ref={row} collapsable={false}><View style={styles.wrap}><Tap testID={testID} open={children === undefined ? undefined : open} label={label ?? [title, sub].filter(Boolean).join('. ')} onPress={onPress} style={[styles.row, styles.grow]}>{left}<View style={styles.grow}>{big ? <Big as={sizes.name}>{title}</Big> : <Txt role="bodyStrong">{title}</Txt>}{sub ? <Txt role="meta" tone="soft" digits>{sub}</Txt> : null}</View>{end}
+    {bare ? null : <Icon name={icon ?? (children === undefined ? 'chevron-right' : open ? 'chevron-up' : 'chevron-down')} tone="soft" box={size.iconSmall} />}</Tap>{beside}</View>
     {children === undefined ? null : <Unfold open={open}><View style={styles.inside}>{children}</View></Unfold>}</View>;
 }
 /** On or off, as a round mark that fills. */
@@ -27,6 +30,34 @@ export const Round = ({ on, small }: { on: boolean; small?: boolean }) => { cons
 export function Name({ name, on, small }: { name: string; /** Training right now. */ on?: boolean; small?: boolean }) { const styles = useStyles(); return <View aria-hidden style={[styles.name, small && styles.nameSmall, on && styles.nameOn]}><Steady to={1.1}><Txt role={small ? 'meta' : 'bodyStrong'}>{name[0]}</Txt></Steady></View>; }
 /** A week as marks: done in green, planned in pale. */
 export function WeekMarks({ done, of, label }: { done: number; of: number; label: string }) { const styles = useStyles(); return <View accessible accessibilityLabel={label} style={styles.weekMarks}>{Array.from({ length: of }, (_, i) => <Round key={i} small on={i < done} />)}</View>; }
+
+/** Choices as round marks with a number inside: how many there are of each. Tapping the one that is on lets it go. */
+export function Counts<T extends string>({ options, value, onChange, label, testID, compact }: { /** Side by side, close together. */ compact?: boolean; options: readonly { id: T; label: string; n: number }[]; value: T | null; onChange: (id: T | null) => void; label: string; testID: string }) {
+  const styles = useStyles();
+  return <View accessibilityLabel={label} style={styles.counts}>{options.map((o) => { const on = o.id === value, off = !o.n && !on; return <Tap key={o.id} testID={`${testID}-${o.id}`} chosen={on} disabled={off} label={`${o.label}, ${o.n}`} onPress={() => onChange(on ? null : o.id)} style={[styles.count, compact && styles.countTight, off && styles.faint]}>
+    <View style={[styles.countMark, on && styles.roundOn]}><Steady to={1.3}><Txt role="button" digits tone={on ? 'onAction' : 'ink'}>{`${o.n}`}</Txt></Steady></View><Steady to={1.35}><Txt role={on ? 'bodyStrong' : 'meta'} style={styles.center}>{o.label}</Txt></Steady></Tap>; })}</View>;
+}
+
+/** A few sets as marks to tap and change, for what was done away from a plan. */
+export function SetMaker({ id, sets, onChange }: { id: string; sets: SetGoal[]; onChange: (sets: SetGoal[]) => void }) {
+  const styles = useStyles(), [at, setAt] = useState(0), i = Math.min(at, sets.length - 1);
+  return <View style={styles.maker}><Sets id={id} sets={sets} testID="made" kinds={(n) => (n === i ? 'picked' : 'plan')} onPick={setAt} more={sets.length < MOST ? () => { onChange([...sets, { ...sets[sets.length - 1] }]); setAt(sets.length); } : undefined} />
+    <Two id={id} draft={sets[i]} onDraft={(next) => onChange(sets.map((x, n) => (n === i ? next : x)))} />{sets.length > 1 ? <Link testID="made-out" label={`Take out set ${i + 1}`} onPress={() => onChange(sets.filter((_, n) => n !== i))} /> : null}</View>;
+}
+
+/* ---------------- answering ---------------- */
+
+/** Answers under each other, each with a round mark that fills. Choosing one never moves the page on. */
+export function Picks({ options, value, onChange, label, testID, many }: { options: readonly { id: string; title: string; sub?: string; left?: ReactNode; /** More to say once it is on. */ under?: ReactNode }[]; value: string | readonly string[] | null; onChange: (id: string) => void; label: string; testID: string; many?: boolean }) {
+  const styles = useStyles();
+  return <View accessibilityRole={many ? undefined : 'radiogroup'} accessibilityLabel={label}>{options.map((o) => { const on = Array.isArray(value) ? value.includes(o.id) : value === o.id; return <View key={o.id}><Tap role={many ? 'checkbox' : 'radio'} chosen={on} testID={`${testID}-${o.id}`} label={[o.title, o.sub].filter(Boolean).join('. ')} onPress={() => onChange(o.id)} style={styles.pick}>{o.left}<View style={styles.grow}><Txt role={on ? 'bodyStrong' : 'body'}>{o.title}</Txt>{o.sub ? <Txt role="meta" tone="soft">{o.sub}</Txt> : null}</View><Round on={on} /></Tap>{o.under}</View>; })}</View>;
+}
+/** The one way on, at the bottom of a page that asks something. */
+export function Next({ label, onPress, disabled, onBack, kind, testID, more }: { label: string; onPress: () => void; disabled?: boolean; onBack?: () => void; kind?: 'main' | 'stop'; testID: string; more?: ReactNode }) {
+  const styles = useStyles(); return <View style={styles.next}><Bar testID={`${testID}-bar`}>{more}<View style={styles.nextRow}>{onBack ? <IconButton icon="chevron-left" testID={`${testID}-back`} label="One step back" onPress={onBack} /> : null}<Button fill kind={kind} testID={testID} label={label} disabled={disabled} onPress={onPress} /></View></Bar></View>;
+}
+/** What to do, in order. */
+export const Numbered = ({ of, calm }: { of: readonly string[]; /** Questions to ask, not an alarm. */ calm?: boolean }) => { const styles = useStyles(); return <View style={styles.steps}>{of.map((x, i) => <View key={x} style={styles.step}><View style={[styles.stepMark, !calm && styles.stepStop]}><Steady to={1.1}><Txt role="bodyStrong" digits tone={calm ? 'ink' : 'stop'}>{`${i + 1}`}</Txt></Steady></View><Txt style={styles.grow}>{x}</Txt></View>)}</View>; };
 
 /* ---------------- typing and talking ---------------- */
 
@@ -45,16 +76,18 @@ export function Hearing({ sample, onWords }: { sample: string; onWords: (words: 
   return <View style={styles.hearing}><View aria-hidden style={styles.wave}>{bars.map((b, i) => <Animated.View key={i} style={[styles.waveBar, { height: b.interpolate({ inputRange: [0, 1], outputRange: [4, sizes.wave.height] }) }]} />)}</View><Txt role="meta" accessibilityLiveRegion="polite">{heard ? 'We can hear you. Sample words, nothing is recorded.' : 'Listening. Say it in your own words.'}</Txt></View>;
 }
 /** The name of a page under the top line, with a plain line beneath it. */
-export const Title = ({ children, sub }: { children: string; sub?: string }) => { const styles = useStyles(); return <View style={styles.title}><Big as={sizes.titleOn} accessibilityRole="header">{children}</Big>{sub ? <Txt tone="soft">{sub}</Txt> : null}</View>; };
+export const Title = ({ children, sub }: { children: string; sub?: string }) => { const styles = useStyles(), { scale } = useLook(), { width } = useWindowDimensions(), long = Math.max(...children.split(' ').map((x) => x.length)), cap = Math.max(0.7, Math.min(1.35, (width - gutter * 2) / (long * sizes.titleOn.fontSize * 0.58))); return <View style={styles.title}><Big as={cap < Math.min(1, scale) ? { fontSize: sizes.titleOn.fontSize * cap, lineHeight: sizes.titleOn.lineHeight * cap } : sizes.titleOn} cap={Math.max(1, cap)} accessibilityRole="header">{children}</Big>{sub ? <Txt tone="soft">{sub}</Txt> : null}</View>; };
 /** What to know before going on, said plainly in the page's own voice. */
 export const Aside = ({ children, tone = 'care', icon = 'shield-check' }: { children: ReactNode; tone?: 'care' | 'plain'; icon?: IconName }) => { const styles = useStyles(); return <View style={styles.aside}><Icon name={icon} tone={tone === 'care' ? 'care' : 'action'} /><Txt tone={tone === 'care' ? 'care' : 'ink'} style={styles.grow}>{children}</Txt></View>; };
 /** Side by side at most sizes, under each other with very large text. */
 export const Beside = ({ children }: { children: ReactNode }) => <View style={useStyles().besides}>{children}</View>;
 export const Main = ({ children, gap = 'mid' }: { children: ReactNode; gap?: 'mid' | 'wide' }) => { const styles = useStyles(); return <View style={[styles.main, gap === 'wide' && styles.wide]}>{children}</View>; };
 
-const useStyles = makeStyles(({ c, roomy }) => ({
-  grow: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: sizes.day1.minHeight, paddingVertical: space.s8 }, inside: { paddingTop: space.s4, paddingBottom: space.s20, gap: space.s16 },
+const useStyles = makeStyles(({ c, roomy, narrow }) => ({
+  grow: { flex: 1, minWidth: 0 }, wrap: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: sizes.day1.minHeight, paddingVertical: space.s8 }, inside: { paddingTop: space.s4, paddingBottom: space.s20, gap: space.s16 },
   round: { ...sizes.round, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }, roundSmall: sizes.tickMark, roundOn: { backgroundColor: c.action }, roundOff: { backgroundColor: c.quietDown }, name: { ...sizes.heart, alignItems: 'center', justifyContent: 'center', backgroundColor: wash.leaf, flexShrink: 0 }, nameSmall: sizes.tickMark, nameOn: { backgroundColor: wash.glow }, weekMarks: { flexDirection: 'row', gap: sizes.markGap },
-  typing: { gap: space.s8 }, type: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, input: { flex: 1, minWidth: 0, color: c.ink, backgroundColor: wash.leafPale, ...sizes.field, paddingHorizontal: space.s20, paddingVertical: space.s12, outlineWidth: 0 }, hearing: { gap: space.s4 }, wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center' }, waveBar: { ...sizes.waveBar, backgroundColor: c.action },
+  counts: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s12 }, count: { width: roomy || narrow ? '33.33%' : '16.66%', alignItems: 'center', gap: space.s4, minHeight: size.target }, countTight: { width: sizes.countWide }, countMark: { ...sizes.countMark, alignItems: 'center', justifyContent: 'center', backgroundColor: c.quietDown }, center: { textAlign: 'center' as const }, faint: sizes.faint,
+  pick: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.button, paddingVertical: space.s8 }, next: { position: 'absolute', left: 0, right: 0, bottom: 0 }, nextRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, steps: { gap: space.s12 }, step: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start' }, stepMark: { ...sizes.tickMark, backgroundColor: wash.leaf, alignItems: 'center', justifyContent: 'center' }, stepStop: { backgroundColor: c.stopSoft },
+  maker: { gap: space.s12 }, typing: { gap: space.s8 }, type: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, input: { flex: 1, minWidth: 0, color: c.ink, backgroundColor: wash.leafPale, ...sizes.field, paddingHorizontal: space.s20, paddingVertical: space.s12, outlineWidth: 0 }, hearing: { gap: space.s4 }, wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center' }, waveBar: { ...sizes.waveBar, backgroundColor: c.action },
   title: { gap: space.s4 }, aside: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start' }, besides: { flexDirection: roomy ? 'column' : 'row', gap: space.s12 }, main: { paddingHorizontal: gutter, paddingTop: space.s8, gap: space.s16 }, wide: { gap: space.s32 },
 }));
