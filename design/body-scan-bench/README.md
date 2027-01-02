@@ -3,7 +3,8 @@
 Measures how well Body Scan reads a person's build. It takes photos of made-up people whose joints and lengths are known
 exactly, runs Apple's pose reader on them, hands the points to the app's own estimator, and compares the answer with the
 truth. The numbers are in [RESULTS.md](RESULTS.md).
-See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring.
+See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring, and [Several readings](SEVERAL.md) for
+what repeat visits, moving arms and more arm positions add.
 See [One check by the person](ANCHOR.md) for what typed height costs and what a tape check adds.
 
 ```sh
@@ -35,6 +36,7 @@ Each noise test repeats the estimates on the same photos. Keep the work folder p
 | `surface.py` | Projects the visible surface of a drawn person at the points Vision found |
 | `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
 | `anchor_natural.py`, `anchor.py` | Draw ordinary people; score typed-height error and one check by the person |
+| `several_*.py` | Repeat visits, moving arms and joint fits; see [SEVERAL.md](SEVERAL.md) |
 
 ## When one arm cannot be read
 
