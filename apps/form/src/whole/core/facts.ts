@@ -13,8 +13,10 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocal
 /* ---------------- saying a set ---------------- */
 
 export const sayAmount = (s: SetGoal) => (s.secs !== undefined ? `${s.secs} sec` : plural(s.reps ?? 0, 'rep'));
+/** Weights are kept in pounds. Whole pounds read as whole kilograms; one set in kilograms keeps its half. */
+export const inKilos = (lb: number) => (Number.isInteger(lb) ? Math.round(lb / 2.205) : Math.round((lb / 2.205) * 2) / 2);
 /** "25 lb", "20 lb each", or nothing for body weight. Never "0 lb". */
-export const sayLoad = (s: SetGoal, id: string, units: 'lb' | 'kg' = 'lb') => (s.load === null || s.load === 0 ? '' : `${units === 'kg' ? Math.round(s.load / 2.205) : s.load} ${units}${each(id) ? ' each' : ''}`);
+export const sayLoad = (s: SetGoal, id: string, units: 'lb' | 'kg' = 'lb') => (s.load === null || s.load === 0 ? '' : `${units === 'kg' ? inKilos(s.load) : s.load} ${units}${each(id) ? ' each' : ''}`);
 /** "10 reps, 25 lb" */
 export const saySet = (s: SetGoal, id: string, units: 'lb' | 'kg' = 'lb') => [sayAmount(s), sayLoad(s, id, units)].filter(Boolean).join(', ');
 /** A whole movement in one line: "3 sets, 8 to 10 reps, 25 to 30 lb". */
@@ -22,7 +24,7 @@ export function sayMove(m: PlannedMove | DoneMove, units: 'lb' | 'kg' = 'lb'): s
   const span = (list: number[]) => { const low = Math.min(...list), high = Math.max(...list); return low === high ? `${low}` : `${low} to ${high}`; };
   if (!m.sets.length) return 'No sets';
   const timed = m.sets[0].secs !== undefined, loads = m.sets.map((s) => s.load).filter((x): x is number => !!x);
-  const weight = 'find' in m && m.find ? 'weight found in your first workout' : loads.length ? `${span(loads.map((x) => (units === 'kg' ? Math.round(x / 2.205) : x)))} ${units}${each(m.id) ? ' each' : ''}` : '';
+  const weight = 'find' in m && m.find ? 'weight found in your first workout' : loads.length ? `${span(loads.map((x) => (units === 'kg' ? inKilos(x) : x)))} ${units}${each(m.id) ? ' each' : ''}` : '';
   return [plural(m.sets.length, 'set'), `${span(m.sets.map((s) => (timed ? s.secs : s.reps) ?? 0))} ${timed ? 'sec' : 'reps'}${perSide(m.id) ? ' each side' : ''}`, weight].filter(Boolean).join(', ');
 }
 

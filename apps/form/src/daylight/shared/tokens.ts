@@ -41,7 +41,7 @@ export const him = {
   skin: '#d99a78', blush: '#e8826a', hair: '#3b2a2c', face: '#2b2326', shade: '#b98a93', rim: '#e6fafa',
   top: '#ffdf8f', trim: '#fffaf0', shorts: '#1c7c68', sock: '#fffaf0', shoe: '#0f5f4f', sole: '#fffaf0',
 } as const;
-/** A muscle at work. Warm, so it stands out on his skin and on every one of those clothes. */
-export const working = '#ee6a45';
+/** The muscles a movement is mostly for, in red, and the ones that help, in blue. On the 3D person they always look like this. */
+export const working = { main: ['#ff6a5f', '#e02a26', '#98000b'], help: ['#5e9ef8', '#2f7be0', '#09489c'] } as const;
 /** Sizes of the muscle names beside a large person. */
-export const names = { tick: 50, tagRoom: 12, tagHigh: 34, tagRise: 44, tagFoot: 126, tagJump: 70, dot: 5, lead: 2, swipe: 30, tag: { height: 34, borderRadius: 17 } } as const;
+export const names = { comes: 220, waits: 560, mark: { width: 10, height: 10, borderRadius: 5 }, tick: 50, tagRoom: 12, tagHigh: 34, tagRise: 44, tagFoot: 126, tagJump: 70, dot: 5, lead: 2, swipe: 30, tag: { height: 34, borderRadius: 17 } } as const;
