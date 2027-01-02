@@ -230,7 +230,7 @@ test('global background native capture precedes first verifier; mapping loss dur
 
 for(const [kind,mutations] of [['status-transport',['disable','session','expiry','user','epoch','generation','schema','clock']],['transaction-verifier',['disable','generation']]] as const)for(const mutation of mutations){
   test(`live ${mutation} drift during original ${kind} cannot grant or finalize`,async t=>{
-    const f=await source27Fixture(t),c=f.compose(),facade=c.source.forOwner(A),resume=f.pause(kind),pending=facade.refreshStatus('10000',mutation);
+    const f=await source27Fixture(t,true,mutation==='disable'),c=f.compose(),facade=c.source.forOwner(A),resume=f.pause(kind),pending=facade.refreshStatus('10000',mutation);
     await new Promise<void>(resolve=>setImmediate(resolve));
     const db=f.base.db;
     if(mutation==='disable')f.base.authority.recordDisable({accountId:A.accountId,authUserId:A.authUserId,requestId:randomUUID(),epoch:1,disabledAtMs:f.base.now()});
@@ -330,7 +330,7 @@ test('unsettled original resource or interrupted copy leaves independent continu
 });
 
 for(const variant of ['backward-clock','floor','record-revision','native-inode','authority'] as const)test(`native ${variant} currentness is independently enforced`,async t=>{
-  const f=await source27Fixture(t),c=f.compose(),facade=c.source.forOwner(A);await facade.refreshStatus('10000','native');
+  const f=await source27Fixture(t,true,variant==='authority'),c=f.compose(),facade=c.source.forOwner(A);await facade.refreshStatus('10000','native');
   if(variant==='backward-clock')f.base.advance(-1);
   if(variant==='floor')f.writeNative({...f.nativeRecord(),revision:2,observedAtMs:f.base.now()+1});
   if(variant==='record-revision')f.writeNative({...f.nativeRecord(),revision:0});
@@ -372,11 +372,31 @@ test('completion headroom refuses outbound work BEFORE the account observation c
   const keys=Object.keys(template);
   const insertObservation=f.base.db.prepare(`INSERT INTO apple_purchase_status_observations(${keys.join(',')}) VALUES(${keys.map(()=>'?').join(',')})`);
   f.base.db.transaction(()=>{
-    for(let i=0;i<1019;i++){
-      const request=evidenceDigest(['synthetic-historical-capacity/v1',i]),e=parseStatusEvidenceV1({...original,requestId:request});
-      const values:Record<string,unknown>={...template,request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
-      values.content_digest=evidenceDigest(['source-status-row/v1',columns.map(c=>values[c])]);
-      insertObservation.run(...keys.map(k=>values[k]));
+    const req0=evidenceDigest(['synthetic-historical-capacity/v1',0]),e0=parseStatusEvidenceV1({...original,requestId:req0});
+    const ev0=serializeStatusEvidenceV1(e0),obs0=statusEvidenceIdV1(e0);
+    const evSplit=ev0.split(req0);assert.equal(evSplit.length,2);
+    const row0:Record<string,unknown>={...template,request_id:req0,event_key:evidenceDigest(['source-status-dispatch-event/v1',req0]),observation_id:obs0,evidence_json:ev0};
+    const rowCanon0=evidenceCanonical(['source-status-row/v1',columns.map(c=>row0[c])]);
+    row0.content_digest=createHash('sha256').update(rowCanon0).digest('hex');
+    insertObservation.run(...keys.map(k=>row0[k]));
+    const ev0Json=JSON.stringify(ev0),obsPrefix=evSplit[0]!,obsSuffix=evSplit[1]!;
+    const ev0JsonSplit=ev0Json.split(req0);assert.equal(ev0JsonSplit.length,2);
+    const evJsonPrefix=ev0JsonSplit[0]!,evJsonSuffix=ev0JsonSplit[1]!;
+    const keyIdx=keys.map(k=>k);
+    const pObs=rowCanon0.indexOf(obs0),pKey=rowCanon0.indexOf(row0.event_key as string),pReq=rowCanon0.indexOf(req0),pEv=rowCanon0.indexOf(ev0Json);
+    const segs=[rowCanon0.slice(0,pObs),rowCanon0.slice(pObs+obs0.length,pKey),rowCanon0.slice(pKey+(row0.event_key as string).length,pReq),
+      rowCanon0.slice(pReq+req0.length,pEv)+evJsonPrefix,evJsonSuffix+rowCanon0.slice(pEv+ev0Json.length)];
+    assert.equal(segs[0]!+obs0+segs[1]!+row0.event_key+segs[2]!+req0+segs[3]!+req0+segs[4]!,rowCanon0);
+    const baseArgs=keyIdx.map(k=>template[k]);
+    const iObs=keyIdx.indexOf('observation_id'),iKey=keyIdx.indexOf('event_key'),iReq=keyIdx.indexOf('request_id'),iEv=keyIdx.indexOf('evidence_json'),iDig=keyIdx.indexOf('content_digest');
+    for(let i=1;i<1019;i++){
+      const request=createHash('sha256').update(`["synthetic-historical-capacity/v1",${i}]`).digest('hex');
+      const evidenceJson=obsPrefix+request+obsSuffix;
+      const observationId=createHash('sha256').update('form.subscription-status/dispatch/v1\0').update(evidenceJson).digest('hex');
+      const eventKey=createHash('sha256').update(`["source-status-dispatch-event/v1","${request}"]`).digest('hex');
+      const contentDigest=createHash('sha256').update(segs[0]!+observationId+segs[1]!+eventKey+segs[2]!+request+segs[3]!+request+segs[4]!).digest('hex');
+      baseArgs[iObs]=observationId;baseArgs[iKey]=eventKey;baseArgs[iReq]=request;baseArgs[iEv]=evidenceJson;baseArgs[iDig]=contentDigest;
+      insertObservation.run(...baseArgs);
     }
   })();
   assert.equal(count(f.base.db,'apple_purchase_status_observations'),1022);const calls=f.calls();await assert.rejects(()=>facade.refreshStatus('10000','no-headroom'));
@@ -406,12 +426,31 @@ test('source fixture budget inventory cannot evade the independent whole-store o
       const bindingId=statusBindingIdV1(b);
       const ownerBindingDigest=evidenceDigest(['source-status-owner/v1',o]);
       const bindingJson=serializeStatusBindingV1(b);
-      for(let i=0;i<1000;i++){
-        const request=evidenceDigest(['synthetic-store-history/v1',a,i]),e=parseStatusEvidenceV1({...original,originalTransactionId:originalId,requestId:request,bindingId});
-        const values:Record<string,unknown>={...template,account_id:accountId,original_transaction_id:originalId,owner_binding_digest:ownerBindingDigest,
-          binding_json:bindingJson,request_id:request,event_key:evidenceDigest(['source-status-dispatch-event/v1',request]),observation_id:statusEvidenceIdV1(e),evidence_json:serializeStatusEvidenceV1(e)};
-        values.content_digest=evidenceDigest(['source-status-row/v1',columns.map(c=>values[c])]);
-        insertObservation.run(...keys.map(k=>values[k]));
+      const req0=evidenceDigest(['synthetic-store-history/v1',a,0]),e0=parseStatusEvidenceV1({...original,originalTransactionId:originalId,requestId:req0,bindingId});
+      const ev0=serializeStatusEvidenceV1(e0),obs0=statusEvidenceIdV1(e0);
+      const evSplit=ev0.split(req0);assert.equal(evSplit.length,2);
+      const row0:Record<string,unknown>={...template,account_id:accountId,original_transaction_id:originalId,owner_binding_digest:ownerBindingDigest,
+        binding_json:bindingJson,request_id:req0,event_key:evidenceDigest(['source-status-dispatch-event/v1',req0]),observation_id:obs0,evidence_json:ev0};
+      const rowCanon0=evidenceCanonical(['source-status-row/v1',columns.map(c=>row0[c])]);
+      row0.content_digest=createHash('sha256').update(rowCanon0).digest('hex');
+      insertObservation.run(...keys.map(k=>row0[k]));
+      const ev0Json=JSON.stringify(ev0),obsPrefix=evSplit[0]!,obsSuffix=evSplit[1]!;
+      const ev0JsonSplit=ev0Json.split(req0);assert.equal(ev0JsonSplit.length,2);
+      const evJsonPrefix=ev0JsonSplit[0]!,evJsonSuffix=ev0JsonSplit[1]!;
+      const pObs=rowCanon0.indexOf(obs0),pKey=rowCanon0.indexOf(row0.event_key as string),pReq=rowCanon0.indexOf(req0),pEv=rowCanon0.indexOf(ev0Json);
+      const segs=[rowCanon0.slice(0,pObs),rowCanon0.slice(pObs+obs0.length,pKey),rowCanon0.slice(pKey+(row0.event_key as string).length,pReq),
+        rowCanon0.slice(pReq+req0.length,pEv)+evJsonPrefix,evJsonSuffix+rowCanon0.slice(pEv+ev0Json.length)];
+      assert.equal(segs[0]!+obs0+segs[1]!+row0.event_key+segs[2]!+req0+segs[3]!+req0+segs[4]!,rowCanon0);
+      const baseArgs=keys.map(k=>row0[k]);
+      const iObs=keys.indexOf('observation_id'),iKey=keys.indexOf('event_key'),iReq=keys.indexOf('request_id'),iEv=keys.indexOf('evidence_json'),iDig=keys.indexOf('content_digest');
+      for(let i=1;i<1000;i++){
+        const request=createHash('sha256').update(`["synthetic-store-history/v1",${a},${i}]`).digest('hex');
+        const evidenceJson=obsPrefix+request+obsSuffix;
+        const observationId=createHash('sha256').update('form.subscription-status/dispatch/v1\0').update(evidenceJson).digest('hex');
+        const eventKey=createHash('sha256').update(`["source-status-dispatch-event/v1","${request}"]`).digest('hex');
+        const contentDigest=createHash('sha256').update(segs[0]!+observationId+segs[1]!+eventKey+segs[2]!+request+segs[3]!+request+segs[4]!).digest('hex');
+        baseArgs[iObs]=observationId;baseArgs[iKey]=eventKey;baseArgs[iReq]=request;baseArgs[iEv]=evidenceJson;baseArgs[iDig]=contentDigest;
+        insertObservation.run(...baseArgs);
       }
     })();
     peakBytes=Math.max(peakBytes,f.fixtureBytes());

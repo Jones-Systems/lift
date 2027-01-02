@@ -20,39 +20,92 @@ import { feedbackMigrationSql, feedbackOwnedTables } from '../../../src/training
 import type { FeedbackCommand, FeedbackLedgerEntry, FeedbackSourceKey, FeedbackWitnessRequest } from '../../../src/training-feedback/ledger-types.js';
 import type { JsonValue } from '../../../src/training-feedback/index.js';
 import { install, suppressionLedger } from '../account-modules/fixture.js';
+import { cloneMemoryDatabaseWithState } from '../../template-db.js';
 
 const code = (expected: string) => (error: unknown) => error instanceof DomainError && error.code === expected;
 const identity: ComparisonIdentity = { variantId: 'synthetic', equipmentId: 'synthetic', laterality: 'bilateral', loadBasis: 'total' };
 const actualTrainingSchema = progressComparisonMigrationSql + feedbackMigrationSql;
-function fixture(t: TestContext, schema: string | null = actualTrainingSchema) {
+function fixture(t: TestContext, schema: string | null = actualTrainingSchema, trackStatements = false, stage: 'base' | 'recorded' | 'seeded' = 'base') {
   const statements: string[] = [];
-  const db: Sqlite = new Database(':memory:', { verbose: sql => { if (typeof sql === 'string') statements.push(sql); } });
-  t.after(() => db.close()); install(db);
-  if (schema !== null) db.exec(schema);
+  const baseKey = schema === actualTrainingSchema ? 'tf-acct-mod-full' : schema === null ? 'tf-acct-mod-null' : `tf-acct-mod-${hash(schema)}`;
+  const key = stage === 'base' ? baseKey : `${baseKey}-${stage}`;
+  const { db, state } = cloneMemoryDatabaseWithState(key, mem => {
+    install(mem);
+    if (schema !== null) mem.exec(schema);
+    bindSuppressionAuthority(mem, suppressionLedger().ledger);
+    const domain = new Domain(mem);
+    const actors = ['one', 'two'].map(id => {
+      mem.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,0,0)').run(id, id, `${id}@synthetic.invalid`);
+      const accountId = domain.account(id, id);
+      mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,0,0)').run(id, id, `synthetic-${id}`, 8_000_000_000_000);
+      return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
+    });
+    const actor = actors[0]!, other = actors[1]!;
+    mem.prepare('INSERT INTO exercises VALUES (?,?,0)').run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic', cues: [] }));
+    const plan = domain.createPlan(actor.accountId, { name: 'Manual', minutes: 30,
+      items: [{ id: 'item', exerciseId: 'exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg: 10 }] });
+    const sessions = [5, 7].map(reps => {
+      const session = domain.startSession(actor.accountId, plan.id, plan.revision);
+      domain.createSet(actor.accountId, session.id, { occurrenceId: session.occurrences[0]!.id, expectedRevision: 1,
+        setNumber: 1, reps, weightKg: 10, status: 'confirmed' });
+      return domain.completeSession(actor.accountId, session.id, 2);
+    });
+    const selections: ComparisonSelection = { baseline: { kind: 'session', id: sessions[0]!.id, itemId: sessions[0]!.occurrences[0]!.id },
+      current: { kind: 'session', id: sessions[1]!.id, itemId: sessions[1]!.occurrences[0]!.id } };
+    let seededSequence = 0;
+    let seededResult: unknown = null;
+    if (stage !== 'base') {
+      const writer = createCanonicalAccountWriter(mem), lifecycle = { ...writer.lifecycle };
+      const progress = createProgressComparisonService({ db: mem, domain, lifecycleControl: writer,
+        assertIdentityAllowed: context => writer.lifecycle.assertActive(context), assertPersistable: context => writer.lifecycle.assertActive(context),
+        comparisonBindingFor: () => null });
+      for (const [side, source] of Object.entries(selections)) progress.confirm(actor, `synthetic-${side}`, { source,
+        expectedSourceRevision: domain.session(actor.accountId, source.id).revision, expectedBindingRevision: 0, identity,
+        provenance: { kind: 'user_reported' }, confirmed: true });
+      const api = createSourceAccountModules(mem, lifecycle, { domain, writer,
+        registrationWithinWrite(context, current) {
+          writer.assertWithinWrite(context);
+          const scope = { kind: 'context' as const, contextId: current.contextId };
+          const refs = [{ sourceId: 'synthetic-rule', revision: '1', locator: 'fixture', qualification: 'Synthetic observed-work test only' }];
+          return { derivations: [
+            { id: 'observed', version: '1', kind: 'history', scope, sourceIds: ['feedback'], dependsOn: [], sourceRefs: refs,
+              qualifications: ['Synthetic test'], comparisonIds: ['selected'], compute({ comparisons }) {
+                return comparisons.selected!.result.delta.repetitions;
+              } },
+            { id: 'summary', version: '1', kind: 'summary', scope, sourceIds: [], dependsOn: ['observed'], sourceRefs: refs,
+              qualifications: ['Synthetic transitive test'], comparisonIds: ['selected'], compute({ parents }) { return parents[0]!.value; } },
+          ], comparisonRegistry: { schema: 'feedback-comparison-inputs-v1', version: 'fixture', inputs: [{ id: 'selected', contextId: current.contextId, selections }] },
+          derivationAuthorityWithinWrite: ctx => { writer.assertWithinWrite(ctx); return true; },
+          comparisonBindingFor: (ctx, record) => { writer.assertWithinWrite(ctx); return {
+            source: record.source, revision: record.revision, confirmed: true, identity: record.data!.identity as ComparisonIdentity,
+          }; } };
+        },
+        retentionAllowedWithinWrite(context) { writer.assertWithinWrite(context); return true; },
+      }).trainingFeedback!;
+      const makeCmd = (kind: 'record' | 'confirm'): FeedbackCommand => {
+        const view = api.read(actor);
+        const contextId = writer.lifecycle.withActiveWrite(actor, () => captureCurrentAnalysisWithinWrite({ context: actor, domain, writer }).contextId);
+        const request: FeedbackWitnessRequest = { scope: { kind: 'context', contextId }, selection: null };
+        const witness = api.witness(actor, request).result;
+        const eventId = `event-${++seededSequence}`, base = { eventId, accountId: actor.accountId, recordId: 'feedback', expectedRevision: view.result.records[0]?.revision ?? 0 };
+        return { idempotencyKey: eventId, expectedLedgerRevision: view.result.ledgerRevision, expectedWitness: witness, selection: null,
+          event: kind === 'confirm' ? { ...base, kind } : { ...base, kind, content: { scope: request.scope,
+            sourceRefs: [{ sourceId: 'self-report', revision: '1', locator: 'fixture', qualification: 'Not rule authority' }], qualifications: ['Reported'],
+            payload: { kind: 'feedback', signals: [{ dimension: 'effort', state: 'reported', value: 5, unit: null, scale: null }] } } } };
+      };
+      api.mutate(actor, makeCmd('record'));
+      if (stage === 'seeded') seededResult = api.mutate(actor, makeCmd('confirm'));
+    }
+    return { actor, other, plan, sessions, selections, seededSequence, seededResult };
+  }, trackStatements ? { verbose: sql => { if (typeof sql === 'string') statements.push(sql); } } : undefined);
+  t.after(() => db.close());
   bindSuppressionAuthority(db, suppressionLedger().ledger);
   const domain = new Domain(db), writer = createCanonicalAccountWriter(db), lifecycle = { ...writer.lifecycle };
-  const actors = ['one', 'two'].map(id => {
-    db.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,0,0)').run(id, id, `${id}@synthetic.invalid`);
-    const accountId = domain.account(id, id);
-    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,0,0)').run(id, id, `synthetic-${id}`, 8_000_000_000_000);
-    return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
-  });
-  const actor = actors[0]!, other = actors[1]!;
-  db.prepare('INSERT INTO exercises VALUES (?,?,0)').run('exercise', JSON.stringify({ id: 'exercise', name: 'Synthetic', cues: [] }));
-  const plan = domain.createPlan(actor.accountId, { name: 'Manual', minutes: 30,
-    items: [{ id: 'item', exerciseId: 'exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg: 10 }] });
-  const sessions = [5, 7].map(reps => {
-    const session = domain.startSession(actor.accountId, plan.id, plan.revision);
-    domain.createSet(actor.accountId, session.id, { occurrenceId: session.occurrences[0]!.id, expectedRevision: 1,
-      setNumber: 1, reps, weightKg: 10, status: 'confirmed' });
-    return domain.completeSession(actor.accountId, session.id, 2);
-  });
-  const selections: ComparisonSelection = { baseline: { kind: 'session', id: sessions[0]!.id, itemId: sessions[0]!.occurrences[0]!.id },
-    current: { kind: 'session', id: sessions[1]!.id, itemId: sessions[1]!.occurrences[0]!.id } };
+  const { actor, other, plan, sessions, selections, seededSequence, seededResult } = state;
   let retained = true, authorized = true, identities = true, empty = false, registrationHook = () => {};
   let computeHook: () => unknown = () => undefined;
   let retainHook: (request: RetentionRequest) => boolean = () => retained;
-  let capturedCount = 0, sequence = 0;
+  let capturedCount = 0, sequence = seededSequence;
   const retentionRequests: RetentionRequest[] = [];
   const config: SourceTrainingFeedbackBindings = { domain, writer,
     registrationWithinWrite(context, current) {
@@ -100,14 +153,14 @@ function fixture(t: TestContext, schema: string | null = actualTrainingSchema) {
     db.prepare("UPDATE documents SET data=? WHERE account_id=? AND kind='profile'").run(JSON.stringify({ ...profile, goals: ['Changed current goal'] }), actor.accountId);
     return revision;
   };
-  return { db, statements, domain, writer, lifecycle, actor, other, plan, sessions, selections, config, bind, contextId, witnessRequest, prepareIdentities, command, seed, dump, changeGoal,
+  return { db, statements, domain, writer, lifecycle, actor, other, plan, sessions, selections, config, bind, contextId, witnessRequest, prepareIdentities, command, seed, seededResult: seededResult as ReturnType<typeof seed>, dump, changeGoal,
     retentionRequests, captures: () => capturedCount, denyRetention: () => { retained = false; }, denyAuthority: () => { authorized = false; },
     denyIdentity: () => { identities = false; }, noRecipes: () => { empty = true; }, onCompute: (effect: () => unknown) => { computeHook = effect; },
     onRegistration: (effect: () => void) => { registrationHook = effect; }, onRetention: (effect: typeof retainHook) => { retainHook = effect; } };
 }
 
 test('absent training configuration creates no TRAIN schema or services and preserves cache and existing adapters', t => {
-  const f = fixture(t, null), before = f.db.prepare('SELECT name,sql FROM sqlite_master ORDER BY name').all();
+  const f = fixture(t, null, true), before = f.db.prepare('SELECT name,sql FROM sqlite_master ORDER BY name').all();
   const start = f.statements.length;
   const modules = createSourceAccountModules(f.db, f.lifecycle);
   assert.equal(modules.trainingFeedback, undefined); assert.equal(modules.adapters.length, 2);
@@ -153,7 +206,7 @@ test('equivalent declaration whitespace is accepted and witness needs no retenti
 });
 
 test('denied retention fails before TRAIN reads or writes and never calls registration', t => {
-  const f = fixture(t), api = f.bind(), before = f.dump(); f.denyRetention();
+  const f = fixture(t, actualTrainingSchema, true), api = f.bind(), before = f.dump(); f.denyRetention();
   const start = f.statements.length;
   assert.throws(() => api.read(f.actor), code('training_feedback_retention_unavailable'));
   assert.equal(f.statements.slice(start).some(sql => /feedback|progress_comparison|SELECT type,name,sql/.test(sql)), false);
@@ -179,13 +232,13 @@ test('manual completed sessions become persisted staged and transitive compariso
 
 test('false rule authority and null identity binding remain blocked without implicit qualification', t => {
   for (const denial of ['authority', 'identity'] as const) {
-    const f = fixture(t); f.seed(); if (denial === 'authority') f.denyAuthority(); else f.denyIdentity();
+    const f = fixture(t, actualTrainingSchema, false, 'seeded'); if (denial === 'authority') f.denyAuthority(); else f.denyIdentity();
     assert.ok(f.bind().read(f.actor).result.derivations.every(item => item.status === 'blocked'));
   }
 });
 
 test('fresh goals preserve stable current identity while old feedback bindings remain stale', t => {
-  const f = fixture(t), before = f.seed(), events = f.db.prepare('SELECT * FROM feedback_events ORDER BY sequence').all();
+  const f = fixture(t, actualTrainingSchema, false, 'seeded'), before = f.seededResult, events = f.db.prepare('SELECT * FROM feedback_events ORDER BY sequence').all();
   f.domain.patchDocument(f.actor.accountId, 'profile', { expectedRevision: 0, goals: ['New goal'] });
   const after = f.bind().read(f.actor);
   assert.equal(after.analysis.contextId, before.analysis.contextId); assert.equal(after.analysis.profileRevision, 1);
@@ -206,7 +259,7 @@ test('ambient transactions and wrong actor coordinates cannot reuse an admitted 
 });
 
 test('owned invalidation reuses its exact frame and commits only with the caller transaction', t => {
-  const f = fixture(t); f.seed(); const api = f.bind(), before = f.dump();
+  const f = fixture(t, actualTrainingSchema, true, 'seeded'); const api = f.bind(), before = f.dump();
   assert.throws(() => api.invalidateWithinWrite(f.actor, []), code('canonical_writer_unproved'));
   const keys = [{ kind: 'context', id: f.contextId() }] as const satisfies readonly FeedbackSourceKey[];
   const initial = f.statements.length;
@@ -233,7 +286,7 @@ test('registration throw, invalid registration and thenable callbacks never prod
 
 test('compute throw and thenable cannot be swallowed as a committed blocked projection', t => {
   for (const mode of ['throw', 'thenable'] as const) {
-    const f = fixture(t); f.prepareIdentities(); const api = f.bind(); api.mutate(f.actor, f.command('record'));
+    const f = fixture(t, actualTrainingSchema, false, 'recorded'); const api = f.bind();
     const command = f.command('confirm'), before = f.dump(), failure = new Error('Compute failed');
     if (mode === 'throw') f.onCompute(() => { throw failure; });
     else f.onCompute(() => ({ then() { throw new Error('Thenable must not be awaited'); } }));
@@ -244,7 +297,7 @@ test('compute throw and thenable cannot be swallowed as a committed blocked proj
 
 test('callback document drift and post-persistence retention or document changes roll back all TRAIN writes', t => {
   for (const mode of ['registration', 'compute', 'post-retention', 'post-document'] as const) {
-    const f = fixture(t); f.prepareIdentities(); const api = f.bind(); api.mutate(f.actor, f.command('record'));
+    const f = fixture(t, actualTrainingSchema, false, 'recorded'); const api = f.bind();
     const command = f.command('confirm'), before = f.dump(), profile = f.domain.document(f.actor.accountId, 'profile');
     if (mode === 'registration') f.onRegistration(() => { f.changeGoal(); });
     if (mode === 'compute') f.onCompute(() => { f.changeGoal(); });
@@ -306,7 +359,7 @@ test('retained feedback predicate is original-writer scoped and skips missing or
 
 
 test('source first-plan and actual retained TRAIN invalidation share one writer and roll back the saved receipt together', async t => {
-  const f = fixture(t); f.seed(); const api = f.bind(), before = f.dump();
+  const f = fixture(t, actualTrainingSchema, false, 'seeded'); const api = f.bind(), before = f.dump();
   f.db.transaction(() => {
     f.db.exec(sourcePrescriptionMigration.sql);
     f.db.prepare('INSERT INTO form_migrations VALUES(?,?,?)').run(19, hash(sourcePrescriptionMigration.sql), 'synthetic');

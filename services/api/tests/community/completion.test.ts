@@ -8,7 +8,9 @@ import { createCommunityExtensionRoutes } from '../../src/community/extension-ro
 import { createCommunityExtension } from '../../src/community/extension-service.js';
 import { featureBoardMigrationSql } from '../../src/community/board/migration.js';
 import { b4Fixture } from './b4-fixture.js';
-import { actor, bindings, eligibility } from './fixture.js';
+import { actor, bindings, eligibility, install as installCommunity, service } from './fixture.js';
+import { cloneMemoryDatabaseWithState } from '../template-db.js';
+import type { BatchAuthority, EnrollmentPreferences, ExtensionDependencies } from '../../src/community/extension-types.js';
 
 const policy = { version: 'synthetic-v1', rejectedTokens: ['badtoken'], allowedTokens: ['scunthorpe', 'notbadtoken'], directedProfanity: ['swear'] };
 test('local text policy rejects evasion and aggression without Scunthorpe false positives; safety quotes remain allowed', () => {
@@ -23,12 +25,47 @@ test('local text policy rejects evasion and aggression without Scunthorpe false 
 });
 
 function integrated() {
-  const f = b4Fixture(); f.db.exec(featureBoardMigrationSql);
+  const { db, state } = cloneMemoryDatabaseWithState('community-completion-integrated', mem => {
+    installCommunity(mem);
+    mem.exec(featureBoardMigrationSql);
+    const clock = { value: '2026-10-01T12:00:00.000Z' };
+    const community = service(mem, () => new Date(clock.value));
+    const a = actor(mem), b = actor(mem), c = actor(mem), outsider = actor(mem);
+    const group = community.createGroup(a, { name: 'Synthetic family', alias: 'Owner', membershipDisclosureAccepted: true }, 'create');
+    const people = [a, b, c, outsider, actor(mem), actor(mem)];
+    for (const person of people.slice(1)) {
+      const invited = community.issueInvitation(a, group.id, {}, randomUUID());
+      if (!invited.tokenAvailable) throw new Error('Expected one-time token');
+      community.joinInvitation(person, { token: invited.token, alias: 'Synthetic member', membershipDisclosureAccepted: true }, randomUUID());
+    }
+    mem.prepare("INSERT INTO community_group_policy VALUES(?,'matched','accountability',12,1,'community-v1',NULL)").run(group.id);
+    return { a, b, c, outsider, group, people };
+  });
+  const clock = { value: '2026-10-10T12:00:00.000Z' };
+  const now = () => new Date(clock.value);
+  const community = service(db, now);
+  const { a, b, c, outsider, group, people } = state;
+  const invite = () => {
+    const result = community.issueInvitation(a, group.id, {}, randomUUID());
+    if (!result.tokenAvailable) throw new Error('Expected one-time token');
+    return result;
+  };
+  const join = (person: typeof a, alias = 'Synthetic member') =>
+    community.joinInvitation(person, { token: invite().token, alias, membershipDisclosureAccepted: true }, randomUUID());
+  const batch: BatchAuthority = {
+    withEnrollmentWrite: <T>(effect: () => T): T => db.transaction(effect).immediate(),
+    current: accountId => ({ active: eligibility(db, accountId).status === 'eligible', eligibility: eligibility(db, accountId), exclusionRevision: 0 }),
+    snapshot: (_policy, intent, language) => ({ intent, language, exclusionsKnown: true, exclusionGeneration: 0, excludedPairs: [], candidates:
+      (db.prepare("SELECT * FROM community_match_enrollments WHERE state='queued' ORDER BY id LIMIT 501").all() as { id: string; account_id: string; revision: number; generation: number; queued_at: string; consent_at: string; preferences: string }[]).map(row => ({ enrollmentId: row.id, accountId: row.account_id, revision: row.revision, generation: row.generation, queuedAt: row.queued_at, consentAt: row.consent_at, eligible: true, exclusionRevision: 0, preferences: JSON.parse(row.preferences) as EnrollmentPreferences })) }),
+  };
   const text = createLocalTextModeration(policy);
-  const module = createCommunityIntegration({ db: f.db, now: f.now, lifecycle: bindings(f.db), subjectEligibility: id => eligibility(f.db, id),
+  const dependencies: ExtensionDependencies = { db, now, lifecycle: bindings(db), subjectEligibility: id => eligibility(db, id), accountCreatedAt: () => '2026-09-01T00:00:00.000Z',
+    textModeration: { policyVersion: 'community-v1', checkText: () => 'allowed' }, support: { qualified: true }, retention: { qualified: true }, assertRateLimit: () => {},
+    batch, moderation: { withReviewWrite: <T>(effect: () => T): T => db.transaction(effect).immediate(), assertReview: () => {}, assertAppealReview: () => {} } };
+  const extension = createCommunityExtension(dependencies);
+  const module = createCommunityIntegration({ db, now, lifecycle: bindings(db), subjectEligibility: id => eligibility(db, id),
     parent: { assertRateLimit: () => {} }, extension: { accountCreatedAt: () => '2026-09-01T00:00:00Z', textModeration: text.community, assertRateLimit: () => {} }, board: { textModeration: text.board } });
-  f.clock.value = '2026-10-10T12:00:00.000Z';
-  return { ...f, module };
+  return { db, clock, now, community, a, b, c, outsider, group, invite, join, extension, people, dependencies, batch, module };
 }
 function passFriend(f: ReturnType<typeof integrated>, sponsor = f.people[1]!) {
   const motion = f.module.extension.createMotion(sponsor, f.group.id, { kind: 'friend', expectedRevision: 1 }, randomUUID());

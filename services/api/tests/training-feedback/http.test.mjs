@@ -20,41 +20,62 @@ import { trainingFeedbackHttpLimits } from '../../src/training-feedback/request-
 
 const prefix = '/v1/training-feedback';
 const refs = [{ sourceId: 'synthetic-feedback', revision: '1', locator: 'http.test.mjs', qualification: 'Synthetic reported input; no clinical authority' }];
+let cachedTemplate = null;
+function cloneHttpTemplate() {
+  if (!cachedTemplate) {
+    const mem = new Database(':memory:');
+    try {
+      mem.pragma('foreign_keys = ON');
+      mem.transaction(() => {
+        for (const migration of composeAccountMigrations(activityMigration, communityMigration,
+          { extension: communityExtensionMigration, board: { version: featureBoardMigrationVersion, sql: featureBoardMigrationSql } })) mem.exec(migration.sql);
+        mem.exec(progressComparisonMigrationSql); mem.exec(feedbackMigrationSql);
+      })();
+      bindSuppressionAuthority(mem, { currentSequence: () => 0, lookup: () => null, reconcileRestore: () => 0,
+        recordDisable() { throw new Error('No synthetic suppression writer'); } });
+      const domain = new Domain(mem), writer = createCanonicalAccountWriter(mem);
+      const actors = ['primary', 'foreign'].map(id => {
+        mem.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,0,0)').run(id, id, `${id}@fixture.invalid`);
+        const accountId = domain.account(id, id);
+        mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,0,0)').run(id, id, `synthetic-${id}`, 8_000_000_000_000);
+        return { accountId, authUserId: id, sessionId: id, epoch: 0 };
+      });
+      const [actor, other] = actors;
+      mem.prepare('INSERT INTO exercises VALUES (?,?,0)').run('fixture-exercise', JSON.stringify({ id: 'fixture-exercise', name: 'Synthetic exercise', cues: [] }));
+      const planFor = owner => domain.createPlan(owner.accountId, { name: 'Fixture plan', minutes: 30,
+        items: [{ id: 'fixture-item', exerciseId: 'fixture-exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg: 10 }] });
+      const plan = planFor(actor), otherPlan = planFor(other);
+      const sessionFor = (owner, selectedPlan, reps) => {
+        const session = domain.startSession(owner.accountId, selectedPlan.id, selectedPlan.revision);
+        domain.createSet(owner.accountId, session.id, { occurrenceId: session.occurrences[0].id, expectedRevision: 1,
+          setNumber: 1, reps, weightKg: 10, status: 'confirmed' });
+        return domain.completeSession(owner.accountId, session.id, 2);
+      };
+      const sessions = [sessionFor(actor, plan, 5), sessionFor(actor, plan, 7)], foreignSession = sessionFor(other, otherPlan, 6);
+      const selections = { baseline: { kind: 'session', id: sessions[0].id, itemId: sessions[0].occurrences[0].id },
+        current: { kind: 'session', id: sessions[1].id, itemId: sessions[1].occurrences[0].id } };
+      const progress = createProgressComparisonService({ db: mem, domain, lifecycleControl: writer,
+        assertIdentityAllowed: candidate => writer.lifecycle.assertActive(candidate), assertPersistable: candidate => writer.lifecycle.assertActive(candidate),
+        comparisonBindingFor: () => null });
+      for (const [side, source] of Object.entries(selections)) progress.confirm(actor, `fixture-${side}`, { source,
+        expectedSourceRevision: domain.session(actor.accountId, source.id).revision, expectedBindingRevision: 0,
+        identity: { variantId: 'synthetic', equipmentId: 'synthetic', laterality: 'bilateral', loadBasis: 'total' },
+        provenance: { kind: 'user_reported' }, confirmed: true });
+      cachedTemplate = { snapshot: mem.serialize(), state: { actor, other, plan, sessions, foreignSession, selections } };
+    } finally {
+      mem.close();
+    }
+  }
+  const db = new Database(cachedTemplate.snapshot);
+  db.pragma('foreign_keys = ON');
+  return { db, state: structuredClone(cachedTemplate.state) };
+}
 function fixture(t) {
-  const db = new Database(':memory:'); t.after(() => db.close()); db.pragma('foreign_keys = ON');
-  for (const migration of composeAccountMigrations(activityMigration, communityMigration,
-    { extension: communityExtensionMigration, board: { version: featureBoardMigrationVersion, sql: featureBoardMigrationSql } })) db.exec(migration.sql);
-  db.exec(progressComparisonMigrationSql); db.exec(feedbackMigrationSql);
+  const { db, state } = cloneHttpTemplate(); t.after(() => db.close());
   bindSuppressionAuthority(db, { currentSequence: () => 0, lookup: () => null, reconcileRestore: () => 0,
     recordDisable() { throw new Error('No synthetic suppression writer'); } });
   const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
-  const actors = ['primary', 'foreign'].map(id => {
-    db.prepare('INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES (?,?,?,1,0,0)').run(id, id, `${id}@fixture.invalid`);
-    const accountId = domain.account(id, id);
-    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES (?,?,?,?,0,0)').run(id, id, `synthetic-${id}`, 8_000_000_000_000);
-    return { accountId, authUserId: id, sessionId: id, epoch: 0 };
-  });
-  const [actor, other] = actors;
-  db.prepare('INSERT INTO exercises VALUES (?,?,0)').run('fixture-exercise', JSON.stringify({ id: 'fixture-exercise', name: 'Synthetic exercise', cues: [] }));
-  const planFor = owner => domain.createPlan(owner.accountId, { name: 'Fixture plan', minutes: 30,
-    items: [{ id: 'fixture-item', exerciseId: 'fixture-exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg: 10 }] });
-  const plan = planFor(actor), otherPlan = planFor(other);
-  const sessionFor = (owner, selectedPlan, reps) => {
-    const session = domain.startSession(owner.accountId, selectedPlan.id, selectedPlan.revision);
-    domain.createSet(owner.accountId, session.id, { occurrenceId: session.occurrences[0].id, expectedRevision: 1,
-      setNumber: 1, reps, weightKg: 10, status: 'confirmed' });
-    return domain.completeSession(owner.accountId, session.id, 2);
-  };
-  const sessions = [sessionFor(actor, plan, 5), sessionFor(actor, plan, 7)], foreignSession = sessionFor(other, otherPlan, 6);
-  const selections = { baseline: { kind: 'session', id: sessions[0].id, itemId: sessions[0].occurrences[0].id },
-    current: { kind: 'session', id: sessions[1].id, itemId: sessions[1].occurrences[0].id } };
-  const progress = createProgressComparisonService({ db, domain, lifecycleControl: writer,
-    assertIdentityAllowed: candidate => writer.lifecycle.assertActive(candidate), assertPersistable: candidate => writer.lifecycle.assertActive(candidate),
-    comparisonBindingFor: () => null });
-  for (const [side, source] of Object.entries(selections)) progress.confirm(actor, `fixture-${side}`, { source,
-    expectedSourceRevision: domain.session(actor.accountId, source.id).revision, expectedBindingRevision: 0,
-    identity: { variantId: 'synthetic', equipmentId: 'synthetic', laterality: 'bilateral', loadBasis: 'total' },
-    provenance: { kind: 'user_reported' }, confirmed: true });
+  const { actor, other, plan, sessions, foreignSession, selections } = state;
   let retained = true, onRetain = () => {}, contextCalls = 0, onCapture = () => {}, principal = { ...actor };
   const training = createSourceAccountModules(db, writer.lifecycle, { domain, writer,
     registrationWithinWrite(candidate, current) {

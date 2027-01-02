@@ -53,7 +53,7 @@ function credential(f: Source26Fixture) {
 }
 
 test('closure selection is inert by default and rejects mixed storage, authority and provider bindings before open', async t => {
-  const f = source26Fixture(t);
+  const f = source26Fixture(t, 26, undefined, undefined, undefined, undefined, { sharedAuthority: true });
   const dbPath = join(f.main, 'unselected.sqlite');
   assert.equal(await openSourceClosureStorage({ dbPath, publicStagedLifecycleEnabled: true }), null);
   const base = { ...config(f), dbPath };
@@ -72,7 +72,7 @@ test('closure selection is inert by default and rejects mixed storage, authority
 });
 
 test('Source26 admission needs the already bound authority, full module set and independent generation', async t => {
-  const f = source26Fixture(t, 25);
+  const f = source26Fixture(t, 25, undefined, undefined, undefined, undefined, { sharedAuthority: true });
   const storage = await open(f);
   assert.equal(storage.migrationBackups.length, 1);
   assert.deepEqual(f.db.prepare('SELECT max(version) AS n FROM form_migrations').get(), { n: 26 });
@@ -105,7 +105,7 @@ test('an independent disable ahead of main cannot replay Body suppression or rec
 });
 
 test('a main-only disable cannot silently adopt an empty ledger', async t => {
-  const f = source26Fixture(t);
+  const f = source26Fixture(t, 26, undefined, undefined, undefined, undefined, { sharedAuthority: true });
   f.initiate();
   f.db.prepare("UPDATE account_lifecycle SET state='disabled',epoch=1,disabled_at_ms=?,suppression_seq=1 WHERE account_id=?")
     .run(f.now(), A.accountId);
@@ -165,7 +165,7 @@ test('password confirmation and secret status stay separate from internal restar
 });
 
 test('lost continuity holds a previously granted password confirmation before independent disable', async t => {
-  const f = source26Fixture(t);
+  const f = source26Fixture(t, 26, undefined, undefined, undefined, undefined, { sharedAuthority: true });
   credential(f);
   const storage = await open(f, true);
   const { writer, adapters } = installed(storage, f);

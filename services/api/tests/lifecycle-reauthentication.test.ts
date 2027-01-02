@@ -1,11 +1,14 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { hash } from '../src/storage.js';
 import { DomainError } from '../src/errors.js';
 import { buildAccountExport } from '../src/lifecycle/export.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
-import { source26Fixture, A, B, requestId } from './lifecycle-reauthentication-fixture.js';
+import { source26Fixture as baseSource26Fixture, A, B, requestId } from './lifecycle-reauthentication-fixture.js';
 import type { SourceActionVerify, SourceActionIssue } from '../src/lifecycle/types.js';
+
+const source26Fixture = (t: TestContext, isolateAuthority = false) =>
+  baseSource26Fixture(t, 26, undefined, undefined, undefined, undefined, { sharedAuthority: !isolateAuthority });
 
 const issue = { purpose: 'account_export', method: 'email_action_code', requestKey: 'email-one' } as const;
 const denied = (error: unknown) => error instanceof DomainError && /^action_(reauthentication|grant)_/.test(error.code);
@@ -199,7 +202,7 @@ test('export failure and post-commit revocation consume the proof without token 
 });
 
 test('v1 deletion rejects genuine contact grant and structurally forged source authority', async t => {
-  const f = source26Fixture(t); f.initiate(); const { result } = await grant(f, 'account_delete');
+  const f = source26Fixture(t, true); f.initiate(); const { result } = await grant(f, 'account_delete');
   assert.throws(() => f.source.lifecycle.confirm(A, requestId, { grant: result.grant, policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' }), denied);
   assert.throws(() => f.source.lifecycle.confirmSourceAction({} as never, A, requestId, result.grant), denied);
   assert.equal(f.authority.lookup(A.accountId), null);
@@ -263,12 +266,13 @@ test('actual per-account retained-challenge cap holds at128 without deleting his
 test('actual store budget-row cap holds before inserting an extra account budget or dispatch', async t => {
   const f = source26Fixture(t);
   f.db.transaction(() => {
-    const user = f.db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,1,1)');
-    const account = f.db.prepare('INSERT INTO form_accounts VALUES(?,?,?)');
-    const budget = f.db.prepare('INSERT INTO account_action_challenge_budgets VALUES(?,?,1,1,0,0,0,0,0,0,?)');
-    for (let i = 0; i < 10000; i++) {
-      const id = `capacity-${i}`; user.run(id, 'Synthetic capacity', `${id}@synthetic.invalid`); account.run(id, id, 'synthetic'); budget.run(id, id, f.now());
-    }
+    f.db.exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<9999)
+      INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt)
+      SELECT 'capacity-'||i,'Synthetic capacity','capacity-'||i||'@synthetic.invalid',1,1,1 FROM n`);
+    f.db.exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<9999)
+      INSERT INTO form_accounts SELECT 'capacity-'||i,'capacity-'||i,'synthetic' FROM n`);
+    f.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<9999)
+      INSERT INTO account_action_challenge_budgets SELECT 'capacity-'||i,'capacity-'||i,1,1,0,0,0,0,0,0,? FROM n`).run(f.now());
   }).immediate();
   await assert.rejects(f.source.issueChallenge(A, issue), denied); assert.equal(f.sends(), 0);
   assert.equal((f.db.prepare('SELECT count(*) n FROM account_action_challenge_budgets').get() as { n: number }).n, 10000);

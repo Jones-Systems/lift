@@ -71,7 +71,7 @@ async function seedClosureUser(f: Source26Fixture): Promise<User> {
 }
 
 test('selecting Source26 alone leaves both authenticated initiation and receipt lookup disabled', async t => {
-  const f = source26Fixture(t);
+  const f = source26Fixture(t, 26, undefined, undefined, undefined, undefined, { sharedAuthority: true });
   const user = await seedClosureUser(f);
   await withServer(f, {}, async server => {
     const settings = await request(server, '/v1/me/settings', user);
@@ -115,7 +115,7 @@ test('opted-in Source26 revokes the signed session and recovers the pending rece
 });
 
 test('lost Source26 continuity blocks HTTP writes before suppression but preserves receipt-only status', async t => {
-  const f = source26Fixture(t);
+  const f = source26Fixture(t, 26, undefined, undefined, undefined, undefined, { sharedAuthority: true });
   const user = await seedClosureUser(f);
   await withServer(f, enabled, async server => {
     const initiate = () => request(server, '/v1/me/deletion-requests', user, 'POST', intent, 'closure');
