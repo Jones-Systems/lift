@@ -1,0 +1,396 @@
+{
+  "code": "FA4",
+  "new": true,
+  "title": "See yourself",
+  "state": "ready",
+  "style": "standard",
+  "news": "New: tell Coach one calf or thigh is sore and it asks a short question first. “Yes” and “Not sure” open when to get help. A clear “No” stays calm.",
+  "choices": [
+    {
+      "id": "beside",
+      "what": "Left always sits right beside your right",
+      "part": "layout"
+    },
+    {
+      "id": "pick-picture",
+      "what": "You pick the picture that looks like you",
+      "part": "idea"
+    },
+    {
+      "id": "camera-two-ways",
+      "what": "With your camera or without it, switched at any step",
+      "part": "idea"
+    },
+    {
+      "id": "then-now",
+      "what": "Five weeks on, you slide between then and now",
+      "part": "idea"
+    }
+  ],
+  "summary": "You see your left beside your right, with your own camera or without it, and you say what you see.",
+  "placeholders": true,
+  "changes": [
+    "After first launch there are two equal ways in: find your starting point, or start easy.",
+    "Left and right sit next to each other on every check. You pick the picture that looks like you, or measure with your own tape.",
+    "Standing on one leg is only asked of someone who says they haven’t fallen or felt unsteady in the past year. A warning sign makes every workout wait.",
+    "The camera is your choice and can be switched at any step. It counts one thing, getting up from a chair, and you can fix it. Everything else you say yourself.",
+    "“Something hurts” stays in view while you move, and one tap skips a check.",
+    "The results lead with where each exercise starts. Nothing in the plan changes until you say so, and Undo puts it back.",
+    "The body scan is optional, asks your height first, gives two ranges, can give no result, and changes nothing in the plan.",
+    "All seven checks are kept here on purpose, to compare with the short set. Every result, clip and length is made up. No camera opens, nobody has been timed, and no clinician or trainer has approved the checks or the draft lessons."
+  ],
+  "screens": [
+    {
+      "title": "First launch, then the hand-over",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=first"
+    },
+    {
+      "title": "How would you like to start?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start"
+    },
+    {
+      "title": "Are you feeling well?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before"
+    },
+    {
+      "title": "Fallen or unsteady in the past year?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=steady"
+    },
+    {
+      "title": "Does anything hurt?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=hurts&where=knee"
+    },
+    {
+      "title": "What to have nearby",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=near&state=ready"
+    },
+    {
+      "title": "What to have nearby, without standing on one leg",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-before&step=near&state=unsteady"
+    },
+    {
+      "title": "With the camera or without it",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-way&state=ready"
+    },
+    {
+      "title": "Stand the phone up once",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-camera&state=ready"
+    },
+    {
+      "title": "Step into the shape",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-camera&step=step&state=ready"
+    },
+    {
+      "title": "We can’t see your feet",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-camera&step=feet&state=ready"
+    },
+    {
+      "title": "We can see all of you",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-camera&step=good&state=ready"
+    },
+    {
+      "title": "Arms overhead",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=shoulders&state=ready"
+    },
+    {
+      "title": "Arms overhead: how",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=shoulders&step=do&state=ready"
+    },
+    {
+      "title": "Arms overhead: pick your left",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=shoulders&step=answer&state=ready"
+    },
+    {
+      "title": "Knee up",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&state=ready"
+    },
+    {
+      "title": "Knee up: your left side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=do&side=left&state=ready"
+    },
+    {
+      "title": "Knee up: your right side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=do&side=right&state=ready"
+    },
+    {
+      "title": "Knee up: pick your right",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=answer&left=level&state=ready"
+    },
+    {
+      "title": "Knee to the wall",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&state=ready"
+    },
+    {
+      "title": "Knee to the wall: your left side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=do&side=left&state=ready"
+    },
+    {
+      "title": "Knee to the wall: pick your left",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=answer&state=ready"
+    },
+    {
+      "title": "Knee to the wall: both sides",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=answer&left=fist&right=fingers&state=ready"
+    },
+    {
+      "title": "Knee to the wall: with a tape measure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=tape&state=ready"
+    },
+    {
+      "title": "How was that?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=after&left=fist&right=fingers&state=ready"
+    },
+    {
+      "title": "Stand on one leg",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&state=ready"
+    },
+    {
+      "title": "Stand on one leg: how",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=do&side=left&state=ready"
+    },
+    {
+      "title": "Stand on one leg: counting",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=hold&sec=6&side=left&state=ready"
+    },
+    {
+      "title": "Stand on one leg: done",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=hold&sec=10&ended=1&state=ready"
+    },
+    {
+      "title": "Stand on one leg: both sides",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=answer&state=done"
+    },
+    {
+      "title": "Stand on one leg, left out",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&state=unsteady"
+    },
+    {
+      "title": "Up from a chair",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&state=ready"
+    },
+    {
+      "title": "Up from a chair: how",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=do&state=ready"
+    },
+    {
+      "title": "Up from a chair: how many",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=answer&state=ready"
+    },
+    {
+      "title": "Up from a chair: hands",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=hands&state=ready"
+    },
+    {
+      "title": "Up from a chair: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=effort&state=ready"
+    },
+    {
+      "title": "Up from a chair: how was that?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=after&state=ready"
+    },
+    {
+      "title": "Push-up at a counter",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=pushup&state=ready"
+    },
+    {
+      "title": "Push-up: how many",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=pushup&step=answer&state=ready"
+    },
+    {
+      "title": "Side hold",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=side&state=ready"
+    },
+    {
+      "title": "Side hold: how",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=side&step=do&side=left&state=ready"
+    },
+    {
+      "title": "Side hold: counting",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=side&step=hold&sec=12&side=left&state=ready"
+    },
+    {
+      "title": "Side hold: both sides",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=side&step=answer&state=done"
+    },
+    {
+      "title": "Side hold at a wall, when the floor is hard",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=side&state=limits"
+    },
+    {
+      "title": "Camera: save a clip",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=do&side=left&state=camera"
+    },
+    {
+      "title": "Camera: filming",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=hold&sec=4&side=left&state=camera"
+    },
+    {
+      "title": "Camera: see both sides",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=look&state=camera"
+    },
+    {
+      "title": "Camera: say what you see",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=answer&state=camera"
+    },
+    {
+      "title": "Camera: seconds are yours to say",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=balance&step=answer&state=filmed"
+    },
+    {
+      "title": "Camera: a count to check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=chair&step=answer&state=camera"
+    },
+    {
+      "title": "Camera: it couldn’t see me",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=unseen&state=camera"
+    },
+    {
+      "title": "An easier way",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=easier&state=ready"
+    },
+    {
+      "title": "Where did it hurt?",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=where&where=knee&state=ready"
+    },
+    {
+      "title": "Left alone",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=ankles&step=alone&where=knee&state=ready"
+    },
+    {
+      "title": "Today, to pick up again",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=today&state=part"
+    },
+    {
+      "title": "Pick up where you stopped",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start&state=part"
+    },
+    {
+      "title": "After feeling unwell",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start&state=unwell"
+    },
+    {
+      "title": "When someone has to be seen first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start&state=hold"
+    },
+    {
+      "title": "After a warning sign",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-start&state=warned"
+    },
+    {
+      "title": "Dizzy or unwell during a check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-do&id=hips&step=signs&state=ready"
+    },
+    {
+      "title": "Where you start, left beside right",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=done"
+    },
+    {
+      "title": "Where you start, filmed",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=filmed"
+    },
+    {
+      "title": "Not sure about some",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=unsure"
+    },
+    {
+      "title": "The camera missed one",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=unseen"
+    },
+    {
+      "title": "One left out, and why",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&id=balance&state=unsteady"
+    },
+    {
+      "title": "Measured with a tape",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&id=ankles&state=measured"
+    },
+    {
+      "title": "Nothing known yet",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-seen&state=none"
+    },
+    {
+      "title": "One check, close up",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-one&id=ankles&state=done"
+    },
+    {
+      "title": "What it changes",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-plan&state=done"
+    },
+    {
+      "title": "When nothing is known",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-plan&state=none"
+    },
+    {
+      "title": "Hands helped",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-plan&state=gentle"
+    },
+    {
+      "title": "How the plan changed",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-plan&state=applied"
+    },
+    {
+      "title": "What’s next",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-next&state=applied"
+    },
+    {
+      "title": "The next check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-again&state=applied"
+    },
+    {
+      "title": "Then and now",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-then&state=applied"
+    },
+    {
+      "title": "Body scan: two photos",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&state=applied"
+    },
+    {
+      "title": "Body scan: your height first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=height&state=applied"
+    },
+    {
+      "title": "Body scan: face the phone",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=front&state=applied"
+    },
+    {
+      "title": "Body scan: turn to the side",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=side&state=applied"
+    },
+    {
+      "title": "Body scan: your two lengths",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=result&state=applied"
+    },
+    {
+      "title": "Body scan: mark your reach",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=wall&state=applied"
+    },
+    {
+      "title": "Body scan: no result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-scan&step=none&state=applied"
+    },
+    {
+      "title": "Your clips",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=check-clips&state=filmed"
+    },
+    {
+      "title": "Plan, with the next check",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=plan&state=applied"
+    },
+    {
+      "title": "Progress, with every pair",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=progress&state=applied"
+    },
+    {
+      "title": "A short lesson, from your result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=lesson&state=applied&lesson=ankles&from=check&saw=You%20saw%20that%20your%20left%20knee%20reached%20the%20wall%20from%20further%20back%20than%20your%20right."
+    },
+    {
+      "title": "A short lesson, from its own question",
+      "path": "?gallery=1&page=first-check&chrome=0&v=4&at=lesson&state=applied&lesson=lineup"
+    }
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  }
+}

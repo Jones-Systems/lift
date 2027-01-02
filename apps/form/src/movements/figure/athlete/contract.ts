@@ -28,6 +28,10 @@ export type Clip = {
   azimuth: number;
   /** Deterministic, continuous over a complete normalized cycle. */
   pose: (phase: number) => Pose;
+  /** The movement whose hands, feet and furniture it shares, when it is a variation of one. */
+  like?: string;
+  /** Shown by the person who does this movement, instead of its own. */
+  shownBy?: string;
 };
 export type AthleteProps = {
   movement: Movement;

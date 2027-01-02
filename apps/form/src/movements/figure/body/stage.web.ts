@@ -279,7 +279,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
     const { track, id } = scene, prior = old ? leaving : row;
     const draw = (mesh: Mesh, m: Float32Array) => { gl.uniformMatrix4fv(p.u('uM'), false, m); gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0); };
     const g = grown, [px, , pz] = track.prop?.center ?? [0, 0, 0];
-    if (track.prop) draw(thing('prop/' + id, () => furniture(id, track.prop!)), g === 1 ? still : new Float32Array([g, 0, 0, 0, 0, g, 0, 0, 0, 0, g, 0, px * (1 - g), 0, pz * (1 - g), 1]));
+    if (track.prop) draw(thing(`prop/${id}/${track.prop.center}`, () => furniture(id, track.prop!)), g === 1 ? still : new Float32Array([g, 0, 0, 0, 0, g, 0, 0, 0, 0, g, 0, px * (1 - g), 0, pz * (1 - g), 1]));
     const big = id === 'goblet-squat' || id === 'overhead-triceps' || id === 'suitcase-carry';
     for (let b = 0; b < track.bells; b += 1) {
       const o = (old ? 0 : track.bones * STRIDE) + b * 6, x = norm([prior[o + 3], prior[o + 4], prior[o + 5]]), hint = Math.abs(x[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];
