@@ -1,0 +1,88 @@
+// What every step stands on: the line of time, one short line of words, the large person, and one thing to tap. No cards.
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { lift } from '../../daylight/shared/tokens';
+import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from '../../whole/kit';
+import { makeStyles, size, space, useLook } from '../../whole/look';
+import { useSpot } from '../../whole/place';
+import type { Check } from '../checks';
+import { at, floor, sized, time } from './tokens';
+
+type Props = {
+  testID: string; /** What kind of check this is, which colors the floor. */ wash?: Check['kind']; onBack?: () => void; /** A quiet word at the top right. */ end?: { label: string; onPress: () => void; testID?: string }; /** Beside Back: how far along. */ beside?: string;
+  /** The line of time, under the top row. */ line?: ReactNode; kicker?: string; /** The one line. */ say: string; /** A whole sentence, so a size smaller. */ sentence?: boolean; more?: string; /** Takes the place of the words. */ count?: ReactNode;
+  /** The person. Omitted, the words take the room. */ person?: ReactNode; /** Lying down takes less height. */ flat?: boolean; /** Small, to leave room for answers. */ aside?: boolean; /** In the corner of the person's room. */ corner?: ReactNode;
+  children?: ReactNode; /** Always in reach at the bottom. */ foot?: ReactNode; /** A second, quieter way on. With large text it scrolls, so the person keeps their room. */ also?: ReactNode; /** With large text everything scrolls, so nothing can be agreed to unread. */ flow?: boolean; /** Changes when the words do, so they arrive again. */ beat?: string;
+};
+export function Scene({ testID, wash = 'strength', onBack, end, beside, line, kicker, say, sentence, more, count, person, flat, aside, corner, children, foot: pinned, also, flow, beat }: Props) {
+  const styles = useStyles(), { scale, short, calm, roomy, width } = useLook(), { height } = useWindowDimensions(), { top, bottom } = useSpot(), scroll = useRef<ScrollView>(null);
+  const loose = flow && (roomy || short), foot = loose ? null : pinned;
+  const [room, setRoom] = useState<{ y: number; h: number } | null>(null), tall = Math.min(width * (flat ? at.flat : at.tall), height * (short ? 0.5 : 0.56));
+  const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
+  const placed = (e: LayoutChangeEvent) => { const { y, height: h } = e.nativeEvent.layout; setRoom((was) => (was && Math.abs(was.y - y) < 1 && Math.abs(was.h - h) < 1 ? was : { y, h })); };
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [beat]);
+  return <View testID={testID} style={styles.all}>
+    <Floor of={wash} />
+    <View style={[styles.top, { paddingTop: top }]}>
+      <View style={styles.bar}>{onBack ? <IconButton bare icon="chevron-left" label="Back" testID="check-back" onPress={onBack} /> : <View style={styles.gap} />}
+        <Txt role="bodyStrong" tone="soft" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.beside}>{beside ?? ''}</Txt>
+        {end ? <Tap testID={end.testID ?? 'check-stop'} onPress={end.onPress} style={styles.end}><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{end.label}</Txt></Tap> : <View style={styles.gap} />}</View>
+      {line}
+    </View>
+    <ScrollView ref={scroll} testID={`${testID}-scroll`} style={styles.fill} contentContainerStyle={[styles.in, { paddingBottom: foot ? space.s8 : bottom + space.s8 }]} keyboardShouldPersistTaps="handled">
+      {person ? <Stand room={room} tall={tall} calm={calm}>{person}</Stand> : null}
+      <Arrive key={beat} rise={8} style={styles.words}>
+        {kicker ? <Txt role="bodyStrong" tone="action" style={sized('kicker', scale)}>{kicker}</Txt> : null}
+        {count}
+        {count ? null : <Txt role="display" accessibilityRole="header" accessibilityLiveRegion="polite" testID="check-say" style={head}>{say}</Txt>}
+        {more ? <Txt tone="soft" style={sized(short ? 'moreShort' : 'more', scale)}>{more}</Txt> : null}
+      </Arrive>
+      {person ? <View pointerEvents="box-none" onLayout={placed} style={[styles.room, { minHeight: least }]}>{corner ? <View style={styles.corner}>{corner}</View> : null}</View> : null}
+      {children || loose || (also && roomy) ? <View style={[styles.under, person ? null : styles.underAlone]}>{children}{loose ? pinned : null}{loose || roomy ? also : null}</View> : null}
+    </ScrollView>
+    {foot ? <View style={[styles.foot, { paddingBottom: bottom }]}>{foot}{roomy ? null : also}</View> : null}
+  </View>;
+}
+/** White where the words are, and a clear soft color where the person stands. */
+function Floor({ of }: { of: Check['kind'] }) {
+  const { c } = useLook(), id = useId().replace(/[^a-zA-Z0-9]/g, ''), [pale, full] = floor[of];
+  return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" preserveAspectRatio="none">
+    <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0.16" stopColor={c.panel} /><Stop offset="0.52" stopColor={pale} /><Stop offset="1" stopColor={full} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg></View>;
+}
+/** The person's place. It is drawn once at its largest and only moves and shrinks, so they never blink between steps. */
+function Stand({ room, tall, calm, children }: { room: { y: number; h: number } | null; tall: number; calm: boolean; children: ReactNode }) {
+  const [y] = useState(() => new Animated.Value(0)), [by] = useState(() => new Animated.Value(1)), placed = useRef(false), styles = useStyles();
+  const k = room ? Math.min(1, (room.h + at.under) / tall) : 1, to = room ? room.y + room.h - tall / 2 - (tall * k) / 2 + at.under : 0;
+  useEffect(() => {
+    if (!room) return undefined; const first = !placed.current; placed.current = true;
+    if (first || calm) { y.setValue(to); by.setValue(k); return undefined; }
+    const how = { duration: time.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }, run = Animated.parallel([Animated.timing(y, { toValue: to, ...how }), Animated.timing(by, { toValue: k, ...how })]); run.start(); return () => run.stop();
+  }, [room, to, k, calm, y, by]);
+  return <Animated.View pointerEvents="none" style={[styles.stand, { height: tall, opacity: room ? 1 : 0, transform: [{ translateY: y }, { scale: by }] }]}>{children}</Animated.View>;
+}
+
+/* ---------------- what someone taps ---------------- */
+
+/** One answer: large, rounded, white on the soft floor. */
+export function Pick({ label, sub, onPress, testID, on, sign, icon, quiet }: { label: string; sub?: string; onPress: () => void; testID?: string; on?: boolean; /** A small drawing of what it means. */ sign?: ReactNode; icon?: IconName; /** As normal an answer, said more softly. */ quiet?: boolean }) {
+  const styles = useStyles(), { scale } = useLook();
+  return <Tap testID={testID} label={[label, sub].filter(Boolean).join('. ')} chosen={on} onPress={onPress} down={styles.down} style={[styles.pick, quiet && styles.quiet, on && styles.on]}>{sign ?? (icon ? <Icon name={icon} tone="action" /> : null)}<View style={styles.grow}><Txt role="bodyStrong" style={sized('pick', scale)}>{label}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{on ? <Icon name="check" tone="action" /> : null}</Tap>;
+}
+/** The one green action. `big` can be hit without looking. */
+export function Main({ label, onPress, testID = 'check-main', big, icon, spoken }: { label: string; onPress: () => void; testID?: string; big?: boolean; icon?: IconName; spoken?: string }) {
+  const styles = useStyles(), { scale } = useLook(); if (big) return <Tap label={spoken ?? label} testID={testID} onPress={onPress} down={styles.mainDown} style={styles.big}>{icon ? <Icon name={icon} tone="onAction" /> : null}<Txt role="display" tone="onAction" style={sized('end', scale)}>{label}</Txt></Tap>;
+  return <Button label={label} spoken={spoken} icon={icon} testID={testID} onPress={onPress} style={styles.main} />;
+}
+export const Under = ({ children }: { children: ReactNode }) => <View style={useStyles().stack}>{children}</View>;
+
+const useStyles = makeStyles(({ c, short, roomy }) => ({
+  all: { flex: 1, backgroundColor: c.panel }, fill: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, stack: { gap: short ? space.s8 : space.s12 },
+  top: { paddingHorizontal: size.gutter - space.s8, gap: space.s4, paddingBottom: space.s4 }, bar: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: size.target }, gap: { width: size.target, height: size.target }, beside: { flex: 1 },
+  end: { ...at.stop, backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center', marginRight: space.s8 },
+  in: { flexGrow: 1 }, words: { paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s12, gap: short ? space.s4 : space.s8 }, room: { marginTop: space.s8, flexGrow: 1, flexShrink: 0, flexBasis: 0 }, corner: { position: 'absolute', right: size.gutter, top: space.s8 },
+  stand: { position: 'absolute', left: 0, right: 0, top: 0 }, under: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: short ? space.s8 : space.s12 }, underAlone: { paddingTop: space.s24 },
+  foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: space.s8 },
+  pick: { ...(short ? at.pickShort : at.pick), paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12, backgroundColor: c.panel, ...lift.low }, quiet: at.clear, on: { backgroundColor: c.chosen }, down: { backgroundColor: c.quietDown },
+  main: { ...at.main, alignSelf: 'stretch' }, mainDown: { backgroundColor: c.actionDown }, big: { ...(short && !roomy ? at.bigShort : at.big), backgroundColor: c.action, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s12, paddingHorizontal: space.s16 },
+}));
