@@ -80,6 +80,25 @@ describe('a set whose bottom the camera could not follow', () => {
     expect(review.saveInput!.summary.avgEccentricSec).toBeCloseTo(others.reduce((a, b) => a + b) / others.length, 1);
   });
 
+  test('has no overall score, says so, and is saved without one', async () => {
+    const review = reviewFromInput(hidden, { captureMode: 'post_clip' });
+    expect(review.scores).toMatchObject({ overall: null, depth: null, rom: null });
+    expect(review.scores.tempo).not.toBeNull();
+    expect(review.saveBlocked).toBeNull();
+    const saved = record('partial', review.saveInput!);
+    expect(saved.capability.overallScore).toBeNull();
+    expect(badgeText(saved)).toBe(`Form check · ${saved.summary.repCount} reps`);
+    for (const shown of [review, reviewFromRecord(saved)]) {
+      await render(<MovementReviewView review={shown} store={null} />);
+      expect(screen.getByTestId('movement-no-overall')).toBeTruthy();
+      expect(screen.getByTestId('movement-scores-overall').props.accessibilityLabel).toBe(`${MC.scores.overall}: ${MC.notMeasured}`);
+      await cleanup();
+    }
+    await render(<MovementReviewView review={reviewFromInput(clear, { captureMode: 'post_clip' })} store={null} />);
+    expect(screen.queryByTestId('movement-no-overall')).toBeNull();
+    await cleanup();
+  });
+
   test('the screen lists it where the findings go', async () => {
     await render(<MovementReviewView review={reviewFromInput(hidden, { captureMode: 'post_clip' })} store={null} />);
     expect(screen.queryByText(MC.noIssues)).toBeNull();
@@ -266,7 +285,7 @@ describe('a live set with no replay recording', () => {
     expect(input.summary.validFrameRatio).toBe(1);
     expect(input.captureProtocol).toMatchObject({ cameraView: 'side', trackerMode: 'pose_only', plateCalibrated: false, plateDiameterMm: null });
     expect(input.captureProtocol.protocolFingerprint).toMatch(FINGERPRINT);
-    expect(input.captureProtocol.protocolFingerprint).toBe('v1.3-live.squat.side.none.body_scan.2-3.p0');
+    expect(input.captureProtocol.protocolFingerprint).toBe('v1.4-live.squat.side.none.body_scan.2-3.p0');
     expect(input.reps.map(r => [r.repIndex, r.status])).toEqual([[1, 'pass'], [2, 'warn']]);
     expect(input.critique.issues).toEqual([expect.objectContaining({ code: 'target_zone', severity: 'medium', reps: [2] })]);
     expect(input.critique.strengths.length).toBeGreaterThan(0);
@@ -305,10 +324,17 @@ describe('a live set with no replay recording', () => {
     const review = reviewFromLiveSummary(liveOnly('squat', calibration, reps, { velocityLossFraction: 0.09 }), { proportionAdjusted: false });
     const input = review.saveInput!;
     expect(input.captureProtocol).toMatchObject({ plateCalibrated: true, plateDiameterMm: 450, trackerMode: 'pose_and_plate' });
-    expect(input.captureProtocol.protocolFingerprint).toBe('v1.3-live.squat.side.none.reference.2-3.p450');
+    expect(input.captureProtocol.protocolFingerprint).toBe('v1.4-live.squat.side.none.reference.2-3.p450');
     expect(input.summary).toMatchObject({ maxHorizontalDriftCm: 6, meanConcentricVelocityMs: 0.53, velocityLossPct: 9 });
     expect(input.reps.map(r => [r.horizontalDriftCm, r.meanVelocityMs])).toEqual([[4, 0.55], [6, 0.5]]);
     expect(record('live-calibrated', input).captureProtocol.plateDiameterMm).toBe(450);
+  });
+
+  test('a live set missing a part has no overall score and can still be saved', () => {
+    const review = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0), liveRep(1, { maxHipDeg: null })]), { proportionAdjusted: false });
+    expect(review.scores).toMatchObject({ overall: null, rom: null });
+    expect(review.scores.depth).not.toBeNull();
+    expect(record('live-partial', review.saveInput!).capability.overallScore).toBeNull();
   });
 
   test('no completed rep, or too little of the person seen, abstains and cannot be saved', () => {
@@ -371,7 +397,7 @@ test('fifty newer checks of another lift do not hide this lift’s range score o
   const others = Array.from({ length: 50 }, (_, i) => ({ ...squat, id: `b-${i}`, createdAt: `2026-12-16T09:00:${String(i).padStart(2, '0')}.000Z`,
     exerciseKind: 'bench_press' as const }));
   const trend = { status: 'insufficient_history', sampleCount: 1, latest: 80, baseline: null, deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null };
-  const { store } = fakeStore([squat, ...others], decodeMovementCapabilities({
+  const capabilities = decodeMovementCapabilities({
     schema: 'form.movement-capabilities/v1', generatedAt: '2026-12-16T12:00:00.000Z', window: { assessmentCount: 51, limit: 200, truncated: false },
     exercises: [{ exerciseKind: 'squat', assessmentCount: 1, latestAt: squat.createdAt,
       comparability: { status: 'single_protocol', currentProtocolFingerprint: 'p1', comparableAssessmentCount: 1, excludedAssessmentCount: 0 },
@@ -381,7 +407,8 @@ test('fifty newer checks of another lift do not hide this lift’s range score o
           .map(name => [name, trend])),
         velocity: { status: 'uncalibrated', sampleCount: 0 },
         faults: { counts: { recurring: 0, resolved: 0, new: 0 }, recurring: [], resolved: [], new: [] } }] }],
-  }));
+  });
+  const { store } = fakeStore([squat, ...others], capabilities);
   // The server answers with the newest first and never more than the limit.
   const all = store.listMovementAssessments.getMockImplementation()!;
   store.listMovementAssessments.mockImplementation(async filters => ({ items: [...(await all(filters)).items]
@@ -390,6 +417,15 @@ test('fifty newer checks of another lift do not hide this lift’s range score o
   await act(async () => {});
   expect(screen.getByTestId('movement-recent-a-1')).toBeTruthy();
   expect(within(screen.getByTestId('movement-capability-squat-scores-rom')).getByText(String(squat.capability.romScore))).toBeTruthy();
+  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('80');
+  await cleanup();
+
+  // The newest check has no overall score: the last one that did isn't shown in its place.
+  const unscored = fakeStore([{ ...squat, capability: { ...squat.capability, overallScore: null } }], capabilities);
+  await render(<MovementCapabilitiesSection ports={ports({ assessments: unscored.store })} />);
+  await act(async () => {});
+  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('—');
+  expect(screen.getByTestId('movement-capability-squat-delta').props.children).toBe(MC.noOverallLast);
   await cleanup();
 });
 

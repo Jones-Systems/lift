@@ -65,7 +65,13 @@ function parseStored<T>(text: string | null): T {
   try { return JSON.parse(text ?? 'null') as T; } catch { throw corrupt(); }
 }
 
-// The installed decoder rejects extra keys even inside a rep or the capture protocol.
+/** What an installed app would have scored this set itself: the average of the parts it has. */
+function averageOfParts({ depthConsistency, tempoControl, barPathEfficiency, romScore }: MovementAssessmentInput['capability']): number {
+  const parts = [depthConsistency, tempoControl, barPathEfficiency, romScore].filter(part => part !== null);
+  return Math.round(parts.reduce((sum, part) => sum + part, 0) / parts.length);
+}
+
+// The installed decoder rejects extra keys even inside a rep or the capture protocol, and a null overall score.
 function splitAssessment(input: MovementAssessmentInput) {
   const { aspectRatio, ...captureProtocol } = input.captureProtocol;
   const { totalRepCount, avgBottomElbowAngleDeg, ...summary } = input.summary;
@@ -74,14 +80,16 @@ function splitAssessment(input: MovementAssessmentInput) {
     if (bottomElbowAngleDeg != null) elbowAngles[rep.repIndex] = bottomElbowAngleDeg;
     return rep;
   });
-  const review = aspectRatio == null && totalRepCount == null && avgBottomElbowAngleDeg == null && !Object.keys(elbowAngles).length
-    ? null : { aspectRatio, totalRepCount, avgBottomElbowAngleDeg, elbowAngles };
-  return { legacy: { ...input, captureProtocol, summary, reps }, review };
+  const overallMissing = input.capability.overallScore === null || undefined;
+  const capability = overallMissing ? { ...input.capability, overallScore: averageOfParts(input.capability) } : input.capability;
+  const review = aspectRatio == null && totalRepCount == null && avgBottomElbowAngleDeg == null && !overallMissing && !Object.keys(elbowAngles).length
+    ? null : { aspectRatio, totalRepCount, avgBottomElbowAngleDeg, elbowAngles, overallMissing };
+  return { legacy: { ...input, captureProtocol, summary, reps, capability }, review };
 }
 type StoredReview = NonNullable<ReturnType<typeof splitAssessment>['review']>;
 
 function recordOf(row: StoredRow, detailed: boolean): MovementAssessmentRecord {
-  const input = parseStored<MovementAssessmentInput>(row.assessment);
+  const input = parseStored<MovementAssessmentInput & Pick<MovementAssessmentRecord, 'capability'>>(row.assessment);
   const identity = { id: row.id, accountId: row.account_id, createdAt: row.created_at };
   // Pre-existing rows can already contain the clip shape.
   if (!detailed) return { ...identity, ...splitAssessment(input).legacy };
@@ -90,6 +98,7 @@ function recordOf(row: StoredRow, detailed: boolean): MovementAssessmentRecord {
     if (review.aspectRatio != null) input.captureProtocol.aspectRatio = review.aspectRatio;
     if (review.totalRepCount != null) input.summary.totalRepCount = review.totalRepCount;
     if (review.avgBottomElbowAngleDeg != null) input.summary.avgBottomElbowAngleDeg = review.avgBottomElbowAngleDeg;
+    if (review.overallMissing) input.capability.overallMissing = true;
     for (const rep of input.reps) {
       const angle = review.elbowAngles[rep.repIndex];
       if (angle != null) rep.bottomElbowAngleDeg = angle;
@@ -149,7 +158,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
       }
       const input = parsed.data;
       // The shape-aware client verifies the full receipt. It retries this refusal without shape under the same key.
-      if (!detailed && input.captureProtocol.aspectRatio !== undefined) throw new DomainError(422, 'movement_assessment_invalid_input');
+      if (!detailed && (input.captureProtocol.aspectRatio !== undefined || input.capability.overallScore === null)) throw new DomainError(422, 'movement_assessment_invalid_input');
       // Treat a missing measurement and an explicit null alike in both the receipt and the stored JSON.
       if (input.summary.avgBottomElbowAngleDeg === null) delete input.summary.avgBottomElbowAngleDeg;
       for (const rep of input.reps) if (rep.bottomElbowAngleDeg === null) delete rep.bottomElbowAngleDeg;
@@ -198,15 +207,16 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
       const found = db.prepare(`SELECT id, exercise_kind AS exerciseKind, created_at AS createdAt,
         json_extract(assessment,'$.captureMode') AS captureMode, json_extract(assessment,'$.captureProtocol') AS captureProtocol,
         json_extract(assessment,'$.summary') AS summary, json_extract(assessment,'$.capability') AS capability,
-        json_extract(assessment,'$.critique') AS critique
+        json_extract(assessment,'$.critique') AS critique,
+        ${hasReviewColumn() ? "json_extract(review_json,'$.overallMissing')" : 'NULL'} AS overallMissing
         FROM movement_assessments WHERE ${where.join(' AND ')} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-        .all(...values, MOVEMENT_CAPABILITY_WINDOW + 1) as Array<Record<string, string>>;
+        .all(...values, MOVEMENT_CAPABILITY_WINDOW + 1) as Array<Record<string, string> & { overallMissing: 1 | null }>;
       const truncated = found.length > MOVEMENT_CAPABILITY_WINDOW;
       const rows: RollupRow[] = found.slice(0, MOVEMENT_CAPABILITY_WINDOW).reverse().map(row => ({
         id: row.id!, exerciseKind: row.exerciseKind as RollupRow['exerciseKind'], createdAt: row.createdAt!,
         captureMode: row.captureMode as RollupRow['captureMode'],
         captureProtocol: parseStored(row.captureProtocol!), summary: parseStored(row.summary!),
-        capability: parseStored(row.capability!), critique: parseStored(row.critique!),
+        capability: { ...parseStored<RollupRow['capability']>(row.capability!), ...(row.overallMissing ? { overallScore: null } : {}) }, critique: parseStored(row.critique!),
       }));
       return buildMovementCapabilities(rows, now(), MOVEMENT_CAPABILITY_WINDOW, truncated);
     },

@@ -67,8 +67,10 @@ function CapabilityCard({ exercise, recent, onOpen }: {
     const value = cohort.metrics[id].latest;
     return value === null ? null : Math.round(value);
   };
+  // The trend keeps the last check that had an overall score. Shown here it would pass for the newest one.
+  const unscored = latest !== null && latest.capability.overallScore === null;
   const scores = {
-    overall: metric('overallScore'), depth: metric('depthConsistency'), tempo: metric('tempoControl'), barPath: metric('barPathEfficiency'),
+    overall: unscored ? null : metric('overallScore'), depth: metric('depthConsistency'), tempo: metric('tempoControl'), barPath: metric('barPathEfficiency'),
     rom: latest?.capability.romScore ?? null,
   };
   const id = `movement-capability-${exercise.exerciseKind}`;
@@ -81,7 +83,7 @@ function CapabilityCard({ exercise, recent, onOpen }: {
       </View>
       <View style={s.overall}>
         <Txt role="value" testID={`${id}-overall`}>{scores.overall === null ? '—' : String(scores.overall)}</Txt>
-        <Delta cohort={cohort} testID={`${id}-delta`} />
+        {unscored ? <Txt role="meta" tone="secondary" testID={`${id}-delta`}>{MC.noOverallLast}</Txt> : <Delta cohort={cohort} testID={`${id}-delta`} />}
       </View>
       <CapabilityStrip scores={scores} testID={`${id}-scores`} />
       {exercise.comparability.status === 'protocol_changed' ? (

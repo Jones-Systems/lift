@@ -25,7 +25,7 @@ export function protocolFingerprint(analysis: LiftSetAnalysis): string {
   const tempo = analysis.tempoTarget ? `${analysis.tempoTarget.eccentricMinS}-${analysis.tempoTarget.eccentricMaxS}` : 'none';
   return [
     `engine:${ENGINE_VERSION}`, `lift:${analysis.exercise}`, `view:${analysis.protocol.view}`,
-    `bar:${analysis.bar.source ?? 'none'}`, `proportions:${analysis.proportions.source}`, `tempo:${tempo}`,
+    `bar:${analysis.bar.source ?? 'none'}`, `path:${analysis.bar.pathScored ? 'scored' : 'none'}`, `proportions:${analysis.proportions.source}`, `tempo:${tempo}`,
   ].join('|');
 }
 
@@ -87,10 +87,11 @@ export function computeMovementCapability(analysis: LiftSetAnalysis): MovementCa
     }
   }
 
-  const weighted = (Object.keys(scores) as CapabilityComponent[]).filter(k => scores[k] !== null);
-  const totalWeight = weighted.reduce((sum, k) => sum + SCORE_WEIGHTS[k], 0);
-  const overallScore = totalWeight > 0
-    ? Math.round(weighted.reduce((sum, k) => sum + SCORE_WEIGHTS[k] * scores[k]!, 0) / totalWeight) : null;
+  // An average of whatever was seen would jump when one part goes missing, so a missing part leaves no overall score.
+  const counted: CapabilityComponent[] = ['depthConsistency', 'tempoControl', 'romScore', ...(analysis.bar.pathScored ? ['barPathEfficiency' as const] : [])];
+  const totalWeight = counted.reduce((sum, k) => sum + SCORE_WEIGHTS[k], 0);
+  const overallScore = counted.every(k => scores[k] !== null)
+    ? Math.round(counted.reduce((sum, k) => sum + SCORE_WEIGHTS[k] * scores[k]!, 0) / totalWeight) : null;
   return { schema: 'lift.movement-capability/v1', exercise: analysis.exercise, protocolFingerprint: fingerprint, repCount: reps.length,
     scores, overallScore, faultCounts, withheld };
 }

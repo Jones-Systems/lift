@@ -78,6 +78,8 @@ export const MC = {
   noIssues: 'Nothing to flag in this set.',
   capability: 'Capability snapshot',
   scores: { overall: 'Overall', depth: 'Depth', tempo: 'Tempo', barPath: 'Bar path', rom: 'ROM' },
+  noOverall: 'No overall score, because part of this set couldn’t be seen.',
+  noOverallLast: 'No overall score on the last check.',
   notMeasured: 'Not measured',
   status: { pass: 'Pass', close: 'Not sure', warn: 'Watch', issue: 'Issue', withheld: 'Not measured' },
   columns: { rep: 'Rep', angle: 'Angle', tempo: 'Down / up', drift: 'Drift', speed: 'Speed', status: 'Status' },
@@ -126,7 +128,7 @@ export const MC = {
   recent: 'Recent form checks',
   checksCount: (n: number) => (n === 1 ? '1 form check' : `${n} form checks`),
   windowTruncated: 'Showing your most recent form checks.',
-  formCheckBadge: (score: number, reps: number) => `Form ${score} · ${reps === 1 ? '1 rep' : `${reps} reps`}`,
+  formCheckBadge: (score: number | null, reps: number) => `${score === null ? 'Form check' : `Form ${score}`} · ${reps === 1 ? '1 rep' : `${reps} reps`}`,
   checkConflict: 'Conflicting form checks can’t be deleted. Refresh the list to check again.',
   sessionAssessmentsFailed: 'Couldn’t load saved form checks for this workout.',
 } as const;

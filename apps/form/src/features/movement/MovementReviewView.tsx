@@ -265,6 +265,7 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
           <View style={s.block}>
             <Txt role="bodyStrong" accessibilityRole="header">{MC.capability}</Txt>
             <CapabilityStrip scores={review.scores} />
+            {review.scores.overall === null ? <Txt role="meta" tone="secondary" testID="movement-no-overall">{MC.noOverall}</Txt> : null}
           </View>
           {review.notes.map(note => <Footnote key={note} text={note} />)}
           <Footnote text={review.scope} />

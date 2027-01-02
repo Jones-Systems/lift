@@ -170,6 +170,23 @@ test('the shape of the clip is saved, and a server that does not know it yet sti
   }
 });
 
+test('a check without an overall score is saved and read as one, whatever number is kept for earlier apps', async () => {
+  const parts = { depthConsistency: null, tempoControl: 70, barPathEfficiency: null, romScore: 88 };
+  const body = input({ capability: { ...parts, overallScore: null } });
+  const reply = changes => saved({ capability: { ...parts, overallScore: 79, overallMissing: true, ...changes } });
+  const f = fixture(async () => reply());
+  assert.equal((await f.store.saveMovementAssessment(body, 'intent-1')).capability.overallScore, null);
+  assert.deepEqual(f.calls, [['/v1/movement-assessments?include=review', 'POST', body, 'intent-1']]);
+  assert.deepEqual(decodeMovementAssessment(reply()).capability, { ...parts, overallScore: null });
+  assert.equal(decodeMovementAssessment(saved()).capability.overallScore, 72);
+  // A server that answers with a real score for it kept something else.
+  const other = fixture(async () => reply({ overallMissing: undefined }));
+  await assert.rejects(other.store.saveMovementAssessment(body, 'intent-2'));
+  for (const changes of [{ overallMissing: false }, { overallMissing: 1 }, { overallScore: 101 }, { overallScore: undefined }]) {
+    assert.throws(() => decodeMovementAssessment(reply(changes)), { code: 'invalid_response' }, JSON.stringify(changes));
+  }
+});
+
 test('raw media and unsafe requests are refused before dispatch', async () => {
   const f = fixture(async () => saved());
   for (const changes of [{ video: 'x' }, { frames: [] }, { photo: 'x' }, { rawMedia: {} }, { blob: 'x' }, { dataUrl: 'x' }, { videoBase64: 'x' },
