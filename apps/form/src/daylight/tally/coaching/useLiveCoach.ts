@@ -63,7 +63,7 @@ function heard(st: Store, said: string, open: boolean) {
   const { form } = st, now = Date.now(); if (!form.s.live || !said.trim()) { st.picks = []; st.put({ ...st.x, ask: null }); return; }
   const r: Reply = replyTo(form.s, said, (form.s.areas.coach as { notes?: string[] } | undefined)?.notes ?? aboutStart.notes, open, now, st.acts && { log: !!st.acts.log, ready: !!st.acts.ready, pace: !!st.acts.pace }); if (open && !r.line && !r.ask && !r.walk) return;
   st.picks = r.picks ?? []; let x: Session = { ...st.x, lines: open || !st.x.lines.length || st.x.lines.at(-1)!.words !== said ? [...st.x.lines, { who: 'you', words: said }] : st.x.lines, ask: r.ask ?? null };
-  if (r.help) { st.put(S.speak(S.stopWalk(x), r.line!, now)); form.set((f) => pause(f, now)); form.go(r.help, { from: 'workout' }); return; }
+  if (r.help) { st.put(S.speak(S.stopWalk(x), r.line!, now)); form.set((f) => pause(f, now)); form.go(r.help, { from: 'workout', ...(r.sign ? { sign: r.sign } : null) }); return; }
   if (r.undo) { if (form.s.notice?.before) form.undo(); else r.line = 'There’s nothing to put back.'; }
   const own = r.act && st.acts?.[r.act]; if (own) own(); else if (r.change) form.change(...r.change);
   if (r.keep) form.set(r.keep);

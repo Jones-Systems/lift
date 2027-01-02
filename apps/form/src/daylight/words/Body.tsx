@@ -5,6 +5,7 @@ import { hurtAt } from './talk';
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Figure, type Where } from '../../whole/areas/body/Figure';
+import { useAllSigns } from '../../whole/areas/body/Help';
 import { readIds, reads, usual } from '../../whole/areas/body/numbers';
 import { addSpot, answerSpot, answerWord, comeBack, daysOff, dropSpot, due, easeLive, feelWord, goAway, keep, keptOf, letGo, lighten, long, newSpot, putAway, settleLive, tomorrow, type Answer, type Pace } from '../../whole/areas/body/plan';
 import { signById, signs, signsFor, strongest, urgencyTitle, wholeBody } from '../../whole/areas/body/signs';
@@ -165,12 +166,12 @@ function ComeBack() {
 /* ---------------- when to get help ---------------- */
 
 export function GetHelp({ p }: { p: Params }) {
-  const { s, go, set, say, back } = useForm(), styles = useStyles(), sign = signById(p.sign), call = <Button kind="stop" testID="call" label="Call 911" onPress={() => say('This sample doesn’t place calls.')} style={styles.call} />;
+  const { s, go, set, say } = useForm(), list = useAllSigns(), styles = useStyles(), sign = signById(p.sign), call = <Button kind="stop" testID="call" label="Call 911" onPress={() => say('This sample doesn’t place calls.')} style={styles.call} />;
   if (sign) {
     const all = sign.waits === 'all', held = s.profile.onHold && all;
     return <Page testID="help-now" title="Get help" still action={sign.urgency === 'now' || sign.urgency === 'help' ? call : undefined}><Sentence bits={[`${urgencyTitle[sign.urgency]}.`]} /><Steps of={sign.steps} />
       {held ? <><Txt role="sectionTitle">Your workouts are put away until you tell us you’ve been seen, even if you feel better. Everything you logged is saved.</Txt><Button kind="quiet" testID="to-hold" label="What to ask, and what’s still open" onPress={() => go('safety')} /></> : all ? <Part><Txt role="sectionTitle">Is this happening to you now?</Txt><Txt>We save what you logged, and put your workouts away until you’ve been seen.</Txt><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Part> : sign.id === 'fever' ? null : <Button kind="quiet" testID="help-where" label="Show us where it is" onPress={() => go('sore')} />}
-      <Button kind="plain" label="All the signs" onPress={back} /></Page>;
+      <Button kind="plain" label="All the signs" testID="all-signs" onPress={list} /></Page>;
   }
   return <Page testID="get-help" title="When to get help" still action={call}>
     <Sentence tone="stop" bits={['Call 911 now for any of these.']} />
