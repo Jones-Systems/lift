@@ -1204,6 +1204,48 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
                 self.assertIn('export TMPDIR="$ci_tmp"', workflow)
                 self.assertIn("sudo -n mount -t tmpfs", workflow)
 
+    def test_public_checks_cancels_only_first_attempt_pull_requests(self):
+        block = PUBLIC.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+        group_match = re.search(r"^  group: lift-public-\$\{\{ (.+) \}\}$", block, re.M)
+        cancel_match = re.search(r"^  cancel-in-progress: \$\{\{ (.+) \}\}$", block, re.M)
+        self.assertIsNotNone(group_match, block)
+        self.assertIsNotNone(cancel_match, block)
+        group_expr, cancel_expr = group_match.group(1), cancel_match.group(1)
+        eval_script = (
+            "const fs = require('node:fs'), vm = require('node:vm');"
+            "const {groupExpr, cancelExpr, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));"
+            "process.stdout.write(JSON.stringify(cases.map(c => ({"
+            "group: 'lift-public-' + vm.runInNewContext(groupExpr, {github: c.github}),"
+            "cancel: Boolean(vm.runInNewContext(cancelExpr, {github: c.github})),"
+            "}))));"
+        )
+        cases = [
+            ("PR attempt 1", "pull_request", "refs/pull/42/merge", 42, "1", "lift-public-42", True),
+            ("PR attempt 2", "pull_request", "refs/pull/42/merge", 42, "2", "lift-public-42", False),
+            ("push build/lift attempt 1", "push", "refs/heads/build/lift", None, "1", "lift-public-refs/heads/build/lift", False),
+            ("workflow_dispatch attempt 1", "workflow_dispatch", "refs/heads/build/lift", None, "1", "lift-public-refs/heads/build/lift", False),
+        ]
+        payload = {
+            "groupExpr": group_expr,
+            "cancelExpr": cancel_expr,
+            "cases": [
+                {
+                    "github": {
+                        "event_name": ev,
+                        "ref": ref,
+                        "run_attempt": attempt,
+                        "event": {"pull_request": {} if pr_number is None else {"number": pr_number}},
+                    }
+                }
+                for _, ev, ref, pr_number, attempt, _, _ in cases
+            ],
+        }
+        out = subprocess.check_output(["node", "-e", eval_script], input=json.dumps(payload), text=True, timeout=10)
+        for (label, *_, expected_group, expected_cancel), actual in zip(cases, json.loads(out), strict=True):
+            with self.subTest(case=label):
+                self.assertEqual(actual["group"], expected_group)
+                self.assertEqual(actual["cancel"], expected_cancel)
+
 
 class TierOneSimulatorCacheContractTests(unittest.TestCase):
     def test_maestro_lookup_only_on_seed(self):

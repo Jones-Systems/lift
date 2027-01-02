@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: lift-public-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 jobs:
   # Single job keeps the required check name active (never skipped) on PRs and
