@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { muscles } from '../../movements/data/muscles';
 import { canGo, capital, clock, dayIs, dayWord, leaveOut, loggedOn, modeOf, onDay, place, sayShifts, setMode, shiftsFor, unfit, workAround } from '../../whole/areas/today/changes';
+import { shows } from '../../whole/areas/account/Settings';
 import { useCheer, you } from '../../whole/areas/people/Crew';
 import { friendsOf, fully, movedToday, myGroups, peopleStart } from '../../whole/areas/people/groups';
 import { keepOf } from '../../whole/areas/snacks/keep';
@@ -69,9 +70,9 @@ export function Today() {
       {roomy ? length : null}{comes ? <Word testID="add-here" icon="plus" label="Add another workout" onPress={() => go('add-workout', { date: day })} /> : null}
       {onHold && w ? <Line first testID="to-safety" icon="shield-check" title="Check with a doctor first" sub="One of your health answers means it is safest to ask before you start." onPress={() => go('safety')} /> : null}
       {misfit.length && w ? <Line first testID="work-around" icon="shield-check" title={`${misfit.length === 1 ? `${nameOf(misfit[0].id)} doesn’t` : `${misfit.length} movements don’t`} suit you today`} sub="Swap in the closest ones that do" onPress={() => change('Your workout suits you now.', (f) => workAround(f, w.id))} /> : null}
-      {today ? <Group /> : null}
-      {today ? <ByBody /> : null}
-      {today && !onHold ? <FewMinutes /> : null}
+      {today && shows(s.prefs, 'group') ? <Group /> : null}
+      {today && shows(s.prefs, 'body-week') ? <ByBody /> : null}
+      {today && !onHold && shows(s.prefs, 'short-session') ? <FewMinutes /> : null}
       {w && is !== 'done' && !going ? <View style={styles.links}><Line first testID="change-workout" icon="pencil" title="Change this workout" sub="Swap, add or move it to another day" onPress={() => go('day', { id: w.id })} /></View> : null}
       {is === 'done' && log && next ? <View style={styles.links}><Line first testID="open-log" title="Everything you did" onPress={() => go('session', { id: log.id })} /><Line testID="next" title={`Next: ${next.name}`} sub={`${capital(dayWord(next.date))}, ${next.minutes} min`} onPress={() => go('day', { id: next.id })} /></View> : null}
     </View>

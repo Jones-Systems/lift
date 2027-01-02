@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { callOutAt, slowFor, slowLength, useLiveCoach } from '../../whole/areas/people/live';
-import { warmUpFor } from '../../whole/areas/workout/moves';
+import { warmAgain, warmNow, warmUpFor } from '../../whole/areas/workout/moves';
+import { useKept } from '../../whole/areas/workout/Reading';
 import { answerFor } from '../../whole/core/care';
 import { shortDate, shortDay } from '../../whole/core/dates';
 import { cuesFor, lastTime, nameOf, sayAmount, sayLoad, saySet, setsDone } from '../../whole/core/facts';
@@ -22,14 +23,15 @@ import { fitIn } from './fit';
 import { Big, fitted, Line, Log, PartNames, partsOf, Steady, Ticks, Top, Word } from './parts';
 import { Stand, useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
+import { WarmUp } from './WarmUp';
 
 export function Workout(_: { p: Params }) {
-  const t = useTraining({ anyOrder: true }), { s, home, go } = useForm(), { showing } = useSpot(), { live, paused, held, resume } = t;
+  const t = useTraining({ anyOrder: true }), { s, home, go } = useForm(), { showing } = useSpot(), [kept] = useKept(), { live, paused, held, resume } = t;
   // Coming back to a paused workout carries on with it.
   useEffect(() => { if (showing && paused && !held) resume(); }, [held, paused, resume, showing]);
   if (!live) { const hold = s.profile.onHold; return <Alone title={hold ? 'Check with a doctor first' : 'No workout is open'} line={hold ? 'One of your health answers means it is safest to ask before you start. Your plan waits for you.' : 'Start one from Today or your plan.'} foot={<>{hold ? <Button testID="to-hold" label="What to do" onPress={() => go('safety')} /> : null}<Button kind={hold ? 'quiet' : 'main'} testID="to-today" label="Go to Today" onPress={() => home('today')} /></>} />; }
   if (!t.move) return <Alone title="That’s every set" line={`${setsDone(live)} sets in ${t.elapsed}.`} id={live.moves.at(-1)!.id} top={<Track t={t} />} foot={<Button testID="finish" label="Finish" onPress={t.finish} />} />;
-  return <Doing t={t} />;
+  return warmNow(s, kept.skips) ? <WarmUp t={t} onPause={() => { t.pause(); go('pause'); }} /> : <Doing t={t} />;
 }
 /** One plain message beside the person. */
 function Alone({ title, line, foot, id = 'calf-raise', top: track }: { title: string; line: string; foot: ReactNode; id?: string; top?: ReactNode }) {
@@ -51,7 +53,7 @@ function Track({ t }: { t: Training }) {
 }
 
 function Doing({ t }: { t: Training }) {
-  const { s, go, coach: openCoach } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { width, seam, gap, edge } = useSeam(), live = t.live!, m = t.move!, name = nameOf(m.id), { resting, hold } = t, units = s.profile.units, fresh = live.set === 0;
+  const { s, go, set, coach: openCoach } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { width, seam, gap, edge } = useSeam(), live = t.live!, m = t.move!, name = nameOf(m.id), { resting, hold } = t, units = s.profile.units, fresh = live.set === 0;
   const slow = t.timed ? null : slowFor(m.id), long = slowLength({ reps: t.draft.reps, slow }), pace = usePace(`${m.key}-${live.set}-${live.phase}`, !t.paused && !t.held && !resting, long);
   const coach = useLiveCoach({ ...(resting ? { ready: t.rest.skip } : { log: () => t.log() }), ...(slow && !resting ? { pace: pace.start } : null) }), walk = useWalkThrough(coach, m.id), walking = !!coach.walk, [was, setWas] = useState(false), [ways, setWays] = useState(false), [put, setPut] = useState<string | null>(null), [low, setLow] = useState(190);
   const turns = useTurns(m.id, m.key, t.held || t.paused || resting || walking || pace.sec !== null || hold.on), { showPerson } = turns; useEffect(() => { if (walking) showPerson(); }, [walking]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,7 +85,7 @@ function Doing({ t }: { t: Training }) {
             <View style={styles.log}>{last ? <Line first testID="last-time" icon="clock" title="Last time" sub={`${shortDay(last.date)}, ${shortDate(last.date)}`} open={was} onPress={() => setWas(!was)} /> : null}{was && last ? <View style={styles.logged}><Log heads={['Then', 'Today']} id={m.id} sets={last.sets} than={m.sets} units={units} now={live.set} /></View> : null}
               <Line first={!last} testID="change-set" icon="repeat" title="Swap or change it" onPress={() => go('change')} /><Line testID="ways" icon="message-circle" title="Get coached" open={ways} onPress={() => setWays(!ways)} />
               {ways ? <>{!coach.on ? <Line testID="go-live" icon="mic" title="Talk with Coach" sub="On this screen, out loud" onPress={() => { turns.showPerson(); coach.start(); }} /> : null}{walk.can && !walking ? <Line testID="talk-me" icon="volume-2" title="Talk me through it" onPress={walk.start} /> : null}{slow ? <Line testID="pace" icon="timer" title="Count slow reps" sub={`${slow.down} seconds down, ${slow.up} up`} onPress={pace.start} /> : null}<Line testID="type-coach" icon="pencil" title="Type to Coach" onPress={() => openCoach(true)} /></> : null}
-              {!live.at && fresh && warmUpFor(s, live.moves).length ? <Line testID="go-warm" icon="footprints" title="Warm up first" onPress={() => go('warm-up')} /> : null}</View>
+              {!live.at && fresh && warmUpFor(s, live.moves).length ? <Line testID="go-warm" icon="footprints" title="Warm up first" onPress={() => set(warmAgain)} /> : null}</View>
           </ScrollView></Arrive></>}
     </View>
     <View onLayout={(e) => { const n = Math.round(e.nativeEvent.layout.height); if (n) setLow(n); }} style={[styles.foot, { paddingBottom: bottom }]}>
