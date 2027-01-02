@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from draw_types import jsonl, visit
 from people import survey
-from scans import CHIN_DOWN, CLOTH, SETS, SKIN, Factory, Wardrobe, choose, rotation, scan
+from scans import SETS, SKIN, Factory, Wardrobe, choose, rotation, scan
 from type_grid import SETS_TYPES, StressFactory, grid
 
 FRONT = dict(key=900., ambient=1.0)
@@ -20,9 +20,12 @@ ASKS = {
     'halflamp': dict(light=dict(key=500., ambient=.7), source=[1.6, 2.0, 3.0]),
     'plain': dict(plain=.82),                                  # nothing behind, a light wall at least 1 m away
     'expose': dict(ev=2.),                                     # the camera's exposure set for the person, so the wall washes out
+    'gain': dict(ev=2., grain=4.),                             # the same brightening where it also multiplies the noise
+    'gain1': dict(ev=1., grain=2.),
     'bright': dict(person=4.),                                 # only the person is brighter
     'darkhair': dict(hair=0),
     'again': dict(again=1),                                    # the next frame of the same burst
+    'metered': dict(meter=.2),                                 # brightened, by up to 2 EV, until the person's skin is mid-grey
     'far': dict(distance=3.2), 'mid': dict(distance=2.8),
     'level': dict(level=.5),                                   # the phone half as far from level, and from hip height
     'line': dict(arms=.5), 'halfline': dict(arms=.75),         # arms half as far out of line with the shoulders
@@ -63,7 +66,18 @@ def gravity(pose):
     return [float(np.degrees(np.arctan2(down[i], -down[1]))) for i in (2, 0)]
 
 
-def ask(job, photo, hip, change, folder):
+def exposure_for(skin, job, target, seed):
+    """Extra exposure for a meter on the person. The bench exposes for the whole middle of the photo, mostly wall and floor.
+
+    Brightness is estimated from surface colours, so the meter is given a random error of half a stop. It never darkens.
+    """
+    light = lambda c: float(np.array(c)**2.2 @ [.2126, .7152, .0722])
+    room = .6*light(job['room']['wallColor']) + .25*light(job['room']['floorColor']) + .15*light(skin)
+    found = .3*light(skin)/room*2**job['light']['ev']
+    return float(np.clip(np.log2(target/found) + np.random.default_rng([849201, seed]).normal(0, .5), 0, 2))
+
+
+def ask(job, photo, hip, change, skin, seed):
     """Applies everything that leaves the body where it is."""
     light, room = job['light'], job['room']
     light.update(change.get('light', {}))
@@ -71,6 +85,10 @@ def ask(job, photo, hip, change, folder):
     if 'plain' in change:
         room.update(things=[], wall=max(room['wall'], 1.), wallColor=[change['plain']]*3)
     light['ev'] += change.get('ev', 0)
+    light['noise'] *= change.get('grain', 1)
+    if 'meter' in change:  # the noise grows as much as the picture, as in a room with no light to spare
+        extra = exposure_for(skin, job, change['meter'], seed)
+        light['ev'] += extra; light['noise'] *= 2**extra; photo['extraEV'] = extra
     if 'again' in change: light['seed'] += 40*change['again']
     pose = np.reshape(job['camera']['pose'], (4, 4)).T.copy()
     if 'distance' in change: pose[2, 3] = change['distance'] + change.get('jitter', 0)
@@ -132,7 +150,7 @@ class Studio:
             job, photo = jobs[k], info['photos'][k]
             change = dict(change, jitter=photo['distanceM'] - 2.6)
             body = dict(stand=k+1)
-        ask(job, photo, person['hip'], change, self.folder)
+        ask(job, photo, person['hip'], change, SKIN[info['wear']['skin']], item.get('i', item.get('scene')))
         mesh = Path(job['mesh'])
         name = f'{info["scan"].split("-tone")[0]}-t{item.get("tone", info["wear"]["skin"]+1)}-s{body["stand"]}-{item["ask"]}'
         mesh.rename(self.folder/f'{name}.mesh')
