@@ -1,6 +1,6 @@
 // Small parts every page here is set with. They line up on the seam instead of sitting in boxes.
-import { Fragment, useEffect, type ReactNode } from 'react';
-import { ScrollView, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { ScrollView, View, type LayoutRectangle, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import type { Muscle } from '../../movements/contract';
 import { muscles } from '../../movements/data/muscles';
 import { movementById } from '../../movements/data/movements';
@@ -34,9 +34,10 @@ export function fitted(name: string, room: number, most: number) { const long = 
 
 export const partsOf = (id: string): Muscle[] => { const m = movementById[id]; return m ? [...m.main, ...(m.main.length < 2 ? m.also : [])].slice(0, 2) : []; };
 /** The muscles in words. Red does most of the work and blue helps, the same as on the person. */
-export function PartNames({ id, show = 'short', onWide, tone: words = 'soft' }: { id: string; /** Two of them, every one, or only those that help. */ show?: 'short' | 'all' | 'help'; onWide?: (w: number) => void; tone?: TxtProps['tone'] }) {
-  const styles = useStyles(), m = movementById[id]; if (!m) return null; const list = show === 'all' ? [...m.main, ...m.also] : show === 'help' ? m.also.slice(0, 2) : partsOf(id); if (!list.length) return null;
-  return <View accessible accessibilityLabel={list.map((x) => `${muscles[x].short}${m.main.includes(x) ? '' : ', helps'}`).join('. ')} onLayout={onWide && ((e) => onWide(e.nativeEvent.layout.width))} style={styles.names}>{list.map((x) => <View key={x} style={styles.nameOf}><View style={[styles.nameDot, { backgroundColor: m.main.includes(x) ? working.main[1] : working.help[1] }]} /><Txt role="meta" tone={words}>{muscles[x].short}</Txt></View>)}</View>;
+export function PartNames({ id, show = 'short', onRow, tone: words = 'soft' }: { id: string; /** Two of them, every one, or only those that help. */ show?: 'short' | 'all' | 'help'; /** Where the first row, the one that starts with the main muscle, ends. */ onRow?: (end: { x: number; y: number }) => void; tone?: TxtProps['tone'] }) {
+  const styles = useStyles(), m = movementById[id], spots = useRef<{ top?: number; each: Record<string, LayoutRectangle> }>({ each: {} }); if (!m) return null; const list = show === 'all' ? [...m.main, ...m.also] : show === 'help' ? m.also.slice(0, 2) : partsOf(id); if (!list.length) return null;
+  const tell = () => { const { top, each } = spots.current, lead = each[list[0]]; if (!onRow || top === undefined || !list.every((x) => each[x])) return; const row = list.map((x) => each[x]).filter((r) => Math.abs(r.y - lead.y) < lead.height / 2); onRow({ x: Math.round(Math.max(...row.map((r) => r.x + r.width))), y: Math.round(top + lead.y + lead.height / 2) }); };
+  return <View accessible accessibilityLabel={list.map((x) => `${muscles[x].short}${m.main.includes(x) ? '' : ', helps'}`).join('. ')} onLayout={onRow && ((e) => { spots.current.top = e.nativeEvent.layout.y; tell(); })} style={styles.names}>{list.map((x) => <View key={x} onLayout={onRow && ((e) => { spots.current.each[x] = e.nativeEvent.layout; tell(); })} style={styles.nameOf}><View style={[styles.nameDot, { backgroundColor: m.main.includes(x) ? working.main[1] : working.help[1] }]} /><Txt role="meta" tone={words}>{muscles[x].short}</Txt></View>)}</View>;
 }
 /** "Front thighs, glutes" */
 export const sayParts = (id: string) => partsOf(id).map((m, i) => (i ? muscles[m].short.toLowerCase() : muscles[m].short)).join(', ');

@@ -30,7 +30,7 @@ export const k = {
   glide: 460, pass: 900, tick: 50, dot: 4.5, lead: 1.5, elbow: 7, leadGap: 4, bend: 6, over: 5, hollow: 0.52, spare: 0.84,
   peek: 92, heroLess: 70, least: 300, stageMost: 640, days: 116, daysNarrow: 78, daysRoomy: 104, dayRow: 44, dayTall: 58, foot: 68, footRoomy: 44, stageLeast: 300, detail: 142, readyPic: 98, weekHead: 48, shortRows: 150, shortLeast: 400, acrossLeast: 156, monthCell: 48, editHigh: 0.56, editShort: 0.46, editMost: 330, plan: 190, planNarrow: 168, planRound: 24,
   lineUp: 84, stairs: 330, stairDates: 24, stairWords: 48, stairLow: 34, stairPerson: 96, barRow: 34, barRowTall: 46, barThick: 18, barMost: 1, stepHigh: 132, line: 116, still: 0.5, drain: 250,
-  nameLead: 1.1, cue: 1.35, words: 1.5, digit: 0.585, big: 1.3, chrome: 1.2, hold: 450, notice: 8000, said: 4500, week: 124, weekLeast: 10, sheetRise: 70, mini: 48, finish: 900, feel: 52, answered: 420, actorLeast: 180, askLeast: 240, index: 0.34, goal: 400, remind: 132, libraryPic: 72, bodyRow: 44, bodyName: 20, status: 190, over2: 150, coachSide: 0.38, coachMost: 0.7, coachTight: 0.8, faceRow: 52, groupSide: 0.4, map: 420, mapShort: 300, mapShift: 64,
+  nameLead: 1.1, cue: 1.35, words: 1.5, digit: 0.585, big: 1.3, chrome: 1.2, hold: 450, notice: 8000, said: 4500, week: 124, weekLeast: 10, sheetRise: 70, mini: 48, finish: 900, feel: 52, answered: 420, actorLeast: 180, askLeast: 240, index: 0.34, goal: 400, remind: 132, liveLeast: 104, libraryPic: 72, bodyRow: 44, bodyName: 20, status: 190, over2: 150, coachSide: 0.38, coachMost: 0.7, coachTight: 0.8, faceRow: 52, groupSide: 0.4, map: 420, mapShort: 300, mapShift: 64,
 } as const;
 /** Ready-made styles. */
 export const sizes = {

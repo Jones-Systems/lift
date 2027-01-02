@@ -43,7 +43,7 @@ export function Today() {
   useEffect(() => { if (!here) setDay(TODAY); }, [here]);
   const w = workoutOn(s, day), log = loggedOn(s, day), is = dayIs(s, day), today = day === TODAY, { live, profile: { units, name, onHold } } = s, going = !!live && today && (!live.workoutId || live.workoutId === w?.id), next = nextWorkout(s), past = day < TODAY, misfit = w && today && !going && is === 'planned' ? unfit(s, w) : [];
   const five = useMemo(() => shortFor(s, { ...keepOf(s), minutes: 5 }), [s]);
-  const stage = height - top - k.row - bottom + space.s24 - k.foot - (short ? 0 : k.peek) - space.s8 - (roomy ? k.footRoomy : 0), all = stage + (short || roomy ? 0 : k.peek), when = capital(dayWord(day));
+  const stage = height - top - k.row - bottom + space.s24 - (short && is === 'done' && !live ? 0 : k.foot) - (short ? 0 : k.peek) - space.s8 - (roomy ? k.footRoomy : 0), all = stage + (short || roomy ? 0 : k.peek), when = capital(dayWord(day));
   // Today's workout can come to a free day with one tap on that day.
   const ours = workoutOn(s, TODAY), comes = !w && !log && day > TODAY && !onHold && !live && ours && !ours.done && canGo(s, ours.id, day) ? ours : null;
   const bringHere = () => { if (!comes) return; const shifts = shiftsFor(s, comes.id, day); change(sayShifts(shifts), (f) => place(f, shifts)); };
