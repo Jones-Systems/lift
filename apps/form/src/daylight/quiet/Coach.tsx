@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
 import { differences, type Changed } from '../../whole/areas/people/changed';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { answer, opening, sampleWords, type Answer, type Where } from '../../whole/areas/people/coachTalk';
 import { longDay, shortDate } from '../../whole/core/dates';
 import { nameOf, pause } from '../../whole/core/facts';
@@ -26,7 +27,7 @@ export function Coach() {
   useEffect(() => { talks.set(coach, turns.filter((t) => t.said)); }, [coach, turns]);
   const putBack = () => { undo(); setTurns((was) => { const last = was.findLastIndex((t) => t.changed && !t.undone); return was.map((t, i) => (i === last ? { ...t, undone: true } : t)); }); }, canUndo = !!s.notice?.before && turns.findLast((t) => t.changed)?.a.change?.[0] === s.notice.text;
   const say = (said: string) => {
-    if (!said.trim()) return; const a = withHelp(said, answer(s, said, at, about.notes)), next: Turn = { said, a }; setWords(''); setTalking(false);
+    if (!said.trim()) return; const a = withHelp(said, answer(s, replyAbout(said, newest.a.asks), at, about.notes)), next: Turn = { said, a }; setWords(''); setTalking(false);
     if (a.undo) { if (canUndo) putBack(); else next.a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
     if (a.keep) set(a.keep);
