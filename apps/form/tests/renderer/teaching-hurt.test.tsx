@@ -14,6 +14,7 @@ import { lookIn, moveFor, offerFor } from '../../src/teaching/fit/match';
 import { path } from '../../src/teaching/path';
 import { show } from '../../src/teaching/show';
 import { screens } from '../../src/whole/areas';
+import { signById } from '../../src/whole/areas/body/signs';
 import { launch, useForm } from '../../src/whole/core/store';
 import type { Params, State } from '../../src/whole/core/types';
 
@@ -56,6 +57,7 @@ test('what was noticed before stays, with nothing to try again', async () => {
 });
 test('every help sheet starts with what needs 911', () => { for (const l of lessons) expect([l.id, l.help[0]]).toEqual([l.id, 'everyone']); });
 test('a card with no signs yet names no urgency', () => { for (const card of Object.values(helpCards)) { if (!card.call911) expect([card.title, card.emergency, card.medical, card.today, card.soon]).toEqual([card.title, undefined, undefined, undefined, undefined]); expect(card.title === 'Stop and get help' || !!card.more).toBe(true); } expect(helpCards.fall.call911!.join()).toContain('hit your head'); });
+test('after a fall, every line of the app’s own advice sits under what it says to do', () => { const { call911, medical } = helpCards.fall; expect([...call911!, ...medical!].sort()).toEqual([...signById('fall')!.steps].sort()); for (const x of call911!) expect(x).toMatch(/^Call 911/); expect(medical!.length).toBeGreaterThan(0); for (const x of medical!) expect(x).not.toMatch(/call 911/i); });
 test('another day it can be opened again', () => { const s = launch('today', 'start', false), k = { ...keptIn(s), hurt: [{ id: 'ankles' as const, date: '2027-01-05' }] }; expect(isHurt(k, 'ankles')).toBe(false); });
 test('the next lesson is never the one that hurt', () => { Object.assign(screens, fit.screens); const s = launch('today', 'hurt', false); expect(nextLesson(keptIn(s))?.lesson.id).not.toBe('squat'); expect(offerFor(s)?.lesson.id).not.toBe('squat'); });
 test('in a workout, the clock waits and the next sets carry no cue', async () => {
