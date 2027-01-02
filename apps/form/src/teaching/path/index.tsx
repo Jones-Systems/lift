@@ -18,5 +18,5 @@ const version = teach({
     movement: { ...open.screens.movement, Component: Movement, states: { ...open.screens.movement.states, ...moments, start: moments.midway } },
   },
 });
-version.screens.today = { ...version.screens.today, states: { ...version.screens.today.states, all: moments.all, hips: moments.hips, done: version.screens.today.states?.done ?? todays.done } };
+version.screens.today = { ...version.screens.today, states: { ...version.screens.today.states, all: moments.all, hips: moments.hips, time: moments.time, done: version.screens.today.states?.done ?? todays.done } };
 export const path = version;
