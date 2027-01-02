@@ -15,6 +15,8 @@ final class MovementClipStore: @unchecked Sendable {
     let id: String
     let directory: URL
     let video: URL
+    /// Measured while this app filmed the clip. Nil for a picked video: a file doesn't say how level the phone was.
+    var rollDeg: Double?
   }
 
   // A session owns its movie until the screen discards it or review disposes the clip.
@@ -356,8 +358,9 @@ final class ClipAnalysisEngine: @unchecked Sendable {
     return try await withCheckedThrowingContinuation { continuation in
       queue.async {
         do {
-          let result = try self.run(asset: asset, track: track, clipId: clipId, options: options, token: token,
+          var result = try self.run(asset: asset, track: track, clipId: clipId, options: options, token: token,
             orientation: orientation, startSec: timeRange.start.seconds, durationSec: duration, nominalFps: Double(nominalFps))
+          result["rollDeg"] = movementRounded(clip.rollDeg, 2)
           continuation.resume(returning: result)
         } catch {
           continuation.resume(throwing: error)

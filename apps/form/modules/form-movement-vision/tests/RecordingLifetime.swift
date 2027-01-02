@@ -40,11 +40,32 @@ extension LiveMovementEngine {
   }
 }
 
+private func person(_ x: Double, _ confidence: Double) -> MovementPoseFrame {
+  let joints = ["nose": 0.2, "leftShoulder": 0.35, "leftHip": 0.55, "leftKnee": 0.7, "leftAnkle": 0.9]
+    .mapValues { MovementJoint(x: x, y: $0, confidence: confidence) }
+  return MovementPoseFrame(timestampSec: 0, joints: joints, confidence: confidence)
+}
+
 @main enum RecordingLifetime {
   static func main() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     try await LiveMovementEngine.shared.checkStarts(in: root)
+
+    // An upright phone has gravity along -y. Turned clockwise, gravity leans to its right and the scene leans left.
+    precondition(CameraLevel.pictureRollDeg(x: 0, y: -1, z: 0) == 0)
+    let turned = CameraLevel.pictureRollDeg(x: sin(4 * .pi / 180), y: -cos(4 * .pi / 180), z: 0)!
+    precondition(abs(turned + 4) < 1e-9)
+    precondition(CameraLevel.pictureRollDeg(x: 0, y: -0.3, z: -0.95) == nil)
+    precondition(CameraLevel.settled([2, 2.1, 1.9]) == nil)
+    precondition(CameraLevel.settled([30, -12] + Array(repeating: 2, count: 18)) == 2)
+    precondition(CameraLevel.settled((0..<20).map { Double($0) * 2 }) == nil)
+
+    // Two people: the detector's choice is by who was there a moment ago, so this needs no camera.
+    let followed = MovementPoseDetector.choose(among: [person(0.7, 0.95), person(0.3, 0.6)], following: person(0.31, 0.5))
+    precondition(followed?.joints["leftHip"]?.x == 0.3)
+    precondition(MovementPoseDetector.choose(among: [person(0.8, 0.95)], following: person(0.2, 0.5)) == nil)
+    precondition(MovementPoseDetector.choose(among: [person(0.7, 0.95), person(0.3, 0.6)], following: nil)?.joints["leftHip"]?.x == 0.7)
 
     // Deny unlink, restore access and exercise both retry paths without re-registering the file.
     let store = MovementClipStore(root: root.appendingPathComponent("retry"))

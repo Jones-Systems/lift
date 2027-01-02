@@ -16,11 +16,18 @@ final class MovementPoseDetector {
   /// Joints below this confidence are omitted. The kinematics evaluator applies its own stricter threshold.
   static let reportedConfidence: Float = 0.1
 
+  /// Seconds the person being followed may go unseen before the most prominent person is chosen afresh.
+  static let followSec = 1.0
+  /// Share of the followed person's height that they can move between two sightings. Anyone further off is someone else.
+  static let followReach = 0.35
+
   private let request = VNDetectHumanBodyPoseRequest()
+  private var followed: MovementPoseFrame?
 
   var revision: Int { request.revision }
 
-  /// The most prominent person (largest skeleton extent weighted by confidence) for one upright frame.
+  /// One person for one upright frame: the one already being followed, else the most prominent (largest skeleton
+  /// extent weighted by confidence). Without this a bystander who is briefly clearer takes over the lifter's points.
   func detect(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double) -> MovementPoseFrame {
     observe(pixelBuffer, orientation: orientation, timestampSec: timestampSec).pose
   }
@@ -41,31 +48,48 @@ final class MovementPoseDetector {
     } catch {
       return (.empty(timestampSec), 0)
     }
-    var best = MovementPoseFrame.empty(timestampSec)
-    var bestScore = 0.0
+    if let last = followed, !(0...Self.followSec ~= timestampSec - last.timestampSec) { followed = nil }
     let observations = request.results ?? []
-    for observation in observations {
-      guard let points = try? observation.recognizedPoints(.all) else { continue }
+    let people = observations.compactMap { observation -> MovementPoseFrame? in
+      guard let points = try? observation.recognizedPoints(.all) else { return nil }
       var joints: [String: MovementJoint] = [:]
-      var minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0, total = 0.0
       for (name, key) in Self.joints {
         guard let point = points[key], point.confidence >= Self.reportedConfidence else { continue }
         // Vision uses a lower-left origin in the oriented image; the bridge schema is top-left.
-        let joint = MovementJoint(x: Double(point.location.x), y: 1 - Double(point.location.y),
-          confidence: Double(point.confidence))
-        joints[name] = joint
-        minX = min(minX, joint.x); maxX = max(maxX, joint.x)
-        minY = min(minY, joint.y); maxY = max(maxY, joint.y)
-        total += joint.confidence
+        joints[name] = MovementJoint(x: Double(point.location.x), y: 1 - Double(point.location.y), confidence: Double(point.confidence))
       }
-      guard joints.count >= 4 else { continue }
-      let meanConfidence = total / Double(joints.count)
-      let score = (maxX - minX + 0.05) * (maxY - minY + 0.05) * meanConfidence
-      if score > bestScore {
-        bestScore = score
-        best = MovementPoseFrame(timestampSec: timestampSec, joints: joints, confidence: meanConfidence)
-      }
+      guard joints.count >= 4 else { return nil }
+      let total = joints.values.reduce(0) { $0 + $1.confidence }
+      return MovementPoseFrame(timestampSec: timestampSec, joints: joints, confidence: total / Double(joints.count))
     }
-    return (best, observations.count)
+    guard let chosen = Self.choose(among: people, following: followed) else { return (.empty(timestampSec), observations.count) }
+    followed = chosen
+    return (chosen, observations.count)
+  }
+
+  /// The person nearest to the one being followed, or nil when nobody is near enough to be them. With nobody to
+  /// follow, the most prominent person.
+  static func choose(among people: [MovementPoseFrame], following last: MovementPoseFrame?) -> MovementPoseFrame? {
+    guard let last else {
+      return people.max { prominence($0) < prominence($1) }
+    }
+    let reach = followReach * max(extent(last).height, 0.05)
+    return people.map { (person: $0, away: distance($0, last)) }.filter { $0.away <= reach }.min { $0.away < $1.away }?.person
+  }
+
+  private static func extent(_ pose: MovementPoseFrame) -> (width: Double, height: Double) {
+    let xs = pose.joints.values.map(\.x), ys = pose.joints.values.map(\.y)
+    return ((xs.max() ?? 0) - (xs.min() ?? 0), (ys.max() ?? 0) - (ys.min() ?? 0))
+  }
+
+  private static func prominence(_ pose: MovementPoseFrame) -> Double {
+    let size = extent(pose)
+    return (size.width + 0.05) * (size.height + 0.05) * pose.confidence
+  }
+
+  /// Middle distance between the joints two sightings share, so a stray wrist can't decide who is who.
+  private static func distance(_ a: MovementPoseFrame, _ b: MovementPoseFrame) -> Double {
+    let gaps = a.joints.compactMap { name, joint in b.joints[name].map { hypot(joint.x - $0.x, joint.y - $0.y) } }.sorted()
+    return gaps.isEmpty ? .infinity : gaps[gaps.count / 2]
   }
 }

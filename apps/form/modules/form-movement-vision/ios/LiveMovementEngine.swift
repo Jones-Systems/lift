@@ -68,15 +68,17 @@ final class LiveClipRecorder: @unchecked Sendable {
 
   // The shared engine can be rebound to a new module while the old recording finishes.
   let store: MovementClipStore
-  let clip: MovementClipStore.Clip
+  private(set) var clip: MovementClipStore.Clip
   private var writer: AVAssetWriter?
   private var input: AVAssetWriterInput?
   private var firstTime: CMTime?
   private(set) var truncated = false
+  private let level = CameraLevel()
 
   init(store: MovementClipStore) throws {
     self.store = store
     clip = try store.makeClip(fileExtension: "mov")
+    level.start()
   }
 
   /// Appends one camera frame. Called on the capture queue only.
@@ -112,6 +114,7 @@ final class LiveClipRecorder: @unchecked Sendable {
 
   /// Finishes the file. Completion is true only when a playable file was written.
   func finish(_ completion: @escaping (Bool) -> Void) {
+    clip.rollDeg = level.finish()
     guard let writer, let input, writer.status == .writing else {
       completion(false)
       return

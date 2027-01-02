@@ -319,7 +319,7 @@ if (process.platform === 'darwin') test('camera starts cannot outlive their owne
     const fixture = readFileSync(join(root, 'tests/RecordingLifetime.swift'), 'utf8');
     writeFileSync(join(scratch, 'Engine.swift'), engine + fixture);
     const binary = join(scratch, 'checks');
-    const sources = ['MovementTypes', 'MovementPose', 'PlateTracker', 'LiveKinematicsEngine', 'PosePreviewMailbox']
+    const sources = ['CameraLevel', 'MovementTypes', 'MovementPose', 'PlateTracker', 'LiveKinematicsEngine', 'PosePreviewMailbox']
       .map(name => join(root, 'ios', name + '.swift'));
     const build = spawnSync('xcrun', ['swiftc', '-parse-as-library', '-j1', '-num-threads', '1', '-o', binary,
       ...sources, join(scratch, 'Store.swift'), join(scratch, 'Engine.swift')], { encoding: 'utf8', timeout: 120_000 });
@@ -648,4 +648,7 @@ test('clip results map to the pose core input with calibration as a share of fra
   assert.deepEqual(bridge.toCoreCalibration(uncalibrated), { calibrated: false });
   assert.deepEqual(bridge.toCoreCalibration({ ...calibrated, referenceHeight: null }), { calibrated: false });
   assert.throws(() => bridge.toLiftSetInput({ ...result, poseFrames: null }), { code: 'invalid_argument' });
+  // A level reading reaches the review. A picked video, an older binary or a nonsense angle leaves it unknown, never zero.
+  assert.equal(bridge.toLiftSetInput({ ...result, rollDeg: -2.4 }).rollDeg, -2.4);
+  for (const rollDeg of [undefined, null, Number.NaN, 40]) assert.equal(bridge.toLiftSetInput({ ...result, rollDeg }).rollDeg, null);
 });
