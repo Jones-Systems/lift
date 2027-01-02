@@ -1,5 +1,5 @@
-// Today: how long it takes, the person going through it, and Start. Reading on, each wide section wakes up as it is reached: the
-// group, five minutes for today, what comes next, and the week so far.
+// Today: how long it takes, what it is for, the person going through it, and Start. Reading on, each wide section wakes up as it is
+// reached: the group, a few minutes for now, the week by body part, and what comes next.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View, type ScrollView } from 'react-native';
 import { shows } from '../../whole/areas/account/Settings';
@@ -20,7 +20,7 @@ import { useHand } from './bar';
 import { Days } from './Days';
 import { Hero } from './Hero';
 import { Moves } from './Moves';
-import { comma, join, low, weightOf } from './say';
+import { comma, forWhat, join, low, weightOf } from './say';
 import { GroupBand, NextBand, PartsBand, ShortBand } from './TodayBands';
 import { big, gutter, k, sizes } from './tokens';
 import { Act, Choose, Pad, Word } from './words';
@@ -43,7 +43,7 @@ export function Today(_: { p: Params }) {
   const shared = { id: moves[at]?.id ?? easy, beat: rounds.beat, onPerson: moves[at] ? () => go('movement', { id: moves[at].id }) : undefined };
   if (going) {
     const did = setsDone(live), of = setsPlanned(live), m = live.moves[live.at];
-    hero = <Hero {...shared} above={m ? `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}` : 'Every set done'} title={live.name} number={did} unit={`of ${of} sets done`} again="live" facts={live.pausedAt !== null ? ['Paused'] : []} />;
+    hero = <Hero {...shared} above={m ? `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}` : 'Every set done'} title={live.name} number={did} unit={`of ${of} sets done`} life={forWhat(s, s.workouts.find((x) => x.id === live.workoutId) ?? live)} again="live" facts={live.pausedAt !== null ? ['Paused'] : []} />;
     main = <Act testID="start" icon="play" label="Keep going" onPress={begin} />;
   } else if (logged && log) {
     const lbs = weightOf(log.moves, units), best = heaviest(log.moves), sets = countSets(log.moves), reps = log.moves.reduce((n, m) => n + m.sets.reduce((x, y) => x + (y.reps ?? 0), 0), 0);
@@ -51,7 +51,7 @@ export function Today(_: { p: Params }) {
     main = <Act kind="quiet" on="fresh" testID="open-log" label="See what you did" onPress={() => go('session', { id: log.id })} />;
   } else if (w) {
     const lbs = weightOf(w.moves, units), mode = modeOf(s, w.id), short = mode === 'short', places = placesOf(s, w.id), first = !s.sessions.length && today, when = today ? (first ? `Your first workout${name ? `, ${name}` : ''}` : [longDay(day), w.time].filter(Boolean).join(', ')) : [is === 'missed' ? `${longDay(day)}, still here` : capital(dayWord(day)), w.time].filter(Boolean).join(', ');
-    hero = <Hero {...shared} above={when} title={w.name} number={w.minutes} unit="minutes" again={`${day}-${w.id}`} facts={[plural(countSets(w.moves), 'set'), ...(lbs ? [`${comma(lbs)} ${units}`] : [])]} />;
+    hero = <Hero {...shared} above={when} title={w.name} life={forWhat(s, w)} number={w.minutes} unit="minutes" again={`${day}-${w.id}`} facts={[plural(countSets(w.moves), 'set'), ...(lbs ? [`${comma(lbs)} ${units}`] : [])]} />;
     main = hold ? null : today ? <Act testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={begin} /> : canGo(s, w.id, TODAY) ? <Act testID="do-today" label="Do it today" onPress={() => move(TODAY)} /> : null;
     more = <>{places.length ? <Choose testID="where" label="Where" options={places.map((id) => ({ id, label: placeName(s, id) }))} value={placeOf(s, w.id)} onChange={(to) => change(sayPlace(s, w.id, to), (f) => goTo(f, w.id, to))} /> : null}
       {hold ? null : <View style={styles.quick}>
@@ -81,8 +81,8 @@ export function Today(_: { p: Params }) {
     </Band>
     {today && shows(s.prefs, 'group') ? <GroupBand /> : null}
     {today && !going && !hold && shows(s.prefs, 'short-session') ? <ShortBand /> : null}
-    {today && next && !going ? <NextBand w={next} onOpen={() => pick(next.date)} thisWeek={next.date <= weekOf(TODAY)[6]} /> : null}
     {today && shows(s.prefs, 'body-week') ? <PartsBand /> : null}
+    {today && next && !going ? <NextBand w={next} onOpen={() => pick(next.date)} thisWeek={next.date <= weekOf(TODAY)[6]} /> : null}
   </Scroll>;
 }
 function Hold() { const { go } = useForm(), styles = useStyles(); return <View style={styles.hold}><Txt role="sectionTitle">Check with a doctor first</Txt><Txt>One of your health answers means it’s safest to ask before you start. Your plan waits here.</Txt><Word testID="hold-seen" label="I’ve been seen" onPress={() => go('seen')} /></View>; }

@@ -15,7 +15,7 @@ import { Band, Scroll, useGrow } from './alive';
 import { useFoot } from './bar';
 import { Hero } from './Hero';
 import { SetDials } from './Panels';
-import { comma } from './say';
+import { comma, forWhat } from './say';
 import { big, gutter, k, sizes } from './tokens';
 import { Act, Choose, Count, Head, Pad, Word } from './words';
 
@@ -27,7 +27,7 @@ export function Finish(_: { p: Params }) {
   return <View testID="finish" style={styles.page}><Scroll testID="finish-scroll" scroller={scroller} foot={foot + space.s24}>
     <View style={{ height: top - k.clock }} /><Band id="done" tone="green" first person style={{ paddingTop: k.clock }}>
       <View style={styles.line}><Word testID="finish-share" tone="onAction" icon="share" label="Share" onPress={() => go('share', { id: done.id })} /><Word testID="coach-button" tone="onAction" icon="message-circle" label="Coach" onPress={() => coach(true)} /></View>
-      <Hero tone="onAction" title={r.title} above={done.name} number={r.total} say={comma} unit={r.of} size={short ? big.large : big.giant} facts={[plural(r.sets, 'set'), plural(done.minutes, 'minute'), ...(r.best && !short ? [`Top ${saySet(r.best.set, r.best.id, units).split(', ')[1] ?? ''}`] : [])]} id={m.id} beat={rounds.beat} h={short ? k.heroShort : k.hero + space.s24} />
+      <Hero tone="onAction" title={r.title} above={[done.name, forWhat(s, done)].filter(Boolean).join('. ')} number={r.total} say={comma} unit={r.of} size={short ? big.large : big.giant} facts={[plural(r.sets, 'set'), plural(done.minutes, 'minute'), ...(r.best && !short ? [`Top ${saySet(r.best.set, r.best.id, units).split(', ')[1] ?? ''}`] : [])]} id={m.id} beat={rounds.beat} h={short ? k.heroShort : k.hero + space.s24} />
     </Band>
     {r.ups.length || r.found.length ? <Band id="ups" tone="leaf"><Pad tight><Head>{r.ups.length ? 'Up since last time' : 'Your weights from now on'}</Head>{r.ups.map((x) => <View key={x.id}><Txt role="bodyStrong">{nameOf(x.id)}</Txt><Txt>{x.words}</Txt></View>)}{r.ups.length ? null : r.found.map((x) => <Txt key={x.id}>{`${nameOf(x.id)}, ${x.load} ${units}`}</Txt>)}</Pad></Band> : null}
     <Band id="sets" testID="finish-sets"><Pad><Head>Every set</Head><Sets done={done} at={rounds.at} onPick={(i) => { rounds.pick(i); }} /></Pad></Band>

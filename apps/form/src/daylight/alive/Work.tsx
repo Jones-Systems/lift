@@ -20,7 +20,7 @@ import { partsOf } from './say';
 import { Stand } from './Stand';
 import { Suits } from './Today';
 import { big, gutter, sizes } from './tokens';
-import { Act, Big, Choose, Round, Word } from './words';
+import { Act, Big, Choose, ForLife, Round, Word } from './words';
 
 const MOST = 6, said: Record<Mode, (n: string) => string> = { plan: (n) => `${n} is back as planned.`, light: (n) => `${n} is lighter: less weight, or fewer reps.`, short: (n) => `${n} is now ${SHORT} minutes: 3 movements, 2 sets each.` };
 export function Work({ w, open, onOpen }: { w: Workout; open: string | null; onOpen: (key: string | null) => void }) {
@@ -44,12 +44,12 @@ export function Work({ w, open, onOpen }: { w: Workout; open: string | null; onO
 function Opened({ w, m, locked }: { w: Workout; m: PlannedMove; locked: boolean }) {
   const { s, go, change } = useForm(), styles = useStyles(), { width, short } = useLook(), { units } = s.profile, [at, setAt] = useState<number | null>(null), name = nameOf(m.id), set = at === null ? undefined : m.sets[at], help = helpFor(s, m.id), last = sayLast(s, m.id);
   const save = (sets: SetGoal[], words: string) => change(words, (f) => edit(f, w.id, (x) => setSets(x, w.id, m.key, sets)));
-  return <View><Stand id={m.id} w={width} h={short ? 220 : 280} names onTap={() => go('movement', { id: m.id })} tapLabel={`See how to do ${name}`} testID="open-person" />
+  return <View><Stand id={m.id} w={width} h={short ? 220 : 280} names warm onTap={() => go('movement', { id: m.id })} tapLabel={`See how to do ${name}`} testID="open-person" />
     <View style={styles.under}>
       <View style={styles.sets}>{m.sets.map((x, i) => { const on = at === i, load = sayLoad(x, m.id, units); return <Tap key={i} disabled={locked} testID={`set-${i + 1}`} label={`Set ${i + 1}, ${saySet(x, m.id, units)}`} hint="Change this set" chosen={on} onPress={() => setAt(on ? null : i)} style={styles.set}><Big as={big.small} cap={1.2}>{x.secs ?? x.reps ?? 0}</Big><Txt role="caption" tone="soft" maxFontSizeMultiplier={1.3}>{load || (m.find ? 'find weight' : x.secs === undefined ? 'reps' : 'seconds')}</Txt><View style={[styles.line, on && styles.lineOn]} /></Tap>; })}</View>
       {set && at !== null && !locked ? <View style={styles.dials}><SetDials testID="edit" id={m.id} set={set} onChange={(next) => save(m.sets.map((x, i) => (i === at ? next : x)), `${name}, set ${at + 1}: ${saySet(next, m.id, units)}.`)} />{m.sets.length > 1 ? <Word testID="save-all" label={`Make every set ${saySet(set, m.id, units)}`} onPress={() => save(m.sets.map(() => ({ ...set })), `${name}: every set is ${saySet(set, m.id, units)}.`)} /> : null}</View> : null}
       {locked ? null : <View style={styles.words}>{m.sets.length < MOST ? <Word testID="sets-up" icon="plus" label="One more set" onPress={() => save([...m.sets, { ...m.sets[m.sets.length - 1] }], `${name}: ${plural(m.sets.length + 1, 'set')}.`)} /> : null}{m.sets.length > 1 ? <Word testID="sets-down" icon="minus" label="One less" onPress={() => { setAt(null); save(m.sets.slice(0, -1), `${name}: ${plural(m.sets.length - 1, 'set')}.`); }} /> : null}</View>}
-      {last ? <Txt tone="soft" digits>{last}</Txt> : null}{help ? <Txt tone="care">{help}</Txt> : null}{m.why ? <Txt tone="soft">{m.why}</Txt> : null}
+      <ForLife id={m.id} />{last ? <Txt tone="soft" digits>{last}</Txt> : null}{help ? <Txt tone="care">{help}</Txt> : null}{m.why ? <Txt tone="soft">{m.why}</Txt> : null}
       <CueList id={m.id} />
       <View style={styles.words}>{locked ? null : <Word testID={`swap-${m.id}`} icon="repeat" label="Swap" spoken={`Swap ${name} for another movement`} onPress={() => go('add-move', { id: w.id, key: m.key })} />}<Word testID={`how-${m.id}`} icon="person-standing" label="How to do it" onPress={() => go('movement', { id: m.id })} />{!locked && w.moves.length > 1 ? <Word testID={`out-${m.id}`} tone="soft" label="Take it out" spoken={`Take ${name} out of this workout`} onPress={() => change(`${name} is out of this workout.`, (f) => edit(f, w.id, (x) => removeMove(x, w.id, m.key)))} /> : null}</View>
     </View></View>;

@@ -4,7 +4,9 @@ import { View, type StyleProp, type TextStyle, type ViewStyle } from 'react-nati
 import { TextScaleOverride } from '../../variants/a/theme';
 import { Icon, Tap, Txt, type IconName, type TxtProps } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
+import { useForm } from '../../whole/core/store';
 import { wash } from '../shared/tokens';
+import { lifeFor } from '../shared/training/life';
 import { useCount } from './alive';
 import { gutter, LINE, sizes } from './tokens';
 
@@ -29,8 +31,8 @@ export const Head = ({ children, right, tone }: { children: string; right?: Reac
 
 /** The one thing to do here. `on` says what it stands on. */
 export function Act({ label, onPress, icon, testID, kind = 'main', on = 'light', spoken, disabled, style, small, right }: { label: string; onPress: () => void; icon?: IconName; testID?: string; kind?: 'main' | 'quiet'; on?: 'light' | 'fresh' | 'green'; spoken?: string; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean; /** A few words at the far end. */ right?: string }) {
-  const styles = useStyles(), { roomy } = useLook(), dark = kind === 'main' ? on !== 'green' : on === 'green', tone = dark ? 'onAction' : 'ink';
-  return <Tap testID={testID} label={spoken ?? [label, right].filter(Boolean).join(', ')} onPress={onPress} disabled={disabled} down={kind === 'main' ? (on !== 'green' ? styles.mainDown : styles.palerDown) : styles.palerDown} style={[styles.act, small && styles.actSmall, kind === 'main' ? (on !== 'green' ? styles.main : styles.paper) : on === 'light' ? styles.quiet : on === 'fresh' ? styles.paper : styles.deep, disabled && styles.off, style]}>
+  const styles = useStyles(), { roomy } = useLook(), dark = !disabled && (kind === 'main' ? on !== 'green' : on === 'green'), tone = dark ? 'onAction' : 'ink';
+  return <Tap testID={testID} label={spoken ?? [label, right].filter(Boolean).join(', ')} onPress={onPress} disabled={disabled} down={kind === 'main' ? (on !== 'green' ? styles.mainDown : styles.palerDown) : styles.palerDown} style={[styles.act, small && styles.actSmall, kind === 'main' ? (on !== 'green' ? styles.main : styles.paper) : on === 'light' ? styles.quiet : on === 'fresh' ? styles.paper : styles.deep, disabled && styles.quiet, style]}>
     {icon ? <Icon name={icon} tone={tone} box={small ? size.iconSmall : size.icon} /> : null}<Txt role={small ? 'bodyStrong' : 'sectionTitle'} tone={tone} style={styles.center}>{label}</Txt>{right && !roomy ? <Txt role="bodyStrong" tone={tone}>{right}</Txt> : null}</Tap>;
 }
 /** A plain word to press, for what matters less than the main button. */
@@ -47,16 +49,18 @@ export function Choose<T extends string>({ options, value, onChange, label, test
 /** Round, with one small picture on it. */
 export function Round({ icon, label, onPress, testID, on = 'light', large, disabled, chosen }: { icon: IconName; label: string; onPress: () => void; testID?: string; on?: 'light' | 'white' | 'green'; large?: boolean; disabled?: boolean; chosen?: boolean }) {
   const styles = useStyles();
-  return <Tap testID={testID} label={label} onPress={onPress} disabled={disabled} chosen={chosen} down={on === 'green' ? undefined : styles.palerDown} style={[styles.round, large && styles.roundBig, on === 'light' ? styles.quiet : on === 'white' ? styles.paper : styles.deep, disabled && styles.off]}><Icon name={icon} tone={on === 'green' ? 'onAction' : 'ink'} /></Tap>;
+  return <Tap testID={testID} label={label} onPress={onPress} disabled={disabled} chosen={chosen} down={on === 'green' ? undefined : styles.palerDown} style={[styles.round, large && styles.roundBig, on === 'light' ? styles.quiet : on === 'white' ? styles.paper : styles.deep, disabled && sizes.gone]}><Icon name={icon} tone={on === 'green' ? 'onAction' : 'ink'} /></Tap>;
 }
+/** The everyday thing a movement helps with. */
+export const ForLife = ({ id }: { id: string }) => { const { s } = useForm(), styles = useStyles(); return <View testID="life" style={styles.life}><Icon name="heart" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action" style={styles.shrink}>{lifeFor(s, id).words}</Txt></View>; };
 export const Hair = ({ style }: { style?: StyleProp<ViewStyle> }) => <View style={[useStyles().hair, style]} />;
 /** Space inside a section, the same on every page. */
 export const Pad = ({ children, style, tight }: { children: ReactNode; style?: StyleProp<ViewStyle>; tight?: boolean }) => <View style={[useStyles().pad, tight && useStyles().tight, style]}>{children}</View>;
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center', flexShrink: 1 }, fact: { flexDirection: 'row', alignItems: 'baseline', gap: space.s4, flexWrap: 'wrap' }, unit: { flexShrink: 1 }, head: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: roomy ? 0 : space.s12 },
-  act: { ...sizes.act, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s12, paddingHorizontal: space.s20, paddingVertical: space.s12 }, actSmall: sizes.actSmall, main: { backgroundColor: c.action }, mainDown: { backgroundColor: c.actionDown }, paper: { backgroundColor: c.panel }, quiet: { backgroundColor: wash.leafDeep }, palerDown: { backgroundColor: c.quietDown }, deep: { backgroundColor: c.actionDown }, off: sizes.off,
-  word: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target },
+  act: { ...sizes.act, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s12, paddingHorizontal: space.s20, paddingVertical: space.s12 }, actSmall: sizes.actSmall, main: { backgroundColor: c.action }, mainDown: { backgroundColor: c.actionDown }, paper: { backgroundColor: c.panel }, quiet: { backgroundColor: wash.leafDeep }, palerDown: { backgroundColor: c.quietDown }, deep: { backgroundColor: c.actionDown },
+  life: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, word: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target },
   choose: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s20 }, choice: { minHeight: size.target, justifyContent: 'center', gap: space.s2 }, under: { ...sizes.under, ...sizes.clear }, underOn: { backgroundColor: c.action }, underWhite: { backgroundColor: c.onAction },
   round: { ...sizes.round, alignItems: 'center', justifyContent: 'center' }, roundBig: sizes.roundBig, hair: { height: sizes.hair, backgroundColor: c.line }, pad: { paddingHorizontal: gutter, paddingVertical: space.s32, gap: space.s16 }, tight: { paddingVertical: space.s20 },
 }));

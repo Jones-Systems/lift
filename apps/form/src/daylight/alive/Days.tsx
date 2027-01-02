@@ -7,6 +7,7 @@ import { useForm } from '../../whole/core/store';
 import { Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, useLook } from '../../whole/look';
 import { dayIs } from '../../whole/areas/today/changes';
+import { wash } from '../shared/tokens';
 import { big, gutter, sizes } from './tokens';
 import { Big } from './words';
 import { dateNumber } from '../../whole/core/dates';
@@ -23,5 +24,5 @@ export function Days({ days, picked, onPick }: { days: readonly string[]; picked
 }
 const useStyles = makeStyles(({ c }) => ({
   row: { flexDirection: 'row', paddingHorizontal: gutter / 2 }, day: { flex: 1, minHeight: sizes.day.height, alignItems: 'center', justifyContent: 'flex-end' }, mark: { height: sizes.dayMark, justifyContent: 'center' },
-  dot: { ...sizes.dot, backgroundColor: c.action }, hollow: { backgroundColor: c.soft, ...sizes.half }, under: { ...sizes.dayBar, alignSelf: 'stretch', marginHorizontal: gutter / 4, ...sizes.clear }, underOn: { backgroundColor: c.ink },
+  dot: { ...sizes.dot, backgroundColor: c.action }, hollow: { backgroundColor: wash.glow }, under: { ...sizes.dayBar, alignSelf: 'stretch', marginHorizontal: gutter / 4, ...sizes.clear }, underOn: { backgroundColor: c.ink },
 }));

@@ -1,6 +1,6 @@
 // The person on a page. They stand on the edge of a section, as large as the room allows, and move while their section leads.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Muscle } from '../../movements/contract';
 import { movementById } from '../../movements/data/movements';
 import { camera } from '../../movements/figure/athlete/space';
@@ -11,9 +11,9 @@ import { spotOf, useTurn } from '../../movements/useTurn';
 import { nameOf } from '../../whole/core/facts';
 import { makeStyles, useLook } from '../../whole/look';
 import { MuscleNames, type Spots } from '../shared/person/MuscleNames';
-import { working } from '../shared/tokens';
 import { useLeads } from './alive';
 import { reachOf } from './shape';
+import { k } from './tokens';
 
 const ahead = (view: Float32Array) => Math.hypot(view[1], view[5], view[9]);
 export type StandProps = {
@@ -23,14 +23,15 @@ export type StandProps = {
 export function Stand({ id, w, h, warm, names, beat, playing, phase, onTap, tapLabel, fixed, style, testID = 'person', label, foot = 0, ground = true }: StandProps) {
   const styles = useStyles(), { calm, roomy } = useLook(), leads = useLeads(), live = playing ?? leads, item = movementById[id] ?? movementById['calf-raise'], { turn, handlers, onPressIn, wasDrag, stop } = useTurn(calm), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null), [focus, setFocus] = useState<Muscle | null>(null);
   useEffect(() => { stop(); turn.set(0); setFocus(null); }, [id, stop, turn]);
-  const list = useMemo(() => [item.main[0], item.main[1] ?? item.also[0]].filter(Boolean) as Muscle[], [item]), reach = useMemo(() => reachOf(item.id, w, h), [item.id, w, h]), drop = ground ? Math.max(0, h - reach.bottom) : 0;
+  const list = useMemo(() => [item.main[0], item.also[0] ?? item.main[1]].filter(Boolean) as Muscle[], [item]), reach = useMemo(() => reachOf(item.id, w, h), [item.id, w, h]), drop = ground ? Math.max(0, h - reach.bottom) : 0;
+  const [down] = useState(() => new Animated.Value(drop)); useEffect(() => { const run = Animated.timing(down, { toValue: drop, duration: calm ? 1 : k.cross, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [calm, down, drop]);
   const tap = useCallback((e: Parameters<typeof wasDrag>[0]) => { if (wasDrag(e)) return; const hit = names ? pick.current?.(...spotOf(e)) ?? null : null; if (hit && list.includes(hit)) setFocus((was) => (was === hit ? null : hit)); else if (focus) setFocus(null); else onTap?.(); }, [focus, list, names, onTap, wasDrag]);
   const said = label ?? `${nameOf(item.id)}, shown by a person`, shown = leads || playing !== undefined;
-  return <View testID={testID} style={[{ width: w, height: h }, style]}><View style={[styles.fill, { top: drop, bottom: -drop }]} {...(fixed ? null : handlers)}>
-    {shown ? <Mover item={item} hero playing={live && !calm} phase={phase} turn={turn} beat={beat} warm={warm || names ? 1 : 0} heat={working} focus={focus} spots={spots} pick={pick} label={said} /> : <Held id={item.id} w={w} h={h} label={said} />}
+  return <View testID={testID} style={[{ width: w, height: h }, style]}><Animated.View style={[styles.fill, { transform: [{ translateY: down }] }]} {...(fixed ? null : handlers)}>
+    {shown ? <Mover item={item} hero playing={live && !calm} phase={phase} turn={turn} beat={beat} warm={warm || names ? 1 : 0} focus={focus} spots={spots} pick={pick} label={said} /> : <Held id={item.id} w={w} h={h} label={said} />}
     {fixed && !onTap ? null : <Pressable accessibilityRole={onTap ? 'button' : undefined} accessible={!!onTap} accessibilityLabel={onTap ? tapLabel : undefined} testID={`${testID}-tap`} style={styles.fill} onPressIn={onPressIn} onPress={tap} />}
-    {names && shown && !roomy ? <MuscleNames spots={spots} list={list} w={w} h={h} foot={foot} focus={focus} onFocus={setFocus} /> : null}
-  </View></View>;
+    {names && shown && !roomy ? <MuscleNames key={item.id} spots={spots} list={list} helping={item.also} up={item.family === 'back' ? k.overBack : 0} w={w} h={h} foot={foot} focus={focus} onFocus={setFocus} /> : null}
+  </Animated.View></View>;
 }
 /** The same person, held still, exactly where the moving one will stand. */
 function Held({ id, w, h, label }: { id: string; w: number; h: number; label: string }) {

@@ -14,6 +14,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { wash } from '../shared/tokens';
 import { goTo } from '../shared/order';
+import { Amounts } from '../shared/training/Amount';
 import { Line } from './Lines';
 import { sayStory } from '../../whole/areas/learn/numbers';
 import { partsOf } from './say';
@@ -65,12 +66,8 @@ export function WholeLine({ p }: { p: Params }) {
     {did.map((x, n) => (fix === `${m.key}-${n}` ? <SetDials key={n} id={m.id} set={x} onChange={(next) => set((f) => correctSet(f, m.key, n, next))} /> : null))}
   </View>; })}</View></SheetBody>;
 }
-/** Less and more for the reps or seconds, and for the weight, of one set. */
-export function SetDials({ id, set: x, onChange, testID = 'fix' }: { id: string; set: SetGoal; onChange: (set: SetGoal) => void; testID?: string }) {
-  const { s } = useForm(), styles = useStyles(), timed = x.secs !== undefined, [n, ...unit] = sayLoad(x, id, s.profile.units).split(' ');
-  return <View style={styles.dials}><Small testID={`${testID}-amount`} label={timed ? 'seconds' : 'reps'} value={`${timed ? x.secs : x.reps ?? 0}`} less={() => onChange(timed ? { ...x, secs: Math.max(5, x.secs! - 5) } : { ...x, reps: Math.max(1, (x.reps ?? 1) - 1) })} more={() => onChange(timed ? { ...x, secs: x.secs! + 5 } : { ...x, reps: (x.reps ?? 0) + 1 })} />
-    {x.load === null ? null : <Small testID={`${testID}-load`} label={unit.join(' ')} value={n} less={() => onChange({ ...x, load: Math.max(5, x.load! - 5) })} more={() => onChange({ ...x, load: x.load! + 5 })} />}</View>;
-}
+/** The reps or seconds, and the weight, of one set. */
+export function SetDials({ id, set: x, onChange, testID = 'fix' }: { id: string; set: SetGoal; onChange: (set: SetGoal) => void; testID?: string }) { return <View style={sizes.amounts}><Amounts id={id} set={x} testID={`${testID}-`} onChange={(next) => onChange({ ...x, ...next })} /></View>; }
 export function Small({ label, value, less, more, testID }: { label: string; value: string; less: () => void; more: () => void; testID: string }) {
   const styles = useStyles();
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${label}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'increment' ? more : less)()} style={styles.small}><Round icon="minus" testID={`${testID}-down`} label={`Less ${label}`} onPress={less} /><View style={styles.smallMid}><Big as={value.length > 3 ? big.unit : big.small} cap={1.2}>{value}</Big><Txt role="caption" tone="soft" maxFontSizeMultiplier={1.3} numberOfLines={1}>{label}</Txt></View><Round icon="plus" testID={`${testID}-up`} label={`More ${label}`} onPress={more} /></View>;

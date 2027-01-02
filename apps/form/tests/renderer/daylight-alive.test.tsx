@@ -2,11 +2,13 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { alive } from '../../src/daylight/alive';
+import { partsNow, placesFor, shortOf } from '../../src/daylight/alive/short';
 import { risesOf } from '../../src/daylight/alive/Steps';
 import { lengthen, reshape, weekOfPlan } from '../../src/daylight/alive/week';
 import { Host } from '../../src/daylight/shared/Host';
+import { movementById } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
 import { storyOf } from '../../src/whole/areas/learn/numbers';
 import { addDays, monday, TODAY, weekday } from '../../src/whole/core/dates';
@@ -16,7 +18,8 @@ import { launch } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
 
 jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
-jest.mock('../../src/movements/figure/Mover', () => ({ Mover: () => null }));
+const mockMade: string[] = [];
+jest.mock('../../src/movements/figure/Mover', () => { const { useEffect } = jest.requireActual<typeof import('react')>('react'); return { Mover: ({ item, hero }: { item: { id: string }; hero?: boolean }) => { useEffect(() => { if (hero) mockMade.push(item.id); }, []); return null; } }; }); // eslint-disable-line react-hooks/exhaustive-deps
 beforeEach(() => { Object.assign(screens, alive.screens); });
 afterEach(async () => { await cleanup(); });
 const open = (at?: string, state?: string) => render(<Host version={alive} start={() => launch(at, state)} />);
@@ -39,6 +42,23 @@ describe('a workout', () => {
   test('pausing keeps the place', async () => { await open('workout', 'cues'); await press('pause'); expect(has('sheet')).toBe(true); await press('resume'); expect(has('log')).toBe(true); });
 });
 
+test('one person goes through the whole workout', async () => {
+  await open('workout', 'move'); mockMade.length = 0; for (let i = 0; i < 8; i += 1) { if (has('skip-rest')) await press('skip-rest'); else if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } else if (has('log')) await press('log'); } expect(mockMade).toEqual([]);
+});
+test('each new movement starts with the person large', async () => {
+  await open('workout', 'cues'); expect(has('cue-list')).toBe(true);
+  for (let i = 0; i < 12 && has('cue-list'); i += 1) { if (has('skip-rest')) await press('skip-rest'); else if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } else await press('log'); } expect(has('cue-list')).toBe(false);
+});
+test('the rest keeps the next set and its weight, with one cue', async () => { await open('workout', 'rest'); expect(has('rest-cue')).toBe(true); expect(has('load-up')).toBe(true); expect(screen.getByText(/^Set \d of \d$/)).toBeTruthy(); });
+test('a few minutes: the part, the time and the place someone picks', async () => {
+  await open(); await press('short-part-back'); await press('short-where-floor'); await press('short-long-2'); await press('start-short'); expect(has('workout')).toBe(true);
+});
+test('a short session leads with the part picked, and leaves out what hurts', () => {
+  const f = sample(), one = shortOf(f, { where: 'floor', minutes: 5, turn: 0, part: 'back' })!; expect(movementById[one.moves[0].id].family).toBe('back'); expect(one.moves.reduce((n, m) => n + m.sets.length, 0)).toBe(5);
+  for (const { id } of partsNow(f)) for (const where of placesFor(f, id)) for (const minutes of [2, 3, 5] as const) expect(shortOf(f, { where, minutes, turn: 0, part: id })!.moves.flatMap((m) => m.sets)).toHaveLength(minutes);
+  const hurt = { ...f, profile: { ...f.profile, limits: ['floor' as const] } }; expect(placesFor(hurt, 'any')).not.toContain('floor'); for (const { id } of partsNow(hurt)) expect(placesFor(hurt, id).length).toBeGreaterThan(0);
+});
+
 describe('the week', () => {
   const names = (f: Facts, from: string) => f.workouts.filter((w) => w.date >= from && w.date < addDays(from, 7)).map((w) => weekday(w.date)).sort(), next = addDays(monday(TODAY), 7);
   test('its days, length and effort come from the plan, and a change reaches every workout still to come', () => {
@@ -59,8 +79,12 @@ describe('the week', () => {
 });
 
 describe('plan', () => {
+  test('shows one week, and a month only when asked', async () => {
+    await open('plan'); const days = () => within(screen.getAllByTestId('plan').at(-1)!).getAllByTestId(/^day-\d{4}/); expect(days()).toHaveLength(7); expect(has('month')).toBe(false);
+    await press('month-open'); expect(has('month')).toBe(true); await press(`month-${addDays(TODAY, 2)}`); expect(has('month')).toBe(false); expect(days()).toHaveLength(7);
+  });
   test('a tapped day unfolds, a movement opens, and its set changes with Undo', async () => {
-    await open('plan'); await press(`day-${addDays(TODAY, 2)}`); expect(has('day-today')).toBe(true); await press('move-step-up'); await press('set-1'); await press('edit-amount-up'); expect(screen.getByText(/Step-up, set 1: 9 reps/)).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy();
+    await open('plan'); await press(`day-${addDays(TODAY, 2)}`); expect(has('day-today')).toBe(true); await press('move-step-up'); await press('set-1'); await press('edit-reps-up'); expect(screen.getByText(/Step-up, set 1: 9 reps/)).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back.')).toBeTruthy();
   });
   test('only what suits someone is offered in place of a movement', async () => {
     await render(<Host version={alive} start={() => { const f = launch('add-move'); return { ...f, profile: { ...f.profile, limits: ['floor'] } }; }} />); await press('part-middle'); expect(has('pick-forearm-plank')).toBe(false); expect(has('left-out')).toBe(true);
@@ -72,6 +96,7 @@ describe('progress', () => {
   test('the total changes with what it counts, and a column says what was in it', async () => {
     await open('progress'); expect(screen.getByText(/lb lifted/)).toBeTruthy(); await press('measure-minutes'); expect(screen.queryByText(/lb lifted/)).toBeNull(); await press('column-2'); expect(has('in-it')).toBe(true);
   });
+  test('offers a check-in on goals, and every movement is one tap away', async () => { await open('progress'); expect(has('all-movements')).toBe(true); await press('check-in'); expect(has('progress')).toBe(true); expect(screen.queryAllByText(/feel/i).length).toBeGreaterThan(0); });
   test('steps only ever go up', () => { const tops = risesOf(storyOf(sample(), 'goblet-squat')).map((x) => x.top); expect(tops.length).toBeGreaterThan(2); expect([...tops].sort((a, b) => a - b)).toEqual(tops); });
   test('nothing logged yet has a page of its own', async () => { await open('progress', 'empty'); expect(has('chart')).toBe(false); await press('to-today'); expect(has('today')).toBe(true); });
 });
