@@ -1,11 +1,11 @@
-// The pieces of this version: the stage with the person who tries it with you, answers you tap on the body or beside it, what your two
-// sides did next to each other, and the page that stands under the stage.
+// The pieces of this version: the person who tries it with you, answers you tap on the body or beside it, what your two sides did next to
+// each other, and a page that every moment lays out in its own way.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
-import { Curve, Glass, Ground } from '../../daylight/open/Mat';
-import { lift } from '../../daylight/shared/tokens';
-import { Arrive, Icon, Tap, Txt, type IconName } from '../../whole/kit';
+import { Glass, Ground } from '../../daylight/open/Mat';
+import { lift, rich } from '../../daylight/shared/tokens';
+import { Icon, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, size, space, useLook, wordsWide } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
 import type { Beat, Lesson } from '../core/lessons';
@@ -15,9 +15,6 @@ import { spotIn, Teacher, type Joint, type Side } from '../figure/Teacher';
 import { phaseFor } from './moves';
 import { k, sizes } from './tokens';
 import { bySide, reached, reachOf, secondsOf, shareAt, tryFor, type Got, type Turn } from './tries';
-
-/** How tall the person's stage is: a share of the screen, less when words are large. */
-export function useHigh(share: number, least: number = k.least) { const { height } = useWindowDimensions(), { roomy } = useLook(); return Math.round(Math.max(least, height * (roomy ? Math.min(share, k.roomy) : share))); }
 
 /* ---------------- the person ---------------- */
 
@@ -47,31 +44,29 @@ function usePhase(beat: Beat, mode: Mode, tell?: (now: Told) => void): { phase: 
   return now.key === key && !(calm && !lesson) ? now : { phase: rest, ring: 0 };
 }
 
-/** The whole person is always in the picture. Going closer would cut off the head and put an arm behind the buttons. */
-export type StageProps = { h: number; beat: Beat; mode: Mode; tell?: (now: Told) => void; /** Room above the person. */ top?: number; ringed?: boolean; label?: string; children?: (box: { w: number; h: number; top: number; phase: number }) => ReactNode; testID?: string };
-export function Stage({ h, beat, mode, tell, top = k.head, ringed, label, children, testID = 'stage' }: StageProps) {
-  const { width: w } = useLook(), styles = useStyles(), { phase, ring } = usePhase(beat, mode, tell), high = h - top - k.under;
-  return <View testID={testID} style={[styles.stage, { height: h }]}>
-    <Ground w={w} h={h} disc={{ x: w / 2, y: top + high / 2, r: Math.min(w * k.discWide, high * k.disc) }} ring={ringed ? ring : undefined} />
-    <View style={{ top }}><Teacher show={beat.show} marks={beat.marks} face={beat.face} warm={beat.warm} phase={phase} w={w} h={high} label={label} /></View>
-    {children ? <View pointerEvents="box-none" style={[StyleSheet.absoluteFill]}>{children({ w, h: high, top, phase })}</View> : null}
-    <Curve />
+export type FigureProps = { w: number; h: number; beat: Beat; mode: Mode; tell?: (now: Told) => void; label?: string; /** Goes close to the place the moment is about. */ close?: boolean; turns?: boolean; /** A ring that fills as the time goes. */ ringed?: boolean; round?: boolean; testID?: string; children?: (box: { w: number; h: number; top: number; phase: number }) => ReactNode };
+/** The person in a box of any size, with a plain round shape behind them when there is room for one. */
+export function Figure({ w, h, beat, mode, tell, label, close, turns, ringed, round, testID = 'stage', children }: FigureProps) {
+  const { c } = useLook(), { phase, ring } = usePhase(beat, mode, tell), r = Math.min(w * k.discWide, h * k.disc), all = 2 * Math.PI * r, mid = { cx: w / 2, cy: h / 2, r, fill: 'none', strokeWidth: k.ring };
+  return <View testID={testID} style={{ width: w, height: h }}>
+    {round || ringed ? <Svg pointerEvents="none" aria-hidden width={w} height={h} style={StyleSheet.absoluteFill}><Circle {...mid} fill={c.panel} fillOpacity={0.6} strokeWidth={0} />{ringed ? <><Circle {...mid} stroke={c.panel} /><Circle {...mid} stroke={c.action} strokeLinecap="round" strokeDasharray={`${all * ring} ${all}`} transform={`rotate(-90 ${w / 2} ${h / 2})`} /></> : null}</Svg> : null}
+    <Teacher show={beat.show} marks={beat.marks} face={beat.face} near={close ? beat.near : null} warm={beat.warm} phase={phase} w={w} h={h} turns={turns} label={label} />
+    {children ? <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children({ w, h, top: 0, phase })}</View> : null}
   </View>;
 }
+/** Takes the height that is left on a page, and says how much that is. */
+export function Fill({ least = k.least, style, children }: { least?: number; style?: StyleProp<ViewStyle>; children: (h: number) => ReactNode }) {
+  const styles = useStyles(), [h, setH] = useState(least);
+  return <View onLayout={(e) => { const now = Math.floor(e.nativeEvent.layout.height); if (now >= least && Math.abs(now - h) > 1) setH(now); }} style={[styles.rest, { flexBasis: least, minHeight: least }, style]}><View style={StyleSheet.absoluteFill}>{children(h)}</View></View>;
+}
 /** Both sides next to each other, each one as far as it went. The same picture, the same size and the same color for both. */
-export function PairStage({ h, lesson, got, top = k.pairTop, children }: { h: number; lesson: Lesson; got: Got; top?: number; children?: ReactNode }) {
-  const { width: w } = useLook(), styles = useStyles(), list = bySide(lesson, got) ?? [], high = h - top - k.under;
-  return <View testID="both-sides" style={[styles.stage, { height: h }]}><Ground w={w} h={h} />
-    <View style={[styles.pair, { top }]}>{list.map((x) => <Half key={`${x.side}-${x.id}`} lesson={lesson} side={x.side} id={x.id} w={w / 2} h={high} say={`${x.side === 'left' ? 'Left' : 'Right'}. ${x.word}`} />)}</View>{children}<Curve /></View>;
+export function Both({ w, h, lesson, got, said }: { w: number; h: number; lesson: Lesson; got: Got; /** Says under each one what it did. */ said?: boolean }) {
+  const styles = useStyles(), list = bySide(lesson, got) ?? [];
+  return <View testID="both-sides" style={styles.pair}>{list.map((x) => <View key={`${x.side}-${x.id}`} style={styles.side}><Half lesson={lesson} side={x.side} id={x.id} w={w / 2} h={h} say={`${x.side === 'left' ? 'Left' : 'Right'}. ${x.word}`} />{said ? <View accessible accessibilityLabel={`${x.side}, ${x.word}`} style={styles.side}><Txt tone="soft">{x.side === 'left' ? 'Left' : 'Right'}</Txt><Txt role="sectionTitle" style={styles.center}>{x.word}</Txt></View> : null}</View>)}</View>;
 }
 function Half({ lesson, side, id, w, h, say }: { lesson: Lesson; side: Side; id?: string; w: number; h: number; say: string }) {
   const beat = tryFor(lesson, side, false), { phase } = usePhase(beat, { is: 'holds', share: id ? reached[id] ?? 0 : 0, side });
   return <Teacher testID={`half-${side}`} show={beat.show} marks={[{ kind: 'spot', at: 'knee', side, good: true }]} phase={phase} w={w} h={h} turns={false} label={say} />;
-}
-/** The words under the two pictures, or on their own. */
-export function Sides({ lesson, got }: { lesson: Lesson; got: Got }) {
-  const styles = useStyles(), list = bySide(lesson, got); if (!list) return null;
-  return <View style={styles.sides}>{list.map((x) => <View key={x.side} accessible accessibilityLabel={`${x.side}, ${x.word}`} style={styles.side}><Txt role="meta" tone="soft">{x.side === 'left' ? 'Left' : 'Right'}</Txt><Txt role="bodyStrong" style={styles.center}>{x.word}</Txt></View>)}</View>;
 }
 
 /* ---------------- answering ---------------- */
@@ -79,59 +74,48 @@ export function Sides({ lesson, got }: { lesson: Lesson; got: Got }) {
 export type Choice = { id: string; label: string };
 const fits = (list: readonly Choice[], width: number, scale: number) => { const each = (width - size.gutter * 2 - space.s8 * (list.length - 1)) / list.length; return list.every((x) => wordsWide(x.label, scale, k.letter) + space.s12 * 2 <= each); };
 /** A few large plain answers, side by side when the words fit. None of them looks like the right one. */
-export function Choices({ list, value, onPick, label, testID }: { list: readonly Choice[]; value?: string; onPick: (id: string) => void; label: string; testID: string }) {
-  const styles = useStyles(), { width, scale } = useLook(), row = fits(list, width, scale);
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={row ? styles.across : styles.down}>{list.map((x, i) => { const on = x.id === value; return <Tap key={x.id} role="radio" chosen={on} testID={`${testID}-${i}`} label={x.label} onPress={() => onPick(x.id)} down={styles.answerDown} style={[styles.answer, row && styles.fill, on && styles.answerOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} style={styles.center}>{x.label}</Txt></Tap>; })}</View>;
+export function Choices({ list, value, onPick, label, testID, stacked, onSky }: { list: readonly Choice[]; value?: string; onPick: (id: string) => void; label: string; testID: string; /** Always one under the other. */ stacked?: boolean; /** White, for standing on color. */ onSky?: boolean }) {
+  const styles = useStyles(), { width, scale } = useLook(), row = !stacked && fits(list, width, scale);
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={row ? styles.across : styles.down}>{list.map((x, i) => { const on = x.id === value; return <Tap key={x.id} role="radio" chosen={on} testID={`${testID}-${i}`} label={x.label} onPress={() => onPick(x.id)} down={styles.answerDown} style={[styles.answer, row && styles.fill, onSky && styles.onSky, on && styles.answerOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} style={styles.center}>{x.label}</Txt></Tap>; })}</View>;
 }
 /** An answer that is a place on the body. `up` moves it from there toward the shoulder. */
 export type Place = { id: string; label: string; at: Joint; side: Side; up?: number };
-/** True when that many answers have room beside the body, clear of the back button and the curve. Otherwise they go under the question. */
-export const tagsFit = (n: number, h: number) => n <= 2 || lastTag(n, h) >= k.head + k.tagsFrom;
-const lastTag = (n: number, h: number) => h - k.curve - sizes.tag.minHeight / 2 - (n - 1) * (sizes.tag.minHeight + space.s8);
 /** Answers tied to the body itself: one on each side, or one under the other beside it. */
 export function BodyTags({ beat, places, value, onPick, box, label }: { beat: Beat; places: readonly Place[]; value?: string; onPick: (id: string) => void; box: { w: number; h: number; top: number; phase: number }; label: string }) {
   const styles = useStyles(), { c } = useLook(), { w, h, top, phase } = box, size1 = useSize(beat.show, w / h), spot = (at: Joint, side: Side) => spotIn(beat.show, phase, at, side, w, h, beat.face ?? 0, size1), edge = k.tagEdge + sizes.tag.minWidth, pair = places.length === 2;
   const dots = places.map((p) => { const a = spot(p.at, p.side), b = p.up ? spot('shoulder', p.side) : a, t = p.up ?? 0; return { ...p, x: a.x + (b.x - a.x) * t, y: top + a.y + (b.y - a.y) * t }; }), firstY = Math.min(...dots.map((p) => p.y)), pairY = top + Math.min(h * k.hangs, Math.max(k.tagHigh, dots.reduce((n, p) => n + p.y, 0) / dots.length - top - k.tagHigh));
-  const tags = (pair ? [...dots].sort((a, b) => a.x - b.x) : dots).map((p, i) => ({ ...p, left: !pair || i === 0, tagY: pair ? pairY : Math.max(top + k.tagsFrom, Math.min(firstY, lastTag(dots.length, top + h + k.under))) + i * (sizes.tag.minHeight + space.s8) }));
+  const tags = (pair ? [...dots].sort((a, b) => a.x - b.x) : dots).map((p, i) => ({ ...p, left: !pair || i === 0, tagY: pair ? pairY : Math.max(top + k.tagsFrom, Math.min(firstY, top + h - sizes.tag.minHeight / 2 - (dots.length - 1) * (sizes.tag.minHeight + space.s8))) + i * (sizes.tag.minHeight + space.s8) }));
   return <><Svg pointerEvents="none" width={w} height={top + h} style={StyleSheet.absoluteFill}>{tags.map((p) => { const on = value === p.id || value === 'same'; return [<Line key={`${p.id}-l`} x1={p.left ? edge : w - edge} y1={p.tagY} x2={p.x} y2={p.y} stroke={on ? c.action : c.ink} strokeWidth={k.lead2} />, <Circle key={`${p.id}-c`} cx={p.x} cy={p.y} r={k.dot + (on ? k.lead2 : 0)} fill={on ? c.action : c.panel} stroke={on ? c.panel : c.ink} strokeWidth={k.lead2} />]; })}</Svg>
     <View pointerEvents="box-none" accessibilityRole="radiogroup" accessibilityLabel={label} style={StyleSheet.absoluteFill}>{tags.map((p) => { const on = value === p.id; return <Tap key={p.id} role="radio" testID={`answer-${p.id}`} chosen={on} label={p.label} onPress={() => onPick(p.id)} style={[styles.tag, lift.low, { top: p.tagY - sizes.tag.minHeight / 2 }, p.left ? styles.tagLeft : styles.tagRight, on && styles.answerOn]}><Txt role="bodyStrong" maxFontSizeMultiplier={1.5} tone={on ? 'onAction' : 'ink'}>{p.label}</Txt></Tap>; })}</View></>;
 }
 
 /* ---------------- the page ---------------- */
 
-/** The stage, the words under it, and the buttons that stay in reach. `turnOf` starts the page at its top again. */
-export function Under({ stage, children, foot, onBack, onClose, turnOf, testID, backLabel = 'Back' }: { stage: ReactNode; children: ReactNode; foot?: ReactNode; onBack?: () => void; onClose?: () => void; turnOf: string; testID: string; backLabel?: string }) {
-  const styles = useStyles(), { top, bottom, place } = useSpot(), ref = useRef<ScrollView>(null), [under, setUnder] = useState(false), words = useRef<number>(k.least), clock = top || size.target, cover = onBack || onClose ? clock + sizes.glass.height + space.s4 : clock - space.s8;
-  useEffect(() => { ref.current?.scrollTo?.({ y: 0, animated: false }); setUnder(false); }, [turnOf]);
-  return <View testID={testID} style={styles.page}>
-    <ScrollView ref={ref} testID={`${testID}-scroll`} showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => { const on = e.nativeEvent.contentOffset.y > words.current - cover; if (on !== under) setUnder(on); }} contentContainerStyle={{ paddingBottom: foot ? space.s16 : bottom }}>{stage}<View onLayout={(e) => { words.current = e.nativeEvent.layout.y; }} style={styles.body}>{children}</View></ScrollView>
-    {under ? <View pointerEvents="none" style={[styles.clock, { height: cover }]} /> : null}
-    {onBack ? <View style={[styles.corner, { top: clock, left: space.s12 }]}><Glass icon="chevron-left" label={backLabel} testID="back" onPress={onBack} /></View> : null}
-    {onClose ? <View style={[styles.corner, { top: clock, right: space.s12 }]}><Glass icon="x" label="Close" testID="lesson-close" onPress={onClose} /></View> : null}
+/** One screen: the two round buttons, the moment itself, and what stays in reach. The moment fills the height that is left and scrolls only when it has to. */
+export function Page({ children, foot, head, onBack, onClose, turnOf, testID, backLabel = 'Back', look = 'paper', behind }: { /** Color behind the top of the page. */ behind?: ReactNode; children: ReactNode; foot?: ReactNode; /** Stands between the two buttons. */ head?: ReactNode; onBack?: () => void; onClose?: () => void; /** Starts at the top again when this changes. */ turnOf: string; testID: string; backLabel?: string; look?: 'paper' | 'sky' | 'leaf' }) {
+  const styles = useStyles(), { top, bottom, place } = useSpot(), { width, height } = useWindowDimensions(), ref = useRef<ScrollView>(null);
+  useEffect(() => { ref.current?.scrollTo?.({ y: 0, animated: false }); }, [turnOf]);
+  return <View testID={testID} style={[styles.page, look === 'leaf' ? styles.leaf : null]}>{look === 'sky' ? <Ground w={width} h={height} /> : null}{behind}
+    <View style={[styles.head, { paddingTop: top || size.target }]}>{onBack ? <View style={[sizes.glass, lift.low]}><Glass icon="chevron-left" label={backLabel} testID="back" onPress={onBack} /></View> : <View style={sizes.glass} />}<View style={styles.middle}>{head}</View>{onClose ? <View style={[sizes.glass, lift.low]}><Glass icon="x" label="Close" testID="lesson-close" onPress={onClose} /></View> : <View style={sizes.glass} />}</View>
+    <ScrollView ref={ref} testID={`${testID}-scroll`} showsVerticalScrollIndicator={false} style={styles.fill} contentContainerStyle={[styles.body, { paddingBottom: foot ? space.s8 : bottom }]}>{children}</ScrollView>
     {foot ? <View style={[styles.foot, { paddingBottom: place === 'cover' ? bottom : bottom - space.s12 }]}>{foot}</View> : null}
   </View>;
+}
+/** How far through the explanation someone is. */
+export function Along({ at, of }: { at: number; of: number }) {
+  const styles = useStyles(); return <View accessible accessibilityLabel={`${at} of ${of}`} style={styles.along}>{Array.from({ length: of }, (_, i) => <View key={i} style={[styles.bit, i < at && styles.bitOn]} />)}</View>;
 }
 /** A quiet word to tap. */
 export function Word({ label, onPress, testID, tone = 'soft', icon, on }: { label: string; onPress: () => void; testID: string; tone?: 'soft' | 'action' | 'care'; icon?: IconName; on?: boolean }) {
   const styles = useStyles(); return <Tap testID={testID} label={label} chosen={on} onPress={onPress} style={styles.word}>{icon ? <Icon name={icon} tone={tone} box={size.iconSmall} /> : null}<Txt role="bodyStrong" tone={tone} style={styles.shrink}>{label}</Txt></Tap>;
 }
 export function Words({ children }: { children: ReactNode }) { return <View style={useStyles().words}>{children}</View>; }
-/** What was said so far, tied together from the answer down. The newest is large, and a tap on an older one shows it on the person again. */
-export function Thread({ said, lines, on, onShow, only }: { /** What they noticed, where it all starts. */ said: string | null; lines: readonly { key: string; text: string }[]; on: string; onShow: (key: string) => void; /** Small screens keep to one line at a time. */ only?: boolean }) {
-  const styles = useStyles(), all = [...(said ? [{ key: 'said', text: said }] : []), ...lines], list = only ? all.slice(-1) : all;
-  return <View style={styles.thread} accessibilityLiveRegion="polite">{list.map((x, i) => { const last = i === list.length - 1, lit = x.key === on, own = x.key === 'said';
-    return <Arrive key={x.key} fast rise={last && i ? 14 : 0}><Tap testID={`line-${x.key}`} label={x.text} hint={last ? undefined : 'Shows it again'} onPress={() => onShow(x.key)} style={styles.threadRow}>
-      {only ? null : <View style={styles.rail}><View style={[styles.railLine, !i && styles.railTop, last && styles.railEnd]} /><View style={[styles.knot, last ? styles.knotLast : styles.knotOld, own && styles.knotOwn, lit && styles.knotLit]} /></View>}
-      <Txt role={last ? 'sectionTitle' : own ? 'bodyStrong' : 'body'} tone={last || own ? 'ink' : lit ? 'action' : 'soft'} style={styles.threadWords}>{x.text}</Txt></Tap></Arrive>; })}</View>;
-}
 
-export const useStyles = makeStyles(({ c, roomy, narrow }) => ({
-  stage: { overflow: 'hidden', backgroundColor: c.stage }, fill: { flex: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' as const }, pair: { flexDirection: 'row' },
-  sides: { flexDirection: 'row' }, side: { flex: 1, alignItems: 'center' },
-  across: { flexDirection: 'row', gap: space.s8 }, down: { gap: space.s8 }, answer: { ...sizes.answer, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: space.s8 }, answerDown: { backgroundColor: c.quietDown }, answerOn: { backgroundColor: c.action },
+export const useStyles = makeStyles(({ c, narrow }) => ({
+  fill: { flex: 1 }, rest: { flexGrow: 1, flexShrink: 0 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' as const }, pair: { flexDirection: 'row' }, side: { flex: 1, alignItems: 'center' },
+  across: { flexDirection: 'row', gap: space.s8 }, down: { gap: space.s8 }, answer: { ...sizes.answer, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: space.s8 }, onSky: { backgroundColor: c.panel }, answerDown: { backgroundColor: c.quietDown }, answerOn: { backgroundColor: c.action },
   tagLeft: { left: k.tagEdge }, tagRight: { right: k.tagEdge }, tag: { position: 'absolute', ...sizes.tag, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s16 },
-  page: { flex: 1, backgroundColor: c.page }, body: { paddingHorizontal: size.gutter, paddingTop: space.s4, gap: space.s16 }, clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.page }, corner: { position: 'absolute' }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, backgroundColor: c.page },
+  page: { flex: 1, backgroundColor: c.page, overflow: 'hidden' }, leaf: { backgroundColor: rich.wash.leafDeep }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: space.s12, paddingBottom: space.s8 }, middle: { flex: 1, minWidth: 0, alignItems: 'center' }, body: { flexGrow: 1, paddingHorizontal: size.gutter, gap: space.s16 }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8 },
+  along: { flexDirection: 'row', gap: space.s4, width: '100%', maxWidth: k.along }, bit: { ...sizes.bit, flex: 1, backgroundColor: c.line }, bitOn: { backgroundColor: c.action },
   word: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8 }, words: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: narrow ? space.s2 : space.s16 },
-  thread: {}, threadRow: { flexDirection: 'row', gap: space.s12, minHeight: size.buttonSmall }, threadWords: { flex: 1, paddingBottom: roomy ? space.s12 : space.s16 }, rail: { ...sizes.rail, alignItems: 'center' }, railLine: { position: 'absolute', top: 0, bottom: 0, ...sizes.thread, backgroundColor: c.line }, railTop: { top: space.s12 }, railEnd: { bottom: undefined, height: space.s12 },
-  knot: { ...sizes.knot, marginTop: space.s8 - space.s2, backgroundColor: c.line }, knotOld: {}, knotLast: { marginTop: space.s8 }, knotOwn: { backgroundColor: c.action }, knotLit: { backgroundColor: c.action },
 }));

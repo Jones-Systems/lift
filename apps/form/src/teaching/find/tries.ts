@@ -75,6 +75,12 @@ export function placesFor(l: Lesson, turn: Turn): readonly Place[] | null {
   return null;
 }
 
+/** The place each question is about, for a close look at it. */
+const looksAt: Partial<Record<LessonId, NonNullable<Beat['near']>>> = {
+  'effort-or-pain': { at: 'ankle', by: 2 }, ankles: { at: 'knee', by: 2 }, squat: { at: 'ankle', by: 2.2 }, 'good-form': { at: 'knee', by: 1.8 }, hinge: { at: 'hip', by: 1.8 }, lineup: { at: 'shoulder', by: 1.6 }, balance: { at: 'ankle', by: 2.4 }, shoulders: { at: 'shoulder', by: 1.7 }, pushup: { at: 'shoulder', by: 1.5 },
+};
+export const closeTo = (l: Lesson, turn: Turn): Beat['near'] => { const x = looksAt[l.id]; return x && { ...x, side: turn ?? 'right' }; };
+
 /** What a movement check already showed, so the lesson can begin there. */
 const fromCheck: Partial<Record<LessonId, Got & { say: string }>> = {
   ankles: { say: 'You saw your right knee reach the wall. Your left knee stopped a little short.', onRight: 'touch', onLeft: 'close' }, hips: { say: 'You saw your left knee come up to just below your hip.' },

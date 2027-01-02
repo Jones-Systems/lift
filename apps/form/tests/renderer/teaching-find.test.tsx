@@ -26,7 +26,7 @@ afterEach(async () => { await cleanup(); jest.useRealTimers(); });
 const wait = async (ms: number) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
 const open = async (at: string, state?: string, p?: Params) => { await render(<Host version={watched} start={() => launch(at, state, false, p)} />); await wait(1500); };
 const top = (id: string) => screen.getAllByTestId(id).at(-1)!, has = (id: string) => screen.queryAllByTestId(id).length > 0, press = async (id: string) => { await fireEvent.press(top(id)); await wait(450); };
-const says = (words: string | RegExp) => screen.queryAllByText(words).length > 0, kept = () => keptIn(facts);
+const says = (words: string | RegExp) => screen.queryAllByText(words).length > 0, /** What to do is said one sentence to a line. */ saysAll = (words: string) => says(words) || words.split(/(?<=[.?!]) /).every((x) => says(x)), kept = () => keptIn(facts);
 
 describe('every page and moment', () => {
   const all = ['today', 'lesson', 'lessons', 'learn', 'movement', 'lesson-often', 'lesson-help'].flatMap((name) => Object.keys({ start: 0, ...version.screens[name].states }).map((state) => [name, state] as const));
@@ -45,12 +45,12 @@ describe('the panel', () => {
   test('goes on from what was noticed when it was left part way', async () => { await open('today', 'partway'); expect(says('You noticed your heels lifted a little.')).toBe(true); await press('panel-open'); expect(has('line-step-2')).toBe(true); });
 });
 
-test('a month on, the panel offers an old one again with what was noticed', async () => { await open('today', 'all'); expect(says('You noticed your muscles working.')).toBe(true); expect(says('That was Nov 23. Try it again and see.')).toBe(true); });
+test('a month on, the panel offers an old one again with what was noticed', async () => { await open('today', 'all'); expect(says('You noticed your muscles working.')).toBe(true); expect(says('That was Nov 24. Try it again and see.')).toBe(true); });
 
 describe('a lesson', () => {
   test('tries the right, then the left, and builds the explanation on both', async () => {
     await open('lesson', 'start', { lesson: 'ankles' }); await press('guess-0'); expect(says('Right knee first')).toBe(true); expect(says(lessons.find((l) => l.id === 'ankles')!.stop)).toBe(true);
-    await press('start'); expect(says(lessons.find((l) => l.id === 'ankles')!.stop)).toBe(true); await wait(26_000); await wait(1000); expect(says('How close did your right knee get?')).toBe(true);
+    await press('start'); await press('stops'); expect(says(lessons.find((l) => l.id === 'ankles')!.stop)).toBe(true); expect(says('Paused')).toBe(true); await press('stops'); await wait(26_000); await wait(1000); expect(says('How close did your right knee get?')).toBe(true);
     await press('answer-0'); await press('next'); expect(says('Now your left knee')).toBe(true); await press('start'); await press('next'); await press('answer-1'); await press('next');
     expect(has('both-sides')).toBe(true); expect(says('You noticed your right knee touched the wall and your left knee came close.')).toBe(true);
     await press('next'); expect(has('line-step-1')).toBe(true); expect(has('line-point')).toBe(false); await press('next'); expect(has('line-point')).toBe(true); await press('next'); await press('next'); expect(kept().done.some((d) => d.id === 'ankles')).toBe(false);
@@ -61,11 +61,11 @@ describe('a lesson', () => {
     expect(kept().done.length).toBe(before); expect(kept().notes[0].answer).not.toBe('hurt'); await press('lesson-done'); expect(has('lesson')).toBe(false);
   });
   test('the easier way is one tap, and a check leads with the chair', async () => {
-    const squat = lessons.find((l) => l.id === 'squat')!; await open('lesson', 'start', { lesson: 'squat', from: 'check' }); expect(says('You saw that you used your hands to get up from the chair.')).toBe(true); await press('try-chair'); expect(says(squat.easier)).toBe(true); await press('easier'); expect(says(squat.doThis)).toBe(true);
+    const squat = lessons.find((l) => l.id === 'squat')!; await open('lesson', 'start', { lesson: 'squat', from: 'check' }); expect(says('You saw that you used your hands to get up from the chair.')).toBe(true); await press('try-chair'); expect(saysAll(squat.easier)).toBe(true); await press('easier'); expect(saysAll(squat.doThis)).toBe(true);
   });
   test('closing part way keeps the place', async () => { await open('lesson', 'start', { lesson: 'hips' }); await press('guess-0'); await press('start'); await press('lesson-close'); expect(kept().at).toEqual({ id: 'hips', step: 1 }); expect(kept().done.some((d) => d.id === 'hips')).toBe(false); });
   test.each(lessons.map((l) => l.id))('%s goes from a guess to its last line, with every word of it', async (id) => {
-    const l = lessons.find((x) => x.id === id)!, seen = new Set<string>(), look = () => [l.point, ...l.steps, l.doThis, l.stop, l.remember].forEach((w) => { if (says(w)) seen.add(w); }); await open('lesson', 'start', { lesson: id }); await press('guess-0');
+    const l = lessons.find((x) => x.id === id)!, seen = new Set<string>(), look = () => [l.point, ...l.steps, l.doThis, l.stop, l.remember].forEach((w) => { if (saysAll(w)) seen.add(w); }); await open('lesson', 'start', { lesson: id }); await press('guess-0');
     for (let i = 0; i < 24 && !has('lesson-done'); i += 1) { look(); if (has('start')) { await press('start'); await press('next'); } else if (has('finish')) await press('finish'); else { if (has('answer-right')) await press('answer-right'); else if (has('answer-arm')) await press('answer-arm'); else if (has('answer-0')) await press('answer-0'); await press('next'); } }
     look(); expect([...seen].sort()).toEqual([...new Set([l.point, ...l.steps, l.doThis, l.stop, l.remember])].sort()); expect(kept().notes[0].lesson).toBe(id);
   });
