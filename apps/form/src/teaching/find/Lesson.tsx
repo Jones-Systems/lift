@@ -7,44 +7,44 @@ import { Arrive, Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Glass } from '../../daylight/open/Mat';
 import { rich } from '../../daylight/shared/tokens';
-import { MuscleKey, StopLine } from '../base/parts';
+import { HURT, HURT_SHORT, MuscleKey, StopLine } from '../base/parts';
 import { notesOf, useLessons } from '../core/keep';
 import { lessonOf, type Beat } from '../core/lessons';
 import { Along, BodyTags, Both, Choices, Figure, Fill, Page, Word, Words, type Mode, type Told } from './parts';
 import { k, sizes } from './tokens';
 import { bySide, closeTo, draftIn, ideasFor, paceOf, placesFor, reached, repsOf, sawIn, sayAgo, sayNoticed, sayShort, sayWhen, secondsOf, some, tryFor, turnsOf, useDraft, wordsFor, type Got } from './tries';
 
-type At = 'guess' | 'ready' | 'going' | 'ask' | 'why' | 'end' | 'stopped';
-const LEFT: Record<At, number> = { guess: 0, ready: 1, going: 1, ask: 1, why: 2, end: 0, stopped: 0 };
+type At = 'guess' | 'ready' | 'going' | 'ask' | 'why' | 'end';
+const LEFT: Record<At, number> = { guess: 0, ready: 1, going: 1, ask: 1, why: 2, end: 0 };
 
 export function Lesson({ p }: { p: Params }) {
-  const l = lessonOf(p.lesson), { s, go } = useForm(), { kept, finish, close, leaveAt, next } = useLessons(), [, keepDraft] = useDraft(), { roomy, short, width } = useLook(), { height } = useWindowDimensions(), styles = useStyles();
-  const check = p.from === 'check', saw = check ? sawIn(l) : null, chair = check && !!l.gentler, old = notesOf(kept, l.id), turns = turnsOf(l);
+  const l = lessonOf(p.lesson), { s, go } = useForm(), { kept, finish, close, leaveAt, hurts, next } = useLessons(), [, keepDraft] = useDraft(), { roomy, short, width } = useLook(), { height } = useWindowDimensions(), styles = useStyles();
+  const check = p.from === 'check', saw = check ? sawIn(l, p.saw) : null, chair = check && !!l.gentler, old = notesOf(kept, l.id), turns = turnsOf(l);
   const [draft] = useState(() => { const d = draftIn(s); return d?.id === l.id && kept.at?.id === l.id && !check && !p.guess && !p.again ? d : null; });
   const [guess, setGuess] = useState<string | undefined>(p.guess ?? draft?.guess), [got, setGot] = useState<Got>(saw ? { onRight: saw.onRight, onLeft: saw.onLeft } : draft ? { answer: draft.answer, onRight: draft.onRight, onLeft: draft.onLeft } : {});
   const [at, setAt] = useState<At>(check || some(draft) ? 'why' : p.guess || p.again || draft || kept.at?.id === l.id ? 'ready' : 'guess'), [turn, setTurn] = useState(0), [easy, setEasy] = useState(chair), [hold, setHold] = useState(false), [round, setRound] = useState(0);
-  const [hurt, setHurt] = useState(false), [told, setTold] = useState<Told>({ left: null, done: 0, share: 0 }), [told2, setTold2] = useState(saw !== null), [stops, setStops] = useState(false), seen = check && !told2 ? null : saw;
+  const [told, setTold] = useState<Told>({ left: null, done: 0, share: 0 }), [told2, setTold2] = useState(saw !== null), [stops, setStops] = useState(false), seen = check && !told2 ? null : saw;
   const side = turns[turn], own = l.noticed.sides ? (side === 'left' ? got.onLeft : got.onRight) : got.answer, beat = tryFor(l, side, easy, told.done), last = turn === turns.length - 1;
 
   // What they noticed, then the explanation around it.
   const two = !!l.noticed.sides && !!bySide(l, got), said = seen?.say ?? sayNoticed(l, got), ideas = ideasFor(l, got, chair && !!seen), only = roomy || short, alone = !!said && (two || only), [line, setLine] = useState(alone ? 0 : 1), idea = line ? ideas[line - 1] : null;
   const toWhy = (g: Got) => { setGot(g); setLine((l.noticed.sides && bySide(l, g)) || (only && some(g)) ? 0 : 1); setAt('why'); };
-  const keepPlace = () => { if (at === 'end') return; const step = LEFT[at]; leaveAt(l.id, hurt ? 0 : step); keepDraft(hurt || !step ? null : { id: l.id, guess, ...(at === 'why' && !check ? got : {}) }); };
+  const keepPlace = () => { if (at === 'end') return; const step = LEFT[at]; leaveAt(l.id, step); keepDraft(!step ? null : { id: l.id, guess, ...(at === 'why' && !check ? got : {}) }); };
   const leave = () => { if (!check || at !== 'why') keepPlace(); close(); };
   const begin = (again = false) => { setRound((n) => n + 1); setHold(false); setStops(false); setTold({ left: null, done: 0, share: 0 }); setAt('going'); if (again) setGot({}); };
   const pick = (id: string) => setGot((g) => (l.noticed.sides ? (side === 'left' ? { ...g, onLeft: id } : { ...g, onRight: id }) : { answer: id }));
   const answered = () => { if (l.noticed.sides && !last) { setTurn(turn + 1); setAt('ready'); } else toWhy(got); };
   const over = () => { if (!l.noticed.sides && !last) { setTurn(turn + 1); setAt('ready'); } else setAt('ask'); };
-  const hurts = () => { setHurt(true); setAt('stopped'); setGot({}); go('lesson-help', { lesson: l.id, hurt: '1' }); };
+  const hurt = () => { keepDraft(null); hurts(l.id); go('lesson-help', { lesson: l.id, hurt: '1' }); };
   const skip = () => { if (l.noticed.sides && !last && at !== 'guess') { setTurn(turn + 1); setAt('ready'); } else toWhy(got); };
   const retry = () => { setGot({}); setTurn(0); setTold2(false); setAt('ready'); };
-  const done = () => { setAt('end'); if (hurt) { leaveAt(l.id, 0); return; } finish(l.id, some(got) ? { ...got, guess } : undefined); keepDraft(null); };
-  const back = () => { if (at === 'end') { setLine(ideas.length); setAt('why'); } else if (at === 'why') { const least = alone ? 0 : 1; if (line > least) { setLine(line - 1); } else if (seen || hurt) leave(); else { setTurn(turns.length - 1); setAt('ask'); } } else if (at === 'ask' || at === 'going') setAt('ready'); else if (at === 'ready' && turn) { setTurn(0); setAt(l.noticed.sides ? 'ask' : 'ready'); } else if (at === 'ready' && !p.guess && !p.again) setAt('guess'); else leave(); };
+  const done = () => { setAt('end'); finish(l.id, some(got) ? { ...got, guess } : undefined); keepDraft(null); };
+  const back = () => { if (at === 'end') { setLine(ideas.length); setAt('why'); } else if (at === 'why') { const least = alone ? 0 : 1; if (line > least) { setLine(line - 1); } else if (seen) leave(); else { setTurn(turns.length - 1); setAt('ask'); } } else if (at === 'ask' || at === 'going') setAt('ready'); else if (at === 'ready' && turn) { setTurn(0); setAt(l.noticed.sides ? 'ask' : 'ready'); } else if (at === 'ready' && !p.guess && !p.again) setAt('guess'); else leave(); };
   const ended = useRef(over); ended.current = over;
   const timeUp = at === 'going' && told.left === 0; useEffect(() => { if (!timeUp) return undefined; const t = setTimeout(() => ended.current(), k.goes); return () => clearTimeout(t); }, [timeUp]);
 
   const tight = short || roomy, part = paceOf(l).part ?? 'side', turnName = side ? (side === 'right' ? `Right ${part}` : `Left ${part}`) : null, onBody = placesFor(l, side), places = onBody && (onBody.length < k.few || !tight) ? onBody : null, inner = width - size.gutter * 2;
-  const quiet = <Words>{at === 'ready' || at === 'going' ? <Word testID="easier" tone="action" on={easy} icon={easy ? 'check' : undefined} label="Easier way" onPress={() => setEasy(!easy)} /> : null}<Word testID="hurt" label="It hurt" onPress={hurts} /><Word testID="skip" label="Skip this" onPress={skip} /></Words>;
+  const quiet = <Words>{at === 'ready' || at === 'going' ? <Word testID="easier" tone="action" on={easy} icon={easy ? 'check' : undefined} label="Easier way" onPress={() => setEasy(!easy)} /> : null}<Word testID="hurt" label={roomy ? HURT_SHORT : HURT} onPress={hurt} /><Word testID="skip" label="Skip this" onPress={skip} /></Words>;
   const common = { testID: 'lesson', onBack: back, onClose: at === 'end' ? undefined : leave, turnOf: `${at}${turn}${at === 'why' ? line : ''}` }, title = <Txt role="bodyStrong" tone="action" style={styles.center}>{l.title}</Txt>;
 
   // The question, with the person at full height beside the answers.
@@ -80,9 +80,6 @@ export function Lesson({ p }: { p: Params }) {
     return <Page {...common} foot={foot}>{tight ? null : <Fill style={styles.window}>{(h) => <Figure w={inner} h={h} close turns={false} beat={{ ...beat, near, marks: undefined, warm: false }} mode={{ is: 'holds', share: l.noticed.sides ? (own ? reached[own] ?? 0.5 : 0.15) : 0.9, side }} />}</Fill>}
       {header}<Choices stacked={l.noticed.answers.some((a) => a.label.length > k.few * k.few)} testID="answer" label={asks} list={l.noticed.answers} value={own} onPick={pick} /></Page>; }
 
-  if (at === 'stopped') return <Page {...common} onBack={undefined} foot={<><Words><Word testID="read-on" label="Just read about it" onPress={() => toWhy({})} /></Words><Button testID="lesson-done" label="Close for today" onPress={leave} /></>}>
-    <Txt role={tight ? 'pageTitle' : 'display'} accessibilityRole="header">That’s enough for today</Txt><Txt>You can read about it without trying it, or come back another day.</Txt><StopLine lesson={l} /></Page>;
-
   if (at === 'why') {
     const ends = line >= ideas.length, along = <Along at={Math.max(1, line)} of={ideas.length} />, foot = <>{chair && seen && line <= 1 ? <Words><Word testID="try-chair" tone="action" label="Try it from a chair" onPress={retry} /></Words> : null}<Button testID={ends ? 'finish' : 'next'} label={ends ? 'The one thing to keep' : line === 0 ? 'See why' : 'Go on'} onPress={ends ? done : () => setLine(line + 1)} /></>;
     // Their own answer, alone. Two sides stand next to each other.
@@ -97,10 +94,10 @@ export function Lesson({ p }: { p: Params }) {
 
   // The finish is theirs: the line to keep, what they said, and what comes next. No person.
   const before = old.filter((n) => n.date !== old[0]?.date || !some(got))[0], what = seen ? seen.say.replace(/^You saw (that )?/, '') : sayShort(l, got), facts = [...(guess ? [{ of: 'You guessed', say: guess }] : []), ...(what ? [{ of: seen ? 'You saw' : 'You noticed', say: `${what[0].toUpperCase()}${what.slice(1)}` }] : []), ...(some(got) && before ? [{ of: sayAgo(before.date), say: sayShort(l, before) ?? '' }] : [])];
-  return <Page {...common} look={tight ? 'leaf' : 'paper'} behind={tight ? null : <View style={[styles.behind, { height: Math.round(height * k.keep) }]} />} foot={<><Words><Word testID="again" label={chair && seen ? 'Try it from a chair' : seen || hurt || !some(got) ? 'Try it now' : 'Do it once more'} onPress={() => { setHurt(false); retry(); }} /></Words><Button testID="lesson-done" label="Done" onPress={close} /></>}>
+  return <Page {...common} look={tight ? 'leaf' : 'paper'} behind={tight ? null : <View style={[styles.behind, { height: Math.round(height * k.keep) }]} />} foot={<><Words><Word testID="again" label={chair && seen ? 'Try it from a chair' : seen || !some(got) ? 'Try it now' : 'Do it once more'} onPress={retry} /></Words><Button testID="lesson-done" label="Done" onPress={close} /></>}>
     <View style={[styles.keep, tight ? null : { height: Math.round(height * k.keep) - k.headHigh }]}><Txt role="bodyStrong" tone="action">{l.title}</Txt><Arrive><Txt role={tight ? 'exerciseTitle' : l.remember.length > k.long ? 'pageTitle' : 'display'} accessibilityRole="header">{l.remember}</Txt></Arrive></View>
     {facts.length ? <View style={styles.facts}>{facts.map((f) => <View key={f.of} accessible accessibilityLabel={`${f.of}. ${f.say}`}><Txt tone="soft">{f.of}</Txt><Txt role="sectionTitle">{f.say}</Txt></View>)}</View> : null}
-    <View style={styles.next}>{some(got) ? <Txt>Try it again in a few weeks and see what you notice then.</Txt> : null}<View style={styles.coming}><Icon name="calendar-days" tone="action" box={size.iconSmall} /><Txt style={styles.fill}>{next ? `${sayWhen(kept)}: ${next.lesson.title}.` : 'That was the last new one. They all stay in Learn.'}</Txt></View>{kept.often ? null : <Word testID="panel-often" tone="action" label="Choose how often" onPress={() => go('lesson-often')} />}</View></Page>;
+    <View style={styles.next}>{some(got) ? <Txt>{l.group === 'Left and right' ? 'You can try this again any time. If a difference is new or growing, don’t wait. Get it checked.' : 'Try it again in a few weeks and see what you notice then.'}</Txt> : null}<View style={styles.coming}><Icon name="calendar-days" tone="action" box={size.iconSmall} /><Txt style={styles.fill}>{next ? `${sayWhen(kept)}: ${next.lesson.title}.` : 'That was the last new one. They all stay in Learn.'}</Txt></View>{kept.often ? null : <Word testID="panel-often" tone="action" label="Choose how often" onPress={() => go('lesson-often')} />}</View></Page>;
 }
 /** The same words, one sentence to a line. */
 const linesOf = (words: readonly string[]) => words.flatMap((x) => x.split(/(?<=[.?!]) /));

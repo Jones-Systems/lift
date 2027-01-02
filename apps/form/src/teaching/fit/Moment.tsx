@@ -7,28 +7,28 @@ import { sayAmount } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import { Arrive, Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
-import { isDone, keptIn, useLessons } from '../core/keep';
+import { HURT, HURT_SHORT } from '../base/parts';
+import { isDone, isHurt, keptIn, useLessons } from '../core/keep';
 import { lessonOf, type Lesson } from '../core/lessons';
 import { lineOf, lookOf, type Line } from './looks';
 import { before as lastSaid, lookIn, useFit, type Run } from './match';
 import { closeUp, lookOn, Person, stepOn, type Shown } from './person';
 import { k, sizes } from './tokens';
 
-/** Any of these leaves the lesson at once. */
-const HURT = 'Pain, unwell or unsteady';
-export function Hurt({ onPress }: { onPress: () => void }) { const { roomy, short } = useLook(); return <Button small kind="plain" testID="hurt" label={roomy || short ? 'Pain or unsteady' : HURT} spoken={HURT} onPress={onPress} />; }
+/** Leaves the lesson at once. */
+export function Hurt({ onPress }: { onPress: () => void }) { const { roomy, short } = useLook(); return <Button small kind="plain" testID="hurt" label={roomy || short ? HURT_SHORT : HURT} spoken={HURT} onPress={onPress} />; }
 export type Moment = { part: 'before' | 'during' | 'ask' | 'why' | 'hurt'; lesson: Lesson; run: Omit<Run, 'date'>; /** From 1 down to 0 while the thing to look for leads. */ left: number; /** The one short reason. */ line: Line; shown: Shown; words?: string; /** Seen before: how it went last time, while someone thinks of it first. */ recall: string | null; tell: () => void; /** The person waits while the stop line is read. */ stands: boolean; pass: () => void; again: () => void; skip: () => void; answer: (id: string) => void; hurt: () => void; read: () => void; whole: () => void };
 /** What the lesson of this workout asks for right now, or nothing. */
 export function useMoment(t: Training, quiet: boolean): Moment | null {
-  const { s, go } = useForm(), fit = useFit(), { open } = useLessons(), live = t.live!, run = useMemo(() => lookIn(s), [s.areas, s.live]), [back, setBack] = useState(false), [ms, setMs] = useState(0); // eslint-disable-line react-hooks/exhaustive-deps
-  const lesson = run ? lessonOf(run.lesson) : null, here = !!run && t.move?.key === run.key, before = !!run && here && !run.over && !t.resting && !quiet && (back || (live.set === 0 && !run.looked)), last = live.set === 0 ? live.moves[live.at - 1]?.key : t.move?.key, just = !!run && t.resting && last === run.key && live.done[run.key]?.length === 1 && !quiet;
-  const part = !run || run.over ? null : before ? 'before' : just ? (run.hurt ? 'hurt' : run.answer ? (run.read ? null : 'why') : 'ask') : here && !t.resting ? 'during' : null, going = before && !t.held && !t.paused;
+  const { s, go } = useForm(), fit = useFit(), { open, hurts } = useLessons(), live = t.live!, run = useMemo(() => lookIn(s), [s.areas, s.live]), [back, setBack] = useState(false), [ms, setMs] = useState(0); // eslint-disable-line react-hooks/exhaustive-deps
+  const lesson = run ? lessonOf(run.lesson) : null, left = !!run && isHurt(keptIn(s), run.lesson), here = !!run && t.move?.key === run.key, before = !!run && !isHurt(keptIn(s), run.lesson) && here && !run.over && !t.resting && !quiet && (back || (live.set === 0 && !run.looked)), last = live.set === 0 ? live.moves[live.at - 1]?.key : t.move?.key, just = !!run && t.resting && last === run.key && live.done[run.key]?.length === 1 && !quiet;
+  const part = !run || run.over || (left && !just) ? null : left ? 'hurt' : before ? 'before' : just ? (run.answer ? (run.read ? null : 'why') : 'ask') : here && !t.resting ? 'during' : null, going = before && !t.held && !t.paused;
   const pass = () => { setBack(false); setMs(0); fit.run({ looked: true }); };
   useEffect(() => { if (!going) return undefined; const timer = setInterval(() => setMs((n) => n + k.tick), k.tick); return () => clearInterval(timer); }, [going]);
   useEffect(() => { if (going && ms >= k.look) pass(); }, [going, ms]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!part || !run || !lesson) return null;
   const known = isDone(keptIn(s), lesson.id), said = lookOf(lesson).answers.find((a) => a.id === run.answer), line: Line = known ? 'remember' : said?.why ?? 'point', step = typeof line === 'number' ? line : undefined, asked = part === 'before' && ms < k.think ? lastSaid(s, lesson.id, run.move) : null, all = lookOn(lesson, run.move), look = asked ? { ...all, marks: undefined } : all;
-  return { part, lesson, run, left: Math.max(0, 1 - ms / k.look), line, shown: part === 'why' && step !== undefined ? { ...stepOn(lesson, step, run.move), /* Whole, so nobody reaches into the clock. */ near: undefined } : look, words: look.pair ? sayAmount(t.draft) : undefined, recall: asked, tell: () => setMs(k.think), stands: part === 'before' && !!lesson.stopFirst && ms < k.think, pass, again: () => { setMs(k.think); setBack(true); }, skip: () => { setBack(false); fit.run({ over: true }); }, answer: fit.answer, hurt: () => { fit.run({ hurt: true }); go('lesson-help', { lesson: lesson.id, hurt: '1' }); }, read: () => fit.run({ read: true }), whole: () => open(lesson.id, { move: run.move, from: 'set' }) };
+  return { part, lesson, run, left: Math.max(0, 1 - ms / k.look), line, shown: part === 'why' && step !== undefined ? { ...stepOn(lesson, step, run.move), /* Whole, so nobody reaches into the clock. */ near: undefined } : look, words: look.pair ? sayAmount(t.draft) : undefined, recall: asked, tell: () => setMs(k.think), stands: part === 'before' && !!lesson.stopFirst && ms < k.think, pass, again: () => { setMs(k.think); setBack(true); }, skip: () => { setBack(false); fit.run({ over: true }); }, answer: fit.answer, hurt: () => { /* The workout waits too, so no set starts by itself. */ t.pause(); hurts(lesson.id); go('lesson-help', { lesson: lesson.id, hurt: '1' }); }, read: () => fit.run({ read: true }), whole: () => open(lesson.id, { move: run.move, from: 'set' }) };
 }
 
 /** Passing it, and the signs that need help. */
@@ -59,11 +59,11 @@ export function LookStop({ m }: { m: Moment }) { const { go } = useForm(), style
 
 /** In the rest: one question, then the reason. The clock and the button for the next set stay where they are. */
 export function InRest({ m, t, tight, onHigh }: { m: Moment; t: Training; tight: boolean; onHigh: (h: number) => void }) {
-  const styles = useStyles(), { roomy } = useLook(), { go } = useForm(), { ask, answers } = lookOf(m.lesson), said = answers.find((a) => a.id === m.run.answer);
+  const styles = useStyles(), { roomy } = useLook(), { ask, answers } = lookOf(m.lesson), said = answers.find((a) => a.id === m.run.answer);
   const rest = tight ? <Txt role="caption" tone="soft" digits>{`Rest, ${t.rest.words} left`}</Txt> : null; let inside: ReactNode;
   if (m.part === 'ask') inside = <><Txt role="bodyStrong" accessibilityRole="header">{ask}</Txt><View accessibilityLabel={ask} style={styles.answers}>{answers.map((a) => <Tap key={a.id} testID={`answer-${a.id}`} label={a.label} onPress={() => m.answer(a.id)} style={styles.answer}><Txt role="bodyStrong" style={styles.mid}>{a.label}</Txt></Tap>)}</View>
     <View style={styles.acts}><Hurt onPress={m.hurt} /><Button small kind="plain" testID="skip" label="Skip this" onPress={m.skip} /></View></>;
-  else if (m.part === 'hurt') inside = <><Txt role="bodyStrong">Leave it there for today.</Txt><View style={styles.acts}><Button small kind="quiet" testID="hurt-swap" icon="repeat" label="Swap this movement" onPress={() => go('change', { part: 'swap' })} /><Button small kind="plain" testID="skip" label="Close" onPress={m.skip} /></View></>;
+  else if (m.part === 'hurt') inside = <><Txt role="sectionTitle" accessibilityRole="header">Leave it there for today.</Txt><Txt>Your workout waits, and your sets are kept.</Txt></>;
   else inside = <><View accessibilityLiveRegion="polite" style={styles.why}>{said ? <Txt role="bodyStrong" tone="action">{said.say}</Txt> : null}<Txt>{lineOf(m.lesson, m.line)}</Txt></View><View style={styles.acts}><Button small kind={tight && !roomy ? 'plain' : 'quiet'} testID="whole-lesson" label={roomy ? 'Whole lesson' : 'See the whole lesson'} spoken="See the whole lesson" onPress={m.whole} /><Button small kind="plain" testID="next" label="Got it" onPress={m.read} /></View></>;
   return <ScrollView testID="in-rest" style={styles.scroll} contentContainerStyle={[styles.cardIn, tight && !roomy && styles.cardTight]} onContentSizeChange={(_, h) => onHigh(Math.round(h))} showsVerticalScrollIndicator={false}>{rest}<Arrive key={m.part} fast rise={6} style={tight && !roomy ? styles.insideTight : styles.inside}>{inside}</Arrive></ScrollView>;
 }

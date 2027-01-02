@@ -11,7 +11,8 @@ import type { Params } from '../../whole/core/types';
 import { Button, Icon, IconButton, Row, Rows, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
-import { isDone, lastDone, notesOf, sayOften, useLessons, type NoteOf } from '../core/keep';
+import { LEFT } from '../base/parts';
+import { isDone, isHurt, lastDone, notesOf, sayOften, useLessons, type NoteOf } from '../core/keep';
 import { lessonOf, type Beat } from '../core/lessons';
 import { Beside, Body } from './Body';
 import { useMove } from './hold';
@@ -37,7 +38,7 @@ export function Lessons({ p }: { p: Params }) {
       <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.parts} accessibilityRole="radiogroup" accessibilityLabel="Part of the body">{parts.map((x) => <View key={x.id} onLayout={(e) => { spots.current[x.id] = e.nativeEvent.layout.x; if (x.id === part.id) reach(x.id, true); }}><Tap role="radio" testID={`part-${x.id}`} label={`${x.label}${x.lessons.some((y) => isDone(kept, y)) ? ', done before' : ''}`} chosen={x.id === part.id} onPress={() => pick(x.lessons[0])} style={[styles.part, x.id === part.id && styles.partOn]}><Txt role="bodyStrong" tone={x.id === part.id ? 'onAction' : 'ink'} maxFontSizeMultiplier={k.chipMost}>{x.label}</Txt></Tap></View>)}</ScrollView>
       <View style={styles.body}>
         {seen ? null : past}
-        <View style={styles.one}><Txt role="exerciseTitle" accessibilityRole="header">{l.title}</Txt>{done ? <Txt>{l.remember}</Txt> : null}<Button testID="open-lesson" kind={done ? 'quiet' : 'main'} label={kept.at?.id === l.id ? 'Go on' : done ? 'Do it again' : 'Start the lesson'} onPress={() => open(l.id)} /></View>
+        <View style={styles.one}><Txt role="exerciseTitle" accessibilityRole="header">{l.title}</Txt>{done ? <Txt>{l.remember}</Txt> : null}{isHurt(kept, l.id) ? <Txt role="bodyStrong" tone="care" testID="left">{LEFT}</Txt> : <Button testID="open-lesson" kind={done ? 'quiet' : 'main'} label={kept.at?.id === l.id ? 'Go on' : done ? 'Do it again' : 'Start the lesson'} onPress={() => open(l.id)} />}</View>
         {part.lessons.length > 1 ? <View>{part.lessons.filter((x) => x !== l.id).map((x) => <Tap key={x} testID={`also-${x}`} label={`${part.label}: ${lessonOf(x).title}`} onPress={() => pick(x)} style={styles.also}><View style={styles.grow}><Txt role="meta" tone="soft">{`Also about ${part.label.toLowerCase()}`}</Txt><Txt role="bodyStrong">{lessonOf(x).title}</Txt></View><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>)}</View> : null}
         <Rows>{next && next.lesson.id !== l.id ? <Row testID="next-lesson" title={next.lesson.title} sub={next.kind === 'resume' ? 'Where you left off' : next.kind === 'again' ? 'Worth another look' : 'Next'} onPress={() => open(next.lesson.id)} /> : null}<Row testID="lessons-often" title="How often one comes up" sub={sayOften(kept)} onPress={() => go('lesson-often')} /></Rows>
       </View>

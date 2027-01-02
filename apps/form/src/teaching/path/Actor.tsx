@@ -19,7 +19,7 @@ type Whose = Side | 'turns' | 'stands';
 export type Dot =
   | { kind: 'ring'; at: Joint; side?: Whose; word?: string; /** Which way the word goes from the ring. */ tag?: Side; /** Amber: worth noticing. Never an alarm. */ notice?: boolean }
   /** A part of the course: filled when known. */ | { kind: 'part'; at: Joint; side?: Side; known: boolean }
-  | { kind: 'fold'; at: 'ankle' | 'hip'; side?: Side } | { kind: 'line'; through: readonly Joint[]; side?: Side } | { kind: 'heights'; at: Joint; /** Without the words, where there is no room. */ bare?: boolean };
+  | { kind: 'fold'; at: 'ankle' | 'hip'; side?: Side } | { kind: 'line'; through: readonly Joint[]; side?: Side } | { kind: 'shape' } | { kind: 'heights'; at: Joint; /** Without the words, where there is no room. */ bare?: boolean };
 export type Beat = { move: Move; view?: number; near?: { at: Joint; side?: Side; by: number } | null; marks?: readonly Dot[]; /** Stays here, in place of the movement's own moment. */ hold?: number; /** Doesn't move. */ still?: boolean; warm?: boolean };
 export const keyOf = (b: Beat) => JSON.stringify(b);
 const firstHold = (b: Beat) => b.hold ?? holdsOf(b.move)[0], angleOf = (b: Beat) => (b.view ?? viewOf(b.move)) - BASE;
@@ -82,6 +82,7 @@ export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, view, solo, t
   const pose = way ? way.pose(t) : poseOf(beat.move, now.phase), at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, hot = (late && to ? to : beat).warm ? 1 : 0;
   return <View testID={testID} style={{ width: w, height: h }} {...(turns ? handlers : null)}>
     <View style={StyleSheet.absoluteFill}>
+      {here ? <Shape pose={pose} w={w} h={h} angle={angle} o={has(to) ? ease(t, 0.72, 1) : has(beat) ? (to ? 1 - ease(t, 0, 0.28) : 1) : 0} /> : null}
       {calm || solo ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: under ? 1 : 0 }, ready && !under && !to && styles.away]}><Mover hero item={spare.current} playing={false} phase={at} turn={turn} warm={hot} label="" /></View>}
       <View style={[StyleSheet.absoluteFill, { opacity: alone }]}><Mover hero item={item} playing={false} phase={at} turn={turn} warm={hot} beat={here ? undefined : drawn} label={label} /></View>
       {here ? <Marks pose={pose} beat={beat} to={to} t={t} phase={now.phase} w={w} h={h} angle={angle} shrink={1 / Math.max(k.small, shownAt)} view={view ?? { left: 0, right: w }} /> : null}
@@ -90,6 +91,15 @@ export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, view, solo, t
 }
 function useRedraw(watch: Set<() => void>) { const [, draw] = useState(0), moved = useCallback(() => draw((n) => n + 1), []); useEffect(() => { watch.add(moved); return () => { watch.delete(moved); }; }, [moved, watch]); }
 
+const has = (b: Beat | null) => !!b?.marks?.some((m) => m.kind === 'shape');
+/** A soft shape around the whole body, behind it. It follows however someone stands, so it is never a line to match. */
+function Shape({ pose, w, h, angle, o }: { pose: Pose; w: number; h: number; angle: number; o: number }) {
+  const { c } = useLook(); if (o <= 0) return null; const see = lens(pose, w, h, angle), head = see(pose.head), floor = see(pose.right.ankle), tall = Math.abs(floor.y - head.y), line = (...list: readonly Point[]) => `M${list.map(see).map((p) => `${p.x} ${p.y}`).join('L')}`, { right, left } = pose;
+  return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: o * k.shapeSeen }]}><Svg width={w} height={h}>
+    <Circle cx={head.x} cy={head.y} r={tall * k.shapeHead} fill={c.action} />
+    {[[line(pose.head, pose.pelvis), k.shapeBody], ...[right, left].flatMap((x) => [[line(x.shoulder, x.elbow, x.grip), k.shapeArm], [line(x.shoulder, x.hip), k.shapeBody], [line(x.hip, x.knee, x.ankle, x.toe), k.shapeLeg]] as const)].map(([d, wide], i) => <Path key={i} d={d as string} fill="none" stroke={c.action} strokeWidth={tall * (wide as number)} strokeLinecap="round" strokeLinejoin="round" />)}
+  </Svg></View>;
+}
 /** The way a mark climbs the body. */
 const CHAIN: readonly Joint[] = ['toe', 'ankle', 'knee', 'hip', 'shoulder', 'head'];
 function Marks({ pose, beat, to, t, phase, w, h, angle, shrink, view }: { view: { left: number; right: number }; pose: Pose; beat: Beat; to: Beat | null; t: number; phase: number; w: number; h: number; angle: number; shrink: number }) {
@@ -101,6 +111,7 @@ function Marks({ pose, beat, to, t, phase, w, h, angle, shrink, view }: { view: 
     if (m.kind === 'ring') { const p = see(placeOn(pose, m.at, whose(m.side, b))); drawn.push(ring(key, p, o, m.notice)); if (m.word) tags.push({ ...p, word: m.word, o, amber: m.notice, way: m.tag }); return; }
     if (m.kind === 'part') { const p = see(placeOn(pose, m.at, m.side ?? 'right')); drawn.push(<Circle key={key} opacity={o} cx={p.x} cy={p.y} r={k.known * shrink} fill={m.known ? c.action : c.panel} stroke={m.known ? c.panel : c.action} strokeWidth={k.thin * shrink} />); return; }
     if (m.kind === 'line') { const list = m.through.map((j) => see(placeOn(pose, j, m.side ?? 'right'))); drawn.push(<G key={key} opacity={o}><Path d={`M${list.map((p) => `${p.x} ${p.y}`).join('L')}`} fill="none" stroke={c.action} strokeWidth={line} strokeLinejoin="round" strokeLinecap="round" />{list.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={k.dot * shrink} fill={c.panel} stroke={c.action} strokeWidth={k.thin * shrink} />)}</G>); return; }
+    if (m.kind === 'shape') return;
     if (m.kind === 'heights') {
       const ends = ([['right', 0.25], ['left', 0.75]] as const).map(([side, when]) => { const then = poseOf(b.move, when); return { side, ...lens(then, w, h, angle)(placeOn(then, m.at, side)) }; }), middle = (ends[0].x + ends[1].x) / 2;
       ends.forEach((e) => { const way = e.side === 'right' ? 1 : -1, x = middle + way * k.level * 0.9 * shrink; if (!m.bare) tags.push({ x: middle + way * k.level * 1.4 * shrink, y: e.y, word: e.side === 'right' ? 'Right' : 'Left', o, to: e.side }); drawn.push(<Line key={`${key}-${e.side}`} opacity={o} x1={x} x2={x + way * k.level * shrink} y1={e.y} y2={e.y} stroke={c.action} strokeWidth={line * 1.3} strokeLinecap="round" />); }); return;
