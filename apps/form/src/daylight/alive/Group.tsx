@@ -19,7 +19,7 @@ import { Line } from './Lines';
 import { comma, weightOf } from './say';
 import { Top } from './Top';
 import { big, gutter, k, sizes } from './tokens';
-import { Act, Choose, Count, Head, Pad, Word } from './words';
+import { Act, Choose, Count, Head, Pad, Round, Word } from './words';
 
 const VIEWS = [{ id: 'together', label: 'Together' }, { id: 'chat', label: 'Chat' }] as const;
 /** The groups someone is in. With one it opens right there. */
@@ -31,10 +31,10 @@ export function People(_: { p: Params }) {
 }
 const styles0 = { row: { flexDirection: 'row', alignItems: 'center', gap: space.s16 }, grow: { flex: 1, minWidth: 0 } } as const;
 export function Group({ p }: { p: Params }) {
-  const { mine, go } = useForm(), { top } = useSpot(), styles = useStyles(), [kept] = mine('people', peopleStart), g = findGroup(kept, p.id) ?? myGroups(kept)[0], [view, setView] = useState<'together' | 'chat'>(p.view === 'chat' ? 'chat' : 'together');
+  const { mine, go } = useForm(), { top } = useSpot(), { roomy } = useLook(), styles = useStyles(), [kept] = mine('people', peopleStart), g = findGroup(kept, p.id) ?? myGroups(kept)[0], [view, setView] = useState<'together' | 'chat'>(p.view === 'chat' ? 'chat' : 'together');
   if (!g || !isIn(kept, g.id)) return <Scroll testID="group"><Lead tone="aqua" title="You’re not in this group"><Act testID="find-group" label="Find a group" onPress={() => go('find-group')} /></Lead></Scroll>;
   const fresh = kept.read.includes(g.id) ? 0 : g.fresh ?? 0, pick = <Choose testID="group-view" label="Show" options={VIEWS.map((x) => (x.id === 'chat' && fresh ? { ...x, label: `Chat, ${fresh} new` } : x))} value={view} onChange={setView} />, manage = <Word testID="group-manage" icon="settings-2" label="Manage" onPress={() => go('group-manage', { id: g.id })} />;
-  if (view === 'chat') return <View testID="group" style={styles.page}><View style={styles.chatHead}><Top right={manage} name={g.name} /><View style={styles.pick}>{pick}</View></View><Chat group={g} /></View>;
+  if (view === 'chat') return <View testID="group" style={styles.page}><View style={styles.chatHead}><Top right={roomy ? <Round on="white" icon="settings-2" label="Manage" testID="group-manage" onPress={() => go('group-manage', { id: g.id })} /> : manage} name={g.name} /><View style={styles.pick}>{pick}</View></View><Chat group={g} /></View>;
   return <Together g={g} pick={pick} manage={manage} onChat={() => setView('chat')} key={top} />;
 }
 function Together({ g, pick, manage, onChat }: { g: GroupOf; pick: React.ReactNode; manage: React.ReactNode; onChat: () => void }) {

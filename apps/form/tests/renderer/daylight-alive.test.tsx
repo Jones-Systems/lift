@@ -145,9 +145,25 @@ describe('the other pages', () => {
   });
   test('membership never calls anything free', async () => { for (const at of ['membership', 'change-plan', 'cancel-plan']) { await open(at); expect(screen.queryAllByText(/free|basic/i)).toEqual([]); await cleanup(); } });
   test('a few minutes: another muscle or time changes what is in it, and Start begins it', async () => { await open('snacks'); await press('part-back'); await press('minutes-5'); await press('short-start'); expect(has('workout')).toBe(true); });
+  test.each([['start', undefined], ['a rest day', 'off']])('sets this week are the same on Today and behind See all: %s', async (_, state) => {
+    await open('today', state); const said = (from: RegExp) => screen.getAllByLabelText(from).map((x) => String(x.props.accessibilityLabel)), here = [...new Set(said(/^[\w ]+\. \d+ done, \d+ more planned$/))]; expect(here.length).toBeGreaterThan(2);
+    await press('open-parts'); const all = within(screen.getByTestId('all-parts')).getAllByLabelText(/more planned$/).map((x) => String(x.props.accessibilityLabel)); here.forEach((x) => expect(all).toContain(x));
+  });
   test('the week by body part opens from Today', async () => { await open(); await press('open-parts'); expect(has('week-body')).toBe(true); });
   test('what it is for can change, and comes back with Undo', async () => { await open('more'); await press('change-reasons'); expect(has('reasons-sheet')).toBe(true); await press('reasons-done'); expect(has('reasons-sheet')).toBe(false); });
   test('a place reached from More has a way back', async () => { await open('more'); await press('more-goals'); expect(has('goals')).toBe(true); await press('back'); expect(has('more')).toBe(true); });
+});
+describe('sore spots and check-ins', () => {
+  test('a sore spot is picked by name, both steps can be gone back to, and Today goes easy on it', async () => {
+    await open('sore'); await press('by-name'); await press('place-knee'); await press('sore-next'); expect(screen.getByText('First, any of these?')).toBeTruthy(); await press('sore-back'); expect(has('figure-touch') || has('by-name')).toBe(true);
+    await press('sore-next'); await press('feel-sore'); await press('sore-next'); expect(screen.getByText('After today')).toBeTruthy(); await press('sore-next'); expect(has('sore')).toBe(false); expect(has('today')).toBe(true); expect(screen.getAllByText(/easy on your knee/i).length).toBeGreaterThan(0);
+  });
+  test('help is one tap away on every step', async () => { await open('sore'); expect(has('sore-help')).toBe(true); await press('by-name'); await press('place-knee'); await press('sore-next'); expect(has('sore-help')).toBe(true); await press('feel-hurts'); await press('sore-next'); await press('sore-help'); expect(has('get-help')).toBe(true); });
+  test('in a workout it offers another movement, and the workout goes on', async () => { await open('workout', 'move'); await press('trail'); await press('change-this'); await press('hurts'); await press('by-name'); await press('place-knee'); await press('sore-next'); await press('feel-hurts'); await press('sore-next'); expect(has('now-skip')).toBe(true); await press('now-skip'); await press('sore-next'); expect(has('sore-next')).toBe(false); expect(has('log') || has('hold-start')).toBe(true); });
+  test('a check-in asks each goal and ends with what was said', async () => {
+    await open('check-in'); for (let i = 0; i < 8 && !has('check-in-done'); i += 1) { if (has('feel-same')) await press('feel-same'); if (has('place-effort')) await press('place-effort'); await press('ask-next'); }
+    expect(has('check-in-done')).toBe(true); await press('check-in-done'); expect(has('check-in-done')).toBe(false); expect(has('ask-next')).toBe(false);
+  });
 });
 test('Done after a workout begun on the Workout page goes to Today', async () => {
   await open(); await press('tab-ready'); await press('start'); await press('warm-skip'); const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (has('skip-rest')) await press('skip-rest'); if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } await press('log'); }

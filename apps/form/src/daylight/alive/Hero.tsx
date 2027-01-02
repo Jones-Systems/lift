@@ -2,6 +2,7 @@
 // same person goes from one movement to the next. Standing they keep to the right; lying down they take the whole width.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, useWindowDimensions, View } from 'react-native';
+import { movementById } from '../../movements/data/movements';
 import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook, wordsWide } from '../../whole/look';
 import type { Spots } from '../shared/person/MuscleNames';
@@ -25,7 +26,8 @@ export function Hero({ above, title, life, number, unit, say, id, beat, onPerson
   const numberHigh = as * LINE, beside = (low || short) && number !== null && !lengthy, ground = high - (low ? tag + space.s8 : space.s4), head = low ? (short ? (beside ? space.s8 + k.unitHigh * Math.min(scale, 1.3) : space.s8) : numberHigh * k.behind) : clear ? -(short ? k.tallShort : k.tall) : space.s4, by = Math.min((ground - head) / tall, (low ? w - space.s16 : w * k.standing) / wide, k.most);
   // Standing, they step in front of the last digit, and it still reads.
   const aside = w * (1 - k.inward) - wide * by, front = low || short || lengthy || number === null ? 0 : Math.max(0, Math.min(w * k.frontMost, aside - (gutter + letters * as * 0.46 - as * k.front)));
-  const to = { x: w - front - (low || short || lengthy ? space.s12 : w * k.inward) - (w / 2 + (reach.right - w / 2) * by), y: ground - (box.h / 2 + (reach.bottom - box.h / 2) * by), by }, off = { x: letters * as * (lengthy ? 0.44 : 0.46) + space.s12, y: -numberHigh + space.s8 };
+  /** A chair at their side stays clear of the words under the number. */ const chair = !low && !short && !!movementById[id]?.gear.includes('chair');
+  const at = { x: w - front - (low || short || lengthy ? space.s12 : w * k.inward) - (w / 2 + (reach.right - w / 2) * by), y: ground - (box.h / 2 + (reach.bottom - box.h / 2) * by), by }, edge = (x: number) => at.x + w / 2 + (x - w / 2) * by, to = { ...at, x: at.x + (chair ? Math.max(0, Math.min(k.nameChair - edge(reach.left), w - space.s4 - edge(reach.right))) : 0) }, off = { x: letters * as * (lengthy ? 0.44 : 0.46) + space.s12, y: -numberHigh + space.s8 };
   const [go] = useState(() => ({ x: new Animated.Value(to.x), y: new Animated.Value(to.y), by: new Animated.Value(by), side: new Animated.Value(beside ? 1 : 0) }));
   useEffect(() => { const move = (v: Animated.Value, toValue: number) => Animated.timing(v, { toValue, duration: calm ? 1 : k.cross, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }), run = Animated.parallel([move(go.x, to.x), move(go.y, to.y), move(go.by, by), move(go.side, beside ? 1 : 0)]); run.start(); return () => run.stop(); }, [beside, by, calm, go, to.x, to.y]);
   const room = beside ? w - gutter - off.x - (low ? gutter : w * (1 - k.standing) * 0.5) : Math.max(k.leastWords, w * 0.42), words = number === null ? 0 : numberHigh + (beside ? space.s8 : k.unitHigh * Math.min(scale, 1.3) * (wordsWide(unit, Math.min(scale, 1.3), 27 * 0.7) > room ? 2 : 1) + space.s8);
@@ -34,7 +36,7 @@ export function Hero({ above, title, life, number, unit, say, id, beat, onPerson
     <View style={{ height: high }}>
       <Animated.View pointerEvents="none" style={[styles.number, { transform: [{ translateY: down.number }] }]}>{number === null ? null : <><Count to={number} as={as} cap={1} say={say} again={again} tone={tone} /><Animated.View style={{ opacity: down.words, transform: [{ translateX: go.side.interpolate({ inputRange: [0, 1], outputRange: [0, off.x] }) }, { translateY: go.side.interpolate({ inputRange: [0, 1], outputRange: [0, off.y] }) }] }}><Txt role="sectionTitle" tone={tone} maxFontSizeMultiplier={1.3} style={{ maxWidth: room }}>{unit}</Txt></Animated.View></>}</Animated.View>
       <Animated.View pointerEvents="box-none" style={[styles.person, { width: box.w, height: box.h, transform: [{ translateX: go.x }, { translateY: Animated.add(go.y, down.person) }, { scale: go.by }] }]}><Stand id={id} w={box.w} h={box.h} warm ground={false} plain spots={spots} beat={beat} onSwipe={onSwipe} onTap={onPerson} tapLabel={onPerson ? 'See how to do it' : undefined} /></Animated.View>
-      <Animated.View pointerEvents="none" style={[styles.names, { opacity: down.words }]}><Names key={id} id={id} spots={spots} w={w} h={high} top={Math.min(words, high - tag * 2 - space.s12)} across={low} map={([px, py]) => [w / 2 + (px - w / 2) * by + to.x, box.h / 2 + (py - box.h / 2) * by + to.y]} /></Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.names, { opacity: down.words }]}><Names tight={!low && to.x + w / 2 + (reach.left - w / 2) * by < k.nameRoomy} key={id} id={id} spots={spots} w={w} h={high} top={Math.min(words, high - tag * 2 - space.s12)} across={low} map={([px, py]) => [w / 2 + (px - w / 2) * by + to.x, box.h / 2 + (py - box.h / 2) * by + to.y]} /></Animated.View>
     </View>
     {children}
   </View>;

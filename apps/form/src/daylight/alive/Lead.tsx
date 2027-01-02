@@ -18,9 +18,9 @@ export function Lead({ tone = 'dawn', title, number, say, unit, line, right, chi
     {line ? <Txt tone={on}>{line}</Txt> : null}{children}</View></Band>;
 }
 /** Something that is on or off. */
-export function Flip({ title, sub, on, onChange, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; testID: string }) {
+export function Flip({ title, sub, on, onChange, testID, bare }: { /** No line above it. */ bare?: boolean; title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; testID: string }) {
   const styles = useStyles();
-  return <Tap role="switch" testID={testID} chosen={on} label={[title, sub].filter(Boolean).join('. ')} onPress={() => onChange(!on)} style={styles.flip}><View style={styles.grow}><Txt role="bodyStrong">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><View style={[styles.track, on && styles.trackOn]}><View style={styles.knob} /></View></Tap>;
+  return <Tap role="switch" testID={testID} chosen={on} label={[title, sub].filter(Boolean).join('. ')} onPress={() => onChange(!on)} style={[styles.flip, bare && styles.bare]}><View style={styles.grow}><Txt role="bodyStrong">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><View style={[styles.track, bare && styles.trackBare, on && styles.trackOn]}><View style={[styles.knob, bare && !on && styles.knobBare]} /></View></Tap>;
 }
 /** A question in plain words. Its answer opens under it. */
 export function Ask({ q, children, testID }: { q: string; children: string; testID: string }) {
@@ -28,6 +28,6 @@ export function Ask({ q, children, testID }: { q: string; children: string; test
   return <View><Tap testID={testID} label={q} open={open} onPress={() => setOpen(!open)} style={styles.flip}><Txt role="bodyStrong" style={styles.grow}>{q}</Txt><Icon name={open ? 'chevron-up' : 'chevron-down'} tone="action" box={size.iconSmall} /></Tap>{open ? <Arrive fast><Txt style={styles.answer}>{children}</Txt></Arrive> : null}</View>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  grow: { flex: 1, minWidth: 0 }, lead: { paddingHorizontal: gutter, paddingTop: space.s4, paddingBottom: space.s20, gap: space.s4 }, number: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s12 }, unit: { flexShrink: 1 }, answer: { paddingBottom: space.s16 },
-  flip: { flexDirection: 'row', alignItems: 'center', gap: space.s16, minHeight: sizes.row.minHeight, paddingVertical: space.s8, borderTopWidth: sizes.hair, borderTopColor: c.line }, track: { ...sizes.track, backgroundColor: wash.leafDeep, justifyContent: 'center', alignItems: 'flex-start' }, trackOn: { backgroundColor: c.action, alignItems: 'flex-end' }, knob: { ...sizes.knob, backgroundColor: c.panel },
+  bare: { borderTopWidth: 0 }, grow: { flex: 1, minWidth: 0 }, lead: { paddingHorizontal: gutter, paddingTop: space.s4, paddingBottom: space.s20, gap: space.s4 }, number: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s12 }, unit: { flexShrink: 1 }, answer: { paddingBottom: space.s16 },
+  flip: { flexDirection: 'row', alignItems: 'center', gap: space.s16, minHeight: sizes.row.minHeight, paddingVertical: space.s8, borderTopWidth: sizes.hair, borderTopColor: c.line }, track: { ...sizes.track, backgroundColor: wash.leafDeep, justifyContent: 'center', alignItems: 'flex-start' }, trackBare: { backgroundColor: c.panel }, knobBare: { backgroundColor: c.off }, trackOn: { backgroundColor: c.action, alignItems: 'flex-end' }, knob: { ...sizes.knob, backgroundColor: c.panel },
 }));

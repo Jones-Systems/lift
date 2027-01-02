@@ -204,6 +204,18 @@
     {
       "title": "Settings",
       "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=settings"
+    },
+    {
+      "title": "Something is sore",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=sore"
+    },
+    {
+      "title": "A check-in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=check-in"
+    },
+    {
+      "title": "How a movement felt",
+      "path": "?gallery=1&page=daylight&chrome=0&v=alive&at=felt"
     }
   ]
 }

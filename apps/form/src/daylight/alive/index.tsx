@@ -15,6 +15,7 @@ import { wearCalm } from '../shared/person/wear';
 import type { Version } from '../shared/version';
 import { Body } from './Body';
 import { BodyWeek } from './BodyWeek';
+import { CheckIn, FeltPage } from './CheckIn';
 import { Finish } from './Finish';
 import { First } from './First';
 import { Frame } from './Frame';
@@ -34,6 +35,7 @@ import { Ready } from './Ready';
 import { Reminders } from './Reminders';
 import { Settings } from './Settings';
 import { Short } from './Short';
+import { Sore } from './Sore';
 import { Today } from './Today';
 import { WeekPanel } from './Week';
 import { Workout } from './Workout';
@@ -41,7 +43,7 @@ import { Workout } from './Workout';
 /** The shared app's address and ready-made moments for a screen, drawn here. */
 const as = (def: ScreenDef, Component: ScreenDef['Component'], more: Partial<ScreenDef> = {}): ScreenDef => ({ ...def, ...more, Component });
 /** The rest of the app, in this version's own pages. */
-const pages: Record<string, ScreenDef['Component']> = { more: More, people: People, group: Group, library: Library, snacks: Short, 'week-body': BodyWeek, goals: Goals, goal: Goal, learn: Learn, article: Article, reminders: Reminders, membership: Membership, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, settings: Settings, body: Body };
+const pages: Record<string, ScreenDef['Component']> = { more: More, people: People, group: Group, library: Library, snacks: Short, 'week-body': BodyWeek, goals: Goals, goal: Goal, learn: Learn, article: Article, reminders: Reminders, membership: Membership, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, settings: Settings, body: Body, sore: Sore, 'check-in': CheckIn, felt: FeltPage };
 const later = workout.change.states!.start;
 const screens: Screens = {
   ...Object.fromEntries(Object.entries(pages).map(([name, Component]) => [name, as(shared[name], Component)])),

@@ -9,11 +9,10 @@ import { keepOf } from '../../whole/areas/snacks/keep';
 import { clock } from '../../whole/areas/today/changes';
 import { soreNames } from '../../whole/core/care';
 import { shortDate } from '../../whole/core/dates';
-import { plural } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { Icon, SheetBody, Tap, Txt } from '../../whole/kit';
-import { makeStyles, size, space } from '../../whole/look';
+import { makeStyles, size, space, useLook } from '../../whole/look';
 import { REASONS, reasonOf, type ReasonId } from '../../whole/paywall/reasons';
 import { reasonsIn, withReasons } from '../shared/training/life';
 import { Band, Scroll } from './alive';
@@ -44,7 +43,7 @@ export function Why({ id, list, onPick }: { id: ReasonId; list: readonly ReasonI
   return <Tap role="checkbox" chosen={on} testID={`reason-${id}`} label={`${r.title}. ${r.detail}${on ? `. Picked ${at + 1}` : ''}`} onPress={() => onPick(id)} style={[styles.reason, on && styles.reasonOn]}><View style={styles.grow}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'}>{r.title}</Txt><Txt role="meta" tone={on ? 'onAction' : 'soft'}>{r.detail}</Txt></View>{on ? id === 'unsure' ? <Icon name="check" tone="onAction" /> : <Txt role="sectionTitle" tone="onAction" digits>{at + 1}</Txt> : <Icon name="plus" tone="action" />}</Tap>;
 }
 export function Reasons(_: { p: Params }) {
-  const { s, back, change } = useForm(), [list, setList] = useState<readonly ReasonId[]>(() => [...reasonsIn(s)]), styles = useStyles();
-  return <SheetBody testID="reasons-sheet" footer={<Act testID="reasons-done" label="Done" disabled={!list.length} onPress={() => { back(); if (list.join() !== reasonsIn(s).join()) change(`You train for ${sayWhy(list)}.`, (f) => withReasons(f, list)); }} />}><Txt tone="soft">{`Pick as many as you like. The first one leads. ${plural(list.length, 'reason')} so far.`}</Txt><View style={styles.out}>{REASONS.map((r) => <Why key={r.id} id={r.id} list={list} onPick={(id) => setList(pickReason(list, id))} />)}</View></SheetBody>;
+  const { s, back, change } = useForm(), [list, setList] = useState<readonly ReasonId[]>(() => [...reasonsIn(s)]), { roomy } = useLook(), styles = useStyles();
+  return <SheetBody testID="reasons-sheet" footer={<Act testID="reasons-done" label="Done" disabled={!list.length} onPress={() => { back(); if (list.join() !== reasonsIn(s).join()) change(`You train for ${sayWhy(list)}.`, (f) => withReasons(f, list)); }} />}><Txt tone="soft">{roomy ? 'Pick as many as you like.' : 'Pick as many as you like. The first one leads.'}</Txt><View style={styles.out}>{REASONS.map((r) => <Why key={r.id} id={r.id} list={list} onPick={(id) => setList(pickReason(list, id))} />)}</View></SheetBody>;
 }
 const useStyles = makeStyles(({ c }) => ({ grow: { flex: 1, minWidth: 0 }, why: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, out: { marginHorizontal: -size.gutter }, reason: { flexDirection: 'row', alignItems: 'center', gap: space.s16, minHeight: sizes.row.minHeight, paddingHorizontal: size.gutter, paddingVertical: space.s12, borderBottomWidth: sizes.hair, borderBottomColor: c.line }, reasonOn: { backgroundColor: c.action } }));
