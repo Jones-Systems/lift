@@ -421,3 +421,47 @@ test('a cancellation that fails while switching accounts is tried again before a
   broken = false; await s.refresh();
   assert.deepEqual(calls, ['schedule', 'cancel', 'cancel', 'schedule']); assert.equal(s.state().accountId, 'b');
 });
+
+test('dispose fences in-flight apply work across pending choices.load and port.permission awaits', async () => {
+  // (a) dispose() while choices.load() is pending
+  {
+    const device = memory.createMemoryReminders({ permission: 'granted' });
+    let entered, release;
+    const started = new Promise(resolve => { entered = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    const s = sync.createReminderSync(device, {
+      load: async () => { entered(); await gate; return { weekdays: [2, 4], hour: 8, minute: 0 }; },
+    });
+    const pending = s.observe({ phase: 'ready', account: account('a') });
+    await started;
+    s.dispose();
+    release();
+    await pending;
+    assert.deepEqual(device.scheduled, []);
+    assert.deepEqual(device.calls, []);
+    assert.equal(s.state().applied, 'unknown');
+    assert.equal(s.state().error, null);
+  }
+
+  // (b) dispose() while port.permission() is pending (both granted -> replaceSchedule and denied -> cancelAll)
+  for (const granted of ['granted', 'denied']) {
+    const device = memory.createMemoryReminders({ permission: granted });
+    let entered, release;
+    const started = new Promise(resolve => { entered = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    const port = {
+      ...device,
+      permission: async () => { device.calls.push('permission'); entered(); await gate; return granted; },
+    };
+    const s = sync.createReminderSync(port);
+    const pending = s.observe({ phase: 'ready', account: account('a') });
+    await started;
+    s.dispose();
+    release();
+    await pending;
+    assert.deepEqual(device.scheduled, []);
+    assert.deepEqual(device.calls, ['permission'], `permission=${granted} must not call replaceSchedule or cancelAll after dispose`);
+    assert.equal(s.state().applied, 'unknown');
+    assert.equal(s.state().error, null);
+  }
+});

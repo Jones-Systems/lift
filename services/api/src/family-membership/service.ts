@@ -210,6 +210,7 @@ export class FamilyMembershipService {
       this.run('UPDATE family_memberships SET suppressed=1,revision=revision+1 WHERE owner_account_id=? AND suppressed=0', accountId);
       const member = this.membership(accountId);
       if (member?.role === 'member') { this.run('DELETE FROM family_members WHERE account_id=?', accountId); this.advance(member.family_id); }
+      this.run("DELETE FROM family_members WHERE role='member' AND family_id IN (SELECT id FROM family_memberships WHERE owner_account_id=?)", accountId);
       this.run("UPDATE family_invitations SET status='revoked' WHERE status='pending' AND (invitee_account_id=? OR family_id IN (SELECT id FROM family_memberships WHERE owner_account_id=?))", accountId, accountId);
     }).immediate();
   }

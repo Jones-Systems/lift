@@ -309,3 +309,28 @@ test('a definitive rejection whose clear is unknown stays unknown rather than di
   assert.deepEqual(await h.create().refresh(input()),{status:'unknown',pages:0});
   assert.equal(h.storage.snapshot().record.phase,'prepared');assert.equal(h.uploads.length,1);
 });
+test('retrying an unknown clear after a definitive upload rejection rejects with the original error instead of fabricating completion',async()=>{
+  for(const applied of [false,true])for(const unknownClears of applied?[1]:[1,2]){
+    const rejection={status:409,code:'health_connection_changed'};
+    const h=fixture(),cas=h.options.journal.compareAndSwap;h.options.isUnknown=httpClassifier;
+    let remainingUnknown=unknownClears;
+    h.options.api.importPage=async(page,key)=>{h.uploads.push(structuredClone({page,key}));throw rejection;};
+    h.options.journal.compareAndSwap=async(...args)=>{
+      if(args[1]===null&&remainingUnknown>0){
+        remainingUnknown--;
+        if(applied)await cas(...args);
+        return {status:'unknown'};
+      }
+      return cas(...args);
+    };
+    const importer=h.create();
+    assert.deepEqual(await importer.refresh(input()),{status:'unknown',pages:0});
+    for(let i=1;i<unknownClears;i++){
+      assert.deepEqual(await importer.retryUnknown(),{status:'unknown',pages:0});
+    }
+    await assert.rejects(importer.retryUnknown(),error=>error===rejection,`applied=${applied} unknownClears=${unknownClears}`);
+    assert.equal(h.storage.snapshot().record,null);
+    assert.equal(h.reconciliations.length,0);
+    assert.equal(h.uploads.length,1);
+  }
+});

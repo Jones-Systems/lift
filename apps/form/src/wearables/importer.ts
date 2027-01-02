@@ -11,7 +11,7 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
   const session={accountId:options.session.accountId,sessionGeneration:options.session.sessionGeneration};
   let disposed=false,busy=false,epoch=0,held=false;
   let binding:UploadIntentBinding|null=null,snapshot:UploadIntentSnapshot|null=null,pending:UploadIntentRecord|null=null;
-  let uncertain:{revision:string;next:UploadIntentRecord|null}|null=null;
+  let uncertain:{revision:string;next:UploadIntentRecord|null;rejected?:{error:unknown}}|null=null;
   let cleanup:Promise<ImportStatus>|null=null;
   const reported=new Set<string>();
   const current=()=>!disposed&&options.session.isCurrentSession()&&options.consentCurrent();
@@ -63,9 +63,9 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
     }
     snapshot=structuredClone(value);pending=snapshot.record;
   }
-  async function commit(next:UploadIntentRecord|null,generation:number){
+  async function commit(next:UploadIntentRecord|null,generation:number,rejected?:{error:unknown}){
     check(generation);const revision=snapshot!.revision;
-    uncertain={revision,next:structuredClone(next)};
+    uncertain=rejected?{revision,next:structuredClone(next),rejected}:{revision,next:structuredClone(next)};
     let result;
     try{result=await options.journal!.compareAndSwap(revision,structuredClone(next),()=>check(generation));}
     catch{throw new Error('health_journal_unknown');}
@@ -84,7 +84,7 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
         adopt(value);uncertain=null;
       }else{
         if(!sameIntent(value.record,snapshot?.record)){held=true;throw new Error('health_journal_conflict');}
-        adopt(value);await commit(attempt.next,generation);
+        adopt(value);await commit(attempt.next,generation,attempt.rejected);
       }
     }else adopt(value);
   }
@@ -103,7 +103,7 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
       catch(error){
         check(generation);
         // Only a definitive rejection settles the immutable page; the server committed nothing for this key.
-        if(definitive(error))await commit(null,generation);
+        if(definitive(error))await commit(null,generation,{error});
         throw error;
       }
       check(generation);
@@ -161,10 +161,10 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
       if(busy||held)throw new Error('health_import_reconciliation_required');
       if(input){const proposed=bind(input);if(binding&&!sameIntent(binding,proposed))throw new Error('health_import_binding_changed');binding=proposed;}
       if(!binding)throw new Error('health_import_no_pending');
-      const generation=epoch;busy=true;const completingClear=uncertain?.next===null;
+      const generation=epoch;busy=true;const clearing=uncertain?.next===null?uncertain:null;
       try{
         await load(generation);
-        if(!pending){if(completingClear)return {status:'complete',pages:1};throw new Error('health_import_no_pending');}
+        if(!pending){if(clearing?.rejected)throw clearing.rejected.error;if(clearing)return {status:'complete',pages:1};throw new Error('health_import_no_pending');}
         await send(generation);return {status:'complete',pages:1};
       }catch(error){return failure(error,generation,0);}finally{busy=false;}
     },

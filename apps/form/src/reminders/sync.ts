@@ -52,29 +52,36 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
       // Another account's reminders go first, whether or not this account's times can be read.
       if (wanted && holder !== null && holder !== target.accountId) {
         await cancel(explicit);
+        if (disposed) return;
         state = { applied: 'none', accountId: target.accountId, permission: state.permission, error: null };
       }
       // An unreadable choice throws here and keeps the existing schedule instead of moving it to the default time.
       const choice = wanted ? await choices?.load(target.accountId!) ?? null : null;
+      if (disposed) return;
       const plan: ReminderPlan | null = target.preferences ? reminderPlan(target.preferences, choice) : null;
       const key = planKey(plan);
       if (!force && state.applied === key && state.accountId === target.accountId && state.error === null) return;
       if (!plan) {
         await cancel(explicit);
+        if (disposed) return;
         state = { applied: 'none', accountId: target.accountId, permission: state.permission, error: null };
         return;
       }
       const permission = await port.permission();
+      if (disposed) return;
       if (canDeliver(permission)) {
         holder = target.accountId;
         await port.replaceSchedule(plan);
+        if (disposed) return;
         state = { applied: key, accountId: target.accountId, permission, error: null };
       } else {
         // Nothing can be delivered; leave no stale schedule. Settings shows the recovery path.
         await cancel(explicit);
+        if (disposed) return;
         state = { applied: 'none', accountId: target.accountId, permission, error: null };
       }
     } catch (caught) {
+      if (disposed) return;
       state = { ...state, error: caught instanceof Error ? caught.message : 'Reminders could not be updated.' };
     }
   }

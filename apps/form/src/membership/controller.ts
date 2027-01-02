@@ -77,7 +77,7 @@ export class MembershipController {
   private promo: MembershipRecovery['promo'] = null;
   private previewKey: string | null = null;
   private previewSubmitted = false;
-  private deliveryFailure: string | null = null;
+  private readonly deliveryFailures = new Map<string | null, string>();
   private readonly store?: MembershipStore;
   private observing = false;
   private purchaseBlock: string | null = null;
@@ -289,7 +289,7 @@ export class MembershipController {
           if (!session.isCurrent()) return;
           await this.reconcileStore(session, store, true, result);
           if (result.transactions.some(proof => proof.productAllowed && !store.accepts(proof))) {
-            this.deliveryFailure ??= 'purchase_account_mismatch';
+            if (this.deliveryFailures.size === 0) this.deliveryFailures.set(null, 'purchase_account_mismatch');
           }
         } catch { this.incomplete = true; }
         if (!session.isCurrent()) return;
@@ -374,8 +374,16 @@ export class MembershipController {
       if (!session.isCurrent()) return;
       if (this.configured()) {
         const result = await this.ports.native.currentEntitlements();
-        const retried = new Set(retained.map(item => item.proof.transactionId));
-        await this.deliverAll(session, { ...result, transactions: result.transactions.filter(proof => !retried.has(proof.transactionId)) });
+        if (!session.isCurrent()) return;
+        const proofKey = (proof: StoreKitProof) => JSON.stringify([proof.transactionId, proof.jwsRepresentation, proof.localVerification]);
+        const retried = new Set(retained.map(item => proofKey(item.proof)));
+        await this.deliverAll(session, {
+          ...result,
+          transactions: result.transactions.filter(proof => {
+            const active = this.deliveries.get(proof.transactionId);
+            return !retried.has(proofKey(proof)) && (!active || active.proof.jwsRepresentation === proof.jwsRepresentation);
+          }),
+        });
       }
       if (session.isCurrent()) await this.read(session);
       this.settle();
@@ -426,7 +434,7 @@ export class MembershipController {
     if (!session || session.generation !== this.owner!.generation || session.account.accountId !== this.owner!.account.accountId
       || session.account.appAccountToken.toLowerCase() !== this.owner!.account.appAccountToken.toLowerCase()) return null;
     this.busy = true;
-    this.deliveryFailure = null;
+    this.deliveryFailures.clear();
     return session;
   }
 
@@ -478,7 +486,8 @@ export class MembershipController {
     if (this.incomplete) { this.publish('unknown', 'scan_incomplete'); return; }
     if (this.deliveries.size || this.promo || this.purchaseEffect === 'unknown') { this.publish('unknown'); return; }
     if (this.purchaseEffect === 'pending') { this.publish('pending'); return; }
-    if (this.deliveryFailure) { this.publish('failed', this.deliveryFailure); return; }
+    const failure = [...this.deliveryFailures.values()].at(-1);
+    if (failure) { this.publish('failed', failure); return; }
     if (this.configured()) this.publish(empty, this.purchaseBlock);
     else this.publish('unavailable', this.purchaseBlock === 'sandbox_unconfirmed' ? this.purchaseBlock : 'purchases_unavailable');
   }
@@ -580,6 +589,7 @@ export class MembershipController {
         Number.isFinite(snapshot.purchaseDateMs) && snapshot.purchaseDateMs >= checkout.startedAt);
     if (outcome.status === 'finished' && outcome.transactionId === snapshot.transactionId) {
       this.deliveries.delete(snapshot.transactionId);
+      this.deliveryFailures.delete(snapshot.transactionId);
       if (matches) {
         checkout.transactionId = snapshot.transactionId;
         checkout.finished = true;
@@ -590,7 +600,8 @@ export class MembershipController {
         this.purchaseEffect = null;
         this.checkout = null;
       }
-      this.deliveryFailure = outcome.code;
+      this.deliveryFailures.delete(snapshot.transactionId);
+      this.deliveryFailures.set(snapshot.transactionId, outcome.code);
     }
   }
 }
