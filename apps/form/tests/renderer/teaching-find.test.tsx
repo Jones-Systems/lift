@@ -11,7 +11,7 @@ import { clipOf } from '../../src/teaching/figure/clips';
 import { lessons } from '../../src/teaching/core/lessons';
 import { keptIn } from '../../src/teaching/core/keep';
 import { ownMove } from '../../src/teaching/find/moves';
-import { ideasFor, sayNoticed, secondsOf, shareAt, turnsOf } from '../../src/teaching/find/tries';
+import { ideasFor, sayNoticed, secondsOf, shareAt, turnsOf, wordsFor } from '../../src/teaching/find/tries';
 import { screens } from '../../src/whole/areas';
 import { launch, useForm } from '../../src/whole/core/store';
 import type { Facts, Params } from '../../src/whole/core/types';
@@ -66,7 +66,7 @@ describe('a lesson', () => {
   test('closing part way keeps the place', async () => { await open('lesson', 'start', { lesson: 'hips' }); await press('guess-0'); await press('start'); await press('lesson-close'); expect(kept().at).toEqual({ id: 'hips', step: 1 }); expect(kept().done.some((d) => d.id === 'hips')).toBe(false); });
   test.each(lessons.map((l) => l.id))('%s goes from a guess to its last line, with every word of it', async (id) => {
     const l = lessons.find((x) => x.id === id)!, seen = new Set<string>(), look = () => [l.point, ...l.steps, l.doThis, l.stop, l.remember].forEach((w) => { if (says(w)) seen.add(w); }); await open('lesson', 'start', { lesson: id }); await press('guess-0');
-    for (let i = 0; i < 20 && !has('lesson-done'); i += 1) { look(); if (has('start')) { await press('start'); await press('next'); } else if (has('finish')) await press('finish'); else { if (has('answer-right')) await press('answer-right'); else if (has('answer-0')) await press('answer-0'); await press('next'); } }
+    for (let i = 0; i < 24 && !has('lesson-done'); i += 1) { look(); if (has('start')) { await press('start'); await press('next'); } else if (has('finish')) await press('finish'); else { if (has('answer-right')) await press('answer-right'); else if (has('answer-arm')) await press('answer-arm'); else if (has('answer-0')) await press('answer-0'); await press('next'); } }
     look(); expect([...seen].sort()).toEqual([...new Set([l.point, ...l.steps, l.doThis, l.stop, l.remember])].sort()); expect(kept().notes[0].lesson).toBe(id);
   });
 });
@@ -78,11 +78,12 @@ test('past lessons show two times next to each other, and trying again adds one'
 test('the movement page asks the question that goes with it', async () => { await open('movement', 'midway', { id: 'goblet-squat' }); expect(has('own-body')).toBe(true); await press('guess-0'); expect(has('start')).toBe(true); });
 
 describe('what it says and shows', () => {
-  test('repeats an answer and never reads anything into it', () => { for (const l of lessons) for (const a of l.noticed.answers) { const g = l.noticed.sides ? { onRight: a.id, onLeft: a.id } : { answer: a.id }, words = sayNoticed(l, g)!; expect(words).toMatch(/^You noticed /); expect(words).not.toMatch(/weak|bad|stiff|tight|problem|should|less than|normal/i); } });
-  test('everyone gets the point and every step, whatever they answered', () => { for (const l of lessons) for (const a of [{ id: undefined }, ...l.noticed.answers]) expect(ideasFor(l, { answer: a.id }, false).map((x) => x.key).sort()).toEqual(['point', 'step-0', 'step-1', 'step-2']); });
+  test('repeats an answer and never reads anything into it', () => { for (const l of lessons) for (const a of l.noticed.answers) { const g = l.noticed.sides ? { onRight: a.id, onLeft: a.id } : { answer: a.id }, words = sayNoticed(l, g)!; expect(words).toMatch(/^You noticed /); expect(words).not.toMatch(/\b(weak|bad|stiff|tight|problem|should|less than|normal)\b/i); } });
+  test('everyone gets the point and every step, whatever they answered', () => { for (const l of lessons) for (const a of [{ id: undefined }, ...l.noticed.answers]) expect(ideasFor(l, { answer: a.id }, false).map((x) => x.key).sort()).toEqual(['point', ...l.steps.map((_, i) => `step-${i}`)]); });
+  test('how to stand and what to hold is said before a try, not after', () => { for (const l of lessons.filter((x) => ['squat', 'balance', 'sides', 'hinge', 'lineup', 'good-form'].includes(x.id))) expect(wordsFor(l, false).join(' ')).toMatch(/fixed counter/); });
   test('a try starts and ends at rest and fits its seconds', () => { for (const l of lessons) { const all = secondsOf(l); expect(shareAt(l, 0, 2.4).share).toBe(0); expect(shareAt(l, all, 2.4).share).toBe(0); expect(Math.max(...Array.from({ length: 200 }, (_, i) => shareAt(l, (all * i) / 200, 2.4).share))).toBeCloseTo(1, 1); expect(all * turnsOf(l).length).toBeGreaterThanOrEqual(l.seconds - 1); } });
   test('the easier ways and the other side are bodies that could exist', () => {
     const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    for (const move of ['ankle-sit', 'knee-out', 'press', 'sit-tall', 'ankle-wall'] as const) for (const side of ['right', 'left'] as const) for (let i = 0; i <= 20; i += 1) { const pose = clipOf(ownMove(move, side)).pose(i / 20); for (const x of [pose.left, pose.right]) { expect(far(x.hip, x.knee)).toBeCloseTo(thigh, 1); expect(far(x.knee, x.ankle)).toBeCloseTo(shin, 1); expect(far(x.ankle, x.toe)).toBeCloseTo(foot, 1); } }
+    for (const move of ['ankle-sit', 'knee-out', 'press', 'sit-tall', 'sit-fold', 'arm-up', 'ankle-wall', 'side-wall'] as const) for (const side of ['right', 'left'] as const) for (let i = 0; i <= 20; i += 1) { const pose = clipOf(ownMove(move, side)).pose(i / 20); for (const x of [pose.left, pose.right]) { expect(far(x.hip, x.knee)).toBeCloseTo(thigh, 1); expect(far(x.knee, x.ankle)).toBeCloseTo(shin, 1); expect(far(x.ankle, x.toe)).toBeCloseTo(foot, 1); } }
   });
 });

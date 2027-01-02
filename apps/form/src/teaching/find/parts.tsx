@@ -10,6 +10,7 @@ import { makeStyles, size, space, useLook, wordsWide } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
 import type { Beat, Lesson } from '../core/lessons';
 import { clipOf } from '../figure/clips';
+import { useSize } from '../figure/size';
 import { spotIn, Teacher, type Joint, type Side } from '../figure/Teacher';
 import { phaseFor } from './moves';
 import { k, sizes } from './tokens';
@@ -28,17 +29,17 @@ export type Told = { /** Seconds left, or null while getting in place. */ left: 
 /** One clock for the person, whatever they are doing. With less motion they go from place to place without the way between. */
 function usePhase(beat: Beat, mode: Mode, tell?: (now: Told) => void): { phase: number; ring: number } {
   const { calm } = useLook(), showing = useShowing(), { show } = beat, key = mode.is === 'tries' ? `tries|${mode.turn}|${mode.round}` : `${mode.is}|${show}`, t = useRef({ key: '', ms: 0, share: 0, said: '' }), told = useRef(tell), [now, setNow] = useState({ key: '', phase: 0, ring: 0 }); told.current = tell;
-  const rest = mode.is === 'holds' ? phaseFor(show, calm ? mode.share : 0, mode.side ?? null) : mode.is === 'plays' && calm && !mode.times ? phaseFor(show, 1, null, 0.47) : phaseFor(show, 0, mode.is === 'tries' ? mode.turn : null, 0);
+  const rest = mode.is === 'holds' ? phaseFor(show, calm ? mode.share : 0, mode.side ?? null) : mode.is === 'plays' && calm && !mode.times ? phaseFor(show, 1, null) : phaseFor(show, 0, mode.is === 'tries' ? mode.turn : null);
   const goal = mode.is === 'holds' ? mode.share : 0, side = mode.is === 'plays' ? null : mode.is === 'holds' ? mode.side ?? null : mode.turn, running = mode.is === 'tries' ? mode.running : true, lesson = mode.is === 'tries' ? mode.lesson : null, easy = mode.is === 'tries' && mode.easy, times = mode.is === 'plays' ? mode.times : undefined;
   useEffect(() => {
     const at = t.current; if (at.key !== key) t.current = { key, ms: lesson ? -k.lead * 1000 : 0, share: 0, said: '' };
     if (!showing || !running || (calm && !lesson)) return undefined; const kind = key.split('|')[0], lasts = clipOf(show).durationMs; let before = Date.now();
     const timer = setInterval(() => {
       const a = t.current, was = Date.now(), by = Math.min(k.slip, was - before); before = was; a.ms += by;
-      if (kind === 'plays') { const p = a.ms / lasts; if (times && p >= times) { clearInterval(timer); setNow({ key, phase: phaseFor(show, 0, null, 0), ring: 0 }); return; } setNow({ key, phase: p % 1, ring: 0 }); return; }
+      if (kind === 'plays') { const p = a.ms / lasts; if (times && p >= times) { clearInterval(timer); setNow({ key, phase: phaseFor(show, 0, null), ring: 0 }); return; } setNow({ key, phase: p % 1, ring: 0 }); return; }
       if (kind === 'holds') { const left = goal - a.share; a.share = Math.abs(left) < 0.004 ? goal : a.share + left * Math.min(1, by / 190); setNow({ key, phase: phaseFor(show, a.share, side), ring: 0 }); if (a.share === goal) clearInterval(timer); return; }
-      if (!lesson) return; const all = secondsOf(lesson), secs = a.ms / 1000, { share, done, round } = shareAt(lesson, secs, k.out), much = (calm ? Math.round(share) : share) * reachOf(lesson, easy), left = secs < 0 ? null : Math.max(0, Math.ceil(all - secs)), said = `${left}|${done}|${Math.round(share)}`, over = secs >= all;
-      const next = { key, phase: phaseFor(show, much, side, calm ? (share > 0.5 ? 0.47 : 0) : round), ring: Math.min(1, Math.max(0, secs / all)) }; setNow((x) => (x.key === key && x.phase === next.phase && calm && a.said === said ? x : next));
+      if (!lesson) return; const all = secondsOf(lesson), secs = a.ms / 1000, { share, done } = shareAt(lesson, secs, k.out, easy), much = (calm ? Math.round(share) : share) * reachOf(lesson, easy), left = secs < 0 ? null : Math.max(0, Math.ceil(all - secs)), said = `${left}|${done}|${Math.round(share)}`, over = secs >= all;
+      const next = { key, phase: phaseFor(show, much, side), ring: Math.min(1, Math.max(0, secs / all)) }; setNow((x) => (x.key === key && x.phase === next.phase && calm && a.said === said ? x : next));
       if (said !== a.said) { a.said = said; told.current?.({ left, done, share }); } if (over) clearInterval(timer);
     }, k.tick);
     return () => clearInterval(timer);
@@ -64,7 +65,7 @@ export function PairStage({ h, lesson, got, top = k.pairTop, children }: { h: nu
 }
 function Half({ lesson, side, id, w, h, say }: { lesson: Lesson; side: Side; id?: string; w: number; h: number; say: string }) {
   const beat = tryFor(lesson, side, false), { phase } = usePhase(beat, { is: 'holds', share: id ? reached[id] ?? 0 : 0, side });
-  return <Teacher testID={`half-${side}`} show={beat.show} marks={[{ kind: 'spot', at: lesson.id === 'shoulders' ? 'wrist' : 'knee', side, good: true }]} phase={phase} w={w} h={h} turns={false} label={say} />;
+  return <Teacher testID={`half-${side}`} show={beat.show} marks={[{ kind: 'spot', at: 'knee', side, good: true }]} phase={phase} w={w} h={h} turns={false} label={say} />;
 }
 /** The words under the two pictures, or on their own. */
 export function Sides({ lesson, got }: { lesson: Lesson; got: Got }) {
@@ -81,11 +82,15 @@ export function Choices({ list, value, onPick, label, testID }: { list: readonly
   const styles = useStyles(), { width, scale } = useLook(), row = fits(list, width, scale);
   return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={row ? styles.across : styles.down}>{list.map((x, i) => { const on = x.id === value; return <Tap key={x.id} role="radio" chosen={on} testID={`${testID}-${i}`} label={x.label} onPress={() => onPick(x.id)} down={styles.answerDown} style={[styles.answer, row && styles.fill, on && styles.answerOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} style={styles.center}>{x.label}</Txt></Tap>; })}</View>;
 }
-/** "Right" and "Left", each tied to that side of the body. */
-export function BodyTags({ beat, at, value, onPick, box, label }: { beat: Beat; at: Joint; value?: string; onPick: (id: Side) => void; box: { w: number; h: number; top: number; phase: number }; label: string }) {
-  const styles = useStyles(), { c } = useLook(), { w, h, top, phase } = box, spot = (side: Side) => spotIn(beat.show, phase, at, side, w, h, beat.face ?? 0), r = spot('right'), l = spot('left'), first: Side = r.x < l.x ? 'right' : 'left', order: readonly Side[] = first === 'right' ? ['right', 'left'] : ['left', 'right'], edge = k.tagEdge + sizes.tag.minWidth, tagY = top + Math.min(h * k.hangs, Math.max(k.tagHigh, (r.y + l.y) / 2 - k.tagHigh));
-  return <><Svg pointerEvents="none" width={w} height={top + h} style={StyleSheet.absoluteFill}>{order.map((side, i) => { const p = side === 'right' ? r : l, on = value === side || value === 'same', x = i ? w - edge : edge; return [<Line key={`${side}-l`} x1={x} y1={tagY} x2={p.x} y2={top + p.y} stroke={on ? c.action : c.ink} strokeWidth={k.lead2} />, <Circle key={`${side}-c`} cx={p.x} cy={top + p.y} r={k.dot + (on ? k.lead2 : 0)} fill={on ? c.action : c.panel} stroke={on ? c.panel : c.ink} strokeWidth={k.lead2} />]; })}</Svg>
-    <View pointerEvents="box-none" accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.tags, { top: tagY - sizes.tag.minHeight / 2 }]}>{order.map((side) => { const on = value === side; return <Tap key={side} role="radio" testID={`answer-${side}`} chosen={on} label={side === 'right' ? 'Right' : 'Left'} onPress={() => onPick(side)} style={[styles.tag, lift.low, on && styles.answerOn]}><Txt role="bodyStrong" maxFontSizeMultiplier={1.5} tone={on ? 'onAction' : 'ink'}>{side === 'right' ? 'Right' : 'Left'}</Txt></Tap>; })}</View></>;
+/** An answer that is a place on the body. `up` moves it from there toward the shoulder. */
+export type Place = { id: string; label: string; at: Joint; side: Side; up?: number };
+/** Answers tied to the body itself: one on each side, or one under the other beside it. */
+export function BodyTags({ beat, places, value, onPick, box, label }: { beat: Beat; places: readonly Place[]; value?: string; onPick: (id: string) => void; box: { w: number; h: number; top: number; phase: number }; label: string }) {
+  const styles = useStyles(), { c } = useLook(), { w, h, top, phase } = box, size1 = useSize(beat.show, w / h), spot = (at: Joint, side: Side) => spotIn(beat.show, phase, at, side, w, h, beat.face ?? 0, size1), edge = k.tagEdge + sizes.tag.minWidth, pair = places.length === 2;
+  const dots = places.map((p) => { const a = spot(p.at, p.side), b = p.up ? spot('shoulder', p.side) : a, t = p.up ?? 0; return { ...p, x: a.x + (b.x - a.x) * t, y: top + a.y + (b.y - a.y) * t }; }), firstY = Math.min(...dots.map((p) => p.y)), pairY = top + Math.min(h * k.hangs, Math.max(k.tagHigh, dots.reduce((n, p) => n + p.y, 0) / dots.length - top - k.tagHigh));
+  const tags = (pair ? [...dots].sort((a, b) => a.x - b.x) : dots).map((p, i) => ({ ...p, left: !pair || i === 0, tagY: pair ? pairY : Math.max(top + k.tagsFrom, firstY) + i * (sizes.tag.minHeight + space.s8) }));
+  return <><Svg pointerEvents="none" width={w} height={top + h} style={StyleSheet.absoluteFill}>{tags.map((p) => { const on = value === p.id || value === 'same'; return [<Line key={`${p.id}-l`} x1={p.left ? edge : w - edge} y1={p.tagY} x2={p.x} y2={p.y} stroke={on ? c.action : c.ink} strokeWidth={k.lead2} />, <Circle key={`${p.id}-c`} cx={p.x} cy={p.y} r={k.dot + (on ? k.lead2 : 0)} fill={on ? c.action : c.panel} stroke={on ? c.panel : c.ink} strokeWidth={k.lead2} />]; })}</Svg>
+    <View pointerEvents="box-none" accessibilityRole="radiogroup" accessibilityLabel={label} style={StyleSheet.absoluteFill}>{tags.map((p) => { const on = value === p.id; return <Tap key={p.id} role="radio" testID={`answer-${p.id}`} chosen={on} label={p.label} onPress={() => onPick(p.id)} style={[styles.tag, lift.low, { top: p.tagY - sizes.tag.minHeight / 2 }, p.left ? styles.tagLeft : styles.tagRight, on && styles.answerOn]}><Txt role="bodyStrong" maxFontSizeMultiplier={1.5} tone={on ? 'onAction' : 'ink'}>{p.label}</Txt></Tap>; })}</View></>;
 }
 
 /* ---------------- the page ---------------- */
@@ -116,13 +121,13 @@ export function Thread({ said, lines, on, onShow, only }: { /** What they notice
       <Txt role={last ? 'sectionTitle' : own ? 'bodyStrong' : 'body'} tone={last || own ? 'ink' : lit ? 'action' : 'soft'} style={styles.threadWords}>{x.text}</Txt></Tap></Arrive>; })}</View>;
 }
 
-export const useStyles = makeStyles(({ c, roomy }) => ({
+export const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   stage: { overflow: 'hidden', backgroundColor: c.stage }, fill: { flex: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' as const }, pair: { flexDirection: 'row' },
   sides: { flexDirection: 'row' }, side: { flex: 1, alignItems: 'center' },
   across: { flexDirection: 'row', gap: space.s8 }, down: { gap: space.s8 }, answer: { ...sizes.answer, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s12, paddingVertical: space.s8 }, answerDown: { backgroundColor: c.quietDown }, answerOn: { backgroundColor: c.action },
-  tags: { position: 'absolute', left: k.tagEdge, right: k.tagEdge, flexDirection: 'row', justifyContent: 'space-between' }, tag: { ...sizes.tag, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s16 },
+  tagLeft: { left: k.tagEdge }, tagRight: { right: k.tagEdge }, tag: { position: 'absolute', ...sizes.tag, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s16 },
   page: { flex: 1, backgroundColor: c.page }, body: { paddingHorizontal: size.gutter, paddingTop: space.s4, gap: space.s16 }, clock: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.page }, corner: { position: 'absolute' }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, backgroundColor: c.page },
-  word: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8 }, words: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: space.s16 },
+  word: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8 }, words: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: narrow ? space.s2 : space.s16 },
   thread: {}, threadRow: { flexDirection: 'row', gap: space.s12, minHeight: size.buttonSmall }, threadWords: { flex: 1, paddingBottom: roomy ? space.s12 : space.s16 }, rail: { ...sizes.rail, alignItems: 'center' }, railLine: { position: 'absolute', top: 0, bottom: 0, ...sizes.thread, backgroundColor: c.line }, railTop: { top: space.s12 }, railEnd: { bottom: undefined, height: space.s12 },
   knot: { ...sizes.knot, marginTop: space.s8 - space.s2, backgroundColor: c.line }, knotOld: {}, knotLast: { marginTop: space.s8 }, knotOwn: { backgroundColor: c.action }, knotLit: { backgroundColor: c.action },
 }));
