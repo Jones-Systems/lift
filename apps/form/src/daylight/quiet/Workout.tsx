@@ -8,7 +8,8 @@ import { cuesFor, lastTime, nameOf, plural, sayLoad, saySet, setsDone, timesDone
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { SetGoal } from '../../whole/core/types';
-import { helpFor } from '../../whole/core/care';
+import { helpFor, limits } from '../../whole/core/care';
+import { movementById } from '../../movements/data/movements';
 import { Arrive, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
@@ -52,12 +53,12 @@ function Stage({ t, warm }: { t: Training; /** 1 on the rest page, 0 on the othe
   const to = (id: PageId) => { setPage(id); if (!t.resting) { if (id === 'movement') turns.current?.showPerson(); else if (person) turns.current?.showCues(); } };
 
   /* One person for all pages. `x` is where the pages are; the pose follows it, and eases over when the pages themselves change. */
-  const large = Math.max(k.personLeast, h - nameH), side = cornerSide(short), [restH, setRestH] = useState(0), row = short, restSide = row ? Math.max(k.pic, Math.min(h - restH - space.s4, k.cornerShort + space.s16)) : Math.min(h - restH, k.restFigure);
+  const item = movementById[m.id], wide = item && (limits.floor.out(item) || item.gear.includes('bench')) ? k.long : k.upright, large = Math.max(k.personLeast, h - nameH), side = cornerSide(short), [restH, setRestH] = useState(0), row = short, restSide = row ? Math.max(k.pic, Math.min(h - restH - space.s4, k.cornerShort + space.s16)) : Math.min(h - restH, k.restFigure);
   const pose = useCallback((v: number) => {
-    const fit = (box: number) => Math.min(box / large, box / Math.min(width, large * k.lying)) * k.close, put = (x: number, y: number, box: number) => ({ x: x + box / 2 - width / 2, y: y + box / 2 - large / 2, z: fit(box) }), full = { x: 0, y: 0, z: 1 }, corner = put(edge, 0, side), rest = row ? put(edge, h - restSide - space.s4, restSide) : put((width - restSide) / 2, h - restSide, restSide);
+    const fit = (box: number) => Math.min(box / large, box / Math.min(width, large * wide)) * k.close, put = (x: number, y: number, box: number) => ({ x: x + box / 2 - width / 2, y: y + box / 2 - large / 2, z: fit(box) }), full = { x: 0, y: 0, z: 1 }, corner = put(edge, 0, side), rest = row ? put(edge, h - restSide - space.s4, restSide) : put((width - restSide) / 2, h - restSide, restSide);
     const from = v < big ? rest : full, end = v < big ? full : corner, p = Math.max(0, Math.min(1, v < big ? v - big + 1 : v - big)), mix = (a: number, b: number) => a + (b - a) * p; return { x: mix(from.x, end.x), y: mix(from.y, end.y), z: mix(from.z, end.z) };
-  }, [big, edge, h, large, restSide, row, side, width]);
-  const [x] = useState(() => new Animated.Value(at)), [tx] = useState(() => new Animated.Value(0)), [ty] = useState(() => new Animated.Value(0)), [z] = useState(() => new Animated.Value(1)), key = `${ids.join()}-${Math.round(h)}-${Math.round(large)}-${Math.round(restSide)}`, last = useRef(''), easing = useRef(false), now = useRef(pose); now.current = pose; const rests = useRef(t.resting), ground = page === 'rest' ? 1 : 0; rests.current = t.resting;
+  }, [big, edge, h, large, restSide, row, side, wide, width]);
+  const [x] = useState(() => new Animated.Value(at)), [tx] = useState(() => new Animated.Value(0)), [ty] = useState(() => new Animated.Value(0)), [z] = useState(() => new Animated.Value(1)), key = `${ids.join()}-${Math.round(h)}-${Math.round(large)}-${Math.round(restSide)}-${wide}`, last = useRef(''), easing = useRef(false), now = useRef(pose); now.current = pose; const rests = useRef(t.resting), ground = page === 'rest' ? 1 : 0; rests.current = t.resting;
   useEffect(() => { const ear = x.addListener(({ value }) => { if (easing.current) return; const p = now.current(value); tx.setValue(p.x); ty.setValue(p.y); z.setValue(p.z); warm.setValue(rests.current ? Math.max(0, Math.min(1, 1 - value)) : 0); }); return () => x.removeListener(ear); }, [x, tx, ty, z, warm]);
   useEffect(() => () => { warm.setValue(0); }, [warm]);
   useEffect(() => {
@@ -105,9 +106,9 @@ export function against(now: SetGoal, then?: SetGoal): string {
 /* ---------------- what never moves ---------------- */
 
 function Numbers({ t, low }: { t: Training; low: number }) {
-  const { s, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), edge = useGutter(), live = t.live!, m = t.move!, { draft } = t, units = s.profile.units, [timed, setTimed] = useState(false), n = live.set + 1;
+  const { s, go } = useForm(), styles = useStyles(), { short, narrow } = useLook(), edge = useGutter(), live = t.live!, m = t.move!, { draft } = t, units = s.profile.units, [timed, setTimed] = useState(false), n = live.set + 1;
   useEffect(() => { setTimed(false); }, [m.key, live.set]);
-  const button = t.paused ? <Act fill testID="resume-here" label="Keep going" onPress={t.resume} /> : t.resting ? <Act fill testID="skip-rest" label={`Start set ${n}`} onPress={t.rest.skip} /> : t.hold.on ? <Act fill kind="line" testID="hold-stop" label="Stop here" onPress={t.hold.stop} /> : t.timed && !timed ? <><Act fill testID="hold-start" label="Start the time" onPress={() => { setTimed(true); t.hold.start(); }} /><Act fill kind="line" testID="log" label="Log it" onPress={() => t.log()} /></> : <Act fill testID="log" label={`Log set ${n}`} spoken={`Log set ${n}, ${saySet(draft, m.id, units)}`} onPress={() => t.log()} />;
+  const button = t.paused ? <Act fill testID="resume-here" label="Keep going" onPress={t.resume} /> : t.resting ? <Act fill testID="skip-rest" label={`Start set ${n}`} onPress={t.rest.skip} /> : t.hold.on ? <Act fill kind="line" testID="hold-stop" label="Stop here" onPress={t.hold.stop} /> : t.timed && !timed ? <><Act fill testID="hold-start" label={narrow ? 'Start' : 'Start the time'} spoken="Start the time" onPress={() => { setTimed(true); t.hold.start(); }} /><Act fill kind="line" testID="log" label="Log it" onPress={() => t.log()} /></> : <Act fill testID="log" label={`Log set ${n}`} spoken={`Log set ${n}, ${saySet(draft, m.id, units)}`} onPress={() => t.log()} />;
   const before = lastTime(s, m.id)?.sets[live.set];
   return <View testID="numbers" style={{ paddingHorizontal: edge, paddingBottom: low + (short ? 0 : space.s8) }}>
     <Tap testID="sets" label={`Set ${n} of ${m.sets.length}.${before ? ` Last time ${saySet(before, m.id, units)}.` : ''} See every set`} onPress={() => go('change', { part: 'all' })} style={styles.setLine}><Steady to={short ? 1.15 : 1.3}><Txt role="bodyStrong" digits style={styles.grow}>{`Set ${n} of ${m.sets.length}`}</Txt>{before ? <Txt role="meta" tone="soft" digits numberOfLines={1}>{`Last time ${brief(before)}${before.load && !short ? ` ${units}` : ''}`}</Txt> : null}</Steady><Icon name="chevron-up" tone="action" box={k.tick} /></Tap>

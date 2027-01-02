@@ -6,27 +6,26 @@ import type { Family } from '../../movements/contract';
 import { addWorkout, canGo, capital, edit, kinds as kindsOf, place, shiftsFor } from '../../whole/areas/today/changes';
 import { answerFor, insteadOf, mayChoose, suitable } from '../../whole/core/care';
 import { addDays, dayIds, longDay, monday, shortDate, shortDay, TODAY } from '../../whole/core/dates';
-import { addMove, moveWorkout, nameOf, plural, setTime, swapMove, workoutOn } from '../../whole/core/facts';
+import { addMove, moveWorkout, nameOf, plural, swapMove, workoutOn } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { DayId, Params } from '../../whole/core/types';
 import { Field, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space } from '../../whole/look';
 import { Pic } from '../../whole/person';
-import { clockAt, coming, dayName, heavyDays, minutesAt, sayDays, setDays, setHeavy, setUsualMinutes, trainingDays, usualMinutes } from '../words/facts';
+import { coming, dayName, heavyDays, sayDays, setDays, setHeavy, setUsualMinutes, trainingDays, usualMinutes } from '../words/facts';
 import { Act, Link, Links, Row, Rule, Steady, Words } from './parts';
 import { Inside } from './Sheets';
 import { clear, k, line } from './tokens';
 
 const onDay = (d: string) => (d === TODAY ? 'today' : d === addDays(TODAY, 1) ? 'tomorrow' : `on ${longDay(d)}`);
 export function Week() {
-  const { s, back, change } = useForm(), styles = useStyles(), days = trainingDays(s), heavy = heavyDays(s), minutes = usualMinutes(s), next = coming(s), times = [...new Set(next.map((w) => w.time))], time = times.length === 1 && times[0] ? `${minutesAt(times[0])}` : 'any', list = [...new Set([15, 20, 25, 30, 35, 40, 45, 50, 60, minutes])].sort((a, b) => a - b);
+  const { s, back, change } = useForm(), styles = useStyles(), days = trainingDays(s), heavy = heavyDays(s), minutes = usualMinutes(s), next = coming(s), list = [...new Set([15, 20, 25, 30, 35, 40, 45, 50, 60, minutes])].sort((a, b) => a - b);
   const train = (d: DayId) => { const on = days.includes(d), to = on ? days.filter((x) => x !== d) : dayIds.filter((x) => x === d || days.includes(x)); if (to.length) change(`You train on ${sayDays(to)} now.`, (f) => setDays(f, to)); }, lift = (d: DayId) => { const to = heavy.includes(d) ? heavy.filter((x) => x !== d) : [...heavy, d]; change(to.length ? `A little heavier on ${sayDays(to)}.` : 'Every day is about the same.', (f) => setHeavy(f, to)); };
   const from = addDays(monday(TODAY), 7), shown = next.filter((w) => w.date >= from && w.date < addDays(from, 7));
   return <Inside testID="week-sheet" footer={<Act testID="week-done" label="Done" onPress={back} />}>
-    <View style={styles.result} accessibilityLiveRegion="polite"><Txt role="bodyStrong">Next week</Txt>{shown.map((w) => <Txt key={w.id} role="meta" digits>{`${shortDay(w.date)}, ${shortDate(w.date)}:  ${w.name}, ${w.minutes} min${w.time ? `, ${w.time}` : ''}`}</Txt>)}</View>
+    <View style={styles.result} accessibilityLiveRegion="polite"><Txt role="bodyStrong">Next week</Txt>{shown.map((w) => <Txt key={w.id} role="meta" digits>{`${shortDay(w.date)}, ${shortDate(w.date)}:  ${w.name}, ${w.minutes} min`}</Txt>)}</View>
     <View><Txt role="bodyStrong">Which days</Txt><DayLine label="Days you train" on={days} all={dayIds} testID="train" onPick={train} /></View>
     <View><Txt role="bodyStrong">How long, in minutes</Txt><Words serif label="How long" testID="minutes" options={list.map((n) => ({ id: `${n}`, label: `${n}` }))} value={`${minutes}`} onChange={(n) => change(`About ${n} minutes each time.`, (f) => setUsualMinutes(f, Number(n)))} /></View>
-    <View><Txt role="bodyStrong">What time</Txt><Words serif label="What time" testID="time" options={[{ id: 'any', label: 'Any time' }, ...Array.from({ length: 33 }, (_, i) => 300 + i * 30).map((n) => ({ id: `${n}`, label: clockAt(n).replace(':00', '') }))]} value={time} onChange={(n) => change(n === 'any' ? 'Any time suits now.' : `Your workouts are at ${clockAt(Number(n))}.`, (f) => coming(f).reduce((x, w) => setTime(x, w.id, n === 'any' ? undefined : clockAt(Number(n))), f))} /></View>
     <View><Txt role="bodyStrong">Heavier days</Txt><Txt role="meta" tone="soft">A little more weight, and two reps fewer</Txt><DayLine label="Heavier days" on={heavy} all={days} testID="heavy" onPick={lift} /></View></Inside>;
 }
 /** Days on a line. Each one that is on carries its own heavier piece. */

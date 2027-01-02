@@ -2,7 +2,7 @@
 // What the week itself looks like is changed in a sheet over it, so the week stays in view.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { addWeeks, canGo, canShorten, dayIs, edit, lastPlanned, leaveOut, loggedOn, modeOf, place, sayShifts, setMode, SHORT, shiftsFor, swapsFor, workAround, type TodayKept } from '../../whole/areas/today/changes';
+import { addWeeks, canGo, dayIs, edit, lastPlanned, leaveOut, loggedOn, modeOf, place, sayShifts, setMode, shiftsFor, swapsFor, workAround, type TodayKept } from '../../whole/areas/today/changes';
 import { helpFor, whyNot } from '../../whole/core/care';
 import { addDays, dateNumber, longDay, monday, shortDate, shortDay, TODAY } from '../../whole/core/dates';
 import { countSets, cuesFor, nameOf, plural, removeMove, saySet, setSets, shiftMove } from '../../whole/core/facts';
@@ -18,6 +18,7 @@ import { Figure } from './Figure';
 import { Act, Leaf, Link, Links, Part, Row, Rule, Serif, SetTable, setsLine, Swipe, Words, partsOf } from './parts';
 import { SetCounts } from './Sheets';
 import { hair, k, line } from './tokens';
+import { Length } from './Tune';
 
 type View3 = 'this' | 'next' | 'month';
 const weeks = [{ id: 'this', label: 'This week' }, { id: 'next', label: 'Next week' }, { id: 'month', label: 'Month' }] as const, here = monday(TODAY), after = addDays(here, 7);
@@ -48,19 +49,19 @@ function Day({ date, open, onOpen }: { date: string; open: boolean; onOpen: () =
   return <View style={[styles.day, today && styles.today]}><Tap testID={`plan-${date}`} open={open} label={`${longDay(date)}, ${shortDate(date)}. ${name ?? 'Free'}${is === 'done' ? ', done' : is === 'missed' ? ', not done' : ''}`} onPress={onOpen} style={[styles.dayRow, rest && styles.restRow]}>
     <View style={styles.date}><Serif as={rest ? 'name' : 'lead'} cap={1.15} digits tone={rest ? 'soft' : 'ink'}>{`${dateNumber(date)}`}</Serif><Txt role="caption" tone={today ? 'action' : 'soft'} maxFontSizeMultiplier={1.3}>{today ? 'Today' : shortDay(date)}</Txt></View>
     <View style={styles.grow}>{rest ? <Txt tone="soft">Free</Txt> : <><Serif as="day" cap={1.4}>{name!}</Serif>{life ? <Txt role="meta" tone="action">{life.title}</Txt> : null}{open ? null : <Txt role="meta" tone="soft">{is === 'done' && log ? `${plural(log.minutes, 'minute')}, ${plural(countSets(log.moves), 'set')}` : w ? w.moves.map((m) => nameOf(m.id)).join(', ') : ''}</Txt>}</>}</View>
-    {is === 'done' ? <Icon name="check" tone="action" box={k.tick} /> : is === 'missed' ? <Txt role="meta" tone="care">Not done</Txt> : w?.time && !roomy && !open ? <Txt role="meta" tone="soft" digits>{w.time}</Txt> : null}{rest && !open ? null : <Icon name={open ? 'chevron-up' : 'chevron-down'} tone="soft" box={k.tick} />}</Tap>
+    {is === 'done' ? <Icon name="check" tone="action" box={k.tick} /> : is === 'missed' ? <Txt role="meta" tone="care">Not done</Txt> : null}{rest && !open ? null : <Icon name={open ? 'chevron-up' : 'chevron-down'} tone="soft" box={k.tick} />}</Tap>
     {open ? <Arrive fast rise={-8} style={styles.open}>{w && !w.done ? <Workday w={w} /> : log ? <><View>{log.moves.map((m, i) => <View key={`${m.id}${i}`} style={styles.did}><Txt style={styles.grow}>{nameOf(m.id)}</Txt><Txt role="meta" tone="soft" digits>{setsLine(m.sets, m.id, s.profile.units)}</Txt></View>)}</View><Links><Link testID="open-log" label="See every set" onPress={() => go('session', { id: log.id })} /></Links></> : <Links>{date >= TODAY ? <Link testID={`add-${date}`} label="Put a workout here" onPress={() => go('add-workout', { date })} /> : <Txt tone="soft">Nothing was planned.</Txt>}</Links>}</Arrive> : null}</View>;
 }
 
 /** Everything about one planned workout, and every way to change it. Plan opens it in place; its own page shows the same. */
 export function Workday({ w }: { w: Workout }) {
   const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), [open, setOpen] = useState<string | null>(null), going = s.live?.workoutId === w.id, hold = s.profile.onHold, today = w.date === TODAY, mode = modeOf(s, w.id), swaps = going ? [] : swapsFor(s, w), missed = dayIs(s, w.date) === 'missed', shifts = shiftsFor(s, w.id, TODAY), { roomy } = useLook();
-  const life = lifeOf(s, w), facts = [`${w.minutes} minutes`, plural(countSets(w.moves), 'set'), w.time ? w.time : ''].filter(Boolean).join(', ');
-  return <View style={styles.workday}><View><Txt tone="soft">{facts}</Txt>{life ? <Txt>{`${sayLives(life)}.`}</Txt> : null}</View>
+  const life = lifeOf(s, w), facts = [plural(w.moves.length, 'movement'), plural(countSets(w.moves), 'set')].join(', ');
+  return <View style={styles.workday}><View><Txt tone="soft">{facts}</Txt>{life ? <Txt>{`${sayLives(life)}.`}</Txt> : null}{going || hold ? null : <Length w={w} now={today} />}</View>
     {going ? <Act testID="day-start" label="Keep going" onPress={() => start()} /> : hold ? null : today ? <Act testID="day-start" label="Start" onPress={() => go('ready', { id: w.id })} /> : canGo(s, w.id, TODAY) ? <Act kind="line" testID="day-today" label="Do it today" onPress={() => change(sayShifts(shifts), (f) => place(f, shifts))} /> : null}
     {swaps.length ? <View style={styles.note}><Txt tone="care">{swaps.map((x) => `${nameOf(x.m.id)}: ${x.why.toLowerCase()}.`).join(' ')}</Txt><Link testID="work-around" tone="care" label={swaps.some((x) => x.to) ? 'Swap them for me' : 'Leave them out'} onPress={() => change(`${w.name} suits you again.`, (f) => edit(f, w.id, (x) => workAround(x, w.id)))} /></View> : null}
     <View><Rule ink />{w.moves.map((m, i) => <Move key={m.key} w={w} m={m} at={i} open={open === m.key} locked={going} onOpen={() => setOpen(open === m.key ? null : m.key)} />)}</View>
-    {going ? <Txt tone="soft">This one is under way. Change it from the workout.</Txt> : <Links style={roomy ? styles.column : undefined}><Link testID="day-add" label="Add a movement" onPress={() => go('add-move', { id: w.id })} /><Link testID="day-move" label="Move to another day" onPress={() => go('move-day', { id: w.id })} />{mode === 'plan' ? <>{canShorten(w) ? <Link testID="shorter" label={`Only ${SHORT} minutes`} onPress={() => change(`${w.name} is ${SHORT} minutes now.`, (f) => setMode(f, w.id, 'short'))} /> : null}<Link testID="lighter" label="Lighter" onPress={() => change(`${w.name} is lighter now.`, (f) => setMode(f, w.id, 'light'))} /></> : <Link testID="as-planned" label="Back as planned" onPress={() => change(`${w.name} is back as planned.`, (f) => setMode(f, w.id, 'plan'))} />}<Link testID="leave-out" tone="stop" label={missed ? 'Let it go' : 'Take it out'} spoken={`Take ${w.name} out of the plan`} onPress={() => change(`${w.name} is out of your plan.`, (f) => leaveOut(f, w.id))} /></Links>}</View>;
+    {going ? <Txt tone="soft">This one is under way. Change it from the workout.</Txt> : <Links style={roomy ? styles.column : undefined}><Link testID="day-add" label="Add a movement" onPress={() => go('add-move', { id: w.id })} /><Link testID="day-move" label="Move to another day" onPress={() => go('move-day', { id: w.id })} />{mode === 'plan' ? <><Link testID="lighter" label="Lighter" onPress={() => change(`${w.name} is lighter now.`, (f) => setMode(f, w.id, 'light'))} /></> : <Link testID="as-planned" label="Back as planned" onPress={() => change(`${w.name} is back as planned.`, (f) => setMode(f, w.id, 'plan'))} />}<Link testID="leave-out" tone="stop" label={missed ? 'Let it go' : 'Take it out'} spoken={`Take ${w.name} out of the plan`} onPress={() => change(`${w.name} is out of your plan.`, (f) => leaveOut(f, w.id))} /></Links>}</View>;
 }
 function Move({ w, m, at, open, locked, onOpen }: { w: Workout; m: PlannedMove; at: number; open: boolean; locked: boolean; onOpen: () => void }) {
   const { s, go, change } = useForm(), styles = useStyles(), { roomy, narrow, short } = useLook(), [pick, setPick] = useState(-1), name = nameOf(m.id), units = s.profile.units, help = helpFor(s, m.id), why = whyNot(s, m.id), set = m.sets[pick], stacked = roomy || narrow;

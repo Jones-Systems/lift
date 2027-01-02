@@ -28,8 +28,8 @@ export const k = {
   /** The line of words at the foot of every page. */ foot: 50, head: 44, tap: 48, small: 44, dayRow: 70,
   /** How much of a page's width the next name shows, so it is clear that it slides. */ slide: 36, flick: 0.35, slack: 8,
   /** Everything on Today but the person and the short rows of the list, and how large the person may be. */ aroundList: 432, figureLeast: 216, figureMost: 350,
-  corner: 136, cornerShort: 92, restFigure: 260, personLeast: 52, /** How much wider than tall the longest person is, with some room. */ lying: 1.6, close: 1, moves: 460, settle: 260, peek: 0.5,
-  pic: 52, picMid: 64, picReady: 92, picOpen: 200, face: 46, tick: 18, ring: 7, mark: 9, dot: 10, goal: 74, spark: { width: 72, height: 26 },
+  corner: 136, cornerShort: 92, restFigure: 260, personLeast: 52, /** How much wider than the height of their picture a person is, with some room: lying or leaning, and standing. */ long: 2.15, upright: 1.3, close: 1, moves: 460, settle: 260, peek: 0.5,
+  pic: 52, picMid: 64, picOpen: 200, face: 46, tick: 18, ring: 7, mark: 9, dot: 10, goal: 74, spark: { width: 72, height: 26 },
   needle: 3, needleOn: 4, head1: 11, headOn: 17, chart: 216, chartShort: 130, stair: 132, stairShort: 104, hit: 30, stroke: 2.5, strokeThin: 1.5,
   dateWide: 56, dateNarrow: 46, setName: 52, factName: 96, notice: 52, sheet: 24, grab: { width: 36, height: 4, borderRadius: 2 }, wave: 44, seg: 5, segOn: 7, minus: 52, minusShort: 44, start: 56, startShort: 52,
 } as const;
