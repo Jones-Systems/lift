@@ -26,7 +26,7 @@ export function Part({ title, end, children, testID }: { title?: string; end?: R
   const styles = useStyles(); return <View testID={testID} style={styles.part}>{title ? <View style={styles.partHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt>{end}</View> : null}{children}</View>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
-  page: { flex: 1, backgroundColor: c.page }, rise: { marginTop: -k.curve, zIndex: 1 }, curve: { height: k.curve }, body: { backgroundColor: c.page, paddingHorizontal: size.gutter, paddingTop: space.s4, gap: space.s32 }, clock: { position: 'absolute', top: 0, left: 0, right: 0, height: SAFE.top - space.s8, backgroundColor: c.page },
-  back: { position: 'absolute', left: space.s12, top: SAFE.top, backgroundColor: c.panel, ...sizes.glass, alignItems: 'center', justifyContent: 'center' }, foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, backgroundColor: c.page },
+  page: { flex: 1, backgroundColor: c.page }, rise: { marginTop: -k.curve, zIndex: 1 }, curve: { height: k.curve }, body: { backgroundColor: c.page, paddingHorizontal: size.gutter, paddingTop: space.s4, gap: space.s32 }, clock: { position: 'absolute', top: 0, left: 0, right: 0, height: SAFE.top - space.s8, backgroundColor: c.page, zIndex: 2 },
+  back: { position: 'absolute', zIndex: 2, left: space.s12, top: SAFE.top, backgroundColor: c.panel, ...sizes.glass, alignItems: 'center', justifyContent: 'center' }, foot: { zIndex: 2, paddingHorizontal: size.gutter, paddingTop: space.s8, backgroundColor: c.page },
   grow: { flex: 1, minWidth: 0 }, part: { gap: space.s12 }, partHead: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s8, minHeight: size.buttonSmall },
 }));
