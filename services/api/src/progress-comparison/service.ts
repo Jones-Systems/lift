@@ -146,9 +146,11 @@ export class ProgressComparisonService {
           const source = sessionObservation(context.accountId, session, occurrence.id);
           const record = this.stored(context.accountId, source.source);
           const binding = this.qualified(context, source, record);
+          const current = !!record && sameSource(record.source, source.source) &&
+            canonical(record.data?.exercise) === canonical(source.exercise);
           return { observation: sessionObservation(context.accountId, session, occurrence.id, binding), identity: record,
             identityState: !record ? 'missing' : record.status === 'withdrawn' ? 'withdrawn' :
-              !sameSource(record.source, source.source) ? 'stale' : !binding ? 'unqualified' : 'qualified' };
+              !current ? 'stale' : !binding ? 'unqualified' : 'qualified' };
         }) })) };
     });
   }

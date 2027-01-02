@@ -14,11 +14,13 @@ export function exportMeasures(deps: WearablePersistenceDependencies, ctx: Accou
   append: (value: StoredMeasure) => void, from?: ExportNext): { exported: number; unqualified: number; remaining: number; next?: ExportNext } {
   const { db, lifecycle, qualifyExport } = deps;
   if (!qualifyExport) return fail('health_export_unqualified', 503);
+  const start = from?.after ?? 0;
+  if (from && (!Number.isSafeInteger(start) || start < 0)) throw new DomainError(409, 'account_export_changed');
   const rows = db.prepare(`SELECT connection_id,generation,record_id,length(CAST(data AS BLOB)) AS bytes,
     CASE WHEN length(CAST(data AS BLOB))<=@rowBytes THEN data END AS data FROM wearable_measures
     WHERE account_id=@accountId AND NOT coalesce(json_extract(data,'$.deleted'),0) ORDER BY connection_id,generation,record_id`)
     .iterate({ accountId: ctx.accountId, rowBytes }) as Iterable<Row>;
-  const all = createHash('sha256'), start = from?.after ?? 0;
+  const all = createHash('sha256');
   let left = room, total = 0, exported = 0, unqualified = 0;
   for (const row of rows) {
     if (row.data === null) fail('health_export_packaging_required', 413);
@@ -34,5 +36,6 @@ export function exportMeasures(deps: WearablePersistenceDependencies, ctx: Accou
   }
   const version = all.digest('hex'), after = start + exported + unqualified, remaining = total - after;
   if (from && (from.version !== version || start >= total)) throw new DomainError(409, 'account_export_changed');
+  if (from && after === start) fail('health_export_packaging_required', 413);
   return { exported, unqualified, remaining, ...(remaining ? { next: { category: 'wearables', after, version } } : {}) };
 }

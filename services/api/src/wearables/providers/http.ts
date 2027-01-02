@@ -10,7 +10,8 @@ export class ProviderFailure extends Error {
   constructor(code:string,effect:'none'|'unknown',retryAfterMs:number|null=null){super(code);this.code=code;this.effect=effect;this.retryAfterMs=retryAfterMs;}
 }
 export function retryAfter(headers:HttpResponse['headers'],now:number):number|null {
-  const value=headers['retry-after'];if(!value)return null;
+  const raw=Object.entries(headers).find(([k,v])=>k.toLowerCase()==='retry-after'&&typeof v==='string')?.[1];
+  const value=raw?.trim();if(!value)return null;
   const ms=/^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-now;
   return Number.isFinite(ms)&&ms>=0?Math.min(ms,86400000):null;
 }

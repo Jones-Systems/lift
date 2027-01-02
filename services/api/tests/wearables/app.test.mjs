@@ -59,6 +59,10 @@ test('normalizeNative fails closed on malformed or non-allowlisted native record
   mutate(r=>{r.values[0].aggregation='vendor_algorithm';}),mutate(r=>{r.values[0].extra=true;}),mutate(r=>{r.kind='workout';}),mutate(r=>{r.type='workouts';}),
   mutate(r=>{r.type='unknownType';}),mutate(r=>{r.start='2026-10-10T00:00:00Z';r.end='2026-10-09T00:00:00Z';}),mutate(r=>{r.start='yesterday';})])
   assert.throws(()=>normalizeNative(bad),/health_native_contract|TypeError/);
+ for(const protoKey of ['toString','constructor','valueOf','__proto__']){
+  assert.throws(()=>normalizeNative({...nativeRecord(),type:protoKey}),
+   e=>e instanceof Error&&!(e instanceof TypeError)&&e.message==='health_native_contract',protoKey);
+ }
  const r=nativeRecord();r.quality='partial';assert.equal(normalizeNative(r)[0].quality,'partial');
  const energy=nativeRecord();energy.type='activeEnergy';energy.values=[{metric:'active_energy',value:418.4,unit:'kJ',aggregation:'sum'}];assert.equal(Math.round(normalizeNative(energy)[0].value*1e6),100e6);
  const mass=nativeRecord();mass.type='bodyMass';mass.values=[{metric:'body_mass',value:100,unit:'lb',aggregation:'latest'}];assert.equal(Math.round(normalizeNative(mass)[0].value*1000),45359);
