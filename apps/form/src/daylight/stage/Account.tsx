@@ -10,6 +10,7 @@ import { Button, Buttons, Txt } from '../../whole/kit';
 import { makeStyles, size, space } from '../../whole/look';
 import { SignIn, type Moment, type SignedIn } from '../../whole/SignIn';
 import { Choice, Doors, Facts, Inline } from './bits';
+import { Whole } from './whole';
 import { Board, Part } from './Board';
 import { Lineup, Words } from './parts';
 import { sayOn } from './Past';
@@ -64,7 +65,7 @@ export function YourData({ p }: { p: Params }) {
   const lines: string[][] = { workouts: sets.map(([date, move, n, amount, load]) => [`${move}, set ${n}: ${/^\d+$/.test(amount) ? `${amount} reps` : amount}${load ? `, ${load}` : ''}`, sayOn(date)]), plan, cues, health: healthLines(s) }[pick], id = pick === 'workouts' ? last?.moves[0]?.id : pick === 'plan' ? s.workouts.find((w) => !w.done)?.moves[0]?.id : undefined;
   return <Board testID="your-data" start="half" title="Your data" line={first ? `Yours to keep, since ${sayOn(first.date)}.` : 'What you log will show here.'} scene={{ ...(id ? { id } : STAND), number: true, title: plural(lines.length, pick === 'workouts' ? 'set' : 'line'), line: pick === 'health' ? 'Keep a copy of these somewhere private' : 'in this copy' }} under={<View style={styles.pad}><Words<Which> label="What to copy" testID="copy" options={[{ id: 'workouts', label: 'Workouts' }, { id: 'plan', label: 'Plan' }, { id: 'cues', label: 'Your cues' }, { id: 'health', label: 'Health answers' }]} value={pick} onChange={setPick} /></View>}
     foot={<Button icon="copy" testID="copy-save" label="Save a copy" spoken={`Save form-${pick}.csv, a file any spreadsheet opens`} disabled={!lines.length} onPress={() => say('Your phone asks where to save it. (Sample, no file is made.)')} />}>
-    <View style={styles.lines}>{lines.slice(0, 5).map(([a, b], i) => <View key={i}><Txt role="bodyStrong" digits>{a}</Txt><Txt role="meta" tone="soft">{b}</Txt></View>)}{lines.length > 5 ? <Txt tone="soft">{`And ${plural(lines.length - 5, 'more line', 'more lines')}, in a file any spreadsheet opens.`}</Txt> : null}{lines.length ? null : <Txt tone="soft">{pick === 'health' ? 'If you say something is hard or sore, it shows up here.' : pick === 'cues' ? 'Cues you change show up here.' : 'Nothing here yet.'}</Txt>}</View>
+    <View style={styles.lines}>{lines.slice(0, 5).map(([a, b], i) => <Whole key={i}><Txt role="bodyStrong" digits>{a}</Txt><Txt role="meta" tone="soft">{b}</Txt></Whole>)}{lines.length > 5 ? <Txt tone="soft">{`And ${plural(lines.length - 5, 'more line', 'more lines')}, in a file any spreadsheet opens.`}</Txt> : null}{lines.length ? null : <Txt tone="soft">{pick === 'health' ? 'If you say something is hard or sore, it shows up here.' : pick === 'cues' ? 'Cues you change show up here.' : 'Nothing here yet.'}</Txt>}</View>
     <Doors list={[pick === 'health' && lines.length ? { id: 'health-change', title: 'Change these answers', onPress: () => go('limits') } : null, { id: 'data-permissions', title: 'Permissions', sub: 'What the phone lets Form use', onPress: () => go('permissions') }, { id: 'data-delete', title: 'Delete my account', sub: 'For good', care: true, onPress: () => go('delete-account') }]} />
   </Board>;
 }

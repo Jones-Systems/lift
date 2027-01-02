@@ -52,7 +52,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     const key = JSON.stringify(next); if (keys.current[to] === key) return; keys.current[to] = key; setPosts((was) => ({ ...was, [to]: next }));
   }, []);
   const now = mine ? posts[slot] : undefined, scene = (over && own.has(route.name) && !nav.coach ? posts.sheet?.scene : undefined) ?? posts.main?.scene, level: Level = now?.level ?? 'full', levels = now?.levels ?? ['full'], seat: Slot = posts.main?.scene === scene ? 'main' : 'sheet';
-  const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - (short && roomy ? k.lowMostTight : k.lowMost)), half = clamp(Math.max(Math.round(H * k.half), low + (short ? k.stepShort : k.step)), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
+  const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - (short ? k.lowMostTight : k.lowMost)), half = clamp(Math.max(Math.round(H * k.half), low + (short ? k.stepShort : k.step)), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
 
   /* ---------------- the panel ---------------- */
   const [h] = useState(() => new Animated.Value(target)), height = useRef(target), [sway] = useState(() => new Animated.Value(0)), from = useRef(1);

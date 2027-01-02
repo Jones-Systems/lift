@@ -10,13 +10,26 @@
     "Everything else is on one panel with three heights. Pull it up, or tap the arrow. The places are words along its top edge.",
     "Your workout is a line of small people doing each movement. Tap one, or swipe the big person, and the screen follows.",
     "In a workout the person is large for two plays, then moves to the corner and the cues take over. The set, the numbers and Log never move.",
+    "Coach can talk you through the movement while the person does it. The cue, the set and Log stay in view.",
     "Your body this week is the same person, turned front or back, greener where you did more.",
-    "First pass. Now, the week, the workout, the finish, progress, a movement's page, the body page, More and Coach are designed. People, the movement library, short sessions, body and health, settings and first launch are still stand-ins."
+    "Now the whole app: first launch and sign-in, people and sharing, the movement library, short sessions, body and health, goals, learning, membership, settings, and Coach talking you through a movement. Nothing is a stand-in page."
   ],
   "screens": [
     {
       "title": "Today",
       "path": "?gallery=1&page=daylight&chrome=0&v=stage"
+    },
+    {
+      "title": "Today, plan no longer fits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&hard=floor,balance:help&sore=knee"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&state=done"
+    },
+    {
+      "title": "Today, with a sore knee",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&state=sore"
     },
     {
       "title": "Plan",
@@ -35,6 +48,50 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=add-move"
     },
     {
+      "title": "Add a workout to a free day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=add-workout"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=progress"
+    },
+    {
+      "title": "Progress: all of it, added up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=progress&state=totals"
+    },
+    {
+      "title": "Past workouts",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=history"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=session"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=trend"
+    },
+    {
+      "title": "People",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=people"
+    },
+    {
+      "title": "Your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=group"
+    },
+    {
+      "title": "A person in your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=person"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=more"
+    },
+    {
+      "title": "Warm up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=warm-up"
+    },
+    {
       "title": "Workout: see the movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout"
     },
@@ -43,12 +100,40 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=cues"
     },
     {
+      "title": "Coach walks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=live-walk"
+    },
+    {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=live"
+    },
+    {
+      "title": "Coach isn't sure it was for it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=live-ask"
+    },
+    {
+      "title": "Coach, microphone not allowed",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=live-refused"
+    },
+    {
+      "title": "Coach, time is over",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=live-over"
+    },
+    {
       "title": "Rest",
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=rest"
     },
     {
       "title": "A timed hold",
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=timed"
+    },
+    {
+      "title": "Workout, none under way",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=none"
+    },
+    {
+      "title": "Workout, on hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=workout&state=hold"
     },
     {
       "title": "Change the workout",
@@ -63,65 +148,216 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=finish"
     },
     {
-      "title": "Today, when it's done",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&state=done"
+      "title": "Finished, nothing yet",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=finish&state=none"
     },
     {
-      "title": "Today, with a sore knee",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today&state=sore"
+      "title": "What Coach can do",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=live-guide"
     },
     {
-      "title": "Progress",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=progress"
+      "title": "How Coach hears you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=live-mic"
     },
     {
-      "title": "Progress: all of it, added up",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=progress&state=totals"
+      "title": "Locked phone during a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=live-lock"
     },
     {
-      "title": "One movement over time",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=trend"
+      "title": "First launch",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1"
     },
     {
-      "title": "A past workout",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=session"
+      "title": "First launch: goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=goals"
+    },
+    {
+      "title": "First launch: age",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=age"
+    },
+    {
+      "title": "First launch: weight",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=weight"
+    },
+    {
+      "title": "First launch: what is hard",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=limits"
+    },
+    {
+      "title": "First launch: what to be careful with",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=careful"
+    },
+    {
+      "title": "First launch: places",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=places"
+    },
+    {
+      "title": "First launch: equipment",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=gear-home"
+    },
+    {
+      "title": "First launch: days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=week"
+    },
+    {
+      "title": "First launch: the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=plan"
+    },
+    {
+      "title": "First launch: check first",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=plan&with=hold"
+    },
+    {
+      "title": "First launch: talking",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=goals&talk=1"
+    },
+    {
+      "title": "First launch: name",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&first=1&step=name"
+    },
+    {
+      "title": "Movement library",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=library"
+    },
+    {
+      "title": "Movement library, with limits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=library&hard=floor,balance:help&sore=knee"
     },
     {
       "title": "One movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=movement"
     },
     {
+      "title": "Short sessions",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=snacks"
+    },
+    {
       "title": "Your body this week",
       "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=week-body"
     },
     {
-      "title": "More",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=more"
+      "title": "Body and health",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=body"
     },
     {
-      "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=people",
-      "placeholder": true
+      "title": "Something is sore",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=sore"
     },
     {
-      "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=library",
-      "placeholder": true
+      "title": "A sore spot",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=spot"
     },
     {
-      "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=snacks",
-      "placeholder": true
+      "title": "Not feeling well",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=unwell"
     },
     {
-      "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=body",
-      "placeholder": true
+      "title": "When to call for help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=get-help"
     },
     {
-      "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=settings",
-      "placeholder": true
+      "title": "What is hard for you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=limits"
+    },
+    {
+      "title": "Health numbers",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=health"
+    },
+    {
+      "title": "Goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=goals"
+    },
+    {
+      "title": "Goals, none yet",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=goals&state=empty"
+    },
+    {
+      "title": "A check-in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=check-in"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=learn"
+    },
+    {
+      "title": "Practice",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=practice"
+    },
+    {
+      "title": "How you line up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=alignment"
+    },
+    {
+      "title": "Start or join a group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=find-group"
+    },
+    {
+      "title": "Share a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=share"
+    },
+    {
+      "title": "Trainer or therapist",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=trainer"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=reminders"
+    },
+    {
+      "title": "On your phone",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=home-screen"
+    },
+    {
+      "title": "Settings",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=settings"
+    },
+    {
+      "title": "What shows on Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=today-parts"
+    },
+    {
+      "title": "Membership",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=membership"
+    },
+    {
+      "title": "Confirm Plus",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=pay"
+    },
+    {
+      "title": "Cancel Plus",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=cancel-plan"
+    },
+    {
+      "title": "Account",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=account"
+    },
+    {
+      "title": "Your data",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=your-data"
+    },
+    {
+      "title": "Sign in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=sign-in"
+    },
+    {
+      "title": "Delete account",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=delete-account"
+    },
+    {
+      "title": "What Coach knows about you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=about-you"
+    },
+    {
+      "title": "Help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=help"
+    },
+    {
+      "title": "Something isn't working",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=trouble"
+    },
+    {
+      "title": "Where my sets are",
+      "path": "?gallery=1&page=daylight&chrome=0&v=stage&at=waiting"
     },
     {
       "title": "Today, largest text",

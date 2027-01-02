@@ -8,6 +8,7 @@ import { Button, Buttons, Field, Icon, IconButton, Tap, Txt } from '../../whole/
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { k, sizes } from './tokens';
+import { Whole } from './whole';
 
 /** A group of small people with their names, as many to a row as fit. The one on the stage is marked and moves. */
 export function Cast({ ids, at, onPick, sub, testID = 'cast', label, many }: { ids: readonly string[]; at: string | null; onPick: (id: string) => void; sub?: (id: string) => string | undefined; testID?: string; label: string; /** More than one can be on. */ many?: (id: string) => boolean }) {
@@ -20,32 +21,32 @@ export function Cast({ ids, at, onPick, sub, testID = 'cast', label, many }: { i
 /** Ways on, as large words in two columns with how things stand under each. With large text they are one column. */
 export function Doors({ list, label }: { list: readonly ({ id: string; title: string; sub?: string; care?: boolean; onPress: () => void } | null | false | undefined)[]; label?: string }) {
   const styles = useStyles(), { roomy } = useLook();
-  return <View accessibilityLabel={label} style={styles.doors}>{list.map((x) => (x ? <Tap key={x.id} testID={x.id} label={[x.title, x.sub].filter(Boolean).join(', ')} onPress={x.onPress} style={[styles.door, roomy && styles.doorWide]}><Txt role="button">{x.title}</Txt>{x.sub ? <Txt role="meta" tone={x.care ? 'care' : 'soft'}>{x.sub}</Txt> : null}</Tap> : null))}</View>;
+  return <View accessibilityLabel={label} style={styles.doors}>{list.map((x) => (x ? <Whole key={x.id} style={[styles.doorWay, roomy && styles.doorWide]}><Tap testID={x.id} label={[x.title, x.sub].filter(Boolean).join(', ')} onPress={x.onPress} style={styles.door}><Txt role="button">{x.title}</Txt>{x.sub ? <Txt role="meta" tone={x.care ? 'care' : 'soft'}>{x.sub}</Txt> : null}</Tap></Whole> : null))}</View>;
 }
 
 /** One answer: words, and a mark that fills when it is yours. */
 export function Choice({ title, sub, on, onPress, testID, many, left, right }: { title: string; sub?: string; on: boolean; onPress: () => void; testID?: string; /** More than one can be on. */ many?: boolean; left?: ReactNode; right?: ReactNode }) {
   const styles = useStyles();
-  return <Tap role={many ? 'checkbox' : 'radio'} chosen={on} testID={testID} label={[title, sub].filter(Boolean).join(', ')} onPress={onPress} style={styles.choice}>{left}<View style={styles.grow}><Txt role="button" tone={on ? 'action' : 'ink'}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{right}
-    <View style={[styles.tick, many && styles.tickSquare, on && styles.tickOn]}>{on ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : null}</View></Tap>;
+  return <Whole><Tap role={many ? 'checkbox' : 'radio'} chosen={on} testID={testID} label={[title, sub].filter(Boolean).join(', ')} onPress={onPress} style={styles.choice}>{left}<View style={styles.grow}><Txt role="button" tone={on ? 'action' : 'ink'}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{right}
+    <View style={[styles.tick, many && styles.tickSquare, on && styles.tickOn]}>{on ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : null}</View></Tap></Whole>;
 }
 export function Choices({ children, label }: { children: ReactNode; label?: string }) { const styles = useStyles(); return <View accessibilityLabel={label} style={styles.choices}>{children}</View>; }
 
 /** Something that is on or off. */
 export function Flip({ title, sub, on, onChange, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; testID?: string }) {
   const styles = useStyles();
-  return <Tap role="switch" chosen={on} testID={testID} label={[title, sub, on ? 'on' : 'off'].filter(Boolean).join(', ')} onPress={() => onChange(!on)} style={styles.choice}><View style={styles.grow}><Txt role="button">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View></Tap>;
+  return <Whole><Tap role="switch" chosen={on} testID={testID} label={[title, sub, on ? 'on' : 'off'].filter(Boolean).join(', ')} onPress={() => onChange(!on)} style={styles.choice}><View style={styles.grow}><Txt role="button">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View></Tap></Whole>;
 }
 
 /** What to do, in order. */
 export function Steps({ of, tone = 'action', lit, loose }: { of: readonly string[]; tone?: 'action' | 'stop'; lit?: number; /** In no order. */ loose?: boolean }) {
   const styles = useStyles();
-  return <View style={styles.steps}>{of.map((text, i) => <View key={text} style={styles.step}><Txt role="button" tone={lit === undefined || lit === i ? tone : 'soft'} digits style={styles.number}>{loose ? '•' : `${i + 1}`}</Txt><Txt tone={lit === undefined || lit === i ? 'ink' : 'soft'} role={lit === i ? 'button' : 'body'} style={styles.grow}>{text}</Txt></View>)}</View>;
+  return <View style={styles.steps}>{of.map((text, i) => <Whole key={text} style={styles.step}><Txt role="button" tone={lit === undefined || lit === i ? tone : 'soft'} digits style={styles.number}>{loose ? '•' : `${i + 1}`}</Txt><Txt tone={lit === undefined || lit === i ? 'ink' : 'soft'} role={lit === i ? 'button' : 'body'} style={styles.grow}>{text}</Txt></Whole>)}</View>;
 }
 /** A short list of facts, each with a small mark. */
 export function Facts({ of, icon = 'check' }: { of: readonly string[]; icon?: 'check' | 'x' }) {
   const styles = useStyles();
-  return <View style={styles.facts}>{of.map((text) => <View key={text} style={styles.fact}><Icon name={icon} tone={icon === 'x' ? 'soft' : 'action'} box={size.iconSmall} /><Txt style={styles.grow}>{text}</Txt></View>)}</View>;
+  return <View style={styles.facts}>{of.map((text) => <Whole key={text} style={styles.fact}><Icon name={icon} tone={icon === 'x' ? 'soft' : 'action'} box={size.iconSmall} /><Txt style={styles.grow}>{text}</Txt></Whole>)}</View>;
 }
 
 /** A line that follows a voice. Flat until something is heard. */
@@ -74,7 +75,7 @@ export type Question = { id: string; q: string; a: string; action?: string; onAc
 /** Questions as the words they are. Tapping one puts its answer right under it. */
 export function Answers({ list }: { list: readonly Question[] }) {
   const styles = useStyles(), [open, setOpen] = useState<string | null>(null);
-  return <View style={styles.answers}>{list.map((x) => { const on = open === x.id; return <View key={x.id}><Tap testID={`ask-${x.id}`} open={on} label={x.q} onPress={() => setOpen(on ? null : x.id)} style={styles.question}><Txt role="button" tone={on ? 'action' : 'ink'} style={styles.grow}>{x.q}</Txt><Icon name={on ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /></Tap>
+  return <View style={styles.answers}>{list.map((x) => { const on = open === x.id; return <View key={x.id}><Whole><Tap testID={`ask-${x.id}`} open={on} label={x.q} onPress={() => setOpen(on ? null : x.id)} style={styles.question}><Txt role="button" tone={on ? 'action' : 'ink'} style={styles.grow}>{x.q}</Txt><Icon name={on ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /></Tap></Whole>
     {on ? <View accessibilityLiveRegion="polite" style={styles.steps}><Txt>{x.a}</Txt>{x.action ? <Buttons><Button small fill kind="quiet" testID={`answer-${x.id}`} label={x.action} onPress={x.onAction} /></Buttons> : null}</View> : null}</View>; })}</View>;
 }
 /** What happens on which day, along one line. */
@@ -91,7 +92,7 @@ export function Inline({ value, onDone, label, testID, placeholder }: { value: s
 const useStyles = makeStyles(({ c, narrow }) => ({
   grow: { flex: 1, minWidth: 0 }, center: { textAlign: 'center' as const }, faded: sizes.faded, mark: { ...sizes.mark }, markOn: { backgroundColor: c.action },
   cast: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s16, marginHorizontal: -space.s4 }, member: { width: narrow ? '33.33%' : '25%', alignItems: 'center', gap: space.s4, paddingHorizontal: space.s4, minHeight: size.target }, memberWide: { width: '100%', flexDirection: 'row', gap: space.s12 }, memberWords: { alignItems: 'center', gap: space.s4, alignSelf: 'stretch' },
-  doors: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s8, columnGap: space.s16 }, door: { flexGrow: 1, flexBasis: '44%', ...sizes.half, paddingVertical: space.s8, minHeight: size.target, justifyContent: 'flex-start' }, doorWide: { maxWidth: '100%', flexBasis: '100%' },
+  doors: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s8, columnGap: space.s16 }, doorWay: { flexGrow: 1, flexBasis: '44%', ...sizes.half }, door: { paddingVertical: space.s8, minHeight: size.target, justifyContent: 'flex-start' }, doorWide: { maxWidth: '100%', flexBasis: '100%' },
   choices: { gap: 0 }, choice: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.button, paddingVertical: space.s8 }, tick: { ...sizes.tick, borderColor: c.soft, alignItems: 'center', justifyContent: 'center' }, tickSquare: sizes.tickSquare, tickOn: { backgroundColor: c.action, borderColor: c.action },
   track: { ...sizes.track, backgroundColor: c.quietDown, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...sizes.trackKnob, backgroundColor: c.panel }, knobOn: { alignSelf: 'flex-end' },
   answers: { gap: space.s4 }, question: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.target, paddingVertical: space.s8 }, date: { flexDirection: 'row', gap: space.s16, paddingBottom: space.s16 }, dateDot: { ...sizes.dateDot, backgroundColor: c.quietDown }, dateLine: { ...sizes.dateLine, position: 'absolute', backgroundColor: c.line },

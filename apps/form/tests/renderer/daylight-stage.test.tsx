@@ -105,15 +105,15 @@ test('the person always stands on the panel and stays out of the words', () => {
   }
 });
 
-// Shared Coach first asks how bad it is, so the way to help is added here.
-test('something that hurts during a workout comes with a red way to get help', async () => {
-  await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
-});
 describe('pages that have nothing to show say so, with a way on', () => {
-  test.each([['workout', 'none'], ['workout', 'hold'], ['finish', 'none']])('%s (%s)', async (name, state) => {
+  test.each([['workout', 'none'], ['finish', 'none']])('%s (%s)', async (name, state) => {
     await open(name, state); const ways = screen.getAllByRole('button').map((x) => x.props.accessibilityLabel as string).filter((x) => !/Coach|Turn|Show more|Show the person/.test(x ?? '')); expect(ways.length).toBeGreaterThan(0);
     await fireEvent.press(screen.getByLabelText(ways[0])); await wait(400); expect(has('place-today')).toBe(true);
   });
+});
+
+test('a workout on hold says why, and what to do', async () => {
+  await open('workout', 'hold'); expect(screen.getByText('Check with a doctor first')).toBeTruthy(); expect(has('log')).toBe(false); await press('to-hold'); await wait(400); expect(has('been-seen')).toBe(true);
 });
 
 describe('the log', () => {
@@ -178,4 +178,25 @@ test('the warm-up opens with something to do and ends in the workout', async () 
 test('the finish page says the true total from the very first moment', async () => {
   await render(<Host version={stage} start={() => launch('finish')} />); await act(async () => { jest.advanceTimersByTime(1); }); const done = launch('finish').sessions[0].moves, total = totalLifted(done); expect(total).toBeGreaterThan(0);
   for (let i = 0; i < 20; i += 1) { expect(title()).toBe(`${total.toLocaleString('en-US')} lb`); await wait(200); }
+});
+
+describe('live coaching says what it can do', () => {
+  test('with no microphone it never asks anyone to hold and talk', async () => {
+    await open('workout', 'live-refused'); expect(screen.getByText('I can’t hear you, but I can still talk you through it and count for you.')).toBeTruthy(); expect(screen.queryByText(/Hold to talk/)).toBeNull(); expect(says('live-talk')).not.toMatch(/Hold/);
+  });
+  test('when it isn’t sure it asks, and both answers do something', async () => {
+    await open('workout', 'live-ask'); expect(says('live-yes')).toBe('Yes, Can you turn it down?'); expect(has('live-no')).toBe(true); await press('live-no'); expect(has('live-no')).toBe(false); await cleanup();
+    await open('workout', 'live-ask'); await press('live-yes'); await wait(1500); expect(screen.queryByText(/Was that for me/)).toBeNull(); expect(screen.getByText(/Do you mean the weight/)).toBeTruthy();
+  });
+  test('a walk-through shows the cue and the whole line', async () => { await open('workout', 'live-walk'); expect(top('walk-cue').props.children).toBeTruthy(); expect(top('walk-words').props.numberOfLines).toBeUndefined(); });
+  test('when the time is up it says so once, and can be put away', async () => { await open('workout', 'live-over'); expect(screen.getByText(/^That’s our hour/)).toBeTruthy(); expect(has('log')).toBe(true); await press('live-over-close'); expect(has('live-over')).toBe(false); });
+});
+test('the library says first how much it left out', async () => {
+  const f = (s: Facts): Facts => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), n = movements.filter((m) => !fits(f(launch()), m.id)).length; expect(n).toBeGreaterThan(0);
+  await open('library', 'start', f); expect(screen.getAllByText(new RegExp(`${n} (of ${movements.length} )?left out`)).length).toBeGreaterThan(0);
+});
+
+// Shared Coach first asks how bad it is, so the way to help is added here.
+test('something that hurts during a workout comes with a red way to get help', async () => {
+  await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
 });

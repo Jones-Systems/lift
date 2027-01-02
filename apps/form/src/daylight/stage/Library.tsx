@@ -58,8 +58,10 @@ export function Finder({ testID, title, line, ways, first, from, taken = [], foo
 
 /** The library by itself. */
 function Shelf({ way = 'muscle' }: { way?: Way }) {
-  const { s, go, change } = useForm(), { roomy, narrow } = useLook(), w = todays(s), open = !!w && !w.done && !s.live && !s.profile.onHold;
-  return <Finder testID="library" title="Movements" ways={['muscle', 'part', 'gear', 'yours', 'find', 'level']} first={way} foot={(id) => (id ? <Buttons>{open && !roomy && !w.moves.some((x) => x.id === id) && fits(s, id) ? <Button kind="quiet" fill testID="library-add" label={narrow ? 'Add it' : 'Add to today'} spoken="Add to today" onPress={() => change(`${nameOf(id)} is in today’s workout.`, (f) => addMove(f, w.id, id))} /> : null}<Button fill testID="library-open" label={narrow ? 'How to' : 'How to do it'} spoken={`How to do ${nameOf(id)}`} onPress={() => go('movement', { id })} /></Buttons> : null)} />;
+  const { s, go, change } = useForm(), { roomy, narrow, short } = useLook(), w = todays(s), open = !!w && !w.done && !s.live && !s.profile.onHold;
+  // What was left out is said before anything is tapped.
+  const gone = movements.filter((m) => !fits(s, m.id)).length, tight = short && roomy, left = gone ? `${gone} of ${movements.length} left out for you` : undefined;
+  return <Finder testID="library" title={tight && gone ? `Movements, ${gone} left out` : 'Movements'} line={tight ? undefined : left} ways={['muscle', 'part', 'gear', 'yours', 'find', 'level']} first={way} foot={(id) => (id ? <Buttons>{open && !roomy && !w.moves.some((x) => x.id === id) && fits(s, id) ? <Button kind="quiet" fill testID="library-add" label={narrow ? 'Add it' : 'Add to today'} spoken="Add to today" onPress={() => change(`${nameOf(id)} is in today’s workout.`, (f) => addMove(f, w.id, id))} /> : null}<Button fill testID="library-open" label={narrow ? 'How to' : 'How to do it'} spoken={`How to do ${nameOf(id)}`} onPress={() => go('movement', { id })} /></Buttons> : null)} />;
 }
 export const Library = () => <Shelf />, LibraryMuscle = () => <Shelf />, LibraryLevel = () => <Shelf way="level" />, LibrarySort = () => <Shelf way="part" />;
 
