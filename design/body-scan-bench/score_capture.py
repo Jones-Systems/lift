@@ -1,0 +1,113 @@
+"""Compares photos taken as asked with the same people's photos taken as today. See CAPTURE.md.
+
+usage: python3 score_capture.py <output of draw_capture.py> [--types <work>/types-dev] [--ask NAME] [--single]
+The folder holds scans-*.jsonl and seen-*.jsonl. --types adds the grid's existing photos as the controls. --single scores every
+photo as its own visit; otherwise the two stands of one person are one visit, as in the app.
+"""
+import argparse, json, subprocess, tempfile
+from collections import defaultdict
+from pathlib import Path
+import numpy as np
+from score import HERE, rows, truth
+from type_grid import SETS_TYPES
+
+
+def load(folder, types, single):
+    """Visits by (ask, person, tone[, stand]) and every reading by photo."""
+    scans, seen = rows(folder, 'scans-'), {r['id']: r for r in rows(folder, 'seen-')}
+    if types:
+        for kind, tones in (('primary', {'control': 4}), ('repeats', {f'tone{i}': i for i in range(1, 8)})):
+            for s in rows(types/kind, 'scans-'):
+                if s['condition'] in tones:
+                    for p in s['photos']: scans.append(dict(s, photos=[p], ask='today', tone=tones[s['condition']], stand=p['stand'], set='grid'))
+            seen.update({r['id']: r for r in rows(types/kind, 'seen-')})
+    visits = {}
+    for s in scans:
+        key = (s['ask'], s['person'], s['tone'], *([s['stand']] if single else []))
+        if key in visits: visits[key]['photos'] += s['photos']
+        else: visits[key] = dict(s, scan='|'.join(map(str, key)), photos=list(s['photos']))
+    return visits, seen
+
+
+def estimates(visits, seen):
+    with tempfile.TemporaryDirectory() as tmp:
+        used = {p['id'] for v in visits.values() for p in v['photos']}
+        for name, lines in (('scans-0', visits.values()), ('seen-0', [r for i, r in seen.items() if i in used])):
+            (Path(tmp)/f'{name}.jsonl').write_text('\n'.join(map(json.dumps, lines)))
+        subprocess.run(['node', '--no-warnings', HERE/'estimate.mjs', tmp, tmp+'/out', '--rescue'], check=True)
+        found = {r['scan']: r for r in map(json.loads, Path(tmp+'/out').read_text().splitlines())}
+    return {key: found[v['scan']] for key, v in visits.items()}
+
+
+def outcome(visit, result):
+    """Arm miss, leg miss, arm in range, leg in range. NaN when not measured."""
+    out = []
+    for k in ('armSpan', 'hipToAnkle'):
+        u, t = result['used'].get(k), truth(visit)[k]
+        out += [u['cm']-t, float(u['low'] <= t <= u['high'])] if u else [np.nan, np.nan]
+    return out
+
+
+def paired(new, old, block, draws=4000):
+    """Changes in RMS (people measured both times) and in no-result rate (everyone), with 95% intervals over blocks."""
+    _, at = np.unique(block, return_inverse=True)
+    both = np.isfinite(new) & np.isfinite(old)
+    sums = np.stack([np.bincount(at, x) for x in (np.where(both, new, 0)**2, np.where(both, old, 0)**2, both, np.isnan(new)*1., np.isnan(old)*1., np.ones(len(new)))], 1)
+    pick = np.random.default_rng(183794).integers(len(sums), size=(draws, len(sums)))
+    a, b, n, x, y, m = np.vstack([sums.sum(0), sums[pick].sum(1)]).T
+    with np.errstate(all='ignore'): change = np.sqrt(a/n) - np.sqrt(b/n)
+    show = lambda v, unit='': f'{v[0]:+.2f} [{np.nanpercentile(v[1:], 2.5):+.2f}, {np.nanpercentile(v[1:], 97.5):+.2f}]' + unit
+    return show(change), show(100*(x-y)/m)
+
+
+def line(label, old, new, block, key):
+    a, b = old[:, key], new[:, key]
+    rms = lambda e: f'{np.nanmean(e):+.2f} / {np.sqrt(np.nanmean(e**2)):.2f} / {np.nanpercentile(abs(e), 90):.2f}' if np.isfinite(e).any() else '—'
+    cover = lambda e: f'{100*np.nanmean(e):.0f}' if np.isfinite(e).any() else '—'
+    change, refused = paired(b, a, block)
+    return f'| {label} | {len(a)} | {np.isnan(a).sum()} → {np.isnan(b).sum()} | {refused} | {rms(a)} | {rms(b)} | {change} | {cover(old[:, key+1])} → {cover(new[:, key+1])} |'
+
+
+def groups(v):
+    """Every group a visit belongs to."""
+    h, arm, leg = v['heightCm'], v['spanCm'], truth(v)['hipToAnkle']
+    a, l = arm - (1.118*h - 15.55), leg - (.4705*h + 1.13)
+    yield 'All'
+    yield v['sex']
+    yield 'height ≤155' if h <= 155 else 'height ≥185' if h >= 185 else 'height 155–185'
+    yield 'short span' if a <= -7 else 'long span' if a >= 7 else 'middle span'
+    yield 'short leg' if l <= -3.5 else 'long leg' if l >= 3.5 else 'middle leg'
+    if v.get('bmi'): yield 'BMI 30+' if v['bmi'] >= 29.5 else 'BMI under 30'
+    yield f'tone {v["tone"]}'
+    yield 'tones 1–4' if v['tone'] < 5 else 'tones 5–7'
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('folder', type=Path); p.add_argument('--types', type=Path); p.add_argument('--ask'); p.add_argument('--single', action='store_true')
+    args = p.parse_args()
+    visits, seen = load(args.folder, args.types, args.single)
+    results = estimates(visits, seen)
+    for name in [args.ask] if args.ask else sorted({k[0] for k in visits} - {'today'}):
+        for kind in ('natural', 'grid'):
+            pairs = [(('today', *k[1:]), k) for k, v in visits.items() if k[0] == name and v['set'] == kind and ('today', *k[1:]) in visits]
+            # A half-drawn visit must not meet a whole one.
+            pairs = [(a, b) for a, b in pairs if len(visits[a]['photos']) == len(visits[b]['photos'])]
+            if not pairs: continue
+            old, new = (np.array([outcome(visits[p[i]], results[p[i]]) for p in pairs]) for i in (0, 1))
+            members = defaultdict(list)
+            for i, (a, _) in enumerate(pairs):
+                for g in groups(visits[a]): members[g].append(i)
+            block = np.array([str(visits[a].get('scene', visits[a]['person'])) for a, _ in pairs])
+            for key, label in ((0, 'Arm span'), (2, 'Hip to ankle')):
+                print(f'\n### {name}, {kind}: {label}\n\n| Group | Visits | No result | Change, points | Today: bias / RMS / p90 | Asked: bias / RMS / p90 | RMS change | In range % |\n|---|---|---|---|---|---|---|---|')
+                for g in sorted(members, key=lambda g: (g != 'All', g)):
+                    i = np.array(members[g]); print(line(g, old[i], new[i], block[i], key))
+                saved = np.isnan(old[:, key]) & np.isfinite(new[:, key])
+                lost = np.isfinite(old[:, key]) & np.isnan(new[:, key])
+                rest = np.isfinite(old[:, key]) & np.isfinite(new[:, key])
+                r = lambda m: f'{m.sum()} (RMS {np.sqrt(np.mean(new[m, key]**2)):.2f}, in range {100*np.mean(new[m, key+1]):.0f}%)' if m.any() else '0'
+                print(f'\nRescued {r(saved)}; measured both times {r(rest)}; lost {lost.sum()}.')
+
+
+if __name__ == '__main__': main()

@@ -15,12 +15,12 @@ REPEATS = ['near', 'far', 'tilt', 'dim', 'shirt', 'waist'] + [f'tone{i}' for i i
 CHUNK = 6  # scenes
 
 
-def visit(factory, wardrobe, person, folder, seed, scene, j, cell, condition):
+def visit(factory, wardrobe, person, folder, seed, scene, j, cell, condition, wear_also={}):
     body = f'{scene:03d}-{j}'
     name = f'{body}-{condition}'
     distance = {'near': 2.05, 'far': 3.2}.get(condition, 2.6)
     wear = dict(skin=int(condition[-1])-1 if condition.startswith('tone') else 3,
-                top='tshirt' if condition == 'shirt' else 'fitted', bottom='leggings', shoes=False)
+                top='tshirt' if condition == 'shirt' else 'fitted', bottom='leggings', shoes=False, **wear_also)
     options = dict(views=('front',), shots=1, outfit_sex='male', wear=wear,
                    camera=(distance, .90, 2.5 if condition == 'tilt' else 0),
                    exposure=-1.5 if condition == 'dim' else 0)
