@@ -18,7 +18,7 @@ import { View0 } from './Film';
 import { useGlance, useOpen } from './glance';
 import { Aside, Main, Next, Opens, Title } from './more';
 import { Band, Big, Flat, Link, Part, Steady } from './parts';
-import { gutter, sizes } from './tokens';
+import { sizes } from './tokens';
 
 /* ---------------- short reads ---------------- */
 
@@ -80,8 +80,8 @@ export function AlignCheck({ p }: { p: Params }) {
   if (state === 'done') return <Flat testID="align-check" floor={floor} foot={<Next testID={n ? 'align-keep' : 'align-again'} label={n ? 'Keep this check' : 'Try again'} onPress={n ? () => { back(); keep({ checks: [made, ...k.checks.filter((c) => !(c.move === id && c.date === TODAY))] }, `${nameOf(id)} is checked.`); } : () => { setN(0); setState('set'); }} />}><Main><Title sub={n ? changed(id, [made, ...old]) : 'Step back until all of you is in view, then start again.'}>{n ? nameOf(id) : 'No reps seen'}</Title>{n ? <><Looks id={id} checks={[made, ...old]} /><Txt role="meta" tone="soft">Sample counts. This shows how reps looked, not whether anything is wrong.</Txt><Link testID="align-drop" label="Don’t keep it" onPress={back} /></> : null}</Main></Flat>;
   const act = !can ? { id: 'camera-allow', label: 'Turn on the camera', go: allow } : state === 'set' ? { id: 'align-go', label: 'Start', go: () => { setN(0); setState('on'); } } : { id: 'align-stop', label: 'Stop here', go: () => setState('done') };
   return <Flat testID="align-check" floor={floor} foot={<Next testID={act.id} label={act.label} onPress={act.go} />}><Main><Title sub={state === 'on' ? 'Go at your own pace. Stop any time.' : can ? 'We can see all of you.' : 'Form counts the reps that line up. The camera is off until you turn it on.'}>{state === 'on' ? 'Ten easy reps' : nameOf(id)}</Title>{help.is === 'help' ? <Aside tone="plain">{help.help}</Aside> : null}</Main>
-    <View0 move={id} on={can} playing={state === 'on' || !can}>{state === 'on' ? <View accessible accessibilityLabel={`${n} of ${REPS}`} style={styles.seen}>{Array.from({ length: REPS }, (_, i) => <View key={i} style={[styles.big, i < n && styles.dotNow]} />)}</View> : null}</View0>
-    <Main>{state === 'on' ? null : ['Stand your phone against something, at about hip height.', 'Step back until your head and feet are in view.', 'Use a light weight or none.'].map((x, i) => <View key={x} style={styles.step}><View style={styles.number}><Steady to={1.2}><Txt role="bodyStrong" digits>{`${i + 1}`}</Txt></Steady></View><Txt style={styles.grow}>{x}</Txt></View>)}{can ? <Txt role="meta" tone="soft">Sample camera view. Video is not saved.</Txt> : null}<Opens title="Something hurts" sub="Stop there, and show us where" onPress={() => { back(); open('sore'); }} /></Main></Flat>;
+    <View0 move={id} on={can} playing={state === 'on' || !can}></View0>
+    <Main>{state === 'on' ? <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${n} of ${REPS}`} style={styles.seen}>{Array.from({ length: REPS }, (_, i) => <View key={i} style={[styles.big, i < n && styles.dotNow]} />)}<Txt role="button" digits>{`${n}`}</Txt></View> : null}{state === 'on' ? null : ['Stand your phone against something, at about hip height.', 'Step back until your head and feet are in view.', 'Use a light weight or none.'].map((x, i) => <View key={x} style={styles.step}><View style={styles.number}><Steady to={1.2}><Txt role="bodyStrong" digits>{`${i + 1}`}</Txt></Steady></View><Txt style={styles.grow}>{x}</Txt></View>)}{can ? <Txt role="meta" tone="soft">Sample camera view. Video is not saved.</Txt> : null}<Opens title="Something hurts" sub="Stop there, and show us where" onPress={() => { back(); open('sore'); }} /></Main></Flat>;
 }
 
 /* ---------------- a kept clip ---------------- */
@@ -94,5 +94,5 @@ export function Clip({ p }: { p: Params }) {
 const useStyles = makeStyles(({ c }) => ({
   grow: { flex: 1, minWidth: 0 }, minutes: { ...sizes.countMark, backgroundColor: c.quietDown, alignItems: 'center', justifyContent: 'center' }, read: { backgroundColor: c.action }, step: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.target }, number: { ...sizes.round, backgroundColor: c.quietDown, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }, numberNow: { backgroundColor: c.panel, borderWidth: sizes.stroke, borderColor: c.action }, try: { gap: space.s12, paddingTop: space.s8 },
   looks: { gap: space.s16 }, reps: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: space.s8, minHeight: sizes.tickMark.height }, when: { minWidth: sizes.barLabel.width }, dots: { flexDirection: 'row', gap: sizes.markGap }, dot: { ...sizes.setDot, backgroundColor: c.quietDown }, dotNow: { backgroundColor: c.action }, dotWas: { backgroundColor: wash.glow }, past: { flexDirection: 'row', alignItems: 'center' },
-  seen: { flexDirection: 'row', gap: sizes.markGap, paddingRight: gutter }, big: { ...sizes.seenDot, backgroundColor: c.panel },
+  seen: { flexDirection: 'row', alignItems: 'center', gap: sizes.markGap }, big: { ...sizes.seenDot, backgroundColor: c.quietDown },
 }));

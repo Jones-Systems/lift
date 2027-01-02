@@ -27,7 +27,7 @@ export function Share({ p }: { p: Params }) {
   return <Flat testID="share"><Main gap="wide">
     <Title>Share a workout</Title>
     <Part title="Who gets it"><View>{inside.map((g) => { const on = to.includes(g.id); return <Tap key={g.id} role="checkbox" chosen={on} testID={`to-${g.id}`} label={g.name} onPress={() => setTo(on ? to.filter((y) => y !== g.id) : [...to, g.id])} style={styles.row}><Txt role="bodyStrong" style={styles.grow}>{g.name}</Txt><Round on={on} /></Tap>; })}</View></Part>
-    {p.id ? null : <Words label="Which workout" testID="share-which" options={past.map((y) => ({ id: y.id, label: `${longDay(y.date).slice(0, 3)}, ${y.name}` }))} value={x.id} onChange={setId} />}
+    {p.id ? null : <Words label="Which workout" testID="share-which" options={past.map((y) => ({ id: y.id, label: `${shortDate(y.date)}, ${y.name}` }))} value={x.id} onChange={setId} />}
     <Part title={x.name} end={<Txt role="meta" tone="soft" digits>{shortDate(x.date)}</Txt>}><Txt role="meta" tone="soft">This is all they see.</Txt>{moves.map((m, i) => <View key={`${m.id}-${i}`} style={styles.move}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={m.sets} kinds="done" box="small" /></View>)}<OnOff testID="share-weights" title="Show the weights" sub={weights ? undefined : 'They see sets and reps only'} on={weights} onChange={setWeights} /></Part>
     <View style={styles.move}><Type testID="share-note" label="Say something with it, if you like" sample="That one felt good" value={note} onChange={setNote} /><Button testID="share-send" label={to.length ? `Send to ${names}` : 'Choose who gets it'} disabled={!to.length} onPress={send} /></View>
   </Main></Flat>;

@@ -36,9 +36,10 @@ export function Goals({ p }: { p: Params }) {
   const { s } = useForm(), open = useOpen(), [k, keep] = useLearn(), [row, setRow] = useState<string | null>(p.id ?? null), [own, setOwn] = useState(p.own === '1'), [later, setLater] = useState(p.later === '1');
   const goals = k.goals.flatMap((id) => thingOf(k, id) ?? []), due = nextCheckIn(s, k), all = everything(k).filter((t) => !k.goals.includes(t.id)), won = k.reached.flatMap((r) => { const t = thingOf(k, r.id); return t ? [{ t, date: r.date }] : []; }), rest = all.filter((t) => !k.reached.some((r) => r.id === t.id) && k.where[t.id] && (canOffer(s, t) || t.id === p.id)), theirs = all.filter((t) => upToThem(s, t) && !rest.includes(t)), one = (t: Thing, sub?: string) => <GoalRow key={t.id} t={t} sub={sub} land={p.id === t.id} open={row === t.id} onOpen={() => setRow(row === t.id ? null : t.id)} />;
   const sorted = Object.keys(k.where).length > 0, nobody = !sorted && !own;
-  return <Flat testID="goals"><Main gap="wide"><Title sub={nobody ? 'Everyday things, like getting out of a low chair. Say how each one is now, and pick what you’d like to get easier.' : undefined}>Goals</Title>
+  if (nobody && !s.profile.onHold) return <SortGoals />;
+  return <Flat testID="goals"><Main gap="wide"><Title>Goals</Title>
     {s.profile.onHold ? <Aside>Check with a doctor first. Your goals wait here.</Aside> : null}
-    {nobody ? <Button testID="goals-start" label="Start" disabled={s.profile.onHold} onPress={() => open('sort-goals')} /> : <>
+    {nobody ? null : <>
       {goals.length ? <View>{goals.map((t) => one(t))}</View> : <Txt tone="soft">Nothing picked. Choose one from below.</Txt>}
       {goals.length && !s.profile.onHold ? <Part testID="checks" title="Check-ins"><Txt tone="soft">{due ? `Next one: ${sayDue(due)}. Try the movement, then say how it feels. About a minute.` : k.every ? 'Your goals are waiting, so there is nothing to check. Nothing counts as missed.' : 'Off. You can still check in from a goal.'}</Txt>
         <Words label="How often" testID="every" options={rhythm} value={`${k.every}` as '14'} onChange={(x) => keep({ every: Number(x), notBefore: undefined })} />
@@ -85,7 +86,7 @@ function Own({ onDone }: { onDone: () => void }) {
 export function SortGoals() {
   const { s, back } = useForm(), { floor } = useGlance(), open = useOpen(), styles = useStyles(), [k, keep] = useLearn(), [list] = useState(() => everything(k).filter((t) => canOffer(s, t) || (k.goals.includes(t.id) && canTry(s, t)))), left = everything(k).length - list.length, n = k.goals.filter((id) => list.some((t) => t.id === id)).length;
   const say = (t: Thing, x: Place) => keep({ where: { ...k.where, [t.id]: x }, ...(x === 'easy' ? dropGoal(k, t.id) : null) });
-  return <Flat testID="sort-goals" floor={floor} foot={<Next testID="sort-done" label={n ? `Done, ${n} ${n === 1 ? 'goal' : 'goals'}` : 'Done'} onPress={back} />}><Main gap="wide"><Title sub="Skip what you don’t do. Then pick a few you’d like to get easier.">How are these for you?</Title>
+  return <Flat testID="sort-goals" floor={floor} foot={<Next testID="sort-done" label={n ? `Done, ${n} ${n === 1 ? 'goal' : 'goals'}` : 'Done'} onPress={back} />}><Main gap="wide"><Title sub="Everyday things. Skip what you don’t do, then pick a few you’d like to get easier.">How are these for you?</Title>
     {list.map((t) => { const now = k.where[t.id], on = k.goals.includes(t.id); return <View key={t.id} style={styles.sort}><Pic id={t.move} box={sizes.pic} plain playing={!!now} /><View style={styles.grow}><Big as={sizes.name}>{t.name}</Big><Words label={t.name} testID={`sort-${t.id}`} options={places} value={now ?? null} onChange={(x) => say(t, x)} />{now && now !== 'easy' ? <View style={styles.left}><Act testID={`wish-${t.id}`} icon={on ? 'check' : 'plus'} label={on ? 'A goal now' : 'Work toward this'} on={on} onPress={() => keep(on ? dropGoal(k, t.id) : pickGoal(k, t.id))} /></View> : null}</View></View>; })}
     {list.length ? null : <Aside>{s.profile.onHold ? 'Check with a doctor first. Then come back to this.' : 'Everything here is hard or sore for you right now. It can wait.'}</Aside>}
     {left ? <Txt role="meta" tone="soft">{`${left} left out because of what is hard or sore for you.`}</Txt> : null}
