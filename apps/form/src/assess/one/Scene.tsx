@@ -26,7 +26,7 @@ export function Scene({ testID, wash = 'strength', onBack, end, beside, line, na
   const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = names && (count || look === 'over') ? (tiny ? at.led.tiny : roomy || short ? at.led.small : at.led.usual) : tiny ? (aside ? at.leastTiny : at.leastShort) : aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
   const placed = (e: LayoutChangeEvent) => { const { y, height: h } = e.nativeEvent.layout; setRoom((was) => (was && Math.abs(was.y - y) < 1 && Math.abs(was.h - h) < 1 ? was : { y, h })); };
   const aim = look === 'head' ? { w: short ? at.headRoomShort : at.headRoom, by: at.reach } : look === 'side' ? { w: width * at.half, by: at.reachHalf } : null;
-  const words = <Arrive key={beat} rise={8} style={[styles.words, sheet && styles.wordsOnSheet, aim && person ? { paddingRight: aim.w + (look === 'head' ? size.gutter : 0) } : null]}>
+  const words = <Arrive key={beat} rise={8} style={[styles.words, sheet && styles.wordsOnSheet, sheet && !children && !loose && !(also && apart) && styles.tall, aim && person ? { paddingRight: aim.w + (look === 'head' ? size.gutter : 0) } : null]}>
     {kicker ? <Txt role="bodyStrong" tone="action" style={sized('kicker', scale)}>{kicker}</Txt> : null}
     {count}
     {count ? null : <Txt role="display" accessibilityRole="header" accessibilityLiveRegion="polite" testID="check-say" style={head}>{say}</Txt>}
@@ -43,7 +43,7 @@ export function Scene({ testID, wash = 'strength', onBack, end, beside, line, na
         {end ? <Tap testID={end.testID ?? 'check-stop'} onPress={end.onPress} style={styles.end}><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{end.label}</Txt></Tap> : <View style={styles.gap} />}</View>
       {line}
     </View>
-    <ScrollView ref={scroll} testID={`${testID}-scroll`} style={styles.fill} contentContainerStyle={[styles.in, { paddingBottom: foot ? space.s8 : bottom + space.s8 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} testID={`${testID}-scroll`} style={styles.fill} contentContainerStyle={[styles.in, { paddingBottom: foot ? (sheet ? 0 : space.s8) : bottom + space.s8 }]} keyboardShouldPersistTaps="handled">
       {person ? <Stand room={room} tall={tall} calm={calm} aim={aim} width={width}>{person}</Stand> : null}
       {hero}
       {look === 'over' ? place : null}
