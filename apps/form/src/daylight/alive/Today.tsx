@@ -29,7 +29,7 @@ import { Act, Choose, Pad, Word } from './words';
 /** An easy one to look at on a day off. */
 const EASY = ['standing-march', 'hip-hinge', 'wall-push-up', 'hammer-curl'];
 export function Today(_: { p: Params }) {
-  const { s, go, home, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm } = useLook(), { top } = useSpot(), showing = useShowing(), scroller = useRef<ScrollView>(null), { units, onHold: hold, name } = s.profile;
+  const { s, go, home, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, short: low1 } = useLook(), { top } = useSpot(), showing = useShowing(), scroller = useRef<ScrollView>(null), { units, onHold: hold, name } = s.profile;
   const [day, setDay] = useState<string>(TODAY), here = s.nav.tab === 'today'; useEffect(() => { if (!here) setDay(TODAY); }, [here]);
   const today = day === TODAY, w = workoutOn(s, day), is = dayIs(s, day), log = loggedOn(s, day), next = nextWorkout(s), late = waiting(s), { live } = s, going = !!live && today, easy = EASY.find((id) => fits(s, id)) ?? EASY[0];
   const moves = going ? live.moves : is === 'done' && log ? log.moves.map((m, i) => ({ ...m, key: `${m.id}-${i}` })) : w?.moves ?? [], logged = is === 'done' && !going;
@@ -69,14 +69,14 @@ export function Today(_: { p: Params }) {
     const far = next ? daysBetween(TODAY, next.date) : 0, empty = !next && !late;
     hero = empty || !today ? <Hero {...shared} above={today ? longDay(day) : capital(dayWord(day))} title={empty ? 'Nothing planned yet' : 'Rest day'} number={null} unit="" />
       : <Hero {...shared} above="Rest day" title={next ? `Next: ${next.name}` : 'That was the last one'} number={next ? far : null} unit={next ? `${far === 1 ? 'day' : 'days'} to go` : ''} again={day} facts={next ? [`${longDay(next.date)}, ${next.minutes} minutes`] : []} />;
-    main = hold || day < TODAY ? null : moveHere ? <><Act testID="move-here" label={`Move today’s ${now!.name} here`} onPress={moveHere} /><Word testID="plan-one" icon="plus" label="Add another workout" onPress={() => go('add-workout', { date: day })} /></> : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" on="fresh" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
+    main = hold || day < TODAY ? null : moveHere ? <><Act testID="move-here" label={`Move today’s ${now!.name} here`} onPress={moveHere} /><Word testID="plan-one" icon="plus" label="Add a new one" spoken="Add a new workout" onPress={() => go('add-workout', { date: day })} /></> : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" on="fresh" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
   }
   return <Scroll testID="today" scroller={scroller}>
     <Band id="top" tone="fresh" first person style={{ paddingTop: top }}>
       <View style={styles.line}><Wordmark />{today ? null : <Word testID="back-today" label="Back to today" onPress={() => pick(TODAY)} />}<Tap testID="menu" label={`${name || 'You'}. Settings and more`} onPress={() => home('more')} style={styles.initial}><Txt role="bodyStrong" maxFontSizeMultiplier={1.2}>{[...(name || 'Y')][0]}</Txt></Tap></View>
       <Days days={weekOf(monday(TODAY))} picked={day} onPick={pick} />
-      {hero}{tune}
-      {main || hold ? <View style={styles.main}>{main}{hold ? <Hold /> : null}</View> : <View style={styles.noMain} />}
+      {hero}{low1 ? null : tune}
+      {main || hold ? <View style={[styles.main, low1 && tune ? styles.mainLow : null]}>{main}{hold ? <Hold /> : null}</View> : <View style={styles.noMain} />}{low1 ? tune : null}
     </Band>
     <Band id="list" first>
       {w && !logged && !going ? <Suits w={w} /> : null}
@@ -102,6 +102,6 @@ export function Suits({ w }: { w: Workout }) {
 }
 const useStyles = makeStyles(({ c }) => ({
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: gutter, paddingRight: space.s16, height: k.line }, initial: { ...sizes.initial, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
-  main: { paddingHorizontal: gutter, paddingBottom: space.s20, gap: space.s12 }, noMain: { height: space.s8 }, quick: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24, alignItems: 'center' }, hold: { gap: space.s4, paddingTop: space.s8 },
+  main: { paddingHorizontal: gutter, paddingBottom: space.s20, gap: space.s12 }, mainLow: { paddingBottom: 0 }, noMain: { height: space.s8 }, quick: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24, alignItems: 'center' }, hold: { gap: space.s4, paddingTop: space.s8 },
   suits: { backgroundColor: c.careSoft, paddingHorizontal: gutter, paddingVertical: space.s16, gap: space.s8 },
 }));

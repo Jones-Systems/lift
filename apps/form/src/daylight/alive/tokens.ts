@@ -6,9 +6,9 @@ export const k = {
   /** A section comes alive once its top is this far up the screen. */ near: 0.86, /** How long a number takes to count, and a chart to draw. */ count: 900, draw: 800, move: 420, quick: 220, /** From one movement to the next. */ cross: 620, /** Names stand this much higher beside a bent back. */ overBack: 64,
   line: 48, bar: 62, barLow: 12, /** Scrolled this far down, the bar gets small. */ away: 24,
   /** A person wider than this needs the whole width. */ wide: 1.12,
-  hero: 316, /** Kept clear of a long number, for the person. */ beside: [84, 116], heroShort: 160, /** How far a standing person reaches up past the top of the number. */ tall: 76, tallShort: 40, clock: 8, /** The person hangs over the edge of the section below. */ over: 18,
+  hero: 316, /** Kept clear of a long number, for the person. */ beside: [84, 116], heroShort: 150, /** How far a standing person reaches up past the top of the number. */ tall: 76, tallShort: 40, clock: 8, /** The person hangs over the edge of the section below. */ over: 18,
   /** The workout's foot: one green slab down to the edge of the phone. */ slab: 104, slabShort: 76, rise: 520, trail: 40, small: 118, smallShort: 92, smallTight: 64,
-  /** One week, each workout as tall as it is long. */ week: 150, editWeek: 196, editWeekShort: 84, weekShort: 84, /** The small words under the number never get narrower than this. */ leastWords: 104, chart: 176, chartShort: 130, weight: 64, shortHigh: 232, shortLow: 190, hint: 0.5,
+  /** One week, each workout as tall as it is long. */ week: 150, weekEmpty: 40, editWeek: 196, editWeekShort: 84, weekShort: 84, /** The small words under the number never get narrower than this. */ leastWords: 104, leastShort: 140, chart: 176, chartShort: 130, weight: 64, shortHigh: 232, shortLow: 190, hint: 0.5,
   slide: 0.1, slideNumber: 0.3, /** The small words are gone after this much. */ fades: 150,
 } as const;
 /** The big, narrow numbers. */
