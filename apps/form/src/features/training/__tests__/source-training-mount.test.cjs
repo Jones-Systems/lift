@@ -54,8 +54,8 @@ function loader(react, key, appState) {
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
       if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
       if (specifier.endsWith('/shared/screenFocus')) return { useScreenHidden: () => false };
-      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null }), WorkoutLayoutGuard: 'WorkoutLayoutGuard' };
-      if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
+      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null, screens: [] }), WorkoutLayoutGuard: 'WorkoutLayoutGuard' };
+      if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar', isCustomTab: id => id.startsWith('screen:') };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
       if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };

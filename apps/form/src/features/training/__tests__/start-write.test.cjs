@@ -96,10 +96,11 @@ function fixture(startWorkout, accountId = 'account-1') {
   const ctx = { resources, appMode: 'basic', account: { accountId, profile: { name: 'Owner' }, preferences: { loadUnit: 'kg' } },
     plans, storedPlans: plans, sessionGeneration: accountId, isCurrentSession: () => true, activePlan: plans[0], exercises: [], reload: async () => { calls.reload++; } };
   const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...progression, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
-    ...feedback, HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null }), WorkoutLayoutGuard: 'WorkoutLayoutGuard',
-    useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
+    ...feedback, HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null, screens: [] }), WorkoutLayoutGuard: 'WorkoutLayoutGuard',
+    useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', isCustomTab: id => id.startsWith('screen:'), TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen', KeptSets: 'KeptSets',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
+    useFinishedSet: () => ({}),
     useShortSession: () => ({ offer: null, short: null, choose() {}, clear() {}, stillToday: () => true }), ...copy, movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ trends: { status: 'loading' }, refresh() {}, refreshShown: { current() {} } }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);

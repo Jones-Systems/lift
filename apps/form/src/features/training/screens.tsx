@@ -1,8 +1,8 @@
-// Today, workout-start, stats (Progress tab root), history and read-only session detail
+// Today, workout-start, stats (Progress tab root), history and session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
-import { Fragment, type ReactNode, memo, useCallback, useEffect, useReducer, useRef } from 'react';
+import { Fragment, type ReactNode, memo, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, View } from 'react-native';
-import type { AppMode, Exercise, History, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
+import type { AppMode, Exercise, History, PerformedSet, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { CustomScreen, UiBlock, SettingsFor } from '../../api/uiCustomization';
 import { defaultUiConfig } from '../shared/customization/defaults';
@@ -30,7 +30,9 @@ import {
   loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
   setsOf, startedTime, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
-import { ExerciseStatRow, rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
+import { EditSetSheet } from './WorkoutScreen';
+import { undoRemovalSeconds, type CorrectSet } from './useFinishedSet';
+import { ExerciseStatRow, rowStatus, SessionRow, SetLogRow, TargetTable, WeekBars } from './parts';
 
 type LoadUnit = Preferences['loadUnit'];
 
@@ -531,14 +533,16 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
   );
 }
 
-/* ---------------- Session detail (read-only) ---------------- */
+/* ---------------- Session detail ---------------- */
 
-export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, resumeFailed = null, onBack, onResume, onRetry, movement = null }: {
+export function SessionDetailScreen({ correct, appMode, session, exercises, loadUnit, backLabel, resumeFailed = null, onBack, onResume, onRetry, movement = null }: {
+  correct?: CorrectSet;
   appMode: AppMode; session: Remote<WorkoutSession>; exercises: Record<string, Exercise>; loadUnit: LoadUnit; backLabel: string;
   resumeFailed?: ResumeFailure | null; onBack: () => void; onResume: (session: WorkoutSession) => void; onRetry: () => void;
   /** Form Check seams; absent means no Check form entries are shown. */
   movement?: MovementPorts | null;
 }) {
+  const [editing, setEditing] = useState<PerformedSet | null>(null);
   const nav = <Nav back={backLabel} onBack={onBack} />;
   const formChecks = useSessionAssessments(movement?.assessments ?? null,
     movement && session.status === 'ready' ? session.value.id : null);
@@ -550,15 +554,18 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
     );
   }
   const x = session.value;
+  const edit = x.status === 'completed' && correct ? setEditing : undefined;
   const minutes = sessionMinutes(x);
   const totals = sessionTotals(x);
   return (
+    <>
     <Screen testID="screen-session" nav={nav}>
       <Gutter>
         <Title text={x.planSnapshot.name} testID="a-session-title" />
         {movement ? <SessionCheckNotice session={x} assessments={formChecks} /> : null}
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
+      {edit && totals.confirmedSets ? <Section tight><Txt role="meta" tone="secondary">Tap a logged set to edit or remove it.</Txt></Section> : null}
       {x.status === 'active' ? (
         <Section tight><ResumeAction session={x} label="Resume workout" captureId="a-session-resume" failed={resumeFailed} onResume={onResume} /></Section>
       ) : null}
@@ -579,6 +586,10 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
             return (
               <View key={o.id}>
                 <AccountRow label={name} value={plural(confirmed, 'set logged', 'sets logged')} last={i === list.length - 1} />
+                {x.status === 'completed' ? confirmedSets.map(set => (
+                  <SetLogRow key={set.id} n={set.setNumber} reps={set.reps} weightKg={set.weightKg} unit={loadUnit}
+                    status="saved" onPress={edit ? () => edit(set) : undefined} />
+                )) : null}
                 {formCheck}
               </View>
             );
@@ -587,7 +598,8 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
             <View key={o.id} style={s.movement}>
               <Txt role="bodyStrong">{name}</Txt>
               <TargetTable target={o.target} unit={loadUnit} loadLabel={exercises[o.exerciseId]?.loadLabel}
-                rows={sets.map((set) => ({ n: set.setNumber, set, status: rowStatus(set, null, false), current: false }))} />
+                onPress={edit ? row => edit(row.set) : undefined}
+                rows={sets.map((set) => ({ n: set.setNumber, set, status: rowStatus(set, null, false), current: false, readOnly: set.status !== 'confirmed' }))} />
               {formCheck}
             </View>
           );
@@ -600,6 +612,10 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
         </Section>
       ) : null}
     </Screen>
+    {correct && editing ? <EditSetSheet set={editing} unit={loadUnit} voidAvailable onClose={() => setEditing(null)}
+      removalMessage={`Remove set ${editing.setNumber} from your totals? You’ll have ${undoRemovalSeconds} seconds to undo.`}
+      onSave={(set, changes) => correct(x, set, changes)} onRemove={set => correct(x, set, null)} /> : null}
+    </>
   );
 }
 
