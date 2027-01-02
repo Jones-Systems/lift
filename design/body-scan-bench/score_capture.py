@@ -1,9 +1,10 @@
 """Compares photos taken as asked with the same people's photos taken as today. See CAPTURE.md.
 
-usage: python3 score_capture.py <output of draw_capture.py> [--types <work>/types-dev] [--ask NAME] [--base NAME] [--single | --why]
+usage: python3 score_capture.py <output of draw_capture.py> [--types <work>/types-dev] [--ask NAME] [--base NAME] [--if-weak] [--single | --why]
 The folder holds scans-*.jsonl and seen-*.jsonl. --types adds the grid's existing photos as the controls. --single scores every
 photo as its own visit; otherwise the two stands of one person are one visit, as in the app. --why counts what stopped each photo.
 --base names the photos to compare with, when they are not today's. People marked as unchanged count as the same photo twice.
+--if-weak keeps a first photo unless a needed point was missing or weak, and only then takes the one asked for.
 """
 import argparse, json, subprocess, tempfile
 from collections import defaultdict
@@ -88,9 +89,9 @@ def groups(v):
     yield 'tones 1–4' if v['tone'] < 5 else 'tones 5–7'
 
 
-def weak_points(visit, seen):
+def weak_points(photo, seen):
     """Points under the estimator's 0.40 in the reading the app would use, left and right together."""
-    row, names = seen[visit['photos'][0]['id']], visit['photos'][0]['truth']
+    row, names = seen[photo['id']], photo['truth']
     score = lambda r, n: (r or {}).get('joints', {}).get(n, [0, 0, 0])[2]
     weakest = lambda r: min(score(r, n) for n in names)
     plain, lift = row.get('crop') or row['whole'], row.get('lift')
@@ -103,7 +104,7 @@ def why(visits, seen, results):
     print('| Ask | Set | Tone | Hair | Photos | No nose | Other weak point | Arms | Other |\n|---|---|---|---|---|---|---|---|---|')
     table = defaultdict(lambda: np.zeros(5, int))
     for key, v in visits.items():
-        reason, weak = results[key].get('reason'), weak_points(v, seen)
+        reason, weak = results[key].get('reason'), weak_points(v['photos'][0], seen)
         column = (0 if reason is None else 1 if 'nose' in weak else 2 if weak else 3 if reason == 'arms_position' else 4)
         for tone in (v['tone'], 'all'):
             for hair in ('light' if v['wear']['hair'] > 1 else 'dark', 'any'):
@@ -113,9 +114,15 @@ def why(visits, seen, results):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('folder', type=Path); p.add_argument('--types', type=Path); p.add_argument('--ask'); p.add_argument('--base', default='today'); p.add_argument('--single', action='store_true'); p.add_argument('--why', action='store_true')
+    p.add_argument('folder', type=Path); p.add_argument('--types', type=Path); p.add_argument('--ask'); p.add_argument('--base', default='today'); p.add_argument('--single', action='store_true'); p.add_argument('--if-weak', action='store_true'); p.add_argument('--why', action='store_true')
     args = p.parse_args()
     visits, seen = load(args.folder, args.types, args.single or args.why)
+    if args.if_weak:
+        for key, v in visits.items():
+            first = visits.get((args.base, *key[1:]))
+            if key[0] == args.ask and first:
+                by_stand = {p['stand']: p for p in v['photos']}
+                v['photos'] = [by_stand.get(p['stand'], p) if weak_points(p, seen) else p for p in first['photos']]
     results = estimates(visits, seen)
     if args.why: return why(visits, seen, results)
     for name in [args.ask] if args.ask else sorted({k[0] for k in visits} - {args.base}):
