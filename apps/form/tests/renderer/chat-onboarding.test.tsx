@@ -77,6 +77,9 @@ describe('in the app', () => {
     const f = first('ruth'), next = told(f, 'I can’t get down on the floor any more');
     expect(coming(f).some((m) => FLOOR.includes(m))).toBe(true); expect(coming(next).some((m) => FLOOR.includes(m))).toBe(false); expect(limitWord(next, 'floor')).toBe('cant'); expect(next.workouts.map((w) => w.id)).toEqual(f.workouts.map((w) => w.id));
     expect(tell(f, 'blue bicycle moon').next).toBeNull();
+    // Only saying so gives someone another name. "This is too light" is not an introduction.
+    for (const words of ['This is too light', 'I’m tired', 'It’s heavy']) expect(tell(f, words).next?.(f).profile.name ?? f.profile.name).toBe(f.profile.name);
+    expect(tell(f, 'Call me Robin').next!(f).profile.name).toBe('Robin');
   });
   test('a note that is changed or deleted changes what the plan goes by', () => {
     const f = first('ruth'), at = (word: string) => notes(f).findIndex((n) => n.includes(word)), week = at('Monday'), gear = at('dumbbells');

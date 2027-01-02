@@ -291,6 +291,8 @@ describe('the screens', () => {
     expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.getByTestId('tab-plan')).toBeTruthy(); expect(screen.getByTestId('today')).toBeTruthy();
     // Someone new has no groups yet, so nobody made up is on their Today.
     expect(screen.queryByText('Morning crew')).toBeNull(); expect(screen.getByTestId('crew-start')).toBeTruthy();
+    // Nobody signed in on the way here, so no account is named.
+    await fireEvent.press(screen.getByTestId('tab-more')); expect(screen.queryByText(/Signed in with/)).toBeNull();
     await press('tab-plan');
     expect(screen.getByTestId('plan')).toBeTruthy();
     expect(screen.getAllByText(/Full body|full body/).length).toBeGreaterThan(0);

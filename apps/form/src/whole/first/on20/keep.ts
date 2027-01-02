@@ -97,10 +97,13 @@ export const followed = (f: Facts, next: Facts): Facts => (coachOf(f).chat ? fol
 
 export type Told = { reply: string; /** Null when nothing was understood. */ next: ((f: Facts) => Facts) | null; urgent: boolean; /** It is among the sentences now, and not only in a place of its own. */ noted: boolean };
 const SPOT = 'If it’s new, severe or getting worse, have it checked first.', HOLD = ' Your workouts wait until a doctor or nurse has agreed.';
+const RENAMES = /\b(call me|name is|name’s|name's|known as|go by|called)\b/i;
 /** Something said to Coach outside the first conversation, or a sentence changed at `at`. Whatever it says takes the place of what it contradicts. */
 export function tell(f: Facts, words: string, at?: number, when = Date.now()): Told {
   const said = words.trim(), all = entriesOf(f), old = at === undefined ? null : all[at], rest = all.filter((_, i) => i !== at), base = old ? forget(f, at!) : f, was = knownOf(base);
-  const start: Session = { ...begin(was.name, was.nameFrom, f.profile.units), known: was, ask: askFor(old ? askOf(old.means) : 'more', was, f.profile.units), done: true }, after = answer(start, said, 'typed'), turn = after.turns[after.turns.length - 1], means = meaning(was, after.known), noted = Object.keys(means).length > 0, urgent = after.interruption === 'urgent', got = JSON.stringify(after.known) !== JSON.stringify(was);
+  const start: Session = { ...begin(was.name, was.nameFrom, f.profile.units), known: was, ask: askFor(old ? askOf(old.means) : 'more', was, f.profile.units), done: true }, heard = answer(start, said, 'typed'), last = heard.turns[heard.turns.length - 1];
+  // Someone who has a name only gets another one by saying so. "This is too light" is not an introduction.
+  const misheard = !!was.name && heard.known.name !== was.name && !RENAMES.test(said), after = misheard ? { ...heard, known: { ...heard.known, name: was.name, nameFrom: was.nameFrom, nameSure: was.nameSure } } : heard, turn = misheard ? { ...last, notes: last.notes.filter((n) => n.value !== heard.known.name) } : last, means = meaning(was, after.known), noted = Object.keys(means).length > 0, urgent = after.interruption === 'urgent', got = JSON.stringify(after.known) !== JSON.stringify(was);
   if (!got && !old) return { reply: turn.reply, next: null, urgent, noted: false };
   const entry: Entry = { words: said.charAt(0).toUpperCase() + said.slice(1), means }, entries = noted || !got ? [...rest.slice(0, at ?? rest.length), entry, ...rest.slice(at ?? rest.length)] : rest;
   const next = (x: Facts) => follow(x, write(base === f ? x : forget(x, at!), was, after.known, entries), when), held = !f.profile.onHold && next(f).profile.onHold;

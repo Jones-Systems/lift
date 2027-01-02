@@ -87,9 +87,9 @@ export function SheetBody({ children, footer, testID }: { children: ReactNode; f
     {footer ? <View style={[styles.sheetFooter, { paddingBottom: bottom + space.s12 }]}>{footer}</View> : null}</>;
 }
 export function Section({ title, action, onAction, children, testID }: { title?: string; action?: string; onAction?: () => void; children: ReactNode; testID?: string }) {
-  const styles = useStyles();
+  const styles = useStyles(), { scale, width } = useLook(), full = !!title && !!action && wordsWide(title, scale, 12) + wordsWide(action, scale) + space.s24 * 2 > width - size.gutter * 2;
   return <View testID={testID} style={styles.section}>
-    {title ? <View style={styles.sectionHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} /> : null}</View> : null}
+    {title ? <View style={[styles.sectionHead, full && styles.sectionHeadTall]}><Txt role="sectionTitle" accessibilityRole="header" style={full ? undefined : styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} /> : null}</View> : null}
     {children}
   </View>;
 }
@@ -220,7 +220,7 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   content: { paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s32 },
   clock: { position: 'absolute', top: 0, left: 0, right: 0 }, footer: { paddingHorizontal: size.gutter, paddingTop: space.s12, backgroundColor: c.page, borderTopWidth: size.line, borderTopColor: c.line },
   sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.gutter, gap: space.s20 }, sheetFooter: { paddingHorizontal: size.gutter, paddingTop: space.s12 },
-  section: { gap: space.s12 }, sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' },
+  section: { gap: space.s12 }, sectionHeadTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }, sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' },
   rows: { backgroundColor: c.panel, borderRadius: size.card, overflow: 'hidden', ...ring(c) }, hair: { height: size.line, backgroundColor: c.line, marginLeft: space.s16 },
   row: { minHeight: size.button + space.s8, paddingHorizontal: space.s16, paddingVertical: space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, rowDown: { backgroundColor: c.quiet }, rowIcon: { width: size.icon + (roomy ? space.s12 : space.s4), alignItems: 'center' }, rowWord: { flexShrink: 0, ...part.rowWord }, tick: { width: size.icon },
   chip: { minHeight: size.buttonSmall, borderRadius: size.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.quiet }, chipOn: { color: c.action }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
