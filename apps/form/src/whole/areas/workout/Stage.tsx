@@ -86,7 +86,7 @@ export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel
 function Paced({ id, at, turn }: { id: string; at: () => number; turn: ReturnType<typeof makeTurn> }) {
   const [phase, setPhase] = useState(at), now = useRef(at); now.current = at;
   useEffect(() => { let frame = 0; const go = () => { setPhase(now.current()); frame = requestAnimationFrame(go); }; frame = requestAnimationFrame(go); return () => cancelAnimationFrame(frame); }, []);
-  return <Person id={id} playing={false} phase={phase} turn={turn} />;
+  return <Person id={id} playing={false} phase={phase} turn={turn} muscles />;
 }
 /** Out of sight is out of reach too: for fingers, the keyboard and screen readers. */
 function Out({ hidden, style, children }: { hidden: boolean; style: React.ComponentProps<typeof Animated.View>['style']; children: ReactNode }) {
