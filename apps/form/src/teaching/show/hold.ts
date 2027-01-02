@@ -13,17 +13,18 @@ export type XY = { x: number; y: number };
 export const momentAt = (show: Show, share: number, side: Side) => (isBoth(show) ? phaseAt(share) / 2 + (side === 'left' ? 0.5 : 0) : phaseAt(share));
 const clamp = (x: number) => Math.min(1, Math.max(0, x)), smooth = (t: number) => t * t * (3 - 2 * t);
 
-type Now = { key: string; share: number; side: Side; /** The furthest it has been moved or shown. */ best: number; /** Times out and back. */ rounds: number; touched: boolean };
+type Now = { key: string; show: Show; share: number; side: Side; /** The furthest it has been moved or shown. */ best: number; /** Times out and back. */ rounds: number; touched: boolean };
 export type Move = Now & { playing: boolean; to: (share: number, side?: Side) => void; put: (share: number) => void; take: () => void; play: () => void; stop: () => void; onSide: (side: Side) => void };
 /**
  * `key` starts it over. `plays` begins by itself after a moment, and a finger takes over at once. `nudges` moves a little and comes
  * back until someone touches it. With less motion nothing moves by itself.
  */
 export function useMove({ key, show, calm, plays = false, nudges = false, pace = k.slow, on = true, first = 'right' }: { key: string; show: Show; calm: boolean; plays?: boolean; nudges?: boolean; pace?: number; on?: boolean; /** The side it begins with. */ first?: Side }): Move {
-  const fresh = useCallback((id: string): Now => ({ key: id, share: 0, side: first, best: 0, rounds: 0, touched: false }), [first]);
-  const [kept, setKept] = useState(() => fresh(key)), [playing, setPlaying] = useState(false), now = kept.key === key ? kept : fresh(key), ref = useRef(now), run = useRef(0); ref.current = now;
+  // The same movement goes on from where it was, so the body never jumps between two parts.
+  const fresh = (was?: Now): Now => ({ key, show, share: was?.show === show ? was.share : 0, side: was?.show === show ? was.side : first, best: 0, rounds: 0, touched: false });
+  const [kept, setKept] = useState(() => fresh()), [playing, setPlaying] = useState(false), now = kept.key === key && kept.show === show ? kept : fresh(kept), ref = useRef(now), run = useRef(0); ref.current = now;
   const two = isBoth(show), way = (clipOf(show).durationMs / (two ? 2 : 1)) * pace;
-  const write = useCallback((patch: Partial<Now>, counts = true) => setKept((was) => { const from = was.key === ref.current.key ? was : ref.current, next = { ...from, ...patch }; return { ...next, best: counts ? Math.max(next.best, next.share) : next.best }; }), []);
+  const write = useCallback((patch: Partial<Now>, counts = true) => setKept((was) => { const from = was.key === ref.current.key && was.show === ref.current.show ? was : ref.current, next = { ...from, ...patch }; return { ...next, best: counts ? Math.max(next.best, next.share) : next.best }; }), []);
   const halt = useCallback(() => { cancelAnimationFrame(run.current); run.current = 0; }, []);
   const glide = useCallback((goal: number, ms: number, counts = true, then?: () => void) => {
     halt(); const from = ref.current.share; if (calm || ms <= 1) { write({ share: goal }, counts); then?.(); return; }
