@@ -36,14 +36,14 @@ export function useVoice(t: Training): VoiceState {
 
 const LONG = 350;
 export function Voice({ voice: { coach, call, count } }: { voice: VoiceState }) {
-  const { go } = useForm(), styles = useStyles(), edge = useGutter(), { short } = useLook(), { hears, mic, walk } = coach, held = useRef(0), always = mic === 'always', off = mic === 'off';
+  const { go } = useForm(), styles = useStyles(), edge = useGutter(), { short, roomy } = useLook(), tight = short && roomy, { hears, mic, walk } = coach, held = useRef(0), always = mic === 'always', off = mic === 'off';
   // On a small phone the cue stays in view: the hello and the time left are on the screen another way.
   const pad = [styles.band, { paddingHorizontal: edge }];
   if (call) return <View style={pad}><Rule ink /><View testID="call-out" accessible accessibilityLiveRegion="assertive" accessibilityLabel={`${call.words}. ${call.under}`} style={styles.call}><Serif as={short ? 'leadShort' : 'title'} cap={1.2} digits>{call.words}</Serif><Txt tone="soft">{call.under}</Txt></View></View>;
   if (!coach.on) return coach.ended === 'offline' || coach.ended === 'time' ? <View style={pad}><Rule /><Txt tone="soft">{coach.line}</Txt></View> : null;
   const line = hears.words ? `“${hears.words}”` : coach.line ?? 'I’m here with you.', quiet = short && !hears.words && !coach.ask && !coach.picks.length && hears.why !== 'refused' && (line === hello(mic) || line.startsWith('Take your rest.') || / left together\./.test(line) || line === 'I’m here with you.');
-  if (walk) return <View testID="walk" style={pad}><Rule ink /><ScrollView style={short ? styles.roomShort : styles.room}>{walk.cue ? <Txt role="meta" tone="soft" testID="walk-cue">{walk.cue}</Txt> : null}<Serif as={short ? 'cueShort' : 'step'} cap={1.3} accessibilityLiveRegion="polite" testID="walk-words">{walk.words}</Serif></ScrollView>
-    <Links><Link testID="walk-pause" label={walk.paused ? 'Go on' : 'Wait'} onPress={() => coach.pauseWalk(!walk.paused)} /><Link testID="walk-again" label="Again" spoken="Say that again" onPress={coach.againWalk} /><Link testID="walk-skip" label="Next" onPress={coach.skipStep} /><Link testID="walk-stop" label="Stop" onPress={coach.stopWalk} /></Links></View>;
+  if (walk) return <View testID="walk" style={pad}><Rule ink /><ScrollView style={short ? styles.walkShort : styles.room}>{walk.cue && !tight ? <Txt role="meta" tone="soft" testID="walk-cue">{walk.cue}</Txt> : null}<Serif as={short ? 'cueShort' : 'step'} cap={short ? 1.15 : 1.3} accessibilityLiveRegion="polite" testID="walk-words">{walk.words}</Serif></ScrollView>
+    <Links><Link testID="walk-pause" label={walk.paused ? 'Go on' : 'Wait'} onPress={() => coach.pauseWalk(!walk.paused)} />{tight ? null : <Link testID="walk-again" label="Again" spoken="Say that again" onPress={coach.againWalk} />}<Link testID="walk-skip" label="Next" onPress={coach.skipStep} /><Link testID="walk-stop" label="Stop" onPress={coach.stopWalk} /></Links></View>;
   const down = () => { if (always || off) return; held.current = 0; if (hears.why === 'listening') { held.current = -1; coach.stopTalk(); return; } held.current = Date.now(); coach.talk(); }, up = () => { if (held.current > 0 && Date.now() - held.current > LONG) coach.stopTalk(); };
   const press = () => { if (hears.why === 'refused') go('ask-mic'); else if (off) go('live-mic'); else if (always) coach.setMuted(!coach.muted); }, words = hears.why === 'refused' ? 'Microphone not allowed' : off ? 'Microphone is off' : always ? (coach.muted ? 'Muted. Tap to unmute' : hearsWords[hears.why]) : hears.is ? 'Listening. Let go to stop' : 'Hold to talk';
   return <View testID="live" style={pad}><Rule ink />{quiet ? null : <ScrollView style={short ? styles.roomShort : styles.room}><Serif as={short ? 'cueShort' : 'step'} cap={short ? 1.1 : 1.3} testID="live-line" accessibilityLiveRegion="polite">{line}</Serif>
@@ -52,6 +52,6 @@ export function Voice({ voice: { coach, call, count } }: { voice: VoiceState }) 
     {short ? null : <Txt role="caption" tone="soft">Sample words. Nothing is recorded.</Txt>}</View>;
 }
 const useStyles = makeStyles(({ c, short }) => ({
-  band: { gap: space.s4, paddingBottom: short ? 0 : space.s8 }, call: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s12, paddingTop: space.s4 }, room: { maxHeight: k.corner, flexGrow: 0, paddingTop: space.s4 }, roomShort: { maxHeight: k.picMid, flexGrow: 0 },
+  band: { gap: space.s4, paddingBottom: short ? 0 : space.s8 }, call: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s12, paddingTop: space.s4 }, room: { maxHeight: k.corner, flexGrow: 0, paddingTop: space.s4 }, roomShort: { maxHeight: k.picMid, flexGrow: 0 }, walkShort: { maxHeight: k.corner, flexGrow: 0 },
   talkRow: { flexDirection: 'row', alignItems: 'center', gap: space.s20 }, talk: { flex: 1, minHeight: k.tap, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, ear: { width: k.headOn, height: k.headOn, borderRadius: k.headOn, borderWidth: line.mid, borderColor: c.ink }, earOn: { borderColor: c.action, backgroundColor: c.action },
 }));
