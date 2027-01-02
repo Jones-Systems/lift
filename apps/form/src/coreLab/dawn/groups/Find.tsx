@@ -30,11 +30,12 @@ const quoted = (label: string) => label.startsWith('“') ? label : `“${label}
 function Field({ theme, words, change }: { theme: Theme; words: string; change(words: string): void }) {
   const [focused, setFocused] = useState(false);
   const input = useRef<TextInput>(null);
+  const { narrow, large } = useRoom();
   return (
     <View style={[styles.field, { backgroundColor: theme.card, borderColor: focused ? theme.action : theme.line }]}>
       <Icon name="search" size={21} color={theme.action} />
       <TextInput ref={input} value={words} onChangeText={change} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} maxLength={60}
-        accessibilityLabel="Search groups by name, words or goals" placeholder="A name, a word, a goal" placeholderTextColor={theme.muted}
+        accessibilityLabel="Search groups by name, words or goals" placeholder={narrow && large ? 'Any word' : 'A name, a word, a goal'} placeholderTextColor={theme.muted}
         returnKeyType="search" autoCorrect={false} testID="groups-search" style={[voice(theme, 'body'), styles.input]} />
       {words.length > 0 && (
         <PressFeedback accessibilityLabel="Clear the search" onPress={() => { change(''); input.current?.focus(); }} style={styles.clear}>
@@ -47,14 +48,14 @@ function Field({ theme, words, change }: { theme: Theme; words: string; change(w
 
 /** One group: its own small door, who it is for, and a line of what it is like. */
 function Result({ theme, group, asked, open }: { theme: Theme; group: Listing; asked: boolean; open(): void }) {
-  const { large } = useRoom();
+  const { large, narrow } = useRoom();
   const page = pageOf(group);
   const access = asked ? 'You’ve asked to join' : group.access === 'Open' ? undefined : 'By invitation';
   return (
     <PressFeedback kind="row" scale={swell} onPress={() => { walkIn(); open(); }} style={[styles.result, large && styles.stacked]}
       accessibilityLabel={[`Look inside ${group.title}`, glance(group), page.hook, access].filter(Boolean).join('. ')}>
-      <View style={large ? styles.wide : styles.art}>
-        <Arch theme={theme} art={group.art} radius={door.find.arch} height={door.find.scene} turned={page.turned} />
+      <View style={large ? styles.wide : narrow ? styles.artSmall : styles.art}>
+        <Arch theme={theme} art={group.art} radius={large ? door.find.archLarge : door.find.arch} height={large ? door.find.sceneLarge : door.find.scene} turned={page.turned} />
       </View>
       <View style={large ? undefined : s.fill}>
         <Words theme={theme} role="strong">{group.title}</Words>
@@ -72,7 +73,7 @@ function Result({ theme, group, asked, open }: { theme: Theme; group: Listing; a
 export function Find({ theme, rooms, asked, start, looking, look, open, create, back }: Common & {
   rooms: Room[]; start?: FindStart; asked: readonly string[]; looking: Looking; look(looking: Looking): void; open(group: Listing): void; create(): void; back(): void;
 }) {
-  const { large } = useRoom();
+  const { large, short } = useRoom();
   const [facet, setFacet] = useState<Facet | undefined>(start === 'open' ? 'age' : undefined);
   const y = useRef(0);
   const all = findable(rooms);
@@ -98,7 +99,8 @@ export function Find({ theme, rooms, asked, start, looking, look, open, create, 
       ) : (
         <Rise distance={18}>
           <View style={styles.none}>
-            <View style={styles.moon}><Arch theme={theme} art="moon" radius={door.find.none / 2} height={door.find.none} /></View>
+            {/* On a small phone the way out matters more than the picture. */}
+            {!short && <View style={styles.moon}><Arch theme={theme} art="moon" radius={door.find.none / 2} height={door.find.none} /></View>}
             <Words theme={theme} style={styles.middle}>
               {way ? `You’re close. Without ${quoted(way.label)}, ${way.count === 1 ? 'one group fits' : `${way.count} groups fit`}.` : 'Those are good things to want together. Nobody here has started that group yet.'}
             </Words>
@@ -125,6 +127,7 @@ const styles = StyleSheet.create({
   result: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s14 },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: v3.space.s8 },
   art: { width: door.find.art },
+  artSmall: { width: door.find.artSmall },
   wide: { width: '100%' },
   access: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s5 },
   none: { alignItems: 'center', gap: v3.space.s16, paddingVertical: v3.space.s12 },

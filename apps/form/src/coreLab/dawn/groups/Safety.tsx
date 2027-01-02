@@ -38,7 +38,8 @@ export function Reasons({ theme, selected, choose, label }: { theme: Theme; sele
 export function Safety({ theme, room, messageId, replyId, done, back, person }: Omit<RoomProps, 'change'> & { messageId: string; replyId?: string; back(): void;
   /** The chat says what happened and offers to undo it. */
   done(next: Room, did: 'flagged' | 'hidden'): void; person(who: Identity): void }) {
-  const { large } = useRoom();
+  const { large, narrow } = useRoom();
+  const tight = narrow && !large;
   const [reason, choose] = useState<Reason>();
   const message = room.messages.find(m => m.id === messageId);
   const reply = replyId ? message?.replies.find(r => r.id === replyId) : undefined;
@@ -58,8 +59,8 @@ export function Safety({ theme, room, messageId, replyId, done, back, person }: 
     <Frame theme={theme} back={back} testID="groups-safety" dock={<>
       <Type theme={theme} role="caption" color={theme.muted} style={styles.center}>Both hide it on this device. No report is sent.</Type>
       <View style={[styles.dock, large && styles.stacked]}>
-        <Action theme={theme} fill={!large} kind="tonal" icon="eye-off" label={`Just hide ${kind}`} text="Just hide it" onPress={() => put({ hidden: true })} />
-        <Action theme={theme} fill={!large} icon="flag" label={`Flag and hide ${kind}`} text="Flag it" onPress={() => put({ flagged: reason ?? 'Something else' })} />
+        <Action theme={theme} fill={!large} kind="tonal" icon={tight ? undefined : 'eye-off'} label={`Just hide ${kind}`} text="Just hide it" onPress={() => put({ hidden: true })} />
+        <Action theme={theme} fill={!large} icon={tight ? undefined : 'flag'} label={`Flag and hide ${kind}`} text="Flag it" onPress={() => put({ flagged: reason ?? 'Something else' })} />
       </View>
     </>}>
       <Heading theme={theme} title={`This ${kind}`} />

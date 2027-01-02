@@ -18,11 +18,11 @@ export const door = {
   go: 40,
   toggle: { width: 58, height: 34, knob: 26, inset: 4, travel: 24 },
   /** Looking for a group: the field, a choice, a result's own small door, and the quiet moon when nothing fits. */
-  find: { field: 52, chip: 44, chipX: 14, art: 104, scene: 78, arch: 44, none: 96 },
+  find: { field: 52, chip: 44, chipX: 14, art: 104, artSmall: 88, scene: 78, sceneLarge: 128, arch: 44, archLarge: 78, none: 112 },
   page: { day: 104, face: 44, mark: 20, half: '48%' },
   write: { height: 132 },
   /** A person's page: the landscape behind them, and round pictures of the groups you share. */
-  person: { high: 188, low: 140, small: 88, print: 46, overlap: 12, cheer: 48, heart: 22 },
+  person: { high: 188, low: 156, small: 88, print: 46, overlap: 12, cheer: 48, heart: 22 },
   reason: 20, sideWidth: 116, spreadSide: 0.24,
 } as const;
 

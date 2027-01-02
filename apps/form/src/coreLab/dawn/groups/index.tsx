@@ -166,7 +166,8 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   }
   const unshare = (receipt: string) => save(rooms.map(item => ({ ...item, messages: item.messages.filter(m => m.author !== 'me' || m.from !== receipt) })));
 
-  useScreenName(place.at === 'room' ? tabNames[place.tab] : place.at === 'share' && place.done ? 'Workout shared' : names[place.at], visible);
+  useScreenName(place.at === 'room' ? tabNames[place.tab] : place.at === 'share' && place.done ? 'Workout shared'
+    : place.at === 'preview' && place.step ? (place.step === 'join' ? 'Your name here' : 'Say what it’s like') : names[place.at], visible);
 
   const common = { theme, design, reduced };
   let page;

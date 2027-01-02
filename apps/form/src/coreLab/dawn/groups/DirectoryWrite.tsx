@@ -24,7 +24,7 @@ function Ask({ theme, question, children }: { theme: Theme; question: string; ch
 }
 
 export function CreateWrite({ theme, group, back, next }: Common & { group: Described; back(): void; next(group: Described): void }) {
-  const { short } = useRoom();
+  const { short, scale } = useRoom();
   const [page, setPage] = useState<Page>(() => pageOf(group));
   const [focused, setFocused] = useState(false);
   const height = short ? door.scene.stepShort : door.scene.step;
@@ -43,7 +43,7 @@ export function CreateWrite({ theme, group, back, next }: Common & { group: Desc
         <TextInput value={page.words} onChangeText={text => setPage({ ...page, words: text })} multiline maxLength={limit} textAlignVertical="top"
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           accessibilityLabel="What it’s like to be in your group" placeholder="What’s it like to be in your group?" placeholderTextColor={theme.muted}
-          style={[voice(theme, 'body'), styles.field, { backgroundColor: theme.card, borderColor: focused ? theme.action : crew.color.sandDeep }]} />
+          style={[voice(theme, 'body'), styles.field, { minHeight: door.write.height * Math.max(1, scale), backgroundColor: theme.card, borderColor: focused ? theme.action : crew.color.sandDeep }]} />
         {limit - page.words.length < 60 && <Words theme={theme} role="note" color={theme.muted}>{limit - page.words.length} characters left</Words>}
       </Slope>
       <Words theme={theme} role="title">Who it’s for</Words>
@@ -70,7 +70,7 @@ export function CreateWrite({ theme, group, back, next }: Common & { group: Desc
 const noOutline = Platform.OS === 'web' ? { outlineStyle: 'none' as never } : {};
 const styles = StyleSheet.create({
   title: { gap: v3.space.s4 },
-  field: { minHeight: door.write.height, borderWidth: v3.stroke.outline, borderRadius: crew.radius.card, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s12, ...noOutline },
+  field: { borderWidth: v3.stroke.outline, borderRadius: crew.radius.card, paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s12, ...noOutline },
   ask: { gap: v3.space.s8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s8 },
 });

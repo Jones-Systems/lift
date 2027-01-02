@@ -56,7 +56,7 @@ export function Preview(props: Props) {
 }
 
 function StartPage({ theme, group, back, next, asked, ask }: Props) {
-  const { large, short } = useRoom();
+  const { large, short, narrow } = useRoom();
   const page = pageOf(group);
   const invite = group.id === invitation.id;
   const closed = group.access !== 'Open' && !invite;
@@ -74,7 +74,7 @@ function StartPage({ theme, group, back, next, asked, ask }: Props) {
           <View style={large ? undefined : styles.enter}>
             {asked ? <Action theme={theme} label="Keep looking" onPress={back} />
               : closed ? <Action theme={theme} label="Ask to join" onPress={() => ask(true)} />
-                : <Action theme={theme} label="Join this group" testID="groups-next" onPress={() => next('join', group)} />}
+                : <Action theme={theme} label="Join this group" text={narrow && !large ? 'Join' : undefined} testID="groups-next" onPress={() => next('join', group)} />}
           </View>
         </View>
       </>}>
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   by: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s10, paddingTop: v3.space.s4 },
   day: { flexDirection: 'row', gap: v3.space.s12 },
   column: { flexDirection: 'column', gap: 0 },
-  when: { width: door.page.day },
+  when: { width: door.page.day, flexShrink: 0 },
   rule: { flexDirection: 'row', gap: v3.space.s10 },
   mark: { paddingTop: v3.space.s2 },
   center: { textAlign: 'center' },

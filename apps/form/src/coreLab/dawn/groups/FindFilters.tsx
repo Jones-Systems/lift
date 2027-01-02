@@ -1,5 +1,5 @@
 // The filters: six plain questions. Each opens under the row, takes as many answers as someone likes, and says what is on.
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
@@ -7,6 +7,7 @@ import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
 import { crew } from './crew.tokens';
 import { door } from './directory.tokens';
+import { useRoom } from './DirectoryFrame';
 import { chosen, facets, toggle, type Facet, type Filters } from './finding';
 import { Words } from './lettering';
 import { Rise } from './motion';
@@ -34,6 +35,13 @@ export function FindFilters({ theme, on, change, open, setOpen }: {
 }) {
   const shown = facets.find(facet => facet.key === open);
   const picked = chosen(on);
+  const { narrow, large, gutter } = useRoom();
+  const marks = picked.map(({ key, value, label }) => (
+    <PressFeedback key={value} accessibilityLabel={`Remove ${label}`} onPress={() => change(toggle(on, key, value))} style={[styles.chip, { backgroundColor: theme.soft }]}>
+      <Words theme={theme} role="noteStrong" color={theme.action} style={styles.label}>{label}</Words>
+      <Icon name="x" size={17} color={theme.action} />
+    </PressFeedback>
+  ));
   return (
     <View style={styles.all}>
       <View style={styles.wrap} role="group" accessibilityLabel="Filters">
@@ -62,16 +70,11 @@ export function FindFilters({ theme, on, change, open, setOpen }: {
           </View>
         </Rise>
       )}
-      {picked.length > 0 && !shown && (
-        <View style={styles.wrap} role="group" accessibilityLabel="What’s on">
-          {picked.map(({ key, value, label }) => (
-            <PressFeedback key={value} accessibilityLabel={`Remove ${label}`} onPress={() => change(toggle(on, key, value))} style={[styles.chip, { backgroundColor: theme.soft }]}>
-              <Words theme={theme} role="noteStrong" color={theme.action} style={styles.label}>{label}</Words>
-              <Icon name="x" size={17} color={theme.action} />
-            </PressFeedback>
-          ))}
-        </View>
-      )}
+      {picked.length > 0 && !shown && (narrow || large ? (
+        // One row that goes sideways, so the groups are never pushed out of sight by what was asked for.
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} role="group" accessibilityLabel="What’s on" keyboardShouldPersistTaps="handled"
+          style={[styles.lane, { marginHorizontal: -gutter }]} contentContainerStyle={[styles.row, { paddingHorizontal: gutter }]}>{marks}</ScrollView>
+      ) : <View style={styles.wrap} role="group" accessibilityLabel="What’s on">{marks}</View>)}
     </View>
   );
 }
@@ -79,6 +82,8 @@ export function FindFilters({ theme, on, change, open, setOpen }: {
 const styles = StyleSheet.create({
   all: { gap: v3.space.s10 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: v3.space.s8 },
+  lane: { flexGrow: 0 },
+  row: { gap: v3.space.s8 },
   menu: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s5, minHeight: door.find.chip, borderRadius: crew.radius.pill, paddingLeft: door.find.chipX, paddingRight: v3.space.s11 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s6, minHeight: door.find.chip, borderRadius: crew.radius.pill, paddingHorizontal: door.find.chipX, maxWidth: '100%' },
   label: { fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt21, flexShrink: 1 },
