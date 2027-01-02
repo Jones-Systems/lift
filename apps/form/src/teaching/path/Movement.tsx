@@ -25,7 +25,7 @@ function Belongs({ id }: { id: string }) {
 export function Movement({ p }: { p: Params }) {
   const { s, go, set } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), spot = useSpot(), h = useStage(open.move), m = movementById[p.id] ?? movementById['goblet-squat'], done = timesDone(s, m.id), star = s.favorites.includes(m.id), answer = answerFor(s, m.id), last = done[0];
   const side = (to: { id: string } | undefined, word: string) => (to && movementById[to.id] ? <Tap testID={word.toLowerCase()} label={`${word}: ${nameOf(to.id)}`} onPress={() => go('movement', { id: to.id })} style={styles.step}><Round id={to.id} small playing /><View style={styles.grow}><Txt role="meta" tone="action">{word}</Txt><Txt role="bodyStrong">{nameOf(to.id)}</Txt></View></Tap> : null);
-  return <Leads testID="movement" mat={{ id: m.id, h, top: SAFE.top, tags: true }} onMat={<View style={styles.star}><Glass icon="star" on={star} label={star ? 'One of your favorites. Take it out' : 'Make it a favorite'} testID="star" onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} /></View>}>
+  return <Leads testID="movement" mat={{ id: m.id, h, top: SAFE.top, tags: true }} onMat={<View style={[styles.star, roomy && narrow && styles.starLow]}><Glass icon="star" on={star} label={star ? 'One of your favorites. Take it out' : 'Make it a favorite'} testID="star" onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} /></View>}>
     <View style={styles.first}><Txt role="pageTitle" accessibilityRole="header">{m.name}</Txt><Txt tone="soft">{partsOf(m.id)}{m.perSide ? '. Each side.' : '.'}</Txt>{answer.is === 'yes' ? null : <Note kind="care" icon="shield-check">{`${answer.help ?? answer.why}.`.replace('..', '.')}</Note>}</View>
     <Part title="How to do it" end={<Button small kind="plain" icon="pencil" testID="edit-cues" label="Edit" spoken="Edit cues" onPress={() => go('cues', { id: m.id })} />}><Cues id={m.id} /></Part>
     <Belongs id={m.id} />
@@ -36,6 +36,6 @@ export function Movement({ p }: { p: Params }) {
   </Leads>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  grow: { flex: 1, minWidth: 0 }, first: { gap: space.s4 }, star: { position: 'absolute', right: space.s12, top: SAFE.top }, start: { alignSelf: 'flex-start' }, hair: { height: size.line, backgroundColor: c.line }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s12 }, top: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 },
+  grow: { flex: 1, minWidth: 0 }, first: { gap: space.s4 }, star: { position: 'absolute', right: space.s12, top: SAFE.top }, starLow: { right: undefined, left: space.s12, top: SAFE.top + size.target + space.s12 }, start: { alignSelf: 'flex-start' }, hair: { height: size.line, backgroundColor: c.line }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s12 }, top: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 },
   beside: { flexDirection: 'row', gap: space.s16 }, stack: { gap: space.s12 }, step: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.button }, tools: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
 }));
