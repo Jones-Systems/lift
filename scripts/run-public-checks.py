@@ -35,6 +35,7 @@ WEB_LIVE_TESTS = (
     "tests/live-studio.test.mjs",
     "tests/live-workouts.test.mjs",
     "tests/voice/pcm-capture.test.mjs",
+    "tests/reporting/oracle.test.mjs", "tests/reporting/views.test.mjs",
     "tests/integration/live-journey.test.mjs",
 )
 BASELINE_HEALTH = (
