@@ -1,0 +1,67 @@
+{
+  "code": "BC2",
+  "new": true,
+  "title": "A color for each body part: how much",
+  "state": "ready",
+  "summary": "Each body part is a bar that fills with its color as you do its sets. Full color is done, the thin line is still planned, and white is missing. Judge this: in two seconds, can you tell what you worked this week and what you missed?",
+  "changes": [
+    "In BC1, the stacked week showed amounts with nothing to compare them to, and what you missed just wasn’t there. Here an empty bar is a part you haven’t worked, and one sentence says it in words.",
+    "Five parts, each with one color and its name always beside it or inside it. One shape for all of them, and nothing to look up. Hips count with legs, and shoulders with arms.",
+    "Red and blue still belong only to the muscles on the person. No part is red, blue or gray, and a past workout shows both together.",
+    "The number is real: sets done this week, next to the sets in this week’s own workouts. With nothing planned, only the sets show. Parts someone doesn’t train are left out.",
+    "The same bar is on Today, on each part’s own page, on Progress and on a past workout, so you learn it once.",
+    "Open a part to see the muscles inside it with their own sets, what’s still to come, and two sets you can start right away if you missed some.",
+    "Also an idea to judge: someone who told the app about a knee or neck can swipe to “Your sore spots” and see this week’s sets that help support each one. Which movements help which spot is made up for now, and nobody qualified has checked it."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "placeholders": true,
+  "screens": [
+    {
+      "title": "Today, at the week: back and arms still empty",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today&see=week"
+    },
+    {
+      "title": "Today from the top, the person first",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today"
+    },
+    {
+      "title": "After today’s workout",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today&see=week&state=done"
+    },
+    {
+      "title": "Monday was skipped: the white is what was missed",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today&see=week&state=missed"
+    },
+    {
+      "title": "Everything done",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today&see=week&state=all"
+    },
+    {
+      "title": "One part, with red and blue muscles above its color",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=week-body&part=back"
+    },
+    {
+      "title": "Chest after a skipped day, with two sets to start now",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=week-body&part=chest&state=missed"
+    },
+    {
+      "title": "Progress: four weeks next to your plan",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=progress&see=parts"
+    },
+    {
+      "title": "A past workout: what it gave each part",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=session"
+    },
+    {
+      "title": "An idea: sets for your sore spots",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today&see=week&state=issues&view=issues"
+    },
+    {
+      "title": "Largest text",
+      "path": "?gallery=1&page=body-colors&chrome=0&v=bars&at=today&see=week&text=largest"
+    }
+  ]
+}

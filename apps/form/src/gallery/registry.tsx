@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { BodyColorsPage } from '../body-colors';
 import { DaylightPage } from '../daylight';
 import { WholeAppPage } from '../whole';
 
@@ -43,6 +44,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Foundation', Page: FoundationGallery,
       limits: 'Synthetic copy and inert actions. Toasts sit in the device column. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'body-colors',
+    title: 'A color for each body part, two ways',
+    description: 'Inside “The person leads”. `v=bars` shows how much each part got, `v=tiles` shows if and when. `at=` today, week-body, progress or session.',
+    Component: BodyColorsPage,
   },
   {
     id: 'figure',

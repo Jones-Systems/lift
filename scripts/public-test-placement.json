@@ -347,6 +347,7 @@
         "apps/form/tests/renderer/adaptive-coach.test.tsx",
         "apps/form/tests/renderer/auth-polish.test.tsx",
         "apps/form/tests/renderer/auth-variants.test.tsx",
+        "apps/form/tests/renderer/body-colors.test.tsx",
         "apps/form/tests/renderer/body-motion.test.tsx",
         "apps/form/tests/renderer/chat-onboarding.test.tsx",
         "apps/form/tests/renderer/coach-navigation.test.tsx",
