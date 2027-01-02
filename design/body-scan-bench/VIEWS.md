@@ -175,7 +175,7 @@ Our estimates, not timed on anyone.
 - Do not ask for a back, side, seated or knee-raise view to improve these lengths. We found no evidence that it pays for the effort.
 - A scan can show arm span and hip-to-ankle length only as estimates with a range. None of these views makes either one tape-accurate.
 - The next test for arms is cheap. Have at least 20 consenting adults repeat the front pose with a break between, and see how much the
-  forward sweep repeats. A strong habit would reopen the turned view. Turning in one continuous hold, arms kept up, may also do it.
+  forward sweep repeats. A strong habit would reopen the turned view. It would also weaken [repeat front visits](SEVERAL.md), so the same test settles both. Turning in one continuous hold, arms kept up, may also do it.
 
 Only real people measured by hand can prove an arm-span gain. Hip-to-ankle length needs more than a tape, because the hip joint is inside
 the body. It needs an independent joint measurement, such as medical imaging.
