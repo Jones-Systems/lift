@@ -49,10 +49,10 @@ test('movements that ask for something someone cannot do are not offered', async
   await open('add-move', 'limited'); const ids = screen.getAllByTestId(/^pick-/).map((x) => String(x.props.testID).slice(5)); expect(ids.length).toBeGreaterThan(5); expect(ids.filter((id) => limits.floor.out(movementById[id]))).toEqual([]);
 });
 test('Coach changes the plan in view and puts it back', async () => {
-  await open(); await tap('coach-button'); await tap('say-make-today'); expect(screen.getByText(/20 minutes now/)).toBeTruthy(); await tap('undo'); expect(screen.getByText('Put back the way it was.')).toBeTruthy();
+  await open(); await tap('coach-button'); await tap('say-make-today'); expect(screen.getByText(/Today is three movements/)).toBeTruthy(); await tap('undo'); expect(screen.getByText('Put back the way it was.')).toBeTruthy();
 });
 test('Coach only swaps in what suits someone', () => {
-  const f = { ...sample(), profile: { ...sample().profile, limits: ['floor'] } }, a = answer(f, `swap the ${nameOf('dead-bug')}`, []), next = a.change?.[1](f); const moves = next?.workouts.find((w) => w.id === 'w1-full')!.moves.map((m) => m.id) ?? [];
+  const f = { ...sample(), profile: { ...sample().profile, limits: ['floor'] } }, a = answer(f, `Swap the ${nameOf('dead-bug')}`, []), next = a.change?.[1](f); const moves = next?.workouts.find((w) => w.id === 'w1-full')!.moves.map((m) => m.id) ?? [];
   expect(moves[4] === 'dead-bug' || !moves[4] || !limits.floor.out(movementById[moves[4]])).toBe(true);
 });
 test('a blocked person is gone from every page', async () => {

@@ -6,11 +6,16 @@ import type { Facts } from '../../whole/core/types';
 import type { Screens } from '../../whole/core/screen';
 import { screens as accountScreens } from '../../whole/areas/account';
 import { screens as bodyScreens } from '../../whole/areas/body';
+import { screens as libraryScreens } from '../../whole/areas/library';
+import { screens as peopleScreens } from '../../whole/areas/people';
 import { screens as learnScreens } from '../../whole/areas/learn';
+import { screens as signInScreens } from '../../whole/areas/sign-in';
 import { screens as snackScreens } from '../../whole/areas/snacks';
+import { screens as workoutScreens } from '../../whole/areas/workout';
 import type { Version } from '../shared/version';
 import { AccountPage, Deleted, DeleteAccount, DeleteLast, SignedOut, SignInBelow, SignOut, Waiting, YourData } from './Account';
 import { Broken, HelpPage, OldVersion, TellUs, Trouble } from './Aid';
+import { exact, LiveLock, SignInMoments, WarmUp } from './Around';
 import { Body, Sore, SpotPage } from './Body';
 import { Help, Limits, Safety, Seen, Unwell } from './Care';
 import { AddMove, Day, MoveDay } from './Day';
@@ -21,6 +26,8 @@ import { CheckIn, CheckInLater, ClipSheet, FeltPage, Goal, Goals, OwnGoal, SortG
 import { Health, Reads, Weigh, Weight } from './Health';
 import { AboutMessage, Block, FindGroup, Group, Join, Manage } from './Group';
 import { AlignCheck, Alignment, Article, Learn, Practice } from './Learn';
+import { Knows } from './Knows';
+import { ByGear, ByLevel, ByMuscle, BySort, Library } from './Library';
 import { LiveGuide, LiveMic, liveStates, pacing } from './Live';
 import { More } from './More';
 import { Movement } from './Movement';
@@ -28,7 +35,8 @@ import { onMyOwn, withKept, withPeople, type Size } from './people';
 import { Plan, Suggest } from './Plan';
 import { HomeScreen, Reminders } from './Phone';
 import { CancelPlan, ChangePlan, Membership, PaySheet, PlusCode, Restore } from './Plus';
-import { Entry, Progress, Trend } from './Progress';
+import { ChooseMovement, Entry, History, MovementsDone } from './Past';
+import { Progress, Trend } from './Progress';
 import { Snacks, WeekBody } from './Short';
 import { askFor, Permissions, Settings, TodayParts } from './Settings';
 import { Today } from './Today';
@@ -75,7 +83,13 @@ const screens: Screens = {
   trainer: { title: 'Trainer or therapist', Component: Trainer, place: 'page', tab: 'people', states: { on: pro('on'), sent: pro('sent'), ended: pro('ended'), floor: (f) => limited(pro('on')(f)) } },
   ...ours(bodyScreens, { body: Body, sore: Sore, spot: SpotPage, unwell: Unwell, health: Health, weigh: Weigh, reads: Reads, safety: Safety, seen: Seen, limits: Limits, 'get-help': Help }),
   ...ours(snackScreens, { snacks: Snacks, reminders: Reminders, 'home-screen': HomeScreen, 'week-body': WeekBody }),
-  ...ours(learnScreens, { 'body-weight': Weight, goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'own-goal': OwnGoal, 'check-in': CheckIn, 'check-in-later': CheckInLater, felt: FeltPage, clip: ClipSheet, alignment: Alignment, 'align-check': AlignCheck, learn: Learn, article: Article, practice: Practice }),
+  ...ours(learnScreens, { 'body-weight': Weight, goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'own-goal': OwnGoal, 'check-in': CheckIn, 'check-in-later': CheckInLater, felt: FeltPage, clip: ClipSheet, alignment: Alignment, 'align-check': AlignCheck, learn: Learn, article: Article, practice: Practice, history: History, 'choose-movement': ChooseMovement, 'movements-done': MovementsDone }),
+  ...ours(peopleScreens, { 'about-you': Knows, 'live-lock': LiveLock }),
+  ...ours(workoutScreens, { 'warm-up': WarmUp, weight: exact('load'), reps: exact('reps'), seconds: exact('secs'), 'hands-free': LiveGuide }),
+  ...ours(signInScreens, { 'sign-in-set': SignInMoments }),
+  library: { title: 'Movements', Component: Library, place: 'page', tab: 'more', states: { limited, ...groups } },
+  ...ours(libraryScreens, { 'library-muscle': ByMuscle, 'library-level': ByLevel, 'library-sort': BySort }),
+  'library-gear': { title: 'Equipment', Component: ByGear, place: 'sheet', tab: 'more', under: 'library' },
   session: { title: 'Past workout', Component: Entry, place: 'page', tab: 'progress', sample: { id: 's-0-0' } },
   trend: { title: 'Over time', Component: Trend, place: 'page', tab: 'progress', sample: { id: 'goblet-squat' } },
   movement: { title: 'How it is done', Component: Movement, place: 'page', tab: 'plan', sample: { id: 'goblet-squat' }, states: { limited } },

@@ -29,7 +29,7 @@ export function FaceStack({ pals, all, most = 3 }: { pals: readonly Pal[]; all: 
   return <View style={styles.stack}>{pals.slice(0, most).map((p, i) => <View key={p.id} style={[styles.stacked, i > 0 && styles.over]}><Face pal={p} all={all} of={face.stack} /></View>)}{pals.length > most ? <Txt role="caption" tone="soft" style={styles.rest}>{`+${pals.length - most}`}</Txt> : null}</View>;
 }
 /** A day in a round mark, for today and for your own earlier workouts. */
-function DateMark({ date, of, now }: { date: string; of: number; now?: boolean }) {
+export function DateMark({ date, of, now }: { date: string; of: number; now?: boolean }) {
   const styles = useStyles();
   return <View style={[styles.round, now ? styles.today : styles.then, { width: of, height: of, borderRadius: of / 2 }]}><Still>{now ? <Txt role="button" digits>{`${dateNumber(date)}`}</Txt> : <><Txt role="caption" tone="soft" style={styles.close}>{monthName(date)}</Txt><Txt role="bodyStrong" digits style={styles.close}>{`${dateNumber(date)}`}</Txt></>}</Still></View>;
 }

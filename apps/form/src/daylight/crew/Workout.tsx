@@ -1,7 +1,7 @@
 // Doing the workout, alongside someone. Two lanes at the top, the movement in the middle, and the log being written at the bottom, which never moves.
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { dateNumber, monthName, sayDay } from '../../whole/core/dates';
+import { dateNumber, monthName } from '../../whole/core/dates';
 import { lastTime, nameOf, perSide, sayAmount, sayLoad, saySet, setsDone } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
@@ -16,7 +16,7 @@ import { Lane } from './Lane';
 import { TalkBar, useLive } from './Live';
 import { Middle } from './Middle';
 import { Link, SetDials } from './parts';
-import { farOf, nth, setsOf, useCrew, useSlowly } from './people';
+import { logDay, farOf, nth, setsOf, useCrew, useSlowly } from './people';
 import { beside } from './then';
 import { box, face, fade, round, text, wash } from './tokens';
 
@@ -41,7 +41,7 @@ function Lanes({ live, brief }: { live: Live; /** Coach needs the room, and nobo
   return <View style={styles.lanes}>
     <Lane mine groups={mine} done={done} rider={<Face me of={face.lane} />} label={`You, movement ${at} of ${live.moves.length}, ${done} of ${all} sets done`} />
     {tiny ? null : now && far ? <Lane groups={setsOf(now)} done={far.done} rider={<Face pal={now} all={pals} of={face.lane} />} label={`${now.name}, ${nth(far.at)} movement, ${far.done} of ${far.all} sets done`} />
-      : last ? <View style={styles.before}><Lane groups={last.moves.map((m) => m.sets.length)} done={last.moves.reduce((n, m) => n + m.sets.length, 0)} rider={<View style={styles.day}><Still><Txt role="caption" digits style={styles.dayWord}>{`${dateNumber(last.date)}`}</Txt></Still></View>} label={`The last time, ${sayDay(last.date)}, every set done`} /></View> : null}
+      : last ? <View style={styles.before}><Lane groups={last.moves.map((m) => m.sets.length)} done={last.moves.reduce((n, m) => n + m.sets.length, 0)} rider={<View style={styles.day}><Still><Txt role="caption" digits style={styles.dayWord}>{`${dateNumber(last.date)}`}</Txt></Still></View>} label={`The last time, ${logDay(last.date)}, every set done`} /></View> : null}
     {now && !short && !brief ? <Sees /> : null}
     {last && !now && !short && !roomy ? <Txt role="meta" tone="soft" style={styles.lastLine}>{`The lower line is ${monthName(last.date)} ${dateNumber(last.date)}: ${last.minutes} minutes, all ${last.moves.reduce((n, m) => n + m.sets.length, 0)} sets.`}</Txt> : null}
   </View>;
@@ -65,7 +65,7 @@ function Rest({ t, line }: { t: Training; /** Coach's words, where the phone is 
     <View style={styles.restTrack}><View style={[styles.restFill, { width: `${t.rest.share * 100}%` }]} /></View>
     {short || roomy ? null : <View style={styles.next}><Pic id={m.id} box={box.now} plain /><View style={styles.grow}><Txt role="meta" tone="soft">{fresh ? 'Next movement' : `Next, set ${live.set + 1}`}</Txt><Txt role="button">{fresh ? nameOf(m.id) : saySet(m.sets[live.set], m.id, units)}</Txt>{just && doneMove ? <Link icon="pencil" testID="fix-set" tone="soft" label={`Logged ${saySet(just, doneMove.id, units)}`} spoken={`Logged ${saySet(just, doneMove.id, units)}. Correct it`} onPress={() => go('change', { part: 'sets' })} /> : null}</View></View>}
     {heard && now ? <Arrive><View testID="cheer-in" accessibilityLiveRegion="polite" style={styles.cheer}>{roomy ? null : <Face pal={now} all={pals} of={face.tight} />}<Txt role="bodyStrong" style={styles.grow}>{`${now.name} cheers you on`}</Txt>{roomy ? <IconButton bare icon={kept.cheers.includes(now.id) ? 'check' : 'heart'} tone="action" label={kept.cheers.includes(now.id) ? 'Cheered' : 'Cheer back'} testID="cheer-back" disabled={kept.cheers.includes(now.id)} onPress={() => cheer(now)} /> : <Link label={kept.cheers.includes(now.id) ? 'Cheered' : 'Cheer back'} testID="cheer-back" disabled={kept.cheers.includes(now.id)} onPress={() => cheer(now)} />}</View></Arrive>
-      : short || roomy || now || !same ? null : <Txt tone="soft">{`${sayDay(last!.date)}, this set was ${saySet(same, m.id, units)}.`}</Txt>}
+      : short || roomy || now || !same ? null : <Txt tone="soft">{`${logDay(last!.date)}, this set was ${saySet(same, m.id, units)}.`}</Txt>}
     {short ? <>{line ? <Txt role="meta">{line}</Txt> : null}<Sees /></> : null}
   </ScrollView></Arrive>;
 }
@@ -73,13 +73,13 @@ function Rest({ t, line }: { t: Training; /** Coach's words, where the phone is 
 /** The log as it is being written: last time above, today under it, then the numbers and the button. It stays put through every set and rest.
  * In large text the numbers fold into one line, so the cues keep the room. A tap opens them right there. */
 function Writing({ t, low, brief }: { t: Training; low: number; /** Little height is left. */ brief?: boolean }) {
-  const { s } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { kept } = useCrew(), folds = roomy || !!kept.calmly, live = t.live!, m = t.move!, [timed, setTimed] = useState(false), [open, setOpen] = useState(false), n = live.set + 1, { draft } = t, units = s.profile.units;
+  const { s, go } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { kept } = useCrew(), folds = roomy || !!kept.calmly, live = t.live!, m = t.move!, [timed, setTimed] = useState(false), [open, setOpen] = useState(false), n = live.set + 1, { draft } = t, units = s.profile.units;
   useEffect(() => { setTimed(false); setOpen(false); }, [m.key, live.set]);
   return <View testID="panel" style={[styles.panel, { paddingBottom: low }]}>
     {folds ? <>{short ? null : <Txt tone="soft" digits>{t.resting ? `Next, ${nameOf(m.id)}` : `Set ${n} of ${m.sets.length}`}</Txt>}<Tap testID="numbers" open={open} label={`${saySet(draft, m.id, units)}. Change the numbers`} onPress={() => setOpen(!open)} style={styles.fold}><Txt role="button" digits style={styles.grow}>{draft.load || !m.find ? saySet(draft, m.id, units) : `${sayAmount(draft)}, pick a weight`}</Txt><Icon name={open ? 'chevron-down' : 'pencil'} tone="action" /></Tap></>
       : <View style={styles.title}><Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={1} style={styles.grow}>{nameOf(m.id)}</Txt><Txt tone="soft" digits>{`Set ${n} of ${m.sets.length}`}</Txt></View>}
     {folds || brief || s.prefs.hide.includes('set-by-set') ? null : <Ledger live={live} draft={draft} tight={short} />}
-    {!folds || open ? <SetDials id={m.id} set={draft} find={m.find} onChange={t.change} /> : null}
+    {!folds || open ? <SetDials id={m.id} set={draft} find={m.find} onChange={t.change} onOpen={(what) => go(what)} /> : null}
     {t.resting ? <Button testID="skip-rest" icon="play" label={`Start set ${n}`} onPress={t.rest.skip} style={styles.log} />
       : t.hold.on ? <Button testID="hold-stop" kind="quiet" label="Stop here" onPress={t.hold.stop} style={styles.log} />
       : t.timed && !timed ? <View style={styles.pair}><Button fill testID="hold-start" icon={roomy ? undefined : 'timer'} label={narrow || roomy ? 'Start' : 'Start timer'} spoken="Start the timer" onPress={() => { setTimed(true); t.hold.start(); }} style={styles.log} /><Button fill kind="quiet" testID="log" label="Log it" onPress={() => t.log()} style={styles.log} /></View>

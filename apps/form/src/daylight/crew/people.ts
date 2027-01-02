@@ -1,7 +1,7 @@
 // The people around one made-up person: who is training now, what they chose to share, and what this person chose to share back.
 // Someone's progress, days and logs are only here because they turned them on. Nobody is late, and nothing is ranked.
 import { useEffect, useState } from 'react';
-import { addDays, monday, TODAY, weekday, weekOf } from '../../whole/core/dates';
+import { addDays, monday, sayDay, shortDate, TODAY, weekday, weekOf } from '../../whole/core/dates';
 import { useForm } from '../../whole/core/store';
 import type { DoneMove, Facts, SetGoal } from '../../whole/core/types';
 import { findGroup, hidden, messagesOf, myGroups, noOneYet, peopleStart, type Group, type PeopleKept, type Sees } from '../../whole/areas/people/groups';
@@ -90,6 +90,8 @@ export const sayNow = (p: Pal) => (p.today === 'doing' ? 'Training now' : p.toda
 export const letters = (name: string, all: readonly { name: string }[]) => (all.filter((x) => x.name !== name && x.name[0] === name[0]).length ? name.slice(0, 2) : name.slice(0, 1));
 /** "Jo", "Jo and Robin", "Jo, Robin and Reed". */
 export const together = (names: readonly string[]) => (names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+/** The day of something logged. It always names the date. */
+export const logDay = (iso: string) => { const said = sayDay(iso); return said.includes(',') ? said : `${said}, ${shortDate(iso)}`; };
 export const trainsOn = (p: Pal, date: string) => !!p.days?.includes(weekday(date));
 export const daysIn = (p: Pal) => weekOf(TODAY).map((d, i) => ({ date: d, trains: !!p.days?.includes(i), done: !!p.days && p.days.indexOf(i) > -1 && p.days.indexOf(i) < (p.did ?? 0) }));
 

@@ -57,13 +57,14 @@ export function MoveDay({ p }: { p: Params }) {
 const kinds: readonly { id: Family | 'all'; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'legs', label: 'Legs' }, { id: 'hips', label: 'Hips' }, { id: 'chest', label: 'Chest' }, { id: 'back', label: 'Back' }, { id: 'arms', label: 'Arms' }, { id: 'middle', label: 'Core' }];
 /** Adds a movement, or swaps the one named by `key`. What does not suit this person is never offered; what they would rather skip only shows when they look for it by name. */
 export function AddMove({ p }: { p: Params }) {
-  const { s, back, change } = useForm(), w = s.workouts.find((x) => x.id === p.id), from = w?.moves.find((m) => m.key === p.key), [query, setQuery] = useState(''), [kind, setKind] = useState<Family | 'all'>(movementById[from?.id ?? '']?.family ?? 'all');
+  const { s, go, back, change } = useForm(), w = s.workouts.find((x) => x.id === p.id), from = w?.moves.find((m) => m.key === p.key), [query, setQuery] = useState(''), [kind, setKind] = useState<Family | 'all'>(movementById[from?.id ?? '']?.family ?? 'all');
   const have = (w?.moves ?? []).map((m) => m.id), best = from ? insteadOf(s, from.id, have) : null, fine = useMemo(() => suitable(s), [s]); if (!w) return null;
   const found = query.trim() ? searchMovements(movements, { query }).filter((m) => mayChoose(s, m.id)) : fine.filter((m) => kind === 'all' || m.family === kind), list = found.filter((m) => !have.includes(m.id)).sort((a, b) => Number(b.id === best) - Number(a.id === best)), hidden = query.trim() ? searchMovements(movements, { query }).length - found.length : 0;
   const pick = (id: string) => { back(); if (from) change(`${nameOf(id)} instead of ${nameOf(from.id)}.`, (f) => swapMove(f, w.id, from.key, id)); else change(`${nameOf(id)} is in ${w.name}.`, (f) => addMove(f, w.id, id)); };
   return <Below testID="add-move">{from ? <Txt tone="soft">{`In place of ${nameOf(from.id)}.`}</Txt> : null}<Field label="Search movements" hideLabel placeholder="Search by name or body part" value={query} onChangeText={setQuery} />
     {query.trim() ? null : <Words testID="kind" label="Part of the body" options={kinds} value={kind} onChange={setKind} />}
     <View>{list.map((m, i) => { const a = answerFor(s, m.id); return <Line key={m.id} last={i === list.length - 1} testID={`pick-${m.id}`} left={<Pic id={m.id} box={box.pic} plain />} title={m.name} sub={m.id === best ? 'Closest to what you had' : a.help ?? a.why ?? m.everyday} onPress={() => pick(m.id)} />; })}</View>
+    {from ? <Links><Link icon="dumbbell" testID="all-moves" label="Look through all movements" onPress={() => go('library', { id: w.id, key: from.key })} /></Links> : null}
     {list.length ? null : <Txt tone="soft">{hidden ? 'Those movements ask for something you said is hard or sore, so they are left out.' : 'Nothing by that name. Try a part of the body, like legs or back.'}</Txt>}</Below>;
 }
 const useStyles = makeStyles(({ c }) => ({

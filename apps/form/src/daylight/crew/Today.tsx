@@ -41,7 +41,7 @@ function My({ w }: { w?: Workout }) {
     {lane}<BodyNow />
     <View style={styles.moves}>{w.moves.map((m) => <Tap key={m.key} testID={`today-${m.id}`} label={`${nameOf(m.id)}, ${sayMove(m, s.profile.units)}`} hint="Shows how it is done" onPress={() => go('movement', { id: m.id })} style={styles.move}><Pic id={m.id} box={box.pic} plain /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft">{sayMove(m, s.profile.units)}</Txt></View></Tap>)}</View>
     {short || roomy ? null : <Button icon="play" label="Start" testID="start" onPress={() => start(w)} style={styles.start} />}
-    <Links><Link icon="pencil" label="Change today" testID="change-today" onPress={() => go('day', { id: w.id })} /></Links>
+    <Links><Link icon="pencil" label="Change today" testID="change-today" onPress={() => go('day', { id: w.id })} /><Link icon="activity" label="Warm up first" testID="warm-first" onPress={() => { start(w); go('warm-up'); }} /></Links>
   </View>;
 }
 /** A few minutes for a day off. It is listed first and starts only when asked. */

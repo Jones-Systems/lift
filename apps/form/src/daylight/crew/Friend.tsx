@@ -1,6 +1,6 @@
 // Someone's page: what they are doing now, their week, and what they chose to share. What they keep to themselves is said plainly and left alone.
 import { View } from 'react-native';
-import { longDay, sayDay, TODAY } from '../../whole/core/dates';
+import { longDay, TODAY } from '../../whole/core/dates';
 import { todays } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
@@ -11,7 +11,7 @@ import { aboutLog, Doing, Log } from './Entry';
 import { Face } from './Faces';
 import { Below, bigTitle, Cheer, Link, Links, Paper, Part } from './parts';
 import { Write } from './Say';
-import { daysIn, sayNow, useCrew } from './people';
+import { logDay, daysIn, sayNow, useCrew } from './people';
 import { box, face, round } from './tokens';
 
 export function Friend({ p }: { p: Params }) {
@@ -21,7 +21,7 @@ export function Friend({ p }: { p: Params }) {
   const send = (said: string) => keep({ notes: [...kept.notes, { who: pal.id, text: said }] }, `Sent to ${pal.name}.`);
   const status = pal.today === 'doing' ? `Training since ${pal.going!.since}` : pal.today === 'done' ? 'Done for today' : pal.words ?? (pal.days ? 'In the group with you' : pal.week ? sayNow(pal) : 'Keeps training private');
   return <Paper testID="friend" under={<>
-    {pal.shared.length ? pal.shared.map((x) => <Part key={x.id} title={x.date === TODAY ? 'Today' : sayDay(x.date)}><Txt tone="soft">{aboutLog(x)}</Txt><Log x={x} from={pal.name} fold={3} /></Part>) : <Part title="Nothing shared"><Txt tone="soft">{`${pal.name} keeps workouts private. You can still say hello.`}</Txt></Part>}
+    {pal.shared.length ? pal.shared.map((x) => <Part key={x.id} title={x.date === TODAY ? 'Today' : logDay(x.date)}><Txt tone="soft">{aboutLog(x)}</Txt><Log x={x} from={pal.name} fold={3} /></Part>) : <Part title="Nothing shared"><Txt tone="soft">{`${pal.name} keeps workouts private. You can still say hello.`}</Txt></Part>}
     <Links><Link testID="hush" icon={hushed ? 'bell' : 'bell-off'} tone="soft" label={hushed ? 'Hear from them again' : `Quiet ${pal.name}`} onPress={() => keep({ hushed: hushed ? kept.hushed.filter((x) => x !== pal.id) : [...kept.hushed, pal.id] }, hushed ? `You will hear from ${pal.name} again.` : `No more alerts from ${pal.name}. They aren't told.`)} /><Link testID="block" icon="ban" tone="stop" label="Block or report" onPress={() => go('block', { id: pal.id })} /></Links></>}>
     <View style={styles.top}><Face pal={pal} all={pals} of={face.big} done={pal.today === 'done'} /><View style={styles.grow}><Txt role="display" accessibilityRole="header" numberOfLines={2} style={roomy || pal.name.length > 9 ? undefined : bigTitle(roomy)}>{pal.name}</Txt><Txt tone="soft">{status}</Txt></View></View>
     {pal.today === 'doing' ? <Doing pal={pal} head={false} /> : null}

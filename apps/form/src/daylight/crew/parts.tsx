@@ -100,7 +100,7 @@ export function Did({ m, weights, onPress, testID, pic = true }: { m: DoneMove; 
 /* ---------------- a number you slide ---------------- */
 
 /** Minus, the number over a small ruler, plus. Slide the ruler, or tap either end. */
-export function Dial({ label, value, unit, onStep, downOff, testID, low }: { label: string; value: string; unit: string; onStep: (by: number) => void; downOff?: boolean; testID: string; /** Little height. */ low?: boolean }) {
+export function Dial({ label, value, unit, onStep, onOpen, downOff, testID, low }: { /** Opens an exact number. */ onOpen?: () => void; label: string; value: string; unit: string; onStep: (by: number) => void; downOff?: boolean; testID: string; /** Little height. */ low?: boolean }) {
   const styles = useStyles(), { c, short, roomy } = useLook(), flat = low ?? (short || roomy), now = useRef(onStep), sent = useRef(0), [off, setOff] = useState(0); now.current = onStep;
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false, onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 5 && Math.abs(g.dx) > Math.abs(g.dy), onPanResponderTerminationRequest: () => false,
@@ -110,18 +110,18 @@ export function Dial({ label, value, unit, onStep, downOff, testID, low }: { lab
   })).current;
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onStep(e.nativeEvent.actionName === 'increment' ? 1 : -1)} style={styles.dial}>
     <Tap testID={`${testID}-down`} label={`Less, ${label}`} disabled={downOff} onPress={() => onStep(-1)} style={[styles.end, downOff && styles.off]}><Icon name="minus" /></Tap>
-    <View {...pan.panHandlers} style={styles.dialMid}><View style={styles.dialWords}><Txt role="value" digits testID={testID} numberOfLines={1}>{value}</Txt><Txt role="meta" tone="soft" numberOfLines={1}>{unit}</Txt></View>
+    <View {...pan.panHandlers} style={styles.dialMid}><Tap testID={`${testID}-open`} disabled={!onOpen} label={`${value} ${unit}${onOpen ? '. Set it exactly' : ''}`} onPress={() => onOpen?.()} style={styles.dialWords}><Txt role="value" digits testID={testID} numberOfLines={1}>{value}</Txt><Txt role="meta" tone="soft" numberOfLines={1}>{unit}</Txt></Tap>
       {flat ? null : <View aria-hidden style={styles.ticks}>{Array.from({ length: box.ticks }, (_, i) => <View key={i} style={[styles.tick, { backgroundColor: i === box.ticks / 2 ? c.action : c.quietDown, height: i % 3 === 0 ? box.tickTall : box.tickLow, transform: [{ translateX: i === box.ticks / 2 ? 0 : off }] }]} />)}</View>}</View>
     <Tap testID={`${testID}-up`} label={`More, ${label}`} onPress={() => onStep(1)} style={styles.end}><Icon name="plus" /></Tap>
   </View>;
 }
 /** The dials for one set. Pounds go by five, or what five pounds is in kilograms. */
-export function SetDials({ id, set, find, onChange, low, name = '' }: { id: string; set: SetGoal; /** The weight is still to be found. */ find?: boolean; onChange: (d: Partial<SetGoal>) => void; low?: boolean; name?: string }) {
+export function SetDials({ id, set, find, onChange, onOpen, low, name = '' }: { /** Opens an exact number. */ onOpen?: (what: 'weight' | 'reps' | 'seconds') => void; id: string; set: SetGoal; /** The weight is still to be found. */ find?: boolean; onChange: (d: Partial<SetGoal>) => void; low?: boolean; name?: string }) {
   const { s } = useForm(), styles = useStyles(), { roomy } = useLook(), units = s.profile.units, said = sayLoad(set, id, units).split(' ');
   return <View style={[styles.dials, roomy && styles.dialsTall]}>
-    {set.secs !== undefined ? <Dial testID={`${name}secs`} label="seconds" value={`${set.secs}`} unit="sec" low={low} downOff={set.secs <= 5} onStep={(by) => onChange({ secs: Math.max(5, set.secs! + by * 5) })} />
-      : <Dial testID={`${name}reps`} label="reps" value={`${set.reps ?? 0}`} unit={set.reps === 1 ? 'rep' : 'reps'} low={low} downOff={(set.reps ?? 1) <= 1} onStep={(by) => onChange({ reps: Math.max(1, (set.reps ?? 0) + by) })} />}
-    {set.load !== null || find ? <Dial testID={`${name}load`} label="weight" value={set.load ? said[0] : 'Pick'} unit={set.load ? said.slice(1).join(' ') : ''} low={low} downOff={!set.load || set.load <= 5} onStep={(by) => onChange({ load: Math.max(5, (set.load ?? 0) + by * 5) })} /> : null}
+    {set.secs !== undefined ? <Dial testID={`${name}secs`} label="seconds" onOpen={onOpen && (() => onOpen('seconds'))} value={`${set.secs}`} unit="sec" low={low} downOff={set.secs <= 5} onStep={(by) => onChange({ secs: Math.max(5, set.secs! + by * 5) })} />
+      : <Dial testID={`${name}reps`} label="reps" onOpen={onOpen && (() => onOpen('reps'))} value={`${set.reps ?? 0}`} unit={set.reps === 1 ? 'rep' : 'reps'} low={low} downOff={(set.reps ?? 1) <= 1} onStep={(by) => onChange({ reps: Math.max(1, (set.reps ?? 0) + by) })} />}
+    {set.load !== null || find ? <Dial testID={`${name}load`} label="weight" onOpen={onOpen && (() => onOpen('weight'))} value={set.load ? said[0] : 'Pick'} unit={set.load ? said.slice(1).join(' ') : ''} low={low} downOff={!set.load || set.load <= 5} onStep={(by) => onChange({ load: Math.max(5, (set.load ?? 0) + by * 5) })} /> : null}
   </View>;
 }
 export const Indent = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[useStyles().indent, style]}>{children}</View>;

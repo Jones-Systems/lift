@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import type { Muscle } from '../../movements/contract';
 import { limits } from '../../whole/core/care';
-import { shortDate, sayDay, TODAY } from '../../whole/core/dates';
+import { shortDate, TODAY } from '../../whole/core/dates';
 import { nameOf, plural, sayMove } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
@@ -21,6 +21,7 @@ import { Lane } from './Lane';
 import { Did, Line, Link, Links, Paper, Part, Words } from './parts';
 import { Aside, Mark, Marks, Ruler, Top } from './pieces';
 import { box, chart, face, lane, part } from './tokens';
+import { logDay } from './people';
 
 const lengths = ([2, 3, 5] as const).map((n) => ({ id: `${n}` as `${Minutes}`, label: `${n} min` }));
 /** Marks in groups of ten at most, so a long line can still be read. */
@@ -30,7 +31,7 @@ export function Snacks() {
   const { s, go, mine } = useForm(), { start } = useWorkout(), [k, keep] = mine('snacks', first), styles = useStyles(), { roomy } = useLook(), here = wheres(s), where = here.includes(k.where) ? k.where : here[0], [shown, setShown] = useState(0), hold = s.profile.onHold;
   const x = useMemo(() => shortFor(s, { where, minutes: k.minutes, turn: k.turn }), [s, where, k.minutes, k.turn]), lead = x?.moves[Math.min(shown, x.moves.length - 1)], last = shortOnes(s)[0], choose = (patch: Partial<typeof k>) => { setShown(0); keep(patch); };
   return <Paper testID="snacks" back footer={hold || !x ? undefined : <Button testID="short-start" icon="play" label={s.live ? 'Back to your workout' : 'Start'} spoken={s.live ? undefined : `Start ${x.name}`} onPress={() => start(x)} />} under={<><AddUp />
-    {last ? <Part title="Your last one" trailing={<Link label="Open" testID="open-last" onPress={() => go('session', { id: last.id })} />}><Txt tone="soft">{`${last.name}, ${sayDay(last.date)}`}</Txt>{last.moves.map((m, i) => <Did key={`${m.id}-${i}`} m={m} />)}</Part> : null}
+    {last ? <Part title="Your last one" trailing={<Link label="Open" testID="open-last" onPress={() => go('session', { id: last.id })} />}><Txt tone="soft">{`${last.name}, ${logDay(last.date)}`}</Txt>{last.moves.map((m, i) => <Did key={`${m.id}-${i}`} m={m} />)}</Part> : null}
     <Links><Link icon="person-standing" testID="to-week" label="See what each body part has had" onPress={() => go('week-body')} /><Link icon="bell" testID="to-reminders" label={k.snack ? 'Your reminder is on' : 'Remind me now and then'} onPress={() => go('reminders')} /><Link icon="house" testID="to-home" label="Put it on your home screen" onPress={() => go('home-screen')} /></Links></>}>
     <Top title="A few minutes" />
     <Marks label="Where you are">{here.map((w: Where) => <Mark key={w} role="radio" wide={here.length > 3} testID={`where-${w}`} pic={places[w].list[0]} tone={w === 'chair' ? 'leaf' : w === 'wall' ? 'aqua' : w === 'floor' ? 'sun' : 'sand'} title={places[w].label} chosen={w === where} onPress={() => choose({ where: w, turn: 0 })} />)}</Marks>

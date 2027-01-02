@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { movementById } from '../../movements/data/movements';
 import { answerFor, fits, helpFor, mayChoose, suitable, whyNot } from '../../whole/core/care';
-import { sayDay, shortDate, TODAY } from '../../whole/core/dates';
+import { shortDate, TODAY } from '../../whole/core/dates';
 import { cuesFor, nameOf, timesDone, todays } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
@@ -17,6 +17,7 @@ import { Lens } from './Goals';
 import { Line, Link, Links, Paper, Part } from './parts';
 import { Aside, Full, Mark, Marks, Points, Top } from './pieces';
 import { box, face, lane, round, text } from './tokens';
+import { logDay } from './people';
 
 const plain = (t?: string | null) => t?.replace(/’/g, "'") ?? undefined;
 const help = (a: ReturnType<typeof answerFor>) => plain(a.is === 'help' ? a.help : a.is === 'rather' ? `${a.why}. This one is up to you.` : undefined);
@@ -66,11 +67,11 @@ export function Alignment({ p }: { p: Params }) { return p.id ? <One id={p.id} /
 function Every() {
   const { s, go } = useForm(), [k] = useLearn(), seen = [...new Set([...k.checks].sort((a, b) => b.date.localeCompare(a.date)).map((c) => c.move))], { stars, rest } = doneMovements(s), more = [...new Set([...stars, ...(todays(s)?.moves.map((m) => m.id) ?? []), ...rest])].filter((id) => !seen.includes(id) && fits(s, id)).slice(0, 6);
   return <Paper testID="alignment" back under={more.length ? <Part title={seen.length ? 'Check another' : 'Choose one to check'}><Marks label="Movements">{more.map((id) => <Mark key={id} testID={`align-${id}`} pic={id} title={nameOf(id)} onPress={() => go('alignment', { id })} />)}</Marks></Part> : undefined}><Top title="How you line up" sub="Ten reps in front of your phone show which ones lined up, next to your own earlier checks and nobody else's." />
-    {seen.length ? <View>{seen.map((id, i) => { const list = checksOf(k, id); return <Line key={id} last={i === seen.length - 1} testID={`aligned-${id}`} left={<Pic id={id} box={box.pic} plain />} title={nameOf(id)} sub={`${list.length > 1 ? `${changed(id, list).title}. ` : ''}${sayDay(list[0].date)}`} onPress={() => go('alignment', { id })} />; })}</View> : null}</Paper>;
+    {seen.length ? <View>{seen.map((id, i) => { const list = checksOf(k, id); return <Line key={id} last={i === seen.length - 1} testID={`aligned-${id}`} left={<Pic id={id} box={box.pic} plain />} title={nameOf(id)} sub={`${list.length > 1 ? `${changed(id, list).title}. ` : ''}${logDay(list[0].date)}`} onPress={() => go('alignment', { id })} />; })}</View> : null}</Paper>;
 }
 function One({ id }: { id: string }) {
   const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), [k, keep] = useLearn(), checks = checksOf(k, id), ok = mayChoose(s, id), said = checks.length ? changed(id, checks) : null;
-  return <Paper testID="alignment" back footer={ok ? <Button icon="camera" testID="align-start" label={checks.length ? 'Check again' : 'Check it'} onPress={() => go('align-check', { id })} /> : undefined} under={<>{checks.length ? <Part title="Your checks"><View>{checks.map((c, i) => <Line key={c.id} last={i === checks.length - 1} title={sayDay(c.date)} right={<IconButton bare icon="trash-2" tone="soft" label={`Delete the check from ${sayDay(c.date)}`} onPress={() => keep({ checks: k.checks.filter((y) => y !== c) }, 'Check deleted.')} />} />)}</View></Part> : null}<Links><Link icon="person-standing" testID="align-how" label="How to do it" onPress={() => go('movement', { id })} /></Links></>}>
+  return <Paper testID="alignment" back footer={ok ? <Button icon="camera" testID="align-start" label={checks.length ? 'Check again' : 'Check it'} onPress={() => go('align-check', { id })} /> : undefined} under={<>{checks.length ? <Part title="Your checks"><View>{checks.map((c, i) => <Line key={c.id} last={i === checks.length - 1} title={logDay(c.date)} right={<IconButton bare icon="trash-2" tone="soft" label={`Delete the check from ${logDay(c.date)}`} onPress={() => keep({ checks: k.checks.filter((y) => y !== c) }, 'Check deleted.')} />} />)}</View></Part> : null}<Links><Link icon="person-standing" testID="align-how" label="How to do it" onPress={() => go('movement', { id })} /></Links></>}>
     <Top title={nameOf(id)} sub={said ? undefined : 'Not checked yet'} />{roomy ? null : <View style={styles.person}><Person id={id} /></View>}
     {ok ? help(answerFor(s, id)) ? <Txt role="bodyStrong">{help(answerFor(s, id))}</Txt> : null : <Aside title="Leave this one for now">{s.profile.onHold ? 'Check with a doctor first.' : `${plain(whyNot(s, id))}. Your checks are kept.`}</Aside>}
     {said ? <><View><Txt role="sectionTitle">{said.title}</Txt><Txt tone="soft">{said.words}</Txt></View><Looks id={id} checks={checks} /></> : <Part title="What it counts"><Points icon="eye" list={watches(id)} /></Part>}</Paper>;
