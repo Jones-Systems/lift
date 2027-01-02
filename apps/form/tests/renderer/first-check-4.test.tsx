@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { four } from '../../src/assess/four';
 import { seen } from '../../src/assess/four/moves';
 import { checks } from '../../src/assess/checks';
-import { Lesson } from '../../src/assess/Lesson';
+import { lessonScreens, readyLessons } from '../../src/assess/Lesson';
 import { moments, sampleSaid } from '../../src/assess/moments';
 import { keptOf } from '../../src/assess/useCheck';
 import { clips } from '../../src/movements/figure/clips';
@@ -17,7 +17,7 @@ import { extras } from '../../src/whole/extras';
 import { WholeApp } from '../../src/whole/Shell';
 
 jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
-beforeEach(() => { jest.useFakeTimers(); Object.assign(screens, { lesson: { title: 'Lesson', Component: Lesson, place: 'page', tab: 'today' } }, four.screens); Object.assign(extras, four.extras); });
+beforeEach(() => { readyLessons(); jest.useFakeTimers(); Object.assign(screens, lessonScreens, four.screens); Object.assign(extras, four.extras); });
 afterEach(async () => { await cleanup(); jest.useRealTimers(); });
 
 let now: State;

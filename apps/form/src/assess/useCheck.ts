@@ -37,7 +37,7 @@ export function useCheck() {
     const out = Object.fromEntries(checks.map((c) => [c.id, leftOut(s, c.id, k.hurts) ?? (c.id === 'balance' ? notOnOneLeg(k) : null)])) as Record<CheckId, string | null>, mine = checks.filter((c) => !out[c.id] && (!k.only || k.only.includes(c.id))), left = mine.filter((c) => !k.said[c.id]), base: Facts = k.before ? { ...s, workouts: k.before } : s;
     return {
       ...k, out, mine, left, next: left[0] ?? null, doneCount: mine.length - left.length, /** Checks with something to show. */ answered: mine.filter((c) => k.said[c.id]?.state === 'done').length,
-      results: resultsOf(k.said), changes: changesFor(base, k.said), lessons: lessonsFor(k.said),
+      results: resultsOf(k.said), changes: changesFor(base, k.said), /** Never about a part that hurts or was left out. */ lessons: lessonsFor(Object.fromEntries(Object.entries(k.said).filter(([id]) => !out[id as CheckId]))),
       patch: (p: Partial<Kept>) => set((f) => keep(f, p)), remember: (more: Record<string, unknown>) => set((f) => keep(f, { more: { ...keptOf(f).more, ...more } })),
       say: (id: CheckId, said: Said | null) => set((f) => withSaid(f, id, said)),
       /** They picked a warning sign. Open `get-help` right after. */ warned: () => set(warned),

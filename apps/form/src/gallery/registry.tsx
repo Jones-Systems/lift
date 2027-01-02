@@ -13,6 +13,7 @@ import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery
 import { framedGalleryPage } from './FramedGalleryPage';
 import { FirstCheckPage } from '../assess';
 import { DaylightPage } from '../daylight';
+import { TeachingPage } from '../teaching';
 import { WholeAppPage } from '../whole';
 
 export type GalleryPage = Readonly<{
@@ -50,6 +51,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'The first check, four ways',
     description: 'Someone’s first assessment, from the end of first launch to a changed plan. `v=` picks a version, 1 to 4. Every result is a sample.',
     Component: FirstCheckPage,
+  },
+  {
+    id: 'teaching',
+    title: 'Form, four ways to teach',
+    description: 'Four ways to teach inside the whole app. `v=` names one: show, find, fit or path.',
+    Component: TeachingPage,
   },
   {
     id: 'figure',
