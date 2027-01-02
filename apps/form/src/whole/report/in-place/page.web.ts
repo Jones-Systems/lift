@@ -17,11 +17,11 @@ export function useStill(ref: RefObject<unknown>, still: boolean): void {
     return () => { el.inert = false; el.removeAttribute('aria-hidden'); if (inside && had.isConnected) had.focus({ preventScroll: true }); };
   }, [ref, still]);
 }
-/** It may not be drawn yet, so this waits for it a little while. The last one asked for wins. */
+/** It may not be drawn yet, so this waits for it a little while. The last one asked for wins. A field the person went into meanwhile keeps the keyboard. */
 let wanted = 0;
 export function focusOn(testID: string): void {
-  const mine = (wanted += 1); let left = 40;
-  const look = () => { if (mine !== wanted) return; const el = named(testID); if (el) el.focus({ preventScroll: true }); else if ((left -= 1) > 0) requestAnimationFrame(look); };
+  const mine = (wanted += 1); const had = document.activeElement; let left = 40;
+  const look = () => { if (mine !== wanted) return; const now = document.activeElement; if (now !== had && now?.matches('input, textarea')) return; const el = named(testID); if (el) el.focus({ preventScroll: true }); else if ((left -= 1) > 0) requestAnimationFrame(look); };
   requestAnimationFrame(() => requestAnimationFrame(look));
 }
 export function pointOn(ref: RefObject<unknown>, event: { clientX?: number; clientY?: number; detail?: number }): { x: number; y: number } | null {

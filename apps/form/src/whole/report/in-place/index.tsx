@@ -89,7 +89,9 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
 
   // A moment an address asks for, reached by the same steps a person takes.
   const look = (p: Box) => { if (p.y + p.h - (page?.shot.seen.top ?? 0) > height - lift) board.current?.show(p); }, began = useRef(false), steps = { look, ask, start, hold, find, show, change, setReport, setLow, check, send, go, report: () => now.current.report }, latest = useRef(steps); latest.current = steps;
-  useEffect(() => { if (began.current || !ask.step) return; began.current = true; void moment(() => latest.current); }, [ask.step]);
+  // An address that opens a moment says so from the start, because the picture takes a little while.
+  const [due, setDue] = useState(!!ask.step && ask.step !== 'find');
+  useEffect(() => { if (began.current || !ask.step) return; began.current = true; void moment(() => latest.current).finally(() => setDue(false)); }, [ask.step]);
 
   const count = page?.spots.length ?? 0, title = { point: page?.whole ? 'Whole page marked' : count ? `${count} ${count === 1 ? 'spot' : 'spots'} marked` : 'Tap what’s wrong', list: 'Pick from a list', write: 'What’s wrong?', where: 'Where is the problem?', check: low ? 'Tap to cover or uncover' : 'This is what goes', close: 'Throw this report away?' }[panel];
   const sub = { point: count ? `“${page!.spots.at(-1)!.label}” ${count > 1 ? 'and more. ' : 'is marked. '}Tap again to undo.` : page?.covers.length ? 'A still picture to mark. Tinted parts may be private, so they go covered.' : 'A still picture. Taps only mark it.', list: `The parts of ${page?.title ?? ''}, from the top`, write: undefined, where: undefined, check: page?.noPicture || !page?.shot.uri ? undefined : 'Tap the picture to cover something private, or to uncover it.', close: 'Your marks and words would be gone.' }[panel];
@@ -111,7 +113,7 @@ function Around({ ask, children }: { ask: ReturnType<typeof asked>; children: Re
     {early ? <FirstLine onReport={() => void start('here')} /> : null}
     <View ref={app} style={[styles.app, { top: slot }]}><RoomContext.Provider value={slot}>{children}</RoomContext.Provider></View>
     {alone && !early ? <View style={styles.corner}><IconButton bare icon="bug" testID="report-corner" label="Report a problem here" onPress={() => void start('here')} /></View> : null}
-    {mode === 'taking' ? <View style={styles.fill} testID="taking" /> : null}
+    {mode === 'taking' || (due && mode === 'off') ? <View style={styles.fill} testID="taking"><Tray testID="report-taking" waiting title="Holding the screen still" sub="One moment" onHeight={() => undefined} /></View> : null}
     {mode === 'held' && page ? <View style={styles.held}>
       <Board key={page.id} ref={board} page={page} packed={panel === 'check' ? packet?.pages[report.pages.indexOf(page)]?.picture ?? null : undefined} lift={lift} glow={glow} onPoint={point} onList={() => show('list')} label={`A still picture of ${page.title}. Press to pick parts from a list`} />
       <View pointerEvents="none" style={[styles.edge, page.whole && panel !== 'check' && styles.edgeOn]} /><View pointerEvents="none" style={styles.band} />
