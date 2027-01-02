@@ -1,0 +1,102 @@
+// Today: how long it takes, the person going through it, and Start. Reading on, each wide section wakes up as it is reached: the
+// group, five minutes for today, what comes next, and the week so far.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { View, type ScrollView } from 'react-native';
+import { shows } from '../../whole/areas/account/Settings';
+import { canGo, canShorten, capital, dayIs, dayWord, edit, keepAnyway, leaveOut, loggedOn, modeOf, onDay, place, placeName, placeOf, placesOf, goTo, sayPlace, sayShifts, setMode, SHORT, shiftsFor, swapsFor, waiting, weekDone, workAround } from '../../whole/areas/today/changes';
+import { fits, mayChoose } from '../../whole/core/care';
+import { daysBetween, longDay, monday, TODAY, weekOf } from '../../whole/core/dates';
+import { countSets, heaviest, nameOf, nextWorkout, plural, setsDone, setsPlanned, workoutOn } from '../../whole/core/facts';
+import { useWorkout } from '../../whole/core/live';
+import { useForm } from '../../whole/core/store';
+import type { Params, Workout } from '../../whole/core/types';
+import { Tap, Txt } from '../../whole/kit';
+import { makeStyles, space, useLook } from '../../whole/look';
+import { useShowing, useSpot } from '../../whole/place';
+import { Wordmark } from '../shared/Logo';
+import { useRounds } from '../shared/person/useRounds';
+import { Band, Scroll } from './alive';
+import { useHand } from './bar';
+import { Days } from './Days';
+import { Hero } from './Hero';
+import { Moves } from './Moves';
+import { comma, join, low, weightOf } from './say';
+import { GroupBand, NextBand, PartsBand, ShortBand } from './TodayBands';
+import { big, gutter, k, sizes } from './tokens';
+import { Act, Choose, Pad, Word } from './words';
+
+/** An easy one to look at on a day off. */
+const EASY = ['standing-march', 'hip-hinge', 'wall-push-up', 'hammer-curl'];
+export function Today(_: { p: Params }) {
+  const { s, go, home, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm } = useLook(), { top } = useSpot(), showing = useShowing(), scroller = useRef<ScrollView>(null), { units, onHold: hold, name } = s.profile;
+  const [day, setDay] = useState<string>(TODAY), here = s.nav.tab === 'today'; useEffect(() => { if (!here) setDay(TODAY); }, [here]);
+  const today = day === TODAY, w = workoutOn(s, day), is = dayIs(s, day), log = loggedOn(s, day), next = nextWorkout(s), late = waiting(s), { live } = s, going = !!live && today, easy = EASY.find((id) => fits(s, id)) ?? EASY[0];
+  const moves = going ? live.moves : is === 'done' && log ? log.moves.map((m, i) => ({ ...m, key: `${m.id}-${i}` })) : w?.moves ?? [], logged = is === 'done' && !going;
+  // A workout under way stays on the movement someone is doing. Otherwise the person goes through them all.
+  const rounds = useRounds(going ? 1 : moves.length, showing && !calm && !s.nav.sheet && !s.nav.coach), at = going ? Math.min(live.at, moves.length - 1) : rounds.at;
+  const pick = (d: string) => { setDay(d); rounds.pick(0); scroller.current?.scrollTo({ y: 0, animated: !calm }); };
+  const move = (to: string) => { if (!w) return; const shifts = shiftsFor(s, w.id, to); change(sayShifts(shifts), (f) => place(f, shifts)); pick(TODAY); };
+  const begin = () => (live ? start() : w ? start(w) : undefined), can = today && !logged && !hold && (going || !!w);
+  useHand(can ? (going ? 'Keep going' : 'Start') : null, begin, can ? (going ? `Keep going with ${live.name}` : `Start ${w!.name}, ${w!.minutes} minutes`) : undefined);
+
+  let hero: ReactNode, main: ReactNode = null, more: ReactNode = null;
+  const shared = { id: moves[at]?.id ?? easy, beat: rounds.beat, onPerson: moves[at] ? () => go('movement', { id: moves[at].id }) : undefined };
+  if (going) {
+    const did = setsDone(live), of = setsPlanned(live), m = live.moves[live.at];
+    hero = <Hero {...shared} above={m ? `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}` : 'Every set done'} title={live.name} number={did} unit={`of ${of} sets done`} again="live" facts={live.pausedAt !== null ? ['Paused'] : []} />;
+    main = <Act testID="start" icon="play" label="Keep going" onPress={begin} />;
+  } else if (logged && log) {
+    const lbs = weightOf(log.moves, units), best = heaviest(log.moves), sets = countSets(log.moves), reps = log.moves.reduce((n, m) => n + m.sets.reduce((x, y) => x + (y.reps ?? 0), 0), 0);
+    hero = <Hero {...shared} above={today ? 'Done today' : `Done ${onDay(day)}`} title={log.name} number={lbs || reps} say={comma} size={big.hero} unit={lbs ? `${units} lifted` : 'reps'} again={day} facts={[`${log.minutes} minutes`, `${sets} sets`, ...(best ? [`Top ${best.set.load} ${units}`] : [])]} />;
+    main = <Act kind="quiet" testID="open-log" label="See what you did" onPress={() => go('session', { id: log.id })} />;
+  } else if (w) {
+    const lbs = weightOf(w.moves, units), mode = modeOf(s, w.id), short = mode === 'short', places = placesOf(s, w.id), first = !s.sessions.length && today, when = today ? (first ? `Your first workout${name ? `, ${name}` : ''}` : [longDay(day), w.time].filter(Boolean).join(', ')) : [is === 'missed' ? `${longDay(day)}, still here` : capital(dayWord(day)), w.time].filter(Boolean).join(', ');
+    hero = <Hero {...shared} above={when} title={w.name} number={w.minutes} unit="minutes" again={`${day}-${w.id}`} facts={[plural(countSets(w.moves), 'set'), ...(lbs ? [`${comma(lbs)} ${units}`] : [])]} />;
+    main = hold ? null : today ? <Act testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={begin} /> : canGo(s, w.id, TODAY) ? <Act testID="do-today" label="Do it today" onPress={() => move(TODAY)} /> : null;
+    more = <>{places.length ? <Choose testID="where" label="Where" options={places.map((id) => ({ id, label: placeName(s, id) }))} value={placeOf(s, w.id)} onChange={(to) => change(sayPlace(s, w.id, to), (f) => goTo(f, w.id, to))} /> : null}
+      {hold ? null : <View style={styles.quick}>
+        {short || canShorten(w) ? <Word testID="shorter" icon="timer" label={short ? 'Full length' : `Make it ${SHORT} min`} onPress={() => change(short ? `${w.name} is back to full length.` : `${w.name} is now ${SHORT} minutes: 3 movements, 2 sets each.`, (f) => setMode(f, w.id, short ? 'plan' : 'short'))} /> : null}
+        <Word testID="change-plan" icon="pencil" label="Change" spoken={`Change what is in ${w.name}`} onPress={() => go('day', { id: w.id })} />
+        <Word testID="move" icon="calendar-days" label="Move" spoken={`Move ${w.name} to another day`} onPress={() => go('move-day', { id: w.id })} />
+        {is === 'missed' ? <Word testID="leave-out" icon="check" label="Let it go" onPress={() => { change(`${w.name} is out of this week.`, (f) => leaveOut(f, w.id)); pick(TODAY); }} /> : null}
+      </View>}</>;
+  } else {
+    const far = next ? daysBetween(TODAY, next.date) : 0, empty = !next && !late;
+    hero = empty || !today ? <Hero {...shared} above={today ? longDay(day) : capital(dayWord(day))} title={empty ? 'Nothing planned yet' : 'Rest day'} number={null} unit="" />
+      : <Hero {...shared} above="Rest day" title={next ? `Next: ${next.name}` : 'That was the last one'} number={next ? far : null} unit={next ? `${far === 1 ? 'day' : 'days'} to go` : ''} again={day} facts={next ? [`${longDay(next.date)}, ${next.minutes} minutes`] : []} />;
+    main = hold || day < TODAY ? null : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
+  }
+  return <Scroll testID="today" scroller={scroller}>
+    <Band id="top" tone="leaf" first person style={{ paddingTop: top }}>
+      <View style={styles.line}><Wordmark />{today ? null : <Word testID="back-today" label="Back to today" onPress={() => pick(TODAY)} />}<Tap testID="menu" label={`${name || 'You'}. Settings and more`} onPress={() => home('more')} style={styles.initial}><Txt role="bodyStrong" maxFontSizeMultiplier={1.2}>{[...(name || 'Y')][0]}</Txt></Tap></View>
+      <Days days={weekOf(monday(TODAY))} picked={day} onPick={pick} />
+      {hero}
+      {main || hold ? <View style={styles.main}>{main}{hold ? <Hold /> : null}</View> : <View style={styles.noMain} />}
+    </Band>
+    <Band id="list" first>
+      {w && !logged && !going ? <Suits w={w} /> : null}
+      {moves.length ? <Moves key={`${day}-${w?.id}`} moves={moves} at={at} beat={rounds.beat} onShow={going ? undefined : rounds.pick} onLine={going ? begin : undefined} done={going ? (m) => live.done[m.key]?.length ?? 0 : undefined} onOpen={(m) => go('movement', { id: m.id })} /> : null}
+      {more ? <Pad tight>{more}</Pad> : null}
+      {today && !going && late && !w ? <Pad tight><Txt>{`${late.name} from ${longDay(late.date)} is still here if you want it.`}</Txt><Act small kind="quiet" testID="see-late" label="Show it" onPress={() => pick(late.date)} /></Pad> : null}
+    </Band>
+    {today && shows(s.prefs, 'group') ? <GroupBand /> : null}
+    {today && !going && !hold && shows(s.prefs, 'short-session') ? <ShortBand /> : null}
+    {today && next && !going ? <NextBand w={next} onOpen={() => pick(next.date)} thisWeek={next.date <= weekOf(TODAY)[6]} /> : null}
+    {today && shows(s.prefs, 'body-week') ? <PartsBand /> : null}
+  </Scroll>;
+}
+function Hold() { const { go } = useForm(), styles = useStyles(); return <View style={styles.hold}><Txt role="sectionTitle">Check with a doctor first</Txt><Txt>One of your health answers means it’s safest to ask before you start. Your plan waits here.</Txt><Word testID="hold-seen" label="I’ve been seen" onPress={() => go('seen')} /></View>; }
+/** Shown only when something in the workout does not suit this person now. */
+export function Suits({ w }: { w: Workout }) {
+  const { s, change, go } = useForm(), styles = useStyles(), swaps = swapsFor(s, w); if (!swaps.length) return null;
+  const stuck = w.moves.length === 1 && !swaps[0].to, own = swaps.filter((x) => mayChoose(s, x.m.id));
+  return <View testID="suits" style={styles.suits}><Txt role="bodyStrong" tone="care">{swaps.length === 1 ? '1 movement to change' : `${swaps.length} movements to change`}</Txt>
+    {swaps.map(({ m, why, to }) => <Txt key={m.key} tone="care">{`${nameOf(m.id)}: ${low(why)}. ${to ? `${nameOf(to)} could take its place.` : 'You could leave it out for now.'}`}</Txt>)}
+    <View style={styles.quick}><Act small kind="quiet" testID="work-around" label={stuck ? 'Choose another' : swaps.some((x) => x.to) ? (swaps.length > 1 ? 'Change them' : 'Change it') : 'Leave it out'} onPress={() => (stuck ? go('add-move', { id: w.id, key: swaps[0].m.key }) : change(`${w.name} now works around that.`, (f) => edit(f, w.id, (x) => workAround(x, w.id))))} />
+      {own.length ? <Word testID="keep-them" tone="care" label={own.length > 1 ? 'Keep them' : 'Keep it'} onPress={() => change(`${join(own.map((x) => nameOf(x.m.id)))} ${own.length > 1 ? 'stay' : 'stays'} in your plan.`, (f) => keepAnyway(f, own.map((x) => x.m.id)))} /> : null}</View></View>;
+}
+const useStyles = makeStyles(({ c }) => ({
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: gutter, paddingRight: space.s16, height: k.line }, initial: { ...sizes.initial, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
+  main: { paddingHorizontal: gutter, paddingBottom: space.s20, gap: space.s12 }, noMain: { height: space.s8 }, quick: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24, alignItems: 'center' }, hold: { gap: space.s4, paddingTop: space.s8 },
+  suits: { backgroundColor: c.careSoft, paddingHorizontal: gutter, paddingVertical: space.s16, gap: space.s8 },
+}));
