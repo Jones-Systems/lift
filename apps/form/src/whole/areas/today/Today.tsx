@@ -24,7 +24,7 @@ const EASY = ['hip-hinge', 'standing-march', 'wall-push-up', 'hammer-curl'];
 export const sizeOf = (w: Pick<Workout, 'minutes' | 'moves'>, brief?: boolean) => [`${w.minutes} min`, !brief && plural(w.moves.length, 'movement'), plural(countSets(w.moves), 'set')].filter(Boolean).join(', ');
 
 export function Today() {
-  const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, short, narrow } = useLook(), { top } = useSpot();
+  const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, short, narrow, scale } = useLook(), { top } = useSpot();
   const [day, setDay] = useState<string>(TODAY), [over, setOver] = useState<Over | null>(null), here = s.nav.tab === 'today';
   useEffect(() => { if (!here) setDay(TODAY); }, [here]);
 
@@ -65,7 +65,7 @@ export function Today() {
   const now = todays(s);
   return <Page testID="today" title="Today" top={<View style={[styles.stage, { paddingTop: top }]}>
     {short && today ? null : <View style={styles.line}>
-      <Txt role={over ? 'bodyStrong' : 'meta'} tone={over ? 'ink' : 'soft'} numberOfLines={roomy ? 2 : 1} style={roomy ? undefined : styles.grow} accessibilityLiveRegion={over ? 'polite' : 'none'} testID="today-line">{over ? sayOver(s, over.id, over.date) : `${longDay(TODAY)}, ${shortDate(TODAY)}`}</Txt>
+      <Txt role={over ? 'bodyStrong' : 'meta'} tone={over ? 'ink' : 'soft'} numberOfLines={roomy ? 2 : 1} style={roomy ? undefined : styles.grow} accessibilityLiveRegion={over ? 'polite' : 'none'} testID="today-line">{over ? sayOver(s, over.id, over.date) : `${scale > 1.2 && !roomy ? longDay(TODAY).slice(0, 3) : longDay(TODAY)}, ${shortDate(TODAY)}`}</Txt>
       {over ? null : !today ? <Tap testID="back-today" label="Back to today" onPress={() => setDay(TODAY)} style={styles.back}><Txt role="bodyStrong" tone="action">Back to today</Txt></Tap> : week.of ? <Txt role="meta" tone="soft" digits>{week.done ? `${week.done} of ${week.of} done this week` : `${plural(week.of, 'workout')} this week`}</Txt> : null}
     </View>}
     <Weeks from={monday(TODAY)} picked={day} onPick={setDay} onMove={move} onOver={setOver} />

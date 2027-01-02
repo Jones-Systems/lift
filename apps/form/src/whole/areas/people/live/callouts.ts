@@ -19,11 +19,11 @@ export function callOutAt(set: CallSet, secondsIn: number): CallOut | null {
   const at = Math.floor(secondsIn); if (at < 0) return null;
   if (set.secs !== undefined) {
     const left = set.secs - at; if (left === 0) return { words: 'Done', long: 'That’s your time. Let it go and breathe.' };
-    return (LEFT as readonly number[]).includes(left) && left < set.secs ? { words: `${left}`, long: left === 5 ? 'Five seconds, nearly there.' : `${left === 20 ? 'Twenty' : 'Ten'} seconds left.` } : null;
+    return (LEFT as readonly number[]).includes(left) && left < set.secs ? { words: `${left}`, long: left === 5 ? 'Just five more seconds, you’re nearly there.' : `You have ${left === 20 ? 'twenty' : 'ten'} seconds left.` } : null;
   }
   const { slow, reps } = set; if (!slow || !reps) return null;
   const one = slow.down + slow.up, rep = Math.floor(at / one), into = at % one, turn = slow.first === 'down' ? slow.down : slow.up;
-  if (rep >= reps) return at === one * reps ? { words: 'Done', long: `That’s all ${reps}. Nicely done.` } : null;
+  if (rep >= reps) return at === one * reps ? { words: 'Done', long: `That’s all ${reps} of them. Nicely done.` } : null;
   const way = into === 0 ? slow.first : into === turn ? (slow.first === 'down' ? 'up' : 'down') : null;
   return way ? { words: way === 'down' ? 'Down' : 'Up', long: way === 'down' ? 'Down' : 'Up' } : null;
 }

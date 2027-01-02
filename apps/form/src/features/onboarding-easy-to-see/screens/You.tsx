@@ -8,34 +8,37 @@ import { heightLabel, seatWords, weightIn, weightKgOf, type Answers, type PoseId
 import { Choice, Glyph, Panel, Question, TextButton, Wonder } from '../parts';
 import { Person } from '../Person';
 import { questionOf, ratherNot, SIGN_IN_GETS } from '../questions';
-import { PROVIDER_NAMES, SAMPLE_NAME, SignInButtons } from '../signIn';
+import { accountName, SignIn, type SignedIn } from '../signIn';
 import { drop, heightFrom, keep, weightFrom, numbersIn } from '../talk/hear';
 import { M, person as P } from '../tokens';
 import type { StepProps } from '../types';
 
-export function NameStep({ a, set, ask, next }: StepProps) {
+export function NameStep({ a, set, ask, next, view }: StepProps) {
   const look = useLook();
   const { c } = look;
+  const [email, setEmail] = useState(false);
+  const lead = !a.signedIn ? 'Your coach will use it, and your plan will carry it.' : a.nameGiven ? `${accountName(a.signedIn)} gave us this name. Tap it to change it.` : 'You’re signed in. Your coach will use this name, and your plan will carry it.';
+  const signedIn = (who: SignedIn) => { const own = a.name.trim(); setEmail(false); view(null); set({ signedIn: who.by, name: own || (who.name ?? ''), nameGiven: !own && !!who.name }); };
   return (
     <View style={s.page}>
-      <View>
-        <Question title={questionOf('name', a)}>{a.signedIn ? `${PROVIDER_NAMES[a.signedIn]} gave us this name. Tap it to change it.` : 'Your coach will use it, and your plan will carry it.'}</Question>
-        <View style={[s.field, { backgroundColor: c.tile, borderColor: a.name ? c.action : c.soft }]}>
-          <TextInput testID="ets-name" accessibilityLabel={questionOf('name', a)} value={a.name} onChangeText={(name) => set({ name: name.slice(0, 60) })} placeholder="Your first name" placeholderTextColor={c.soft} autoComplete="given-name" autoCapitalize="words" returnKeyType="done" allowFontScaling={false}
-            style={[look.type('head'), s.input, { color: c.ink }]} />
-          <Glyph name="pen" color={c.soft} />
-        </View>
-      </View>
-      {a.signedIn ? (
-        <Panel><Say>Sample sign-in: this preview opens no account and sends nothing.</Say></Panel>
-      ) : (
-        <View style={s.group}>
-          <Say role="strong">Or bring your name from an account you have</Say>
-          <SignInButtons onPick={(signedIn) => set({ signedIn, name: a.name.trim() || SAMPLE_NAME })} />
-          <Wonder label="What do they share with us?" onPress={() => ask(SIGN_IN_GETS)} testID="ets-ask-share" />
+      {email ? null : (
+        <View>
+          <Question title={questionOf('name', a)}>{lead}</Question>
+          <View style={[s.field, { backgroundColor: c.tile, borderColor: a.name ? c.action : c.soft }]}>
+            <TextInput testID="ets-name" accessibilityLabel={questionOf('name', a)} value={a.name} onChangeText={(name) => set({ name: name.slice(0, 60) })} placeholder="Your first name" placeholderTextColor={c.soft} autoComplete="given-name" autoCapitalize="words" returnKeyType="done" allowFontScaling={false}
+              style={[look.type('head'), s.input, { color: c.ink }]} />
+            <Glyph name="pen" color={c.soft} />
+          </View>
         </View>
       )}
-      {a.name.trim() ? null : <TextButton plain label="Go on without a name" onPress={() => ask(ratherNot('name', () => next({ name: '' })))} testID="ets-no-name" />}
+      {a.signedIn ? null : (
+        <View style={s.group}>
+          {email ? null : <Say role="strong">Or start with an account</Say>}
+          <SignIn fresh onDone={signedIn} onEmail={(on) => { setEmail(on); view(on ? 'name-email' : null); }} />
+          {email ? null : <Wonder label="What do they share with us?" onPress={() => ask(SIGN_IN_GETS)} testID="ets-ask-share" />}
+        </View>
+      )}
+      {a.name.trim() || email ? null : <TextButton plain label="Go on without a name" onPress={() => ask(ratherNot('name', () => next({ name: '' })))} testID="ets-no-name" />}
     </View>
   );
 }

@@ -46,17 +46,19 @@ export const size = {
 export const motion = { quick: 180, move: 420, settle: 260 } as const;
 /** From this text size up, things that sit side by side go under each other. */
 export const ROOMY = 1.4;
+/** About how wide some words come out, so a row can turn into a list before anything is cut short. */
+export const wordsWide = (words: string, scale: number, letter = 8.2) => words.length * letter * scale;
 
 export type TextSize = 'standard' | 'medium' | 'large' | 'largest';
 export const textScale: Record<TextSize, number> = { standard: 1, medium: 1.12, large: 1.35, largest: 1.94 };
 
-export type Look = { c: Palette; palette: PaletteId; scale: number; roomy: boolean; /** A small phone: little height, little width. */ short: boolean; narrow: boolean; /** Less motion asked for. */ calm: boolean };
-const LookContext = createContext<Look>({ c: palettes.day, palette: 'day', scale: 1, roomy: false, short: false, narrow: false, calm: false });
+export type Look = { c: Palette; palette: PaletteId; scale: number; roomy: boolean; /** A small phone: little height, little width. */ short: boolean; narrow: boolean; width: number; /** Less motion asked for. */ calm: boolean };
+const LookContext = createContext<Look>({ c: palettes.day, palette: 'day', scale: 1, roomy: false, short: false, narrow: false, width: t.layout.viewport.width, calm: false });
 export const useLook = () => useContext(LookContext);
 
 export function LookProvider({ palette, scale, calm, children }: { palette: PaletteId; scale: number; calm: boolean; children: ReactNode }) {
   const { width, height } = useWindowDimensions(), short = height < 700, narrow = width < 360;
-  const look = useMemo<Look>(() => ({ c: palettes[palette], palette, scale, roomy: scale >= ROOMY, short, narrow, calm }), [palette, scale, short, narrow, calm]);
+  const look = useMemo<Look>(() => ({ c: palettes[palette], palette, scale, roomy: scale >= ROOMY, short, narrow, width, calm }), [palette, scale, short, narrow, width, calm]);
   return <LookContext.Provider value={look}><TextScaleOverride fontScale={scale === 1 ? null : scale}>{children}</TextScaleOverride></LookContext.Provider>;
 }
 
@@ -65,7 +67,7 @@ type Styles<T> = { [K in keyof T]: ViewStyle | TextStyle | ImageStyle };
 export function makeStyles<T extends Styles<T>>(make: (look: Look) => T): () => T {
   const made = new Map<string, T>();
   return () => {
-    const look = useLook(), key = `${look.palette}|${look.scale}|${look.calm}|${look.short}|${look.narrow}`;
+    const look = useLook(), key = `${look.palette}|${look.scale}|${look.calm}|${look.short}|${look.width}`;
     let styles = made.get(key);
     if (!styles) { styles = StyleSheet.create(make(look) as never) as T; made.set(key, styles); }
     return styles;

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, PanResponder, View } from 'react-native';
 import Svg, { Circle, Line as Rule, Path } from 'react-native-svg';
 import { Tap, Txt } from '../../kit';
-import { makeStyles, motion, size, space, useLook } from '../../look';
+import { makeStyles, motion, size, space, useLook, wordsWide } from '../../look';
 import { sizes } from './tokens';
 
 export type Point = { key: string; label: string; /** Said when it is read. */ long: string; value: number; /** Short words for the value, above a bar. */ figure?: string };
@@ -28,7 +28,9 @@ function Slots({ points, picked, onPick, say, label, gap, children }: ChartProps
 }
 /** Words under a chart. Long rows keep only some of them, and always the last. */
 function Under({ points, picked, gap }: { points: readonly Point[]; picked: string | null; gap: number }) {
-  const styles = useStyles(), { roomy, narrow } = useLook(), at = points.findIndex((p) => p.key === picked), every = Math.ceil(points.length / (roomy ? 3 : narrow ? 5 : 7));
+  const styles = useStyles(), { scale, width } = useLook(), at = points.findIndex((p) => p.key === picked);
+  // Only as many words as fit side by side.
+  const room = Math.floor((width - size.gutter * 2 - sizes.scaleWords.width) / (Math.max(...points.map((p) => wordsWide(p.label, Math.min(scale, 1.4), 7))) + space.s12)), every = Math.ceil(points.length / Math.max(2, Math.min(7, room)));
   return <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.under, { gap }]}>{points.map((p, i) => {
     const shown = at < 0 ? (points.length - 1 - i) % every === 0 : i === at || ((points.length - 1 - i) % every === 0 && Math.abs(i - at) >= every);
     return <View key={p.key} style={[styles.word, every > 1 && (i === 0 ? styles.wordFirst : i === points.length - 1 ? styles.wordLast : null)]}><Txt role="caption" tone={i === at ? 'ink' : 'soft'} numberOfLines={1} style={styles.free} maxFontSizeMultiplier={1.4}>{shown ? p.label : ' '}</Txt></View>;

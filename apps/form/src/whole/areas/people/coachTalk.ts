@@ -5,7 +5,9 @@ import { movementById, movements } from '../../../movements/data/movements';
 import { fits, helpFor, insteadOf, mayChoose, soreNames, suitable, toGoThrough, whyNot } from '../../core/care';
 import { addDays, longDay, monday, sayDay, TODAY, weekday } from '../../core/dates';
 import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, plural, sayLoad, sayMove, setDraft, setSets, shorten, skipMove, swapMove, swapNow, timesDone, todays, workoutOn } from '../../core/facts';
+import { tell } from '../../first/on20/keep';
 import { aboutTold, beforeFirst } from './told';
+import { differences } from './changed';
 import type { DoneMove, Facts, Live, Params, PlannedMove, Workout } from '../../core/types';
 
 export type Where = { name: string; p: Params };
@@ -13,13 +15,16 @@ type To = [name: string, p?: Params];
 export type Pick = { label: string; /** What tapping it says. */ say: string; /** Shows this movement in a small picture. */ id?: string; sub?: string };
 export type Log = { name: string; date: string; moves: DoneMove[] };
 export type Answer = {
-  text: string; logs?: Log[]; lines?: string[]; picks?: Pick[];
+  text: string; /** The same thing as someone would say it out loud, when `text` is written to be read. */ aloud?: string; logs?: Log[]; lines?: string[]; picks?: Pick[];
   /** Changes the app, with these words in the notice. */ change?: [words: string, update: (f: Facts) => Facts]; /** Where the change can be seen, when the screen in view does not show it. */ show?: To;
   links?: { label: string; to: To; /** Holds the workout first. */ pause?: boolean; /** Begins this workout. */ start?: Workout; stop?: boolean }[];
   /** Stop now, or leave it alone and see someone. */ stop?: 'now' | 'see'; /** Something to keep in About you. */ remember?: string; undo?: boolean; /** Coach did not understand. */ lost?: boolean; /** Kept quietly, with nothing to undo. */ keep?: (f: Facts) => Facts;
 };
 const pick = (say: string, label = say): Pick => ({ label, say });
 const low = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+const list = (x: string[], word: string) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} ${word} ${x.at(-1)}`), or = (x: string[]) => list(x, 'or'), and = (x: string[]) => list(x, 'and');
+/** What a movement is for, said out loud. */
+const sayWhy = (id: string) => { const x = low(movementById[id].everyday); return /^(builds|works)\b/.test(x) ? `It ${x}` : `Think of it as ${x}`; };
 
 /* ---------------- what is in view ---------------- */
 
@@ -39,7 +44,7 @@ const seenLive = (at: Where): To | undefined => (at.name === 'workout' ? undefin
 function named(said: string, among: readonly string[] = []): string[] {
   let rest = said.toLowerCase().replace(/[-–]/g, ' '); const out: { id: string; at: number }[] = [];
   for (const m of [...movements].sort((a, b) => b.name.length - a.name.length)) { const name = m.name.toLowerCase().replace(/-/g, ' '), at = rest.indexOf(name); if (at >= 0) { out.push({ id: m.id, at }); rest = rest.replace(name, '#'.repeat(name.length)); } }
-  for (const id of among) { const key = nameOf(id).toLowerCase().split(/[\s-]+/).filter((x) => x.length > 2).find((x) => new RegExp(`\\b${x}s?\\b`).test(rest)); if (key && !out.some((x) => x.id === id)) out.push({ id, at: rest.indexOf(key) }); }
+  for (const id of among) { const key = nameOf(id).toLowerCase().split(/[\s-]+/).filter((x) => x.length > 2 && x !== 'one').find((x) => new RegExp(`\\b${x}s?\\b`).test(rest)); if (key && !out.some((x) => x.id === id)) out.push({ id, at: rest.indexOf(key) }); }
   return out.sort((a, b) => a.at - b.at).map((x) => x.id);
 }
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -58,7 +63,7 @@ function instead(f: Facts, id: string, have: readonly string[], noWeights: boole
   return ids.slice(0, 3).map((x) => ({ id: x, label: nameOf(x), say: `Use ${nameOf(x)} instead of ${nameOf(id)}`, sub: helpFor(f, x) ?? (x === m.easier?.id ? 'Easier' : x === m.harder?.id ? 'Harder' : movementById[x].family === m.family ? 'Same part of the body' : 'The closest that suits you') }));
 }
 /** What Coach says in place of a movement this person can't do, with the closest ones that suit them. */
-const refuse = (f: Facts, id: string, picks: Pick[]): Answer => ({ text: `I’d leave out ${low(nameOf(id))}. ${whyNot(f, id) ?? 'It doesn’t suit you right now'}.${picks.length ? ' These suit you:' : ''}`, picks, links: picks.length ? undefined : [{ label: 'Body and health', to: ['body'] }] });
+const refuse = (f: Facts, id: string, picks: Pick[]): Answer => ({ text: `I’d leave out ${low(nameOf(id))}. ${whyNot(f, id) ?? 'It doesn’t suit you right now'}.${picks.length ? ' These suit you:' : ''}`, aloud: `I’d leave out ${low(nameOf(id))}. ${whyNot(f, id) ?? 'It doesn’t suit you right now'}.${picks.length ? ` You could do ${or(picks.map((x) => low(x.label)))} instead.` : ''}`, picks, links: picks.length ? undefined : [{ label: 'Body and health', to: ['body'] }] });
 /** Said beside a movement they chose: the help it needs, or that it is theirs to choose. */
 const beside = (f: Facts, id: string) => { const help = helpFor(f, id), why = whyNot(f, id); return help ? ` ${help}` : why ? ` ${why}, so stop if it feels wrong.` : ''; };
 const log = (f: Facts, id: string): Log | null => { const last = lastTime(f, id); return last ? { name: nameOf(id), date: last.date, moves: [{ id, sets: last.sets }] } : null; };
@@ -101,17 +106,18 @@ const swapWords = /\bswap|instead|replace|different (one|move|exercise)|somethin
 function during(f: Facts, live: Live, m: PlannedMove, said: string, at: Where): Answer | null {
   const name = nameOf(m.id), show = seenLive(at), units = f.profile.units, left = m.sets.length - live.set, have = live.moves.map((x) => x.id);
   const [a, b] = named(said, [m.id]);
-  if (/instead of/i.test(said) && a && a !== m.id && mayChoose(f, a)) return { text: `${nameOf(a)} is up now.${beside(f, a)} ${live.set ? `Your ${plural(live.set, 'set')} of ${low(name)} stay logged.` : ''}`.trim(), change: [`${nameOf(a)} instead of ${name}.`, (x) => swapNow(x, a)], show };
+  if (/instead of/i.test(said) && a && a !== m.id && mayChoose(f, a)) return { text: `${nameOf(a)} is up now.${beside(f, a)} ${live.set ? `Your ${live.set === 1 ? 'set' : `${live.set} sets`} of ${low(name)} ${live.set === 1 ? 'stays' : 'stay'} logged.` : ''}`.trim(), change: [`${nameOf(a)} instead of ${name}.`, (x) => swapNow(x, a)], show };
+  if (/fewer|one less|less sets?|take (one|a set) off/i.test(said)) return { text: left > 1 ? `Done. ${plural(left - 1, 'set')} to go on this one.` : 'Done. On to the next one.', aloud: left > 1 ? `Okay, one set fewer. You have ${plural(left - 1, 'set')} left on this one.` : 'Okay, that’s it for this one. Let’s go on to the next.', change: ['One set fewer.', fewerNow], show };
   if (/tired|not up (to|for)|don.?t feel up|can.?t finish|too much|worn out|last (two|few|three) sets|enough/i.test(said)) return { text: `That’s fine. You have ${plural(left, 'set')} of ${low(name)} left. What would feel better?`, picks: [pick('One set fewer'), ...(live.draft.load ? [pick('Make this lighter')] : []), pick('Swap this one'), pick('Skip this movement')], links: [{ label: 'Finish early', to: ['change'] }] };
-  if (swapWords.test(said)) { const to = b && b !== m.id ? b : a && a !== m.id ? a : undefined; if (to && mayChoose(f, to)) return during(f, live, m, `instead of ${nameOf(to)}`, at); const picks = instead(f, m.id, have, /no weight|without|body ?weight/i.test(said)); if (to) return refuse(f, to, picks); return picks.length ? { text: `Here is what could take the place of ${low(name)}.`, picks } : { text: `I have nothing that fits you better than ${low(name)}. You can skip it.`, picks: [pick('Skip this movement'), pick('One set fewer')] }; }
+  if (swapWords.test(said)) { const to = b && b !== m.id ? b : a && a !== m.id ? a : undefined; if (to && mayChoose(f, to)) return during(f, live, m, `instead of ${nameOf(to)}`, at); const picks = instead(f, m.id, have, /no weight|without|body ?weight/i.test(said)); if (to) return refuse(f, to, picks); return picks.length ? { text: `Here is what could take the place of ${low(name)}.`, aloud: `You could do ${or(picks.map((x) => low(x.label)))} instead. Which one would you like?`, picks } : { text: `I have nothing that fits you better than ${low(name)}. You can skip it.`, picks: [pick('Skip this movement'), pick('One set fewer')] }; }
+  const count = /(\d+)\s*reps?\b/i.exec(said); if (count && live.draft.reps && Number(count[1]) > 0 && Number(count[1]) <= 50) { const reps = Number(count[1]); return { text: `This set is ${plural(reps, 'rep')} now.`, change: [`${name} is ${plural(reps, 'rep')} for this set.`, (x) => setDraft(x, { reps })], show }; }
   const number = /(\d+)\s*(lb|pounds?|kg|kilos?)/i.exec(said);
-  if (number) { const load = Math.round((/^k/i.test(number[2]) ? Number(number[1]) * 2.205 : Number(number[1])) / 5) * 5; return load > 0 ? { text: `Set to ${sayLoad({ load }, m.id, units)}.`, change: [`${name} is ${sayLoad({ load }, m.id, units)} now.`, (x) => setDraft(x, { load })], show } : null; }
-  if (/light|too heavy|less weight/i.test(said)) return live.draft.load && live.draft.load > 5 ? { text: `Done. That counts for the ${left === 1 ? 'set' : 'sets'} you have left.`, change: [`${name} is 5 lb lighter.`, (x) => lighterNow(x)], show, picks: [pick('Even lighter'), pick('Swap this one')] } : { text: `${name} ${live.draft.load ? 'is already at the lightest weight' : 'uses no extra weight'}. I can take a set off, or find something easier.`, picks: [pick('One set fewer'), pick('Swap this one')] };
-  if (/heavier|more weight|too (easy|light)/i.test(said)) return live.draft.load ? { text: 'Done, for this set. Go back any time it feels like too much.', change: [`${name} is 5 lb heavier for this set.`, (x) => setDraft(x, { load: (x.live?.draft.load ?? 0) + 5 })], show } : { text: 'This one uses your own weight. A harder version may suit you.', picks: instead(f, m.id, have, false).filter((x) => x.sub === 'Harder') };
-  if (/fewer|one less|less sets?|take (one|a set) off/i.test(said)) return { text: left > 1 ? `Done. ${plural(left - 1, 'set')} to go on this one.` : 'Done. On to the next one.', change: ['One set fewer.', fewerNow], show };
-  if (/\bskip/i.test(said)) return { text: live.set ? 'Skipped the rest of it. What you logged stays.' : 'Skipped. You can do it another day.', change: [`Skipped ${low(name)}.`, skipMove], show };
+  if (number) { const load = Math.round((/^k/i.test(number[2]) ? Number(number[1]) * 2.205 : Number(number[1])) / 5) * 5; if (!movementById[m.id].gear.includes('dumbbells') && !live.draft.load) return { text: `${name} uses your own weight, so there is no number to set.` }; return load > 0 ? { text: `Set to ${sayLoad({ load }, m.id, units)}.`, aloud: `Okay, it’s ${sayLoad({ load }, m.id, units)} now.`, change: [`${name} is ${sayLoad({ load }, m.id, units)} now.`, (x) => setDraft(x, { load })], show } : null; }
+  if (/light|\bheavy\b|less weight/i.test(said) && !/too light|not (too |that |very )?heavy/i.test(said)) return live.draft.load && live.draft.load > 5 ? { text: `Done. That counts for the ${left === 1 ? 'set' : 'sets'} you have left.`, aloud: `I’ve made it a little lighter for the ${left === 1 ? 'set' : 'sets'} you have left.`, change: [`${name} is 5 lb lighter.`, (x) => lighterNow(x)], show, picks: [pick('Even lighter'), pick('Swap this one')] } : { text: `${name} ${live.draft.load ? 'is already at the lightest weight' : 'uses no extra weight'}. I can take a set off, or find something easier.`, picks: [pick('One set fewer'), pick('Swap this one')] };
+  if (/heavier|more weight|too (easy|light)/i.test(said)) return live.draft.load ? { text: 'Done, for this set. Go back any time it feels like too much.', aloud: 'I’ve made it a little heavier for this set. Go back any time it feels like too much.', change: [`${name} is 5 lb heavier for this set.`, (x) => setDraft(x, { load: (x.live?.draft.load ?? 0) + 5 })], show } : { text: 'This one uses your own weight. A harder version may suit you.', picks: instead(f, m.id, have, false).filter((x) => x.sub === 'Harder') };
+  if (/\bskip/i.test(said)) return { text: live.set ? 'Skipped the rest of it. What you logged stays.' : 'Skipped. You can do it another day.', aloud: live.set ? 'Okay, we’ll leave the rest of it. What you logged stays.' : 'Okay, we’ll skip it. You can do it another day.', change: [`Skipped ${low(name)}.`, skipMove], show };
   if (/(more|longer) rest|rest (longer|more)|another (minute|30)|catch my breath/i.test(said)) return live.phase === 'rest' ? { text: 'Take your time.', change: ['30 more seconds of rest.', (x) => moreRest(x, 30)], show } : { text: 'Rest as long as you like before this set. Nothing starts until you log it.' };
-  if (/how many|sets? left|how (long|much) (is )?left/i.test(said)) { const after = live.moves.length - live.at - 1; return { text: `${plural(left, 'set')} of ${low(name)}, then ${after ? plural(after, 'more movement') : 'you’re done'}.` }; }
+  if (/how many|sets? left|how (long|much) (is )?left/i.test(said)) { const after = live.moves.length - live.at - 1; return { text: `${plural(left, 'set')} of ${low(name)}, then ${after ? plural(after, 'more movement') : 'you’re done'}.`, aloud: `You have ${plural(left, 'set')} of ${low(name)} left, and then ${after ? `${plural(after, 'more movement')}` : 'you’re done'}.` }; }
   if (/short|less time|\d+ min|twenty|ten minutes/i.test(said)) return { text: 'To save time, take a set off this one or leave it out.', picks: [pick('One set fewer'), pick('Skip this movement')], links: [{ label: 'Finish early', to: ['change'] }] };
   return null;
 }
@@ -131,7 +137,7 @@ function planned(f: Facts, said: string, at: Where): Answer | null {
     return good.length ? { text: `${part ? `For your ${part[2]}` : bare ? 'With no weights' : 'These fit you'}. Tap one to add it to ${called(w)}.`, picks: good.map((m) => ({ id: m.id, label: m.name, say: `Add ${m.name}`, sub: helpFor(f, m.id) ?? (m.gear.length ? m.gear.join(', ') : 'No equipment') })) } : { text: 'I have nothing for that part that fits what you told us to leave alone.', links: [{ label: 'Body and health', to: ['body'] }] };
   }
   if (shortWords.test(said)) return w.minutes <= 20 ? { text: `${Called(w)} is already ${w.minutes} minutes. It could be lighter, or move.`, picks: [pick('Make it lighter'), pick(`Move ${called(w)}’s workout`)] } : { text: `Done. ${Called(w)} is three movements, two sets each.`, change: [`${Called(w)} is now 20 minutes.`, (x) => shorten(x, w.id)], show, picks: [pick('Make it lighter'), pick(w.date === TODAY ? 'Move today to tomorrow' : `Move ${called(w)}’s workout`)] };
-  if (/light|too (heavy|hard)|easier/i.test(said)) return w.moves.some((m) => m.sets.some((s) => (s.load ?? 0) > 5)) ? { text: `Done. Every weight ${called(w) === 'today' ? 'today' : `on ${called(w)}`} is 5 lb lighter.`, change: [`${Called(w)} is lighter.`, (x) => easeAll(x, w)], show } : { text: `${Called(w)} uses almost no weight already. I can make it shorter.`, picks: [pick(`Make ${called(w)} shorter`)] };
+  if (/light|\bheavy\b|too hard|easier/i.test(said) && !/too light|not (too |that |very )?heavy/i.test(said)) return w.moves.some((m) => m.sets.some((s) => (s.load ?? 0) > 5)) ? { text: `Done. Every weight ${called(w) === 'today' ? 'today' : `on ${called(w)}`} is 5 lb lighter.`, change: [`${Called(w)} is lighter.`, (x) => easeAll(x, w)], show } : { text: `${Called(w)} uses almost no weight already. I can make it shorter.`, picks: [pick(`Make ${called(w)} shorter`)] };
   if (moveWords.test(said)) {
     const to = goal ? dayIn(goal) : /can.?t (make|do)|another day/.test(words) ? null : /^\s*tomorrow/.test(words) ? addDays(TODAY, 1) : null;
     if (to && to !== w.date && !workoutOn(f, to)?.done) { const there = workoutOn(f, to); return { text: there ? `Done. ${w.name} and ${low(there.name)} changed places.` : `Done. Everything in it stays the same.`, change: [`${w.name} is now on ${longDay(to)}.`, (x) => moveWorkout(x, w.id, to)], show: at.name === 'today' || at.name === 'plan' ? undefined : ['plan'] }; }
@@ -140,8 +146,17 @@ function planned(f: Facts, said: string, at: Where): Answer | null {
   return null;
 }
 
-const readPlan = (f: Facts, w: Workout): Answer => ({ text: `${w.name}, ${low(sayDay(w.date)).replace(/^(mon|tues|wednes|thurs|fri|satur|sun)day/, (x) => x[0].toUpperCase() + x.slice(1))}. ${w.minutes} minutes.`, lines: w.moves.map((m) => `${nameOf(m.id)}: ${sayMove(m, f.profile.units)}`), links: [{ label: 'Open it', to: ['day', { id: w.id }] }] });
+const readPlan = (f: Facts, w: Workout): Answer => ({ text: `${w.name}, ${low(sayDay(w.date)).replace(/^(mon|tues|wednes|thurs|fri|satur|sun)day/, (x) => x[0].toUpperCase() + x.slice(1))}. ${w.minutes} minutes.`, aloud: `${w.date === TODAY ? 'Today' : `On ${longDay(w.date)}`} you have ${low(w.name)}, and it takes about ${w.minutes} minutes. You’ll do ${and(w.moves.map((m) => low(nameOf(m.id))))}.`, lines: w.moves.map((m) => `${nameOf(m.id)}: ${sayMove(m, f.profile.units)}`), links: [{ label: 'Open it', to: ['day', { id: w.id }] }] });
 
+/** Something about themselves, kept in About you. When the plan follows from it, it shows as a change that can be put back. */
+function aboutThem(f: Facts, said: string, at: Where): Answer | null {
+  if (/\?\s*$/.test(said)) return null;
+  const { next, reply, urgent } = tell(f, said); if (!next) return null;
+  const after = next(f), links = at.name === 'about-you' ? undefined : [{ label: 'About you', to: ['about-you'] as To }];
+  if (urgent) return { stop: 'now', text: reply, keep: next, links: [{ label: 'When to get help', to: ['get-help'], stop: true }] };
+  // A hold has no Undo: only having been seen lifts it.
+  return after.profile.onHold === f.profile.onHold && differences(f, after)?.rows.length ? { text: reply, change: [reply, next], links } : { text: reply, keep: next, links };
+}
 export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {} }, notes: readonly string[] = []): Answer {
   const live = liveMove(f), inView = live?.id ?? (at.name === 'movement' || at.name === 'trend' ? at.p.id : undefined), w = meant(f, at), today = todays(f);
   const mention = named(said, [...(live ? [live.id] : []), ...(w?.moves.map((m) => m.id) ?? [])]), about = mention[0] ?? inView;
@@ -156,8 +171,8 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   // About Coach and real people.
   if (/are you (a )?(real|human|person|ai|robot|bot|computer)|who are you|what are you/i.test(said)) return { text: 'I’m an AI, not a person. I know your plan and what you’ve logged. I can’t see you, and I can be wrong.', links: [{ label: 'What I know about you', to: ['about-you'] }, { label: 'Get a real trainer', to: ['trainer'] }] };
   if (/(real|human|actual) (person|trainer|coach)|talk to (a |my )?(person|someone|trainer|therapist|human)|physical therapist/i.test(said)) return { text: 'A trainer or therapist you know can follow your plan and suggest changes. You choose what they see.', links: [{ label: 'Trainer or therapist', to: ['trainer'] }] };
-  if (/know about me|remember about me/i.test(said)) return { text: notes.length ? 'This is what you told me. You can change or delete any of it.' : 'Only your plan, your workouts and your set-up answers.', lines: [...notes], links: [{ label: 'About you', to: ['about-you'] }] };
-  const note = /^(please )?(remember|note|keep in mind)( that)?[:,]?\s+(.{3,})/i.exec(said.trim()); if (note) { const words = note[4].charAt(0).toUpperCase() + note[4].slice(1); return { text: `I’ll keep this: “${words}”`, remember: words, links: [{ label: 'About you', to: ['about-you'] }] }; }
+  if (/know about me|remember about me/i.test(said)) return { text: notes.length ? 'This is what you told me. You can change or delete any of it.' : 'Only your plan, your workouts and your set-up answers.', aloud: notes.length ? `I know ${plural(notes.length, 'thing')} you told me, along with your plan and your workouts. You can see and change all of it in About you.` : 'I know your plan, your workouts and the answers you gave when you set up.', lines: [...notes], links: [{ label: 'About you', to: ['about-you'] }] };
+  const note = /^(please )?(remember|note|keep in mind)( that)?[:,]?\s+(.{3,})/i.exec(said.trim()); if (note) { const words = note[4].charAt(0).toUpperCase() + note[4].slice(1), meant = f.live ? null : aboutThem(f, words, at); if (meant) return meant; return { text: `I’ll keep this: “${words}”`, aloud: 'Okay, I’ll remember that.', remember: words, links: [{ label: 'About you', to: ['about-you'] }] }; }
   if (/\bundo\b|put (it|that) back|take (it|that) back|never ?mind/i.test(said)) return { text: 'Put back.', undo: true };
   if (/diagnos|medicine|medication|blood pressure|surgery|pregnan|what.?s wrong with/i.test(said)) return { text: 'That’s one for your doctor. I can’t answer it safely. I can change your workout around what they tell you.', links: [{ label: 'Body and health', to: ['body'] }] };
   // What happened, always as a log.
@@ -168,17 +183,19 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   if (/stronger|progress|improv|better at|how am i doing/i.test(said)) {
     const id = about ?? f.favorites.find((x) => timesDone(f, x).length > 1) ?? f.sessions[0]?.moves[0]?.id, times = id ? timesDone(f, id) : []; if (times.length < 2) return { text: 'I need two workouts to compare. Ask me again soon.' };
     const first = times.at(-1)!, last = times[0], top = (x: typeof last) => Math.max(...x.sets.map((y) => y.load ?? 0)), up = top(last) - top(first);
-    return { text: up > 0 ? `Your top ${low(nameOf(id!))} is up ${sayLoad({ load: up }, id!, f.profile.units)}. Then and now:` : `${nameOf(id!)}, then and now:`, logs: [first, last].map((x) => ({ name: nameOf(id!), date: x.date, moves: [{ id: id!, sets: x.sets }] })), links: [{ label: 'Open Progress', to: ['progress'] }] };
+    return { text: up > 0 ? `Your top ${low(nameOf(id!))} is up ${sayLoad({ load: up }, id!, f.profile.units)}. Then and now:` : `${nameOf(id!)}, then and now:`, aloud: up > 0 ? `Yes, you are. Your heaviest ${low(nameOf(id!))} has gone up by ${sayLoad({ load: up }, id!, f.profile.units)} since you started.` : `You’ve done ${low(nameOf(id!))} ${times.length} times now. The weight hasn’t gone up, but you keep coming back to it.`, logs: [first, last].map((x) => ({ name: nameOf(id!), date: x.date, moves: [{ id: id!, sets: x.sets }] })), links: [{ label: 'Open Progress', to: ['progress'] }] };
   }
   // How and why.
   if (/how (do|should) i|\bcues?\b|do(ing)? (this|it) (well|right)|am i doing|my form|where should i feel/i.test(said) && about) return { text: `For ${low(nameOf(about))}. I can’t see you, so check these yourself:`, lines: cuesFor(f, about).filter((x) => !x.hidden).map((x) => x.text), links: live ? undefined : [{ label: 'Watch it', to: ['movement', { id: about }] }] };
   if (/\bwhy\b/i.test(said) && f.profile.onHold) return { text: 'One of your health answers means a doctor should say yes before you train. I can’t lift that. Your plan stays here until then.', links: [{ label: 'Body and health', to: ['body'] }] };
-  if (/\bwhy\b/i.test(said) && about) { const m = w?.moves.find((x) => x.id === about); return { text: m?.why ?? movementById[about].everyday }; }
+  if (/\bwhy\b/i.test(said) && about) { const m = w?.moves.find((x) => x.id === about); return { text: m?.why ?? movementById[about].everyday, aloud: sayWhy(about) }; }
   if (/\bshare\b/i.test(said)) return f.sessions.length ? { text: 'You choose the group and see it before it goes.', links: [{ label: 'Share my last workout', to: ['share'] }] } : { text: 'There is no workout to share yet.' };
-  if (/next week/i.test(said)) { const from = addDays(monday(TODAY), 7), list = f.workouts.filter((x) => x.date >= from && x.date < addDays(from, 7)); return list.length ? { text: 'Next week:', lines: list.map((x) => `${longDay(x.date)}: ${x.name}, ${x.minutes} minutes`), links: [{ label: 'Open your plan', to: ['plan'] }] } : { text: 'Nothing is planned for next week yet.' }; }
+  if (/next week/i.test(said)) { const from = addDays(monday(TODAY), 7), list = f.workouts.filter((x) => x.date >= from && x.date < addDays(from, 7)); return list.length ? { text: 'Next week:', aloud: `Next week you have ${and(list.map((x) => `${low(x.name)} on ${longDay(x.date)}`))}.`, lines: list.map((x) => `${longDay(x.date)}: ${x.name}, ${x.minutes} minutes`), links: [{ label: 'Open your plan', to: ['plan'] }] } : { text: 'Nothing is planned for next week yet.' }; }
   if (/what.?s? (is )?(next|in my plan|planned|today)|^next\b|my plan\b/i.test(said) && !/shorter|lighter/i.test(said)) { const next = /next/i.test(said) ? nextWorkout(f) : w; return next ? readPlan(f, next) : { text: 'Nothing is planned yet.' }; }
   // Changes.
   if (f.profile.onHold) return { text: 'I can’t change workouts while they are on hold. A doctor needs to say yes first.', picks: [pick('Why am I on hold?'), pick('What is in my plan?')] };
   if (f.live && live) { const change = during(f, f.live, live, said, at); if (change) return change; } else { const change = planned(f, said, at); if (change) return change; if (/tired|not up (to|for)|worn out/i.test(said)) return { text: 'That happens. What would help today?', picks: [pick('Make today shorter'), pick('Make it lighter'), pick('Move today to tomorrow')] }; }
+  // During a workout a loose remark changes nothing Coach knows. "Remember that …" still does.
+  const heard = f.live ? null : aboutThem(f, said, at); if (heard) return heard;
   return { lost: true, text: soreNames(f).length ? 'I didn’t follow that. I can change your plan around what is sore, or show what you did last time.' : 'I didn’t follow that. I can change your plan, or show what you did last time.', picks: opening(f, at).picks };
 }

@@ -76,7 +76,6 @@ export const spotAt = { neck: [0.47, 0.17], shoulder: [0.43, 0.24], 'upper-back'
 
 export const mini = { tall: 198, radius: 18, pad: 10, title: 15, text: 10.5, button: 24, art: 74 } as const;
 export const week = { day: 46, tall: 74, radius: 14, gap: 5, letter: 22, text: 15 } as const;
-export const signIn = { height: 48, max: 320, radius: 8, fbBlue: '#1877F2', fbWhite: '#FFFFFF', fbLogo: 24, fbText: 17, fbGap: 10, gap: 12, appleRatio: 6, googleRatio: 6 } as const;
 export const wave = { tall: 120, bars: 31, bar: 5, gap: 4, least: 0.05, radius: 3 } as const;
 export const words = { lines: 4.4, least: 92, pad: 14 } as const;
 export const sets = { width: 62, tall: 74, radius: 16 } as const;

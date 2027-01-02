@@ -23,7 +23,7 @@ export type Live = {
 };
 
 export type Cue = { text: string; hidden?: boolean; own?: boolean };
-export type Profile = { name: string; units: 'lb' | 'kg'; /** What they can’t do, can do with help, and would rather not: ids from `limits` in core/care.ts. Ask `answerFor` there, not these lists. */ limits: string[]; helped?: string[]; rather?: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
+export type Profile = { name: string; units: 'lb' | 'kg'; /** What they can’t do, can do with help, and would rather not: ids from `limits` in core/care.ts. Ask `answerFor` there, not these lists. */ limits: string[]; helped?: string[]; rather?: string[]; /** Movements left out for another reason they told Coach, by library id. */ leaveOut?: string[]; /** A health answer that means: see someone first. */ onHold: boolean };
 /** Parts someone can turn off: three on Today, two in a workout. Starting, logging and safety can't be turned off. */
 export type Part = 'group' | 'short-session' | 'body-week' | 'set-by-set' | 'cue-corner';
 export type Prefs = { palette: PaletteId; text: TextSize; calm: boolean; rest: number; spoken: boolean; /** Parts turned off. */ hide: Part[] };
@@ -40,7 +40,7 @@ export type FirstResult = {
   moves: FirstMove[];
   onHold: boolean; /** What they can’t do, can do with help, and would rather not. */ limits?: string[]; helped?: string[]; rather?: string[];
   /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** One of them is new, severe or getting worse, so it waits until someone has looked at it, even when the rest of the plan goes on. */ check?: boolean;
-  /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string;
+  /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string; /** Movements left out for another reason they told Coach, by library id. */ leaveOut?: string[];
   textSize?: TextSize; palette?: PaletteId; /** Pictures hold still. */ calm?: boolean; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
   /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; /** When that day usually starts: "7:30 AM". */ time?: string; moves: FirstMove[] }[];
   /** Where the main plan is done, as it is said: "At home". */ place?: string; /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
