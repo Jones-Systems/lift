@@ -29,6 +29,7 @@ SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
 GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report", "web-api", "web-live")
 WEB_LIVE_TESTS = (
+    "tests/library/library.test.mjs",
     "tests/live-auth.test.mjs",
     "tests/live-build.test.mjs",
     "tests/live-coach.test.mjs",
@@ -263,6 +264,8 @@ def selection(root, requested):
                                  "--test", "--test-concurrency=1", *WEB_LIVE_TESTS], WEB_LIVE_TESTS,
                 root_sources=(f"{API}/{SOURCE_HOOK}", f"{API}/{SOURCE_RESOLVER}"))
         elif group == "app-static":
+            test = "src/api/tests/library.test.cjs"
+            add(group, APP, ["node", "--test", "--test-concurrency=1", test], [test, "src/api/library.ts"])
             test = "scripts/ship-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.json", "app.config.ts", "scripts/ship-config.cjs", "scripts/native-fingerprint.mjs",

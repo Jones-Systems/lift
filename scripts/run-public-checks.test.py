@@ -51,7 +51,7 @@ class PublicChecksTests(unittest.TestCase):
                "tests/credentials/social-web.test.ts", "tests/integration/persistent-test-commerce.test.ts",
                "tests/integration/web-host.test.ts", "tests/integration/form-web-backend-e2e.test.ts",
                "tests/library/routes.test.ts"]
-        live = ["tests/live-auth.test.mjs", "tests/live-build.test.mjs", "tests/live-coach.test.mjs",
+        live = ["tests/library/library.test.mjs", "tests/live-auth.test.mjs", "tests/live-build.test.mjs", "tests/live-coach.test.mjs",
                 "tests/live-studio.test.mjs", "tests/live-workouts.test.mjs", "tests/voice/pcm-capture.test.mjs",
                 "tests/integration/live-journey.test.mjs"]
         hook = "services/api/scripts/integration/source-hook.mjs"
