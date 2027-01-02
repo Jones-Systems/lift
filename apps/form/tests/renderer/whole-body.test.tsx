@@ -1,8 +1,9 @@
 // Body and health: what is sore is left alone and given back, warning signs are never softened, and only being seen opens a hold.
 import 'react-native-gesture-handler/jestSetup';
-import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test, beforeEach } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
+import { Dimensions } from 'react-native';
 import { versions } from '../../src/daylight/versions';
 import { screens } from '../../src/whole/areas';
 import { localStop, type Warning } from '../../src/features/adaptive/safety';
@@ -46,9 +47,13 @@ describe('warning signs', () => {
   });
   test('after a fall: 911 for the head, neck, back or hip, and now for any other pain', () => {
     expect(signById('fall')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /hit your head/, /neck, back or hip/]) expect(first('fall')).toMatch(x);
-    for (const x of [/Call 911 too/, /can’t put weight on it/, /out of shape/, /looked at now/]) expect(rest('fall')).toMatch(x);
+    for (const x of [/Call 911 too/, /can’t put weight on it/, /out of shape/, /anything else hurts/, /don’t feel well/, /get medical help now/]) expect(rest('fall')).toMatch(x);
   });
-  test('none of the three says today, and every sign that needs help now makes everything wait', () => { for (const id of ['swollen', 'numb', 'fall']) expect(signById(id)!.steps.join(' ')).not.toMatch(/today|soon/i); for (const x of signs.filter((y) => y.urgency === 'now' || y.urgency === 'help')) expect([x.id, x.waits]).toEqual([x.id, 'all']); });
+  test('sudden or severe: 911 first, and an emergency room for anything else', () => {
+    expect(signById('severe')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /head, neck, back or belly/, /chest pain/, /trouble breathing/]) expect(first('severe')).toMatch(x);
+    for (const x of [/^Call 911 too/, /weakness/, /less urine/, /fainting/, /confusion/, /emergency room now/, /Don’t drive yourself/, /no safe way there, call 911/]) expect(rest('severe')).toMatch(x);
+  });
+  test('none of the four says today, and every sign that needs help now makes everything wait', () => { for (const id of ['severe', 'swollen', 'numb', 'fall']) expect(signById(id)!.steps.join(' ')).not.toMatch(/today|soon/i); for (const x of signs.filter((y) => y.urgency === 'now' || y.urgency === 'help')) expect([x.id, x.waits]).toEqual([x.id, 'all']); });
   test('say nothing about causes', () => { for (const x of [...signs.flatMap((y) => [y.name, ...y.steps]), ...topics.flatMap((y) => [y.name, y.sub])]) expect(x).not.toMatch(/strain|sprain|tear|arthritis|diagnos|—/i); });
 });
 
@@ -180,7 +185,7 @@ describe('every moment has an address', () => {
 
 describe('the headings, in the shared app and in every version', () => {
   const own = { ...screens }, apps = ['shared', ...Object.keys(versions)];
-  afterEach(() => { Object.assign(screens, own); });
+  const sizes = { window: Dimensions.get('window'), screen: Dimensions.get('screen') }; afterEach(() => { Object.assign(screens, own); Dimensions.set(sizes); });
   const show = async (app: string, at: string, p: Record<string, string> = {}, change = (f: Facts) => f) => {
     const version = versions[app], start = () => { const s = launch(at, undefined, false, p); return { ...s, ...change(s) }; };
     if (version) Object.assign(screens, version.screens); await render(version ? <Host version={version} start={start} /> : <WholeApp start={start} />);
@@ -190,10 +195,30 @@ describe('the headings, in the shared app and in every version', () => {
     await show(app, 'get-help'); for (const id of ['severe', 'numb', 'swollen', 'fall', 'sharp', 'worse', 'night']) expect(screen.getAllByTestId(`help-${id}`, hidden).length).toBeGreaterThan(0);
     expect(words()).toMatch(/See someone soon/); expect(words()).not.toMatch(/See someone today/);
   });
-  test.each(apps.flatMap((app) => ['swollen', 'fall', 'numb', 'sharp'].map((id) => [app, id] as const)))('%s: a spot with "%s" says how soon', async (app, id) => {
+  test.each(apps.flatMap((app) => ['severe', 'swollen', 'fall', 'numb', 'sharp'].map((id) => [app, id] as const)))('%s: a spot with "%s" says how soon', async (app, id) => {
     const spot = knee({ feel: 'wait', signs: [id] }); await show(app, 'spot', { spot: 'sample-knee' }, (f) => addSpot(f, spot)); expect(words().toLowerCase()).toContain(urgencyTitle[signById(id)!.urgency].toLowerCase()); expect(words()).not.toMatch(/see someone about/i);
   });
-  test.each(apps.flatMap((app) => ['swollen', 'fall', 'numb'].map((id) => [app, id] as const)))('%s: picking "%s" leads to the Call button, with workouts put away', async (app, id) => {
-    await show(app, 'sore', { place: 'knee' }); await fireEvent.press(screen.getByTestId(`sign-${id}`)); await fireEvent.press(screen.getByTestId('sore-next')); expect(screen.getAllByTestId('help-now').length).toBeGreaterThan(0); expect(screen.getAllByTestId('call').length).toBeGreaterThan(0); expect(words()).toContain('Call 911 if');
+  test.each(apps.flatMap((app) => ['severe', 'swollen', 'fall', 'numb'].map((id) => [app, id] as const)))('%s: picking "%s" leads to the Call button, with workouts put away', async (app, id) => {
+    await show(app, 'sore', { place: 'knee' }); await fireEvent.press(screen.getByTestId(`sign-${id}`)); await fireEvent.press(screen.getByTestId('sore-next')); expect(screen.getAllByTestId('help-now').length).toBeGreaterThan(0); expect(screen.getAllByTestId('call').length).toBeGreaterThan(0); expect(words()).toMatch(/Call 911 (if|for)/);
+  });
+  test.each(apps)('%s: a sign Coach opened by itself still leads to all the signs', async (app) => {
+    await show(app, 'get-help', { sign: 'swollen' }); expect(screen.getAllByTestId('call', hidden).length).toBeGreaterThan(0); const list = screen.queryByTestId('all-signs'); if (!list) return;
+    await fireEvent.press(list); expect(screen.getAllByTestId('help-severe').length).toBeGreaterThan(0);
+  });
+
+  // On the smallest phone with large text, and with large text on any phone, the button comes before the words. Two versions keep it at the foot, always in view.
+  describe.each<[string, number, number, number]>([['the smallest phone', 320, 568, 1], ['the smallest phone with large text', 320, 568, 2], ['large text', 402, 874, 2]])('on %s', (_size, width, height, fontScale) => {
+    beforeEach(() => { const phone = { width, height, scale: 2, fontScale }; Dimensions.set({ window: phone, screen: phone }); });
+    test.each(apps.flatMap((app) => ['the list', 'severe', 'swollen', 'numb', 'fall'].map((page) => [app, page] as const)))('%s: Call 911 is in view before the words of %s', async (app, page) => {
+      const list = page === 'the list', first = list ? /Chest pain, pressure or tightness/ : /Call 911 (if|for) [a-z]/; await show(app, 'get-help', list ? {} : { sign: page }); const all = words().replace(/"accessibilityLabel":"[^"]*"/g, ''), call = all.indexOf('"testID":"call"'), said = all.search(first); expect([call > 0, said > 0]).toEqual([true, true]); if (!['words', 'stage'].includes(app)) expect(call).toBeLessThan(said);
+    });
+  });
+  test('nothing lies over when to get help: the round Coach button stays away there, and is back on the next page', async () => {
+    await show('shared', 'get-help'); expect(screen.queryByTestId('coach-button', hidden)).toBeNull(); await cleanup(); await show('shared', 'body'); expect(screen.getByTestId('coach-button')).toBeTruthy();
+  });
+  test('on the smallest phone with large text, the body is there to point at before any button', async () => {
+    const phone = { width: 320, height: 568, scale: 2, fontScale: 2 }; Dimensions.set({ window: phone, screen: phone });
+    await show('shared', 'sore'); expect(screen.queryByTestId('sore-next', hidden)).toBeNull(); const all = words(); expect(all.indexOf('"testID":"figure"')).toBeLessThan(all.indexOf('Tap the spot on the body'));
+    await fireEvent.press(screen.getByTestId('by-name')); await fireEvent.press(screen.getByTestId('place-knee')); expect(screen.getByTestId('sore-next')).toBeTruthy();
   });
 });
