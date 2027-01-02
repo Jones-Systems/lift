@@ -18,9 +18,11 @@ export const cornerOf = (w: number) => (w < k.tight ? k.cornerSmall : k.corner),
 function stand(room: Room, x: number, floor: number, tall: number, o = 1): Place {
   const meter = boxOf(room.w).h / k.metersHigh, s = tall / (k.person * meter), middle = floor - k.aim * meter * s; return { x, y: middle, s, o, cx: x, cy: floor - tall * 0.52, r: Math.min(tall * k.disc, room.w * k.discMost) };
 }
+/** With large words: the line the person stands on, above the words. */
+export const roomyFloorOf = (h: number) => h * (h < k.low ? k.roomyFloor : k.roomyLower);
 export function placeOf(lay: Lay, beat: Beat, room: Room): Place {
   const { w, h, head, foot, roomy } = room, all = h - head - foot, floor = h - foot - k.toes, gone = (p: Place) => ({ ...p, o: 0 });
-  if (roomy) { const p = stand(room, w / 2, h * k.roomyFloor, h * k.roomyTall); return lay === 'pair' ? { ...p, x: w * k.pairLeft, cx: w * k.pairLeft } : ['corner', 'words', 'time'].includes(lay) ? gone(p) : p; }
+  if (roomy) { const p = stand(room, w / 2, roomyFloorOf(h), h * (h < k.low ? k.roomyTall : k.roomyTaller)); return lay === 'pair' ? { ...p, x: w * k.pairLeft, cx: w * k.pairLeft } : ['corner', 'words', 'time'].includes(lay) ? gone(p) : p; }
   const side = cornerOf(w), corner = stand(room, w - side / 2 - k.cornerIn, head + side * 0.94, side * 0.9), paper = paperOf(room);
   switch (lay) {
     case 'left': return stand(room, w * k.leftAt, floor, all * k.full);
@@ -41,7 +43,7 @@ export const between = (a: Place, b: Place, t: number): Place => Object.fromEntr
 export function wordsOf(lay: Lay, room: Room, gutter: number): { top: number; left: number; right: number; bottom: number; sheet?: boolean } {
   const { w, h, head, foot, roomy } = room;
   const full = { top: head, left: gutter, right: gutter, bottom: foot };
-  if (roomy) return ['corner', 'words', 'time'].includes(lay) ? full : { ...full, top: h * k.roomyFloor + k.toes };
+  if (roomy) return ['corner', 'words', 'time'].includes(lay) ? full : { ...full, top: roomyFloorOf(h) + k.toes };
   if (lay === 'left') return { ...full, left: w * k.leftWords, right: gutter - 4 }; if (lay === 'right') return { ...full, right: w * (1 - k.rightWords) }; if (lay === 'end') return { ...full, right: w * (1 - k.endWords) };
   return lay === 'close' || lay === 'stage' ? { ...full, top: paperOf(room), sheet: true } : full;
 }

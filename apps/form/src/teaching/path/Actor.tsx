@@ -77,7 +77,8 @@ export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, view, solo, t
   // The second layer is ready before it is needed: the same person, without the thing that is leaving or arriving.
   useEffect(() => { const timer = setTimeout(() => setReady(true), 1400); return () => clearTimeout(timer); }, []);
   const goal = to ? angleOf(to) : 0, angle = to ? mix(now.turned, goal, ease(t, 0.1, 1)) : turn.value; useEffect(() => { if (to) turn.set(angle); }, [angle, to, turn]); useRedraw(turn.watch);
-  const late = t >= 0.5, item = way ? (late ? way.to : way.from) : itemFor(beat.move), phase = way ? way.at(t) : now.phase, leaves = way && !way.same, alone = leaves ? (late ? (way.has ? ease(t, 0.58, 0.97) : 0) : way.had ? 1 - ease(t, 0.1, 0.44) : 0) : 1, under = !!leaves && t > 0.05;
+  const late = t >= 0.5, item = way ? (late ? way.to : way.from) : itemFor(beat.move), phase = way ? way.at(t) : now.phase, leaves = way && !way.same, alone = leaves ? (late ? (way.has ? ease(t, 0.58, 0.97) : Number(t > k.hands)) : way.had ? 1 - ease(t, 0.1, 0.44) : Number(t < 1 - k.hands)) : 1, under = !!leaves && t > 0.05;
+  // With nothing beside the person, both drawings show the same pose, and one takes over from the other before it goes: somebody is always there.
   const pose = way ? way.pose(t) : poseOf(beat.move, now.phase), at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, hot = (late && to ? to : beat).warm ? 1 : 0;
   return <View testID={testID} style={{ width: w, height: h }} {...(turns ? handlers : null)}>
     <View style={StyleSheet.absoluteFill}>

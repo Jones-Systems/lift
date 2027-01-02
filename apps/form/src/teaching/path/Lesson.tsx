@@ -17,7 +17,7 @@ import { isDone, nextLesson, sayOften, useLessons } from '../core/keep';
 import { lessonOf } from '../core/lessons';
 import { Actor, keyOf, useActor, type Beat } from './Actor';
 import { dayOf, easierBeat, fitsTogether, nameFor, noteBefore, sayNote, sayWhen, start, stopsOf, type Stop } from './course';
-import { between, boxOf, paperOf, placeOf, placeTwo, wordsOf, type Place, type Room } from './places';
+import { between, boxOf, paperOf, roomyFloorOf, placeOf, placeTwo, wordsOf, type Place, type Room } from './places';
 import { Time } from './Time';
 import { k, sizes } from './tokens';
 
@@ -54,12 +54,12 @@ export function LessonPage({ p }: { p: Params }) {
 
   const [rolled, setRolled] = useState(0); useEffect(() => setRolled(0), [shown]);
   /* ---------------- where everything is ---------------- */
-  const foot = spot.bottom + size.button + space.s12 + space.s4, room: Room = { w, h: height, head: short ? k.headShort : k.head, foot, roomy }, box = boxOf(w), t = a.now.t;
+  const foot = spot.bottom + size.button + space.s12 + space.s4 + (roomy ? k.roomyFoot : 0), room: Room = { w, h: height, head: short ? k.headShort : k.head, foot, roomy }, box = boxOf(w), t = a.now.t;
   const ahead = move ? stops[move.to] : null, placed = placeOf(stops[move?.from ?? i].lay, beatOf(stops[move?.from ?? i]), room), place = ahead && !calm ? between(placed, placeOf(ahead.lay, beatOf(ahead), room), ease(t, 0.04, 0.96)) : placed;
   // The second of two comes in while the first makes room. It is ready one step early, so nobody waits.
   const pair = [ahead, stop, stops[i + 1]].find((x) => x?.two), beside = pair?.two ? placeTwo(pair.two[1], room) : null, pairSeen = !pair ? 0 : ahead === pair ? (calm ? 1 : ease(t, 0.5, 1)) : stop === pair ? (ahead && !calm ? 1 - ease(t, 0, 0.5) : 1) : 0;
   // On a small phone the small person goes up with the words they stand beside.
-  if (on.lay === 'corner' && !move) { place.y -= rolled; place.cy -= rolled; }
+  if (on.lay === 'corner' && !move) { place.y -= rolled; place.cy -= rolled; place.o *= Math.max(0, 1 - rolled / k.fades); }
   const words = wordsOf(on.lay, room, size.gutter), sheetAt = (x: Stop | null) => (x && wordsOf(x.lay, room, 0).sheet ? 1 : 0), sheet = ahead && !calm ? mix(sheetAt(stops[move!.from]), sheetAt(ahead), ease(t, 0.1, 0.9)) : sheetAt(stop), sheetTop = paperOf(room);
   const tint = (x: Stop) => (palette === 'day' ? toneOf(x, stops) : x.kind === 'try' || x.kind === 'care' ? c.page : c.stage);
 
@@ -96,12 +96,12 @@ export function LessonPage({ p }: { p: Params }) {
       {pair?.two && beside ? <View pointerEvents="none" style={[styles.person, { opacity: pairSeen, transform: [{ translateX: beside.x - box.w / 2 + (1 - pairSeen) * k.slip }, { translateY: beside.y - box.h / 2 }, { scale: beside.s }] }]}><Second key={pair.id} beat={pair.two[1]} box={box} at={beside} w={w} playing={playing && spot.showing && pairSeen > 0} label={pair.two[1].word} /></View> : null}
     </View>
     {sheet > 0.01 ? <View pointerEvents="none" style={[styles.sheet, { top: sheetTop, transform: [{ translateY: (1 - sheet) * (height - sheetTop + open.curve) }] }]}><View style={styles.edge}><Curve /></View></View> : null}
-    {on.two && !move ? on.two.map((x, n) => <View key={x.word} pointerEvents="none" style={[styles.two, { left: w * (n ? k.pairRight : k.pairLeft), top: roomy ? height * k.roomyFloor + k.toes : room.head + (height - room.head - foot) * k.pairFloor + k.toes }]}><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={1.4} style={styles.middle}>{x.word}</Txt></View>) : null}
+    {on.two && !move ? on.two.map((x, n) => <View key={x.word} pointerEvents="none" style={[styles.two, { left: w * (n ? k.pairRight : k.pairLeft), top: roomy ? roomyFloorOf(height) + k.toes : room.head + (height - room.head - foot) * k.pairFloor + k.toes }]}><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={1.4} style={styles.middle}>{x.word}</Txt></View>) : null}
     <View pointerEvents="box-none" style={[styles.top, { top: spot.top - space.s4 }]}>
       <View accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${shown + 1} of ${stops.length}`} style={styles.bits}>{stops.map((x, n) => <View key={x.id} style={[styles.bit, n <= shown && styles.bitOn]} />)}</View>
       <View style={styles.glass}><IconButton icon="x" label={finished ? 'Close' : 'Leave. Your place is kept'} testID="lesson-close" bare onPress={finished ? close : leave} /></View>
     </View>
-    <View testID="lesson-words" pointerEvents={free(on.kind) && !roomy ? 'box-none' : 'auto'} style={[styles.words, { top: words.top + (on.two && roomy ? space.s40 : 0), left: words.left, right: words.right, bottom: words.bottom + (links ? size.target + space.s4 : 0) }]} {...(free(on.kind) ? swipe.panHandlers : null)}>
+    <View testID="lesson-words" pointerEvents={free(on.kind) && !roomy ? 'box-none' : 'auto'} style={[styles.words, { top: words.top + (on.two && roomy ? space.s40 : 0), left: words.left, right: words.right, bottom: words.bottom + (links && !roomy ? size.target + space.s4 : 0) }]} {...(free(on.kind) ? swipe.panHandlers : null)}>
       <ScrollView ref={scroll} testID="lesson-scroll" showsVerticalScrollIndicator={false} scrollEnabled={more} style={styles.scroll} scrollEventThrottle={32} onLayout={(e) => { const view = Math.round(e.nativeEvent.layout.height); setRead((was) => ({ ...was, view })); }} onContentSizeChange={(_, all) => setRead((was) => ({ ...was, all: Math.round(all) }))} onScroll={(e) => { const { contentOffset: at, contentSize: all, layoutMeasurement: view } = e.nativeEvent; if (on.lay === 'corner') setRolled(at.y); if (at.y + view.height >= all.height - space.s16 && read.at !== key) setRead((was) => ({ ...was, at: key })); }} contentContainerStyle={styles.scrolled}>
         <View key={on.id} accessibilityLiveRegion="polite" style={[styles.said, apart && styles.apart, { opacity: part, transform: [{ translateX: slip }] }]}>
           {on.kind === 'try' ? <><View style={styles.said}><View style={roomy ? styles.said : styles.corner}>{header(easy ? 'The easier way' : again ? 'Try it again' : 'Now you')}<Txt>{easy ? l.easier : l.doThis}</Txt></View>{key2}{hurt ? <Txt role="bodyStrong">Leave it there for today. Nothing was marked as done.</Txt> : null}<View style={styles.notice}><Txt role="bodyStrong" tone="action">Notice</Txt><Txt role="sectionTitle">{l.notice}</Txt></View></View><StopLine lesson={l} /></>
@@ -111,11 +111,12 @@ export function LessonPage({ p }: { p: Params }) {
                   : on.kind === 'then' ? <><Txt role="bodyStrong" tone="action">{then ? `On ${longDay(then.date)}, ${dayOf(then.date)}, you noticed` : 'From the last time'}</Txt>{header(then ? sayNote(l, then) : l.title, 'sectionTitle')}<Txt>{l.remember}</Txt></>
                     : on.kind === 'point' ? <>{header(l.title, on.lay === 'time' ? 'pageTitle' : 'exerciseTitle')}{key2}{on.time ? <Time show={on.time} w={wordsWide} h={short ? k.timeShort : k.time} /> : null}<Txt role={on.time && !roomy ? 'sectionTitle' : 'body'}>{on.words}</Txt></>
                       : <>{on.kicker ? <Txt role="bodyStrong" tone="action">{on.kicker}</Txt> : null}<Txt role={asks ? (narrowed || narrow || roomy ? 'sectionTitle' : 'exerciseTitle') : role} accessibilityRole="header">{asks ? on.look!.ask : on.words}</Txt>{key2}{on.time ? <Time show={on.time} w={wordsWide} h={short ? k.timeShort : k.time} /> : null}</>}
+          {roomy ? links : null}
         </View>
       </ScrollView>
     </View>
     {calm || !moves ? null : <View pointerEvents="box-none" style={[styles.hold, on.lay === 'right' ? styles.holdLeft : styles.holdRight, { bottom: words.sheet ? height - sheetTop + space.s24 : foot + space.s8 }]}><View style={styles.glass}><IconButton bare icon={playing ? 'pause' : 'play'} label={playing ? 'Hold the person still' : 'Let the person move'} testID="hold" onPress={() => setPlaying(!playing)} /></View></View>}
-    <View pointerEvents="box-none" style={[styles.foot, { paddingBottom: spot.bottom }]}>{links}<View style={styles.beside}>{shown > 0 && on.kind !== 'end' ? <Tap testID="back" label="Back a step" onPress={() => goTo((move?.to ?? i) - 1)} style={styles.round}><Icon name="chevron-left" /></Tap> : null}{main}</View></View>
+    <View pointerEvents="box-none" style={[styles.foot, { paddingBottom: spot.bottom }]}>{roomy ? null : links}<View style={styles.beside}>{shown > 0 && on.kind !== 'end' ? <Tap testID="back" label="Back a step" onPress={() => goTo((move?.to ?? i) - 1)} style={styles.round}><Icon name="chevron-left" /></Tap> : null}{main}</View></View>
   </View>;
 }
 const idOf = (words: string) => words.replace(/\W+/g, '-').toLowerCase();
@@ -144,7 +145,7 @@ const useStyles = makeStyles(({ c, narrow }) => ({
   top: { position: 'absolute', left: size.gutter, right: space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s16 }, bits: { flex: 1, flexDirection: 'row', gap: space.s4 }, bit: { flex: 1, ...sizes.bit, backgroundColor: c.stageDeep }, bitOn: { backgroundColor: c.action }, glass: { borderRadius: size.target, backgroundColor: c.panel }, hold: { position: 'absolute' }, holdLeft: { left: space.s12 }, holdRight: { right: space.s12 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.page }, edge: { position: 'absolute', left: 0, right: 0, top: -open.curve + 1, height: open.curve }, two: { position: 'absolute', ...sizes.two },
   words: { position: 'absolute' }, scroll: { flexGrow: 1, flexShrink: 1 }, scrolled: { paddingBottom: space.s8, flexGrow: 1 }, said: { gap: space.s12 }, apart: { flexGrow: 1, justifyContent: 'space-between' }, corner: { ...(narrow ? sizes.cornerSmall : sizes.corner), gap: space.s8 }, notice: { gap: space.s2 },
-  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: size.gutter, gap: space.s4 }, beside: { flexDirection: 'row', gap: space.s12 }, round: { ...sizes.round, ...sizes.edge, borderColor: c.line, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, links: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -space.s8, minHeight: size.target },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: size.gutter, gap: space.s4 }, beside: { flexDirection: 'row', gap: space.s12 }, round: { ...sizes.round, ...sizes.edge, borderColor: c.line, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginHorizontal: -space.s8, minHeight: size.target },
   side: { flex: 1, gap: space.s8 }, picks: { gap: space.s8 }, pick: { ...sizes.answer, paddingHorizontal: space.s12, paddingVertical: space.s8, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, picked: { backgroundColor: c.action },
   noted: { gap: space.s4 }, often: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: size.buttonSmall },
 }));

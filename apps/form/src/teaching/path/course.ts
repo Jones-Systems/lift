@@ -42,7 +42,7 @@ export type Look = { ask: string; answers: readonly string[] };
 export type Lay = 'close' | 'stage' | 'left' | 'right' | 'above' | 'pair' | 'corner' | 'words' | 'time' | 'end';
 export type Two = readonly [Beat & { word: string }, Beat & { word: string }];
 export type Stop = { id: string; kind: 'look' | 'point' | 'step' | 'then' | 'care' | 'try' | 'noticed' | 'end'; lay: Lay; kicker?: string; words: string; beat: Beat; /** An easy question first. It has no score. */ look?: Look; /** What the drawing of time shows. */ time?: 'gap' | 'years'; two?: Two; /** What the button says, when it is more than Next. */ next?: string };
-const WIDE = /^(squat-side|squat-half|ankle-squat|hip-bend|hip-held|goblet|dumbbell-hinge|side-wall|.*push-)/;
+const WIDE = /^(squat-side|squat-half|squat-chair|ankle-squat|hip-bend|hip-held|goblet|dumbbell-hinge|side-wall|.*push-)/;
 const layOf = (b: Beat, turn = 0): Lay => { if (b.near) return 'close'; if (WIDE.test(b.move)) return 'above'; const prop = propOf(b.move); return prop === 'wall' ? 'right' : prop ? 'left' : turn % 2 ? 'left' : 'right'; };
 
 type Part = { beat: Beat; words?: string; look?: Look };
@@ -71,7 +71,7 @@ const shown: Partial<Record<LessonId, { point?: Beat; steps?: readonly (Beat | n
   hinge: { point: { move: 'hip-bend', marks: [bare(hip)] }, steps: [null, { move: 'hip-held', near: { at: 'hip', by: 1.6 }, marks: [bare(hip)] }, null], easier: { move: 'sit-fold', marks: [bare(hip)] } },
   lineup: { steps: [{ ...TALL, view: 18, near: { at: 'hip', by: 1.9 }, marks: [bare(hip)] }, null, { move: 'squat-front', marks: both({ kind: 'line', through: ['knee', 'toe'] }) }], easier: { move: 'sit-taller' } },
   balance: { steps: [{ move: 'line-held', hold: 0.47, near: { at: 'grip', by: 1.8 }, marks: both({ kind: 'ring', at: 'grip' }) }, { move: 'line-held', hold: 0.47, view: 40 }, { move: 'side-foot', near: { at: 'ankle', by: 1.8 }, marks: turns('ankle') }, null] },
-  shoulders: { steps: [null, { move: 'arms-slide', near: { at: 'shoulder', by: 1.9 }, marks: [{ kind: 'ring', at: 'shoulder' }] }, null], easier: { move: 'arm-lift', marks: turns('grip') } }, pushup: { steps: [{ move: 'wall-push-up', hold: 0.03 }, null, { move: 'wall-push-up', near: { at: 'elbow', by: 1.5 }, marks: [{ kind: 'ring', at: 'elbow' }] }, null], two: 3, easier: { move: 'push-less' } }, 'side-hold': { steps: [null, { move: 'side-wall', marks: [{ kind: 'line', through: ['head', 'hip', 'ankle'] }] }, { move: 'side-wall', near: { at: 'elbow', side: 'left', by: 1.7 }, marks: [{ kind: 'ring', at: 'elbow', side: 'left' }] }], easier: { move: 'side-less' } },
+  shoulders: { steps: [null, { move: 'arms-slide', near: { at: 'shoulder', by: 1.9 }, marks: [{ kind: 'ring', at: 'shoulder' }] }, null], easier: { move: 'arm-lift', marks: turns('grip') } }, pushup: { steps: [{ move: 'wall-push-up', hold: 0.03 }, null, { move: 'wall-push-up', near: { at: 'elbow', by: 1.5 }, marks: [{ kind: 'ring', at: 'elbow' }] }, null], two: 3, easier: { move: 'push-less' } }, 'side-hold': { steps: [null, null, { move: 'side-wall', near: { at: 'shoulder', side: 'left', by: 1.7 } }], easier: { move: 'side-less' } },
 };
 const before = (l: Lesson) => lessons[lessons.findIndex((x) => x.id === l.id) - 1] as Lesson | undefined;
 /** Every step, in order. `again` is the short look after four weeks. */
