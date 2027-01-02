@@ -39,8 +39,10 @@ function Under({ live }: { live: Live }) {
   const { s, set, go, hush, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy, scale } = useLook(), [kept, keep] = useKept();
   const held = !!s.nav.sheet || s.nav.coach, paused = live.pausedAt !== null, now = useNow(showing && !paused), away = live.pausedAt ?? now, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], slot = `${m.key}-${live.set}`, count = setsDone(live);
 
-  // Coming back from a pause, by any way, starts both clocks again.
-  useEffect(() => { if (showing && !held && paused) set((f) => resume(f, Date.now())); }, [showing, held, paused, set]);
+  // Coming back from a pause, by any way, starts both clocks again. A new one that comes while nothing covers the
+  // workout was asked for out loud, so it opens the pause sheet as the button does. Undo can bring an old pause back, and that one is over.
+  const facing = showing && !held, { pausedAt } = live, ran = useRef(false), met = useRef(new Set<number>());
+  useEffect(() => { if (pausedAt !== null) { if (facing) { if (ran.current && !met.current.has(pausedAt)) go('pause'); else set((f) => resume(f, Date.now())); } met.current.add(pausedAt); } ran.current = facing && pausedAt === null; }, [facing, pausedAt, go, set]);
   // A rest that has run out moves on by itself. Nothing is logged for anyone.
   const over = live.phase === 'rest' && live.restEnds !== null && !paused && now >= live.restEnds;
   useEffect(() => { if (over && !held) { haptic('medium'); set(endRest); } }, [over, held, set]);

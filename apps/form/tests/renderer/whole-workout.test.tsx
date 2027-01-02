@@ -106,10 +106,15 @@ describe('live coaching on the workout screen', () => {
     await open('workout', 'live-slow'); await wait(500); expect(words('call-out')).toEqual(['Down']); await wait(1500); expect(words('call-out')).toEqual(['Up']); await tap('log'); expect(here('call-out')).toBeNull(); await cleanup();
     await open('workout', 'countdown'); await wait(750); expect(words('call-out')[0]).toBe(number('hold-clock')); expect(here('live-talk')).toBeNull(); await tap('pause'); await tap('resume'); expect(here('call-out')).toBeNull(); expect(here('hold-clock')).toBeNull();
   });
+  const hear = async (words: string) => { heardNext = words; await tap('live-talk'); await wait(1500); await tap('live-talk'); heardNext = null; };
   test('what is said out loud uses this screen’s own ways, and a logged set can be undone', async () => {
-    const hear = async (words: string) => { heardNext = words; await tap('live-talk'); await wait(1500); await tap('live-talk'); heardNext = null; };
     await open('workout', 'live-hold-wait'); await hear('Done'); expect(screen.getByTestId('stage-rest')).toBeTruthy(); await tap('undo'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); await hear('Count with me'); expect(screen.getByTestId('pace-stop')).toBeTruthy(); await tap('pace-stop'); expect(here('call-out')).toBeNull();
-    await cleanup(); await open('workout', 'live-warm-up'); await hear('Ready'); expect(here('skip-warm-up')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy();
+  });
+  test('a pause asked for out loud holds the workout until they go on, and finishing early opens the choices', async () => {
+    await open('workout', 'live-hold-wait'); await hear('Pause'); expect(screen.getByTestId('pause-sheet')).toBeTruthy(); await tap('resume'); expect(here('pause-sheet')).toBeNull(); expect(screen.getByTestId('live-talk')).toBeTruthy(); await hear('Finish early'); expect(screen.getByTestId('change-sheet')).toBeTruthy();
+  });
+  test('ready ends the warm-up', async () => {
+    await open('workout', 'live-warm-up'); await hear('Ready'); expect(here('skip-warm-up')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy();
   });
   test('when the hour is up the workout carries on, and its message can be put away', async () => { await open('workout', 'live-over'); expect(line()).toContain('carries on'); expect(here('live-talk')).toBeNull(); await tap('live-close'); expect(here('live-band')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy(); });
   test('ends from its own sheet, and says the microphone is off', async () => { await open('workout', 'live-always'); await tap('live-more'); await tap('hands-end'); expect(line()).toContain('microphone'); expect(here('live-mute')).toBeNull(); });
