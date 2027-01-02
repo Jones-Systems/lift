@@ -1,7 +1,7 @@
 // The course: what each lesson builds on, the steps it goes through on the one body, and what someone knows so far. The words about
 // bodies are the lessons' own, from `core/words.ts`. Here are only the words that join them.
 import { addDays, daysBetween, longDay, shortDate, sayDay, TODAY } from '../../whole/core/dates';
-import { isDone, lastDone, nextLesson, notesOf, type Kept, type NoteOf } from '../core/keep';
+import { isDone, isHurt, lastDone, nextLesson, notesOf, type Kept, type NoteOf } from '../core/keep';
 import { lessonOf, lessons, lessonsFor, sayAnswer, type Beat as Shown, type Lesson, type LessonId } from '../core/lessons';
 import type { Mark } from '../figure/Teacher';
 import type { Beat, Dot } from './Actor';
@@ -28,7 +28,7 @@ export const buildsOn = (id: LessonId) => on[id];
 /** What a lesson adds to what someone already knows, for the panel and the course page. */
 export const adds = (id: LessonId): string => { const from = on[id]; return from.length > 1 ? `Puts ${list(from.map(nameFor))} together.` : from.length ? `Builds on ${nameFor(from[0])}.` : id === 'ankles' ? 'One part of your squat.' : 'Where it all starts.'; };
 /** What fits together at the end of a lesson. */
-const fits: Partial<Record<LessonId, string>> = { ankles: 'That’s one part of a squat. Your hips are another.', hips: 'Now you have two parts of a squat: ankles that bend and hips that fold.', squat: 'That was your ankles and your hips, working together.', sides: 'You know how your body moves as one. Now you know it as two sides.', 'sides-time': 'Today’s look is one you can come back to.', lineup: 'The same body, all in one line.' };
+const fits: Partial<Record<LessonId, string>> = { ankles: 'That’s one part of a squat. Your hips are another.', hips: 'Now you have two parts of a squat: ankles that bend and hips that fold.', squat: 'That was your ankles and your hips, working together.', sides: 'You know how your body moves as one. Now you know it as two sides.', 'sides-time': 'If a gap is new or growing, get it checked. Don’t wait for the next look.', lineup: 'The same body, standing in more than one good way.' };
 export const fitsTogether = (id: LessonId) => fits[id] ?? null;
 
 /* ---------------- the steps of a lesson ---------------- */
@@ -69,7 +69,7 @@ const shown: Partial<Record<LessonId, { point?: Beat; steps?: readonly (Beat | n
   sides: { point: { ...HEIGHTS, near: { at: 'heel', by: 1.8 } }, steps: [HANDS, LEGS, null], two: 2, easier: { move: 'knee-straight', marks: turns('knee') }, tries: { move: 'side-foot', marks: turns('ankle') } },
   'sides-time': { point: { move: 'side-weight' }, steps: [{ move: 'side-weight' }, HANDS, LEGS], easier: { move: 'foot-press', marks: turns('ankle') }, tries: { move: 'side-weight', marks: turns('ankle') } },
   hinge: { point: { move: 'hip-bend', marks: [bare(hip)] }, steps: [null, { move: 'hip-held', near: { at: 'hip', by: 1.6 }, marks: [bare(hip)] }, null], easier: { move: 'sit-fold', marks: [bare(hip)] } },
-  lineup: { steps: [{ ...TALL, view: 18, near: { at: 'hip', by: 1.9 }, marks: [bare(hip)] }, null, { move: 'squat-front', marks: both({ kind: 'line', through: ['knee', 'toe'] }) }], easier: { move: 'sit-taller' } },
+  lineup: { steps: [{ ...TALL, view: 18, near: { at: 'hip', by: 1.9 }, marks: [bare(hip)] }, null, { move: 'squat-front' }], easier: { move: 'sit-taller' } },
   balance: { steps: [{ move: 'line-held', hold: 0.47, near: { at: 'grip', by: 1.8 }, marks: both({ kind: 'ring', at: 'grip' }) }, { move: 'line-held', hold: 0.47, view: 40 }, { move: 'side-foot', near: { at: 'ankle', by: 1.8 }, marks: turns('ankle') }, null] },
   shoulders: { steps: [null, { move: 'arms-slide', near: { at: 'shoulder', by: 1.9 }, marks: [{ kind: 'ring', at: 'shoulder' }] }, null], easier: { move: 'arm-lift', marks: turns('grip') } }, pushup: { steps: [{ move: 'wall-push-up', hold: 0.03 }, null, { move: 'wall-push-up', near: { at: 'elbow', by: 1.5 }, marks: [{ kind: 'ring', at: 'elbow' }] }, null], two: 3, easier: { move: 'push-less' } }, 'side-hold': { steps: [null, null, { move: 'side-wall', near: { at: 'shoulder', side: 'left', by: 1.7 } }], easier: { move: 'side-less' } },
 };
@@ -95,7 +95,7 @@ export const easierBeat = (l: Lesson): Beat => shown[l.id]?.easier ?? (l.gentler
 /** Everything known so far, on the one body, standing. */
 export function knownBeat(kept: Kept, now?: LessonId): Beat {
   const has = (id: LessonId) => id === now || isDone(kept, id), marks: Dot[] = [];
-  if (now === 'lineup') return { ...TALL, marks: [{ kind: 'line', through: ['head', 'shoulder', 'hip', 'ankle'] }] };
+  if (now === 'lineup') return { ...TALL, marks: [{ kind: 'shape' }] };
   if (now === 'sides' || now === 'sides-time') return { ...TALL, view: 76, marks: both(bare(ankle)) };
   if (has('ankles')) marks.push(bare(ankle)); if (has('hips')) marks.push(bare(hip)); return { ...TALL, marks };
 }
@@ -115,17 +115,17 @@ export function belongsTo(move: string): Lesson[] { const all = lessonsFor(move)
 /** The lesson the panel offers. An old one comes back only when there is something to look at again. */
 export function comesNext(kept: Kept): ReturnType<typeof nextLesson> {
   const next = nextLesson(kept); if (next?.kind !== 'again') return next;
-  const old = lessons.filter((l) => !l.standIn && daysBetween(lastDone(kept, l.id) ?? TODAY, TODAY) >= 28).sort((a, b) => (lastDone(kept, a.id)! < lastDone(kept, b.id)! ? -1 : 1))[0]; return old ? { lesson: old, kind: 'again' } : next;
+  const old = lessons.filter((l) => !l.standIn && !isHurt(kept, l.id) && daysBetween(lastDone(kept, l.id) ?? TODAY, TODAY) >= 28).sort((a, b) => (lastDone(kept, a.id)! < lastDone(kept, b.id)! ? -1 : 1))[0]; return old ? { lesson: old, kind: 'again' } : next;
 }
 /** "You know your ankles and your hips. Next, your squat puts them together." */
 export function sayKnown(kept: Kept): string {
-  const known = (['ankles', 'hips', 'squat', 'sides', 'lineup'] as const).filter((id) => isDone(kept, id)), next = lessons.find((l) => !isDone(kept, l.id));
+  const known = (['ankles', 'hips', 'squat', 'sides', 'lineup'] as const).filter((id) => isDone(kept, id)), next = lessons.find((l) => !isDone(kept, l.id) && !isHurt(kept, l.id));
   const now = known.length ? `You know ${list(known.slice(0, 3).map(nameFor))}.` : 'It builds from your ankles up.'; return !next ? 'You’ve seen every part. Look again at any of them.' : `${now} Next is ${nameFor(next.id)}.`;
 }
 const felt: Partial<Record<LessonId, string>> = { hips: 'turned', sides: 'felt steadier', 'sides-time': 'felt easier' };
-const saw: Partial<Record<LessonId, Record<string, string>>> = { squat: { yes: 'Your heels stayed down', little: 'Your heels lifted a little', unsure: 'You weren’t sure about your heels' }, 'effort-or-pain': { work: 'You felt muscles working', little: 'You didn’t feel much' }, lineup: { lot: 'You could change it a lot', little: 'You could change it a little', none: 'You couldn’t change it much' },
-  'good-form': { yes: 'The third felt as smooth as the first', almost: 'The third felt almost as smooth', no: 'The third didn’t feel as smooth yet' }, hinge: { yes: 'Your hips went back more than down', down: 'Your hips went more down', unsure: 'You weren’t sure about your hips' }, balance: { yes: 'You felt your ankle making small movements', little: 'You felt your ankle move a little', no: 'You didn’t feel your ankle move' },
-  shoulders: { yes: 'You felt your shoulder blades move', little: 'You felt your shoulder blades move a little', no: 'You didn’t feel your shoulder blades move yet' }, pushup: { yes: 'Your head and hips arrived together', most: 'Your head and hips arrived together most of the time', no: 'Your head and hips didn’t arrive together yet' }, 'side-hold': { arm: 'Your arm tired first', waist: 'Your waist tired first', hip: 'Your hip tired first', none: 'Nothing tired' } };
+const saw: Partial<Record<LessonId, Record<string, string>>> = { squat: { yes: 'Your heels stayed down', little: 'Your heels lifted a little', unsure: 'You weren’t sure about your heels' }, 'effort-or-pain': { work: 'You felt muscles working', little: 'You didn’t feel much' }, lineup: { lot: 'You could change it a lot', little: 'You could change it a little', none: 'It didn’t change much' },
+  'good-form': { yes: 'The third felt as smooth as the first', almost: 'The third felt almost as smooth', no: 'The third didn’t feel as smooth yet' }, hinge: { yes: 'Your hips went back more than down', down: 'Your hips went down more than back', unsure: 'You weren’t sure about your hips' }, balance: { yes: 'You felt your ankle making small movements', little: 'You felt your ankle move a little', no: 'You didn’t feel your ankle move' },
+  shoulders: { yes: 'You felt your shoulder blades move', little: 'You felt your shoulder blades move a little', no: 'You didn’t feel your shoulder blades move yet' }, pushup: { yes: 'Your head and hips arrived together', most: 'Your head and hips arrived together most of the time', no: 'Your head and hips didn’t arrive together yet' }, 'side-hold': { arm: 'Your arm tired first', waist: 'Your waist tired first', hip: 'Your hip tired first', none: 'Nothing got tired' } };
 const sayOne = (l: Lesson, id: string) => { const how = felt[l.id]; return saw[l.id]?.[id] ?? (how && id === 'same' ? `Both sides ${how === 'turned' ? 'turned' : 'felt'} about the same` : how && (id === 'right' || id === 'left') ? `Your ${id} side ${how === 'turned' ? 'turned more easily' : how}` : sayAnswer(l, id)); };
 /** What someone noticed, as they said it. */
 export function sayNote(l: Lesson, n: NoteOf): string { return n.onRight || n.onLeft ? [n.onRight && `Right, ${sayAnswer(l, n.onRight).toLowerCase()}`, n.onLeft && `Left, ${sayAnswer(l, n.onLeft).toLowerCase()}`].filter(Boolean).join('. ') : n.answer ? sayOne(l, n.answer) : ''; }

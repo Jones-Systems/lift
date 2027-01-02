@@ -15,13 +15,13 @@ import { Cues } from '../../daylight/open/Movement';
 import { partsOf, Round, SetDots, useStage } from '../../daylight/open/parts';
 import { SAFE, sizes } from '../../daylight/open/tokens';
 import { useSpot } from '../../whole/place';
-import { notesOf, useLessons } from '../core/keep';
+import { isHurt, notesOf, useLessons } from '../core/keep';
 import { lessonsFor } from '../core/lessons';
 import { sayNote } from './say';
 import { k } from './tokens';
 
 export function Movement({ p }: { p: Params }) {
-  const { s, go, set } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), spot = useSpot(), h = useStage(k.move), m = movementById[p.id] ?? movementById['goblet-squat'], done = useMemo(() => timesDone(s, m.id), [m.id, s]), star = s.favorites.includes(m.id), answer = answerFor(s, m.id), last = done[0], { open, kept } = useLessons(), lesson = lessonsFor(m.id)[0], noted = lesson && notesOf(kept, lesson.id)[0], side = (to: { id: string } | undefined, word: string) => (to && movementById[to.id] ? <Tap testID={word.toLowerCase()} label={`${word}: ${nameOf(to.id)}`} onPress={() => go('movement', { id: to.id })} style={styles.step}><Round id={to.id} small playing /><View style={styles.grow}><Txt role="meta" tone="action">{word}</Txt><Txt role="bodyStrong">{nameOf(to.id)}</Txt></View></Tap> : null);
+  const { s, go, set } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), spot = useSpot(), h = useStage(k.move), m = movementById[p.id] ?? movementById['goblet-squat'], done = useMemo(() => timesDone(s, m.id), [m.id, s]), star = s.favorites.includes(m.id), answer = answerFor(s, m.id), last = done[0], { open, kept } = useLessons(), lesson = lessonsFor(m.id).find((x) => !isHurt(kept, x.id)), noted = lesson && notesOf(kept, lesson.id)[0], side = (to: { id: string } | undefined, word: string) => (to && movementById[to.id] ? <Tap testID={word.toLowerCase()} label={`${word}: ${nameOf(to.id)}`} onPress={() => go('movement', { id: to.id })} style={styles.step}><Round id={to.id} small playing /><View style={styles.grow}><Txt role="meta" tone="action">{word}</Txt><Txt role="bodyStrong">{nameOf(to.id)}</Txt></View></Tap> : null);
   return <Leads testID="movement" mat={{ id: m.id, h, top: SAFE.top, tags: true, head: sizes.glass.height }} onMat={<View style={styles.star}><Glass icon="star" on={star} label={star ? 'One of your favorites. Take it out' : 'Make it a favorite'} testID="star" onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} /></View>}>
     <View style={styles.first}><Txt role="pageTitle" accessibilityRole="header">{m.name}</Txt><Txt tone="soft">{partsOf(m.id)}{m.perSide ? '. Each side.' : '.'}</Txt>{answer.is === 'yes' ? null : <Note kind="care" icon="shield-check">{`${answer.help ?? answer.why}.`.replace('..', '.')}</Note>}</View>
     <Part title="How to do it" end={<Button small kind="plain" icon="pencil" testID="edit-cues" label="Edit" spoken="Edit cues" onPress={() => go('cues', { id: m.id })} />}><Cues id={m.id} /></Part>

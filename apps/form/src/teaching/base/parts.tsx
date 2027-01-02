@@ -8,9 +8,13 @@ import { Button, Chip, Chips, Icon, Row, Rows, SheetBody, Stack, Tap, Txt } from
 import { makeStyles, size, space } from '../../whole/look';
 import { useLessons, type Often } from '../core/keep';
 import { lessonOf, type Lesson } from '../core/lessons';
-import { helpCards, type HelpCard } from '../core/words';
+import { helpCards, helpDraft, type HelpCard } from '../core/words';
 import { part } from './tokens';
 
+/** Any of these ends the lesson for the day. */
+export const HURT = 'Pain, unwell or unsteady', HURT_SHORT = 'Pain or unsteady';
+/** On a list, in place of whatever the lesson would offer. */
+export const LEFT = 'Left for today';
 export const OFTEN: readonly { id: Often; label: string; say: string }[] = [{ id: 'daily', label: 'Once a day', say: 'A short lesson each day you open Form' }, { id: 'weekly', label: 'Once a week', say: 'One lesson, on the day you choose' }, { id: 'off', label: 'Off', say: 'Lessons stay in Learn. None come up by themselves' }];
 /** `lesson-often`: how often a lesson comes up on Today. Changes at once. */
 export function OftenSheet() {
@@ -29,11 +33,12 @@ export function MuscleKey() {
   return <View testID="muscle-key" style={styles.key}>{([['Red: working most', working.main[1]], ['Blue: helping', working.help[1]]] as const).map(([word, tint]) => <View key={word} style={styles.one}><View style={[part.dot, { backgroundColor: tint }]} /><Txt role="meta">{word}</Txt></View>)}</View>;
 }
 const urgency: readonly { id: keyof Omit<HelpCard, 'title'>; say: string; now?: boolean }[] = [{ id: 'call911', say: 'Call 911', now: true }, { id: 'emergency', say: 'Go to the emergency department', now: true }, { id: 'today', say: 'Call a doctor today' }, { id: 'soon', say: 'Book a visit' }];
-/** `lesson-help`: the signs for the part of the body a lesson is about. After "It hurt" it says to leave it there for today. */
+/** `lesson-help`: the signs for the part of the body a lesson is about. Every card is a stand-in, and says so first. */
 export function HelpSheet({ p }: { p: Params }) {
-  const lesson = lessonOf(p.lesson), { back } = useForm();
+  const lesson = lessonOf(p.lesson), { back } = useForm(), styles = useStyles();
   return <SheetBody footer={<Button testID="help-done" label="Done" onPress={back} />}><Stack gap="s20">{p.hurt ? <Txt>Leave it there for today. If it keeps hurting, ask a doctor or physical therapist.</Txt> : null}
+    <View testID="help-draft" style={styles.draft}><Txt role="bodyStrong" tone="care">{helpDraft}</Txt></View>
     {lesson.help.map((id) => { const card = helpCards[id]; return <Stack key={id} gap="s12"><Txt role="exerciseTitle">{card.title}</Txt>{urgency.filter((u) => card[u.id]?.length).map((u) => <Stack key={u.id} gap="s4"><Txt role="bodyStrong" tone={u.now ? 'stop' : 'ink'}>{u.say}</Txt>{card[u.id]!.map((x) => <Txt key={x}>{x}</Txt>)}</Stack>)}</Stack>; })}
     <Txt role="meta" tone="soft">Draft. No clinician has reviewed this lesson yet.</Txt></Stack></SheetBody>;
 }
-const useStyles = makeStyles(({ c }) => ({ key: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: space.s16, rowGap: space.s4 }, one: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, stop: { backgroundColor: c.careSoft, borderRadius: size.radius, paddingHorizontal: space.s16, paddingTop: space.s12, paddingBottom: space.s4 }, help: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: size.target } }));
+const useStyles = makeStyles(({ c }) => ({ draft: { backgroundColor: c.careSoft, borderRadius: size.radius, padding: space.s16 }, key: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: space.s16, rowGap: space.s4 }, one: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, stop: { backgroundColor: c.careSoft, borderRadius: size.radius, paddingHorizontal: space.s16, paddingTop: space.s12, paddingBottom: space.s4 }, help: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: size.target } }));

@@ -9,6 +9,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { OFTEN } from '../base/parts';
 import { useLessons } from '../core/keep';
+import { cueFor } from '../core/lessons';
 import { before, many, nextTime, useFit } from './match';
 import { lookOn, Person } from './person';
 import { k, sizes } from './tokens';
@@ -16,7 +17,7 @@ import { k, sizes } from './tokens';
 export function Panel() {
   const { kept, open, notNow, setOften } = useLessons(), { offer, waitAt } = useFit(), { s, go } = useForm(), styles = useStyles(), { width: w, roomy, short } = useLook(), { height } = useWindowDimensions(), { bottom } = useSpot(); if (!offer) return null;
   const { lesson, move, kind } = offer, first = kept.often === null, tiny = roomy && short, h = tiny ? k.panelTiny : roomy ? k.panelTall : short ? k.panelShort : first ? k.panelFirst : k.panel, soon = move ? null : nextTime(s, lesson), person = Math.round(w * k.person), resume = kind === 'resume', trained = !!todays(s)?.done, recall = kind === 'recall' && !!move, last = recall ? before(s, lesson.id, move) : null, seen = lookOn(lesson, move);
-  const where = move ? `For today’s ${many(move)}` : resume ? 'Where you left off' : trained ? 'For next time' : 'No workout today', cue = recall ? 'What will you focus on?' : move && lesson.cue ? lesson.cue : lesson.title, under = recall ? (last ? `Last time: ${last[0].toLowerCase()}${last.slice(1)}` : '') : move ? (resume ? `The rest of “${lesson.title}”` : null) : soon ? `It comes up in your ${many(soon.move)} on ${soon.day}.` : lesson.point;
+  const where = move ? `For today’s ${many(move)}` : resume ? 'Where you left off' : trained ? 'For next time' : 'No workout today', cue = recall ? 'What will you focus on?' : (move && cueFor(lesson, move)) || lesson.title, under = recall ? (last ? `Last time: ${last[0].toLowerCase()}${last.slice(1)}` : '') : move ? (resume ? `The rest of “${lesson.title}”` : null) : soon ? `It comes up in your ${many(soon.move)} on ${soon.day}.` : lesson.point;
   const words = <View style={roomy ? styles.wordsTall : [styles.words, { width: w * k.words - space.s20, minHeight: h }]}><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={k.tagMost}>{where}</Txt><Txt role={roomy || w < 360 || cue.length > 19 ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{cue}</Txt>{under ? <Txt role={roomy ? 'body' : 'meta'} tone="ink">{under}</Txt> : null}{move && !tiny ? <View style={styles.life}><Icon name="heart" tone="action" box={size.iconSmall} /><Txt role="meta" style={styles.grow}>{lifeFor(s, move).words}</Txt></View> : null}</View>;
   // On the smallest phone with the largest words everything scrolls together, so the words come first.
   const foot = <View style={[styles.body, { paddingBottom: bottom }]}>

@@ -15,28 +15,28 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { MuscleKey, StopLine } from '../base/parts';
 import { useLessons, type NoteOf } from '../core/keep';
-import { lessonOf } from '../core/lessons';
+import { cueFor, lessonOf } from '../core/lessons';
 import { sayNote, stopParts } from './looks';
 import { lookIn, many, moveFor, movesOf, nextTime, noticedOf } from './match';
 import { Hurt } from './Moment';
 import { bare, closeIn, isLow, lookOn, Person, Stage, stepOn, Travels, tryOn, type Shown, type Spot } from './person';
 import { k, sizes } from './tokens';
 
-type Scene = 'open' | 'step' | 'try' | 'ask' | 'end' | 'hurt';
+type Scene = 'open' | 'step' | 'try' | 'ask' | 'end';
 export function Lesson({ p }: { p: Params }) {
-  const l = lessonOf(p.lesson), steps = l.steps.length, { s, go } = useForm(), { kept, finish, leaveAt, close } = useLessons(), { roomy, short, scale, width: w } = useLook(), { height } = useWindowDimensions(), { bottom } = useSpot(), styles = useStyles();
-  const [move] = useState(() => (p.move && l.moves.includes(p.move) ? p.move : moveFor(s, l, movesOf(s)))), check = p.from === 'check', mid = p.from === 'set', left = kept.at?.id === l.id ? kept.at.step : 0;
+  const l = lessonOf(p.lesson), steps = l.steps.length, { s, go } = useForm(), { kept, finish, leaveAt, hurts, close } = useLessons(), { roomy, short, scale, width: w } = useLook(), { height } = useWindowDimensions(), { bottom } = useSpot(), styles = useStyles();
+  const [move] = useState(() => (p.move && l.moves.includes(p.move) && cueFor(l, p.move) ? p.move : moveFor(s, l, movesOf(s)))), check = p.from === 'check', mid = p.from === 'set', left = kept.at?.id === l.id ? kept.at.step : 0;
   // 0 is the first screen, then one for each step, then your turn and the question.
-  const [at, setAt] = useState(() => (p.scene === 'step' ? Math.min(steps, Number(p.step ?? 1)) : p.scene === 'try' ? steps + 1 : p.scene === 'ask' ? steps + 2 : Math.min(left, steps + 2))), [after, setAfter] = useState<'end' | 'hurt' | null>(p.scene === 'end' || p.scene === 'hurt' ? p.scene : null);
+  const [at, setAt] = useState(() => (p.scene === 'step' ? Math.min(steps, Number(p.step ?? 1)) : p.scene === 'try' ? steps + 1 : p.scene === 'ask' ? steps + 2 : Math.min(left, steps + 2))), [after, setAfter] = useState<'end' | null>(p.scene === 'end' ? p.scene : null);
   const [easy, setEasy] = useState(check && l.id === 'squat'), [said, setSaid] = useState<Omit<NoteOf, 'date' | 'lesson'>>({}), [room, setRoom] = useState(height - k.footHigh), [wordsHigh, setWordsHigh] = useState<number | null>(null), scroll = useRef<ScrollView>(null), pressed = useRef(0);
   const scene: Scene = after ?? (at === 0 ? 'open' : at <= steps ? 'step' : at === steps + 1 ? 'try' : 'ask'), first = scene === 'open' && !!l.stopFirst;
   const turn = (to: number) => { if (Date.now() - pressed.current < k.guard) return; pressed.current = Date.now(); setAt(to); scroll.current?.scrollTo({ y: 0, animated: false }); }, leave = () => { if (!after) leaveAt(l.id, at); close(); };
-  const done = (n: Omit<NoteOf, 'date' | 'lesson'>) => { setSaid(n); finish(l.id, n); setAfter('end'); }, hurt = () => { setAfter('hurt'); go('lesson-help', { lesson: l.id, hurt: '1' }); };
+  const done = (n: Omit<NoteOf, 'date' | 'lesson'>) => { setSaid(n); finish(l.id, n); setAfter('end'); }, hurt = () => { hurts(l.id); go('lesson-help', { lesson: l.id, hurt: '1' }); };
   const coming = nextTime(s, l), run = lookIn(s), onNow = coming?.today && !run?.over, flows = roomy || scale > k.flows, /* On a small phone or with large words, when to stop comes straight after what to do. */ soon = short || flows, now = at - 1;
 
   /* ---------------- who stands where ---------------- */
   const headH = SAFE.top + sizes.close.height + space.s16, stepH = Math.round(height * (short ? k.stepShort : k.step)), /* What the last words leave free. */ free = room - (wordsHigh ?? room - Math.round(height * k.end)), endH = free < k.endLeast ? 0 : free, corner = short || flows ? k.cornerShort : k.corner;
-  const shown: Shown | null = first || scene === 'ask' || scene === 'hurt' ? null : scene === 'step' ? stepOn(l, now, move) : scene === 'try' ? tryOn(l, easy) : lookOn(l, move), person = shown && scene === 'step' ? closeIn(shown) : scene === 'end' && !endH ? null : shown, near = !!person?.near, wide = !!shown && scene === 'open' && (!!shown.pair || isLow(shown.show));
+  const shown: Shown | null = first || scene === 'ask' ? null : scene === 'step' ? stepOn(l, now, move) : scene === 'try' ? tryOn(l, easy) : lookOn(l, move), person = shown && scene === 'step' ? closeIn(shown) : scene === 'end' && !endH ? null : shown, near = !!person?.near, wide = !!shown && scene === 'open' && (!!shown.pair || isLow(shown.show));
   const openTop = headH + (short ? k.openShort : k.openTall), spot: Spot = scene === 'open' ? (wide ? { x: 0, y: openTop + (room - openTop - w * k.pairHigh) * k.pairShare, w, h: w * k.pairHigh } : { x: w * k.openLeft, y: openTop, w: w * k.openWide, h: Math.max(k.least, room - openTop) })
     : scene === 'step' ? { x: 0, y: near ? 0 : SAFE.top, w, h: stepH - (near ? 0 : SAFE.top) - k.edge } : scene === 'try' ? { x: w - size.gutter - corner, y: headH, w: corner, h: corner } : { x: 0, y: room - endH + k.edge, w, h: endH - k.edge };
 
@@ -68,8 +68,6 @@ export function Lesson({ p }: { p: Params }) {
       {twoSides ? <View style={styles.sides}>{(['onRight', 'onLeft'] as const).map((side) => <View key={side} accessibilityRole="radiogroup" accessibilityLabel={side === 'onRight' ? 'Right' : 'Left'} style={styles.side}><Txt role="sectionTitle">{side === 'onRight' ? 'Right' : 'Left'}</Txt>{l.noticed.answers.map((a) => { const on = said[side] === a.id; return <Tap key={a.id} role="radio" testID={`${side === 'onRight' ? 'right' : 'left'}-${a.id}`} chosen={on} label={label(a.id)} onPress={() => setSaid((was) => ({ ...was, [side]: a.id }))} style={[answer, on && styles.bigOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} style={styles.mid}>{label(a.id)}</Txt></Tap>; })}</View>)}</View>
         : <View style={styles.list}>{l.noticed.answers.map((a) => <Tap key={a.id} testID={`answer-${a.id}`} label={a.label} onPress={() => done({ answer: a.id })} style={answer}><Txt role="bodyStrong">{a.label}</Txt></Tap>)}</View>}</>;
     foot = <>{twoSides ? <Button testID="finish" label="Done" disabled={!both} onPress={() => done({ onRight: said.onRight, onLeft: said.onLeft })} /> : null}{quiet}</>;
-  } else if (scene === 'hurt') {
-    words = <><Txt role="pageTitle" accessibilityRole="header">Leave it there for today.</Txt><StopLine lesson={l} /></>; foot = <Button testID="lesson-done" label="Close" onPress={leave} />;
   } else {
     const was = noticedOf(s, l.id).find((x) => x.date !== TODAY && !x.move), skipped = !said.answer && !said.onRight || said.answer === 'skip';
     words = <><View style={styles.head}><Txt role="bodyStrong" tone="action">To remember</Txt><Txt role="pageTitle" accessibilityRole="header">{l.remember}</Txt></View>

@@ -7,7 +7,7 @@ import { nameOf, perSide } from '../../whole/core/facts';
 import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useShowing } from '../../whole/place';
-import type { Beat, Lesson } from '../core/lessons';
+import { cueFor, type Beat, type Lesson } from '../core/lessons';
 import { clipIdOf, clipOf, keepTeachClips, sayShow, type Show } from '../figure/clips';
 import { Teacher } from '../figure/Teacher';
 import { lookOf } from './looks';
@@ -18,7 +18,7 @@ export type Shown = Beat & { /** What a screen reader hears. */ say: string; /**
 /** Your own movement, with the mark on the thing to look for. */
 export function lookOn(l: Lesson, move: string | null): Shown {
   if (!move) return { ...l.main, say: sayShow(l.main.show) }; const look = lookOf(l), show = move as Show, pair = perSide(move) && !swaps.has(move);
-  return { show, marks: look.marks, near: look.near, face: look.view === undefined ? 0 : look.view - clipFor(move).azimuth, pair, say: `${nameOf(move)}. ${l.cue ?? l.title}` };
+  return { show, marks: look.marks, near: look.near, face: look.view === undefined ? 0 : look.view - clipFor(move).azimuth, pair, say: `${nameOf(move)}. ${cueFor(l, move) ?? l.title}` };
 }
 /** In a very small picture, only the part that matters. */
 export function closeUp(shown: Shown): Shown { const m = shown.marks?.[0]; if (!m || shown.pair || m.kind === 'heights') return shown; return { ...shown, near: { at: m.kind === 'line' ? 'knee' : m.at, side: m.side, by: k.closer } }; }
