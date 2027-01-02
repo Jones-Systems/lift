@@ -7,29 +7,29 @@ import type { NoteOf } from '../core/keep';
 
 /** A line of the lesson: its point, one of its steps, or what to remember. */
 export type Line = 'point' | 'remember' | number;
-export type Said = { id: string; label: string; /** How it reads in a list. */ say: string; /** What to show after this answer. Two at most. */ why: readonly Line[] };
+export type Said = { id: string; label: string; /** How it reads in a list. */ say: string; /** The one short reason after this answer. */ why: Line };
 export type Look = { /** Where the camera stands, from the side at 0 to the front at 90. */ view?: number; marks?: readonly Mark[]; near?: Beat['near']; ask: string; answers: readonly Said[] };
 
 const both = (mark: Mark): Mark[] => [{ ...mark, side: 'right' } as Mark, { ...mark, side: 'left', word: undefined } as Mark];
 const heels: Mark[] = [{ kind: 'spot', at: 'heel', good: true }], hip: Mark[] = [{ kind: 'bend', at: 'hip', good: true }];
 const knees = both({ kind: 'line', through: ['hip', 'knee', 'toe'], good: true }), long: Mark[] = [{ kind: 'line', through: ['head', 'shoulder', 'hip', 'ankle'], good: true }];
-const level = (word: string, why: readonly Line[]): Said[] => [{ id: 'right', label: 'Right', say: `Right felt ${word}`, why }, { id: 'left', label: 'Left', say: `Left felt ${word}`, why }, { id: 'same', label: 'About the same', say: 'Both felt about the same', why }];
-const heelsDown: Said[] = [{ id: 'yes', label: 'Yes', say: 'Your heels stayed down', why: ['point', 0] }, { id: 'little', label: 'They lifted a little', say: 'Your heels lifted a little', why: [1, 2] }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why: ['point', 0] }];
-const often = (yes: string, some: string, why: readonly Line[] = ['point', 0]): Said[] => [{ id: 'yes', label: 'Yes', say: yes, why }, { id: 'most', label: 'Most of the time', say: some, why }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why }];
+const level = (word: string, why: Line): Said[] => [{ id: 'right', label: 'Right', say: `Right felt ${word}`, why }, { id: 'left', label: 'Left', say: `Left felt ${word}`, why }, { id: 'same', label: 'About the same', say: 'Both felt about the same', why }];
+const heelsDown: Said[] = [{ id: 'yes', label: 'Yes', say: 'Your heels stayed down', why: 'point' }, { id: 'little', label: 'They lifted a little', say: 'Your heels lifted a little', why: 1 }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why: 'point' }];
+const often = (yes: string, some: string, why: Line = 0): Said[] => [{ id: 'yes', label: 'Yes', say: yes, why }, { id: 'most', label: 'Most of the time', say: some, why }, { id: 'unsure', label: 'Not sure', say: 'Not sure yet', why }];
 
 const looks: Partial<Record<LessonId, Look>> = {
   ankles: { view: 16, marks: heels, ask: 'Did your heels stay down?', answers: heelsDown },
-  squat: { view: 16, marks: hip, ask: 'Could you slow the way down?', answers: often('You slowed the way down', 'You slowed it most of the time', ['point', 2]) },
+  squat: { view: 16, marks: hip, ask: 'Could you slow the way down?', answers: often('You slowed the way down', 'You slowed it most of the time', 2) },
   hips: { view: 12, marks: hip, ask: 'Did your hips go back first?', answers: often('Your hips went back first', 'Your hips went first most of the time') },
-  hinge: { view: 12, marks: hip, ask: 'Did your hips go back first?', answers: often('Your hips went back first', 'Your hips went first most of the time', [0]) },
-  lineup: { view: 74, marks: knees, ask: 'Did your knees point where your toes point?', answers: often('Your knees pointed where your toes point', 'Your knees did most of the time', [2]) },
-  sides: { ask: 'Which side felt steadier?', answers: level('steadier', ['point', 2]) },
-  'sides-time': { ask: 'Which side felt easier?', answers: level('easier', ['point', 'remember']) },
-  balance: { ask: 'Could you keep your eyes on one spot?', answers: often('You kept your eyes on one spot', 'You did most of the time', ['point', 'remember']) },
-  shoulders: { ask: 'Did you stop where it felt comfortable?', answers: often('You stopped where it felt comfortable', 'You did most of the time', ['point', 2]) },
-  pushup: { view: 10, marks: long, ask: 'Did your head and hips move together?', answers: often('Your head and hips moved together', 'They did most of the time', ['point', 1]) },
+  hinge: { view: 12, marks: hip, ask: 'Did your hips go back first?', answers: often('Your hips went back first', 'Your hips went first most of the time', 0) },
+  lineup: { view: 74, marks: knees, ask: 'Did your knees point where your toes point?', answers: often('Your knees pointed where your toes point', 'Your knees did most of the time', 2) },
+  sides: { ask: 'Which side felt steadier?', answers: level('steadier', 'point') },
+  'sides-time': { ask: 'Which side felt easier?', answers: level('easier', 'point') },
+  balance: { ask: 'Could you keep your eyes on one spot?', answers: often('You kept your eyes on one spot', 'You did most of the time', 'remember') },
+  shoulders: { ask: 'Did you stop where it felt comfortable?', answers: often('You stopped where it felt comfortable', 'You did most of the time', 'point') },
+  pushup: { view: 10, marks: long, ask: 'Did your head and hips move together?', answers: often('Your head and hips moved together', 'They did most of the time', 1) },
 };
-export const lookOf = (l: Lesson): Look => looks[l.id] ?? { ask: l.noticed.ask, answers: l.noticed.answers.map((a) => ({ id: a.id, label: a.label, say: a.label, why: ['point', a.step ?? 0] })) };
+export const lookOf = (l: Lesson): Look => looks[l.id] ?? { ask: l.noticed.ask, answers: l.noticed.answers.map((a) => ({ id: a.id, label: a.label, say: a.label, why: a.step ?? 'point' })) };
 export const lineOf = (l: Lesson, line: Line) => (line === 'point' ? l.point : line === 'remember' ? l.remember : l.steps[line]);
 /** The moment on the person that goes with a line. */
 export const beatOf = (l: Lesson, line: Line): Beat => (typeof line === 'number' ? l.beats[line] : l.main);
