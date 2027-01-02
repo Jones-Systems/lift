@@ -22,7 +22,7 @@ export function TimeDial({ id, name, value, onChange }: { id: string; name: stri
 export function WeekBars({ a, onDay, testID }: { a: Answers; onDay?: (day: DayKey) => void; testID: string }) { const s = useS();
   const ui = useUi(), { width, scale } = useLook(), week = weekFor(a), of = (d: DayKey) => week.find((x) => x.day === d), words = (x?: WeekDay) => (x ? (x.effort === 'harder' ? 'Harder' : 'Lighter') : 'Rest');
   // Seven words side by side need room between them, so a small phone or larger text gets the list instead.
-  const tight = wordsWide('Lighter', scale, 6.3) + sp.s4 > (width - 2 * app.gutter) / 7;
+  const tight = wordsWide('Lighter', scale, 6) + sp.s4 > (width - 2 * app.gutter) / 7;
   if (ui.large || tight) return <View style={s.gap6}>{DAY_KEYS.map((d) => { const x = of(d); const row = <><Txt role="strong" tone="ink" style={s.fill}>{DAY_NAMES[d]}</Txt><Txt role="small" tone="soft">{words(x)}</Txt></>; return onDay ? <Tap key={d} role="checkbox" on={!!x} label={`${DAY_NAMES[d]}, ${words(x)}`} onPress={() => onDay(d)} testID={`${testID}-${d}`} style={[s.dayRow, x && s.rowOn]}>{row}</Tap> : <View key={d} style={s.dayRow}>{row}</View>; })}</View>;
   return (
     <View style={s.week}>{DAY_KEYS.map((d) => { const x = of(d); const col = (
