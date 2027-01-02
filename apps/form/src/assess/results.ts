@@ -169,4 +169,6 @@ export const cameraOffers: Record<CheckId, { count: number } | { unsure: string 
   chair: { count: 11 }, pushup: { unsure: 'The camera doesn’t count these yet. You say.' }, side: { unsure: 'The camera doesn’t time this yet. You say.' },
 };
 /** What the body scan could show one day: two lengths, each as a range, and sometimes nothing. They change nothing in the plan. */
-export const scanSample = { armSpan: { name: 'Arm span', from: '5 ft 7 in', to: '5 ft 10 in' }, hipToAnkle: { name: 'Hip to ankle', from: '32 in', to: '34 in' } } as const;
+export const scanSample = { armSpan: { name: 'Arm span', from: '5 ft 6 in', to: '5 ft 10 in' }, hipToAnkle: { name: 'Hip to ankle', from: '32 in', to: '35 in' } } as const;
+/** Before a scan. A height that is a little off moves both lengths, so it is checked first. The wall mark is optional and has not passed its own test. */
+export const SCAN = { height: 'Check your height against a wall first. Even an inch changes the ranges.', wall: 'Want a closer range? Mark how far your arms reach on a wall.', ranges: 'These are ranges, and your real length can fall outside them.' } as const;

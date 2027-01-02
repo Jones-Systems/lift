@@ -35,7 +35,7 @@ One version asks a short set: getting up from a chair, push-ups at a counter, th
 6. Left and right are shown together, with what happened and not why. Both sides get the same work.
 7. Nothing changes the plan until someone agrees. Undo puts the old plan back.
 8. Nothing makes a sound, and nothing moves on by itself unless someone started it and can stop it.
-9. At most two lessons follow. A scan, if shown, gives ranges, sometimes gives nothing, and changes nothing in the plan.
+9. At most two lessons follow. A scan, if shown, checks height first (`SCAN`), gives ranges, sometimes gives nothing, and changes nothing in the plan. It never says long or short and never leads to advice about a movement.
 10. Standing on one leg is only for someone under 65 who says they haven't fallen or felt unsteady in the past year. Anything else, or no answer, leaves it out without calling it a result.
 11. The plan never changes because of a health condition, a medicine or a blood pressure number. Those say to check with a clinician first. There is no less-pain goal and no pain statistic.
 12. The knee to the wall is picked, or measured with the person's own tape (`TAPE`, a number of inches). The camera never measures it.
