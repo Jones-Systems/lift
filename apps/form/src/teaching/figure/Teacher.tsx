@@ -1,6 +1,6 @@
 // The teacher: the app's 3D person doing a lesson's movement, with marks that stay on the ankle, the heel or the knee as the body
 // moves and turns. It fills the box it is given and draws no background, so each version can set its own stage.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import type { Muscle } from '../../movements/contract';
@@ -12,7 +12,6 @@ import { useTurn } from '../../movements/useTurn';
 import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useShowing } from '../../whole/place';
-import { working } from '../../daylight/shared/tokens';
 import { clipOf, itemOf, keepTeachClips, phaseAt, sayShow, showsBoth, type Show } from './clips';
 import { mark } from './tokens';
 
@@ -62,11 +61,21 @@ export function Teacher({ show, w, h, phase, marks, face = 0, near, warm, focus 
   const at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, spot = (joint: Joint, side: Side = 'right') => spotIn(show, at, joint, side, w, h, angle);
   return <View testID={testID} style={{ width: w, height: h }} {...(turns ? handlers : null)}>
     <Animated.View style={[StyleSheet.absoluteFill, move]}>
-      <Mover hero item={item} playing={false} phase={at} turn={turn} warm={warm || focus ? 1 : 0} heat={working} focus={focus} label={label ?? `${sayShow(show)}, shown by a person`} />
-      {marks?.length ? <Marks show={show} marks={marks} phase={at} w={w} h={h} angle={angle} shrink={near ? 1 / by : 1} /> : null}
+      <Mover hero item={item} playing={false} glide={!calm} phase={at} turn={turn} warm={warm || focus ? 1 : 0} focus={focus} label={label ?? `${sayShow(show)}, shown by a person`} />
+      {marks?.length ? <Arrives of={show} calm={calm}><Marks show={show} marks={marks} phase={at} w={w} h={h} angle={angle} shrink={near ? 1 / by : 1} /></Arrives> : null}
       {children?.({ spot })}
     </Animated.View>
   </View>;
+}
+/** Marks wait while the person moves over to the next movement, then come in where the body is. */
+function Arrives({ of, calm, children }: { of: Show; calm: boolean; children: ReactNode }) {
+  const [seen] = useState(() => new Animated.Value(1)), last = useRef(of);
+  useLayoutEffect(() => {
+    if (last.current === of) return undefined;
+    last.current = of; if (calm) return undefined;
+    seen.setValue(0); const run = Animated.timing(seen, { toValue: 1, duration: mark.comes, delay: mark.waits, useNativeDriver: false }); run.start(); return () => { run.stop(); seen.setValue(1); };
+  }, [calm, of, seen]);
+  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: seen }]}>{children}</Animated.View>;
 }
 function useAngle(turn: Turn) { const [angle, setAngle] = useState(turn.value); useEffect(() => { const moved = () => setAngle(turn.value); turn.watch.add(moved); return () => { turn.watch.delete(moved); }; }, [turn]); return angle; }
 

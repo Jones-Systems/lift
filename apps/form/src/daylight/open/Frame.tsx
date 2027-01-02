@@ -6,13 +6,14 @@ import { TroubleLine, troubleRoom } from '../../whole/areas/account/Trouble';
 import { Coach } from '../../whole/areas/people/Coach';
 import { allDone, nameOf } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
-import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from '../../whole/kit';
+import { Arrive, Button, Icon, IconButton, OpenLists, PageTop, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, motion, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { SpotContext } from '../../whole/place';
 import { Behind, Layers, Screen } from '../shared/Layers';
 import { lift } from '../shared/tokens';
 import { clock } from '../shared/useTraining';
+import { Fade } from './Mat';
 import { k, SAFE, sizes } from './tokens';
 
 type Tab = { id: 'today' | 'plan' | 'ready' | 'coach' | 'progress'; label: string; icon: IconName };
@@ -22,7 +23,7 @@ export function Frame() {
   const { s } = useForm(), { nav } = s, styles = useStyles(), { scale } = useLook(), trouble = troubleRoom(s, scale), covered = nav.covers.length > 0, over = !!nav.sheet || nav.coach, stack = nav.stacks[nav.tab], top = stack[stack.length - 1].name;
   // The open workout waits above the tabs, except where the page already says so.
   const strip = !!s.live && !covered && !(nav.tab === 'today' && stack.length === 1), dock = k.tabs + SAFE.bottom + (strip ? k.strip + space.s8 : 0), full = stack.length === 1 && (top === 'today' || top === 'plan' || top === 'progress');
-  return <View style={styles.app}>
+  return <OpenLists.Provider value><PageTop.Provider value={<Fade />}><View style={styles.app}>
     <Behind hidden={over || covered}>
       <Layers key={nav.tab} routes={stack} showing={!covered} rootBack={nav.tab === 'people' || nav.tab === 'more'} spot={{ place: full ? 'tab' : 'page', top: SAFE.top + trouble + (full ? 0 : space.s4), bottom: dock + space.s24 }} />
       {trouble ? <View style={styles.trouble}><TroubleLine height={trouble} /></View> : null}
@@ -32,7 +33,7 @@ export function Frame() {
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title} clear={nav.sheet.name === 'edit-week'}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Coach /> : null}
     {s.notice && !nav.coach ? <Changed key={s.notice.id} spot={nav.sheet ? 'sheet' : covered ? 'cover' : 'page'} dock={dock} /> : null}
-  </View>;
+  </View></PageTop.Provider></OpenLists.Provider>;
 }
 
 /* ---------------- along the bottom ---------------- */

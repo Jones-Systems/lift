@@ -1,5 +1,5 @@
 // The week by body part, two ways: a small part for low on Today (`BodyWeek`) and a page of its own (`BodyPage`).
-import { useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { View, type ScrollView } from 'react-native';
 import type { Muscle } from '../../../movements/contract';
 import { sayDay, TODAY } from '../../core/dates';
@@ -7,7 +7,7 @@ import { nameOf, sayMove } from '../../core/facts';
 import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
 import type { Facts, Params } from '../../core/types';
-import { Button, Icon, IconButton, Note, Page, Row, Rows, Section, Segments, SetLines, Stack, Stepper, Txt } from '../../kit';
+import { Button, Icon, IconButton, Note, OpenLists, Page, Row, Rows, Section, Segments, SetLines, Stack, Stepper, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { BodyLarge, BodyPair, Meter } from './Figure';
@@ -69,7 +69,7 @@ export function BodyPage({ p: asked }: { p: Params }) {
   const arrived = (y: number) => { if (came.current === chosen) return; came.current = chosen; scroller.current?.scrollTo({ y: sizes.toFigure + (roomy ? y : 0), animated: !calm }); };
   return <Page testID="week-body" title="Your body this week" scroller={scroller}>
     <View style={styles.block}>
-      <View style={styles.stage}>
+      <View style={[styles.stage, useContext(OpenLists) && styles.stageOpen]}>
         <BodyLarge parts={parts} side={side} onSide={setSide} chosen={chosen} onPick={pick} />
         <View style={styles.turn}><Segments label="Which side" testID="side" options={[{ id: 'front', label: 'Front' }, { id: 'back', label: 'Back' }]} value={side} onChange={setSide} /></View>
       </View>
@@ -112,7 +112,7 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   card: { backgroundColor: c.stage, borderRadius: size.radius, paddingTop: space.s16, gap: space.s12, overflow: 'hidden' },
   sheet: { backgroundColor: c.panel, borderRadius: size.card, margin: space.s8, marginTop: 0, overflow: 'hidden' }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingLeft: space.s16, paddingRight: space.s8, paddingVertical: space.s12 }, hair: { height: size.line, backgroundColor: c.line, marginLeft: space.s16 }, say: { paddingHorizontal: space.s16, paddingVertical: space.s16 },
   go: { width: sizes.go, height: sizes.go, borderRadius: sizes.go / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
-  block: { gap: space.s16 }, stage: { backgroundColor: c.stage, borderRadius: size.radius, paddingTop: space.s8, paddingHorizontal: space.s8, overflow: 'hidden' }, turn: { padding: space.s8, paddingTop: space.s4, alignSelf: roomy ? 'stretch' : 'center', ...sizes.turn },
+  block: { gap: space.s16 }, stageOpen: { backgroundColor: undefined, borderRadius: 0, marginHorizontal: -size.gutter, paddingTop: 0 }, stage: { backgroundColor: c.stage, borderRadius: size.radius, paddingTop: space.s8, paddingHorizontal: space.s8, overflow: 'hidden' }, turn: { padding: space.s8, paddingTop: space.s4, alignSelf: roomy ? 'stretch' : 'center', ...sizes.turn },
   keys: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s20, justifyContent: 'center' }, key: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, swatch: { ...sizes.key }, done: { backgroundColor: c.action }, planned: { backgroundColor: c.stageDeep },
   panel: { gap: space.s20 }, title: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s12 }, meter: { backgroundColor: c.quiet, borderRadius: sizes.meter.borderRadius }, log: { padding: space.s16, gap: space.s8 },
 }));

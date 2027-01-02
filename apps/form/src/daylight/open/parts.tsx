@@ -47,7 +47,7 @@ export function Picks({ ids, at, onPick, label }: { ids: readonly string[]; at: 
 /** "Front thighs, glutes": the parts of the body a movement is for. */
 export const partsOf = (id: string) => { const m = movementById[id]; if (!m) return ''; const list = m.main.slice(0, 2).map((x) => muscles[x].short); return list.map((x, i) => (i ? x.toLowerCase() : x)).join(', '); };
 /** The movements of a workout with the parts they work. The lit one is on the stage, and the light slides to the next with the person. */
-export function Lit({ rows, at, onPick, testID }: { rows: readonly { key: string; id: string; right: string; /** All done. */ done?: boolean; /** Something to know first. */ care?: string | null }[]; at: number; onPick: (i: number) => void; testID?: string }) {
+export function Lit({ rows, at, onPick, testID }: { rows: readonly { key: string; id: string; right: string; /** All done. */ done?: boolean; /** Something to know first. */ care?: string | null; /** What it is for. */ note?: string }[]; at: number; onPick: (i: number) => void; testID?: string }) {
   const styles = useStyles(), { calm, roomy } = useLook(), [spots, setSpots] = useState<Record<number, { y: number; h: number }>>({}), [top] = useState(() => new Animated.Value(0)), [high] = useState(() => new Animated.Value(0)), now = spots[at], ready = useRef(false);
   useEffect(() => {
     if (!now) return undefined; if (!ready.current || calm) { ready.current = true; top.setValue(now.y); high.setValue(now.h); return undefined; }
@@ -57,7 +57,7 @@ export function Lit({ rows, at, onPick, testID }: { rows: readonly { key: string
     {now ? <Animated.View pointerEvents="none" style={[styles.lit, { top, height: high }]} /> : null}
     {rows.map((m, i) => { const on = i === at; return <View key={m.key} onLayout={(e) => { const { y, height: h } = e.nativeEvent.layout; setSpots((was) => (was[i]?.y === y && was[i]?.h === h ? was : { ...was, [i]: { y, h } })); }}>
       <Tap role="radio" testID={`show-${i}`} chosen={on} label={`${nameOf(m.id)}. ${partsOf(m.id)}. ${m.right}${m.care ? `. ${m.care}` : ''}${m.done ? '. Done' : ''}`} hint="Shows it above" onPress={() => onPick(i)} style={[styles.litRow, roomy && styles.litTall]}>
-        <View style={styles.litWords}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone={on ? 'action' : 'soft'}>{partsOf(m.id)}</Txt>{m.care ? <Txt role="meta" tone="care">{m.care}</Txt> : null}</View>
+        <View style={styles.litWords}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone={on ? 'action' : 'soft'}>{partsOf(m.id)}</Txt>{m.care ? <Txt role="meta" tone="care">{m.care}</Txt> : null}{m.note ? <Txt role="meta">{m.note}</Txt> : null}</View>
         <View style={styles.litEnd}><Txt role="meta" digits tone={on ? 'ink' : 'soft'} style={roomy ? undefined : styles.right}>{roomy ? m.right : m.right.replace(', ', '\n')}</Txt>{m.done ? <Icon name="circle-check" tone="action" box={size.iconSmall} /> : null}</View>
       </Tap></View>; })}
   </View>;
