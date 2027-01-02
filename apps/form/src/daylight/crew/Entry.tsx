@@ -1,8 +1,8 @@
 // Other people's day, as they chose to show it: training now, a finished workout, a day of rest. Words and logs on paper, never cards.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { longDay, sayDay, TODAY, weekday, weekOf } from '../../whole/core/dates';
-import { countSets, nameOf, plural } from '../../whole/core/facts';
+import { longDay, TODAY, weekday, weekOf } from '../../whole/core/dates';
+import { countSets, nameOf, plural, todays } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import { Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
@@ -10,8 +10,8 @@ import { Pic } from '../../whole/person';
 import { useShowing } from '../../whole/place';
 import { Face } from './Faces';
 import { Lane } from './Lane';
-import { Cheer, Did, Indent, Link } from './parts';
-import { farOf, nth, setsOf, useCrew, useSlowly, type Given, type Pal, type Shared } from './people';
+import { Cheer, Did, Indent, Link, Switch } from './parts';
+import { logDay, farOf, nth, setsOf, useCrew, useSlowly, type Given, type Pal, type Shared } from './people';
 import { Replies } from './Replies';
 import { box, face, round, text, wash } from './tokens';
 
@@ -22,11 +22,12 @@ function Head({ pal, me, sub, right }: { pal?: Pal; me?: boolean; sub: string; r
 }
 /** Training now: where they are, in words and on their lane. Their weights stay theirs. */
 export function Doing({ pal, head = true }: { pal: Pal; head?: boolean }) {
-  const styles = useStyles(), { pals, kept, cheer } = useCrew(), { roomy } = useLook(), now = useSlowly(useShowing()), far = farOf(pal, now);
+  const { s } = useForm(), styles = useStyles(), { pals, kept, keep, cheer } = useCrew(), { roomy } = useLook(), w = todays(s), asks = head && !s.profile.onHold && !!w && !w.done, now = useSlowly(useShowing()), far = farOf(pal, now);
   return <View testID={`doing-${pal.id}`} style={styles.now}>
     {head ? <Head pal={pal} sub={`Training since ${pal.going!.since}`} right={<Cheer testID={`cheer-${pal.id}`} name={pal.name} sent={kept.cheers.includes(pal.id)} onPress={() => cheer(pal)} />} /> : null}
     <View style={styles.nowRow}>{roomy ? null : <Pic id={far.move.id} box={box.now} plain />}<View style={styles.grow}><Txt role="caption" tone="soft">{`On the ${nth(far.at)} movement`}</Txt><Txt role="sectionTitle">{nameOf(far.move.id)}</Txt><Txt role="meta" tone="soft">{`Set ${far.set} of ${far.move.sets}`}</Txt></View></View>
     <Lane groups={setsOf(pal)} done={far.done} label={`${pal.name}, ${far.done} of ${far.all} sets`} rider={<Face pal={pal} all={pals} of={face.lane} />} />
+    {asks ? <View style={styles.ask}><Switch testID="show-me" title={`Let ${pal.name} follow yours`} sub="If you like. Your sets as you finish them, never your weights." on={kept.show} onChange={(show) => keep({ show })} /></View> : null}
   </View>;
 }
 /** A workout someone shared: their words, then the log. Long ones fold after two movements. */
@@ -51,11 +52,11 @@ export function Entry({ pal }: { pal: Pal }) {
 export function Mine({ g }: { g: Given }) {
   const { s } = useForm(), { named, pals, keep, kept } = useCrew(), styles = useStyles(), x = s.sessions.find((y) => y.id === g.session); if (!x) return null;
   const all = pals.length > 1 && pals.every((p) => g.to.includes(p.id)), names = g.to.map((id) => named(id)?.name).filter((n): n is string => !!n);
-  return <View testID={`given-${g.id}`} style={styles.entry}><Head me sub={`${x.date === TODAY ? 'You shared this' : `You shared ${sayDay(x.date)}`} with ${all ? 'everyone here' : names.join(', ')}`} />
+  return <View testID={`given-${g.id}`} style={styles.entry}><Head me sub={`${x.date === TODAY ? 'You shared this' : `You shared ${logDay(x.date)}`} with ${all ? 'everyone here' : names.join(', ')}`} />
     <Indent><Log from="yourself" x={{ id: g.id, date: x.date, name: x.name, minutes: x.minutes, moves: x.moves, weights: g.weights, words: g.words || undefined }} />
       <Link icon="eye-off" tone="soft" testID={`unshare-${g.id}`} label="Stop sharing it" onPress={() => keep({ given: kept.given.filter((y) => y.id !== g.id) }, 'Only you can see it again.')} /></Indent></View>;
 }
 const useStyles = makeStyles(() => ({
   grow: { flex: 1, minWidth: 0 }, entry: { gap: space.s12 }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, who: { flex: 1, minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, log: { gap: space.s16 },
-  now: { backgroundColor: wash.sun, borderRadius: round.sheet, padding: space.s16, gap: space.s8, marginHorizontal: -space.s8 }, nowRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
+  now: { backgroundColor: wash.sun, borderRadius: round.sheet, padding: space.s16, gap: space.s8, marginHorizontal: -space.s8 }, ask: { borderTopWidth: box.hair, borderTopColor: wash.glow, marginTop: space.s4 }, nowRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
 }));

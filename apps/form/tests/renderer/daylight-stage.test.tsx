@@ -191,3 +191,8 @@ test('the library says first how much it left out', async () => {
   const f = (s: Facts): Facts => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), n = movements.filter((m) => !fits(f(launch()), m.id)).length; expect(n).toBeGreaterThan(0);
   await open('library', 'start', f); expect(screen.getAllByText(new RegExp(`${n} (of ${movements.length} )?left out`)).length).toBeGreaterThan(0);
 });
+
+// Shared Coach first asks how bad it is, so the way to help is added here.
+test('something that hurts during a workout comes with a red way to get help', async () => {
+  await open('workout', 'cues'); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my knee hurts'); await press('coach-send'); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});

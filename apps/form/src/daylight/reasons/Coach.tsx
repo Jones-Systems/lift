@@ -1,4 +1,5 @@
 // Coach, over the lower half of any page and in its tone. Talk, type or pick. What it changes shows above it, with Undo.
+import { withHelp } from '../shared/care';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
@@ -18,7 +19,7 @@ type Said = { you: boolean; text: string; options?: string[]; a?: Answer };
 export function Coach({ reason }: { reason: Reason | null }) {
   const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), [about, keepAbout] = mine('coach', aboutStart), under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, styles = useStyles(), { bottom } = useSpot(), { roomy } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), /* Where the newest question starts, so a long answer is read from its first line. */ asked = useRef(0), last = lines.at(-1), options = last ? last.options : openers(s, reason, here);
   const say = (words: string) => {
-    const said = words.trim(); if (!said) return; let a = answer(s, said, reason, here, about.notes); setWords('');
+    const said = words.trim(); if (!said) return; let a = withHelp(said, answer(s, said, reason, here, about.notes)); setWords('');
     if (a.undo) { if (s.notice?.before) undo(); else a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
     if (a.keep) set(a.keep);

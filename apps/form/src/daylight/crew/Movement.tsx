@@ -6,7 +6,6 @@ import { muscles, partName, parts } from '../../movements/data/muscles';
 import { Mover } from '../../movements/figure/Mover';
 import { useTurn } from '../../movements/useTurn';
 import { answerFor } from '../../whole/core/care';
-import { sayDay } from '../../whole/core/dates';
 import { addMove, cuesFor, lastTime, nameOf, removeMove, todays } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
@@ -14,15 +13,16 @@ import { Icon, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useShowing } from '../../whole/place';
+import { Heart } from './Library';
 import { bigTitle, Line, Link, Links, Paper, Part, Sets } from './parts';
-import { useCrew } from './people';
+import { logDay, useCrew } from './people';
 import { box, chart, round, text, wash } from './tokens';
 
 export function Movement({ p }: { p: Params }) {
   const { s, go, change } = useForm(), styles = useStyles(), { calm, roomy } = useLook(), showing = useShowing(), { pals } = useCrew(), m = movementById[p.id], turning = useTurn(calm), [playing, setPlaying] = useState(!calm), [lit, setLit] = useState(false);
   if (!m) return <Paper testID="movement" back><Txt role="pageTitle">This movement isn't in the library</Txt></Paper>;
   const last = lastTime(s, m.id), w = todays(s), inside = w?.moves.find((x) => x.id === m.id), answer = answerFor(s, m.id), cues = cuesFor(s, m.id).filter((x) => !x.hidden), works = { most: m.main, help: m.also, steady: m.steady }, near = pals.find((x) => x.going?.moves.some((y) => y.id === m.id) || x.shared.some((y) => y.moves.some((z) => z.id === m.id)));
-  return <Paper testID={`movement-${m.id}`} back>
+  return <Paper testID={`movement-${m.id}`} back trailing={<Heart id={m.id} />}>
     <View style={styles.head}><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{m.name}</Txt><Txt tone="soft">{m.everyday}</Txt></View>
     <View>
       <View style={styles.hero} {...turning.handlers}><Pressable testID="hero" accessibilityRole="button" accessibilityLabel={`${m.name}. ${playing ? 'Pause' : 'Play'}. Drag sideways to turn`} accessibilityActions={[{ name: 'increment', label: 'Turn right' }, { name: 'decrement', label: 'Turn left' }]} onAccessibilityAction={({ nativeEvent }) => turning.nudge(nativeEvent.actionName === 'decrement' ? -1 : 1)} onPressIn={turning.onPressIn} onPress={(e) => { if (!turning.wasDrag(e)) setPlaying(!playing); }} style={styles.fill}>
@@ -30,7 +30,7 @@ export function Movement({ p }: { p: Params }) {
       <View style={styles.tools}><Link icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} testID="play" onPress={() => setPlaying(!playing)} /><Link icon="rotate-cw" label="Turn" testID="turn" onPress={() => turning.nudge()} /><Link icon="activity" label={lit ? 'Hide muscles' : 'Show muscles'} testID="muscles" onPress={() => setLit(!lit)} /></View>
     </View>
     <Part title="Your cues" trailing={<Link icon="pencil" label="Edit" spoken="Edit your cues" testID="edit-cues" onPress={() => go('cues', { id: m.id })} />}>{cues.map((x, i) => <Txt key={i} role="button" style={roomy ? undefined : text.cue}>{x.text}</Txt>)}</Part>
-    <Part title={last ? 'Last time' : 'New to you'}>{last ? <><Txt tone="soft">{sayDay(last.date)}</Txt><Sets id={m.id} sets={last.sets} /><Links><Link label="Every time you did it" testID="to-trend" onPress={() => go('trend', { id: m.id })} /></Links></> : <Txt tone="soft">Nothing logged yet. Start light and see how it feels.</Txt>}
+    <Part title={last ? 'Last time' : 'New to you'}>{last ? <><Txt tone="soft">{logDay(last.date)}</Txt><Sets id={m.id} sets={last.sets} /><Links><Link label="Every time you did it" testID="to-trend" onPress={() => go('trend', { id: m.id })} /></Links></> : <Txt tone="soft">Nothing logged yet. Start light and see how it feels.</Txt>}
       {near ? <Txt tone="soft">{`${near.name} does this one too.`}</Txt> : null}</Part>
     <Part title="Step by step">{m.steps.map((x, i) => <View key={i} style={styles.step}><Txt role="button" tone="action" style={styles.count}>{`${i + 1}`}</Txt><Txt style={styles.grow}>{x}</Txt></View>)}<View style={styles.care}><Icon name="shield-check" tone="care" /><Txt tone="care" style={styles.grow}>{m.care}</Txt></View></Part>
     <Part title="What works">{parts.map((one) => works[one].length ? <View key={one} style={styles.works}><Txt role="meta" tone="soft">{partName[one]}</Txt><Txt role={one === 'most' ? 'button' : 'body'}>{works[one].map((x) => muscles[x].name).join(', ')}</Txt></View> : null)}</Part>

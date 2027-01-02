@@ -11,7 +11,9 @@
     "You see who has started while you train, and one tap cheers them on. Replies are typed freely.",
     "Nothing is shared until you choose, and nobody is picked ahead of time. Sharing sends the workout as a log.",
     "It still works alone. With no group, your own past workouts stand in the row, and you train beside last time.",
-    "First pass. Today, the plan, the workout, the finish and sharing, progress, a movement's page, a person's page and Coach are designed. The group page and the other pages under More are still stand-ins. The other people are samples."
+    "Every page is now designed in this version and nothing is borrowed: first launch, the group and what they see of you, a trainer, the library, short sessions, body and health, goals, membership, settings, account and help.",
+    "When someone's limits change, Today, the plan and each workout name what no longer suits them, and one tap swaps it.",
+    "The other people are samples."
   ],
   "screens": [
     {
@@ -27,8 +29,60 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&state=live"
     },
     {
+      "title": "Today, floor and knee limits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&hard=floor,balance:help&sore=knee"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&state=done"
+    },
+    {
+      "title": "First launch",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1"
+    },
+    {
+      "title": "First launch: your name",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=name"
+    },
+    {
+      "title": "First launch: what is hard",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=limits&with=all"
+    },
+    {
+      "title": "First launch: point to a sore spot",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=careful&with=all"
+    },
+    {
+      "title": "First launch: get that checked first",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=pause&with=hold"
+    },
+    {
+      "title": "First launch: equipment",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=gear-home&with=all"
+    },
+    {
+      "title": "First launch: days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=week&with=six"
+    },
+    {
+      "title": "First launch: the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=plan&with=all"
+    },
+    {
+      "title": "First launch: keep it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=save&with=all"
+    },
+    {
+      "title": "First launch: who you train with",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&first=1&step=company&with=all"
+    },
+    {
       "title": "Plan",
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=plan"
+    },
+    {
+      "title": "Plan, floor and knee limits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=plan&hard=floor,balance:help&sore=knee"
     },
     {
       "title": "One workout in the plan",
@@ -41,6 +95,38 @@
     {
       "title": "Add a movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=add-move"
+    },
+    {
+      "title": "Add a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=add-workout"
+    },
+    {
+      "title": "Your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=people"
+    },
+    {
+      "title": "A person in your group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=friend"
+    },
+    {
+      "title": "What they see of you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=group-manage"
+    },
+    {
+      "title": "Start or join a group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=find-group"
+    },
+    {
+      "title": "Trainer or therapist",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=trainer&state=on"
+    },
+    {
+      "title": "Block or report",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=person"
+    },
+    {
+      "title": "Share a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=share"
     },
     {
       "title": "Workout: see the movement",
@@ -63,6 +149,46 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=timed"
     },
     {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=live"
+    },
+    {
+      "title": "Coach walks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=live-walk"
+    },
+    {
+      "title": "Coach isn't sure it was for it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=live-ask"
+    },
+    {
+      "title": "Coach, microphone not allowed",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=live-refused"
+    },
+    {
+      "title": "Coach, time is over",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=live-over"
+    },
+    {
+      "title": "Workout, none under way",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=none"
+    },
+    {
+      "title": "Workout, on hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=workout&state=hold"
+    },
+    {
+      "title": "Warm-up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=warm-up"
+    },
+    {
+      "title": "What Coach can do",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=live-guide"
+    },
+    {
+      "title": "How Coach hears you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=live-mic"
+    },
+    {
       "title": "Change the workout",
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=change"
     },
@@ -75,12 +201,8 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=finish"
     },
     {
-      "title": "Share a workout",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=share"
-    },
-    {
-      "title": "Today, when it's done",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=today&state=done"
+      "title": "Finished, nothing yet",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=finish&state=none"
     },
     {
       "title": "Progress",
@@ -91,49 +213,104 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=trend"
     },
     {
+      "title": "Past workouts",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=history"
+    },
+    {
       "title": "A past workout",
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=session"
+    },
+    {
+      "title": "Movement library",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=library"
+    },
+    {
+      "title": "Movement library, with limits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=library&hard=floor,balance:help&sore=knee"
     },
     {
       "title": "One movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=movement"
     },
     {
-      "title": "A person in your group",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=friend"
+      "title": "Short sessions",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=snacks"
     },
     {
-      "title": "Staying safe with people",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=safety"
+      "title": "Your body this week",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=week-body"
+    },
+    {
+      "title": "Body and health",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=body"
+    },
+    {
+      "title": "A sore spot",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=spot"
+    },
+    {
+      "title": "Not feeling well",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=unwell"
+    },
+    {
+      "title": "When to call for help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=get-help"
+    },
+    {
+      "title": "Goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=goals"
+    },
+    {
+      "title": "One goal",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=goal"
+    },
+    {
+      "title": "A check-in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=check-in"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=learn"
+    },
+    {
+      "title": "How you line up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=alignment"
+    },
+    {
+      "title": "Membership",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=membership"
+    },
+    {
+      "title": "Settings",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=settings"
+    },
+    {
+      "title": "Account",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=account"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=reminders"
+    },
+    {
+      "title": "On your phone",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=home-screen"
+    },
+    {
+      "title": "What Coach knows about you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=about-you"
+    },
+    {
+      "title": "Locked phone during a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=live-lock"
+    },
+    {
+      "title": "Help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=help"
     },
     {
       "title": "More",
       "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=more"
-    },
-    {
-      "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=people",
-      "placeholder": true
-    },
-    {
-      "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=library",
-      "placeholder": true
-    },
-    {
-      "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=snacks",
-      "placeholder": true
-    },
-    {
-      "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=body",
-      "placeholder": true
-    },
-    {
-      "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=settings",
-      "placeholder": true
     },
     {
       "title": "Today, largest text",

@@ -17,9 +17,11 @@ import { Below, Line, Link, Links, Own, Paper, Part } from './parts';
 import { together, trainsOn, useCrew } from './people';
 import { Little } from './Today';
 import { box, face, round, wash } from './tokens';
+import { Suit } from './Suit';
 
 export function Plan() {
-  return <Paper testID="plan" under={<><Body /><Part title="A few minutes"><Little /></Part></>}><Own on="plan" />
+  const { s } = useForm(), last = addDays(monday(TODAY), 14);
+  return <Paper testID="plan" under={<><Body /><Part title="A few minutes"><Little /></Part></>}><Own on="plan" /><Suit of={s.workouts.filter((w) => w.date >= TODAY && w.date < last)} />
     {[0, 7].map((by) => <Week key={by} title={by ? 'Next week' : 'This week'} from={addDays(monday(TODAY), by)} />)}
   </Paper>;
 }
@@ -28,6 +30,7 @@ function Week({ title, from }: { title: string; from: string }) {
   return <Part title={title} trailing={<Txt role="meta" tone="soft">{done ? `${done} of ${planned.length} done` : plural(planned.length, 'workout')}</Txt>}>{days.map((d) => {
     const w = s.workouts.find((x) => x.date === d), today = d === TODAY, past = d < TODAY, with_ = past ? [] : pals.filter((p) => trainsOn(p, d)), asked = kept.asked.filter((a) => a.date === d).length, said = with_.length ? `. ${together(with_.map((p) => p.name))} ${with_.length > 1 ? 'train' : 'trains'} too` : '';
     const date = <View style={styles.date}><Txt role="caption" tone={today ? 'action' : 'soft'} style={today ? styles.strong : undefined}>{today ? 'Today' : shortDay(d)}</Txt><Txt role="button" tone={today ? 'action' : 'ink'} digits>{`${dateNumber(d)}`}</Txt></View>;
+    if (!w && !past) return <Tap key={d} testID={`free-${d}`} label={`${longDay(d)}, rest day${said}. Put a workout here`} onPress={() => go('add-workout', { date: d })} style={styles.rest}><View style={[styles.date, styles.oneLine]}><Txt role="caption" tone={today ? 'action' : 'soft'}>{shortDay(d)}</Txt><Txt role="caption" tone={today ? 'action' : 'soft'} digits>{`${dateNumber(d)}`}</Txt></View><Txt role="meta" tone="soft" style={styles.grow}>Rest</Txt><FaceStack pals={with_} all={pals} /><Icon name="plus" tone="soft" box={size.iconSmall} /></Tap>;
     if (!w) return <View key={d} accessible accessibilityLabel={`${longDay(d)}, rest day${said}`} style={styles.rest}><View style={[styles.date, styles.oneLine]}><Txt role="caption" tone={today ? 'action' : 'soft'}>{shortDay(d)}</Txt><Txt role="caption" tone={today ? 'action' : 'soft'} digits>{`${dateNumber(d)}`}</Txt></View><Txt role="meta" tone="soft" style={styles.grow}>Rest</Txt><FaceStack pals={with_} all={pals} /></View>;
     return <Tap key={d} testID={`plan-${w.id}`} label={`${longDay(d)}, ${shortDate(d)}, ${w.name}, ${w.done ? 'done' : `${w.minutes} minutes`}${said}. ${w.moves.map((m) => nameOf(m.id)).join(', ')}`} onPress={() => (w.done ? go('session', { id: w.done }) : go('day', { id: w.id }))} style={styles.day}>{date}
       <View style={styles.grow}><View style={styles.top}><View style={styles.grow}><Txt role="button">{w.name}</Txt><Txt role="meta" tone="soft">{w.done ? 'Done' : [w.time, `${w.minutes} min`, plural(countSets(w.moves), 'set')].filter(Boolean).join(', ')}</Txt></View>{w.done ? <Icon name="circle-check" tone="action" /> : <FaceStack pals={with_} all={pals} />}</View>

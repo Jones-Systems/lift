@@ -124,7 +124,7 @@ function Said({ bottom, high }: { bottom: number; high: boolean }) {
   const { s, undo, hush } = useForm(), styles = useStyles(), n = s.notice;
   useEffect(() => { const timer = setTimeout(hush, n?.before ? time.notice : time.say); return () => clearTimeout(timer); }, [hush, n]);
   if (!n) return null;
-  return <View pointerEvents="box-none" style={[styles.saidAt, high ? { top: TOP } : { bottom }]}><Arrive fast><View accessibilityLiveRegion="polite" testID="notice" style={styles.said}><Txt role="meta" tone="onAction" style={styles.grow}>{n.text}</Txt>{n.before ? <Button small kind="quiet" label="Undo" testID="undo" onPress={undo} /> : null}</View></Arrive></View>;
+  return <View pointerEvents="box-none" style={[styles.saidAt, high ? { top: TOP + size.target + space.s24 } : { bottom }]}><Arrive fast><View accessibilityLiveRegion="polite" testID="notice" style={styles.said}><Txt role="meta" tone="onAction" style={styles.grow}>{n.text}</Txt>{n.before ? <Button small kind="quiet" label="Undo" testID="undo" onPress={undo} /> : null}</View></Arrive></View>;
 }
 export const dayWord = (iso: string) => (iso === TODAY ? 'today' : longDay(iso));
 

@@ -56,8 +56,8 @@ export function Board({ title, line, aside, under, shelf, shelfLow, children, fo
 }
 /** What just changed and the way to put it back, right above the main button. Nothing else is covered by it. */
 export function Changed() {
-  const { s, undo } = useForm(), spot = useSpot(), styles = useStyles(), n = s.notice; if (!n || (!spot.showing && spot.place !== 'sheet')) return null;
-  return <View key={n.id} accessibilityLiveRegion="polite" testID="notice" style={styles.changed}><Txt role="bodyStrong" style={styles.grow}>{n.text}</Txt>{n.before ? <Button small kind="plain" icon="undo-2" label="Undo" testID="undo" onPress={undo} /> : null}</View>;
+  const { s, undo } = useForm(), spot = useSpot(), styles = useStyles(), { short, roomy } = useLook(), n = s.notice; if (!n || (!spot.showing && spot.place !== 'sheet')) return null;
+  return <View key={n.id} accessibilityLiveRegion="polite" testID="notice" style={styles.changed}><Txt role="bodyStrong" maxFontSizeMultiplier={short && roomy ? k.tightWords : undefined} style={styles.grow}>{n.text}</Txt>{n.before ? <Button small kind="plain" icon="undo-2" label="Undo" testID="undo" onPress={undo} /> : null}</View>;
 }
 /** A part of the panel with its own small title. No box around it, only air. */
 export function Part({ title, action, onAction, actionID, children, testID }: { title?: string; action?: string; onAction?: () => void; actionID?: string; children: ReactNode; testID?: string }) {
