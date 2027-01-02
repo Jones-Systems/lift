@@ -238,5 +238,31 @@
     "pre_native_identity_sha256": "d3c38e55c78f5b0f28009fddba4834ec503278936a5986032424c9bd2d23aa46",
     "native_postscript_name": "Form2IBMPlexMono600SemiBold",
     "native_identity_transform": "Unique Form2 family/full/PostScript names; all glyph, metrics, hinting, and layout tables byte-unchanged."
+  },
+  {
+    "alias": "Newsreader500",
+    "file": "Newsreader500.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/Newsreader%5Bopsz%2Cwght%5D.ttf",
+    "axes": {
+      "opsz": 40,
+      "wght": 500
+    },
+    "source_sha256": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1",
+    "sha256": "a8b608bde67c8b8f5a89c02c6a82f046f8341c362c92fcb56b3e12aba94e4528",
+    "license": "newsreader-OFL.txt",
+    "native_postscript_name": "Form2Newsreader500"
+  },
+  {
+    "alias": "Newsreader600",
+    "file": "Newsreader600.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/Newsreader%5Bopsz%2Cwght%5D.ttf",
+    "axes": {
+      "opsz": 40,
+      "wght": 600
+    },
+    "source_sha256": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1",
+    "sha256": "7f0b8d8eacdbde6f118d6a9349668c978e32d80df3b74e41c2238d0c0f8ceafe",
+    "license": "newsreader-OFL.txt",
+    "native_postscript_name": "Form2Newsreader600"
   }
 ]

@@ -19,6 +19,8 @@ const fonts = {
   IBMPlexMono_400Regular: require('../assets/fonts/IBMPlexMono_400Regular.ttf'),
   IBMPlexMono_500Medium: require('../assets/fonts/IBMPlexMono_500Medium.ttf'),
   IBMPlexMono_600SemiBold: require('../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
+  Newsreader500: require('../assets/fonts/Newsreader500.ttf'),
+  Newsreader600: require('../assets/fonts/Newsreader600.ttf'),
   // Google asks for its own font on its button, so the whole sign-in set uses it.
   GoogleSans_500Medium: require('./sign-in/assets/GoogleSans500.ttf'),
 };
