@@ -36,6 +36,12 @@ describe('a workout', () => {
     expect(words('saved')).toBe('10 times with 25 lb'); await pass(200_000); expect(screen.getByText('Ready when you are')).toBeTruthy(); expect(screen.queryByTestId('log')).toBeNull();
     await press('skip-rest'); expect(words('set-now')).toBe('Set 2 of 3');
   });
+  test('a whole workout, from Start to Today, with one button', async () => {
+    await open('today'); await press('start'); let sets = 0;
+    while (screen.queryByTestId('log')) { await press('log'); sets += 1; if (screen.queryByTestId('skip-rest')) await press('skip-rest'); }
+    expect(sets).toBe(13); expect(screen.getByText(/^13 sets in/)).toBeTruthy(); expect(screen.getByText('That’s 2 of 3 workouts this week.')).toBeTruthy();
+    await press('finish-done'); expect(screen.getByText('Well done, Alex')).toBeTruthy(); expect(screen.queryByTestId('start')).toBeNull();
+  });
   test('numbers change only when saved, before a set and after it', async () => {
     await open('today'); await press('start'); await press('numbers'); await press('how-many-down'); await press('sheet-close'); expect(words('do-this')).toBe('10 times with 25 lb');
     await press('numbers'); await press('how-many-down'); await press('how-heavy-up'); await press('numbers-save'); expect(words('do-this')).toBe('9 times with 30 lb');
@@ -49,6 +55,7 @@ describe('a workout', () => {
 });
 
 describe('not today', () => {
+  test('makes today shorter', async () => { await open('today'); await press('steps-later'); await press('later-short'); await press('later-do'); expect(screen.getByText('About 20 minutes. 3 exercises.')).toBeTruthy(); await press('undo'); expect(screen.getByText('About 35 minutes. 5 exercises.')).toBeTruthy(); });
   test('moves to a free day only after agreeing', async () => {
     const day = addDays(TODAY, 1); await open('today'); await press('steps-later'); await press(`later-day-${day}`); expect(screen.getByTestId('start', { includeHiddenElements: true })).toBeTruthy();
     await press('later-do'); expect(screen.queryByTestId('start')).toBeNull(); await press('undo'); expect(screen.getByTestId('start')).toBeTruthy();

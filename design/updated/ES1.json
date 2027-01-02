@@ -25,6 +25,10 @@
       "path": "?gallery=1&page=app&first=steps&chrome=0&voice=sample"
     },
     {
+      "title": "How much do you want on each screen?",
+      "path": "?gallery=1&page=app&first=steps&chrome=0&state=how-much"
+    },
+    {
       "title": "Today",
       "path": "?gallery=1&page=app&chrome=0&steps=1"
     },
