@@ -1,6 +1,6 @@
 """Draws one slow pass of level arms from just behind to well in front, in the same visit as several_draw.py. See SEVERAL.md.
 
-usage: python3 several_sweep.py natural|grid <data> <out> <people or scenes>
+usage: python3 several_sweep.py natural|grid <data> <out> <people or scenes> [full]     full: all three still stands, for people not drawn before
 Visit 1 of each person: a third still stand (s2), then five frames (m0 to m4). People follow as `ordinary` in several_moves.py, with
 uneven pace and range, arms that wander, and shoulders that slide forward with the arms.
 """
@@ -33,7 +33,7 @@ def path(rng, how=FOLLOW['ordinary']):
     return rng.normal(0, 4.5, 2) + drift(3), upper, forward + drift(how['drift']) + bend, max(0, rng.normal(.2, .1))
 
 
-def main(mix, data, out, which):
+def main(mix, data, out, which, full=None):
     first, *rest = [int(v) for v in which.replace('-', ',').split(',')]
     wanted = set(range(first, rest[0] + 1)) if '-' in which else {first, *rest}
     out, seed, jobs, scans, wardrobe, k = Path(out), several_draw.SEED[mix], [], [], None, VISIT
@@ -50,7 +50,7 @@ def main(mix, data, out, which):
         person['hip'] = pose(person, dict(l=(0, 0, 0), r=(0, 0, 0)), dict(l=8, r=8))[1]['leftHip'][1]/100
         up, upper, fore, slide = path(np.random.default_rng([seed, i, 6, k]))
         photos = []
-        for name_, stand, frame in [('s2', 2, None)] + [(f'm{f}', 3, f) for f in range(FRAMES)]:
+        for name_, stand, frame in [(f's{s}', s, None) for s in ((0, 1, 2) if full else (2,))] + [(f'm{f}', 3, f) for f in range(FRAMES)]:
             def posed(person, arms, shoulders, **rest):
                 if frame is None: return pose(person, arms, shoulders, **rest)
                 sway = np.random.default_rng([seed, i, 7, k, frame]).normal(0, .5, 3)

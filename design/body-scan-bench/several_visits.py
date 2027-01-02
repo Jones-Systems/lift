@@ -18,9 +18,22 @@ NAMES = dict(armSpan='Arm span', hipToAnkle='Hip to ankle')
 def rows(folder, kind): return [json.loads(l) for p in sorted(Path(folder).glob(kind + '-*.jsonl')) for l in p.read_text().splitlines()]
 
 
-def readings(folder, perfect=False):
+def framed(photo, w=1512, h=2016, share=.58, least=720):
+    """The app's crop around nose and ankles, for a photo that was never drawn. Only true joints can be read in it."""
+    at = {n: (x*w, y*h) for n, (x, y, _) in photo['truth'].items()}
+    low, across = max(at['leftAnkle'][1], at['rightAnkle'][1]), [at[n][0] for n in ('nose', 'leftAnkle', 'rightAnkle')]
+    side = max((low - at['nose'][1])/share, least)
+    wide, tall = min(side, w), min(side, h)
+    x = min(max((min(across) + max(across))/2 - wide/2, 0), w - wide)
+    y = min(max((low + at['nose'][1])/2 - tall/2, 0), h - tall)
+    return dict(id=photo['id'], photo=[w, h], crop=dict(box=[x, y, wide, tall], size=[round(wide), round(tall)], personCount=1, poseCount=1,
+                personAligned=True, revision=1, joints={n: [0, 0, 1] for n in at}))
+
+
+def readings(folder, perfect=False, photos=True):
     """Every visit, read as one stand (each stand) and as two stands, by the app's own estimator."""
-    scans, seen = rows(folder, 'scans'), rows(folder, 'seen')
+    scans = rows(folder, 'scans')
+    seen = rows(folder, 'seen') if photos else [framed(p) for s in scans for p in s['photos']]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         alone = [dict(s, scan=f"{s['scan']}:{i}", photos=[p]) for s in scans for i, p in enumerate(s['photos'])]
@@ -78,8 +91,16 @@ def main(folders):
             draws = np.array([np.sqrt(parts(e[rng.integers(len(e), size=len(e))])[:3]) for _ in range(500)])
             low, high = np.percentile(draws, [2.5, 97.5], axis=0)
             one, two = np.sqrt(np.nanmean(e[..., :2]**2)), np.sqrt(np.nanmean(e[..., 2]**2))
-            print(f'| {label} | {len(e)} | {100*np.isnan(e[..., 2]).mean():.1f}% | {parts(e)[3]:+.2f} | '
+            offered = e[:, [s['visit'] for s in sets[0][which][0]][0]:]     # grid visits are numbered from 1
+            print(f'| {label} | {len(e)} | {100*np.isnan(offered[..., 2]).mean():.1f}% | {parts(e)[3]:+.2f} | '
                   + ' | '.join(f'{b:.2f} [{l:.2f}, {h:.2f}]' for b, l, h in zip(base, low, high)) + f' | {one:.2f} | {two:.2f} |')
+            if not which: stand, visit, person, bias = parts(e)
+        raw = lambda visits, stands: np.sqrt(bias**2 + person + visit/visits + stand/visits/stands)
+        blend = lambda r: r*AVERAGE[key][2]/np.hypot(r, AVERAGE[key][2])
+        print('\nFrom those parts, raw error (and after the best pull) in cm for the same number of stands:\n\n| Stands in all | All in one visit | Two per visit |\n|---|---|---|')
+        for total in (2, 4, 6, 10, 20):
+            a, b = raw(1, total), raw(total/2, 2)
+            print(f'| {total} | {a:.2f} ({blend(a):.2f}) | {b:.2f} ({blend(b):.2f}) |')
 
 
 if __name__ == '__main__': main(sys.argv[1:])

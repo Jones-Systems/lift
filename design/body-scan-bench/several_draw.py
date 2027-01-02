@@ -2,7 +2,8 @@
 
 Each visit draws a new outfit, room, light, phone position and pose. Skin and hair stay with the person.
 natural: development people with their own survey dimensions. grid: whole scenes of six bodies from the types-dev stress grid.
-usage: python3 several_draw.py natural|grid <data> <out> <people or scenes, such as 0-39 or 0,17,34> <first visit> <last visit>
+usage: python3 several_draw.py natural|grid <data> <out> <people or scenes, such as 0-39 or 0,17,34> <first visit> <last visit> [grain]
+With `grain` the photos get real image noise, at the width light.noise always asked for. Without it they have none.
 Writes jobs-<first>.jsonl and scans-<first>.jsonl for the first person or scene given, so parts can run side by side. Join the jobs files before reading them.
 """
 import json, sys
@@ -41,7 +42,7 @@ def people(mix, data, wanted):
             yield factory, scene*6 + j, f'{scene:03d}-{j}', dict(scene=scene, cell=cell), factory.person(row, np.random.default_rng([seed, scene, j, 12]))
 
 
-def main(mix, data, out, which, start, stop):
+def main(mix, data, out, which, start, stop, grain=None):
     first, *rest = [int(v) for v in which.replace('-', ',').split(',')]
     wanted = set(range(first, rest[0] + 1)) if '-' in which else {first, *rest}
     out, seed = Path(out), SEED[mix]
@@ -60,6 +61,7 @@ def main(mix, data, out, which, start, stop):
                 [(job, photo)], info = scan(factory, wardrobe, person, f'{name}v{k}s{s}', dict(views=('front',), shots=1, wear=keep),
                                             np.random.default_rng([seed, i, 2, k]), np.random.default_rng([seed, i, 3, k, s]), str(out))
                 job.update(mesh=Path(job['mesh']).name, faces='faces.bin', skipMirror=True)
+                if grain: job['light'].update(grain=job['light']['noise'], seed=1000 + 100*i + 10*k + s)
                 jobs.append(job)
                 photos.append(dict(photo, stand=s + 1))
             scans.append({**info, **about, 'scan': f'{name}v{k}', 'person': name, 'visit': k, 'photos': photos})

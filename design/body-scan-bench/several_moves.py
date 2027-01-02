@@ -25,7 +25,9 @@ STAND = np.array([(.55, .35), (.8, .35), (.75, .45)])               # the part t
 ROUGH = dict(pace=.25, size=.12, linger=.7, jitter=.7)            # log pace, range, and frame noise that carries over and its SD
 KEPT = 1.8   # hands that do not match the arms, and other error that every stand repeats. Brings still stands near the bench's.
 JITTER = .5  # cm per point and frame within one stand. An assumption.
+MOVES = ('raise', 10), ('sweep', 10), ('hold', 4)
 SIGN = np.array([1, -1])
+ARMS = .826                                                         # wrist to wrist along the joints, as a share of arm span
 
 
 class Numbers:
@@ -67,6 +69,7 @@ def pose(kind, take, frames, how):
         forward = toward(up)
     else:                                                           # sweep: level arms from a little behind to well in front and back
         up = take(1, 2)*4.5 + 3*wander(take, frames, how)
+        if kind == 'pass': there = np.linspace(0, 1, frames)[:, None]**pace*size    # forward only
         forward = plane - 12 + there*62*how['reach']
     return up, up + .3*bend, forward + how['drift']*wander(take, frames, how), forward + how['drift']*wander(take, frames, how) + bend
 
@@ -75,25 +78,31 @@ def look(z, height, distance, takes, how, turn, only=None):
     """What Vision reports before frame noise: (person, frame, arm, point, x or y) in cm at the hips' distance; the span; and where
     each take's own numbers end. With `only`, z holds the person's numbers followed by those of that one take."""
     take, ends = Numbers(z), []
-    if only is not None: takes = takes[only:only + 1]
+    if only is not None: takes, distance = takes[only:only + 1], distance[:, only:only + 1] if distance.ndim == 2 else distance
     extra = SPREAD*take(1)[:, 0]
-    chain = (1.118*height - 15.55 + extra + KEPT*take(1)[:, 0])/1.097
-    upper, fore = .235*chain*(1 + .03*take(1)[:, 0]), .215*chain*(1 + .03*take(1)[:, 0])
+    chain = (1.118*height - 15.55 + extra + KEPT*take(1)[:, 0])*ARMS    # shoulder width and both arms, to the wrists
+    upper, fore = .19*chain*(1 + .03*take(1)[:, 0]), .19*chain*(1 + .03*take(1)[:, 0])
     wide = chain - 2*(upper + fore)
+    tall = 2*take(1)[:, 0]                                          # shoulders a little higher or lower than usual
     fixed, waves = take(2, 3, 2)*FIXED, take(4, 2, 3, 2)*turn
     seen, ends = [], [take.at]
-    for kind, frames in takes:
+    for t, (kind, frames) in enumerate(takes):
         up_u, up_f, to_u, to_f = pose(kind, take, frames, how)
         shape = np.broadcast_shapes(up_u.shape, to_u.shape, up_f.shape, to_f.shape)
         aim = lambda up, to: np.stack([SIGN*np.cos(up*DEG)*np.cos(to*DEG), np.sin(up*DEG)*np.cos(to*DEG), np.sin(to*DEG)], -1)
         shoulder = np.zeros((*shape, 3))
-        shoulder[..., 0], shoulder[..., 1] = SIGN*wide[:, None, None]/2, .29*height[:, None, None]
+        place = take(2)*[8, 9]                                      # where the person stands against the phone: across, and its height
+        shoulder[..., 0] = SIGN*wide[:, None, None]/2 + place[:, 0, None, None]
+        shoulder[..., 1] = .29*height[:, None, None] + (tall + place[:, 1])[:, None, None]
+        if 'slide' in how and kind != 'still':                      # collar bones carry the shoulders forward with the arms
+            turned = (how['slide'][0] + how['slide'][1]*take(1, 1))*np.maximum(to_u, 0)*DEG
+            shoulder[..., 2] = .1*height[:, None, None]*np.sin(turned)
         elbow = shoulder + upper[:, None, None, None]*aim(*np.broadcast_arrays(up_u, to_u))
         wrist = elbow + fore[:, None, None, None]*aim(*np.broadcast_arrays(up_f, to_f))
         p = np.stack([shoulder, elbow, wrist], -2)
         yaw = 4*DEG*take(1, 1)[..., None]
         x, depth = p[..., 0]*np.cos(yaw) + p[..., 2]*np.sin(yaw), p[..., 2]*np.cos(yaw) - p[..., 0]*np.sin(yaw)
-        d = distance[:, None, None, None]
+        d = (distance if distance.ndim == 1 else distance[:, t])[:, None, None, None]    # one for all, or one for each take
         flat = np.stack([x, p[..., 1]], -1)*(d/(d - depth))[..., None]*(1 + .008*take(1, 1)[..., None, None])
         flat = flat + (fixed + take(2, 3, 2)*STAND)[:, None]
         for k, angle in enumerate((up_u, to_u)):                    # Vision's error as the arm goes up, and as it comes forward
@@ -169,9 +178,10 @@ def main(turn, rough=0, n=250, seed=1, many=8000):
         noise = np.random.default_rng([seed, 2]).normal(0, ROUGH['jitter'] if rough else JITTER, clean.shape)
         for f in range(1, clean.shape[1] if rough else 0): noise[:, f] = ROUGH['linger']*noise[:, f - 1] + np.sqrt(1 - ROUGH['linger']**2)*noise[:, f]
         seen = clean + noise
-        moving = np.concatenate([np.full(4 if k == 'hold' else f, k in ('raise', 'sweep')) for k, f in takes])
+        moving = np.concatenate([np.full(4 if k == 'hold' else f, k in ('raise', 'sweep', 'pass')) for k, f in takes])
         kept = np.ones(clean.shape[:2], bool)
         kept[:, moving] = np.random.default_rng([seed, 3]).random((count, int(moving.sum()))) >= how['lost']
+        kept[:, -1] |= ~kept[:, moving].any(1) if moving.any() else True  # nobody loses every moving frame
         return height, distance, extra, seen, kept, ends
 
     def best(takes, how):
@@ -191,7 +201,7 @@ def main(turn, rough=0, n=250, seed=1, many=8000):
     print('Still stands, chain / fit: ' + ', '.join(f'{k}: {rms(a):.2f} / {rms(b):.2f}' for k, (a, b) in stands.items()))
     print('| Following | Movement | Frames | Envelope alone | Two stands + envelope | against 3 stands | Two stands + fit | against 2 stands | against 3 stands |\n' + '|---'*9 + '|')
     for follow, how in FOLLOW.items():
-        for kind, frames in (('raise', 10), ('raise', 24), ('sweep', 10), ('hold', 4)) if not rough else (('sweep', 10),):
+        for kind, frames in MOVES:
             takes = [('still', 1)]*2 + [(kind, frames)]
             alone, both = simple(takes, how)
             e = best(takes, how)
