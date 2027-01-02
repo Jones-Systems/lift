@@ -17,8 +17,8 @@ import { show } from './show';
 export const teaching: Readonly<Record<string, Version>> = { show, find, fit, path };
 export function TeachingPage() {
   const ready = useMemo(() => {
-    const query = new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''), v = query.get('v') ?? 'show'; wearDaylight(); if (v === 'poses') { wearCalm(); return null; }
-    const version = teaching[v] ?? show; version.before?.(); Object.assign(screens, version.screens); return { version, start: startOf(query) };
+    const query = new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''), v = query.get('v') ?? 'show'; const version = teaching[v] ?? show; wearDaylight(version.rich); if (v === 'poses') { wearCalm(); return null; }
+    version.before?.(); Object.assign(screens, version.screens); return { version, start: startOf(query) };
   }, []);
   return ready ? <Host version={ready.version} start={ready.start} /> : <PoseSheet />;
 }

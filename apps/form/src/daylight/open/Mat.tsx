@@ -49,7 +49,7 @@ export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, s
     <Animated.View style={[styles.person, { top, height: high, left: aside, right: -aside }, move]} pointerEvents={isSmall ? 'none' : 'auto'} {...(isSmall ? null : handlers)}>
       <Mover item={item} hero playing={playing} phase={phase ?? (pose === 'stands' ? 0 : undefined)} turn={turn} warm={(warm || tags) && !isSmall ? 1 : 0} heat={working} focus={focus} spots={spots} pick={pick} beat={beat} label={label ?? `${nameOf(item.id)}, shown by a person`} />
       {isSmall ? null : <Pressable accessible={false} testID="mat-tap" style={StyleSheet.absoluteFill} onPressIn={onPressIn} onPress={(e) => { if (wasDrag(e)) return; const hit = tags ? pick.current?.(...spotOf(e)) ?? null : null; if (hit && list.includes(hit)) setFocus(focus === hit ? null : hit); else if (focus) setFocus(null); else onTap?.(); }} />}
-      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames spots={spots} list={list} w={w} h={high} head={head} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
+      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames spots={spots} list={list} w={w} h={high} head={head} up={item.family === 'back' ? k.overBack : 0} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
     </Animated.View>
     {box && isSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
     {children ? <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View> : null}
@@ -70,6 +70,11 @@ export function Glass({ icon, label, onPress, testID, on }: { icon: IconName | '
 export function Curve() {
   const { c } = useLook(), styles = useStyles();
   return <View pointerEvents="none" style={styles.curve}><Svg width="100%" height={k.curve + 1} viewBox="0 0 400 27" preserveAspectRatio="none"><Path d="M0 20C92 3 178 0 262 7C322 12 364 15 400 10V27H0Z" fill={c.page} /></Svg></View>;
+}
+/** The stage's color, fading into the page: behind the title of every page that no person leads. */
+export function Fade() {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, ''), { c, width } = useLook();
+  return <Svg width={width} height={k.pageTop} aria-hidden><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.stage} /><Stop offset="1" stopColor={c.page} /></LinearGradient></Defs><Rect width={width} height={k.pageTop} fill={`url(#${id})`} /></Svg>;
 }
 /** Aqua into pale green, with a plain round shape behind the person. Nothing in it is a picture of anything. */
 export function Ground({ w, h, disc, at, ring }: { w: number; h: number; disc?: { x: number; y: number; r: number }; at?: Animated.Value; ring?: number }) {
