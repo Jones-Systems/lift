@@ -11,7 +11,7 @@ import type {
   TempoTarget,
 } from './types';
 
-const STATUS_RANK: Record<CheckStatus, number> = { pass: 0, close: 1, warn: 2, issue: 3, withheld: -1 };
+const STATUS_RANK: Record<CheckStatus, number> = { pass: 0, close: 1, unsized: 2, warn: 3, issue: 4, withheld: -1 };
 
 function rowFor(rep: RepAnalysis, analysis: LiftSetAnalysis): CritiqueRepRow {
   const m = rep.measures;
@@ -54,7 +54,13 @@ function factsFor(check: SetCheck, analysis: LiftSetAnalysis, tempo: TempoTarget
     calibrated: analysis.calibration.calibrated, adapted: check.adaptedByProportions,
   };
   switch (check.id) {
-    case 'depth': facts.knee = rangeOf(chosen.map(r => r.measures.minKneeAngleDeg)); break;
+    case 'depth': {
+      facts.knee = rangeOf(chosen.map(r => r.measures.minKneeAngleDeg));
+      facts.unsized = chosen.filter(r => r.checks.some(c => c.id === 'depth' && c.status === 'unsized')).map(r => r.index + 1);
+      // A sentence about every rep can't quote a range that leaves one out.
+      if (check.status === 'pass' && chosen.some(r => valueOf(r) === null)) { facts.range = null; facts.knee = null; }
+      break;
+    }
     case 'eccentricTempo': facts.range = rangeOf(chosen.map(r => r.eccentricS)); break;
     case 'pressDepth': facts.range = rangeOf(chosen.map(r => r.measures.minElbowAngleDeg)); break;
     case 'torsoLean': facts.extra = expectedLeanText(facts.range, analysis.leanEnvelope?.maxDeg); break;
@@ -130,7 +136,7 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
       cue: cueFor(check.id, facts), note: leanNote,
     });
   }
-  issues.sort((a, b) => (a.severity === b.severity ? order(analysis, a.id) - order(analysis, b.id) : a.severity === 'issue' ? -1 : 1));
+  issues.sort((a, b) => STATUS_RANK[b.severity] - STATUS_RANK[a.severity] || order(analysis, a.id) - order(analysis, b.id));
   if (!analysis.calibration.calibrated && analysis.bar.source) notes.push(POSE_COPY.review.speedWithheld);
   if (analysis.bar.source === 'pose_proxy') notes.push(POSE_COPY.review.proxyBar);
   if (analysis.proportions.source === 'body_scan' && exercise === 'squat') notes.push(POSE_COPY.review.proportionsNote);

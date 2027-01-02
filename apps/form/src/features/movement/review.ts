@@ -10,7 +10,8 @@ import {
 } from '../../pose';
 import { cueFor, expectedLeanText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
 import { coefficientOfVariation, standardDeviation } from '../../pose/geometry';
-import { exerciseFamily, gradeAbove, gradeBelow, type GradedStatus } from '../../pose/liftReview';
+import type { CritiqueSeverity } from '../../pose/types';
+import { exerciseFamily, gradeAbove, gradeBelow, type SizedStatus } from '../../pose/liftReview';
 import {
   CLOSE_CALL, CLOSE_CALL_UNKNOWN_ROLL_DEG, DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, ENGINE_VERSION, HIGH_CONFIDENCE_JOINT, JOINT_CONFIDENCE_GATE, LOCKOUT_ELBOW_MIN_DEG, LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG,
   MIN_TRACKED_FRAME_SHARE, SCORE_DEPTH_SPREAD_PER_DEG, SCORE_STATUS_POINTS, SCORE_TEMPO_CV_PENALTY, SCORE_WEIGHTS, TEMPO_ISSUE_SHARE_OF_MIN,
@@ -50,7 +51,7 @@ export type ReviewRep = {
 };
 
 export type ReviewIssue = {
-  code: string; title: string; severity: 'issue' | 'warn'; reps: number[]; seen: string | null; cue: string; note: string | null;
+  code: string; title: string; severity: CritiqueSeverity; reps: number[]; seen: string | null; cue: string; note: string | null;
 };
 export type ReviewScores = { overall: number | null; depth: number | null; tempo: number | null; barPath: number | null; rom: number | null };
 export type ReplayPath = { rep: number; phase: 'eccentric' | 'concentric'; points: readonly { x: number; y: number; t?: number }[] };
@@ -253,7 +254,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
   const link = options.link ?? {};
   const id = (value: string | null | undefined) => (typeof value === 'string' && IDENTIFIER.test(value) ? value : undefined);
   const issues: MovementIssue[] = review.issues.slice(0, MOVEMENT_LIMITS.issues).map(issue => ({
-    code: issue.code.slice(0, 64), severity: severityOf(issue.severity), title: trim(issue.title, 80), cue: trim(issue.cue, 240),
+    code: issue.code.slice(0, 64), severity: severityOf(issue.severity), title: trim(issue.severity === 'unsized' ? MC.unsizedTitle(issue.title) : issue.title, 80), cue: trim(issue.cue, 240),
     ...(issue.reps.length ? { reps: issue.reps.filter(r => r >= 1 && r <= repCount) } : {}),
   }));
   const velocities = shown.map(r => r.velocityMps);
@@ -288,8 +289,8 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
       meanConcentricVelocityMs: calibrated ? maybe(mean(velocities), 2, 0, 5) : null,
       velocityLossPct: calibrated ? maybe(facts.velocityLossPct, 1, -100, 100) : null,
     },
-    // A rep the engine couldn't measure, or couldn't call, has no honest pass/watch/issue status, so it isn't saved as one.
-    reps: shown.filter(r => r.status !== 'withheld' && r.status !== 'close').map(r => ({
+    // A rep the engine couldn't measure, call or size has no honest pass/watch/issue status, so it isn't saved as one.
+    reps: shown.filter(r => r.status !== 'withheld' && r.status !== 'close' && r.status !== 'unsized').map(r => ({
       repIndex: r.rep,
       ...(press && finite(r.elbowAngleDeg) ? { bottomElbowAngleDeg: maybe(r.elbowAngleDeg, 1, 0, 180) } : {}),
       bottomKneeAngleDeg: maybe(r.kneeAngleDeg, 1, 0, 180),
@@ -359,7 +360,7 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
 // A live set with no replay ---------------------------------------------------------------------------------------------
 
 type LiveRep = MovementSetSummary['reps'][number];
-type Grade = GradedStatus;
+type Grade = SizedStatus;
 type LiveCheck = 'zone' | 'eccentricTempo' | 'torsoLean' | 'lockout';
 type LiveGrades = Record<LiveCheck, Grade | null>;
 

@@ -8,9 +8,9 @@ import {
   assessmentFingerprint, badgeText, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
 } from '../../../src/features/movement/review';
 import { toLiftSetInput } from '../../../src/native/movementVision';
-import { EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
+import { analyzeLiftSet, EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
 import { collectStrings } from '../../../src/pose/copy';
-import { CLEAR_TEMPO, generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
+import { CLEAR_TEMPO, generateClip, MOVEMENTS, squatMovement } from '../../../src/pose/fixtures';
 import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, fakeStore, liveRep, ports, record } from './harness';
 
 const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
@@ -85,6 +85,31 @@ describe('a set whose bottom the camera could not follow', () => {
     expect(screen.queryByText(MC.noIssues)).toBeNull();
     expect(screen.getByText(`${POSE_COPY.labels.depth}: ${withheldSentence('joints_not_seen')}`)).toBeTruthy();
     await cleanup();
+  });
+});
+
+describe('a shallow set whose every bottom the camera lost', () => {
+  const clip = generateClip(squatMovement({ thighAboveLevel: 25, bottomLean: 36 }), { fps: 30, reps: 3, bar: false, timing: CLEAR_TEMPO });
+  const whole = { exercise: 'squat' as const, frames: clip.frames, rollDeg: 0 };
+  const bottoms = analyzeLiftSet(whole).reps.map(r => r.measures.bottomT);
+  const review = reviewFromInput({ ...whole, frames: clip.frames.map(f => (bottoms.some(t => Math.abs(f.t - t) < 0.2)
+    ? { ...f, joints: Object.fromEntries(Object.entries(f.joints).filter(([joint]) => !/Hip|Knee/.test(joint))) } : f)) as typeof clip.frames },
+  { captureMode: 'post_clip' });
+
+  test('is called shallow without a grade, on the screen', async () => {
+    await render(<MovementReviewView review={review} store={null} />);
+    const issue = within(screen.getByTestId('movement-issue-depth'));
+    expect(issue.getByText(MC.status.unsized)).toBeTruthy();
+    expect([issue.queryByText(MC.status.warn), issue.queryByText(MC.status.issue)]).toEqual([null, null]);
+    expect(issue.getByText(/All 3 reps stopped above parallel, but the camera missed the lowest point/i)).toBeTruthy();
+    expect(review.reps.map(r => [r.thighAngleDeg, r.kneeAngleDeg, r.torsoLeanDeg])).toEqual(Array(3).fill([null, null, null]));
+    await cleanup();
+  });
+
+  test('is saved as shallow with the missing size in its title, and no rep is saved with a grade it never got', () => {
+    const saved = record('lost', review.saveInput!);
+    expect(saved.critique.issues.find(i => i.code === 'depth')).toMatchObject({ title: 'Depth: how far wasn’t seen', reps: [1, 2, 3] });
+    expect(saved.reps.filter(r => r.status === 'warn' || r.status === 'issue' || r.bottomThighAngleDeg !== null)).toEqual([]);
   });
 });
 

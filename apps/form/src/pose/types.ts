@@ -271,8 +271,11 @@ export type TimeSpan = { startT: number; endT: number };
 export type CheckId =
   | 'depth' | 'eccentricTempo' | 'torsoLean' | 'hipsFirst' | 'heelLift' | 'lockout' | 'barOverMidfoot'
   | 'hingeKnees' | 'pressDepth' | 'barPath' | 'tempoConsistency' | 'velocityLoss';
-/** 'close' means the value is nearer to the line between good and not than two films of one lift agree. */
-export type CheckStatus = 'pass' | 'close' | 'warn' | 'issue' | 'withheld';
+/**
+ * 'close' means the value is nearer to the line between good and not than two films of one lift agree. 'unsized' means
+ * past the line, but the camera missed the moment that says how far, so it is neither a 'warn' nor an 'issue'.
+ */
+export type CheckStatus = 'pass' | 'close' | 'unsized' | 'warn' | 'issue' | 'withheld';
 export type WithheldReason =
   | 'joints_not_seen' | 'no_reps' | 'setup' | 'camera_angle' | 'bar_not_seen' | 'foot_not_seen' | 'not_calibrated' | 'too_few_reps';
 
@@ -346,7 +349,7 @@ export type RepAnalysis = Rep & {
 /** Set-level result of one check across reps. Values are in the check's own unit. */
 export type SetCheck =
   | { id: CheckId; status: Exclude<CheckStatus, 'withheld'>; confidence: 'high' | 'medium';
-      /** Zero-based reps that were flagged (warn or issue), else those too close to call, else every measured rep. */
+      /** Zero-based reps that were flagged (unsized, warn or issue), else those too close to call, else every measured rep. */
       reps: number[]; min: number | null; max: number | null; reason: null;
       /** Set when the expectation was adapted from saved body proportions. */
       adaptedByProportions: boolean }
@@ -402,7 +405,7 @@ export type BarPathSegment = { rep: number; phase: ReplayPhase; points: { t: num
 
 // Critique and capability ---------------------------------------------------------------------
 
-export type CritiqueSeverity = 'issue' | 'warn';
+export type CritiqueSeverity = 'issue' | 'warn' | 'unsized';
 
 export type CritiqueBadge = { id: CheckId; status: CheckStatus; label: string };
 

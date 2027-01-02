@@ -14,7 +14,7 @@ import { levelled, steadyFrames } from './steady';
 import {
   BAR_CONFIDENCE_GATE, CLOSE_CALL, CLOSE_CALL_UNKNOWN_ROLL_DEG, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
   BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
-  DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
+  DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, EXTREME_MAX_GAP_S, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
   HEEL_RISE_WARN_SHARE_OF_SHIN, HIGH_CONFIDENCE_COVERAGE, HIGH_CONFIDENCE_JOINT, HINGE_ISSUE_FACTOR, HINGE_KNEE_TO_HIP_MAX,
   HIPS_FIRST_ASCENT_WINDOW, HIPS_FIRST_ISSUE_DEG, HIPS_FIRST_LOOKBACK_S, HIPS_FIRST_LEAN_INCREASE_DEG, LIFT_JOINT_GATE, LOCKOUT_ELBOW_MIN_DEG,
   LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG, LOCKOUT_KNEE_MIN_DEG, LOCKOUT_WINDOW_S, MAX_EDGE_FRAME_SHARE,
@@ -578,7 +578,11 @@ export function expectedSquatLeanDeg(props: ResolvedProportions, thighFromVertic
 
 // Per-rep measures ---------------------------------------------------------------------------
 
-type Measured = RepMeasures & { bottomShinDeg: number | null; bottomThighFromVerticalDeg: number | null };
+type Measured = RepMeasures & {
+  bottomShinDeg: number | null; bottomThighFromVerticalDeg: number | null;
+  /** Lowest thigh angle seen when the camera lost the bottom itself. The squat went at least this deep; never shown. */
+  lostBottomThighDeg: number | null;
+};
 
 type Ctx = {
   exercise: ExerciseKind;
@@ -622,6 +626,14 @@ function hipsRiseFirst(frames: readonly PoseFrame[], rep: Rep, c: Chain): number
   return Math.max(0, Math.max(...early.map(lean)) - lean(early[0]!));
 }
 
+/** Whether the camera really saw these joints around a moment. If it lost them for longer, the true extreme may be in the gap. */
+function seenAround(frames: readonly PoseFrame[], joints: readonly Joint[], t: number): boolean {
+  const times = frames.filter(f => allSighted(f, joints) && joints.every(j => f.joints[j]!.source !== 'interpolated')).map(f => f.t);
+  const on = times.includes(t) ? [t] : [];
+  const edges = [times.filter(v => v < t).at(-1) ?? frames[0]!.t, ...on, times.find(v => v > t) ?? frames.at(-1)!.t];
+  return edges.every((v, i) => i === 0 || v - edges[i - 1]! <= EXTREME_MAX_GAP_S);
+}
+
 function measureRep(ctx: Ctx, rep: Rep): Measured {
   const { chain: c, exercise } = ctx;
   const family = SPECS[exercise].family;
@@ -635,7 +647,7 @@ function measureRep(ctx: Ctx, rep: Rep): Measured {
     minKneeAngleDeg: null, bottomThighAngleDeg: null, bottomTorsoLeanDeg: null, hipsRiseFirstDeg: null,
     heelRiseShareOfShin: null, hingeKneeBendDeg: null, hingeHipBendDeg: null, hingeKneeToHipRatio: null,
     minElbowAngleDeg: null, pressBottomShareOfArm: null, lockoutKneeAngleDeg: null, lockoutHipAngleDeg: null, lockoutElbowAngleDeg: null,
-    bottomShinDeg: null, bottomThighFromVerticalDeg: null, bottomT: rep.turnT,
+    bottomShinDeg: null, bottomThighFromVerticalDeg: null, lostBottomThighDeg: null, bottomT: rep.turnT,
   };
   const top = lockoutFrames(ctx.frames, rep);
   if (family !== 'press') {
@@ -653,12 +665,14 @@ function measureRep(ctx: Ctx, rep: Rep): Measured {
   if (family === 'squat' && lower.length) {
     const thigh = (f: PoseFrame) => angleAboveLevel(at(f, c.knee), at(f, c.hip));
     const deepest = lower.reduce((best, f) => (thigh(f) < thigh(best) ? f : best));
-    out.minKneeAngleDeg = Math.min(...lower.map(f => bend(f, c.hip, c.knee, c.ankle)));
     out.bottomT = deepest.t;
-    out.bottomThighAngleDeg = thigh(deepest);
-    out.bottomThighFromVerticalDeg = angleFromVertical(at(deepest, c.knee), at(deepest, c.hip));
-    out.bottomShinDeg = angleFromVertical(at(deepest, c.ankle), at(deepest, c.knee));
-    if (allSighted(deepest, [c.shoulder])) out.bottomTorsoLeanDeg = angleFromVertical(at(deepest, c.hip), at(deepest, c.shoulder));
+    if (seenAround(ctx.frames, [c.hip, c.knee], deepest.t)) {
+      out.minKneeAngleDeg = Math.min(...lower.map(f => bend(f, c.hip, c.knee, c.ankle)));
+      out.bottomThighAngleDeg = thigh(deepest);
+      out.bottomThighFromVerticalDeg = angleFromVertical(at(deepest, c.knee), at(deepest, c.hip));
+      out.bottomShinDeg = angleFromVertical(at(deepest, c.ankle), at(deepest, c.knee));
+      if (allSighted(deepest, [c.shoulder])) out.bottomTorsoLeanDeg = angleFromVertical(at(deepest, c.hip), at(deepest, c.shoulder));
+    } else out.lostBottomThighDeg = thigh(deepest);
   }
   if (exercise === 'squat' || exercise === 'deadlift') out.hipsRiseFirstDeg = hipsRiseFirst(ctx.frames, rep, c);
   if (family === 'hinge' && legs.length) {
@@ -693,14 +707,16 @@ function heelRise(all: readonly PoseFrame[], frames: readonly PoseFrame[], rep: 
 // Checks -------------------------------------------------------------------------------------
 
 export type GradedStatus = Exclude<CheckStatus, 'withheld'>;
-type Graded = { status: GradedStatus; value: number };
+/** What a measured value alone can be graded as. */
+export type SizedStatus = Exclude<GradedStatus, 'unsized'>;
+type Graded = { status: GradedStatus; value: number | null };
 /**
  * Above the line is worse. Within `margin` of the line the answer is 'close', so a small difference between two
  * films can't turn a pass into a warning. A clear issue must also be past its own line by the margin.
  */
-export const gradeAbove = (value: number, warnAbove: number, issueAbove: number, margin = 0): GradedStatus =>
+export const gradeAbove = (value: number, warnAbove: number, issueAbove: number, margin = 0): SizedStatus =>
   (value > issueAbove + margin ? 'issue' : value > warnAbove + margin ? 'warn' : margin > 0 && value >= warnAbove - margin ? 'close' : 'pass');
-export const gradeBelow = (value: number, warnBelow: number, issueBelow: number, margin = 0): GradedStatus =>
+export const gradeBelow = (value: number, warnBelow: number, issueBelow: number, margin = 0): SizedStatus =>
   gradeAbove(-value, -warnBelow, -issueBelow, margin);
 const grade = (value: number, warnAbove: number, issueAbove: number, margin = 0): Graded =>
   ({ status: gradeAbove(value, warnAbove, issueAbove, margin), value });
@@ -720,9 +736,14 @@ function leanLimit(props: ResolvedProportions, m: RepInputs['measures']): number
 function evaluate(id: CheckId, ctx: Ctx, input: RepInputs): Graded | WithheldReason {
   const m = input.measures; const exercise = ctx.exercise;
   switch (id) {
-    case 'depth':
-      return m.bottomThighAngleDeg === null ? 'joints_not_seen'
-        : grade(m.bottomThighAngleDeg, DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, CLOSE_CALL.depthDeg + ctx.unknownRollDeg);
+    case 'depth': {
+      const lowest = m.bottomThighAngleDeg ?? m.lostBottomThighDeg;
+      if (lowest === null) return 'joints_not_seen';
+      const graded = grade(lowest, DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, CLOSE_CALL.depthDeg + ctx.unknownRollDeg);
+      if (m.bottomThighAngleDeg !== null) return graded;
+      // The angle beside a lost bottom reads high by an unknown amount, so it can't say how shallow.
+      return { status: graded.status === 'warn' || graded.status === 'issue' ? 'unsized' : graded.status, value: null };
+    }
     case 'eccentricTempo': {
       const target = ctx.tempo;
       if (!target) return 'no_reps';
@@ -785,7 +806,7 @@ function evaluate(id: CheckId, ctx: Ctx, input: RepInputs): Graded | WithheldRea
   }
 }
 
-const STATUS_ORDER: Record<CheckStatus, number> = { pass: 0, close: 1, warn: 2, issue: 3, withheld: 4 };
+const STATUS_ORDER: Record<CheckStatus, number> = { pass: 0, close: 1, unsized: 2, warn: 3, issue: 4, withheld: 5 };
 
 /** Confidence of a check from its joints' coverage and strength across the reps. */
 function checkConfidence(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[]): 'high' | 'medium' {
@@ -807,7 +828,7 @@ function aggregate(id: CheckId, ctx: Ctx, reps: readonly RepAnalysis[], adapted:
   if (blocked) return withheldCheck(id, blocked.reason ?? 'joints_not_seen');
   const worst = results.reduce((w, r) => (STATUS_ORDER[r.status] > STATUS_ORDER[w] ? r.status : w), 'pass' as CheckStatus);
   // The reps behind the answer: flagged ones, or the ones too close to call when none was flagged.
-  const from = Math.min(STATUS_ORDER[worst], STATUS_ORDER.warn);
+  const from = Math.min(STATUS_ORDER[worst], STATUS_ORDER.unsized);
   const flagged = reps.filter((_, i) => STATUS_ORDER[results[i]!.status] >= from).map(r => r.index);
   const values = results.map(r => r.value).filter((v): v is number => v !== null);
   return {
@@ -983,7 +1004,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
       const value = id === 'torsoLean' ? measures.bottomTorsoLeanDeg : result.value;
       return { id, status: result.status, value, reason: null };
     });
-    const { bottomShinDeg, bottomThighFromVerticalDeg: _thigh, ...publicMeasures } = measures;
+    const { bottomShinDeg, bottomThighFromVerticalDeg: _thigh, lostBottomThighDeg: _lost, ...publicMeasures } = measures;
     if (bottomShinDeg !== null) shins.push(bottomShinDeg);
     return { ...rep, coverage: sightedShare(repFrames, sideJoints(exercise, chain)), measures: publicMeasures,
       centreLineX: midfoot === null ? null : midfoot / aspectRatio, bar, velocity, checks };

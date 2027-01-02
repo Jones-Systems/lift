@@ -24,6 +24,7 @@ const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning'
   close: { bg: t.color.disabledSurface, fg: 'secondary' },
   warn: { bg: t.color.warningSurface, fg: 'warning' },
   issue: { bg: t.color.errorSurface, fg: 'error' },
+  unsized: { bg: t.color.disabledSurface, fg: 'secondary' },
   withheld: { bg: t.color.disabledSurface, fg: 'secondary' },
 };
 

@@ -4,7 +4,7 @@
 // The first two groups prove the review repeats itself. Only "close to the truth" is about being right, and it
 // can't show whether the phone's own body points are right.
 import { describe, expect, test } from '@jest/globals';
-import { analyzeLiftSet, type ExerciseKind, type Joint, type LiftSetAnalysis, type PoseFrame } from '../../../src/pose';
+import { analyzeLiftSet, computeMovementCapability, critiqueLiftSet, type ExerciseKind, type Joint, type LiftSetAnalysis, type PoseFrame } from '../../../src/pose';
 import { CLEAR_TEMPO, generateClip, hingeMovement, squatMovement, type Movement } from '../../../src/pose/fixtures';
 
 type Take = {
@@ -58,7 +58,7 @@ function film(movement: Movement, take: Take, options: { weakHips?: boolean } = 
 
 const review = (exercise: ExerciseKind, movement: Movement, take: Take): LiftSetAnalysis =>
   analyzeLiftSet({ exercise, frames: film(movement, take), rollDeg: take.rollDeg ?? 0 });
-const flagged = (status: string) => status === 'warn' || status === 'issue';
+const flagged = (status: string) => status === 'unsized' || status === 'warn' || status === 'issue';
 
 /** Every pair of answers where one film says good and the other says not. */
 function opposites(a: LiftSetAnalysis, b: LiftSetAnalysis): string[] {
@@ -169,6 +169,40 @@ describe('what the camera did not see', () => {
       expect(checks.find(c => c.id === 'barOverMidfoot')).toMatchObject({ status: 'withheld', reason: 'bar_not_seen' });
       if (exercise === 'squat') expect(checks.find(c => c.id === 'heelLift')).toMatchObject({ status: 'withheld', reason: 'foot_not_seen' });
     }
+  });
+
+  /** The film with the hips and knees gone for `s` seconds either side of one rep's bottom. */
+  const losing = (whole: PoseFrame[], bottom: number, s: number) => whole.map(f => (Math.abs(f.t - bottom) < s
+    ? { ...f, joints: Object.fromEntries(Object.entries(f.joints).filter(([joint]) => !/Hip|Knee/.test(joint))) } : f));
+
+  test('a shallow rep whose bottom the camera lost stays shallow, with no degrees and no size', () => {
+    const whole = film(squatMovement({ thighAboveLevel: 25, bottomLean: 36 }), FIRST);
+    const read = analyzeLiftSet({ exercise: 'squat', frames: whole, rollDeg: 0 });
+    expect(read.reps.map(r => r.checks.find(c => c.id === 'depth')!.status)).toEqual(['issue', 'issue', 'issue', 'issue']);
+    const result = analyzeLiftSet({ exercise: 'squat', frames: losing(whole, read.reps[1]!.turnT, 0.3), rollDeg: 0 });
+    expect(result.reps[1]!.measures).toMatchObject({ bottomThighAngleDeg: null, minKneeAngleDeg: null, bottomTorsoLeanDeg: null });
+    expect(result.reps[1]!.checks.find(c => c.id === 'depth')).toEqual({ id: 'depth', status: 'unsized', value: null, reason: null });
+    [0, 2, 3].forEach(i => expect(result.reps[i]!.checks.find(c => c.id === 'depth')!.status).toBe('issue'));
+    const critique = critiqueLiftSet(result); const depth = critique.issues.find(i => i.id === 'depth')!;
+    expect(critique.rows[1]).toMatchObject({ depth: null, kneeAngle: null, torsoLean: null });
+    expect(depth.reps).toEqual([1, 2, 3, 4]);
+    expect(depth.seen).toMatch(/reps 1 and 3–4 stopped well above parallel \(.*\); rep 2 stopped above parallel, but the camera missed the lowest point, so how far isn’t shown/);
+    // Points for depth rest on the same lost angle.
+    expect(computeMovementCapability(result).scores).toMatchObject({ depthConsistency: null, romScore: null });
+  });
+
+  test('a good rep whose bottom the camera lost is still good, and no range is quoted for the set', () => {
+    const whole = film(squatMovement({ thighAboveLevel: -25, bottomLean: 38 }), FIRST);
+    const bottom = analyzeLiftSet({ exercise: 'squat', frames: whole, rollDeg: 0 }).reps[1]!.measures.bottomT;
+    const result = analyzeLiftSet({ exercise: 'squat', frames: losing(whole, bottom, 0.12), rollDeg: 0 });
+    expect(result.reps[1]!.checks.find(c => c.id === 'depth')).toMatchObject({ status: 'pass', value: null });
+    expect(critiqueLiftSet(result).wentWell).toContain('All 4 reps hit full depth (thighs at or below parallel).');
+  });
+
+  test('a frame or two missing at the bottom hides nothing', () => {
+    const whole = film(SQUAT, FIRST); const read = analyzeLiftSet({ exercise: 'squat', frames: whole, rollDeg: 0 }).reps[1]!.measures;
+    const again = analyzeLiftSet({ exercise: 'squat', frames: losing(whole, read.bottomT, 0.03), rollDeg: 0 }).reps[1]!.measures;
+    expect(Math.abs(again.bottomThighAngleDeg! - read.bottomThighAngleDeg!)).toBeLessThan(3);
   });
 
   test('a long gap is never counted as seen', () => {
