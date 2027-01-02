@@ -45,7 +45,7 @@ export function Today(_: { p: Params }) {
   const shared = { id: moves[at]?.id ?? easy, beat: rounds.beat, onPerson: moves[at] ? () => go('movement', { id: moves[at].id }) : undefined };
   if (going) {
     const did = setsDone(live), of = setsPlanned(live), m = live.moves[live.at];
-    hero = <Hero {...shared} above={live.pausedAt !== null ? 'Paused' : m ? `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}` : 'Every set done'} title={live.name} number={did} unit={`of ${of} sets done`} life={forWhat(s, s.workouts.find((x) => x.id === live.workoutId) ?? live)} again="live" rest={low1 ? 0 : -sizes.act.minHeight} />;
+    hero = <Hero {...shared} above={live.pausedAt !== null ? 'Paused' : m ? (roomy ? nameOf(m.id) : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`) : 'Every set done'} title={live.name} number={did} unit={`of ${of} sets done`} life={low1 ? undefined : forWhat(s, s.workouts.find((x) => x.id === live.workoutId) ?? live)} again="live" rest={low1 ? 0 : -sizes.act.minHeight} />;
     main = <Act testID="start" icon="play" label="Keep going" onPress={begin} />;
   } else if (logged && log) {
     const lbs = weightOf(log.moves, units), sets = countSets(log.moves), reps = log.moves.reduce((n, m) => n + m.sets.reduce((x, y) => x + (y.reps ?? 0), 0), 0);
