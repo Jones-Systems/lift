@@ -7,7 +7,7 @@ export const k = {
   curve: 26, disc: 0.47, discWide: 0.43, mini: 132, miniShort: 76, moves: 420, hint: 4200,
   tour: 2, bar: 62,
   round: 78, spot: 62, roundSmall: 60, spotSmall: 48, mark: 30, markNow: 34, column: 44, columnShort: 30,
-  bigRoom: 68, tagGap: 26, tagsNeed: 230, controlsNeed: 120, miniRest: 92, pager: 104, talk: 150, tightWords: 1.5, safeTop: 62, safeBottom: 34, tabs: 60, strip: 60, sheetRise: 420, swipe: 90, slide: 0.35, dayHigh: 56, chart: 168, chartShort: 120, count: 1100, stepTop: 46, stepHigh: 112, stepMost: 6, week: 2,
+  bigRoom: 68, tagGap: 26, tagsNeed: 230, controlsNeed: 120, miniRest: 74, pager: 104, talk: 150, tightWords: 1.5, safeTop: 62, safeBottom: 34, tabs: 60, strip: 60, sheetRise: 420, swipe: 90, slide: 0.35, dayHigh: 56, chart: 168, chartShort: 120, count: 1100, stepTop: 46, stepHigh: 112, stepMost: 6, week: 2,
 } as const;
 /** The clock and the home line of the phone. */
 export const SAFE = { top: k.safeTop, bottom: k.safeBottom } as const;

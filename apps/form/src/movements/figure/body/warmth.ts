@@ -13,11 +13,12 @@ export const covers = (muscle: Muscle, group: string) => groups[muscle].includes
 const kept = new Map<string, Float32Array>();
 /** The muscle a point of the body belongs to, if this library names it. */
 export const muscleOf = (group: string) => (Object.keys(groups) as Muscle[]).find(m => groups[m].includes(group)) ?? null;
-/** One warmth for every point: 1 where the main work happens, less for helpers, a hint for those that hold steady, faded softly at every border. */
-export function warmth(figure: Figure, main: Muscle[], also: Muscle[], steady: Muscle[] = []): Float32Array {
-  const key = [main, also, steady].map(list => [...list].sort().join()).join('/'), known = kept.get(key);
+/** One warmth for every point: 1 where the main work happens, less for helpers, a hint for those that hold steady, faded softly at every border.
+ *  `apart` gives helpers their own side of zero, for a design that paints them in a second color. */
+export function warmth(figure: Figure, main: Muscle[], also: Muscle[], steady: Muscle[] = [], apart = false): Float32Array {
+  const key = [main, also, steady].map(list => [...list].sort().join()).join('/') + (apart ? '/apart' : ''), known = kept.get(key);
   if (known) return known;
-  const amount = (group: string) => main.some(m => groups[m].includes(group)) ? 1 : also.some(m => groups[m].includes(group)) ? 0.42 : steady.some(m => groups[m].includes(group)) ? 0.2 : 0;
+  const amount = (group: string) => main.some(m => groups[m].includes(group)) ? 1 : also.some(m => groups[m].includes(group)) ? (apart ? -1 : 0.42) : !apart && steady.some(m => groups[m].includes(group)) ? 0.2 : 0;
   const per = figure.labels.map(l => amount(l.group)), f = figure.indices, near = new Float32Array(figure.count);
   let now: Float32Array = Float32Array.from(figure.label, (l, v) => (per[l] + per[figure.other[v]]) / 2), next: Float32Array = new Float32Array(figure.count);
   for (let i = 0; i < f.length; i += 1) near[f[i]] += 2;
