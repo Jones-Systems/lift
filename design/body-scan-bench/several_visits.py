@@ -80,6 +80,26 @@ def used(key, height, raw, error):
     return average + weight*(raw - average), 1.28*error*np.sqrt(weight)*WIDEN[key]
 
 
+def reasons(sets, key):
+    """What the same person's clothes and distance do to a visit's reading, in cm. Least squares within each person."""
+    x, y, who = [], [], []
+    for f, (scans, out) in enumerate(s[0] for s in sets):
+        people, _, _, e = table(scans, out, key)
+        for s in scans:
+            r, w = e[people.index(s['person']), s['visit'], 2], s['wear']
+            if np.isfinite(r):
+                x.append([w['top'] == 'tshirt', w['bottom'] == 'leggings', w['bottom'] == 'loose', w['shoes'], s['distanceM']])
+                y.append(r); who.append((f, s['person']))
+    x, y = np.array(x, float), np.array(y)
+    index = np.unique([f'{f} {p}' for f, p in who], return_inverse=True)[1]
+    for k in range(index.max() + 1): x[index == k] -= x[index == k].mean(0); y[index == k] -= y[index == k].mean()
+    found = np.linalg.lstsq(x, y, rcond=None)[0]
+    left = y - x @ found
+    error = 1.96*np.sqrt(np.diag(np.linalg.inv(x.T @ x))*(left @ left)/(len(y) - index.max() - 1 - x.shape[1]))
+    print(f'\nExplains {100*(1 - left @ left/(y @ y)):.0f}% of the change between visits: ' + ', '.join(
+        f'{n} {b:+.2f} ±{w:.2f}' for n, b, w in zip(('T-shirt', 'leggings', 'loose trousers', 'shoes', 'per m farther'), found, error)))
+
+
 def main(folders):
     sets = [(readings(f), readings(f, True)) for f in folders]
     for key in AVERAGE:
@@ -101,6 +121,7 @@ def main(folders):
         for total in (2, 4, 6, 10, 20):
             a, b = raw(1, total), raw(total/2, 2)
             print(f'| {total} | {a:.2f} ({blend(a):.2f}) | {b:.2f} ({blend(b):.2f}) |')
+        reasons(sets, key)
 
 
 if __name__ == '__main__': main(sys.argv[1:])

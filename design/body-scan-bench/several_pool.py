@@ -4,7 +4,8 @@ raw error of a visit = its error with true joints, posed with the given habit (s
                      + what Vision added on that same visit's photos (several_draw.py).
 The pooled value is the mean of the raw saved lengths, pulled toward the height average once. Its saved error is
 e(n)^2 = P^2 + (today^2 - P^2)/n, where P is what never averages out.
-usage: python3 several_pool.py <folder that holds visits|grid and habit-*> natural|grid
+usage: python3 several_pool.py <folder> natural|noisy|ordinary|grid
+<folder> holds the photos read by Vision (visits, noisy or grid) and habit-<mix>-0, -0.3 and -0.6. noisy: other natural people, with image noise. ordinary: both of those together.
 """
 import sys
 from pathlib import Path
@@ -23,9 +24,9 @@ LABELS = [('female', 'male'), ('140–155', '156–184', '185–205'), ('short s
 
 
 def load(root, mix):
-    photos = root/('visits' if mix == 'natural' else 'grid')
+    photos = root/dict(natural='visits').get(mix, mix)
     vision, still = readings(photos), readings(photos, True)
-    habits = {h: readings(Path(root)/f'habit-{mix}-{h}', perfect=True, photos=False) for h in ('0', '0.3', '0.6')}
+    habits = {h: readings(root/f'habit-{mix}-{h}', perfect=True, photos=False) for h in ('0', '0.3', '0.6')}
     return vision, still, habits
 
 
@@ -94,11 +95,14 @@ def split(mix, scans, people, truth, height, key):
 
 
 def main(root, mix):
-    data = load(Path(root), mix)
+    sets = [load(Path(root), m) for m in (('natural', 'noisy') if mix == 'ordinary' else (mix,))]
+    scans = [s for vision, _, _ in sets for s in vision[0]]
     rms = lambda e: np.sqrt(np.nanmean(e**2))
     for key in AVERAGE:
-        people, truth, height, settings = raws(data, key)
-        about = {s['person']: s for s in data[0][0]}
+        found = [raws(data, key) for data in sets]
+        people, truth, height = (np.concatenate(v) for v in list(zip(*found))[:3])
+        settings = {name: np.concatenate([f[3][name] for f in found]) for name in SETTINGS}
+        about = {s['person']: s for s in scans}
         blocks = [about[p].get('scene', p) for p in people]
         alone = AVERAGE[key][0]*height + AVERAGE[key][1] - truth
         print(f'\n### {NAMES[key]}, {mix}: {len(people)} people. Height alone {rms(alone):.2f} cm\n')
@@ -111,7 +115,7 @@ def main(root, mix):
                 print(f'| {name} | {n} | {100*np.isnan(e).mean():.1f}% | {np.nanmean(r):+.2f} | {rms(np.array(r)):.2f} | {np.nanmean(e):+.2f} | {rms(e):.2f} | '
                       f'{np.nanpercentile(abs(e), 90):.2f} | {100*np.nanmean(inside):.0f}% | {width.mean():.1f} | {change(e, one, blocks) if n > 1 else ""} |')
         print('\n| Group | People | One visit | 3 visits, ordinary | 5 visits, ordinary | 5 visits, pessimistic | Range holds, 1 then 5 visits, ordinary |\n' + '|---'*7 + '|')
-        for label, use in [('All', np.ones(len(people), bool))] + split(mix, data[0][0], people, truth, height, key):
+        for label, use in [('All', np.ones(len(people), bool))] + split(mix, scans, people, truth, height, key):
             row = [label, str(use.sum())]
             where = [b for b, u in zip(blocks, use) if u]
             got = {(s, n): pooled(key, truth[use], height[use], settings[s][use], n) for s in ('ordinary', 'pessimistic') for n in (1, 3, 5)}
