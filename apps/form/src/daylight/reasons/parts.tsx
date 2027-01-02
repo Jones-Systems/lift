@@ -1,7 +1,7 @@
 // The parts this version is made of: pages with a white ground, rows on a hairline, and numbers that slide.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Animated, PanResponder, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { shortDate } from '../../whole/core/dates';
 import { nameOf, sayAmount, sayLoad, saySet } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -51,6 +51,9 @@ export function Pill({ label, onPress, icon, testID, on, ground, spoken, role }:
   return <Tap testID={testID} role={role} label={spoken ?? label} chosen={on} onPress={onPress} style={[styles.pill, ground && styles.pillWhite, on && styles.pillOn]}>{icon ? <Icon name={icon} tone={on ? 'onAction' : 'action'} box={size.iconSmall} /> : null}<Txt role="bodyStrong" tone={on ? 'onAction' : 'action'} style={styles.pillWords}>{label}</Txt></Tap>;
 }
 export const Pills = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[useStyles().pills, style]}>{children}</View>;
+
+/** The page fades out under something that stays in view, so words never run behind it. */
+export function Fade({ color, id = 'dock-fade' }: { color: string; id?: string }) { return <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.28" stopColor={color} stopOpacity={0.96} /><Stop offset="1" stopColor={color} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>; }
 
 /* ---------------- rows ---------------- */
 

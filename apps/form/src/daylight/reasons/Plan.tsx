@@ -16,6 +16,7 @@ import { Both, For, Inside, Leaf, Line, MoveLine, Part, Pill, Pills, Sets, Slide
 import { at, gutter } from './tokens';
 import { heading } from './Ready';
 import { adds, standIn, chaptersOf, FEW, fix, fixFor, mainFor, Name, options, reasonById, served, shiftInside, weekShare, weekStart, type Chapter, type Reason } from './why';
+import { LoadSlider } from './sliders';
 
 export function Plan() {
   const { s, go } = useForm(), first = weekStart();
@@ -42,7 +43,7 @@ function Day({ date, w }: { date: string; w?: Workout }) {
     {w ? <Tap testID={`plan-${w.id}`} label={`${longDay(date)}, ${w.name}, ${w.done ? 'done' : `${w.minutes} minutes`}. ${chapters.map((c) => `${heading(c.reason)}: ${c.moves.map((m) => nameOf(m.id)).join(', ')}`).join('. ')}`} onPress={open} style={styles.pile}>
       <View style={styles.pileHead}><Txt role="bodyStrong" style={styles.grow}>{w.name}</Txt><Txt role="meta" tone="soft" digits>{done ? `${done.minutes} min` : [w.time, `${w.minutes} min`].filter(Boolean).join(', ')}</Txt>{w.done ? <Icon name="circle-check" tone="action" box={size.iconSmall} /> : null}</View>
       {chapters.map((c, i) => <Slab key={c.key} c={c} last={i === chapters.length - 1} first={!i} />)}</Tap>
-      : <Txt tone="soft" style={styles.rest}>{past ? 'Rested' : 'Rest'}</Txt>}
+      : <View style={styles.restLine}><Txt tone="soft" style={styles.grow}>{past ? 'Rested' : 'Rest'}</Txt>{past || s.profile.onHold ? null : <IconButton bare icon="plus" tone="soft" testID={`plan-add-${date}`} label={`Add a workout on ${longDay(date)}`} onPress={() => go('add-workout', { date })} />}</View>}
   </View>;
 }
 function Slab({ c, last, first }: { c: Chapter<{ id: string; sets: SetGoal[] }>; last: boolean; first: boolean }) { const styles = useStyles(), tone = useTone(c.reason), { c: color } = useLook(); return <View style={[styles.slab, first && styles.slabFirst, last && styles.slabLast, { backgroundColor: c.reason ? tone : color.quiet }]}><Txt role="caption" tone="soft">{c.reason ? Name(c.reason) : 'The rest of you'}</Txt><Txt>{c.moves.map((m) => nameOf(m.id)).join(', ')}</Txt></View>; }
@@ -79,7 +80,7 @@ export function Planned({ p }: { p: Params }) {
     <View style={roomy ? undefined : styles.planTop}>{roomy || short ? null : <View style={styles.planPic}><Person id={m.id} /></View>}<View style={styles.planWords}><For reasons={served(s, m.id)} />{r ? <Txt>{adds(r, m.id)}</Txt> : <Txt>{movementById[m.id].everyday}</Txt>}{help ? <Txt role="meta" tone="soft">{help}</Txt> : null}{m.find ? <Txt role="meta" tone="soft">You find your weight the first time you do it.</Txt> : null}</View></View>
     <View><Sets id={m.id} sets={m.sets} now={on ?? undefined} onPick={(i) => setOn(on === i ? null : i)} />
       {x ? <View style={styles.fix}>{x.secs !== undefined ? <Slider testID="plan-secs" label="Seconds" unit="sec" value={x.secs} step={5} least={5} most={300} onChange={(secs) => put({ ...x, secs })} /> : <Slider testID="plan-reps" label="Reps" unit="reps" value={x.reps ?? 0} step={1} least={1} most={60} onChange={(reps) => put({ ...x, reps })} />}
-        {loaded ? <Slider testID="plan-load" label="Weight" unit={units} value={x.load} empty="Weight" step={5} least={5} most={300} onChange={(load) => put({ ...x, load })} /> : null}</View> : null}</View>
+        {loaded ? <LoadSlider testID="plan-load" value={x.load} onChange={(load) => put({ ...x, load })} /> : null}</View> : null}</View>
     <Pills><Pill testID="more-sets" icon="plus" label="One set more" onPress={() => { if (m.sets.length < 6) change(`${name}: ${plural(m.sets.length + 1, 'set')}.`, (f) => setSets(f, w.id, m.key, [...m.sets, { ...m.sets[m.sets.length - 1] }])); }} />{m.sets.length > 1 ? <Pill testID="fewer-sets" icon="minus" label="One set fewer" onPress={() => { setOn(null); change(`${name}: ${plural(m.sets.length - 1, 'set')}.`, (f) => setSets(f, w.id, m.key, m.sets.slice(0, -1))); }} /> : null}</Pills>
     <View><Line testID="plan-swap" title="Swap it" sub={r ? `For another that serves ${r.about}` : 'For another like it'} onPress={() => go('add-move', { id: w.id, key: m.key, title: `Instead of ${name.toLowerCase()}` })} /><Line testID="plan-how" title="How to do it" onPress={() => go('movement', { id: m.id })} last={w.moves.length < 2} />{w.moves.length > 1 ? <Line testID="plan-out" title="Take it out" plain last onPress={() => { back(); change(`${name} is out of ${w.name}.`, (f) => removeMove(f, w.id, m.key)); }} /> : null}</View>
   </Inside>;
@@ -106,6 +107,7 @@ export function AddMove({ p }: { p: Params }) {
     {found ? found.length ? <View>{found.map((m, i) => row(m.id, mainFor(s, m.id) ? heading(mainFor(s, m.id)) : m.everyday, i === found.length - 1))}</View> : <Txt>No movement by that name. Try a part of the body, such as legs or back.</Txt>
       : <>{same.length ? <Part title={`${from ? 'Also for' : 'For'} ${r!.about}`}><View>{same.slice(0, 5).map((m, i) => row(m.id, adds(r!, m.id), i === Math.min(5, same.length) - 1))}</View></Part> : r ? <Txt>{`Nothing else for ${r.about} suits you right now.`}</Txt> : null}
         {like.length ? <Part title="Works the same part of you"><View>{like.map((m, i) => row(m.id, m.everyday, i === like.length - 1))}</View></Part> : null}
+        <Pills><Pill testID="all-movements" label="Look by equipment or muscle" onPress={() => { back(); go('library', { id: w.id, ...(from ? { key: from.key } : {}) }); }} /></Pills>
         {rest.length ? <View>{rest.map((m, i) => row(m.id, mainFor(s, m.id) ? heading(mainFor(s, m.id)) : m.everyday, i === rest.length - 1))}</View> : null}</>}
   </Inside>;
 }
@@ -113,7 +115,7 @@ const amount = (id: string) => { const m: PlannedMove = plannedFrom(id); return 
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, shares: { gap: space.s8 }, share: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, shareRoomy: { flexDirection: 'column', alignItems: 'flex-start', gap: space.s4, paddingBottom: space.s8 }, shareWide: { alignSelf: 'stretch' }, shareName: { flex: 2 }, shareRoom: { flex: 3 }, shareBar: { ...at.share, overflow: 'hidden', borderWidth: at.line, borderColor: c.line }, shareDone: { height: '100%', backgroundColor: chart.bar }, thin: { gap: space.s8 },
-  day: { flexDirection: 'row', gap: space.s8, paddingVertical: space.s8 }, date: { ...at.day }, pile: { flex: 1 }, pileHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingBottom: space.s8, minHeight: size.target - space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' }, rest: { paddingTop: space.s14 },
+  day: { flexDirection: 'row', gap: space.s8, paddingVertical: space.s8 }, date: { ...at.day }, pile: { flex: 1 }, pileHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingBottom: space.s8, minHeight: size.target - space.s12, flexWrap: roomy ? 'wrap' : 'nowrap' }, restLine: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: size.target },
   slab: { paddingVertical: at.slab.paddingVertical, paddingHorizontal: at.slab.paddingHorizontal }, slabFirst: { borderTopLeftRadius: at.slab.borderRadius, borderTopRightRadius: at.slab.borderRadius }, slabLast: { borderBottomLeftRadius: at.slab.borderRadius, borderBottomRightRadius: at.slab.borderRadius },
   dayTop: { gap: space.s12 }, chapters: { gap: space.s8, marginHorizontal: -gutter + space.s8 }, group: { borderRadius: at.sheetRound, paddingHorizontal: space.s16, paddingVertical: space.s16 }, groupName: { paddingBottom: space.s4 }, move: {}, order: { flexDirection: 'row' },
   planTop: { flexDirection: 'row', gap: space.s16, alignItems: 'center' }, planPic: { width: at.mini, height: at.mini }, planWords: { flex: 1, gap: space.s8 }, fix: { gap: space.s8, paddingVertical: space.s8 },

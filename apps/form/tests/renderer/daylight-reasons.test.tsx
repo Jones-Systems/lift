@@ -6,7 +6,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { Host } from '../../src/daylight/shared/Host';
 import { reasons } from '../../src/daylight/reasons';
 import { answer } from '../../src/daylight/reasons/talk';
-import { addCheck, checkFor, due, fix, fixFor, keep, mainFor, options, reasonsOf, toBegin, weekShare } from '../../src/daylight/reasons/why';
+import { addCheck, allReasons, checkFor, countsFor, due, fix, fixFor, keep, keptBy, leadOf, line, mainFor, options, reach, reasonsOf, shortFor, toBegin, weekShare } from '../../src/daylight/reasons/why';
+import { holdsPlace } from '../../src/daylight/shared/version';
 import { monday, TODAY } from '../../src/whole/core/dates';
 import { beginWorkout, endRest, logSet, nextWorkout, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
@@ -47,5 +48,26 @@ describe('reasons', () => {
     const f = sample(), live = beginWorkout(f, { ...todays(f)!, moves: toBegin(f, todays(f)!) }, 0), was = mainFor(f, live.live!.moves[0].id)!; expect(answer(live, 'Why am I doing this?', null).text).toContain(was.about);
     const a = answer(live, 'Swap this one', null), to = a.change![1](live); expect(to.live!.moves[0].id).not.toBe(live.live!.moves[0].id); expect(mainFor(to, to.live!.moves[0].id)?.id).toBe(was.id);
   });
+});
+describe('the whole app', () => {
+  const careful = () => { const f = sample(); return { ...f, profile: { ...f.profile, limits: ['floor'], helped: ['balance'] }, areas: { ...f.areas, body: { ...f.areas.body, sore: ['knee'] } } } as ReturnType<typeof sample>; };
+  test('nothing is borrowed', () => { expect(reasons.standIns).toEqual([]); expect(Object.keys(screens).filter((name) => holdsPlace(reasons, name))).toEqual([]); });
+  test('short sessions, more of a reason, and its picture never ask for what does not fit', () => {
+    const f = careful(); for (const r of reasonsOf(f)) { expect(whyNot(f, leadOf(f, r))).toBeNull(); for (const m of shortFor(f, r)?.moves ?? []) expect(whyNot(f, m.id)).toBeNull(); for (const c of countsFor(f, r)) expect(whyNot(f, c.move)).toBeNull(); const way = fixFor(f, r, monday(TODAY)); if (way) expect(whyNot(f, way.id)).toBeNull(); }
+  });
+  test('something someone can do now leaves the lead and keeps its check-ins', () => { const f = sample(), r = reasonsOf(f)[0], g = reach(f, r), back = keep(g, { picks: [...keptBy(g).picks, { id: r.id, kind: r.kind }] }); expect(reasonsOf(g).map((x) => x.id)).not.toContain(r.id); expect(keptBy(g).reached?.[0].id).toBe(r.id); expect(line(back, allReasons(back).at(-1)!)).toHaveLength(line(f, r).length); });
+  test('the library finds by equipment and keeps a favorite', async () => {
+    await open('library'); await tap('by-gear'); await tap('gear-chair'); expect(screen.getByTestId('open-sit-to-stand')).toBeTruthy(); expect(screen.queryByTestId('open-goblet-squat')).toBeNull(); await tap('star-sit-to-stand'); await tap('by-star'); expect(screen.getByTestId('open-sit-to-stand')).toBeTruthy();
+  });
+  test('a check-in goes from the number to real life, and is kept', async () => {
+    await open('check-in'); await tap('check-begin'); await tap('check-stop'); await tap('count-up'); await tap('check-save'); await tap('feel-easier'); await tap('life-save'); expect(screen.getByText('15 times.')).toBeTruthy(); expect(screen.getByTestId('can-do')).toBeTruthy();
+  });
+  test('a typed reply lands in the chat, and a cheer can be taken back', async () => {
+    await open('people'); await tap('cheer-robin'); expect(screen.getByText('Cheered')).toBeTruthy(); await tap('cheer-robin'); expect(screen.queryByText('Cheered')).toBeNull();
+    await tap('chat-movers'); await tap('reply-m3'); await fireEvent.changeText(screen.getByTestId('reply-input'), 'Go Robin'); await tap('reply-send'); expect(screen.getByText('Go Robin')).toBeTruthy();
+  });
+  test('blocking takes someone out everywhere, and can be undone in the group', async () => { await open('group-manage'); await tap('manage-jo'); await tap('block'); expect(screen.getByTestId('unblock-jo')).toBeTruthy(); await tap('unblock-jo'); expect(screen.queryByTestId('unblock-jo')).toBeNull(); });
+  test('a trainer’s idea changes nothing until it is used', async () => { await open('trainer', 'on'); expect(screen.getByTestId('idea-bridge')).toBeTruthy(); await tap('use-bridge'); expect(screen.queryByTestId('idea-bridge')).toBeNull(); expect(screen.getByTestId('notice')).toBeTruthy(); });
+  test('home leaves out what someone turned off', async () => { await open('today-parts'); await tap('show-group'); await tap('see-home'); expect(screen.queryByTestId('crew')).toBeNull(); expect(screen.getByTestId('body-week')).toBeTruthy(); });
 });
 test('the sample plan is untouched by looking around', () => { expect(nextWorkout(sample())).toBeTruthy(); expect(endRest(logSet(beginWorkout(sample(), todays(sample())!, 0), 0)).live?.set).toBe(1); });

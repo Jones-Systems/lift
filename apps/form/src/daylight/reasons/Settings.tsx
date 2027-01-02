@@ -42,6 +42,7 @@ export function Settings() {
       <Line testID="settings-phone" title="On your home screen" sub="See what is next without a reminder" last onPress={() => go('home-screen')} /></View></Band>
     <Band title="Yours"><View><Line testID="settings-account" title="Your account" sub={a.way ? `Signed in with ${wayName[a.way]}` : 'Not signed in. Your workouts are only on this phone'} onPress={() => go('account')} />
       <Line testID="settings-membership" title="Membership" sub={sayPlus(a.plus)} onPress={() => go('membership')} />
+      <Line testID="settings-today" title="What home shows" sub="Your group, a short session, your body this week" onPress={() => go('today-parts')} />
       <Line testID="settings-permissions" title="What your phone lets Form use" sub="Camera, microphone, health" onPress={() => go('permissions')} />
       <Line testID="settings-first" title="Answer the first questions again" last onPress={startFirst} /></View>
       {fresh ? null : <Pills><Pill testID="settings-reset" label="Put settings back to how they started" onPress={() => change('Settings are back to how they started.', (f) => ({ ...f, profile: { ...f.profile, units: 'lb' }, prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false, hide: [] } }))} /></Pills>}</Band>

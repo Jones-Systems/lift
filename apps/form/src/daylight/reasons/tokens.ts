@@ -23,6 +23,7 @@ export const at = {
   restPerson: { width: 150, height: 150 }, restPersonShort: { width: 92, height: 92 },
   beadGap: { gap: 4 }, bandSmall: { width: 92, height: 92 }, placeArt: { width: 96, height: 72 }, gearArt: { width: 78, height: 62 }, gearWide: 102, stripRound: 18, stripLap: 12, wantHigh: 132,
   letters: { standard: { fontSize: 19, lineHeight: 26 }, medium: { fontSize: 24, lineHeight: 32 }, large: { fontSize: 31, lineHeight: 40 }, largest: { fontSize: 40, lineHeight: 50 } }, letterBox: { height: 72, borderRadius: 24 }, whenWide: { width: 72 }, saidWhen: { width: 120 }, figure: 400, figureShort: 260, close: 190, closeShort: 140, pingDot: { width: 36, height: 36, borderRadius: 18 }, widget: { borderRadius: 26 }, shortPerson: { width: 138, height: 138 }, minute: { width: 7, height: 26, borderRadius: 3.5 }, minuteGap: { gap: 3 },
+  repDot: { width: 13, height: 13, borderRadius: 6.5, borderWidth: 1.5 }, saidDay: { width: 56 }, stand: { height: 280 }, standShort: { height: 176 }, camera: { top: 8, bottom: 8, borderWidth: 3, borderRadius: 28 },
   logSmall: { minHeight: 22 }, setNoSmall: { width: 42 }, hear: { width: 48, height: 48, borderRadius: 24, borderWidth: 2 }, hearNot: { borderRadius: 12 }, call: { paddingHorizontal: 20, borderRadius: 28 }, aid: { minHeight: 44 }, coachRoom: { maxHeight: 136 }, coachRoomTall: { maxHeight: 210 }, numbers: { minHeight: 48 }, bandPerson: 156, bandPersonShort: 104,
 } as const;
 export const time = { grow: 460, shrink: 380, page: 380, word: 2600, wordIn: 420, notice: 8000, say: 4500 } as const;

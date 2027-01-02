@@ -7,7 +7,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Person, Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { wash, type Wash } from '../shared/tokens';
-import { MenuButton, Pill, Pills } from './parts';
+import { Fade, MenuButton, Pill, Pills } from './parts';
 import { at, gutter } from './tokens';
 
 export type Tone = Wash | 'stop' | 'care';
@@ -18,15 +18,15 @@ const Last = createContext<number | null>(null);
 
 /** `move` stands beside the title, on the first band. Only one person on a page moves. */
 export function Pile({ testID, title, over, intro, move, still, trailing, foot, children, scroller, top, bare }: { testID?: string; title?: string; /** A short line above it. */ over?: string; intro?: string; move?: string | null; /** Holds the person still. */ still?: boolean; trailing?: ReactNode; /** Stays in view. */ foot?: ReactNode; children?: ReactNode; scroller?: Ref<ScrollView>; /** Stands in the place of the title. */ top?: ReactNode; /** No way back and no menu: the page has its own. */ bare?: boolean }) {
-  const styles = useStyles(), spot = useSpot(), { back } = useForm(), { roomy, short } = useLook(), [under, setUnder] = useState(false), [footHigh, setFootHigh] = useState<number>(size.button), list = Children.toArray(children), end = spot.bottom + space.s24 + (foot ? footHigh + space.s8 : 0), shown = move && !roomy;
+  const styles = useStyles(), spot = useSpot(), { back } = useForm(), { roomy, short, narrow, c } = useLook(), [under, setUnder] = useState(false), [footHigh, setFootHigh] = useState<number>(size.button), list = Children.toArray(children), end = spot.bottom + space.s24 + (foot ? footHigh + space.s8 : 0), shown = move && !roomy;
   return <View testID={testID} style={styles.page}>
     <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { const now = e.nativeEvent.contentOffset.y > space.s8; if (now !== under) setUnder(now); }} contentContainerStyle={[styles.grows, { paddingTop: bare ? spot.top : spot.top + size.target + space.s12 }]}>
-      {top ?? <View style={[styles.head, shown && styles.headWith]}><View style={[styles.grow, shown && styles.headWords]}>{over ? <Txt role="meta" tone="soft">{over}</Txt> : null}{title ? <Txt role="pageTitle" accessibilityRole="header">{title}</Txt> : null}{intro ? <Txt tone="soft">{intro}</Txt> : null}</View>
+      {top ?? <View style={[styles.head, shown && styles.headWith]}><View style={[styles.grow, shown && styles.headWords]}>{over ? <Txt role="meta" tone="soft">{over}</Txt> : null}{title ? <Txt role={roomy && (short || narrow) ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</Txt> : null}{intro ? <Txt tone="soft">{intro}</Txt> : null}</View>
         {shown ? <View style={[styles.headPerson, short ? at.headPersonShort : at.headPerson]}><Person id={move} playing={!still} /></View> : null}</View>}
       {list.map((band, i) => <Last.Provider key={i} value={i === list.length - 1 ? end : null}>{band}</Last.Provider>)}
     </ScrollView>
-    {bare ? null : <View pointerEvents="box-none" style={[styles.top, { paddingTop: spot.top }, under && styles.topOn]}><IconButton bare icon="chevron-left" label="Back" testID="back" onPress={back} /><View style={styles.topEnd}>{trailing}{spot.place === 'cover' ? null : <MenuButton />}</View></View>}
-    {foot ? <View pointerEvents="box-none" onLayout={(e) => setFootHigh(e.nativeEvent.layout.height)} style={[styles.foot, { bottom: spot.bottom - (spot.place === 'cover' ? 0 : space.s12) }]}>{foot}</View> : null}
+    {bare ? under ? <View pointerEvents="none" style={[styles.clock, { height: spot.top }]} /> : null : <View pointerEvents="box-none" style={[styles.top, { paddingTop: spot.top }, under && styles.topOn]}><IconButton bare icon="chevron-left" label="Back" testID="back" onPress={back} /><View style={styles.topEnd}>{trailing}{spot.place === 'cover' ? null : <MenuButton />}</View></View>}
+    {foot ? <View pointerEvents="box-none" onLayout={(e) => setFootHigh(Math.max(size.button, e.nativeEvent.layout.height - spot.bottom))} style={[styles.foot, { paddingBottom: spot.bottom - (spot.place === 'cover' ? 0 : space.s12) }]}><View pointerEvents="none" style={styles.fade}><Fade color={c.panel} id="foot-fade" /></View>{foot}</View> : null}
   </View>;
 }
 /** One band. Its words are on the tone itself; nothing inside it has a box of its own. */
@@ -58,7 +58,8 @@ const useStyles = makeStyles(({ c, short, narrow }) => ({
   page: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, grows: { flexGrow: 1 },
   head: { paddingHorizontal: gutter, paddingBottom: at.shoulder + space.s20 }, headWith: { flexDirection: 'row', alignItems: 'flex-end', paddingBottom: at.shoulder }, headWords: { alignSelf: 'center', paddingBottom: space.s16, gap: space.s4 }, headPerson: { marginRight: -gutter + space.s4 },
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: gutter - space.s12, paddingBottom: space.s4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, topOn: { backgroundColor: c.page, borderBottomWidth: at.line, borderBottomColor: c.line }, topEnd: { flexDirection: 'row', alignItems: 'center', gap: space.s4 },
-  foot: { position: 'absolute', left: gutter, right: gutter, gap: space.s8 },
+  clock: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.page },
+  foot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: gutter, paddingTop: space.s24, gap: space.s8 }, fade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   band: { borderTopLeftRadius: at.shoulder, borderTopRightRadius: at.shoulder, marginTop: -at.over, paddingHorizontal: gutter, paddingTop: short ? space.s24 : space.s32, paddingBottom: at.over + space.s20, gap: space.s12 }, bandHead: { flexDirection: 'row', alignItems: 'center', gap: narrow ? space.s8 : space.s12 },
   beside: { gap: space.s12, paddingTop: space.s8 }, mark: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, markUnder: { borderBottomWidth: at.line, borderBottomColor: c.stageDeep }, ring: { ...at.ring, borderColor: c.soft, alignItems: 'center', justifyContent: 'center' }, square: at.ringSquare, ringOn: { backgroundColor: c.action, borderColor: c.action },
   track: { ...at.track, backgroundColor: c.soft }, trackOn: { backgroundColor: c.action }, knob: { ...at.knob, backgroundColor: c.panel }, knobOn: at.knobOn, steps: { gap: space.s12 }, step: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s12 }, stepWords: { flex: 1, paddingTop: space.s4 },

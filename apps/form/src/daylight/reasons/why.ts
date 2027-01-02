@@ -1,7 +1,7 @@
 // The things someone wants to be able to do, and what each movement adds to them. Everything in this version hangs from here.
 // General exercise knowledge in plain words, not checked by a trainer or a clinician. Nothing here promises a result.
 import { movementById } from '../../movements/data/movements';
-import type { MovementItem } from '../../movements/contract';
+import type { Filters, MovementItem } from '../../movements/contract';
 import { answerFor, avoids, insteadOf, suitable, type LimitId } from '../../whole/core/care';
 import { addDays, daysBetween, monday, shortDate, TODAY } from '../../whole/core/dates';
 import { addMove, carryLoad, lastTime, nameOf, nextWorkout, plannedFrom, plural, timesDone } from '../../whole/core/facts';
@@ -61,29 +61,50 @@ export type KindId = keyof typeof kinds;
 /** Someone's own choice: one of the kinds, in its words or theirs. */
 export type Pick = { id: string; kind: string; /** Their own words. */ title?: string };
 export type Reason = { id: string; kind: string; title: string; /** "the stairs" */ about: string; own: boolean; tone: Wash; deep: Wash };
-export type Checked = { reason: string; check: CheckId; date: string; n: number };
+/** How it is in real life, next to last time. */
+export type Feel = 'easier' | 'same' | 'harder';
+export const feels: readonly { id: Feel; label: string }[] = [{ id: 'easier', label: 'Easier' }, { id: 'same', label: 'About the same' }, { id: 'harder', label: 'Harder' }];
+export const feelName = (id: Feel) => feels.find((x) => x.id === id)!.label;
+export type Checked = { reason: string; check: CheckId; date: string; n: number; feel?: Feel; words?: string; /** Seconds of video, only on this phone. */ clip?: number };
+/** Something someone can do now. It leaves the plan’s lead and keeps its check-ins. */
+export type Reached = { id: string; kind: string; title?: string; date: string };
 export type Mine = {
   picks: Pick[]; checked: Checked[];
   /** A short session for one reason. */ only: string | null; /** The day someone passed on a check-in. */ later: string | null;
+  /** How the movements were last looked through. */ find?: Finding;
+  /** Days between check-ins for a reason, when someone chose their own. 0 is off. */ every?: Record<string, number>; /** Not before this day. */ wait?: Record<string, string>;
+  /** What someone counts for a reason, when they chose another. */ counts?: Record<string, CheckId>; reached?: Reached[]; /** Past workouts show only this movement. */ past?: string | null;
+  /** Groups that may read what someone is working toward. */ tells?: string[];
 };
+export type Finding = { by: 'reason' | 'part' | 'level' | 'name'; gear: Filters['gear']; family: Filters['family']; muscle: Filters['muscle']; level: Filters['level']; star: boolean };
+export const anything: Finding = { by: 'reason', gear: null, family: null, muscle: null, level: null, star: false };
 /** Three tones that never mean anything on their own: the words are always there too. */
 const tones: [Wash, Wash][] = [['aqua', 'aquaDeep'], ['sun', 'glow'], ['leaf', 'leaf']];
 export const MOST = 3;
 
+const said: Record<string, Part<Checked, 'feel' | 'words' | 'clip'>> = {
+  'stairs 2026-10-19': { words: 'Stopped twice on the way up at the station.', clip: 5 }, 'stairs 2026-11-16': { feel: 'same', words: 'Still hold the rail.' }, 'stairs 2026-12-14': { feel: 'easier', words: 'Up to the third floor without stopping.', clip: 6 },
+  'carry 2026-11-25': { feel: 'easier' }, 'carry 2026-12-23': { feel: 'easier', words: 'Two trips, not four.' }, 'floor 2026-11-23': { feel: 'harder', words: 'Stiff after a long drive.' }, 'floor 2026-12-21': { feel: 'easier', words: 'One hand on the sofa.' },
+};
 const sampleChecks: Checked[] = ([
   ['stairs', 'chair', '2026-10-19', 11], ['stairs', 'chair', '2026-11-16', 12], ['stairs', 'chair', '2026-12-14', 14],
   ['carry', 'bags', '2026-10-23', 60], ['carry', 'bags', '2026-11-25', 85], ['carry', 'bags', '2026-12-23', 110],
   ['floor', 'floor', '2026-10-28', 4], ['floor', 'floor', '2026-11-23', 4], ['floor', 'floor', '2026-12-21', 6],
   ['tennis', 'foot', '2026-11-04', 18], ['tennis', 'foot', '2026-12-16', 27], ['pushup', 'bench', '2026-11-11', 5], ['pushup', 'bench', '2026-12-18', 9],
-] as const).map(([reason, check, date, n]) => ({ reason, check, date, n }));
+] as const).map(([reason, check, date, n]) => ({ reason, check, date, n, ...said[`${reason} ${date}`] }));
 export const first: Mine = { picks: [{ id: 'stairs', kind: 'stairs' }, { id: 'carry', kind: 'carry' }, { id: 'floor', kind: 'floor' }], checked: sampleChecks, only: null, later: null };
-type Has = Part<Facts, 'areas' | 'sessions'>; type Part<T, K extends keyof T> = { [P in K]: T[P] };
+type Pick_<T, K extends keyof T> = { [P in K]: T[P] };
+type Has = Part<Facts, 'areas' | 'sessions'>; type Part<T, K extends keyof T> = Pick_<T, K>;
 /** What this version keeps. Someone new has chosen nothing yet. */
 export const keptBy = (f: Has): Mine => ({ ...first, ...(f.areas.reasons || f.sessions.length ? null : { picks: [], checked: [] }), ...(f.areas.reasons as Partial<Mine> | undefined) });
 export const keep = (f: Facts, patch: Partial<Mine>): Facts => ({ ...f, areas: { ...f.areas, reasons: { ...keptBy(f), ...patch } } });
 
-export const reasonsOf = (f: Has): Reason[] => keptBy(f).picks.slice(0, MOST).filter((p) => kinds[p.kind]).map((p, i) => ({ id: p.id, kind: p.kind, title: p.title ?? kinds[p.kind].title, about: p.title ? `“${p.title}”` : kinds[p.kind].about, own: !!p.title, tone: tones[i][0], deep: tones[i][1] }));
-export const reasonById = (f: Has, id: string) => reasonsOf(f).find((r) => r.id === id);
+/** Everything someone chose, in their order. Three tones take turns. */
+export const allReasons = (f: Has): Reason[] => keptBy(f).picks.filter((p) => kinds[p.kind]).map((p, i) => ({ id: p.id, kind: p.kind, title: p.title ?? kinds[p.kind].title, about: p.title ? `“${p.title}”` : kinds[p.kind].about, own: !!p.title, tone: tones[i % 3][0], deep: tones[i % 3][1] }));
+/** The first three lead the plan. Any others wait behind them, and can still be opened and counted. */
+export const reasonsOf = (f: Has): Reason[] => allReasons(f).slice(0, MOST);
+export const waits = (f: Has, id: string) => allReasons(f).findIndex((r) => r.id === id) >= MOST;
+export const reasonById = (f: Has, id: string) => allReasons(f).find((r) => r.id === id);
 /** "The stairs" */
 export const Name = (r: Reason) => (r.own ? r.title : r.about[0].toUpperCase() + r.about.slice(1));
 export const andList = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
@@ -104,8 +125,10 @@ const fine = (f: Who, id: string) => ['yes', 'help'].includes(answerFor(f, id).i
 /** The person in this reason's picture. Never shown doing something they told us they can’t. */
 export const leadOf = (f: Who, r: Reason): string => kinds[r.kind].leads.find((id) => fine(f, id)) ?? Object.keys(kinds[r.kind].adds).find((id) => fine(f, id)) ?? (['standing-march', 'calf-raise', 'wall-push-up', 'bicep-curl', 'sit-to-stand'].find((id) => fine(f, id)) ?? 'calf-raise');
 const canDo = (f: Who, id: CheckId) => !(asks[id] ?? []).some((x) => avoids(f, x)) && fine(f, checks[id].move);
+/** Everything someone could count for a reason, their own choice first. */
+export const countsFor = (f: Who, r: Reason): Check[] => { const own = keptBy(f as Facts).counts?.[r.id], ids = [...(own ? [own] : []), ...kinds[r.kind].check, ...(['chair', 'wall', 'foot'] as const)]; return [...new Set(ids)].filter((x) => canDo(f, x)).slice(0, 4).map((x) => checks[x]); };
 /** The check-in that fits this reason and this person. Null when none does, and then none is offered. */
-export const checkThatFits = (f: Who, r: Reason): Check | null => { const id = kinds[r.kind].check.find((x) => canDo(f, x)) ?? (['wall', 'chair', 'foot'] as const).find((x) => canDo(f, x)); return id ? checks[id] : null; };
+export const checkThatFits = (f: Who, r: Reason): Check | null => { const own = keptBy(f as Facts).counts?.[r.id], id = (own && canDo(f, own) ? own : null) ?? kinds[r.kind].check.find((x) => canDo(f, x)) ?? (['wall', 'chair', 'foot'] as const).find((x) => canDo(f, x)); return id ? checks[id] : null; };
 export const checkFor = (f: Who, r: Reason): Check => checkThatFits(f, r) ?? checks[kinds[r.kind].check[0]];
 /** A reason whose own movement is one of the things someone can’t or would rather not do. Said kindly, and worked around. */
 export function around(f: Facts, r: Reason): string | null {
@@ -193,11 +216,17 @@ export const WEEKS = 3;
 /** Offered every few weeks, for the reason that has waited longest. Never on a day someone passed on it. */
 export function due(f: Facts): Reason | null {
   const k = keptBy(f); if (f.profile.onHold || k.later === TODAY) return null;
-  const waiting = reasonsOf(f).filter((r) => checkThatFits(f, r)).map((r) => ({ r, last: line(f, r).at(-1)?.date ?? '' })).filter((x) => !x.last || daysBetween(x.last, TODAY) >= WEEKS * 7).sort((a, b) => a.last.localeCompare(b.last));
+  const waiting = reasonsOf(f).filter((r) => checkThatFits(f, r)).map((r) => ({ r, last: line(f, r).at(-1)?.date ?? '', on: asksOn(f, r) })).filter((x) => x.on !== null && x.on <= TODAY).sort((a, b) => a.last.localeCompare(b.last));
   return waiting[0]?.r ?? null;
 }
-export const againOn = (date: string) => addDays(date, WEEKS * 7);
-export const addCheck = (f: Facts, r: Reason, n: number): Facts => { const c = checkFor(f, r).id, k = keptBy(f); return keep(f, { checked: [...k.checked.filter((x) => !(x.reason === r.id && x.check === c && x.date === TODAY)), { reason: r.id, check: c, date: TODAY, n }] }); };
+export const everyFor = (f: Has, r: Reason) => keptBy(f).every?.[r.id] ?? WEEKS * 7;
+/** The day Form asks about a reason again. Null when someone turned it off. */
+export function asksOn(f: Facts, r: Reason): string | null { const k = keptBy(f), every = everyFor(f, r), last = line(f, r).at(-1)?.date, wait = k.wait?.[r.id]; if (!every) return null; const on = last ? addDays(last, every) : TODAY; return wait && wait > on ? wait : on; }
+export const addCheck = (f: Facts, r: Reason, n: number, more: Part<Checked, 'feel' | 'words' | 'clip'> = {}): Facts => { const c = checkFor(f, r).id, k = keptBy(f); return keep(f, { checked: [...k.checked.filter((x) => !(x.reason === r.id && x.check === c && x.date === TODAY)), { reason: r.id, check: c, date: TODAY, n, ...more }] }); };
+/** It is theirs now: out of what the plan works toward, and kept where it can be picked up again. */
+export const reach = (f: Facts, r: Reason): Facts => { const k = keptBy(f), p = k.picks.find((x) => x.id === r.id); return p ? keep(f, { picks: k.picks.filter((x) => x.id !== r.id), reached: [{ ...p, date: TODAY }, ...(k.reached ?? []).filter((x) => x.id !== r.id)] }) : f; };
+/** The movements done for a reason since a day, with how many days. */
+export function since(f: Facts, r: Reason, date: string | null): { id: string; days: number }[] { const n = new Map<string, number>(); for (const s of f.sessions) if (!date || s.date > date) for (const id of new Set(s.moves.map((m) => m.id))) if (mainFor(f, id)?.id === r.id) n.set(id, (n.get(id) ?? 0) + 1); return [...n].map(([id, days]) => ({ id, days })).sort((a, b) => b.days - a.days); }
 /** "11 in October, 14 in December" */
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const inMonth = (iso: string) => months[Number(iso.slice(5, 7)) - 1];

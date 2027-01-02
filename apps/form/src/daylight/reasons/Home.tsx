@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { movementById } from '../../movements/data/movements';
 import { friendsOf, myGroups, peopleStart, type Friend } from '../../whole/areas/people/groups';
+import { shows } from '../../whole/areas/account/Settings';
 import { BodyPair } from '../../whole/areas/snacks/Figure';
 import { partName, quickFor, roomFor, sayCount, weekParts } from '../../whole/areas/snacks/week';
 import { helpFor, whyNot } from '../../whole/core/care';
@@ -22,7 +23,7 @@ import { at, gutter } from './tokens';
 import { andList, around, standIn, chaptersOf, checkFor, mainFor, nextFor, reasonsOf, sayLine, shortFor, type Reason } from './why';
 
 export function Home() {
-  const { s, go } = useForm(), styles = useStyles(), spot = useSpot(), { narrow } = useLook(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, reasons = reasonsOf(s), moves: readonly (PlannedMove | DoneMove)[] = done?.moves ?? w?.moves ?? [];
+  const { s, go } = useForm(), styles = useStyles(), spot = useSpot(), { narrow, roomy, short } = useLook(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, reasons = reasonsOf(s), moves: readonly (PlannedMove | DoneMove)[] = done?.moves ?? w?.moves ?? [];
   const chapters = chaptersOf<PlannedMove | DoneMove>(s, moves), rest = chapters.find((c) => !c.reason), today = chapters.flatMap((c) => (c.reason ? [c.reason] : [])), next = nextWorkout(s), root = useRef<View>(null);
   // The sheet nearest the middle of the screen has the person who moves.
   const [seen, setSeen] = useState(0), tops = useRef<Record<string, number>>({}), [scrolled, setScrolled] = useState(false);
@@ -35,18 +36,18 @@ export function Home() {
     <ScrollView testID="today-scroll" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}>
       <View style={[styles.top, { paddingTop: spot.top }]}>
         <View style={styles.bar}><View style={styles.brand}><Wordmark /><Txt role="meta" tone="soft">{`${shortDay(TODAY)}, ${monthName(TODAY)} ${dateNumber(TODAY)}`}</Txt></View><MenuButton /></View>
-        <Txt role="pageTitle" accessibilityRole="header" testID="today-title">{title}</Txt>
+        <Txt role={roomy && (short || narrow) ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header" testID="today-title">{title}</Txt>
         <Txt tone="soft" digits>{s.profile.onHold ? 'You told us about something a doctor should look at first. Nothing starts until you say it is fine.' : `${facts.filter(Boolean).join(', ')}.`}</Txt>
         {s.profile.onHold ? <Pills><Pill testID="hold-open" label="Body and health" onPress={() => go('body')} /></Pills> : done ? <Pills><Pill testID="today-log" label="See every set" onPress={() => go('session', { id: done.id })} /><Pill testID="today-share" icon="share" label="Share" onPress={() => go('share', { id: done.id })} /></Pills>
-          : w && !s.live ? <Pills><Pill testID="today-change" label="Change" onPress={() => go('day', { id: w.id })} /><Pill testID="today-move" label={narrow ? 'Another day' : 'Move to another day'} spoken="Move to another day" onPress={() => go('move-day', { id: w.id })} /></Pills> : !w ? <Pills><Pill testID="today-plan" label="See your plan" onPress={() => go('plan')} /></Pills> : null}
+          : w && !s.live ? <Pills><Pill testID="today-change" label="Change" onPress={() => go('day', { id: w.id })} /><Pill testID="today-move" label={narrow ? 'Another day' : 'Move to another day'} spoken="Move to another day" onPress={() => go('move-day', { id: w.id })} /></Pills> : !w ? <Pills><Pill testID="today-make" icon="plus" label="Make one" onPress={() => go('add-workout', { date: TODAY })} /><Pill testID="today-plan" label="See your plan" onPress={() => go('plan')} /></Pills> : null}
       </View>
       {reasons.length ? reasons.map((r, i) => <Sheet key={r.id} r={r} first={!i} live={spot.showing && seen === i} moves={chapters.find((c) => c.reason?.id === r.id)?.moves ?? []} workout={done ? null : w?.id ?? null} onTop={(y) => { tops.current[r.id] = y; }} onOpen={(view) => grow(r, view)} />) : <NoneYet />}
       {rest ? <Ground><Part title={reasons.length ? 'For all the rest of you' : 'Today'}><View>{rest.moves.map((m, i) => <Planned key={`${m.id}-${i}`} m={m} workout={done ? null : w?.id ?? null} last={i === rest.moves.length - 1} />)}</View></Part></Ground> : null}
       <Ground last={spot.bottom}>
         {reasons.length ? <View style={styles.start}><Pill testID="change-reasons" icon="pencil" label={reasons.length > 1 ? 'Change these reasons' : 'Add or change a reason'} onPress={() => go('reasons')} /></View> : null}
-        <CrewToday />
-        <Short reasons={reasons} />
-        <BodyNow />
+        {shows(s.prefs, 'group') ? <CrewToday /> : null}
+        {shows(s.prefs, 'short-session') ? <Short reasons={reasons} /> : null}
+        {shows(s.prefs, 'body-week') ? <BodyNow /> : null}
       </Ground>
     </ScrollView>
     {scrolled ? <View pointerEvents="none" style={[styles.clock, { height: spot.top - space.s8 }]} /> : null}

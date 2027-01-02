@@ -16,6 +16,7 @@ import { CoachBand, Call, useCoaching, type Coaching } from './Live';
 import { Pill, Pills, Sets, Slider, useTone } from './parts';
 import { at, gutter } from './tokens';
 import { adds, chapterAt, liveChapters, Name, type Chapter } from './why';
+import { LoadSlider } from './sliders';
 
 export function Workout() {
   const t = useTraining(), { s, set, go, home, coach } = useForm(), styles = useStyles(), spot = useSpot(), { live } = t, c = useCoaching(t), { short, roomy } = useLook(), chapters = live ? liveChapters(s, live) : [], now = live ? chapterAt(s, live, Math.min(live.at, live.moves.length - 1)) : undefined, tone = useTone(now?.reason);
@@ -107,7 +108,7 @@ function Panel({ t, chapter, bottom, tight }: { t: Training; chapter: Chapter; b
   return <View testID="panel" style={[styles.panel, { paddingBottom: bottom }]}>
     <View style={styles.name}><Txt role="sectionTitle" accessibilityRole="header" numberOfLines={roomy && !short ? 2 : 1} maxFontSizeMultiplier={short ? 1.4 : undefined}>{nameOf(m.id)}</Txt>{short && roomy ? null : <Txt role={short ? 'meta' : 'body'} tone="soft" digits numberOfLines={1}>{`Set ${live.set + 1} of ${m.sets.length}${perSide(m.id) ? ', each side' : ''}${chapter.reason && !roomy ? `, for ${chapter.reason.about}` : ''}`}</Txt>}</View>
     {line ? <Tap testID="numbers" label={`${saySet(draft, m.id, units)}. Change`} onPress={() => setOpen(id)} style={styles.numbers}><Txt role={roomy ? 'bodyStrong' : 'sectionTitle'} numberOfLines={1} maxFontSizeMultiplier={1.3} digits style={styles.grow}>{saySet(draft, m.id, units)}</Txt><Icon name="pencil" tone="action" box={size.iconSmall} /></Tap> : <>{t.timed ? <Slider testID="secs" label="Seconds" unit="sec" value={t.hold.on ? t.hold.left : draft.secs ?? 0} step={5} least={5} most={300} locked={t.hold.on} onChange={(secs) => t.change({ secs })} /> : <Slider testID="reps" label="Reps" unit="reps" value={draft.reps ?? 0} step={1} least={1} most={60} onChange={(reps) => t.change({ reps })} />}
-    {t.loaded ? <Slider testID="load" label={each ? 'Weight in each hand' : 'Weight'} unit={each ? `${units} each` : units} value={draft.load} empty="Weight" step={5} least={5} most={300} onChange={(load) => t.change({ load })} /> : <View style={styles.noLoad}><Txt tone="soft">{movementById[m.id]?.gear.includes('chair') ? 'Your own weight, and a chair' : 'Your own weight'}</Txt></View>}</>}
+    {t.loaded ? <LoadSlider testID="load" label={each ? 'Weight in each hand' : 'Weight'} each={each} value={draft.load} onChange={(load) => t.change({ load })} /> : <View style={styles.noLoad}><Txt tone="soft">{movementById[m.id]?.gear.includes('chair') ? 'Your own weight, and a chair' : 'Your own weight'}</Txt></View>}</>}
     {t.resting ? <Button testID="skip-rest" label={`Start set ${live.set + 1}`} onPress={t.rest.skip} />
       : t.hold.on ? <Button testID="hold-stop" kind="quiet" label="Stop here" onPress={t.hold.stop} />
       : t.timed && timed !== id ? <Button testID="hold-start" label={`Start ${draft.secs} seconds`} onPress={() => { setTimed(id); t.hold.start(); }} />

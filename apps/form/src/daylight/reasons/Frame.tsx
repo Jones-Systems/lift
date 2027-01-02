@@ -1,7 +1,6 @@
 // How people move around here: home under everything, pages that grow out of it or rise over it, a floating dock with three things, and sheets.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { L } from '../../variants/a/theme';
 import { screens } from '../../whole/areas';
 import { allDone, nameOf, todays } from '../../whole/core/facts';
@@ -14,7 +13,7 @@ import { SpotContext, type Spot } from '../../whole/place';
 import { Behind, Screen } from '../shared/Layers';
 import { lift } from '../shared/tokens';
 import { Coach } from './Coach';
-import { GrowContext, useTone } from './parts';
+import { Fade, GrowContext, useTone } from './parts';
 import { at, gutter, time } from './tokens';
 import { chapterAt, nextWorkout, reasonById, type Reason } from './why';
 
@@ -83,7 +82,6 @@ function Dock({ onHigh }: { onHigh: (high: number) => void }) {
   </View></>;
 }
 /** Words fade out before they reach the dock, so none show beside it or under it. */
-function Fade({ color }: { color: string }) { return <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id="dock-fade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.28" stopColor={color} stopOpacity={0.96} /><Stop offset="1" stopColor={color} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#dock-fade)" /></Svg>; }
 function Middle() {
   const { s, go } = useForm(), styles = useStyles(), { roomy } = useLook(), { live } = s, w = todays(s), next = nextWorkout(s);
   const show = (title: string, sub: string, onPress: () => void, testID: string, quiet?: boolean, spoken?: string) => <Tap testID={testID} label={spoken ?? `${title}, ${sub}`} onPress={onPress} down={quiet ? undefined : styles.startDown} style={[styles.start, quiet && styles.startQuiet]}>
