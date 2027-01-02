@@ -1,7 +1,7 @@
 // Small parts shared by the screens of this area.
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { Arrive, Button, Icon, Row, Rows, SheetBody, Stack, Txt, type IconName } from '../../kit';
+import { Arrive, Button, Icon, OpenLists, Row, Rows, SheetBody, Stack, Txt, type IconName } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { sizes } from './tokens';
 
@@ -47,12 +47,12 @@ export function PhoneAsks({ who, asks, yes, no, onYes, onNo }: { who: string; as
 }
 
 /** A soft panel in the app's one calm color. */
-export const Calm = ({ children, testID }: { children: ReactNode; testID?: string }) => <View testID={testID} style={useStyles().calm}>{children}</View>;
+export const Calm = ({ children, testID }: { children: ReactNode; testID?: string }) => { const styles = useStyles(); return <View testID={testID} style={[styles.calm, useContext(OpenLists) && styles.calmOpen]}>{children}</View>; };
 
 const useStyles = makeStyles(({ c }) => ({
   grow: { flex: 1, minWidth: 0 }, start: { alignSelf: 'flex-start' }, answer: { paddingHorizontal: space.s16, paddingBottom: space.s16, gap: space.s12 }, point: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
   step: { ...sizes.step, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center' },
   day: { flexDirection: 'row', gap: space.s12, paddingBottom: space.s16 }, dot: { ...sizes.dot, marginTop: space.s4, backgroundColor: c.stageDeep }, dotNow: { backgroundColor: c.action }, stem: { position: 'absolute', ...sizes.stem, backgroundColor: c.stageDeep },
   phone: { gap: space.s12, padding: space.s16, borderRadius: size.card, backgroundColor: c.quiet, borderWidth: size.line, borderColor: c.line }, onPhone: { backgroundColor: c.panel },
-  calm: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 },
+  calm: { backgroundColor: c.stage, borderRadius: size.radius, padding: space.s20, gap: space.s12 }, calmOpen: { backgroundColor: undefined, padding: 0 },
 }));

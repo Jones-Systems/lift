@@ -7,7 +7,7 @@ import { t, TextScaleOverride } from '../variants/a/theme';
 export type Palette = {
   /** Page behind everything, and a raised surface on it. */ page: string; panel: string;
   ink: string; soft: string; line: string;
-  /** A control that waits, and one that is chosen. */ quiet: string; quietDown: string; chosen: string;
+  /** A control that waits, and one that is chosen. */ quiet: string; quietDown: string; chosen: string; /** A switch that is off. Without one, the soft ink. */ off?: string;
   action: string; actionDown: string; onAction: string;
   /** The one calm full-screen color: Today's top, the workout, the finish. */ stage: string; stageDeep: string;
   care: string; careSoft: string; stop: string; stopSoft: string; scrim: string;

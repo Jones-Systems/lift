@@ -3,8 +3,8 @@ import { movementById, movements } from '../../src/movements/data/movements';
 import { clips } from '../../src/movements/figure/clips';
 import { checks, figureOf, leftOut, SIDES, type CheckId } from '../../src/assess/checks';
 import { moments, sampleSaid } from '../../src/assess/moments';
-import { changesFor, further, lessonsFor, resultOf, type Said } from '../../src/assess/results';
-import { applied, keptOf, putBack } from '../../src/assess/useCheck';
+import { cameraOffers, changesFor, further, lessonsFor, resultOf, sayAnswer, type Said } from '../../src/assess/results';
+import { applied, keptOf, notOnOneLeg, putBack, warned } from '../../src/assess/useCheck';
 import { sample } from '../../src/whole/core/sample';
 
 const at = (name: keyof typeof moments) => moments[name](sample());
@@ -41,6 +41,23 @@ describe('the first check', () => {
   });
   it('leaves out what someone said is hard, and what hurts today', () => {
     expect(leftOut(at('limits'), 'balance')).toBeTruthy(); expect(figureOf(at('limits'), 'side', 'left')).toBe('check-lean-left'); expect(leftOut(at('start'), 'chair', ['knee'])).toBeTruthy(); expect(leftOut(at('start'), 'shoulders', ['knee'])).toBeNull();
+  });
+  it('asks someone to stand on one leg only when they are under 65 and said they are steady', () => {
+    const k = { ready: true, fell: 'no' as const, age: 52 }; expect(notOnOneLeg(k)).toBeNull();
+    for (const x of [{ ...k, age: 65 }, { ...k, age: null }, { ...k, fell: 'yes' as const }, { ...k, fell: 'unsure' as const }, { ...k, fell: null }]) expect(notOnOneLeg(x)).toBeTruthy();
+  });
+  it('lets the camera count getting up from a chair and nothing else', () => {
+    expect(ids.filter((id) => 'count' in cameraOffers[id])).toEqual(['chair']);
+  });
+  it('takes inches from a tape measure as well as a picked answer', () => {
+    const taped: Said = { state: 'done', left: 5, right: 3 }; expect(further('ankles', taped)).toBe('left'); expect(sayAnswer('ankles', 1)).toBe('1 inch from the wall'); expect(further('ankles', { state: 'done', left: 5, right: 'fist' })).toBe('same');
+    expect(changesFor(at('measured'), keptOf(at('measured')).said)).toEqual(changesFor(at('done'), sampleSaid)); expect(lessonsFor({ ...sampleSaid, ankles: taped })).toEqual(lessonsFor(sampleSaid));
+  });
+  it('times nothing on a chair, and says what was left instead of how hard it was', () => {
+    expect(checks.find((c) => c.id === 'chair')!.steps.join(' ')).not.toMatch(/second|minute/); expect(resultOf('chair', sampleSaid.chair).words).toBe('You stood up 11 times without your hands, with about three left.');
+  });
+  it('holds every workout after a warning sign', () => {
+    const f = warned(at('ready')); expect(f.profile.onHold).toBe(true); expect(keptOf(f).unwell).toBe(true);
   });
   it('never names a cause, a grade or a risk', () => {
     const words = (Object.keys(moments) as (keyof typeof moments)[]).flatMap((name) => { const f = at(name), said = keptOf(f).said; return [...ids.map((id) => resultOf(id, said[id]).words), ...changesFor(f, said).map((c) => c.why), ...lessonsFor(said).flatMap((x) => [x.title, x.because])]; });
