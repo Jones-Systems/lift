@@ -1,12 +1,13 @@
 // Today. The person does what you will do first; the panel lists the workout and starts it. Everything else is further up.
 import { useState } from 'react';
 import { answerFor, helpFor } from '../../whole/core/care';
-import { longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
+import { addDays, longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { countSets, lastTime, nameOf, nextWorkout, plural, sayMove, shorten, todays, totalLifted } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { groups, peopleStart, type Friend } from '../../whole/areas/people/groups';
+import { dueGoals, partsOf, useLearn } from '../../whole/areas/learn/data';
 import { shortFor } from '../../whole/areas/snacks/sessions';
 import { keepOf } from '../../whole/areas/snacks/keep';
 import { loggedThisWeek, lowName, roomFor, weekParts } from '../../whole/areas/snacks/week';
@@ -27,9 +28,10 @@ export function Now(_: { p: Params }) {
   const { s, go, change } = useForm(), { start, live } = useWorkout(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, next = nextWorkout(s), hold = s.profile.onHold, { short, roomy } = useLook();
   const shown = done ?? (w && !w.done ? w : next), moves = shown?.moves ?? [], { at, pick, walk } = useWalk(moves.length), m = moves[at], planned = w && !done ? w.moves[at] : undefined, units = s.profile.units;
   const last = m && lastTime(done ? { sessions: s.sessions.filter((x) => x.id !== done.id) } : s, m.id), answer = m && answerFor(s, m.id), total = done ? totalLifted(done.moves) : 0;
+  const [, keepGoals] = useLearn(), due = w && !done ? dueGoals(s, partsOf(w.moves)) : [];
   const title = done ? 'Done for today' : w ? w.name : 'No workout today';
   const line = done ? [total ? `${total.toLocaleString('en-US')} lb lifted` : '', plural(countSets(done.moves), 'set'), plural(done.minutes, 'minute')].filter(Boolean).join(', ')
-    : hold ? 'On hold until you have asked a doctor.' : w ? `${w.minutes} minutes, ${plural(w.moves.length, 'movement')}, ${plural(countSets(w.moves), 'set')}` : next ? `Next is ${next.name}, ${sayWhen(next.date) === 'Tomorrow' ? 'tomorrow' : `on ${sayWhen(next.date)}`}.` : 'Nothing is planned yet.';
+    : hold ? 'On hold until you have asked a doctor.' : w ? [w.time, `${w.minutes} minutes`, plural(countSets(w.moves), 'set')].filter(Boolean).join(', ') : next ? `Next is ${next.name}, ${sayWhen(next.date) === 'Tomorrow' ? 'tomorrow' : `on ${sayWhen(next.date)}`}.` : 'Nothing is planned yet.';
   // With large text on a small phone the stage has only room for the name, so what to watch for is said on the panel.
   const care = done || !answer || answer.is === 'yes' ? null : answer.is === 'help' ? helpFor(s, m.id)! : `${answer.why}.`;
   return <Board testID="today" title={title} line={short && roomy && care && !hold ? care : line}
@@ -48,6 +50,7 @@ export function Now(_: { p: Params }) {
     {w && !done && !live && !hold ? <Part title="Change today"><Buttons>
       <Button fill kind="quiet" testID="shorter" label="20 minutes" spoken="Make it 20 minutes" disabled={w.minutes <= 20} onPress={() => change('Today is now 20 minutes.', (f) => shorten(f, w.id))} /><Button fill kind="quiet" testID="move" label="Another day" onPress={() => go('move-day', { id: w.id })} /></Buttons>
       <Lines><Line testID="change-day" title="Swap, add or change sets" onPress={() => go('day', { id: w.id })} /></Lines></Part> : null}
+    {w && !done && !live && !hold && due.length ? <Part title={due.length > 1 ? `How do ${due.length} of your goals feel now?` : `${due[0].name}: how is it now?`}><Buttons><Button fill kind="quiet" testID="offer-go" label="Check in" spoken={`Check in, about ${due.length > 2 ? 'two minutes' : 'a minute'}`} onPress={() => go('check-in')} /><Button fill kind="quiet" testID="offer-later" label="Not today" onPress={() => keepGoals({ notBefore: addDays(TODAY, 7) }, 'Check-in moved to next week.')} /></Buttons></Part> : null}
     <Crew />
     <Part title="Any time"><Short /><BodyLine /></Part>
   </Board>;

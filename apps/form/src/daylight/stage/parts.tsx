@@ -34,12 +34,13 @@ export function SetTable({ id, sets, title, then, now }: { id: string; sets: rea
 }
 
 /** A number with less and more. Side by side it stands as a column; with large text it is a row with its name first. */
-export function Dial({ value, unit, label, less, more, lessOff, testID }: { value: string; unit: string; label: string; less: () => void; more: () => void; lessOff?: boolean; testID: string }) {
+export function Dial({ value, unit, label, less, more, lessOff, testID, tight, onType }: { value: string; unit: string; label: string; less: () => void; more: () => void; lessOff?: boolean; testID: string; /** Two stay beside each other even with the largest text, on a small phone. */ tight?: boolean; /** Tapping the number itself opens a page to type it. */ onType?: () => void }) {
   const styles = useStyles(), { narrow, roomy } = useLook(), act = (e: { nativeEvent: { actionName: string } }) => (e.nativeEvent.actionName === 'increment' ? more : less)();
   const down = <Tap testID={`${testID}-down`} label={`Less, ${label}`} disabled={lessOff} onPress={less} down={styles.stepDown} style={[styles.step, narrow && styles.stepNarrow, lessOff && styles.off]}><Icon name="minus" /></Tap>, up = <Tap testID={`${testID}-up`} label={`More, ${label}`} onPress={more} down={styles.stepDown} style={[styles.step, narrow && styles.stepNarrow]}><Icon name="plus" /></Tap>;
   const shared = { accessibilityRole: 'adjustable' as const, accessibilityLabel: label, accessibilityValue: { text: `${value} ${unit}` }, accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }], onAccessibilityAction: act };
-  if (roomy) return <View {...shared} style={styles.dialRow}><Txt style={styles.grow} numberOfLines={1}>{unit}</Txt>{down}<Txt role="sectionTitle" digits testID={testID} style={styles.dialNumber}>{value}</Txt>{up}</View>;
-  return <View {...shared} style={styles.dial}>{down}<View style={styles.dialMid}><Txt role={narrow ? 'sectionTitle' : 'value'} digits testID={testID} numberOfLines={1}>{value}</Txt><Txt role="caption" tone="soft" numberOfLines={1}>{unit}</Txt></View>{up}</View>;
+  const press = (inside: ReactNode, style?: object) => (onType ? <Tap testID={`${testID}-type`} label={`${value} ${unit}. Type it`} onPress={onType} style={style}>{inside}</Tap> : <View style={style}>{inside}</View>);
+  if (roomy && !tight) return <View {...shared} style={styles.dialRow}><Txt style={styles.grow} numberOfLines={1}>{unit}</Txt>{down}{press(<Txt role="sectionTitle" digits testID={testID} style={styles.dialNumber}>{value}</Txt>)}{up}</View>;
+  return <View {...shared} style={styles.dial}>{down}{press(<><Txt role={narrow ? 'sectionTitle' : 'value'} digits testID={testID} numberOfLines={1} maxFontSizeMultiplier={tight ? 1.3 : undefined}>{value}</Txt><Txt role="caption" tone="soft" numberOfLines={1} maxFontSizeMultiplier={tight ? 1.3 : undefined}>{unit}</Txt></>, styles.dialMid)}{up}</View>;
 }
 /** The reps or seconds, and the weight, of one set. */
 export function SetDials({ id, set, onChange, testID = '' }: { id: string; set: SetGoal; onChange: (next: SetGoal) => void; testID?: string }) {

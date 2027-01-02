@@ -1,8 +1,7 @@
 // What you lifted, shown by someone lifting it. Slide along a movement's own line and each day comes back as a log. The totals
 // are one swipe away.
-import { useMemo, useRef, useState } from 'react';
-import { PanResponder, View } from 'react-native';
-import Svg, { Circle, Line as Rule, Polyline } from 'react-native-svg';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
 import { addDays, dayIds, longDay, monday, monthName, sayDay, shortDate, shortDay, TODAY } from '../../whole/core/dates';
 import { countSets, lifted, nameOf, plural, sayLoad, timesDone, totalLifted } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -11,6 +10,7 @@ import { Button, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { chart } from '../shared/tokens';
 import { Board, Part } from './Board';
+import { Graph } from './Graph';
 import { useWalk } from './Now';
 import { Line, Lines, Lineup, SetTable, Words } from './parts';
 import { k, sizes } from './tokens';
@@ -35,24 +35,13 @@ function One({ ids, first = 0, onTotals, testID = 'progress' }: { ids: string[];
     aside={onTotals ? <Button small kind="plain" testID="totals" label="Totals" onPress={onTotals} /> : undefined}
     scene={{ id, title: say(value), line: `${i === times.length - 1 ? 'Last time, ' : ''}${shortDate(x.date)}` }} acts={{ walk: walk && ((by) => { setDay(null); walk(by); }), swipe: onTotals ? (by) => { if (by === 1) onTotals(); return by === 1; } : undefined }}
     shelf={<Lineup label="Your movements, favorites first" ids={ids} at={at} onPick={choose} />}
-    under={<Trace times={times} loaded={loaded} at={i} onAt={setDay} say={(t) => `${sayDay(t.date)}, ${say(best(t, loaded))}`} />}>
+    under={<Graph dots={times.map((t) => ({ value: best(t, loaded), label: shortDate(t.date) }))} at={i} onAt={setDay} say={(n) => `${sayDay(times[n].date)}, ${say(best(times[n], loaded))}`} />}>
     <Part><View style={styles.dayHead}><IconButton icon="chevron-left" label="The time before" testID="earlier-day" disabled={i === 0} onPress={() => setDay(i - 1)} /><Txt role="bodyStrong" style={styles.middle}>{`${longDay(x.date)}, ${shortDate(x.date)}`}</Txt><IconButton icon="chevron-right" label="The time after" testID="later-day" disabled={i === times.length - 1} onPress={() => setDay(i + 1)} /></View>
       <SetTable id={id} sets={x.sets} title="That day" then={i > 0 ? { title: `First time, ${shortDate(start.date)}`, sets: start.sets } : null} />{sum ? <Txt tone="soft">{`${sum.toLocaleString('en-US')} lb in all that day.`}</Txt> : null}</Part>
     <Lines><Line testID="star" title={star ? 'One of your favorites' : 'Make it a favorite'} sub={star ? 'Tap to take it out' : 'Favorites come first'} onPress={() => { const next = star ? s.favorites.filter((y) => y !== id) : [id, ...s.favorites]; set((f) => ({ ...f, favorites: next })); choose(order({ ...s, favorites: next }).indexOf(id)); }} /><Line testID="how" title="How to do it" onPress={() => go('movement', { id })} /><Line title="Your alignment" sub="How this one lines up over time" onPress={() => go('alignment', { id })} /></Lines>
     <Past />
   </Board>;
 }
-/** The line of one movement. Slide along it, or step with the arrows below. */
-function Trace({ times, loaded, at, onAt, say }: { times: Time[]; loaded: boolean; at: number; onAt: (i: number) => void; say: (t: Time) => string }) {
-  const { c, short } = useLook(), styles = useStyles(), [w, setW] = useState(0), h = short ? k.chartShort : k.chart, pad = 16, values = times.map((t) => best(t, loaded)), low = Math.min(...values), high = Math.max(...values), x = (i: number) => (times.length < 2 ? w / 2 : pad + (i / (times.length - 1)) * (w - pad * 2)), y = (v: number) => (high === low ? h / 2 : h - pad - ((v - low) / (high - low)) * (h - pad * 2));
-  const now = useRef({ w, n: times.length, at, onAt }); now.current = { w, n: times.length, at, onAt };
-  const pan = useRef(PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false, onPanResponderGrant: (e) => { left.current = e.nativeEvent.locationX; to(left.current); }, onPanResponderMove: (_, g) => to(left.current + g.dx) })).current, left = useRef(0);
-  function to(px: number) { const q = now.current, i = Math.max(0, Math.min(q.n - 1, Math.round(((px - 16) / Math.max(1, q.w - 32)) * (q.n - 1)))); if (i !== q.at) q.onAt(i); }
-  return <View style={styles.trace}><View testID="trace" accessible accessibilityRole="adjustable" accessibilityLabel="Slide through the days" accessibilityValue={{ text: say(times[at]) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onAt(Math.max(0, Math.min(times.length - 1, at + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...pan.panHandlers} style={{ height: h }}>
-    {w ? <View pointerEvents="none"><Svg width={w} height={h}><Rule x1={x(at)} x2={x(at)} y1={0} y2={h} stroke={c.line} strokeWidth={2} /><Polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={chart.bar} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />{values.map((v, i) => (i === at ? null : <Circle key={i} cx={x(i)} cy={y(v)} r={4} fill={c.panel} stroke={chart.bar} strokeWidth={2} />))}<Circle cx={x(at)} cy={y(values[at])} r={11} fill={c.action} stroke={c.panel} strokeWidth={4} /></Svg></View> : null}
-  </View><View style={styles.ends}><Txt role="caption" tone="soft">{shortDate(times[0].date)}</Txt><Txt role="caption" tone="soft">{times.length > 1 ? shortDate(times[times.length - 1].date) : ''}</Txt></View></View>;
-}
-
 type What = 'weight' | 'sets' | 'minutes' | 'workouts'; type Span = 'week' | 'month' | 'all';
 const whats: readonly { id: What; label: string }[] = [{ id: 'weight', label: 'Weight' }, { id: 'sets', label: 'Sets' }, { id: 'minutes', label: 'Minutes' }, { id: 'workouts', label: 'Workouts' }], spans: readonly { id: Span; label: string }[] = [{ id: 'week', label: 'This week' }, { id: 'month', label: 'Month' }, { id: 'all', label: 'All time' }];
 const count: Record<What, (x: Session) => number> = { weight: (x) => totalLifted(x.moves), sets: (x) => countSets(x.moves), minutes: (x) => x.minutes, workouts: (x) => (x.snack ? 0 : 1) };
@@ -96,6 +85,6 @@ export function SessionPage({ p }: { p: Params }) {
   </Board>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  trace: { marginHorizontal: size.gutter }, ends: { flexDirection: 'row', justifyContent: 'space-between' }, dayHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, middle: { flex: 1, textAlign: 'center' as const },
+  ends: { flexDirection: 'row', justifyContent: 'space-between' }, dayHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, middle: { flex: 1, textAlign: 'center' as const },
   totals: { marginHorizontal: size.gutter, gap: space.s4 }, bars: { flexDirection: 'row', gap: space.s8 }, barBox: { flex: 1, alignItems: 'stretch', gap: space.s4 }, barRoom: { flex: 1, justifyContent: 'flex-end' }, bar: { ...sizes.bar }, none: sizes.off, did: { gap: space.s8 },
 }));

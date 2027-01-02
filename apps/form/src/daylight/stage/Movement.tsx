@@ -19,9 +19,9 @@ import { Board, Part } from './Board';
 import { Line, Lines, SetTable } from './parts';
 import { sizes } from './tokens';
 
-export function CueList({ id }: { id: string }) {
+export function CueList({ id, lit }: { id: string; /** The one Coach is talking about. */ lit?: string }) {
   const { s } = useForm(), styles = useStyles(), list = cuesFor(s, id).filter((x) => !x.hidden);
-  return list.length ? <View style={styles.cues}>{list.map((cue) => <View key={cue.text} style={styles.cue}><View style={styles.dot} /><Txt role="button" style={styles.grow}>{cue.text}</Txt></View>)}</View> : <Txt tone="soft">You’ve hidden every cue for this one.</Txt>;
+  return list.length ? <View style={styles.cues}>{list.map((cue) => <View key={cue.text} style={styles.cue}><View style={styles.dot} /><Txt role="button" tone={lit && lit !== cue.text ? 'soft' : lit ? 'action' : 'ink'} style={styles.grow}>{cue.text}</Txt></View>)}</View> : <Txt tone="soft">You’ve hidden every cue for this one.</Txt>;
 }
 export function Movement({ p }: { p: Params }) {
   const { s, go, back, change, set } = useForm(), styles = useStyles(), { place } = useSpot(), { short, roomy } = useLook(), m = movementById[p.id], [works, setWorks] = useState(false), during = place === 'cover' && !!s.live, w = todays(s);

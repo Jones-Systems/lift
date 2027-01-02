@@ -5,24 +5,33 @@
 import { screens as shared } from '../../whole/areas';
 import type { Screens } from '../../whole/core/screen';
 import type { Version } from '../shared/version';
+import { Reps, Seconds, WarmUp, Weight } from './Amount';
 import { BodyWeek } from './Body';
+import { BodyHub, Sore, SpotPage, Unwell } from './Care';
 import { Change, Pause } from './Change';
 import { Finish } from './Finish';
 import { Frame as Stage } from './Frame';
+import { BodyWeight, Health, Reads, Weigh } from './Health';
+import { LiveGuide, LiveLock, LiveMic } from './Live';
 import { More } from './More';
 import { Cues, Movement } from './Movement';
 import { Now } from './Now';
 import { Progress, SessionPage, Trend } from './Progress';
+import { GetHelp, Limits, Safety, Seen } from './Safe';
 import { AddMove, DayPage, MoveDay, Week } from './Week';
 import { Workout } from './Workout';
 
 const totals = (f: Parameters<NonNullable<NonNullable<Screens[string]['states']>[string]>>[0]) => ({ ...f, areas: { ...f.areas, stage: { ...f.areas.stage, totals: true } } });
 const sore = (f: Parameters<typeof totals>[0]) => ({ ...f, areas: { ...f.areas, body: { ...f.areas.body, sore: ['knee'] } } });
+/** The same place, name and sample states as in the shared app, with this version's own page. */
+const wear = (pages: Record<string, Screens[string]['Component']>): Screens => Object.fromEntries(Object.entries(pages).map(([name, Component]) => [name, { ...shared[name], Component }]));
 const screens: Screens = {
   today: { ...shared.today, title: 'Now', Component: Now, states: { ...shared.today.states, sore } }, plan: { ...shared.plan, title: 'Week', Component: Week }, day: { ...shared.day, Component: DayPage }, 'move-day': { ...shared['move-day'], Component: MoveDay }, 'add-move': { ...shared['add-move'], Component: AddMove },
   workout: { ...shared.workout, Component: Workout }, change: { ...shared.change, Component: Change }, pause: { ...shared.pause, Component: Pause }, cues: { ...shared.cues, Component: Cues }, finish: { ...shared.finish, Component: Finish },
   progress: { ...shared.progress, Component: Progress, states: { ...shared.progress.states, totals } }, trend: { ...shared.trend, Component: Trend }, session: { ...shared.session, Component: SessionPage },
   movement: { ...shared.movement, Component: Movement }, 'week-body': { ...shared['week-body'], Component: BodyWeek }, more: { ...shared.more, Component: More },
+  ...wear({ weight: Weight, reps: Reps, seconds: Seconds, 'warm-up': WarmUp, 'hands-free': LiveMic, 'live-mic': LiveMic, 'live-guide': LiveGuide, 'live-lock': LiveLock }),
+  ...wear({ body: BodyHub, sore: Sore, spot: SpotPage, unwell: Unwell, health: Health, weigh: Weigh, reads: Reads, 'body-weight': BodyWeight, safety: Safety, seen: Seen, limits: Limits, 'get-help': GetHelp }),
 };
 const own = new Set(Object.keys(screens)), Frame = () => <Stage own={own} />;
 export const stage: Version = { name: 'On the mat', line: 'One person fills the screen and acts out whatever you look at, with everything else on a panel you pull up.', Frame, screens, standIns: [] };

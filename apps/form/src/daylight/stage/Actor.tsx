@@ -6,13 +6,13 @@ import type { Muscle } from '../../movements/contract';
 import { movementById } from '../../movements/data/movements';
 import type { Turn } from '../../movements/figure/figure';
 import { Mover } from '../../movements/figure/Mover';
-import { useLook } from '../../whole/look';
+import { makeStyles, useLook } from '../../whole/look';
+import { STANDS, seenAt, sameSpot } from './joints';
 import type { Scene } from './scene';
+import { sizes } from './tokens';
 
 /** Just past the very start. Once someone has settled, the web must not go back to its still picture: it would stay behind them. */
 const START = 0.03;
-/** Seen standing quietly. */
-export const STANDS = 'calf-raise';
 export type Pick = RefObject<((x: number, y: number) => Muscle | null) | null>;
 /** A slow, shallow dip at the start of a movement: someone getting ready, not a picture. */
 function useBreath(on: boolean) {
@@ -33,3 +33,10 @@ export function useWarm(to: number, calm: boolean) {
   useEffect(() => { const run = Animated.timing(at, { toValue: to, duration: calm ? 1 : 900, useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm, to]);
   return at;
 }
+/** Rings on the person, drawn in the person's own picture so they move, grow and turn with them. */
+export function Rings({ marks, w, h, turn, scale }: { marks: NonNullable<Scene['marks']>; w: number; h: number; turn: Turn; /** How large the person stands, so a ring keeps its size. */ scale: number }) {
+  const styles = useStyles(), [angle, setAngle] = useState(turn.value);
+  useEffect(() => { const moved = () => setAngle(turn.value); moved(); turn.watch.add(moved); return () => { turn.watch.delete(moved); }; }, [turn]);
+  return <>{seenAt(w, h, angle, marks).map((x) => { const on = marks.some((m) => m.on && sameSpot(m, x)); return <View key={`${x.place}-${x.side}`} testID={`ring-${x.side ? `${x.side}-` : ''}${x.place}`} style={[styles.ring, on && styles.on, { left: x.x, top: x.y, transform: [{ scale: 1 / scale }] }]}><View style={styles.core} /></View>; })}</>;
+}
+const useStyles = makeStyles(({ c }) => ({ ring: { position: 'absolute', ...sizes.ring, alignItems: 'center', justifyContent: 'center', borderColor: c.care }, on: { ...sizes.ringOn }, core: { ...sizes.ringCore, backgroundColor: c.care, borderColor: c.panel } }));
