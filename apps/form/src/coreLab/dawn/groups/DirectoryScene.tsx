@@ -125,12 +125,14 @@ function Hills({ theme, art, road }: { theme: Theme; art: Landscape; road: boole
 }
 
 /** `ground` is the color of the nearest hill, so whatever sits below can grow out of it. `light` runs from 0 to 1. */
-export function Scene({ theme, art, height, ground, faces = [], face = door.face.big, light = 0.85, start = 0.06, spread = 0.138, aside = false, children }: {
+export function Scene({ theme, art, height, ground, faces = [], face = door.face.big, light = 0.85, start = 0.06, spread = 0.138, aside = false, turned = false, children }: {
   theme: Theme; art: Landscape; height: number; ground: string; faces?: readonly Identity[]; face?: number; light?: number;
   /** Where along the crest the faces begin, and how much of its width each one takes. */
   start?: number; spread?: number;
   /** Moves the sun over, to leave room for a face. */
   aside?: boolean;
+  /** The same land from the other side. Portraits always stand on the left, so with them it never turns. */
+  turned?: boolean;
   /** Rests in front of the nearest hill, and arrives with the sun. */
   children?: ReactNode;
 }) {
@@ -152,6 +154,7 @@ export function Scene({ theme, art, height, ground, faces = [], face = door.face
   return (
     <View ref={ref} collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
       style={[styles.scene, { height, backgroundColor: sky }]}>
+      <View style={[StyleSheet.absoluteFill, turned && !faces.length && styles.turned]}>
       {art === 'moon' && <Backdrop art={art} />}
       <Animated.View style={[styles.sun, { width: size, height: size, marginLeft: -size / 2, top: high - size / 2 },
         beside && styles.sunAside, rising]}>
@@ -160,6 +163,7 @@ export function Scene({ theme, art, height, ground, faces = [], face = door.face
       {art !== 'moon' && <Backdrop art={art} />}
       {/* A row of portraits stands where the road would be. */}
       <Hills theme={theme} art={art} road={faces.length < 3} />
+      </View>
       <Svg style={styles.crest} width="100%" height={door.crest} viewBox="0 0 360 34" preserveAspectRatio="none">
         <Path d="M0 24C54 6 118 -2 178 5S282 28 318 20S350 14 360 11V35H0Z" fill={ground} />
       </Svg>
@@ -182,6 +186,7 @@ const styles = StyleSheet.create({
   scene: { width: '100%', overflow: 'hidden' },
   sun: { position: 'absolute', left: door.half },
   sunAside: { left: door.aside },
+  turned: { transform: [{ scaleX: -1 }] },
   rays: { position: 'absolute' },
   portrait: { position: 'absolute', borderWidth: door.face.ring },
   crest: { position: 'absolute', left: 0, right: 0, bottom: -door.crestDrop },

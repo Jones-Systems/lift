@@ -10,11 +10,13 @@ import { HorizonScroll } from './HorizonScroll';
 import { together } from './horizon.tokens';
 import { newId, visibleRoster, type Identity, type Room } from './model';
 import { PeopleCluster } from './PeopleCluster';
-import { BlockedLine, InvitePanel, PersonPanel } from './PeoplePanel';
+import { InvitePanel, JoinedLine } from './PeoplePanel';
 import type { RoomProps } from './shared';
 
 export type PeopleProps = RoomProps & {
   manage(): void;
+  /** Opens someone's own page. */
+  person(who: Identity): void;
   /** How far the whole landscape reaches over this page, and the value that slims it as the page scrolls. */
   cover: number; slim: SharedValue<number>;
 };
@@ -28,16 +30,12 @@ const welcome = (room: Room): Room => ({
 });
 
 /** Only the people who chose to be seen here. */
-export function People({ theme, room, change, manage, cover, slim }: PeopleProps) {
+export function People({ theme, room, change, manage, person, cover, slim }: PeopleProps) {
   const { width } = useWindowDimensions();
   const padding = width < 365 || useStudioFontScale() > 1.3 ? v3.space.s16 : v3.space.s24;
-  const [open, setOpen] = useState<Identity | 'invite'>();
+  const [inviting, invite] = useState<'asking' | 'joined'>();
   const shown: Identity[] = [...visibleRoster(room), ...(room.listed ? [room.alias] : [])];
   const scroll = useRef<ScrollView>(null);
-  const [blocked, setBlocked] = useState<Identity>();
-  const select = (who?: Identity | 'invite') => { setBlocked(undefined); setOpen(who); };
-  const block = (who: Identity) => { change({ ...room, blocked: [...room.blocked, who] }); setOpen(undefined); setBlocked(who); };
-  const unblock = (who: Identity) => { change({ ...room, blocked: room.blocked.filter(name => name !== who) }); select(who); };
   return (
     <HorizonScroll scroll={scroll} testID="crew-people" follow={cover ? { value: slim, at: [0, cover], to: [0, 1] } : undefined}
       style={[styles.page, { paddingHorizontal: padding, paddingTop: cover + v3.space.s16 }]}>
@@ -45,18 +43,17 @@ export function People({ theme, room, change, manage, cover, slim }: PeopleProps
         <Words theme={theme} role="title">{shown.length ? 'Who’s here' : 'Room for company'}</Words>
         <Caption theme={theme}>{shown.length ? '' : 'Nobody is listed yet, and that’s fine. '}Everyone here is a fictional adult.</Caption>
       </View>
-      <PeopleCluster theme={theme} shown={shown} alias={room.alias} open={open === 'invite' ? undefined : open} select={select}
-        invite={room.roster.includes(guest) ? undefined : () => select('invite')}
-        panel={open === 'invite' ? (
-          <InvitePanel theme={theme} who={guest} close={() => select()} add={() => { haptic('success'); change(welcome(room)); select(guest); }} />
-        ) : open ? <PersonPanel key={open} theme={theme} room={room} who={open} close={() => select()} block={() => block(open)} />
-          : blocked && <BlockedLine theme={theme} who={blocked} undo={() => unblock(blocked)} />} />
+      <PeopleCluster theme={theme} shown={shown} alias={room.alias} person={person}
+        invite={room.roster.includes(guest) ? undefined : () => invite('asking')}
+        panel={inviting === 'asking' ? (
+          <InvitePanel theme={theme} who={guest} close={() => invite(undefined)} add={() => { haptic('success'); change(welcome(room)); invite('joined'); }} />
+        ) : inviting === 'joined' && <JoinedLine theme={theme} who={guest} person={() => person(guest)} />} />
       <View>
         <Caption theme={theme} icon={room.listed ? 'eye' : 'eye-off'}>
           {room.listed ? `You’re listed here as ${room.alias}.` : `You’re not listed here. Your messages still say ${room.alias}.`}
         </Caption>
         <View style={s.wrap}><Link theme={theme} label={room.listed ? 'Change this in Manage' : 'Choose to be listed'} onPress={manage} /></View>
-        <Caption theme={theme} icon="shield-check">To flag a message, use the menu on it in Chat.</Caption>
+        <Caption theme={theme} icon="shield-check">Tap a face for their page. If something isn’t right, you can hide, report or block them there.</Caption>
       </View>
     </HorizonScroll>
   );

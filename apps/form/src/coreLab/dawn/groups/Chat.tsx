@@ -17,7 +17,7 @@ import type { HeaderMode, RoomProps } from './shared';
 
 export type ChatProps = RoomProps & {
   /** Opens someone's own page. */
-  person(who: Identity): void;
+  person(who: Identity, near?: string): void;
   /** Makes a picture of one workout for outside Form. */
   outside(workout: SharedWorkout): void;
   start?: ChatStart; safety(messageId: string, replyId?: string): void;
@@ -42,13 +42,13 @@ function opening(room: Room, start?: ChatStart): Rest | null {
   // Back from Safety, the chat is still where the hidden message was.
   const gone = start?.hid && hiddenSince(start.hid.before, room)?.id;
   const next = gone && room.messages.slice(room.messages.findIndex(message => message.id === gone) + 1).find(message => messages.includes(message));
-  const top = start?.open ?? start?.workout ?? (next ? next.id : undefined);
+  const top = start?.open ?? start?.near ?? start?.workout ?? (next ? next.id : undefined);
   return top ? { id: top, edge: 'top' } : { end: true };
 }
 const spokenFor = (room: Room) => room.messages.some(message => message.author === 'me' || message.replies.some(reply => reply.author === 'me'));
 
 /** Fills the space under the room's tabs: its own scroll view, then the docked composer. */
-export function Chat({ theme, room, change, reduced, start, safety, log, share, cover = 0, header }: ChatProps) {
+export function Chat({ theme, room, change, reduced, start, safety, person, log, share, cover = 0, header }: ChatProps) {
   const { width, height } = useWindowDimensions();
   const scale = useStudioFontScale();
   const large = scale > 1.3;
@@ -121,7 +121,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
   }
 
   const actions: MessageActions = {
-    register, safety,
+    register, safety, person,
     cheer: (id, replyId) => change(replyId
       ? patchReply(room, id, replyId, reply => ({ ...reply, cheered: !reply.cheered }))
       : patchMessage(room, id, message => ({ ...message, cheered: !message.cheered }))),

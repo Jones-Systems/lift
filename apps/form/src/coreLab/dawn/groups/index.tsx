@@ -8,13 +8,17 @@ import type { GroupsProps } from '../../contract';
 import { sampleHistory } from '../../demoStore';
 import { s } from '../../groups/ui';
 import { Create, Directory, Preview } from './Directory';
-import { Find, type FindStart } from './Find';
+import { Find, lookingFor, type FindStart } from './Find';
+import { fresh as anyGroup } from './finding';
+import type { Described } from './listings';
+import type { Step } from './JoinPreview';
+import { block, carried } from './neighbors';
 import { openingView, useScreenName, type View as Opening } from './entry';
 import { LogExercise } from './LogExercise';
 import { Manage } from './Manage';
 import {
-  answer, checkIn, discover, fromSession, invitation, join, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
-  type Identity, type Listing, type Message, type Room, type SharedWorkout,
+  answer, checkIn, discover, fromSession, invitation, join, sampleRoom, say, sessionFrom, summary, templates, trimmed, visibleMessages,
+  type Identity, type Message, type Room, type SharedWorkout,
 } from './model';
 import { OutsideShare, type OutsideStart } from './OutsideShare';
 import { PersonPage, type PersonStart } from './PersonPage';
@@ -28,7 +32,9 @@ export type ChatStart = { open?: string; replyTo?: string; workout?: string; add
   /** Something just saved to the person's own history and shown to nobody, such as "Squat". */
   kept?: string;
   /** What Safety just hid, said once with a way to undo it. `before` is the room as it was. */
-  hid?: { did: 'flagged' | 'blocked'; who: string; reply: boolean; before: Room };
+  hid?: { did: 'flagged' | 'hidden'; reply: boolean; before: Room };
+  /** The message someone was at when they opened a person's page. */
+  near?: string;
 };
 type Place =
   | { at: 'directory' } | { at: 'create' } | { at: 'find'; start?: FindStart }
@@ -36,7 +42,7 @@ type Place =
   | { at: 'person'; id: string; who: Identity; start?: PersonStart; from: Place }
   /** A picture of one workout for outside Form. It is given the whole workout, and decides nothing for the person. */
   | { at: 'outside'; workout: SharedWorkout; start?: OutsideStart; from: Place }
-  | { at: 'preview'; group: Listing; creating?: boolean; from?: 'find' }
+  | { at: 'preview'; group: Described; creating?: boolean; step?: Step; from?: 'find' }
   | { at: 'room'; id: string; tab: Tab; start?: ChatStart; justShared?: { rooms: string[]; receipt: string } }
   | { at: 'manage'; id: string } | { at: 'safety'; id: string; messageId: string; replyId?: string }
   | { at: 'log'; id?: string } | { at: 'share'; id?: string; sessionId?: string; done?: Sent; taken?: Sent };
@@ -73,12 +79,17 @@ function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; pl
   switch (view) {
     case 'preview': return at({ at: 'preview', group: discover[1] });
     case 'invite': return at({ at: 'preview', group: invitation });
+    case 'join': return at({ at: 'preview', group: discover[1], step: 'join' });
+    case 'create-write': return at({ at: 'preview', group: templates[0], creating: true, step: 'write' });
     case 'create': return at({ at: 'create' });
     case 'find': return at({ at: 'find' });
+    case 'find-open': return at({ at: 'find', start: 'open' });
     case 'find-filtered': return at({ at: 'find', start: 'filtered' });
     case 'find-none': return at({ at: 'find', start: 'none' });
     case 'person': return person();
     case 'block': return person('block');
+    case 'report': return person('report');
+    case 'blocked': return { ...person(), rooms: block([base, second], 'Acorn', true) };
     case 'outside': return outside();
     case 'outside-photo': return outside('photo');
     case 'outside-list': return outside('list');
@@ -112,6 +123,9 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   const [rooms, setRooms] = useState(initial.rooms);
   const [place, go] = useState<Place>(initial.place);
   const [handled, setHandled] = useState<string>();
+  // What someone is looking for stays as it was while they look inside a group.
+  const [looking, look] = useState(() => lookingFor(initial.place.at === 'find' ? initial.place.start : undefined));
+  const [asked, setAsked] = useState<readonly string[]>([]);
   // A new number for every visit to the share page, so no earlier choice is ever carried into the next one.
   const [visit, setVisit] = useState(0);
   // Counts the taps that posted or joined, so a second tap never reaches the page that follows.
@@ -161,33 +175,34 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       select={tab => go({ ...place, tab, start: undefined })}
       backLabel={shareId ? 'Recap' : 'Groups'} back={shareId ? back : directory} manage={() => go({ at: 'manage', id: room.group.id })}
       safety={(messageId, replyId) => go({ at: 'safety', id: room.group.id, messageId, replyId })}
-      person={who => go({ at: 'person', id: room.group.id, who, from: { at: 'room', id: room.group.id, tab: place.tab } })}
+      person={(who, near) => go({ at: 'person', id: room.group.id, who, from: { at: 'room', id: room.group.id, tab: place.tab, start: near ? { near } : undefined } })}
       outside={workout => go({ at: 'outside', workout, from: { at: 'room', id: room.group.id, tab: place.tab } })}
       log={() => go({ at: 'log', id: room.group.id })} share={() => { setVisit(visit + 1); go({ at: 'share', id: room.group.id }); }} />
   );
   else if (place.at === 'manage' && room) page = (
-    <Manage {...common} room={room} change={change} back={() => enter(room.group.id)}
+    <Manage {...common} room={room} rooms={rooms} change={change} changeAll={save} back={() => enter(room.group.id)}
       leave={() => { save(rooms.filter(item => item !== room)); directory(); }} />
   );
   else if (place.at === 'safety' && room) page = (
     <Safety {...common} room={room} messageId={place.messageId} replyId={place.replyId}
       done={(next, did) => {
-        const message = room.messages.find(item => item.id === place.messageId);
-        const post = message?.replies.find(item => item.id === place.replyId) ?? message;
         change(next);
         setLanded(landed + 1);
-        enter(room.group.id, 'chat', { ...(place.replyId && did === 'flagged' && { open: place.messageId }), hid: { did, who: post?.author ?? '', reply: !!place.replyId, before: room } });
+        enter(room.group.id, 'chat', { ...(place.replyId && { open: place.messageId }), hid: { did, reply: !!place.replyId, before: room } });
       }}
+      person={who => go({ at: 'person', id: room.group.id, who, start: 'care', from: place })}
       back={() => enter(room.group.id, 'chat', visibleMessages(room).some(item => item.id === place.messageId) ? { open: place.messageId } : undefined)} />
   );
   else if (place.at === 'person' && room) page = (
-    <PersonPage key={place.who} {...common} room={room} rooms={rooms} who={place.who} start={place.start} change={change} back={() => go(place.from)} />
+    <PersonPage key={place.who} {...common} room={room} rooms={rooms} who={place.who} start={place.start} change={change} changeAll={save}
+      // Someone just blocked or hidden has no message left to go back to.
+      back={() => place.from.at === 'safety' && (room.blocked.includes(place.who) || room.hushed?.includes(place.who)) ? enter(room.group.id) : go(place.from)} />
   );
   else if (place.at === 'outside') page = (
     <OutsideShare {...common} workout={place.workout} name={rooms[0]?.alias} start={place.start} back={() => go(place.from)} />
   );
   else if (place.at === 'find') page = (
-    <Find {...common} rooms={rooms} start={place.start} back={directory} open={group => go({ at: 'preview', group, from: 'find' })} />
+    <Find {...common} rooms={rooms} start={place.start} asked={asked} looking={looking} look={look} back={directory} create={() => go({ at: 'create' })} open={group => go({ at: 'preview', group, from: 'find' })} />
   );
   else if (place.at === 'log') page = (
     <LogExercise {...common} rooms={rooms} from={place.id} unit={unit}
@@ -230,18 +245,20 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       discover={directory}
       back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />
   );
-  else if (place.at === 'create') page = <Create {...common} rooms={rooms} back={directory} choose={group => go({ at: 'preview', group, creating: true })} />;
+  else if (place.at === 'create') page = <Create {...common} rooms={rooms} back={directory} choose={group => go({ at: 'preview', group, creating: true, step: 'write' })} />;
   else if (place.at === 'preview') page = (
-    <Preview {...common} group={place.group} creating={place.creating} back={() => place.creating ? go({ at: 'create' }) : place.from ? go({ at: 'find' }) : directory()}
+    <Preview {...common} group={place.group} creating={place.creating} step={place.step} next={(step, group) => go({ ...place, step, group })}
+      asked={asked.includes(place.group.id)} ask={on => setAsked(on ? [...asked, place.group.id] : asked.filter(id => id !== place.group.id))}
+      back={() => place.step === 'join' ? go({ ...place, step: place.creating ? 'write' : undefined }) : place.creating ? go({ at: 'create' }) : place.from ? go({ at: 'find' }) : directory()}
       admit={joined => {
         setLanded(landed + 1);
-        save([joined, ...rooms]);
+        save([carried(joined, rooms), ...rooms]);
         if (shareId) go({ at: 'share', sessionId: shareId }); else enter(joined.group.id);
       }} />
   );
   else page = (
     <Directory {...common} rooms={rooms} back={shareId ? () => go({ at: 'share', sessionId: shareId }) : back} backLabel={shareId ? 'Back' : 'Today'}
-      open={id => enter(id)} create={() => go({ at: 'create' })} find={() => go({ at: 'find' })} preview={group => go({ at: 'preview', group })} />
+      open={id => enter(id)} create={() => go({ at: 'create' })} find={() => { look(anyGroup); go({ at: 'find' }); }} preview={group => go({ at: 'preview', group })} />
   );
   return <View style={s.fill} testID="crew">{page}{landed > 0 && <TapShield key={landed} />}</View>;
 }

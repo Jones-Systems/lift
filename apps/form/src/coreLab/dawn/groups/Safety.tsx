@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
+import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
@@ -9,12 +10,12 @@ import { Caption, Heading, s } from '../../groups/ui';
 import { Action, Tick, Type } from '../../kit';
 import { crew } from './crew.tokens';
 import { door } from './directory.tokens';
-import { Frame } from './DirectoryFrame';
+import { Frame, useRoom } from './DirectoryFrame';
 import { Words } from './lettering';
-import { patchMessage, patchReply, reasons, type Reason, type Room } from './model';
+import { patchMessage, patchReply, reasons, type Identity, type Reason, type Room } from './model';
 import type { RoomProps } from './shared';
 
-function Reasons({ theme, selected, choose, label }: { theme: Theme; selected?: Reason; choose(reason: Reason): void; label: string }) {
+export function Reasons({ theme, selected, choose, label }: { theme: Theme; selected?: Reason; choose(reason: Reason): void; label: string }) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.reasons, { backgroundColor: theme.card }]}>
       {reasons.map((reason, i) => {
@@ -33,10 +34,11 @@ function Reasons({ theme, selected, choose, label }: { theme: Theme; selected?: 
   );
 }
 
-/** Calm and still. One message, a reason for whoever wants to give one, and two clear actions that can both be undone in Manage. */
-export function Safety({ theme, room, messageId, replyId, done, back }: Omit<RoomProps, 'change'> & { messageId: string; replyId?: string; back(): void;
-  /** Someone flagged or blocked. The chat says so and offers to undo it. */
-  done(next: Room, did: 'flagged' | 'blocked'): void }) {
+/** One message: flag it, or just put it out of sight. Anything about the person is on their own page, one line away. */
+export function Safety({ theme, room, messageId, replyId, done, back, person }: Omit<RoomProps, 'change'> & { messageId: string; replyId?: string; back(): void;
+  /** The chat says what happened and offers to undo it. */
+  done(next: Room, did: 'flagged' | 'hidden'): void; person(who: Identity): void }) {
+  const { large } = useRoom();
   const [reason, choose] = useState<Reason>();
   const message = room.messages.find(m => m.id === messageId);
   const reply = replyId ? message?.replies.find(r => r.id === replyId) : undefined;
@@ -44,25 +46,23 @@ export function Safety({ theme, room, messageId, replyId, done, back }: Omit<Roo
   const author = post?.author;
   const workout = !replyId ? message?.workout : undefined;
   const kind = replyId ? 'reply' : 'message';
-  const why = reason ?? 'Something else';
   if (!post || !author || author === 'me') return (
     <Frame theme={theme} back={back} testID="groups-safety">
-      <Heading theme={theme} title="Safety options" detail={author === 'me' ? 'This one is yours. You can remove it from the chat.' : `This ${kind} is no longer in the chat.`} />
+      <Heading theme={theme} title="Flag or hide" detail={author === 'me' ? 'This one is yours. You can remove it from the chat.' : `This ${kind} is no longer in the chat.`} />
     </Frame>
   );
-  const flag = () => {
-    done(replyId ? patchReply(room, messageId, replyId, r => ({ ...r, flagged: why })) : patchMessage(room, messageId, m => ({ ...m, flagged: why })), 'flagged');
-  };
-  const block = () => {
-    done({ ...room, blocked: [...room.blocked.filter(who => who !== author), author] }, 'blocked');
-  };
-  const question = `Why flag this ${kind}?`;
+  const put = (mark: { flagged: Reason } | { hidden: true }) =>
+    done(replyId ? patchReply(room, messageId, replyId, r => ({ ...r, ...mark })) : patchMessage(room, messageId, m => ({ ...m, ...mark })), 'hidden' in mark ? 'hidden' : 'flagged');
+  const question = 'What’s wrong with it?';
   return (
     <Frame theme={theme} back={back} testID="groups-safety" dock={<>
-      <Type theme={theme} role="caption" color={theme.muted} style={styles.center}>Hides it on this device. No report is sent.</Type>
-      <Action theme={theme} icon="flag" label={`Flag and hide ${kind}`} onPress={flag} />
+      <Type theme={theme} role="caption" color={theme.muted} style={styles.center}>Both hide it on this device. No report is sent.</Type>
+      <View style={[styles.dock, large && styles.stacked]}>
+        <Action theme={theme} fill={!large} kind="tonal" icon="eye-off" label={`Just hide ${kind}`} text="Just hide it" onPress={() => put({ hidden: true })} />
+        <Action theme={theme} fill={!large} icon="flag" label={`Flag and hide ${kind}`} text="Flag it" onPress={() => put({ flagged: reason ?? 'Something else' })} />
+      </View>
     </>}>
-      <Heading theme={theme} title="Safety options" />
+      <Heading theme={theme} title={`This ${kind}`} />
       <View style={styles.said}>
         <Face who={author} size={crew.size.face} />
         <View style={[styles.bubble, { backgroundColor: crew.color.sand }]}>
@@ -78,11 +78,14 @@ export function Safety({ theme, room, messageId, replyId, done, back }: Omit<Roo
         </View>
         <Reasons theme={theme} selected={reason} choose={choose} label={question} />
       </View>
-      <View style={styles.act}>
-        <Action theme={theme} icon="ban" kind="outline" label={`Block ${author}`} onPress={block} />
-        <Type theme={theme} role="caption" color={theme.muted}>Hides {author} and everything they write from you in this group.</Type>
-      </View>
-      <Caption theme={theme} icon="undo-2">You can undo either choice in Manage.</Caption>
+      <PressFeedback kind="row" accessibilityLabel={`Is it about ${author}, not this ${kind}? Hide, report or block on their page.`} onPress={() => person(author)} style={styles.person}>
+        <View style={s.fill}>
+          <Words theme={theme}>Is it about {author}, not this {kind}?</Words>
+          <Words theme={theme} role="noteStrong" color={theme.action}>Hide, report or block on their page</Words>
+        </View>
+        <Icon name="chevron-right" size={21} color={theme.action} />
+      </PressFeedback>
+      <Caption theme={theme} icon="undo-2">You can undo this right after, or later in Manage.</Caption>
     </Frame>
   );
 }
@@ -95,5 +98,7 @@ const styles = StyleSheet.create({
   // The same size chosen or not, so nothing moves when the choice does.
   word: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
   center: { textAlign: 'center' },
-  act: { gap: v3.space.s6 },
+  dock: { flexDirection: 'row', gap: v3.space.s10 },
+  stacked: { flexDirection: 'column-reverse' },
+  person: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, minHeight: v3.size.pt56 },
 });

@@ -10,7 +10,7 @@ import { Words } from './lettering';
 import { headOf } from './ChatScroll';
 import { Bubble, Halo, Lifted } from './MessageBubble';
 import { Cheer, Received } from './MessageCheer';
-import { nameOf, visibleReplies, type Message, type Room } from './model';
+import { nameOf, visibleReplies, type Identity, type Message, type Room } from './model';
 import { Rise } from './motion';
 import { ReplyThread } from './ReplyThread';
 import { WorkoutCard } from './WorkoutCard';
@@ -19,6 +19,8 @@ export type MessageActions = {
   cheer(id: string, replyId?: string): void;
   reply(id: string): void;
   safety(id: string, replyId?: string): void;
+  /** Opens someone's own page. `near` is where the chat should be on the way back. */
+  person(who: Identity, near: string): void;
   takeBack(id: string, replyId?: string): void;
   setOpen(id: string, open: boolean): void;
   register(id: string, node: View | null): void;
@@ -62,14 +64,14 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
         <View style={s.row}>
           {!own && (
             <View style={s.gutter}>
-              <Face who={who} size={crew.size.face} />
+              <PressFeedback accessibilityLabel={`${who}’s page`} onPress={() => actions.person(who, id)} style={s.face}><Face who={who} size={crew.size.face} /></PressFeedback>
               {replies.length > 0 && <View style={s.thread} />}
             </View>
           )}
           <View style={s.column}>
             <View ref={brief ? undefined : head} collapsable={false}>
               <View style={[s.byline, own && s.end]}>
-                <Words theme={theme} role="noteStrong">{own ? 'You' : who}</Words>
+                <Words theme={theme} role="noteStrong" onPress={own ? undefined : () => actions.person(who, id)}>{own ? 'You' : who}</Words>
                 <Words theme={theme} role="note" color={theme.muted}>{message.when}</Words>
               </View>
               <View ref={brief ? head : undefined} collapsable={false}>{said}</View>
@@ -85,7 +87,7 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
                 <>
                   <Cheer theme={theme} room={room} item={message} author={who} wordy={!narrow} toggle={() => actions.cheer(id)} />
                   {canReply && <Quiet theme={theme} label={`Reply to ${who}`} text="Reply" icon={narrow ? undefined : 'message-circle'} onPress={() => actions.reply(id)} />}
-                  <Quiet theme={theme} label={`Safety options for ${who}. Flag or block.`} icon="ellipsis" onPress={() => actions.safety(id)} />
+                  <Quiet theme={theme} label={`Flag or hide ${who}’s message`} icon="ellipsis" onPress={() => actions.safety(id)} />
                 </>
               )}
             </View>
@@ -93,7 +95,7 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
         </View>
         <ReplyThread theme={theme} room={room} replies={replies} author={own ? 'you' : who} narrow={narrow} open={open} arrived={arrivedReply}
           setOpen={next => actions.setOpen(id, next)} register={actions.register} columnWidth={columnWidth} cheer={replyId => actions.cheer(id, replyId)}
-          safety={replyId => actions.safety(id, replyId)} takeBack={replyId => actions.takeBack(id, replyId)} />
+          person={other => actions.person(other, id)} safety={replyId => actions.safety(id, replyId)} takeBack={replyId => actions.takeBack(id, replyId)} />
       </Rise>
     </View>
   );
@@ -103,6 +105,8 @@ const s = StyleSheet.create({
   message: { paddingBottom: chat.gap.afterMessage },
   row: { flexDirection: 'row', gap: chat.gap.faceToBubble },
   gutter: { width: crew.size.face, alignItems: 'flex-start' },
+  // A little larger than the face itself, without moving it.
+  face: { padding: v3.space.s3, margin: -v3.space.s3 },
   // Starts below the face and carries on into the first reply.
   thread: { flex: 1, width: chat.thread.width, marginTop: v3.space.s6, marginLeft: chat.thread.axis, backgroundColor: chat.thread.line, borderRadius: chat.thread.width },
   column: { flex: 1, minWidth: 0 },

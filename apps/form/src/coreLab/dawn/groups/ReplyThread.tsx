@@ -13,7 +13,7 @@ import { crew } from './crew.tokens';
 import { Words } from './lettering';
 import { Halo } from './MessageBubble';
 import { Faces, QuickCheer } from './MessageCheer';
-import { nameOf, type Reply, type Room } from './model';
+import { nameOf, type Identity, type Reply, type Room } from './model';
 import { Rise } from './motion';
 
 const firstFew = 2;
@@ -45,9 +45,9 @@ function Branch({ index, grow, through, reach }: { index: number; grow: boolean;
   );
 }
 
-function ReplyRow({ theme, room, reply, narrow, wordy, stacked, minHeight, index, late, last, arrived, register, measure, cheer, safety, takeBack }: {
+function ReplyRow({ theme, room, reply, narrow, wordy, stacked, minHeight, index, late, last, arrived, register, measure, person, cheer, safety, takeBack }: {
   theme: Theme; room: Room; reply: Reply; narrow: boolean; wordy: boolean; stacked: boolean; minHeight: number; index: number; late: boolean; last: boolean; arrived: boolean;
-  register(node: View | null): void; measure(height: number): void; cheer(): void; safety(): void; takeBack(): void;
+  register(node: View | null): void; measure(height: number): void; person(who: Identity): void; cheer(): void; safety(): void; takeBack(): void;
 }) {
   const own = reply.author === 'me';
   const who = nameOf(room, reply.author);
@@ -58,11 +58,14 @@ function ReplyRow({ theme, room, reply, narrow, wordy, stacked, minHeight, index
       <Branch index={index} grow={late || arrived} through={!last} reach={indent - chat.thread.axis - 3} />
       <Rise play={late || arrived} index={arrived ? 0 : index} distance={arrived ? 54 : 24}>
         <View style={s.row}>
-          <View style={s.face}><Face who={who} size={crew.size.replyFace} /></View>
+          <View style={s.face}>
+            {own ? <Face who={who} size={crew.size.replyFace} />
+              : <PressFeedback accessibilityLabel={`${who}’s page`} onPress={() => person(who)} style={s.touch}><Face who={who} size={crew.size.replyFace} /></PressFeedback>}
+          </View>
           <View style={s.shrinkFill}>
             <Halo active={arrived} />
             <View style={[s.bubble, { minHeight, backgroundColor: own ? crew.color.own : crew.color.sand }]}>
-              <View style={[s.name, !stacked && s.clear]}><Words theme={theme} role="noteStrong" color={ink}>{own ? 'You' : who}</Words></View>
+              <View style={[s.name, !stacked && s.clear]}><Words theme={theme} role="noteStrong" color={ink} onPress={own ? undefined : () => person(who)}>{own ? 'You' : who}</Words></View>
               <Words theme={theme} color={ink} onLayout={event => measure(event.nativeEvent.layout.height)}>{reply.text}</Words>
               <View style={[s.controls, stacked && s.under]}>
                 {own ? (
@@ -73,7 +76,7 @@ function ReplyRow({ theme, room, reply, narrow, wordy, stacked, minHeight, index
                 ) : (
                   <>
                     <QuickCheer theme={theme} room={room} item={reply} author={who} toggle={cheer} />
-                    <PressFeedback accessibilityLabel={`Safety options for ${who}’s reply. Flag or block.`} onPress={safety} style={s.control}>
+                    <PressFeedback accessibilityLabel={`Flag or hide ${who}’s reply`} onPress={safety} style={s.control}>
                       <Icon name="ellipsis" size={18} color={theme.muted} />
                     </PressFeedback>
                   </>
@@ -87,11 +90,11 @@ function ReplyRow({ theme, room, reply, narrow, wordy, stacked, minHeight, index
   );
 }
 
-export function ReplyThread({ theme, room, replies, author, narrow, columnWidth, open, setOpen, arrived, register, cheer, safety, takeBack }: {
+export function ReplyThread({ theme, room, replies, author, narrow, columnWidth, open, setOpen, arrived, register, person, cheer, safety, takeBack }: {
   theme: Theme; room: Room; replies: Reply[]; author: string; narrow: boolean; columnWidth: number; open: boolean; setOpen(open: boolean): void;
   /** The reader's reply that was just posted. */
   arrived?: string;
-  register(id: string, node: View | null): void; cheer(replyId: string): void; safety(replyId: string): void; takeBack(replyId: string): void;
+  register(id: string, node: View | null): void; person(who: Identity): void; cheer(replyId: string): void; safety(replyId: string): void; takeBack(replyId: string): void;
 }) {
   const scale = useStudioFontScale();
   const [measured, setMeasured] = useState<Record<string, number>>({});
@@ -129,7 +132,7 @@ export function ReplyThread({ theme, room, replies, author, narrow, columnWidth,
     <ReplyRow key={reply.id} theme={theme} room={room} reply={reply} narrow={narrow} wordy={wordy} stacked={stacked} minHeight={minHeight} index={Math.max(0, folded.indexOf(reply))}
       late={folded.includes(reply)} arrived={reply.id === arrived} last={i === shown.length - 1 && (!folded.length || at < shown.length)}
       measure={height => setMeasured(old => old[reply.id] === height ? old : { ...old, [reply.id]: height })}
-      register={node => register(reply.id, node)} cheer={() => cheer(reply.id)} safety={() => safety(reply.id)} takeBack={() => takeBack(reply.id)} />
+      register={node => register(reply.id, node)} person={person} cheer={() => cheer(reply.id)} safety={() => safety(reply.id)} takeBack={() => takeBack(reply.id)} />
   ));
   return (
     <View role="group" accessibilityLabel={`Replies to ${author}`}>
@@ -149,6 +152,7 @@ const s = StyleSheet.create({
   through: { position: 'absolute', top: 0, bottom: 0, left: chat.thread.axis, width: chat.thread.width, backgroundColor: chat.thread.line },
   row: { flexDirection: 'row', gap: v3.space.s8 },
   face: { paddingTop: chat.reply.faceDrop },
+  touch: { padding: v3.space.s6, margin: -v3.space.s6 },
   shrink: { flexShrink: 1 },
   shrinkFill: { flex: 1, minWidth: 0 },
   bubble: {

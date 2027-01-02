@@ -7,6 +7,7 @@ export {
   aliases, discover, invitation, reasons, templates, type Alias, type Identity, type Landscape, type Listing,
 } from '../../groups/model';
 import { invitation, reasons, templates } from '../../groups/model';
+import { talk } from './listings';
 
 export type Unit = Profile['unit'];
 export type Author = 'me' | Identity;
@@ -26,12 +27,14 @@ export type SharedWorkout = {
   unit: Unit;
 };
 
-export type Reply = { id: string; author: Author; text: string; cheers: Identity[]; cheered?: boolean; flagged?: Reason };
+export type Reply = { id: string; author: Author; text: string; cheers: Identity[]; cheered?: boolean; flagged?: Reason;
+  /** Put out of sight without saying anything is wrong with it. */
+  hidden?: boolean };
 export type Message = {
   id: string; author: Author; text?: string; workout?: SharedWorkout;
   /** Short spoken time such as "7:12 am". */
   when: string;
-  cheers: Identity[]; cheered?: boolean; replies: Reply[]; flagged?: Reason;
+  cheers: Identity[]; cheered?: boolean; replies: Reply[]; flagged?: Reason; hidden?: boolean;
   /** Which of the person's own workouts this came from, so it is never offered twice by accident. */
   from?: string;
 };
@@ -52,6 +55,10 @@ export type Room = {
   quiet: boolean;
   roster: Identity[];
   blocked: Identity[];
+  /** People whose messages are hidden. They still show in People and Together. */
+  hushed?: Identity[];
+  /** Noted on this device only. */
+  reported?: Partial<Record<Identity, Reason>>;
   /** Oldest first, the way a chat reads. */
   messages: Message[];
   checkIns: CheckIn[];
@@ -116,12 +123,13 @@ const pasts: Record<Landscape, number[]> = {
 
 export function join(group: Listing, alias: Alias, options: { listed?: boolean; quiet?: boolean; creating?: boolean } = {}): Room {
   const { listed = false, quiet = false, creating = false } = options;
-  const seeds = creating ? [] : conversations[group.art];
+  const said = talk[group.id];
+  const seeds: Seed[] = creating ? [] : said?.messages ?? conversations[group.art];
   const messages = seeds.map(({ replies = [], cheers = [], ...seed }): Message => ({
     ...seed, id: newId('message'), cheers,
     replies: replies.map(([author, text, liked = []]) => ({ id: newId('reply'), author, text, cheers: liked })),
   }));
-  const checkIns = creating ? [] : (arrivals[group.art] ?? []).map(([author, feeling, when, note]): CheckIn =>
+  const checkIns = creating ? [] : (said?.arrivals ?? arrivals[group.art] ?? []).map(([author, feeling, when, note]): CheckIn =>
     ({ id: newId('checkin'), author, feeling, when, note, cheers: [] }));
   const today = new Date();
   const week = (creating ? pasts.forest : pasts[group.art]).map((count, i) => {
@@ -141,8 +149,9 @@ export const sampleRoom = () => join(discover[0], 'Bluebird');
 
 export const nameOf = (room: Room, who: Author): Identity => who === 'me' ? room.alias : who;
 const allowed = (room: Room, who: Author) => who === 'me' || !room.blocked.includes(who);
-export const visibleReplies = (room: Room, message: Message) => message.replies.filter(r => !r.flagged && allowed(room, r.author));
-export const visibleMessages = (room: Room) => room.messages.filter(m => !m.flagged && allowed(room, m.author));
+const heard = (room: Room, who: Author) => allowed(room, who) && (who === 'me' || !room.hushed?.includes(who));
+export const visibleReplies = (room: Room, message: Message) => message.replies.filter(r => !r.flagged && !r.hidden && heard(room, r.author));
+export const visibleMessages = (room: Room) => room.messages.filter(m => !m.flagged && !m.hidden && heard(room, m.author));
 export const visibleCheckIns = (room: Room) => room.checkIns.filter(c => allowed(room, c.author));
 export const myCheckIn = (room: Room) => room.checkIns.find(c => c.author === 'me');
 export const visibleRoster = (room: Room) => room.roster.filter(who => allowed(room, who));

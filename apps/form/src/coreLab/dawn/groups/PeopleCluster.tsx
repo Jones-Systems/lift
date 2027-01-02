@@ -1,10 +1,8 @@
-import { Fragment, useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
-import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
@@ -13,45 +11,32 @@ import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
 import { people } from './horizon.tokens';
 import type { Identity } from './model';
-import { lift, Rise } from './motion';
+import { Rise } from './motion';
 
-function Friend({ theme, who, you, size, open, press, tight }: {
-  theme: Theme; who: Identity; you: boolean; size: number; open: boolean; press(): void;
+function Friend({ theme, who, you, size, press, tight }: {
+  theme: Theme; who: Identity; you: boolean; size: number; press(): void;
   /** Large words on a small phone: a name stays in one piece. */
   tight: boolean;
 }) {
-  const reduced = useReduceMotion();
-  const up = useSharedValue(open ? 1 : 0);
-  useEffect(() => {
-    up.value = reduced ? Number(open) : withSpring(Number(open), lift);
-    return () => cancelAnimation(up);
-  }, [open, reduced, up]);
-  const raised = useAnimatedStyle(() => ({ transform: [{ translateY: up.value * -4 }] }));
-  const rim = open ? crew.color.sunDeep : you ? crew.color.own : theme.card;
   return (
-    <PressFeedback accessibilityLabel={you ? `${who}, you` : who} accessibilityHint="Shows a little about them"
-      accessibilityState={{ expanded: open }} onPress={press} style={styles.friend}>
-      <Animated.View style={[styles.rim, { borderColor: rim }, raised]}><Face who={who} size={size} /></Animated.View>
+    <PressFeedback accessibilityLabel={you ? `${who}, you` : who} accessibilityHint="Opens their page" onPress={press} style={styles.friend}>
+      <View style={[styles.rim, { borderColor: you ? crew.color.own : theme.card }]}><Face who={who} size={size} /></View>
       <Words theme={theme} role="strong" style={[styles.name, tight && styles.tight]}>{who}{you ? ' (you)' : ''}</Words>
     </PressFeedback>
   );
 }
 
 /** Everyone who chose to be seen, gathered loosely the way people stand. The order says nothing about anyone. */
-export function PeopleCluster({ theme, shown, alias, open, select, invite, panel }: {
-  theme: Theme; shown: Identity[]; alias: Identity; open?: Identity; select(who?: Identity): void;
+export function PeopleCluster({ theme, shown, alias, person, invite, panel }: {
+  theme: Theme; shown: Identity[]; alias: Identity; person(who: Identity): void;
   /** Offers to add someone. Left out when there is nobody left to add. */
   invite?(): void;
-  /** Opens right under the row it belongs to. */
+  /** Opens right under the last row. */
   panel?: ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const large = useStudioFontScale() > 1.3;
   const size = width < 365 ? people.faceSmall : people.face;
-  const across = large ? 2 : 3;
-  const row = (i: number) => Math.floor(i / across);
-  const chosen = open ? shown.indexOf(open) : shown.length;
-  const last = shown.length - (invite ? 0 : 1);
   const lower = (i: number) => !large && i % 3 === 1 && styles.lower;
   return (
     <View style={styles.crowd}>
@@ -61,12 +46,9 @@ export function PeopleCluster({ theme, shown, alias, open, select, invite, panel
         </Svg>
       </View>
       {shown.map((who, i) => (
-        <Fragment key={who}>
-          <Rise distance={44} style={[styles.spot, large && styles.half, lower(i)]}>
-            <Friend theme={theme} who={who} you={who === alias} size={size} tight={large && width < 365} open={open === who} press={() => select(open === who ? undefined : who)} />
+          <Rise key={who} distance={44} style={[styles.spot, large && styles.half, lower(i)]}>
+            <Friend theme={theme} who={who} you={who === alias} size={size} tight={large && width < 365} press={() => person(who)} />
           </Rise>
-          {row(i) === row(chosen) && row(i) < row(last) && (i + 1) % across === 0 && panel}
-        </Fragment>
       ))}
       {invite && (
         <Rise distance={44} style={[styles.spare, large && styles.half, shown.length % 3 > 0 && lower(1)]}>
@@ -78,7 +60,7 @@ export function PeopleCluster({ theme, shown, alias, open, select, invite, panel
           </PressFeedback>
         </Rise>
       )}
-      {row(chosen) >= row(last) && panel}
+      {panel}
     </View>
   );
 }

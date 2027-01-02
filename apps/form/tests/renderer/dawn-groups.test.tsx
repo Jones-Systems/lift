@@ -69,7 +69,7 @@ describe('Dawn groups', () => {
 
   test('hiding a message says so, and one tap brings it back', async () => {
     await enter();
-    await press('Safety options for Acorn. Flag or block.');
+    await press('Flag or hide Acorn’s message');
     await press('Flag and hide message');
     await settle();
     expect(screen.queryByText(/^Coffee’s on/)).toBeNull();

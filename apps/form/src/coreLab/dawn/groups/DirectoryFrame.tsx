@@ -1,5 +1,5 @@
 // The page shell for finding, joining and managing a group: a scrolling page with an optional dock that stays in reach.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
@@ -15,16 +15,28 @@ export function useRoom() {
   return { width, height, scale, gutter, inner: width - gutter * 2, large: scale > 1.3, short: height < 640, narrow: width < 350 };
 }
 
-export function Frame({ theme, back, backLabel, trailing, header, children, dock, testID }: {
+export function Frame({ theme, back, backLabel, trailing, header, children, dock, testID, start, scrolled }: {
   theme: Theme; back?(): void; backLabel?: string; trailing?: ReactNode;
   /** A landscape edge to edge. It scrolls with the page, and the way back floats over it on its own bit of paper. */
   header?: { height: number; art: ReactNode }; children: ReactNode; dock?: ReactNode; testID: string;
+  /** Where the page opens: this far down, or at its foot. Left out, it opens at the top. */
+  start?: number | 'foot'; scrolled?(y: number): void;
 }) {
   const { gutter } = useRoom();
   const edge = useScrollEdge(testID);
   const [past, setPast] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const [opened] = useState(start);
+  useEffect(() => {
+    if (!opened) return;
+    const frame = requestAnimationFrame(() => {
+      if (opened === 'foot') scroll.current?.scrollToEnd({ animated: false }); else scroll.current?.scrollTo({ y: opened, animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [opened]);
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     edge.scrollProps.onScroll(event);
+    scrolled?.(event.nativeEvent.contentOffset.y);
     if (header) setPast(event.nativeEvent.contentOffset.y > header.height - v3.size.pt88);
   };
   const nav = back && (
@@ -38,7 +50,7 @@ export function Frame({ theme, back, backLabel, trailing, header, children, dock
   return (
     <View style={s.fill} testID={testID}>
       {nav}
-      <ScrollView key={testID} {...edge.scrollProps} onScroll={onScroll} keyboardShouldPersistTaps="handled">
+      <ScrollView key={testID} ref={scroll} {...edge.scrollProps} onScroll={onScroll} keyboardShouldPersistTaps="handled">
         {header?.art}
         <View style={[styles.page, !header && styles.top, { paddingHorizontal: gutter }]}>{children}</View>
       </ScrollView>

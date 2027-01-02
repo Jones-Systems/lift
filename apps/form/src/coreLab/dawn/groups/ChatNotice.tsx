@@ -15,26 +15,20 @@ export type Notice = {
 };
 
 /** What Safety just hid. Undoing it changes only that, so anything written since stays. */
-export function hidNotice({ did, who, reply, before }: NonNullable<ChatStart['hid']>, now: Room): Notice {
-  if (did === 'blocked') {
-    const name = who || 'That person';
-    return { text: `${name} is blocked here.`, undo: {
-      label: 'Undo', done: `${name} is back.`,
-      restore: room => ({ ...room, blocked: room.blocked.filter(other => other !== who || before.blocked.includes(other)) }),
-    } };
-  }
+export function hidNotice({ did, reply, before }: NonNullable<ChatStart['hid']>, now: Room): Notice {
   const see = hiddenSince(before, now);
-  return { text: reply ? 'Reply hidden.' : 'Message hidden.', undo: see && {
+  return { text: `${reply ? 'Reply' : 'Message'} ${did === 'flagged' ? 'flagged and hidden' : 'hidden'}.`, undo: see && {
     label: 'Undo', done: 'It’s back.', see,
-    restore: room => see.replyId ? patchReply(room, see.id, see.replyId, old => ({ ...old, flagged: undefined }))
-      : patchMessage(room, see.id, old => ({ ...old, flagged: undefined })),
+    restore: room => see.replyId ? patchReply(room, see.id, see.replyId, old => ({ ...old, flagged: undefined, hidden: undefined }))
+      : patchMessage(room, see.id, old => ({ ...old, flagged: undefined, hidden: undefined })),
   } };
 }
+const gone = (post?: { flagged?: unknown; hidden?: boolean }) => !!post && (!!post.flagged || !!post.hidden);
 export function hiddenSince(before: Room, now: Room): { id: string; replyId?: string } | undefined {
   for (const message of now.messages) {
     const old = before.messages.find(item => item.id === message.id);
-    if (message.flagged && !old?.flagged) return { id: message.id };
-    const reply = message.replies.find(item => item.flagged && !old?.replies.find(other => other.id === item.id)?.flagged);
+    if (gone(message) && !gone(old)) return { id: message.id };
+    const reply = message.replies.find(item => gone(item) && !gone(old?.replies.find(other => other.id === item.id)));
     if (reply) return { id: message.id, replyId: reply.id };
   }
 }

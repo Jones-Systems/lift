@@ -13,9 +13,10 @@ import { ManageSafety } from './ManageSafety';
 import { ManageShared } from './ManageShared';
 import { Switch } from './ManageSwitch';
 import { ManageYou } from './ManageYou';
+import type { Room } from './model';
 import type { RoomProps } from './shared';
 
-type Props = RoomProps & { back(): void; leave(): void };
+type Props = RoomProps & { rooms: Room[]; /** What is decided about a person holds in every group. */ changeAll(rooms: Room[]): void; back(): void; leave(): void };
 
 function Leaving({ theme, room, stay, leave }: Pick<Props, 'theme' | 'room' | 'leave'> & { stay(): void }) {
   const { short } = useRoom();
@@ -32,7 +33,7 @@ function Leaving({ theme, room, stay, leave }: Pick<Props, 'theme' | 'room' | 'l
 }
 
 /** You first, on the hill. Then how quiet it is, then what is shared, and the calm things last. */
-export function Manage({ theme, room, change, back, leave }: Props) {
+export function Manage({ theme, room, rooms, change, changeAll, back, leave }: Props) {
   const { large, short } = useRoom();
   const [draft, edit] = useState({ alias: room.alias, listed: room.listed, muted: room.muted, quiet: room.quiet });
   const [step, go] = useState<'edit' | 'asking' | 'leaving'>('edit');
@@ -70,7 +71,7 @@ export function Manage({ theme, room, change, back, leave }: Props) {
         <ManageQuiet theme={theme} value={draft} change={value => edit({ ...draft, ...value })} />
       </View>
       <ManageShared theme={theme} room={room} change={change} />
-      <ManageSafety theme={theme} room={room} change={change} />
+      <ManageSafety theme={theme} room={room} rooms={rooms} change={change} changeAll={changeAll} />
       <Action theme={theme} kind="quiet" icon="log-out" label="Leave group" onPress={() => go('leaving')} />
     </Frame>
   );
