@@ -1,7 +1,7 @@
 // The first launch: someone writes one paragraph about themselves, a sentence at a time, and the plan grows out of it under their eyes.
 // Any word already said can be tapped and changed. Nothing is saved or sent from here.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View, Platform } from 'react-native';
 import { announceScreen } from '../../gallery/announce';
 import { Figure, type Where } from '../../whole/areas/body/Figure';
 import { sayPlace, type Place as BodyPlace } from '../../whole/core/care';
@@ -62,7 +62,7 @@ function told(a: Answers, now: PageId | null, go: (page: PageId) => void): { pag
 const SAID: Partial<Record<PageId, string>> = { name: 'I’m Alex', goals: 'I want to get stronger and climb the stairs easily', experience: 'I did some a while ago', about: 'I’m 57 and about 168 pounds', limits: 'I can’t get down to the floor', careful: 'My knee', check: 'No', places: 'At home', 'gear-home': 'I have dumbbells and a chair', 'gear-gym': 'Dumbbells and a cable machine', 'gear-outdoors': 'Just the stairs', week: 'Monday, Wednesday and Friday', time: 'Half an hour' };
 
 export function First({ onDone }: FirstLaunchProps) {
-  const styles = useStyles(), { endFirst, say, s, set: put } = useForm(), { short, roomy } = useLook(), [start] = useState(opening), [page, setPage] = useState<PageId>(start.page), [a, setA] = useState<Answers>(() => (start.page === 'welcome' || start.page === 'name' ? start.answers : { ...start.answers, name: start.answers.name || 'Alex' })), [hear, setHear] = useState<'heard' | 'silent' | null>(start.talking), [here, setHere] = useState(false), now = useRef(a), view = useRef<ScrollView>(null), [spot, setSpot] = useState(0), [tall, setTall] = useState(0); now.current = a;
+  const styles = useStyles(), { endFirst, say, s, set: put } = useForm(), { short, roomy } = useLook(), [start] = useState(opening), [page, setPage] = useState<PageId>(start.page), [a, setA] = useState<Answers>(() => (start.page === 'welcome' || start.page === 'name' ? start.answers : { ...start.answers, name: start.answers.name || 'Alex' })), [hear, setHear] = useState<'heard' | 'silent' | null>(start.talking), [here, setHere] = useState(() => Platform.OS === 'web' && new URLSearchParams(window.location?.search ?? '').get('with') === 'back'), now = useRef(a), view = useRef<ScrollView>(null), [spot, setSpot] = useState(0), [tall, setTall] = useState(0); now.current = a;
   const set = useCallback<Update>((patch) => setA((was) => ({ ...was, ...(typeof patch === 'function' ? patch(was) : patch) })), []), go = useCallback((to: PageId) => { setPage(to); }, []);
   const pages = pagesFor(a), at = pages.indexOf(page), by = (n: 1 | -1) => { const to = pagesFor(now.current); go(to[Math.max(0, Math.min(to.length - 1, to.indexOf(page) + n))]); }, finish = () => onDone(resultOf({ ...now.current, name: now.current.name.trim() }));
   useEffect(() => { const id = setTimeout(() => announceScreen(here ? 'Welcome back' : PAGE_TITLE[page]), 0); return () => clearTimeout(id); }, [page, here]);
