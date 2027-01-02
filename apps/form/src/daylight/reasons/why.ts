@@ -138,6 +138,11 @@ export function around(f: Facts, r: Reason): string | null {
   return null;
 }
 
+/** The same in a few words, for the top of home. */
+export function aroundToday(f: Facts, r: Reason): string | null {
+  return !around(f, r) ? null : r.kind === 'floor' ? 'Nothing today asks you to get down to the floor.' : r.kind === 'carry' ? 'Nothing today asks you to hold a weight.' : 'Everything today keeps both feet down.';
+}
+
 /** Movements that serve a reason and suit this person, the closest first. Ones they know come before new ones. */
 export function options(f: Facts, r: Reason, taken: readonly string[] = []): MovementItem[] {
   const known = new Set([...f.sessions, ...f.workouts].flatMap((s) => s.moves.map((m) => m.id))), gear = new Set<string>(['chair', 'wall', 'step', ...[...known].flatMap((id) => movementById[id]?.gear ?? [])]);

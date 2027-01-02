@@ -53,7 +53,7 @@ export function Pill({ label, onPress, icon, testID, on, ground, spoken, role }:
 export const Pills = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[useStyles().pills, style]}>{children}</View>;
 
 /** The page fades out under something that stays in view, so words never run behind it. */
-export function Fade({ color, id = 'dock-fade' }: { color: string; id?: string }) { return <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.28" stopColor={color} stopOpacity={0.96} /><Stop offset="1" stopColor={color} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>; }
+export function Fade({ color, id = 'dock-fade', by = 0.28 }: { color: string; id?: string; /** How far down it is solid. */ by?: number }) { return <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset={`${by}`} stopColor={color} stopOpacity={0.96} /><Stop offset="1" stopColor={color} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>; }
 
 /* ---------------- rows ---------------- */
 

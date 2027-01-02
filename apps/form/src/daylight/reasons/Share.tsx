@@ -75,11 +75,11 @@ const NEVER = 'They never see your group chats, your talks with Coach, or your o
 export function Trainer() { const { pro } = usePro(); return pro.stage === 'on' ? <With /> : <Before />; }
 function Before() {
   const { say } = useForm(), { pro, keep } = usePro(), sent = pro.stage === 'sent';
-  return <Pile testID="trainer" title="A trainer or therapist" intro="Someone you already work with can follow along and suggest changes. Nothing changes until you say yes." foot={sent ? undefined : <Button label="Make a private link" testID="pro-link" disabled={!pro.plan && !pro.workouts && !pro.sore} onPress={() => keep({ stage: 'sent' })} />}>
+  return <Pile testID="trainer" title="A trainer or therapist" intro="Someone you already work with can follow along and suggest changes. Nothing changes until you say yes.">
     {pro.stage === 'ended' ? <Band tone="leaf" title={`${PRO.name} can’t see anything now`} sub="Changes you said yes to stay in your plan." /> : null}
     {sent ? <Band tone="sun" title="Send them this link"><Txt role="button" selectable>form.example/with/alex-5k2p</Txt><Txt>It works once, for one person. It stops after a week if nobody opens it.</Txt><Pills><Pill ground testID="pro-copy" icon="copy" label="Copy" onPress={() => say('Link copied (sample).')} /><Pill ground testID="pro-cancel" label="Cancel it" onPress={() => keep({ stage: 'none' }, 'The link no longer works.')} /><Pill ground testID="pro-opens" label={`Preview: ${PRO.name} opens it`} onPress={() => keep({ stage: 'on', answers: {} })} /></Pills></Band> : null}
     <Band tone="aqua" title="They see"><Sees /><Txt role="meta">{NEVER}</Txt></Band>
-    <Band title="For how long"><OneOf quiet label="For how long" testID="pro-months" options={MONTHS} value={pro.months} onChange={(months) => keep({ months })} /><Txt tone="soft">Form doesn’t check who they are. Only send the link to someone you know.</Txt></Band>
+    <Band title="For how long"><OneOf quiet label="For how long" testID="pro-months" options={MONTHS} value={pro.months} onChange={(months) => keep({ months })} /><Txt tone="soft">Form doesn’t check who they are. Only send the link to someone you know.</Txt>{/* Last, so what they see and for how long is read first. */}{sent ? null : <Button label="Make a private link" testID="pro-link" disabled={!pro.plan && !pro.workouts && !pro.sore} onPress={() => keep({ stage: 'sent' })} />}</Band>
   </Pile>;
 }
 function With() {

@@ -64,7 +64,7 @@ function Stage({ m, chapter, held, walking, busy, call, setNo, c }: { c: Coachin
         {tight ? null : <View style={[styles.miniGround, { width: mini, height: mini }]} />}
         {tight ? words : <View style={{ minHeight: mini, paddingLeft: mini + space.s16, justifyContent: 'center' }}>{beside ? <LastLog small id={m.id} now={setNo} /> : busy ? words : roomy ? edit : null}</View>}
         {tight || (busy && !roomy) ? null : words}
-        {why ? <Txt tone="soft">{why}</Txt> : null}{roomy && !tight ? null : edit}{tight ? <Pills><Pill ground testID="show-person" label="Show me" onPress={turns.showPerson} />{busy || !c.canWalk ? null : <Pill ground testID="walk" label="Talk me through" onPress={c.walk} />}{busy ? null : <Pill ground testID="live-start" label="Live coach" onPress={c.coach.start} />}</Pills> : null}{(roomy || short) && !busy && c.canCount ? <Pills><Pill ground testID="count" label="Count slowly" onPress={c.count} /></Pills> : null}
+        {why && !busy ? <Txt tone="soft">{why}</Txt> : null}{roomy && !tight ? null : edit}{tight ? <Pills><Pill ground testID="show-person" label="Show me" onPress={turns.showPerson} />{busy || !c.canWalk ? null : <Pill ground testID="walk" label="Talk me through" onPress={c.walk} />}{busy ? null : <Pill ground testID="live-start" label="Live coach" onPress={c.coach.start} />}</Pills> : null}{(roomy || short) && !busy && c.canCount ? <Pills><Pill ground testID="count" label="Count slowly" onPress={c.count} /></Pills> : null}
         {beside ? null : <LastLog id={m.id} now={setNo} />}
       </ScrollView>
     </Animated.View>
