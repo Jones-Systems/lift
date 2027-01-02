@@ -41,7 +41,7 @@ export function Hear({ sample: line, silent, onClose, onType, onWords, prompt = 
   </View>;
 }
 /** Rises and falls with the voice. Flat when nothing is heard. */
-function Wave({ on }: { on: boolean }) {
+export function Wave({ on, low }: { on: boolean; /** In the strip over a workout. */ low?: boolean }) {
   const styles = useStyles(), { calm } = useLook(), [bars] = useState(() => Array.from({ length: BARS }, () => new Animated.Value(0.05)));
   useEffect(() => {
     const to = (b: Animated.Value, v: number, ms: number) => Animated.timing(b, { toValue: v, duration: ms, useNativeDriver: false }).start(), middle = (BARS - 1) / 2, shape = (i: number) => 1 - (Math.abs(i - middle) / middle) ** 1.6 * 0.8;
@@ -50,10 +50,10 @@ function Wave({ on }: { on: boolean }) {
     const timer = setInterval(() => { const t = Date.now() / 1000, loud = 0.45 + 0.4 * Math.abs(Math.sin(t * 2.3) * Math.sin(t * 0.9 + 1)); bars.forEach((b, i) => to(b, Math.max(0.05, shape(i) * loud * (0.45 + 0.55 * Math.abs(Math.sin(t * 7 + i * 1.9)))), 110)); }, 110);
     return () => clearInterval(timer);
   }, [on, calm, bars]);
-  return <View aria-hidden style={styles.wave}>{bars.map((b, i) => <Animated.View key={i} style={[styles.bar, on && styles.barOn, { height: b.interpolate({ inputRange: [0, 1], outputRange: [0, k.wave] }) }]} />)}</View>;
+  return <View aria-hidden style={[styles.wave, low && styles.waveLow]}>{bars.map((b, i) => <Animated.View key={i} style={[styles.bar, on && styles.barOn, { height: b.interpolate({ inputRange: [0, 1], outputRange: [0, low ? k.waveLow : k.wave] }) }]} />)}</View>;
 }
 const useStyles = makeStyles(({ c, short, roomy }) => ({
   page: { flex: 1, backgroundColor: wash.white }, fill: { flex: 1 }, top: { paddingHorizontal: space.s8, minHeight: size.target }, body: { paddingHorizontal: k.gutter, gap: short || roomy ? space.s12 : space.s24, paddingTop: short || roomy ? 0 : space.s32, paddingBottom: space.s24 },
-  wave: { height: short || roomy ? k.wave / 2 : k.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', maxWidth: k.person }, bar: { flexGrow: 0, flexShrink: 1, ...k.waveBar, backgroundColor: c.stageDeep, maxHeight: '100%' }, barOn: { backgroundColor: c.action },
+  wave: { height: short || roomy ? k.wave / 2 : k.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', maxWidth: k.person }, waveLow: { height: k.waveLow }, bar: { flexGrow: 0, flexShrink: 1, ...k.waveBar, backgroundColor: c.stageDeep, maxHeight: '100%' }, barOn: { backgroundColor: c.action },
   words: { minHeight: size.target }, input: { color: c.ink, ...k.noRing, ...k.inputBig, backgroundColor: wash.leafPale, borderRadius: k.cornerRadius, padding: space.s16, textAlignVertical: 'top' }, tips: { gap: space.s8 }, foot: { paddingHorizontal: k.gutter, gap: space.s8 }, center: { textAlign: 'center' as const },
 }));

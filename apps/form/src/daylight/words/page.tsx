@@ -18,7 +18,9 @@ export const BASE = bar.pill + SAFE_BOTTOM + bar.lift;
 export const foldsFor = (page: string, short: boolean) => short && page === 'workout';
 export const FOLDED = SAFE_BOTTOM + bar.lift;
 /** What the frame gives every page: say something, listen, and tell it how tall the dock is, so an answer sits just above it. */
-export const Voice = createContext<{ say: (words: string) => void; listen: () => void; dock: (tall: number) => void }>({ say: () => {}, listen: () => {}, dock: () => {} });
+/** Coach in the open workout. While it is on, typed words go to it, and the microphone in the line starts it. */
+export type LiveLine = { on: boolean; say: (words: string) => void; press: () => void };
+export const Voice = createContext<{ say: (words: string) => void; listen: () => void; dock: (tall: number) => void; live: { current: LiveLine | null }; setLive: (on: boolean) => void }>({ say: () => {}, listen: () => {}, dock: () => {}, live: { current: null }, setLive: () => {} });
 export const useVoice = () => useContext(Voice);
 
 /** Small things beside large ones stop growing here, so the words that matter keep their room. */

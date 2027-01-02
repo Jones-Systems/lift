@@ -15,7 +15,7 @@ export const k = {
   track: { height: 64, borderRadius: 32 }, knob: { width: 56, height: 56, borderRadius: 28, borderWidth: 7 }, knobIn: 4, thin: { height: 44, borderRadius: 22 }, thinKnob: { width: 38, height: 38, borderRadius: 19, borderWidth: 6 }, thinIn: 3,
   corner: 92, cornerShort: 76, cornerRadius: 24,
   step: { height: 6, borderRadius: 3 }, stepGap: 3, setGap: 2,
-  wave: 120, waveBar: { width: 6, borderRadius: 3 }, waveGap: 5,
+  wave: 120, waveLow: 40, waveBar: { width: 6, borderRadius: 3 }, waveGap: 5,
   chart: 168, chartShort: 120, cap: 7, barGap: 5, barLeast: 3,
   week: { width: 30, height: 30, borderRadius: 15 },
   body: 190, person: 320, personShort: 210, figure: 300,
