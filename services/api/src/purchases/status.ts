@@ -142,7 +142,7 @@ export class AppleSubscriptionStatusReader {
   private observation(item: Item, owner: PurchaseOwner, tx: unknown, rn: unknown): AppleSubscriptionStatusObservation {
     if (!record(tx) || !id(tx.transactionId) || !id(tx.originalTransactionId) || !product(tx.productId)
       || tx.type !== 'Auto-Renewable Subscription' || tx.quantity !== 1
-      || !date(tx.purchaseDate) || !date(tx.signedDate) || !date(tx.expiresDate) || tx.expiresDate < tx.purchaseDate
+      || !date(tx.purchaseDate) || !date(tx.signedDate) || !date(tx.expiresDate) || tx.expiresDate <= tx.purchaseDate
       || (tx.revocationDate !== undefined && !date(tx.revocationDate))
       || (tx.isUpgraded !== undefined && typeof tx.isUpgraded !== 'boolean')) return fail('apple_status_transaction_invalid');
     if (tx.inAppOwnershipType === 'FAMILY_SHARED') return fail('apple_status_family_policy_unavailable');

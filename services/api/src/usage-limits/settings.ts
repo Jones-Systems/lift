@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assertTimeZone } from '../activity/calendar.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import { promoDefinition } from '../schemas.js';
 import type { Sqlite } from '../storage.js';
@@ -54,9 +55,13 @@ function configurationFor(settings: UsageLimitsSettings, activeEntitlements: (ac
 
 /** The time zone the person saved with their schedule, otherwise the one on their activity calendar. */
 export function savedTimeZone(db: Sqlite, accountId: string): string | undefined {
-  const schedule = db.prepare("SELECT json_extract(data,'$.zone') AS zone FROM documents WHERE account_id=? AND kind='schedule'")
-    .get(accountId) as { zone: unknown } | undefined;
-  if (typeof schedule?.zone === 'string') return schedule.zone;
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'").get()) {
+    const schedule = db.prepare("SELECT json_extract(data,'$.zone') AS zone FROM documents WHERE account_id=? AND kind='schedule' AND json_valid(data)")
+      .get(accountId) as { zone: unknown } | undefined;
+    if (typeof schedule?.zone === 'string') {
+      try { return assertTimeZone(schedule.zone); } catch { /* Invalid schedule zones fall back to the activity calendar. */ }
+    }
+  }
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='activity_calendar'").get()) return undefined;
   return (db.prepare('SELECT time_zone FROM activity_calendar WHERE account_id=?').get(accountId) as { time_zone: string } | undefined)?.time_zone;
 }

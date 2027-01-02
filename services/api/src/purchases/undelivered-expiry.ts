@@ -16,24 +16,28 @@ function identity(accountId: string, bundleId: string, request: AppleDeliveryReq
 // Negative evidence only. The authenticated verifier calls this synchronously
 // after checking the proof, owner, expiry, revocation and absence of delivery.
 export function onUndeliveredExpiry(db: Sqlite, accountId: string, bundleId: string, request: AppleDeliveryRequest,
-  resolve: (proof: Expired) => boolean): AppleUndeliveredExpiryHandler {
-  return terminalHandler(db, accountId, bundleId, request, 'expired', resolve);
+  resolve: (proof: Expired) => boolean, clock: () => number = Date.now): AppleUndeliveredExpiryHandler {
+  return terminalHandler(db, accountId, bundleId, request, 'expired', resolve, clock);
 }
 
 /** Fifth argument to deliver. Resolve only the matching dispatch in this write and return true iff it closed. */
 export function onUndeliveredRevocation(db: Sqlite, accountId: string, bundleId: string, request: AppleDeliveryRequest,
-  resolve: (proof: Revoked) => boolean): AppleUndeliveredRevocationHandler {
-  return terminalHandler(db, accountId, bundleId, request, 'revoked', resolve);
+  resolve: (proof: Revoked) => boolean, clock: () => number = Date.now): AppleUndeliveredRevocationHandler {
+  return terminalHandler(db, accountId, bundleId, request, 'revoked', resolve, clock);
 }
 
 function terminalHandler<T extends Expired>(db: Sqlite, accountId: string, bundleId: string, request: AppleDeliveryRequest,
-  status: 'expired' | 'revoked', resolve: (proof: T) => boolean): (proof: T) => void {
+  status: 'expired' | 'revoked', resolve: (proof: T) => boolean, clock: () => number): (proof: T) => void {
   const { key, intent } = identity(accountId, bundleId, request);
   const { transactionId, productId } = request;
   return proof => {
-    if (!db.inTransaction || accountId !== proof.accountId || transactionId !== proof.transactionId || productId !== proof.productId
-      || proof.purchaseDateMs >= proof.expiresDateMs || proof.purchaseDateMs > Date.now()
-      || (status === 'expired' ? proof.expiresDateMs > Date.now() : !('reason' in proof) || proof.reason !== 'apple_revoked'))
+    const now = clock();
+    if (!db.inTransaction || !Number.isSafeInteger(now) || now < 0
+      || accountId !== proof.accountId || transactionId !== proof.transactionId || productId !== proof.productId
+      || !Number.isSafeInteger(proof.purchaseDateMs) || proof.purchaseDateMs < 0
+      || !Number.isSafeInteger(proof.expiresDateMs) || proof.expiresDateMs < 0
+      || proof.purchaseDateMs >= proof.expiresDateMs || proof.purchaseDateMs > now
+      || (status === 'expired' ? proof.expiresDateMs > now : !('reason' in proof) || proof.reason !== 'apple_revoked'))
       throw new Error('apple_terminal_proof_mismatch');
     // Neither a re-signing nor a subsequent refund of an already closed
     // expired transaction can release a second dispatch.
@@ -44,7 +48,7 @@ function terminalHandler<T extends Expired>(db: Sqlite, accountId: string, bundl
     const saved = db.prepare(`INSERT INTO main.command_receipts
       (account_id, operation, key, intent_hash, status, result, created_at)
       VALUES (?, ?, ?, ?, 200, ?, ?)`)
-      .run(accountId, status === 'expired' ? operation : revocation, key, intent, JSON.stringify({ status }), new Date().toISOString());
+      .run(accountId, status === 'expired' ? operation : revocation, key, intent, JSON.stringify({ status }), new Date(now).toISOString());
     if (saved.changes !== 1) throw new Error('apple_terminal_receipt_unknown');
   };
 }

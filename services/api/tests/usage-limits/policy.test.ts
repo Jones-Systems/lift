@@ -539,3 +539,10 @@ test('months without any coaching are skipped, and an unusable or UTC saved zone
     { kind: 'calendar_month_account', timeZone: 'Asia/Tokyo' }])
     assert.throws(() => createUsagePolicy(exampleUsagePolicyConfig({ period: period as never })), /usage_policy_period_invalid/);
 });
+
+test('accountMonthPeriodResolver refuses pre-epoch negative boundaries consistently with calendarMonthPeriodResolver', () => {
+  const policy = createUsagePolicy(exampleUsagePolicyConfig({
+    period: { kind: 'calendar_month_account', fallbackTimeZone: 'America/New_York' },
+  }));
+  assertRefusal(() => policy.accountPeriodResolver!(0, 'America/New_York', null), 'usage_period_invalid', 503);
+});
