@@ -94,6 +94,7 @@ describe('the first questions', () => {
   }, 20_000);
 });
 describe('the other pages', () => {
+  test('the minutes of the week add up to the days under them', async () => { await open('plan'); const total = Number(/(\d+) minutes/.exec(screen.getByText(/^Jan 4 to Jan 10/).props.children as string)?.[1]); expect(total).toBe(29 + 35 + 34); });
   test('a short session follows the minutes and the part of the body, and starts', async () => { await open('snacks'); await press('minutes-2'); await press('part-legs'); expect(screen.getByTestId('short-moves')).toBeTruthy(); await press('short-start'); expect(screen.getByTestId('workout')).toBeTruthy(); });
   test('a movement is found by part, by what it needs and by name', async () => { await open('library'); await press('family-back'); await press('gear-none'); expect(screen.queryByTestId('move-supported-row')).toBeNull(); await fireEvent.changeText(screen.getByTestId('find'), 'squat'); await press('move-goblet-squat'); expect(screen.getByTestId('movement')).toBeTruthy(); });
   test('pain in the search leads to help, never to a movement', async () => { await open('library'); await fireEvent.changeText(screen.getByTestId('find'), 'knee pain'); expect(screen.getByTestId('find-sore')).toBeTruthy(); expect(screen.queryByTestId('move-goblet-squat')).toBeNull(); });

@@ -92,11 +92,12 @@ function Welcome({ next, go }: Q) {
 }
 /** The list is the page. What is picked carries its number, and the first one is set the largest: it leads the plan. */
 function Reasons({ a, set, next, shell }: Q) {
-  const styles = useStyles(), { short, roomy } = useLook(), last = a.reasons[a.reasons.length - 1];
+  const styles = useStyles(), { short, roomy } = useLook(), last = a.reasons[a.reasons.length - 1], /** On the smallest phone with the largest words the answers come first, and what they do stands under them. */ tight = short && roomy;
+  const shown = last ? <Arrive key={last} fast rise={0} side={k.tick} style={styles.shows}><View style={styles.showsPic}><Pic id={serves[last].move} box={short ? k.picMid : k.picBig} plain /></View><View style={styles.grow}><Txt role="bodyStrong">{nameOf(serves[last].move)}</Txt><Txt tone="soft" testID="act-says">{serves[last].does}</Txt></View></Arrive> : null;
   return <Ask shell={shell} tone={paper.people} testID="first-reasons" foot={<Next off={!a.reasons.length} onPress={next} />}><Say as="lead" why={last ? undefined : 'Pick as many as you like. The first one leads.'}>What do you want strength for?</Say>
-    {last ? <Arrive key={last} fast rise={0} side={k.tick} style={styles.shows}><View style={styles.showsPic}><Pic id={serves[last].move} box={short ? k.picMid : k.picBig} plain /></View><View style={styles.grow}><Txt role="bodyStrong">{nameOf(serves[last].move)}</Txt><Txt tone="soft" testID="act-says">{serves[last].does}</Txt></View></Arrive> : null}
+    {tight ? null : shown}
     <View><Rule ink />{REASONS.map((r) => { const place = r.id === 'unsure' ? 0 : a.reasons.indexOf(r.id) + 1, on = a.reasons.includes(r.id); return <Tap key={r.id} role="checkbox" testID={`reason-${r.id}`} chosen={on} label={[r.title, r.detail, place ? `picked ${place}` : ''].filter(Boolean).join('. ')} onPress={() => { const reasons = pickReason(a.reasons, r.id); set({ reasons, goals: goalsFor(reasons) }); }} style={styles.reason}>
-      <View style={styles.grow}><Serif as={place === 1 ? 'cue' : 'name'} cap={1.3} tone={on ? 'action' : 'ink'}>{r.title}</Serif>{roomy || short ? null : <Txt role="meta" tone="soft">{r.detail}</Txt>}</View>{place ? <Serif as="lead" cap={1.1} digits tone="action">{`${place}`}</Serif> : on ? <Icon name="check" tone="action" /> : null}</Tap>; })}</View></Ask>;
+      <View style={styles.grow}><Serif as={place === 1 ? 'cue' : 'name'} cap={1.3} tone={on ? 'action' : 'ink'}>{r.title}</Serif>{roomy || short ? null : <Txt role="meta" tone="soft">{r.detail}</Txt>}</View>{place ? <Serif as="lead" cap={1.1} digits tone="action">{`${place}`}</Serif> : on ? <Icon name="check" tone="action" /> : null}</Tap>; })}</View>{tight ? shown : null}</Ask>;
 }
 
 /* ---------------- you ---------------- */
