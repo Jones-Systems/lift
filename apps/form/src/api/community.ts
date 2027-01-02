@@ -925,12 +925,13 @@ class MountedCommunityGroupController implements CommunityGroupController {
     return `${target.kind}:${target.groupId ?? ''}:${target.motionId ?? ''}:${target.memberId ?? ''}:${target.invitationId ?? ''}`;
   }
   private recordCommandTarget(target: GroupCommandTarget, key: string): void {
+    if (!this.current()) return;
     const intent = this.resources.inspectIntent(key);
     if (intent && this.commandTargetKey(this.target(intent)) === this.commandTargetKey(target))
       this.commandTargets.set(this.commandTargetKey(target), key);
   }
   private commandAvailable(target: GroupCommandTarget, retryKey?: string): void {
-    this.removalAvailable(retryKey);
+    this.removalAvailable();
     const retainedKey = this.commandTargets.get(this.commandTargetKey(target));
     const retainedIntent = retainedKey ? this.resources.inspectIntent(retainedKey) : null;
     if (retainedIntent?.state === 'unknown' && retryKey !== retainedKey)
@@ -949,9 +950,10 @@ class MountedCommunityGroupController implements CommunityGroupController {
       this.assertCurrent(initialIntent?.originalEffectUnknown ?? false);
       this.invalidate(target);
       this.assertCurrent(initialIntent?.originalEffectUnknown ?? false); const request = effect();
-      this.recordCommandTarget(target, key);
-      if (this.current() && generation === this.commandGeneration)
+      if (this.current() && generation === this.commandGeneration) {
+        this.recordCommandTarget(target, key);
         this.publish({ ...this.state, command: { ...pending, intent: this.resources.inspectIntent(key) } });
+      }
       const result = await request; this.assertCurrent(true);
       this.recordCommandTarget(target, key);
       this.invalidate(target); this.assertCurrent(true);

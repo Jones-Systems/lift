@@ -367,3 +367,28 @@ test('generic group commands keep per-target unknown fences across different tar
   await c.updateSharing(G, { flags: flags(), expectedRevision: 2 }, 'share-after-reconcile');
   assert.equal(c.getSnapshot().command.status, 'confirmed');
 });
+
+test('synchronous disposal or session teardown during generic command dispatch preserves originalEffectUnknown without unhandled rejection', async () => {
+  for (const mode of ['resources-dispose', 'controller-dispose']) {
+    const f = await fixture(), c = f.controller; await prime(c);
+    const unhandled = [];
+    const onUnhandled = reason => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      f.state.handler = () => {
+        if (mode === 'resources-dispose') f.resources.dispose();
+        else c.dispose();
+        return Promise.resolve({ revision: 2, flags: flags(), enabledAt: {} });
+      };
+      await assert.rejects(
+        c.updateSharing(G, { flags: flags(), expectedRevision: 1 }, `sync-teardown-${mode}`),
+        error => error instanceof ApiError && error.code === 'session_changed' && error.originalEffectUnknown === true,
+      );
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(unhandled, [], mode);
+      assert.equal(c.getSnapshot().disposed, true, mode);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  }
+});
