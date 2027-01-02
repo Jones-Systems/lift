@@ -8,6 +8,8 @@ import { Button, Row, Rows, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import type { CheckId } from '../checks';
+import { ClockFade } from '../ClockFade';
+import { field } from '../tokens';
 import { ONE_TRY } from '../results';
 import { useMarks } from './marks';
 import { Sky, Top } from './parts';
@@ -39,7 +41,7 @@ export function MapPage({ p }: { p: Params }) {
     : <Button testID="map-next" label={`${half ? 'Go on with' : map.doneCount ? 'Next, try' : 'Start with'} ${placeName[next!.id].toLowerCase()}`} spoken={`${next!.name}, about ${next!.minutes} ${next!.minutes === 1 ? 'minute' : 'minutes'}`} onPress={() => start(next!.id)} />;
   return <Sky testID="check-map" tone={results ? 'found' : 'move'}>
     <ScrollView scrollEnabled={!open} contentContainerStyle={styles.all}>
-      <View style={styles.over} onLayout={(e) => setHead(Math.round(e.nativeEvent.layout.height))}><Top coach={!open} onClose={open ? close : back} closeLabel={open ? 'Back to the whole map' : 'Leave the map for now'} title={<Animated.View style={{ opacity: seen }}><Txt role={narrow ? 'sectionTitle' : results ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</Txt></Animated.View>} />
+      <View style={styles.over} onLayout={(e) => setHead(Math.round(e.nativeEvent.layout.height))}>{open && open !== 'shoulders' ? <ClockFade color={field[results ? 'found' : 'move']} /> : null}<Top coach={!open} onClose={open ? close : back} closeLabel={open ? 'Back to the whole map' : 'Leave the map for now'} title={<Animated.View style={{ opacity: seen }}><Txt role={narrow ? 'sectionTitle' : results ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</Txt></Animated.View>} />
         <Animated.View style={[styles.head, { opacity: seen }]}><Txt tone="soft">{line}</Txt></Animated.View></View>
       <View><Standing w={width} h={tall} hand={hand} marks={marks} zoom={zoom} near={near} aim={open ? (k.closeTop + height - high) / 2 - head : undefined} fresh={fresh} words={!roomy} heads={!roomy} onPick={pick} />{near ? null : <TurnButton hand={hand} style={roomy ? styles.turnSide : styles.turn} />}</View>
       {roomy ? <View style={styles.list}><Rows label="Places">{marks.map((m) => <Row key={m.id} testID={`place-${m.id}`} title={placeName[m.id]} sub={m.one ?? (m.left === undefined ? 'Open' : `Left: ${m.left}\nRight: ${m.right}`)} onPress={() => pick(m.id)} spoken={m.spoken} />)}</Rows></View> : null}

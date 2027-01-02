@@ -3,6 +3,30 @@
   "new": true,
   "title": "A map of you",
   "state": "draft",
+  "style": "standard",
+  "news": "New: the first check as a map of your body. Tap a place, try it, and it fills in.",
+  "choices": [
+    {
+      "id": "map",
+      "what": "Your own body is the page, and each place fills in",
+      "part": "layout"
+    },
+    {
+      "id": "any-order",
+      "what": "Seven places in any order, on any day",
+      "part": "idea"
+    },
+    {
+      "id": "close",
+      "what": "Tapping a place moves in close",
+      "part": "layout"
+    },
+    {
+      "id": "line",
+      "what": "Each plan change is joined by a line to where it came from",
+      "part": "layout"
+    }
+  ],
   "summary": "Your own body is the page: tap one of seven places, try it, and it fills in, in any order and on any day.",
   "placeholders": true,
   "changes": [
