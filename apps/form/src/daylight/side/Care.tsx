@@ -5,6 +5,7 @@ import { useWindowDimensions, View } from 'react-native';
 import type { Muscle } from '../../movements/contract';
 import { muscles } from '../../movements/data/muscles';
 import { Figure, type Where } from '../../whole/areas/body/Figure';
+import { useAllSigns } from '../../whole/areas/body/Help';
 import { addSpot, keptOf, newSpot, putAway, settleLive } from '../../whole/areas/body/plan';
 import { signById, signs, signsFor, strongest, urgencyTitle, wholeBody, type Urgency } from '../../whole/areas/body/signs';
 import { around, listed, Steps, type Line as Row } from '../../whole/areas/body/Sore';
@@ -127,13 +128,13 @@ function Signs() {
 }
 /** One sign: how soon, and the call, on one side. What to do, in order, on the other. */
 function Now({ sign, done }: { sign: NonNullable<ReturnType<typeof signById>>; done: boolean }) {
-  const { s, go, set, back } = useForm(), styles = useStyles(), { c, roomy } = useLook(), { edge } = useSeam(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), calls = sign.urgency === 'now' || sign.urgency === 'help';
+  const { s, go, set } = useForm(), list = useAllSigns(), styles = useStyles(), { c, roomy, narrow } = useLook(), { edge } = useSeam(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), calls = sign.urgency === 'now' || sign.urgency === 'help';
   return <View testID="help-now" style={styles.page}><Way /><Flow testID="help-now-scroll" inside={styles.flow}>
-    <Facing tint={c.stopSoft} h={k.helpHigh} left={<View style={styles.stack}><Steady to={k.words}><Txt role={roomy ? 'pageTitle' : 'display'} tone="stop" accessibilityRole="header">{urgencyTitle[sign.urgency]}</Txt></Steady>{calls ? <Call /> : null}</View>}><View style={styles.steps}>{sign.steps.map((text, i) => <View key={text} style={styles.dot}><View style={styles.number}><Steady to={1.1}><Txt role="bodyStrong" tone="stop" digits>{i + 1}</Txt></Steady></View><Txt role="bodyStrong" style={styles.grow}>{text}</Txt></View>)}</View></Facing>
+    <Facing tint={c.stopSoft} h={k.helpHigh} left={<View style={styles.stack}><Steady to={k.words}><Txt role={roomy ? 'pageTitle' : narrow ? 'exerciseTitle' : 'display'} tone="stop" accessibilityRole="header">{urgencyTitle[sign.urgency]}</Txt></Steady>{calls ? <Call /> : null}</View>}><View style={styles.steps}>{sign.steps.map((text, i) => <View key={text} style={styles.dot}><View style={styles.number}><Steady to={1.1}><Txt role="bodyStrong" tone="stop" digits>{i + 1}</Txt></Steady></View><Txt role="bodyStrong" style={styles.grow}>{text}</Txt></View>)}</View></Facing>
     {all ? held ? <Facing tint={c.careSoft} left={<><Icon name="shield-check" tone="care" /><Txt role="sectionTitle" tone="care">Your workouts are put away</Txt></>}><Txt>They stay that way until you tell us you’ve been seen, even if you feel better. Everything you logged is saved.</Txt></Facing>
       : <Part title="Is this you, now?" style={{ paddingHorizontal: edge }}><Txt tone="soft">We’ll save what you’ve logged and put your workouts away until you’ve been seen.</Txt><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Part> : sign.id === 'fever' ? null
       : <View style={{ paddingHorizontal: edge }}><Line first icon="heart" testID="help-where" title="Show us where it is" sub="We’ll leave it alone until someone has looked" onPress={() => go('sore')} /></View>}
-    <View style={{ paddingHorizontal: edge }}>{held ? <Line first testID="to-hold" icon="clipboard-list" title="What to ask, and what’s still open" onPress={() => go('safety')} /> : <Button kind="quiet" testID="all-signs" label="All the signs" onPress={back} />}</View></Flow></View>;
+    <View style={{ paddingHorizontal: edge }}>{held ? <Line first testID="to-hold" icon="clipboard-list" title="What to ask, and what’s still open" onPress={() => go('safety')} /> : <Button kind="quiet" testID="all-signs" label="All the signs" onPress={list} />}</View></Flow></View>;
 }
 const useStyles = makeStyles(({ c }) => ({
   page: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, head: { paddingBottom: space.s12 }, body: { gap: space.s20 }, flow: { gap: space.s20 }, row: { flexDirection: 'row' }, words: { gap: space.s8, paddingTop: space.s4 }, under: { paddingTop: space.s12 }, stack: { gap: space.s12 }, rows: { gap: space.s8, paddingTop: space.s8 }, becomes: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: k.faceRow },

@@ -136,3 +136,8 @@ describe('the pages around the workout', () => {
     await press('exp-some'); await new Promise((done) => { setTimeout(done, 700); }); expect(screen.getByTestId('first-hard')).toBeTruthy(); await press('first-back'); await press('first-next'); expect(screen.getByTestId('first-hard')).toBeTruthy();
   });
 });
+test('Coach opens the page for the warning sign it hears, and back to every sign from there', async () => {
+  await open(); await fireEvent.press(screen.getAllByTestId('coach-button').at(-1)!); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my ankle is swollen'); await fireEvent.press(screen.getByTestId('coach-send'));
+  expect(screen.getAllByText(/Call 911 if you also have chills/).length).toBeGreaterThan(0); await fireEvent.press(screen.getAllByTestId('coach-link-get-help').at(-1)!);
+  expect(screen.getByTestId('help-now')).toBeTruthy(); expect(screen.getByTestId('call')).toBeTruthy(); await fireEvent.press(screen.getByTestId('all-signs')); expect(screen.getByTestId('happening')).toBeTruthy();
+});
