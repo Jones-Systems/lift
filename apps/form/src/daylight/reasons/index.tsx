@@ -6,6 +6,17 @@ import type { Screens } from '../../whole/core/screen';
 import type { Facts } from '../../whole/core/types';
 import type { Version } from '../shared/version';
 import { liveStates } from '../../whole/areas/people/live';
+import { screens as areas } from '../../whole/areas/account';
+import { screens as minutes } from '../../whole/areas/snacks';
+import { screens as bodies } from '../../whole/areas/body';
+import { Body, Sore, SpotPage, Unwell } from './Body';
+import { First } from './First';
+import { BodyWeight, GetHelp, Health, Limits, Reads, Safety, Seen, Weigh } from './Safety';
+import { Broken, Help, OldVersion, TellUs, Trouble, Waiting } from './Help';
+import { CancelPlan, ChangePlan, Membership, PaySheet, PlusCode, Restore } from './Membership';
+import { HomeScreen, Reminders } from './Reminders';
+import { Account, askFor, DeleteAccount, Deleted, DeleteLast, Permissions, Settings, SignedOut, SignInSheet, SignOut, YourData } from './Settings';
+import { BodyWeek, Snacks } from './Short';
 import { Frame } from './Frame';
 import { Finish } from './Finish';
 import { Home } from './Home';
@@ -62,6 +73,13 @@ const screens: Screens = {
   session: { title: 'Past workout', Component: SessionPage, place: 'page', tab: 'progress', sample: { id: 's-0-0' } },
   trend: { title: 'Over time', Component: Trend, place: 'page', tab: 'progress', sample: { id: 'goblet-squat' } },
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'today', sample: { id: 'goblet-squat' } },
+  settings: { ...areas.settings, Component: Settings }, account: { ...areas.account, Component: Account }, 'sign-in': { ...areas['sign-in'], Component: SignInSheet }, 'sign-out': { ...areas['sign-out'], Component: SignOut }, 'signed-out': { ...areas['signed-out'], Component: SignedOut }, 'your-data': { ...areas['your-data'], Component: YourData },
+  'delete-account': { ...areas['delete-account'], Component: DeleteAccount }, 'delete-last': { ...areas['delete-last'], Component: DeleteLast }, deleted: { ...areas.deleted, Component: Deleted }, permissions: { ...areas.permissions, Component: Permissions },
+  'ask-camera': { ...areas['ask-camera'], Component: askFor('camera') }, 'ask-mic': { ...areas['ask-mic'], Component: askFor('mic') }, 'ask-health': { ...areas['ask-health'], Component: askFor('health') }, 'ask-alerts': { ...areas['ask-alerts'], Component: askFor('alerts') },
+  membership: { ...areas.membership, Component: Membership }, pay: { ...areas.pay, Component: PaySheet }, 'change-plan': { ...areas['change-plan'], Component: ChangePlan }, 'cancel-plan': { ...areas['cancel-plan'], Component: CancelPlan }, restore: { ...areas.restore, Component: Restore }, 'plus-code': { ...areas['plus-code'], Component: PlusCode },
+  help: { ...areas.help, Component: Help }, trouble: { ...areas.trouble, Component: Trouble }, waiting: { ...areas.waiting, Component: Waiting }, 'tell-us': { ...areas['tell-us'], Component: TellUs }, 'old-version': { ...areas['old-version'], Component: OldVersion }, broken: { ...areas.broken, Component: Broken },
+  reminders: { ...minutes.reminders, Component: Reminders }, 'home-screen': { ...minutes['home-screen'], Component: HomeScreen }, snacks: { ...minutes.snacks, Component: Snacks }, 'week-body': { ...minutes['week-body'], Component: BodyWeek },
+  body: { ...bodies.body, Component: Body }, sore: { ...bodies.sore, Component: Sore }, spot: { ...bodies.spot, Component: SpotPage }, unwell: { ...bodies.unwell, Component: Unwell }, health: { ...bodies.health, Component: Health }, weigh: { ...bodies.weigh, Component: Weigh }, reads: { ...bodies.reads, Component: Reads }, safety: { ...bodies.safety, Component: Safety }, seen: { ...bodies.seen, Component: Seen }, limits: { ...bodies.limits, Component: Limits }, 'get-help': { ...bodies['get-help'], Component: GetHelp }, 'body-weight': { title: 'Body weight', Component: BodyWeight, place: 'page', tab: 'progress', under: 'health' },
   more: { title: 'Everything else', Component: Menu, place: 'sheet' },
 };
-export const reasons: Version = { name: 'What it is for', line: 'Everything hangs from the things you want to be able to do.', Frame, screens, standIns: [] };
+export const reasons: Version = { name: 'What it is for', line: 'Everything hangs from the things you want to be able to do.', Frame, screens, First, standIns: [] };

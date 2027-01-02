@@ -48,8 +48,8 @@ export function Mark({ title, sub, on, onPress, testID, role = 'radio', left, la
     {role === 'switch' ? <View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View> : <View style={[styles.ring, role === 'checkbox' && styles.square, on && styles.ringOn]}>{on ? <Icon name="check" tone="onAction" box={size.iconSmall} /> : null}</View>}</Tap>;
 }
 /** A few words, one of them chosen. */
-export function OneOf<T extends string>({ options, value, onChange, testID, label }: { options: readonly { id: T; label: string }[]; value: T | null; onChange: (id: T) => void; testID: string; label: string }) {
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label}><Pills>{options.map((o) => <Pill key={o.id} ground role="radio" testID={`${testID}-${o.id}`} label={o.label} on={o.id === value} onPress={() => onChange(o.id)} />)}</Pills></View>;
+export function OneOf<T extends string>({ options, value, onChange, testID, label, quiet }: { /** On a white sheet. */ quiet?: boolean; options: readonly { id: T; label: string }[]; value: T | null; onChange: (id: T) => void; testID: string; label: string }) {
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label}><Pills>{options.map((o) => <Pill key={o.id} ground={!quiet} role="radio" testID={`${testID}-${o.id}`} label={o.label} on={o.id === value} onPress={() => onChange(o.id)} />)}</Pills></View>;
 }
 /** Steps to follow, in order. */
 export const Steps = ({ of, tone = 'action' }: { of: readonly string[]; tone?: 'action' | 'stop' }) => { const styles = useStyles(); return <View style={styles.steps}>{of.map((x, i) => <View key={x} style={styles.step}><Txt role="sectionTitle" tone={tone} digits style={at.stepNo}>{`${i + 1}`}</Txt><Txt style={styles.stepWords}>{x}</Txt></View>)}</View>; };

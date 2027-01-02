@@ -86,13 +86,13 @@ export function Sets({ id, sets, now, onPick, small }: { id: string; sets: reado
 /* ---------------- a number that slides ---------------- */
 
 /** Two below, two above, and the one that counts in the middle. Tap one, or drag the row left and right. */
-export function Slider({ label, unit, value, step, least, most = 999, onChange, testID, locked, empty }: { label: string; unit: string; value: number | null; step: number; least: number; most?: number; onChange: (n: number) => void; testID: string; /** Shows, and can’t be changed. */ locked?: boolean; /** What stands in the middle before a number is chosen. */ empty?: string }) {
+export function Slider({ label, unit, value, step, least, most = 999, onChange, testID, locked, empty, fine }: { /** Ten steps of a small unit fit in one swipe. */ fine?: boolean; label: string; unit: string; value: number | null; step: number; least: number; most?: number; onChange: (n: number) => void; testID: string; /** Shows, and can’t be changed. */ locked?: boolean; /** What stands in the middle before a number is chosen. */ empty?: string }) {
   const styles = useStyles(), { roomy, narrow } = useLook(), now = useRef({ value, onChange, locked }); now.current = { value, onChange, locked };
   const base = value ?? least - step, clamp = (n: number) => Math.max(least, Math.min(most, n)), from = useRef(0), pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => !now.current.locked && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy), onMoveShouldSetPanResponderCapture: (_, g) => !now.current.locked && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: () => { from.current = now.current.value ?? least; }, onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, g) => { const next = Math.max(least, Math.min(most, from.current - Math.round(g.dx / at.stripStep) * step)); if (next !== now.current.value) now.current.onChange(next); },
-  }), [least, most, step]);
+    onPanResponderMove: (_, g) => { const next = Math.max(least, Math.min(most, from.current - Math.round(g.dx / (fine ? at.stripFine : at.stripStep)) * step)); if (next !== now.current.value) now.current.onChange(next); },
+  }), [fine, least, most, step]);
   const cell = (by: number) => { const n = base + by * step, ok = !locked && n >= least && n <= most; return <Tap key={by} testID={by === -1 ? `${testID}-down` : by === 1 ? `${testID}-up` : undefined} label={`${n} ${unit}`} disabled={!ok} onPress={() => onChange(clamp(n))} style={styles.cell}><Txt role={Math.abs(by) === 1 ? 'button' : 'body'} tone="soft" digits maxFontSizeMultiplier={1.4}>{ok ? `${n}` : ' '}</Txt></Tap>; };
   const sides = roomy || narrow ? [1] : [1, 2];
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value === null ? empty : `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => { if (!locked) onChange(clamp(base + (e.nativeEvent.actionName === 'increment' ? step : -step))); }} {...pan.panHandlers} style={styles.strip}>
