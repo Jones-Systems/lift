@@ -664,3 +664,39 @@ test('client routes isolate late mounts, re-fetch Coach, and keep Settings and W
   assert.equal(tabs.hidden, false);
   assert.deepEqual(pushes, ['/app/welcome/', '/app/coach/', '/app/s_week/', '/studio/']);
 });
+test('signup explains invitation and closed registration, keeping unavailable providers inactive', async t => {
+  const notice = {};
+  const nodes = { '[data-auth]': { dataset: { auth: 'signup' } }, '#message': {}, '#credentials': {},
+    '#credentials > p a': { previousSibling: notice }, '#email fieldset': {}, '#email': {} };
+  const provider = { dataset: { provider: 'google' }, setAttribute() { assert.fail('Disconnected provider enabled'); } };
+  globalThis.document = { querySelector: key => nodes[key], querySelectorAll: key => key === '[data-provider]' ? [provider] : [] };
+  globalThis.addEventListener = () => {};
+  globalThis.location = { search: '' };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.addEventListener;
+    delete globalThis.location;
+  });
+  let registration;
+  t.mock.method(api, 'get', async () => ({ authentication: {
+    emailPassword: { status: 'configured', registration }, google: { status: 'unconfigured' },
+  } }));
+  for (registration of ['allowlist', 'closed']) {
+    await import('../live/browser/auth-billing.mjs?mode=' + registration);
+    assert.equal(nodes['#email fieldset'].disabled, registration === 'closed');
+    assert.match(notice.textContent + nodes['#message'].textContent, registration === 'closed' ? /closed/ : /invitation/);
+    assert.equal(provider.onclick, undefined);
+  }
+});
+
+test('public pricing shows examples, reserves empty slots and directs members to in-app settings', async () => {
+  const { authPage, billingPage } = await import('../live/src/auth-billing-pages.mjs');
+  const pricing = billingPage();
+  for (const name of ['price-pays-for', 'about', 'cost-comparison'])
+    assert.ok(pricing.includes(`<section data-slot="${name}" hidden></section>`));
+  assert.equal(pricing.match(/aria-controls="example-/g).length, 3);
+  for (const page of [authPage(true), authPage(), pricing, billingPage(true)])
+    assert.match(page, /assets\/styles\/pricing.css/);
+  assert.match(billingPage(true), /app\/settings\/">Open settings/);
+  assert.doesNotMatch(authPage(true), /invite-only|Not connected on this server/);
+});

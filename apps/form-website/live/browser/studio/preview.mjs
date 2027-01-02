@@ -1,5 +1,6 @@
-import { destinations, ranges, screenRules, views, webShortcuts } from './schema.mjs';
-import { canRemoveBlock, createFlow } from './model.mjs';
+import { metricNames, measurement } from './numbers.mjs';
+import { ranges, views, webShortcuts } from './schema.mjs';
+import { createFlow, page, ruleFor, targets } from './model.mjs';
 import { resolveUiTheme } from './theme.mjs';
 
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -47,11 +48,38 @@ function switcher(values, current, original, edit) {
     `aria-pressed="${current === value}"`)).join('')}</div>${current !== original ? button('use', 'Use this view') : ''}`;
 }
 
+export const pieceName = block => block.type === 'report' && block.settings.maxReports === 1
+  ? metricNames[block.settings.reportTypes[0]] : title(block.type);
+
+export function figure(anatomy) {
+  return `<svg class="figure" viewBox="0 0 120 100" aria-hidden="true">
+    <circle cx="62" cy="49" r="44" fill="var(--form-glow-sun)"/>
+    <ellipse cx="60" cy="92" rx="53" ry="4" fill="var(--form-art-mat)"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M51 53L28 63 18 87M54 53L75 71 99 86" stroke="var(--form-art-trousers)" stroke-width="12"/>
+      <path d="M17 89H9M100 88h9" stroke="var(--form-art-shoe)" stroke-width="7"/>
+      <path d="M56 31L35 39 13 30M61 30L81 26 96 9" stroke="var(--form-art-skin)" stroke-width="7"/>
+      <path d="M44 34L53 31 70 29" stroke="var(--form-art-shirt)" stroke-width="13"/>
+      <path d="M58 34L51 49" stroke="var(--form-art-shirt)" stroke-width="21"/>
+      <path d="M60 22L58 27" stroke="var(--form-art-skin)" stroke-width="7"/>
+      <circle cx="62" cy="16" r="9" fill="var(--form-art-skin)"/>
+      <path d="M55 18Q52 5 68 10L62 12 56 12Z" stroke="var(--form-art-shoe)" stroke-width="6"/>
+      ${anatomy ? `<g stroke="var(--form-error)" stroke-width="6">
+        <path d="M51 34l6 3 7-5M51 41l-3 7M57 42l-3 7M45 55l-14 7M59 56l13 12M22 71l-3 10M84 76l10 7M40 37l-6 1M75 27l6-1"/>
+      </g>` : ''}
+    </g></svg>`;
+}
+
 const sessions = ['Full body A', 'Upper body', 'Lower body', 'Core & carry', 'Full body B'];
 const longSession = 'Full-body strength with single-leg balance and shoulder stability';
 
 function workout({ settings, id }, { screen, flow, edit, sample }) {
   const view = (!edit && flow.calendarViewOverrides[screen + ':' + id]) || settings.viewMode;
+  if (sample === 'real') {
+    const label = view === 'list' ? 'Next ' + settings.listDays + ' days' : title(view);
+    return switcher(views, view, settings.viewMode, edit) + '<h3>Your workout</h3>' +
+      (view === 'list' ? '<p>' + label + '</p>' : '') + button('start', 'Try a workout', '', 'class="primary"');
+  }
   const session = sample === 'long_names' ? longSession : sessions[0];
   let content = '';
   if (view.startsWith('calendar')) {
@@ -70,33 +98,39 @@ function workout({ settings, id }, { screen, flow, edit, sample }) {
 
 function report({ settings, id }, { screen, flow, edit, sample }) {
   const range = (!edit && flow.reportRangeOverrides[screen + ':' + id]) || settings.range;
-  const factor = { weekly: 1, monthly: 4, '90d': 13 }[range];
-  const values = { workouts_completed: 3, confirmed_sets: 24, repetitions: 192, volume: 3840, estimated_strength: 48,
-    personal_records: 2, movement_balance: 5, streak: 3 };
   const stats = settings.reportTypes.slice(0, settings.maxReports).map(type => {
-    const value = ['movement_balance', 'estimated_strength', 'streak'].includes(type) ? values[type] : values[type] * factor;
-    return `<div><strong>${value}</strong> ${title(type)}</div>`;
+    const { display, chart } = measurement(flow, type, range);
+    return `<div><strong>${escapeHtml(display)}</strong> ${metricNames[type]}${settings.viewMode === 'chart' ? chart : ''}</div>`;
   });
-  const bars = Array.from({ length: range === '90d' ? 13 : range === 'monthly' ? 4 : 7 },
-    (_, i) => `<i style="--bar:${25 + (i * 31 % 75)}%"></i>`).join('');
-  return `<h3>Training summary</h3>${switcher(ranges, range, settings.range, edit)}
+  const choices = settings.reportTypes.includes('movement_balance') ? ['weekly'] : ranges;
+  return `<h3>Training summary</h3>${switcher(choices, range, settings.range, edit)}
     ${sample === 'new_account' ? '<p>Log your first set to see progress.</p>' :
-      `<div class="stats ${escapeHtml(settings.viewMode)}">${stats.join('')}</div>
-      ${settings.viewMode === 'chart' ? `<div class="bars" aria-hidden="true">${bars}</div>` : ''}`}`;
+      `<div class="stats ${escapeHtml(settings.viewMode)}">${stats.join('')}</div>`}`;
 }
 
 function blockContent(block, context) {
   const { sample, flow } = context, { settings } = block;
   const empty = sample === 'new_account';
+  if (sample === 'real') {
+    const { stats, recent } = flow.numbers;
+    switch (block.type) {
+      case 'recent_workouts': return '<h3>Recent workouts</h3>' + recent.slice(0, settings.count).map(s => '<p>' + escapeHtml(s) + '</p>').join('');
+      case 'totals': return `<h3>All time</h3>${stats.completedSessions} workouts · ${stats.confirmedSets} sets`;
+      case 'by_movement': return '<h3>By movement</h3>' + stats.byExercise.map(row =>
+        `<p>${escapeHtml(row.exerciseId)} · ${escapeHtml(row.confirmedSets)} sets</p>`).join('');
+      case 'plan_summary': return '<h3>Your plan</h3>' + (settings.showMovements ? '<p>Planned movements</p>' : '') + button('open', 'View plan', 'plans');
+      case 'plan_list': return '<h3>Your plans</h3>' + button('start', 'Try a workout');
+    }
+  }
   switch (block.type) {
-    case 'greeting': return `<div class="greeting"><div><small>Monday · Week 3</small><h2>Hello, ${sample === 'long_names' ? 'Alexandria-Rose' : 'Alex'}</h2></div>
-      ${settings.showIllustration ? `<span class="sun">${icon('sun')}</span>` : ''}</div>`;
+    case 'greeting': return `<div class="greeting"><div><small>${sample === 'long_names' ? longSession : 'Today'}</small><h2>Good morning</h2></div>
+      ${settings.showIllustration ? figure(context.config.appearance?.figure === 'anatomy') : ''}</div>`;
     case 'workout': return workout(block, context);
     case 'workout_start': return `<h3>${sample === 'long_names' ? longSession : 'Today’s session'}</h3><p>Squat · Press · Row · Carry</p>
       ${button('start', flow.workoutState.status === 'active' ? 'Resume workout' : 'Start workout', '', 'class="primary"')}`;
     case 'report': return report(block, context);
     case 'recent_workouts': return `<h3>Recent workouts</h3>${empty ? '<p>No sessions yet.</p>' :
-      sessions.slice(0, settings.count).map((name, i) => `<p>${name} · ${i * 2 + 1} days ago</p>`).join('')}`;
+      sessions.slice(0, settings.count).map((name, i) => `<p>${name} · ${i ? (i * 2 + 1) + ' days ago' : 'Yesterday'}</p>`).join('')}`;
     case 'plan_summary': return `<h3>Strength foundations</h3><p>Week 3 of 8 · 3 days a week</p>
       ${settings.showMovements ? '<p>Squat, press, row and carry</p>' : ''}${button('open', 'View plan', 'plans')}`;
     case 'coach_prompt': return `${settings.style === 'banner' ? '<h3>How are you feeling today?</h3>' : ''}${button('open', 'Ask Coach', 'coach')}`;
@@ -115,20 +149,18 @@ function renderBlock(block, index, context) {
   if (hidden && !edit) return '';
   const content = blockContent(block, context), key = escapeHtml(id);
   if (!edit) return `<section class="card" data-id="${key}">${content}</section>`;
-  const locked = screenRules[screen].locked.includes(type), removable = canRemoveBlock(config, screen, block);
+  const locked = ruleFor(config, screen).locked.includes(type);
   const selected = selectedTarget?.id === id && selectedTarget.screen === screen;
-  const name = escapeHtml(title(type));
+  const name = escapeHtml(pieceName(block));
   return `<section class="edit-block ${selected ? 'selected' : ''}" data-id="${key}" data-index="${index}" data-act="select">
     <div class="tools">
       ${button('grip', icon('grip'), id, `draggable="true" aria-label="Reorder ${name}" title="Space to pick up, arrows to move"`)}
-      ${button('select', `<b>${index + 1}</b> ${name}`, id, `aria-pressed="${selected}"`)}
+      ${button('select', name, id, `aria-pressed="${selected}"`)}
       ${locked ? '<small>Locked</small>' : ''}
       ${button('move', icon('up'), -1, `aria-label="Move up" title="Move up" ${index ? '' : 'disabled'}`)}
-      ${button('move', icon('down'), 1, `aria-label="Move down" title="Move down" ${index === config[screen].blocks.length - 1 ? 'disabled' : ''}`)}
-      ${locked ? '' : button('hide', hidden ? 'Show' : 'Hide', id, removable || hidden ? '' : 'disabled title="Keep one visible block"') +
-        button('remove', 'Remove', id, removable ? '' : 'disabled title="Keep one visible block"')}
+      ${button('move', icon('down'), 1, `aria-label="Move down" title="Move down" ${index === page(config, screen).blocks.length - 1 ? 'disabled' : ''}`)}
     </div>
-    ${hidden ? '<p>Hidden in Try Flow</p>' : `<div class="card" inert>${content}</div>`}
+    ${hidden ? '<p>Hidden · Select to show</p>' : `<div class="card" inert>${content}</div>`}
   </section>`;
 }
 
@@ -137,7 +169,7 @@ function renderCoach(config, flow, edit) {
   const prompt = flow.coachState.prompt;
   return `<div class="card" ${edit ? 'data-act="inspect-coach"' : ''}><h3>What’s on your mind?</h3>
     <div ${edit ? 'inert' : ''}>
-    ${coach.showPlanBanner ? '<p class="banner">Strength foundations · Week 3</p>' : ''}
+    ${coach.showPlanBanner ? (flow.numbers ? '<p class="banner">Your plan</p>' : '<p class="banner">Strength foundations · Week 3</p>') : ''}
     ${coach.showQuickChips ? `<div class="links">${coach.quickChips.map(chip => button('ask', title(chip), title(chip))).join('')}</div>` : ''}
     ${prompt ? `<p class="banner">${escapeHtml(prompt)}</p><p>Let’s look at your next session together. You can adjust the plan before you start.</p>` : ''}
     <div class="switch">${['text', 'voice'].map(key => button('input', title(key), key, `aria-pressed="${key === input}"`)).join('')}</div>
@@ -153,7 +185,7 @@ function session(flow, { showRestTimer, showCues }) {
   const stepper = (key, unit, amount) => `<div class="stepper">
     ${button('adjust', '−', key + ':' + -amount, `aria-label="Decrease ${key}"`)}
     <strong>${w[key]} ${unit}</strong>${button('adjust', '+', key + ':' + amount, `aria-label="Increase ${key}"`)}</div>`;
-  return `<section class="card"><h2>Goblet squat</h2>${showCues ? '<p>Sample cue · Steady tempo</p>' : ''}
+  return `<section class="card"><small>Practice only · Nothing logged</small><h2>Goblet squat</h2>${showCues ? '<p>Sample cue · Steady tempo</p>' : ''}
     ${stepper('reps', 'reps', 1)}${stepper('weight', 'kg', 2.5)}
     ${button('log', 'Log set', '', 'class="primary"')}
     ${showRestTimer && w.restSeconds ? `<p class="banner">Rest · <span data-rest>${w.restSeconds}</span>s ${button('skip-rest', 'Skip')}</p>` : ''}
@@ -163,6 +195,7 @@ function session(flow, { showRestTimer, showCues }) {
 
 function renderScreen(context) {
   const { config, screen, flow, edit, sample } = context;
+  if (sample === 'loading' || sample === 'error') return '<p>' + (sample === 'loading' ? 'Loading your numbers…' : 'Choose numbers above.') + '</p>';
   if (sample === 'loading_failed') return `<section class="card"><h3>Couldn’t load this screen</h3>${button('retry-sample', 'Try again')}</section>`;
   if (screen === 'session') return session(flow, config.workouts.session);
   if (screen === 'coach') return renderCoach(config, flow, edit);
@@ -174,36 +207,39 @@ function renderScreen(context) {
       ${block ? '' : '<small>Use this view will show a workout card on Home.</small>'}
       ${workout(item, { ...context, screen: block?.screen ?? 'calendar' })}</section>`;
   }
-  if (config[screen]?.blocks) {
-    return config[screen].blocks.map((b, i) => renderBlock(b, i, context)).join('') +
-      (edit ? button('library', '+ Add block', '', 'class="add"') : '');
+  if (screen === 'history') return blockContent({ type: 'recent_workouts', settings: { count: 5 } }, context);
+  if (page(config, screen)?.blocks) {
+    return page(config, screen).blocks.map((b, i) => renderBlock(b, i, context)).join('') +
+      (edit ? button('library', '+ Add piece', '', 'class="add"') : '');
   }
   const info = {
-    profile: 'Alex · Sample account', exercises: 'Goblet squat · Dumbbell press · Row · Carry',
+    profile: 'Your account', exercises: 'Goblet squat · Dumbbell press · Row · Carry',
     trends: '3 workouts this week · 2 records', activity: '4 active days this week',
     community: 'Training group · 3 members', body: 'No measurements logged',
   };
+  if (flow.numbers) return `<div class="card">${escapeHtml(title(screen))}</div>`;
   return `<div class="card">${escapeHtml(info[screen] ?? 'Sample data')}</div>`;
 }
 
 export function renderPreview({ config, resolvedTheme = resolveUiTheme(config.theme), flow = createFlow(config),
-  surface = flow.surface, mode = flow.mode, selectedTarget, sample = flow.sample }) {
+  surface = flow.surface, mode = flow.mode, selectedTarget, detail = 'basic', sample = flow.sample }) {
   const edit = mode === 'edit', web = surface === 'web';
   const screen = flow.overlay ?? flow.currentScreen;
   const density = screen === 'coach' && config.coach.density !== 'theme' ? config.coach.density : config.theme.density;
   const vars = Object.entries(resolvedTheme).filter(([key, color]) => /^[a-zA-Z]+$/.test(key) && /^#[a-f0-9]{6}$/.test(color))
     .map(([key, color]) => `--${key}:${color}`).join(';');
   const nav = config.navigation.items.map(({ destination, label, icon: custom }) => {
-    const item = destinations[destination];
+    const item = targets(config)[destination];
     const active = flow.currentScreen === destination;
     return button('tab', icon(custom ?? item.icon) + `<span>${escapeHtml(label ?? item.label)}</span>`, destination,
       active ? 'aria-current="page"' : '');
   }).join('');
   const content = renderScreen({ config, flow, screen, edit, sample, selectedTarget });
-  return `<div class="device ${web ? 'web' : 'iphone'} ${escapeHtml(config.theme.corners)} ${escapeHtml(density)} ${escapeHtml(config.theme.fontScale)}" style="${vars}">
+  const { experience = 'friendly', figure = 'illustrated', lettering = 'casual' } = config.appearance ?? {};
+  return `<div data-experience="${experience}" data-figure="${figure}" data-lettering="${lettering}" data-detail="${detail}" class="device ${web ? 'web' : 'iphone'} ${escapeHtml(config.theme.corners)} ${escapeHtml(density)} ${escapeHtml(config.theme.fontScale)} form-look" style="${experience === 'friendly' ? vars : ''}">
     <div class="canvas">
       <header>${flow.overlay && !edit ? button('back', '‹ Back') : '<strong>form<span>.</span></strong>'}
-        <span>${escapeHtml(title(screen))}</span></header>
+        <span>${escapeHtml(targets(config)[screen]?.label ?? title(screen))}${detail === 'advanced' ? ' · Advanced' : ''}</span></header>
       <div class="stack" tabindex="0" aria-label="Preview content">${content}</div>
     </div>
     <nav aria-label="Form tabs">${web ? '<strong>form.</strong>' : ''}${nav}</nav>

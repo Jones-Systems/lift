@@ -14,7 +14,7 @@ import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../share
 import { TC, trainingErrorCopy } from './copy';
 import { refusedLines, setsAndChanges, useAskingAgain } from './leaving';
 import { loadLabel, orderedOccurrences, plural, sessionDate, type CommandState, type SetChanges } from './model';
-import { holdsForOthers, pendingSetStore, type PendingEntry } from './pendingSets';
+import { forgetKept, holdsForOthers, keptForOthers, pendingSetStore, type PendingEntry, type PendingRecord } from './pendingSets';
 import { UNREADABLE, useSourceWorkout, useWorkout, type WorkoutNotice } from './useWorkout';
 import { useWorkoutSpeech } from './workoutSpeech';
 
@@ -29,6 +29,8 @@ type Shared = {
 type Props = Shared & {
   /** Every workout loaded so far. */
   sessions: readonly StoredWorkoutSession[];
+  /** The first page of history has been read, even if it is empty. */
+  listed?: boolean;
   /** The workouts that still look after their own sets, also once they are finished. */
   openIds: readonly string[];
   /** This phone keeps something for a workout in progress that is not open. */
@@ -42,9 +44,11 @@ type Props = Shared & {
 type Owned<S, R> = Shared & { initial: S; resources: R; accountId: string; baseURL: string };
 const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSession => 'schema' in session.planSnapshot;
 
-export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed, accountId, resources, source, ...shared }: Props) {
+export function KeptSets({ sessions, listed = false, openIds, onFound, unread, onRefresh, closed, accountId, resources, source, ...shared }: Props) {
   const [found, setFound] = useState<readonly StoredWorkoutSession[]>([]);
   const looked = useRef(new Set<string>()), alive = useRef(true), searched = useRef(false);
+  /** Kept for workouts the account does not have any more, because another device discarded them. */
+  const [orphans, setOrphans] = useState<readonly Orphan[]>([]);
   const [older, setOlder] = useState<readonly StoredWorkoutSession[]>([]);
   const { height } = useWindowDimensions();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -72,7 +76,7 @@ export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed
   useAskingAgain(onRefresh, holds ? 'unread' : null, shared.isCurrent);
   // The workout can be further back than what is loaded. Older pages are read once, and only while something here belongs to none of the others.
   useEffect(() => {
-    if (searched.current || !source || !sessions.length) return;
+    if (searched.current || !source || !(sessions.length || listed)) return;
     searched.current = true;
     const all = new Map(sessions.map((session) => [session.id, session])), { baseURL } = resources.api;
     const more = () => holdsForOthers({ baseURL, accountId }, [...all.keys(), ...openIds]);
@@ -82,9 +86,16 @@ export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed
         for (const session of page.items) all.set(session.id, session);
         before = page.nextBefore;
       }
-      if (alive.current && shared.isCurrent()) { setOlder([...all.values()]); recordRead('history', 'ready'); }
-    })().catch(() => { searched.current = false; recordRead('history', 'failed'); });
-  }, [sessions, open, source, accountId, resources, attempt]);
+      if (!alive.current || !shared.isCurrent()) return;
+      setOlder([...all.values()]);
+      // Every page is read by now, so what is left belongs to no workout. One started meanwhile has its own queue.
+      const left = await keptForOthers({ baseURL, accountId }, [...all.keys(), ...latest.current.known.keys(), ...latest.current.openIds]);
+      if (!alive.current || !shared.isCurrent()) return;
+      setOrphans(left.filter(({ record }) => record.entries.length || record.unreadable.length));
+      recordRead('history', 'ready');
+    // An account without workouts most likely has nothing here, so it gets no warning. The next change or retry looks again.
+    })().catch(() => { searched.current = false; if (sessions.length) recordRead('history', 'failed'); });
+  }, [sessions, listed, open, source, accountId, resources, attempt]);
   // A workout can be known in two versions. Once one of them is finished, it is.
   const known = new Map<string, StoredWorkoutSession>();
   for (const session of [...sessions, ...older]) if (!known.has(session.id) || (session.status === 'completed' && known.get(session.id)!.status !== 'completed')) known.set(session.id, session);
@@ -111,19 +122,46 @@ export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed
       });
     }
   }, [sessions, older, open, accountId, resources, attempt]);
-  if (!found.length && !((closed || holds || unavailable) && shared.visible)) return null;
+  const forget = async (item: string) => {
+    await forgetKept({ baseURL: resources.api.baseURL, accountId }, item);
+    if (alive.current) setOrphans(all => all.filter(orphan => orphan.item !== item));
+  };
+  if (!found.length && !((closed || orphans.length || holds || unavailable) && shared.visible)) return null;
   // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
   return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>
     {closed && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={closed} announce /></Gutter> : null}
     {unavailable && shared.visible ? <Gutter style={s.notice}><Notice kind="warning" text="This phone can’t read what it kept for your workouts yet. Form will try again."
       announce action={{ label: TC.tryAgain, onPress: retry }} /></Gutter> : null}
     {holds && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={TC.keptUnread} announce action={{ label: TC.tryAgain, onPress: onRefresh }} /></Gutter> : null}
+    {shared.visible ? orphans.map(orphan => <OrphanedSets key={orphan.item} orphan={orphan} loadUnit={shared.loadUnit} onDiscard={() => forget(orphan.item)} />) : null}
     {found.filter(({ id }) => !openIds.includes(id)).map((session) => {
     const owned = { ...shared, accountId, baseURL: resources.api.baseURL };
     if (isSource(session)) return source ? <KeptFromSource key={session.id} initial={session} resources={source} {...owned} /> : null;
     return <KeptFromLegacy key={session.id} initial={session as WorkoutSession} resources={resources} {...owned} />;
   })}
   </ScrollView>;
+}
+type Orphan = { item: string; record: PendingRecord };
+/** The workout itself is gone, so nothing can say its name or send these. The person reads what they entered and decides. */
+function OrphanedSets({ orphan: { record }, loadUnit, onDiscard }: { orphan: Orphan; loadUnit: 'kg' | 'lb'; onDiscard: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false), [failed, setFailed] = useState(false);
+  const sets = record.entries.map(entry => (entry.kind === 'void' ? TC.removed : valuesOf(entry.kind === 'add' ? entry.set : entry.changes, loadUnit)));
+  return (
+    <Gutter style={s.notice}>
+      <Notice kind="info" text={TC.discardedKept(sets.join('; ') || UNREADABLE)} announce
+        action={{ label: TC.discard, captureId: 'a-orphan-open', onPress: () => { setFailed(false); setAsking(true); } }} />
+      <Sheet visible={asking} title="Not saved" onClose={() => setAsking(false)} testID="a-orphan-sheet"
+        actions={(
+          <>
+            <PrimaryAction label={TC.discard} captureId="a-orphan-discard" onPress={() => { onDiscard().catch(() => setFailed(true)); }} />
+            <PlainAction label={TC.discardCancel} chevron={null} placement="centered" onPress={() => setAsking(false)} />
+          </>
+        )}>
+        <Txt role="body">{TC.discardConfirm}</Txt>
+        {failed ? <Notice kind="error" text="This phone couldn’t remove that. Try again." announce /> : null}
+      </Sheet>
+    </Gutter>
+  );
 }
 const done = () => {}, unwatched = () => false;
 /** Each queue starts from what the phone holds now. */
@@ -202,7 +240,7 @@ function Review({ workout, visible, exercises, loadUnit, onPage = false }: Pick<
     const title = `${exercises[occurrences[at]?.exerciseId ?? '']?.name ?? `Movement ${at + 1}`}, ${removal ? 'removal of ' : entry.kind === 'edit' ? 'change to ' : ''}set ${number}`;
     const saved = entry.kind === 'add' ? null : session.sets.find(({ id }) => id === entry.base.id) ?? null, refused = state.status === 'conflict' ? state.error : null;
     const again = refused ? (saved && saved.status !== 'voided' ? () => void workout.redo(entry.key, saved)
-      : entry.kind === 'add' && session.status === 'active' ? () => workout.retryCommand(entry.key) : null)
+      : entry.kind === 'add' && session.status === 'active' && refused.code !== 'workout_discarded' ? () => workout.retryCommand(entry.key) : null)
       : state.status === 'unknown' ? () => workout.retryCommand(entry.key) : null;
     const why = !refused ? (state.status === 'unknown' ? TC.unconfirmed : state.status === 'pending' ? (removal ? TC.removing : TC.saving) : removal ? TC.waitingToRemove : TC.waiting)
       : entry.kind === 'add' && session.status === 'completed' ? TC.keptSet

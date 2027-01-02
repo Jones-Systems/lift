@@ -141,4 +141,32 @@ if (typeof document !== 'undefined') {
         return;
       }
     };
+
+  const showcase = $('[data-showcase]');
+  if (showcase) {
+    const captions = showcase.querySelectorAll('button[aria-controls]');
+    for (const button of captions) {
+      const select = () => {
+        for (const item of captions) {
+          item.setAttribute('aria-pressed', String(item === button));
+          document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+        }
+      };
+      button.onfocus = button.onpointerenter = button.onclick = select;
+    }
+  }
+
+  // Billing owns eligibility and consent. Its live status changes after a
+  // membership refresh, including code redemption on the same page.
+  const prices = $('[data-prices]');
+  if (prices) {
+    const status = prices.querySelector('#availability');
+    const sync = () => {
+      const active = status.textContent === 'Buying is paused while your current membership is active.';
+      prices.querySelector('#checkout').hidden = active;
+      prices.querySelector('a').hidden = active;
+    };
+    new MutationObserver(sync).observe(status, { childList: true });
+    sync();
+  }
 }

@@ -13,7 +13,9 @@ const cwd = fileURLToPath(new URL('../../../services/api/', import.meta.url));
 const host = Object.values(networkInterfaces()).flat().find(address =>
   address.internal && address.family === 'IPv4')?.address;
 if (!host) throw new Error('Local loopback is required');
-const base = 'http://' + host + ':8766';
+const port = process.env.FORM_DEV_PORT ?? '8766';
+if (!/^[1-9]\d{3,4}$/.test(port) || Number(port) > 65535) throw new Error('FORM_DEV_PORT must be a port from 1000 to 65535');
+const base = 'http://' + host + ':' + port;
 const email = 'member@example.test';
 const fresh = new WeakSet();
 
@@ -32,7 +34,7 @@ export async function prepareDev({ source = false, signal } = {}) {
     await buildLiveSite({ output });
     const env = Object.freeze({
       PATH: process.env.PATH, HOME: homedir(),
-      FORM_HOST: host, FORM_PORT: '8766', FORM_BASE_URL: base, FORM_WEB_ROOT: output,
+      FORM_HOST: host, FORM_PORT: port, FORM_BASE_URL: base, FORM_WEB_ROOT: output,
       FORM_DATABASE_PATH: join(scratch, 'database', 'form.sqlite'),
       FORM_ACCOUNT_EXPORT: 'true',
       FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(scratch, 'ledger', 'deletions.sqlite'), acceptRequests: true }),

@@ -59,6 +59,12 @@ export function freezeSessionExercises(db: Sqlite, accountId: string, sessionId:
   if (exercises.length) insertCustomDocument(db, accountId, sessionKind(sessionId), { exercises });
 }
 
+export function releaseSessionExercises(db: Sqlite, accountId: string, sessionId: string) {
+  if (!db.inTransaction) throw new DomainError(503, 'custom_exercise_transaction_required');
+  for (const table of ['document_revisions', 'documents'])
+    db.prepare(`DELETE FROM ${table} WHERE account_id=? AND kind=?`).run(accountId, sessionKind(sessionId));
+}
+
 export function frozenSessionReferences(db: Sqlite, accountId: string, sessionId: string, ids: string[]): ExerciseReference[] {
   const expected = [...new Set(ids.filter(isCustomId))];
   if (!expected.length) return [];

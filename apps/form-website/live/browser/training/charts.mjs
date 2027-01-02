@@ -7,56 +7,73 @@ export function formatWeight(kg, unit = 'kg') {
   return kg === 0 ? 'Body weight' : displayedLoad(kg, unit).toLocaleString('en-US') + ' ' + (unit === 'lb' ? 'lb' : 'kg')
 }
 
-const hues = ['#12876f', '#c58612', '#2f74b5', '#cf5f45', '#7a63b3']
-export function buildSvgBarChart(points, { title = 'Volume', unit = 'kg', hue = 0, kind = 'bar', width = 480 } = {}) {
-  const color = Number.isInteger(hue) ? hues[hue] ?? hues[0] : hues[0]
-  points = points.map(p => ({ label:String(p.label), value:Number.isFinite(p.value) ? p.value : null, partial:p.partial }))
-  const horizontal = kind === 'balance', ring = kind === 'ring'
-  const height = ring ? 112 : horizontal ? points.length * 32 + 16 : 232
+export function dayLabel(day, options = { month:'short', day:'numeric', year:'numeric' }) {
+  const date = new Date(day)
+  return Number.isFinite(+date) ? date.toLocaleDateString('en-US', { ...options, timeZone:'UTC' }) : String(day)
+}
+
+const number = value => value.toLocaleString('en-US', { maximumFractionDigits:2 })
+const ink = 'var(--form-ink)'
+const chart = 'var(--form-chart)'
+
+export function buildSvgBarChart(points, {
+  title = 'Volume', unit = 'kg', kind = 'bar', width = 480, tableLabel, bucket = 'week'
+} = {}) {
+  const balance = kind === 'balance', ring = kind === 'ring'
   const w = ring ? 112 : Math.max(200, width)
-  const max = Math.max(horizontal ? 20 : 1, ...points.map(p => p.value ?? 0))
-  const step = (w - 44) / points.length
-  const rows = points.map(({ label, value, partial }, i) => {
-    const missing = !Number.isFinite(value)
-    const reading = missing ? (['kg','lb'].includes(unit) ? 'No measured weight' : 'Not shown')
-      : value.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + unit
-    const period = escape(label + (partial ? ' · in progress' : ''))
-    const info = period + ' · ' + escape(reading)
-    const x = 34 + step * (i + .5), y = missing ? 196 : 196 - value / max * 166
-    const bar = Math.min(24, step * .68)
-    let mark
-    if (missing && (ring || horizontal)) {
-      mark = `<text x="${w/2}" y="${32*i+20}">Not shown</text>`
-    } else if (ring) {
-      mark = `<circle cx="56" cy="56" r="46" stroke="#e3e8e6" fill="none" stroke-width="12"/>
-        <circle cx="56" cy="56" r="46" pathLength="100" stroke="${color}" stroke-dasharray="${value} 100" transform="rotate(-90 56 56)" stroke-width="12" fill="none"/>
-        <text x="56" y="61">${Math.round(value)}%</text>`
-    } else if (horizontal) {
-      const scale = (w - 118) / max, top = 32 * i + 8
-      mark = `<text text-anchor="start" x="0" y="${top + 14}">${period}</text>
-        <rect x="${94 + 10 * scale}" y="${top}" width="${10 * scale}" height="20" fill="#e3e8e6"/>
-        <rect x="94" y="${top + 5}" width="${value * scale}" height="10" fill="${color}"/>
-        <text x="${w - 10}" y="${top + 14}">${value}</text>`
-    } else {
-      const prev = points[i - 1]?.value
-      const dash = partial ? 'stroke-dasharray="4 3"' : ''
-      const tick = partial || i % Math.ceil(65 / step) === 0 && (points.length - i - 1) * step > 55
-      mark = missing ? `<text x="${x}" y="190">–</text>`
-        : kind === 'line' ? `${Number.isFinite(prev) ? `<path d="M${x-step} ${196-prev/max*166} L${x} ${y}" fill="none" stroke="${color}" stroke-width="3" ${dash}/>` : ''}
-          <circle cx="${x}" cy="${y}" r="5" fill="${color}"/>`
-        : `<rect x="${x-bar/2}" y="${y}" width="${bar}" height="${Math.max(1,196-y)}" rx="4" fill="${color}" fill-opacity="${partial ? .18 : 1}" stroke="${color}" ${dash}/>`
-      if (tick) mark += `<text x="${x}" y="218">${escape(partial ? 'Now' : label.slice(5) || label)}</text>`
-      if (!missing && (kind === 'line' ? i === points.length - 1 : points.findIndex(p => p.value === max) === i))
-        mark += `<text x="${Math.min(w-24,x)}" y="${y-10}">${Math.round(value)}</text>`
-    }
-    return { svg: `<g role="img" data-point tabindex="${i ? -1 : 0}" aria-label="${info}"><title>${info}</title>${mark}</g>`,
-      tr: `<tr><th scope="row">${period}</th><td>${escape(reading)}</td></tr>` }
+  const rows = points.map(({ label, value, partial, gap }) => {
+    const date = /^\d{4}-\d\d-\d\d$/.test(label)
+    const options = bucket === 'year' ? { year:'numeric' } : bucket === 'month' ? { month:'short', year:'numeric' } : undefined
+    const period = (date ? dayLabel(label, options) : label) + (partial ? ' · in progress' : '')
+    const tick = !date ? label : bucket === 'year' ? label.slice(0,4) :
+      dayLabel(label, bucket === 'month' ? { month:'short' } : { month:'numeric', day:'numeric' })
+    const reading = gap ? 'No activity' : Number.isFinite(value) ? [number(value), unit].filter(Boolean).join(' ') :
+      ['kg','lb'].includes(unit) ? 'No measured weight' : 'Not shown'
+    return { value:gap || !Number.isFinite(value) ? null : value, period, reading, partial, tick }
   })
-  const grid = horizontal || ring ? '' : [0,.5,1].map(n =>
-    `<path d="M32 ${196-n*166} H${w}" stroke="#e3e8e6"/><text x="12" y="${200-n*166}">${+(n*max).toPrecision(2)}</text>`).join('')
-  return `<figure class="tr-chart"><figcaption>${escape(title)}</figcaption>
-    ${points.length ? `<svg viewBox="0 0 ${w} ${height}" role="group" aria-label="${escape(title)}" text-anchor="middle">${grid}${rows.map(r => r.svg).join('')}</svg>` : 'No data yet'}
-    <output></output><details><summary>Table</summary><table><caption>${escape(title)}</caption><tbody>${rows.map(r => r.tr).join('')}</tbody></table></details></figure>`
+  const visible = balance || ring ? rows : rows.slice(w < 420 ? -4 : -Math.min(12, Math.floor(w / 52)))
+  const height = ring ? 112 : balance ? visible.length * 40 + 8 : 164
+  const max = Math.max(1, ...visible.map(row => row.value ?? 0))
+  const step = w / Math.max(1,visible.length)
+  const marks = visible.map(({ tick, period, reading, value, partial }, i) => {
+    const info = escape(period + ' · ' + reading)
+    const x = step * (i + .5), y = 136 - (value ?? 0) / max * 111
+    const bar = Math.min(76, step * .66)
+    const fill = `fill="${chart}" class="report-mark"`
+    let mark
+    if (ring) {
+      mark = `<circle cx="56" cy="56" r="46" pathLength="100" stroke="${chart}" stroke-dasharray="${value ?? 0} 100"
+        transform="rotate(-90 56 56)" stroke-width="12" fill="none"/><text x="56" y="61">${value == null ? '–' : Math.round(value)+'%'}</text>`
+    } else if (balance) {
+      const top = 40*i
+      mark = `<rect y="${top}" width="${w}" height="40" opacity="0"/>
+        <text text-anchor="start" x="0" y="${top+16}">${escape(tick)}</text>
+        <text text-anchor="end" x="${w}" y="${top+16}">${value ?? '–'}</text>
+        <rect y="${top+23}" width="${w*(value ?? 0)/max}" height="10" rx="5" ${fill}/>`
+    } else {
+      const dash = partial ? 'stroke-dasharray="4 3"' : ''
+      const prior = visible[i-1]?.value
+      const short = value == null ? '–' : number(value)
+      const shrink = short.length * 8 > step-4 ? `textLength="${step-4}" lengthAdjust="spacingAndGlyphs"` : ''
+      mark = `<rect x="${i*step}" width="${step}" height="${height}" opacity="0"/>`
+      if (value != null) mark += kind === 'line'
+        ? `${prior == null ? '' : `<path d="M${x-step} ${136-prior/max*111} L${x} ${y}" fill="none" stroke="${chart}" stroke-width="3" ${dash}/>`}
+          <circle cx="${x}" cy="${y}" r="5" ${fill}/>`
+        : `<rect x="${x-bar/2}" y="${y}" width="${bar}" height="${136-y}" rx="5" ${fill}
+            stroke="${chart}" ${partial ? 'fill-opacity="0.1"' : ''} ${dash}/>`
+      mark += `<text x="${x}" y="${y-10}" ${shrink}>${short}</text>
+        <text x="${x}" y="156">${escape(partial ? 'Now' : tick)}</text>`
+    }
+    const selected = i === visible.length-1
+    return `<g role="img" data-point tabindex="${selected ? 0 : -1}" data-selected="${selected}" aria-label="${info}">${mark}</g>`
+  })
+  const baseline = balance || ring ? '' : `<path d="M0 136 H${w}" stroke="${ink}"/>`
+  const last = visible.at(-1)
+  const table = rows.map(row => `<tr><th scope="row">${escape(row.period)}</th><td>${escape(row.reading)}</td></tr>`).join('')
+  return `<figure class="tr-chart report-plot"><figcaption>${escape(title)}</figcaption>
+    ${last ? `<svg viewBox="0 0 ${w} ${height}" role="group" aria-label="${escape(title)}" text-anchor="middle">${baseline}${marks.join('')}</svg>
+      <output>${escape(last.period+' · '+last.reading)}</output>` : 'No data yet'}
+    <details>${tableLabel ? `<summary class="pill">${escape(tableLabel)}</summary>` : '<summary>Table</summary>'}<table><caption>${escape(title)}</caption><tbody>${table}</tbody></table></details></figure>`
 }
 
 export function chartInteractions(root, signal) {
@@ -64,17 +81,19 @@ export function chartInteractions(root, signal) {
     const point = event.target.closest('[data-point]')
     if (!point) return
     const figure = point.closest('figure')
-    figure.querySelector('output').textContent = point.getAttribute('aria-label')
-    if (event.type !== 'keydown') return
     const all = [...figure.querySelectorAll('[data-point]')], i = all.indexOf(point)
     const next = { ArrowLeft:i-1, ArrowRight:i+1, ArrowUp:i-1, ArrowDown:i+1, Home:0, End:all.length-1 }[event.key]
-    if (event.key === 'Escape') figure.querySelector('output').textContent = ''
-    if (!Number.isInteger(next)) return
-    event.preventDefault()
-    point.tabIndex = -1
-    const target = all[Math.max(0, Math.min(next, all.length-1))]
-    target.tabIndex = 0
-    target.focus()
+    if (event.type === 'keydown' && !Number.isInteger(next)) return
+    const target = Number.isInteger(next) ? all[Math.max(0, Math.min(next, all.length-1))] : point
+    for (const item of all) {
+      item.dataset.selected = String(item === target)
+      if (event.type !== 'pointerover') item.tabIndex = item === target ? 0 : -1
+    }
+    figure.querySelector('output').textContent = target.getAttribute('aria-label')
+    if (event.type === 'keydown') {
+      event.preventDefault()
+      target.focus()
+    }
   }
-  for (const name of ['focusin', 'pointerover', 'keydown']) root.addEventListener(name, reveal, { signal })
+  for (const name of ['focusin','pointerover','click','keydown']) root.addEventListener(name, reveal, { signal })
 }
