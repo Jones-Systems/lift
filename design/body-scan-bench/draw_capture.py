@@ -23,9 +23,11 @@ ASKS = {
     'gain': dict(ev=2., grain=4.),                             # the same brightening where it also multiplies the noise
     'gain1': dict(ev=1., grain=2.),
     'bright': dict(person=4.),                                 # only the person is brighter
+    'noisy': dict(noisy=1),                                    # noise that reaches the picture; every other photo here has none
     'darkhair': dict(hair=0),
     'again': dict(again=1),                                    # the next frame of the same burst
     'metered': dict(meter=.2),                                 # brightened, by up to 2 EV, until the person's skin is mid-grey
+    'half': dict(meter=.2, share=.5),                          # the same, when the phone manages half of it
     'far': dict(distance=3.2), 'mid': dict(distance=2.8),
     'level': dict(level=.5),                                   # the phone half as far from level, and from hip height
     'line': dict(arms=.5), 'halfline': dict(arms=.75),         # arms half as far out of line with the shoulders
@@ -85,10 +87,12 @@ def ask(job, photo, hip, change, skin, seed):
     if 'plain' in change:
         room.update(things=[], wall=max(room['wall'], 1.), wallColor=[change['plain']]*3)
     light['ev'] += change.get('ev', 0)
-    light['noise'] *= change.get('grain', 1)
+    if 'noisy' in change: light['grain'] = light['noise']
+    if 'grain' in light: light['grain'] *= change.get('grain', 1)
     if 'meter' in change:  # the noise grows as much as the picture, as in a room with no light to spare
-        extra = exposure_for(skin, job, change['meter'], seed)
-        light['ev'] += extra; light['noise'] *= 2**extra; photo['extraEV'] = extra
+        extra = exposure_for(skin, job, change['meter'], seed)*change.get('share', 1)
+        light['ev'] += extra; photo['extraEV'] = extra
+        if 'grain' in light: light['grain'] *= 2**extra
     if 'again' in change: light['seed'] += 40*change['again']
     pose = np.reshape(job['camera']['pose'], (4, 4)).T.copy()
     if 'distance' in change: pose[2, 3] = change['distance'] + change.get('jitter', 0)

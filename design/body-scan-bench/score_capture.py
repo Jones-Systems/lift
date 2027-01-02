@@ -16,10 +16,11 @@ def load(folder, types, single):
     """Visits by (ask, person, tone[, stand]) and every reading by photo."""
     scans, seen = rows(folder, 'scans-'), {r['id']: r for r in rows(folder, 'seen-')}
     if types:
-        for kind, tones in (('primary', {'control': 4}), ('repeats', {f'tone{i}': i for i in range(1, 8)})):
+        for kind, tones in (('primary', {'control': 4}), ('repeats', {f'tone{i}': i for i in range(1, 8)} | {'near': 4, 'far': 4})):
             for s in rows(types/kind, 'scans-'):
                 if s['condition'] in tones:
-                    for p in s['photos']: scans.append(dict(s, photos=[p], ask='today', tone=tones[s['condition']], stand=p['stand'], set='grid'))
+                    ask = s['condition'] if s['condition'] in ('near', 'far') else 'today'
+                    for p in s['photos']: scans.append(dict(s, photos=[p], ask=ask, tone=tones[s['condition']], stand=p['stand'], set='grid'))
             seen.update({r['id']: r for r in rows(types/kind, 'seen-')})
     visits = {}
     for s in scans:

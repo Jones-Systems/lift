@@ -151,7 +151,34 @@ func photograph(_ image: CGImage, _ light: Fields) -> CGImage {
       "inputGVector": CIVector(x: 0, y: grain, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: grain, w: 0),
       "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: -grain / 2, y: -grain / 2, z: -grain / 2, w: 0)])
   x = noise.applyingFilter("CIAdditionCompositing", parameters: ["inputBackgroundImage": x])
-  return imaging.createCGImage(x, from: source.extent, format: .RGBA8, colorSpace: sRGB)!
+  let picture = imaging.createCGImage(x, from: source.extent, format: .RGBA8, colorSpace: sRGB)!
+  let size = number(light["grain"])
+  return size > 0 ? grainy(picture, size, Int(seed)) : picture
+}
+
+let linearOf = (0..<256).map { v -> Double in let c = Double(v) / 255; return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+let codeOf = (0...4095).map { v -> UInt8 in
+  let c = Double(v) / 4095
+  return UInt8((255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055)).rounded())
+}
+
+/// Noise that reaches the pixels. The "noise" above never did: its image has no opacity, so Core Image adds nothing.
+/// That key stays as it was, because every photo in the earlier reports was drawn with it. `grain` is the full width of
+/// an even spread in linear light, separately for each pixel and colour.
+func grainy(_ image: CGImage, _ grain: Double, _ seed: Int) -> CGImage {
+  let context = canvas(image.width, image.height), rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+  context.draw(image, in: rect)
+  let bytes = context.data!.assumingMemoryBound(to: UInt8.self), row = context.bytesPerRow
+  var random = Random(state: UInt64(seed) &* 104729 &+ 7)
+  for y in 0..<image.height {
+    for x in 0..<image.width {
+      for c in 0..<3 {
+        let at = y * row + x * 4 + c, value = linearOf[Int(bytes[at])] + grain * (random.next() - 0.5)
+        bytes[at] = codeOf[Int(min(1, max(0, value)) * 4095)]
+      }
+    }
+  }
+  return context.makeImage()!
 }
 
 // MARK: Vision, with the same requests and scaling as the app
