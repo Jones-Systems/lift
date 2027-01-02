@@ -9,6 +9,7 @@ import type { Params, Session } from '../../whole/core/types';
 import { Button, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
+import { livesOf } from '../shared/training/life';
 import { Pic } from '../../whole/person';
 import { Big, Flow, Line, Part, sayLast, Top, Words } from './parts';
 import { useSeam } from './Stand';
@@ -20,13 +21,13 @@ export function Finish(_: { p: Params }) {
   return <View style={{ flex: 1 }} testID="finish"><Top title="Nothing logged yet" /><Flow><Line first title="Go to Today" testID="to-today" onPress={() => home('today')} /></Flow></View>;
 }
 function Done({ done }: { done: Session }) {
-  const { s, set, home, go } = useForm(), styles = useStyles(), { calm, short, narrow, roomy } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { width, edge } = useSeam(), r = useMemo(() => resultsOf(s, done), [done, s]), sets = countSets(done.moves), next = nextWorkout(s);
+  const { s, set, home, go } = useForm(), styles = useStyles(), { calm, short, narrow, roomy } = useLook(), { top, bottom } = useSpot(), { height } = useWindowDimensions(), { width, edge } = useSeam(), r = useMemo(() => resultsOf(s, done), [done, s]), sets = countSets(done.moves), next = nextWorkout(s), life = livesOf(s, done.moves)[0];
   const [at] = useState(() => new Animated.Value(calm ? 1 : 0)), [n, setN] = useState(calm ? r.total : 0), [tall, setTall] = useState(360), few = done.moves.slice(0, 5), each = Math.min(k.lineUp, (width - edge * 2) / few.length);
   useEffect(() => { if (calm) { setN(r.total); return undefined; } const ear = at.addListener(({ value }) => setN(Math.round(r.total * Math.min(1, Math.max(0, value * 1.25 - 0.25))))), run = Animated.timing(at, { toValue: 1, duration: k.finish * 1.6, delay: 250, easing: Easing.bezier(0.3, 0, 0.1, 1), useNativeDriver: false }); run.start(({ finished }) => { if (finished) setN(r.total); }); return () => { at.removeListener(ear); run.stop(); }; }, [at, calm, r.total]);
   const from = (a: number, b: number) => at.interpolate({ inputRange: [0, 0.7, 1], outputRange: [a, b, b] });
   return <View testID="finish" style={styles.page}><Top title={short && roomy ? 'Done' : r.title} /><Flow testID="finish-scroll">
     <View onLayout={(e) => setTall(e.nativeEvent.layout.height)} style={[styles.hero, { paddingHorizontal: edge }]}>
-      <View accessible accessibilityLabel={`${r.total.toLocaleString('en-US')} ${r.of}. ${plural(sets, 'set')} in ${plural(done.minutes, 'minute')}`}><Big testID="finish-total" as={narrow || roomy ? sizes.giantNarrow : sizes.giant} cap={1.1} numberOfLines={1}>{n.toLocaleString('en-US')}</Big><Txt role="sectionTitle">{r.of}</Txt><Txt style={styles.facts}>{`${plural(sets, 'set')} in ${done.minutes} minutes`}</Txt></View>
+      <View accessible accessibilityLabel={`${r.total.toLocaleString('en-US')} ${r.of}. ${plural(sets, 'set')} in ${plural(done.minutes, 'minute')}`}><Big testID="finish-total" as={narrow || roomy ? sizes.giantNarrow : sizes.giant} cap={1.1} numberOfLines={1}>{n.toLocaleString('en-US')}</Big><Txt role="sectionTitle">{r.of}</Txt><Txt style={styles.facts}>{`${plural(sets, 'set')} in ${done.minutes} minutes`}</Txt>{life ? <Txt role="bodyStrong" tone="action">{life.title}</Txt> : null}</View>
       <View style={styles.lineUp}>{few.map((m, i) => <Pic key={i} id={m.id} box={each} plain />)}</View></View>
     <View style={[styles.rest, { paddingHorizontal: edge }]}>
       <Part title="How did it feel?"><Words testID="feel" label="How did it feel?" options={feels} value={done.feel ?? null} onChange={(feel) => set((f) => ({ ...f, sessions: f.sessions.map((x) => (x.id === done.id ? { ...x, feel } : x)) }))} />{done.feel ? <Txt tone="soft">{done.feel === 'right' ? 'Next time stays about the same.' : done.feel === 'easy' ? 'Coach can suggest a little more next time.' : 'Coach can suggest a little less next time.'}</Txt> : null}</Part>

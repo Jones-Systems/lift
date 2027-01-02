@@ -6,6 +6,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { doneMovements, look, measures, sayTop, storyOf, within, type MeasureId, type Span } from '../../whole/areas/learn/numbers';
 import { addDays, daysBetween, longDay, monthName, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { countSets, nameOf, plural, sayMove, todays, totalLifted } from '../../whole/core/facts';
+import { dueGoals, keptOf, nextCheckIn, placeName, places, thingOf } from '../../whole/areas/learn/data';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params, Session, SetGoal } from '../../whole/core/types';
@@ -18,7 +19,7 @@ import { Big, Flow, Line, Log, Part, sayParts, sayPounds, SideRow, Steady, Top, 
 import { useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
 
-const spans: readonly { id: Span; label: string }[] = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }, { id: 'all', label: 'All time' }], FEW = 5;
+const spans: readonly { id: Span; label: string }[] = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }, { id: 'all', label: 'All time' }], THEN = 3;
 type Kept = { span: Span; what: MeasureId; only: string | null }; const begin: Kept = { span: 'month', what: 'weight', only: null };
 /** "30 lb x 8" */
 const best = (x: SetGoal, kind: 'load' | 'reps' | 'secs', id: string, units: 'lb' | 'kg') => (kind === 'load' ? `${sayTop('load', x.load ?? 0, id, units).replace(' each', '')} x ${x.reps ?? x.secs ?? 0}` : kind === 'secs' ? `${x.secs ?? 0} sec` : plural(x.reps ?? 0, 'rep'));
@@ -40,10 +41,11 @@ export function Progress(_: { p: Params }) {
       <Words testID="span" label="How far back" options={spans} value={kept.span} onChange={(span) => { setPicked(null); keep({ span }); }} style={styles.spans} />
       <View accessibilityLiveRegion="polite" testID="said" style={styles.said}><Txt role="bodyStrong">{slot ? slot.long : seen.when}</Txt>{slot ? null : seen.against ? <Txt tone="soft">{seen.against}</Txt> : null}{slot ? sessions.length ? sessions.slice(0, 4).map((x, i) => <Past key={x.id} x={x} only={only ?? undefined} first={!i} />) : <Txt tone="soft">Nothing logged then.</Txt> : null}</View>
       {only ? <Word testID="to-trend" icon="trending-up" label={`${nameOf(only)} over time`} onPress={() => go('trend', { id: only })} /> : null}
-      <Part title="Then and now" testID="then-now">{[...list.stars, ...list.rest].filter((id) => !only || id === only).slice(0, FEW).map((id, i) => <ThenNow key={id} id={id} star={list.stars.includes(id)} first={!i} />)}{only ? null : <Word testID="all-movements" label="Every movement" onPress={() => go('movements-done')} />}</Part>
+      <Part title="Then and now" testID="then-now">{[...list.stars, ...list.rest].filter((id) => !only || id === only).slice(0, THEN).map((id, i) => <ThenNow key={id} id={id} star={list.stars.includes(id)} first={!i} />)}{only ? null : <Word testID="all-movements" label="Every movement" onPress={() => go('movements-done')} />}</Part>
+      {only ? null : <Goals />}
       {keepsWeight(s) ? <Body /> : null}
-      <Part title="Past workouts" end={<Word testID="all-past" label="All of them" onPress={() => go('history')} />}>{s.sessions.filter((x) => !only || x.moves.some((m) => m.id === only)).slice(0, short ? 4 : FEW).map((x, i) => <Past key={x.id} x={x} only={only ?? undefined} first={!i} />)}</Part>
-      <View><Line first testID="to-goals" icon="target" title="Goals" onPress={() => go('goals')} /><Line testID="to-align" icon="person-standing" title="Form check" onPress={() => go('alignment')} /></View>
+      <Part title="Past workouts" end={<Word testID="all-past" label="All of them" onPress={() => go('history')} />}>{s.sessions.filter((x) => !only || x.moves.some((m) => m.id === only)).slice(0, short ? 2 : THEN).map((x, i) => <Past key={x.id} x={x} only={only ?? undefined} first={!i} />)}</Part>
+      <View><Line first testID="to-align" icon="person-standing" title="Form check" onPress={() => go('alignment')} /></View>
     </View>
   </Flow></View>;
 }
@@ -65,6 +67,13 @@ function ThenNow({ id, star, first }: { id: string; star: boolean; first: boolea
   const { s, go } = useForm(), styles = useStyles(), { seam, gap, edge } = useSeam(), { roomy, narrow } = useLook(), { kind, times } = storyOf(s, id), a = times[0], b = times.at(-1), { units } = s.profile; if (!a || !b) return null;
   const more = b.top - a.top, up = more > 0 ? `+${kind === 'load' ? sayTop('load', more, id, units).replace(' each', '') : kind === 'secs' ? `${more} sec` : plural(more, 'rep')}` : plural(times.length, 'time'), then = <View style={roomy ? undefined : { width: seam + gap - edge }}><Txt role={narrow ? 'bodyStrong' : 'sectionTitle'} tone="soft">{best(a.best, kind, id, units)}</Txt><Txt role="meta" tone="soft">{shortDate(a.date)}</Txt></View>;
   return <Tap testID={`then-${id}`} label={`${nameOf(id)}. ${shortDate(a.date)}: ${best(a.best, kind, id, units)}. ${shortDate(b.date)}: ${best(b.best, kind, id, units)}`} onPress={() => go('trend', { id })} style={[styles.then, !first && styles.hair]}><View style={styles.thenName}><Txt role="bodyStrong">{nameOf(id)}</Txt>{star ? <Icon name="star" tone="action" box={space.s14} /> : null}</View><SideRow style={roomy ? styles.stack : undefined}>{then}<View style={styles.grow}><Txt role={narrow ? 'bodyStrong' : 'sectionTitle'}>{best(b.best, kind, id, units)}</Txt><Txt role="meta" tone={more > 0 ? 'action' : 'soft'} style={more > 0 ? sizes.half : undefined}>{`${shortDate(b.date)}, ${up}`}</Txt></View></SideRow></Tap>;
+}
+/** What someone wants to be able to do, and how it feels now. When it is time to look again, the way to do that is right here. */
+function Goals() {
+  const { s, go } = useForm(), styles = useStyles(), { seam, gap, edge } = useSeam(), { roomy } = useLook(), kept = keptOf(s), list = kept.goals.flatMap((id) => thingOf(kept, id) ?? []), due = dueGoals(s), next = nextCheckIn(s, kept), won = kept.reached.length;
+  return <Part title="Your goals" testID="goals-part" end={list.length ? <Word testID="to-goals" label="Change" spoken="Change your goals" onPress={() => go('goals')} /> : undefined}>
+    {list.length ? list.slice(0, THEN).map((t, i) => { const at = kept.where[t.id] ?? 'effort', n = places.findIndex((x) => x.id === at); return <Tap key={t.id} testID={`goal-${t.id}`} label={`${t.name}. Now: ${placeName(at)}`} onPress={() => go('goal', { id: t.id })} style={[styles.goal, roomy && styles.stack, i > 0 && styles.hair]}><View style={roomy ? undefined : { width: seam + gap - edge, paddingRight: space.s12 }}><Txt role="bodyStrong">{t.name}</Txt></View><View style={roomy ? styles.full : styles.grow}><View style={styles.goalSteps}>{places.map((x, j) => <View key={x.id} style={[styles.goalStep, j <= n && styles.goalOn]} />)}</View><Txt role="meta" tone="soft">{placeName(at)}</Txt></View></Tap>; }) : <Line first testID="to-goals" icon="target" title="Pick something you want to do" sub="Stairs, a heavy box, a high shelf" onPress={() => go('goals')} />}
+    {due.length ? <Button small testID="check-in" label="Check in on your goals" onPress={() => go('check-in')} style={styles.start} /> : next && list.length ? <Txt tone="soft">{`Next check-in: ${longDay(next)}, ${shortDate(next)}${won ? `. ${won} reached so far` : ''}`}</Txt> : null}</Part>;
 }
 /** A past workout: its day on one side, what was done on the other. */
 function Past({ x, only, first }: { x: Session; only?: string; first?: boolean }) {
@@ -112,5 +121,6 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   page: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, stack: { flexDirection: 'column', gap: space.s4, alignItems: 'flex-start' }, one: { flexWrap: 'nowrap' }, hair: { ...sizes.hairline, borderTopColor: tone.hair }, start: { alignSelf: 'flex-start', marginTop: space.s12 },
   chart: { marginTop: space.s8 }, numbers: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: tone.numbers, ...sizes.fieldEnd, paddingVertical: space.s12 }, number: { flex: 1, justifyContent: 'center' }, pin: { position: 'absolute', right: 0, ...sizes.pin, backgroundColor: c.action }, bars: { position: 'absolute', top: space.s8, bottom: space.s8 }, barRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s4 }, rail: { flex: 1 }, bar: { height: k.barThick, ...sizes.barEnd, backgroundColor: chart.bar }, barNow: { backgroundColor: chart.now }, barFaint: { backgroundColor: tone.steps }, barNone: { backgroundColor: tone.todo },
   under: { paddingTop: space.s8, gap: space.s20 }, spans: { justifyContent: roomy ? 'flex-start' : 'space-between' }, said: { gap: space.s2 }, then: { paddingVertical: space.s12, gap: space.s4 }, thenName: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, past: { flexDirection: 'row', paddingVertical: space.s12, minHeight: size.button }, body: { flexDirection: 'row', alignItems: 'center' },
+  goal: { flexDirection: 'row', alignItems: 'center', minHeight: size.button, paddingVertical: space.s8 }, full: { alignSelf: 'stretch' }, goalSteps: { flexDirection: 'row', ...sizes.markGap, marginBottom: space.s4 }, goalStep: { flex: 1, ...sizes.goalStep, backgroundColor: tone.todo }, goalOn: { backgroundColor: chart.now },
   trendHead: { paddingTop: space.s4, paddingBottom: space.s12, gap: space.s2 }, stairs: { flexDirection: 'row', alignItems: 'flex-end' }, stair: { ...sizes.stair, backgroundColor: tone.steps, marginTop: space.s4 }, stairNow: { backgroundColor: c.action, paddingTop: space.s8, paddingHorizontal: space.s4, marginTop: 0 }, stairWord: { paddingLeft: space.s2 }, stairDate: { height: k.stairDates, paddingTop: space.s4, paddingLeft: space.s2 }, onTop: { alignItems: 'center', marginBottom: -space.s8 }, time: { flexDirection: 'row', paddingVertical: space.s4 }, timeTap: { minHeight: size.target, paddingTop: space.s8 }, facts: { flexDirection: 'row', gap: space.s32, paddingBottom: space.s16 }, did: { flexDirection: 'row', alignItems: 'center', gap: space.s16, paddingVertical: space.s12 },
 }));

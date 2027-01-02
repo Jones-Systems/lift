@@ -12,6 +12,7 @@ import { Icon, Tap, Txt, type IconName, type TxtProps } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { useSeam } from './Stand';
+import { working } from '../shared/tokens';
 import { k, sizes, tone } from './tokens';
 
 type As = { fontSize: number; lineHeight: number; letterSpacing?: number };
@@ -31,6 +32,11 @@ export function Steady({ to = k.chrome, children }: { to?: number; children: Rea
 export function fitted(name: string, room: number, most: number) { const long = Math.max(...name.split(/[\s]+/).map((w) => w.length)); return Math.min(most, room / (long * 0.57)); }
 
 export const partsOf = (id: string): Muscle[] => { const m = movementById[id]; return m ? [...m.main, ...(m.main.length < 2 ? m.also : [])].slice(0, 2) : []; };
+/** The muscles in words. Red does most of the work and blue helps, the same as on the person. */
+export function PartNames({ id, show = 'short', onWide, tone: words = 'soft' }: { id: string; /** Two of them, every one, or only those that help. */ show?: 'short' | 'all' | 'help'; onWide?: (w: number) => void; tone?: TxtProps['tone'] }) {
+  const styles = useStyles(), m = movementById[id]; if (!m) return null; const list = show === 'all' ? [...m.main, ...m.also] : show === 'help' ? m.also.slice(0, 2) : partsOf(id); if (!list.length) return null;
+  return <View accessible accessibilityLabel={list.map((x) => `${muscles[x].short}${m.main.includes(x) ? '' : ', helps'}`).join('. ')} onLayout={onWide && ((e) => onWide(e.nativeEvent.layout.width))} style={styles.names}>{list.map((x) => <View key={x} style={styles.nameOf}><View style={[styles.nameDot, { backgroundColor: m.main.includes(x) ? working.main[1] : working.help[1] }]} /><Txt role="meta" tone={words}>{muscles[x].short}</Txt></View>)}</View>;
+}
 /** "Front thighs, glutes" */
 export const sayParts = (id: string) => partsOf(id).map((m, i) => (i ? muscles[m].short.toLowerCase() : muscles[m].short)).join(', ');
 export const plannedWeight = (moves: readonly { id: string; sets: readonly SetGoal[] }[]) => moves.reduce((n, m) => n + m.sets.reduce((a, s) => a + lifted(s, m.id), 0), 0);
@@ -46,7 +52,7 @@ export const sayLast = (sets: readonly SetGoal[], id: string, units: 'lb' | 'kg'
 /** The one row at the top of every page: what this page is, and Coach at its end, which the frame draws. */
 export function Top({ title, children, end }: { title?: string; children?: ReactNode; /** A word or two beside Coach. */ end?: ReactNode }) {
   const styles = useStyles(), { top } = useSpot(), { edge } = useSeam(), { narrow } = useLook();
-  return <View style={[styles.top, { paddingTop: top, height: top + k.row, paddingLeft: edge, paddingRight: (narrow ? size.target : k.peek) + edge }]}>{title ? <Steady to={k.big}><Txt role="pageTitle" accessibilityRole="header" numberOfLines={1} style={styles.grow}>{title}</Txt></Steady> : null}{children}{end}</View>;
+  return <View style={[styles.top, { paddingTop: top, height: top + k.row, paddingLeft: edge, paddingRight: (narrow ? size.target : k.peek) + edge }]}>{title ? <Steady to={k.big}><Txt role="pageTitle" accessibilityRole="header" numberOfLines={1} style={styles.grow}>{title}</Txt></Steady> : null}{children}<Steady>{end}</Steady></View>;
 }
 /** A quiet word that does something. */
 export function Word({ label, icon, onPress, testID, tone = 'action', spoken, style, disabled, strong = true }: { label: string; icon?: IconName; onPress: () => void; testID?: string; tone?: 'action' | 'ink' | 'soft' | 'stop'; spoken?: string; style?: StyleProp<ViewStyle>; disabled?: boolean; strong?: boolean }) {
@@ -60,9 +66,9 @@ export function Words<T extends string>({ options, value, onChange, label, testI
 }
 /** Lines with a hair between them. */
 export function Lines({ children, label, style }: { children: ReactNode; label?: string; style?: StyleProp<ViewStyle> }) { return <View accessibilityLabel={label} style={style}>{children}</View>; }
-export function Line({ title, sub, onPress, testID, tone, icon, right, first }: { title: string; sub?: string; onPress: () => void; testID?: string; tone?: 'ink' | 'stop' | 'action'; icon?: IconName; right?: ReactNode; first?: boolean }) {
+export function Line({ title, sub, onPress, testID, tone, icon, right, first, open }: { /** Opens in place. */ open?: boolean; title: string; sub?: string; onPress: () => void; testID?: string; tone?: 'ink' | 'stop' | 'action'; icon?: IconName; right?: ReactNode; first?: boolean }) {
   const styles = useStyles();
-  return <Tap testID={testID} label={[title, sub].filter(Boolean).join(', ')} onPress={onPress} down={styles.down} style={[styles.line, !first && styles.hair]}>{icon ? <Icon name={icon} tone={tone === 'stop' ? 'stop' : 'action'} /> : null}<View style={styles.grow}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{right ?? <Icon name="chevron-right" tone="soft" box={size.iconSmall} />}</Tap>;
+  return <Tap testID={testID} label={[title, sub].filter(Boolean).join(', ')} onPress={onPress} open={open} down={styles.down} style={[styles.line, !first && styles.hair]}>{icon ? <Icon name={icon} tone={tone === 'stop' ? 'stop' : 'action'} /> : null}<View style={styles.grow}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{right ?? <Icon name={open === undefined ? 'chevron-right' : open ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} />}</Tap>;
 }
 /** A heading that starts a part of a page. */
 export function Part({ title, end, children, style, testID }: { title: string; end?: ReactNode; children?: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
@@ -89,7 +95,7 @@ export const between = (list: ReactNode[], by: ReactNode) => list.map((x, i) => 
 export function useLater(run: () => void, when: number | null) { useEffect(() => { if (when === null) return undefined; const timer = setTimeout(run, when); return () => clearTimeout(timer); }, [when]); } // eslint-disable-line react-hooks/exhaustive-deps
 
 const useStyles = makeStyles(({ c, roomy }) => ({
-  grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, top: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.page }, word: { ...sizes.tapWord, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s12, alignSelf: 'flex-start' }, nameOf: { flexDirection: 'row', alignItems: 'center', gap: space.s4 }, nameDot: sizes.nameDot, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, top: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.page }, word: { ...sizes.tapWord, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s20 }, choice: { ...sizes.tapWord, justifyContent: 'center', gap: space.s4 }, under: { ...sizes.under, marginTop: -space.s2 }, underOn: { backgroundColor: c.action },
   line: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, hair: { ...sizes.hairline, borderTopColor: tone.hair }, down: { backgroundColor: tone.control }, part: { gap: space.s8 }, partHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall, flexWrap: roomy ? 'wrap' : 'nowrap' },
   log: { flexDirection: 'row', alignItems: 'center', ...sizes.logLine, gap: space.s4, paddingVertical: space.s4 }, logTall: { flexDirection: 'column', alignItems: 'flex-start' }, side: { flexDirection: 'row', alignItems: 'flex-start' },

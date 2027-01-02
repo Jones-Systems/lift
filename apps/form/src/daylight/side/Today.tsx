@@ -7,7 +7,8 @@ import { canGo, canShorten, capital, dayIs, dayWord, leaveOut, loggedOn, modeOf,
 import { useCheer, you } from '../../whole/areas/people/Crew';
 import { friendsOf, fully, movedToday, myGroups, peopleStart } from '../../whole/areas/people/groups';
 import { keepOf } from '../../whole/areas/snacks/keep';
-import { sayShort, shortFor } from '../../whole/areas/snacks/sessions';
+import { shortFor } from '../../whole/areas/snacks/sessions';
+import { lifeOf } from '../shared/training/life';
 import { weekParts, type Part as BodyPart } from '../../whole/areas/snacks/week';
 import { dateNumber, longDay, monday, addDays, shortDate, shortDay, TODAY } from '../../whole/core/dates';
 import { countSets, nameOf, nextWorkout, plural, setsDone, setsPlanned, workoutOn } from '../../whole/core/facts';
@@ -16,7 +17,6 @@ import { useForm } from '../../whole/core/store';
 
 import { Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
-import { Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { chart } from '../shared/tokens';
 import { Beside, type Item } from './Beside';
@@ -42,13 +42,13 @@ export function Today() {
   const stage = height - top - k.row - bottom + space.s24 - (short ? space.s12 : k.peek) - space.s8, when = [capital(dayWord(day)), is !== 'done' && w?.time].filter(Boolean).join(', ');
   const moveHere = () => { if (!w) return; const shifts = shiftsFor(s, w.id, TODAY); if (shifts.length) { change(sayShifts(shifts), (f) => place(f, shifts)); setDay(TODAY); } };
 
-  let above = when, title = '', lines: string[] = [], moves: Item[] = [], open = (_: Item) => {};
+  let above = when, title = '', for_ = '', lines: string[] = [], moves: Item[] = [], open = (_: Item) => {};
   if (going && live) { above = 'Under way'; title = live.name; const m = live.moves[live.at]; lines = [m ? `Set ${live.set + 1} of ${m.sets.length}` : 'Every set done', `${setsDone(live)} of ${setsPlanned(live)} sets done`]; moves = live.moves.map((x) => ({ ...x, done: (live.done[x.key]?.length ?? 0) >= x.sets.length })); open = () => start(); }
   else if (is === 'done' && log) { const lb = plannedWeight(log.moves); above = today ? 'Done for today' : `${capital(dayWord(day))}, done`; title = log.name; lines = [`${log.minutes} min, ${plural(countSets(log.moves), 'set')}`, lb ? `${sayPounds(lb, units)} ${units} lifted` : '']; moves = log.moves.map((m, i) => ({ ...m, key: `${m.id}-${i}`, done: true })); open = () => go('session', { id: log.id }); }
-  else if (w) { const lb = plannedWeight(w.moves); title = w.name; if (is === 'missed') above = `${capital(dayWord(day))}, still here for you`; else if (!s.sessions.length && today) above = `Your first workout${name ? `, ${name}` : ''}`; lines = narrow ? [`${w.minutes} min, ${plural(countSets(w.moves), 'set')}`, lb ? `${sayPounds(lb, units)} ${units}` : ''] : [`${w.minutes} min, ${plural(w.moves.length, 'movement')}`, `${plural(countSets(w.moves), 'set')}${lb ? `, ${sayPounds(lb, units)} ${units}` : ''}`]; moves = w.moves; open = (x) => go('movement', { id: x.id }); }
+  else if (w) { const lb = plannedWeight(w.moves); title = w.name; if (is === 'missed') above = `${capital(dayWord(day))}, still here for you`; else if (!s.sessions.length && today) above = `Your first workout${name ? `, ${name}` : ''}`; lines = narrow ? [`${w.minutes} min, ${plural(countSets(w.moves), 'set')}`] : [[`${w.minutes} min`, plural(countSets(w.moves), 'set'), lb ? `${sayPounds(lb, units)} ${units}` : ''].filter(Boolean).join(', ')]; for_ = lifeOf(s, w)?.title ?? ''; moves = w.moves; open = (x) => go('movement', { id: x.id }); }
 
   const shorter = w && today && is === 'planned' && !going && !onHold && (modeOf(s, w.id) === 'short' || canShorten(w)) ? modeOf(s, w.id) === 'short' ? { label: 'Full length', to: 'plan' as const, said: `${w.name} is back to full length.` } : { label: `Only ${SHORT} minutes`, to: 'short' as const, said: `${w.name} is ${SHORT} minutes now: 3 movements, 2 sets each.` } : null;
-  const head = (words: string) => <View style={styles.head}>{short && today && is === 'planned' && !going ? null : <Txt role="meta" tone="soft" accessibilityLiveRegion="polite" testID="today-when">{roomy ? words.split(',')[0] : words}</Txt>}<Txt role={roomy && short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{title}</Txt>{(roomy && short && !going ? [] : roomy ? lines.slice(0, 1).map((x) => x.split(',')[0]) : short ? lines.slice(0, 1) : lines).filter(Boolean).map((x) => <Txt key={x} role={roomy ? 'meta' : 'bodyStrong'} style={roomy ? undefined : styles.fact}>{x}</Txt>)}{shorter && !roomy && !short ? <Word testID="shorter" icon="timer" label={shorter.label} onPress={() => change(shorter.said, (f) => setMode(f, w!.id, shorter.to))} style={styles.shorter} /> : <View style={styles.headGap} />}</View>;
+  const head = (words: string) => <View style={styles.head}>{short && today && is === 'planned' && !going ? null : <Txt role="meta" tone="soft" accessibilityLiveRegion="polite" testID="today-when">{roomy ? words.split(',')[0] : words}</Txt>}<Txt role={roomy && short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{title}</Txt>{for_ && !(roomy && short) ? <Txt role="bodyStrong" tone="action" testID="today-for">{for_}</Txt> : null}{(roomy && short && !going ? [] : roomy ? lines.slice(0, 1).map((x) => x.split(',')[0]) : short ? lines.slice(0, 1) : lines).filter(Boolean).map((x) => <Txt key={x} role="meta" style={roomy ? undefined : styles.fact}>{x}</Txt>)}{shorter && !roomy && !short ? <Word testID="shorter" icon="timer" label={shorter.label} onPress={() => change(shorter.said, (f) => setMode(f, w!.id, shorter.to))} style={styles.shorter} /> : <View style={styles.headGap} />}</View>;
   return <View testID="today" style={styles.page}><Top><Days at={day} onPick={setDay} /></Top><Flow testID="today-scroll">
     {moves.length ? <Beside key={`${day}-${going}-${moves.length}-${is}`} moves={moves} h={stage} head={head(above)} start={going && live ? Math.min(live.at, live.moves.length - 1) : 0} held={going} onOpen={open} />
       : <Resting h={stage} hold={onHold} title={onHold ? 'Check with a doctor first' : !next && !s.sessions.length ? 'Nothing planned yet' : past ? 'No workout' : 'Rest day'} above={when} line={onHold ? 'One of your health answers means it is safest to ask before you start.' : next ? `Next is ${next.name} ${onDay(next.date)}.` : 'Pick a workout and the day you want to do it.'} five={past || onHold ? null : five} first={onHold ? { label: 'What to do', id: 'to-safety', run: () => go('safety') } : past ? null : { label: next ? 'Add a workout' : 'Choose a workout', id: 'plan-one', run: () => go('add-workout', { date: day }) }} />}
@@ -58,11 +58,8 @@ export function Today() {
       {onHold && w ? <Line first testID="to-safety" icon="shield-check" title="Check with a doctor first" sub="One of your health answers means it is safest to ask before you start." onPress={() => go('safety')} /> : null}
       {misfit.length && w ? <Line first testID="work-around" icon="shield-check" title={`${misfit.length === 1 ? `${nameOf(misfit[0].id)} doesn’t` : `${misfit.length} movements don’t`} suit you today`} sub="Swap in the closest ones that do" onPress={() => change('Your workout suits you now.', (f) => workAround(f, w.id))} /> : null}
       {today ? <Group /> : null}
-      {w && is !== 'done' && !going ? <View style={styles.links}><Line first testID="change-workout" title={`Change ${w.name}`} sub="Swap, add, sets and weight" onPress={() => go('day', { id: w.id })} /><Line testID="move" title="Move it to another day" onPress={() => go('move-day', { id: w.id })} /></View> : null}
+      {w && is !== 'done' && !going ? <View style={styles.links}><Line first testID="change-workout" icon="pencil" title="Change this workout" sub="Swap, add or move it to another day" onPress={() => go('day', { id: w.id })} />{today && !onHold ? <Line testID="short" icon="timer" title="Only a few minutes?" sub="Pick a muscle and what you have" onPress={() => go('snacks')} /> : null}</View> : null}
       {is === 'done' && log && next ? <View style={styles.links}><Line first testID="open-log" title="Everything you did" onPress={() => go('session', { id: log.id })} /><Line testID="next" title={`Next: ${next.name}`} sub={`${capital(dayWord(next.date))}, ${next.minutes} min`} onPress={() => go('day', { id: next.id })} /></View> : null}
-      {today && five && moves.length && !onHold && !live ? <Part testID="short" title="Five minutes" end={<Word testID="start-five" icon="play" label="Start" spoken={`Start ${five.name.toLowerCase()}`} onPress={() => start(five)} />}>
-        {five.moves.map((m, i) => <Tap key={m.key} label={`${nameOf(m.id)}, ${sayShort(m)}`} onPress={() => go('movement', { id: m.id })} style={[styles.shortRow, i > 0 && styles.hair]}><Pic id={m.id} box={sizes.pic} plain /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft">{sayShort(m)}</Txt></View></Tap>)}
-        <Word testID="other-short" label="A different one" onPress={() => go('snacks')} /></Part> : null}
       {today ? <ByBody /> : null}
     </View>
   </Flow></View>;

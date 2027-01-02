@@ -49,6 +49,10 @@ describe('plan', () => {
     await open('week-edit'); expect(screen.getByText('Monday, Wednesday and Friday')).toBeTruthy(); await press('week-sat'); expect(screen.getByText('Monday, Wednesday, Friday and Saturday')).toBeTruthy(); await press('heavy-sat'); expect(screen.getByText('5 lb more, 2 reps fewer.')).toBeTruthy(); await press('week-minutes-up');
     await press('undo'); await press('undo'); await press('undo'); expect(screen.getByText('Monday, Wednesday and Friday')).toBeTruthy();
   });
+  test('one week shows at a time, and a month only after asking for it', async () => {
+    await open('plan'); expect(screen.getAllByTestId(/^plan-20/).length).toBe(7); expect(screen.queryByTestId('month-view')).toBeNull(); await press('week-after'); expect(screen.getByText('Next week')).toBeTruthy(); expect(screen.getAllByTestId(/^plan-20/).length).toBe(7); await press('month'); expect(screen.getByTestId('month-view')).toBeTruthy(); await press('month-2027-01-08'); expect(screen.queryByTestId('month-view')).toBeNull(); expect(screen.getByText('This week')).toBeTruthy();
+  });
+  test('a set changes from the small row under the person', async () => { await open('plan'); await press('plan-2027-01-08'); await press('move-0'); await press('set-1'); await press('plan-reps-up'); expect(screen.getByText(/, set 2: /)).toBeTruthy(); });
   test('a workout moves to a day that has one, and they change places', async () => { await open('move-day'); await press('plan-2027-01-08'); expect(screen.getByText(/They change places/)).toBeTruthy(); await press('move-confirm'); expect(screen.getByText(/Full body moved to/)).toBeTruthy(); });
 });
 
@@ -58,6 +62,11 @@ test('nothing that needs the floor is offered to someone who can’t get down th
   await open('add-move', undefined, (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'] } })); const floor = movements.filter((m) => !fits({ ...sample(), profile: { ...sample().profile, limits: ['floor'] } }, m.id));
   for (const family of ['best', 'legs', 'hips', 'chest', 'back', 'middle']) { await press(`family-${family}`); for (const m of floor) expect(screen.queryByText(m.name)).toBeNull(); }
 });
+test('a short session follows the part, the minutes and the place, then starts', async () => {
+  await open('snacks'); await press('part-chest'); await press('where-wall'); await press('minutes-5'); expect(screen.getByText('Wall push-up')).toBeTruthy(); await press('start-few'); expect(screen.getByTestId('workout')).toBeTruthy();
+});
+test('short sessions never offer the floor to someone who can’t get down there', async () => { await open('snacks', undefined, (f) => ({ ...f, profile: { ...f.profile, limits: ['floor'] } })); expect(screen.queryByTestId('where-floor')).toBeNull(); });
+test('goals are on Progress, with the check-in beside them when it is time', async () => { await open('progress'); expect(screen.getByTestId('goals-part')).toBeTruthy(); });
 test('every movement fits its field on a small and a large phone', () => {
   for (const [w, h, seam] of [[402, 540, 197], [320, 340, 141]] as const) for (const m of movements) { const fit = fitIn(m.id, w, h, seam); expect(fit.spot.scale).toBeGreaterThan(0.2); expect(fit.field.x + fit.field.w).toBeLessThanOrEqual(w); expect(fit.top).toBeGreaterThan(-4); }
 });

@@ -10,12 +10,13 @@ import { todays } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { TAB_IDS, useForm } from '../../whole/core/store';
 import type { TabId } from '../../whole/core/types';
-import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from '../../whole/kit';
+import { Arrive, Button, Icon, IconButton, OpenLists, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { SpotContext } from '../../whole/place';
 import { Behind, Layers, Screen } from '../shared/Layers';
 import { lift } from '../shared/tokens';
 import { Big, Steady } from './parts';
+import { useShort } from './Short';
 import { useSeam } from './Stand';
 import { k, SAFE, sizes, tone } from './tokens';
 
@@ -26,7 +27,7 @@ export function makeFrame(own: ReadonlySet<string>) { return function Side() { r
 function Frame({ own }: { own: ReadonlySet<string> }) {
   const { s, back, coach } = useForm(), { nav } = s, styles = useStyles(), { scale, roomy, narrow } = useLook(), { edge } = useSeam(), covered = nav.covers.length > 0, trouble = troubleRoom(s, scale), bar = (roomy ? k.barRoomy : k.bar) + SAFE.bottom, stack = nav.stacks[nav.tab], deep = covered ? nav.covers.length > 1 && nav.covers.at(-1)!.name !== 'finish' : stack.length > 1, at = covered ? nav.covers.at(-1)! : stack.at(-1)!, mine = own.has(at.name), top = SAFE.top + trouble;
   const room = (name: string) => (own.has(name) ? top : top + k.row);
-  return <View style={styles.app}>
+  return <OpenLists.Provider value><View style={styles.app}>
     <Behind hidden={!!nav.sheet || covered}>{TAB_IDS.filter((id) => id === nav.tab).map((id) => <Layers key={id} routes={nav.stacks[id]} showing={!covered} spot={{ place: 'page', top: room(at.name), bottom: bar + space.s24 }} />)}</Behind>
     {covered ? <Behind hidden={!!nav.sheet}><View style={[styles.fill, styles.app]}><Layers cover routes={nav.covers} showing spot={{ place: 'cover', top: room(at.name), bottom: SAFE.bottom + space.s8 }} /></View></Behind> : null}
     <View pointerEvents="box-none" style={[styles.top, { paddingTop: top, height: top + k.row }, !mine && styles.solid]}>{/* A shared page brings its own way back. */ deep && mine && !covered ? <Tap testID="back" label="Back" onPress={back} style={[styles.back, { paddingLeft: edge - space.s4 }]}><Icon name="chevron-left" /><Steady><Txt role="bodyStrong">Back</Txt></Steady></Tap> : <View pointerEvents="none" />}
@@ -36,7 +37,7 @@ function Frame({ own }: { own: ReadonlySet<string> }) {
     {nav.sheet ? <Sheet key={nav.sheet.key} title={screens[nav.sheet.name].title}><Screen route={nav.sheet} /></Sheet> : null}
     {nav.coach ? <Coach /> : null}
     {s.notice && !nav.coach ? <Changed key={s.notice.id} above={nav.sheet ? SAFE.bottom + size.button + space.s20 : covered ? SAFE.bottom + space.s8 : bar + space.s8} high={covered && at.name === 'workout'} /> : null}
-  </View>;
+  </View></OpenLists.Provider>;
 }
 function Bar({ height }: { height: number }) {
   const { s, home } = useForm(), styles = useStyles(), { narrow, roomy } = useLook(), { edge } = useSeam(), { nav } = s, here = nav.tab === 'people' ? 'more' : nav.tab;
@@ -44,10 +45,10 @@ function Bar({ height }: { height: number }) {
 }
 /** The last part of the bar: into today's workout, or back to the one under way. */
 function Go() {
-  const { s } = useForm(), { start } = useWorkout(), styles = useStyles(), { narrow, roomy } = useLook(), w = todays(s), { live } = s, five = !live && !s.profile.onHold && (!w || w.done) ? shortFor(s, { ...keepOf(s), minutes: 5 }) : null, tight = narrow || roomy;
-  if (!live && s.profile.onHold) return null; if (!live && (!w || w.done) && !five) return null;
-  const [words, said, run] = live ? ['Keep going', `Keep going with ${live.name}`, () => start()] as const : five ? ['5 minutes', `Start ${five.name.toLowerCase()}`, () => start(five)] as const : ['Start', `Start ${w!.name}, ${w!.minutes} minutes`, () => start(w)] as const;
-  return <Tap testID={five ? 'start-short' : 'start'} label={said} onPress={run} down={styles.goDown} style={[styles.go, tight && styles.goTight, five && styles.goQuiet]}>{tight && words !== 'Start' ? null : <Icon name="play" tone={five ? 'action' : 'onAction'} box={size.iconSmall} />}<Steady to={narrow ? 1 : 1.1}><Txt role={tight ? 'bodyStrong' : 'button'} tone={five ? 'action' : 'onAction'} numberOfLines={1}>{words}</Txt></Steady></Tap>;
+  const { s } = useForm(), chosen = useShort(), few = !s.live && s.nav.stacks[s.nav.tab].at(-1)?.name === 'snacks' ? chosen.plan : null, { start } = useWorkout(), styles = useStyles(), { narrow, roomy } = useLook(), w = todays(s), { live } = s, five = !live && !few && !s.profile.onHold && (!w || w.done) ? shortFor(s, { ...keepOf(s), minutes: 5 }) : null, tight = narrow || roomy;
+  if (!live && s.profile.onHold) return null; if (!live && !few && (!w || w.done) && !five) return null;
+  const [words, said, run] = live ? ['Keep going', `Keep going with ${live.name}`, () => start()] as const : few ? [`${few.minutes} min`, `Start ${few.name.toLowerCase()}`, () => start(few)] as const : five ? ['5 minutes', `Start ${five.name.toLowerCase()}`, () => start(five)] as const : ['Start', `Start ${w!.name}, ${w!.minutes} minutes`, () => start(w)] as const;
+  return <Tap testID={few ? 'start-few' : five ? 'start-short' : 'start'} label={said} onPress={run} down={styles.goDown} style={[styles.go, tight && styles.goTight, five && styles.goQuiet]}>{tight && words !== 'Start' ? null : <Icon name="play" tone={five ? 'action' : 'onAction'} box={size.iconSmall} />}<Steady to={narrow ? 1 : 1.1}><Txt role={tight ? 'bodyStrong' : 'button'} tone={five ? 'action' : 'onAction'} numberOfLines={1}>{words}</Txt></Steady></Tap>;
 }
 function Sheet({ title, children }: { title: string; children: ReactNode }) {
   const { back, coach } = useForm(), styles = useStyles(), { height } = useWindowDimensions(), { edge } = useSeam();

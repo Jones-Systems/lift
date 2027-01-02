@@ -6,11 +6,11 @@ import { correctSet, fewerNow, lastTime, lighterNow, nameOf, pause, plural, sayL
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Live, Params, SetGoal } from '../../whole/core/types';
-import { Button, Empty, Field, Icon, SheetBody, Tap, Txt } from '../../whole/kit';
+import { Button, Empty, Icon, SheetBody, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space } from '../../whole/look';
-import { stepAmount, stepLoad } from '../tally/edits';
+import { Amounts } from '../shared/training/Amount';
 import { Choose } from './Choose';
-import { Dial, Line, Log, Part } from './parts';
+import { Line, Log, Part } from './parts';
 import { sizes } from './tokens';
 
 const None = () => <SheetBody><Empty title="No workout is open">Start one from Today.</Empty></SheetBody>;
@@ -28,16 +28,13 @@ export function Change({ p }: { p: Params }) {
     <Line testID="finish-early" icon="flag" title="Finish here" sub={setsDone(live) ? `Keeps the ${plural(setsDone(live), 'set')} you did` : undefined} onPress={finish} /></View>
     {setsDone(live) ? <Part title="Logged so far"><Logged live={live} /></Part> : null}</SheetBody>;
 }
-/** Two dials for one set. */
-export function SetDials({ id, set, units, onChange, testID = 'fix', stacked }: { /** One under the other, where there is half the width. */ stacked?: boolean; id: string; set: SetGoal; units: 'lb' | 'kg'; onChange: (next: SetGoal) => void; testID?: string }) {
-  const styles = useStyles(), secs = set.secs !== undefined, [amount, ...unit] = sayLoad(set, id, units).split(' ');
-  return <View style={[styles.dials, stacked && styles.stacked]}><Dial small testID={`${testID}-reps`} label={secs ? 'seconds' : 'reps'} unit={secs ? 'seconds' : 'reps'} value={`${set.secs ?? set.reps ?? 0}`} less={() => onChange(stepAmount(set, -1))} more={() => onChange(stepAmount(set, 1))} style={stacked ? undefined : styles.grow} />{set.load ? <Dial small testID={`${testID}-load`} label="weight" unit={unit.join(' ')} value={amount} less={() => onChange(stepLoad(set, -1))} more={() => onChange(stepLoad(set, 1))} lessOff={set.load <= 5} style={stacked ? undefined : styles.grow} /> : null}</View>;
-}
+/** One set in the small row: weight and reps. */
+export const SetRow = ({ id, set, onChange, testID = 'fix-' }: { id: string; set: SetGoal; onChange: (next: SetGoal) => void; testID?: string }) => <View style={useStyles().row}><Amounts id={id} set={set} testID={testID} onChange={(d) => onChange({ ...set, ...d })} /></View>;
 function Logged({ live }: { live: Live }) {
   const { s, set } = useForm(), styles = useStyles(), [open, setOpen] = useState<string | null>(null), { units } = s.profile, moves = live.moves.filter((m) => live.done[m.key]?.length); if (!moves.length) return <Txt tone="soft">Nothing logged yet.</Txt>;
   return <View style={styles.log}>{moves.map((m) => <View key={m.key}><Txt role="bodyStrong">{nameOf(m.id)}</Txt>{live.done[m.key].map((x, i) => { const key = `${m.key}-${i}`, on = open === key; return <View key={key}>
     <Tap testID={`logged-${i}`} label={`Set ${i + 1}, ${saySet(x, m.id, units)}. Correct it`} open={on} onPress={() => setOpen(on ? null : key)} style={styles.set}><Txt role="meta" tone="soft" style={sizes.setName}>{`Set ${i + 1}`}</Txt><Txt role="bodyStrong" digits style={styles.grow}>{saySet(x, m.id, units)}</Txt><Icon name={on ? 'chevron-up' : 'pencil'} tone="soft" box={size.iconSmall} /></Tap>
-    {on ? <SetDials id={m.id} set={x} units={units} onChange={(next) => set((f) => correctSet(f, m.key, i, next))} /> : null}</View>; })}</View>)}</View>;
+    {on ? <SetRow id={m.id} set={x} onChange={(next) => set((f) => correctSet(f, m.key, i, next))} /> : null}</View>; })}</View>)}</View>;
 }
 export function Pause() {
   const { s, back, home, go, coach, change } = useForm(), { finish } = useWorkout(), live = s.live; if (!live) return <None />;
@@ -50,15 +47,11 @@ export function Pause() {
     {done ? <Line testID="end-save" icon="flag" title="Finish here" sub={`Keeps the ${plural(done, 'set')} you did`} onPress={finish} /> : null}
     <Line testID="end-drop" icon="x" tone="stop" title={done ? 'Leave and save nothing' : 'Leave the workout'} onPress={() => { home('today'); change(done ? 'Workout closed. Nothing was saved.' : 'Workout closed.', (f) => stopWorkout(pause(f, Date.now()))); }} /></View></SheetBody>;
 }
-/** One number: step it or type it. */
-function Amount({ what }: { what: 'load' | 'reps' | 'secs' }) {
-  const { s, set, back } = useForm(), live = s.live, m = live?.moves[live.at], [typed, setTyped] = useState(''); if (!live || !m) return <None />;
-  const { units } = s.profile, d = live.draft, kg = what === 'load' && units === 'kg', step = what === 'reps' ? 1 : 5, now = (what === 'load' ? d.load : d[what]) ?? 0, put = (n: number) => set((f) => setDraft(f, { [what]: Math.max(what === 'reps' ? 1 : 5, Math.min(what === 'load' ? 500 : 600, n)) })), unit = what === 'load' ? sayLoad({ load: now || 5 }, m.id, units).split(' ').slice(1).join(' ') : what === 'reps' ? 'reps' : 'seconds', last = lastTime(s, m.id);
-  return <SheetBody testID="amount" footer={<Button testID="amount-done" label="Done" onPress={back} />}>
-    <Dial testID="amount-by" label={unit} unit={unit} value={now ? `${kg ? Math.round(now / 2.205) : now}` : 'Pick'} lessOff={now <= step} less={() => { setTyped(''); put(now - step); }} more={() => { setTyped(''); put(now + step); }} />
-    <Field label="Or type it" testID="amount-type" keyboardType="number-pad" value={typed} placeholder={what === 'load' ? '30' : what === 'reps' ? '12' : '45'} onChangeText={(words) => { const n = Number(words.replace(/[^0-9.]/g, '')); setTyped(words); if (n) put(kg ? Math.round(n * 2.205) : n); }} />
-    {last ? <Part title={`${longDay(last.date)}, ${shortDate(last.date)}`}><Log id={m.id} sets={last.sets} units={units} now={live.set} /></Part> : <Txt tone="soft">{what === 'load' ? 'Your first time. Pick one you could lift two or three more times at the end.' : 'Your first time doing this one.'}</Txt>}
-  </SheetBody>;
+/** The numbers of the set that is next, beside what was done last time. */
+function Numbers() {
+  const { s, set, back } = useForm(), live = s.live, m = live?.moves[live.at]; if (!live || !m) return <None />; const last = lastTime(s, m.id);
+  return <SheetBody testID="amount" footer={<Button testID="amount-done" label="Done" onPress={back} />}><Txt tone="soft">{`${nameOf(m.id)}, set ${live.set + 1}`}</Txt><Amounts id={m.id} set={live.draft} loaded={live.draft.load !== null || !!m.find} onChange={(d) => set((f) => setDraft(f, d))} />
+    {last ? <Part title={`${longDay(last.date)}, ${shortDate(last.date)}`}><Log id={m.id} sets={last.sets} units={s.profile.units} now={live.set} /></Part> : <Txt tone="soft">Your first time. Pick a weight you could lift two or three more times at the end.</Txt>}</SheetBody>;
 }
-export const Weight = () => <Amount what="load" />; export const Reps = () => <Amount what="reps" />; export const Seconds = () => <Amount what="secs" />;
-const useStyles = makeStyles(() => ({ grow: { flex: 1, minWidth: 0 }, log: { gap: space.s16 }, set: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, stacked: { flexDirection: 'column', gap: space.s8 }, dials: { flexDirection: 'row', gap: space.s24, paddingVertical: space.s8 } }));
+export const Weight = Numbers; export const Reps = Numbers; export const Seconds = Numbers;
+const useStyles = makeStyles(() => ({ grow: { flex: 1, minWidth: 0 }, log: { gap: space.s16 }, set: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.target }, row: { paddingVertical: space.s8 } }));
