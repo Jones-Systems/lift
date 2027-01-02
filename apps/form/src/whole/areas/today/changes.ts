@@ -3,7 +3,7 @@ import { movementById } from '../../../movements/data/movements';
 import { answerFor, fits, insteadOf, whyNot } from '../../core/care';
 import { addDays, daysBetween, longDay, monday, shortDate, TODAY } from '../../core/dates';
 import { carryLoad, countSets, movesFrom, plannedFrom, shorten, swapMove, workoutOn } from '../../core/facts';
-import type { Facts, FirstMove, PlannedMove, Session, SetGoal, Workout } from '../../core/types';
+import type { Facts, FirstPlace, PlannedMove, Session, SetGoal, Workout } from '../../core/types';
 
 type Dated = Pick<Facts, 'workouts'>;
 type Lived = Pick<Facts, 'workouts' | 'sessions'>;
@@ -119,17 +119,17 @@ export const canShorten = (w: Workout) => w.minutes > SHORT;
 
 /** The place a workout was planned for. The others go by their own names. */
 export const USUAL = 'usual';
-type Told = { place?: string; places?: { name: string; moves: FirstMove[] }[] };
+type Told = { place?: string; places?: FirstPlace[]; /** A workout's own plan for the other places, by workout. It comes before the shared one. */ own?: Record<string, FirstPlace[]> };
 const told = (f: Facts): Told => (f.areas.first as Told | undefined) ?? {};
-const others = (f: Facts) => (told(f).places ?? []).filter((p) => movesFrom('', p.moves).length);
+const others = (f: Facts, id: string) => (told(f).own?.[id] ?? told(f).places ?? []).filter((p) => movesFrom('', p.moves).length);
 export const placeName = (f: Facts, at: string) => (at === USUAL ? told(f).place ?? 'Usual place' : at);
-/** Every place a workout can be done, its usual one first. Empty when there is only one, or while workouts are on hold. */
-export const placesOf = (f: Facts): string[] => { const list = others(f); return list.length && !f.profile.onHold ? [USUAL, ...list.map((p) => p.name)] : []; };
+/** Every place this workout can be done, its usual one first. Empty when there is only one, or while workouts are on hold. */
+export const placesOf = (f: Facts, id: string): string[] => { const list = others(f, id); return list.length && !f.profile.onHold ? [USUAL, ...list.map((p) => p.name)] : []; };
 export const placeOf = (f: Facts, id: string) => kept(f).where[id]?.at ?? USUAL;
 /** The same day and time in another place. What someone changed in either place is there again when they switch back. */
 export function goTo(f: Facts, id: string, to: string): Facts {
   const here = placeOf(f, id), how = modeOf(f, id), full = setMode(f, id, 'plan'), w = full.workouts.find((x) => x.id === id); if (!w || w.done || to === here) return f;
-  const held = { ...kept(f).where[id]?.held, [here]: { minutes: w.minutes, moves: w.moves } }, plan = others(f).find((p) => p.name === to), usual = held[USUAL]; if (!held[to] && !plan) return f;
+  const held = { ...kept(f).where[id]?.held, [here]: { minutes: w.minutes, moves: w.moves } }, plan = others(f, id).find((p) => p.name === to), usual = held[USUAL]; if (!held[to] && !plan) return f;
   const put = (now: Pick<Workout, 'minutes' | 'moves'>) => keep(change(full, id, (x) => ({ ...x, ...now })), { where: { ...kept(f).where, [id]: { at: to, held } } });
   if (held[to]) return setMode(put(held[to]), id, how);
   const moves = movesFrom(`${id}-${to}`, plan!.moves).map((m) => carryLoad(f, m)), minutes = Math.max(5, Math.round((usual.minutes * countSets(moves)) / Math.max(1, countSets(usual.moves))));
@@ -154,15 +154,17 @@ export function edit(f: Facts, id: string, make: (f: Facts) => Facts): Facts {
 export const setOrder = (f: Facts, id: string, keys: readonly string[]) => change(f, id, (w) => ({ ...w, moves: keys.flatMap((k) => w.moves.find((m) => m.key === k) ?? []) }));
 export const leaveOut = (f: Facts, id: string): Facts => ({ ...f, workouts: f.workouts.filter((w) => w.id !== id) });
 let made = 0;
-/** The same workout again on another day, with its own copy of every set. */
-export function addWorkout(f: Facts, like: Pick<Workout, 'name' | 'minutes' | 'moves'>, date: string): Facts {
-  const id = `added-${(made += 1)}-${date}`;
-  return { ...f, workouts: [...f.workouts, { id, name: like.name, minutes: like.minutes, date, moves: like.moves.map((m, i) => ({ ...m, key: `${id}-${i}`, sets: m.sets.map((s) => ({ ...s })) })) }] };
+/** What a new workout is made from. With an id, it is a copy of one that is planned. */
+type Like = Pick<Workout, 'name' | 'minutes' | 'moves'> & Partial<Pick<Workout, 'id'>>;
+/** The same workout again on another day, with its own copy of every set, and the same plan for other places. */
+export function addWorkout(f: Facts, like: Like, date: string): Facts {
+  const id = `added-${(made += 1)}-${date}`, own = like.id ? told(f).own?.[like.id] : undefined;
+  return { ...f, ...(own && { areas: { ...f.areas, first: { ...f.areas.first, own: { ...told(f).own, [id]: own } } } }), workouts: [...f.workouts, { id, name: like.name, minutes: like.minutes, date, moves: like.moves.map((m, i) => ({ ...m, key: `${id}-${i}`, sets: m.sets.map((s) => ({ ...s })) })) }] };
 }
 /** Workouts someone could add: the ones in their plan, then ones they have done, then a gentle one to begin with. */
-export function kinds(f: Facts): Pick<Workout, 'name' | 'minutes' | 'moves'>[] {
-  const done = f.sessions.filter((x) => !x.snack && x.moves.length).map((x) => ({ name: x.name, minutes: x.minutes, moves: x.moves.map((m, i) => ({ key: `${x.id}-${i}`, id: m.id, sets: m.sets })) }));
-  const all = [...f.workouts.map((w) => asMade(f, w)), ...done].filter((w, i, list) => w.moves.length && list.findIndex((x) => x.name === w.name) === i);
+export function kinds(f: Facts): Like[] {
+  const done: Like[] = f.sessions.filter((x) => !x.snack && x.moves.length).map((x) => ({ name: x.name, minutes: x.minutes, moves: x.moves.map((m, i) => ({ key: `${x.id}-${i}`, id: m.id, sets: m.sets })) }));
+  const all: Like[] = [...f.workouts.map((w) => asMade(f, w)), ...done].filter((w, i, list) => w.moves.length && list.findIndex((x) => x.name === w.name) === i);
   return all.length ? all : [{ name: 'Full body', minutes: 20, moves: ['sit-to-stand', 'supported-row', 'wall-push-up', 'hip-hinge'].filter((id) => fits(f, id)).map(plannedFrom) }];
 }
 export const lastPlanned = (f: Dated) => f.workouts.reduce((last, w) => (w.date > last ? w.date : last), '');

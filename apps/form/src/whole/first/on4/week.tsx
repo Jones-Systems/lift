@@ -8,7 +8,7 @@ import { clock, DAY_KEYS, DAY_NAMES, listWords, MINUTE_CHOICES, sortedDays, togg
 import { restIdea, weekFor, weekWhy, type WeekDay } from './plan';
 import { Portal, type Q } from './questions';
 import { lateDays, remindDays, remindTime } from './times';
-import { makeStyles } from '../../look';
+import { makeStyles, size as app, useLook, wordsWide } from '../../look';
 import { paint, round, see, size, sp } from './tokens';
 import { Ask, Button, Chip, Effect, FactLine, Segments, Sheet, Switch, Tap, Txt, useUi } from './ui';
 
@@ -20,8 +20,10 @@ export function TimeDial({ id, name, value, onChange }: { id: string; name: stri
 
 /** Seven columns: a tall bar for a harder day, a short one for a lighter day, nothing for rest. Words say the same. */
 export function WeekBars({ a, onDay, testID }: { a: Answers; onDay?: (day: DayKey) => void; testID: string }) { const s = useS();
-  const ui = useUi(), week = weekFor(a), of = (d: DayKey) => week.find((x) => x.day === d), words = (x?: WeekDay) => (x ? (x.effort === 'harder' ? 'Harder' : 'Lighter') : 'Rest');
-  if (ui.large) return <View style={s.gap6}>{DAY_KEYS.map((d) => { const x = of(d); const row = <><Txt role="strong" tone="ink" style={s.fill}>{DAY_NAMES[d]}</Txt><Txt role="small" tone="soft">{words(x)}</Txt></>; return onDay ? <Tap key={d} role="checkbox" on={!!x} label={`${DAY_NAMES[d]}, ${words(x)}`} onPress={() => onDay(d)} testID={`${testID}-${d}`} style={[s.dayRow, x && s.rowOn]}>{row}</Tap> : <View key={d} style={s.dayRow}>{row}</View>; })}</View>;
+  const ui = useUi(), { width, scale } = useLook(), week = weekFor(a), of = (d: DayKey) => week.find((x) => x.day === d), words = (x?: WeekDay) => (x ? (x.effort === 'harder' ? 'Harder' : 'Lighter') : 'Rest');
+  // Seven words side by side need room between them, so a small phone or larger text gets the list instead.
+  const tight = wordsWide('Lighter', scale, 6) + sp.s4 > (width - 2 * app.gutter) / 7;
+  if (ui.large || tight) return <View style={s.gap6}>{DAY_KEYS.map((d) => { const x = of(d); const row = <><Txt role="strong" tone="ink" style={s.fill}>{DAY_NAMES[d]}</Txt><Txt role="small" tone="soft">{words(x)}</Txt></>; return onDay ? <Tap key={d} role="checkbox" on={!!x} label={`${DAY_NAMES[d]}, ${words(x)}`} onPress={() => onDay(d)} testID={`${testID}-${d}`} style={[s.dayRow, x && s.rowOn]}>{row}</Tap> : <View key={d} style={s.dayRow}>{row}</View>; })}</View>;
   return (
     <View style={s.week}>{DAY_KEYS.map((d) => { const x = of(d); const col = (
       <>

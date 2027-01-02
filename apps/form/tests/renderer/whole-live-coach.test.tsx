@@ -64,6 +64,7 @@ describe('what it does with what it hears', () => {
     expect(replyTo(working(), 'Did you remember to call your sister?', [], true)).toEqual({ line: null }); const unsure = replyTo(working(), 'he said this is too heavy', [], true); expect(unsure.ask).toContain('Was that for me?'); expect(unsure.change).toBeUndefined();
     expect(replyTo(working(), 'This feels heavy, can we go lighter?', [], true).change).toBeTruthy(); expect(replyTo(working(), 'Did you remember to call your sister?').line).toContain('didn’t catch');
   });
+  test('asked to turn it down, it asks whether the weight is meant', () => { const r = replyTo(working(), 'Can you turn it down?'); expect(r.change).toBeUndefined(); expect(r.line).toContain('the weight'); expect(replyTo(working(), r.picks![0].say).change).toBeTruthy(); });
   test('everything the guide says to try works', () => { for (const open of [true, false]) { const f = working(), said = (x: string) => replyTo(f, x, [], open); expect(said('How do I do this?').walk).toBe(true); expect(said('This feels heavy').change).toBeTruthy(); expect(said('Swap this one').picks!.length).toBeGreaterThan(0); expect(said('What did I do last time?').line).toMatch(/^Last /); } });
   test('the set and the rest under way: log, ready, more rest, what comes next', () => {
     const f = working(), log = replyTo(f, 'I’m done', [], true, T0), rest = log.change![1](f); expect(log.line).toContain('set 1'); expect(rest.live!.phase).toBe('rest'); expect(replyTo(f, 'I’m done with my phone', [], true, T0).change).toBeUndefined();

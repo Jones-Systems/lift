@@ -1,41 +1,38 @@
-// Training without touching the phone: what you can say, and how your cues are read. In this prototype nothing is heard or recorded,
-// so each phrase can be tapped to see what it does.
-import { useEffect, useState } from 'react';
-import { Animated, View } from 'react-native';
+// Everything about live coaching in one place: start or end it, how it hears you, what you can say, and what was said so far.
+// Nothing is heard, recorded or played in this prototype, so each phrase can be tapped to see what it does.
+import { View } from 'react-native';
 import { endRest, lighterNow, logSet, moreRest, nameOf } from '../../core/facts';
 import { useForm } from '../../core/store';
 import type { Facts } from '../../core/types';
-import { Button, Note, Row, Rows, Section, Segments, SheetBody, Stack, Toggle, Txt } from '../../kit';
-import { makeStyles, space, useLook } from '../../look';
-import { useKept } from './Reading';
-import { sizes } from './tokens';
-import { canSpeak } from './voice';
+import { Button, Note, Row, Rows, Section, SheetBody, Stack, Toggle, Txt } from '../../kit';
+import { accountOf } from '../account/facts';
+import { hearsWords, useLiveCoach } from '../people/live';
+import { warmNow } from './moves';
+import { useEndWarm, useKept } from './Reading';
 
-/** A small line that moves while the phone listens. */
-export function Wave() {
-  const styles = useStyles(), { calm } = useLook(), [bars] = useState(() => Array.from({ length: 5 }, () => new Animated.Value(0.4)));
-  useEffect(() => { if (calm) return undefined; const timer = setInterval(() => bars.forEach((b, i) => Animated.timing(b, { toValue: 0.25 + Math.abs(Math.sin(Date.now() / 260 + i * 1.5)) * 0.75, duration: 160, useNativeDriver: false }).start()), 160); return () => clearInterval(timer); }, [bars, calm]);
-  return <View aria-hidden style={styles.wave}>{bars.map((b, i) => <Animated.View key={i} style={[styles.bar, { height: b.interpolate({ inputRange: [0, 1], outputRange: ['10%', '100%'] }) }]} />)}</View>;
-}
-const gaps = [{ id: '2', label: '2 sec' }, { id: '4', label: '4 sec' }, { id: '8', label: '8 sec' }] as const, paces = [{ id: 'slow', label: 'Slow' }, { id: 'normal', label: 'Normal' }, { id: 'quick', label: 'Quick' }] as const;
+const HOW = { hold: 'Hold to talk', always: 'Always listening', off: 'Off' } as const, LAST = 12, CALLS = ['Down', 'Up'];
 
 export function HandsFree() {
-  const { s, set, back, change } = useForm(), styles = useStyles(), [kept, keep] = useKept(), live = s.live, m = live?.moves[live.at], resting = live?.phase === 'rest', voice = kept.voice;
-  const say = (words: string, make: (f: Facts) => Facts) => { back(); change(words, make); };
-  const phrases: [string, string, () => void][] = !live || !m ? [] : [
-    resting ? ['“Ready”', 'Ends the rest', () => { back(); set(endRest); }] : ['“Done”', `Logs set ${live.set + 1} with the numbers on the screen`, () => say(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now()))],
-    ...(resting ? [['“More rest”', '30 more seconds', () => say('30 more seconds.', (f) => moreRest(f, 30))] as [string, string, () => void]] : []),
-    ...(live.draft.load ? [['“Lighter”', '5 lb less for the sets you have left', () => say('5 lb lighter.', (f) => lighterNow(f))] as [string, string, () => void]] : []),
+  const { s, set, back, go, change } = useForm(), [kept] = useKept(), coach = useLiveCoach(), live = s.live, m = live?.moves[live.at], resting = live?.phase === 'rest', endWarm = useEndWarm(), minutes = Math.ceil(coach.secondsLeft / 60), over = coach.ended === 'time', offline = accountOf(s).offline, cant = !coach.on && (over || offline);
+  const say = (words: string, make: (f: Facts) => Facts) => { back(); change(words, make); }, said = coach.lines.filter((x) => !CALLS.includes(x.words)).slice(-LAST);
+  const phrases: [string, string, string, () => void][] = !live || !m ? [] : [
+    warmNow(s, kept.skips) ? ['ready', '“Ready”', 'Ends the warm-up and starts set 1', () => { back(); endWarm(); }] : resting ? ['ready', '“Ready”', 'Ends the rest', () => { back(); set(endRest); }] : ['done', '“Done”', `Logs set ${live.set + 1} with the numbers on the screen`, () => say(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now()))],
+    ...(resting ? [['more', '“More rest”', '30 more seconds', () => say('30 more seconds.', (f) => moreRest(f, 30))] as [string, string, string, () => void]] : []),
+    ...(live.draft.load ? [['lighter', '“Lighter”', '5 lb less for the sets you have left', () => say('5 lb lighter.', (f) => lighterNow(f))] as [string, string, string, () => void]] : []),
+    ...(coach.canWalk(m.id) && !resting && !cant ? [['how', '“How do I do this?”', 'Talks you through it, step by step', () => { back(); if (!coach.on) coach.start(); coach.startWalk(m.id); }] as [string, string, string, () => void]] : []),
   ];
-  return <SheetBody testID="hands-sheet">
-    <Rows><Toggle testID="listen" title="Listen for me" sub="Log a set without touching the phone" on={kept.listening} onChange={(listening) => keep({ listening })} /></Rows>
-    {kept.listening ? <Section title="What you can say"><View style={styles.hears}><Wave /><Txt role="bodyStrong">Listening</Txt></View>
-      {phrases.length ? <Rows>{phrases.map(([title, sub, act]) => <Row key={title} testID={`say-${title.replace(/\W/g, '').toLowerCase()}`} title={title} sub={sub} plain onPress={act} />)}</Rows> : null}<Txt role="meta" tone="soft">This is a sample. Nothing is heard or recorded, so tap a phrase to see what it does.</Txt></Section> : null}
-    <Section title="Your cues, read aloud"><Rows><Toggle testID="aloud" title="Read them at the start of each set" sub={canSpeak() ? undefined : 'This phone build has no voice yet'} on={s.prefs.spoken} onChange={(spoken) => set((f) => ({ ...f, prefs: { ...f.prefs, spoken } }))} /></Rows>
-      {s.prefs.spoken ? <Stack gap="s16"><Stack gap="s8"><Txt role="bodyStrong">How fast</Txt><Segments testID="pace" label="How fast" options={paces} value={voice.pace} onChange={(pace) => keep({ voice: { ...voice, pace } })} /></Stack>
-        <Stack gap="s8"><Txt role="bodyStrong">Quiet between cues</Txt><Segments testID="gap" label="Quiet between cues" options={gaps} value={`${voice.gap}` as '4'} onChange={(gap) => keep({ voice: { ...voice, gap: Number(gap) } })} /></Stack>
-        <Rows><Toggle testID="repeat" title="Keep repeating" sub="Until you log the set" on={voice.again} onChange={(again) => keep({ voice: { ...voice, again } })} /></Rows></Stack> : null}</Section>
-    {live ? <Button label="Back to my workout" testID="hands-done" onPress={back} /> : <Note>Start a workout to try this.</Note>}
+  if (!live) return <SheetBody testID="hands-sheet"><Note>Start a workout, and your coach can talk you through it.</Note></SheetBody>;
+  return <SheetBody testID="hands-sheet" footer={coach.on || cant ? <Button label="Back to my workout" testID="hands-done" onPress={back} /> : <Button icon="mic" label="Start talking" testID="hands-start" onPress={() => { back(); coach.start(); }} />}>
+    {coach.on ? <View testID="hands-now"><Txt role="bodyStrong">{coach.hears.why === 'paused' ? 'Waiting while this is open' : hearsWords[coach.hears.why]}</Txt><Txt tone="soft" digits>{`${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left with your coach. Your workout carries on after that.`}</Txt></View>
+      : <Txt tone="soft">{offline && !over ? 'There’s no internet, so your coach can’t talk right now. Your workout and the countdowns carry on.' : over ? 'Your hour with your coach is used up for this workout. Everything else works as normal.' : 'Your coach talks with you while you work out. Your workout screen stays as it is, and the words show there too.'}</Txt>}
+    <Rows>
+      <Row icon={coach.mic === 'off' ? 'mic-off' : 'mic'} testID="hands-mic" title="How it hears you" sub={HOW[coach.mic]} onPress={() => go('live-mic')} />
+      <Row icon="info" testID="hands-guide" title="What your coach can do" onPress={() => go('live-guide')} />
+      <Toggle testID="aloud" title="Talk me through new movements" sub="By itself, before the first set" on={s.prefs.spoken} onChange={(spoken) => set((f) => ({ ...f, prefs: { ...f.prefs, spoken } }))} />
+    </Rows>
+    <Section title="What you can say"><Rows>{phrases.map(([id, title, sub, act]) => <Row key={id} testID={`say-${id}`} title={title} sub={sub} plain onPress={act} />)}</Rows></Section>
+    {said.length ? <Section title="What was said" testID="hands-said"><Stack gap="s12">{said.map((x, i) => <View key={i}><Txt role="caption" tone="soft">{x.who === 'you' ? 'You' : 'Coach'}</Txt><Txt>{x.words}</Txt></View>)}</Stack></Section> : null}
+    {coach.on ? <Button kind="stop" label="End live coaching" testID="hands-end" onPress={() => { back(); coach.end(); }} /> : null}
+    <Txt role="meta" tone="soft">This is a sample. Nothing is heard, recorded or played.</Txt>
   </SheetBody>;
 }
-const useStyles = makeStyles(({ c }) => ({ wave: { ...sizes.wave, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }, bar: { ...sizes.waveBar, backgroundColor: c.action }, hears: { flexDirection: 'row', alignItems: 'center', gap: space.s12 } }));

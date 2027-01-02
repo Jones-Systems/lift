@@ -7,10 +7,10 @@ import { movementById } from '../../src/movements/data/movements';
 import { addWeeks, addWorkout, canGo, dayIs, dayWord, edit, goTo, keepAnyway, kinds, modeOf, near, nextFree, place, placeOf, placesOf, sayOver, sayPlace, sayShifts, setMode, setOrder, shiftsFor, swapsFor, unfit, waiting, workAround } from '../../src/whole/areas/today/changes';
 import { screens } from '../../src/whole/areas';
 import { addDays, TODAY } from '../../src/whole/core/dates';
-import { beginWorkout, countSets, nameOf, setSets, todays, workoutOn } from '../../src/whole/core/facts';
+import { beginWorkout, countSets, fromFirst, nameOf, setSets, todays, workoutOn } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
 import { launch } from '../../src/whole/core/store';
-import type { Facts } from '../../src/whole/core/types';
+import type { Facts, Workout } from '../../src/whole/core/types';
 import { TextScaleOverride } from '../../src/variants/a/theme';
 import { WholeApp } from '../../src/whole/Shell';
 
@@ -55,12 +55,27 @@ describe('changing a workout', () => {
   test('minutes follow the sets', () => { const f = sample(), m = todays(f)!.moves[0], less = edit(f, 'w1-full', (x) => setSets(x, 'w1-full', m.key, m.sets.slice(0, 1))); expect(todays(less)!.minutes).toBe(30); });
   test('a new order keeps every movement', () => { const f = sample(), keys = todays(f)!.moves.map((m) => m.key).reverse(); expect(todays(setOrder(f, 'w1-full', keys))!.moves.map((m) => m.key)).toEqual(keys); });
   test('another place keeps the day and time, and everything is there again on the way back', () => {
-    const f = screens.today.states!.places(sample()), home = todays(f)!, gym = goTo(f, home.id, 'At a gym'), now = todays(gym)!; expect(placesOf(sample())).toEqual([]); expect(placesOf(f)).toEqual(['usual', 'At a gym', 'Outdoors']); expect(placesOf({ ...f, profile: { ...f.profile, onHold: true } })).toEqual([]);
+    const f = screens.today.states!.places(sample()), home = todays(f)!, gym = goTo(f, home.id, 'At a gym'), now = todays(gym)!; expect(placesOf(sample(), home.id)).toEqual([]); expect(placesOf(f, home.id)).toEqual(['usual', 'At a gym', 'Outdoors']); expect(placesOf({ ...f, profile: { ...f.profile, onHold: true } }, home.id)).toEqual([]);
     expect([now.id, now.date, now.time, now.name]).toEqual([home.id, home.date, home.time, home.name]); expect(now.moves.map((m) => m.id)).toContain('bent-over-row'); expect(placeOf(gym, home.id)).toBe('At a gym'); expect(now.moves[0].sets[0].load).toBeGreaterThan(0);
     expect(sayPlace(f, home.id, 'At a gym')).toBe('Now at a gym. 3 of 5 movements change. Still today, 7:30 AM.'); expect(sayPlace(gym, home.id, 'usual')).toMatch(/^Now at home\./);
     const less = edit(gym, home.id, (x) => setSets(x, home.id, now.moves[1].key, now.moves[1].sets.slice(0, 1))), back = goTo(less, home.id, 'usual'); expect(todays(back)).toEqual(home); expect(todays(goTo(back, home.id, 'At a gym'))!.moves[1].sets).toHaveLength(1);
     const short = goTo(setMode(f, home.id, 'short'), home.id, 'Outdoors'); expect(modeOf(short, home.id)).toBe('short'); expect(todays(short)!.moves).toHaveLength(3); expect(todays(setMode(goTo(short, home.id, 'usual'), home.id, 'plan'))).toEqual(home);
     expect(kinds(gym).find((x) => x.name === home.name)!.moves.map((m) => m.id)).toEqual(home.moves.map((m) => m.id));
+  });
+  test('a lighter day stays lighter in every place, keeps what was changed in each, and so does a copy of it', () => {
+    const list = (sets: number, ids: string[]) => ids.map((id) => ({ id, sets, amount: 10, unit: 'reps' as const })), homeIds = ['sit-to-stand', 'wall-push-up', 'hip-hinge'], gymIds = ['goblet-squat', 'floor-press', 'bent-over-row'];
+    const made = fromFirst(sample(), { name: 'Sam', planName: 'Full body', minutes: 30, days: ['wed', 'fri'], units: 'lb', onHold: false, moves: list(3, homeIds), place: 'Home', places: [{ name: 'Gym', moves: list(3, gymIds) }, { name: 'Outdoors', moves: list(3, ['step-up', 'hip-hinge']) }],
+      turns: [{ planName: 'Full body', minutes: 30, moves: list(3, homeIds) }, { planName: 'Lighter full body', minutes: 20, moves: list(2, homeIds), places: [{ name: 'Gym', moves: list(2, gymIds) }] }] });
+    const on = (f: Facts, id: string) => f.workouts.find((w) => w.id === id)!, full = made.workouts.find((w) => w.name === 'Full body')!, easy = made.workouts.find((w) => w.name === 'Lighter full body')!, sets = (w: Workout) => w.moves.map((m) => m.sets.length);
+    // Its own list comes first, and a day without one still uses the shared list.
+    expect(placesOf(made, easy.id)).toEqual(['usual', 'Gym']); expect(placesOf(made, full.id)).toEqual(['usual', 'Gym', 'Outdoors']);
+    const gym = goTo(made, easy.id, 'Gym'), there = on(gym, easy.id); expect(there.moves.map((m) => m.id)).toEqual(gymIds); expect(sets(there)).toEqual([2, 2, 2]); expect(there.minutes).toBe(20); expect(sets(on(goTo(made, full.id, 'Gym'), full.id))).toEqual([3, 3, 3]);
+    // A change made in each place waits there.
+    const less = edit(gym, easy.id, (x) => setSets(x, easy.id, there.moves[0].key, there.moves[0].sets.slice(0, 1))), home = goTo(less, easy.id, 'usual'); expect(on(home, easy.id)).toEqual(easy);
+    const fewer = edit(home, easy.id, (x) => setSets(x, easy.id, easy.moves[2].key, easy.moves[2].sets.slice(0, 1))), again = goTo(fewer, easy.id, 'Gym'); expect(sets(on(again, easy.id))).toEqual([1, 2, 2]); expect(sets(on(goTo(again, easy.id, 'usual'), easy.id))).toEqual([2, 2, 1]);
+    // Two more weeks, or one more on a free day, keep it too.
+    const more = addWeeks(made), copy = more.workouts.filter((w) => w.name === 'Lighter full body').at(-1)!; expect(copy.id).not.toBe(easy.id); expect(sets(on(goTo(more, copy.id, 'Gym'), copy.id))).toEqual([2, 2, 2]);
+    const one = addWorkout(made, kinds(made).find((x) => x.name === 'Lighter full body')!, addDays(TODAY, 1)), extra = one.workouts.at(-1)!; expect(sets(on(goTo(one, extra.id, 'Gym'), extra.id))).toEqual([2, 2, 2]);
   });
   test('another place never brings in something that does not suit them', () => {
     const f = screens.today.states!.places(screens.today.states!.sore(screens.today.states!.floor(sample()))); for (const at of ['At a gym', 'Outdoors']) { const w = todays(goTo(f, 'w1-full', at))!; expect(w.moves.length).toBeGreaterThan(2); expect(unfit(f, w)).toEqual([]); }
