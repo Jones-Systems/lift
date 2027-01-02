@@ -35,7 +35,9 @@ and plan details. The instructions require grounded facts and forbid plan change
 No plan-writing tools are available. A missing, rejected or oversized lookup
 returns an inability to check, and conversation continues.
 
-Lift screens both rolling transcripts using the same coach rules as text.
+Lift screens what the person says with the same two wording checks as text. Its
+own speech gets the coach rules alone, because the wider check misreads cues
+such as "Keep your chest up and squeeze".
 On detection, wake the pending phone request, mute both tracks on the device
 and speak the exact fixed text locally. Keep it on screen through teardown.
 An explicit resume referencing that warning permits another question.

@@ -340,6 +340,7 @@ test('a fixed safety reply is handed over even when the model or the ledger fail
     ['model named the warning', 'delivered', f => {
       f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
     }],
+    ['model coached instead', 'delivered', () => {}],
     ['check fails', 'not_consumed', f => {
       f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
       f.hooks.step = point => { if (point.startsWith('before check')) throw new Error('synthetic ledger failure'); };
@@ -364,6 +365,15 @@ test('a fixed safety reply is handed over even when the model or the ledger fail
     assert.deepEqual([read.outcome.kind, read.accounting, read.review?.reply], ['succeeded', 'settled', stop], label);
     assert.equal(earlier.metrics().coach_messages.settled, accounting === 'delivered' ? 1 : 0, label);
   }
+  // A model that never answers is abandoned well before the turn's deadline, and the warning is free.
+  const stuck = fixture(t, { cap: 5, limits: wide, deadlineMs: 2000 });
+  stuck.script.transcribe = () => ({ kind: 'succeeded', value: spoken });
+  stuck.gates.complete = new Promise<void>(() => {});
+  const late = createStandardWireCodec(wide).decodeResult(await (await stuck.send('key-safety-slow')).text());
+  assert.deepEqual([late.outcome.kind, late.accounting, late.review?.reply], ['succeeded', 'not_consumed', stop]);
+  assert.deepEqual(stuck.metrics().coach_messages, { limit: 5, settled: 0, reserved: 0, unknown: 0, remaining: 5 });
+  const again = createStandardWireCodec(wide).decodeResult(await (await stuck.send('key-safety-slow')).text());
+  assert.deepEqual(again.outcome, { kind: 'not_dispatched', reason: 'usage_replay_not_charged' });
   // A streaming check can fail after the wire accounting was chosen. Keep sending but never charge.
   for (const check of [2, 3]) {
     const late = fixture(t, { cap: 5, limits: wide });

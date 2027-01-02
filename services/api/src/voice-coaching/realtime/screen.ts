@@ -1,4 +1,5 @@
-import { safetyWarning } from '../../coach/rules.js';
+import { personWarning } from '../../coach/person-warning.js';
+import { mostUrgent, safetyWarnings, type SafetyWarning } from '../../coach/rules.js';
 import type { CoachingRequestScope } from '../contracts.js';
 import { createGroundedCompletionPreparation } from '../grounded-preparation.js';
 
@@ -35,14 +36,14 @@ export class LiveScreen {
   outputThrough = 0;
   private delegationComplete = false;
   private outputBoundaryMs = Infinity;
-  private active: { id: string; priority: number; reply: string } | null = null;
+  private active: (SafetyWarning & { id: string }) | null = null;
 
   get warning() {
     return this.active && { id: this.active.id, reply: this.active.reply };
   }
 
   get hasEmergency() {
-    return this.active?.priority === 3;
+    return this.active?.urgency === 'emergency';
   }
 
   finishInput() {
@@ -68,9 +69,11 @@ export class LiveScreen {
     }
     const text = this[speaker] + delta;
     this[speaker] = text.slice(-8192);
-    const warning = safetyWarning(text);
-    if (!warning || (this.active && warning.priority <= this.active.priority)) return false;
-    this.active = { id, ...warning };
+    // The wider check misreads coaching cues, so only the person's own words go through it.
+    const heard = speaker === 'input' ? personWarning(text, text.slice(-delta.length - 1000)) : mostUrgent(safetyWarnings(text));
+    const warning = mostUrgent([this.active, heard && { ...heard, id }]);
+    if (warning === this.active) return false;
+    this.active = warning;
     return true;
   }
 

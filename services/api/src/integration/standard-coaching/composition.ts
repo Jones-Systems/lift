@@ -10,7 +10,7 @@ import { standardTurnMaxDeadlineMs, usesServerLedger } from './usage-binding.js'
 
 type ControllerBindings = Parameters<typeof createStandardTurnController>[0];
 type GroundingBinding = NonNullable<Parameters<typeof createGroundedCompletionPreparation>[0]>;
-export type StandardCoachingTurnBindings = Omit<ControllerBindings, 'prepareCompletion' | 'canDeliver'> & Readonly<{
+export type StandardCoachingTurnBindings = Omit<ControllerBindings, 'prepareCompletion' | 'canDeliver' | 'warningWaitMs'> & Readonly<{
   grounding: Omit<GroundingBinding, 'scope'>;
   /** Synchronously checks this turn's authorization, resource/context revisions and disclosure permission.
    * Capture trusted state in the factory; do not call the supplied scope.assertCurrent from this guard. */
@@ -85,6 +85,8 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           const prepareCompletion = createGroundedCompletionPreparation({ ...bindings.grounding, scope: receivedScope });
           const controller = createStandardTurnController({ provider: bindings.provider, usage: bindings.usage, trusted: bindings.trusted,
             ...(ledger ? { canDeliver } : {}),
+            // Leaves most of the deadline for a warning to be spoken and sent.
+            warningWaitMs: Math.min(4000, deadlineMs / 4),
             ...(bindings.policy ? { policy: bindings.policy } : {}),
             ...(bindings.observeStages ? { observeStages: bindings.observeStages } : {}),
             ...(prepareCompletion ? { prepareCompletion } : {}),

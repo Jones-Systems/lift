@@ -10,7 +10,8 @@ import { coachEditRequest, coachHistoryQuery, coachTurn, coachTurnRequest, coach
 import { openQuestion, type CoachCompletionPort } from './providers.js';
 import { propose } from './proposals.js';
 import { followUp } from './follow-up.js';
-import { answerQuestion, safetyReply, sorenessGuidance } from './rules.js';
+import { personWarning } from './person-warning.js';
+import { answerQuestion, sorenessGuidance } from './rules.js';
 import { history, saveTurn } from './storage.js';
 
 export type CoachRouteBindings<E extends Env> = CoachBindings & Readonly<{
@@ -41,8 +42,8 @@ export function mountCoachRoutes<E extends Env>(app: Hono<E>, bindings: CoachRou
   };
 
   async function respond(accountId: string, input: CoachTurnRequest, now: number) {
-    const hold = safetyReply(input.message);
-    if (hold) return { engine: 'rules', reply: hold, safetyHold: true, proposal: null };
+    const hold = personWarning(input.message);
+    if (hold) return { engine: 'rules', reply: hold.reply, safetyHold: true, proposal: null };
     const guidance = sorenessGuidance(input.message);
     if (guidance) return { engine: 'rules', reply: guidance, safetyHold: false, proposal: null };
     const context = readCoachContext(domain, accountId, input, now, bindings.listExercises);
