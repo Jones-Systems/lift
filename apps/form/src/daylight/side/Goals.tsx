@@ -7,7 +7,7 @@ import { nameOf, pause, resume } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { addFelt, answerOf, canOffer, canTry, checkedIn, dropGoal, dueGoals, everything, feelName, feels, feltOf, keptOf, nextCheckIn, partsOf, pickGoal, placeName, places, putAt, soreNow, thingOf, upToThem, useLearn, worrying, type Answer, type Feel, type Felt, type Kept, type Place, type Thing } from '../../whole/areas/learn/data';
-import { Button, Field, Icon, Tap, Txt } from '../../whole/kit';
+import { Field, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
@@ -15,6 +15,7 @@ import { movementById } from '../../movements/data/movements';
 import { Aside } from './Aside';
 import { Choices, Facing, Says } from './Facing';
 import { Flow, Line, Part, Steady, Top, Word, Words } from './parts';
+import { Button } from './Press';
 import { Split } from './Split';
 import { useSeam } from './Stand';
 import { k as n, sizes, tone } from './tokens';
@@ -77,13 +78,13 @@ function ThenNow({ was, feel, place }: { was: Felt; feel?: Feel; place?: Place }
 }
 function Ask({ testID, title, hint, move, was, place, where, next, onNext, onSkip, onHurts }: { testID: string; title: string; hint: string; move: string; was?: Felt; /** Where a goal is now. Missing for a movement. */ place?: Place; where?: string; next: string; onNext: (a: Answer) => void; onSkip?: () => void; onHurts: () => void }) {
   const { go } = useForm(), styles = useStyles(), { roomy } = useLook(), [feel, setFeel] = useState<Feel>(), [at, setAt] = useState<Place | undefined>(was ? place : undefined), [words, setWords] = useState(''), [noting, setNoting] = useState(false), worry = worrying(words), ready = was ? !!feel : place ? !!at : !!words.trim();
-  return <Moment testID={testID} title={title} where={where} foot={<View style={styles.foot}>{was && !roomy ? <ThenNow was={was} feel={feel} /> : null}<Button testID="ask-next" label={next} disabled={!ready} onPress={() => onNext({ feel, place: place ? at : undefined, words })} /></View>}>
+  return <Moment testID={testID} title={title} where={where} foot={<View style={styles.foot}>{was && !roomy ? <ThenNow was={was} feel={feel} /> : null}<View style={styles.ways}>{/* Always in sight, never under the cards. */}<Steady to={n.big}><Word testID="ask-hurts" tone="stop" label="It hurts" onPress={onHurts} />{onSkip ? <Word testID="ask-skip" label="Skip" spoken="Skip this one" onPress={onSkip} /> : null}</Steady><View style={styles.grow}><Button testID="ask-next" label={next} disabled={!ready} onPress={() => onNext({ feel, place: place ? at : undefined, words })} /></View></View></View>}>
     <Split wide testID={testID} who={{ id: move }} mirror tint={tone.move}><Txt>{hint}</Txt>
       {was ? <View style={styles.under}><Txt role="meta" tone="soft">Next to last time</Txt><Choices testID="feel" label="How it feels" options={feels} value={feel ? [feel] : []} onPick={setFeel} /></View> : null}
       {place ? <View style={styles.under}><Txt role="meta" tone="soft">{was ? 'And now it’s' : 'How is it now?'}</Txt><Choices testID="place" label="Where it is now" options={places} value={at ? [at] : []} onPick={setAt} /></View> : null}
       {noting || (!was && !place) ? <Field label="In your words" testID="ask-words" multiline value={words} onChangeText={setWords} placeholder="Like “no hands this time”" /> : <Word icon="pencil" testID="ask-note" label="Add a note" onPress={() => setNoting(true)} />}
       {worry ? <><Txt tone="care">Leave this one alone until you know more. Form can’t tell what is behind it.</Txt><Word label="When to get help" onPress={() => go('get-help')} /></> : null}
-      <Word testID="ask-hurts" tone="stop" label="It hurts" onPress={onHurts} />{onSkip ? <Word testID="ask-skip" tone="soft" label="Skip" spoken="Skip this one" onPress={onSkip} /> : null}</Split></Moment>;
+      </Split></Moment>;
 }
 /** The goals whose turn it is. `from: workout` keeps to the body parts trained today and holds the workout's clock. */
 export function CheckIn({ p }: { p: Params }) {
@@ -107,7 +108,7 @@ export function FeltPage({ p }: { p: Params }) {
     onNext={(a) => { const add = addFelt(kept, p.id, a), [now, ...rest] = add.felt!; keep({ felt: [{ ...now, date: day }, ...rest.filter((x) => !(x.of === p.id && x.date === day))] }); back(); say('Saved.'); }} />;
 }
 const useStyles = makeStyles(({ c }) => ({
-  page: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, end: { flex: 1, alignItems: 'flex-end' }, under: { marginTop: space.s12 }, below: { paddingTop: space.s20, gap: space.s24 }, field: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: tone.days, ...sizes.fieldEnd }, goal: { paddingVertical: space.s12, gap: space.s4 }, hair: { ...sizes.hairline, borderTopColor: tone.hair }, pair: { flexDirection: 'row' }, often: { justifyContent: 'space-between', alignItems: 'center' }, shrink: { flexShrink: 1 }, stack: { flexDirection: 'column', gap: space.s4 }, hero: { backgroundColor: tone.today, ...sizes.block, overflow: 'hidden' }, was: { paddingBottom: space.s8 },
+  page: { flex: 1, backgroundColor: c.page }, ways: { flexDirection: 'row', alignItems: 'center', gap: space.s16 }, grow: { flex: 1, minWidth: 0 }, end: { flex: 1, alignItems: 'flex-end' }, under: { marginTop: space.s12 }, below: { paddingTop: space.s20, gap: space.s24 }, field: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: tone.days, ...sizes.fieldEnd }, goal: { paddingVertical: space.s12, gap: space.s4 }, hair: { ...sizes.hairline, borderTopColor: tone.hair }, pair: { flexDirection: 'row' }, often: { justifyContent: 'space-between', alignItems: 'center' }, shrink: { flexShrink: 1 }, stack: { flexDirection: 'column', gap: space.s4 }, hero: { backgroundColor: tone.today, ...sizes.block, overflow: 'hidden' }, was: { paddingBottom: space.s8 },
   pick: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, pickName: { flex: 1, minWidth: 0, minHeight: size.button, justifyContent: 'center' }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 }, entry: { flexDirection: 'row', gap: space.s8, paddingVertical: space.s8 }, when: sizes.restWhen, bin: { ...sizes.step, alignItems: 'center', justifyContent: 'center' }, builds: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, build: { flex: 1, minWidth: 0, gap: space.s4 }, buildWide: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: space.s12 },
   close: { minHeight: size.target, paddingRight: space.s16, justifyContent: 'center' }, foot: { gap: space.s8 }, thenNow: { ...sizes.choice, overflow: 'hidden' }, cell: { flex: 1, paddingVertical: space.s8, paddingHorizontal: space.s12 }, cellWas: { backgroundColor: tone.days }, cellNow: { backgroundColor: tone.today }, told: { paddingVertical: space.s16, gap: space.s16 }, toldOne: { gap: space.s8 },
 }));

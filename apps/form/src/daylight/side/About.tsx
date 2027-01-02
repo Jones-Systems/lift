@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { aboutStart, hardWords, usualDays } from '../../whole/areas/people/about';
-import { Composer, Talking, Words as Editable } from '../../whole/areas/people/Composer';
+import { Talking, Words as Editable } from '../../whole/areas/people/Composer';
 import { goThroughWords, leaveOut } from '../../whole/areas/people/told';
 import { limitIds, limits, limitWord, sayLimit, soreSpots, takenOut, titlePlace, toldToAvoid, yourPlace, type LimitId, type LimitWord } from '../../whole/core/care';
 import { nameOf, plural } from '../../whole/core/facts';
@@ -15,6 +15,7 @@ import { useSpot } from '../../whole/place';
 import { forgetTalk } from './Coach';
 import { Index } from './Facing';
 import { Flow, Line, Top, Word, Words } from './parts';
+import { Writer } from './Press';
 import { useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
 
@@ -35,7 +36,7 @@ export function AboutYou() {
     : <><Line first testID="forget-talk" title="Clear our talk" onPress={() => { forgetTalk(coach); say('Your talk with Coach is cleared.'); }} />{kept.notes.length ? <Line testID="forget-all" tone="stop" title="Delete all your notes" sub="Workouts stay" onPress={() => change('Your notes are deleted. Workouts stay.', unsayAll)} /> : null}<Line testID="to-permissions" title="Microphone and permissions" onPress={() => go('permissions')} /></>;
   return <View testID="about-you" style={styles.page}><Top /><Flow testID="about-scroll"><View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={[styles.head, { paddingHorizontal: edge }]}><Txt role="pageTitle" accessibilityRole="header">{roomy ? 'What Coach knows' : 'What Coach knows about you'}</Txt>{roomy ? null : <Txt role="meta">Coach is an AI. It uses this, your plan and your sets. It never sees your group chats.</Txt>}{s.profile.onHold ? <Txt tone="care">Your workouts are on hold until a doctor says yes. Coach can’t change that.</Txt> : null}</View>
     <Index parts={parts} at={here} onPick={setAt} tint={tone.work} h={Math.max(k.askLeast, height - top - k.row - bottom - head - (here === 'told' ? k.foot : 0))}>{inside}</Index>
-    {here === 'told' ? <View style={[styles.add, { paddingHorizontal: edge }, roomy && styles.addTall]}>{talking ? <Talking testID="about" sample="My left knee likes a slow warm-up" sendLabel="Keep it" onSend={add} onClose={() => setTalking(false)} /> : <Composer testID="about" label="Add something" placeholder="Add something" value={words} onChange={setWords} onSend={add} />}</View> : null}</Flow></View>;
+    {here === 'told' ? <View style={[styles.add, { paddingHorizontal: edge }, roomy && styles.addTall]}>{talking ? <Talking testID="about" sample="My left knee likes a slow warm-up" sendLabel="Keep it" onSend={add} onClose={() => setTalking(false)} /> : <Writer testID="about" label="Add something" placeholder={roomy ? 'Add more' : 'Add something'} value={words} onChange={setWords} onSend={add} />}</View> : null}</Flow></View>;
 }
 /** One sentence, changed where it is read. It counts once they have finished with it. */
 function Sentence({ at, note, onDone }: { at: number; note: string; onDone: (text: string) => void }) { const [text, setText] = useState(note); return <Editable label={`Note ${at + 1}`} testID={`note-${at}`} value={text} onChange={setText} onBlur={() => { if (text.trim() !== note) onDone(text.trim()); }} />; }

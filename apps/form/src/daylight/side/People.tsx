@@ -17,6 +17,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { Facing } from './Facing';
 import { Flow, Line, Part, sayLast, Steady, Top, Word, Words } from './parts';
+import { Writer } from './Press';
 import { useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
 
@@ -68,7 +69,7 @@ function Chat({ group, side, pad, children }: { group: GroupOf; /** How far in t
     <ScrollView ref={scroll} testID="chat" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={[styles.grow, { marginLeft: side }]} contentContainerStyle={[styles.room, { paddingLeft: pad, paddingRight: edge }]} onContentSizeChange={() => { if (tops.length !== seen.current) scroll.current?.scrollToEnd({ animated: seen.current > 0 && !calm }); seen.current = tops.length; }}>
       {tops.length ? tops.map((m, i) => { const replies = list.filter((x) => x.to === m.id), open = all.includes(m.id) || replies.length <= 2 || replies.some((x) => x.time === 'Now'); return <View key={m.id}>{i && tops[i - 1].day === m.day ? null : <Txt role="caption" tone="soft" style={styles.day}>{sayDay(m.day)}</Txt>}{one(m, false)}{(open ? replies : replies.slice(0, 1)).map((x) => one(x, true))}{open ? null : <Word testID="more-replies" label={plural(replies.length - 1, 'more reply', 'more replies')} onPress={() => setAll([...all, m.id])} style={styles.reply} />}</View>; })
         : <View style={styles.none}><Txt role="sectionTitle">Say hello</Txt><Txt>Nobody has written yet.</Txt></View>}</ScrollView></View>
-    <View style={[styles.foot, { paddingHorizontal: edge, paddingBottom: bottom - space.s12 }]}>{to ? <Composer key={to.id} testID="reply" focus label={`Reply to ${to.from}`} value={answer!.words} onChange={(text) => setAnswer({ to: to.id, words: text })} onSend={(text) => send(text, to.id)} leading={<IconButton bare icon="x" label="Stop replying" testID="reply-stop" onPress={() => setAnswer(null)} />} />
+    <View style={[styles.foot, { paddingHorizontal: edge, paddingBottom: bottom - space.s12 }]}>{to ? <Writer key={to.id} testID="reply" focus label={`Reply to ${to.from}`} value={answer!.words} onChange={(text) => setAnswer({ to: to.id, words: text })} onSend={(text) => send(text, to.id)} leading={<IconButton bare icon="x" label="Stop replying" testID="reply-stop" onPress={() => setAnswer(null)} />} />
       : talking ? <Talking testID="group" sample="Nice work, see you Friday" onSend={(text) => send(text)} onClose={() => setTalking(false)} />
       : <Composer testID="group" label={`Message ${group.name}`} placeholder="Message" value={words} onChange={setWords} onSend={(text) => send(text)} onTalk={() => setTalking(true)} />}</View></View>;
 }

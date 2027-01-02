@@ -5,11 +5,12 @@ import { addDays, monday, shortDay, TODAY } from '../../whole/core/dates';
 import { plural, workoutOn } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { DayId, Facts } from '../../whole/core/types';
-import { Button, Icon, SheetBody, Tap, Txt } from '../../whole/kit';
+import { Icon, SheetBody, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { chart } from '../shared/tokens';
 import { dayName, heavyDays, sayDays, setDays, setHeavy, setUsualMinutes, trainingDays, usualMinutes } from '../words/facts';
 import { Dial, Steady, Word } from './parts';
+import { Button } from './Press';
 import { k, sizes, tone } from './tokens';
 
 const ids: readonly DayId[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], LEAST = 10, MOST = 90;

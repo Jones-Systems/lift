@@ -59,7 +59,7 @@ export function Top({ title, children, end }: { title?: string; children?: React
 /** A quiet word that does something. */
 export function Word({ label, icon, onPress, testID, tone = 'action', spoken, style, disabled, strong = true }: { label: string; icon?: IconName; onPress: () => void; testID?: string; tone?: 'action' | 'ink' | 'soft' | 'stop'; spoken?: string; style?: StyleProp<ViewStyle>; disabled?: boolean; strong?: boolean }) {
   const styles = useStyles();
-  return <Tap testID={testID} label={spoken ?? label} onPress={onPress} disabled={disabled} style={[styles.word, disabled && sizes.faint, style]}>{icon ? <Icon name={icon} tone={tone} box={size.iconSmall} /> : null}<Txt role={strong ? 'bodyStrong' : 'body'} tone={tone} style={styles.shrink}>{label}</Txt></Tap>;
+  return <Tap testID={testID} label={spoken ?? label} onPress={onPress} disabled={disabled} style={[styles.word, style]}>{icon ? <Icon name={icon} tone={tone} box={size.iconSmall} /> : null}<Txt role={strong ? 'bodyStrong' : 'body'} tone={disabled ? 'soft' : tone} style={styles.shrink}>{label}</Txt></Tap>;
 }
 /** Words in a row where one is on, marked by a short line under it. */
 export function Words<T extends string>({ options, value, onChange, label, testID, style }: { options: readonly { id: T; label: string }[]; value: T | null; onChange: (id: T) => void; label: string; testID?: string; style?: StyleProp<ViewStyle> }) {
@@ -87,14 +87,14 @@ export const SideRow = ({ children, style }: { children: ReactNode; style?: Styl
 export function Dial({ value, unit, less, more, lessOff, onType, testID, label, style, small }: { value: string; unit: string; less: () => void; more: () => void; lessOff?: boolean; onType?: () => void; testID: string; label: string; style?: StyleProp<ViewStyle>; small?: boolean }) {
   const styles = useStyles(), { narrow, roomy, short } = useLook(), number = <><Big as={narrow || small ? sizes.dialNarrow : sizes.dial} cap={short ? 1.1 : k.big} numberOfLines={1} testID={testID}>{value}</Big><Steady to={short ? 1 : k.chrome}><Txt role="caption" tone="soft" numberOfLines={1} style={styles.unit}>{unit}</Txt></Steady></>;
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'increment' ? more : less)()} style={[styles.dial, roomy && styles.dialTall, style]}>
-    <Tap testID={`${testID}-down`} label={`Less, ${label}`} disabled={lessOff} onPress={less} down={styles.down} style={[styles.step, lessOff && sizes.faint]}><Icon name="minus" /></Tap>
+    <Tap testID={`${testID}-down`} label={`Less, ${label}`} disabled={lessOff} onPress={less} down={styles.down} style={styles.step}><Icon name="minus" tone={lessOff ? 'soft' : 'ink'} /></Tap>
     {onType ? <Tap testID={`${testID}-type`} label={`${value} ${unit}. Type it`} onPress={onType} style={styles.number}>{number}</Tap> : <View style={styles.number}>{number}</View>}
     <Tap testID={`${testID}-up`} label={`More, ${label}`} onPress={more} down={styles.down} style={styles.step}><Icon name="plus" /></Tap></View>;
 }
 /** Everything a page scrolls, clear of the bar. */
 export function Flow({ children, testID, inside, foot }: { children: ReactNode; /** Something is pinned above the menu. */ foot?: boolean; testID?: string; inside?: StyleProp<ViewStyle> }) { const { bottom } = useSpot(); return <ScrollView testID={testID} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[{ paddingBottom: bottom + (foot ? k.foot : 0) }, inside]}>{children}</ScrollView>; }
 /** What to do on this page, always in reach above the menu. */
-export function Foot({ children }: { children: ReactNode }) { const styles = useStyles(), { bottom } = useSpot(), { edge } = useSeam(); return <View testID="foot" style={[styles.foot, { bottom: bottom - space.s24, paddingHorizontal: edge }]}>{children}</View>; }
+export function Foot({ children }: { children: ReactNode }) { const styles = useStyles(), { bottom, place } = useSpot(), { edge } = useSeam(), cover = place === 'cover'; return <View testID="foot" style={[styles.foot, { bottom: cover ? 0 : bottom - space.s24, paddingBottom: cover ? bottom : 0, paddingHorizontal: edge }]}>{children}</View>; }
 export const between = (list: ReactNode[], by: ReactNode) => list.map((x, i) => <Fragment key={i}>{i ? by : null}{x}</Fragment>);
 export function useLater(run: () => void, when: number | null) { useEffect(() => { if (when === null) return undefined; const timer = setTimeout(run, when); return () => clearTimeout(timer); }, [when]); } // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -17,7 +17,7 @@ import { useTraining, useTurns, type Training } from '../shared/useTraining';
 import { lifeFor } from '../shared/training/life';
 import { useCues } from '../shared/training/useCues';
 import { Captions, Over, Talk, useWalkThrough } from '../stage/Live';
-import { CueList } from './Cues';
+import { CueList, OneCue } from './Cues';
 import { fitIn } from './fit';
 import { Amounts } from './Pair';
 import { Big, fitted, Line, Log, PartNames, partsOf, Steady, Ticks, Top, Word } from './parts';
@@ -79,6 +79,7 @@ function Doing({ t }: { t: Training }) {
           {misfit ? <View style={styles.misfit}><Txt tone="care">{`${misfit}.`}</Txt><Word testID="swap-misfit" icon="repeat" label="Swap it" onPress={() => go('change', { part: 'swap' })} /></View> : answer.is === 'help' && answer.help ? <Txt tone="care" style={styles.under}>{answer.help}</Txt> : null}
           <Tap testID="peek" label={`Every cue. ${cues[0]?.text ?? ''}`} onPress={turns.showCues} style={styles.peek}>{((short && roomy) || h < 150 ? [] : cues.slice(0, misfit ? 1 : most)).map((x) => <Txt key={x.text}>{x.text}</Txt>)}</Tap></Steady></Arrive>
           {life ? <View pointerEvents="none" style={lies ? [styles.words, other] : [styles.atFoot, words]}>{life}</View> : null}</>
+        : roomy && short && coach.on ? <View testID="cues" style={[styles.close, { left: edge + side + gap, right: edge }]}><Steady to={1.2}><Txt role="sectionTitle" accessibilityRole="header">{name}</Txt><OneCue id={m.id} lit={coach.walk?.cue ?? undefined} /></Steady></View>
         : <><View style={[styles.beside, { left: edge + side + gap, right: edge, height: side, top: space.s8 }]}><Steady to={short ? 1.2 : k.cue}><Txt role={short && roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{name}</Txt><PartNames id={m.id} show={roomy ? 'short' : 'all'} /></Steady></View>
           <Arrive key={`${m.key}-cues`} side={seam / 2} rise={0} style={[styles.scroll, { top: side + space.s16 }]}><ScrollView testID="cues" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: edge, paddingBottom: space.s24 }}>
             <CueList id={m.id} lit={coach.walk?.cue ?? undefined} />
@@ -124,7 +125,7 @@ function Rest({ t, h, lies }: { t: Training; h: number; lies: boolean }) {
 const useStyles = makeStyles(({ c, short }) => ({
   page: { flex: 1, backgroundColor: c.page }, grow: { flex: 1, minWidth: 0 }, time: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.target, paddingRight: space.s16 }, stops: { flexDirection: 'row', ...sizes.stops }, stop: { ...sizes.stop, backgroundColor: c.ink },
   track: { height: k.track, flexDirection: 'row', ...sizes.groupGap }, group: { flexBasis: 0, flexDirection: 'row', alignItems: 'center', ...sizes.markGap, height: k.track - space.s4 }, mark: { flex: 1, ...sizes.mark, backgroundColor: tone.hair }, markDone: { backgroundColor: c.action }, markNow: { backgroundColor: c.ink },
-  words: { position: 'absolute', top: space.s8 }, under: { marginTop: space.s8 }, misfit: { marginTop: space.s8 }, peek: { marginTop: space.s12, gap: space.s12 }, atFoot: { position: 'absolute', bottom: space.s8 }, beside: { position: 'absolute', justifyContent: 'center' }, scroll: { position: 'absolute', left: 0, right: 0, bottom: 0 }, log: { marginTop: space.s8 },
+  words: { position: 'absolute', top: space.s8 }, under: { marginTop: space.s8 }, misfit: { marginTop: space.s8 }, peek: { marginTop: space.s12, gap: space.s12 }, atFoot: { position: 'absolute', bottom: space.s8 }, beside: { position: 'absolute', justifyContent: 'center' }, close: { position: 'absolute', top: space.s4, bottom: 0 }, scroll: { position: 'absolute', left: 0, right: 0, bottom: 0 }, log: { marginTop: space.s8 },
   foot: { gap: space.s12, backgroundColor: c.page, paddingTop: space.s12 }, controls: { gap: short ? space.s8 : space.s12 }, row: { flexDirection: 'row', alignItems: 'center' }, two: { flexDirection: 'row', gap: space.s12 }, tight: { minHeight: size.target },
   more: { flexDirection: 'row', gap: space.s20 }, logged: { paddingBottom: space.s8 }, cueNext: { marginTop: space.s12 }, fix: { position: 'absolute', bottom: space.s16, left: 0, right: 0 }, card: { marginTop: short ? space.s4 : space.s16 }, pages: { flexDirection: 'row', alignItems: 'center', marginLeft: -space.s12 }, dots: { flexDirection: 'row', gap: space.s8 }, dot: { ...sizes.dotPage, backgroundColor: tone.hair }, dotOn: { backgroundColor: c.ink },
 }));

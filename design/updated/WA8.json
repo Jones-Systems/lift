@@ -18,7 +18,9 @@
     "The Workout button is level with the others and opens its own page. It never starts anything by itself.",
     "Coach rises from the menu. What you said, and how things were, are on one side. What is new is on the other.",
     "A group has its people on one side and what they say on the other.",
-    "Goals, settings, reminders, membership and health numbers are two columns without the person.",
+    "When something is sore, what was planned stands beside what it becomes. For help, the call button stands beside what to do.",
+    "A trainer’s idea stands beside your plan, and you say yes or no.",
+    "Goals, settings, reminders, membership, group settings and health numbers are two columns without the person.",
     "Every movement, and your week by body part, open beside a list you can tap.",
     "A short warm-up comes before the first set, and one tap skips it."
   ],
@@ -208,12 +210,40 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=group"
     },
     {
+      "title": "What your group sees",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=group-manage"
+    },
+    {
+      "title": "Start or join a group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=find-group"
+    },
+    {
+      "title": "A trainer or therapist",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=trainer"
+    },
+    {
+      "title": "What a trainer suggests",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=trainer&state=on"
+    },
+    {
       "title": "More",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=more"
     },
     {
       "title": "Body and health",
       "path": "?gallery=1&page=daylight&chrome=0&v=side&at=body"
+    },
+    {
+      "title": "Something is sore",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=sore"
+    },
+    {
+      "title": "When to get help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=get-help"
+    },
+    {
+      "title": "Get help now",
+      "path": "?gallery=1&page=daylight&chrome=0&v=side&at=get-help&sign=heart"
     },
     {
       "title": "Health numbers",

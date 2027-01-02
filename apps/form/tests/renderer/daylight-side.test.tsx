@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
 import { side } from '../../src/daylight/side';
+import { Help } from '../../src/daylight/side/Care';
 import { fitIn } from '../../src/daylight/side/fit';
 import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
+import { Help as SharedHelp } from '../../src/whole/areas/body/Help';
+import { signs } from '../../src/whole/areas/body/signs';
 import { fits } from '../../src/whole/core/care';
 import { countSets, todays } from '../../src/whole/core/facts';
 import { sample } from '../../src/whole/core/sample';
@@ -79,13 +82,38 @@ test('every movement fits its field on a small and a large phone', () => {
   for (const [w, h, seam] of [[402, 540, 197], [320, 340, 141]] as const) for (const m of movements) { const fit = fitIn(m.id, w, h, seam); expect(fit.spot.scale).toBeGreaterThan(0.2); expect(fit.field.x + fit.field.w).toBeLessThanOrEqual(w); expect(fit.top).toBeGreaterThan(-4); }
 });
 
+/** Every word on the screen, one piece at a time. */
+const wordsOf = (node: unknown): string[] => { if (node === null || node === undefined || typeof node === 'boolean') return []; if (typeof node === 'string') return [node]; if (Array.isArray(node)) return node.flatMap(wordsOf); const kids = (node as { children?: unknown[] | null }).children ?? []; return kids.every((x) => typeof x === 'string') && kids.length ? [kids.join('')] : kids.flatMap(wordsOf); };
+describe('safety words', () => {
+  test.each([undefined, ...signs.map((x) => x.id)])('getting help says everything the shared page says: %s', async (sign) => {
+    const show = (Component: typeof Help) => render(<Host version={{ ...side, screens: { ...side.screens, 'get-help': { ...screens['get-help'], Component } } }} start={() => launch('get-help', undefined, false, sign ? { sign } : {})} />);
+    Object.assign(screens, { 'get-help': { ...screens['get-help'], Component: SharedHelp } }); await show(SharedHelp); const theirs = wordsOf(screen.toJSON()); await cleanup();
+    Object.assign(screens, side.screens); await show(Help); const ours = wordsOf(screen.toJSON());
+    expect(theirs.filter((x) => x.trim().length > 1).filter((x) => !ours.includes(x))).toEqual([]); expect(screen.getByTestId(sign ? 'help-now' : 'get-help')).toBeTruthy();
+  });
+  test('chest pain puts workouts away and says what to do', async () => { await open('get-help'); await press('happening'); expect(screen.getByTestId('call')).toBeTruthy(); await press('put-away'); expect(screen.getByText('Your workouts are put away')).toBeTruthy(); await press('to-hold'); expect(screen.getByTestId('hold')).toBeTruthy(); });
+  test('a sign that cannot wait goes from a sore place to getting help', async () => { await open('sore'); await press('by-name'); await press('place-chest'); await press('sore-next'); await press('sign-chest'); expect(screen.getByText('Get help')).toBeTruthy(); await press('sore-next'); expect(screen.getByTestId('help-now')).toBeTruthy(); expect(screen.getByText('Your workouts are put away')).toBeTruthy(); });
+  test('a sore knee changes today, and Undo puts it back', async () => {
+    await open('sore'); expect(screen.getByTestId('sore-next').props.accessibilityState?.disabled ?? screen.getByTestId('sore-next').props['aria-disabled']).toBe(true);
+    await press('by-name'); await press('place-knee'); await press('sore-next'); await press('side-left'); await press('feel-hurts'); await press('sore-next'); expect(screen.getAllByText('Planned').length).toBeGreaterThan(0); await press('sore-next'); expect(screen.getByText('Today goes easy on your left knee.')).toBeTruthy(); await press('undo'); expect(screen.getByTestId('today')).toBeTruthy();
+  });
+  test('in a workout it stops first, and the set can go on', async () => { await open('change', undefined); await press('hurts'); expect(screen.getByText('Put the weight down. Your place is kept.')).toBeTruthy(); await press('by-name'); await press('place-knee'); await press('sore-next'); await press('feel-sore'); await press('sore-next'); await press('now-skip'); await press('sore-next'); expect(screen.getByTestId('workout')).toBeTruthy(); });
+});
+describe('the pages behind your people', () => {
+  test('what a group sees changes as you turn it off', async () => { await open('group-manage'); const was = screen.getByTestId('as-they-see').props.accessibilityLabel; await press('sees-week'); expect(screen.getByTestId('as-they-see').props.accessibilityLabel).not.toBe(was); await press('mute'); expect(screen.getByText('Quiet')).toBeTruthy(); await press('leave-group'); expect(screen.getByTestId('people')).toBeTruthy(); });
+  test('a group can be started, and a wrong code says so', async () => { await open('find-group'); await fireEvent.changeText(screen.getByTestId('group-code'), 'nope'); await press('group-look'); expect(screen.getByText(/No group has that code/)).toBeTruthy(); await fireEvent.changeText(screen.getByTestId('group-name'), 'Lunch lifters'); await press('group-make'); expect(screen.getByTestId('group')).toBeTruthy(); expect(screen.getByText('Lunch lifters')).toBeTruthy(); });
+  test('a trainer is asked in, suggests, and can be stopped', async () => {
+    await open('trainer'); await press('pro-link'); await press('pro-opens'); await press('use-steady'); expect(screen.queryByTestId('idea-steady')).toBeNull(); await press('leave-bridge'); await fireEvent.changeText(screen.getByTestId('pro-input'), 'They felt good'); await press('pro-send'); expect(screen.getByText('They felt good')).toBeTruthy(); await press('pro-end'); expect(screen.getByText('Dana can’t see anything now')).toBeTruthy();
+  });
+});
+
 describe('the pages around the workout', () => {
   test('a warm-up comes before the first set, and one tap skips it', async () => {
     await open('workout'); expect(screen.getByTestId('warm-up')).toBeTruthy(); await press('warm-next'); await press('warm-skip'); expect(screen.queryByTestId('warm-up')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy();
   });
   test('Coach makes today 50 minutes, shows both lengths, and puts it back', async () => {
     await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'make it 50 minutes'); await press('coach-send');
-    expect(screen.getByTestId('coach-said')).toBeTruthy(); const changed = within(screen.getByTestId('notice')); expect(changed.getByText('35')).toBeTruthy(); expect(changed.getByText('50 min')).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back as it was.')).toBeTruthy(); await press('sheet-close'); expect(screen.getByText('Done by 10:16 AM')).toBeTruthy();
+    expect(screen.getByTestId('coach-said')).toBeTruthy(); const changed = within(screen.getByTestId('notice')); expect(changed.getByText('35')).toBeTruthy(); expect(changed.getByText('50 min')).toBeTruthy(); expect(changed.getByText('19 sets')).toBeTruthy(); await press('undo'); expect(screen.getByText('Put back as it was.')).toBeTruthy(); await press('sheet-close'); expect(screen.getByText('Done by 10:16 AM')).toBeTruthy();
   });
   test('the menu stays in reach while Coach is open, and Coach closes from it', async () => { await open(); await press('coach-button'); expect(screen.getByTestId('coach')).toBeTruthy(); await press('coach-button'); expect(screen.queryByTestId('coach')).toBeNull(); await press('coach-button'); await press('tab-plan'); expect(screen.queryByTestId('coach')).toBeNull(); expect(screen.getByTestId('plan')).toBeTruthy(); });
   test('chest pain said to Coach opens a way to get help', async () => { await open(); await press('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), 'I have chest pain'); await press('coach-send'); expect(screen.getByTestId('coach-stop')).toBeTruthy(); await press('coach-link-get-help'); expect(screen.queryByTestId('coach-stop')).toBeNull(); });

@@ -7,7 +7,7 @@ import { differences, type Changed } from '../../whole/areas/people/changed';
 import { answer, opening, sampleWords, type Answer, type Where } from '../../whole/areas/people/coachTalk';
 import { Composer, Talking } from '../../whole/areas/people/Composer';
 import { LogCard } from '../../whole/areas/people/LogCard';
-import { pause } from '../../whole/core/facts';
+import { pause, plural } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import { Arrive, Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
@@ -52,7 +52,7 @@ export function Coach({ above }: { /** Where the menu ends, so it stays in reach
     return <Arrive key={all ? i : last} fast rise={now ? 8 : 0}>
       <Pair side={side} left={roomy && short && t.changed ? null : t.said ? <Txt role="bodyStrong" testID="coach-said">{t.said}</Txt> : t.context ? <Txt role="bodyStrong">{t.context}</Txt> : null} tight={terse}>
         <View accessibilityLiveRegion="polite" testID={t.a.stop ? 'coach-stop' : undefined} style={styles.said}>{t.a.stop ? <Icon name="shield-check" tone={t.a.stop === 'now' ? 'stop' : 'care'} /> : null}<Txt role={short || roomy || t.a.stop || t.a.text.length > 90 ? 'bodyStrong' : 'sectionTitle'} tone={t.a.stop ? (t.a.stop === 'now' ? 'stop' : 'care') : 'ink'}>{t.undone ? 'Put back as it was.' : t.a.text}</Txt>{t.a.lines?.map((x) => <Txt key={x}>{x}</Txt>)}{roomy ? back(t, now) : null}</View></Pair>
-      {t.changed && !t.undone ? <View testID="notice">{t.changed.rows.map((row) => <Was key={row.label} side={side} {...row} />)}</View> : null}
+      {t.changed && !t.undone ? <View testID="notice">{t.changed.rows.map((row) => <Was key={row.label} side={side} {...row} now={counted(row)} />)}</View> : null}
       <Pair side={side} tight>{roomy ? null : back(t, now)}
         {t.a.logs?.map((x) => <LogCard plain key={`${x.name}-${x.date}`} {...x} />)}
         {ways?.picks?.map((x) => <Tap key={x.say} testID={x.id ? `coach-pick-${x.id}` : undefined} label={[x.label, x.sub].filter(Boolean).join('. ')} onPress={() => say(x.say)} down={styles.down} style={styles.pick}>{x.id ? <Pic id={x.id} box={size.target} plain /> : null}<View style={styles.grow}><Txt role="bodyStrong" tone="action">{x.label}</Txt>{x.sub ? <Txt role="meta" tone="soft">{x.sub}</Txt> : null}</View></Tap>)}
@@ -80,6 +80,8 @@ function Pair({ side, left, children, tight }: { side: number; left?: ReactNode;
   return <View style={[styles.row, tight ? null : styles.gapTop]}><View style={{ width: side, paddingLeft: edge, paddingRight: space.s8 }}>{left}</View><View style={[styles.grow, { paddingLeft: gap, paddingRight: edge }]}>{children}</View></View>;
 }
 /** One thing that changed: as it was on your side, as it is now on the other. */
+/** A bare count says what it counts: "19 sets". */
+const counted = ({ label, now }: { label: string; now: string }) => (/^\d+$/.test(now) && COUNTS[label] ? plural(Number(now), COUNTS[label]) : now), COUNTS: Record<string, string> = { Sets: 'set', Movements: 'movement' };
 function Was({ side, label, was, now }: { side: number; label: string; was?: string; now: string }) {
   const styles = useStyles(), { roomy } = useLook(), { edge, gap } = useSeam();
   if (roomy) return <View accessible accessibilityLabel={`${label}: ${was ? `was ${was}, now ` : ''}${now}`} style={[styles.row, styles.wasWide, { paddingHorizontal: edge }]}><Txt>{label}</Txt>{was ? <><Txt tone="soft" digits>{was}</Txt><Icon name="arrow-right" tone="soft" box={size.iconSmall} /></> : null}<Txt role="bodyStrong" digits>{now}</Txt></View>;

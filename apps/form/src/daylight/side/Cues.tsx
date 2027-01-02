@@ -5,8 +5,9 @@ import { useInputType } from '../../variants/a/theme';
 import { cuesFor, nameOf, setCues } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Cue, Params } from '../../whole/core/types';
-import { SheetBody, Tap, Txt } from '../../whole/kit';
+import { Arrive, SheetBody, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
+import { useCues } from '../shared/training/useCues';
 import { Big, Word } from './parts';
 import { k, sizes, tone } from './tokens';
 
@@ -24,6 +25,11 @@ export function CueList({ id, lit, plain }: { id: string; /** The one Coach is o
     {fresh === null ? <View style={styles.tools}><Word testID="cue-new" icon="plus" label="Add your own" onPress={() => setFresh('')} />{s.cues[id] ? <Word testID="original-cues" tone="soft" label="Back to the originals" onPress={() => { setOpen(null); change('The original cues are back.', (f) => setCues(f, id, null)); }} /> : null}</View>
       : <View style={[styles.cue, styles.hair]}><TextInput autoFocus testID="cue-new-words" accessibilityLabel="Your own cue" value={fresh} onChangeText={setFresh} onSubmitEditing={add} placeholder="What helps you?" placeholderTextColor={c.soft} {...type.scaling} style={[type.style, styles.input]} /><View style={styles.tools}><Word testID="cue-add" icon="check" label="Add it" onPress={add} /><Word tone="soft" label="Cancel" onPress={() => setFresh(null)} /></View></View>}
   </View>;
+}
+/** Hardly any room: one whole cue at a time. They take turns, and a tap brings the next. */
+export function OneCue({ id, lit }: { id: string; lit?: string }) {
+  const cues = useCues(id), text = lit ?? cues.text; if (!text) return null;
+  return <Tap testID="one-cue" label={text} hint="Shows the next cue" onPress={() => cues.pick((cues.at + 1) % cues.list.length)}><Arrive key={text} fast rise={0} side={14}><Txt role="bodyStrong" accessibilityLiveRegion="polite">{text}</Txt></Arrive></Tap>;
 }
 /** The same list as a sheet, opened from elsewhere. */
 export const CuesSheet = ({ p }: { p: Params }) => <SheetBody testID="cues-sheet"><View><Txt role="bodyStrong" tone="soft">{nameOf(p.id)}</Txt><CueList id={p.id} plain /></View></SheetBody>;

@@ -11,11 +11,12 @@ import { nameOf } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
-import { Button, Tap, Txt } from '../../whole/kit';
+import { Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { chart } from '../shared/tokens';
 import { Dial, Flow, Foot, Part, sayLast, Steady, Top, Word, Words } from './parts';
+import { Button } from './Press';
 import { Stand, useSeam } from './Stand';
 import { k, sizes, tone } from './tokens';
 

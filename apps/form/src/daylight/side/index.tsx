@@ -26,6 +26,8 @@ import { Workout } from './Workout';
 import { letters } from './tokens';
 import { AboutYou } from './About';
 import { Body, Health } from './Body';
+import { Help, Sore } from './Care';
+import { FindGroup, Manage, Trainer } from './Circle';
 import { CheckIn, FeltPage, Goal, Goals, SortGoals } from './Goals';
 import { Article, Learn, Practice } from './Learn';
 import { Filters, Library } from './Library';
@@ -38,7 +40,7 @@ import { WeekBody } from './WeekBody';
 /** The same place, name and sample states as in the shared app, with this version's own page. */
 const wear = (pages: Record<string, Screens[string]['Component']>): Screens => Object.fromEntries(Object.entries(pages).map(([name, Component]) => [name, { ...shared[name], Component }]));
 const screens: Screens = {
-  ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'check-in': CheckIn, felt: FeltPage, learn: Learn, article: Article, practice: Practice, library: Library, membership: Membership, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, reminders: Reminders, settings: Settings, 'week-body': WeekBody, people: People, group: Group, 'about-you': AboutYou, body: Body, health: Health }),
+  ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'check-in': CheckIn, felt: FeltPage, learn: Learn, article: Article, practice: Practice, library: Library, membership: Membership, 'change-plan': ChangePlan, 'cancel-plan': CancelPlan, reminders: Reminders, settings: Settings, 'week-body': WeekBody, people: People, group: Group, 'about-you': AboutYou, body: Body, health: Health, sore: Sore, 'get-help': Help, 'group-manage': Manage, 'find-group': FindGroup, trainer: Trainer }),
   'library-filter': { title: 'Filters', Component: Filters, place: 'sheet', tab: 'more', under: 'library' },
   today: { ...shared.today, Component: Today },
   ready: { title: 'Workout', Component: Ready, place: 'page', tab: 'today', states: { hold: shared.today.states!.hold, off: shared.today.states!.off, empty: shared.today.states!.empty, live: shared.today.states!.live } },

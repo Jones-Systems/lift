@@ -11,7 +11,7 @@ import type { FirstLaunchProps } from '../../whole/first';
 import { opening as asked } from '../../whole/first/why/address';
 import { kitArt } from '../../whole/first/why/kitArt';
 import { AGES, AREAS, areasPhrase, DAYS, EXPERIENCES, GEAR, gearOf, HEALTH_SAMPLE, ageBand, inOrder, KG, limitOf, LIMITS, LIMIT_WORDS, MOVES_IN, onHold, opens, PLACES, placeOf, restOf, sentence, showWeight, toggle, understand, WEIGHT_RANGE, weekSays, type DayKey, type Limit, type LimitId, type Minutes, type PageId, type Place, type Plan } from '../../whole/first/why/model';
-import { Arrive, Button, Field, Icon, OpenLists, Slide, Tap, Toggle, Txt } from '../../whole/kit';
+import { Arrive, Field, Icon, OpenLists, Slide, Tap, Toggle, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { SignIn } from '../../whole/SignIn';
 import { Talk } from '../open/asks';
@@ -22,6 +22,7 @@ import { Beside } from './Beside';
 import { Choices, Facing, Says } from './Facing';
 import { Split, type Act } from './Split';
 import { Big, Part, PartNames, partsOf, Steady, Word, Words } from './parts';
+import { Button } from './Press';
 import { Stand, useSeam } from './Stand';
 import { k, SAFE, sizes, tone } from './tokens';
 
