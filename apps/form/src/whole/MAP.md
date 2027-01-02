@@ -39,6 +39,7 @@ belong to the app's coordinator.
 | `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` `live-guide` `live-mic` `live-lock` and Coach |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
 | `account` | Membership, settings, permissions, trouble | `more` `account` `membership` `settings` `today-parts` `permissions` `help` `trouble` `waiting` and their sheets |
+| `colors` | A try-out: a color for each body part. Only with `&colors=1` in the address | `week-parts` `part-colors` `sets-count` |
 | `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
 

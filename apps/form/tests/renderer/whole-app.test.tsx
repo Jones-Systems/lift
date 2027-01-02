@@ -83,7 +83,7 @@ describe('one set of facts', () => {
 
 describe('the links handed to the review page', () => {
   const base = join(__dirname, '../../../../design/updated');
-  test.each(['WA1', 'LC1'])('every one in %s opens a screen and a moment that exist', (code) => {
+  test.each(['WA1', 'LC1', 'BC1'])('every one in %s opens a screen and a moment that exist', (code) => {
     const { screens: listed } = JSON.parse(readFileSync(join(base, `${code}.json`), 'utf8')) as { screens: { title: string; path: string }[] };
     const wrong = listed.filter(({ path }) => { const q = new URLSearchParams(path), at = q.get('at') ?? 'today', state = q.get('state'), found = (screens as Record<string, { states?: Record<string, unknown> } | undefined>)[at]; return !found || (!!state && !found.states?.[state]); });
     expect(wrong).toEqual([]);

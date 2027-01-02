@@ -2,6 +2,7 @@
 import type { Screens } from '../core/screen';
 import { screens as account } from './account';
 import { screens as body } from './body';
+import { screens as colors } from './colors';
 import { screens as learn } from './learn';
 import { screens as library } from './library';
 import { screens as people } from './people';
@@ -10,4 +11,4 @@ import { screens as snacks } from './snacks';
 import { screens as today } from './today';
 import { screens as workout } from './workout';
 
-export const screens: Screens = { ...today, ...workout, ...learn, ...body, ...people, ...snacks, ...account, ...library, ...signIn };
+export const screens: Screens = { ...today, ...workout, ...learn, ...body, ...people, ...snacks, ...account, ...library, ...signIn, ...colors };

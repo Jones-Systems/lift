@@ -13,6 +13,9 @@ import { useSpot } from '../../place';
 import { CoachButton } from '../../Shell';
 import { shows } from '../account';
 import { slowFor, useLiveCoach } from '../people/live';
+import { Mark, usePartColors } from '../colors/Mark';
+import { partOf, sayParts, countParts } from '../colors/keep';
+import { sizes as colorSizes } from '../colors/tokens';
 import { CheckInSpot } from './CheckInSpot';
 import { callSet, callSince, countAt, LEAD, nextCall, phaseAt, shownAt, type Count } from './calls';
 import { LiveBand, LiveButton, PaceRail, picksOf, useEnding, useTalk, WalkRail } from './Live';
@@ -129,9 +132,18 @@ function End({ count, planned, onFinish }: { count: number; planned: number; onF
 
 /** One bar for each movement. Inside it, a small piece for each set fills as it is logged. */
 function Trail({ live }: { live: Live }) {
-  const styles = useStyles(), { go } = useForm(), at = Math.min(live.at + 1, live.moves.length);
+  const styles = useStyles(), { go } = useForm(), { on } = usePartColors(), at = Math.min(live.at + 1, live.moves.length);
+  if (on) return <PartTrail live={live} />;
   return <Tap testID="trail" label={`Movement ${at} of ${live.moves.length}. See the whole workout`} onPress={() => go('change', { part: 'all' })} style={styles.trail}>{live.moves.map((m, i) => { const n = live.done[m.key]?.length ?? 0;
     return <View key={m.key} style={[styles.part, i < live.at && n < m.sets.length && styles.past]}>{m.sets.map((_, x) => <View key={x} style={[styles.piece, i === live.at && styles.pieceNow]}><Fill on={n > x} /></View>)}</View>; })}</Tap>;
+}
+/** The same, in the colors of the body: one mark for each set, which fills as it is logged. */
+function PartTrail({ live }: { live: Live }) {
+  const styles = useStyles(), { go } = useForm(), { width, short, scale } = useLook(), { trail } = colorSizes, all = countSets(live.moves), at = Math.min(live.at + 1, live.moves.length), done = sayParts(countParts(live.moves.map((m) => ({ id: m.id, sets: live.done[m.key] ?? [] }))));
+  // Every set has a mark on one line, however many there are.
+  const room = (width - size.gutter * 2 - (live.moves.length - 1) * trail.between) / Math.max(1, all) - trail.gap, box = Math.max(trail.least, Math.min(short ? trail.mostShort : trail.most, Math.floor(room))) / Math.min(colorSizes.grow, scale);
+  return <Tap testID="trail" label={`Movement ${at} of ${live.moves.length}.${done ? ` Sets done: ${done}.` : ''} See the whole workout`} onPress={() => go('change', { part: 'all' })} style={styles.partTrail}>{live.moves.map((m, i) => { const n = live.done[m.key]?.length ?? 0;
+    return <View key={m.key} style={[styles.partMarks, i !== live.at && !n && styles.later]}>{m.sets.map((_, x) => <Mark key={x} part={partOf(m.id)} plan={n <= x} box={box} />)}</View>; })}</Tap>;
 }
 function Fill({ on }: { on: boolean }) {
   const styles = useStyles(), { calm } = useLook(), [at] = useState(() => new Animated.Value(on ? 1 : 0));
@@ -143,7 +155,7 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   stage: { flex: 1, backgroundColor: c.stage }, none: { paddingHorizontal: size.gutter, justifyContent: 'center', gap: space.s16 }, upper: { flex: 1 }, level: { position: 'absolute', left: 0, right: 0, bottom: -size.radius, backgroundColor: c.stageDeep, ...sizes.level },
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: space.s8, paddingRight: size.gutter }, barEnd: { flexDirection: 'row', gap: space.s8, alignItems: 'center' }, change: { backgroundColor: c.panel },
   clock: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s12 }, pause: { flexDirection: 'row', ...sizes.pause }, pauseBar: { ...sizes.pauseBar, backgroundColor: c.ink },
-  trail: { flexDirection: 'row', gap: space.s8, paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s8, paddingBottom: short ? space.s8 : space.s12 }, part: { flex: 1, flexDirection: 'row', gap: sizes.trail.gap, height: sizes.trail.height, borderRadius: sizes.trail.borderRadius, overflow: 'hidden' }, past: sizes.faint, piece: { flex: 1, backgroundColor: c.stageDeep }, pieceNow: { backgroundColor: c.onAction }, fill: { height: '100%', backgroundColor: c.action },
+  trail: { flexDirection: 'row', gap: space.s8, paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s8, paddingBottom: short ? space.s8 : space.s12 }, part: { flex: 1, flexDirection: 'row', gap: sizes.trail.gap, height: sizes.trail.height, borderRadius: sizes.trail.borderRadius, overflow: 'hidden' }, past: sizes.faint, piece: { flex: 1, backgroundColor: c.stageDeep }, pieceNow: { backgroundColor: c.onAction }, fill: { height: '100%', backgroundColor: c.action }, partTrail: { flexDirection: 'row', justifyContent: 'center', columnGap: colorSizes.trail.between, paddingHorizontal: size.gutter, paddingTop: space.s4, paddingBottom: space.s8 }, partMarks: { flexDirection: 'row', gap: colorSizes.trail.gap }, later: colorSizes.faint,
   warm: short || roomy ? { paddingRight: size.target } : {}, warmCorner: { position: 'absolute', right: size.gutter, bottom: space.s8 }, warmRound: { width: size.target, height: size.target, borderRadius: size.target / 2, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, find: { paddingBottom: space.s8 }, offers: { minHeight: sizes.offer, paddingHorizontal: size.gutter, paddingBottom: space.s8, flexDirection: 'row', flexWrap: 'wrap' as const, alignItems: 'flex-end' as const, justifyContent: 'center', gap: space.s8 }, offer: { backgroundColor: c.panel },
   end: { flex: 1, justifyContent: 'center', padding: size.gutter, gap: space.s8 }, endPanel: { backgroundColor: c.page, borderTopLeftRadius: size.radius, borderTopRightRadius: size.radius, padding: size.gutter, gap: space.s12 },
 }));

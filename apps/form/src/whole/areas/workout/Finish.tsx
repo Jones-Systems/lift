@@ -9,6 +9,10 @@ import { Button, Buttons, Empty, Icon, Rows, Section, Segments, Txt } from '../.
 import { makeStyles, size, space, useLook } from '../../look';
 import { Person, Pic } from '../../person';
 import { useSpot } from '../../place';
+import { PartKey, usePartColors } from '../colors/Mark';
+import { countParts, partOf, weekOf } from '../colors/keep';
+import { sizes as colorSizes } from '../colors/tokens';
+import { PartRows } from '../colors/Week';
 import { Week } from '../today/Week';
 import { FixSets } from './Change';
 import { fixDone, resultsOf, type Plate, type Results } from './results';
@@ -19,7 +23,7 @@ const feels = [{ id: 'easy', label: 'Easy' }, { id: 'right', label: 'Just right'
 const BEGIN = 500, FALL = 2200, LAND = 320;
 
 export function Finish() {
-  const { s, set, home, go } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { roomy } = useLook(), [which] = useState(() => s.sessions[0]?.id), done = s.sessions.find((x) => x.id === which), [fix, setFix] = useState<{ move: number; i: number } | null>(null);
+  const { s, set, home, go } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { roomy } = useLook(), colored = usePartColors().on, [which] = useState(() => s.sessions[0]?.id), done = s.sessions.find((x) => x.id === which), [fix, setFix] = useState<{ move: number; i: number } | null>(null);
   if (!done) return <View testID="finish" style={[styles.page, styles.none, { paddingTop: top }]}><Empty title="No workout to show" action="Go to Today" onAction={() => home('today')}>When you finish one, it shows here.</Empty></View>;
   const r = resultsOf(s, done), units = s.profile.units, view = () => { home('progress'); go('session', { id: done.id }); };
   return <View testID="finish" style={styles.page}><View style={[styles.top, { height: top }]} /><ScrollView testID="finish-scroll" contentContainerStyle={styles.scroll}>
@@ -32,7 +36,7 @@ export function Finish() {
       <Buttons><Button fill kind="quiet" testID="finish-view" label="View workout" onPress={view} style={styles.light} /><Button fill kind="quiet" icon="share" testID="finish-share" label="Share" onPress={() => go('share', { id: done.id })} style={styles.light} /></Buttons>
     </View>
     <View style={styles.body}>
-      <Section title={done.snack ? 'This week' : r.planned && r.finished >= r.planned ? 'Your whole week is done' : `${r.finished} of ${plural(r.planned, 'workout')} this week`}><Week />{r.next ? <Txt tone="soft">{r.next}</Txt> : null}</Section>
+      <Section title={done.snack ? 'This week' : r.planned && r.finished >= r.planned ? 'Your whole week is done' : `${r.finished} of ${plural(r.planned, 'workout')} this week`}><Week />{colored ? <PartRows {...weekOf(s)} /> : null}{r.next ? <Txt tone="soft">{r.next}</Txt> : null}</Section>
       {r.found.length ? <Section title="Weights you found today" testID="found"><Txt tone="soft">Next time starts from these. You can change them any time.</Txt><Rows>{r.found.map((x) => <View key={x.id} style={styles.found}><Txt role="bodyStrong" style={styles.grow}>{nameOf(x.id)}</Txt><Txt role="button" digits tone="action">{sayLoad({ load: x.load }, x.id, units)}</Txt></View>)}</Rows></Section> : null}
       <Section title="How did it feel?"><Segments label="How did it feel?" testID="feel" options={feels} value={(done.feel ?? '') as never} onChange={(feel: NonNullable<Session['feel']>) => set((f) => ({ ...f, sessions: f.sessions.map((x) => (x.id === done.id ? { ...x, feel } : x)) }))} />
         {done.feel ? <Txt tone="soft">{done.feel === 'right' ? 'Good. Next time stays about the same.' : `Thanks. Ask Coach for ${done.feel === 'easy' ? 'a little more' : 'a little less'} next time, if you’d like.`}</Txt> : null}</Section>
@@ -49,7 +53,7 @@ function Line({ icon, title, words }: { icon: 'weight' | 'trending-up'; title: s
 
 /** The number and the plates run on one clock, so each set is seen to add its own weight. */
 function Celebrate({ r, done }: { r: Results; done: Session }) {
-  const { calm, roomy, short } = useLook(), styles = useStyles(), [clock] = useState(() => new Animated.Value(calm ? 1 : 0)), [n, setN] = useState(calm ? r.total : 0), [ended, setEnded] = useState(calm), played = useRef(calm), count = r.plates.length, plates = useRef(r.plates); plates.current = r.plates;
+  const { calm, roomy, short } = useLook(), styles = useStyles(), [clock] = useState(() => new Animated.Value(calm ? 1 : 0)), [n, setN] = useState(calm ? r.total : 0), colored = usePartColors().on, [ended, setEnded] = useState(calm), played = useRef(calm), count = r.plates.length, plates = useRef(r.plates); plates.current = r.plates;
   useEffect(() => {
     // The wish for less motion can arrive a moment after the page does.
     if (calm || played.current) { played.current = true; clock.setValue(1); setN(r.total); setEnded(true); return undefined; }
@@ -63,14 +67,15 @@ function Celebrate({ r, done }: { r: Results; done: Session }) {
     <View style={[styles.words, roomy && styles.wide]}><Txt role="bodyStrong">{done.name}</Txt><Txt role={short ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{r.title}</Txt></View>
     <View style={styles.sum} accessible accessibilityLabel={`${r.total.toLocaleString('en-US')} ${r.of}`}>{calm || roomy ? null : <Sparks on={ended} />}<Txt role="stat" digits testID="finish-total" tone="action" numberOfLines={1} style={grown(short || roomy ? sizes.clock : sizes.total, 1)}>{n.toLocaleString('en-US')}</Txt><Txt role="button">{r.of}</Txt></View>
     <Plates plates={r.plates} done={done} clock={clock} />
+    {colored ? <View style={styles.partKey}><PartKey counts={countParts(done.moves)} /></View> : null}
   </View>;
 }
 /** One plate for each set, stacked on its movement in the order they were done. The heaviest is the dark one. */
 function Plates({ plates, done, clock }: { plates: Plate[]; done: Session; clock: Animated.Value }) {
-  const styles = useStyles(), { narrow } = useLook(), span = BEGIN + FALL + LAND, each = FALL / Math.max(1, plates.length);
+  const styles = useStyles(), { narrow } = useLook(), color = usePartColors(), span = BEGIN + FALL + LAND, each = FALL / Math.max(1, plates.length);
   return <View accessible accessibilityLabel={done.moves.map((m) => `${nameOf(m.id)}, ${plural(m.sets.length, 'set')}`).join('. ')} style={styles.stacks}>{done.moves.map((m, move) => <View key={`${m.id}-${move}`} style={styles.stack}>
     <View style={styles.pile}>{plates.map((p, i) => ({ p, i })).filter((x) => x.p.move === move).map(({ p, i }) => { const from = (BEGIN + i * each) / span, to = Math.min(1, from + LAND / span), fall = clock.interpolate({ inputRange: [0, from, to, 1], outputRange: [-sizes.drop, -sizes.drop, 0, 0], extrapolate: 'clamp' });
-      return <Animated.View key={i} style={[styles.plate, p.best && styles.plateBest, { opacity: clock.interpolate({ inputRange: [0, from, (from + to) / 2, 1], outputRange: [0, 0, 1, 1], extrapolate: 'clamp' }), transform: [{ translateY: fall }] }]} />; })}</View>
+      return <Animated.View key={i} style={[styles.plate, p.best && styles.plateBest, color.on && { backgroundColor: color.of(partOf(m.id)).strong, borderColor: color.of(partOf(m.id)).edge, borderWidth: colorSizes.plateEdge }, color.on && p.best && styles.partBest, { opacity: clock.interpolate({ inputRange: [0, from, (from + to) / 2, 1], outputRange: [0, 0, 1, 1], extrapolate: 'clamp' }), transform: [{ translateY: fall }] }]} />; })}</View>
     {done.moves.length > (narrow ? 5 : 7) ? null : <Pic id={m.id} box={sizes.pic} plain />}</View>)}</View>;
 }
 /** One quiet burst behind the number, when the last plate has landed. */
@@ -83,6 +88,7 @@ const useStyles = makeStyles(({ c, roomy, short }) => ({
   page: { flex: 1, backgroundColor: c.page }, none: { paddingHorizontal: size.gutter }, scroll: { paddingBottom: space.s24 }, grow: { flex: 1, minWidth: 0 },
   top: { backgroundColor: c.stage }, stage: { backgroundColor: c.stage, paddingTop: space.s8, paddingHorizontal: size.gutter, paddingBottom: space.s20, borderBottomLeftRadius: size.radius, borderBottomRightRadius: size.radius, overflow: 'hidden', gap: short ? space.s16 : space.s20 }, light: { backgroundColor: c.panel },
   person: { position: 'absolute', ...sizes.person }, personShort: sizes.personShort, words: { ...sizes.words, gap: space.s4, ...(short ? sizes.wordsShort : sizes.wordsTall) }, wide: { width: '100%', minHeight: 0 }, sum: { marginTop: space.s8 },
+  partBest: { borderWidth: colorSizes.plateBest, borderColor: c.ink }, partKey: { marginTop: space.s16 },
   stacks: { flexDirection: 'row', justifyContent: 'space-between', gap: space.s8, marginTop: space.s24 }, stack: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: space.s8 }, pile: { alignSelf: 'stretch', flexDirection: 'column-reverse', ...sizes.plates }, plate: { ...sizes.plate, backgroundColor: c.stageDeep }, plateBest: { backgroundColor: c.action },
   sparks: { position: 'absolute', ...sizes.sparks, width: 0, height: 0 }, spark: { position: 'absolute', ...sizes.spark },
   facts: { flexDirection: 'row', gap: space.s8 }, factsTall: { flexDirection: 'column', gap: space.s4 }, fact: { flex: 1, alignItems: 'flex-start' as const }, factTall: { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s8 },

@@ -2,6 +2,8 @@
 // app's facts, colors and sheets, so the library keeps no second copy of anything.
 import { useMemo, type ReactNode } from 'react';
 import { choiceTitle, LibraryChoice, libraryLook, LibraryScreen, LookContext, MovementScreen, type LibraryChoiceName, type LibraryHost, type LibraryKeep } from '../../../movements';
+import { parts } from '../colors/keep';
+import { usePartColors } from '../colors/Mark';
 import { answerFor, soreSpots } from '../../core/care';
 import { addMove, cuesFor, removeMove, todays } from '../../core/facts';
 import type { Screens } from '../../core/screen';
@@ -41,7 +43,7 @@ function useHost(): LibraryHost {
 }
 /** The app's colors, with the library's own body-part colors and muscle color added. */
 function Colors({ children }: { children: ReactNode }) {
-  const { c } = useLook(), look = useMemo(() => ({ ...libraryLook, page: c.page, ink: c.ink, soft: c.soft, line: c.line, quiet: c.quiet, action: c.action, onAction: c.onAction, scrim: c.scrim }), [c]);
+  const { c } = useLook(), mine = usePartColors(), areas = useMemo(() => (mine.on ? Object.fromEntries(parts.map((p) => [p, mine.of(p).soft])) as typeof libraryLook.areas : libraryLook.areas), [mine]), look = useMemo(() => ({ ...libraryLook, areas, page: c.page, ink: c.ink, soft: c.soft, line: c.line, quiet: c.quiet, action: c.action, onAction: c.onAction, scrim: c.scrim }), [c, areas]);
   return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
 }
 const Library = () => <Colors><LibraryScreen host={useHost()} /></Colors>;

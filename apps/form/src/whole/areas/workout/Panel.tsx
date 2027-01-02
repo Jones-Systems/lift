@@ -8,6 +8,8 @@ import { Button, Icon, IconButton, Tap, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { useSpot } from '../../place';
 import { shows } from '../account';
+import { PartTag, usePartColors } from '../colors/Mark';
+import { partName, partOf } from '../colors/keep';
 import { takesWeight } from './moves';
 import { Dial, LastRow, loadParts } from './parts';
 import { sizes } from './tokens';
@@ -18,14 +20,14 @@ const canHold = new Set(['sit-to-stand', 'bodyweight-squat', 'split-squat', 'rev
 const SWITCH = 600;
 
 export function Panel({ live, holding, timed, warming, brief, fold, onLog, onStart, onHold, onStop }: { live: Live; /** Seconds left of a hold under way. */ holding: number | null; /** This hold has been timed. */ timed: boolean; /** A warm-up is on. Starting the set ends it. */ warming: boolean; /** The coach's words share the screen, so the top of the log takes less. The numbers and the button stay where they are. */ brief: boolean; /** Where room is short, last time makes way while someone is being talked through the movement or asked something. */ fold: boolean; onLog: () => void; onStart: () => void; onHold: () => void; onStop: () => void }) {
-  const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), small = short || roomy || brief, { bottom } = useSpot(), m = live.moves[live.at], { draft } = live, units = s.profile.units, secs = draft.secs, n = live.set + 1;
+  const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), small = short || roomy || brief, { bottom } = useSpot(), colored = usePartColors().on, m = live.moves[live.at], { draft } = live, units = s.profile.units, secs = draft.secs, n = live.set + 1;
   const loaded = draft.load !== null || takesWeight(m.id), [weight, unit] = draft.load ? loadParts(draft.load, m.id, units) : ['None', 'weight'], resting = live.phase === 'rest', busy = holding !== null;
   const job = warming ? 'warm' : resting ? 'start' : busy ? 'stop' : secs !== undefined && !timed ? 'hold' : 'log', was = useRef({ job, at: 0 }); if (was.current.job !== job) was.current = { job, at: Date.now() };
   const press = (act: () => void) => () => { if (Date.now() - was.current.at >= SWITCH) act(); }, said = [sayAmount(draft), sayLoad(draft, m.id, units)].filter(Boolean).join(', ');
   const load = (by: number) => set((f) => setDraft(f, { load: Math.max(0, (f.live?.draft.load ?? 0) + by) || null }));
   return <View testID="panel" style={[styles.panel, { paddingBottom: bottom }]}>
     <View style={small ? [styles.titleShort, !short && !roomy && styles.titleBrief] : undefined}><Tap testID="movement-link" label={`${nameOf(m.id)}. See how it’s done`} disabled={busy} onPress={() => go('movement', { id: m.id })} style={styles.name}><Txt role={small ? 'sectionTitle' : 'exerciseTitle'} numberOfLines={2} style={styles.nameWords}>{nameOf(m.id)}</Txt>{busy ? null : <Icon name="chevron-right" tone="soft" box={short ? size.iconSmall : undefined} />}</Tap>
-      <View style={styles.where}><Txt role={short ? 'bodyStrong' : 'button'} digits testID="set-now">{`Set ${n} of ${m.sets.length}`}</Txt>{perSide(m.id) && !small ? <Txt tone="soft">, each side</Txt> : null}{small ? null : <Txt role="meta" tone="soft" digits style={styles.count}>{`Movement ${live.at + 1} of ${live.moves.length}`}</Txt>}</View></View>
+      <View style={styles.where}><Txt role={short ? 'bodyStrong' : 'button'} digits testID="set-now">{`Set ${n} of ${m.sets.length}`}</Txt>{perSide(m.id) && !small ? <Txt tone="soft">, each side</Txt> : null}{small ? null : colored ? <View style={styles.count}><PartTag id={m.id} words={`${partName[partOf(m.id)]}, movement ${live.at + 1} of ${live.moves.length}`} /></View> : <Txt role="meta" tone="soft" digits style={styles.count}>{`Movement ${live.at + 1} of ${live.moves.length}`}</Txt>}</View></View>
     {shows(s.prefs, 'set-by-set') && !fold ? <LastRow id={m.id} now={live.set} brief={brief} /> : null}
     <View style={styles.dials}>
       {secs !== undefined ? <Dial testID="secs" label="seconds" value={`${holding ?? secs}`} unit="seconds" off={busy} downOff={secs <= 5} onDown={() => set((f) => setDraft(f, { secs: Math.max(5, secs - 5) }))} onUp={() => set((f) => setDraft(f, { secs: secs + 5 }))} onOpen={() => go('seconds')} />

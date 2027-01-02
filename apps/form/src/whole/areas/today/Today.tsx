@@ -12,6 +12,8 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { useSpot } from '../../place';
 import { shows } from '../account/Settings';
+import { WeekDots } from '../colors/Week';
+import { usePartColors } from '../colors/Mark';
 import { CrewGlance } from '../people/Crew';
 import { BodyWeek } from '../snacks/BodyWeek';
 import { Hero, HeroList, Quiet } from './Hero';
@@ -24,7 +26,7 @@ const EASY = ['hip-hinge', 'standing-march', 'wall-push-up', 'hammer-curl'];
 export const sizeOf = (w: Pick<Workout, 'minutes' | 'moves'>, brief?: boolean) => [`${w.minutes} min`, !brief && plural(w.moves.length, 'movement'), plural(countSets(w.moves), 'set')].filter(Boolean).join(', ');
 
 export function Today() {
-  const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, short, narrow, scale } = useLook(), { top } = useSpot();
+  const { s, go, change } = useForm(), { start } = useWorkout(), styles = useStyles(), { roomy, short, narrow, scale } = useLook(), { top } = useSpot(), colored = usePartColors().on;
   const [day, setDay] = useState<string>(TODAY), [over, setOver] = useState<Over | null>(null), here = s.nav.tab === 'today';
   useEffect(() => { if (!here) setDay(TODAY); }, [here]);
 
@@ -78,8 +80,9 @@ export function Today() {
     {w && is !== 'done' && !live ? <Around key={w.id} w={w} left={today && placesOf(s, w.id).length > 0} /> : null}
     {first && now && !hold && now.moves.some((m) => m.find) ? <Note icon="dumbbell" title="Start light">Pick a weight you could lift a few more times. Form remembers it for next time.</Note> : null}
     {late && day !== late.date && !hold ? <Rows><Row testID="waiting" left={<Pic id={late.moves[0]?.id ?? ''} />} title={`${late.name} is still here`} sub={`From ${dayWord(late.date)}. Do it when it suits you, or let it go.`} onPress={() => setDay(late.date)} /></Rows> : null}
+    <WeekDots />
     {shows(s.prefs, 'group') ? <CrewGlance /> : null}
-    {shows(s.prefs, 'body-week') ? <BodyWeek /> : null}
+    {shows(s.prefs, 'body-week') && !colored ? <BodyWeek /> : null}
     {hold || !shows(s.prefs, 'short-session') || (today && is === 'free' && !!next) ? null : <Rows><Row left={<Pic id={['glute-bridge', 'sit-to-stand', 'standing-march'].find((id) => fits(s, id)) ?? 'standing-march'} />} title="Got five minutes?" sub="Short sessions for any time of day" onPress={() => go('snacks')} testID="today-snack" /></Rows>}
   </Page>;
 }

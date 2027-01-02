@@ -9,6 +9,8 @@ import { Arrive, Icon, Row, Rows, Tap, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Person, Pic } from '../../person';
 import { useShowing } from '../../place';
+import { Mark, usePartColors } from '../colors/Mark';
+import { partOf } from '../colors/keep';
 import { SetTiles } from './Log';
 import { sizes } from './tokens';
 
@@ -22,7 +24,7 @@ type Props = {
 };
 
 export function Hero({ above, title, facts, moves, done, now, logged, onOpen }: Props) {
-  const { s } = useForm(), styles = useStyles(), { calm, roomy, short } = useLook(), showing = useShowing(), [picked, setPicked] = useState<string | null>(null), [at, setAt] = useState(0);
+  const { s } = useForm(), styles = useStyles(), { calm, roomy, short } = useLook(), showing = useShowing(), colored = usePartColors().on, [picked, setPicked] = useState<string | null>(null), [at, setAt] = useState(0);
   const key = picked ?? now ?? moves[Math.min(at, moves.length - 1)]?.key, item = moves.find((m) => m.key === key) ?? moves[0], units = s.profile.units;
   // Shows each movement in turn until someone picks one. With less motion it waits to be asked.
   useEffect(() => {
@@ -39,7 +41,7 @@ export function Hero({ above, title, facts, moves, done, now, logged, onOpen }: 
       <View style={styles.person}><Arrive key={item.key} rise={0} fast style={styles.fill}><Person id={item.id} /></Arrive></View>
       {head}
       <View style={styles.names}>{moves.slice(0, FIT).map((m) => { const on = m.key === item.key; return <Tap key={m.key} testID={`today-${m.id}`} label={`${nameOf(m.id)}, ${sayMove(m, units)}${done?.has(m.key) ? ', done' : ''}`} hint="Shows this movement" chosen={on} onPress={() => (on && picked ? onOpen(m.key) : setPicked(m.key))} style={[styles.name, on && styles.nameOn]}>
-        <Txt role={on ? 'bodyStrong' : 'body'} style={styles.word}>{nameOf(m.id)}</Txt>{done?.has(m.key) ? <Icon name="check" tone="action" box={size.iconSmall} /> : null}</Tap>; })}
+        {colored ? <Mark part={partOf(m.id)} /> : null}<Txt role={on ? 'bodyStrong' : 'body'} style={styles.word}>{nameOf(m.id)}</Txt>{done?.has(m.key) ? <Icon name="check" tone="action" box={size.iconSmall} /> : null}</Tap>; })}
         {more > 0 ? <Tap onPress={() => onOpen('')} style={styles.name}><Txt tone="soft">{`and ${more} more`}</Txt></Tap> : null}</View>
     </View>
     {logged ? <SetTiles id={item.id} sets={item.sets} onStage /> : short ? null : <Tap testID="today-sets" label={`${nameOf(item.id)}, ${sayMove(sets, units)}`} hint="Opens this movement in the workout" onPress={() => onOpen(item.key)} style={styles.sets}><Txt role="meta" digits style={styles.word}>{sayMove(sets, units)}</Txt><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>}

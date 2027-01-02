@@ -7,6 +7,7 @@ import { useForm } from '../../core/store';
 import { Button, Empty, Icon, Page, Row, Rows, Section, Segments, Tap, Txt } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
+import { PartWeeks } from '../colors/Weeks';
 import { Bars, Line, Spark } from './charts';
 import { useLearn } from './data';
 import { GoalsPart } from './Goals';
@@ -21,6 +22,7 @@ export function Progress() {
   const checked = [...kept.checks].sort((a, b) => b.date.localeCompare(a.date))[0];
   return <Page testID="progress" title="Progress">
     <Chart />
+    <PartWeeks />
     <GoalsPart />
     <Section title="Your movements" action={ids.length > 4 ? `All ${ids.length}` : undefined} onAction={() => go('movements-done')}><Rows>{ids.slice(0, 4).map((id) => <MovementRow key={id} id={id} star={stars.includes(id)} />)}</Rows></Section>
     <Rows><Row icon="calendar-check" testID="open-history" title="Past workouts" sub={`${plural(s.sessions.length, 'workout')}, every set you logged`} onPress={() => go('history')} />

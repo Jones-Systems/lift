@@ -1,0 +1,87 @@
+{
+  "code": "BC1",
+  "new": true,
+  "title": "A color for each body part",
+  "state": "ready",
+  "summary": "A try-out, kept apart from the whole app (WA1). Every set you finish becomes a colored dot, so you can see what you trained at a glance.",
+  "changes": [
+    "In the Open Mat design, each dot was one set, and its color was the kind of movement: legs, hips, push, shoulders or pull. Here the color is the body part.",
+    "The soft colors come from the movement library (LB2). The small dots use a stronger shade of the same color, because the soft one is too pale to see that small.",
+    "Each part also has its own shape, and its name is always close by. We checked the colors for people who can’t tell some colors apart, and they work in plain gray too.",
+    "One set is one dot, for the part the movement is mostly for. So the dots always add up to the sets you did. Other parts it works are named in words, not counted twice.",
+    "A full mark is a set you did. An empty one is a set still in your plan.",
+    "You can change any color. If another part has that color, the two swap, so no two parts ever look the same. One switch turns all the colors off.",
+    "Everything else stays calm: same green buttons, same quiet pages."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "placeholders": true,
+  "screens": [
+    {
+      "title": "The week: how much each part got",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=week-parts"
+    },
+    {
+      "title": "The week, day by day",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=week-parts&by=day"
+    },
+    {
+      "title": "Today: a mark beside each movement",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=today"
+    },
+    {
+      "title": "A set is done, and its mark fills in",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=workout&state=rest"
+    },
+    {
+      "title": "During a set",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=workout&state=cues"
+    },
+    {
+      "title": "The next movement, another color",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=workout&state=rest-new"
+    },
+    {
+      "title": "The finish: each set lands in its color",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=finish"
+    },
+    {
+      "title": "Past workouts, a line of dots for each",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=history"
+    },
+    {
+      "title": "One past workout",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=session"
+    },
+    {
+      "title": "Progress: scroll down for four weeks of sets",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=progress"
+    },
+    {
+      "title": "Change the colors",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=part-colors&open=legs"
+    },
+    {
+      "title": "How sets count",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=sets-count"
+    },
+    {
+      "title": "The movement library, same colors",
+      "path": "?gallery=1&page=app&chrome=0&colors=1&at=library"
+    },
+    {
+      "title": "Colors someone chose: back green, legs blue, arms purple, chest red",
+      "path": "?gallery=1&page=app&chrome=0&colors=back:green,legs:blue,arms:purple,chest:red&at=week-parts"
+    },
+    {
+      "title": "Those colors in a past workout",
+      "path": "?gallery=1&page=app&chrome=0&colors=back:green,legs:blue,arms:purple,chest:red&at=session"
+    },
+    {
+      "title": "To compare: a past workout without colors",
+      "path": "?gallery=1&page=app&chrome=0&colors=off&at=session"
+    }
+  ]
+}

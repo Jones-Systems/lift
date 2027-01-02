@@ -10,6 +10,7 @@ import { makeStyles, palettes, size, space, useLook, type PaletteId, type TextSi
 import { Pic } from '../../person';
 import { picks } from './facts';
 import { useSpot } from '../../place';
+import { offered } from '../colors/keep';
 import { Calm } from './parts';
 import { sizes } from './tokens';
 
@@ -46,7 +47,7 @@ export function Settings() {
         <Txt aria-hidden allowFontScaling={false} style={[styles.letters, sizes.letters[x.id]]}>Aa</Txt><Txt role="meta" style={styles.center}>{x.label}</Txt></Choice>)}</View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Colors" style={styles.choices}>{colors.map((x) => <Choice key={x.id} testID={`palette-${x.id}`} label={`${x.label}. ${x.sub}`} on={prefs.palette === x.id} onPress={() => change(`Colors are now ${x.label.toLowerCase()}.`, (f) => (f.prefs.palette === x.id ? f : { ...f, prefs: { ...f.prefs, palette: x.id } }))}>
         <Swatch id={x.id} /><Txt role="bodyStrong" style={styles.center}>{x.label}</Txt><Txt role="caption" tone="soft" style={styles.center}>{x.sub}</Txt></Choice>)}</View>
-      <Rows><Toggle testID="calm" title="Less motion" sub="People hold still and screens fade" on={prefs.calm} onChange={(calm) => pref({ calm })} /></Rows>
+      <Rows><Toggle testID="calm" title="Less motion" sub="People hold still and screens fade" on={prefs.calm} onChange={(calm) => pref({ calm })} />{offered(s) ? <Row testID="open-part-colors" title="Body part colors" sub="Your sets as colored dots" onPress={() => go('part-colors')} /> : null}</Rows>
     </Section>
     <Rows>
       <Row icon="house" testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'body-week'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />
