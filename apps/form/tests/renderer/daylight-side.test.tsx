@@ -1,6 +1,7 @@
 // Side by side: every screen opens with Coach on it, Start goes straight into the workout, changes come back with Undo, and limits are kept.
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
+import { Dimensions } from 'react-native';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Host } from '../../src/daylight/shared/Host';
@@ -143,7 +144,8 @@ test('Coach opens the page for the warning sign it hears, and back to every sign
 });
 
 test('Coach asks about one sore calf before it stays calm, and takes a typed answer', async () => {
+  const was = Dimensions.get('window'), phone = { width: 402, height: 874, scale: 3, fontScale: 1 }; Dimensions.set({ window: phone, screen: phone });
   const send = async (words: string) => { await fireEvent.changeText(screen.getByTestId('coach-input'), words); await fireEvent.press(screen.getByTestId('coach-send')); };
   await open(); await fireEvent.press(screen.getAllByTestId('coach-button').at(-1)!); await send('my calf is sore'); expect(screen.getAllByText('Not sure').length).toBeGreaterThan(0); await send('no'); expect(screen.getAllByText(/If it swells, throbs/).length).toBeGreaterThan(0);
-  await send('my calf is sore'); await send('yes'); await fireEvent.press(screen.getAllByTestId('coach-link-get-help').at(-1)!); expect(screen.getAllByText(/Call 911 if you also have chills/).length).toBeGreaterThan(0);
+  await send('my calf is sore'); await send('yes'); Dimensions.set({ window: was, screen: was }); await fireEvent.press(screen.getAllByTestId('coach-link-get-help').at(-1)!); expect(screen.getAllByText(/Call 911 if you also have chills/).length).toBeGreaterThan(0);
 });

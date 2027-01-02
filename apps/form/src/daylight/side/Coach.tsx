@@ -92,7 +92,7 @@ function Was({ side, label, was, now }: { side: number; label: string; was?: str
   return <View accessible accessibilityLabel={`${label}: ${was ? `was ${was}, now ` : ''}${now}`} style={[styles.row, styles.was]}><View style={{ width: side, paddingLeft: edge, paddingRight: space.s8 }}><Txt role="meta">{label}</Txt>{was ? <Txt digits>{was}</Txt> : null}</View><View style={[styles.grow, { paddingLeft: gap, paddingRight: edge }]}><Txt role={was && now.length < 12 ? 'value' : 'bodyStrong'} digits>{now}</Txt></View></View>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
-  replies: { flexDirection: 'row', gap: space.s8 }, reply: { flexGrow: 1 },
+  replies: { flexDirection: 'row', gap: space.s8 }, reply: { flexGrow: 1, flexShrink: 1, paddingHorizontal: space.s8 },
   over: { position: 'absolute', top: 0, left: 0, right: 0, justifyContent: 'flex-end' }, overHigh: { justifyContent: 'flex-start' }, grow: { flex: 1, minWidth: 0 }, start: { alignSelf: 'flex-start' }, link: { alignSelf: 'flex-start' },
   dock: { backgroundColor: c.page }, inside: { overflow: 'hidden', flexShrink: 1 }, dockLow: sizes.sheet, dockHigh: sizes.block, half: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: tone.work },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: k.row, paddingRight: space.s8, paddingTop: space.s8, backgroundColor: roomy ? tone.work : undefined }, headHigh: { paddingTop: SAFE.top }, scroll: { flexGrow: 0, flexShrink: 1 }, turns: { paddingBottom: space.s12 },
