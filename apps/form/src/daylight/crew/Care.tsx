@@ -8,6 +8,7 @@ import { countSets, doneMoves, finishWorkout, nameOf, nextWorkout, plural, resum
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import type { Facts, Params } from '../../whole/core/types';
+import { useAllSigns, useCallFirst } from '../../whole/areas/body/Help';
 import { changeSpot, cleared, comeBack, daysOff, easeLive, goAway, keep, keptOf, leaving, letGo, lighten, putAway, seen, settle, stepsBack, tomorrow, type Pace, type Said } from '../../whole/areas/body/plan';
 import { signById, signs, topicById, topics, urgencyTitle, waitsFor, wholeBody, type Urgency } from '../../whole/areas/body/signs';
 import { Arrive, Button, Tap, Txt, type IconName } from '../../whole/kit';
@@ -110,16 +111,16 @@ export function Limits() {
 export function Help({ p }: { p: Params }) { const sign = signById(p.sign); return sign ? <Now sign={sign} done={!!p.now} /> : <List />; }
 function Call() { const { say } = useForm(), styles = useStyles(); return <Tap testID="call" label="Call 911" onPress={() => say("This sample doesn't place calls.")} style={styles.call}><Txt role="button" tone="onAction">Call 911</Txt></Tap>; }
 function List() {
-  const { go } = useForm(), some = (of: Urgency) => signs.filter((x) => x.urgency === of && !x.only);
+  const { go } = useForm(), first = useCallFirst(), some = (of: Urgency) => signs.filter((x) => x.urgency === of && !x.only);
   return <Paper testID="get-help" back under={<>{([['help', 'Get medical help right away'], ['today', 'See someone today'], ['soon', 'See someone soon']] as const).filter(([of]) => some(of).length).map(([of, title]) => <Part key={of} title={title}><View>{some(of).map((x, i, list) => <Line key={x.id} last={i === list.length - 1} testID={`help-${x.id}`} title={of === 'help' && x.id === 'severe' ? 'Sudden or severe pain' : x.id === 'sharp' ? 'New, sharp pain' : x.name.replace('Wakes me', 'Pain that wakes you')} onPress={() => go('get-help', { sign: x.id })} />)}</View></Part>)}</>}>
-    <Txt role="pageTitle" accessibilityRole="header" tone="stop">Call 911 now for</Txt><Points icon="shield-alert" tone="stop" list={wholeBody.map((x) => signById(x)!.name)} /><Call />
+    {first ? <Call /> : null}<Txt role="pageTitle" accessibilityRole="header" tone="stop">Call 911 now for</Txt><Points icon="shield-alert" tone="stop" list={wholeBody.map((x) => signById(x)!.name)} />{first ? null : <Call />}
     <Button kind="quiet" testID="happening" label="This is happening to me" onPress={() => go('get-help', { sign: 'heart' })} /><Txt tone="soft">{"Outside the US, call your local emergency number. Don't drive yourself."}</Txt>
   </Paper>;
 }
 function Now({ sign, done }: { sign: NonNullable<ReturnType<typeof signById>>; done: boolean }) {
-  const { s, go, set, back } = useForm(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), now = sign.urgency === 'now' || sign.urgency === 'help';
-  return <Paper testID="help-now" back><Txt role="display" accessibilityRole="header" tone={now ? 'stop' : 'ink'}>{urgencyTitle[sign.urgency]}</Txt><Steps tone="stop" list={sign.steps} />{now ? <Call /> : null}
+  const { s, go, set } = useForm(), list = useAllSigns(), first = useCallFirst(), all = sign.waits === 'all', held = s.profile.onHold && (done || all), now = sign.urgency === 'now' || sign.urgency === 'help', call = now ? <Call /> : null;
+  return <Paper testID="help-now" back><Txt role="display" accessibilityRole="header" tone={now ? 'stop' : 'ink'}>{urgencyTitle[sign.urgency]}</Txt>{first ? call : null}<Steps tone="stop" list={sign.steps} />{first ? null : call}
     {all ? held ? <Aside title="Your workouts are put away">{"They stay that way until you tell us you've been seen, even if you feel better. Everything you logged is saved."}</Aside> : <Part title="Is this you, now?"><Txt>{"We'll save what you logged and put your workouts away until you've been seen."}</Txt><Button kind="stop" testID="put-away" label="Yes, put my workouts away" onPress={() => set((f) => putAway(f, { from: 'sign', items: [sign.id] }, Date.now()))} /></Part> : sign.id === 'fever' ? null : <Links><Link icon="person-standing" testID="help-where" label="Show us where, and we leave it alone" onPress={() => go('sore')} /></Links>}
-    <Links>{held ? <Link testID="to-hold" label="What to ask, and what is still open" onPress={() => go('safety')} /> : <Link testID="all-signs" label="See all the signs" onPress={back} />}</Links></Paper>;
+    <Links>{held ? <Link testID="to-hold" label="What to ask, and what is still open" onPress={() => go('safety')} /> : <Link testID="all-signs" label="See all the signs" onPress={list} />}</Links></Paper>;
 }
 const useStyles = makeStyles(({ c }) => ({ row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, grow: { flex: 1, minWidth: 0 }, asked: { gap: space.s8 }, note: { backgroundColor: c.stage, borderRadius: round.card, padding: space.s20, gap: space.s16 }, call: { minHeight: size.button, borderRadius: size.button, backgroundColor: c.stop, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s20 } }));
