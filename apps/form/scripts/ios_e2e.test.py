@@ -621,6 +621,108 @@ finally:
         self.assertEqual(completed.returncode, 143, completed.stderr.decode())
         self.assertEqual(json.loads((self.root / 'maestro-version-diagnostic.json').read_text())['state'], 'interrupted')
 
+    class FakeProbe:
+        """A live probe the parent cannot signal, such as a setuid-root /bin/ps on Darwin."""
+        pid = 2 ** 22 + 7
+
+        def __init__(self, wait_error=None):
+            from types import SimpleNamespace
+            self.stdout = SimpleNamespace(closed=False, fileno=lambda: -1)
+            self.stdout.close = lambda: setattr(self.stdout, 'closed', True)
+            self.wait_error, self.waits = wait_error, []
+
+        def poll(self):
+            return None
+
+        def wait(self, timeout=None):
+            # Record whether the pipe was already closed when teardown waited.
+            self.waits.append((timeout, self.stdout.closed))
+            if self.wait_error is not None:
+                raise self.wait_error
+            return -signal.SIGKILL
+
+    def capture_fake_probe(self, probe, killpg, select):
+        from types import SimpleNamespace
+        frozen = SimpleNamespace(monotonic=lambda: 0.0, sleep=time.sleep)
+        with patch.object(e2e, 'time', frozen), \
+             patch.object(e2e.subprocess, 'Popen', return_value=probe), \
+             patch.object(e2e.os, 'killpg', side_effect=killpg) as signalled, \
+             patch.object(e2e.selectors, 'DefaultSelector') as selector:
+            selector.return_value.__enter__.return_value.select.side_effect = select
+            return e2e.diagnostic_capture(['/bin/ps'], self.root, {}, 2), signalled
+
+    def test_probe_teardown_tolerates_live_setuid_eperm_without_masking_cancellation(self):
+        import errno
+        for cancellation in (KeyboardInterrupt(), SystemExit(143)):
+            with self.subTest(cancellation=type(cancellation).__name__):
+                probe = self.FakeProbe()
+                with self.assertRaises(type(cancellation)) as caught:
+                    self.capture_fake_probe(probe, PermissionError(errno.EPERM, 'Operation not permitted'),
+                                            cancellation)
+                self.assertIs(caught.exception, cancellation)
+                self.assertTrue(probe.stdout.closed)
+                self.assertEqual(probe.waits, [(0.5, True)])
+        # A normal bounded probe result also survives an unsignalable live probe.
+        probe = self.FakeProbe()
+        result, signalled = self.capture_fake_probe(
+            probe, PermissionError(errno.EPERM, 'Operation not permitted'), [[]])
+        self.assertEqual(result, ('timed_out', b''))
+        signalled.assert_called_once_with(probe.pid, signal.SIGKILL)
+        self.assertEqual(probe.waits, [(0.5, True)])
+        # Only the probe teardown tolerates EPERM; the owned-group signal stays strict.
+        with patch.object(e2e.os, 'killpg', side_effect=PermissionError(errno.EPERM, 'Operation not permitted')):
+            with self.assertRaises(PermissionError):
+                e2e.signal_group(self.FakeProbe(), signal.SIGKILL)
+
+    def test_probe_teardown_wait_timeout_never_masks_cancellation_or_result(self):
+        slow = subprocess.TimeoutExpired(['/bin/ps'], 0.5)
+        for cancellation in (KeyboardInterrupt(), SystemExit(143)):
+            with self.subTest(cancellation=type(cancellation).__name__):
+                probe = self.FakeProbe(wait_error=slow)
+                with self.assertRaises(type(cancellation)) as caught:
+                    self.capture_fake_probe(probe, lambda pid, signum: None, cancellation)
+                self.assertIs(caught.exception, cancellation)
+                self.assertTrue(probe.stdout.closed)
+                self.assertEqual(probe.waits, [(0.5, True)])
+        probe = self.FakeProbe(wait_error=slow)
+        result, _ = self.capture_fake_probe(probe, lambda pid, signum: None, [[]])
+        self.assertEqual(result, ('timed_out', b''))
+        self.assertTrue(probe.stdout.closed)
+
+    def test_maestro_timeout_diagnostic_keeps_cancellation_when_live_ps_probe_refuses_signal(self):
+        import errno
+        from types import SimpleNamespace
+        children = e2e.Children(self.root, {}, self.root)
+        child = children.start('maestro-version', [sys.executable, '-c', 'import time; time.sleep(30)'])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        probes, original, real_killpg = [], subprocess.Popen, os.killpg
+        def launch(*args, **kwargs):
+            probes.append(original(*args, **kwargs))
+            return probes[-1]
+        def darwin_killpg(pid, signum):
+            # A live setuid-root probe rejects the unprivileged parent's SIGKILL.
+            if pid != child.pid:
+                raise PermissionError(errno.EPERM, 'Operation not permitted')
+            real_killpg(pid, signum)
+        cancellation = SystemExit(143)
+        frozen = SimpleNamespace(monotonic=lambda: 0.0, sleep=time.sleep)
+        with patch.object(e2e, 'time', frozen), \
+             patch.object(e2e.subprocess, 'Popen', side_effect=launch), \
+             patch.object(e2e.os, 'killpg', side_effect=darwin_killpg), \
+             patch.object(e2e.selectors, 'DefaultSelector') as selector:
+            selector.return_value.__enter__.return_value.select.side_effect = cancellation
+            with self.assertRaises(SystemExit) as caught:
+                children.maestro_timeout_diagnostic(child)
+        self.assertIs(caught.exception, cancellation)
+        self.assertEqual(len(probes), 1)
+        self.assertTrue(probes[0].stdout.closed)
+        probes[0].wait(timeout=5)
+        self.assertIsNone(child.poll())
+        report = json.loads((self.root / 'maestro-version-diagnostic.json').read_text())
+        self.assertEqual(report['state'], 'interrupted')
+        self.assertNotIn('process_probe', report)
+
     def test_execute_orders_readiness_evidence_final_assertion_and_cleanup(self):
         from types import SimpleNamespace
         import shutil

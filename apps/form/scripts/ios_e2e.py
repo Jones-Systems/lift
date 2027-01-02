@@ -346,10 +346,22 @@ def diagnostic_capture(command, cwd, env, deadline, limit=65536):
     finally:
         if process is not None:
             # The probe has its own session; never signal the observed Maestro group here.
+            # Teardown must never replace cancellation or the probe result.
             with cleanup_signals(False):
-                signal_group(process, signal.SIGKILL)
-                process.wait(timeout=0.5)
-                process.stdout.close()
+                try:
+                    try:
+                        signal_group(process, signal.SIGKILL)
+                    except PermissionError:
+                        # Darwin refuses to signal a live setuid probe (/bin/ps) from an
+                        # unprivileged parent; the closed pipe and bounded wait still end it.
+                        pass
+                finally:
+                    # Close the read end first so an unsignalled probe cannot block on output.
+                    process.stdout.close()
+                try:
+                    process.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    pass
     return state, bytes(data[:limit])
 
 
