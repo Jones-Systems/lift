@@ -4,14 +4,14 @@ import { View } from 'react-native';
 import { nameOf, plural, sayMove } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { PlannedMove } from '../../whole/core/types';
-import { Button, Icon, SheetBody, Tap, Txt } from '../../whole/kit';
+import { Button, Icon, Row, SheetBody, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
 import { checkById } from '../checks';
 import { shortAnswer } from '../results';
 import { enough, linesFor, minutesFor, setsLeft, useFlow, carry, type Line } from './flow';
-import { Bar, Big, Frame, Later, Trail, Ask } from './parts';
+import { Bar, Frame, Later, Trail } from './parts';
 import { k, sizes, soft } from './tokens';
 
 export const sayPlain = (m: PlannedMove) => sayMove({ ...m, find: undefined });
@@ -22,7 +22,7 @@ export function LineRow({ x, fresh, onPut, act, quiet, plain }: { x: Line; fresh
   const words = <View style={styles.grow}>
     {moved && on ? <Txt role="meta" tone="soft" style={sizes.old} accessibilityLabel={`It was ${nameOf(x.was.id)}, ${sayPlain(x.was)}`}>{`${nameOf(x.was.id)}, ${sayPlain(x.was)}`}</Txt> : null}
     <Later key={on ? 'new' : 'old'} wait={fresh && on && !calm ? 1 : 0}><Txt role={fresh ? 'sectionTitle' : 'bodyStrong'} tone={x.state === 'waiting' && !quiet ? 'soft' : 'ink'} style={out ? sizes.old : undefined}>{nameOf(show.id)}</Txt><Txt role={fresh ? 'bodyStrong' : 'meta'} tone={fresh ? 'ink' : 'soft'} digits>{[sayPlain(show), !plain && x.did && on ? 'the check was your first' : ''].filter(Boolean).join('. ').replace('. the', '. The')}</Txt></Later>
-    {x.state === 'waiting' && x.check && !quiet ? <Txt role="caption" tone="action">{`Set by ${checkById[x.check].name}`}</Txt> : null}
+    {x.state === 'waiting' && x.asked && x.check && !quiet ? <Txt role="caption" tone="action">{`Set by ${checkById[x.check].name}`}</Txt> : null}
     {back ? <Txt role="caption" tone="soft">Back to what was planned</Txt> : null}
     {(!quiet || out) && on && x.check && x.state !== 'waiting' && !back ? <Later wait={fresh ? k.swap / 2 : 0}><Txt role="meta" style={styles.why}>{x.why}</Txt></Later> : null}
     {onPut && on && (moved || back) ? <Button kind="plain" small icon={back ? 'check' : 'undo-2'} testID={`line-${back ? 'use' : 'back'}-${x.key}`} label={back ? act?.[1] ?? 'Use the new one' : act?.[0] ?? 'Put it back'} spoken={`${back ? act?.[1] ?? 'Use the new one' : act?.[0] ?? 'Put it back'}, ${nameOf(x.was.id)}`} onPress={() => onPut(!back)} style={styles.put} /> : null}
@@ -37,31 +37,31 @@ export function Lines({ list, fresh, quiet, onPut, act, plain, onFresh }: { /** 
 
 /** Today's sets and every check, from any point of the checks. */
 export function SetsSheet() {
-  const { s, back } = useForm(), flow = useFlow(), styles = useStyles(), list = linesFor(s), out = Object.entries(flow.out).filter(([id, why]) => why && !flow.said[id as 'hips']);
+  const { s, back } = useForm(), flow = useFlow(), styles = useStyles(), list = linesFor(s);
   // The checks are already open under this sheet, so a tap only moves to another one.
   const to = (id: 'hips', edit: boolean) => { flow.keep({ at: { id, side: 'left', step: edit ? 'answer' : 'show', edit } }); back(); };
   return <SheetBody testID="check-sets-sheet" footer={<Button label="Back to the check" testID="sets-done" onPress={back} />}>
     <View><Lines list={list} onPut={flow.put} /></View>
     <View style={styles.checks}><Txt role="sectionTitle" accessibilityRole="header">Checks</Txt>
       {flow.mine.map((c, i) => { const said = flow.said[c.id], words = !said ? 'Not yet' : said.state !== 'done' ? 'Starts easy' : c.sided ? `Left: ${shortAnswer(c.id, said.left)}. Right: ${shortAnswer(c.id, said.right)}` : typeof said.count === 'number' ? `${said.count} times` : 'Not sure';
-        return <Tap key={c.id} testID={`sets-${c.id}`} label={`${c.name}. ${words}. ${said?.state === 'done' ? 'Change your answer' : said?.state === 'hurt' ? 'Left alone for today' : 'Do it now'}`} disabled={said?.state === 'hurt'} onPress={() => to(c.id as 'hips', said?.state === 'done')} style={[styles.check, i > 0 && styles.hair]}><View style={styles.grow}><Txt role="bodyStrong">{c.name}</Txt><Txt role="meta" tone="soft" digits>{words}</Txt></View>{said?.state === 'hurt' ? null : <Icon name={said?.state === 'done' ? 'pencil' : 'chevron-right'} tone="soft" box={size.iconSmall} />}</Tap>; })}
-      {out.map(([id, why]) => <View key={id} style={[styles.check, styles.hair]}><View style={styles.grow}><Txt role="bodyStrong" tone="soft">{checkById[id as 'hips'].name}</Txt><Txt role="meta" tone="soft">{`Left out. ${why}.`}</Txt></View></View>)}</View>
+        return <Tap key={c.id} testID={`sets-${c.id}`} label={`${c.name}. ${words}. ${said?.state === 'done' ? 'Change your answer' : said?.state === 'hurt' ? 'Left alone for today' : 'Do it now'}`} disabled={said?.state === 'hurt'} onPress={() => to(c.id as 'hips', said?.state === 'done')} style={[styles.check, i > 0 && styles.hair]}><View style={styles.grow}><Txt role="bodyStrong">{c.name}</Txt><Txt role="meta" tone="soft" digits>{words}</Txt></View>{said?.state === 'hurt' ? null : <Icon name={said?.state === 'done' ? 'pencil' : 'chevron-right'} tone="soft" box={size.iconSmall} />}</Tap>; })}</View>
   </SheetBody>;
 }
 
-/** The checks are over. The rest of the workout fits now, and it is fine to end here. */
+/** The checks are over. The rest of the workout fits now, one more check is there for anyone who wants it, and it is fine to end here. */
 export function Carry() {
-  const { s, set, go, home } = useForm(), flow = useFlow(), { showing } = useSpot(), { short, roomy } = useLook(), list = linesFor(s, true), left = list.reduce((n, x) => n + setsLeft(x), 0), did = list.reduce((n, x) => n + x.did, 0), some = flow.left.length > 0, next = list.find((x) => x.state !== 'out');
+  const { s, set, go, home } = useForm(), flow = useFlow(), styles = useStyles(), { showing } = useSpot(), { short } = useLook(), list = linesFor(s, true), left = list.reduce((n, x) => n + setsLeft(x), 0), did = list.reduce((n, x) => n + x.did, 0), some = flow.mine.some((c) => !flow.known(c.id));
   if (!showing) return <View testID="check-carry" />;
-  const on = () => { set((f) => carry(f, Date.now())); go('workout'); }, stop = () => { if (!did) { home('today'); return; } set((f) => enough(f, Date.now())); go('finish'); };
-  return <Frame testID="check-carry" tone="strength" tall bar={<Bar spent={flow.more.spent} onPause={() => go('check-stop')} onSets={undefined} />} trail={<Trail flow={flow} later={list.length} />} stage={short || roomy ? undefined : <Big id={next?.now.id ?? 'sit-to-stand'} />}
-    foot={left ? <><Button icon="play" label="Start the rest" spoken={`Start the rest, ${plural(left, 'set')}, about ${minutesFor(left)} minutes`} testID="carry-on" onPress={on} /></> : <Button label="Finish for today" testID="carry-stop" onPress={stop} />} second={left ? <><Button kind="plain" label="That’s enough for today" testID="carry-stop" onPress={stop} /></> : undefined}>
-    <Ask title={some ? 'The rest starts easy' : 'The rest fits you now'}><Txt tone="soft" digits>{left ? `${plural(left, 'set')} to go, about ${minutesFor(left)} minutes.${did ? ` ${did === 1 ? 'One is' : `${did} are`} done already.` : ''}` : 'Everything left uses the part that hurt. Leave it for today.'}</Txt></Ask>
+  const on = () => { set((f) => carry(f, Date.now())); go('workout'); }, stop = () => { if (!did) { flow.finish(); home('today'); return; } set((f) => enough(f, Date.now())); go('finish'); };
+  return <Frame testID="check-carry" tone="plan" bar={<Bar spent={flow.more.spent} onPause={() => go('check-stop')} />} trail={<Trail flow={flow} later={list.length} />}
+    head={<><Txt role={short ? 'sectionTitle' : 'pageTitle'} accessibilityRole="header">{some ? 'The rest starts easy' : 'The rest fits you now'}</Txt><Txt role="button" digits>{left ? `${plural(left, 'set')} to go, about ${minutesFor(left)} minutes.${did ? ` ${did === 1 ? 'One is' : `${did} are`} done already.` : ''}` : 'Everything left uses the part that hurt. Leave it for today.'}</Txt></>}
+    foot={left ? <Button icon="play" label="Start the rest" spoken={`Start the rest, ${plural(left, 'set')}, about ${minutesFor(left)} minutes`} testID="carry-on" onPress={on} /> : <Button label="Finish for today" testID="carry-stop" onPress={stop} />} second={left ? <Button kind="plain" label="That’s enough for today" testID="carry-stop" onPress={stop} /> : undefined}>
+    {flow.canAdd ? <View style={styles.one}><Row testID="carry-more" icon="plus" title="One more check, if you like" sub="About a minute. You don’t need it to start." onPress={() => go('check-more')} /></View> : null}
     <Lines list={list} quiet onPut={flow.put} />
   </Frame>;
 }
 
 const useStyles = makeStyles(({ c, short }) => ({
-  grow: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start', paddingVertical: short ? space.s8 : space.s12 }, fresh: { backgroundColor: soft.changed, paddingHorizontal: space.s16, paddingVertical: space.s16, marginHorizontal: -space.s8, ...sizes.row }, freshBack: { backgroundColor: soft.back },
+  grow: { flex: 1, minWidth: 0 }, one: { backgroundColor: soft.changed, overflow: 'hidden', ...sizes.row }, row: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start', paddingVertical: short ? space.s8 : space.s12 }, fresh: { backgroundColor: soft.changed, paddingHorizontal: space.s16, paddingVertical: space.s16, marginHorizontal: -space.s8, ...sizes.row }, freshBack: { backgroundColor: soft.back },
   why: { paddingTop: space.s4 }, put: { alignSelf: 'flex-start', marginLeft: -space.s8 }, hair: { borderTopWidth: size.line, borderTopColor: c.line }, checks: { gap: space.s4 }, check: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 },
 }));
