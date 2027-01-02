@@ -30,16 +30,19 @@ function remapRemovedItemPath(fieldPath: string, removedIndex: number): string |
   const replacement = match[1] !== undefined ? `items.${index - 1}` : `items[${index - 1}]`;
   return replacement + fieldPath.slice(match[0].length);
 }
-function remapRemovedSplitPath(fieldPath: string, itemIndex: number, removedSplitIndex: number, remainingSplits: number): string | null {
-  const itemMatch = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(fieldPath);
-  if (!itemMatch || Number(itemMatch[1] ?? itemMatch[2]) !== itemIndex) return fieldPath;
-  const tail = fieldPath.slice(itemMatch[0].length);
-  if (remainingSplits === 0 && /^(?:\.splits(?:\.|\[|$)|\.splitCoverage(?:\.|\[|$))/.test(tail)) return null;
+function remapRemovedSplitPath(issue: DraftResult['issues'][number], itemIndex: number, removedSplitIndex: number, remainingSplits: number): string | null {
+  const itemMatch = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(issue.fieldPath);
+  if (!itemMatch || Number(itemMatch[1] ?? itemMatch[2]) !== itemIndex) return issue.fieldPath;
+  const tail = issue.fieldPath.slice(itemMatch[0].length);
+  if (remainingSplits === 0) {
+    if (/^\.splitCoverage(?:\.|\[|$)/.test(tail)) return null;
+    if (/^\.splits(?:\.|\[|$)/.test(tail) && (issue.code === 'metricConflict' || /^\.splits(?:\.\d+|\[\d+\])(?:\.|\[|$)/.test(tail))) return null;
+  }
   const splitMatch = /^\.splits(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(tail);
-  if (!splitMatch) return fieldPath;
+  if (!splitMatch) return issue.fieldPath;
   const splitIndex = Number(splitMatch[1] ?? splitMatch[2]);
   if (splitIndex === removedSplitIndex) return null;
-  if (splitIndex < removedSplitIndex) return fieldPath;
+  if (splitIndex < removedSplitIndex) return issue.fieldPath;
   const replacement = splitMatch[1] !== undefined ? `.splits.${splitIndex - 1}` : `.splits[${splitIndex - 1}]`;
   return itemMatch[0] + replacement + tail.slice(splitMatch[0].length);
 }
@@ -139,7 +142,7 @@ export function removeSplit(result: DraftResult, itemId: string, splitId: string
       return splits?.length ? { ...next, splits, ...(item.splitCoverage ? { splitCoverage: item.splitCoverage } : {}) } : next;
     });
     const issues = removedSplitIndex < 0 ? current.issues : current.issues.flatMap(issue => {
-      const fieldPath = remapRemovedSplitPath(issue.fieldPath, itemIndex, removedSplitIndex, remainingSplits);
+      const fieldPath = remapRemovedSplitPath(issue, itemIndex, removedSplitIndex, remainingSplits);
       return fieldPath === null ? [] : [{ ...issue, fieldPath }];
     });
     return { ...current, candidate: { ...current.candidate, items }, issues };

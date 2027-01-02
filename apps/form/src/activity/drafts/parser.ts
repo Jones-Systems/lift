@@ -153,14 +153,19 @@ export function parseReviewedActivity(text: ReviewedSpeechText, context: Capture
       const fragments = splitText.split(/\s*(?:,|\band\b|\bthen\b)\s*/i).map(fragment => fragment.trim()).filter(Boolean);
       if (!fragments.length) {
         delete item.splitCoverage;
-        issue('durationMissing', `${path}.splits.0`, 'Every incremental split needs an explicit duration.', splitMarker[0]);
+        issue('durationMissing', `${path}.splits`, 'Every incremental split needs an explicit duration.', splitMarker[0]);
       } else {
         item.splits = [];
         for (const [index, fragment] of fragments.entries()) {
-          const split = parseMetrics(fragment, `${path}.splits.${index}`);
-          preserveRemainder(split.rest, `${path}.splits.${index}`);
-          if (split.values.durationSeconds === undefined) issue('durationMissing', `${path}.splits.${index}`, 'Every incremental split needs an explicit duration.', fragment);
-          else item.splits.push({ id: stableDraftId(context, `split${itemIndex}`, index), sequence: item.splits.length + 1, ...split.values } as Split);
+          const splitIndex = item.splits.length;
+          const splitPath = `${path}.splits.${splitIndex}`;
+          const issueStart = issues.length;
+          const split = parseMetrics(fragment, splitPath);
+          preserveRemainder(split.rest, splitPath);
+          if (split.values.durationSeconds === undefined) {
+            for (let i = issueStart; i < issues.length; i++) issues[i] = { ...issues[i], fieldPath: `${path}.splits` };
+            issue('durationMissing', `${path}.splits`, 'Every incremental split needs an explicit duration.', fragment);
+          } else item.splits.push({ id: stableDraftId(context, `split${itemIndex}`, index), sequence: splitIndex + 1, ...split.values } as Split);
         }
         if (!item.splits.length) {
           delete item.splits;

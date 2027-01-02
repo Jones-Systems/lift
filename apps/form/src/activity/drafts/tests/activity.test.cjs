@@ -1684,9 +1684,13 @@ test('run and timed exercises with parsed reps normalize set loads to timedActiv
     const written = d.draftToActivityWrite(confirm(result));
     assert.deepEqual(written.items[0].sets[0].load, { state: 'notApplicable', reason: 'timedActivity' }, text);
   }
+  const weightedTimed = parse('Plank 60 seconds 25 lb 10 reps', context(), [chest, run, plank]);
+  assert.deepEqual(weightedTimed.issues, []);
+  assert.deepEqual(weightedTimed.candidate.items[0].load, { state: 'knownValue', value: 25, unit: 'lb', basis: 'unspecified' });
+  assert.deepEqual(weightedTimed.candidate.items[0].sets[0].load, { state: 'knownValue', value: 25, unit: 'lb', basis: 'unspecified' });
 });
 
-test('trailing splits marker without durations omits empty splits/coverage, blocks with durationMissing, and keeps valid split sequences contiguous', () => {
+test('trailing splits marker without durations omits empty splits/coverage, blocks with durationMissing, and keeps valid split sequences and paths aligned', () => {
   for (const text of [
     'I ran 56 minutes complete incremental splits',
     'I ran 56 minutes partial incremental splits',
@@ -1694,16 +1698,19 @@ test('trailing splits marker without durations omits empty splits/coverage, bloc
     const result = parse(text);
     assert.equal(result.candidate.items[0].splits, undefined, text);
     assert.equal(result.candidate.items[0].splitCoverage, undefined, text);
-    assert.ok(result.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits.0' && issue.blocking), text);
+    assert.ok(result.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits' && issue.blocking), text);
   }
   const allMissing = parse('I ran 56 minutes complete incremental splits warm up, cool down');
   assert.equal(allMissing.candidate.items[0].splits, undefined);
   assert.equal(allMissing.candidate.items[0].splitCoverage, undefined);
-  assert.deepEqual(allMissing.issues.filter(issue => issue.code === 'durationMissing').map(issue => issue.fieldPath), ['items.0.splits.0', 'items.0.splits.1']);
+  assert.deepEqual(allMissing.issues.filter(issue => issue.code === 'durationMissing').map(issue => issue.fieldPath), ['items.0.splits', 'items.0.splits']);
 
-  const mixed = parse('I ran 56 minutes partial incremental splits warm up, 28 minutes');
+  const mixed = parse('I ran 56 minutes partial incremental splits banana pancakes, 28 minutes 6 mph 5 miles fast');
   assert.equal(mixed.candidate.items[0].splits.length, 1);
   assert.equal(mixed.candidate.items[0].splits[0].sequence, 1);
   assert.equal(mixed.candidate.items[0].splits[0].durationSeconds, 1680);
-  assert.ok(mixed.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits.0'));
+  assert.ok(mixed.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(mixed.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits' && /banana pancakes/i.test(issue.fragment ?? '')));
+  assert.ok(mixed.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits.0' && /fast/i.test(issue.fragment ?? '')));
+  assert.ok(mixed.issues.some(issue => issue.code === 'metricConflict' && issue.fieldPath === 'items.0.splits.0'));
 });

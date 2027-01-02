@@ -252,3 +252,82 @@ test('removeSplit drops deleted-split issues, reindexes subsequent split paths, 
   assert.equal(afterLast.candidate.items[0].splitCoverage, undefined);
   assert.deepEqual(afterLast.issues, []);
 });
+
+test('parse and removeSplit keep skipped-fragment review issues intact and align valid split issues across removals', () => {
+  const parser = load('activity/drafts/parser.ts');
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration', loadApplicability: 'notApplicable', loadLabel: null };
+  const speech = text => ({ reviewed: true, source: 'apple_on_device', sessionId: 'speech-1', locale: 'en-US', text });
+
+  const skippedFirst = parser.parseReviewedActivity(speech('I ran 56 minutes partial incremental splits banana pancakes, 28 minutes, 10 minutes'), context, [exercise, run]);
+  assert.equal(skippedFirst.candidate.items[0].splits.length, 2);
+  const itemId = skippedFirst.candidate.items[0].id;
+  const firstSplitId = skippedFirst.candidate.items[0].splits[0].id;
+  const secondSplitId = skippedFirst.candidate.items[0].splits[1].id;
+
+  const afterRemoveFirst = e.removeSplit(skippedFirst, itemId, firstSplitId);
+  assert.equal(afterRemoveFirst.candidate.items[0].splits.length, 1);
+  assert.ok(afterRemoveFirst.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(afterRemoveFirst.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(e.reviewProblems(afterRemoveFirst).length > 0);
+
+  const afterRemoveAll = e.removeSplit(afterRemoveFirst, itemId, secondSplitId);
+  assert.equal(afterRemoveAll.candidate.items[0].splits, undefined);
+  assert.ok(afterRemoveAll.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(afterRemoveAll.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits'));
+
+  const mixedRemainders = parser.parseReviewedActivity(speech('I ran 56 minutes partial incremental splits banana pancakes, 28 minutes fast, 10 minutes'), context, [exercise, run]);
+  const mixedItemId = mixedRemainders.candidate.items[0].id;
+  const fastSplitId = mixedRemainders.candidate.items[0].splits[0].id;
+  const afterRemoveFast = e.removeSplit(mixedRemainders, mixedItemId, fastSplitId);
+  assert.equal(afterRemoveFast.candidate.items[0].splits.length, 1);
+  assert.equal(afterRemoveFast.candidate.items[0].splits[0].durationSeconds, 600);
+  assert.ok(afterRemoveFast.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(afterRemoveFast.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits' && /banana pancakes/i.test(issue.fragment ?? '')));
+  assert.ok(!afterRemoveFast.issues.some(issue => /fast/i.test(issue.fragment ?? '')));
+});
+
+test('removeItem handles multi-digit indices without prefix collisions and removeSplit isolates sibling items', () => {
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration' };
+  const base = draft();
+  for (let i = 1; i <= 11; i++) {
+    base.candidate.items.push({
+      id: `item-${i}`,
+      exercise: { state: 'selected', ref: { ...run.ref }, snapshot: run },
+      load: { state: 'notApplicable', reason: 'timedActivity' },
+      durationSeconds: 600,
+    });
+  }
+  base.issues.push(
+    { id: 'issue-1', fieldPath: 'items.1.load', code: 'loadMissing', blocking: true, message: 'Item 1.' },
+    { id: 'issue-10', fieldPath: 'items.10.splits.2', code: 'metricConflict', blocking: true, message: 'Item 10.' },
+    { id: 'issue-11-bracket', fieldPath: 'items[11].sets[0].load', code: 'loadMissing', blocking: true, message: 'Item 11.' },
+  );
+  const removed = e.removeItem(base, 'item-1');
+  assert.deepEqual(
+    removed.issues.map(issue => [issue.id, issue.fieldPath]),
+    [['issue-10', 'items.9.splits.2'], ['issue-11-bracket', 'items[10].sets[0].load']],
+  );
+
+  const twoRuns = model.manualActivityDraft(context, run);
+  twoRuns.candidate.items[0] = {
+    ...twoRuns.candidate.items[0],
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 1200,
+    splitCoverage: 'partial',
+    splits: [{ id: 'split-a0', sequence: 1, durationSeconds: 600 }],
+  };
+  twoRuns.candidate.items.push({
+    id: 'run-b',
+    exercise: { state: 'selected', ref: { ...run.ref }, snapshot: run },
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 1200,
+    splitCoverage: 'partial',
+    splits: [{ id: 'split-b0', sequence: 1, durationSeconds: 600 }],
+  });
+  twoRuns.issues.push(
+    { id: 'a-conflict', fieldPath: 'items.0.splits', code: 'metricConflict', blocking: true, message: 'A split conflict.' },
+    { id: 'b-issue', fieldPath: 'items.1.splits.0', code: 'unsupportedPhrase', blocking: true, message: 'B split issue.' },
+  );
+  const afterRemoveA = e.removeSplit(twoRuns, twoRuns.candidate.items[0].id, 'split-a0');
+  assert.deepEqual(afterRemoveA.issues.map(issue => [issue.id, issue.fieldPath]), [['b-issue', 'items.1.splits.0']]);
+});
