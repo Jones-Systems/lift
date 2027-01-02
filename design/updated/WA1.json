@@ -8,6 +8,7 @@
     "Every area is now designed inside the app: Today and the plan, the workout, progress, goals and learning, body and health, people, groups and the coach, short sessions and reminders, membership and settings, when things go wrong, and the movement library.",
     "Today is home: your week, today's workout and Start on the first screen. Start goes straight into the workout.",
     "In the workout, a new movement plays twice, then your cues take over and the person moves to a small square. Tap either one to switch. The set, weight and Log buttons never move.",
+    "Live coaching is part of the workout. Tap Talk: the normal screen stays, your coach’s words show as they are said, and there is one large place to talk. One tap has the coach talk you through a whole movement. Voices are simulated here, so nothing makes a sound or uses the microphone.",
     "Last time always shows as a log: the day, then each set with reps and weight.",
     "Move a workout, make it shorter or swap a movement, and Today, Plan and the workout all follow. Each change has Undo.",
     "The round Coach button is on every screen. Ask for a change and watch the screen behind it change.",
@@ -69,6 +70,14 @@
     {
       "title": "Workout: read the cues",
       "path": "?gallery=1&page=app&chrome=0&at=workout&state=cues"
+    },
+    {
+      "title": "Workout: with your coach live",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live"
+    },
+    {
+      "title": "Workout: talked through step by step",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-walk"
     },
     {
       "title": "Rest",

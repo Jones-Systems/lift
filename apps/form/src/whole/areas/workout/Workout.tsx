@@ -21,7 +21,7 @@ import { Panel } from './Panel';
 import { clock, Fitted, useNow } from './parts';
 import { CheckBody, CueHead, CueLines, HoldHead, PaceHead, RestBody, RestHead, useEndWarm, useKept, WalkHead, WarmHead } from './Reading';
 import { Stage, type StageMode } from './Stage';
-import { sizes, WORDY } from './tokens';
+import { LONG, sizes, WORDY } from './tokens';
 
 /** How long "Done" stays large after a count. */
 const DONE = 3000;
@@ -36,7 +36,7 @@ export function Workout() {
 }
 
 function Under({ live }: { live: Live }) {
-  const { s, set, go, hush, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy, scale } = useLook(), [kept, keep] = useKept();
+  const { s, set, go, hush, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, narrow, roomy, scale } = useLook(), tiny = short && narrow, [kept, keep] = useKept();
   const held = !!s.nav.sheet || s.nav.coach, paused = live.pausedAt !== null, now = useNow(showing && !paused), away = live.pausedAt ?? now, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], slot = `${m.key}-${live.set}`, count = setsDone(live);
 
   // Coming back from a pause, by any way, starts both clocks again. A new one that comes while nothing covers the
@@ -88,7 +88,7 @@ function Under({ live }: { live: Live }) {
   useEffect(() => { if (auto) { set((f) => markSeen(f, told)); walkNow.current(); } }, [auto, told, set]);
   // A link can open live coaching for the very first time. Then the short guide comes first, as it does for a person.
   const guide = coach.on && !coach.guideSeen && showing && !held, guided = useRef(false), guideOpen = s.nav.sheet?.name === 'live-guide'; useEffect(() => { if (guideOpen) guided.current = true; else if (guide && !guided.current) { guided.current = true; go('live-guide'); } }, [guide, guideOpen, go]);
-  const band = !done && (coach.on || ending || !!holdOn || !!shown), next = at && holdOn?.kind === 'hold' ? nextCall(calls, at.secs) ?? 'Nearly there' : null, slow = slowFor(m.id), more = band && (!!walk || (!shown && !talk.held && picksOf(coach).length > 0)), few = (short || roomy) && band;
+  const band = !done && (coach.on || ending || !!holdOn || !!shown), next = at && holdOn?.kind === 'hold' ? nextCall(calls, at.secs) ?? 'Nearly there' : null, slow = slowFor(m.id), more = band && (!!walk || (!shown && !talk.held && (picksOf(coach).length > 0 || (tiny && (coach.line?.length ?? 0) > LONG.said)))), few = (short || roomy) && band;
   // Words can be heard wrong, so a set logged by voice is said on the screen and can be undone.
   asked.current = { log: () => { settle(); change(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now())); }, ready: () => { if (warm) endWarm(); else set(endRest); }, pace: () => begin('slow') };
   // A count takes over from a walk-through, however it began.
@@ -119,7 +119,7 @@ function Under({ live }: { live: Live }) {
       {offers ? <View style={styles.offers}>{list.length && !live.seen.includes('warm-up') ? <Button small kind="quiet" icon="activity" testID="warm-offer" label={scale > WORDY ? 'Warm up' : `Warm up, ${warmMinutes(list)} min`} onPress={() => set(warmAgain)} style={styles.offer} /> : null}{roomy ? null : <CheckInSpot brief={scale > WORDY} />}</View> : null}
       {band ? <LiveBand coach={coach} talk={talk} call={shown} next={next} more={more} onClose={close} /> : null}
     </View>
-    {done ? <End count={count} planned={countSets(live.moves)} onFinish={finish} /> : <Panel live={live} holding={holdOn && !pacing ? left : null} timed={timed === slot} warming={!!warm} brief={band} fold={more && (short || roomy)} onLog={log} onStart={warm ? endWarm : () => set(endRest)} onHold={() => begin('hold')} onStop={stop} />}
+    {done ? <End count={count} planned={countSets(live.moves)} onFinish={finish} /> : <Panel live={live} holding={holdOn && !pacing ? left : null} timed={timed === slot} warming={!!warm} brief={band} fold={(more && (short || roomy)) || (band && tiny && nameOf(m.id).length > LONG.name)} onLog={log} onStart={warm ? endWarm : () => set(endRest)} onHold={() => begin('hold')} onStop={stop} />}
   </View>;
 }
 function End({ count, planned, onFinish }: { count: number; planned: number; onFinish: () => void }) {

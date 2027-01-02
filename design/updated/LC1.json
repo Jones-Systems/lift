@@ -1,0 +1,129 @@
+{
+  "code": "LC1",
+  "new": true,
+  "title": "Live coaching on the normal workout screen",
+  "state": "ready",
+  "summary": "From TLC1-1 and TLC1-6, now inside the whole app (WA1). The workout screen stays as it is, and your coach is added to it.",
+  "changes": [
+    "The person, your cues, the set and the Log button all stay. Your coach’s words and one large place to talk sit between them. On the smallest phones, last time’s sets make room when the coach has more to say.",
+    "Hold to talk, or tap once to start and again to stop. You can also touch the coach’s words.",
+    "Choose Hold to talk, Always listening or Off. Always listening has one big Mute, and it says in words whether it can hear you.",
+    "Tap “Talk me through it” once. The coach goes through every step by itself in full, natural sentences, with pause, say it again and skip.",
+    "On a hold it calls 20, 10 and 5 seconds left. On slow reps it calls Down and Up. Both show large on the screen, and both work with the coach off.",
+    "If it hears something that may not be for it, it asks before changing anything. Every change has Undo.",
+    "The first time, a short guide shows what the coach can do. You can find it again later.",
+    "An hour at a time. It tells you at five minutes left, and your workout carries on after it ends.",
+    "Voices and the microphone are simulated here. Nothing makes a sound and nothing listens."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "placeholders": true,
+  "screens": [
+    {
+      "title": "Your coach says hello",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live"
+    },
+    {
+      "title": "First time: what your coach can do",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-guide"
+    },
+    {
+      "title": "Holding to talk",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-hold"
+    },
+    {
+      "title": "Talked through a movement, step by step",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-walk"
+    },
+    {
+      "title": "Always listening",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-always"
+    },
+    {
+      "title": "Muted",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-muted"
+    },
+    {
+      "title": "Was that for me?",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-ask"
+    },
+    {
+      "title": "A 30-second hold: 20 seconds left",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-countdown"
+    },
+    {
+      "title": "A 30-second hold: the last ten",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-last-ten"
+    },
+    {
+      "title": "Slow reps: Down and Up",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-slow"
+    },
+    {
+      "title": "Resting",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-rest"
+    },
+    {
+      "title": "Warm-up",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-warm-up"
+    },
+    {
+      "title": "A new movement",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-new"
+    },
+    {
+      "title": "The coach is off: a hold is still called",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=countdown"
+    },
+    {
+      "title": "The coach is off: slow reps are still called",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=slow"
+    },
+    {
+      "title": "Microphone off",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-mic-off"
+    },
+    {
+      "title": "Five minutes left",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-time"
+    },
+    {
+      "title": "Time is up",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-over"
+    },
+    {
+      "title": "Microphone not allowed",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-refused"
+    },
+    {
+      "title": "A phone call took the microphone",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-call"
+    },
+    {
+      "title": "No internet",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-offline"
+    },
+    {
+      "title": "Live coaching: start, end and what was said",
+      "path": "?gallery=1&page=app&chrome=0&at=hands-free"
+    },
+    {
+      "title": "How it hears you",
+      "path": "?gallery=1&page=app&chrome=0&at=live-mic"
+    },
+    {
+      "title": "Phone locked",
+      "path": "?gallery=1&page=app&chrome=0&at=live-lock"
+    },
+    {
+      "title": "Largest text",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live&text=ax2"
+    },
+    {
+      "title": "Largest text: talked through",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=live-walk&text=ax2"
+    }
+  ]
+}

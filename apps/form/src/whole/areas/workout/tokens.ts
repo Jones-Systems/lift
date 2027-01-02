@@ -22,6 +22,9 @@ export const WORDY = 1.15;
 const MOST = 1.5;
 export const grown = (type: { fontSize: number; lineHeight: number }, scale: number): TextStyle => { const by = Math.min(scale, MOST); return { fontSize: type.fontSize * by, lineHeight: type.lineHeight * by }; };
 
+/** On the smallest phones: more letters than this need a taller place for the coach's words, and a longer name takes a line of its own. */
+export const LONG = { said: 73, name: 12 };
+
 /** The coach's words step down in size until they fit their place. At the smallest size they can be scrolled. */
 const SAID = [20, 18, 16, 15, 14] as const, LINE = 1.25, LETTER = 0.52;
 /** About how many lines some words take. */
