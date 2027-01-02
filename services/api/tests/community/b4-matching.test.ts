@@ -71,6 +71,20 @@ test('incompatible under-minimum subgroup does not cap and strand compatible can
  assert.equal(relaxedSeedPlan.status, 'planned');
  assert.deepEqual(relaxedSeedPlan.cohorts.map(c => c.enrollmentIds.length), [10]);
  assert.deepEqual(relaxedSeedPlan.pendingEnrollmentIds, relaxedSeedMixed.candidates.slice(10).map(c => c.enrollmentId));
+
+ // Boundary sizing at 121 (11x11) vs 122 (starts at 12) and bounded work for 500 hostless candidates.
+ const plan121 = planCommunityBatch(snapshot(121), policy);
+ assert.deepEqual(plan121.cohorts.map(c => c.enrollmentIds.length), Array(11).fill(11));
+ const plan122 = planCommunityBatch(snapshot(122), policy);
+ assert.equal(plan122.cohorts[0]!.enrollmentIds.length, 12);
+ assert.equal(plan122.pendingEnrollmentIds.length, 0);
+ const hostless500 = snapshot(500);
+ const hostlessPlan = planCommunityBatch({
+  ...hostless500,
+  candidates: hostless500.candidates.map(c => ({ ...c, preferences: syntheticPreferences({ willingHost: false }) })),
+ }, policy);
+ assert.equal(hostlessPlan.cohorts.length, 0);
+ assert.equal(hostlessPlan.pendingEnrollmentIds.length, 500);
 });
 test('Sunday uses civil date across DST; cutoff equality moves to next Sunday', () => { assert.equal(sundayPolicy('2026-03-08').cutoffAt, '2026-03-08T21:00:00.000Z'); assert.equal(sundayPolicy('2026-11-01').cutoffAt, '2026-11-01T22:00:00.000Z'); assert.equal(nextSundayPolicy(new Date('2026-10-11T21:00:00.000Z')).cutoffLocalDate, '2026-10-18'); });
 test('no willing host, missing exclusion authority, under minimum and cutoff equality remain pending', () => {

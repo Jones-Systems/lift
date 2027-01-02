@@ -47,8 +47,9 @@ export function planCommunityBatch(snapshot: BatchSnapshot, policy: MatchBatchPo
   const pool = [seed];
   const score = (c: BatchCandidate, dimension: 'location' | 'goals'): number => dimension === 'goals' ? seed.preferences.goals.filter(g => c.preferences.goals.includes(g)).length : !seed.preferences.region || !c.preferences.region ? 0 : seed.preferences.location === 'local_preferred' ? Number(seed.preferences.region === c.preferences.region) : seed.preferences.location === 'anywhere' ? 0 : Number(seed.preferences.region !== c.preferences.region);
   const candidates = waiting.filter(c => c !== seed).sort((a, b) => { for (const p of seed.preferences.priorities) { const delta = score(b, p) - score(a, p); if (delta) return delta; } return a.queuedAt.localeCompare(b.queuedAt) || a.enrollmentId.localeCompare(b.enrollmentId); });
-  if (!seed.preferences.willingHost) { const host = candidates.find(c => c.preferences.willingHost && compatible(seed, c)); if (host) pool.push(host); }
-  for (const c of candidates) { if (!pool.includes(c) && pool.every(p => compatible(p, c))) pool.push(c); }
+  if (!seed.preferences.willingHost) { const host = candidates.find(c => c.preferences.willingHost && compatible(seed, c)); if (!host) { skipped.add(seed.enrollmentId); continue; } pool.push(host); }
+  // For every pool length >= 122, ceil(L / ceil(L / 12)) is always 12, so growing pool past 122 cannot change size or selected.
+  for (const c of candidates) { if (pool.length === 122) break; if (!pool.includes(c) && pool.every(p => compatible(p, c))) pool.push(c); }
   const count = Math.ceil(pool.length / 12), size = Math.max(4, Math.min(12, Math.ceil(pool.length / count)));
   const selected = pool.slice(0, size);
   const host = selected.filter(c => c.preferences.willingHost).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.enrollmentId.localeCompare(b.enrollmentId))[0];
