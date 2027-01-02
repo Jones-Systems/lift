@@ -55,7 +55,7 @@ const schemas: Record<string, z.ZodType> = {
   [google.path]: challengeRequest,
   [facebook.path]: challengeRequest,
   '/sign-in/social': z.union([google.proof, googleRedirect, appleSignIn, facebook.proof, facebookRedirect]),
-  '/sign-in/email': signin, '/sign-up/email': signin.extend({ password, name: z.string().trim().min(1).max(100) }),
+  '/sign-in/email': signin, '/sign-up/email': signin.extend({ password, otp: otp.optional(), name: z.string().trim().min(1).max(100) }),
   '/sign-out': empty, '/revoke-sessions': empty, '/revoke-other-sessions': empty,
   '/revoke-session': z.object({ token: z.string().min(1).max(4096) }).strict(),
   '/change-password': z.object({ currentPassword, newPassword: password, revokeOtherSessions: z.boolean().optional() }).strict(),
@@ -90,6 +90,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
   const path = new URL(request.url).pathname.slice('/api/auth'.length);
   if (!supportedAuthRoute(request.method, path, deps.providers)) return json({ error: { code: 'not_found', message: 'not_found' } }, 404);
   const resetRequest = path === '/email-otp/request-password-reset';
+  const resetSubmit = path === '/email-otp/reset-password';
   const started = performance.now(); let result: Response | undefined;
   try {
     if (path.startsWith('/email-otp/') && credentialMailFor(deps.db).status() === 'unconfigured')
@@ -120,7 +121,6 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (user) signingIn = { id: user.id, password: storedPassword(deps.db, user.id) };
     }
     const resetEmail = input?.email as string | undefined;
-    const resetSubmit = path === '/email-otp/reset-password';
     // An ineligible address still spends the same rate budget: skipping it would show which emails have a password.
     if (resetSubmit && !eligibleCredential(deps.db, input!.email as string)) input = { ...input, email: ineligibleReset };
     const anonymous = resetRequest || resetSubmit;
@@ -156,7 +156,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         const response = await deps.auth.handler(forwarded);
         return path === '/callback/facebook' ? facebookCallbackResponse(response) : response;
       };
-      // Sign-ups with one address also take turns, so that the second one finds the first one's account.
+      // Serialize sign-up code issuance and consumption with other requests for the same address.
       const person = anonymous || path === '/sign-up/email' ? resetEmail
         : path.startsWith('/email-otp/') || path === '/change-password' ? before?.user.email : undefined;
       const response = person === undefined ? await handle() : await inTurn(deps.db, person.toLowerCase(), handle, deps.turnWaitMs);
@@ -185,6 +185,10 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (retry) headers.set('retry-after', retry);
       return Response.json({ code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait before trying again.' }, { status: 429, headers });
     }
+    if (path === '/sign-in/email' && result.status === 401)
+      return result = json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 401);
+    if (path === '/sign-up/email' && result.status === 422 && (await result.clone().json().catch(() => null))?.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL')
+      return result = json({ code: 'SIGN_IN_REQUIRED', message: 'Sign in with your usual method or reset your password.' }, 400);
     if (resetRequest && result.status !== 429) result = json({ success: true });
     // Only a real password account can have an expired or exhausted code, so every refused code gets this one response.
     if (resetSubmit && result.status >= 400) {
@@ -193,7 +197,8 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     }
     return result;
   } finally {
-    if (resetRequest && result?.status !== 429) {
+    const emailAttempt = resetSubmit || path === '/sign-in/email' || path === '/sign-up/email';
+    if ((resetRequest || (emailAttempt && !result?.headers.has('set-auth-token'))) && result?.status !== 429) {
       if (deps.wait) {
         const remaining = 700 - (performance.now() - started);
         if (remaining > 0) await deps.wait(Math.ceil(remaining));

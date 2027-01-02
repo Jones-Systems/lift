@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, chmodSync, rmSync, readFileSync, readdirSync } 
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
+import { issueSignupCode } from '../../src/credentials/signup.ts';
 import { createServer } from '../../src/server.ts';
 
 export const fixtureIdentity = Object.freeze({
@@ -81,7 +82,8 @@ export async function startSettingsSmoke({ port = 48766, lifetimeMs = 600_000 } 
       assert.ok(response.ok, `Synthetic seed failed: ${path} ${response.status}`);
       return { value: await response.json(), token: response.headers.get('set-auth-token') };
     }
-    const signup = await request('/api/auth/sign-up/email', 'POST', fixtureIdentity);
+    const otp = await issueSignupCode(backend.db, fixtureIdentity.email, backend.auth.options.secret);
+    const signup = await request('/api/auth/sign-up/email', 'POST', { ...fixtureIdentity, otp });
     assert.ok(signup.token, 'Signed synthetic session required');
     const account = (await request('/v1/me', 'GET', null, signup.token)).value;
     const draft = (await request('/v1/me/onboarding', 'PATCH', {

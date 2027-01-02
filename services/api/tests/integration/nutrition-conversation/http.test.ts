@@ -1,3 +1,4 @@
+import { withSignupCode } from '../../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -111,7 +112,7 @@ test('actual server defaults unavailable and mounts retained bytes only through 
       ...(value === undefined ? {} : { body: JSON.stringify(value) }),
     }), '192.0.2.33');
     assert.equal((await request(prefix + '/reset-fresh-empty', envelope())).status, 401);
-    const signup = await request('/api/auth/sign-up/email', { name: 'Synthetic nutrition', email: 'nutrition@synthetic.invalid', password: 'Synthetic-nutrition-password-1234' });
+    const signup = await request('/api/auth/sign-up/email', await withSignupCode(backend, { name: 'Synthetic nutrition', email: 'nutrition@synthetic.invalid', password: 'Synthetic-nutrition-password-1234' }));
     assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token'); assert.ok(token);
     assert.equal((await request('/v1/me', undefined, token)).status, 200);
     const reset = await request(prefix + '/reset-fresh-empty', envelope(), token);

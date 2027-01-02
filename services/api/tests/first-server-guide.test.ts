@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -63,7 +64,8 @@ test('the first-server guide sets up, starts, backs up and restores the compiled
     headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.0.2.7', ...(token ? { authorization: `Bearer ${token}` } : { origin: 'https://lift.example.com' }) } });
     return { status: reply.status, token: reply.headers.get('set-auth-token') }; };
   const account = { email: 'you@example.com', password: 'synthetic-guide-password-1' };
-  const signup = await post('/api/auth/sign-up/email', { ...account, name: 'Synthetic Owner' });
+  const synthetic = { db: join(home, 'lift', 'data', 'form.sqlite'), secret: /^BETTER_AUTH_SECRET='([^']+)'/m.exec(written)![1]! };
+  const signup = await post('/api/auth/sign-up/email', await withSignupCode(synthetic, { ...account, name: 'Synthetic Owner' }));
   assert.equal(signup.status, 200);
   assert.ok(signup.token);
   const reply = await fetch(`http://127.0.0.1:${port}/v1/me/settings`, { headers: { authorization: `Bearer ${signup.token}` } });

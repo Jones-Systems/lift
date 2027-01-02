@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -113,7 +114,7 @@ test('HTTP PATCH accepts primary in the strict body and refuses a third star wit
       const response = await backend!.handleRequest(new Request(base + path, { method, headers, ...(value === undefined ? {} : { body: JSON.stringify(value) }) }), '127.0.0.1');
       const text = await response.text(); return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
     };
-    const signUp = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Cues', email: 'cues@synthetic.invalid', password });
+    const signUp = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(backend!, { name: 'Cues', email: 'cues@synthetic.invalid', password }));
     assert.equal(signUp.status, 200); const token = signUp.headers.get('set-auth-token')!;
     const path = `/v1/exercises/${three.id}/cue-preferences`, all = ['invented-a', 'invented-b', 'invented-c'];
     assert.deepEqual((await request(path, token)).body.primary, []);

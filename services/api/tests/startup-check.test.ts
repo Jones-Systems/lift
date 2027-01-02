@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -103,7 +104,7 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   try { const running = await f.run({}, '--check-config'); assert.equal(running.code, 0, running.stderr); } finally { await server.stop(); }
   // After a crash the last writes are only in the log. The server takes them in. The check reads them and leaves them there.
   const crashed = await f.serve();
-  const joined = await fetch(`${f.base}/api/auth/sign-up/email`, { method: 'POST', headers: { origin: f.base, 'content-type': 'application/json' }, body: JSON.stringify({ email, name: 'Thistle Down', password }) });
+  const joined = await fetch(`${f.base}/api/auth/sign-up/email`, { method: 'POST', headers: { origin: f.base, 'content-type': 'application/json' }, body: JSON.stringify(await withSignupCode({ db: f.dbPath, secret }, { email, name: 'Thistle Down', password })) });
   assert.equal(joined.status, 200); await crashed.kill();
   const unfinished = () => [readFileSync(f.dbPath).toString('base64'), readFileSync(`${f.dbPath}-wal`).toString('base64')], left = unfinished(); assert.ok(left[1]);
   const after = await f.run({}, '--check-config'); assert.equal(after.code, 0, after.stderr); assert.deepEqual(unfinished(), left);
@@ -154,7 +155,7 @@ test('the server says when it is ready and where, and why it could not listen', 
 test('the log says once that the ledger became unusable, and once that it works again', async t => {
   const f = await place(t); assert.equal((await f.run({}, '--set-up-account-deletion', '--first-time')).code, 0);
   const server = await f.serve(), headers = { origin: f.base, 'content-type': 'application/json' };
-  const joined = await fetch(`${f.base}/api/auth/sign-up/email`, { method: 'POST', headers, body: JSON.stringify({ email, name: 'Thistle Down', password }) });
+  const joined = await fetch(`${f.base}/api/auth/sign-up/email`, { method: 'POST', headers, body: JSON.stringify(await withSignupCode({ db: f.dbPath, secret }, { email, name: 'Thistle Down', password })) });
   assert.equal(joined.status, 200); const authorization = `Bearer ${joined.headers.get('set-auth-token')}`;
   const me = async () => (await fetch(`${f.base}/v1/me`, { headers: { authorization } })).status;
   assert.equal(await me(), 200);
@@ -249,7 +250,7 @@ test('CLI export is opt-in and independent of accepting new deletions', async t 
     const server = await f.serve({ ...enabled, FORM_ACCOUNT_EXPORT: on ? 'true' : undefined });
     try {
       if (!on) {
-        const signup = await post('/api/auth/sign-up/email', { email, name: 'Member', password });
+        const signup = await post('/api/auth/sign-up/email', await withSignupCode({ db: f.dbPath, secret }, { email, name: 'Member', password }));
         assert.equal(signup.status, 200);
         headers.authorization = 'Bearer ' + signup.headers.get('set-auth-token');
         assert.equal((await fetch(f.base + '/v1/me', { headers })).status, 200);

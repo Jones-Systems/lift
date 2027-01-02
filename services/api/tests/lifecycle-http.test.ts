@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -57,9 +58,9 @@ const deletionReply = (reply: { steps: object[] }) => {
   for (const step of reply.steps) exact(step, 'category status retain_until_ms');
 };
 
-test('staged lifecycle handlers use maintained password verification and separate export, initiation, disable and secret status', () => fixture(async request => {
-  const first = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'One', email: 'one@synthetic.invalid', password });
-  const second = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Two', email: 'two@synthetic.invalid', password });
+test('staged lifecycle handlers use maintained password verification and separate export, initiation, disable and secret status', () => fixture(async (request, backend) => {
+  const first = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(backend, { name: 'One', email: 'one@synthetic.invalid', password }));
+  const second = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(backend, { name: 'Two', email: 'two@synthetic.invalid', password }));
   assert.equal(first.status, 200); assert.equal(second.status, 200);
   const token = first.headers.get('set-auth-token')!, otherToken = second.headers.get('set-auth-token')!;
   assert.ok(token); assert.ok(otherToken);
@@ -103,7 +104,7 @@ test('staged lifecycle handlers use maintained password verification and separat
 test('one grant reads a long health history to its end, in the session that asked and only while nothing changes', () => fixture(async (request, backend) => {
   const people = [];
   for (const email of ['one@synthetic.invalid', 'two@synthetic.invalid']) {
-    const token = (await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Someone', email, password })).headers.get('set-auth-token')!;
+    const token = (await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(backend, { name: 'Someone', email, password }))).headers.get('set-auth-token')!;
     people.push({ token, accountId: (await request('/v1/me', token)).value.accountId as string });
   }
   const [one, two] = people as [typeof people[0], typeof people[0]], { db } = backend, total = 9000;
@@ -144,7 +145,7 @@ test('one grant reads a long health history to its end, in the session that aske
 }));
 
 test('years of training that do not fit in one export are read to their end in parts, and only while nothing changes', () => fixture(async (request, { db }) => {
-  const token = (await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'One', email: 'one@synthetic.invalid', password })).headers.get('set-auth-token')!;
+  const token = (await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode({ db, secret }, { name: 'One', email: 'one@synthetic.invalid', password }))).headers.get('set-auth-token')!;
   const account = (await request('/v1/me', token)).value.accountId as string, at = '2026-10-09T00:00:00.000Z', workouts = 600, each = 20;
   const item = JSON.stringify({ id: 'item', exerciseId: 'goblet-squat', setTarget: 3, repMin: 6, repMax: 8, targetKg: 20 }), plan = `{"id":"plan","name":"Invented plan","items":[${item}]}`;
   const every = (count: number, sql: string, ...values: unknown[]) => db.prepare(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<${count - 1}) ${sql} FROM n`).run(...values);

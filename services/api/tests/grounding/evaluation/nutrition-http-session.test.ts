@@ -1,3 +1,4 @@
+import { withSignupCode } from '../../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -195,9 +196,9 @@ async function fixture(t: TestContext) {
       ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(value === undefined ? {} : { body: JSON.stringify(value) }),
   }), '192.0.2.37');
   const authenticate = async (name: 'one' | 'two', signup = true): Promise<Actor> => {
-    const result = await request(`/api/auth/${signup ? 'sign-up' : 'sign-in'}/email`, undefined, {
-      ...(signup ? { name: `Artificial ${name}` } : {}), email: `${name}@evaluation.invalid`, password: 'Artificial-evaluation-password-1234',
-    });
+    const body = { email: `${name}@evaluation.invalid`, password: 'Artificial-evaluation-password-1234' };
+    const result = await request(`/api/auth/${signup ? 'sign-up' : 'sign-in'}/email`, undefined,
+      signup ? await withSignupCode(server, { ...body, name: `Artificial ${name}` }) : body);
     assert.equal(result.status, 200);
     const token = result.headers.get('set-auth-token'); assert.ok(token);
     assert.equal((await request('/v1/me', token)).status, 200);

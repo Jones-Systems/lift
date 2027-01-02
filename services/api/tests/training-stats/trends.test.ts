@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -64,7 +65,7 @@ test('the chosen movement stays while it has a set, and an empty account gets em
 // Actual server: authentication, the mount under /v1/stats, query validation and no entitlement check.
 const origin = 'http://127.0.0.1:47851';
 type Reply = { status: number; headers: Headers; body: any };
-async function withServer(run: (request: (path: string, token?: string, body?: unknown, key?: string) => Promise<Reply>) => Promise<void>) {
+async function withServer(run: (request: (path: string, token?: string, body?: unknown, key?: string) => Promise<Reply>, server: FormServer) => Promise<void>) {
   const parent = resolve('.scratch'); mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(join(parent, 'training-stats-'));
   let server: FormServer | undefined;
@@ -78,15 +79,15 @@ async function withServer(run: (request: (path: string, token?: string, body?: u
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), '192.0.2.50');
       const text = await response.text();
       return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
-    });
+    }, active);
   } finally {
     try { await server?.close(); } finally { rmSync(root, { recursive: true, force: true }); assert.equal(existsSync(root), false); }
   }
 }
 
-test('the server mounts the route for an unentitled account and rejects bad queries with 422', () => withServer(async request => {
+test('the server mounts the route for an unentitled account and rejects bad queries with 422', () => withServer(async (request, server) => {
   assert.equal((await request('/v1/stats/trends?zone=UTC')).status, 401);
-  const signup = await request('/api/auth/sign-up/email', undefined, { name: 'Synthetic', email: 'stats@synthetic.invalid', password: 'Synthetic-stats-password-12345' });
+  const signup = await request('/api/auth/sign-up/email', undefined, await withSignupCode(server, { name: 'Synthetic', email: 'stats@synthetic.invalid', password: 'Synthetic-stats-password-12345' }));
   assert.equal(signup.status, 200, JSON.stringify(signup.body));
   const token = signup.headers.get('set-auth-token')!; assert.ok(token);
   const entitlements = await request('/v1/entitlements', token);

@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
@@ -33,7 +34,7 @@ function client(backend: FormServer, seeded?: SeededSignup) {
     return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
   };
   const signup = async () => {
-    const response = await request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password }, undefined,
+    const response = await request('/api/auth/sign-up/email', await withSignupCode(backend, { name: 'Synthetic member', email, password }), undefined,
       { 'x-form-peer-ip': '198.51.100.20', 'x-forwarded-for': '198.51.100.21', 'x-real-ip': '198.51.100.22' });
     assert.equal(response.status, 200, response.text);
     const token = response.headers.get('set-auth-token'); assert.ok(token);
@@ -170,8 +171,8 @@ test('native Apple resumes onboarding by subject and refuses other identities wi
 
   const collision = await signIn('collision', { sub: 'another-apple-member' });
   assert.equal(collision.status, 401); assert.equal(collision.headers.has('set-auth-token'), false);
-  const duplicate = await f.request('/api/auth/sign-up/email', { name: 'Member', email, password });
-  assert.equal(duplicate.status, 422); assert.equal(duplicate.body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  const duplicate = await f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Member', email, password }));
+  assert.equal(duplicate.status, 400); assert.equal(duplicate.body.code, 'SIGN_IN_REQUIRED');
   assert.equal((await f.request('/api/auth/sign-in/email', { email, password })).status, 401);
   assert.equal(f.backend.db.prepare('SELECT count(*) FROM session').pluck().get(), 1);
 
@@ -554,7 +555,7 @@ async function saveDuringSignup(f: Fixture, signupFails: boolean, token: string,
     if (signupFails) throw new Error('synthetic sign-up failure');
     return hash(value);
   };
-  const signup = f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  const signup = f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Synthetic other', email: other, password }));
   await hashing.reached;
   setTimeout(resumed.fire, 200); send();
   const { status } = await answered; atAnswer();
@@ -615,7 +616,7 @@ test('a sign-up that is stuck does not hold up anyone else', () => fixture(async
   const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
   const hashing = signal(), resumed = signal();
   hasher.hash = async value => { hashing.fire(); await resumed.reached; return hash(value); };
-  const stuck = f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  const stuck = f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Synthetic other', email: other, password }));
   await hashing.reached;
   const saving = slowRequest(f, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Saved name' }); saving.send();
   const late = new Promise<string>(resolve => { setTimeout(resolve, 3000, 'still waiting').unref(); });
@@ -625,17 +626,18 @@ test('a sign-up that is stuck does not hold up anyone else', () => fixture(async
 }, twoPeople));
 
 test('two sign-ups with one address at once make one account', () => fixture(async f => {
-  const join = () => f.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password });
+  const proof = await withSignupCode(f.backend, { name: 'Synthetic member', email, password });
+  const join = () => f.request('/api/auth/sign-up/email', proof);
   const [first, second] = await Promise.all([join(), join()]);
-  assert.equal(first.status, 200, first.text); assert.equal(second.status, 422, second.text);
-  assert.equal(second.body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  assert.equal(first.status, 200, first.text); assert.equal(second.status, 400, second.text);
+  assert.equal(second.body.code, 'INVALID_OTP');
   for (const table of ['user', 'account', 'session']) assert.equal(f.backend.db.prepare(`SELECT count(*) FROM "${table}"`).pluck().get(), 1, table);
 }));
 
 test('an account is made completely or not at all', t => fixture(async f => {
   const google = syntheticGoogle(t);
   const attempts = {
-    email: () => f.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password }),
+    email: async () => f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Synthetic member', email, password })),
     google: async () => f.request(socialPath, google.proof(await challenge(f))),
   };
   for (const [name, failsAt] of [['email', 'account'], ['email', 'session'], ['google', 'account']] as const) {
@@ -667,7 +669,7 @@ test('nothing is confirmed inside a transaction that something else left open', 
   const where = [{ field: 'id', value: userId }], name = () => db.prepare('SELECT name FROM "user" WHERE id=?').pluck().get(userId);
   const open = () => { db.exec('BEGIN IMMEDIATE'); };
   open();
-  const refused = await f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  const refused = await f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Synthetic other', email: other, password }));
   assert.ok(refused.status >= 500, refused.text);
   db.exec('ROLLBACK');
   // Opened before the change begins, between two of its statements, and just before its commit.
@@ -679,7 +681,7 @@ test('nothing is confirmed inside a transaction that something else left open', 
     }), /Another transaction is open/);
     db.exec('COMMIT'); assert.equal(name(), 'Synthetic member');
   }
-  const joined = await f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  const joined = await f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Synthetic other', email: other, password }));
   assert.equal(joined.status, 200, joined.text);
 }, twoPeople, { seeded: true }));
 
@@ -713,7 +715,7 @@ test('a sign-up stuck in a stopped server does not hold up the same address in t
   const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
   const hashing = signal(), resumed = signal();
   hasher.hash = async value => { hashing.fire(); await resumed.reached; return hash(value); };
-  const join = (on: Fixture) => on.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password });
+  const join = async (on: Fixture) => on.request('/api/auth/sign-up/email', await withSignupCode(on.backend, { name: 'Synthetic member', email, password }));
   const stuck = join(f); await hashing.reached; await f.backend.stop(0);
   const next = await createServer({ dbPath: f.backend.db.name, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
   const late = new Promise<string>(resolve => { setTimeout(resolve, 3000, 'still waiting').unref(); });
@@ -725,7 +727,7 @@ const people = (prefix: string, count: number) => Array.from({ length: count }, 
 const savers = people('saver', 4), joiners = people('joiner', 24);
 test('every confirmed save is stored and every account is complete while many people sign up', () => fixture(async f => {
   const { db } = f.backend;
-  const join = (address: string, peer: string) => f.request('/api/auth/sign-up/email', { name: 'Synthetic member', email: address, password }, undefined, {}, undefined, peer);
+  const join = async (address: string, peer: string) => f.request('/api/auth/sign-up/email', await withSignupCode(f.backend, { name: 'Synthetic member', email: address, password }), undefined, {}, undefined, peer);
   const accounts = await Promise.all(savers.map(async (address, index) => {
     const joined = await join(address, `198.51.100.${index + 1}`); assert.equal(joined.status, 200, joined.text);
     const token = joined.headers.get('set-auth-token')!;
@@ -794,7 +796,7 @@ test('open signup excludes phone identities and keeps the database-backed ten-pe
   const settings = await f.request('/v1/me/settings', undefined, first.token);
   assert.deepEqual(settings.body.registration, { mode: 'open' });
   assert.equal(settings.body.stagedAccountLifecycle.export, false);
-  assert.equal((await signup(email)).body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  assert.deepEqual((await signup(email)).body, { status: 'check_email' });
   assert.equal((await f.request('/api/auth/sign-in/email', { email, password: 'wrong' })).body.code, 'INVALID_EMAIL_OR_PASSWORD');
   for (let attempt = 3; attempt <= 10; attempt++) {
     assert.equal((await signup(`member${attempt}@synthetic.invalid`)).status, 200);
@@ -804,7 +806,7 @@ test('open signup excludes phone identities and keeps the database-backed ten-pe
   assert.equal(limited.body.code, 'TOO_MANY_REQUESTS');
   assert.ok(limited.headers.has('retry-after'));
   assert.ok(f.backend.db.prepare('SELECT 1 FROM rateLimit WHERE count=10').get());
-}, { registration: { mode: 'open' } }));
+}, { registration: { mode: 'open' }, credentialMail: { status: () => 'verified', dispatch() {} } }));
 
 test('closed signup explains the restriction without requiring a list', () => fixture(async f => {
   const denied = await f.request('/api/auth/sign-up/email', { email, name: 'Member', password });

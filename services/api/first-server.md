@@ -1,6 +1,6 @@
 # Your first server
 
-Use this guide on one Linux computer with systemd to set up password sign-in, password reset and email change codes,
+Use this guide on one Linux computer with systemd to set up email sign-up codes, password sign-in, password reset and email change codes,
 account deletion, starter plans and daily backups. See [Runtime configuration](README.md#runtime-configuration) for all settings.
 
 **You need first**

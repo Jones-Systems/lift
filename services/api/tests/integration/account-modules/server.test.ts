@@ -1,3 +1,4 @@
+import { withSignupCode } from '../../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
@@ -88,7 +89,7 @@ function client(server: FormServer, preseeded?: ReadonlyMap<string, SeededAccoun
   const signup = async (name: string) => {
     const existing = preseeded?.get(name);
     if (existing) return existing;
-    const registered = await request('/api/auth/sign-up/email', undefined, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-account-modules-password-12345' });
+    const registered = await request('/api/auth/sign-up/email', undefined, await withSignupCode(server, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-account-modules-password-12345' }));
     assert.equal(registered.status, 200);
     const token = registered.headers.get('set-auth-token'); assert.ok(token);
     const initialized = await request('/v1/me', token); assert.equal(initialized.status, 200);
@@ -724,7 +725,7 @@ test('TRAIN namespace authenticates before consuming bodies and does not capture
   assert.equal(prefixed.status, 413); await prefixed.text();
   assert.equal((f.server.db.prepare('SELECT count(*) n FROM form_accounts').get() as { n: number }).n, 0);
   const signup = await f.request('/api/auth/sign-up/email', undefined,
-    { name: 'One', email: 'one@synthetic.invalid', password: 'Synthetic-account-modules-password-12345' });
+    await withSignupCode(f.server, { name: 'One', email: 'one@synthetic.invalid', password: 'Synthetic-account-modules-password-12345' }));
   assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token'); assert.ok(token);
   for (const path of ['/v1/training-feedback', '/v1/training-feedback/', '/v1/training-feedback/witness', '/v1/training-feedback/events']) {
     const response = await f.request(path, token, path.endsWith('witness') || path.endsWith('events') ? {} : undefined);

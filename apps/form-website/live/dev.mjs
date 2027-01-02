@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { access, mkdtemp, rm, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { homedir, networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
@@ -90,10 +91,16 @@ async function run() {
     });
     async function ready() {
       if (!sample) {
+        // Non-sample dev also uses an isolated database without outbound mail.
+        const Database = createRequire(join(cwd, 'package.json'))('better-sqlite3');
+        const { issueSignupCode } = await import('../../../services/api/dist/src/credentials/signup.js');
+        const db = new Database(env.FORM_DATABASE_PATH, { fileMustExist: true });
+        let otp;
+        try { otp = await issueSignupCode(db, email, env.BETTER_AUTH_SECRET); } finally { db.close(); }
         const response = await fetch(base + '/api/auth/sign-up/email', {
           method: 'POST', redirect: 'error', signal,
           headers: { Origin: base, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'Test Member', email, password, rememberMe: false }),
+          body: JSON.stringify({ name: 'Test Member', email, password, otp, rememberMe: false }),
         });
         if (!response.ok) throw new Error('Synthetic signup failed (' + response.status + ')');
       }

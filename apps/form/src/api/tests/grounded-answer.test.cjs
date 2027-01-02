@@ -75,7 +75,9 @@ async function actual(run, configured = true) {
       return response;
     };
     const api = new FormTransport(origin, { async load() { return null; }, async save() {}, async clear() {} }, fetcher);
-    await api.signUp('One', 'one@synthetic.invalid', 'Synthetic-grounded-password-12345');
+    const { issueSignupCode } = await native('credentials/signup');
+    const otp = await issueSignupCode(server.db, 'one@synthetic.invalid', server.auth.options.secret);
+    await api.signUp('One', 'one@synthetic.invalid', 'Synthetic-grounded-password-12345', undefined, otp);
     const me = await api.request('/v1/me');
     const current = scope(api); current.dependencies.accountId = me.accountId;
     current.dependencies.isCurrentSession = (id, generation) => id === me.accountId && generation === 'shell:1';

@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -53,7 +54,7 @@ function client(backend: FormServer) {
   const signup = async (email: string) => {
     const response = await backend.handleRequest(new Request(baseURL + '/api/auth/sign-up/email', {
       method: 'POST', headers: { origin: baseURL, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Synthetic scan member', email, password: 'Synthetic-body-scan-password-1234' }),
+      body: JSON.stringify(await withSignupCode(backend, { name: 'Synthetic scan member', email, password: 'Synthetic-body-scan-password-1234' })),
     }), '192.0.2.34');
     assert.equal(response.status, 200, await response.clone().text());
     const token = response.headers.get('set-auth-token'); assert.ok(token);

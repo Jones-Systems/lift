@@ -312,7 +312,7 @@ export class AccountDeletionExecutor {
   /** Codes sent to this account's address. Anything that could be another person's code is left to expire, and resume then clears it. */
   private discardEmailCodes(authUserId: string, email: string): void {
     const code = this.db.prepare('DELETE FROM verification WHERE identifier=?');
-    for (const type of ['email-verification', 'sign-in', 'forget-password']) code.run(`${type}-otp-${email}`);
+    for (const type of ['email-verification', 'sign-in', 'forget-password', 'signup']) code.run(`${type}-otp-${email}`);
     // Email-change codes are named "<current>-<new>". Hyphens can make one name fit two current addresses.
     const starts = (address: string) => `substr(identifier,1,length(@prefix)+length(${address})+1)=@prefix||lower(${address})||'-'`;
     this.db.prepare(`DELETE FROM verification WHERE ${starts('@email')} AND NOT EXISTS(SELECT 1 FROM "user" u WHERE u.id<>@id AND ${starts('u.email')})`)

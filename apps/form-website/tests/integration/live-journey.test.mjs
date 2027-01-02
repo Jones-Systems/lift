@@ -155,7 +155,9 @@ test('live site serves public pages and persists a cookie-authenticated training
     const manifest = await buildLiveSite({ output });
     const webRoot = parseWebRootConfiguration(output);
     for (const file of manifest.files) assert.ok(webRoot.lookup('/' + file), file);
+    let otp;
     const config = {
+      credentialMail: { status: () => 'verified', dispatch: input => { otp = input.otp; } },
       dbPath: join(root, 'live.sqlite'), baseURL: syntheticOrigin, webRoot, secret: randomBytes(48).toString('hex'),
       registration: { mode: 'allowlist', emails: [email] }, promos: [promo],
     };
@@ -164,7 +166,10 @@ test('live site serves public pages and persists a cookie-authenticated training
     const client = browser(server);
     const { api, session } = client;
     const credentials = { name: 'Test member', email, password: randomBytes(24).toString('hex') };
-    await session.email(credentials, true);
+    assert.equal((await session.email(credentials, true)).status, 'check_email');
+    assert.equal(await session.refresh(), null);
+    assert.match(otp, /^\d{8}$/);
+    await session.email({ ...credentials, otp }, true);
     const member = await session.refresh();
     assert.ok(member.accountId);
     await session.signOut();

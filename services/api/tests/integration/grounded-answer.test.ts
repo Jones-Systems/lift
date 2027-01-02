@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -50,7 +51,7 @@ async function fixture(run: (server: FormServer, request: (path: string, token?:
       method: value === undefined ? 'GET' : 'POST', headers: { origin, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(value === undefined ? {} : { body: JSON.stringify(value) }),
     }), '192.0.2.31'));
-    const signup = await request('/api/auth/sign-up/email', undefined, { name: 'One', email: 'one@synthetic.invalid', password });
+    const signup = await request('/api/auth/sign-up/email', undefined, await withSignupCode(current, { name: 'One', email: 'one@synthetic.invalid', password }));
     assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token'); assert.ok(token); await signup.json();
     assert.equal((await request('/v1/me', token)).status, 200);
     await run(server, request, token);

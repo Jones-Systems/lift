@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -24,7 +25,7 @@ test('an unexpected server error leaves one line without anything private', asyn
       headers: { origin: baseURL, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }) }), '192.0.2.10');
 
-  const signup = await send('/api/auth/sign-up/email', { method: 'POST', body: { name: 'Private Name', email, password } });
+  const signup = await send('/api/auth/sign-up/email', { method: 'POST', body: await withSignupCode(server, { name: 'Private Name', email, password }) });
   const token = signup.headers.get('set-auth-token');
   assert.ok(token);
   const { accountId } = await (await send('/v1/me', { token })).json() as { accountId: string };

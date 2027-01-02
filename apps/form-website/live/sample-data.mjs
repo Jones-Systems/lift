@@ -43,7 +43,9 @@ export async function seedSampleData(fixture, { signal } = {}) {
       }
       return response;
     } });
-    await createSession(api).email({ name: 'Test Member', email, password }, true);
+    const { issueSignupCode } = await module('credentials/signup');
+    const otp = await issueSignupCode(server.db, email, env.BETTER_AUTH_SECRET);
+    await createSession(api).email({ name: 'Test Member', email, password, otp }, true);
     await api.post('/v1/promo-redemptions', { code: 'FORM30' });
     const sync = createCustomizationSync(api);
     await sync.load();

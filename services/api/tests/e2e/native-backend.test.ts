@@ -139,8 +139,11 @@ test('real no-Origin auth, onboarding, saved starter week, edited/voided workout
   assert.notEqual((await request(ready.origin, '/api/auth/sign-in/email', undefined, { email, password })).status, 200);
   assert.notEqual((await request(ready.origin, '/api/auth/sign-up/email', undefined,
     { email: 'not-allowed@synthetic.invalid', password, name: 'Other' })).status, 200);
+  const challenge = await request(ready.origin, '/api/auth/sign-up/email', undefined, { email, password, name: expected.displayName });
+  assert.deepEqual(challenge.body, { status: 'check_email' });
+  assert.ok(!challenge.headers.has('set-auth-token'));
   const signup = await request<{ code?: string; error?: { code?: string } }>(ready.origin, '/api/auth/sign-up/email', undefined,
-    { email, password, name: expected.displayName });
+    { email, password, name: expected.displayName, otp: '56148237' });
   const signupCode = signup.body.code ?? signup.body.error?.code;
   assert.equal(signup.status, 200, typeof signupCode === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(signupCode)
     ? `Signup rejected: ${signupCode}` : 'Signup must succeed');

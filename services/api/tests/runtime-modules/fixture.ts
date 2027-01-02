@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import { CommunityLimiter } from '../../src/runtime-modules/limiter.js';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
@@ -58,7 +59,7 @@ export function request(server:FormServer,path:string,user?:User,method='GET',va
     ...(value===undefined?{}:{'content-type':'application/json'}),...(key?{'idempotency-key':key}: {})},...(value===undefined?{}:{body:JSON.stringify(value)})}),'127.0.0.1'));
 }
 export async function login(server:FormServer,email:string,signup=false):Promise<User> {
-  const response=await request(server,signup?'/api/auth/sign-up/email':'/api/auth/sign-in/email',undefined,'POST',{email,password,...(signup?{name:'Synthetic runtime'}:{})});
+  const response=await request(server,signup?'/api/auth/sign-up/email':'/api/auth/sign-in/email',undefined,'POST',signup ? await withSignupCode(server, { email, password, name: 'Synthetic runtime' }) : { email, password });
   assert.equal(response.status,200,await response.clone().text()); const token=response.headers.get('set-auth-token');assert.ok(token);
   const me=await request(server,'/v1/me',{token,actor:{} as AccountContext});assert.equal(me.status,200);
   const data=await me.json() as {accountId:string};

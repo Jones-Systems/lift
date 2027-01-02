@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -45,14 +46,90 @@ async function fixture(t: TestContext, configured = true, options: { realTiming?
     const response = await fetch(base + path, { method: input === undefined ? 'GET' : 'POST', headers: { origin: base, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(input === undefined ? {} : { body: JSON.stringify(input) }) });
     const text = await response.text(); return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
   };
-  const signup = async (email = emails[0]!) => { const result = await request('/api/auth/sign-up/email', { email, password, name: 'Synthetic member' }); assert.equal(result.status, 200, result.text); const token = result.headers.get('set-auth-token')!; assert.ok(token); await request('/v1/me', undefined, token); return { ...result, token }; };
+  const signup = async (email = emails[0]!) => { const result = await request('/api/auth/sign-up/email', await withSignupCode(backend!, { email, password, name: 'Synthetic member' })); assert.equal(result.status, 200, result.text); const token = result.headers.get('set-auth-token')!; assert.ok(token); await request('/v1/me', undefined, token); return { ...result, token }; };
   const signin = async (email = emails[0]!, secret = password) => { const result = await request('/api/auth/sign-in/email', { email, password: secret }); assert.equal(result.status, 200, result.text); return result.headers.get('set-auth-token')!; };
   const clearRate = () => backend!.db.prepare('DELETE FROM rateLimit').run();
   return { backend, auth, registration, sent, noticed, waits, request, signup, signin, clearRate, base };
 }
 
+test('sign-up and resend disclose nothing until an email code is proved, and sign-in failures match', async t => {
+  const f = await fixture(t);
+  const signUp = (email: string, otp?: string) => f.request('/api/auth/sign-up/email', { name: 'Synthetic', email, password, otp });
+  const answer = (r: Awaited<ReturnType<typeof signUp>>) => [r.status, r.text, r.headers.get('set-cookie'), r.headers.get('set-auth-token')];
+  const address = emails[0]!, other = emails[1]!;
+  const fresh = await signUp(address);
+  assert.deepEqual(answer(fresh), [200, '{"status":"check_email"}', null, null]);
+  assert.equal(f.backend.db.prepare('SELECT count(*) FROM "user"').pluck().get(), 0);
+  const code = f.sent[0]!.otp;
+  assert.equal(f.sent[0]!.type, 'sign-up');
+  assert.deepEqual(answer(await signUp(address.toUpperCase())), answer(fresh));
+  assert.equal(f.sent[1]!.otp, code);
+  assert.deepEqual(answer(await signUp(other, code)), answer(await signUp(address, wrongFor(code))));
+  const joined = await signUp(address, code);
+  assert.ok(joined.headers.has('set-auth-token'));
+  const retry = await signUp(address);
+  assert.deepEqual(answer(retry), answer(fresh));
+  assert.equal(f.sent.length, 3);
+  assert.equal((await signUp(address, code)).status, 400);
+  const existing = await signUp(address, f.sent.at(-1)!.otp);
+  assert.equal(existing.status, 400); assert.equal(existing.body.code, 'SIGN_IN_REQUIRED');
+  assert.equal(existing.headers.has('set-auth-token'), false);
+  assert.equal(f.backend.db.prepare('SELECT count(*) FROM session').pluck().get(), 1);
+  const failed = (email: string) => f.request('/api/auth/sign-in/email', { email, password: nextPassword });
+  const wrong = await failed(address);
+  assert.equal(wrong.status, 401);
+  assert.deepEqual(answer(wrong), answer(await failed(other)));
+  assert.ok(f.waits.length >= 6);
+});
+
+test('sign-up codes expire, keep their attempt count across resends and respect the mail budget', async t => {
+  const f = await fixture(t), email = emails[0]!;
+  const signup = (otp?: string) => f.request('/api/auth/sign-up/email', { name: 'Synthetic', email, password, otp });
+  const codeRow = () => f.backend.db.prepare('SELECT value,expiresAt FROM verification WHERE identifier=?')
+    .get('signup-otp-' + email) as { value: string; expiresAt: number };
+  await signup();
+  const code = f.sent[0]!.otp;
+  assert.doesNotMatch(codeRow().value, new RegExp(code));
+  assert.equal((await signup(wrongFor(code))).status, 400);
+  const used = codeRow();
+  await signup();
+  assert.deepEqual(codeRow(), used);
+  for (let n = 0; n < 2; n++) assert.equal((await signup(wrongFor(code))).status, 400);
+  assert.equal((await signup(code)).status, 400);
+  await signup();
+  assert.equal(f.sent.length, 3);
+  assert.deepEqual((await signup()).body, { status: 'check_email' });
+  assert.equal(f.sent.length, 3);
+  f.backend.db.prepare('UPDATE verification SET expiresAt=0 WHERE identifier=?').run('signup-otp-' + email);
+  assert.equal((await signup(f.sent[2]!.otp)).status, 400);
+  assert.equal(f.backend.db.prepare('SELECT count(*) FROM "user"').pluck().get(), 0);
+});
+
+test('sign-up, resend and failed sign-in have the same minimum response time with and without an account', async t => {
+  const f = await fixture(t, true, { realTiming: true });
+  await f.signup();
+  for (const email of emails) {
+    for (const signup of [true, true, false]) {
+      const start = performance.now();
+      const response = signup ? await f.request('/api/auth/sign-up/email', { name: 'Synthetic', email, password })
+        : await f.request('/api/auth/sign-in/email', { email, password: nextPassword });
+      assert.ok(performance.now() - start >= 700);
+      assert.equal(response.status, signup ? 200 : 401);
+      assert.ok(!response.headers.has('set-cookie') && !response.headers.has('set-auth-token'));
+    }
+  }
+});
+
 test('auth allowlist and unchanged auth schema, unconfigured recovery is independent of account', async t => {
   const f = await fixture(t, false); await f.signup();
+  for (const email of emails) {
+    const result = await f.request('/api/auth/sign-up/email', { email, name: 'Synthetic', password });
+    assert.equal(result.status, 501);
+    assert.equal(result.body.code, 'registration_mail_unavailable');
+    assert.ok(!result.headers.has('set-cookie') && !result.headers.has('set-auth-token'));
+  }
+  assert.equal(f.backend.db.prepare('SELECT count(*) FROM "user"').pluck().get(), 1);
+  assert.ok(await f.signin());
   for (const path of ['/sign-in/email-otp', '/email-otp/send-verification-otp', '/email-otp/verify-email', '/email-otp/check-verification-otp', '/forget-password/email-otp', '/request-password-reset', '/reset-password', '/reset-password/token', '/change-email', '/update-user', '/delete-user', '/delete-user/token', '/list-sessions', '/link-social', '/unlink-account', '/set-password', '/verify-password', '/phone-number/send-otp', '/phone-number/request-password-reset'])
     assert.equal((await f.request('/api/auth' + path, {})).status, 404, path);
   const a = await f.request('/api/auth/email-otp/request-password-reset', { email: emails[0] });
@@ -297,8 +374,8 @@ test('addresses with and without an account get the same reply after the same wo
     seen.push({ events, replies });
   }
   assert.deepEqual(seen[0], seen[1]);
-  assert.deepEqual(seen[0]!.events.slice(0, 7), ['handler', 'handled', 'wait', 'reply', 'handler', 'handled', 'reply']);
-  assert.deepEqual(seen[0]!.events.slice(7, 11), ['handler', 'released', 'handled', 'handler'], 'the second waits for the first');
+  assert.deepEqual(seen[0]!.events.slice(0, 8), ['handler', 'handled', 'wait', 'reply', 'handler', 'handled', 'wait', 'reply']);
+  assert.deepEqual(seen[0]!.events.slice(8, 12), ['handler', 'released', 'handled', 'handler'], 'the second waits for the first');
   assert.deepEqual(seen[0]!.replies.map(reply => reply.status), [200, 400, 200, 400, 503, 200]);
 });
 

@@ -6,7 +6,7 @@ import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
 
 export type CredentialMailStatus = 'unconfigured' | 'configured_unverified' | 'verified';
-export type CredentialMailInput = Readonly<{ email: string; otp: string; type: 'forget-password' | 'change-email' }>;
+export type CredentialMailInput = Readonly<{ email: string; otp: string; type: 'forget-password' | 'change-email' | 'sign-up' }>;
 export type CredentialMailPort = Readonly<{ status(): CredentialMailStatus; dispatch(input: CredentialMailInput): void;
   /** Tells the address an account just stopped using, so an unexpected change is noticed. */
   emailChanged?(previousEmail: string): void }>;

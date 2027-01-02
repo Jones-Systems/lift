@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -79,7 +80,7 @@ function syntheticCommerce() {
 }
 
 async function signupCookie(server: FormServer, email: string) {
-  const response = await request(server, '/api/auth/sign-up/email', undefined, 'POST', { email, password, name: 'Synthetic member' });
+  const response = await request(server, '/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(server, { email, password, name: 'Synthetic member' }));
   assert.equal(response.status, 200);
   const cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   assert.ok(cookie);

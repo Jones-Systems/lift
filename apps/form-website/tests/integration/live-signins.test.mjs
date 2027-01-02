@@ -242,10 +242,16 @@ async function fixture(t) {
     server = await createServer({ ...config, ...options });
     return server;
   }
+  async function passwordSignIn(client, credentials, first) {
+    if (!first) return client.session.email(credentials);
+    const { issueSignupCode } = await import('../../../../services/api/src/credentials/signup.ts');
+    const otp = await issueSignupCode(server.db, credentials.email, config.secret);
+    return client.session.email({ ...credentials, otp }, true);
+  }
   async function signIn(method, first = false) {
     const client = open();
     if (method === 'emailPassword') {
-      const result = await client.session.email(credentials, first);
+      const result = await passwordSignIn(client, credentials, first);
       assert.ok(result.user.id);
     } else {
       const location = await socialCallback(client, oauth, method, address(method), first);
@@ -260,7 +266,7 @@ async function fixture(t) {
     assert.equal(location.searchParams.get('error'), error, provider);
     await denied(client);
   }
-  return { start, open, credentials, socialProviders: oauth.config, signIn, refusedSocial };
+  return { start, open, passwordSignIn, credentials, socialProviders: oauth.config, signIn, refusedSocial };
 }
 
 test('email, Apple, Google and Facebook resume separate drafts and create their own first plans after registration closes', async t => {
@@ -339,7 +345,7 @@ test('unlisted and closed registrations leave no identity, cookie access or init
     assert.equal((await client.api.get('/v1/capabilities')).authentication.emailPassword.registration, mode);
     const email = address('unlisted-' + mode);
     await assert.rejects(client.session.email({ ...credentials, email }, true),
-      { status: 403, code: 'registration_unavailable' });
+      { status: 403, code: mode === 'closed' ? 'registration_closed' : 'registration_unavailable' });
     await denied(client);
     for (const provider of providers) await refusedSocial(provider, email, 'registration_unavailable');
     for (const table of ['user', 'account', 'session', 'form_accounts'])
@@ -383,11 +389,11 @@ test('disabled providers, disabled signup, declined consent and matching email c
 
 test('five invited testers can choose Skip, complete intake and return to separate plans without checkout', async t => {
   const { offerPreview } = await import('../../live/browser/auth-billing.mjs');
-  const { start, open, signIn, socialProviders } = await fixture(t);
+  const { start, open, passwordSignIn, signIn, socialProviders } = await fixture(t);
   const extra = ['fifth', 'standard'].map(name => ({ name, password: random(), email: address(name) }));
   const viaEmail = credentials => async first => {
     const client = open();
-    await client.session.email(credentials, first);
+    await passwordSignIn(client, credentials, first);
     return client;
   };
   const testers = [...methods.map(method => first => signIn(method, first)), viaEmail(extra[0])];

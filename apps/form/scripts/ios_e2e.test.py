@@ -989,6 +989,8 @@ class JourneyContractTests(unittest.TestCase):
                       '- tapOn:\n    id: a-email-submit\n    retryTapIfNoChange: false\n'
                       '- runFlow: helpers/password-prompt.yaml\n', signup)
         self.assertEqual(signup.count('id: a-email-submit'), 1)
+        self.assertIn('id: a-signup-code-input', signup)
+        self.assertIn('text: "Confirm code"\n    retryTapIfNoChange: false', signup)
         self.assertTrue(signup.endswith(check))
         dismiss = (root / 'helpers/dismiss-password.yaml').read_text()
         self.assertIn('- tapOn: "Not Now"\n- extendedWaitUntil:\n    notVisible: "Save Password.*"\n'

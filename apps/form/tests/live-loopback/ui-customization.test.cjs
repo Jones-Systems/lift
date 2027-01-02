@@ -46,7 +46,9 @@ test('Studio cookie saves survive restart, conflict resolution, offline reads an
     if (!cookie) cookie = response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     return response;
   } });
-  await studio.post('/api/auth/sign-up/email', { name: 'Member', email, password });
+  const { issueSignupCode } = await import('../../../../services/api/dist/src/credentials/signup.js');
+  const otp = await issueSignupCode(server.db, email, options.secret);
+  await studio.post('/api/auth/sign-up/email', { name: 'Member', email, password, otp });
   assert.ok(cookie);
   const initial = await studio.get(versioned);
   assert.equal(initial.derived, true);

@@ -407,8 +407,8 @@ export class FormTransport {
   async signIn(email: string, password: string, guard?: AuthAttemptGuard) {
     return this.authenticate('/api/auth/sign-in/email', { email, password }, undefined, guard);
   }
-  async signUp(name: string, email: string, password: string, guard?: AuthAttemptGuard) {
-    return this.authenticate('/api/auth/sign-up/email', { name, email, password }, undefined, guard);
+  async signUp(name: string, email: string, password: string, guard?: AuthAttemptGuard, otp?: string) {
+    return this.authenticate('/api/auth/sign-up/email', { name, email, password, otp }, undefined, guard);
   }
 
   async anonymousAuthCommand<T>(path: '/api/auth/email-otp/request-password-reset' | '/api/auth/email-otp/reset-password', body: unknown): Promise<T> {
@@ -539,6 +539,8 @@ export class FormTransport {
     const token = response.headers.get('set-auth-token');
     if (!token) {
       if (!current()) throw this.changed(true);
+      // Requesting a sign-up code does not issue a session or change secure storage.
+      if (path === '/api/auth/sign-up/email' && data?.status === 'check_email') return data;
       throw new ApiError(502, 'missing_session', 'The server did not return a usable Form session.', false, true);
     }
     let failure: unknown;

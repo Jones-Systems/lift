@@ -168,7 +168,9 @@ async function seededTemplate(createServer, identity, load) {
           const storage = { async load() { return envelope; }, async save(value) { envelope = value; }, async clear() { envelope = null; } };
           const api = new FormTransport(origin, storage, (url, init) => dispatch(name, url, init));
           const resources = new FormResources(api);
-          await api.signUp('Synthetic ' + name, name + '@synthetic.invalid', password);
+          const { issueSignupCode } = await import(pathToFileURL(path.join(apiRoot, 'dist/src/credentials/signup.js')).href);
+          const otp = await issueSignupCode(backend.db, name + '@synthetic.invalid', backend.auth.options.secret);
+          await api.signUp('Synthetic ' + name, name + '@synthetic.invalid', password, undefined, otp);
           const signup = calls.at(-1); assert.equal(signup.path, '/api/auth/sign-up/email'); assert.ok(signup.authToken);
           assert.ok(signup.status >= 200 && signup.status < 300); assert.equal(JSON.parse(envelope).token, signup.authToken);
           const initial = await resources.account(); assert.equal(initial.preferences.appMode, 'basic');

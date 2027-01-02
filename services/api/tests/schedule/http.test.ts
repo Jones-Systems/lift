@@ -1,12 +1,13 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { emails, httpFixture as fixture, password } from './http-fixture.js';
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-test('schedule HTTP surface: derived read, template, idempotent changes, conflict choices, undo and exercise moves', () => fixture(async ({ request }) => {
+test('schedule HTTP surface: derived read, template, idempotent changes, conflict choices, undo and exercise moves', () => fixture(async ({ request, backend }) => {
   const signup = async (email: string) => {
-    const reply = await request('/api/auth/sign-up/email', { body: { name: 'Synthetic member', email, password } });
+    const reply = await request('/api/auth/sign-up/email', { body: await withSignupCode(backend, { name: 'Synthetic member', email, password }) });
     assert.equal(reply.status, 200); const token = reply.headers.get('set-auth-token')!; assert.ok(token);
     assert.equal((await request('/v1/me', { token })).status, 200);
     return token;
@@ -102,8 +103,8 @@ test('schedule HTTP surface: derived read, template, idempotent changes, conflic
   assert.ok(allowed.includes('DELETE') && allowed.includes('PUT'), allowed);
 }));
 
-test('schedule HTTP surface: one-day time changes use a strict body, replay by key, resolve on that date and undo exactly', () => fixture(async ({ request }) => {
-  const signup = await request('/api/auth/sign-up/email', { body: { name: 'Synthetic member', email: emails[0], password } });
+test('schedule HTTP surface: one-day time changes use a strict body, replay by key, resolve on that date and undo exactly', () => fixture(async ({ request, backend }) => {
+  const signup = await request('/api/auth/sign-up/email', { body: await withSignupCode(backend, { name: 'Synthetic member', email: emails[0], password }) });
   assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token')!; assert.ok(token);
   assert.equal((await request('/v1/me', { token })).status, 200);
   const exercises = (await request('/v1/exercises', { token })).body.items.filter((item: { retired: boolean }) => !item.retired).map((item: { id: string }) => item.id);
@@ -153,8 +154,8 @@ test('schedule HTTP surface: one-day time changes use a strict body, replay by k
   assert.deepEqual((await request(`/v1/schedule?${range}&include=sessions`, { token })).body.days, before.days, 'undo restores the previous resolution exactly');
 }));
 
-test('schedule HTTP surface: build a3811115 needs an update for time changes but can still move a session with a time', () => fixture(async ({ request }) => {
-  const signup = await request('/api/auth/sign-up/email', { body: { name: 'Synthetic member', email: emails[0], password } });
+test('schedule HTTP surface: build a3811115 needs an update for time changes but can still move a session with a time', () => fixture(async ({ request, backend }) => {
+  const signup = await request('/api/auth/sign-up/email', { body: await withSignupCode(backend, { name: 'Synthetic member', email: emails[0], password }) });
   assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token')!; assert.ok(token);
   assert.equal((await request('/v1/me', { token })).status, 200);
   const exercises = (await request('/v1/exercises', { token })).body.items.filter((item: { retired: boolean }) => !item.retired).map((item: { id: string }) => item.id);

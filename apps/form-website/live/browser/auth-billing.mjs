@@ -93,11 +93,13 @@ function passwordControls() {
 export function authError(error, signup) {
   if (error.status === 429) return 'Too many tries. Wait a minute and try again.';
   if (error.code === 'network_error') return 'Could not reach Form. Check your connection and try again.';
+  if (error.code === 'registration_mail_unavailable') return 'Email sign-up is off. Sign in with your usual method.';
+  if (error.code === 'INVALID_OTP') return 'Check the code or request another one.';
   if (error.status >= 500) return 'Form is having trouble. Try again later.';
   if (error.code === 'registration_closed') return 'Registration is closed.';
   if (error.code === 'registration_unavailable') return 'Use the email address on your invitation.';
-  if (['USER_ALREADY_EXISTS', 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', 'EMAIL_ALREADY_EXISTS'].includes(error.code))
-    return 'That email already has an account. Sign in instead.';
+  if (['SIGN_IN_REQUIRED', 'USER_ALREADY_EXISTS', 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', 'EMAIL_ALREADY_EXISTS'].includes(error.code))
+    return 'Try signing in with your usual method or resetting your password.';
   if (!signup && (error.status === 401 || ['INVALID_EMAIL_OR_PASSWORD', 'INVALID_PASSWORD'].includes(error.code)))
     return 'Check your email and password or reset your password.';
   return signup ? 'Could not create your account. Check your details.' : 'Could not sign in. Try again.';
@@ -164,6 +166,24 @@ async function auth() {
       if (!ready) return;
       message.textContent = 'Checking your account…';
       const result = await session.email(data, signup);
+      if (signup && result?.status === 'check_email') {
+        const form = $('#email'), code = form.elements.otp;
+        message.textContent = 'Check your email for an 8-digit code. If you already have an account, sign in instead.';
+        const clear = () => {
+          code.value = '';
+          code.disabled = true;
+          $('#signup-code').hidden = true;
+          form.querySelector('.btn').textContent = 'Create account';
+        };
+        form.elements.email.oninput = clear;
+        $('#signup-resend').onclick = () => { clear(); form.requestSubmit(); };
+        $('#signup-code').hidden = false;
+        code.disabled = false;
+        code.value = '';
+        form.querySelector('.btn').textContent = 'Confirm code';
+        code.focus();
+        return;
+      }
       if (!result?.user?.id) throw new Error('invalid_auth');
       notifyTabs();
       location.assign(next);

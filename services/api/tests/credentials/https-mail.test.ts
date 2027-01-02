@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createHash } from 'node:crypto';
@@ -71,6 +72,14 @@ test('each provider receives one authenticated plain-text message at its own HTT
   assert.deepEqual(f.reports, []);
 });
 
+test('sign-up mail includes the code and the sign-in and recovery path without claiming an account exists', async t => {
+  const f = await mailServer(t);
+  await f.mail().dispatch({ ...reset, type: 'sign-up' });
+  const text = String(f.deliveries[0]!.body.TextBody);
+  assert.match(text, /create a Form account.*12345678/s);
+  assert.match(text, /Already have an account.*Sign in.*Forgot password/);
+});
+
 test('a refusal or a stalled provider is tried once and reported without the address, code or key', async t => {
   const refused = await mailServer(t, { status: 422, body: JSON.stringify({ Message: `Inactive ${member}` }) });
   await refused.mail().dispatch(reset);
@@ -108,7 +117,7 @@ async function deployment(t: TestContext) {
   const signIn = (secretWord: string) => request('/api/auth/sign-in/email', { email: member, password: secretWord });
   const submit = (email: string, otp: string, peer?: string) =>
     request('/api/auth/email-otp/reset-password', { email, otp, password: nextPassword }, peer ? { peer } : {});
-  const signup = await request('/api/auth/sign-up/email', { email: member, password, name: 'Synthetic member' });
+  const signup = await request('/api/auth/sign-up/email', await withSignupCode(server, { email: member, password, name: 'Synthetic member' }));
   const codeIn = (delivery: Delivery) => /\n(\d{8})\n/.exec(String(delivery.body.TextBody))![1]!;
   return { ...f, request, signIn, submit, signup, codeIn, restart, codeRows, storeAs };
 }

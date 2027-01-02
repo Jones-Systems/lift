@@ -16,6 +16,7 @@ ${signup ? '<p>Form is invite-only. Use the email you were invited with. <a href
 <div class="providers">${['Google', 'Apple', 'Facebook'].map((name) => `<button class="provider" data-provider="${name.toLowerCase()}" aria-disabled="true" aria-describedby="${name}"><span>Continue with ${name}<small id="${name}">Not connected on this server yet</small></span></button>`).join('')}</div>
 <div class="or">or use your email</div>
 <form method="post" id="email"><fieldset disabled class="fields">${signup ? '<label class="field">Name<input class="input" name="name" maxlength="100" required autocomplete="name"></label>' : ''}${email}${password(signup)}
+${signup ? '<div id="signup-code" hidden><label class="field">Email code<input class="input" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" disabled required></label><button id="signup-resend" type="button">Send another code</button></div>' : ''}
 <button class="btn">${title}</button></fieldset></form>
 ${signup ? '' : '<a href="#reset">Forgot password?</a>'}</div>
 ${
