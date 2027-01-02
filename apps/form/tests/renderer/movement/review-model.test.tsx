@@ -127,6 +127,7 @@ describe('a shallow set whose every bottom the camera lost', () => {
 
   test('is saved as shallow with the missing size in its title, and no rep is saved with a grade it never got', () => {
     const saved = record('lost', review.saveInput!);
+    expect(saved.capability.overallScore).toBeNull();
     expect(saved.critique.issues.find(i => i.code === 'depth')).toMatchObject({ title: 'Depth: how far wasn’t seen', reps: [1, 2, 3] });
     expect(saved.reps.filter(r => r.status === 'warn' || r.status === 'issue' || r.bottomThighAngleDeg !== null)).toEqual([]);
   });

@@ -188,7 +188,7 @@ describe('what the camera did not see', () => {
     expect(depth.reps).toEqual([1, 2, 3, 4]);
     expect(depth.seen).toMatch(/reps 1 and 3–4 stopped well above parallel \(.*\); rep 2 stopped above parallel, but the camera missed the lowest point, so how far isn’t shown/);
     // Points for depth rest on the same lost angle.
-    expect(computeMovementCapability(result).scores).toMatchObject({ depthConsistency: null, romScore: null });
+    expect(computeMovementCapability(result)).toMatchObject({ scores: { depthConsistency: null, romScore: null }, overallScore: null });
   });
 
   test('a good rep whose bottom the camera lost is still good, and no range is quoted for the set', () => {
