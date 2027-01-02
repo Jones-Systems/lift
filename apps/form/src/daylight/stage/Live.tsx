@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { hearsWords, useLiveCoach, type LiveCoach, type Mic } from '../../whole/areas/people/live';
 import { walkFor } from '../../whole/areas/people/live/scripts';
+import { hello } from '../../whole/areas/people/live/session';
 import { useForm } from '../../whole/core/store';
 import { Button, IconButton, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
@@ -28,11 +29,11 @@ export function useWalkThrough(coach: LiveCoach, id: string | undefined) {
 }
 
 /** What Coach says as it says it, moving on by itself. */
-export function Captions({ coach, slim }: { coach: LiveCoach; /** Smaller margins, for a card that brings its own. */ slim?: boolean }) {
+export function Captions({ coach, slim, brief }: { coach: LiveCoach; /** Smaller margins, for a card that brings its own. */ slim?: boolean; /** Very little room: the words take the fewest lines. */ brief?: boolean }) {
   const styles = useStyles(), { roomy, short, narrow } = useLook(), w = coach.walk; if (!w) return null;
   // Large words: every word, with pause and stop beside them, so the set and its button stay where they are.
   const most = short ? k.captionWords : k.captionWordsTall;
-  if (roomy) return <View testID="walk" style={[styles.box, slim && styles.slim, styles.beside]}><ScrollView style={[styles.words, short ? null : styles.wordsTall]} accessibilityLiveRegion="polite">{w.cue ? <Txt role="meta" tone="action" testID="walk-cue" maxFontSizeMultiplier={most}>{w.cue}</Txt> : null}<Txt role="bodyStrong" testID="walk-words" maxFontSizeMultiplier={most}>{w.words}</Txt></ScrollView>
+  if (roomy || brief) return <View testID="walk" style={[styles.box, slim && styles.slim, styles.beside]}><ScrollView style={[styles.words, short ? null : styles.wordsTall]} accessibilityLiveRegion="polite">{w.cue && !(brief && roomy) ? <Txt role="meta" tone="action" testID="walk-cue" maxFontSizeMultiplier={most}>{w.cue}</Txt> : null}<Txt role="bodyStrong" testID="walk-words" maxFontSizeMultiplier={most}>{w.words}</Txt></ScrollView>
     <View><IconButton icon={w.paused ? 'play' : 'pause'} testID="walk-pause" label={w.paused ? 'Go on' : 'Pause'} onPress={() => coach.pauseWalk(!w.paused)} /><IconButton bare icon="x" testID="walk-stop" label="Stop" onPress={coach.stopWalk} /></View></View>;
   return <View testID="walk" style={[styles.box, slim && styles.slim]}>
     <View accessibilityLiveRegion="polite">{w.cue ? <Txt role="meta" tone="action" testID="walk-cue">{w.cue}</Txt> : null}<Txt role={roomy || short ? 'bodyStrong' : 'button'} testID="walk-words" maxFontSizeMultiplier={short ? 1.3 : undefined}>{w.words}</Txt></View>
@@ -53,18 +54,18 @@ export function Over({ line, onClose }: { line: string; onClose: () => void }) {
   return <View testID="live-over" accessibilityLiveRegion="polite" style={[styles.box, styles.beside]}><Txt role="bodyStrong" maxFontSizeMultiplier={roomy && short ? k.tightWords : undefined} style={styles.grow}>{line}</Txt><IconButton bare icon="x" testID="live-over-close" label="Put this away" onPress={onClose} /></View>;
 }
 /** Coach's line, one wide place to talk, and whether it can hear right now in words and in shape. */
-export function Talk({ coach, slim }: { coach: LiveCoach; /** Smaller margins and a shorter button, for a card that brings its own. */ slim?: boolean }) {
+export function Talk({ coach, slim, brief }: { coach: LiveCoach; /** Smaller margins and a shorter button, for a card that brings its own. */ slim?: boolean; /** Very little room: the first hello is left out, and only what Coach says after it shows. */ brief?: boolean }) {
   const { go } = useForm(), styles = useStyles(), { roomy, short, narrow } = useLook(), most = roomy && short ? k.tightWords : undefined, { hears, mic } = coach, held = useRef(0), always = mic === 'always', off = mic === 'off' || hears.why === 'refused', on = hears.is;
   const refused = hears.why === 'refused', line = hears.words || (coach.walk ? '' : coach.ask ?? (refused ? DEAF : coach.line)) || '', asked = coach.ask?.match(/“(.+)”/)?.[1], picks = coach.picks.length ? coach.picks : asked ? [{ label: 'Yes', say: asked }, { label: 'No', say: '' }] : [], label = off ? (hears.why === 'refused' ? 'Can’t hear you' : 'Microphone is off') : always ? (coach.muted ? 'Muted. Tap to unmute' : on ? 'Listening. Tap to mute' : hearsWords[hears.why]) : on ? 'Listening. Let go to send' : hears.why === 'coach-talking' ? 'Hold to talk' : hearsWords[hears.why];
   // Hold it and let go, or tap once to start and once to stop. Always listening mutes, and off opens the choices.
   const down = () => { if (always) { coach.setMuted(!coach.muted); return; } if (off) { go(hears.why === 'refused' ? 'ask-mic' : 'live-mic'); return; } if (on) { held.current = 0; coach.stopTalk(); return; } held.current = Date.now(); coach.talk(); };
   const up = () => { const since = held.current; held.current = 0; if (since && Date.now() - since > 450) coach.stopTalk(); };
   return <View testID="live" style={[styles.box, slim && styles.slim]}>
-    {coach.walk ? null : <View accessibilityLiveRegion="polite"><Txt role={roomy || short ? 'bodyStrong' : 'button'} numberOfLines={refused || coach.ask ? undefined : slim ? 4 : roomy ? 2 : 3} maxFontSizeMultiplier={most} testID="live-line">{hears.words ? `You: ${hears.words}` : line || 'Go ahead. I’m with you.'}</Txt></View>}
+    {coach.walk || (brief && !hears.words && !coach.ask && !refused && line === hello(mic)) ? null : <View accessibilityLiveRegion="polite"><Txt role={roomy || short ? 'bodyStrong' : 'button'} numberOfLines={refused || coach.ask ? undefined : slim ? 4 : roomy ? 2 : 3} maxFontSizeMultiplier={most} testID="live-line">{hears.words ? `You: ${hears.words}` : line || 'Go ahead. I’m with you.'}</Txt></View>}
     {picks.length && !coach.walk ? <View style={styles.row} accessibilityLabel="Answers">{picks.map((p) => <View key={p.label} style={picks.length < 3 ? styles.grow : null}><Button small kind={p.say ? 'main' : 'quiet'} testID={p.say ? 'live-yes' : 'live-no'} label={p.label} spoken={p.say && p.label === 'Yes' ? `Yes, ${p.say}` : p.label} onPress={() => coach.say(p.say)} /></View>)}{short ? <IconButton bare icon="x" testID="live-end" label="Stop live coaching" onPress={coach.end} /> : null}</View> : null}
     {short && picks.length && !coach.walk ? null : <View style={styles.row}>
-      <Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={label} accessibilityHint={mic === 'hold' ? 'Hold it, or tap to start and tap to stop' : undefined} onPressIn={down} onPressOut={up} style={[styles.talk, on && styles.talkOn]}>
-        <View pointerEvents="none" style={styles.talkIn}><View style={[styles.sign, on ? styles.signOn : styles.signOff]} />{on && !roomy && !always ? <View style={styles.grow}><Wave on tone="onAction" /></View> : <Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} numberOfLines={roomy && !most ? 2 : 1} maxFontSizeMultiplier={most} style={styles.shrink}>{(most || (slim && (narrow || roomy))) && label === 'Hold to talk' ? 'Talk' : narrow ? label.split('. ')[0] : label}</Txt>}</View></Pressable>
+      <Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={label} accessibilityHint={mic === 'hold' ? 'Hold it, or tap to start and tap to stop' : undefined} onPressIn={down} onPressOut={up} style={[styles.talk, slim && styles.talkSlim, on && styles.talkOn]}>
+        <View pointerEvents="none" style={styles.talkIn}><View style={[styles.sign, on ? styles.signOn : styles.signOff]} />{on && !roomy && !always ? <View style={styles.grow}><Wave on tone="onAction" /></View> : <Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} numberOfLines={roomy && !most ? 2 : 1} maxFontSizeMultiplier={most} style={styles.shrink}>{(most || (slim && roomy)) && label === 'Hold to talk' ? 'Talk' : narrow ? label.split('. ')[0] : label}</Txt>}</View></Pressable>
       <IconButton icon={off || coach.muted ? 'mic-off' : 'mic'} testID="live-mic" label={`How it hears you: ${MICS.find((m) => m.id === mic)!.title}`} onPress={() => go('live-mic')} /><IconButton bare icon="x" testID="live-end" label="Stop live coaching" onPress={coach.end} />
     </View>}
     {coach.secondsLeft <= 300 ? <Txt role="meta" tone="soft" digits>{`${clock(coach.secondsLeft * 1000)} left with Coach. Your workout carries on after.`}</Txt> : null}
@@ -107,6 +108,6 @@ export function LiveLock() {
 }
 const useStyles = makeStyles(({ c }) => ({
   beside: { flexDirection: 'row', alignItems: 'flex-start' }, words: { flex: 1, maxHeight: k.captions }, wordsTall: { maxHeight: k.captionsTall }, box: { marginHorizontal: size.gutter, gap: space.s8 }, grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, right: { textAlign: 'right' as const }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, slim: { marginHorizontal: space.s16 }, flat: { paddingHorizontal: 0 },
-  talk: { flex: 1, ...sizes.talk, backgroundColor: c.quiet, justifyContent: 'center', paddingHorizontal: space.s20 }, talkOn: { backgroundColor: c.action }, talkIn: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
+  talk: { flex: 1, ...sizes.talk, backgroundColor: c.quiet, justifyContent: 'center', paddingHorizontal: space.s20 }, talkSlim: { paddingHorizontal: space.s12 }, talkOn: { backgroundColor: c.action }, talkIn: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
   sign: { ...sizes.sign, borderColor: c.soft }, signOn: { borderColor: c.onAction, backgroundColor: c.onAction }, signOff: { ...sizes.signOff },
 }));
