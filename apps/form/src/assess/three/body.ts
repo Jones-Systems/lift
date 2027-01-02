@@ -38,7 +38,7 @@ export function spotsAt(w: number, h: number, degrees: number): Record<CheckId, 
 /** Where a length on the body starts and ends, for the two lines of a scan. */
 export function scanAt(w: number, h: number, degrees: number) {
   const view = camera(clip, w / h, degrees), see = (p: Point): [number, number] => { const [x, y] = project(view, p); return [((x + 1) / 2) * w, ((1 - y) / 2) * h]; }, metre = Math.abs(see([0, 1, 0])[1] - see([0, 0, 0])[1]);
-  return { hip: see(up(pose.left.hip, 0.03)), ankle: see(pose.left.ankle), top: see(up(pose.head, 0.2)), middle: see(pose.pelvis)[0], span: metre * 1.74 };
+  return { hip: see(up(pose.left.hip, 0.03)), ankle: see(pose.left.ankle), top: see(up(pose.head, 0.2)), middle: see(pose.pelvis)[0], span: metre * 1.81 };
 }
 /** Spreads the words down the side so none of them touch, each as near its place as it can be. */
 export function spread(want: readonly number[], least: number, top: number, bottom: number): number[] {
