@@ -1,5 +1,5 @@
 // The controls every screen is made of. A screen adds its own parts only when none of these fit.
-import { Children, Fragment, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Children, createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View, type AccessibilityRole, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon as BaseIcon, type IconName } from '../features/shared/icons';
 import { Txt as BaseTxt, type TxtProps as BaseTxtProps } from '../variants/a/primitives';
@@ -65,13 +65,14 @@ export function Page({ title, kicker, trailing, top, children, footer, testID, s
   title: string; /** A short line above the title. */ kicker?: string; /** Small controls at the top right. */ trailing?: ReactNode;
   /** Replaces the title with a calm colored top. */ top?: ReactNode; children?: ReactNode; /** Stays in view above the tabs. */ footer?: ReactNode; testID?: string; scroller?: Ref<ScrollView>;
 }) {
-  const styles = useStyles(), { c } = useLook(), spot = useSpot(), { back } = useForm(), [under, setUnder] = useState<'none' | 'top' | 'page'>('none'), tall = useRef(0);
+  const styles = useStyles(), { c } = useLook(), spot = useSpot(), { back } = useForm(), [under, setUnder] = useState<'none' | 'top' | 'page'>('none'), tall = useRef(0), behind = useContext(PageTop);
   // With no way back to show, the title and the page's button share one row, so every tab's title sits at the same height.
   const beside = !spot.canBack && !!trailing && !kicker;
   // What scrolls up goes behind the clock on a plain strip, never through it.
-  const moved = (y: number) => { const now = y < 4 ? 'none' : top && y < tall.current - spot.top ? 'top' : 'page'; if (now !== under) setUnder(now); };
+  const moved = (y: number) => { const now = y < 4 ? 'none' : top ? (y < tall.current - spot.top ? 'top' : 'page') : behind && y < spot.top * 2 ? 'top' : 'page'; if (now !== under) setUnder(now); };
   return <View testID={testID} style={styles.page}>
     <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y)} contentContainerStyle={{ paddingBottom: (footer ? space.s24 + (spot.place === 'cover' ? 0 : size.coach) : spot.bottom) }}>
+      {behind && !top ? <View pointerEvents="none" style={styles.behind}>{behind}</View> : null}
       {top ? <View onLayout={(e) => { tall.current = e.nativeEvent.layout.height; }}>{top}</View> : <View style={[styles.head, { paddingTop: spot.top }]}>
         {beside ? <View style={[styles.bar, styles.barAlone]}><Txt role="pageTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><View style={styles.barEnd}>{trailing}</View></View> : null}
         {!beside && (spot.canBack || trailing) ? <View style={styles.bar}>{spot.canBack ? <IconButton icon="chevron-left" label="Back" onPress={back} testID="back" /> : <View />}<View style={styles.barEnd}>{trailing}</View></View> : null}
@@ -104,19 +105,25 @@ export const Stack = ({ children, gap = 's12', style }: { children: ReactNode; g
 
 /** Rows that belong together, on one soft surface with a hairline between them. */
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
-  const styles = useStyles(), rows = Children.toArray(children);
-  return <View accessibilityLabel={label} style={styles.rows}>{rows.map((row, i) => <Fragment key={i}>{i ? <View style={styles.hair} /> : null}{row}</Fragment>)}</View>;
+  const styles = useStyles(), rows = Children.toArray(children), open = useContext(OpenLists);
+  const list = <View accessibilityLabel={label} style={open ? undefined : styles.rows}>{rows.map((row, i) => <Fragment key={i}>{i ? <View style={[styles.hair, open && styles.hairOpen]} /> : null}{row}</Fragment>)}</View>;
+  return open ? <InOpenList.Provider value>{list}</InOpenList.Provider> : list;
 }
-export function Row({ title, sub, icon, left, right, onPress, testID, tone, chosen, open, plain, role, hint, spoken }: {
-  title: string; sub?: string; icon?: IconName; left?: ReactNode; /** A word or control at the end. */ right?: ReactNode; onPress?: () => void; testID?: string; tone?: Tone; chosen?: boolean; open?: boolean; /** No arrow, though it can be pressed. */ plain?: boolean; role?: AccessibilityRole; hint?: string; spoken?: string;
+/** A design whose lists stand straight on the page, with no surface behind them. */
+export const OpenLists = createContext(false);
+/** What a design puts behind the top of every page that has no top of its own. It scrolls away with the page. */
+export const PageTop = createContext<ReactNode>(null);
+const InOpenList = createContext(false);
+export function Row({ title, sub, icon, left, right, onPress, testID, tone, chosen, checked, open, plain, role, hint, spoken }: {
+  title: string; sub?: string; icon?: IconName; left?: ReactNode; /** A word or control at the end. */ right?: ReactNode; onPress?: () => void; testID?: string; tone?: Tone; chosen?: boolean; /** Whether a switch is on, for a screen reader. */ checked?: boolean; open?: boolean; /** No arrow, though it can be pressed. */ plain?: boolean; role?: AccessibilityRole; hint?: string; spoken?: string;
 }) {
-  const styles = useStyles(), { roomy } = useLook();
+  const styles = useStyles(), { roomy } = useLook(), flat = useContext(InOpenList) && styles.rowOpen;
   const end = typeof right === 'string' ? <Txt role="meta" tone="soft" digits style={roomy ? undefined : styles.rowWord}>{right}</Txt> : right;
   const inside = <>{left ?? (icon ? <View style={styles.rowIcon}><Icon name={icon} tone={tone === 'stop' ? 'stop' : 'action'} /></View> : null)}
     <View style={styles.grow}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}{roomy && typeof right === 'string' ? end : null}</View>
     {roomy && typeof right === 'string' ? null : end}
     {chosen !== undefined ? <View style={styles.tick}>{chosen ? <Icon name="check" tone="action" /> : null}</View> : open !== undefined ? <Icon name={open ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /> : onPress && !plain ? <Icon name="chevron-right" tone="soft" box={size.iconSmall} /> : null}</>;
-  return onPress ? <Tap testID={testID} role={role} label={spoken ?? [title, sub, typeof right === 'string' ? right : ''].filter(Boolean).join(', ')} hint={hint} chosen={chosen} open={open} onPress={onPress} down={styles.rowDown} style={styles.row}>{inside}</Tap> : <View testID={testID} style={styles.row}>{inside}</View>;
+  return onPress ? <Tap testID={testID} role={role} label={spoken ?? [title, sub, typeof right === 'string' ? right : ''].filter(Boolean).join(', ')} hint={hint} chosen={chosen ?? checked} open={open} onPress={onPress} down={flat ? undefined : styles.rowDown} style={[styles.row, flat]}>{inside}</Tap> : <View testID={testID} style={[styles.row, flat]}>{inside}</View>;
 }
 
 /* ---------------- choosing ---------------- */
@@ -137,7 +144,7 @@ export function Segments<T extends string>({ options, value, onChange, label, te
 }
 export function Toggle({ title, sub, on, onChange, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; testID?: string }) {
   const styles = useStyles();
-  return <Row title={title} sub={sub} role="switch" testID={testID} plain onPress={() => onChange(!on)} spoken={[title, sub, on ? 'on' : 'off'].filter(Boolean).join(', ')} right={<View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View>} />;
+  return <Row title={title} sub={sub} role="switch" checked={on} testID={testID} plain onPress={() => onChange(!on)} spoken={[title, sub, on ? 'on' : 'off'].filter(Boolean).join(', ')} right={<View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View>} />;
 }
 /** Minus, the number, plus. Big enough to use mid-set. */
 export function Stepper({ label, value, unit, onDown, onUp, downOff, upOff, testID }: { label: string; value: string; unit?: string; onDown: () => void; onUp: () => void; downOff?: boolean; upOff?: boolean; testID?: string }) {
@@ -219,17 +226,17 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   plain: { paddingHorizontal: space.s8 }, flush: { marginLeft: -space.s8 }, plainDown: part.soft, stop: { backgroundColor: c.stopSoft }, stopDown: part.dim,
   beside: { flexDirection: 'row', gap: space.s12 }, stack: { gap: space.s12 },
   iconButton: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' }, chosen: { backgroundColor: c.chosen },
-  page: { flex: 1, backgroundColor: c.page }, head: { paddingHorizontal: size.gutter, gap: space.s4, paddingBottom: space.s8 },
+  page: { flex: 1, backgroundColor: c.page }, behind: { position: 'absolute', top: 0, left: 0, right: 0 }, head: { paddingHorizontal: size.gutter, gap: space.s4, paddingBottom: space.s8 },
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space.s8, minHeight: size.target }, barAlone: { marginBottom: 0, minHeight: 0, alignItems: 'flex-start' }, barEnd: { flexDirection: 'row', gap: space.s8, alignItems: 'center' },
   content: { paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s32 },
   clock: { position: 'absolute', top: 0, left: 0, right: 0 }, footer: { paddingHorizontal: size.gutter, paddingTop: space.s12, backgroundColor: c.page, borderTopWidth: size.line, borderTopColor: c.line },
   sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.gutter, gap: space.s20 }, sheetFooter: { paddingHorizontal: size.gutter, paddingTop: space.s12 },
   section: { gap: space.s12 }, sectionHeadTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }, sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' },
-  rows: { backgroundColor: c.panel, borderRadius: size.card, overflow: 'hidden', ...ring(c) }, hair: { height: size.line, backgroundColor: c.line, marginLeft: space.s16 },
+  rows: { backgroundColor: c.panel, borderRadius: size.card, overflow: 'hidden', ...ring(c) }, hair: { height: size.line, backgroundColor: c.line, marginLeft: space.s16 }, hairOpen: { marginLeft: 0 }, rowOpen: { paddingHorizontal: 0 },
   row: { minHeight: size.button + space.s8, paddingHorizontal: space.s16, paddingVertical: space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, rowDown: { backgroundColor: c.quiet }, rowIcon: { width: size.icon + (roomy ? space.s12 : space.s4), alignItems: 'center' }, rowWord: { flexShrink: 0, ...part.rowWord }, tick: { width: size.icon },
   chipWords: { flexShrink: 1 }, chip: { maxWidth: '100%', minHeight: size.buttonSmall, borderRadius: size.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.quiet }, chipOn: { color: c.action }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   segments: { flexDirection: 'row', backgroundColor: c.quiet, borderRadius: size.radius, padding: space.s4 }, segmentsTall: { flexDirection: 'column' }, segment: { minHeight: size.buttonSmall, borderRadius: size.radius - space.s4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s8 }, segmentOn: { backgroundColor: c.panel },
-  track: { ...part.track, backgroundColor: c.soft, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...part.knob, backgroundColor: c.onAction }, knobOn: { alignSelf: 'flex-end' },
+  track: { ...part.track, backgroundColor: c.off ?? c.soft, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...part.knob, backgroundColor: c.onAction }, knobOn: { alignSelf: 'flex-end' },
   stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s4 }, step: { width: narrow ? size.buttonSmall : size.step, height: narrow ? size.buttonSmall : size.step, borderRadius: size.step / 2, backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center' }, stepMid: { alignItems: 'center', flexShrink: 1 },
   slide: { height: size.step, justifyContent: 'center' }, slideTrack: { ...part.slideTrack, backgroundColor: c.quietDown, overflow: 'hidden' }, slideFill: { height: '100%', backgroundColor: c.action }, slideRoom: { position: 'absolute', ...part.slideRoom }, slideKnob: { position: 'absolute', ...part.slideKnob, backgroundColor: c.panel, borderColor: c.action },
   field: { gap: space.s4 }, input: { minHeight: size.target, borderRadius: size.small + space.s4, backgroundColor: c.quiet, color: c.ink, paddingHorizontal: space.s16, paddingVertical: space.s12 }, inputTall: { ...part.inputTall, textAlignVertical: 'top' } as TextStyle,

@@ -13,7 +13,7 @@ import { lift, names as n } from '../tokens';
 export type Spots = RefObject<((list: readonly Muscle[]) => ([x: number, y: number] | null)[] | null) | null>;
 type Held = { left: boolean; y: number };
 /** Each name stands still at the side while its line follows the muscle. A tap shows that muscle alone. */
-export function MuscleNames({ spots, list, w, h, foot, focus, onFocus }: { spots: Spots; list: readonly Muscle[]; w: number; h: number; foot: number; focus: Muscle | null; onFocus: (m: Muscle | null) => void }) {
+export function MuscleNames({ spots, list, w, h, foot, head = 0, up = 0, focus, onFocus }: { /** Lifts the names, where a bent body would have its face behind one. */ up?: number; /** Keeps the names below something at the top. */ head?: number; spots: Spots; list: readonly Muscle[]; w: number; h: number; foot: number; focus: Muscle | null; onFocus: (m: Muscle | null) => void }) {
   const styles = useStyles(), { c } = useLook(), showing = useShowing(), [at, setAt] = useState<([number, number] | null)[]>([]), held = useRef<Held[]>([]), [wide, setWide] = useState<number[]>([]);
   useEffect(() => { held.current = []; setAt([]); }, [list]);
   useEffect(() => {
@@ -22,10 +22,10 @@ export function MuscleNames({ spots, list, w, h, foot, focus, onFocus }: { spots
     look(); const timer = setInterval(look, n.tick); return () => clearInterval(timer);
   }, [list, showing, spots]);
   if (!at.length || at.some((p) => !p)) return null;
-  const points = at as [number, number][], low = h - n.tagFoot - foot, fitted = (y: number) => Math.max(space.s8 + n.tagHigh / 2, Math.min(low, y));
+  const points = at as [number, number][], low = h - n.tagFoot - foot, fitted = (y: number) => Math.max(head + space.s8 + n.tagHigh / 2, Math.min(low, y));
   // Whoever is further left gets the left side. A name moves only when its muscle has gone far.
   const firstLeft = points.length < 2 ? points[0][0] < w / 2 : points[0][0] <= points[1][0];
-  points.forEach((p, i) => { const left = i ? !firstLeft : firstLeft, y = fitted(p[1] - (left ? n.tagRise * 0.4 : n.tagRise)), was = held.current[i]; if (!was || Math.abs(was.y - y) > n.tagJump || (was.left !== left && Math.abs(points[0][0] - (points[1]?.[0] ?? w / 2)) > n.swipe)) held.current[i] = { left, y }; });
+  points.forEach((p, i) => { const left = i ? !firstLeft : firstLeft, y = fitted(p[1] - (left ? n.tagRise * 0.4 : n.tagRise) - up), was = held.current[i]; if (!was || Math.abs(was.y - y) > n.tagJump || (was.left !== left && Math.abs(points[0][0] - (points[1]?.[0] ?? w / 2)) > n.swipe)) held.current[i] = { left, y }; });
   if (points.length === 2 && held.current[0].left === held.current[1].left) held.current[1] = { ...held.current[1], left: !held.current[0].left };
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="muscle-names">
     <Svg pointerEvents="none" width={w} height={h} style={StyleSheet.absoluteFill}>{points.map(([x, y], i) => { const t = held.current[i], from = t.left ? n.tagRoom + (wide[i] ?? 90) : w - n.tagRoom - (wide[i] ?? 90), bend = (x - from) * 0.5, faint = focus && focus !== list[i]; return <Path key={`l${list[i]}`} d={`M${from} ${t.y}C${from + bend} ${t.y} ${x - bend} ${y} ${x} ${y}`} stroke={c.panel} strokeWidth={n.lead} strokeOpacity={faint ? 0.4 : 1} fill="none" />; })}
