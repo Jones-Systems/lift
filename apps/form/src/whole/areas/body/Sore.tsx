@@ -42,14 +42,16 @@ export function Sore({ p }: { p: Params }) {
   const foot = (label: string, onPress: () => void, off = false, kind: 'main' | 'stop' = 'main') => <View style={styles.foot}>{!step ? null : roomy ? <IconButton icon="chevron-left" label="Back" testID="sore-back" onPress={() => setStep(step - 1)} /> : <Button kind="quiet" label="Back" testID="sore-back" onPress={() => setStep(step - 1)} style={styles.backing} />}<Button fill testID="sore-next" kind={kind} label={label} disabled={off} onPress={onPress} /></View>;
   const tall = Math.round(short ? sizes.pickShort : sizes.pick);
 
+  // With large text on a small phone, the body comes before the words about it, and the button waits until there is something to go on with.
+  const tight = short && roomy, hint = <Txt tone="soft">Tap the spot on the body, or pick it by name.</Txt>;
   let body, footer;
   if (step === 0) {
     const quick = during ? likely(id) : [];
     body = <>
-      {during ? <Txt>Put the weight down. Your place is kept.</Txt> : <Txt tone="soft">Tap the spot on the body, or pick it by name.</Txt>}
+      {during ? <Txt>Put the weight down. Your place is kept.</Txt> : tight ? null : hint}
       {quick.length ? <Section title={`${nameOf(id)} uses these`}><Chips label="Likely places">{quick.map((x) => <Chip key={x} role="radio" testID={`quick-${x}`} label={chipName(x)} on={where?.place === x} onPress={() => choose({ place: x })} />)}</Chips></Section> : null}
     </>;
-    footer = foot(where ? `Next: ${titlePlace(where).toLowerCase()}` : 'Pick a spot first', next, !where);
+    footer = tight && !where ? undefined : foot(where ? `Next: ${titlePlace(where).toLowerCase()}` : 'Pick a spot first', next, !where);
   } else if (step === 1 && where) {
     const toggle = (x: string) => { setFeel(null); setPicked(picked.includes(x) ? picked.filter((y) => y !== x) : [...picked, x]); };
     body = <>
@@ -90,6 +92,7 @@ export function Sore({ p }: { p: Params }) {
     <Stack gap="s24">
       {step === 0 ? body : null}
       <Stack gap="s12"><Figure testID="figure" tall={tall} near={step ? (short ? sizes.closeShort : sizes.close) : undefined} picked={where} kept={step ? [] : soreSpots(s)} onPick={step ? undefined : choose} />
+        {step === 0 && tight && !during ? hint : null}
         {step === 0 ? <Names where={where} open={list} onOpen={() => setList(!list)} onPick={choose} /> : where && sided(where.place) ? <Which where={where} onPick={setWhere} /> : null}</Stack>
       {step === 0 ? null : body ? <Arrive key={step} style={styles.body}>{body}</Arrive> : null}
       <Rows><Row icon="shield-alert" tone="stop" testID="sore-help" title="Chest pain or feeling faint?" sub="Or trouble breathing. Get help now" onPress={() => go('get-help')} /></Rows>
