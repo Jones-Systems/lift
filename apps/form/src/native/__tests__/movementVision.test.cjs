@@ -331,6 +331,36 @@ if (process.platform === 'darwin') test('camera starts cannot outlive their owne
   }
 });
 
+if (process.platform === 'darwin') test('the lifter is told from a clearer bystander by who moves, and nobody is swapped without cause', () => {
+  const { spawnSync } = require('node:child_process');
+  const { mkdtempSync, rmSync } = require('node:fs');
+  const root = join(__dirname, '../../../modules/form-movement-vision');
+  const scratch = mkdtempSync(join(require('node:os').tmpdir(), 'lifter-follower-'));
+  try {
+    const binary = join(scratch, 'checks');
+    const build = spawnSync('xcrun', ['swiftc', '-parse-as-library', '-j1', '-num-threads', '1', '-o', binary,
+      ...['ios/MovementTypes', 'ios/MovementPose', 'ios/LifterFollower', 'tests/LifterFollowerChecks'].map(name => join(root, name + '.swift'))],
+    { encoding: 'utf8', timeout: 120_000 });
+    assert.equal(build.status, 0, build.stderr);
+    const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test('a clip follows the lifter only when asked', async () => {
+  const options = async changes => {
+    const s = fakeNative();
+    await s.api.analyzeClip(CLIP, { exerciseKind: 'squat', ...changes }).catch(() => {});
+    return s.calls.find(call => call[0] === 'analyzeClip')?.[2];
+  };
+  assert.equal(Object.hasOwn(await options({}), 'followLifter'), false);
+  assert.equal(Object.hasOwn(await options({ followLifter: false }), 'followLifter'), false);
+  assert.equal((await options({ followLifter: true })).followLifter, true);
+  await assert.rejects(fakeNative().api.analyzeClip(CLIP, { exerciseKind: 'squat', followLifter: 'yes' }), { code: 'invalid_argument' });
+});
+
 test('a native-initiated finish (backgrounding) ends the session without a stop call', async () => {
   const s = fakeNative();
   const finished = [];
