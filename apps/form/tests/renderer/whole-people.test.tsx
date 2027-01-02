@@ -38,24 +38,6 @@ describe('what Coach understands', () => {
     for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBe('now'); expect(a.text).toContain('911'); expect(a.change).toBeUndefined(); expect(a.links![0].to[0]).toBe('get-help'); }
   });
   test('numbness is taken seriously, and a wrong number is not numbness', () => { for (const said of ['my hand is numb', 'numbness in my foot', 'my toes are numbing']) expect(answer(live(), said, LIVE, [])).toMatchObject({ stop: 'now', sign: 'numb' }); for (const said of ['a number is wrong', 'the numbers look off']) expect(answer(live(), said, LIVE, []).stop).toBeUndefined(); });
-  const NOW_SIGNS = [
-    ['swollen', ['my ankle is swollen', 'swelling in my knee', 'my calf is swollen', 'my calf hurts', 'there’s pain in my left calf', 'No, swelling in my knee', 'my knee is hot and red']],
-    ['numb', ['my hand is numb', 'tingling in my fingers', 'I can’t feel my toes', 'my arm has gone weak', 'my leg keeps getting weaker', 'no swelling but it’s numb']],
-    ['fall', ['I fell', 'I fell this morning and feel sick', 'I had a bad fall', 'I twisted my ankle', 'I hit my head', 'I can’t put weight on it', 'I cannot walk on it', 'I fell last month and my hip hurts']],
-    ['severe', ['severe pain', 'severe pain in my back', 'sudden pain in my neck', 'my knee hurts really bad', 'worst headache', 'pain is 9 out of 10', 'I’m in agony']],
-  ] as const;
-  test.each(NOW_SIGNS.flatMap(([id, all]) => all.map((said) => [said, id] as const)))('"%s" opens the page for "%s", 911 first, in a workout or not', (said, id) => {
-    for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) {
-      const a = answer(f, said, at, []); expect(a).toMatchObject({ stop: 'now', sign: id }); expect(a.text).toMatch(/^Call 911/); expect(a.text).toContain('get medical help now'); expect(a.text).not.toMatch(/today|see a doctor/); expect(a.links![0]).toMatchObject({ to: ['get-help', { sign: id }], stop: true });
-      expect([a.change, a.keep, a.picks?.some((x) => /skip/i.test(x.label))]).toEqual([undefined, undefined, false]); expect(a.links!.some((x) => x.pause)).toBe(!!f.live);
-    }
-    // The same page from every version’s own Coach, and from talking during a workout.
-    for (const a of [crewAnswer(sample(), said, []), reasonsAnswer(sample(), said, null), tallyReply(sample(), said)]) expect(a).toMatchObject({ stop: 'now', sign: id });
-    expect(ask(sample(), said, { page: 'today' })).toMatchObject({ go: ['get-help', { sign: id }], hold: true }); for (const reply of [replyTo, tallyTo]) expect(reply(live(), said)).toMatchObject({ help: 'get-help', sign: id });
-  });
-  test('two signs at once say when to call 911 for both', () => { const a = answer(sample(), 'I fell and my wrist is numb', TODAY_VIEW, []); expect(a.sign).toBe('numb'); expect(a.text).toContain('numb and weak'); expect(a.text).toContain('hit your head'); });
-  test.each(['my knee is a bit sore', 'my calves are sore', 'my knee hurts, no swelling', 'my calf raises hurt my knee', 'no swelling or numbness', 'I fell asleep early', 'I fell behind on my plan', 'I fell last year', 'I want better balance so I don’t fall', 'I can’t feel my glutes', 'my left arm is weaker than my right', 'I can’t put weight on the bar', 'not too bad'])('"%s" stays calm', (said) => { for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBeUndefined(); expect(a.text).not.toContain('911'); } });
-  test('what stays or slowly gets worse is for a doctor or physical therapist, and says what would change that', () => { for (const said of ['it’s getting worse', 'my knee popped', 'it wakes me']) { const a = answer(sample(), said, TODAY_VIEW, []); expect(a.stop).toBe('see'); expect(a.text).toMatch(/stays or slowly gets worse, see a doctor or physical therapist.*swells, goes numb.*get medical help now/); expect(a.links![0].stop).toBe(true); } });
   test('something sharp is left alone, and soreness is asked about first', () => { expect(answer(live(), 'It’s a sharp pain in my knee', LIVE, []).stop).toBe('see'); expect(answer(live(), 'my knee hurts', LIVE, []).picks).toHaveLength(2); expect(answer(sample(), 'my knee is sore', TODAY_VIEW, []).links!.map((x) => x.to[0])).toEqual(['sore', 'get-help']); });
   test('reaching is not aching', () => { expect(answer(sample(), 'I like reaching overhead', TODAY_VIEW, []).text).not.toContain('sore'); expect(answer(sample(), 'my back is aching', TODAY_VIEW, []).text).toContain('sore'); });
   test('on hold, it changes no workout whatever the words', () => { const f = sample(); f.profile = { ...f.profile, onHold: true }; for (const said of ['Make today shorter', 'Make it lighter', 'Move today to Friday', 'Add glute bridge']) { const a = answer(f, said, TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('on hold'); } });
@@ -177,4 +159,25 @@ describe('a trainer or therapist', () => {
     await flip('pro-plan'); await flip('pro-workouts'); await tap('pro-end'); expect(text('Dana can’t see anything now')).toBe(1); expect(no('idea-steady')).toBeNull();
   });
   test('a suggestion that breaks a limit is never offered as one tap', async () => { await open('trainer', 'floor'); expect(no('use-bridge')).toBeNull(); await tap('tell-bridge'); expect(text(/Is there another/)).toBe(1); });
+});
+
+describe('warning signs in what someone says', () => {
+  const NOW_SIGNS = [
+    ['swollen', ['my ankle is swollen', 'swelling in my knee', 'my calf is swollen', 'my calf hurts', 'there’s pain in my left calf', 'No, swelling in my knee', 'my knee is hot and red']],
+    ['numb', ['my hand is numb', 'tingling in my fingers', 'I can’t feel my toes', 'my arm has gone weak', 'my leg keeps getting weaker', 'no swelling but it’s numb']],
+    ['fall', ['I fell', 'I fell this morning and feel sick', 'I had a bad fall', 'I twisted my ankle', 'I hit my head', 'I can’t put weight on it', 'I cannot walk on it', 'I fell last month and my hip hurts']],
+    ['severe', ['severe pain', 'severe pain in my back', 'sudden pain in my neck', 'my knee hurts really bad', 'worst headache', 'pain is 9 out of 10', 'I’m in agony']],
+  ] as const;
+  test.each(NOW_SIGNS.flatMap(([id, all]) => all.map((said) => [said, id] as const)))('"%s" opens the page for "%s", 911 first, in a workout or not', (said, id) => {
+    for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) {
+      const a = answer(f, said, at, []); expect(a).toMatchObject({ stop: 'now', sign: id }); expect(a.text).toMatch(/^Call 911/); expect(a.text).toContain('get medical help now'); expect(a.text).not.toMatch(/today|see a doctor/); expect(a.links![0]).toMatchObject({ to: ['get-help', { sign: id }], stop: true });
+      expect([a.change, a.keep, a.picks?.some((x) => /skip/i.test(x.label))]).toEqual([undefined, undefined, false]); expect(a.links!.some((x) => x.pause)).toBe(!!f.live);
+    }
+    // The same page from every version’s own Coach, and from talking during a workout.
+    for (const a of [crewAnswer(sample(), said, []), reasonsAnswer(sample(), said, null), tallyReply(sample(), said)]) expect(a).toMatchObject({ stop: 'now', sign: id });
+    expect(ask(sample(), said, { page: 'today' })).toMatchObject({ go: ['get-help', { sign: id }], hold: true }); for (const reply of [replyTo, tallyTo]) expect(reply(live(), said)).toMatchObject({ help: 'get-help', sign: id });
+  });
+  test('two signs at once say when to call 911 for both', () => { const a = answer(sample(), 'I fell and my wrist is numb', TODAY_VIEW, []); expect(a.sign).toBe('numb'); expect(a.text).toContain('numb and weak'); expect(a.text).toContain('hit your head'); });
+  test.each(['my knee is a bit sore', 'my calves are sore', 'my knee hurts, no swelling', 'my calf raises hurt my knee', 'no swelling or numbness', 'I fell asleep early', 'I fell behind on my plan', 'I fell last year', 'I want better balance so I don’t fall', 'I can’t feel my glutes', 'my left arm is weaker than my right', 'I can’t put weight on the bar', 'not too bad'])('"%s" stays calm', (said) => { for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBeUndefined(); expect(a.text).not.toContain('911'); } });
+  test('what stays or slowly gets worse is for a doctor or physical therapist, and says what would change that', () => { for (const said of ['it’s getting worse', 'my knee popped', 'it wakes me']) { const a = answer(sample(), said, TODAY_VIEW, []); expect(a.stop).toBe('see'); expect(a.text).toMatch(/stays or slowly gets worse, see a doctor or physical therapist.*swells, goes numb.*get medical help now/); expect(a.links![0].stop).toBe(true); } });
 });
