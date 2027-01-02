@@ -1,5 +1,5 @@
 // The one person of a lesson. They go through a movement, stay a little at the moment that matters, and carry on from there into the
-// next step: the camera turns, goes closer, and the mark travels up the leg. A finger can lead the way over, and let it go back.
+// next step: the camera turns and the mark travels up the leg. A finger can lead the way over, and let it go back.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Path } from 'react-native-svg';
@@ -8,7 +8,6 @@ import { camera, project } from '../../movements/figure/athlete/space';
 import { Mover } from '../../movements/figure/Mover';
 import { ease, mix } from '../../movements/figure/poses';
 import { useTurn } from '../../movements/useTurn';
-import { working } from '../../daylight/shared/tokens';
 import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import type { Joint, Side } from '../figure/Teacher';
@@ -20,7 +19,7 @@ type Whose = Side | 'turns' | 'stands';
 export type Dot =
   | { kind: 'ring'; at: Joint; side?: Whose; word?: string; /** Which way the word goes from the ring. */ tag?: Side; /** Amber: worth noticing. Never an alarm. */ notice?: boolean }
   /** A part of the course: filled when known. */ | { kind: 'part'; at: Joint; side?: Side; known: boolean }
-  | { kind: 'fold'; at: 'ankle' | 'hip'; side?: Side } | { kind: 'line'; through: readonly Joint[]; side?: Side } | { kind: 'heights'; at: Joint };
+  | { kind: 'fold'; at: 'ankle' | 'hip'; side?: Side } | { kind: 'line'; through: readonly Joint[]; side?: Side } | { kind: 'heights'; at: Joint; /** Without the words, where there is no room. */ bare?: boolean };
 export type Beat = { move: Move; view?: number; near?: { at: Joint; side?: Side; by: number } | null; marks?: readonly Dot[]; /** Stays here, in place of the movement's own moment. */ hold?: number; /** Doesn't move. */ still?: boolean; warm?: boolean };
 export const keyOf = (b: Beat) => JSON.stringify(b);
 const firstHold = (b: Beat) => b.hold ?? holdsOf(b.move)[0], angleOf = (b: Beat) => (b.view ?? viewOf(b.move)) - BASE;
@@ -66,12 +65,12 @@ const placeOn = (pose: Pose, at: Joint, side: Side): Point => {
 };
 type XY = { x: number; y: number };
 const lens = (pose: Pose, w: number, h: number, angle: number) => { const view = camera(seen(pose), w / h, angle); return (p: Point): XY => { const [x, y] = project(view, p); return { x: ((x + 1) / 2) * w, y: ((1 - y) / 2) * h }; }; };
-/** Going closer: where the box moves and how large it gets. */
-const closer = (b: Beat, w: number, h: number) => { if (!b.near) return { x: 0, y: 0, by: 1 }; const pose = poseOf(b.move, firstHold(b)), p = lens(pose, w, h, angleOf(b))(placeOn(pose, b.near.at, b.near.side ?? 'right')); return { x: (w / 2 - p.x) * b.near.by, y: (h * (b.near.at === 'ankle' ? k.closerLow : k.closer) - p.y) * b.near.by, by: b.near.by }; };
+/** Where a joint is in a box of `w` by `h`, at the moment that matters. */
+export const aimOf = (b: Beat, w: number, h: number) => { const pose = poseOf(b.move, firstHold(b)); return lens(pose, w, h, angleOf(b))(placeOn(pose, b.near?.at ?? 'pelvis', b.near?.side ?? 'right')); };
 
 /** Draws the person in a box of `w` by `h`. `turns` lets a finger turn them, for when they are not being led. */
-export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, testID = 'actor' }: { /** How large the box is shown, so marks and their words stay easy to read. */ drawn?: number; a: Acting; w: number; h: number; turns?: boolean; label: string; testID?: string }) {
-  const { now, turn: { turn, handlers } } = a, { calm } = useLook(), styles = useStyles(), { beat, to } = now, t = now.t, over = ease(t, 0.04, 0.96), [ready, setReady] = useState(false);
+export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, view, solo, testID = 'actor' }: { /** The part of the box that is on screen, so a word never leaves it. */ view?: { left: number; right: number }; /** Never goes anywhere, so one drawing is enough. */ solo?: boolean; /** How large the box is shown, so marks and their words stay easy to read. */ drawn?: number; a: Acting; w: number; h: number; turns?: boolean; label: string; testID?: string }) {
+  const { now, turn: { turn, handlers } } = a, { calm } = useLook(), styles = useStyles(), { beat, to } = now, t = now.t, [ready, setReady] = useState(false);
   const way = useMemo(() => (to ? wayTo(beat.move, now.from, to.move, firstHold(to)) : null), [beat, to, now.from]), spare = useRef(itemFor(beat.move)); if (way) spare.current = way.bare;
   // Marks wait for the person, who takes a moment to arrive the first time.
   const [drawn] = useState(() => new Animated.Value(-1)), [here, setHere] = useState(false); useEffect(() => { const id = drawn.addListener(() => { setHere(true); drawn.removeListener(id); }); return () => drawn.removeListener(id); }, [drawn]);
@@ -79,12 +78,12 @@ export function Actor({ a, w, h, turns, label, drawn: shownAt = 1, testID = 'act
   useEffect(() => { const timer = setTimeout(() => setReady(true), 1400); return () => clearTimeout(timer); }, []);
   const goal = to ? angleOf(to) : 0, angle = to ? mix(now.turned, goal, ease(t, 0.1, 1)) : turn.value; useEffect(() => { if (to) turn.set(angle); }, [angle, to, turn]); useRedraw(turn.watch);
   const late = t >= 0.5, item = way ? (late ? way.to : way.from) : itemFor(beat.move), phase = way ? way.at(t) : now.phase, leaves = way && !way.same, alone = leaves ? (late ? (way.has ? ease(t, 0.58, 0.97) : 0) : way.had ? 1 - ease(t, 0.1, 0.44) : 0) : 1, under = !!leaves && t > 0.05;
-  const pose = way ? way.pose(t) : poseOf(beat.move, now.phase), from = closer(beat, w, h), end = to ? closer(to, w, h) : from, by = mix(from.by, end.by, over), at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, hot = (late && to ? to : beat).warm ? 1 : 0;
+  const pose = way ? way.pose(t) : poseOf(beat.move, now.phase), at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, hot = (late && to ? to : beat).warm ? 1 : 0;
   return <View testID={testID} style={{ width: w, height: h }} {...(turns ? handlers : null)}>
-    <View style={[StyleSheet.absoluteFill, { transform: [{ translateX: mix(from.x, end.x, over) }, { translateY: mix(from.y, end.y, over) }, { scale: by }] }]}>
-      {calm ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: under ? 1 : 0 }, ready && !under && !to && styles.away]}><Mover hero item={spare.current} playing={false} phase={at} turn={turn} warm={hot} heat={working} label="" /></View>}
-      <View style={[StyleSheet.absoluteFill, { opacity: alone }]}><Mover hero item={item} playing={false} phase={at} turn={turn} warm={hot} heat={working} beat={here ? undefined : drawn} label={label} /></View>
-      {here ? <Marks pose={pose} beat={beat} to={to} t={t} phase={now.phase} w={w} h={h} angle={angle} shrink={1 / (by * Math.min(1, Math.max(k.small, shownAt)))} /> : null}
+    <View style={StyleSheet.absoluteFill}>
+      {calm || solo ? null : <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: under ? 1 : 0 }, ready && !under && !to && styles.away]}><Mover hero item={spare.current} playing={false} phase={at} turn={turn} warm={hot} label="" /></View>}
+      <View style={[StyleSheet.absoluteFill, { opacity: alone }]}><Mover hero item={item} playing={false} phase={at} turn={turn} warm={hot} beat={here ? undefined : drawn} label={label} /></View>
+      {here ? <Marks pose={pose} beat={beat} to={to} t={t} phase={now.phase} w={w} h={h} angle={angle} shrink={1 / Math.max(k.small, shownAt)} view={view ?? { left: 0, right: w }} /> : null}
     </View>
   </View>;
 }
@@ -92,7 +91,7 @@ function useRedraw(watch: Set<() => void>) { const [, draw] = useState(0), moved
 
 /** The way a mark climbs the body. */
 const CHAIN: readonly Joint[] = ['toe', 'ankle', 'knee', 'hip', 'shoulder', 'head'];
-function Marks({ pose, beat, to, t, phase, w, h, angle, shrink }: { pose: Pose; beat: Beat; to: Beat | null; t: number; phase: number; w: number; h: number; angle: number; shrink: number }) {
+function Marks({ pose, beat, to, t, phase, w, h, angle, shrink, view }: { view: { left: number; right: number }; pose: Pose; beat: Beat; to: Beat | null; t: number; phase: number; w: number; h: number; angle: number; shrink: number }) {
   const { c } = useLook(), styles = useStyles(), see = lens(pose, w, h, angle), old = beat.marks ?? [], next = to?.marks ?? [], out = to ? 1 - ease(t, 0, 0.28) : 1, into = ease(t, 0.72, 1), tags: (XY & { word: string; o: number; amber?: boolean; to?: Side; way?: Side })[] = [];
   const whose = (side: Whose | undefined, b: Beat): Side => { if (side !== 'turns' && side !== 'stands') return side ?? 'right'; const second = b !== to && isBoth(b.move) && phase >= 0.5; return second === (side === 'turns') ? 'left' : 'right'; }, line = k.line * shrink, r = k.ring * shrink, drawn: React.ReactNode[] = [];
   const ring = (key: string, p: XY, o: number, amber?: boolean) => <G key={key} opacity={o}><Circle cx={p.x} cy={p.y} r={r} fill="none" stroke={c.panel} strokeWidth={k.halo * shrink} /><Circle cx={p.x} cy={p.y} r={r} fill="none" stroke={amber ? c.care : c.action} strokeWidth={k.ringLine * shrink} /></G>;
@@ -103,7 +102,7 @@ function Marks({ pose, beat, to, t, phase, w, h, angle, shrink }: { pose: Pose; 
     if (m.kind === 'line') { const list = m.through.map((j) => see(placeOn(pose, j, m.side ?? 'right'))); drawn.push(<G key={key} opacity={o}><Path d={`M${list.map((p) => `${p.x} ${p.y}`).join('L')}`} fill="none" stroke={c.action} strokeWidth={line} strokeLinejoin="round" strokeLinecap="round" />{list.map((p, i) => <Circle key={i} cx={p.x} cy={p.y} r={k.dot * shrink} fill={c.panel} stroke={c.action} strokeWidth={k.thin * shrink} />)}</G>); return; }
     if (m.kind === 'heights') {
       const ends = ([['right', 0.25], ['left', 0.75]] as const).map(([side, when]) => { const then = poseOf(b.move, when); return { side, ...lens(then, w, h, angle)(placeOn(then, m.at, side)) }; }), middle = (ends[0].x + ends[1].x) / 2;
-      ends.forEach((e) => { const way = e.side === 'right' ? 1 : -1, x = middle + way * k.level * 0.9; tags.push({ x: middle + way * k.level * 1.4, y: e.y, word: e.side === 'right' ? 'Right' : 'Left', o, to: e.side }); drawn.push(<Line key={`${key}-${e.side}`} opacity={o} x1={x} x2={x + way * k.level} y1={e.y} y2={e.y} stroke={c.action} strokeWidth={line * 1.3} strokeLinecap="round" />); }); return;
+      ends.forEach((e) => { const way = e.side === 'right' ? 1 : -1, x = middle + way * k.level * 0.9 * shrink; if (!m.bare) tags.push({ x: middle + way * k.level * 1.4 * shrink, y: e.y, word: e.side === 'right' ? 'Right' : 'Left', o, to: e.side }); drawn.push(<Line key={`${key}-${e.side}`} opacity={o} x1={x} x2={x + way * k.level * shrink} y1={e.y} y2={e.y} stroke={c.action} strokeWidth={line * 1.3} strokeLinecap="round" />); }); return;
     }
     // One line stands straight up. The other follows the shin or the thigh, and the space between them is the bend.
     const limb = pose[m.side ?? 'right'], a = see(m.at === 'ankle' ? limb.ankle : limb.hip), e = see(m.at === 'ankle' ? limb.knee : limb.shoulder), long = Math.hypot(e.x - a.x, e.y - a.y) || 1, ux = (e.x - a.x) / long, uy = (e.y - a.y) / long, reach = long * 0.94, arc = k.arc * shrink;
@@ -124,7 +123,7 @@ function Marks({ pose, beat, to, t, phase, w, h, angle, shrink }: { pose: Pose; 
   }
   return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
     <Svg width={w} height={h} style={styles.open}>{drawn}</Svg>
-    {tags.map((g, i) => { const gap = (k.ring + k.tagGap) * shrink, right = g.to ?? g.way ? (g.to ?? g.way) === 'right' : g.x + gap + g.word.length * k.letter * shrink + space.s24 < w, off = g.to ? k.level * 0.6 * shrink : gap; return <View key={i} style={[styles.tagRoom, { opacity: g.o, top: g.y - k.tagHalf, transform: [{ scale: shrink }] }, right ? { left: g.x + off, transformOrigin: 'left center' } : { left: g.x - off - k.tagRoom, alignItems: 'flex-end', transformOrigin: 'right center' }]}><View style={styles.tag}><Txt role="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: g.amber ? c.care : c.action }}>{g.word}</Txt></View></View>; })}
+    {tags.map((g, i) => { const gap = (k.ring + k.tagGap) * shrink, right = g.to ?? g.way ? (g.to ?? g.way) === 'right' : g.x + gap + (g.word.length * k.letter + space.s24) * shrink < view.right, off = g.to ? k.level * 0.6 * shrink : gap; return <View key={i} style={[styles.tagRoom, { opacity: g.o, top: g.y - k.tagHalf, transform: [{ scale: shrink }] }, right ? { left: g.x + off, transformOrigin: 'left center' } : { left: g.x - off - k.tagRoom, alignItems: 'flex-end', transformOrigin: 'right center' }]}><View style={styles.tag}><Txt role="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: g.amber ? c.care : c.action }}>{g.word}</Txt></View></View>; })}
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({

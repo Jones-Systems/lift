@@ -6,14 +6,18 @@ import { ease, liftLeg, mix, type Side } from '../../movements/figure/poses';
 import { kneeToWall, mirror } from '../figure/poses';
 
 type Leg = Pick<Limb, 'knee' | 'ankle' | 'toe'>;
-const onChair = (leg: (side: Side, hip: Point) => Leg, lean = 3, gaze = 3, over = 0): Pose => {
-  const pose = athlete([-0.385, 0.585, over], lean, (side, hip, shoulder) => ({ ...leg(side, hip), ...reach(shoulder, direction(164, side * 7), direction(110, side * 2)) }), gaze);
+const onChair = (leg: (side: Side, hip: Point) => Leg, lean = 3, gaze = 3, over = 0, arm?: (side: Side) => [number, number]): Pose => {
+  const pose = athlete([-0.385, 0.585, over], lean, (side, hip, shoulder) => { const [high, low] = arm?.(side) ?? [164, 110]; return { ...leg(side, hip), ...reach(shoulder, direction(high, side * 7), direction(low, side * 2)) }; }, gaze);
   pose.support = { center: [-0.4, 0.225, 0], size: [0.44, 0.45, 0.48] }; return pose;
 };
 /** One heel stays down while that foot slides back under the body. */
 export const footBack = (t: number, side: Side) => onChair((s, hip) => stance(hip, s, 0.15, s === side ? mix(0.05, -0.15, t) : 0.05, 8));
 export const kneeStraight = (t: number, side: Side) => onChair((s, hip) => { const down = stance(hip, s, 0.13, 0.02, 6); return s === side ? liftLeg(hip, down, direction(93, s * 3), direction(99, s * 3), direction(14, s * 3), t) : down; });
 export const footPress = (t: number, side: Side) => onChair((s, hip) => stance(hip, s, 0.15, 0, 8), 3 + 4 * t, 3, side * 0.03 * t);
+/** The chest tips forward from the hips, and comes up again. */
+export const sitFold = (t: number) => onChair((s, hip) => stance(hip, s, 0.15, 0, 8), mix(2, 36, t), mix(2, 22, t), 0, () => [mix(164, 158, t), mix(110, 128, t)]);
+/** One empty arm comes up in front, to a comfortable height. */
+export const armLift = (t: number, side: Side) => onChair((s, hip) => stance(hip, s, 0.15, 0, 8), 2, 2, 0, (s) => (s === side ? [mix(164, 72, t), mix(110, 64, t)] : [164, 110]));
 export const sitTaller = (t: number) => onChair((s, hip) => stance(hip, s, 0.15, 0, 8), mix(15, 1, t), mix(22, 2, t));
 
 const point = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];

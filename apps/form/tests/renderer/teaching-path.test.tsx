@@ -25,7 +25,7 @@ const open = async (at: string, moment?: string, p: Params = {}) => { await rend
 const has = (id: string) => screen.queryAllByTestId(id).length > 0, top = (id: string) => screen.getAllByTestId(id).at(-1)!;
 const press = async (id: string) => { await fireEvent.press(top(id)); await wait(450); };
 const says = (words: string) => screen.queryAllByText(words, { exact: false }).length > 0, kept = () => keptIn(state);
-const toTry = async () => { const seen: string[] = []; for (let i = 0; i < 20 && !has('skip'); i += 1) { seen.push(JSON.stringify(screen.toJSON())); await press('next'); } return seen.join('\n'); };
+const toTry = async () => { const seen: string[] = []; for (let i = 0; i < 20 && !has('skip'); i += 1) { seen.push(JSON.stringify(screen.toJSON())); const easy = screen.queryAllByTestId(/^look-/)[0]; if (easy) await press(easy.props.testID as string); else await press('next'); } return seen.join('\n'); };
 
 describe('every lesson', () => {
   test.each(lessons.map((l) => [l.id, l] as const))('%s says all its words and ends with the line to remember', async (id, l) => {
@@ -39,9 +39,14 @@ describe('every lesson', () => {
 });
 describe('a lesson on the way', () => {
   test('the squat starts from ankles and hips, each in its own words', () => { const [a, b] = stopsOf(lessons.find((l) => l.id === 'squat')!, keptIn(moments.midway(launch('today')))); expect(a.words).toContain('shin lean forward'); expect(b.words).toContain('folds when you sit or squat'); });
+  test.each(lessons.filter((l) => l.stopFirst).map((l) => [l.id, l] as const))('%s shows when to stop before anyone does it', (_, l) => {
+    for (const again of [false, true]) { const stops = stopsOf(l, keptIn(moments.all(launch('today'))), { again }), care = stops.findIndex((x) => x.kind === 'care'); expect(care).toBeGreaterThan(-1); for (const x of stops.slice(0, care + 1)) expect(x.beat.move).toBe('line-tall'); }
+  });
+  test('time is told in the lesson’s own words', () => { const l = lessons.find((x) => x.id === 'sides-time')!, told = stopsOf(l, keptIn(moments.time(launch('today')))).filter((x) => x.time).map((x) => x.words); expect(told).toEqual([l.point, l.steps[0]]); });
+  test('every step has its own place, and no two in a row are laid out the same way more than twice', () => { for (const l of lessons) { const lays = stopsOf(l, keptIn(moments.midway(launch('today')))).map((x) => x.lay); expect(new Set(lays).size).toBeGreaterThan(4); expect([l.id, lays.filter((x, i) => i > 1 && x === lays[i - 1] && x === lays[i - 2])]).toEqual([l.id, []]); } });
   test('the easy question has no score and can be passed by', async () => { await open('lesson', 'hips', { lesson: 'hips' }); await press('look-my-toes'); expect(says('Your ankle lets your shin lean forward')).toBe(true); expect(says('wrong')).toBe(false); });
   test('leaving keeps the place, and coming back goes on from there', async () => {
-    await open('lesson', 'hips', { lesson: 'hips' }); await press('next'); await press('next'); await press('next'); await press('lesson-close'); expect(kept().at).toEqual({ id: 'hips', step: 2 }); expect(kept().done.some((d) => d.id === 'hips')).toBe(false);
+    await open('lesson', 'hips', { lesson: 'hips' }); await press('look-my-shin'); await press('next'); await press('next'); await press('lesson-close'); expect(kept().at).toEqual({ id: 'hips', step: 2 }); expect(kept().done.some((d) => d.id === 'hips')).toBe(false);
     await cleanup(); await open('lesson', 'partway', { lesson: 'squat' }); expect(says('A squat is sitting down and standing up')).toBe(true);
   });
   test('pain opens help and records nothing', async () => { await open('lesson', 'hips', { lesson: 'hips' }); await toTry(); await press('hurt'); expect(has('help-done')).toBe(true); await press('help-done'); await press('leave-it'); expect(kept().done.some((d) => d.id === 'hips')).toBe(false); expect(kept().notes.some((n) => n.lesson === 'hips')).toBe(false); expect(kept().at).toBeNull(); });
@@ -54,7 +59,7 @@ describe('around the lessons', () => {
   test('off puts the panel away', async () => { await open('today', 'start'); await press('pace-off'); await press('panel-open'); expect(has('panel-open')).toBe(false); expect(kept().often).toBe('off'); });
   test('not today leaves Today clean', async () => { await open('today', 'midway'); await press('panel-later'); expect(has('panel-open')).toBe(false); expect(has('start')).toBe(true); });
   test.each(['away', 'off', 'finished', 'break'])('no panel: %s', async (moment) => { await open('today', moment); expect(has('panel-open')).toBe(false); });
-  test.each(['start', 'midway', 'all', 'off', 'partway', 'break'])('any lesson opens from the course page: %s', async (moment) => { await open('lessons', moment); await press('row-lineup'); await press('start'); expect(has('lesson')).toBe(true); });
+  test.each(['start', 'midway', 'all', 'off', 'partway', 'break'])('any lesson opens from the course page: %s', async (moment) => { await open('lessons', moment); await press('part-line-up'); await press('row-lineup'); await press('start'); expect(has('lesson')).toBe(true); });
   test('a movement shows what goes into it', async () => { await open('movement', 'start', { id: 'goblet-squat' }); await press('learn-hips'); expect(has('lesson')).toBe(true); });
 });
 test('the way from any moment to another keeps both ends where they were', () => {
