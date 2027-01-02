@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
 import { catalogSeed } from '../../src/catalog.js';
 import { Domain } from '../../src/domain.js';
 import { DomainError } from '../../src/errors.js';
@@ -55,7 +54,7 @@ function fixture(t: TestContext, mismatch = false, age: number | null = 18) {
         .run(id, id, `${id}@synthetic.invalid`);
       const accountId = domain.account(id, id);
       mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,0,0)')
-        .run(id, id, `synthetic-${id}`, Date.now() + 600_000);
+        .run(id, id, `synthetic-${id}`, 8_000_000_000_000);
       return { accountId, authUserId: id, sessionId: id, epoch: 0 };
     };
     const actor = account('one'), other = account('two');

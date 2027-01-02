@@ -37,7 +37,7 @@ function buildSeededActors(db: Sqlite): { one: AccountContext; two: AccountConte
   const actors = ['one', 'two'].map(id => {
     db.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(id, id, `${id}@synthetic.invalid`, now, now);
     const accountId = domain.account(id, id);
-    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, now + 600000, now, now);
+    db.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, 8_000_000_000_000, now, now);
     return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
   });
   return { one: actors[0]!, two: actors[1]! };
@@ -321,7 +321,6 @@ test('export fails closed without partial output across storage corruption cases
         }
       })();
       const actors = buildSeededActors(mem);
-      bindSuppressionAuthority(mem, suppressionLedger().ledger);
       const writer = createCanonicalAccountWriter(mem);
       const measurements = createManualMeasurements(mem, writer.lifecycle, undefined, 'selected-migration-23');
       const g = grant(); measurements.manualRetention!.grant(actors.one, g, 'grant');

@@ -26,7 +26,10 @@ function clearSidecars(targetPath: string): void {
 function checkpointTemplate(templatePath: string): void {
   const db = new Database(templatePath, { fileMustExist: true });
   try {
-    db.pragma('wal_checkpoint(TRUNCATE)');
+    const [result] = db.pragma('wal_checkpoint(TRUNCATE)') as [{ busy: number; log: number; checkpointed: number }?];
+    if (!result || result.busy !== 0 || result.log !== result.checkpointed) {
+      throw new Error(`Incomplete WAL checkpoint for template ${templatePath}: ${JSON.stringify(result)}`);
+    }
   } finally {
     db.close();
   }

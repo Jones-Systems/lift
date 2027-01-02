@@ -78,36 +78,73 @@ type SharedZeroAuthority = {
   witnessFile: JsonFile<ReturnType<typeof witnessSchema.parse>>;
   lock: AuthorityLock;
   root: string;
+  expectedHeadDigest: string;
+  dispose: () => void;
 };
 let sharedZeroAuthority: SharedZeroAuthority | null = null;
+function disposeSharedZeroAuthority(): void {
+  const entry = sharedZeroAuthority;
+  if (!entry) return;
+  entry.dispose();
+}
 function getSharedZeroAuthority(): SharedZeroAuthority {
   if (sharedZeroAuthority) return sharedZeroAuthority;
   const root = mkdtempSync(join(source26ScratchParent(homedir()), 'shared-auth-'));
-  chmodSync(root, 0o700);
-  const directory = join(root, 'independent');
-  mkdirSync(directory, { mode: 0o700 });
-  const uid = process.getuid!();
-  const ledgerPath = join(directory, 'ledger.sqlite');
-  const authorityId = copyInitializedLedgerTemplate(ledgerPath, 'source26-shared');
-  const lock = new AuthorityLock(directory, uid, randomUUID());
-  const witnessPath = join(directory, 'currentness.json');
-  const initialWitness = witnessSchema.parse({ version: 1, authorityId, ledgerSchemaDigest,
-    revision: 0, directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid), committedSequence: 0,
-    committedHeadDigest: genesisHead(authorityId), pending: null });
-  writeFileSync(witnessPath, JSON.stringify(initialWitness) + '\n', { mode: 0o600 });
-  chmodSync(witnessPath, 0o600);
-  const witnessFile = new JsonFile(witnessPath, uid, witnessSchema);
-  const authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId);
-  const entry: SharedZeroAuthority = { authority, witnessFile, lock, root };
-  sharedZeroAuthority = entry;
-  process.on('exit', () => {
-    if (sharedZeroAuthority !== entry) return;
-    sharedZeroAuthority = null;
-    try { authority.close(); } catch {}
-    try { lock.release(); } catch {}
+  let lock: AuthorityLock | null = null;
+  let authority: CurrentSuppressionAuthority | null = null;
+  const cleanupResources = () => {
+    const errors: unknown[] = [];
+    if (authority) {
+      try { authority.close(); } catch (error) { errors.push(error); }
+      authority = null;
+    }
+    if (lock) {
+      try { lock.release(); } catch (error) { errors.push(error); }
+      lock = null;
+    }
     rmSync(root, { recursive: true, force: true });
-  });
-  return entry;
+    return errors;
+  };
+  try {
+    chmodSync(root, 0o700);
+    const directory = join(root, 'independent');
+    mkdirSync(directory, { mode: 0o700 });
+    const uid = process.getuid!();
+    const ledgerPath = join(directory, 'ledger.sqlite');
+    const authorityId = copyInitializedLedgerTemplate(ledgerPath, 'source26-shared');
+    lock = new AuthorityLock(directory, uid, randomUUID());
+    const witnessPath = join(directory, 'currentness.json');
+    const expectedHeadDigest = genesisHead(authorityId);
+    const initialWitness = witnessSchema.parse({ version: 1, authorityId, ledgerSchemaDigest,
+      revision: 0, directory: lock.directoryIdentity, ledger: canonicalPath(ledgerPath, uid), committedSequence: 0,
+      committedHeadDigest: expectedHeadDigest, pending: null });
+    writeFileSync(witnessPath, JSON.stringify(initialWitness) + '\n', { mode: 0o600 });
+    chmodSync(witnessPath, 0o600);
+    const witnessFile = new JsonFile(witnessPath, uid, witnessSchema);
+    authority = new CurrentSuppressionAuthority(lock, witnessFile, ledgerPath, authorityId);
+    let disposed = false;
+    const onExit = () => dispose();
+    const onInterrupt = () => { try { dispose(); } finally { process.exitCode = 130; } };
+    const onTerminate = () => { try { dispose(); } finally { process.exitCode = 143; } };
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      if (sharedZeroAuthority === entry) sharedZeroAuthority = null;
+      process.off('exit', onExit);
+      process.off('SIGINT', onInterrupt);
+      process.off('SIGTERM', onTerminate);
+      cleanupResources();
+    };
+    const entry: SharedZeroAuthority = { authority, witnessFile, lock, root, expectedHeadDigest, dispose };
+    sharedZeroAuthority = entry;
+    process.on('exit', onExit);
+    process.once('SIGINT', onInterrupt);
+    process.once('SIGTERM', onTerminate);
+    return entry;
+  } catch (error) {
+    cleanupResources();
+    throw error;
+  }
 }
 export function source26Fixture(t: TestContext, prefix = 26, fault?: (point: string) => void, setup: (db: Sqlite) => void = () => {}, migrations?: readonly Migration[], seedHook?: Source26SeedHook, options?: Source26Options): Source26Fixture {
   const root = mkdtempSync(join(source26ScratchParent(homedir()), 'fixture-'));
@@ -224,9 +261,16 @@ function initializeSource26(t: TestContext, { root, closers, cleanup }: FixtureS
     witnessFile = shared.witnessFile;
     authority = shared.authority;
     closers.push(() => {
-      const cp = authority.checkpoint();
-      assert.equal(cp.revision, 0, 'shared read-only authority revision must remain 0');
-      assert.equal(cp.committedSequence, 0, 'shared read-only authority sequence must remain 0');
+      try {
+        const cp = authority.checkpoint();
+        assert.equal(cp.revision, 0, 'shared read-only authority revision must remain 0');
+        assert.equal(cp.committedSequence, 0, 'shared read-only authority sequence must remain 0');
+        assert.equal(cp.committedHeadDigest, shared.expectedHeadDigest, 'shared read-only authority head digest must remain genesis');
+        assert.equal(cp.pending, null, 'shared read-only authority pending must remain null');
+      } catch (error) {
+        disposeSharedZeroAuthority();
+        throw error;
+      }
     });
   } else {
     const ledgerPath = join(independent, 'ledger.sqlite'), uid = process.getuid!();

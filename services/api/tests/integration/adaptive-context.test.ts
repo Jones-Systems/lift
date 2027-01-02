@@ -40,7 +40,7 @@ function fixture(t: TestContext) {
     const actors = ['one', 'two'].map(id => {
       mem.prepare('INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)').run(id, id, `${id}@synthetic.invalid`, now, now);
       const accountId = domain.account(id, id);
-      mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, now + 600000, now, now);
+      mem.prepare('INSERT INTO session(id,userId,token,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)').run(id, id, `synthetic-${id}`, 8_000_000_000_000, now, now);
       return { accountId, authUserId: id, sessionId: id, epoch: 0 } satisfies AccountContext;
     });
     const actor = actors[0]!, other = actors[1]!;

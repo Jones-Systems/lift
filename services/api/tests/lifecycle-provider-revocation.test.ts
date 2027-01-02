@@ -213,27 +213,62 @@ type SharedConfirmedAuthority = {
   auth: ReturnType<typeof authority>;
   expectedRevision: number;
   expectedSequence: number;
+  expectedHeadDigest: string;
   root: string;
+  dispose: () => void;
 };
 let sharedConfirmedAuthority: SharedConfirmedAuthority | null = null;
+function disposeSharedConfirmedAuthority(): void {
+  const entry = sharedConfirmedAuthority;
+  if (!entry) return;
+  entry.dispose();
+}
 function getSharedConfirmedAuthority(state: ConfirmedTemplateState): SharedConfirmedAuthority {
   if (sharedConfirmedAuthority) return sharedConfirmedAuthority;
   const root = mkdtempSync(join(homedir(), '.form-provider-revocation-shared-auth-'));
-  chmodSync(root, 0o700);
   const handles = new Set<Sqlite>(), closers: (() => void)[] = [];
-  const auth = hydratedAuthority({ root, handles, closers }, state);
-  const cp = auth.current.checkpoint();
-  const entry: SharedConfirmedAuthority = { auth, expectedRevision: cp.revision, expectedSequence: cp.committedSequence, root };
-  sharedConfirmedAuthority = entry;
-  process.on('exit', () => {
-    if (sharedConfirmedAuthority !== entry) return;
-    sharedConfirmedAuthority = null;
-    for (const closer of closers.reverse()) try { closer(); } catch {}
+  const cleanupResources = () => {
+    const errors: unknown[] = [];
+    for (const h of handles) if (h.open) try { h.close(); } catch (error) { errors.push(error); }
+    while (closers.length) {
+      const closer = closers.pop()!;
+      try { closer(); } catch (error) { errors.push(error); }
+    }
     rmSync(root, { recursive: true, force: true });
-  });
-  return entry;
+    return errors;
+  };
+  try {
+    chmodSync(root, 0o700);
+    const auth = hydratedAuthority({ root, handles, closers }, state);
+    const cp = auth.current.checkpoint();
+    let disposed = false;
+    const onExit = () => dispose();
+    const onInterrupt = () => { try { dispose(); } finally { process.exitCode = 130; } };
+    const onTerminate = () => { try { dispose(); } finally { process.exitCode = 143; } };
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      if (sharedConfirmedAuthority === entry) sharedConfirmedAuthority = null;
+      process.off('exit', onExit);
+      process.off('SIGINT', onInterrupt);
+      process.off('SIGTERM', onTerminate);
+      cleanupResources();
+    };
+    const entry: SharedConfirmedAuthority = {
+      auth, expectedRevision: cp.revision, expectedSequence: cp.committedSequence,
+      expectedHeadDigest: cp.committedHeadDigest, root, dispose,
+    };
+    sharedConfirmedAuthority = entry;
+    process.on('exit', onExit);
+    process.once('SIGINT', onInterrupt);
+    process.once('SIGTERM', onTerminate);
+    return entry;
+  } catch (error) {
+    cleanupResources();
+    throw error;
+  }
 }
-async function confirmedFixture(t: TestContext, isolateAuthority = false, fault: (point: string) => void = () => {}) {
+async function confirmedFixture(t: TestContext, isolateAuthority = false, fault?: (point: string) => void) {
   const f = scratch(t);
   const target = join(f.root, 'main.sqlite');
   const state = await copySeededStorageTemplateWithState<ConfirmedTemplateState>(target, 'source25-provider-confirmed', async templatePath => {
@@ -261,8 +296,13 @@ async function confirmedFixture(t: TestContext, isolateAuthority = false, fault:
       const buildAuth = authority(buildScope);
       const built = buildFixture(buildScope, buildDb, buildAuth, seededNow);
       await built.confirm();
+      const [walCp] = buildDb.pragma('wal_checkpoint(TRUNCATE)') as [{ busy: number; log: number; checkpointed: number }?];
+      assert.equal(walCp?.busy, 0, 'confirmed template WAL checkpoint must not be busy');
+      assert.equal(walCp?.log, walCp?.checkpointed, 'confirmed template WAL checkpoint must flush all frames');
       for (const h of handles) if (h.open) h.close();
-      for (const closer of closers.reverse()) closer();
+      while (closers.length) closers.pop()!();
+      assert.equal(existsSync(mainPath + '-wal'), false, 'confirmed template must not retain -wal sidecar');
+      assert.equal(existsSync(mainPath + '-shm'), false, 'confirmed template must not retain -shm sidecar');
       copyFileSync(mainPath, templatePath); chmodSync(templatePath, 0o600);
       const witnessData = JSON.parse(readFileSync(join(buildAuth.directory, 'currentness.json'), 'utf8')) as Record<string, unknown>;
       return {
@@ -272,25 +312,37 @@ async function confirmedFixture(t: TestContext, isolateAuthority = false, fault:
         witness: witnessData,
       };
     } finally {
-      for (const h of handles) if (h.open) try { h.close(); } catch {}
-      for (const closer of closers.reverse()) try { closer(); } catch {}
+      const cleanupErrors: unknown[] = [];
+      for (const h of handles) if (h.open) try { h.close(); } catch (error) { cleanupErrors.push(error); }
+      while (closers.length) {
+        const closer = closers.pop()!;
+        try { closer(); } catch (error) { cleanupErrors.push(error); }
+      }
       rmSync(buildRoot, { recursive: true, force: true });
+      if (cleanupErrors.length) console.error('confirmedFixture template cleanup errors:', cleanupErrors);
     }
   });
   const db: Sqlite = new Database(target); f.handles.add(db); db.pragma('foreign_keys = ON');
   if (db.pragma('journal_mode', { simple: true }) !== 'wal') db.pragma('journal_mode = WAL');
   db.pragma('synchronous = FULL');
   let auth: ReturnType<typeof authority>;
-  if (!isolateAuthority) {
+  if (!isolateAuthority && !fault) {
     const shared = getSharedConfirmedAuthority(state);
     auth = shared.auth;
     f.closers.push(() => {
-      const cp = auth.current.checkpoint();
-      assert.equal(cp.revision, shared.expectedRevision, 'shared confirmed authority revision must remain unmutated');
-      assert.equal(cp.committedSequence, shared.expectedSequence, 'shared confirmed authority sequence must remain unmutated');
+      try {
+        const cp = auth.current.checkpoint();
+        assert.equal(cp.revision, shared.expectedRevision, 'shared confirmed authority revision must remain unmutated');
+        assert.equal(cp.committedSequence, shared.expectedSequence, 'shared confirmed authority sequence must remain unmutated');
+        assert.equal(cp.committedHeadDigest, shared.expectedHeadDigest, 'shared confirmed authority head digest must remain unmutated');
+        assert.equal(cp.pending, null, 'shared confirmed authority pending must remain null');
+      } catch (error) {
+        disposeSharedConfirmedAuthority();
+        throw error;
+      }
     });
   } else {
-    auth = hydratedAuthority(f, state, fault);
+    auth = hydratedAuthority(f, state, fault ?? (() => {}));
   }
   return buildFixture(f, db, auth, state.now, 1);
 }

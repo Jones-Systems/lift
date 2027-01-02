@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
 import { Domain } from '../../../src/domain.js';
 import { DomainError } from '../../../src/errors.js';
 import { hash, type Sqlite } from '../../../src/storage.js';
