@@ -1,9 +1,9 @@
 // Coach, over the lower half of any page and in its tone. Talk, type or pick. What it changes shows above it, with Undo.
 import { withHelp } from '../shared/care';
-import { replyAbout } from '../../whole/areas/body/heard';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { sayDay } from '../../whole/core/dates';
 import { nameOf, pause } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
