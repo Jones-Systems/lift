@@ -4,7 +4,7 @@ import { useForm } from '../../whole/core/store';
 import type { Params, TabId } from '../../whole/core/types';
 
 /** Something to open where it stands. A page takes it and clears it. */
-export type Ask = { kind: 'day'; id: string; part?: 'move' | 'add' } | { kind: 'trend'; id: string } | { kind: 'session'; id: string } | { kind: 'weight'; add?: boolean } | { kind: 'group'; id: string; part?: 'chat' | 'sees' | 'person' | 'message'; /** The person or the message. */ which?: string } | { kind: 'pause' } | { kind: 'change' };
+export type Ask = { kind: 'day'; id: string; part?: 'move' | 'add' } | { kind: 'trend'; id: string } | { kind: 'session'; id: string } | { kind: 'weight'; add?: boolean } | { kind: 'list'; of: 'moves' | 'past' } | { kind: 'group'; id: string; part?: 'chat' | 'sees' | 'person' | 'message'; /** The person or the message. */ which?: string } | { kind: 'pause' } | { kind: 'change' };
 type Glance = { ask: Ask | null; send: (ask: Ask | null) => void; /** Height of the bar in view, so Undo stays clear of it. */ floor: number; setFloor: (height: number) => void };
 const GlanceContext = createContext<Glance>({ ask: null, send: () => {}, floor: 0, setFloor: () => {} });
 export const useGlance = () => useContext(GlanceContext);
@@ -18,6 +18,7 @@ const spots: Record<string, [TabId, (p: Params) => Ask | null]> = {
   day: ['plan', (p) => ({ kind: 'day', id: p.id })], 'move-day': ['plan', (p) => ({ kind: 'day', id: p.id, part: 'move' })], 'add-move': ['plan', (p) => ({ kind: 'day', id: p.id, part: 'add' })],
   trend: ['progress', (p) => ({ kind: 'trend', id: p.id })], session: ['progress', (p) => ({ kind: 'session', id: p.id })],
   'body-weight': ['progress', () => ({ kind: 'weight' })], weigh: ['progress', () => ({ kind: 'weight', add: true })],
+  history: ['progress', () => ({ kind: 'list', of: 'past' })], 'movements-done': ['progress', () => ({ kind: 'list', of: 'moves' })], 'choose-movement': ['progress', () => ({ kind: 'list', of: 'moves' })],
   group: ['people', (p) => ({ kind: 'group', id: p.id, part: p.view === 'chat' ? 'chat' : undefined })], 'group-manage': ['people', (p) => ({ kind: 'group', id: p.id, part: 'sees' })], person: ['people', (p) => ({ kind: 'group', id: p.group, part: 'person', which: p.id })], message: ['people', (p) => ({ kind: 'group', id: p.group, part: 'message', which: p.id })], 'chat-add': ['people', (p) => ({ kind: 'group', id: p.group, part: 'chat' })],
   workout: ['today', () => null], pause: ['today', () => ({ kind: 'pause' })], change: ['today', () => ({ kind: 'change' })],
 };

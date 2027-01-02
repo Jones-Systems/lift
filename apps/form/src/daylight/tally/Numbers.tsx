@@ -11,6 +11,7 @@ import { Pic } from '../../whole/person';
 import { inUnits, keepsWeight, putWeights, sayBody, toPounds, weightsOf } from '../../whole/core/weights';
 import { Columns, Line, Spark } from './charts';
 import { useGlance, useOpen } from './glance';
+import { GoalsPart } from './Goals';
 import { Act, Band, Big, each, Flat, Link, Log, Num, Part, Sets, Steady, Unfold, useLand, Words } from './parts';
 import { byMovement, changed, columns, follows, since, whats, within, type Span, type Times, type What } from './sums';
 import { gutter, sizes } from './tokens';
@@ -18,7 +19,7 @@ import { gutter, sizes } from './tokens';
 const spans = [{ id: 'week', label: 'This week' }, { id: 'month', label: '5 weeks' }, { id: 'all', label: 'All time' }] as const;
 export function Numbers() {
   const { s, home } = useForm(), { ask, send } = useGlance(), styles = useStyles(), [what, setWhat] = useState<What>('weight'), [span, setSpan] = useState<Span>('month'), [picked, setPicked] = useState<number | null>(null), [move, setMove] = useState<string | null>(null), [past, setPast] = useState<string | null>(null), [land, setLand] = useState<string | null>(null);
-  useEffect(() => { if (ask?.kind === 'trend') { setSpan('all'); setMove(ask.id); } else if (ask?.kind === 'session') setPast(ask.id); else if (ask?.kind !== 'weight') return; setLand(ask.kind === 'weight' ? (ask.add ? 'weigh' : 'weight') : ask.id); send(null); }, [ask, send]);
+  useEffect(() => { if (ask?.kind === 'trend') { setSpan('all'); setMove(ask.id); } else if (ask?.kind === 'session') setPast(ask.id); else if (ask?.kind !== 'weight' && ask?.kind !== 'list') return; setLand(ask.kind === 'list' ? ask.of : ask.kind === 'weight' ? (ask.add ? 'weigh' : 'weight') : ask.id); send(null); }, [ask, send]);
   const units = s.profile.units, list = useMemo(() => columns(span, what, s.sessions, units), [span, what, s.sessions, units]), one = picked === null ? null : list[picked], total = one ? one.value : list.reduce((n, x) => n + x.value, 0);
   if (!s.sessions.length) return <Flat testID="progress"><View style={styles.main}><Big as={sizes.menu}>Your first workout starts this page</Big><Txt tone="soft">Every set you log shows up here, by movement and by day.</Txt><Button kind="quiet" label="Go to Today" onPress={() => home('today')} style={styles.left} /></View></Flat>;
   return <Flat testID="progress">
@@ -30,7 +31,7 @@ export function Numbers() {
       <Words label="How far back" testID="span" options={spans} value={span} onChange={(x) => { setSpan(x); setPicked(null); }} />
     </View>
     <Movements span={span} open={move} onOpen={setMove} land={land} />
-    <Band><BodyWeight land={land === 'weight' || land === 'weigh'} add={land === 'weigh'} /><PastWorkouts open={past} onOpen={setPast} land={land} /></Band>
+    <Band><GoalsPart /><BodyWeight land={land === 'weight' || land === 'weigh'} add={land === 'weigh'} /><PastWorkouts open={past} onOpen={setPast} land={land} /></Band>
   </Flat>;
 }
 
@@ -41,7 +42,8 @@ function Movements({ span, open, onOpen, land }: { span: Span; open: string | nu
   const { s, set } = useForm(), styles = useStyles(), [every, setEvery] = useState(false), [sort, setSort] = useState<'often' | 'name'>('often'), [order, setOrder] = useState(false), list = useMemo(() => byMovement(within(span, s.sessions)), [span, s.sessions]);
   const rank = (id: string) => { const at = s.favorites.indexOf(id); return at < 0 ? 99 : at; }, rows = [...list].sort((a, b) => rank(a.id) - rank(b.id) || (sort === 'name' ? nameOf(a.id).localeCompare(nameOf(b.id)) : 0)), stars = rows.filter((x) => s.favorites.includes(x.id)), shown = every || (open && rows.findIndex((x) => x.id === open) >= SOME) ? rows : rows.slice(0, SOME);
   const up = (id: string) => set((f) => { const at = f.favorites.indexOf(id), next = [...f.favorites]; if (at > 0) [next[at - 1], next[at]] = [next[at], next[at - 1]]; return { ...f, favorites: next }; });
-  return <View style={styles.moves}>
+  const top = useLand(land === 'moves');
+  return <View ref={top} collapsable={false} style={styles.moves}>
     <View style={styles.head}><Big as={sizes.menu} accessibilityRole="header" style={styles.headTitle}>Every movement</Big>{stars.length > 1 ? <Link testID="order" label={order ? 'Done' : 'Order stars'} onPress={() => setOrder(!order)} /> : null}</View>
     <Words label="Sort by" testID="sort" options={[{ id: 'often', label: 'Most often' }, { id: 'name', label: 'A to Z' }]} value={sort} onChange={setSort} />
     {shown.map((x) => <Movement key={x.id} id={x.id} times={x.times} star={s.favorites.includes(x.id)} land={land === x.id} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} onUp={order && rank(x.id) > 0 && rank(x.id) < 99 ? () => up(x.id) : undefined} />)}
@@ -82,7 +84,8 @@ function BodyWeight({ land, add }: { land: boolean; add: boolean }) {
 }
 function PastWorkouts({ open, onOpen, land }: { land: string | null; open: string | null; onOpen: (id: string | null) => void }) {
   const { s } = useForm(), styles = useStyles(), [many, setMany] = useState(6), at = s.sessions.findIndex((x) => x.id === open), list = s.sessions.slice(0, Math.max(many, at + 1));
-  return <Part testID="past" title="Past workouts">{list.map((x) => <Past key={x.id} x={x} land={land === x.id} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} />)}{list.length < s.sessions.length ? <Link label="Show more" onPress={() => setMany(many + 10)} /> : null}<View style={styles.tail} /></Part>;
+  const top = useLand(land === 'past');
+  return <View ref={top} collapsable={false}><Part testID="past" title="Past workouts">{list.map((x) => <Past key={x.id} x={x} land={land === x.id} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} />)}{list.length < s.sessions.length ? <Link label="Show more" onPress={() => setMany(many + 10)} /> : null}<View style={styles.tail} /></Part></View>;
 }
 function Past({ x, open, onOpen, land }: { land: boolean; x: Session; open: boolean; onOpen: () => void }) {
   const row = useLand(land && open), go = useOpen(), styles = useStyles(), lb = totalLifted(x.moves), ago = daysBetween(x.date, TODAY);

@@ -17,6 +17,7 @@ import { useShowing } from '../../whole/place';
 import { wash } from '../shared/tokens';
 import { CueLine, EditCues } from './Cues';
 import { useOpen } from './glance';
+import { Opens } from './more';
 import { Act, Band, Big, each, Flat, Last, Link, Log, Part, Sets, Steady } from './parts';
 import { gutter, sizes } from './tokens';
 
@@ -39,6 +40,7 @@ export function Movement({ p }: { p: Params }) {
         {times.length ? times.slice(0, 3).map((t) => <Log key={t.session} id={m.id} date={t.date} sets={t.sets} />) : <Last id={m.id} />}</Part>
     </View>
     <Band>
+      <View>{a.is !== 'never' && !s.profile.onHold ? <><Opens testID="to-practice" title="Practice it" sub="A step at a time, without weights" onPress={() => open('practice', { id: m.id })} /><Opens testID="to-align" title="See how it lines up" sub="Ten reps in front of your phone" onPress={() => open('alignment', { id: m.id })} /></> : null}{times.length ? <Opens testID="to-felt" title="Say how it felt" sub="Kept with that day’s sets" onPress={() => open('felt', { id: m.id })} /> : null}</View>
       <Part title="How to do it">{m.steps.map((x, i) => <View key={x} style={styles.how}><View style={styles.number}><Steady to={1}><Txt role="bodyStrong" digits>{`${i + 1}`}</Txt></Steady></View><Txt style={styles.grow}>{x}</Txt></View>)}<Txt role="bodyStrong" tone="care">{m.care}</Txt></Part>
       <Part title="What it works">{([['Most of the work', m.main], ['Helps', m.also], ['Holds you steady', m.steady]] as const).filter(([, list]) => list.length).map(([word, list]) => <View key={word}><Txt role="meta" tone="soft">{word}</Txt><Txt role="bodyStrong">{sayMuscles(list)}</Txt></View>)}</Part>
       {m.easier || m.harder ? <Part title="Easier and harder">{m.easier ? step(m.easier, 'Easier') : null}{m.harder ? step(m.harder, 'Harder') : null}</Part> : null}

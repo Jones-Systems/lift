@@ -17,6 +17,8 @@ import { Plan } from './Plan';
 import { Library } from './Library';
 import { Body, GetHelp, HealthNumbers, Limits, Sore } from './Health';
 import { Safety, Seen, Unwell } from './Unwell';
+import { CheckIn, FeltPage, Goals, SortGoals } from './Goals';
+import { AlignCheck, Alignment, Clip, Learn, Practice } from './Learning';
 import { Short, WeekBody } from './Short';
 import { FindGroup, People } from './People';
 import { ChatLog, Share, Trainer } from './Share';
@@ -28,6 +30,7 @@ const row = (name: string) => function Row({ p }: { p: Params }) { return <Jump 
 /** The shared app's addresses and ready-made moments for a screen, drawn here. */
 const as = (def: ScreenDef, Component: ScreenDef['Component'], more: Partial<ScreenDef> = {}): ScreenDef => ({ ...def, place: def.place === 'sheet' ? 'page' : def.place, under: undefined, ...more, Component });
 const shown = (show: string) => function Shown({ p }: { p: Params }) { return <Library p={{ ...p, show }} />; };
+const given = (C: ScreenDef['Component'], more: Params) => function Given({ p }: { p: Params }) { return <C p={{ ...p, ...more }} />; };
 const Reads = ({ p }: { p: Params }) => <HealthNumbers p={{ ...p, choose: '1' }} />;
 const Cues = ({ p }: { p: Params }) => <Movement p={{ ...p, edit: '1' }} />;
 const screens: Screens = {
@@ -44,5 +47,8 @@ const screens: Screens = {
   'find-group': as(people['find-group'], FindGroup), join: as(people.join, FindGroup), share: as(people.share, Share), 'chat-log': as(people['chat-log'], ChatLog), trainer: as(people.trainer, Trainer),
   body: as(body.body, Body), spot: as(body.spot, Body), sore: as(body.sore, Sore), unwell: as(body.unwell, Unwell), health: as(body.health, HealthNumbers), reads: as(body.reads, Reads), safety: as(body.safety, Safety), seen: as(body.seen, Seen), limits: as(body.limits, Limits), 'get-help': as(body['get-help'], GetHelp),
   'body-weight': as(learn['body-weight'], row('body-weight')), weigh: as(body.weigh, row('weigh')), snacks: as(snacks.snacks, Short), 'week-body': as(snacks['week-body'], WeekBody),
+  goals: as(learn.goals, Goals), goal: as(learn.goal, Goals), 'sort-goals': as(learn['sort-goals'], SortGoals, { place: 'page' }), 'own-goal': as(learn['own-goal'], given(Goals, { own: '1' })), 'check-in': as(learn['check-in'], CheckIn, { place: 'page' }), 'check-in-later': as(learn['check-in-later'], given(Goals, { later: '1' })), felt: as(learn.felt, FeltPage, { place: 'page' }), clip: as(learn.clip, Clip),
+  history: as(learn.history, row('history')), 'movements-done': as(learn['movements-done'], row('movements-done')), 'choose-movement': as(learn['choose-movement'], row('choose-movement')),
+  learn: as(learn.learn, Learn), article: as(learn.article, Learn), practice: as(learn.practice, Practice, { place: 'page' }), alignment: as(learn.alignment, Alignment), 'align-check': as(learn['align-check'], AlignCheck, { place: 'page' }),
 };
 export const tally: Version = { name: 'At a glance', line: 'The whole workout sits on one page, and you log any set where it stands.', Frame, screens, standIns: [] };
