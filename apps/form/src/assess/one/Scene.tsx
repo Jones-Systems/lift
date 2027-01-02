@@ -6,22 +6,24 @@ import { lift } from '../../daylight/shared/tokens';
 import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
+import { Muscles } from '../Muscles';
 import { unsure as dashed } from '../tokens';
 import { at, floor, sized, time } from './tokens';
 
 type Props = {
   testID: string; /** Which color the floor has. */ wash?: keyof typeof floor; onBack?: () => void; /** A quiet word at the top right. */ end?: { label: string; onPress: () => void; testID?: string }; /** Beside Back: how far along. */ beside?: string;
   /** The line of time, under the top row. */ line?: ReactNode; kicker?: string; /** The one line. */ say: string; /** A whole sentence, so a size smaller. */ sentence?: boolean; more?: string; /** Takes the place of the words. */ count?: ReactNode;
+  /** The figure whose working muscles are named under the person. */ names?: string;
   /** How the page is laid out. `lead` words, then the person. `over` the person first, words under. `side` big words on the left, the person on the right. `head` a question with them small beside it, and the answers lead. */ look?: 'lead' | 'over' | 'side' | 'head';
   /** A picture of the page's own, edge to edge at the top. */ hero?: ReactNode; /** Everything under it stands on white. */ sheet?: boolean; /** One clear color over the whole page. */ full?: boolean;
   /** The person. Omitted, the words take the room. */ person?: ReactNode; /** Lying down takes less height. */ flat?: boolean; /** Two people side by side. */ pair?: boolean; /** Small, to leave room for answers. */ aside?: boolean; /** In the corner of the person's room. */ corner?: ReactNode;
   children?: ReactNode; /** Always in reach at the bottom. */ foot?: ReactNode; /** A second, quieter way on. With large text it scrolls, so the person keeps their room. */ also?: ReactNode; /** With large text everything scrolls, so nothing can be agreed to unread. */ flow?: boolean; /** Changes when the words do, so they arrive again. */ beat?: string;
 };
-export function Scene({ testID, wash = 'strength', onBack, end, beside, line, look: asked = 'lead', hero, sheet, full, kicker, say, sentence, more, count, person, flat, pair, aside, corner, children, foot: pinned, also, flow, beat }: Props) {
+export function Scene({ testID, wash = 'strength', onBack, end, beside, line, names, look: asked = 'lead', hero, sheet, full, kicker, say, sentence, more, count, person, flat, pair, aside, corner, children, foot: pinned, also, flow, beat }: Props) {
   const styles = useStyles(), { scale, short, calm, roomy, width } = useLook(), { height } = useWindowDimensions(), { top, bottom } = useSpot(), scroll = useRef<ScrollView>(null);
   const tiny = height < 600, apart = roomy || tiny, look = asked === 'side' && (roomy || flat || short) ? 'over' : asked, row = look === 'side' || look === 'head', loose = flow && (roomy || short), foot = loose ? null : pinned;
   const [room, setRoom] = useState<{ y: number; h: number } | null>(null), tall = Math.min(width * (flat ? at.flat : pair ? at.pair : at.tall), height * (short ? 0.5 : 0.56));
-  const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = tiny ? (aside ? at.leastTiny : at.leastShort) : aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
+  const head = sized(sentence ? (short ? 'saidShort' : 'said') : short ? 'headShort' : 'head', scale), least = names && (count || look === 'over') ? (tiny ? at.led.tiny : roomy || short ? at.led.small : at.led.usual) : tiny ? (aside ? at.leastTiny : at.leastShort) : aside ? (roomy ? at.leastRoomy : short ? at.leastShort : at.least) : roomy ? at.leastRoomy : short ? at.least : at.least * 1.6;
   const placed = (e: LayoutChangeEvent) => { const { y, height: h } = e.nativeEvent.layout; setRoom((was) => (was && Math.abs(was.y - y) < 1 && Math.abs(was.h - h) < 1 ? was : { y, h })); };
   const aim = look === 'head' ? { w: short ? at.headRoomShort : at.headRoom, by: at.reach } : look === 'side' ? { w: width * at.half, by: at.reachHalf } : null;
   const words = <Arrive key={beat} rise={8} style={[styles.words, sheet && styles.wordsOnSheet, aim && person ? { paddingRight: aim.w + (look === 'head' ? size.gutter : 0) } : null]}>
@@ -31,12 +33,13 @@ export function Scene({ testID, wash = 'strength', onBack, end, beside, line, lo
     {more && look !== 'head' ? <Txt tone="soft" style={sized(short ? 'moreShort' : 'more', scale)}>{more}</Txt> : null}
   </Arrive>;
   const place = person && !row ? <View pointerEvents="box-none" onLayout={placed} style={[styles.room, { minHeight: least }]}>{corner ? <View style={styles.corner}>{corner}</View> : null}</View> : null;
+  const named = names ? <View style={styles.names}><Muscles id={names} /></View> : null;
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [beat]);
   return <View testID={testID} style={styles.all}>
     <Floor of={wash} full={full} />
     <View style={[styles.top, { paddingTop: top }]}>
       <View style={styles.bar}>{onBack ? <IconButton bare icon="chevron-left" label="Back" testID="check-back" onPress={onBack} /> : <View style={styles.gap} />}
-        <Txt role="bodyStrong" tone="soft" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.beside}>{beside ?? ''}</Txt>
+        <Txt role="bodyStrong" tone="soft" maxFontSizeMultiplier={1.3} style={styles.beside}>{beside ?? ''}</Txt>
         {end ? <Tap testID={end.testID ?? 'check-stop'} onPress={end.onPress} style={styles.end}><Txt role="bodyStrong" maxFontSizeMultiplier={1.4}>{end.label}</Txt></Tap> : <View style={styles.gap} />}</View>
       {line}
     </View>
@@ -46,7 +49,7 @@ export function Scene({ testID, wash = 'strength', onBack, end, beside, line, lo
       {look === 'over' ? place : null}
       {row && person ? <View onLayout={placed} style={[look === 'side' && styles.tall, look === 'head' && { minHeight: tiny ? at.leastTiny : at.least }]}>{words}{corner ? <View style={look === 'side' ? styles.cornerLow : styles.corner}>{corner}</View> : null}</View> : words}
       {more && look === 'head' ? <Txt tone="soft" style={[styles.after, sized(short ? 'moreShort' : 'more', scale)]}>{more}</Txt> : null}
-      {look === 'lead' ? place : null}
+      {look === 'lead' ? place : null}{named}
       {children || loose || (also && apart) ? <View style={[styles.under, person || hero ? null : styles.underAlone, sheet && styles.onSheet]}>{children}{loose ? pinned : null}{loose || apart ? also : null}</View> : null}
     </ScrollView>
     {foot ? <View style={[styles.foot, sheet && styles.footOnSheet, { paddingBottom: bottom }]}>{foot}{apart ? null : also}</View> : null}
@@ -90,7 +93,7 @@ const useStyles = makeStyles(({ c, short, roomy }) => ({
   all: { flex: 1, backgroundColor: c.panel }, fill: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, stack: { gap: short ? space.s8 : space.s12 },
   top: { paddingHorizontal: size.gutter - space.s8, gap: space.s4, paddingBottom: space.s4 }, bar: { flexDirection: 'row', alignItems: 'center', gap: space.s4, minHeight: size.target }, gap: { width: size.target, height: size.target }, beside: { flex: 1 },
   end: { ...at.stop, backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center', marginRight: space.s8 },
-  tall: { flexGrow: 1 }, after: { paddingHorizontal: size.gutter, paddingTop: space.s8 }, cornerLow: { position: 'absolute', left: size.gutter, bottom: space.s8 }, onSheet: { backgroundColor: c.panel, flexGrow: 1 }, wordsOnSheet: { backgroundColor: c.panel, ...at.sheet, paddingTop: short ? space.s12 : space.s20 },
+  names: { paddingHorizontal: size.gutter, paddingTop: space.s8 }, tall: { flexGrow: 1 }, after: { paddingHorizontal: size.gutter, paddingTop: space.s8 }, cornerLow: { position: 'absolute', left: size.gutter, bottom: space.s8 }, onSheet: { backgroundColor: c.panel, flexGrow: 1 }, wordsOnSheet: { backgroundColor: c.panel, ...at.sheet, paddingTop: short ? space.s12 : space.s20 },
   small: { ...at.stop, flexGrow: 1, flexShrink: 1, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, middle: { textAlign: 'center' },
   in: { flexGrow: 1 }, words: { paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s12, gap: short ? space.s4 : space.s8 }, room: { marginTop: space.s8, flexGrow: 1, flexShrink: 0, flexBasis: 0 }, corner: { position: 'absolute', right: size.gutter, top: space.s8 },
   stand: { position: 'absolute', left: 0, right: 0, top: 0 }, under: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: short ? space.s8 : space.s12 }, underAlone: { paddingTop: space.s24 },

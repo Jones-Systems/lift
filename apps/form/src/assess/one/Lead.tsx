@@ -16,7 +16,7 @@ const pair = (a: string, b: string) => a !== b && a.replace(/-(left|right)$/, ''
 const toMiddle = (id: string) => { const a = ((clipFor(id).azimuth % 360) + 360) % 360, by = (to: number) => ((to - a + 540) % 360) - 180; return Math.abs(by(90)) <= Math.abs(by(270)) ? by(90) : by(270); };
 
 /** `at` moves them by a clock of our own, 0 to 1 for each rep. `turnBy` shows them from a little further round. */
-export function Lead({ id, mode, paused, at, turnBy = 0, peak = PEAK, label }: { id: string; mode: Mode; paused?: boolean; at?: () => number; turnBy?: number; /** Where in the loop they hold. */ peak?: number; label: string }) {
+export function Lead({ id, mode, paused, at, turnBy = 0, peak = PEAK, muscles = mode === 'plays', label }: { id: string; mode: Mode; paused?: boolean; at?: () => number; turnBy?: number; /** Where in the loop they hold. */ peak?: number; /** Red main and blue helping muscles. On while they exercise, off while they wait or stand for an answer. */ muscles?: boolean; label: string }) {
   const { calm } = useLook(), showing = useShowing(), [shown, setShown] = useState(id), [turn] = useState(() => makeTurn(turnBy)), [seen] = useState(() => new Animated.Value(1));
   // Another movement fades over. The other side of the same one turns to face you, and on round to the other side.
   useEffect(() => {
@@ -35,10 +35,10 @@ export function Lead({ id, mode, paused, at, turnBy = 0, peak = PEAK, label }: {
     if (calm) turn.set(turnBy); else if (from !== turnBy) frame = requestAnimationFrame(go);
     return () => { fade.stop(); cancelAnimationFrame(frame); };
   }, [shown, id, turnBy, calm, seen, turn]);
-  return <Animated.View testID="lead" style={{ flex: 1, opacity: seen }}><Mind id={shown} mode={mode} still={paused || !showing} at={at} peak={peak} turn={turn} label={label} /></Animated.View>;
+  return <Animated.View testID="lead" style={{ flex: 1, opacity: seen }}><Mind id={shown} mode={mode} still={paused || !showing} at={at} peak={peak} turn={turn} muscles={muscles} label={label} /></Animated.View>;
 }
 /** Carries the person through the movement, and brings them gently to where they should wait or hold. */
-function Mind({ id, mode, still, at, peak, turn, label }: { id: string; mode: Mode; still: boolean; at?: () => number; peak: number; turn: ReturnType<typeof makeTurn>; label: string }) {
+function Mind({ id, mode, still, at, peak, turn, muscles, label }: { muscles: boolean; id: string; mode: Mode; still: boolean; at?: () => number; peak: number; turn: ReturnType<typeof makeTurn>; label: string }) {
   const { calm } = useLook(), rests = mode === 'starts' ? REST : peak, [phase, setPhase] = useState(rests), now = useRef({ phase, at }); now.current.at = at;
   useEffect(() => {
     if (calm) { now.current.phase = rests; setPhase(rests); return undefined; }
@@ -53,5 +53,5 @@ function Mind({ id, mode, still, at, peak, turn, label }: { id: string; mode: Mo
     };
     frame = requestAnimationFrame(go); return () => cancelAnimationFrame(frame);
   }, [id, mode, still, calm, rests]);
-  return <View style={{ flex: 1 }}><Person id={id} playing={false} phase={phase} turn={turn} label={label} /></View>;
+  return <View style={{ flex: 1 }}><Person id={id} playing={false} phase={phase} turn={turn} muscles={muscles} label={label} /></View>;
 }

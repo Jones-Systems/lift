@@ -57,7 +57,7 @@ export function takeFor(f: Who, id: CheckId, easy?: boolean): Beat[] {
     ];
     case 'chair': return [
       { part: 'ready', say: 'Sit near the front', more: 'A sturdy chair that can’t slide. Use your hands if you’d like.', secs: 10, mode: 'starts' },
-      { part: 'go', say: 'Stand up, sit down', more: 'Your own pace. Count as you go, and stop with about three left.', secs: 20, mode: 'plays', end: 'I’m done', open: true },
+      { part: 'go', say: 'Up and down', more: 'Count, at your own pace. Stop with about three left.', secs: 20, mode: 'plays', end: 'I’m done', open: true },
     ];
     case 'pushup': return [
       { part: 'ready', say: easy ? 'Hands on a wall' : 'Hands on a counter', more: `${easy ? '' : 'One that can’t move. '}A little wider than your shoulders.`, secs: 9, mode: 'starts' },

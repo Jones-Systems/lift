@@ -27,7 +27,7 @@ type At = { id: CheckId; step: Step; beat: number; ask: number; from: Step };
 const TICK = 100, LATE = 1.2;
 
 export function Follow({ p }: { p: Params }) {
-  const { s, go, home, back } = useForm(), c = useCheck(), { short } = useLook(), showing = useShowing(), edit = !!p.edit;
+  const { s, go, home, back } = useForm(), c = useCheck(), { short, roomy } = useLook(), showing = useShowing(), edit = !!p.edit;
   const [at, setAt] = useState<At>(() => {
     const id = checkById[p.id as CheckId] ? p.id as CheckId : c.next?.id ?? c.mine[0]?.id ?? 'shoulders', check = forPerson(s, id), step = p.step ?? 'intro', beat = beatAt(takeFor(s, id), step === 'paused' ? p.part ?? 'left' : step, p.side), ask = Math.max(0, asksFor(check).indexOf((p.ask ?? p.side) as Ask));
     return { id, step: c.unwell ? 'ended' : beat >= 0 ? 'take' : (['intro', 'steps', 'answer', 'after', 'stop', 'easier', 'unseen', 'hurt', 'rest', 'ended'].includes(step) ? step : 'intro') as Step, beat: Math.max(0, beat), ask, from: 'intro' };
@@ -81,8 +81,10 @@ export function Follow({ p }: { p: Params }) {
   /* ---- what the person does ---- */
   const side: Side = (step === 'take' ? beat.side : step === 'answer' && (ask === 'left' || ask === 'right') ? ask : undefined) ?? 'left', figure = step === 'ended' ? 'calf-raise' : leadOf(s, id, side, easy || step === 'easier'), mode: Mode = step === 'take' ? beat.mode : step === 'answer' && check.sided ? 'holds' : step === 'intro' || step === 'steps' || step === 'easier' ? 'plays' : 'starts';
   const thumb = id === 'shoulders' && mode === 'holds' ? (side === 'left' ? 46 : -24) : 0, clock = step === 'take' && beat.count === 'reps' ? () => gone.current / (clipFor(figure).durationMs / 1000) : undefined;
-  const person = <Lead id={figure} mode={mode} paused={step === 'take' && paused} at={clock} turnBy={thumb} label={`${check.name}, shown by a person`} />;
-  const number = `${Math.max(1, c.mine.findIndex((x) => x.id === id) + 1)} of ${c.mine.length}`, shared = { testID: 'check-do', wash: check.kind, person, flat: figure.startsWith('check-side'), onBack: goBack, beat: `${id}-${step}-${step === 'take' ? at.beat : step === 'answer' ? at.ask : 0}`, beside: edit ? check.name : number };
+  // Working: on show before the start, and from the first move of a take to its last hold.
+  const works = step === 'take' ? beat.mode !== 'starts' : mode === 'plays';
+  const person = <Lead id={figure} mode={mode} paused={step === 'take' && paused} at={clock} turnBy={thumb} muscles={works} label={`${check.name}, shown by a person`} />;
+  const number = `${Math.max(1, c.mine.findIndex((x) => x.id === id) + 1)} of ${c.mine.length}`, shared = { testID: 'check-do', wash: check.kind, person, names: works ? figure : undefined, flat: figure.startsWith('check-side'), onBack: goBack, beat: `${id}-${step}-${step === 'take' ? at.beat : step === 'answer' ? at.ask : 0}`, beside: edit ? check.name : number };
   const end = { label: 'Stop', onPress: stop }, corner = c.camera ? <Yourself figure={figure} /> : undefined;
 
   if (step === 'intro') return <Scene {...shared} end={end} kicker={easy ? 'The easier way' : undefined} say={check.name} more={easy ? check.easier : `${check.why} Like ${check.life[0].toLowerCase()}${check.life.slice(1)}.`} corner={corner}
@@ -94,7 +96,7 @@ export function Follow({ p }: { p: Params }) {
   if (step === 'take') {
     const n = gone.current, left = Math.max(1, Math.ceil(beat.secs - n)), shown = beat.count === 'up' ? Math.floor(n) : beat.count === 'reps' ? Math.min(check.count!.max, Math.floor(n / (clipFor(figure).durationMs / 1000)) + 1) : left, half = beat.count === 'up' && n >= beat.secs / 2 && beat.secs - n > 1;
     const words = beat.end && half ? `${beat.say}. Halfway.` : beat.say;
-    return <Scene {...shared} look={beat.count ? 'lead' : beat.mode === 'starts' ? 'side' : 'over'} full={beat.mode !== 'starts'} end={end} beside={`${number}, ${check.name.toLowerCase()}`} line={<TimeLine take={take} now={at.beat} part={beat.open ? 1 : Math.min(1, n / beat.secs)} />} kicker={paused ? 'Paused' : partName(beat.part)} say={words} more={beat.more} corner={corner}
+    return <Scene {...shared} look={beat.count ? 'lead' : beat.mode === 'starts' ? 'side' : 'over'} full={beat.mode !== 'starts'} end={end} beside={short || roomy ? number : `${number}, ${check.name.toLowerCase()}`} line={<TimeLine take={take} now={at.beat} part={beat.open ? 1 : Math.min(1, n / beat.secs)} />} kicker={paused ? 'Paused' : partName(beat.part)} say={words} more={beat.more} corner={corner}
       count={beat.count ? <Count n={shown} say={words} unit={beat.count === 'up' ? 'seconds' : undefined} /> : undefined}
       foot={<>{beat.end ? (paused ? <Main big label="Carry on" icon="play" testID="check-go" onPress={() => setPaused(false)} /> : <Main big label={beat.end} testID="check-end" onPress={() => on(false)} />)
         : <View style={sizes.takeRow}><View style={sizes.grow}><Main label={paused ? 'Carry on' : 'Pause'} icon={paused ? 'play' : 'pause'} testID={paused ? 'check-go' : 'check-pause'} onPress={() => setPaused(!paused)} /></View><IconButton icon="chevrons-right" label="Skip ahead" testID="check-ahead" onPress={() => on(true)} /></View>}<View style={sizes.takeRow}><Small label="Something hurts" testID="take-hurts" onPress={() => halt('hurt')} /><Small label="Skip" testID="check-skip" onPress={() => leave('skipped')} /></View></>} />;

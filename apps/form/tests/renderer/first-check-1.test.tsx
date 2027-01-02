@@ -56,7 +56,7 @@ describe('follow along', () => {
     await screen.unmount(); await open('check-before', 'start', { step: 'well' }); await press('well-sign'); expect(now.profile.onHold).toBe(true); expect(keptOf(now).unwell).toBe(true);
   });
   it('shows no exercise and no way back in on any screen while workouts are on hold', async () => { for (const name of Object.keys(one.screens)) { await open(name, 'warned', { step: 'all' }); expect(line()).toBe('Your workouts are on hold'); expect(screen.queryByTestId('well-again')).toBeNull(); await screen.unmount(); } });
-  it('has no clock for getting up from a chair', async () => { await open('check-do', 'ready', { id: 'chair', step: 'hold' }); await pass(120); expect(line()).toBe('Stand up, sit down'); await press('check-end'); expect(line()).toMatch(/How many times/); await press('count-yes', 'pick-no'); expect(line()).toBe('How many more could you have done?'); });
+  it('has no clock for getting up from a chair', async () => { await open('check-do', 'ready', { id: 'chair', step: 'hold' }); await pass(120); expect(line()).toBe('Up and down'); await press('check-end'); expect(line()).toMatch(/How many times/); await press('count-yes', 'pick-no'); expect(line()).toBe('How many more could you have done?'); });
   it('keeps hurt and skip in view while someone moves, one tap each', async () => {
     for (const c of checks) for (let i = 0; i < takeFor(at('ready'), c.id).length; i += 1) { await open('check-do', 'ready', { id: c.id, step: takeFor(at('ready'), c.id)[i].part, side: takeFor(at('ready'), c.id)[i].side ?? '' }); expect(screen.getByTestId('take-hurts')).toBeTruthy(); expect(screen.getByTestId('check-skip')).toBeTruthy(); await screen.unmount(); }
     await open('check-do', 'ready', { id: 'balance', step: 'hold', side: 'left' }); await press('take-hurts'); expect(line()).toMatch(/Where does it hurt/); await screen.unmount();
@@ -78,5 +78,9 @@ describe('follow along', () => {
   });
   it('shows a knee lower when someone said it stopped lower', () => { expect(poseFor('hips', 'below')!).toBeLessThan(poseFor('hips', 'level')!); expect(poseFor('ankles', 'close')).toBeUndefined(); });
   it('shows each result’s picture once', async () => { await open('check-results', 'done', { id: 'balance' }); expect(screen.getAllByTestId('result-picture')).toHaveLength(1); await press('result-next'); expect(screen.getAllByTestId('result-picture')).toHaveLength(1); });
+  it('names the working muscles while someone exercises, and not while they wait or answer', async () => {
+    for (const c of checks) { await open('check-do', 'ready', { id: c.id }); expect(screen.getByTestId('muscles')).toBeTruthy(); await press('check-main'); expect(screen.queryByTestId('muscles')).toBeNull(); await screen.unmount(); await open('check-do', 'ready', { id: c.id, step: 'answer' }); expect(screen.queryByTestId('muscles')).toBeNull(); await screen.unmount(); }
+    await open('check-do', 'ready', { id: 'balance', step: 'hold', side: 'left' }); expect(screen.getByTestId('muscles')).toBeTruthy();
+  });
   it('puts its own part on Today, Plan and Progress', () => { expect(Object.keys(one.extras).sort()).toEqual(['plan', 'progress', 'today']); expect(Follow).toBeTruthy(); });
 });
