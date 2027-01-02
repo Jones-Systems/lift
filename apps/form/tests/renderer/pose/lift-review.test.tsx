@@ -631,7 +631,7 @@ describe('clean clips', () => {
   });
 
   test('each lift reports its own checks, in order', () => {
-    expect(LIFT_CHECKS.squat).toEqual(['depth', 'eccentricTempo', 'torsoLean', 'hipsFirst', 'heelLift', 'barOverMidfoot', 'lockout', 'tempoConsistency', 'velocityLoss']);
+    expect(LIFT_CHECKS.squat).toEqual(['depth', 'eccentricTempo', 'hipsFirst', 'heelLift', 'barOverMidfoot', 'lockout', 'tempoConsistency', 'velocityLoss']);
     expect(LIFT_CHECKS.hack_squat).toEqual(['depth', 'eccentricTempo', 'heelLift', 'lockout', 'tempoConsistency', 'velocityLoss']);
     expect(LIFT_CHECKS.rdl).toEqual(['hingeKnees', 'eccentricTempo', 'barOverMidfoot', 'lockout', 'tempoConsistency', 'velocityLoss']);
     expect(LIFT_CHECKS.deadlift).toEqual(['hingeKnees', 'hipsFirst', 'barOverMidfoot', 'lockout', 'tempoConsistency', 'velocityLoss']);

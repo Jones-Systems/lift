@@ -60,7 +60,7 @@ test('post-clip: preview → tap the plate → progress → critique with bar pa
   expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([CLIP]);
   expect(screen.getByText(MC.postClipBadge)).toBeTruthy();
   expect(screen.getByText(MC.calibrated(450))).toBeTruthy();
-  expect(screen.getByTestId('movement-badge-bodyscan')).toBeTruthy();
+  expect(screen.queryByTestId('movement-badge-bodyscan')).toBeNull();
   expect(screen.getByTestId('movement-review-title').props.children).toBe('Back squat');
 
   // The SVG replay: both phases of rep 1, the plumb line, the depth line and the stick figure.

@@ -124,7 +124,9 @@ describe('claims language', () => {
   });
 
   test('every check the engine runs has a label and a cue, and every label belongs to a lift', () => {
-    const used = new Set(Object.values(LIFT_CHECKS).flat());
+    // Lean is no longer graded, but reviews saved before that still name it.
+    const used = new Set([...Object.values(LIFT_CHECKS).flat(), 'torsoLean']);
+    expect(LIFT_CHECKS.squat).not.toContain('torsoLean');
     expect([...used].sort()).toEqual([...CHECK_IDS].sort());
     for (const exercise of EXERCISE_KINDS) {
       for (const id of LIFT_CHECKS[exercise]) expect(cueFor(id, FACTS(exercise))).toMatch(/\S/);

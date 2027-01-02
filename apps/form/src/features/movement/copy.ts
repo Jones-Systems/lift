@@ -59,7 +59,6 @@ export const MC = {
   review: 'Review',
   postClipBadge: 'Post-Clip',
   liveBadge: 'Live HUD',
-  bodyScanAdjusted: 'Body Scan adjusted',
   calibrated: (mm: number) => `Plate ${Math.round(mm)} mm`,
   uncalibrated: 'Uncalibrated',
   pathOnly: 'Path only',

@@ -39,7 +39,7 @@ test('sample set with a saved Body Scan shows the Body Scan adjusted chip; Path 
   expect(screen.getByTestId('movement-bodyscan-status').props.children).toBe(MC.bodyScan.found);
   await press('movement-plate-none');
   await press('movement-sample');
-  expect(screen.getByTestId('movement-badge-bodyscan')).toBeTruthy();
+  expect(screen.queryByTestId('movement-badge-bodyscan')).toBeNull();
   expect(within(screen.getByTestId('movement-badge-calibration')).getByText(MC.uncalibrated)).toBeTruthy();
   for (const row of [1, 2, 3, 4, 5]) expect(screen.getByTestId(`movement-row-${row}-speed`).props.children).toBe(MC.uncalibrated);
   expect(screen.getByTestId('movement-readout-speed').props.children).toBe(MC.uncalibrated);
