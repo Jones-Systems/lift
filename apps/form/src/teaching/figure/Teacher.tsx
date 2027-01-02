@@ -71,12 +71,13 @@ export function Teacher({ show, w, h, phase, marks, face = 0, near, warm, focus 
 function useAngle(turn: Turn) { const [angle, setAngle] = useState(turn.value); useEffect(() => { const moved = () => setAngle(turn.value); turn.watch.add(moved); return () => { turn.watch.delete(moved); }; }, [turn]); return angle; }
 
 function Marks({ show, marks, phase, w, h, angle, shrink }: { show: Show; marks: readonly Mark[]; phase: number; w: number; h: number; angle: number; shrink: number }) {
-  const { c } = useLook(), styles = useStyles(), clip = clipOf(show), view = camera(clip, w / h, angle), pose = clip.pose(phase), tags: { x: number; y: number; word: string; good: boolean }[] = [];
+  const { c } = useLook(), styles = useStyles(), clip = clipOf(show), view = camera(clip, w / h, angle), pose = clip.pose(phase), tags: { x: number; y: number; word: string; good: boolean; /** Which way the word goes from its place. */ to?: Side }[] = [];
   const dot = (p: Point) => { const [x, y] = project(view, p); return { x: ((x + 1) / 2) * w, y: ((1 - y) / 2) * h }; }, tone = (good?: boolean) => (good ? c.action : c.care), line = mark.line * shrink;
   const drawn = marks.map((m, i) => {
     if (m.kind === 'heights') {
       const ends = ([['right', 0.25], ['left', 0.75]] as const).map(([side, when]) => { const then = clip.pose(when); return { side, ...dot(placeOf(then[side], then, m.at)) }; });
-      return ends.map((e) => { tags.push({ x: e.x, y: e.y, word: e.side === 'right' ? 'Right' : 'Left', good: e.side === 'right' }); return <Line key={`${i}-${e.side}`} x1={e.x - mark.level} x2={e.x + mark.level} y1={e.y} y2={e.y} stroke={e.side === 'right' ? c.action : c.care} strokeWidth={line} strokeLinecap="round" />; });
+      // The same color for both, the right one drawn to the right and the left one to the left.
+      const mid = (ends[0].x + ends[1].x) / 2; return ends.map((e) => { const way = e.side === 'right' ? 1 : -1, x = mid + way * mark.level * 0.3; tags.push({ x: mid + way * mark.level * 1.3 - way * mark.ring, y: e.y, word: e.side === 'right' ? 'Right' : 'Left', good: true, to: e.side }); return <Line key={`${i}-${e.side}`} x1={x} x2={x + way * mark.level} y1={e.y} y2={e.y} stroke={c.action} strokeWidth={line} strokeLinecap="round" />; });
     }
     const side = m.side ?? 'right', limb = pose[side];
     if (m.kind === 'spot') { const p = dot(placeOf(limb, pose, m.at)); if (m.word) tags.push({ ...p, word: m.word, good: !!m.good }); return <Circle key={i} cx={p.x} cy={p.y} r={mark.ring * shrink} fill="none" stroke={tone(m.good)} strokeWidth={line} />; }
@@ -89,7 +90,7 @@ function Marks({ show, marks, phase, w, h, angle, shrink }: { show: Show; marks:
   });
   return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
     <Svg width={w} height={h}>{drawn}</Svg>
-    {tags.map((t, i) => { const right = t.x < w * 0.62; return <View key={i} style={[styles.tag, { top: t.y - mark.tagHalf, transform: [{ scale: shrink }] }, right ? { left: t.x + (mark.tagGap + mark.ring) * shrink } : { right: w - t.x + (mark.tagGap + mark.ring) * shrink }]}><Txt role="caption" maxFontSizeMultiplier={1.2} style={{ color: t.good ? c.action : c.care }}>{t.word}</Txt></View>; })}
+    {tags.map((t, i) => { const right = t.to ? t.to === 'right' : t.x < w * 0.62; return <View key={i} style={[styles.tag, { top: t.y - mark.tagHalf, transform: [{ scale: shrink }] }, right ? { left: t.x + (mark.tagGap + mark.ring) * shrink } : { right: w - t.x + (mark.tagGap + mark.ring) * shrink }]}><Txt role="caption" maxFontSizeMultiplier={1.2} style={{ color: t.good ? c.action : c.care }}>{t.word}</Txt></View>; })}
   </View>;
 }
 

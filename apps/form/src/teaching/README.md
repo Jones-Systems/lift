@@ -21,5 +21,5 @@ Four ways to teach people how to move, each inside the whole app. Open with `?ga
 ## Files
 - `core/words.ts`: the words. `core/lessons.ts`: what the person shows, what to guess, compare, move and answer. `core/keep.ts`: what is remembered, `useLessons()`, and the ready-made moments for `&state=`.
 - `figure/`: the lesson movements (`poses.ts`, `clips.ts`) and `Teacher.tsx`, which draws the person with marks that follow the body, goes closer, and lets a finger move a joint (`usePull`). `v=poses` shows them all.
-- `base/`: the frame, Today, and the sheets in the same words. `base/stub.tsx` is the plainest lesson that works.
+- `base/`: the whole app in Open Mat 3D (`daylight/open`), the panel's way in, and the sheets in the same words. `base/stub.tsx` is the plainest lesson that works.
 - On a phone build the lesson movements have no still pictures yet, so the person shows only on the web.
