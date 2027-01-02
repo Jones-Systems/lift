@@ -36,7 +36,7 @@ export function Workout() {
 }
 
 function Under({ live }: { live: Live }) {
-  const { s, set, go, hush } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy, scale } = useLook(), [kept, keep] = useKept();
+  const { s, set, go, hush, change } = useForm(), { finish } = useWorkout(), styles = useStyles(), { top, showing } = useSpot(), { short, roomy, scale } = useLook(), [kept, keep] = useKept();
   const held = !!s.nav.sheet || s.nav.coach, paused = live.pausedAt !== null, now = useNow(showing && !paused), away = live.pausedAt ?? now, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], slot = `${m.key}-${live.set}`, count = setsDone(live);
 
   // Coming back from a pause, by any way, starts both clocks again.
@@ -49,7 +49,9 @@ function Under({ live }: { live: Live }) {
   useEffect(() => { if (unsure) { keep({ tried: [...kept.tried, m.key] }); set((f) => setDraft(f, { load: firstTry(m.id) })); } }, [unsure, keep, kept.tried, m.key, m.id, set]);
 
   // A hold, or slow reps counted together. One clock for the screen, the coach and the person.
-  const coach = useLiveCoach(), talk = useTalk(coach), { ending, close } = useEnding(coach), [hold, setHold] = useState<Count | null>(() => (kept.count ? { slot, kind: kept.count.kind, from: Date.now() - (LEAD + kept.count.secs) * 1000 } : null)), [timed, setTimed] = useState(''), [finished, setFinished] = useState(0);
+  // Asked out loud, the coach does these the way this screen does them. Each is left out while it makes no sense.
+  const warm = warmNow(s, kept.skips), moving = !done && !warm && live.phase === 'move', asked = useRef({ log: () => {}, ready: () => {}, pace: () => {} }), spoken = { ...(moving && { log: () => asked.current.log() }), ...(!done && !moving && { ready: () => asked.current.ready() }), ...(moving && live.draft.reps && slowFor(m.id) && { pace: () => asked.current.pace() }) };
+  const coach = useLiveCoach(spoken), talk = useTalk(coach), { ending, close } = useEnding(coach), [hold, setHold] = useState<Count | null>(() => (kept.count ? { slot, kind: kept.count.kind, from: Date.now() - (LEAD + kept.count.secs) * 1000 } : null)), [timed, setTimed] = useState(''), [finished, setFinished] = useState(0);
   const holdOn = hold?.slot === slot && live.phase === 'move' ? hold : null, pacing = holdOn?.kind === 'slow', calls = callSet(holdOn?.kind ?? 'hold', m.id, live.draft), at = holdOn ? countAt(holdOn, calls, Math.max(now, holdOn.from)) : null, ready = at?.ready ?? 0, left = at?.left ?? 0, full = !!at?.full;
   const started = !!kept.count; useEffect(() => { if (started) keep({ count: undefined }); }, [started, keep]);
   const voice = useRef(coach); voice.current = coach; const callsNow = useRef(calls); callsNow.current = calls;
@@ -64,10 +66,10 @@ function Under({ live }: { live: Live }) {
   // One ending: once the last set is logged, in any way, the finish opens. Skipping past the end stops here first, as there may be something to correct.
   const last = live.moves[live.moves.length - 1], whole = done && (live.done[last.key]?.length ?? 0) >= last.sets.length;
   useEffect(() => { if (whole && showing && !held) { hush(); finish(); } }, [whole, showing, held, hush, finish]);
-  const log = () => { haptic('success'); setTimed(''); setHold(null); setFinished(0); set((f) => logSet(f, Date.now())); };
+  const settle = () => { haptic('success'); setTimed(''); setHold(null); setFinished(0); }, log = () => { settle(); set((f) => logSet(f, Date.now())); };
 
   // The warm-up comes first. Each movement moves on by itself, and starting the set ends it. Nothing in it is logged.
-  const warm = warmNow(s, kept.skips), list = canWarm(live) ? warmUpFor(s, live.moves) : [], warmId = warm?.now.id ?? '', [spent, setSpent] = useState({ id: '', ms: 0 }), used = spent.id === warmId ? spent.ms : 0, warmLeft = Math.max(0, WARM * 1000 - used), running = !!warm && !coach.walk && showing && !held && !paused;
+  const list = canWarm(live) ? warmUpFor(s, live.moves) : [], warmId = warm?.now.id ?? '', [spent, setSpent] = useState({ id: '', ms: 0 }), used = spent.id === warmId ? spent.ms : 0, warmLeft = Math.max(0, WARM * 1000 - used), running = !!warm && !coach.walk && showing && !held && !paused;
   useEffect(() => { if (!running) return undefined; let was = Date.now(); const timer = setInterval(() => { const at = Date.now(), by = at - was; was = at; setSpent((x) => ({ id: warmId, ms: (x.id === warmId ? x.ms : 0) + by })); }, 250); return () => clearInterval(timer); }, [running, warmId]);
   const nextWarm = useCallback(() => { if (!warm) return; haptic('medium'); if (warm.at + 1 >= warm.of) { keep({ skips: 0 }); set(warmOver); } else set((f) => warmNext(f, warmId)); }, [warm, warmId, keep, set]);
   useEffect(() => { if (running && !warmLeft) nextWarm(); }, [running, warmLeft, nextWarm]);
@@ -85,6 +87,10 @@ function Under({ live }: { live: Live }) {
   // A link can open live coaching for the very first time. Then the short guide comes first, as it does for a person.
   const guide = coach.on && !coach.guideSeen && showing && !held, guided = useRef(false), guideOpen = s.nav.sheet?.name === 'live-guide'; useEffect(() => { if (guideOpen) guided.current = true; else if (guide && !guided.current) { guided.current = true; go('live-guide'); } }, [guide, guideOpen, go]);
   const band = !done && (coach.on || ending || !!holdOn || !!shown), next = at && holdOn?.kind === 'hold' ? nextCall(calls, at.secs) ?? 'Nearly there' : null, slow = slowFor(m.id), more = band && (!!walk || (!shown && !talk.held && picksOf(coach).length > 0)), few = (short || roomy) && band;
+  // Words can be heard wrong, so a set logged by voice is said on the screen and can be undone.
+  asked.current = { log: () => { settle(); change(`Logged set ${live.set + 1} of ${nameOf(m.id).toLowerCase()}.`, (f) => logSet(f, Date.now())); }, ready: () => { if (warm) endWarm(); else set(endRest); }, pace: () => begin('slow') };
+  // A count takes over from a walk-through, however it began.
+  const both = !!holdOn && !!coach.walk; useEffect(() => { if (both) voice.current.stopWalk(); }, [both]);
   const warmTap = warm ? <Tap testID="warm-next" label={nextWords} onPress={nextWarm} style={[styles.warmRound, !few && styles.warmCorner]}><Icon name={warm.at + 1 < warm.of ? 'chevron-right' : 'check'} /></Tap> : null;
   const ways = { id: m.id, onWalk: coach.canWalk(m.id) ? walkMe : undefined, onPace: slow && live.draft.reps ? () => begin('slow') : undefined };
   const rest = live.restEnds === null ? 0 : Math.max(0, live.restEnds - away), level = mode === 'rest' ? rest / (live.restFor * 1000) : at ? (ready ? 1 : left / Math.max(1, at.goal)) : mode === 'warm' ? warmLeft / (WARM * 1000) : 0;
