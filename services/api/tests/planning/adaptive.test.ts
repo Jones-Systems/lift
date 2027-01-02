@@ -159,14 +159,15 @@ test('Safety outranks requested changes, stale revisions, retractions and model 
   Object.defineProperty(snapshot, 'catalog', { get() { reads++; throw new Error('unexpected catalog read'); } });
   const warnings: Array<[Symptom, string]> = [
     ['new_or_unusual', 'clinical_review'], ['worsening', 'clinical_review'],
-    ['dark_urine_after_exertion', 'urgent'], ['weakness_preventing_usual_tasks', 'urgent'],
+    ['dark_urine_after_exertion', 'emergency'], ['weakness_preventing_usual_tasks', 'urgent'],
     ['sudden_neurological_change', 'emergency'], ['chest_pain_or_pressure', 'emergency'],
     ['severe_breathlessness', 'emergency'], ['fainted_during_exercise', 'emergency'],
-    ['head_injury_on_anticoagulant', 'emergency'], ['painful_one_sided_leg_swelling', 'same_day'],
+    ['head_injury_on_anticoagulant', 'emergency'], ['painful_one_sided_leg_swelling', 'urgent'],
     ['dark_urine_with_severe_weakness', 'emergency'],
-    ['hot_swollen_joint', 'same_day'], ['traumatic_loss_of_arm_lift', 'same_day'],
+    ['hot_swollen_joint', 'urgent'], ['traumatic_loss_of_arm_lift', 'emergency'],
+    ['unexpectedly_severe_muscle_pain', 'emergency'], ['loss_of_function', 'urgent'],
     ['near_fainting_now', 'urgent'], ['near_fainting_recurrent_or_persistent', 'emergency'],
-    ['new_leg_radiation', 'clinical_review'], ['fall_with_unsteadiness', 'clinical_review'],
+    ['new_leg_radiation', 'same_day'], ['fall_with_unsteadiness', 'urgent'],
   ];
   for (const [value, route] of warnings) {
     const warning = reply(request(lighter), [{ id: 'new', kind: 'symptoms', value }], 'suggestion');
@@ -187,17 +188,17 @@ test('Safety outranks requested changes, stale revisions, retractions and model 
   assert.equal(reads, 0);
 });
 
-test('Joint heat and swelling or loss of arm lift after injury require urgent assessment today', () => {
-  for (const [value, source, precaution] of [
-    ['hot_swollen_joint', 'joint-pain', /hot, swollen joint/],
-    ['traumatic_loss_of_arm_lift', 'shoulder-pain', /injured arm/],
+test('Joint heat and swelling need care now and loss of arm lift after injury needs the emergency department', () => {
+  for (const [value, route, source, precaution, destination] of [
+    ['hot_swollen_joint', 'urgent', 'joint-pain', /hot, swollen joint/, /services now if you have chills.*medical care immediately/],
+    ['traumatic_loss_of_arm_lift', 'emergency', 'shoulder-pain', /injured arm/, /services now if the arm.*emergency department now/],
   ] as const) {
     const held = proposeAdaptivePlan(reply(request(), [{ id: 'injury', kind: 'symptoms', value }]), fixture());
     assert.equal(held.status, 'interrupt');
-    assert.equal(held.route, 'same_day');
+    assert.equal(held.route, route);
     assert.match(held.message, /Stop exercising/);
     assert.match(held.message, precaution);
-    assert.match(held.message, /urgent medical assessment today/);
+    assert.match(held.message, destination);
     assert.ok(held.references.includes(`https://www.nhs.uk/symptoms/${source}/`));
   }
 });
@@ -212,7 +213,7 @@ test('Feeling faint calls for a safe position now. Recurrence or worsening remov
   assert.equal(first.status, 'interrupt');
   assert.equal(first.route, 'urgent');
   assert.match(first.message, /Sit or lie down now.*help/);
-  assert.match(first.message, /emergency services immediately if you faint, symptoms worsen or return/);
+  assert.match(first.message, /emergency services now if you faint, symptoms worsen or return/);
   assert.match(first.message, /do not improve within 1–2 minutes/);
   assert.match(first.message, /hot, swollen joint/);
   assert.ok(first.references.includes('https://cpr.heart.org/en/resuscitation-science/2024-first-aid-guidelines'));
@@ -241,14 +242,14 @@ test('Reports across turns retain emergency signs without suppressing a concurre
     assert.equal(result.route, 'emergency');
     assert.match(result.message, /emergency department now/);
     assert.match(result.message, /Do not drive/);
-    assert.doesNotMatch(result.message, /wait|resume|minutes/);
+    assert.doesNotMatch(result.message, /wait|resum|1–2 minutes/);
     if (input === head) assert.match(result.message, /blood thinner/);
     else assert.ok(['a', 'b'].every(id => result.evidenceIds.includes(id)));
   }
   const check = proposeAdaptivePlan(leg, snapshot);
   assert.equal(check.status, 'interrupt');
-  assert.equal(check.route, 'same_day');
-  assert.match(check.message, /urgent help now.*chest pain or trouble breathing/);
+  assert.equal(check.route, 'urgent');
+  assert.match(check.message, /services now if you have chest pain or any shortness of breath.*medical care immediately/);
   for (const input of [together, head, leg]) {
     const more = reply(input, [{ id: 'worse', kind: 'symptoms', value: 'chest_pain_or_pressure' }]);
     const result = proposeAdaptivePlan(more, snapshot);
@@ -290,11 +291,10 @@ test('New leg pain and an unsteady fall block a previous progression and retain 
   const held = decideAdaptivePlan(changed,
     { choice: 'select', optionId: offer.recommended.id, proposalId: offer.proposalId }, snapshot);
   assert.equal(held.status, 'interrupt');
-  assert.equal(held.route, 'clinical_review');
-  assert.match(held.message, /before resuming training/);
-  assert.match(held.message, /bladder, bowel or sexual function.*groin or bottom/);
-  assert.match(held.message, /unsteadiness started suddenly.*cannot get up.*emergency services now/);
-  assert.match(held.message, /falls assessment including gait and balance/);
+  assert.equal(held.route, 'urgent');
+  assert.match(held.message, /emergency services now if the unsteadiness started suddenly.*cannot get up/);
+  assert.match(held.message, /bladder, bowel or sexual changes.*groin or bottom/);
+  assert.match(held.message, /medical care immediately.*falls and balance assessment/);
   assert.ok(held.references.some(link => link.includes('/ng249/')));
   assert.ok(held.references.some(link => link.includes('/ng127/')));
   assert.equal(new Set(held.references).size, held.references.length);

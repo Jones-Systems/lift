@@ -201,7 +201,7 @@ test('correcting No equipment explicitly restores saved preferences without drop
 
 test.each([
   { symptom: 'Chest pain or pressure', destination: /Call local emergency services now/ },
-  { symptom: 'Head injury while taking an anticoagulant (blood thinner)', destination: /emergency department now, even if you feel well/ },
+  { symptom: 'Head injury while taking an anticoagulant (blood thinner)', destination: /emergency department now\. Do not drive yourself\. Go even if you feel well/ },
   { symptom: 'Dark urine with severe weakness', destination: /emergency department now/ },
 ])('offline, $symptom stops immediately even with an invalid draft', async ({ symptom, destination }) => {
   const { props, calls } = fixture(() => { throw new ApiError(0, 'network_unavailable', 'Offline'); });
@@ -220,20 +220,19 @@ test.each([
 });
 
 test.each([
-  { first: 'Dark urine after exertion', next: 'Weakness that prevents my usual tasks' },
   { first: 'Weakness that prevents my usual tasks', next: 'Dark urine after exertion' },
+  { first: 'A hot, swollen joint', next: 'Can’t lift my arm after an injury' },
 ])('a second report after "$first" escalates immediate care to the emergency department', async ({ first, next }) => {
   const { props, calls } = fixture();
   await render(<AdaptiveCoach {...props} />);
   await press('More symptoms');
   await select(first);
-  expect(screen.getByText(/Seek medical care immediately/)).toBeTruthy();
-  expect(screen.getByText(/If you have both dark urine and severe weakness/)).toBeTruthy();
+  expect(screen.getByText(/^Stop exercising\. Call local emergency services now if .*seek medical care immediately/)).toBeTruthy();
   expect(screen.queryByText('Review answers')).toBeNull();
   await press('Other warning signs');
   await report(next);
-  expect(screen.getByText(/^Stop exercising\. Have someone take you to the emergency department now/)).toBeTruthy();
-  expect(screen.queryByText(/If you have both/)).toBeNull();
+  expect(screen.getByText(/^Stop exercising\. Call local emergency services now if .*have someone take you to the emergency department now/)).toBeTruthy();
+  expect(screen.queryByText(/seek medical care immediately/)).toBeNull();
   expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
   expect(calls).toHaveLength(0);
 });
@@ -252,18 +251,17 @@ test('a correction stops an existing offer, survives plan refresh and escalates 
   expect(screen.getByRole('button', { name: 'Review answers', disabled: true })).toBeTruthy();
   await press('More symptoms');
   await select('Painful swelling in one leg');
-  expect(screen.getByText(/urgent medical help now for assessment today/)).toBeTruthy();
-  expect(screen.getByText(/chest pain or any shortness of breath, call local emergency services now/)).toBeTruthy();
+  expect(screen.getByText(/emergency services now if you have chest pain or any shortness of breath.*seek medical care immediately/)).toBeTruthy();
   expect(screen.queryByText('Restore previous answers')).toBeNull();
   expect(screen.queryByText('No symptoms')).toBeNull();
   expect(screen.queryByText('Choose recommendation')).toBeNull();
   await view.rerender(<AdaptiveCoach {...props} workoutState="checking" />);
   await view.rerender(<AdaptiveCoach {...props} plan={{ ...plan, revision: 5 }} />);
-  expect(screen.getByText(/urgent medical help now/)).toBeTruthy();
+  expect(screen.getByText(/seek medical care immediately/)).toBeTruthy();
   await press('Other warning signs');
   await report('Chest pain or pressure');
   expect(screen.getByText(/^Stop exercising\. Call local emergency services now/)).toBeTruthy();
-  expect(screen.queryByText(/assessment today/)).toBeNull();
+  expect(screen.queryByText(/seek medical care immediately/)).toBeNull();
   expect(calls).toHaveLength(1);
   await view.rerender(<AdaptiveCoach {...props} sessionGeneration="two" />);
   expect(screen.queryByText(/Stop exercising/)).toBeNull();
@@ -278,7 +276,7 @@ test('an offline proposal failure can be corrected to a local stop without retry
   await press('Correct answers');
   await press('More symptoms');
   await select('Unexpectedly severe muscle pain');
-  expect(screen.getByText(/Stop exercising\. Seek medical care immediately/)).toBeTruthy();
+  expect(screen.getByText(/^Stop exercising\. Call local emergency services now if you also have weakness.*emergency department now/)).toBeTruthy();
   expect(screen.queryByText(/couldn’t verify|Review answers|Restore previous answers/)).toBeNull();
   expect(calls).toHaveLength(1);
 });
@@ -289,15 +287,15 @@ test('existing warning routes preserve precautions and never give a waiting inte
     'back_pain_with_new_saddle_or_bladder_bowel_changes', 'near_fainting_recurrent_or_persistent'] as const) {
     expect(message(signal)).toMatch(/^Stop exercising\. Call local emergency services now/);
   }
-  expect(message('head_injury_on_anticoagulant')).toMatch(/^Stop exercising\. Have someone take you to the emergency department now, even if you feel well\. Do not drive yourself/);
-  expect(message('dark_urine_with_severe_weakness')).toMatch(/^Stop exercising\. Have someone take you to the emergency department now\. Do not drive yourself/);
-  expect(message('weakness_preventing_usual_tasks')).toMatch(/Seek medical care immediately.*If you have both dark urine and severe weakness/);
-  expect(message('weakness_preventing_usual_tasks', 'dark_urine_after_exertion')).toMatch(/^Stop exercising\. Have someone take you to the emergency department now/);
-  expect(message('hot_swollen_joint', 'traumatic_loss_of_arm_lift')).toMatch(/assessment today.*hot, swollen joint.*injured arm.*emergency help/);
-  expect(message('new_leg_radiation', 'fall_with_unsteadiness')).toMatch(/before resuming training.*cannot get up.*bladder, bowel or sexual/);
+  expect(message('head_injury_on_anticoagulant')).toMatch(/^Stop exercising\. Call local emergency services now if you fell.*emergency department now\. Do not drive yourself\. Go even if you feel well/);
+  expect(message('dark_urine_with_severe_weakness')).toMatch(/^Stop exercising\. Call local emergency services now if .*emergency department now\. Do not drive yourself/);
+  expect(message('weakness_preventing_usual_tasks')).toMatch(/services now if the weakness came on suddenly.*emergency department now if you also have dark urine.*seek medical care immediately/);
+  expect(message('weakness_preventing_usual_tasks', 'dark_urine_after_exertion')).toMatch(/^Stop exercising\. Call local emergency services now if .*Otherwise have someone take you to the emergency department now/);
+  expect(message('hot_swollen_joint', 'traumatic_loss_of_arm_lift')).toMatch(/chills.*emergency department now.*injured arm.*hot, swollen joint/);
+  expect(message('new_leg_radiation', 'fall_with_unsteadiness')).toMatch(/cannot get up.*bladder, bowel or sexual.*seek medical care immediately/);
   expect(message('fall_with_unsteadiness', 'head_injury_on_anticoagulant')).toMatch(/^Stop exercising\. Call local emergency services now/);
   expect(message('painful_one_sided_leg_swelling', 'severe_breathlessness')).toMatch(/^Stop exercising\. Call local emergency services now/);
-  expect(message('near_fainting_now')).toMatch(/Sit or lie down now.*1–2 minutes of first feeling faint/);
+  expect(message('near_fainting_now')).toMatch(/services now if you faint.*1–2 minutes of first feeling faint.*Sit or lie down now/);
   for (const second of ['worsening', 'near_fainting_recurrent_or_persistent', 'dark_urine_with_severe_weakness'] as const) {
     const stop = message('near_fainting_now', second);
     expect(stop).toMatch(/Call local emergency services now.*Sit or lie down/);

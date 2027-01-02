@@ -739,7 +739,7 @@ test('the strongest existing stop wins across current, limit and follow-up, incl
     } } });
   }
   for (const [rank, route, warning] of [
-    [3, 'clinical_review', 'new_or_unusual'], [4, 'same_day', 'hot_swollen_joint'],
+    [3, 'clinical_review', 'new_or_unusual'], [4, 'same_day', 'new_leg_radiation'],
     [5, 'urgent', 'near_fainting_now'], [7, 'emergency', 'chest_pain_or_pressure'],
   ] as const) {
     states.push({ rank, patch: { checkIn: checkIn(warning) } }, { rank, patch: { hold: {

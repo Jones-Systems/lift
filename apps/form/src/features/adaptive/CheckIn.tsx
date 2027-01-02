@@ -112,7 +112,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
     <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={large ? null : finish}
       focusTitle={!uncertain}>
       {uncertain && <Section tight><Notice kind="warning" announce
-        text="Stop exercising. If you’re unsure about symptoms, get medical advice before training. For chest pain, severe trouble breathing or sudden weakness, call local emergency services now." /></Section>}
+        text="Stop exercising. If you’re unsure about symptoms, get medical advice before training. For chest pain, sudden or severe trouble breathing or sudden weakness, call local emergency services now." /></Section>}
       <Gutter>
         <Title text={review ? 'Check your answers' : 'How are you today?'} />
         <Subtitle text={`${plan.name} · ${plan.minutes} min planned`} />

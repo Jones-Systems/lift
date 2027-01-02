@@ -123,6 +123,7 @@ API_TESTS = {
     "native-e2e-backend": ("tests/e2e/native-backend.test.ts",),
     "form196": ("tests/community/board/correction.test.ts", "tests/community/board/board.test.ts", "tests/community/board/persistence-races.test.ts"),
     "form208": ("tests/voice-coaching/standard-wire.test.ts", "tests/voice-coaching/turn-controller.test.ts",
+                "tests/planning/warning-advice.test.ts",
                 "tests/usage-limits/standard-observation.test.ts", "tests/usage-limits/standard-composition.test.ts",
                 "tests/usage-limits/live-composition.test.ts", "tests/usage-limits/ledger.test.ts",
                 "tests/usage-limits/policy.test.ts", "tests/usage-limits/settings.test.ts", "tests/integration/standard-coaching-usage.test.ts"),

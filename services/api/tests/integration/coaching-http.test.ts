@@ -282,7 +282,7 @@ test('unconfigured coaching refuses plans and client-supplied evidence while pre
   }
   for (const [value, route] of [
     ['severe_breathlessness', 'emergency'], ['head_injury_on_anticoagulant', 'emergency'],
-    ['painful_one_sided_leg_swelling', 'same_day'], ['dark_urine_with_severe_weakness', 'emergency'],
+    ['painful_one_sided_leg_swelling', 'urgent'], ['dark_urine_with_severe_weakness', 'emergency'],
   ] as const) {
     const report = { ...input, turns: [
       { ...input.turns[0], facts: [{ id: 'stop', kind: 'symptoms', value }] },

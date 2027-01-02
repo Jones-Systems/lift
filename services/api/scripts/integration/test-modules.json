@@ -174,7 +174,8 @@
     ],
     "planning": [
       "tests/planning/adaptive.test.ts",
-      "tests/planning/plan-revision-port.test.ts"
+      "tests/planning/plan-revision-port.test.ts",
+      "tests/planning/warning-advice.test.ts"
     ],
     "schedule": [
       "tests/schedule/changes.test.ts",

@@ -104,16 +104,59 @@ export function spokenWarnings(transcript: string): ReadonlySet<Symptom> {
   return found;
 }
 
-// The check-in's written instructions can be longer than one spoken reply. These say the same first steps.
+// The check-in's written instructions are longer than one spoken reply. These say the same first steps.
+// Where speech was already faster than the written advice, it stays faster.
+const call = 'Stop. Call local emergency services now ';
+const spoken: Partial<Record<Symptom, string>> = {
+  near_fainting_now: call + 'if you faint, feel worse, have chest pain, or are not better within 1–2 minutes. ' +
+    'Sit or lie down now. Otherwise get medical care immediately. Do not drive.',
+  dark_urine_after_exertion: call + 'for sudden weakness, muscle pain with weakness, little urine or confusion. ' +
+    'Otherwise go to the emergency department now. Do not drive yourself.',
+  unexpectedly_severe_muscle_pain: call + 'if you also have weakness, little urine, fainting or confusion. ' +
+    'Otherwise go to the emergency department now. Do not drive yourself.',
+  weakness_preventing_usual_tasks: call + 'if it was sudden, an arm, hand or one side is getting weaker, or you have numbness ' +
+    'or severe muscle pain. Otherwise get medical care immediately.',
+  painful_one_sided_leg_swelling: call + 'for chest pain or any shortness of breath. ' +
+    'Otherwise get medical care now, at an emergency department if need be. Do not drive yourself.',
+  hot_swollen_joint: call + 'for chills, confusion, fast breathing or blotchy skin. Otherwise get care now, ' +
+    'at an ER if you can’t bear weight or it’s out of place, very painful or numb.',
+  traumatic_loss_of_arm_lift: call + 'if your arm suddenly won’t move without a shoulder injury, or you hurt your head, neck, ' +
+    'back or hip. Otherwise go to the emergency department now.',
+  new_leg_radiation: call + 'for leg weakness, pain down both legs, numbness at the groin, or bladder or bowel changes. ' +
+    'Otherwise call a healthcare professional now for help today.',
+  fall_with_unsteadiness: call + 'if it began suddenly, you can’t get up, or you’re hurt, such as your head, neck, back or hip. ' +
+    'Otherwise get medical care now. Don’t walk without help.',
+  new_or_unusual: call + 'for chest pain, trouble breathing, fainting, confusion or sudden weakness. ' +
+    'Otherwise see a healthcare professional before you train again.',
+};
+
+// The same emergency signs, short enough to list for more than one sign.
+const listed: Partial<Record<Symptom, readonly string[]>> = {
+  dark_urine_after_exertion: ['sudden weakness', 'little urine', 'confusion'],
+  unexpectedly_severe_muscle_pain: ['weakness', 'little urine', 'confusion'],
+  weakness_preventing_usual_tasks: ['sudden weakness', 'numbness', 'one weaker side'],
+  painful_one_sided_leg_swelling: ['chest pain', 'any shortness of breath'],
+  hot_swollen_joint: ['chills', 'confusion', 'fast breathing', 'blotchy skin'],
+  traumatic_loss_of_arm_lift: ['sudden weakness', 'a head, neck, back or hip injury'],
+  new_leg_radiation: ['leg weakness', 'pain down both legs', 'groin numbness', 'bladder changes'],
+  fall_with_unsteadiness: ['sudden unsteadiness', 'any injury from a fall'],
+};
+
 function shorten(symptoms: ReadonlySet<Symptom>, route: string): string {
-  if (route === 'urgent') return 'Stop. Sit or lie down now. Get medical care immediately. Do not drive. ' +
-    'Call local emergency services if you faint, feel worse, or are not better within 1–2 minutes.';
-  if (route === 'same_day') return symptoms.has('painful_one_sided_leg_swelling')
-    ? 'Stop exercising. Get urgent medical help today. For chest pain or trouble breathing, call local emergency services now. Do not drive yourself.'
-    : 'Stop exercising. Get urgent medical assessment today. Get emergency help now if you can’t bear weight, a joint looks out of place, or you have severe pain or numbness.';
-  if (route === 'clinical_review') return symptoms.has('fall_with_unsteadiness')
-    ? 'Stop exercising. Get help and don’t walk unsupported. See a healthcare professional soon. If it began suddenly or you’re hurt, call local emergency services now.'
-    : 'Stop exercising. See a healthcare professional soon. Call local emergency services now for new numbness at the groin, bladder or bowel changes, or leg weakness.';
+  const only = symptoms.size === 1 ? spoken[[...symptoms][0]!] : undefined;
+  if (only) return only;
+  if (symptoms.has('near_fainting_now') && route !== 'emergency') return call +
+    'if you faint, feel worse, aren’t better in 1–2 minutes, are hurt or have ' +
+    (symptoms.has('painful_one_sided_leg_swelling') ? 'trouble breathing'
+      : symptoms.has('new_leg_radiation') ? 'weakness, numbness' : 'weakness, chills') + ' or chest pain. ' +
+    'Sit or lie down. Otherwise get care now. Don’t drive.';
+  const signs = [...new Set([...symptoms].flatMap(symptom => listed[symptom] ?? []))];
+  const last = signs.pop();
+  if (last && !symptoms.has('head_injury_on_anticoagulant')) for (const end of ['the emergency department now. Don’t drive.', 'an ER now. Don’t drive.', 'an ER now.']) {
+    const several = `${call}for ${signs.join(', ')} or ${last}. Otherwise go to ${end}`;
+    if (length(several) <= spokenLimit) return several;
+  }
+  // A head injury on a blood thinner, or too many signs to list in one reply.
   return 'Stop exercising. Call local emergency services now. Do not drive yourself.';
 }
 
