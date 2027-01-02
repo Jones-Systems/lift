@@ -28,7 +28,8 @@ export const Frame = () => <BarProvider><Inside /></BarProvider>;
 function Inside() {
   const { s } = useForm(), { nav } = s, styles = useStyles(), { scale } = useLook(), stack = nav.stacks[nav.tab], ready = nav.tab === 'today' && stack[stack.length - 1].name === 'ready', strip = !!s.live && !allDone(s.live) && !(nav.tab === 'today' && stack.length === 1), trouble = troubleRoom(s, scale), covered = nav.covers.length > 0, [made, setMade] = useState<readonly TabId[]>([nav.tab]);
   useEffect(() => { setMade((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
-  const room = { top: SAFE.top + trouble, bottom: k.tabs + k.tabsLow + (strip ? k.strip : 0) + space.s24 };
+  // A shared page sets its pinned buttons this far up, less the height of the round Coach button it expects.
+  const room = { top: SAFE.top + trouble, bottom: k.tabs + k.tabsLow + (strip ? k.strip : 0) + size.coach + space.s24 };
   return <View style={styles.app}>
     <Behind hidden={!!nav.sheet || covered}>{[...new Set([...made, nav.tab])].map((id) => <Layers key={id} routes={nav.stacks[id]} showing={id === nav.tab && !covered} rootBack={!isPlace(id)} spot={{ place: 'page', ...room }} />)}</Behind>
     {covered ? <Behind hidden={!!nav.sheet}><Layers routes={nav.covers} showing cover spot={{ place: 'cover', top: SAFE.top + trouble, bottom: SAFE.bottom }} /></Behind> : null}

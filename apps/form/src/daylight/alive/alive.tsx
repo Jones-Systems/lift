@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { Animated, Easing, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useForm } from '../../whole/core/store';
-import { makeStyles, useLook, type Palette } from '../../whole/look';
+import { makeStyles, size, useLook, type Palette } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
 import { useLightClock } from '../shared/clock';
 import { wash } from '../shared/tokens';
@@ -22,7 +22,7 @@ export const useBand = () => useContext(BandContext);
 export const useScrolled = () => useContext(PageContext).y;
 
 export function Scroll({ children, testID, scroller, foot }: { children: ReactNode; testID?: string; scroller?: Ref<ScrollView>; /** Room under the last section. */ foot?: number }) {
-  const styles = useStyles(), { c } = useLook(), { bottom } = useSpot(), list = useRef(new Map<string, Entry>()), at = useRef({ y: 0, h: 0 }), /** The section behind the clock. */ at2 = useRef({ y: 0, h: 1 }), [lead, setLead] = useState<string | null>(null), [over, setOver] = useState<Tone | null>(null), [up, setUp] = useState<Tone | null>(null), { top: room } = useSpot(), [y] = useState(() => new Animated.Value(0));
+  const styles = useStyles(), { c } = useLook(), spot = useSpot(), bottom = spot.place === 'page' ? spot.bottom - size.coach : spot.bottom, list = useRef(new Map<string, Entry>()), at = useRef({ y: 0, h: 0 }), /** The section behind the clock. */ at2 = useRef({ y: 0, h: 1 }), [lead, setLead] = useState<string | null>(null), [over, setOver] = useState<Tone | null>(null), [up, setUp] = useState<Tone | null>(null), { top: room } = useSpot(), [y] = useState(() => new Animated.Value(0));
   const look = useCallback(() => {
     const { y: top, h } = at.current; if (!h) return;
     let best: string | null = null, least = Infinity, high: Tone | null = null;
