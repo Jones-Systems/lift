@@ -15,7 +15,7 @@ import { Cover } from './Cover';
 import { useLearn } from './data';
 import { sizes } from './tokens';
 
-const reads: Record<string, { title: string; minutes: number; id: string; words: string[] }> = {
+export const reads: Record<string, { title: string; minutes: number; id: string; words: string[] }> = {
   start: { title: 'How heavy should it feel?', minutes: 1, id: 'goblet-squat', words: ['Pick a weight you could lift two or three more times when the set ends.', 'If your last reps look different from your first, go a little lighter next set. If you could easily keep going, add 5 lb next time.', 'Some days the same weight feels heavier. Sleep, food and stress all change it. Going lighter that day still counts.'] },
   brace: { title: 'Keeping your middle firm', minutes: 1, id: 'dead-bug', words: ['Breathe in so your ribs widen all the way around. Then firm up your middle, as if someone were about to nudge you.', 'Keep that feeling as you lower and lift. Breathe out on the harder half.', 'No need to suck your stomach in, or to hold your breath for a whole set.'] },
   rest: { title: 'Why rest days count', minutes: 1, id: 'glute-bridge', words: ['You get stronger between workouts, while your body repairs. Most people do well with a day between lifting days.', 'A walk, some stretching or a five minute session is fine on a rest day.'] },

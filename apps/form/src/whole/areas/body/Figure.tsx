@@ -1,5 +1,5 @@
 // The person, standing still, to point at. Drag to turn, or tap Front and Back, as in the movement library. A ring marks each place.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
 import { movementById, Mover } from '../../../movements';
 import type { Muscle } from '../../../movements/contract';
@@ -9,7 +9,7 @@ import { camera, project } from '../../../movements/figure/athlete/space';
 import { clipFor } from '../../../movements/figure/clips';
 import { spotOf, useTurn } from '../../../movements/useTurn';
 import { sided, titlePlace, type Place, type Side } from '../../core/care';
-import { Chip } from '../../kit';
+import { Chip, OpenLists } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
 import { sizes } from './tokens';
 
@@ -43,7 +43,7 @@ export function Figure({ kept = [], picked, onPick, near, tall, testID }: {
   /** Places already being looked after. */ kept?: readonly Where[]; picked?: Where | null; /** Makes the body something to point at. */ onPick?: (where: Where) => void;
   /** Comes close to the picked place, in a frame this high. */ near?: number; tall: number; testID?: string;
 }) {
-  const styles = useStyles(), { calm } = useLook(), [facing, setFacing] = useState<Facing>(() => facingOf(picked ?? kept[0])), [wide, setWide] = useState(0), [square, setSquare] = useState(true);
+  const styles = useStyles(), open = useContext(OpenLists), { calm } = useLook(), [facing, setFacing] = useState<Facing>(() => facingOf(picked ?? kept[0])), [wide, setWide] = useState(0), [square, setSquare] = useState(true);
   const turning = useTurn(calm, undefined, VIEW[facing]), { turn, face } = turning, pick = useRef<((x: number, y: number) => Muscle | null) | null>(null), [zoom] = useState(() => new Animated.Value(near ? 1 : 0));
   useEffect(() => { face(VIEW[facing]); }, [facing, face]);
   // Turned by hand, the nearer side comes round once the finger rests. The rings wait until the person faces front or back.
@@ -74,7 +74,7 @@ export function Figure({ kept = [], picked, onPick, near, tall, testID }: {
   const move = { transform: [{ translateX: zoom.interpolate({ inputRange: [0, 1], outputRange: [0, aim ? (wide / 2 - aim.x) * scale : 0] }) }, { translateY: zoom.interpolate({ inputRange: [0, 1], outputRange: [0, aim ? (full / 2 - aim.y) * scale - from : 0] }) }, { scale: zoom.interpolate({ inputRange: [0, 1], outputRange: [1, aim ? scale : 1] }) }] };
   // The library paints both sides, so one side alone keeps to its ring.
   const words = picked && on.length ? titlePlace(picked) : '', paint = picked && isMuscle(picked.place) && !picked.side ? picked.place : null;
-  return <Animated.View testID={testID} style={[styles.frame, LIVE && { height: zoom.interpolate({ inputRange: [0, 1], outputRange: [full, close.current] }) }]} onLayout={(e) => setWide(e.nativeEvent.layout.width)}>
+  return <Animated.View testID={testID} style={[styles.frame, open && styles.frameOpen, LIVE && { height: zoom.interpolate({ inputRange: [0, 1], outputRange: [full, close.current] }) }]} onLayout={(e) => setWide(e.nativeEvent.layout.width)}>
     {LIVE ? <Animated.View style={[styles.full, { height: full }, move]} {...(onPick ? turning.handlers : null)}>
       {wide ? <Mover item={item} hero playing={false} phase={0} turn={turn} pick={pick} warm={paint ? sizes.paint.warm : 0} focus={paint} label={`A person standing, seen from the ${facing}${words ? `. ${words} marked` : ''}`} /> : null}
       {square ? here.map((m) => <View key={`${m.place}-${m.side}`} pointerEvents="none" style={[styles.ring, { left: m.x, top: m.y }]}><View style={styles.core} /></View>) : null}
@@ -85,7 +85,7 @@ export function Figure({ kept = [], picked, onPick, near, tall, testID }: {
   </Animated.View>;
 }
 const useStyles = makeStyles(({ c }) => ({
-  frame: { backgroundColor: c.stage, borderRadius: size.radius, overflow: 'hidden' }, full: { position: 'absolute', left: 0, right: 0, top: 0 }, touch: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, ...sizes.pointer } as object,
+  frame: { backgroundColor: c.stage, borderRadius: size.radius, overflow: 'hidden' }, frameOpen: { backgroundColor: undefined, borderRadius: 0, marginHorizontal: -size.gutter }, full: { position: 'absolute', left: 0, right: 0, top: 0 }, touch: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, ...sizes.pointer } as object,
   ring: { position: 'absolute', ...sizes.ring, alignItems: 'center', justifyContent: 'center' }, on: { borderColor: c.panel }, core: { ...sizes.core, backgroundColor: c.care, borderColor: c.panel },
   turn: { position: 'absolute', left: space.s12, bottom: space.s12, gap: space.s8, alignItems: 'flex-start' },
 }));
