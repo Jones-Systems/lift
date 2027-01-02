@@ -150,20 +150,39 @@ export function parseReviewedActivity(text: ReviewedSpeechText, context: Capture
     Object.assign(item, parsed.values);
     preserveRemainder(parsed.rest, path);
     if (splitMarker) {
-      item.splits = [];
-      for (const [index, fragment] of splitText.split(/\s*(?:,|\band\b|\bthen\b)\s*/i).filter(Boolean).entries()) {
-        const split = parseMetrics(fragment, `${path}.splits.${index}`);
-        preserveRemainder(split.rest, `${path}.splits.${index}`);
-        if (split.values.durationSeconds === undefined) issue('durationMissing', `${path}.splits.${index}`, 'Every incremental split needs an explicit duration.', fragment);
-        else item.splits.push({ id: stableDraftId(context, `split${itemIndex}`, index), sequence: index + 1, ...split.values } as Split);
+      const fragments = splitText.split(/\s*(?:,|\band\b|\bthen\b)\s*/i).map(fragment => fragment.trim()).filter(Boolean);
+      if (!fragments.length) {
+        delete item.splitCoverage;
+        issue('durationMissing', `${path}.splits`, 'Every incremental split needs an explicit duration.', splitMarker[0]);
+      } else {
+        item.splits = [];
+        for (const [index, fragment] of fragments.entries()) {
+          const splitIndex = item.splits.length;
+          const splitPath = `${path}.splits.${splitIndex}`;
+          const issueStart = issues.length;
+          const split = parseMetrics(fragment, splitPath);
+          preserveRemainder(split.rest, splitPath);
+          if (split.values.durationSeconds === undefined) {
+            for (let i = issueStart; i < issues.length; i++) issues[i] = { ...issues[i], fieldPath: `${path}.splits` };
+            issue('durationMissing', `${path}.splits`, 'Every incremental split needs an explicit duration.', fragment);
+          } else item.splits.push({ id: stableDraftId(context, `split${itemIndex}`, index), sequence: splitIndex + 1, ...split.values } as Split);
+        }
+        if (!item.splits.length) {
+          delete item.splits;
+          delete item.splitCoverage;
+        }
       }
     }
     const kind = exercise.state === 'selected' ? exercise.snapshot.kind : undefined;
     if (kind === 'run') {
       if (loadCandidates.length && !(item.load.state === 'notApplicable' && item.load.reason === 'timedActivity')) issue('invalidValue', `${path}.load`, 'Run load must use the timed-activity disposition.');
       item.load = { state: 'notApplicable', reason: 'timedActivity' };
+      if (item.sets) for (const set of item.sets) set.load = { state: 'notApplicable', reason: 'timedActivity' };
       if (item.durationSeconds === undefined) issue('durationMissing', `${path}.durationSeconds`, 'Add the reported run duration.');
-    } else if (kind === 'timed' && item.load.state === 'missing' && item.durationSeconds !== undefined) item.load = { state: 'notApplicable', reason: 'timedActivity' };
+    } else if (kind === 'timed' && item.load.state === 'missing' && item.durationSeconds !== undefined) {
+      item.load = { state: 'notApplicable', reason: 'timedActivity' };
+      if (item.sets) for (const set of item.sets) if (set.load.state === 'missing') set.load = { state: 'notApplicable', reason: 'timedActivity' };
+    }
     if (item.load.state === 'missing') issue('loadMissing', `${path}.load`, 'What weight did you use? Enter weight, no added weight, or I don’t remember.');
     for (const conflict of metricConflicts(item)) issue('metricConflict', `${path}${conflict.fieldPath ? `.${conflict.fieldPath}` : ''}`, conflict.message);
     candidate.items.push(item);

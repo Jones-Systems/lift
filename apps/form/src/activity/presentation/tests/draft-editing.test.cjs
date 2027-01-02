@@ -118,3 +118,216 @@ test('unresolved parser issues survive edits and require an explicit supported r
   assert.equal(e.changeDate(resolved, '2026-10-29').issues[0].resolution, undefined);
   assert.throws(() => e.resolveIssue(base, 'ambiguous-date', { kind: 'acknowledged', code: 'approximateMetrics' }), /issue_requires_edit/);
 });
+
+test('removeItem drops deleted-item issues and reindexes subsequent dot-style item paths so shifted conflicts can save', () => {
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration' };
+  const base = draft();
+  base.candidate.items.push({
+    id: 'run-item-1',
+    exercise: { state: 'selected', ref: { ...run.ref }, snapshot: run },
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 3360,
+    distance: { value: 5, unit: 'mi' },
+    speed: { value: 6, unit: 'mi/h' },
+  });
+  base.issues.push(
+    { id: 'issue-load-0', fieldPath: 'items.0.load', code: 'loadMissing', blocking: true, message: 'Enter weight.' },
+    { id: 'issue-conflict-1', fieldPath: 'items.1', code: 'metricConflict', blocking: true, message: 'Reported speed, distance and duration differ.' },
+  );
+
+  const afterRemove = e.removeItem(base, base.candidate.items[0].id);
+  assert.equal(afterRemove.candidate.items.length, 1);
+  assert.equal(afterRemove.candidate.items[0].id, 'run-item-1');
+  assert.equal(afterRemove.issues.length, 1);
+  assert.equal(afterRemove.issues[0].id, 'issue-conflict-1');
+  assert.equal(afterRemove.issues[0].fieldPath, 'items.0');
+
+  const ack = e.resolveIssue(afterRemove, 'issue-conflict-1', { kind: 'acknowledged', code: 'approximateMetrics' });
+  assert.deepEqual(e.reviewProblems(ack), []);
+  assert.deepEqual(write(ack).acknowledgedIssues, [{ fieldPath: 'items[0]', code: 'approximateMetrics' }]);
+});
+
+test('removeItem handles bracket-style paths from draftFromEntry, missing ids, and removing the last item', () => {
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration' };
+  const savedEntry = {
+    id: 'entry-1',
+    revision: 1,
+    status: 'recorded',
+    createdAt: '2026-11-01T05:30:00Z',
+    updatedAt: '2026-11-01T05:30:00Z',
+    date: {
+      localDate: '2026-10-31',
+      timeZone: 'America/New_York',
+      calendar: 'iso8601',
+      source: 'selected',
+      capturedAt: '2026-11-01T05:30:00Z',
+      referenceLocalDate: '2026-11-01',
+      confirmed: true,
+    },
+    kind: 'workout',
+    source: 'nativeSpeech',
+    draftId: 'secure-draft-0000000001',
+    performedConfirmed: true,
+    items: [
+      {
+        id: 'run-item-0',
+        exercise: { ...run.ref },
+        snapshot: run,
+        load: { state: 'notApplicable', reason: 'timedActivity' },
+        durationSeconds: 3360,
+        distance: { value: 5, unit: 'mi' },
+        speed: { value: 6, unit: 'mi/h' },
+      },
+      {
+        id: 'run-item-1',
+        exercise: { ...run.ref },
+        snapshot: run,
+        load: { state: 'notApplicable', reason: 'timedActivity' },
+        durationSeconds: 1800,
+        distance: { value: 3, unit: 'mi' },
+        speed: { value: 5, unit: 'mi/h' },
+      },
+    ],
+    acknowledgedIssues: [
+      { fieldPath: 'items[0]', code: 'approximateMetrics' },
+      { fieldPath: 'items[1]', code: 'approximateMetrics' },
+    ],
+  };
+
+  const correction = model.draftFromEntry('session-one', savedEntry);
+  assert.throws(() => e.removeItem(correction, 'no-such-item'), /draft_item_unavailable/);
+
+  const afterFirst = e.removeItem(correction, 'run-item-0');
+  assert.equal(afterFirst.issues.length, 1);
+  assert.equal(afterFirst.issues[0].fieldPath, 'items[0]');
+  const ack = e.resolveIssue(afterFirst, afterFirst.issues[0].id, { kind: 'acknowledged', code: 'approximateMetrics' });
+  assert.deepEqual(e.reviewProblems(ack), []);
+  assert.deepEqual(write(ack).acknowledgedIssues, [{ fieldPath: 'items[0]', code: 'approximateMetrics' }]);
+
+  const afterLast = e.removeItem(afterFirst, 'run-item-1');
+  assert.equal(afterLast.candidate.items.length, 0);
+  assert.deepEqual(afterLast.issues, []);
+});
+
+test('removeSplit drops deleted-split issues, reindexes subsequent split paths, and clears split-level issues when no splits remain', () => {
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration' };
+  const base = model.manualActivityDraft(context, run);
+  const itemId = base.candidate.items[0].id;
+  base.candidate.items[0] = {
+    ...base.candidate.items[0],
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 3600,
+    splitCoverage: 'partial',
+    splits: [
+      { id: 'split-0', sequence: 1, durationSeconds: 600 },
+      { id: 'split-1', sequence: 2, durationSeconds: 1200, distance: { value: 5, unit: 'mi' }, speed: { value: 6, unit: 'mi/h' } },
+    ],
+  };
+  base.issues.push(
+    { id: 'split-issue-0', fieldPath: 'items.0.splits.0', code: 'unsupportedPhrase', blocking: true, message: 'Check split 1.' },
+    { id: 'split-issue-1', fieldPath: 'items.0.splits.1', code: 'metricConflict', blocking: true, message: 'Split 2 metrics differ.' },
+  );
+
+  const afterFirst = e.removeSplit(base, itemId, 'split-0');
+  assert.equal(afterFirst.candidate.items[0].splits.length, 1);
+  assert.equal(afterFirst.candidate.items[0].splits[0].sequence, 1);
+  assert.equal(afterFirst.issues.length, 1);
+  assert.equal(afterFirst.issues[0].id, 'split-issue-1');
+  assert.equal(afterFirst.issues[0].fieldPath, 'items.0.splits.0');
+
+  const ack = e.resolveIssue(afterFirst, 'split-issue-1', { kind: 'acknowledged', code: 'approximateMetrics' });
+  assert.deepEqual(e.reviewProblems(ack), []);
+  assert.deepEqual(write(ack).acknowledgedIssues, [{ fieldPath: 'items[0].splits[0]', code: 'approximateMetrics' }]);
+
+  const withCoverageIssue = {
+    ...afterFirst,
+    issues: [
+      ...afterFirst.issues,
+      { id: 'splits-total', fieldPath: 'items.0.splits', code: 'metricConflict', blocking: true, message: 'Split total differs.' },
+      { id: 'splits-coverage', fieldPath: 'items.0.splitCoverage', code: 'metricConflict', blocking: true, message: 'Confirm coverage.' },
+    ],
+  };
+  const afterLast = e.removeSplit(withCoverageIssue, itemId, 'split-1');
+  assert.equal(afterLast.candidate.items[0].splits, undefined);
+  assert.equal(afterLast.candidate.items[0].splitCoverage, undefined);
+  assert.deepEqual(afterLast.issues, []);
+});
+
+test('parse and removeSplit keep skipped-fragment review issues intact and align valid split issues across removals', () => {
+  const parser = load('activity/drafts/parser.ts');
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration', loadApplicability: 'notApplicable', loadLabel: null };
+  const speech = text => ({ reviewed: true, source: 'apple_on_device', sessionId: 'speech-1', locale: 'en-US', text });
+
+  const skippedFirst = parser.parseReviewedActivity(speech('I ran 56 minutes partial incremental splits banana pancakes, 28 minutes, 10 minutes'), context, [exercise, run]);
+  assert.equal(skippedFirst.candidate.items[0].splits.length, 2);
+  const itemId = skippedFirst.candidate.items[0].id;
+  const firstSplitId = skippedFirst.candidate.items[0].splits[0].id;
+  const secondSplitId = skippedFirst.candidate.items[0].splits[1].id;
+
+  const afterRemoveFirst = e.removeSplit(skippedFirst, itemId, firstSplitId);
+  assert.equal(afterRemoveFirst.candidate.items[0].splits.length, 1);
+  assert.ok(afterRemoveFirst.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(afterRemoveFirst.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(e.reviewProblems(afterRemoveFirst).length > 0);
+
+  const afterRemoveAll = e.removeSplit(afterRemoveFirst, itemId, secondSplitId);
+  assert.equal(afterRemoveAll.candidate.items[0].splits, undefined);
+  assert.ok(afterRemoveAll.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(afterRemoveAll.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits'));
+
+  const mixedRemainders = parser.parseReviewedActivity(speech('I ran 56 minutes partial incremental splits banana pancakes, 28 minutes fast, 10 minutes'), context, [exercise, run]);
+  const mixedItemId = mixedRemainders.candidate.items[0].id;
+  const fastSplitId = mixedRemainders.candidate.items[0].splits[0].id;
+  const afterRemoveFast = e.removeSplit(mixedRemainders, mixedItemId, fastSplitId);
+  assert.equal(afterRemoveFast.candidate.items[0].splits.length, 1);
+  assert.equal(afterRemoveFast.candidate.items[0].splits[0].durationSeconds, 600);
+  assert.ok(afterRemoveFast.issues.some(issue => issue.code === 'durationMissing' && issue.fieldPath === 'items.0.splits'));
+  assert.ok(afterRemoveFast.issues.some(issue => issue.code === 'unsupportedPhrase' && issue.fieldPath === 'items.0.splits' && /banana pancakes/i.test(issue.fragment ?? '')));
+  assert.ok(!afterRemoveFast.issues.some(issue => /fast/i.test(issue.fragment ?? '')));
+});
+
+test('removeItem handles multi-digit indices without prefix collisions and removeSplit isolates sibling items', () => {
+  const run = { ...exercise, ref: { source: 'global', id: 'run' }, name: 'Running', kind: 'run', measurementType: 'duration' };
+  const base = draft();
+  for (let i = 1; i <= 11; i++) {
+    base.candidate.items.push({
+      id: `item-${i}`,
+      exercise: { state: 'selected', ref: { ...run.ref }, snapshot: run },
+      load: { state: 'notApplicable', reason: 'timedActivity' },
+      durationSeconds: 600,
+    });
+  }
+  base.issues.push(
+    { id: 'issue-1', fieldPath: 'items.1.load', code: 'loadMissing', blocking: true, message: 'Item 1.' },
+    { id: 'issue-10', fieldPath: 'items.10.splits.2', code: 'metricConflict', blocking: true, message: 'Item 10.' },
+    { id: 'issue-11-bracket', fieldPath: 'items[11].sets[0].load', code: 'loadMissing', blocking: true, message: 'Item 11.' },
+  );
+  const removed = e.removeItem(base, 'item-1');
+  assert.deepEqual(
+    removed.issues.map(issue => [issue.id, issue.fieldPath]),
+    [['issue-10', 'items.9.splits.2'], ['issue-11-bracket', 'items[10].sets[0].load']],
+  );
+
+  const twoRuns = model.manualActivityDraft(context, run);
+  twoRuns.candidate.items[0] = {
+    ...twoRuns.candidate.items[0],
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 1200,
+    splitCoverage: 'partial',
+    splits: [{ id: 'split-a0', sequence: 1, durationSeconds: 600 }],
+  };
+  twoRuns.candidate.items.push({
+    id: 'run-b',
+    exercise: { state: 'selected', ref: { ...run.ref }, snapshot: run },
+    load: { state: 'notApplicable', reason: 'timedActivity' },
+    durationSeconds: 1200,
+    splitCoverage: 'partial',
+    splits: [{ id: 'split-b0', sequence: 1, durationSeconds: 600 }],
+  });
+  twoRuns.issues.push(
+    { id: 'a-conflict', fieldPath: 'items.0.splits', code: 'metricConflict', blocking: true, message: 'A split conflict.' },
+    { id: 'b-issue', fieldPath: 'items.1.splits.0', code: 'unsupportedPhrase', blocking: true, message: 'B split issue.' },
+  );
+  const afterRemoveA = e.removeSplit(twoRuns, twoRuns.candidate.items[0].id, 'split-a0');
+  assert.deepEqual(afterRemoveA.issues.map(issue => [issue.id, issue.fieldPath]), [['b-issue', 'items.1.splits.0']]);
+});

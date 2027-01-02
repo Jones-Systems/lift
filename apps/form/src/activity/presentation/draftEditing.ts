@@ -18,15 +18,48 @@ export function sameValue(left: unknown, right: unknown): boolean {
     && sameValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
 }
 
+function normalizeIssuePath(path: string): string {
+  return path.replace(/\[(\d+)\]/g, '.$1');
+}
+function remapRemovedItemPath(fieldPath: string, removedIndex: number): string | null {
+  const match = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(fieldPath);
+  if (!match) return fieldPath;
+  const index = Number(match[1] ?? match[2]);
+  if (index === removedIndex) return null;
+  if (index < removedIndex) return fieldPath;
+  const replacement = match[1] !== undefined ? `items.${index - 1}` : `items[${index - 1}]`;
+  return replacement + fieldPath.slice(match[0].length);
+}
+function remapRemovedSplitPath(issue: DraftResult['issues'][number], itemIndex: number, removedSplitIndex: number, remainingSplits: number): string | null {
+  const itemMatch = /^items(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(issue.fieldPath);
+  if (!itemMatch || Number(itemMatch[1] ?? itemMatch[2]) !== itemIndex) return issue.fieldPath;
+  const tail = issue.fieldPath.slice(itemMatch[0].length);
+  if (remainingSplits === 0) {
+    if (/^\.splitCoverage(?:\.|\[|$)/.test(tail)) return null;
+    if (/^\.splits(?:\.|\[|$)/.test(tail) && (issue.code === 'metricConflict' || /^\.splits(?:\.\d+|\[\d+\])(?:\.|\[|$)/.test(tail))) return null;
+  }
+  const splitMatch = /^\.splits(?:\.(\d+)|\[(\d+)\])(?=\.|\[|$)/.exec(tail);
+  if (!splitMatch) return issue.fieldPath;
+  const splitIndex = Number(splitMatch[1] ?? splitMatch[2]);
+  if (splitIndex === removedSplitIndex) return null;
+  if (splitIndex < removedSplitIndex) return issue.fieldPath;
+  const replacement = splitMatch[1] !== undefined ? `.splits.${splitIndex - 1}` : `.splits[${splitIndex - 1}]`;
+  return itemMatch[0] + replacement + tail.slice(splitMatch[0].length);
+}
+
 export function invalidateReview(result: DraftResult, dateAffected = false): DraftResult {
   return { ...result, candidate: { ...result.candidate, performedConfirmed: false,
     date: result.candidate.date ? { ...result.candidate.date, ...(dateAffected ? { confirmed: false } : {}) } : null } };
 }
 export function editDraft(result: DraftResult, change: (result: DraftResult) => DraftResult, paths: string[]): DraftResult {
   const next = change(clone(result));
+  const normalizedPaths = paths.map(normalizeIssuePath);
   return { ...invalidateReview(next, paths.some(path => path === 'date' || path.startsWith('date.'))),
-    issues: next.issues.map(issue => paths.some(path => issue.fieldPath === path || issue.fieldPath.startsWith(`${path}.`) || path.startsWith(`${issue.fieldPath}.`))
-      ? { ...issue, resolution: undefined } : issue) };
+    issues: next.issues.map(issue => {
+      const fieldPath = normalizeIssuePath(issue.fieldPath);
+      return normalizedPaths.some(path => fieldPath === path || fieldPath.startsWith(`${path}.`) || path.startsWith(`${fieldPath}.`))
+        ? { ...issue, resolution: undefined } : issue;
+    }) };
 }
 export function changeDate(result: DraftResult, date: string): DraftResult {
   if (!parseCivilDate(date)) throw new Error('invalid_civil_date');
@@ -56,8 +89,16 @@ export function addItem(result: DraftResult, issueKey: () => string): DraftResul
     items: [...current.candidate.items, { id, exercise: { state: 'missing', mention: '' }, load: { state: 'missing' } }] } }), []);
 }
 export function removeItem(result: DraftResult, id: string): DraftResult {
-  if (!result.candidate.items.some(item => item.id === id)) throw new Error('draft_item_unavailable');
-  return editDraft(result, current => ({ ...current, candidate: { ...current.candidate, items: current.candidate.items.filter(item => item.id !== id) } }), ['items']);
+  const removedIndex = result.candidate.items.findIndex(item => item.id === id);
+  if (removedIndex < 0) throw new Error('draft_item_unavailable');
+  return editDraft(result, current => ({
+    ...current,
+    candidate: { ...current.candidate, items: current.candidate.items.filter(item => item.id !== id) },
+    issues: current.issues.flatMap(issue => {
+      const fieldPath = remapRemovedItemPath(issue.fieldPath, removedIndex);
+      return fieldPath === null ? [] : [{ ...issue, fieldPath }];
+    }),
+  }), ['items']);
 }
 export function addSet(result: DraftResult, itemId: string, issueKey: () => string): DraftResult {
   const id = freshId(result, issueKey);
@@ -88,11 +129,24 @@ export function changeSplit(result: DraftResult, itemId: string, splitId: string
   }, 'splits');
 }
 export function removeSplit(result: DraftResult, itemId: string, splitId: string): DraftResult {
-  return changeItem(result, itemId, item => {
-    const splits = item.splits?.filter(split => split.id !== splitId).map((split, index) => ({ ...split, sequence: index + 1 }));
-    const next = { ...item }; delete next.splits; delete next.splitCoverage;
-    return splits?.length ? { ...next, splits, ...(item.splitCoverage ? { splitCoverage: item.splitCoverage } : {}) } : next;
-  }, 'splits');
+  const itemIndex = result.candidate.items.findIndex(item => item.id === itemId);
+  if (itemIndex < 0) throw new Error('draft_item_unavailable');
+  const removedSplitIndex = result.candidate.items[itemIndex].splits?.findIndex(split => split.id === splitId) ?? -1;
+  return editDraft(result, current => {
+    let remainingSplits = 0;
+    const items = current.candidate.items.map(item => {
+      if (item.id !== itemId) return item;
+      const splits = item.splits?.filter(split => split.id !== splitId).map((split, index) => ({ ...split, sequence: index + 1 }));
+      remainingSplits = splits?.length ?? 0;
+      const next = { ...item }; delete next.splits; delete next.splitCoverage;
+      return splits?.length ? { ...next, splits, ...(item.splitCoverage ? { splitCoverage: item.splitCoverage } : {}) } : next;
+    });
+    const issues = removedSplitIndex < 0 ? current.issues : current.issues.flatMap(issue => {
+      const fieldPath = remapRemovedSplitPath(issue, itemIndex, removedSplitIndex, remainingSplits);
+      return fieldPath === null ? [] : [{ ...issue, fieldPath }];
+    });
+    return { ...current, candidate: { ...current.candidate, items }, issues };
+  }, [`items.${itemIndex}.splits`]);
 }
 export function resolveIssue(result: DraftResult, id: string, resolution: IssueResolution): DraftResult {
   return invalidateReview(resolveDraftIssue(result, id, resolution));

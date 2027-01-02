@@ -387,3 +387,93 @@ test('dispose suppresses updates while preserving unknown late receipts for the 
   assert.equal(f.controller.getState().reason, 'disposed');
   assert.equal(f.controller.getRecovery().deliveries[0].proof.jwsRepresentation, PROOF.jwsRepresentation);
 });
+
+function storeFixture() {
+  const f = fixture();
+  const store = {
+    observe: async () => null,
+    purchaseEligibility: async () => ({ allowed: true, productIds: new Set([PRODUCT.id]) }),
+    reserve: async () => null,
+    restore: async () => 'reconciled',
+    unfinished: async () => ({ transactions: [], truncated: false }),
+    accepts: () => true,
+    onEntitlements: () => {},
+    dispose: () => {},
+  };
+  const controller = new MembershipController(f.ports, store);
+  return { ...f, store, controller };
+}
+
+test('store-attached checkAgain reconciles retained promo once without load auto-replay and restores ready state', async () => {
+  const f = storeFixture();
+  let attempts = 0;
+  f.session.redeem = async (code, key) => {
+    f.calls.push(['redeem', code, key]);
+    if (++attempts === 1) throw new Error('synthetic timeout');
+    return { charged: false };
+  };
+  await f.controller.load();
+  assert.equal(f.controller.getState().status, 'products');
+  assert.equal(f.controller.getState().canPurchase, true);
+  assert.equal(f.controller.getState().canRedeem, true);
+
+  await f.controller.redeem('PROMO1');
+  assert.equal(f.controller.getState().status, 'unknown');
+  assert.equal(f.controller.getState().reason, 'promo_effect_unknown');
+  assert.equal(f.controller.getState().canCheckAgain, true);
+  assert.equal(f.controller.getState().canPurchase, false);
+  assert.equal(f.controller.getState().canRedeem, false);
+  assert.deepEqual(f.controller.getRecovery().promo, { code: 'PROMO1', idempotencyKey: 'synthetic-promo-key' });
+
+  // Non-retry load must not auto-replay the uncertain promo.
+  await f.controller.load();
+  assert.equal(f.calls.filter(call => call[0] === 'redeem').length, 1);
+  assert.equal(f.controller.getState().status, 'unknown');
+  assert.deepEqual(f.controller.getRecovery().promo, { code: 'PROMO1', idempotencyKey: 'synthetic-promo-key' });
+
+  await f.controller.checkAgain();
+  assert.deepEqual(f.calls.filter(call => call[0] === 'redeem'), [
+    ['redeem', 'PROMO1', 'synthetic-promo-key'],
+    ['redeem', 'PROMO1', 'synthetic-promo-key'],
+  ]);
+  assert.equal(f.controller.getRecovery().promo, null);
+  assert.equal(f.controller.getState().status, 'products');
+  assert.equal(f.controller.getState().canRedeem, true);
+  assert.equal(f.controller.getState().canPurchase, true);
+});
+
+test('store-attached checkAgain retains exact promo idempotencyKey across repeated transient failures until retry succeeds', async () => {
+  const f = storeFixture();
+  let keys = 0;
+  f.ports.newIdempotencyKey = () => `synthetic-promo-key-${++keys}`;
+  let attempts = 0;
+  f.session.redeem = async (code, key) => {
+    f.calls.push(['redeem', code, key]);
+    if (++attempts <= 2) throw new Error('synthetic transient failure');
+    return { charged: false };
+  };
+  await f.controller.load();
+  await f.controller.redeem('PROMO1');
+  assert.equal(f.controller.getState().status, 'unknown');
+  assert.deepEqual(f.controller.getRecovery().promo, { code: 'PROMO1', idempotencyKey: 'synthetic-promo-key-1' });
+
+  await f.controller.checkAgain();
+  assert.equal(f.controller.getState().status, 'unknown');
+  assert.equal(f.controller.getState().reason, 'promo_effect_unknown');
+  assert.equal(f.controller.getState().canCheckAgain, true);
+  assert.equal(f.controller.getState().canPurchase, false);
+  assert.equal(f.controller.getState().canRedeem, false);
+  assert.deepEqual(f.controller.getRecovery().promo, { code: 'PROMO1', idempotencyKey: 'synthetic-promo-key-1' });
+
+  await f.controller.checkAgain();
+  assert.equal(keys, 1);
+  assert.deepEqual(f.calls.filter(call => call[0] === 'redeem'), [
+    ['redeem', 'PROMO1', 'synthetic-promo-key-1'],
+    ['redeem', 'PROMO1', 'synthetic-promo-key-1'],
+    ['redeem', 'PROMO1', 'synthetic-promo-key-1'],
+  ]);
+  assert.equal(f.controller.getRecovery().promo, null);
+  assert.equal(f.controller.getState().status, 'products');
+  assert.equal(f.controller.getState().canRedeem, true);
+  assert.equal(f.controller.getState().canPurchase, true);
+});
