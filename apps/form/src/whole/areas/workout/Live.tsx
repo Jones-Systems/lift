@@ -6,7 +6,7 @@ import { useForm } from '../../core/store';
 import { Button, Chip, Icon, Tap, Txt, type IconName } from '../../kit';
 import { makeStyles, size, space, useLook } from '../../look';
 import { TextScaleOverride } from '../../../variants/a/theme';
-import type { LiveCoach } from '../people/live';
+import { sayTime, type LiveCoach } from '../people/live';
 import type { Shown } from './calls';
 import { fitWords, linesOf, sizes, WORDY } from './tokens';
 import { Wave } from './Wave';
@@ -51,7 +51,7 @@ function signOf(coach: LiveCoach, held: boolean): { icon: IconName | 'wave'; wor
 export const picksOf = (coach: LiveCoach) => (coach.ask && !coach.picks.length ? [{ label: 'Yes', say: /“(.+)”/.exec(coach.ask)?.[1] ?? '' }, { label: 'No', say: '' }] : coach.on ? coach.picks : []);
 
 export function LiveBand({ coach, talk, call, next, more, onClose }: { /** There is a cue or an answer to fit in too. */ more: boolean; coach: LiveCoach; talk: Talk; /** Shown large. */ call: Shown | null; /** Between two calls. */ next: string | null; onClose: () => void }) {
-  const { go } = useForm(), styles = useStyles(), { c, scale, short, narrow, roomy } = useLook(), { held } = talk, [room, setRoom] = useState(0), voice = coach.on || !!coach.ended, sign = signOf(coach, held), { walk } = coach;
+  const { go } = useForm(), styles = useStyles(), { c, scale, short, narrow, roomy, calm } = useLook(), { held } = talk, [room, setRoom] = useState(0), voice = coach.on || !!coach.ended, sign = signOf(coach, held), { walk } = coach;
   const picks = held || call || walk ? [] : picksOf(coach), deaf = coach.on && coach.hears.why === 'refused' && coach.lines.length < 2 && !coach.talking, tone = held ? 'onAction' as const : 'ink' as const;
   const words = held ? coach.hears.words || 'Go ahead.' : walk ? walk.words : next && !coach.talking ? next : deaf ? 'I can’t hear you, but I can still talk you through it and count for you.' : voice ? coach.line ?? 'Say “this feels heavy”, or “how do I do this?”' : next ?? '', quiet = !held && !walk && (words === next || !coach.line);
   const height = roomy ? (more ? sizes.band.roomyMore : sizes.band.roomy) : short ? (more ? sizes.band.shortMore : sizes.band.short) : more && scale > WORDY ? sizes.band.tallMore : sizes.band.tall, by = Math.min(scale, roomy && !short ? sizes.band.grows : WORDY), lead = held ? 'You' : walk?.cue ?? '';
@@ -60,6 +60,9 @@ export function LiveBand({ coach, talk, call, next, more, onClose }: { /** There
   const square = !coach.on ? onClose : coach.hears.why === 'refused' || coach.mic === 'off' ? () => go('live-mic') : coach.mic === 'always' && !held ? () => coach.setMuted(!coach.muted) : null;
   const inSquare = <><View style={[styles.sign, (coach.hears.is && !held) && styles.hears]}>{sign.icon === 'wave' ? <Wave color={c.onAction} /> : <Icon name={sign.icon} tone={tone} box={short ? size.icon : sizes.band.icon} />}</View>
     <Txt role="caption" tone={tone} style={styles.center} testID="live-sign">{sign.words}</Txt>{sign.act ? <View style={styles.act}><Txt role="caption">{sign.act}</Txt></View> : null}</>;
+  // Words longer than their place move up as they are said, so the end is never lost.
+  const page = useRef<ScrollView>(null), follow = !call && type.over;
+  useEffect(() => { page.current?.scrollTo?.({ y: 0, animated: false }); if (!follow) return undefined; const timer = setTimeout(() => page.current?.scrollToEnd?.({ animated: !calm }), sayTime(words) / 2); return () => clearTimeout(timer); }, [words, follow, calm]);
   const way = call?.words === 'Down' || call?.words === 'Up';
   return <View testID="live-band" style={[styles.band, { height }, held && styles.held]}><TextScaleOverride fontScale={by}>
     <Pressable {...press} disabled={!press} testID="live-words" accessibilityRole={press ? 'button' : 'text'} accessibilityLabel={`${words}${press ? '. Touch to talk' : ''}`} style={styles.words} onLayout={(e) => setRoom(e.nativeEvent.layout.width - (short ? space.s12 : space.s16) * 2)}>
@@ -68,7 +71,7 @@ export function LiveBand({ coach, talk, call, next, more, onClose }: { /** There
         <Txt role="stat" tone="action" digits style={short || narrow ? sizes.call.short : way ? sizes.call.word : sizes.call.tall}>{call.words}</Txt>{!call.note ? null : <Txt role="bodyStrong" digits style={styles.callNote}>{call.note}</Txt>}</View>
         : <View accessibilityLiveRegion="polite" style={[styles.said, picks.length > 0 && styles.above]}>
           {held ? <Txt role="caption" tone="onAction">You</Txt> : walk?.cue ? <Txt role="caption" tone="action" numberOfLines={2} testID="walk-cue">{walk.cue}</Txt> : null}
-          <ScrollView style={styles.scroll} scrollEnabled={type.over} showsVerticalScrollIndicator={type.over} contentContainerStyle={styles.scrollIn}><TextScaleOverride fontScale={1}><Txt role="bodyStrong" tone={held ? 'onAction' : quiet ? 'soft' : 'ink'} style={type.look} testID="live-line">{words}</Txt></TextScaleOverride></ScrollView>
+          <ScrollView ref={page} style={styles.scroll} scrollEnabled={type.over} showsVerticalScrollIndicator={type.over} contentContainerStyle={styles.scrollIn}><TextScaleOverride fontScale={1}><Txt role="bodyStrong" tone={held ? 'onAction' : quiet ? 'soft' : 'ink'} style={type.look} testID="live-line">{words}</Txt></TextScaleOverride></ScrollView>
         </View>}
     </Pressable>
     {voice ? square ? <Tap testID={coach.on ? coach.mic === 'always' && coach.hears.why !== 'refused' ? 'live-mute' : 'live-fix' : 'live-close'} label={`${sign.words}${sign.act ? `. ${sign.act}` : ''}`} onPress={square} style={styles.square}>{inSquare}</Tap>

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { callOutAt, liveAs, liveStates, slowFor, slowLength, useLiveCoach, type LiveCoach } from '../../src/whole/areas/people/live';
 import { replyTo } from '../../src/whole/areas/people/live/reply';
+import { movements } from '../../src/movements/data/movements';
 import { scripts, walkFor } from '../../src/whole/areas/people/live/scripts';
 import * as S from '../../src/whole/areas/people/live/session';
 import { beginWorkout, cuesFor, logSet, originalCues, skipMove, todays } from '../../src/whole/core/facts';
@@ -98,6 +99,7 @@ describe('its own words', () => {
   const f = sample(), plain = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, '').trim();
   const ids = [...new Set([...f.workouts.flatMap((w) => w.moves.map((m) => m.id)), ...f.sessions.flatMap((x) => x.moves.map((m) => m.id))])];
   test('every movement in the workouts has a whole walk-through', () => { for (const id of ids) expect([id, walkFor(f, id)?.length]).toEqual([id, originalCues(id).length + 2]); });
+  test('every movement in the library has one too, so a swap never loses it', () => { expect(movements.filter((m) => !walkFor(f, m.id)).map((m) => m.id)).toEqual([]); });
   test.each(Object.keys(scripts))('%s is said in whole sentences, never the cue read aloud', (id) => {
     const steps = walkFor(f, id)!; expect(Object.keys(scripts[id].lines).sort()).toEqual(originalCues(id).map((x) => x.text).sort());
     for (const { cue, words } of steps) { expect(words).toMatch(/^[A-Z].+[.?]$/); expect(words).not.toContain('—'); if (cue) { expect(plain(words).startsWith(plain(cue))).toBe(false); expect(words.split(' ').length).toBeGreaterThan(6); } }
