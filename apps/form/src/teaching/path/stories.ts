@@ -1,0 +1,9 @@
+// The ready-made moments, with a month of looking again that these screens can show.
+import { addDays, TODAY } from '../../whole/core/dates';
+import type { Facts } from '../../whole/core/types';
+import { keptIn, moments as shared, type NoteOf } from '../core/keep';
+import { lessons } from '../core/lessons';
+
+const ago = (days: number) => addDays(TODAY, -days), put = (f: Facts, patch: object): Facts => ({ ...f, areas: { ...f.areas, teaching: { ...keptIn(f), ...patch } } });
+const month: NoteOf[] = [{ lesson: 'sides', date: ago(29), answer: 'right' }, { lesson: 'ankles', date: ago(12), onRight: 'touch', onLeft: 'touch' }, { lesson: 'squat', date: ago(32), answer: 'yes' }, { lesson: 'hips', date: ago(38), answer: 'left' }, { lesson: 'ankles', date: ago(41), onRight: 'touch', onLeft: 'far' }, { lesson: 'effort-or-pain', date: ago(44), answer: 'work' }];
+export const moments: typeof shared = { ...shared, /** Ankles are known, hips are next. */ hips: (f) => put(shared.ankles(f), { done: [{ id: 'ankles', date: ago(1) }, { id: 'effort-or-pain', date: ago(2) }], notes: [{ lesson: 'ankles', date: ago(1), onRight: 'touch', onLeft: 'close' }] }), all: (f) => { const g = shared.all(f); return put(g, { done: lessons.map((l, i) => ({ id: l.id, date: ago(44 - i * 3) })).concat([{ id: 'ankles', date: ago(12) }]), notes: month }); } };

@@ -453,6 +453,7 @@
         "apps/form/tests/renderer/daylight-tally.test.tsx",
         "apps/form/tests/renderer/daylight-words.test.tsx",
         "apps/form/tests/renderer/teaching-poses.test.tsx",
+        "apps/form/tests/renderer/teaching-path.test.tsx",
         "apps/form/tests/renderer/today-schedule.test.tsx",
         "apps/form/tests/renderer/v3-verification-defects.test.tsx",
         "apps/form/tests/renderer/onboarding-why.test.tsx",
