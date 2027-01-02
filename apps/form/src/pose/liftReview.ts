@@ -14,7 +14,7 @@ import { levelled, steadyFrames } from './steady';
 import {
   BAR_CONFIDENCE_GATE, CLOSE_CALL, CLOSE_CALL_UNKNOWN_ROLL_DEG, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
   BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
-  DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
+  DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, EXTREME_MAX_GAP_S, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
   HEEL_RISE_WARN_SHARE_OF_SHIN, HIGH_CONFIDENCE_COVERAGE, HIGH_CONFIDENCE_JOINT, HINGE_ISSUE_FACTOR, HINGE_KNEE_TO_HIP_MAX,
   HIPS_FIRST_ASCENT_WINDOW, HIPS_FIRST_ISSUE_DEG, HIPS_FIRST_LOOKBACK_S, HIPS_FIRST_LEAN_INCREASE_DEG, LIFT_JOINT_GATE, LOCKOUT_ELBOW_MIN_DEG,
   LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG, LOCKOUT_KNEE_MIN_DEG, LOCKOUT_WINDOW_S, MAX_EDGE_FRAME_SHARE,
@@ -622,6 +622,14 @@ function hipsRiseFirst(frames: readonly PoseFrame[], rep: Rep, c: Chain): number
   return Math.max(0, Math.max(...early.map(lean)) - lean(early[0]!));
 }
 
+/** Whether the camera really saw these joints around a moment. If it lost them for longer, the true extreme may be in the gap. */
+function seenAround(frames: readonly PoseFrame[], joints: readonly Joint[], t: number): boolean {
+  const times = frames.filter(f => allSighted(f, joints) && joints.every(j => f.joints[j]!.source !== 'interpolated')).map(f => f.t);
+  const on = times.includes(t) ? [t] : [];
+  const edges = [times.filter(v => v < t).at(-1) ?? frames[0]!.t, ...on, times.find(v => v > t) ?? frames.at(-1)!.t];
+  return edges.every((v, i) => i === 0 || v - edges[i - 1]! <= EXTREME_MAX_GAP_S);
+}
+
 function measureRep(ctx: Ctx, rep: Rep): Measured {
   const { chain: c, exercise } = ctx;
   const family = SPECS[exercise].family;
@@ -653,12 +661,14 @@ function measureRep(ctx: Ctx, rep: Rep): Measured {
   if (family === 'squat' && lower.length) {
     const thigh = (f: PoseFrame) => angleAboveLevel(at(f, c.knee), at(f, c.hip));
     const deepest = lower.reduce((best, f) => (thigh(f) < thigh(best) ? f : best));
-    out.minKneeAngleDeg = Math.min(...lower.map(f => bend(f, c.hip, c.knee, c.ankle)));
     out.bottomT = deepest.t;
-    out.bottomThighAngleDeg = thigh(deepest);
-    out.bottomThighFromVerticalDeg = angleFromVertical(at(deepest, c.knee), at(deepest, c.hip));
-    out.bottomShinDeg = angleFromVertical(at(deepest, c.ankle), at(deepest, c.knee));
-    if (allSighted(deepest, [c.shoulder])) out.bottomTorsoLeanDeg = angleFromVertical(at(deepest, c.hip), at(deepest, c.shoulder));
+    if (seenAround(ctx.frames, [c.hip, c.knee], deepest.t)) {
+      out.minKneeAngleDeg = Math.min(...lower.map(f => bend(f, c.hip, c.knee, c.ankle)));
+      out.bottomThighAngleDeg = thigh(deepest);
+      out.bottomThighFromVerticalDeg = angleFromVertical(at(deepest, c.knee), at(deepest, c.hip));
+      out.bottomShinDeg = angleFromVertical(at(deepest, c.ankle), at(deepest, c.knee));
+      if (allSighted(deepest, [c.shoulder])) out.bottomTorsoLeanDeg = angleFromVertical(at(deepest, c.hip), at(deepest, c.shoulder));
+    }
   }
   if (exercise === 'squat' || exercise === 'deadlift') out.hipsRiseFirstDeg = hipsRiseFirst(ctx.frames, rep, c);
   if (family === 'hinge' && legs.length) {

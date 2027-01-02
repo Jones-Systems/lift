@@ -23,6 +23,11 @@ export const STEADY_LIMB_RANGE: readonly [number, number] = Object.freeze([0.6, 
 export const STEADY_MAX_BRIDGE_S = 0.3;
 /** A still estimate is high confidence when every joint it uses is at this level or more. */
 export const HIGH_CONFIDENCE_JOINT = 0.8;
+/**
+ * Longest time between real sightings around a rep's deepest point. Hiding the legs for this long on real films moved
+ * the depth by more than its own margin in about 1 rep in 12, and for one frame longer in 1 rep in 5.
+ */
+export const EXTREME_MAX_GAP_S = 0.14;
 /** A clip check needs its joints seen in at least this share of the frames of every rep. */
 export const REP_FRAME_COVERAGE_GATE = 0.7;
 /** A clip check is high confidence when coverage of every rep is at least this share. */
