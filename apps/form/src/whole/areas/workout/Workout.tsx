@@ -53,7 +53,7 @@ function Under({ live }: { live: Live }) {
   // A hold, or slow reps counted together. One clock for the screen, the coach and the person.
   // Asked out loud, the coach does these the way this screen does them. Each is left out while it makes no sense.
   const warm = warmNow(s, kept.skips), moving = !done && !warm && live.phase === 'move', asked = useRef({ log: () => {}, ready: () => {}, pace: () => {} }), spoken = { ...(moving && { log: () => asked.current.log() }), ...(!done && !moving && { ready: () => asked.current.ready() }), ...(moving && live.draft.reps && slowFor(m.id) && { pace: () => asked.current.pace() }) };
-  const coach = useLiveCoach(spoken), talk = useTalk(coach), { ending, close } = useEnding(coach), [hold, setHold] = useState<Count | null>(() => (kept.count ? { slot, kind: kept.count.kind, from: Date.now() - (LEAD + kept.count.secs) * 1000 } : null)), [timed, setTimed] = useState(''), [finished, setFinished] = useState(0);
+  const coach = useLiveCoach(spoken), talk = useTalk(coach), { ending, close, start } = useEnding(coach), [hold, setHold] = useState<Count | null>(() => (kept.count ? { slot, kind: kept.count.kind, from: Date.now() - (LEAD + kept.count.secs) * 1000 } : null)), [timed, setTimed] = useState(''), [finished, setFinished] = useState(0);
   const holdOn = hold?.slot === slot && live.phase === 'move' ? hold : null, pacing = holdOn?.kind === 'slow', calls = callSet(holdOn?.kind ?? 'hold', m.id, live.draft), at = holdOn ? countAt(holdOn, calls, Math.max(now, holdOn.from)) : null, ready = at?.ready ?? 0, left = at?.left ?? 0, full = !!at?.full;
   const started = !!kept.count; useEffect(() => { if (started) keep({ count: undefined }); }, [started, keep]);
   const voice = useRef(coach); voice.current = coach; const callsNow = useRef(calls); callsNow.current = calls;
@@ -82,7 +82,7 @@ function Under({ live }: { live: Live }) {
   const mode: StageMode = walk ? 'walk' : warm ? 'warm' : live.phase === 'rest' ? 'rest' : pacing ? 'pace' : holdOn ? 'hold' : why ? 'check' : 'cues';
   // Talking someone through a movement shows it to them too, so the set opens on its cues afterwards.
   const walking = !!walk; useEffect(() => { if (walking) set((f) => markSeen(f, m.key)); }, [walking, m.key, set]);
-  const walkMe = () => { setHold(null); if (!coach.on) coach.start(); coach.startWalk(m.id); };
+  const walkMe = () => { setHold(null); if (!coach.on) start(); coach.startWalk(m.id); };
   // By itself before the first set, only for someone who turned that on, and never again once they ended the talking.
   const told = `talked-${m.key}`, auto = s.prefs.spoken && mode === 'cues' && !live.set && showing && !held && !coach.ended && !live.seen.includes(told) && coach.canWalk(m.id), walkNow = useRef(walkMe); walkNow.current = walkMe;
   useEffect(() => { if (auto) { set((f) => markSeen(f, told)); walkNow.current(); } }, [auto, told, set]);
@@ -102,7 +102,7 @@ function Under({ live }: { live: Live }) {
       {level ? <View pointerEvents="none" aria-hidden style={[styles.level, { height: `${Math.min(1, level) * 100}%` }]} /> : null}
       <View style={styles.bar}>
         <Tap testID="pause" label={`Pause. ${clock(away - live.startedAt)} so far`} onPress={open} style={styles.clock}><View style={styles.pause}><View style={styles.pauseBar} /><View style={styles.pauseBar} /></View><Txt role="bodyStrong" digits>{clock(away - live.startedAt)}</Txt></Tap>
-        <View style={styles.barEnd}>{done ? null : <LiveButton coach={coach} />}
+        <View style={styles.barEnd}>{done ? null : <LiveButton coach={coach} onStart={start} />}
           <Button small kind="quiet" label="Change" spoken="Change this workout" testID="change" onPress={() => go('change')} style={styles.change} /><CoachButton small /></View>
       </View>
       <Trail live={live} />

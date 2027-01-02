@@ -87,10 +87,10 @@ export function WalkRail({ coach }: { coach: LiveCoach }) {
 export function PaceRail({ onStop }: { onStop: () => void }) { const styles = useStyles(); return <Tap testID="pace-stop" label="Stop counting" onPress={onStop} style={styles.round}><Icon name="x" /></Tap>; }
 
 /** In the top bar: starts live coaching, and once it is on, leads to everything about it. Near the end it shows the minutes left. */
-export function LiveButton({ coach }: { coach: LiveCoach }) {
+export function LiveButton({ coach, onStart }: { coach: LiveCoach; onStart: () => void }) {
   const { go } = useForm(), styles = useStyles(), { scale, narrow } = useLook(), minutes = Math.ceil(coach.secondsLeft / 60), few = narrow || scale > WORDY;
   if (coach.on) return <Tap testID="live-more" label={`Live coaching is on, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left. See what was said, or end it`} onPress={() => go('hands-free')} style={[styles.live, styles.liveOn]}>{minutes <= SOON ? null : <Icon name="volume-2" tone="onAction" box={size.iconSmall} />}{few && minutes > SOON ? null : <Txt role="bodyStrong" tone="onAction" digits numberOfLines={1}>{minutes <= SOON ? `${minutes} min` : 'Live'}</Txt>}</Tap>;
-  return few ? <Tap testID="live-start" label="Talk with your coach" onPress={coach.start} style={styles.live}><Icon name="mic" box={size.iconSmall} /></Tap> : <Button small kind="quiet" icon="mic" testID="live-start" label="Talk" spoken="Talk with your coach" onPress={coach.start} style={styles.live} />;
+  return few ? <Tap testID="live-start" label="Talk with your coach" onPress={onStart} style={styles.live}><Icon name="mic" box={size.iconSmall} /></Tap> : <Button small kind="quiet" icon="mic" testID="live-start" label="Talk" spoken="Talk with your coach" onPress={onStart} style={styles.live} />;
 }
 /** From this many minutes the time left shows. */
 const SOON = 5;
@@ -99,7 +99,7 @@ const SOON = 5;
 export function useEnding(coach: LiveCoach) {
   const [shut, setShut] = useState(false), { on, ended } = coach;
   useEffect(() => { setShut(false); if (on || ended !== 'asked') return undefined; const timer = setTimeout(() => setShut(true), sizes.band.says); return () => clearTimeout(timer); }, [on, ended]);
-  return { ending: !on && !!ended && !shut, close: () => setShut(true) };
+  return { ending: !on && !!ended && !shut, close: () => setShut(true), /** Asked again when it can't start, it says why again. */ start: () => { setShut(false); coach.start(); } };
 }
 
 const useStyles = makeStyles(({ c, short, narrow, roomy, scale }) => ({

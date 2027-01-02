@@ -116,7 +116,9 @@ describe('live coaching on the workout screen', () => {
   test('ready ends the warm-up', async () => {
     await open('workout', 'live-warm-up'); await hear('Ready'); expect(here('skip-warm-up')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy();
   });
-  test('when the hour is up the workout carries on, and its message can be put away', async () => { await open('workout', 'live-over'); expect(line()).toContain('carries on'); expect(here('live-talk')).toBeNull(); await tap('live-close'); expect(here('live-band')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy(); });
+  test('when the hour is up the workout carries on, and its message can be put away', async () => { await open('workout', 'live-over'); expect(line()).toContain('carries on'); expect(here('live-talk')).toBeNull(); await tap('live-close'); expect(here('live-band')).toBeNull(); expect(screen.getByTestId('log')).toBeTruthy();
+    for (const id of ['live-start', 'walk-start']) { await tap(id); expect(line()).toContain('carries on'); await tap('live-close'); expect(here('live-band')).toBeNull(); } });
+  test('ready ends a rest too', async () => { await open('workout', 'live-rest'); await hear('Ready'); expect(screen.getByTestId('stage-cues')).toBeTruthy(); });
   test('ends from its own sheet, and says the microphone is off', async () => { await open('workout', 'live-always'); await tap('live-more'); await tap('hands-end'); expect(line()).toContain('microphone'); expect(here('live-mute')).toBeNull(); });
   test('with no live coaching, a new movement talks by itself only for someone who asked for that', async () => { await open('workout', 'movement'); await wait(500); expect(here('live-band')).toBeNull(); await tap('change'); await tap('hands-row'); await tap('aloud'); await tap('sheet-close'); await wait(500); expect(screen.getByTestId('live-guide')).toBeTruthy(); });
 });
