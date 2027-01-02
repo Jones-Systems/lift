@@ -73,15 +73,16 @@ function Inside({ w, m, at, still, onGone }: { w: Workout; m: PlannedMove; at: n
 /** The rows of a planned workout, then what can change about the whole of it. */
 export function WorkoutRows({ w, picking, past, still, part, startOpen }: { w: Workout; picking: Picking; past?: boolean; still?: boolean; /** Opens with this ready. */ part?: 'move' | 'add' | null; startOpen?: string }) {
   const { s, change } = useForm(), styles = useStyles(), [row, setRow] = useState<string | null>(startOpen ?? null), [ask, setAsk] = useState<'move' | 'add' | null>(part ?? null), fixed = still || !!w.done, taken = w.moves.map((m) => m.id);
-  return <View>
-    {w.moves.map((m, i) => <MoveRow key={m.key} w={w} m={m} at={i} picking={picking} past={past} still={still} open={row === m.key} onOpen={() => setRow(row === m.key ? null : m.key)} />)}
-    {fixed ? null : <View style={styles.foot}>
-      <View style={styles.acts}><Act testID="add" icon="plus" label="Add" spoken="Add a movement" on={ask === 'add'} onPress={() => setAsk(ask === 'add' ? null : 'add')} /><Act testID="move" label="Another day" on={ask === 'move'} onPress={() => setAsk(ask === 'move' ? null : 'move')} />
-        {w.minutes > 20 ? <Act testID="shorter" label="Only 20 min" onPress={() => change(`${w.name} is now 20 minutes.`, (f) => shorten(f, w.id))} /> : null}</View>
-      <Unfold open={ask === 'add'}><View style={styles.ask}><Finder label="Add a movement" offers={goodToAdd(s, w.moves)} taken={taken} onPick={(id) => { setAsk(null); change(`${nameOf(id)} is in ${w.name}.`, (f) => addMove(f, w.id, id)); }} /></View></Unfold>
-      <Unfold open={ask === 'move'}><Days w={w} onDone={() => setAsk(null)} /></Unfold>
-    </View>}
+  const rows = w.moves.map((m, i) => <MoveRow key={m.key} w={w} m={m} at={i} picking={picking} past={past} still={still} open={row === m.key} onOpen={() => setRow(row === m.key ? null : m.key)} />);
+  if (fixed) return <View>{rows}</View>;
+  const whole = <View key="whole" style={styles.foot}>
+    <View style={styles.acts}><Act testID="add" icon="plus" label="Add" spoken="Add a movement" on={ask === 'add'} onPress={() => setAsk(ask === 'add' ? null : 'add')} /><Act testID="move" icon="calendar-days" label="Another day" on={ask === 'move'} onPress={() => setAsk(ask === 'move' ? null : 'move')} />
+      {w.minutes > 20 ? <Act testID="shorter" icon="timer" label="Only 20 min" onPress={() => change(`${w.name} is now 20 minutes.`, (f) => shorten(f, w.id))} /> : null}</View>
+    <Unfold open={ask === 'add'}><View style={styles.ask}><Finder label="Add a movement" offers={goodToAdd(s, w.moves)} taken={taken} onPick={(id) => { setAsk(null); change(`${nameOf(id)} is in ${w.name}.`, (f) => addMove(f, w.id, id)); }} /></View></Unfold>
+    <Unfold open={ask === 'move'}><Days w={w} onDone={() => setAsk(null)} /></Unfold>
   </View>;
+  // Opened to change the whole of it: that comes first, and the movements follow.
+  return <View>{part ? [whole, ...rows] : [...rows, whole]}</View>;
 }
 /** The next days as tall round marks. A day that has a workout changes places with this one. */
 function Days({ w, onDone }: { w: Workout; onDone: () => void }) {

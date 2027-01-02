@@ -11,26 +11,26 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { wash } from '../shared/tokens';
 import { PickBar, usePick } from './Bar';
 import { useGlance, useOpen } from './glance';
-import { Act, Big, Flat, Link, Steady, Unfold } from './parts';
+import { Act, Big, Flat, Link, Steady, Unfold, useLand } from './parts';
 import { WorkoutRows } from './Rows';
 import { gutter, sizes } from './tokens';
 
 export function Plan() {
-  const { s } = useForm(), { ask, send, floor } = useGlance(), styles = useStyles(), picking = usePick(), [open, setOpen] = useState<string | null>(null), [part, setPart] = useState<'move' | 'add' | null>(null), first = monday(TODAY);
-  useEffect(() => { if (ask?.kind !== 'day') return; const w = s.workouts.find((x) => x.id === ask.id); if (w) { setOpen(w.id); setPart(ask.part ?? null); } send(null); }, [ask, send, s.workouts]);
-  const week = (from: string) => Array.from({ length: 7 }, (_, i) => addDays(from, i)), toggle = (id: string) => { picking.close(); setPart(null); setOpen(open === id ? null : id); };
+  const { s } = useForm(), { ask, send, floor } = useGlance(), styles = useStyles(), picking = usePick(), [open, setOpen] = useState<string | null>(null), [part, setPart] = useState<'move' | 'add' | null>(null), [land, setLand] = useState<string | null>(null), first = monday(TODAY);
+  useEffect(() => { if (ask?.kind !== 'day') return; const w = s.workouts.find((x) => x.id === ask.id); if (w) { setLand(w.id); setOpen(w.id); setPart(ask.part ?? null); } send(null); }, [ask, send, s.workouts]);
+  const week = (from: string) => Array.from({ length: 7 }, (_, i) => addDays(from, i)), toggle = (id: string) => { picking.close(); setLand(null); setPart(null); setOpen(open === id ? null : id); };
   return <Flat testID="plan" floor={picking.pick ? floor : 0} foot={<PickBar picking={picking} />}>
     <View style={styles.main}>{[first, addDays(first, 7)].map((from, n) => { const days = week(from), of = s.workouts.filter((w) => days.includes(w.date)), done = of.filter((w) => w.done).length; return <View key={from} style={styles.week}>
       <View style={styles.head}><Big as={sizes.menu} accessibilityRole="header">{n ? 'Next week' : 'This week'}</Big><Txt tone="soft" digits>{n ? plural(of.length, 'workout') : `${done} of ${of.length} done`}</Txt></View>
-      {days.map((d) => { const w = workoutOn(s, d); return w ? <Day key={d} w={w} open={open === w.id} onOpen={() => toggle(w.id)}><WorkoutRows key={`${w.id}-${part}`} w={w} picking={picking} part={open === w.id ? part : null} still={s.profile.onHold} /></Day> : <Free key={d} date={d} open={open === d} onOpen={() => toggle(d)} onDone={() => setOpen(null)} />; })}
+      {days.map((d) => { const w = workoutOn(s, d); return w ? <Day key={d} w={w} land={land === w.id} open={open === w.id} onOpen={() => toggle(w.id)}><WorkoutRows key={`${w.id}-${part}`} w={w} picking={picking} part={open === w.id ? part : null} still={s.profile.onHold} /></Day> : <Free key={d} date={d} open={open === d} onOpen={() => toggle(d)} onDone={() => setOpen(null)} />; })}
     </View>; })}</View>
   </Flat>;
 }
 const When = ({ date, quiet }: { date: string; quiet?: boolean }) => { const styles = useStyles(), today = date === TODAY; return <View style={[styles.when, today && styles.now]}><Steady to={1.3}><Txt role="caption" tone="soft">{today ? 'Today' : shortDay(date)}</Txt><Txt role={quiet ? 'body' : 'button'} tone={quiet ? 'soft' : 'ink'} digits>{`${dateNumber(date)}`}</Txt></Steady></View>; };
 
-function Day({ w, open, onOpen, children }: { w: Workout; open: boolean; onOpen: () => void; children: ReactNode }) {
-  const { s } = useForm(), { start } = useWorkout(), go = useOpen(), styles = useStyles(), { roomy } = useLook(), today = w.date === TODAY, moves = w.moves.map((m, i) => (i ? nameOf(m.id).toLowerCase() : nameOf(m.id))).join(', ');
-  return <View testID={`day-${w.id}`} style={styles.day}>
+function Day({ w, land, open, onOpen, children }: { w: Workout; land: boolean; open: boolean; onOpen: () => void; children: ReactNode }) {
+  const row = useLand(land && open), { s } = useForm(), { start } = useWorkout(), go = useOpen(), styles = useStyles(), { roomy } = useLook(), today = w.date === TODAY, moves = w.moves.map((m, i) => (i ? nameOf(m.id).toLowerCase() : nameOf(m.id))).join(', ');
+  return <View ref={row} collapsable={false} testID={`day-${w.id}`} style={styles.day}>
     <Tap testID={`day-open-${w.id}`} open={open} label={`${longDay(w.date)}, ${shortDate(w.date)}. ${w.name}. ${w.done ? 'Done' : `${w.minutes} minutes`}. ${moves}`} onPress={onOpen} style={styles.line}><When date={w.date} />
       <View style={styles.grow}><Big as={sizes.name}>{w.name}</Big>{open ? <Txt tone="soft" digits>{[w.done ? 'Done' : `${w.minutes} min`, plural(countSets(w.moves), 'set'), w.time].filter(Boolean).join(', ')}</Txt> : <Txt role="meta" tone="soft">{roomy ? plural(w.moves.length, 'movement') : moves}</Txt>}</View>
       {w.done ? <View style={styles.tick}><Icon name="check" tone="onAction" box={size.iconSmall} /></View> : <Icon name={open ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} />}</Tap>

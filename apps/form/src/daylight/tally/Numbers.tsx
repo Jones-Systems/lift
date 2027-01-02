@@ -10,14 +10,14 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Columns, Line, Spark } from './charts';
 import { useGlance, useOpen } from './glance';
-import { Act, Band, Big, each, Flat, Link, Log, Num, Part, Sets, Steady, Unfold, Words } from './parts';
+import { Act, Band, Big, each, Flat, Link, Log, Num, Part, Sets, Steady, Unfold, useLand, Words } from './parts';
 import { byMovement, changed, columns, follows, since, weightsOf, whats, within, type Span, type Times, type What } from './sums';
 import { gutter, sizes } from './tokens';
 
 const spans = [{ id: 'week', label: 'This week' }, { id: 'month', label: '5 weeks' }, { id: 'all', label: 'All time' }] as const;
 export function Numbers() {
-  const { s, home } = useForm(), { ask, send } = useGlance(), styles = useStyles(), [what, setWhat] = useState<What>('weight'), [span, setSpan] = useState<Span>('month'), [picked, setPicked] = useState<number | null>(null), [move, setMove] = useState<string | null>(null), [past, setPast] = useState<string | null>(null);
-  useEffect(() => { if (ask?.kind === 'trend') { setSpan('all'); setMove(ask.id); } else if (ask?.kind === 'session') setPast(ask.id); else return; send(null); }, [ask, send]);
+  const { s, home } = useForm(), { ask, send } = useGlance(), styles = useStyles(), [what, setWhat] = useState<What>('weight'), [span, setSpan] = useState<Span>('month'), [picked, setPicked] = useState<number | null>(null), [move, setMove] = useState<string | null>(null), [past, setPast] = useState<string | null>(null), [land, setLand] = useState<string | null>(null);
+  useEffect(() => { if (ask?.kind === 'trend') { setSpan('all'); setMove(ask.id); } else if (ask?.kind === 'session') setPast(ask.id); else return; setLand(ask.id); send(null); }, [ask, send]);
   const units = s.profile.units, list = useMemo(() => columns(span, what, s.sessions, units), [span, what, s.sessions, units]), one = picked === null ? null : list[picked], total = one ? one.value : list.reduce((n, x) => n + x.value, 0);
   if (!s.sessions.length) return <Flat testID="progress"><View style={styles.main}><Big as={sizes.menu}>Your first workout starts this page</Big><Txt tone="soft">Every set you log shows up here, by movement and by day.</Txt><Button kind="quiet" label="Go to Today" onPress={() => home('today')} style={styles.left} /></View></Flat>;
   return <Flat testID="progress">
@@ -28,30 +28,31 @@ export function Numbers() {
       <Columns list={list} picked={picked} onPick={setPicked} say={(n) => `${n.toLocaleString('en-US')} ${whats[what].unit(n, units)}`} />
       <Words label="How far back" testID="span" options={spans} value={span} onChange={(x) => { setSpan(x); setPicked(null); }} />
     </View>
-    <Movements span={span} open={move} onOpen={setMove} />
-    <Band><BodyWeight /><PastWorkouts open={past} onOpen={setPast} /></Band>
+    <Movements span={span} open={move} onOpen={setMove} land={land} />
+    <Band><BodyWeight /><PastWorkouts open={past} onOpen={setPast} land={land} /></Band>
   </Flat>;
 }
 
 /* ---------------- every movement ---------------- */
 
 const SOME = 6;
-function Movements({ span, open, onOpen }: { span: Span; open: string | null; onOpen: (id: string | null) => void }) {
+function Movements({ span, open, onOpen, land }: { span: Span; open: string | null; onOpen: (id: string | null) => void; land: string | null }) {
   const { s, set } = useForm(), styles = useStyles(), [every, setEvery] = useState(false), [sort, setSort] = useState<'often' | 'name'>('often'), [order, setOrder] = useState(false), list = useMemo(() => byMovement(within(span, s.sessions)), [span, s.sessions]);
   const rank = (id: string) => { const at = s.favorites.indexOf(id); return at < 0 ? 99 : at; }, rows = [...list].sort((a, b) => rank(a.id) - rank(b.id) || (sort === 'name' ? nameOf(a.id).localeCompare(nameOf(b.id)) : 0)), stars = rows.filter((x) => s.favorites.includes(x.id)), shown = every || (open && rows.findIndex((x) => x.id === open) >= SOME) ? rows : rows.slice(0, SOME);
   const up = (id: string) => set((f) => { const at = f.favorites.indexOf(id), next = [...f.favorites]; if (at > 0) [next[at - 1], next[at]] = [next[at], next[at - 1]]; return { ...f, favorites: next }; });
   return <View style={styles.moves}>
     <View style={styles.head}><Big as={sizes.menu} accessibilityRole="header" style={styles.headTitle}>Every movement</Big>{stars.length > 1 ? <Link testID="order" label={order ? 'Done' : 'Order stars'} onPress={() => setOrder(!order)} /> : null}</View>
     <Words label="Sort by" testID="sort" options={[{ id: 'often', label: 'Most often' }, { id: 'name', label: 'A to Z' }]} value={sort} onChange={setSort} />
-    {shown.map((x) => <Movement key={x.id} id={x.id} times={x.times} star={s.favorites.includes(x.id)} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} onUp={order && rank(x.id) > 0 && rank(x.id) < 99 ? () => up(x.id) : undefined} />)}
+    {shown.map((x) => <Movement key={x.id} id={x.id} times={x.times} star={s.favorites.includes(x.id)} land={land === x.id} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} onUp={order && rank(x.id) > 0 && rank(x.id) < 99 ? () => up(x.id) : undefined} />)}
     {rows.length ? null : <Txt tone="soft">Nothing logged this week yet.</Txt>}
     {rows.length > SOME ? <Link testID="every-move" label={every ? 'Show fewer' : `All ${rows.length} movements`} onPress={() => setEvery(!every)} /> : null}
   </View>;
 }
-function Movement({ id, times, star, open, onOpen, onUp }: { id: string; times: Times; star: boolean; open: boolean; onOpen: () => void; onUp?: () => void }) {
+function Movement({ id, times, star, land, open, onOpen, onUp }: { id: string; land: boolean; times: Times; star: boolean; open: boolean; onOpen: () => void; onUp?: () => void }) {
   const { s, set } = useForm(), go = useOpen(), styles = useStyles(), { narrow, roomy } = useLook(), [all, setAll] = useState(false), units = s.profile.units, of = follows(times), diff = changed(id, times, units), loaded = times.some((t) => t.best.load), timed = times[0].best.secs !== undefined, name = nameOf(id), best = saySet(times[0].best, id, units);
   const say = (n: number) => (loaded ? sayLoad({ load: n }, id, units) || 'Body weight' : `${n} ${timed ? 'sec' : 'reps'}`), flip = () => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== id) : [...f.favorites, id] }));
-  return <View testID={`trend-${id}`}>
+  const row = useLand(land && open);
+  return <View ref={row} collapsable={false} testID={`trend-${id}`}>
     <View style={styles.rowWrap}><Tap testID={`trend-open-${id}`} open={open} label={`${name}${star ? ', starred' : ''}. Best set last time, ${best}. ${diff ? `${diff.text} since the first time` : ''}`} onPress={onOpen} style={[styles.row, roomy && styles.rowTall]}>
       <View style={[styles.who, roomy && styles.whoTall]}>{narrow ? null : <Pic id={id} box={sizes.picSmall} plain start={!open} />}<View style={styles.grow}><View style={styles.named}><Txt role="bodyStrong">{name}</Txt>{star ? <Icon name="star" tone="action" box={14} /> : null}</View><Txt role="meta" tone="soft" digits>{best}</Txt></View></View>
       <View style={styles.end}><Spark values={times.slice(0, 12).map(of).reverse()} /><View style={[styles.change, roomy && styles.changeTall]}><Steady to={1.4}><Txt role="bodyStrong" digits tone={diff?.up ? 'action' : 'soft'} style={styles.right}>{diff ? diff.text : 'Same'}</Txt></Steady></View></View></Tap>
@@ -75,13 +76,13 @@ function BodyWeight() {
     <Txt tone="soft" digits>{diff ? `${Math.abs(diff)} lb ${diff < 0 ? 'less' : 'more'} than ${shortDate(list.at(-1)!.date)}` : `The same as ${shortDate(list.at(-1)!.date)}`}</Txt>
   </Part>;
 }
-function PastWorkouts({ open, onOpen }: { open: string | null; onOpen: (id: string | null) => void }) {
+function PastWorkouts({ open, onOpen, land }: { land: string | null; open: string | null; onOpen: (id: string | null) => void }) {
   const { s } = useForm(), styles = useStyles(), [many, setMany] = useState(6), at = s.sessions.findIndex((x) => x.id === open), list = s.sessions.slice(0, Math.max(many, at + 1));
-  return <Part testID="past" title="Past workouts">{list.map((x) => <Past key={x.id} x={x} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} />)}{list.length < s.sessions.length ? <Link label="Show more" onPress={() => setMany(many + 10)} /> : null}<View style={styles.tail} /></Part>;
+  return <Part testID="past" title="Past workouts">{list.map((x) => <Past key={x.id} x={x} land={land === x.id} open={open === x.id} onOpen={() => onOpen(open === x.id ? null : x.id)} />)}{list.length < s.sessions.length ? <Link label="Show more" onPress={() => setMany(many + 10)} /> : null}<View style={styles.tail} /></Part>;
 }
-function Past({ x, open, onOpen }: { x: Session; open: boolean; onOpen: () => void }) {
-  const go = useOpen(), styles = useStyles(), lb = totalLifted(x.moves), ago = daysBetween(x.date, TODAY);
-  return <View testID={`past-${x.id}`}><Tap testID={`past-open-${x.id}`} open={open} label={`${x.name}, ${shortDate(x.date)}, ${x.minutes} minutes`} onPress={onOpen} style={styles.past}><View style={styles.grow}><Txt role="bodyStrong">{x.name}</Txt><Txt role="meta" tone="soft" digits>{[ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : shortDate(x.date), `${x.minutes} min`, plural(countSets(x.moves), 'set'), lb ? `${lb.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')}</Txt></View><Icon name={open ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /></Tap>
+function Past({ x, open, onOpen, land }: { land: boolean; x: Session; open: boolean; onOpen: () => void }) {
+  const row = useLand(land && open), go = useOpen(), styles = useStyles(), lb = totalLifted(x.moves), ago = daysBetween(x.date, TODAY);
+  return <View ref={row} collapsable={false} testID={`past-${x.id}`}><Tap testID={`past-open-${x.id}`} open={open} label={`${x.name}, ${shortDate(x.date)}, ${x.minutes} minutes`} onPress={onOpen} style={styles.past}><View style={styles.grow}><Txt role="bodyStrong">{x.name}</Txt><Txt role="meta" tone="soft" digits>{[ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : shortDate(x.date), `${x.minutes} min`, plural(countSets(x.moves), 'set'), lb ? `${lb.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')}</Txt></View><Icon name={open ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /></Tap>
     <Unfold open={open}><View style={styles.inside}>{x.moves.map((m, i) => <View key={`${m.id}-${i}`} style={styles.logs}><Txt role="bodyStrong">{`${nameOf(m.id)}${each(m.id) ? `, ${each(m.id)}` : ''}`}</Txt><Sets id={m.id} sets={m.sets} kinds="done" /></View>)}<Link testID="share" label="Share this workout" onPress={() => go('share', { id: x.id })} /></View></Unfold></View>;
 }
 const useStyles = makeStyles(({ narrow, roomy }) => ({
