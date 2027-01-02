@@ -6,7 +6,7 @@ import type { Muscle } from '../../movements/contract';
 import { movements } from '../../movements/data/movements';
 import { muscles } from '../../movements/data/muscles';
 import { addSpot, answerSpot, answerWord, ASK, comeBack, daysOff, dropSpot, due, easeLive, goAway, keptOf, letGo, lighten, long, newSpot, putAway, quietFor, settleLive, stepsBack, tomorrow, type Answer, type Pace } from '../../whole/areas/body/plan';
-import { signById, signsFor, strongest } from '../../whole/areas/body/signs';
+import { signById, signsFor, strongest, urgencyTitle } from '../../whole/areas/body/signs';
 import { spotLine } from '../../whole/areas/body/Spot';
 import { around, listed, type Line as Turned } from '../../whole/areas/body/Sore';
 import { FADES, insteadOf, leans, leftOutBy, limitIds, limits, limitWord, placeName, places, sayPlace, sided, soreSpots, titlePlace, yourPlace, type Place, type Side, type Spot } from '../../whole/core/care';
@@ -129,7 +129,7 @@ export function SpotPage({ p }: { p: Params }) {
   return <Board testID="spot" start="half" title={asks && !wait ? `How is ${mine} today?` : titlePlace(spot)} line={`${spotLine(spot)}. ${spot.since === TODAY ? '' : `Since ${longDay(spot.since)}, ${shortDate(spot.since)}.`}`.trim()}
     scene={look?.now ? { id: look.now.id, title: nameOf(look.now.id), line: look.now.id === look.was.id ? 'Lighter for now' : `For now, not ${nameOf(look.was.id).toLowerCase()}` } : { ...STAND, title: titlePlace(spot), face, near: true, marks: [{ place: spot.place, side: spot.side, on: true }] }}
     foot={wait ? <Button testID="been-seen" label="I’ve been seen" onPress={() => go('seen', { spot: spot.id })} /> : !asks ? <Button kind="quiet" testID="ask-again" label="It changed" onPress={() => setAgain(true)} /> : <Button testID="save-answer" label={said ? 'Save' : 'Pick how it is first'} disabled={!said} onPress={save} />}>
-    {wait ? <Part title={sign?.urgency === 'today' ? 'See someone today' : 'See someone about this'}>{sign ? <Steps tone="stop" of={sign.steps} /> : <Txt>{`You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Txt>}</Part>
+    {wait ? <Part title={sign ? urgencyTitle[sign.urgency] : 'See someone about this'}>{sign ? <Steps tone="stop" of={sign.steps} /> : <Txt>{`You told us ${mine} may be getting worse. Have a doctor or physical therapist look at it before you train it again.`}</Txt>}</Part>
       : asks ? <>{long(spot) ? <Note kind="care" icon="shield-check">{`Two weeks is long enough to ask. If ${mine} isn’t getting better, have a doctor or physical therapist look at it.`}</Note> : null}<Choices label="How it is">{list.map((x) => <Choice key={x} testID={`is-${x}`} title={answerWord[x]} sub={spot.feel === 'careful' && x === 'same' ? 'Keep it gentle there' : spot.feel === 'careful' && x === 'gone' ? 'Stop being careful with it' : subs[x]} on={said === x} onPress={() => setSaid(x)} />)}</Choices></>
       : <Txt tone="soft">{`We’ll ask again on ${longDay(spot.ask)}, ${shortDate(spot.ask)}.`}</Txt>}
     <Part title={spot.stage ? 'Coming back' : spot.feel === 'careful' ? 'What we don’t suggest' : 'What we’re leaving alone'}>

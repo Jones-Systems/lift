@@ -2,12 +2,14 @@
 import 'react-native-gesture-handler/jestSetup';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { Host } from '../../src/daylight/shared/Host';
+import { versions } from '../../src/daylight/versions';
 import { screens } from '../../src/whole/areas';
 import { localStop, type Warning } from '../../src/features/adaptive/safety';
 import { usual } from '../../src/whole/areas/body/numbers';
 import { putWeights, weightsOf } from '../../src/whole/core/weights';
 import { addSpot, answerSpot, comeBack, dropSpot, due, easeLive, goAway, keep, keptOf, lighten, newSpot, putAway, quietFor, seen, settle, settleLive } from '../../src/whole/areas/body/plan';
-import { signs, signsFor, strongest, topics, waitsFor, type Urgency } from '../../src/whole/areas/body/signs';
+import { signById, signs, signsFor, strongest, topics, urgencyTitle, waitsFor, type Urgency } from '../../src/whole/areas/body/signs';
 import { fits, leans, limitIds, places, soreSpots, spotsFrom } from '../../src/whole/core/care';
 import { addDays, daysBetween, TODAY } from '../../src/whole/core/dates';
 import { beginWorkout, endRest, logSet, swapMove, todays } from '../../src/whole/core/facts';
@@ -33,6 +35,20 @@ describe('warning signs', () => {
     for (const x of signs.filter((y) => y.urgency === 'now')) { expect(x.waits).toBe('all'); expect(x.steps.join(' ')).toContain('Call 911'); }
     for (const x of places) expect(signsFor(x).length).toBeGreaterThan(4);
   });
+  const first = (id: string) => signById(id)!.steps[0], rest = (id: string) => signById(id)!.steps.slice(1).join(' ');
+  test('swollen, hot or red: 911 with chills or shivering, and otherwise now', () => {
+    expect(signById('swollen')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /chills/, /shivering/, /chest pain/, /trouble breathing/]) expect(first('swollen')).toMatch(x);
+    for (const x of [/looked at now/, /fever/, /calf/, /emergency room/]) expect(rest('swollen')).toMatch(x);
+  });
+  test('numb, tingling or weak: 911 with weakness, suddenly or on one side, and now when it built up over days', () => {
+    expect(signById('numb')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /numb and weak/, /suddenly/, /one side/, /face or speech/]) expect(first('numb')).toMatch(x);
+    for (const x of [/get medical help now/, /over days/, /an arm, a hand or a leg/]) expect(rest('numb')).toMatch(x);
+  });
+  test('after a fall: 911 for the head, neck, back or hip, and now for any other pain', () => {
+    expect(signById('fall')).toMatchObject({ urgency: 'help', waits: 'all' }); for (const x of [/^Call 911/, /hit your head/, /neck, back or hip/]) expect(first('fall')).toMatch(x);
+    for (const x of [/Call 911 too/, /can’t put weight on it/, /out of shape/, /looked at now/]) expect(rest('fall')).toMatch(x);
+  });
+  test('none of the three says today, and every sign that needs help now makes everything wait', () => { for (const id of ['swollen', 'numb', 'fall']) expect(signById(id)!.steps.join(' ')).not.toMatch(/today|soon/i); for (const x of signs.filter((y) => y.urgency === 'now' || y.urgency === 'help')) expect([x.id, x.waits]).toEqual([x.id, 'all']); });
   test('say nothing about causes', () => { for (const x of [...signs.flatMap((y) => [y.name, ...y.steps]), ...topics.flatMap((y) => [y.name, y.sub])]) expect(x).not.toMatch(/strain|sprain|tear|arthritis|diagnos|—/i); });
 });
 
@@ -160,4 +176,24 @@ describe('health numbers', () => {
 describe('every moment has an address', () => {
   const mine = ['body', 'sore', 'spot', 'unwell', 'health', 'weigh', 'reads', 'safety', 'seen', 'limits', 'get-help'], all = mine.flatMap((name) => Object.keys(screens[name].states ?? { start: 1 }).map((state) => [name, state] as const));
   test.each(all)('%s, %s', async (name, state) => { await open(name, state); expect(screen.getByTestId('tab-today', hidden)).toBeTruthy(); });
+});
+
+describe('the headings, in the shared app and in every version', () => {
+  const own = { ...screens }, apps = ['shared', ...Object.keys(versions)];
+  afterEach(() => { Object.assign(screens, own); });
+  const show = async (app: string, at: string, p: Record<string, string> = {}, change = (f: Facts) => f) => {
+    const version = versions[app], start = () => { const s = launch(at, undefined, false, p); return { ...s, ...change(s) }; };
+    if (version) Object.assign(screens, version.screens); await render(version ? <Host version={version} start={start} /> : <WholeApp start={start} />);
+  };
+  const words = () => JSON.stringify(screen.toJSON());
+  test.each(apps)('%s: every sign is on the list, and no heading is empty', async (app) => {
+    await show(app, 'get-help'); for (const id of ['severe', 'numb', 'swollen', 'fall', 'sharp', 'worse', 'night']) expect(screen.getAllByTestId(`help-${id}`, hidden).length).toBeGreaterThan(0);
+    expect(words()).toMatch(/See someone soon/); expect(words()).not.toMatch(/See someone today/);
+  });
+  test.each(apps.flatMap((app) => ['swollen', 'fall', 'numb', 'sharp'].map((id) => [app, id] as const)))('%s: a spot with "%s" says how soon', async (app, id) => {
+    const spot = knee({ feel: 'wait', signs: [id] }); await show(app, 'spot', { spot: 'sample-knee' }, (f) => addSpot(f, spot)); expect(words().toLowerCase()).toContain(urgencyTitle[signById(id)!.urgency].toLowerCase()); expect(words()).not.toMatch(/see someone about/i);
+  });
+  test.each(apps.flatMap((app) => ['swollen', 'fall', 'numb'].map((id) => [app, id] as const)))('%s: picking "%s" leads to the Call button, with workouts put away', async (app, id) => {
+    await show(app, 'sore', { place: 'knee' }); await fireEvent.press(screen.getByTestId(`sign-${id}`)); await fireEvent.press(screen.getByTestId('sore-next')); expect(screen.getAllByTestId('help-now').length).toBeGreaterThan(0); expect(screen.getAllByTestId('call').length).toBeGreaterThan(0); expect(words()).toContain('Call 911 if');
+  });
 });

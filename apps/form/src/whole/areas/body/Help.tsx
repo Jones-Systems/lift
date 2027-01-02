@@ -20,7 +20,7 @@ function List() {
     <View style={styles.card}><Txt role="sectionTitle" tone="stop" accessibilityRole="header">Call 911 now for</Txt>
       <Stack gap="s8">{wholeBody.map((x) => <View key={x} style={styles.line}><Txt tone="stop" aria-hidden>•</Txt><Txt style={styles.grow}>{signById(x)!.name}</Txt></View>)}</Stack>
       <Call /><Button kind="quiet" testID="happening" label="This is happening to me" onPress={() => go('get-help', { sign: 'heart' })} /><Txt role="meta">Outside the US, call your local emergency number. Don’t drive yourself.</Txt></View>
-    {([['help', 'Get medical help right away'], ['today', 'See someone today'], ['soon', 'See someone soon']] as const).map(([of, title]) => <Section key={of} title={title}><Rows>{some(of).map((x) => <Row key={x.id} testID={`help-${x.id}`} title={of === 'help' && x.id === 'severe' ? 'Sudden or severe pain' : x.id === 'sharp' ? 'New, sharp pain' : x.name.replace('Wakes me', 'Pain that wakes you')} onPress={() => go('get-help', { sign: x.id })} />)}</Rows></Section>)}
+    {([['help', 'Get medical help right away'], ['today', 'See someone today'], ['soon', 'See someone soon']] as const).filter(([of]) => some(of).length).map(([of, title]) => <Section key={of} title={title}><Rows>{some(of).map((x) => <Row key={x.id} testID={`help-${x.id}`} title={of === 'help' && x.id === 'severe' ? 'Sudden or severe pain' : x.id === 'sharp' ? 'New, sharp pain' : x.name.replace('Wakes me', 'Pain that wakes you')} onPress={() => go('get-help', { sign: x.id })} />)}</Rows></Section>)}
     <Txt tone="soft">Form can’t tell you what’s wrong. It can leave things out until you know.</Txt>
   </Page>;
 }
