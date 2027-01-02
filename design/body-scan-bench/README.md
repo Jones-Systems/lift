@@ -6,6 +6,7 @@ truth. The numbers are in [RESULTS.md](RESULTS.md).
 See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring, and [Several readings](SEVERAL.md) for
 what repeat visits, moving arms and more arm positions add.
 See [One check by the person](ANCHOR.md) for what typed height costs and what a tape check adds.
+See [Views](VIEWS.md) for why a second angle, a knee raise or a seated photo did not clear the bar.
 
 ```sh
 ./run.sh <work folder>                       # original sets, camera only
