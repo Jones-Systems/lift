@@ -18,7 +18,7 @@ const inWeeks = (days: number) => ['four', 'five', 'six'][Math.max(0, Math.min(2
 export const COMPARE = 'The same checks, with today’s answers beside the new ones.';
 export function Agreed() {
   const { go, back, home, set } = useForm(), map = useMap(), marks = useMarks(map), styles = useStyles(), openLesson = useLesson(), { bottom } = useSpot(), { width } = useWindowDimensions(), { short } = useLook(), hand = useTurn(k.front - 20), date = map.again ?? againOn();
-  return <Sky testID="check-agreed" from="leafDeep" to="sun"><Top coach={false} onClose={() => home('today')} />
+  return <Sky testID="check-agreed" tone="plan"><Top coach={false} onClose={() => home('today')} />
     <ScrollView contentContainerStyle={{ paddingBottom: bottom }}>
       <Standing w={width} h={short ? k.standHighShort : k.standHigh} hand={hand} marks={marks} words={false} />
       <Arrive style={styles.body}>

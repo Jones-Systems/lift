@@ -14,7 +14,7 @@ export function callOf(f: Pick<Facts, 'areas' | 'profile'>, id: CheckId, side: S
   return { shoulders: 'Raise both arms', hips: `Lift your ${side} knee`, ankles: `${side === 'left' ? 'Left' : 'Right'} knee to the wall`, balance: `Stand on your ${side} leg`, chair: 'Stand up, sit down', pushup: 'Chest to the counter', side: standing(f) ? `Lean on your ${side} arm` : `Lie on your ${side} side` }[id];
 }
 /** "My left side is done", on the button. */
-export const doneOf = (id: CheckId, side: Side) => (id === 'shoulders' ? 'My arms are up' : id === 'pushup' ? 'I’m finished' : `I’ve tried my ${side} ${id === 'hips' || id === 'ankles' ? 'knee' : 'side'}`);
+export const doneOf = (id: CheckId, side: Side) => (id === 'shoulders' ? 'My arms are up' : id === 'pushup' || id === 'chair' ? 'I’m finished' : `I’ve tried my ${side} ${id === 'hips' || id === 'ankles' ? 'knee' : 'side'}`);
 export const NOT_YET = 'Not yet';
 export const has = (said?: Said) => said?.state === 'done';
 /** What a place says in a word or two, for one side. */

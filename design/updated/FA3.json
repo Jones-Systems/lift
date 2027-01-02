@@ -8,12 +8,12 @@
   "changes": [
     "One tall 3D person you can turn is the home of the check. Seven places on them are open, and each fills in with a word or two for your left and your right.",
     "Choosing a place moves closer and the person shows that check. The steps and answers come up from the bottom, and closing goes back to the whole person, now filled in there.",
-    "One a day is fine. There is one suggestion for what to try next, any number can turn into a plan, and places still open start easy.",
-    "Results are the same map: tap a place for what happened, what it changes and its lesson. The plan change is joined by a line to the place it came from.",
-    "Nothing changes until you agree. You can keep any one movement as it was, and Undo puts the whole plan back.",
-    "Stopping is fine at any step. What you did is kept, even one side of a check, and Today shows where to go on.",
+    "All seven checks are here on purpose, so this can be compared with the version that asks a short set. One a day is fine, and any number can turn into a plan.",
+    "Results are the same map. A place opens on where its exercise starts, then what happened. Each plan change is joined by a line to the place it came from.",
+    "Something hurts is in view while you move, one tap skips a check, and a warning sign puts all workouts away.",
+    "Nothing changes until you agree, and Undo puts the old plan back. Stopping keeps what you did, even one side of a check.",
     "Five weeks on, the earlier answer sits beside the new one in the same place.",
-    "Every result is a sample, the camera is a sample picture, the two body lengths are made up, the lessons are not made yet, and no trainer or clinician has checked the words or amounts."
+    "Every result is a sample, the camera is a sample picture that counts only chair stands, the two body lengths are made up, the lessons are not made yet, and no trainer or clinician has checked the words or amounts."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -29,16 +29,16 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-start"
     },
     {
-      "title": "When someone should see a doctor first",
-      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-start&state=hold"
-    },
-    {
       "title": "Before you start: feeling well",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-before"
     },
     {
       "title": "Before you start: steady",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-before&step=steady"
+    },
+    {
+      "title": "After a warning sign: everything waits",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=warned"
     },
     {
       "title": "Before you start: what hurts",
@@ -133,6 +133,10 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=answer&side=right"
     },
     {
+      "title": "Ankles: with your own tape measure",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=ankles&step=tape"
+    },
+    {
       "title": "Balance: what it is for",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=balance"
     },
@@ -169,8 +173,8 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=how"
     },
     {
-      "title": "Legs: counting",
-      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=count&n=14"
+      "title": "Legs: at your own pace",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=try"
     },
     {
       "title": "Legs: how many",
@@ -181,7 +185,7 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=camera&id=chair&step=answer"
     },
     {
-      "title": "Legs: hands and how hard",
+      "title": "Legs: hands, and how many more",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=chair&step=more"
     },
     {
@@ -199,6 +203,10 @@
     {
       "title": "Arms and chest: how many",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup&step=answer"
+    },
+    {
+      "title": "Arms and chest: how many more",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=pushup&step=more"
     },
     {
       "title": "Middle: what it is for",
@@ -233,7 +241,7 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=ready&id=side&step=easier"
     },
     {
-      "title": "It couldn't see me",
+      "title": "Couldn't see this one",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-do&state=camera&id=side&step=unseen"
     },
     {
@@ -253,11 +261,11 @@
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=limits"
     },
     {
-      "title": "The map, not steady today",
+      "title": "The map, for someone who has fallen or felt unsteady",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=unsteady"
     },
     {
-      "title": "Results: this is you today",
+      "title": "Results: where you start",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=done"
     },
     {
@@ -267,6 +275,10 @@
     {
       "title": "Results: ankles",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=done&place=ankles"
+    },
+    {
+      "title": "Results: ankles, measured with a tape",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=measured&place=ankles"
     },
     {
       "title": "Results: balance",
@@ -319,6 +331,14 @@
     {
       "title": "Two lengths: the offer",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done"
+    },
+    {
+      "title": "Two lengths: your height first",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=height"
+    },
+    {
+      "title": "Two lengths: marks on a wall, optional",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-scan&state=done&step=wall"
     },
     {
       "title": "Two lengths: step back, a sample",

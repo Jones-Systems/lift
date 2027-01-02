@@ -9,10 +9,10 @@ import type { CheckId, Side } from '../checks';
 import { k } from './tokens';
 
 export const STANDS = 'check-stands', CHAIR = 'check-chair', still = 0.03;
-/** One and the same person stands on the map and shows every check. Runs once, before anything is drawn. */
+/** One and the same person stands on the map and shows every check. Standing works no muscle, so none is colored in. Runs once, before anything is drawn. */
 export function stand() {
   for (const [id, from, picture] of [[STANDS, 'calf-raise', 'hip-hinge'], [CHAIR, 'sit-to-stand', 'sit-to-stand']] as const) {
-    clips[id] = clips[from]; movementById[id] = { ...movementById[from], id, name: id === STANDS ? 'Standing' : 'Up from a chair' };
+    clips[id] = clips[from]; movementById[id] = { ...movementById[from], id, name: id === STANDS ? 'Standing' : 'Up from a chair', ...(id === STANDS ? { main: [], also: [], steady: [] } : null) };
     if (stills[picture]) stills[id] = id === STANDS ? [stills[picture][1], stills[picture][1]] : stills[picture];
   }
 }

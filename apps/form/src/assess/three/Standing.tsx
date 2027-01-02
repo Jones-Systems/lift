@@ -9,10 +9,12 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Person } from '../../whole/person';
 import type { CheckId, Side } from '../checks';
 import { spotsAt, spread, STANDS, still, turnedAway } from './body';
+import { unsure } from '../tokens';
 import { k, sizes } from './tokens';
 import { downward, mapName, NOT_YET } from './words';
 
 export type Mark = { id: CheckId; /** Filled in, half filled, or open. */ is: 'open' | 'half' | 'full' | 'rest'; left?: string; right?: string; /** One answer for the whole place. */ one?: string; spoken: string };
+const UNSURE = 'Not sure';
 /** Which side of the screen carries the name. They take turns, so the words stay light on both sides. */
 const HOME: Record<CheckId, 'a' | 'b'> = { shoulders: 'a', pushup: 'b', side: 'a', hips: 'b', chair: 'a', ankles: 'b', balance: 'a' };
 /** Turns with a finger, or a half turn with a button. */
@@ -52,7 +54,7 @@ export function Standing({ w, h, hand, marks, zoom, near, aim, fresh, onPick, wo
     </Animated.View>
     {words ? <Animated.View pointerEvents={near ? 'none' : 'box-none'} style={[styles.fill, { opacity: fade }]}>
       <Svg pointerEvents="none" width={w} height={h} style={styles.fill}>{shown.map((id, i) => { const m = marks.find((x) => x.id === id)!, home = HOME[id], other = home === 'a' ? 'b' : 'a'; return [line(`${id}-${home}`, home, rows[i], at[id][sideOf(home)], m.is === 'open' || m.is === 'rest'), m.left !== undefined && m.is !== 'open' ? line(`${id}-${other}`, other, rows[i], at[id][sideOf(other)], m.is === 'rest') : null]; })}
-        {shown.flatMap((id) => { const m = marks.find((x) => x.id === id)!, home = sideOf(HOME[id]), ends: Side[] = m.left !== undefined ? ['left', 'right'] : [home]; return ends.filter((s) => s === home || m.is !== 'open').map((s) => { const [x, y] = at[id][s], full = m.is === 'full' || (m.is === 'half' && m[s] !== NOT_YET); return full ? [<Circle key={`${id}${s}h`} cx={x} cy={y} r={k.ring} fill={c.panel} fillOpacity={0.9} />, <Circle key={`${id}${s}`} cx={x} cy={y} r={k.dot} fill={c.action} />] : [<Circle key={`${id}${s}`} cx={x} cy={y} r={k.ring - 2} fill={c.panel} fillOpacity={0.94} stroke={m.is === 'rest' ? c.stageDeep : c.action} strokeOpacity={0.7} strokeWidth={k.line} />]; }); })}</Svg>
+        {shown.flatMap((id) => { const m = marks.find((x) => x.id === id)!, home = sideOf(HOME[id]), ends: Side[] = m.left !== undefined ? ['left', 'right'] : [home]; return ends.filter((s) => s === home || m.is !== 'open').map((s) => { const [x, y] = at[id][s], dashed = (m.one ?? m[s]) === UNSURE, full = !dashed && (m.is === 'full' || (m.is === 'half' && m[s] !== NOT_YET)); return full ? [<Circle key={`${id}${s}h`} cx={x} cy={y} r={k.ring} fill={c.panel} fillOpacity={0.9} />, <Circle key={`${id}${s}`} cx={x} cy={y} r={k.dot} fill={c.action} />] : dashed ? [<Circle key={`${id}${s}h`} cx={x} cy={y} r={k.ring} fill={c.panel} />, <Circle key={`${id}${s}`} cx={x} cy={y} r={k.ring - 3} fill="none" stroke={c.action} strokeDasharray={k.dash} strokeWidth={k.line} />] : [<Circle key={`${id}${s}`} cx={x} cy={y} r={k.ring - 2} fill={c.panel} fillOpacity={0.94} stroke={m.is === 'rest' ? c.stageDeep : c.action} strokeOpacity={0.7} strokeWidth={k.line} />]; }); })}</Svg>
       {fresh ? (['left', 'right'] as const).map((s) => <Animated.View key={s} pointerEvents="none" style={[styles.halo, { left: at[fresh][s][0] - k.halo, top: at[fresh][s][1] - k.halo, opacity: pop.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 0.7, 0] }), transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1.5] }) }] }]} />) : null}
       {heads ? <><Txt role="meta" tone="soft" maxFontSizeMultiplier={k.labelMost} style={[styles.head, { left: k.edge }]}>{`Your ${sideOf('a')}`}</Txt><Txt role="meta" tone="soft" maxFontSizeMultiplier={k.labelMost} style={[styles.head, { right: k.edge }]}>{`Your ${sideOf('b')}`}</Txt></> : null}
       {shown.map((id, i) => {
@@ -75,7 +77,7 @@ function CloseUp({ w, mark, at, away, zoom }: { w: number; mark?: Mark; at: Reco
   const side = (s: Side) => { const onLeft = (s === 'right') !== away, [x, y] = at[s], word = mark[s]; return { s, onLeft, x, y, word }; }, both = [side('right'), side('left')];
   return <Animated.View pointerEvents="none" style={[styles.fill, { opacity: zoom.interpolate({ inputRange: [0.6, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }]}>
     <Svg style={styles.fill} width={w} height="100%">{both.map(({ s, onLeft, x, y }) => [<Path key={`${s}l`} d={`M${onLeft ? k.edge + column * 0.5 : w - k.edge - column * 0.5} ${y}L${x} ${y}`} stroke={c.action} strokeOpacity={0.55} strokeWidth={k.line} />, <Circle key={`${s}h`} cx={x} cy={y} r={k.ring + 3} fill={c.panel} />, <Circle key={s} cx={x} cy={y} r={k.dot + 2} fill={c.action} />])}</Svg>
-    {both.map(({ s, onLeft, y, word }) => <View key={s} style={[styles.word, onLeft ? { left: k.edge } : [styles.end, { right: k.edge }], { top: y - k.closeUp }]}><View style={[styles.tag, !onLeft && styles.end, lift.low]}><Txt role="caption" tone="soft" maxFontSizeMultiplier={k.labelMost}>{`Your ${s}`}</Txt><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={k.labelMost} style={sizes.label}>{word}</Txt></View></View>)}
+    {both.map(({ s, onLeft, y, word }) => <View key={s} style={[styles.word, onLeft ? { left: k.edge } : [styles.end, { right: k.edge }], { top: y - k.closeUp }]}><View style={[styles.tag, word === UNSURE && unsure, !onLeft && styles.end, lift.low]}><Txt role="caption" tone="soft" maxFontSizeMultiplier={k.labelMost}>{`Your ${s}`}</Txt><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={k.labelMost} style={sizes.label}>{word}</Txt></View></View>)}
   </Animated.View>;
 }
 export function TurnButton({ hand, style }: { hand: UseTurn; style?: object }) { const away = turnedAway(useAngle(hand.turn)); return <View style={style}><IconButton icon="refresh-cw" testID="turn" label={away ? 'Turn to face you' : 'Turn to see the back'} onPress={hand.around} bare /></View>; }

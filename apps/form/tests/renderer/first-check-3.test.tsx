@@ -6,13 +6,14 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { checks } from '../../src/assess/checks';
 import { moments as shared, sampleSaid } from '../../src/assess/moments';
 import { three } from '../../src/assess/three';
-import { spotsAt, spread, turnedAway } from '../../src/assess/three/body';
+import { spotsAt, spread, STANDS, turnedAway } from '../../src/assess/three/body';
 import { wayOf } from '../../src/assess/three/Do';
 import { marksOf } from '../../src/assess/three/marks';
 import { k } from '../../src/assess/three/tokens';
 import { takeUp } from '../../src/assess/three/useMap';
 import { changesFor } from '../../src/assess/results';
 import { keptOf } from '../../src/assess/useCheck';
+import { movementById } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
 import { sample } from '../../src/whole/core/sample';
 import { launch, useForm } from '../../src/whole/core/store';
@@ -38,15 +39,16 @@ describe('every step has an address', () => {
     ['check-start', 'start', {}, 'door-check'], ['check-before', 'start', {}, 'well-yes'], ['check-before', 'start', { step: 'steady' }, 'steady-no'], ['check-before', 'start', { step: 'hurts' }, 'before-go'],
     ...['ready', 'part', 'half', 'done', 'unsure', 'unseen', 'hurt', 'unwell', 'none', 'limits', 'gentle', 'then'].map((m): [string, string, Record<string, string>, string] => ['check-map', m, {}, 'place-ankles']),
     ...checks.map((c): [string, string, Record<string, string>, string] => ['check-do', 'ready', { id: c.id }, 'do-how']),
-    ...['answer', 'more', 'after', 'where', 'ways', 'easier', 'camera'].map((step): [string, string, Record<string, string>, string] => ['check-do', 'ready', { id: 'chair', step }, 'check-do']),
-    ['check-list', 'unsure', {}, 'list-change'], ['check-change', 'done', {}, 'agree'], ['check-change', 'applied', {}, 'change-undo'], ['check-agreed', 'applied', {}, 'again'], ['check-again', 'applied', {}, 'again-5'], ...['ask', 'look', 'found', 'nothing'].map((step): [string, string, Record<string, string>, string] => ['check-scan', 'done', { step }, 'check-scan']),
+    ...['try', 'answer', 'more', 'after', 'where', 'ways', 'easier', 'camera', 'unseen'].map((step): [string, string, Record<string, string>, string] => ['check-do', 'ready', { id: 'chair', step }, 'check-do']),
+    ['check-do', 'ready', { id: 'ankles', step: 'tape' }, 'amount'], ['check-map', 'unsteady', {}, 'place-balance'], ['check-map', 'measured', {}, 'place-ankles'], ['check-map', 'warned', {}, 'check-held'],
+    ['check-list', 'unsure', {}, 'list-change'], ['check-change', 'done', {}, 'agree'], ['check-change', 'applied', {}, 'change-undo'], ['check-agreed', 'applied', {}, 'again'], ['check-again', 'applied', {}, 'again-5'], ...['ask', 'height', 'wall', 'look', 'found', 'nothing'].map((step): [string, string, Record<string, string>, string] => ['check-scan', 'done', { step }, 'check-scan']),
   ];
   test.each(steps)('%s, %s, %j', async (at, state, p, id) => { await open(at, state, p); expect(has(id)).toBe(true); expect(has('placeholder-screen')).toBe(false); });
 });
 
 describe('the way through', () => {
   test('from the two choices to a place that is filled in', async () => {
-    await open('check-start'); await through('door-check', 'well-yes', 'steady-yes', 'before-go'); expect(kept().ready).toBe(true);
+    await open('check-start'); await through('door-check', 'well-yes', 'steady-no', 'before-go'); expect(kept().ready).toBe(true);
     await through('place-shoulders', 'do-how', 'do-try', 'tried', 'answer-touch', 'answer-near', 'after-fine');
     expect(kept().said.shoulders).toEqual(sampleSaid.shoulders); expect(has('check-map')).toBe(true); expect(has('map-enough')).toBe(true);
   });
@@ -69,12 +71,30 @@ describe('the way through', () => {
     await open('check-do', 'camera', { id: 'side', step: 'try' }); await through('ways', 'way-unseen', 'unseen-leave'); expect(kept().said.side).toEqual({ state: 'unseen' });
   });
   test('feeling unwell ends it, before or after a check', async () => {
-    await open('check-before'); await press('sign-heart'); expect(kept().unwell).toBe(true); await cleanup();
+    await open('check-before'); await press('well-no'); expect(kept().unwell).toBe(true); expect(now.profile.onHold).toBe(false); await cleanup();
     await open('check-do', 'ready', { id: 'hips', step: 'after' }); await press('after-unwell'); expect(kept().unwell).toBe(true); expect(has('unwell')).toBe(true);
   });
-  test('someone who should see a doctor first is not offered the checks', async () => { await open('check-start', 'hold'); expect(has('door-check')).toBe(false); await press('hold-today'); expect(has('today-check')).toBe(false); });
+  test('a warning sign puts everything away, and nothing is offered after it', async () => {
+    await open('check-before'); await press('sign-heart'); expect(now.profile.onHold).toBe(true); expect(has('get-help')).toBe(true); await cleanup();
+    for (const at of ['check-start', 'check-before', 'check-map', 'check-do', 'check-list', 'check-change', 'check-agreed', 'check-scan']) { await open(at, 'warned'); expect(has('check-held')).toBe(true); expect(has(at)).toBe(false); await cleanup(); }
+    await open('check-map', 'warned'); await press('hold-today'); expect(has('today-check')).toBe(false);
+  });
+  test('the chair check has no clock, and asks how many more they could have done', async () => {
+    await open('check-do', 'ready', { id: 'chair', step: 'try' }); expect(has('start-count')).toBe(false); await through('tried', 'amount-up', 'answer-next'); expect(screen.getByText('How many more could you have done?')).toBeTruthy();
+    await through('hands-no', 'effort-okay', 'more-next', 'after-fine'); expect(kept().said.chair).toEqual({ state: 'done', count: 9, hands: false, effort: 'okay' });
+  });
+  test('a tape measure gives inches for both sides', async () => {
+    await open('check-do', 'ready', { id: 'ankles', step: 'answer' }); await through('tape', 'amount-up', 'answer-next', 'tried'); expect(has('amount')).toBe(true); await through('amount-down', 'answer-next', 'after-fine'); expect(kept().said.ankles).toEqual({ state: 'done', left: 5, right: 3 });
+  });
+  test('something hurts is in view while moving, and one tap skips', async () => {
+    for (const id of ['shoulders', 'hips', 'ankles', 'balance', 'chair', 'pushup', 'side']) { await open('check-do', 'ready', { id, step: 'try' }); expect(has('hurts')).toBe(true); expect(has('skip')).toBe(true); await cleanup(); }
+    await open('check-do', 'ready', { id: 'side', step: 'count' }); await press('hurts'); expect(has('where-other')).toBe(true); await press('step-back'); expect(has('start-count')).toBe(true); await press('skip'); expect(kept().said.side).toEqual({ state: 'skipped' });
+  });
+  test('a height comes before the picture', async () => { await open('check-scan', 'done'); await through('scan-yes', 'tall-up', 'scan-wall', 'marked-next', 'scan-take'); expect(kept().more).toMatchObject({ tall: 68, marked: 67, scan: 'found' }); });
+  test('the muscles at work are named in words too', async () => { await open('check-do', 'ready', { id: 'pushup' }); expect(screen.getByText('Works: chest')).toBeTruthy(); expect(screen.getByText('Helping: back arms and shoulders')).toBeTruthy(); });
+  test('the standing person works no muscle, so none is colored', () => { expect(movementById[STANDS].main).toEqual([]); expect(movementById[STANDS].also).toEqual([]); });
   test('someone not steady is never asked to stand on one leg', async () => {
-    await open('check-before', 'start', { step: 'steady' }); await through('steady-no', 'before-go', 'place-balance'); expect(has('place-again')).toBe(false); expect(has('check-do')).toBe(false);
+    await open('check-before', 'start', { step: 'steady' }); await through('steady-yes', 'before-go', 'place-balance'); expect(has('place-again')).toBe(false); expect(has('check-do')).toBe(false);
   });
 });
 
