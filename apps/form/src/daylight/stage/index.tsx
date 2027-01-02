@@ -11,13 +11,18 @@ import { BodyHub, Sore, SpotPage, Unwell } from './Care';
 import { Change, Pause } from './Change';
 import { Finish } from './Finish';
 import { Frame as Stage } from './Frame';
+import { CheckIn, CheckInLater, Clip, Felt1, Goal, Goals, OwnGoal, SortGoals } from './Goals';
 import { BodyWeight, Health, Reads, Weigh } from './Health';
+import { AlignCheck, Alignment, Article, Learn, Practice } from './Learn';
+import { Library, LibraryLevel, LibraryMuscle, LibrarySort } from './Library';
 import { LiveGuide, LiveLock, LiveMic } from './Live';
 import { More } from './More';
 import { Cues, Movement } from './Movement';
 import { Now } from './Now';
+import { AddWorkout, ChooseMovement, History, MovementsDone } from './Past';
 import { Progress, SessionPage, Trend } from './Progress';
 import { GetHelp, Limits, Safety, Seen } from './Safe';
+import { HomeScreen, Reminders, Snacks } from './Short';
 import { AddMove, DayPage, MoveDay, Week } from './Week';
 import { Workout } from './Workout';
 
@@ -32,6 +37,8 @@ const screens: Screens = {
   movement: { ...shared.movement, Component: Movement }, 'week-body': { ...shared['week-body'], Component: BodyWeek }, more: { ...shared.more, Component: More },
   ...wear({ weight: Weight, reps: Reps, seconds: Seconds, 'warm-up': WarmUp, 'hands-free': LiveMic, 'live-mic': LiveMic, 'live-guide': LiveGuide, 'live-lock': LiveLock }),
   ...wear({ body: BodyHub, sore: Sore, spot: SpotPage, unwell: Unwell, health: Health, weigh: Weigh, reads: Reads, 'body-weight': BodyWeight, safety: Safety, seen: Seen, limits: Limits, 'get-help': GetHelp }),
+  ...wear({ library: Library, 'library-muscle': LibraryMuscle, 'library-level': LibraryLevel, 'library-sort': LibrarySort, snacks: Snacks, reminders: Reminders, 'home-screen': HomeScreen, history: History, 'choose-movement': ChooseMovement, 'movements-done': MovementsDone, 'add-workout': AddWorkout }),
+  ...wear({ goals: Goals, goal: Goal, 'sort-goals': SortGoals, 'own-goal': OwnGoal, 'check-in': CheckIn, 'check-in-later': CheckInLater, felt: Felt1, clip: Clip, alignment: Alignment, 'align-check': AlignCheck, learn: Learn, article: Article, practice: Practice }),
 };
 const own = new Set(Object.keys(screens)), Frame = () => <Stage own={own} />;
 export const stage: Version = { name: 'On the mat', line: 'One person fills the screen and acts out whatever you look at, with everything else on a panel you pull up.', Frame, screens, standIns: [] };

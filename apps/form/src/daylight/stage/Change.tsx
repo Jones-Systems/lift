@@ -8,8 +8,8 @@ import type { Live, Params } from '../../whole/core/types';
 import { Button, Buttons, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space } from '../../whole/look';
 import { Board, Part } from './Board';
+import { Choose } from './Library';
 import { Line, Lines, SetDials } from './parts';
-import { Choose } from './Week';
 import { sizes } from './tokens';
 
 export function Change({ p }: { p: Params }) {

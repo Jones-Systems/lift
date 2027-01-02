@@ -3,7 +3,7 @@ export const k = {
   /** The stage's own row under the clock, always in view: Coach, pause, the way back to a workout. */ strip: 52, edge: 52, mini: 96, gap: 12, square: 24,
   /** Panel heights as a share of the screen. */ half: 0.57, lowMost: 96, step: 150, stepShort: 80, air: 10, side: 16, wide: 1.24, right: 76,
   /** How the words on the stage shrink as the panel comes up. */ say: { half: 0.76, full: 0.6 },
-  swipe: 52, flick: 0.45, moves: 300, quick: 160, away: 0.42, /** One person walks off, then the next walks on. */ off: 170, on: 280, aside: 0.3, /** Close to one place: how much larger, and how far across. */ near: 1.75, nearX: 0.62,
+  swipe: 52, flick: 0.45, moves: 300, quick: 160, away: 0.42, /** One person walks off, then the next walks on. */ off: 170, on: 280, aside: 0.3, /** Close to one place: how much larger, and how far across. */ near: 1.75, nearX: 0.72,
   figure: 56, cast: 68, figureSmall: 50, lineup: 72, day: 46, dayWide: 62, chart: 104, chartShort: 76, bars: 124, barsShort: 84,
 } as const;
 export const sizes = {

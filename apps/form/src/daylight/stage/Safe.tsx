@@ -10,14 +10,15 @@ import type { Facts, Params } from '../../whole/core/types';
 import { changeSpot, cleared, keep, keptOf, leaving, putAway, seen, settle, type Said } from '../../whole/areas/body/plan';
 import { signById, signs, topicById, topics, urgencyTitle, waitsFor, wholeBody, type Sign, type Urgency } from '../../whole/areas/body/signs';
 import { LIMITS } from '../../whole/first/why/model';
-import { Button, Buttons, Txt } from '../../whole/kit';
-import { size, useLook } from '../../whole/look';
+import { Button, Buttons, Tap, Txt } from '../../whole/kit';
+import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Choice, Choices, Doors, Say, Steps } from './bits';
 import { Board, Part } from './Board';
 import { Lineup, Words } from './parts';
 import type { Scene } from './scene';
+import { turnTo } from './tokens';
 
-const STAND = { id: 'calf-raise', pose: 'stands' as const }, SIT: Scene = { id: 'sit-to-stand', pose: 'settles', title: 'Sit down first' };
+const STAND = { id: 'calf-raise', pose: 'stands' as const, face: turnTo.front }, SIT: Scene = { id: 'sit-to-stand', pose: 'settles', title: 'Sit down first' };
 export function Safety() { const { s } = useForm(); return s.profile.onHold ? <Waiting /> : <Questions />; }
 function Questions() {
   const { s, go, back, set, change } = useForm(), kept = keptOf(s), [picked, setPicked] = useState<string[]>(kept.answers ?? []), [told, setTold] = useState<string[]>(kept.answers ?? []), [none, setNone] = useState(!kept.answers?.length), waits = waitsFor(picked, told), joint = picked.includes('joint') && !kept.answers?.includes('joint');
@@ -79,7 +80,7 @@ export function Limits() {
 
 /* ---------------- when to get help ---------------- */
 export function GetHelp({ p }: { p: Params }) { const sign = signById(p.sign); return sign ? <Act sign={sign} done={!!p.now} /> : <Signs />; }
-const Call = () => { const { say } = useForm(); return <Button kind="stop" testID="call" label="Call 911" onPress={() => say('This sample doesn’t place calls.')} />; };
+const Call = () => { const { say } = useForm(), styles = useStyles(); return <Tap testID="call" label="Call 911" onPress={() => say('This sample doesn’t place calls.')} style={styles.call}><Txt role="button" tone="onAction">Call 911</Txt></Tap>; };
 const nameFor = (x: Sign) => (x.id === 'severe' ? 'Sudden or severe pain' : x.id === 'sharp' ? 'New, sharp pain' : x.name.replace('Wakes me', 'Pain that wakes you'));
 function Signs() {
   const { go } = useForm(), some = (of: Urgency) => signs.filter((x) => x.urgency === of && !x.only);
@@ -97,3 +98,4 @@ function Act({ sign, done }: { sign: Sign; done: boolean }) {
     {held ? null : <Button kind="plain" label="All the signs" onPress={back} />}
   </Board>;
 }
+const useStyles = makeStyles(({ c }) => ({ call: { minHeight: size.button, borderRadius: size.button / 2, backgroundColor: c.stop, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s20 } }));

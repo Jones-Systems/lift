@@ -143,7 +143,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     <View style={[styles.light, { height: Math.round(H * 0.8) }]}><Glow sun y={0.52} /><Animated.View pointerEvents="none" style={[styles.fill, { opacity: warm }]}><Glow from="sun" to="glow" end="sun" sun y={0.52} /></Animated.View></View>
     <View {...pans.stage} style={[styles.fill, FREE]}><Pressable testID="stage" accessible={!!acts.current[seat]?.tap} accessibilityRole={acts.current[seat]?.tap ? 'button' : undefined} accessibilityLabel={acts.current[seat]?.tapLabel} onPress={touched} style={styles.fill} /></View>
     {scene ? <Animated.View pointerEvents="none" onLayout={(e) => { const { width: w, height: n } = e.nativeEvent.layout; setSay((old) => (Math.abs(old.h - n) < 1 && old.w === w ? old : { w, h: n })); }} accessibilityLiveRegion="polite" testID="stage-words"
-      style={[styles.say, { top: sayTop, width: sayWide, opacity: bar ? up.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) : 1, transform: [{ translateX: sayX }, { translateY: sayY }, { scale: sayScale }] }]}>
+      style={[styles.say, near ? styles.over : null, { top: sayTop, width: sayWide, opacity: bar ? up.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) : 1, transform: [{ translateX: sayX }, { translateY: sayY }, { scale: sayScale }] }]}>
       <Txt role={scene.number ? (short || roomy ? 'pageTitle' : 'stat') : short || roomy ? 'sectionTitle' : 'pageTitle'} digits={scene.number} numberOfLines={2} testID="stage-title" onLayout={(e) => { const n = e.nativeEvent.layout.height; if (n) setHead(n); }}>{scene.title}</Txt>
       {scene.line && !(roomy && short) ? <Animated.View style={{ opacity: h.interpolate({ inputRange: [low, low + (half - low) * 0.6], outputRange: [1, 0], extrapolate: 'clamp' }) }}><Txt role={short ? 'meta' : 'body'} tone="soft" numberOfLines={2}>{scene.line}</Txt></Animated.View> : null}
     </Animated.View> : null}
@@ -165,9 +165,9 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
       </Animated.View>
     </StageContext.Provider>
 
-    {scene ? <Animated.View pointerEvents="none" style={[styles.actor, { width: BW, height: BOX, opacity: !mine || (level === 'full' && !now?.square) ? up.interpolate({ inputRange: [0, 0.4], outputRange: [1, 0], extrapolate: 'clamp' }) : shown, transform: [{ translateX: Animated.add(follow((p) => p.x), slide) }, { translateY: follow((p) => p.y) }, { scale: follow((p) => p.scale) }] }]}>
+    {scene ? <Animated.View pointerEvents="none" style={[styles.clip, { height: near ? Animated.subtract(H, h) : H }]}><Animated.View style={[styles.actor, { width: BW, height: BOX, opacity: !mine || (level === 'full' && !now?.square) ? up.interpolate({ inputRange: [0, 0.4], outputRange: [1, 0], extrapolate: 'clamp' }) : shown, transform: [{ translateX: Animated.add(follow((p) => p.x), slide) }, { translateY: follow((p) => p.y) }, { scale: follow((p) => p.scale) }] }]}>
       <Actor scene={acting ?? scene} w={BW} h={BOX} turn={turn} pick={pick} playing={live?.pausedAt == null || !covered} />
-      {scene.marks?.length && cast === STANDS && level !== 'full' ? <Rings marks={scene.marks} w={BW} h={BOX} turn={turn} scale={places[level].scale} /> : null}</Animated.View> : null}
+      {scene.marks?.length && cast === STANDS && level !== 'full' ? <Rings marks={scene.marks} w={BW} h={BOX} turn={turn} scale={places[level].scale} /> : null}</Animated.View></Animated.View> : null}
     {level === 'full' && now?.square && scene ? <Tap testID="person-small" label={`Show ${scene.title} large`} onPress={smaller} style={[styles.squareTap, { top: top + k.edge }]}><View /></Tap> : null}
     {scene?.tag && level !== 'full' ? <Pointed scene={scene.tag} at={places[level]} w={W} wide={BW} box={BOX} /> : null}
 
@@ -198,7 +198,7 @@ function Pointed({ scene, at, w, wide: bw, box }: { scene: { part: keyof typeof 
 
 const useStyles = makeStyles(({ c }) => ({
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, grow: { flex: 1 }, light: { position: 'absolute', top: 0, left: 0, right: 0 },
-  say: { position: 'absolute', left: size.gutter, gap: space.s2 }, actor: { position: 'absolute', left: 0, top: 0 },
+  say: { position: 'absolute', left: size.gutter, gap: space.s2 }, actor: { position: 'absolute', left: 0, top: 0 }, clip: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' }, over: { zIndex: 1 },
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.panel, borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, overflow: 'hidden', ...lift.high }, plain: { backgroundColor: c.page }, edge: { height: k.edge, flexDirection: 'row' }, sheet: { backgroundColor: c.panel },
   borrowed: { paddingHorizontal: size.gutter, paddingBottom: space.s12 }, note: { position: 'absolute', left: size.gutter, right: size.gutter, bottom: BOTTOM + space.s8 },
   square: { position: 'absolute', left: size.gutter, top: k.edge, width: k.mini, height: k.mini, borderRadius: k.square, backgroundColor: c.stage }, squareTap: { position: 'absolute', left: size.gutter, width: k.mini, height: k.mini, borderRadius: k.square },

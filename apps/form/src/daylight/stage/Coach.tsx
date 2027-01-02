@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import { Animated, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
 import { answer, opening, type Answer, type Pick } from '../../whole/areas/people/coachTalk';
-import { longDay } from '../../whole/core/dates';
 import { nameOf, pause, sayMove, saySet, todays } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
 import { Button, Buttons, Chip, Chips, Field, IconButton, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { Board, Part } from './Board';
+import { sayOn } from './Past';
 import { Lineup, SetTable } from './parts';
 import { sizes } from './tokens';
 
@@ -35,7 +35,7 @@ export function Coach() {
     foot={talking ? <Hearing onDone={(text) => (text ? say(text) : setTalking(false))} /> : <View style={styles.row}><View style={styles.grow}><Field hideLabel label="Ask Coach" placeholder="Ask or change something" value={words} onChangeText={setWords} onSubmitEditing={() => say(words)} testID="coach-input" /></View>{words.trim() ? <IconButton icon="send" label="Send" testID="coach-send" onPress={() => say(words)} /> : <IconButton icon="mic" label="Talk" testID="coach-mic" onPress={() => setTalking(true)} />}</View>}>
     <View style={styles.say} accessibilityLiveRegion="polite"><Txt role={now.a?.stop !== 'now' && now.text.length > 90 ? 'body' : 'sectionTitle'} testID="coach-says">{now.text}</Txt>
       {now.a?.lines?.map((x) => <Txt key={x}>{x}</Txt>)}
-      {now.a?.logs?.map((log) => <Part key={`${log.name}${log.date}`} title={log.name}><Txt tone="soft">{longDay(log.date)}</Txt>{log.moves.map((x, i) => <SetTable key={`${x.id}${i}`} id={x.id} title={nameOf(x.id) === log.name ? '' : nameOf(x.id)} sets={x.sets} />)}</Part>)}
+      {now.a?.logs?.map((log) => <Part key={`${log.name}${log.date}`} title={log.name}><Txt tone="soft">{sayOn(log.date)}</Txt>{log.moves.map((x, i) => <SetTable key={`${x.id}${i}`} id={x.id} title={nameOf(x.id) === log.name ? '' : nameOf(x.id)} sets={x.sets} />)}</Part>)}
       {links.length ? <View style={styles.links}>{links.map((x) => <Button key={x.label} small kind={x.stop ? 'stop' : 'quiet'} label={x.label} testID={`coach-link-${x.to[0]}`} onPress={() => follow(x)} />)}</View> : null}
       {talking || !now.picks.length ? null : <Chips label="Answers">{now.picks.map((x) => <Chip key={x.say} label={x.label} onPress={() => say(x.say)} />)}</Chips>}</View>
     {changed && m ? <Part title={nameOf(m.id)}><SetTable id={m.id} title="Today" sets={m.sets} now={live!.set} /><Txt tone="soft">{`Set ${live!.set + 1} is now ${saySet(live!.draft, m.id, s.profile.units)}.`}</Txt></Part>

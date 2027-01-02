@@ -13,8 +13,9 @@ import { Flip, Say } from './bits';
 import { Board, Part } from './Board';
 import { Graph } from './Graph';
 import { Dial, Line, Lines, Words } from './parts';
+import { turnTo } from './tokens';
 
-const STAND = { id: 'calf-raise', pose: 'stands' as const }, allowed = (f: Pick<Facts, 'areas'>) => !!f.areas.account?.health, FEW = 5;
+const STAND = { id: 'calf-raise', pose: 'stands' as const, face: turnTo.front }, allowed = (f: Pick<Facts, 'areas'>) => !!f.areas.account?.health, FEW = 5;
 const when = (date: string) => (date === TODAY ? 'Today' : `${longDay(date)}, ${shortDate(date)}`);
 const spans = [{ id: '28', label: 'Month' }, { id: '365', label: 'Year' }, { id: '0', label: 'All' }] as const;
 

@@ -12,6 +12,7 @@ import { chart } from '../shared/tokens';
 import { Board, Part } from './Board';
 import { Graph } from './Graph';
 import { useWalk } from './Now';
+import { sayOn } from './Past';
 import { Line, Lines, Lineup, SetTable, Words } from './parts';
 import { k, sizes } from './tokens';
 
@@ -73,13 +74,13 @@ function Totals({ onBack }: { onBack: () => void }) {
 /** Past workouts, newest first. */
 function Past({ list }: { list?: Session[] }) {
   const { s, go } = useForm(), [all, setAll] = useState(false), from = list ?? s.sessions; if (!from.length) return null;
-  return <Part title="Past workouts"><Lines>{from.slice(0, all ? 40 : 4).map((x) => { const total = totalLifted(x.moves); return <Line key={x.id} testID={`past-${x.id}`} title={x.name} sub={[sayDay(x.date), plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} onPress={() => go('session', { id: x.id })} />; })}</Lines>{from.length > 4 ? <Button kind="quiet" testID="all-past" label={all ? 'Show fewer' : `All ${Math.min(40, from.length)}`} onPress={() => setAll(!all)} /> : null}</Part>;
+  return <Part title="Past workouts"><Lines>{from.slice(0, all ? 40 : 4).map((x) => { const total = totalLifted(x.moves); return <Line key={x.id} testID={`past-${x.id}`} title={x.name} sub={[sayOn(x.date), plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} onPress={() => go('session', { id: x.id })} />; })}</Lines>{from.length > 4 ? <Button kind="quiet" testID="all-past" label={all ? 'Show fewer' : `All ${Math.min(40, from.length)}`} onPress={() => setAll(!all)} /> : null}</Part>;
 }
 /** One past workout, done again on the stage and listed set by set. */
 export function SessionPage({ p }: { p: Params }) {
   const { s, go } = useForm(), x = s.sessions.find((y) => y.id === p.id), { at, pick, walk } = useWalk(x?.moves.length ?? 0), styles = useStyles(), m = x?.moves[at]; if (!x || !m) return <Board testID="session" title="Not here any more" />;
   const total = totalLifted(x.moves);
-  return <Board testID="session" start="half" title={x.name} line={[sayDay(x.date), plural(x.minutes, 'minute'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} scene={{ id: m.id, title: nameOf(m.id), line: `${at + 1} of ${x.moves.length}` }} acts={{ walk }} shelf={<Lineup label={`What you did on ${shortDate(x.date)}`} ids={x.moves.map((y) => y.id)} at={at} onPick={pick} />}
+  return <Board testID="session" start="half" title={x.name} line={[sayOn(x.date), plural(x.minutes, 'minute'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ')} scene={{ id: m.id, title: nameOf(m.id), line: `${at + 1} of ${x.moves.length}` }} acts={{ walk }} shelf={<Lineup label={`What you did on ${shortDate(x.date)}`} ids={x.moves.map((y) => y.id)} at={at} onPick={pick} />}
     foot={<Button kind="quiet" icon="share" testID="share" label="Share this workout" onPress={() => go('share', { id: x.id })} />}>
     {x.moves.map((y, i) => <Tap key={`${y.id}-${i}`} testID={`did-${i}`} label={`Show ${nameOf(y.id)}`} chosen={i === at} onPress={() => pick(i)} style={styles.did}><Txt role="sectionTitle" tone={i === at ? 'action' : 'ink'}>{nameOf(y.id)}</Txt><SetTable id={y.id} sets={y.sets} title={plural(y.sets.length, 'set')} /></Tap>)}
   </Board>;
