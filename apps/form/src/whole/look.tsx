@@ -67,7 +67,7 @@ type Styles<T> = { [K in keyof T]: ViewStyle | TextStyle | ImageStyle };
 export function makeStyles<T extends Styles<T>>(make: (look: Look) => T): () => T {
   const made = new Map<string, T>();
   return () => {
-    const look = useLook(), key = `${look.palette}|${look.scale}|${look.calm}|${look.short}|${look.narrow}`;
+    const look = useLook(), key = `${look.palette}|${look.scale}|${look.calm}|${look.short}|${look.width}`;
     let styles = made.get(key);
     if (!styles) { styles = StyleSheet.create(make(look) as never) as T; made.set(key, styles); }
     return styles;

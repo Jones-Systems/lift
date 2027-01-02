@@ -11,7 +11,7 @@ const body = (f: Facts, patch: Record<string, unknown>): Facts => ({ ...f, areas
 /** Workouts from today on. One that was missed stays as it was. */
 const coming = (f: Facts) => f.workouts.filter((w) => !w.done && w.date >= TODAY);
 /** Changes every workout still to come: the closest movement that suits them, or nothing when none does. A workout is never emptied. */
-function replan(f: Facts, goes: (id: string) => boolean): Facts {
+export function swapOut(f: Facts, goes: (id: string) => boolean): Facts {
   let next = f;
   for (const w of coming(f)) for (const m of w.moves.filter((x) => goes(x.id))) {
     const now = next.workouts.find((x) => x.id === w.id)!, to = insteadOf(next, m.id, now.moves.map((x) => x.id));
@@ -20,9 +20,9 @@ function replan(f: Facts, goes: (id: string) => boolean): Facts {
   return next;
 }
 /** Something they can't do: never offered again, and out of the plan. */
-export const leaveOut = (f: Facts, id: LimitId): Facts => replan({ ...f, profile: sayLimit(f.profile, id, 'cant') }, (x) => limits[id].out(movementById[x]));
+export const leaveOut = (f: Facts, id: LimitId): Facts => swapOut({ ...f, profile: sayLimit(f.profile, id, 'cant') }, (x) => limits[id].out(movementById[x]));
 /** One movement, out of the plan and no longer suggested. It stays theirs to choose. */
-export const takeOut = (f: Facts, id: string): Facts => replan(body(f, { leave: [...takenOut(f).filter((x) => x !== id), id] }), (x) => x === id);
+export const takeOut = (f: Facts, id: string): Facts => swapOut(body(f, { leave: [...takenOut(f).filter((x) => x !== id), id] }), (x) => x === id);
 
 const SOUNDS: [RegExp, LimitId][] = [
   [/over ?-?head|(over|above) (my|the|your) (head|shoulders?)/i, 'overhead'], [/\bbend|\bstoop|fold(ing)? forward|touch(ing)? my toes/i, 'bend'], [/\bkneel|on my knees/i, 'kneel'], [/\bfloor\b|\bground\b/i, 'floor'],

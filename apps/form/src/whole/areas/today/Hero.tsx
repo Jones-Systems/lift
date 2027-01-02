@@ -56,8 +56,8 @@ export function Quiet({ above, title, children, id }: { above: string; title: st
   return <View style={[styles.beside, styles.quiet]}>{id && !roomy ? <View style={styles.person}><Person id={id} /></View> : null}
     <View style={roomy ? undefined : styles.quietWords}><Txt role="bodyStrong" tone="action">{above}</Txt><Txt role="exerciseTitle" accessibilityRole="header">{title}</Txt>{typeof children === 'string' ? <Txt tone="soft">{children}</Txt> : children}</View></View>;
 }
-const useStyles = makeStyles(({ c, short, roomy, narrow }) => ({
-  hero: {}, beside: { justifyContent: 'center' }, fill: { flex: 1 }, person: { position: 'absolute', right: -size.gutter, top: 0, bottom: 0, ...sizes.person },
+const useStyles = makeStyles(({ c, short, roomy, narrow, scale }) => ({
+  hero: {}, beside: { justifyContent: 'center' }, fill: { flex: 1 }, person: { position: 'absolute', right: -size.gutter, top: 0, bottom: 0, ...(narrow && scale > 1.1 ? sizes.personSmall : sizes.person) },
   head: sizes.head, names: { ...sizes.words, marginTop: space.s4, marginLeft: -(narrow ? space.s8 : space.s12), ...(narrow && sizes.head) },
   name: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: narrow ? space.s8 : space.s12, ...sizes.name, ...(short && sizes.nameShort) }, nameOn: { backgroundColor: c.panel }, word: { flexShrink: 1 },
   sets: { ...sizes.sets, flexDirection: 'row', alignItems: 'center', gap: space.s4, alignSelf: 'flex-start' },
