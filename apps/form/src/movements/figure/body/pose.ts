@@ -51,7 +51,7 @@ export function createSolver(body: Body, id: string): Solver {
   const upright = !lying && !['back-lift', 'long-arm-back-lift', 'bird-dog', 'plank-leg-lift'].includes(id) && !(['L', 'R'] as const).some(S => ['floor', 'forearms'].includes(kindOf(id, S)));
   return pose => {
     const limbs: Record<Side, Limb> = { L: pose.left, R: pose.right };
-    const surface = pose.support && !['wall-sit', 'wall-push-up', 'sit-to-stand', 'single-leg-sit'].includes(id) && !/^check-(shoulders|ankles|balance|lean)/.test(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
+    const surface = pose.support && !['wall-sit', 'wall-push-up', 'sit-to-stand', 'single-leg-sit', 'check-chair'].includes(id) && !/^check-(shoulders|ankles|balance|lean)/.test(id) ? (pose.support.center[1] + pose.support.size[1] / 2) / SCALE : 0;
     let hips = point(pose.pelvis);
     const shoulders = scale(add(point(limbs.L.shoulder), point(limbs.R.shoulder)), 0.5);
     const slope = (to: Vec, from: Vec) => { const d = sub(to, from); return Math.atan2(d[2], d[1]) * 180 / Math.PI; };
