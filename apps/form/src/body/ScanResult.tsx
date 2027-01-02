@@ -35,7 +35,7 @@ type Props = {
   backToToday?: boolean;
 };
 
-export function ScanResult({ result, unit, save, createKey, current, onSaved, onRetake, onDone, backToToday }: Props) {
+export function ScanResult({ result, unit, save: saveScan, createKey, current, onSaved, onRetake, onDone, backToToday }: Props) {
   const [state, setState] = useState<SaveState>('idle');
   // One explicit Save is one command: a retry after an unknown result repeats the same key and payload.
   const attempt = useRef<{ input: BodyScanSaveInput; key: string } | null>(null);
@@ -55,7 +55,8 @@ export function ScanResult({ result, unit, save, createKey, current, onSaved, on
     );
   }
 
-  const ranges = savedRanges(result);
+  const ranges = result.status === 'leg_only' ? null : savedRanges(result);
+  const save = result.status === 'leg_only' ? null : saveScan;
   const saveable = !!save && result.source === 'vision';
   function persist() {
     if (!save || (state !== 'idle' && state !== 'failed') || !current()) return;
@@ -107,14 +108,14 @@ export function ScanResult({ result, unit, save, createKey, current, onSaved, on
 
 /** The lengths when the scan has any, otherwise the camera ratios. */
 export function ScanRows({ ranges, lengths, unit }: {
-  ranges: Readonly<Record<ScanRatioId, SavedRange>>; lengths?: SavedLengths; unit: HeightUnit;
+  ranges: Readonly<Record<ScanRatioId, SavedRange>> | null; lengths?: SavedLengths; unit: HeightUnit;
 }) {
-  if (!lengths) return <ProportionRows ranges={ranges} />;
+  if (!lengths) return ranges && <ProportionRows ranges={ranges} />;
   // Whole inches rather than feet, as on a tape measure.
   const [perUnit, name] = unit === 'ft-in' ? [CM_PER_IN, 'in'] : [1, 'cm'];
   const rows = SHOWN_LENGTHS.flatMap(([id, label]) => {
     const length = lengths[id];
-    if (!length) return [];
+    if (!length) return ranges === null && id === 'armSpan' ? [{ id, label, value: 'Not measured' }] : [];
     const { cm, low, high } = usedLength(id, length, lengths.heightCm);
     return [{ id, label, value: `about ${Math.round(cm / perUnit)} ${name} (${Math.floor(low / perUnit)}–${Math.ceil(high / perUnit)})` }];
   });

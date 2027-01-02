@@ -5374,7 +5374,8 @@
         "Check your photo > Use these photos"
       ],
       "states": [
-        "default"
+        "default",
+        "hip to ankle only, with arm span marked Not measured and no Save option after timer or manual capture"
       ],
       "variants": {
         "appMode": "n/a",
