@@ -6,7 +6,7 @@ import { CheckMark, Icon, OpenMatArt } from './art';
 import { useCapture } from './capture';
 import { fixtures } from './generatedfixtures';
 import { MetaLine, PlainAction, PrimaryAction, Txt } from './primitives';
-import { L, t, tabular, typeStyles, useEssentialOutline, useTextScale } from './theme';
+import { L, t, tabular, useTypeStyle, useEssentialOutline, useTextScale } from './theme';
 
 export type Move = (typeof fixtures.moves)[number];
 export type Day = (typeof fixtures.days)[number];
@@ -267,6 +267,7 @@ export function Composer({ value, onChange, onSend, focused, editable = true, on
 }) {
   const tooLong = !!forceError || value.length > COMPOSER_LIMIT;
   const blocked = value.trim() === '' || tooLong;
+  const inputType = useTypeStyle('body');
   const inputCapture = useCapture(register ? 'a-coach-input' : undefined);
   const sendCapture = useCapture(register ? 'a-coach-send' : undefined);
   const outline = useEssentialOutline();
@@ -288,7 +289,7 @@ export function Composer({ value, onChange, onSend, focused, editable = true, on
         onFocus={onFocus}
         onBlur={onBlur}
         scrollEnabled
-        style={[typeStyles.body, s.composerInput]}
+        style={[inputType, s.composerInput]}
       />
       <Pressable ref={sendCapture} testID={register ? 'a-coach-send' : undefined} accessibilityRole="button" accessibilityLabel="Send message"
         accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onSend} style={[s.send, blocked && s.sendDisabled]}>

@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../../App';
 import type { Account, Plan } from '../../src/api/domain';
@@ -11,20 +11,25 @@ import { FormTransport } from '../../src/api/transport';
 import type { FormRuntime } from '../../src/FormRuntime';
 
 // The real App, runtime and shell render; only the transport is synthetic.
+let mockCrash = false;
+let mockFontFailure = false;
 let mockResources: FormResources | undefined;
 jest.mock('../../src/FormRuntime', () => {
   const actual = jest.requireActual<typeof import('../../src/FormRuntime')>('../../src/FormRuntime');
-  return { ...actual, FormRuntime: (props: React.ComponentProps<typeof FormRuntime>) => <actual.FormRuntime {...props} resources={mockResources} /> };
+  return { ...actual, FormRuntime: (props: React.ComponentProps<typeof FormRuntime>) => {
+    if (mockCrash) throw new Error('Synthetic internal diagnostic');
+    return <actual.FormRuntime {...props} resources={mockResources} />;
+  } };
 });
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
-jest.mock('../../src/fonts', () => ({ useFormFonts: () => true }));
+jest.mock('expo-font', () => ({ useFonts: () => mockFontFailure ? [false, new Error('Font unavailable')] : [true, null] }));
 
 const buildSwitch = process.env.EXPO_PUBLIC_FORM_NEW_PLAN;
 const setSwitch = (value: string | undefined) => {
   if (value === undefined) delete process.env.EXPO_PUBLIC_FORM_NEW_PLAN; else process.env.EXPO_PUBLIC_FORM_NEW_PLAN = value;
 };
 beforeEach(() => setSwitch('1'));
-afterEach(async () => { await cleanup(); mockResources = undefined; setSwitch(buildSwitch); });
+afterEach(async () => { await cleanup(); mockCrash = mockFontFailure = false; mockResources = undefined; setSwitch(buildSwitch); });
 
 const origin = 'https://form.renderer.invalid', at = '2026-01-02T12:00:00.000Z';
 const planNamed = (id: string, name: string, updatedAt = at): Plan => ({ id, name, minutes: 30, revision: 1, archived: false, createdAt: at, updatedAt,
@@ -73,6 +78,7 @@ async function openApp(backend: ReturnType<typeof server>) {
       case 'GET /v1/entitlements': return json({ accountId: 'person', grants: [], active: [] });
       case 'GET /v1/plans': return json({ items: backend.plans });
       case 'GET /v1/exercises': return json({ items: [{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }] });
+      case 'GET /v1/workout-sessions/active': return json({ session: null });
       case 'GET /v1/history': return json({ items: [], nextBefore: null });
       case 'GET /v1/stats': return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
         units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
@@ -91,7 +97,7 @@ async function openApp(backend: ReturnType<typeof server>) {
   };
   mockResources = bind(new FormResources(api));
   await render(<App />);
-  await screen.findByTestId('screen-today');
+  await screen.findByTestId(mockCrash ? 'screen-recovery' : 'screen-today');
   await settle();
 }
 const openReview = async (backend: ReturnType<typeof server>) => { await openApp(backend); await press('a-entry-context-review'); };
@@ -302,4 +308,22 @@ test('VoiceOver hears that the plan is saved', async () => {
   await press('a-context-confirm');
   expect(say.mock.calls.filter(([text]) => text === 'Your plan is saved')).toHaveLength(1);
   say.mockRestore();
+});
+
+test('a font load error opens the actual app with system text', async () => {
+  mockFontFailure = true;
+  await openApp(server());
+  const title = screen.getByTestId('a-today-title');
+  expect(StyleSheet.flatten(title.props.style).fontFamily).toBeUndefined();
+  expect(StyleSheet.flatten(title.props.style).fontWeight).toBe(700);
+});
+
+test('a render error at the runtime root offers a clean retry without exposing details', async () => {
+  mockCrash = true;
+  await openApp(server());
+  expect(screen.queryByText(/Synthetic internal diagnostic/)).toBeNull();
+  mockCrash = false;
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByTestId('a-today-title')).toBeTruthy();
+  expect(screen.queryByTestId('screen-recovery')).toBeNull();
 });

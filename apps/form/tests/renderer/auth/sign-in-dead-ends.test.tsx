@@ -7,13 +7,15 @@ import { FormTransport } from '../../../src/api/transport';
 import { AuthFlow } from '../../../src/features/auth/AuthFlow';
 import type { PhoneChallenge } from '../../../src/features/contract';
 import { ApiError } from '../../../src/api/client';
+import { errorCopy } from '../../../src/features/shared/copy';
 
+let mockAppleAvailable = true;
 jest.mock('expo-apple-authentication', () => ({
-  isAvailableAsync: async () => true, AppleAuthenticationButton: 'AppleAuthenticationButton',
+  isAvailableAsync: async () => mockAppleAvailable, AppleAuthenticationButton: 'AppleAuthenticationButton',
   AppleAuthenticationButtonType: { SIGN_IN: 0 }, AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 },
 }));
 
-afterEach(async () => { await cleanup(); });
+afterEach(async () => { await cleanup(); mockAppleAvailable = true; });
 
 const email = 'invited@example.invalid', password = 'synthetic-pass-phrase';
 const json = (value: unknown, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers });
@@ -179,4 +181,87 @@ test('closing the Facebook sheet returns to a usable sign-in page without an err
   await settle(() => attempts[2].resolve());
   expect(screen.queryByTestId('a-signin-error')).toBeNull();
   expect(onAuthenticated).toHaveBeenCalledTimes(1);
+});
+
+test('only usable choices are named on sign-in, and offline retry stays available without build diagnostics', async () => {
+  const retry = jest.fn(), props = { resources: new FormResources(server().api), notice: null,
+    onAuthenticated: jest.fn(), onRetryCapabilities: retry };
+  const view = await render(<AuthFlow {...props} capabilities={capabilities} />);
+  expect(screen.getByRole('button', { name: 'Continue with email' })).toBeTruthy();
+  expect(screen.queryByText(/Apple|Google|Facebook|phone sign-in/)).toBeNull();
+  await view.rerender(<AuthFlow {...props} capabilities={null} />);
+  expect(screen.queryByText(/Apple|Google|Facebook|phone sign-in|training service|Tailscale/i)).toBeNull();
+  await press('Try again');
+  expect(retry).toHaveBeenCalledTimes(1);
+  await press('Continue with email');
+  expect(screen.getByTestId('screen-email')).toBeTruthy();
+});
+
+test('only usable choices appear when the device cannot offer Apple or the server status is unknown', async () => {
+  mockAppleAvailable = false;
+  const props = { resources: new FormResources(server().api), identity: { apple: async () => {} }, notice: null,
+    onAuthenticated: jest.fn(), onRetryCapabilities: jest.fn() };
+  const available = (status: string) => ({ authentication: { ...capabilities.authentication, apple: { status } } } as Capabilities);
+  const view = await render(<AuthFlow {...props} capabilities={available('verified')} />);
+  expect(screen.queryByTestId('a-signin-apple')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Continue with email' })).toBeTruthy();
+  mockAppleAvailable = true;
+  await view.rerender(<AuthFlow {...props} capabilities={available('future')} />);
+  expect(screen.queryByTestId('a-signin-apple')).toBeNull();
+  await view.rerender(<AuthFlow {...props} capabilities={available('verified')} />);
+  expect(await screen.findByTestId('a-signin-apple')).toBeTruthy();
+});
+
+/** An account server that refuses every request with the code as its only wording. */
+const refusing = (code: string, status = 422) => new FormTransport('https://form.renderer.invalid',
+  { load: async () => null, save: async () => {}, clear: async () => {} }, async () => json({ error: { code, message: code } }, status));
+const emailCapabilities = (authentication: object) => ({ authentication: { ...capabilities.authentication, ...authentication } }) as unknown as Capabilities;
+
+async function openEmail(api: FormTransport, create: boolean) {
+  const onAuthenticated = jest.fn();
+  await render(<AuthFlow resources={new FormResources(api)} notice={null} onAuthenticated={onAuthenticated} onRetryCapabilities={jest.fn()}
+    capabilities={emailCapabilities({ phone: { status: 'unconfigured' } })} />);
+  await press('Continue with email');
+  if (create) { await press('Create an account'); await fill('a-name-field', 'Synthetic'); }
+  await fill('a-password-field', password);
+  return onAuthenticated;
+}
+
+test.each<[string, boolean]>([['sign-in', false], ['sign-up', true]])('%s with an incomplete email explains it at the email field', async (_, create) => {
+  const onAuthenticated = await openEmail(refusing('invalid_request'), create);
+  await fill('a-email-field', 'invited@');
+  await press(create ? 'Create account' : 'Sign in');
+  const guidance = 'Enter a full email address, like name@example.com.';
+  expect(within(screen.getByTestId('a-email-field-error')).getByText(guidance)).toBeTruthy();
+  expect(screen.queryByText(/invalid_request/)).toBeNull();
+  expect(screen.queryByTestId('a-email-error')).toBeNull();
+  expect(onAuthenticated).not.toHaveBeenCalled();
+  await fill('a-email-field', email);
+  expect(screen.queryByText(guidance)).toBeNull();
+});
+
+test.each<[string, boolean]>([['sign-in', false], ['sign-up', true]])('%s never shows a code the app doesn’t know', async (_, create) => {
+  await openEmail(refusing('a_refusal_added_later', 409), create);
+  await fill('a-email-field', email);
+  await press(create ? 'Create account' : 'Sign in');
+  expect(within(screen.getByTestId('a-email-error')).getByText('That didn’t work. Try again.')).toBeTruthy();
+  expect(screen.queryByText(/a_refusal_added_later/)).toBeNull();
+});
+
+test('password recovery needs a full email and never shows a code', async () => {
+  await render(<AuthFlow resources={new FormResources(refusing('invalid_request'))} notice={null} onAuthenticated={jest.fn()} onRetryCapabilities={jest.fn()}
+    capabilities={emailCapabilities({ phone: { status: 'unconfigured' }, emailPassword: { ...capabilities.authentication.emailPassword, passwordRecovery: 'verified' } })} />);
+  await press('Continue with email');
+  await press('Forgot password?');
+  await fill('a-reset-email-field', 'invited@');
+  expect(screen.getByRole('button', { name: 'Email me a code', disabled: true })).toBeTruthy();
+  await fill('a-reset-email-field', email);
+  await press('Email me a code');
+  expect(within(screen.getByTestId('a-reset-notice')).getByText(/Check your details and try again/)).toBeTruthy();
+  expect(screen.queryByText(/invalid_request/)).toBeNull();
+});
+
+test.each(['a_refusal_added_later', 'invalid-request', 'request.refused', ''])('the shared error wording never repeats the bare code "%s"', code => {
+  for (const known of [code, 'invalid_response']) expect(errorCopy(new ApiError(422, known, code))).toBe('That didn’t work. Try again.');
+  expect(errorCopy(new ApiError(422, code, 'Choose a later date.'))).toBe('Choose a later date.');
 });

@@ -1,7 +1,7 @@
 // sign-in, email and phone (form-onboarding v1). Providers appear only when the server reports them configured
 // AND a client port exists; nothing is simulated. Every success comes from a stored server session.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Keyboard, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
 import { ApiError } from '../../api/client';
 import { phoneChallengeEnd } from '../../api/phoneSignIn';
@@ -12,9 +12,9 @@ import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
 import { useCommandKey } from '../shared/commands';
 import { t } from '../shared/tokens';
 import { COPY, errorCopy, isUserCancel } from '../shared/copy';
-import { BuildInfo, isDisabledApiBase } from '../shared/BuildInfo';
+import { isDisabledApiBase } from '../shared/BuildInfo';
 import {
-  Art, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
+  Art, FieldError, Gutter, Nav, Notice, OutlineAction, PlainAction, PrimaryAction, Screen, Stack, Subtitle, TextAnswer, Title, Txt, Wordmark,
 } from '../shared/ui';
 import { PolicyConsent } from '../shared/policyLinks';
 import type { SignInButtons } from './NativeSignInButtons';
@@ -52,7 +52,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   const ports = { apple: identity?.apple, google: identity?.google, facebook: identity?.facebook, phone: auth.phone };
   const available = useMemo(() => {
     const auth = capabilities?.authentication;
-    const on = (status: string | undefined) => !!status && status !== 'unconfigured';
+    const on = (status: string | undefined) => status === 'configured_unverified' || status === 'verified';
     return {
       apple: on(auth?.apple?.status) && !!ports.apple,
       google: !!ports.google && !!ports.apple && resources.api.usesHttps && nativeSignInConfigured('google', auth),
@@ -99,19 +99,19 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
   const [active, setActive] = useState<IdentityProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { google, facebook } = available;
-  const pending = !available.apple && !google && !facebook && !available.phone;
   const inFlight = useRef<{ provider: IdentityProvider; epoch: number } | null>(null);
   const [native, setNative] = useState<{ google: boolean; facebook: boolean; Buttons: SignInButtons } | null>(null);
-  const NativeButtons = native && native.google === google && native.facebook === facebook ? native.Buttons : null;
+  const NativeButtons = available.apple && native && native.google === google && native.facebook === facebook ? native.Buttons : null;
+  const emailOnly = !NativeButtons && !available.phone;
   useEffect(() => {
-    if (!google && !facebook) { setNative(null); return; }
+    if (!available.apple) { setNative(null); return; }
     let current = true;
     void Promise.resolve().then(() => (require('./NativeSignInButtons') as typeof import('./NativeSignInButtons'))
       .loadNativeSignInButtons({ google, facebook }))
       .then(Buttons => { if (current) setNative(Buttons ? { google, facebook, Buttons } : null); })
       .catch(() => { if (current) setNative(null); });
     return () => { current = false; };
-  }, [google, facebook]);
+  }, [available.apple, google, facebook]);
   useLayoutEffect(() => {
     setActive(null);
     return () => { inFlight.current = null; };
@@ -158,16 +158,12 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             <Notice kind="error" text={COPY.network} captureId="a-signin-error"
               action={{ label: 'Try again', onPress: onRetryCapabilities }} />
           ) : null}
-          {pending ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
-          {pending ? (
+          {emailOnly ? (
             <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
           ) : (
             <Stack gap="s12">
               {NativeButtons ? (
                 <NativeButtons active={active} onPress={run} />
-              ) : available.apple ? (
-                <OutlineAction label={active === 'apple' ? 'Waiting for Apple…' : 'Continue with Apple'} testID="a-signin-apple"
-                  loading={active === 'apple'} disabled={!!active && active !== 'apple'} onPress={() => void run('apple')} />
               ) : null}
               {available.phone ? (
                 <OutlineAction label="Continue with phone number" testID="a-signin-phone" disabled={!!active} onPress={onPhone} />
@@ -175,11 +171,10 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             </Stack>
           )}
         </Stack>
-        {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
+        {emailOnly ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <PolicyConsent />
         {onOpenClosureStatus ? <PlainAction label="Check an account deletion request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
-        {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
     </Screen>
   );
@@ -202,6 +197,7 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refusedEmail, setRefusedEmail] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
   const create = mode === 'create';
   const registration = capabilities?.authentication.emailPassword.registration;
@@ -226,6 +222,12 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
       else await auth.signIn(email.trim(), password);
       onAuthenticated();
     } catch (e) {
+      // The form already meets the server's other rules, so only the address can be what it refused.
+      if (e instanceof ApiError && e.code === 'invalid_request') {
+        Keyboard.dismiss(); // On a small phone the keyboard can cover the email field.
+        setRefusedEmail(email.trim());
+        return;
+      }
       if (e instanceof ApiError && (e.code === 'registration_closed' || e.code === 'reserved_email' || e.status === 429)) {
         setError({ text: e.status === 429 ? 'Too many attempts. Please wait before trying again.' :
           e.code === 'registration_closed' ? 'New account registration is closed.' : 'Use a different email address.', field: false });
@@ -253,6 +255,9 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
         ) : null}
         <TextAnswer label="Email" value={email} onChangeText={setEmail} testID="a-email-field" keyboardType="email-address"
           autoComplete="email" textContentType="username" autoCapitalize="none" maxLength={254} />
+        {refusedEmail === email.trim() ? (
+          <View style={{ marginTop: -t.space.s20 }}><FieldError message={COPY.invalidEmail} testID="a-email-field-error" /></View>
+        ) : null}
         <TextAnswer label="Password" value={password} onChangeText={setPassword} testID="a-password-field" secure={!show}
           autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
           autoCapitalize="none" maxLength={128} error={!!error?.field} onSubmitEditing={() => void submit()}
@@ -310,10 +315,7 @@ const PHONE_COPY: Record<string, string> = {
 };
 
 function phoneErrorCopy(error: unknown): string {
-  const known = error instanceof ApiError ? PHONE_COPY[error.code] : undefined;
-  if (known) return known;
-  const text = errorCopy(error);
-  return /^\w+$/.test(text) ? 'That didn’t work. Try again.' : text;
+  return (error instanceof ApiError ? PHONE_COPY[error.code] : undefined) ?? errorCopy(error);
 }
 
 type PhoneOperation = { phase: 'pending' } | { phase: 'retry'; intent: string };

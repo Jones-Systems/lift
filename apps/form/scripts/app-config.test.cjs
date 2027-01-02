@@ -7,7 +7,7 @@ const { expo: base } = require('../app.json');
 const { formShipConfig } = require('./ship-config.cjs');
 
 const app = path.resolve(__dirname, '..');
-const RELEASE = { FORM_BUILD_PROFILE: 'release', EXPO_PUBLIC_FORM_API_URL: 'https://api.example.com' };
+const RELEASE = { FORM_BUILD_PROFILE: 'release', FORM_SITE_URL: 'https://form.example', EXPO_PUBLIC_FORM_API_URL: 'https://api.example.com' };
 const node = (args, settings = {}) => {
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([key]) => !key.startsWith('FORM_') && !key.startsWith('EXPO_PUBLIC_')));
@@ -26,6 +26,7 @@ test('Expo applies the release policy and the ship identifiers together', () => 
   const config = expoConfig({ ...RELEASE, FORM_IOS_BUILD_NUMBER: '42', FORM_BUILD_SHA: 'abc123456789' });
   assert.equal(config.ios.buildNumber, '42');
   assert.equal(config.extra.buildSha, 'abc123456789');
+  assert.equal(config.extra.siteUrl, RELEASE.FORM_SITE_URL);
   assert.equal(config.ios.bundleIdentifier, base.ios.bundleIdentifier, 'the beta uses the existing app record');
   assert.equal(config.scheme, base.scheme, 'the API trusts this scheme as an origin');
   assert.ok(config.ios.privacyManifests);
@@ -39,7 +40,7 @@ test('release drops private-service, Health and HTTP settings and changes nothin
   const { NSLocalNetworkUsageDescription, NSHealthShareUsageDescription, ...kept } = base.ios.infoPlist;
   assert.ok(NSLocalNetworkUsageDescription && NSHealthShareUsageDescription);
   const { privacyManifests, ...ios } = release.ios;
-  assert.deepEqual({ ...release, ios }, { ...base, slug: 'form',
+  assert.deepEqual({ ...release, ios }, { ...base, slug: 'form', extra: { ...base.extra, siteUrl: RELEASE.FORM_SITE_URL },
     ios: { ...base.ios, infoPlist: { ...kept,
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: false } } },
     plugins: [...base.plugins, './plugins/without-form-health.js'] });
@@ -47,6 +48,15 @@ test('release drops private-service, Health and HTTP settings and changes nothin
   const withException = structuredClone(base);
   withException.ios.infoPlist.NSAppTransportSecurity.NSExceptionDomains = { 'host.example': { NSExceptionAllowsInsecureHTTPLoads: true } };
   assert.deepEqual(formShipConfig(withException, RELEASE), release);
+});
+
+test('a public release needs the site for privacy, terms and support even with a valid API', () => {
+  const apiOnly = { FORM_BUILD_PROFILE: 'release', EXPO_PUBLIC_FORM_API_URL: 'https://api.example.com' };
+  assert.throws(() => formShipConfig(base, apiOnly), /FORM_SITE_URL/);
+  for (const site of ['', '   ', 'http://form.example', 'https://form.example/privacy/']) {
+    assert.throws(() => formShipConfig(base, { ...apiOnly, FORM_SITE_URL: site }), /FORM_SITE_URL/);
+  }
+  assert.equal(formShipConfig(base, { ...apiOnly, FORM_SITE_URL: 'https://form.example' }).extra.siteUrl, 'https://form.example');
 });
 
 test('release requires an exact public HTTPS API origin', () => {

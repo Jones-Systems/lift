@@ -6,7 +6,7 @@ import { Icon } from '../features/shared/icons';
 import { ScreenTitleFocus } from '../features/shared/screenFocus';
 import { L, t } from '../features/shared/tokens';
 import { Gutter, Nav, Row, Section, StepFooter, Subtitle, Title, ToggleRow, Txt, selectionHaptic } from '../features/shared/ui';
-import { typeStyles, useTextScale } from '../variants/a/theme';
+import { useTypeStyle, useTextScale } from '../variants/a/theme';
 import type { CaptureView, PhotoCaptureLifecycle, PhotoCaptureLiveRenderer } from './capture';
 import { phoneLevel, type PhoneLevel } from './capture/framing';
 import { createScanGuide, type GuideEffect, type GuideEvent, type GuideView, type Shot } from './capture/guide';
@@ -246,20 +246,22 @@ export function GuidedPhotoLive(props: Props) {
 
 function Prompt({ text, width, height }: { text: string; width: number; height: number }) {
   const [space, setSpace] = useState<number | null>(null);
+  const display = useTypeStyle('display');
   const size = promptSize(text, width - 2 * L.frame.gutter, space ?? height);
   return (
     <View style={s.prompt} onLayout={e => setSpace(e.nativeEvent.layout.height)}>
-      <Text testID="photo-prompt" maxFontSizeMultiplier={1} style={[typeStyles.display, s.words, { fontSize: size, lineHeight: size * scan.prompt.lineShare }]}>{text}</Text>
+      <Text testID="photo-prompt" maxFontSizeMultiplier={1} style={[display, s.words, { fontSize: size, lineHeight: size * scan.prompt.lineShare }]}>{text}</Text>
     </View>
   );
 }
 
 function Count({ value, width, height }: { value: number; width: number; height: number }) {
+  const display = useTypeStyle('display');
   const digits = String(value);
   const size = Math.min(scan.count.size, width * scan.count.widthShare, height * scan.count.heightShare);
   return (
     <View style={[StyleSheet.absoluteFill, s.count]}>
-      <Text testID="photo-count" maxFontSizeMultiplier={1} style={[typeStyles.display, s.words, { fontSize: size, lineHeight: size * scan.prompt.lineShare }]}>{digits}</Text>
+      <Text testID="photo-count" maxFontSizeMultiplier={1} style={[display, s.words, { fontSize: size, lineHeight: size * scan.prompt.lineShare }]}>{digits}</Text>
     </View>
   );
 }

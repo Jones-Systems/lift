@@ -10,7 +10,7 @@ import { COPY, speechUnavailableCopy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import { Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
-import { typeStyles } from '../../variants/a/theme';
+import { useTypeStyle } from '../../variants/a/theme';
 
 const LOCALE = 'en-US';
 const LOCALE_NAME = 'English (US)';
@@ -49,6 +49,7 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
   maxLength?: number;
 }) {
   const [state, setState] = useState<State>({ kind: 'checking' });
+  const transcriptType = useTypeStyle('body');
   const reviewLimit = Math.min(maxLength, 12000);
   const generation = useRef(0);
   const capture = useRef<Capture | null>(null);
@@ -178,7 +179,7 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
         <>
           <TextInput testID="a-voice-transcript" value={state.text} multiline autoFocus accessibilityLabel="Transcript"
             onChangeText={(text) => setState({ ...state, text })} selectionColor={t.color.action}
-            style={[typeStyles.body, s.transcript]} />
+            style={[transcriptType, s.transcript]} />
           <Txt role="meta" tone="secondary">Edit anything we got wrong.</Txt>
           {state.text.length > reviewLimit ? (
             <Notice kind="error" text={`Shorten this answer to ${reviewLimit} characters before using it.`} captureId="a-voice-error" announce />

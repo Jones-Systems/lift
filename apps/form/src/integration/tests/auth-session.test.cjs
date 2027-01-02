@@ -335,6 +335,13 @@ test('native provider buttons require Apple and block other actions during any p
   assert.equal(await loadNativeSignInButtons(), null);
   assert.deepEqual(bindings, []);
   apple = true;
+  const AppleOnly = await loadNativeSignInButtons({ google: false, facebook: false });
+  const [appleOnly, noGoogle, noFacebook] = AppleOnly({ active: null, onPress: provider => pressed.push(provider) }).props.children;
+  assert.equal(appleOnly.type, 'AppleButton');
+  assert.equal(noGoogle, null);
+  assert.equal(noFacebook, null);
+  appleOnly.props.onPress();
+  assert.deepEqual(pressed.splice(0), ['apple']);
   const FacebookButtons = await loadNativeSignInButtons({ google: false, facebook: true });
   const [, absent, facebook] = FacebookButtons({ active: null, onPress: provider => pressed.push(provider) }).props.children;
   assert.deepEqual(bindings, []);

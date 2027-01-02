@@ -78,7 +78,7 @@ test('Expo can load the sibling store policy and still resolve an internal Relea
   symlinkSync(path.join(app, 'node_modules'), path.join(fixture, 'node_modules'), 'dir');
   writeFileSync(path.join(fixture, 'app.config.js'),
     "exports.formAppConfig = (base, env) => ({ ...base, name: env.FORM_BUILD_PROFILE === 'release' ? 'Store' : base.name });");
-  const release = { FORM_BUILD_PROFILE: 'release' };
+  const release = { FORM_BUILD_PROFILE: 'release', FORM_SITE_URL: 'https://form.example' };
   assert.equal(expoManifest(fixture, release).name, 'Store');
   assert.equal(expoManifest(fixture, { ...release, ...overlayFile(t, { name: 'Internal' }) }).name, 'Internal');
 });
@@ -287,7 +287,7 @@ test('signing stays out of the public manifest and only the internal archive add
   const internal = expoManifest(app, { ...signing, ...overlayFile(t, {}) });
   assert.equal(internal.icon, './assets/icons/form-main.png');
   assert.match(internal.ios.infoPlist.NSHealthUpdateUsageDescription, /does not write/);
-  const store = expoManifest(app, { ...signing, FORM_BUILD_PROFILE: 'release', EXPO_PUBLIC_FORM_API_URL: 'https://api.example.org' });
+  const store = expoManifest(app, { ...signing, FORM_BUILD_PROFILE: 'release', FORM_SITE_URL: 'https://form.example', EXPO_PUBLIC_FORM_API_URL: 'https://api.example.org' });
   assert.equal(store.ios.infoPlist.NSHealthUpdateUsageDescription, undefined);
   for (const manifest of [store, internal]) {
     for (const value of [profile, team, identity]) assert.ok(!JSON.stringify(manifest).includes(value));

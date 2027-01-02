@@ -5,6 +5,8 @@ import { ApiError } from '../../api/client';
 export const COPY = {
   network: 'Couldn’t reach Form. Check your connection, then try again.',
   requestBusy: 'Form is still working on another request for this email. Wait a moment, then try again.',
+  refused: 'That didn’t work. Try again.',
+  invalidEmail: 'Enter a full email address, like name@example.com.',
   invalidCredentials: 'That email and password don’t match an account. Check both and try again.',
   registrationUnavailable: 'This email isn’t on the invite list. Check it, or ask for an invite.',
   stale: 'This changed on another device. We’ve loaded the latest, so check it and save again.',
@@ -21,7 +23,6 @@ export const COPY = {
   speechDenied: 'Voice answers need microphone and speech recognition access. Turn both on for Form in Settings, or type your answer.',
   speechRestricted: 'Microphone or speech recognition is restricted on this iPhone, for example by Screen Time or device management, and Form can’t change that. You can type your answer instead.',
   speechMissed: 'We didn’t catch that. Try again, or type it.',
-  providersPending: 'Apple, Google and phone sign-in aren’t set up yet. Use your email for now.',
   appleUnconfigured: 'Apple sign-in isn’t set up yet. Use your email for now.',
   appleUnavailable: 'Apple sign-in isn’t available on this device. Use your email instead.',
   appleInvalid: 'We couldn’t confirm your Apple sign-in. Try again, or use your email.',
@@ -34,12 +35,15 @@ export const newerItemsCopy = (count: number) => count === 1 ? COPY.newerItem : 
 export const speechUnavailableCopy = (localeName: string) =>
   `This iPhone can’t turn speech into text on the device for ${localeName} right now. Your answer won’t be sent anywhere else.`;
 
+/** A refusal without wording repeats its code as the message. A code has no spaces, and people never see one. */
+const worded = ({ message }: ApiError): string => /\s/.test(message.trim()) ? message : COPY.refused;
+
 /** Unknown-effect copy comes from the transport: it already says to retry the same action unchanged. */
 export function errorCopy(error: unknown): string {
   if (!(error instanceof ApiError)) return COPY.network;
   switch (error.code) {
-    case 'network_unavailable': return error.effectUnknown ? error.message : COPY.network;
-    case 'invalid_response': return error.message;
+    case 'network_unavailable': return error.effectUnknown ? worded(error) : COPY.network;
+    case 'invalid_response': return worded(error);
     case 'credential_request_busy': return COPY.requestBusy;
     case 'registration_unavailable': return COPY.registrationUnavailable;
     case 'stale_revision': return COPY.stale;
@@ -53,7 +57,7 @@ export function errorCopy(error: unknown): string {
     default:
       if (error.status === 401) return COPY.invalidCredentials;
       if (error.status === 0 || error.status >= 500) return COPY.network;
-      return error.message;
+      return worded(error);
   }
 }
 
