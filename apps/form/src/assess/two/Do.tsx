@@ -13,6 +13,7 @@ import { useSpot } from '../../whole/place';
 import { AFTER, places } from '../before';
 import { askOf, checkById, forPerson, type Check, type CheckId, type Side } from '../checks';
 import { Amount } from '../Amount';
+import { Muscles } from '../Muscles';
 import { cameraOffers, EFFORT_ASK, effortName, resultOf, TAPE, type Answer, type Effort, type Said } from '../results';
 import { goesWith, linesFor, STEPS, useFlow, type At, type Step } from './flow';
 import { Ask, Bar, Big, Frame, Mirror, Pair, Pick, Picks, Steps, Trail, Under } from './parts';
@@ -65,8 +66,8 @@ export function Do({ p }: { p: Params }) {
 
   const second = c.sided && side === 'right', main = timed ? <View style={styles.two}><Button icon={roomy ? undefined : 'timer'} label="Start the count" testID="check-count" onPress={() => put({ step: 'count' })} style={styles.grow} /><IconButton icon="check" label="I’ve done it without the count" testID="check-done" onPress={() => put({ step: 'answer' })} /></View> : <Button icon="check" label="I’ve done it" testID="check-done" onPress={() => put({ step: 'answer' })} />;
   const first = c.steps[0], ways = <><Button kind="plain" small label="Easier way" testID="check-easier" onPress={() => put({ step: 'easier' })} />{camera ? <Button kind="plain" small label="It couldn’t see me" testID="check-unseen" onPress={() => put({ step: 'unseen' })} /> : null}</>;
-  return <Frame testID="check-do" tone={c.kind} bar={bar} trail={trail} tall={roomy || short} stage={roomy || short ? person : <Seen on={camera} id={figure}><Stage key={`${id}-${side}`} id={figure} moveKey={figure} mode="cues" held={held} peekLabel={`Show the steps. ${first}`} peek={<><Txt role="bodyStrong">Steps</Txt>{short || roomy ? null : <Txt role="caption" numberOfLines={3}>{first}</Txt>}</>}
-    note={c.need === 'A wall' && !roomy && !short ? <Txt role="bodyStrong">You need a wall</Txt> : undefined}
+  return <Frame testID="check-do" tone={c.kind} bar={bar} trail={trail} tall={roomy || short} stage={roomy || short ? person : <Seen on={camera} id={figure}><Stage plain={camera} key={`${id}-${side}`} id={figure} moveKey={figure} mode="cues" held={held} peekLabel={`Show the steps. ${first}`} peek={<><Txt role="bodyStrong">Steps</Txt>{short || roomy ? null : <Txt role="caption">{`See all ${c.steps.length}`}</Txt>}</>}
+    note={roomy || short ? undefined : <View style={styles.beneath}>{camera ? null : <Muscles id={figure} most={1} column />}{c.need === 'A wall' ? <Txt role="bodyStrong">You need a wall</Txt> : null}</View>}
     head={short ? null : <View><Txt role="sectionTitle">What to do</Txt><Txt role="bodyStrong" tone="soft">{sideName}</Txt></View>}><Steps steps={c.steps} cues={short ? undefined : c.cues} /></Stage></Seen>}
     foot={<>{main}<Under>{hurts}{roomy ? null : skip}</Under></>} second={roomy ? <Under>{skip}{ways}</Under> : undefined}>
     <View style={styles.title}><View style={styles.row}>{second ? <IconButton icon="chevron-left" label="Back to your left side" testID="check-back" onPress={() => put({ side: 'left', step: 'answer' })} /> : null}<Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={styles.grow}>{second ? 'Now your right side' : c.name}</Txt></View>
@@ -143,7 +144,7 @@ function Changed({ id, bar, trail, from, onNext, onEdit }: { id: CheckId; bar: R
 export type { Step };
 
 const useStyles = makeStyles(({ c, short }) => ({
-  grow: { flex: 1, minWidth: 0 }, two: { flexDirection: 'row', gap: space.s12, alignItems: 'center' }, title: { gap: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, middle: { textAlign: 'center' as const }, start: { alignSelf: 'flex-start' as const, marginLeft: -space.s8 }, number: { zIndex: 5 }, apart: { gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, ways: { flexDirection: 'row', flexWrap: 'wrap' as const, gap: space.s8, marginLeft: -space.s8 },
+  grow: { flex: 1, minWidth: 0 }, beneath: { gap: space.s8 }, two: { flexDirection: 'row', gap: space.s12, alignItems: 'center' }, title: { gap: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, middle: { textAlign: 'center' as const }, start: { alignSelf: 'flex-start' as const, marginLeft: -space.s8 }, number: { zIndex: 5 }, apart: { gap: space.s8, paddingTop: short ? space.s8 : space.s20 }, ways: { flexDirection: 'row', flexWrap: 'wrap' as const, gap: space.s8, marginLeft: -space.s8 },
   countPerson: { flex: 1, minHeight: 0 }, countMid: { paddingHorizontal: size.gutter }, said: sizes.said, stopSpot: { paddingHorizontal: size.gutter, paddingTop: space.s16 }, stop: { ...sizes.stop, ...(short ? sizes.stopShort : null), backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', gap: space.s16, alignItems: 'center' }, sets: { flexDirection: 'row', flexWrap: 'wrap' as const, alignItems: 'center', gap: space.s8 }, noted: { flexDirection: 'row', gap: space.s12, alignItems: 'center' },
 }));
