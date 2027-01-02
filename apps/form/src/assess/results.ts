@@ -108,8 +108,8 @@ export function changesFor(f: Facts, said: SaidAll): Change[] {
     }
     if (first(m, 'over')) {
       const a = said.shoulders; if (has('shoulders') && a!.left === 'touch' && a!.right === 'touch') return to('shoulders', m.id, m.sets, 'Both thumbs touched the wall, so you press overhead from the start.');
-      const id = fits(f, 'floor-press') ? 'floor-press' : 'side-raise';
-      return to('shoulders', id, m.sets, !has('shoulders') ? 'We don’t know this one yet, so you start with your arms lower.' : id === 'floor-press' ? 'One arm stopped short of the wall, so you press lying down first. Overhead comes later.' : 'One arm stopped short of the wall, so you start at shoulder height.');
+      const id = fits(f, 'floor-press') ? 'floor-press' : 'side-raise', short = a && a.left !== 'touch' && a.right !== 'touch' ? 'Your arms' : 'One arm';
+      return to('shoulders', id, m.sets, !has('shoulders') ? 'We don’t know this one yet, so you start with your arms lower.' : `${short} stopped short of the wall, so you ${id === 'floor-press' ? 'press lying down first. Overhead comes later.' : 'start at shoulder height.'}`);
     }
     if (first(m, 'push')) {
       const p = said.pushup, n = typeof p?.count === 'number' ? p.count : 0;
@@ -117,9 +117,9 @@ export function changesFor(f: Facts, said: SaidAll): Change[] {
       return n >= 6 && p!.effort !== 'hard' ? to('pushup', 'check-pushup', reps(2, share(n)), `You did ${n} at the counter, so your sets go there. ${share(n)} at a time leaves you some to spare.`) : to('pushup', 'wall-push-up', reps(2, 6), 'The counter asked a lot, so your hands go higher, on a wall.');
     }
     if (first(m, 'step')) {
-      const b = said.balance, h = said.hips, low = h?.state === 'done' && (h.left === 'below' || h.right === 'below');
+      const b = said.balance, h = said.hips, low = h?.state === 'done' && (h.left === 'below' || h.right === 'below'), both = low && h!.left === h!.right, brief = has('balance') && Number(b!.left) < 10 && Number(b!.right) < 10;
       if (has('balance') && b!.left === 10 && b!.right === 10 && !low) return to('balance', m.id, m.sets, 'You stood ten seconds on each leg, so steps stay as planned.');
-      return to('balance', m.id, m.sets, `${!has('balance') ? 'We don’t know your balance yet, so' : low ? 'Your knee stopped below your hip, so use your lowest step, and' : 'One leg was up for less time, so'} do these beside a counter.`);
+      return to('balance', m.id, m.sets, `${!has('balance') ? 'We don’t know your balance yet, so' : low ? `${both ? 'Your knees' : 'One knee'} stopped below your hip, so use your lowest step, and` : `You stood less than ten seconds on ${brief ? 'each leg' : 'one leg'}, so`} do these beside a counter.`);
     }
     if (first(m, 'trunk')) {
       const x = said.side; if (!has('side')) return to('side', m.id, secs(2, 10), 'We don’t know this one yet, so the holds are short.');
