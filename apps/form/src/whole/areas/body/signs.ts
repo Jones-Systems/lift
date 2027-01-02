@@ -18,9 +18,9 @@ export const signs: readonly Sign[] = [
   { id: 'saddle', name: 'Numb between my legs', urgency: 'now', rule: 'back_pain_with_new_saddle_or_bladder_bowel_changes', steps: ['Stop exercising.', CALL, RIDE], waits: 'all', only: ['lower-back', 'glutes', 'back-thighs', 'hip'] },
   { id: 'bladder', name: 'New bladder or bowel trouble', urgency: 'now', rule: 'back_pain_with_new_saddle_or_bladder_bowel_changes', steps: ['Stop exercising.', CALL, RIDE], waits: 'all', only: ['lower-back', 'glutes', 'back-thighs', 'hip'] },
   { id: 'severe', name: 'Sudden or severe', urgency: 'help', rule: 'unexpectedly_severe_muscle_pain', steps: ['Stop, and rest it.', 'Get medical help right away.', 'If you can’t get there safely, call 911.'], waits: 'all' },
-  { id: 'numb', name: 'Numb, tingling or weak', urgency: 'help', rule: 'weakness_preventing_usual_tasks', steps: ['Stop, and rest it.', 'Call 911 if it came on suddenly, is on one side, or changes your face or speech.', 'Otherwise talk to a doctor today.'], waits: 'all' },
-  { id: 'swollen', name: 'Swollen, hot or red', urgency: 'today', rule: 'hot_swollen_joint', steps: ['Rest it, and keep weight off it.', 'Talk to a doctor today.', 'If you also have a fever, chest pain or trouble breathing, or your calf is swollen and painful, get help right away.'], waits: 'part' },
-  { id: 'fall', name: 'After a fall or a twist', urgency: 'today', rule: 'traumatic_loss_of_arm_lift', steps: ['Leave it alone.', 'Have it looked at today.', 'If you can’t put weight on it, you hit your head, or it looks out of shape, get emergency help.'], waits: 'part' },
+  { id: 'numb', name: 'Numb, tingling or weak', urgency: 'help', rule: 'weakness_preventing_usual_tasks', steps: ['Call 911 if you’re both numb and weak, if it came on suddenly or is on one side, or if it changes your face or speech.', 'Otherwise get medical help now. That includes weakness that has built up over days in an arm, a hand or a leg.', 'Stop, and rest it.'], waits: 'all' },
+  { id: 'swollen', name: 'Swollen, hot or red', urgency: 'help', rule: 'hot_swollen_joint', steps: ['Call 911 if you also have chills or shivering, chest pain or trouble breathing.', 'Otherwise get it looked at now. With a fever, or a swollen and painful calf, go to an emergency room.', 'Rest it, and keep weight off it.'], waits: 'all' },
+  { id: 'fall', name: 'After a fall or a twist', urgency: 'help', rule: 'traumatic_loss_of_arm_lift', steps: ['Call 911 if you hit your head, or if your head, neck, back or hip may be hurt.', 'Call 911 too if you can’t put weight on it, or it looks out of shape.', 'If anything else hurts, get it looked at now. Leave it alone until then.'], waits: 'all' },
   { id: 'sharp', name: 'New and sharp', urgency: 'soon', rule: 'new_or_unusual', steps: ['Stop using it for now.', 'See a doctor or physical therapist before you train it again.', 'If it gets a lot worse, get help that day.'], waits: 'part' },
   { id: 'worse', name: 'Worse or spreading', urgency: 'soon', rule: 'worsening', steps: ['Stop using it for now.', 'See a doctor or physical therapist soon. Don’t wait it out.', 'If it gets a lot worse, get help that day.'], waits: 'part' },
   { id: 'night', name: 'Wakes me at night', urgency: 'soon', rule: 'new_or_unusual', steps: ['Leave it alone for now.', 'See a doctor or physical therapist soon.', 'If it gets a lot worse, get help that day.'], waits: 'part' },
@@ -33,6 +33,7 @@ export const strongest = (ids: readonly string[]): Sign | undefined => signs.fil
 /** The signs to ask about for one part of the body, the ones that can't wait first. */
 export const signsFor = (place: Place) => signs.filter((x) => !x.only || x.only.includes(place));
 export const wholeBody = ['heart', 'breath', 'faint', 'speech'] as const;
+/** `help` and `now` always make everything wait: the page they lead to has the Call button, and nothing on it says to keep going. */
 export const urgencyTitle: Record<Urgency, string> = { now: 'Get help now', help: 'Get medical help now', today: 'See someone today', soon: 'See someone soon' };
 
 /* ---------------- safety questions ---------------- */
