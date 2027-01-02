@@ -200,6 +200,38 @@ def widened(half, w, typed, height_sd):
     return np.hypot(half, Z80*slope*np.asarray(height_sd)[..., None])
 
 
+def own_reports(d, marks):
+    """Each ANSUR person's own self-reported height, where they gave one: the one real pairing of report and proportions."""
+    who = {k[0][0] + k[1]: v for k, v in marks['own'].items()}
+    return np.array([who.get(p['person'], np.nan) for p in d['rows']])
+
+
+def sweep(d, typed, counts, sds=(0, 1, 2, 3, 4, 5, 6, 8), shifts=(0, -2, -4)):
+    """How badly can someone mark their own arm span before it stops helping? RMS change against today."""
+    old = today(d['raw'], typed, d['rounds'])
+    rows = []
+    for shift in shifts:
+        for sd in sds:
+            mark = d['truth'][:, 0] + slips(np.random.default_rng(77), typed.shape, (shift, sd, 0))
+            new = fuse(d['raw'], typed, d['rounds'], STATED['typed'], (mark, STATED['span'], np.array([0, 1, 0]), 0))
+            row = next(r for r in compare(d, {'today': old[:2], 'mark': (new[0], Z80*new[1])}, counts) if (r['length'], r['name'], r['group']) == ('armSpan', 'mark', 'All'))
+            rows.append((shift, sd, row['rms'], row['change'], row['lo'], row['hi'], row['cover'], 100*new[2].mean()))
+    return rows
+
+
+def hip_sweep(d, typed, counts, marks, sds=(.5, 1, 2, 3, 4)):
+    """The most a floor-to-hip-bone tape could give, if its error were known. Half a centimetre is a trained measurer."""
+    old, rows = today(d['raw'], typed, d['rounds']), []
+    on_h, on_leg, plus, scatter = marks['hip bone']
+    for sd in sds:
+        rng = np.random.default_rng(78)
+        tape = on_h*d['h'] + on_leg*d['truth'][:, 1] + plus + rng.normal(0, scatter, typed.shape) + rng.normal(0, sd, typed.shape)
+        new = fuse(d['raw'], typed, d['rounds'], STATED['typed'], (tape, np.hypot(sd, scatter), np.array([on_h, 0, on_leg]), plus))
+        found = {r['group']: r for r in compare(d, {'today': old[:2], 'tape': (new[0], Z80*new[1])}, counts) if (r['length'], r['name']) == ('hipToAnkle', 'tape')}
+        rows.append((sd, found['All'], found['short leg'], found['long leg']))
+    return rows
+
+
 def candidates(d, typed, level, marks, bias, seed=270102):
     """Every candidate on the same people and the same typed heights: {name: (cm, half width of the 80% range)}."""
     rng, h, raw, n = np.random.default_rng(seed), d['h'], d['raw'], d['rounds']
@@ -224,9 +256,8 @@ def candidates(d, typed, level, marks, bias, seed=270102):
     seen = d['ruler']/RULER[0]*(1 + slips(rng, shape, PAPER[level if level in PAPER else 'pessimistic']))
     a, b = STATED['typed']**-2, (np.hypot(STATED['paper'], RULER[1])*typed)**-2
     both, sd = (typed*a + seen*b)/(a + b), (a + b)**-.5
-    both = np.where(np.isfinite(both), both, typed)
-    c, e, v = today(raw, both, n)
-    out['paper'] = c, widened(e, v, both, sd)
+    c, e, v = today(raw, np.where(np.isfinite(both), both, 170), n)
+    out['paper'] = np.where(np.isfinite(both)[..., None], c, np.nan), widened(e, v, both, sd)
     return out
 
 
@@ -261,6 +292,7 @@ def resample(d, count=2000, seed=183794):
 def compare(d, answers, counts, base='today'):
     """Rows of numbers per length, candidate and group: bias, RMS, 90th-percentile miss, coverage, width, paired change."""
     masks, rows = groups(d), []
+    np.seterr(invalid='ignore', divide='ignore')         # a resample can miss a small group entirely
     cm0 = answers[base][0]
     for k, key in enumerate(IDS):
         e0 = cm0[..., k] - d['truth'][:, k]
@@ -270,6 +302,7 @@ def compare(d, answers, counts, base='today'):
             share = ok.mean(0)
             sq = [np.where(ok, x*x, 0).mean(0) for x in (e, e0)]
             hit = np.where(ok, np.abs(e) <= half[..., k], 0).mean(0)
+            hit95 = np.where(ok, np.abs(e) <= half[..., k]*Z95/Z80, 0).mean(0)
             hit0 = np.where(ok, np.abs(e0) <= answers[base][1][..., k], 0).mean(0)
             for group, mask in masks.items():
                 if share[mask].sum() < 1: continue
@@ -279,6 +312,212 @@ def compare(d, answers, counts, base='today'):
                 lo, hi = np.nanpercentile(change[1:], [2.5, 97.5])
                 x, good = e[:, mask], ok[:, mask]
                 rows.append(dict(length=key, name=name, group=group, n=int((share[mask] > 0).sum()), bias=float(x[good].mean()), rms=float(np.sqrt(W[0] @ sq[0]/n[0])),
-                    p90=float(np.percentile(np.abs(x[good]), 90)), cover=float(100*(W[0] @ hit)/n[0]), cover0=float(100*(W[0] @ hit0)/n[0]),
+                    p90=float(np.percentile(np.abs(x[good]), 90)), cover=float(100*(W[0] @ hit)/n[0]), cover0=float(100*(W[0] @ hit0)/n[0]), cover95=float(100*(W[0] @ hit95)/n[0]),
                     half=float(half[:, mask][..., k][good].mean()), change=float(change[0]), lo=float(lo), hi=float(hi), none=float(1 - share[mask].mean())))
     return rows
+
+
+def real_people(work, tmp):
+    """COMFI adults with lengths from motion capture. Their arm reference is rescaled to the average, as in real.py."""
+    import re, real
+    data, folder = work/'data/comfi', work/'real'
+    who = real.people(data)
+    about = {p: (data/f'metadata__{p}.yaml').read_text() for p in who}
+    height = {p: 100*float(re.search(r'height: (\S+)', about[p]).group(1)) for p in who}
+    male = {p: re.search(r'gender: (\S+)', about[p]).group(1).lower().startswith('m') for p in who}
+    leg = {p: real.chain({n: np.nanmedian(v, 0)*100 for n, v in real.mocap(data, p, 'Static').items()})['leg'] for p in who}
+    arms = {}
+    for job in map(json.loads, (folder/'jobs-0.jsonl').open()):
+        if job['kind'] == 'arms': arms.setdefault(job['person'], []).append(real.chain(job['joints'])['arm']*100)
+    arms = {p: np.median(v) for p, v in arms.items()}
+    scale = np.mean([average(height[p])[0]/a for p, a in arms.items()])
+    out = {}
+    for kind in ('real-still', 'real-arms-out'):
+        part = tmp/kind
+        part.mkdir()
+        (part/'seen-0.jsonl').write_bytes((work/kind/'seen-0.jsonl').read_bytes())
+        rows = []
+        for s in map(json.loads, (work/kind/'scans-0.jsonl').open()):
+            p = s['scan']
+            true = dict(hipToAnkle=leg[p]) | (dict(armSpan=arms[p]*scale) if kind == 'real-arms-out' else {})
+            rows.append(s | dict(sex='male' if male[p] else 'female', truth=true))
+        (part/'scans-0.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        out[kind] = columns(readings(part, tmp))
+    return out
+
+
+def table(title, head, body):
+    print(f'\n### {title}\n\n| ' + ' | '.join(head) + ' |\n|' + '---|'*len(head))
+    for line in body: print('| ' + ' | '.join(str(c) for c in line) + ' |')
+
+
+def interval(r): return '—' if r is None else f"{r['change']:+.2f} [{r['lo']:+.2f}, {r['hi']:+.2f}]"
+
+
+def report_heights(t):
+    def line(name, m):
+        e, w = t[m, 1], t[m, 2]/t[m, 2].sum()
+        bias = w @ e
+        return name, int(m.sum()), f'{bias:+.2f}', f'{np.sqrt(w @ (e - bias)**2):.2f}', f'{100*(w @ (abs(e) > 3)):.0f}%'
+    h, _, _, man, age, bmi = t.T
+    body = [line('All adults', age > 0), line('18–59', age < 60), line('60 and over', age >= 60)]
+    for name, sex in (('Men', man == 1), ('Women', man == 0)):
+        body += [line(f'{name}, 18–39', sex & (age < 40)), line(f'{name}, 40–59', sex & (age >= 40) & (age < 60)), line(f'{name}, 60 and over', sex & (age >= 60))]
+    body += [line(f'BMI {a}', (bmi >= b) & (bmi < c)) for a, b, c in (('under 25', 0, 25), ('25–30', 25, 30), ('30–40', 30, 40), ('40 and over', 40, 999))]
+    body += [line(f'Measured {a}', (h >= b) & (h < c)) for a, b, c in (('under 155 cm', 0, 155), ('155–165 cm', 155, 165), ('165–175 cm', 165, 175), ('175–185 cm', 175, 185), ('185 cm and over', 185, 999))]
+    table('Self-reported minus measured height, NHANES', ['Adults', 'n', 'Bias', 'SD', 'Off by over 3 cm'], body)
+
+
+def calibrate(cm, half, truth, person, share):
+    """The multiple of a range that holds `share` of ordinary people, and what it holds on people left out of the fit."""
+    miss = np.abs(cm - truth)
+    ratio, ok = miss/half, np.isfinite(cm)
+    fold = np.unique(person, return_inverse=True)[1] % 5
+    held = np.full(ratio.shape, False)
+    for f in range(5): held[:, fold == f] = ratio[:, fold == f] <= np.quantile(ratio[:, fold != f][ok[:, fold != f]], share)
+    return np.quantile(ratio[ok], share), np.quantile(miss[ok], share), 100*held[ok].mean()
+
+
+NAMES = {'range': 'Today, range widened for height error', 'typed less bias': 'Typed height less the usual overstatement', 'wall height': 'Height on a wall',
+         'span': 'Arm span on a wall', 'span, linked leg': 'Arm span, also nudging the leg', 'span, wall height': 'Height and arm span on a wall',
+         'hip bone': 'Floor to hip bone', 'inseam': 'Inseam', 'paper': 'Sheet of paper in the photo'}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ('work', 'natural', 'nhanes'): parser.add_argument(name, type=Path)
+    parser.add_argument('--real', type=Path)
+    args = parser.parse_args()
+    marks, t = landmarks(args.work/'data'), height_errors(args.nhanes)
+    young = t[t[:, 4] < 60]
+    bias = float(np.average(young[:, 1], weights=young[:, 2]))
+    report_heights(t)
+    print('\nTape against leg, development people (per cm of height, per cm of leg, plus, scatter):', {k: np.round(v, 3).tolist() for k, v in marks.items() if k != 'own'})
+    sets, extra = {}, {}
+    grid = args.work/'types-dev/primary'
+    with TemporaryDirectory() as scratch:
+        for name, folder in (('Ordinary', args.natural), ('Stress grid', grid)):
+            one = []
+            for stand in (None, 1, 2):
+                tmp = Path(scratch)/f'{name}{stand}'
+                tmp.mkdir()
+                one.append(columns(readings(folder, tmp, stand)))
+            sets[name] = one[0]
+            # Noise that differs between stands is all that more stands can remove. What is left is the same every time.
+            use = (one[0]['rounds'] == 2) & np.isfinite(one[0]['raw'] + one[1]['raw'] + one[2]['raw']).all(1)
+            extra[name] = np.sqrt((((one[1]['raw'] - one[2]['raw'])*one[0]['h'][:, None])[use]**2).mean(0)/2)
+        if args.real: sets |= {k: v for k, v in real_people(args.real, Path(scratch)).items()}
+    bmi = {p['sex'][0] + p['id']: p['weight']/(p['stature']/100)**2 for p in survey(args.work/'data')}
+    for p in sets['Ordinary']['rows']: p['bmi'] = bmi[p['person']]
+    # The replay must be the app: compare with the estimates the bench saved, and the fusion without a check with today's blend.
+    saved, g = json.loads((args.work/'types-dev/baseline-primary.json').read_text()), sets['Stress grid']
+    cm, half, w = today(g['raw'], g['h'], g['rounds'])
+    app = np.array([[saved[p['scan']]['used'].get(k, {}).get('cm', np.nan) for k in IDS] for p in g['rows']])
+    assert np.nanmax(np.abs(cm - app)) < 1e-9 and (np.isfinite(cm) == np.isfinite(app)).all()
+    assert np.nanmax(np.abs(fuse(g['raw'], g['h'], g['rounds'], 1e-6)[0] - cm)) < .05
+
+    runs, body, more = {}, [], []
+    for name, d in sets.items():
+        counts = resample(d)
+        err = donors(t, d['h'], d['sex'], np.random.default_rng(5))
+        old = donors(t, d['h'], d['sex'], np.random.default_rng(5), (60, 99))
+        exact = np.broadcast_to(d['h'], err.shape)
+        cases = [('exact', exact), ('US adults 18–59', d['h'] + err), ('US adults 60 and over', d['h'] + old)]
+        for case, typed in cases:
+            answers = candidates(d, typed, 'central', marks, bias)
+            runs[name, case, 'central'] = d, answers, compare(d, answers, counts)
+        if name == 'Ordinary':
+            own = own_reports(d, marks)
+            k = np.isfinite(own)
+            part = {c: v[k] for c, v in d.items() if c != 'rows'} | dict(rows=[p for p, q in zip(d['rows'], k) if q])
+            answers = candidates(part, np.broadcast_to(part['h'] + own[k], (DRAWS, k.sum())), 'central', marks, bias)
+            runs[name, 'their own report', 'central'] = part, answers, compare(part, answers, resample(part))
+        for level in ('pessimistic', 'optimist'):
+            answers = candidates(d, d['h'] + err, level, marks, bias)
+            runs[name, 'US adults 18–59', level] = d, answers, compare(d, answers, counts)
+        if name in extra:
+            cm, _, w = today(d['raw'], d['h'] + err, d['rounds'])
+            base = np.nanmean((cm - d['truth'])**2, (0, 1))
+            more.append((name, *(f'{np.sqrt(b):.2f} → {np.sqrt(b - (np.nanmean(w, (0, 1))[i]**2)*extra[name][i]**2/2):.2f}' for i, b in enumerate(base))))
+    pick = lambda key, length, name, group='All': next((r for r in runs[key][2] if (r['length'], r['name'], r['group']) == (length, name, group)), None)
+    label = dict(armSpan='Arm span', hipToAnkle='Hip to ankle')
+
+    for key in runs:
+        if key[2] != 'central': continue
+        for length in IDS:
+            r, wide = pick(key, length, 'today'), pick(key, length, 'range')
+            if r: body.append((key[0], label[length], key[1], r['n'], f"{r['bias']:+.2f}", f"{r['rms']:.2f}", f"{r['p90']:.2f}", f"{r['cover']:.0f}%", f"{wide['cover']:.0f}% / {wide['cover95']:.0f}%", f"±{r['half']:.1f} → ±{wide['half']:.1f}"))
+    table('What the typed height does to today’s answer', ['People', 'Length', 'Typed height', 'n', 'Bias', 'RMS', '90th percentile', 'In range', 'In range, widened (80% / 95%)', 'Half width of the 80% range'], body)
+    table('RMS with two stands, and with unlimited stands', ['People', 'Arm span', 'Hip to ankle'], more)
+
+    for length in IDS:
+        for name in sets:
+            if not pick((name, 'exact', 'central'), length, 'today'): continue
+            body = []
+            for n, words in NAMES.items():
+                if not pick((name, 'exact', 'central'), length, n): continue       # this check cannot be replayed on these people
+                a, b, c, z = (pick((name, *k), length, n) for k in (('US adults 18–59', 'central'), ('US adults 18–59', 'pessimistic'), ('US adults 18–59', 'optimist'), ('exact', 'central')))
+                worse = {lab: [r['group'] for r in runs[(name, *k)][2] if r['length'] == length and r['name'] == n and r['lo'] > 0]
+                         for lab, k in (('', ('US adults 18–59', 'central')), ('pessimistic: ', ('US adults 18–59', 'pessimistic')))}
+                body.append((words, interval(a), interval(b), interval(c) if n.startswith('span') else '', interval(z), f"{a['cover']:.0f} / {b['cover']:.0f}%", '; '.join(k + ', '.join(v) for k, v in worse.items() if v) or 'none'))
+            table(f'{label[length]}, {name}: RMS change against today', ['Check', 'Done as published', 'Done badly', 'Done badly, long', 'If typed height was exact', 'In range', 'Groups clearly worse'], body)
+
+    for length, groups_, which in (('armSpan', GRID[2], ('today', 'wall height', 'span', 'span, wall height')), ('hipToAnkle', GRID[3], ('today', 'wall height', 'span', 'hip bone', 'span, wall height'))):
+        body = []
+        for name in ('Ordinary', 'Stress grid'):
+            for group in groups_:
+                for n in which:
+                    a, b = (pick((name, 'US adults 18–59', k), length, n, group) for k in ('central', 'pessimistic'))
+                    body.append((name, group, a['n'], NAMES.get(n, 'Today'), f"{a['bias']:+.2f}", f"{a['rms']:.2f} / {b['rms']:.2f}", f"{a['p90']:.1f} / {b['p90']:.1f}", f"{a['cover']:.0f} / {b['cover']:.0f}%", interval(a) if n != 'today' else ''))
+        table(f'{label[length]} by build (as published / done badly)', ['People', 'Build', 'n', 'With', 'Bias', 'RMS', '90th percentile', 'In range', 'RMS change'], body)
+
+    body = []
+    for length, i in (('armSpan', 0), ('hipToAnkle', 1)):
+        for case, level in (('exact', 'central'), ('US adults 18–59', 'central'), ('US adults 18–59', 'pessimistic')):
+            d, answers, _ = runs['Ordinary', case, level]
+            g, stress, _ = runs['Stress grid', case, level]
+            person = np.array([p['person'] for p in d['rows']])
+            for n in ('today', 'range', 'wall height', 'span', 'hip bone'):
+                if (n == 'hip bone') == (i == 0) and n in ('hip bone', 'span'): continue
+                if level != 'central' and n in ('today', 'range'): continue
+                cm, half = (x[..., i] for x in answers[n])
+                fit = {s: calibrate(cm, half, d['truth'][:, i], person, s) for s in (.8, .95)}
+                line = [label[length], case + (', check done badly' if level != 'central' else ''), NAMES.get(n, 'Today'), *(f'±{fit[s][1]:.1f} ({fit[s][2]:.0f}%)' for s in fit)]
+                for dd, aa in ((d, answers), (g, stress)):
+                    for group in (GRID[2] if i == 0 else GRID[3])[::2]:
+                        m = groups(dd)[group]
+                        ratio = (np.abs(aa[n][0][..., i] - dd['truth'][:, i])/aa[n][1][..., i])[:, m]
+                        line.append(' / '.join(f'{100*(ratio[np.isfinite(ratio)] <= fit[s][0]).mean():.0f}' for s in fit))
+                body.append(line)
+    table('Ranges set on ordinary people, and what they hold on unusual builds (80% / 95%)', ['Length', 'Typed height', 'With', '80% range', '95% range', 'Ordinary, short', 'Ordinary, long', 'Grid, short', 'Grid, long'], body)
+
+    body = []
+    for case in ('exact', 'US adults 18–59'):
+        d, answers, _ = runs['Ordinary', case, 'central']
+        typed = d['h'] if case == 'exact' else d['h'] + donors(t, d['h'], d['sex'], np.random.default_rng(5))
+        for i, length in enumerate(IDS):
+            true = (d['truth'] - average(d['h']))[:, i]
+            for n in ('today', 'range', 'wall height', 'span') if i == 0 else ('today', 'range', 'wall height', 'hip bone'):
+                base = average(typed if n != 'wall height' else d['h'])[..., i]
+                away, half = answers[n][0][..., i] - base, answers[n][1][..., i]
+                ok = np.isfinite(away)
+                right, speaks = np.sign(away) == np.sign(true), np.abs(away) > half
+                body.append((label[length], case, NAMES.get(n, 'Today'), f'±{half[ok].mean():.1f}', f'±{Z80*SPREAD[i]:.1f}', f'{100*right[ok].mean():.0f}%', f'{100*speaks[ok].mean():.0f}%', f'{100*right[ok & speaks].mean():.0f}%'))
+    table('Can the range say more than “about average for your height”?', ['Length', 'Typed height', 'With', 'Half width', 'Average alone', 'Right side of average', 'Range leaves the average out', 'Right when it does'], body)
+
+    body = []
+    for name in ('Ordinary', 'Stress grid'):
+        d = sets[name]
+        typed = d['h'] + donors(t, d['h'], d['sex'], np.random.default_rng(5))
+        body += [(name, shift, sd, f'{rms:.2f}', f'{change:+.2f} [{lo:+.2f}, {hi:+.2f}]', f'{cover:.0f}%', f'{drop:.1f}%') for shift, sd, rms, change, lo, hi, cover, drop in sweep(d, typed, resample(d))]
+    table('How badly can someone mark their arm span?', ['People', 'Bias of the mark', 'SD of the mark', 'RMS', 'Change against today', 'In range', 'Set aside'], body)
+
+    body = []
+    for name in ('Ordinary', 'Stress grid'):
+        d = sets[name]
+        for sd, *found in hip_sweep(d, d['h'] + donors(t, d['h'], d['sex'], np.random.default_rng(5)), resample(d), marks):
+            body.append((name, sd, *(f"{r['rms']:.2f} ({interval(r)}), {r['cover']:.0f}%" for r in found)))
+    table('The most a hip-bone tape could do for legs: RMS (change), in range', ['People', 'SD of the tape', 'All', 'Short leg', 'Long leg'], body)
+
+
+if __name__ == '__main__': main()
