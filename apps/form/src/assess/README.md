@@ -14,6 +14,7 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 | `results.ts` | Answers in plain words, left beside right, what each changes in the plan, lessons, the next check, made-up camera and scan results |
 | `before.ts` | The two ways to start, what is asked before and after, the four ways out |
 | `useCheck.ts` | `useCheck()`: where someone is, saving answers, changing the plan with Undo. It lives in the app's facts, so stopping and coming back works |
+| `tokens.ts` | The colors, in one place: `field` for large areas, `unsure` for anything that can't be told |
 | `moments.ts` | Ready-made people for `&state=` |
 | `Lesson.tsx` | `useLesson()` opens a short lesson. The lesson itself is a marked stand-in |
 | `../whole/extras.ts` | Places on Today, Plan and Progress where a version adds its own part |
@@ -31,3 +32,4 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 8. Nothing makes a sound, and nothing moves on by itself unless someone started it and can stop it.
 9. At most two lessons follow. A scan, if shown, gives ranges, sometimes gives nothing, and changes nothing in the plan.
 10. Standing on one leg is only for someone under 65 who says they haven't fallen or felt unsteady in the past year. Anything else, or no answer, leaves it out without calling it a result.
+11. Nothing is gray. Not sure is words on white with a dashed dark green edge. Every page has its own layout, no page scrolls far, and the app's menu stays at the bottom.
