@@ -47,7 +47,7 @@ export function Coach() {
   // On a small phone in a workout there is only room for what changed and the way back.
   const tight = high && short, newest = turns.at(-1)!, earlier = turns.slice(0, -1).some((t) => t.said) ? <Button small kind="plain" icon={all ? 'chevron-down' : 'chevron-up'} testID="coach-earlier" label={all ? 'Hide earlier' : 'Earlier'} onPress={() => setAll(!all)} style={styles.earlier} /> : null;
   // The largest text leaves no room for it after the words, so the way to get help takes the foot, and typing follows the answers.
-  const pinned = short && roomy ? newest.a.links?.find((x) => x.stop) : undefined, composer = <Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} />;
+  const pinned = short || roomy ? newest.a.links?.find((x) => x.stop) : undefined, composer = <Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} />;
   const follow = (link: Link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); };
   const shown = all ? turns : turns.slice(-1), last = turns.length - 1, away = calm ? 0 : high ? -260 : 260, room = height - L.viewport.safeTop - L.viewport.safeBottom;
   return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} style={[styles.over, high && styles.overHigh]} accessibilityViewIsModal role="dialog" aria-modal aria-label="Coach">

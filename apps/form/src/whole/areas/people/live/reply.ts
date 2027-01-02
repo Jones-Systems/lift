@@ -12,7 +12,7 @@ export type Act = 'log' | 'ready' | 'pace';
 export type Reply = {
   /** What the coach says. Null when the words were not for it. */ line: string | null; /** Shown, never said: the coach is not sure it was meant. */ ask?: string;
   /** Changes the workout, with these words in the notice and Undo. */ change?: Answer['change']; picks?: Pick[]; undo?: boolean;
-  /** Holds the workout and opens help. */ help?: 'unwell' | 'get-help'; /** Starts the walk-through. */ walk?: boolean;
+  /** Holds the workout and opens help. */ help?: 'unwell' | 'get-help'; /** The warning sign to open there. */ sign?: string; /** Starts the walk-through. */ walk?: boolean;
   /** Something to keep in About you. */ remember?: string; keep?: Answer['keep']; /** Opens this sheet. */ go?: 'change'; /** Done by the workout screen in its own way when it can. Otherwise `change` is used. */ act?: Act;
 };
 const AT = { name: 'workout', p: {} };
@@ -56,7 +56,7 @@ function inTheMoment(f: Facts, said: string, now: number, can?: Partial<Record<A
 /** `open` is always listening, where other people can be heard too. */
 export function replyTo(f: Facts, said: string, notes: readonly string[] = [], open = false, now = Date.now(), can?: Partial<Record<Act, boolean>>): Reply {
   const a = answer(f, said, AT, notes);
-  if (a.stop) return { line: 'Stop there, and sit or lie down if you need to. I’m opening what to do now.', help: 'get-help' };
+  if (a.stop) return { line: 'Stop there, and sit or lie down if you need to. I’m opening what to do now.', help: 'get-help', sign: a.sign };
   if (HURTS.test(said) && !(open && OTHERS.test(said))) return { line: 'Let’s stop this one. Tell me a little more on the screen.', help: 'unwell' };
   const own = inTheMoment(f, said, now, can); if (own && !(open && OTHERS.test(said))) return own;
   if (open) {
