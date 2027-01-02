@@ -8,10 +8,10 @@ import type { Params } from '../../whole/core/types';
 import { Arrive, Button, Icon, Note, SheetBody, Stack, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space } from '../../whole/look';
 import { Answer, Answers } from './asks';
-import { Leads, Part } from './Leads';
-import { useStage } from './parts';
-import { k, SAFE, sizes } from './tokens';
-import { reasonOf, reasonsIn, serves } from './why';
+import { Part } from './Leads';
+import { sizes } from './tokens';
+import { On, Top } from './Top';
+import { reasonOf, reasonsIn } from './why';
 
 /** There is one membership. It is on, ending, or its payment needs a look. */
 export const sayMember = ({ kind, date, pay }: Plus) => (kind === 'unpaid' ? 'Your payment didn’t go through' : kind === 'ending' ? `Ends ${shortDate(date)}` : kind === 'ended' ? `Ended ${shortDate(date)}` : `${pay === 'year' ? 'Yearly' : 'Monthly'}, renews ${shortDate(date)}`);
@@ -19,10 +19,9 @@ const GIVES: readonly [string, string][] = [['A plan that fits your week', 'It m
 const PayWays = ({ value, onPick }: { value: Pay; onPick: (pay: Pay) => void }) => <Answers label="How you pay">{(['year', 'month'] as const).map((pay) => <Answer many={false} key={pay} testID={`pay-${pay}`} title={priceOf(pay)} sub={pay === 'year' ? `Comes to ${money(PRICE.year / 12)} a month` : 'Stop after any month'} on={value === pay} end={value === pay ? <Icon name="circle-check" tone="action" /> : <View />} onPress={() => onPick(pay)} />)}</Answers>;
 
 export function Membership(_: { p: Params }) {
-  const { s, go } = useForm(), styles = useStyles(), h = useStage(k.page), [{ plus }, keep] = useAccount(), why = reasonsIn(s)[0] ?? 'unsure', [asked, setAsked] = useState(''), over = plus.kind === 'ended';
+  const { s, go } = useForm(), styles = useStyles(), [{ plus }, keep] = useAccount(), why = reasonsIn(s)[0] ?? 'unsure', [asked, setAsked] = useState(''), over = plus.kind === 'ended';
   const ask = (id: string, q: string, a: string) => <View><Tap testID={`ask-${id}`} label={q} open={asked === id} onPress={() => setAsked(asked === id ? '' : id)} style={styles.ask}><Txt role="bodyStrong" style={styles.grow}>{q}</Txt><Icon name={asked === id ? 'chevron-up' : 'chevron-down'} tone="soft" box={size.iconSmall} /></Tap>{asked === id ? <Arrive fast><Txt tone="soft" style={styles.answer}>{a}</Txt></Arrive> : null}</View>;
-  return <Leads testID="membership" mat={{ id: serves[why].move, h, top: SAFE.top, warm: true, controls: false, quiet: true }}>
-    <View style={styles.first}><Txt role="pageTitle" accessibilityRole="header">Form Plus</Txt><Txt digits>{plus.kind === 'ending' || over ? `${over ? 'Ended' : 'Ends'} ${fullDate(plus.date)}.` : `${priceOf(plus.pay)}. Renews ${fullDate(plus.date)}.`}</Txt></View>
+  return <Top testID="membership" tone="deep" title="Form Plus" head={<View style={styles.first}><Txt role="sectionTitle" tone="onAction" digits>{priceOf(plus.pay)}</Txt><On quiet digits>{plus.kind === 'ending' || over ? `${over ? 'Ended' : 'Ends'} ${fullDate(plus.date)}` : `Renews ${fullDate(plus.date)}`}</On></View>}>
     {plus.kind === 'unpaid' ? <Stack><Note kind="care" icon="circle-alert" title="Your payment didn’t go through">{`Nothing is lost. Form keeps working until ${shortDate(plus.date)}.`}</Note><Button testID="fix-pay" label="Fix the payment" onPress={() => go('pay', { pay: plus.pay, fix: 'yes' })} /></Stack> : null}
     {plus.kind === 'ending' ? <Button testID="keep-plus" label="Keep Form Plus" onPress={() => keep({ plus: { ...plus, kind: 'on' } }, `Form Plus renews ${shortDate(plus.date)}.`)} /> : over ? <Button testID="start-plus" label={`Start again for ${priceOf(plus.pay)}`} onPress={() => go('pay', { pay: plus.pay, again: 'yes' })} /> : null}
     <Part title={why === 'unsure' ? 'What you have' : `What you have for ${reasonOf(why).echo}`}><View style={styles.gives}>{GIVES.map(([title, sub]) => <View key={title} accessible style={styles.give}><Icon name="check" tone="action" /><View style={styles.grow}><Txt role="bodyStrong">{title}</Txt><Txt role="meta" tone="soft">{sub}</Txt></View></View>)}</View></Part>
@@ -30,7 +29,7 @@ export function Membership(_: { p: Params }) {
     <View>{ask('money', 'What does the money pay for?', 'The people who make Form, and the computers that run Coach and your plan every day.')}{ask('stop', 'What happens if I stop?', 'You can always open and copy everything you logged. New workouts, Coach and your plan need Form Plus.')}</View>
     <View style={styles.ways}><Button kind="plain" small icon="key-round" testID="code" label="I have a code" onPress={() => go('plus-code')} />{plus.kind === 'ending' || over ? null : <Button kind="plain" small testID="cancel" label="Cancel" spoken="Cancel Form Plus" onPress={() => go('cancel-plan')} />}</View>
     <Txt role="caption" tone="soft">Sample prices and dates.</Txt>
-  </Leads>;
+  </Top>;
 }
 export function ChangePlan({ p }: { p: Params }) {
   const { back } = useForm(), [{ plus }, keep] = useAccount(), [pay, setPay] = useState<Pay>(p.pay === 'month' || p.pay === 'year' ? p.pay : plus.pay), same = pay === plus.pay;

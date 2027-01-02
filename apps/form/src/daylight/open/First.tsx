@@ -88,7 +88,7 @@ const SHOWN = REASONS.filter((x) => x.id !== 'unsure');
 function Welcome({ next, go }: Q) {
   const styles = useStyles(), { calm } = useLook(), { short } = useLook(), h = useStage(short ? k.move : k.welcome), { at, beat } = useRounds(SHOWN.length, !calm), now = SHOWN[at];
   return <View testID="first-welcome" style={styles.page}><ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}><Mat id={serves[now.id].move} h={h} top={SAFE.top + space.s40} beat={beat} warm controls={false} quiet><View style={styles.brand}><Wordmark /></View></Mat>
-    <View style={styles.hello}><Arrive key={now.id} fast rise={8}><Txt role="bodyStrong" tone="action">{now.title}</Txt></Arrive><Txt role="pageTitle" accessibilityRole="header">Get strong for what you love</Txt><Txt tone="soft">A few questions about you. Tap, type or say your answers, and your plan builds as you go.</Txt></View></ScrollView>
+    <View style={styles.hello}><Arrive key={now.id} fast rise={8}><Txt role="bodyStrong" tone="action">{now.title}</Txt></Arrive><Txt role="pageTitle" accessibilityRole="header">Get strong for what you love</Txt><Txt tone="soft">A few questions, and your plan builds as you answer.</Txt></View></ScrollView>
     <View style={styles.helloFoot}><Button testID="first-next" label="Let’s start" onPress={next} /><Button kind="plain" testID="have-account" label="I already have an account" onPress={() => go('back')} /></View></View>;
 }
 function Reasons({ a, set, next, shell }: Q) {
@@ -101,23 +101,22 @@ function Reasons({ a, set, next, shell }: Q) {
 
 function Name({ a, set, next, shell }: Q) {
   const name = a.name.trim();
-  return <Question {...shell} tall testID="first-name" title="What should we call you?" line="It makes the app yours. Your first name is enough." act={STILL} foot={<><Next off={!name} onPress={next} />{name ? null : <Button kind="plain" testID="name-later" label="Maybe later" onPress={next} />}</>}>
+  return <Question {...shell} tall testID="first-name" title="What should we call you?" line="It makes the app yours. Your first name is enough." foot={<><Next off={!name} onPress={next} />{name ? null : <Button kind="plain" testID="name-later" label="Maybe later" onPress={next} />}</>}>
     <Field hideLabel label="Your first name" placeholder="Your first name" testID="first-name-words" value={a.name} autoCapitalize="words" autoComplete="given-name" onChangeText={(words) => set({ name: words.slice(0, 30) })} onSubmitEditing={() => name && next()} /></Question>;
 }
 function Experience({ a, one, shell }: Q) {
-  const now = EXPERIENCES.find((x) => x.id === a.experience);
-  return <Question {...shell} tall testID="first-experience" title="Have you done strength training?" line="It sets how hard you start, and how many sets." act={now ? { id: now.move } : { id: 'sit-to-stand' }}>
+  return <Question {...shell} tall testID="first-experience" title="Have you done strength training?" line="It sets how hard you start, and how many sets.">
     <Answers label="Experience">{EXPERIENCES.map((x) => <Answer key={x.id} testID={`exp-${x.id}`} title={x.label} sub={x.detail} on={a.experience === x.id} onPress={() => one({ experience: x.id })} />)}</Answers></Question>;
 }
 function Age({ a, set, one, shell }: Q) {
-  return <Question {...shell} testID="first-age" title="How old are you?" line="It sets how long you rest between sets, and how your cues are worded." act={{ id: 'sit-to-stand', still: true }}>
+  return <Question {...shell} testID="first-age" title="How old are you?" line="It sets how long you rest between sets, and how your cues are worded.">
     <Answers label="Your age">{AGES.map((x) => <Answer key={x.id} testID={`age-${x.id}`} title={x.label} on={a.age === x.id} onPress={() => one({ age: x.id })} />)}</Answers>
     <Button kind="quiet" small icon="heart" testID="from-health" label="Fill in age and weight from Apple Health" onPress={() => { set({ pounds: HEALTH_SAMPLE.pounds, fromHealth: true }); one({ age: ageBand(HEALTH_SAMPLE.years), pounds: HEALTH_SAMPLE.pounds, fromHealth: true }); }} />
     <Rather why="Then you start with 75 seconds of rest, which may be more or less than you need." onYes={() => one({ age: 'private' })} /></Question>;
 }
 function Weight({ a, set, next, one, shell }: Q) {
   const styles = useStyles(), { roomy } = useLook(), lb = typeof a.pounds === 'number' ? a.pounds : null, [least, most] = WEIGHT_RANGE[a.units], now = Math.round(a.units === 'lb' ? lb ?? 160 : (lb ?? 160) * KG), put = (n: number) => set({ pounds: a.units === 'lb' ? n : n / KG, fromHealth: false });
-  return <Question {...shell} testID="first-weight" title="What do you weigh?" line="In a squat or a push-up you lift yourself too, so it counts." act={{ id: 'bodyweight-squat' }} foot={<Next label={lb === null ? 'Slide to your weight' : 'Next'} off={lb === null} onPress={next} />}>
+  return <Question {...shell} testID="first-weight" title="What do you weigh?" line="In a squat or a push-up you lift yourself too, so it counts." foot={<Next label={lb === null ? 'Slide to your weight' : 'Next'} off={lb === null} onPress={next} />}>
     <View style={styles.bigRow}><Txt role={roomy ? 'pageTitle' : 'stat'} digits tone={lb === null ? 'soft' : 'ink'}>{now}</Txt><View style={styles.units}><Segments testID="first-units" label="Pounds or kilograms" options={[{ id: 'lb', label: 'lb' }, { id: 'kg', label: 'kg' }]} value={a.units} onChange={(units) => set({ units })} /></View></View>
     <Slide testID="first-weight-slide" label="Your weight" value={now} min={least} max={most} step={1} say={(n) => `${n} ${a.units}`} onChange={put} />
     {a.fromHealth ? <Txt role="meta" tone="action">{`From Apple Health: ${showWeight(lb ?? 0, a.units)}. Is that right?`}</Txt> : null}
@@ -129,55 +128,54 @@ function Weight({ a, set, next, one, shell }: Q) {
 const SHORTER: Record<LimitId, string> = { floor: 'Getting down to the floor', kneel: 'Kneeling', lie: 'Lying on my back', overhead: 'Reaching overhead', bend: 'Bending forward', grip: 'Holding weights', stand: 'Standing for long', balance: 'Standing on one foot' };
 function Hard({ a, set, next, shell }: Q) {
   const styles = useStyles(), [last, setLast] = useState<LimitId | null>((Object.keys(a.limits) as LimitId[]).at(-1) ?? null), at = last && a.limits[last] ? last : null, some = Object.keys(a.limits).length > 0, [told, setTold] = useState(!!a.avoid), put = (id: LimitId, word: Limit | null) => { const limits = { ...a.limits }; if (word) limits[id] = word; else delete limits[id]; setLast(id); set({ limits, limitsNone: false }); };
-  return <Question {...shell} testID="first-hard" title="Is any of this hard for you?" line="We leave it out, and you get something else for the same muscles." act={at ? a.limits[at] === 'help' ? { id: limitOf(at).move, says: nameOf(limitOf(at).move), sub: `With ${limitOf(at).help}` } : { id: limitOf(at).instead, says: `${nameOf(limitOf(at).instead)} instead`, sub: sentence(limitOf(at).why) } : STILL} foot={<Next label={some || a.avoid.trim() ? 'Next' : 'All fine for me'} onPress={() => { if (!some) set({ limitsNone: true }); next(); }} />}>
+  return <Question {...shell} testID="first-hard" title="Is any of this hard for you?" line="We leave it out, and you get something else for the same muscles." pic={at ? a.limits[at] === 'help' ? limitOf(at).move : limitOf(at).instead : undefined} hint={at ? a.limits[at] === 'help' ? `${nameOf(limitOf(at).move)}, with ${limitOf(at).help}` : `${nameOf(limitOf(at).instead)} instead. ${sentence(limitOf(at).why)}` : undefined} foot={<Next label={some || a.avoid.trim() ? 'Next' : 'All fine for me'} onPress={() => { if (!some) set({ limitsNone: true }); next(); }} />}>
     <Answers many label="Hard for you">{LIMITS.map((x) => { const word = a.limits[x.id]; return <View key={x.id}><Answer many testID={`limit-${x.id}`} title={SHORTER[x.id]} on={!!word} onPress={() => put(x.id, word ? null : 'cant')} />{word ? <Arrive fast><View style={styles.how}><Segments testID={`how-${x.id}`} label={`How hard is ${x.echo}?`} options={LIMIT_WORDS.map((w) => ({ id: w.id, label: w.id === 'cant' ? 'I can’t' : w.id === 'help' ? 'With help' : 'Rather not' }))} value={word} onChange={(w) => put(x.id, w)} /></View></Arrive> : null}</View>; })}</Answers>
     {told ? <Field label="What a doctor or therapist told you to avoid" placeholder="In your own words" testID="first-avoid" multiline value={a.avoid} onChangeText={(avoid) => set({ avoid })} /> : <Button kind="plain" small testID="told-avoid" label="A doctor told me to avoid something" onPress={() => setTold(true)} style={styles.start} />}</Question>;
 }
 function Sore({ a, set, next, one, shell }: Q) {
   const styles = useStyles(), { roomy } = useLook(), some = a.areas.length > 0;
-  return <Question {...shell} testID="first-sore" title="Anything to be gentle with?" line="Old injuries, sore spots or surgeries. We pick easier movements around them." act={STILL} foot={<Next label={some ? 'Next' : 'Nothing right now'} onPress={() => { if (!some) one({ areas: [], areasNone: true, areasPrivate: false, worsening: null }); else next(); }} />}>
+  return <Question {...shell} testID="first-sore" title="Anything to be gentle with?" line="Old injuries, sore spots or surgeries. We pick easier movements around them." foot={<Next label={some ? 'Next' : 'Nothing right now'} onPress={() => { if (!some) one({ areas: [], areasNone: true, areasPrivate: false, worsening: null }); else next(); }} />}>
     <View accessibilityLabel="Places" style={styles.pairs}>{AREAS.map((x) => <View key={x.key} style={roomy ? styles.full : styles.half}><Answer many testID={`area-${x.key}`} title={x.label} on={a.areas.includes(x.key)} onPress={() => set({ areas: toggle(a.areas, x.key), areasNone: false, areasPrivate: false, worsening: null })} /></View>)}</View>
     <Rather why="Then we can’t leave out movements that might hurt. Start light, and stop anything that causes pain." onYes={() => one({ areas: [], areasNone: false, areasPrivate: true, worsening: null })} /></Question>;
 }
 const URGENT = ['Chest pain or pressure, severe or unusual shortness of breath, or fainting', 'Sudden weakness or numbness in your face, arm or leg, or trouble speaking', 'New numbness around your groin or buttocks, or new bladder or bowel problems', 'Severe or unexpected muscle pain, marked weakness, or dark tea- or cola-colored urine', 'A limb that looks deformed, or is cold, pale or numb'];
 const Urgent = () => { const styles = useStyles(); return <View style={styles.urgent}><Txt role="bodyStrong" tone="stop">Call 911 now for</Txt>{URGENT.map((x) => <Txt key={x} role="meta">{x}</Txt>)}<Txt role="meta" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a doctor.</Txt></View>; };
 function Check({ a, one, shell }: Q) {
-  return <Question {...shell} testID="first-check" title="Is any of it new, severe or getting worse?" line="If it is, someone should look at it before you train it." act={STILL}>
+  return <Question {...shell} testID="first-check" title="Is any of it new, severe or getting worse?" line="If it is, someone should look at it before you train it.">
     <Answers label="Is it getting worse?">{([['no', 'No, it’s been like this a while'], ['yes', 'Yes'], ['unsure', 'I’m not sure']] as const).map(([id, label]) => <Answer key={id} testID={`worse-${id}`} title={label} on={a.worsening === id} onPress={() => one({ worsening: id })} />)}</Answers><Urgent /></Question>;
 }
 function Pause({ a, next, shell }: Q) {
-  return <Question {...shell} testID="first-pause" title="Let’s get that checked first" line={`Someone should look at your ${areasPhrase(a.areas)} before you train it. You can still make your plan, and it waits until you’ve been seen.`} act={STILL} foot={<Next label="Go on" onPress={next} />}><Urgent /></Question>;
+  return <Question {...shell} testID="first-pause" title="Let’s get that checked first" line={`Someone should look at your ${areasPhrase(a.areas)} before you train it. You can still make your plan, and it waits until you’ve been seen.`} foot={<Next label="Go on" onPress={next} />}><Urgent /></Question>;
 }
 
 /* ---------------- where, with what and when ---------------- */
 
 function Places({ a, set, next, shell }: Q) {
-  const last = PLACES.find((p) => p.id === a.places[a.places.length - 1]);
-  return <Question {...shell} tall testID="first-places" title="Where will you train?" line="Pick more than one if you like. A gym isn’t needed." act={last ? { id: last.move } : STILL} foot={<Next off={!a.places.length} onPress={next} />}>
+  return <Question {...shell} tall testID="first-places" title="Where will you train?" line="Pick more than one if you like. A gym isn’t needed." foot={<Next off={!a.places.length} onPress={next} />}>
     <Answers many label="Places">{PLACES.map((p) => <Answer many key={p.id} testID={`first-place-${p.id}`} title={p.label} on={a.places.includes(p.id)} onPress={() => set({ places: toggle(a.places, p.id) })} />)}</Answers></Question>;
 }
 function Gear({ a, set, next, shell, place }: Q & { place: Place }) {
   const styles = useStyles(), { roomy } = useLook(), mine = a.gear[place], none = mine.includes('none'), [last, setLast] = useState<string | null>(() => [...mine].reverse().find((x) => gearOf(x)?.move) ?? null), item = last && mine.includes(last) ? gearOf(last) : null, put = (ids: readonly string[]) => set({ gear: { ...a.gear, [place]: ids } });
-  return <Question {...shell} testID={`first-gear-${place}`} title={place === 'home' ? 'What do you have at home?' : place === 'gym' ? 'What does your gym have?' : 'What can you use outdoors?'} line="None of it is needed. Each thing opens up more movements." act={item ? { id: item.move ?? 'calf-raise', still: !item.move, says: item.label, sub: item.says } : STILL} foot={<Next label={mine.length || a.gearNote[place] ? 'Next' : place === 'outdoors' ? 'Nothing, just space' : place === 'gym' ? 'I’m not sure yet' : 'Nothing yet'} onPress={() => { if (!mine.length) put(['none']); next(); }} />}>
+  return <Question {...shell} testID={`first-gear-${place}`} title={place === 'home' ? 'What do you have at home?' : place === 'gym' ? 'What does your gym have?' : 'What can you use outdoors?'} line="None of it is needed. Each thing opens up more movements." pic={item?.move} hint={item ? `${item.label}. ${item.says}` : undefined} foot={<Next label={mine.length || a.gearNote[place] ? 'Next' : place === 'outdoors' ? 'Nothing, just space' : place === 'gym' ? 'I’m not sure yet' : 'Nothing yet'} onPress={() => { if (!mine.length) put(['none']); next(); }} />}>
     {GEAR[place].map((g) => <View key={g.title} style={styles.kitPart}><Txt role="bodyStrong" accessibilityRole="header">{g.title}</Txt><View style={styles.kit}>{g.items.map((id) => { const on = mine.includes(id), it = gearOf(id); return <Tap key={id} role="checkbox" chosen={on} testID={`have-${id}`} label={it.label} onPress={() => { put(toggle(mine.filter((x) => x !== 'none'), id)); setLast(id); }} style={roomy ? styles.kitWide : styles.kitOne}><View style={[styles.kitArt, on && styles.kitOn]}><Image source={kitArt[id]} resizeMode="contain" accessible={false} style={sizes.kitArt} />{on ? <View style={styles.kitTick}><Icon name="check" tone="onAction" box={size.iconSmall - 2} /></View> : null}</View><Txt role="meta" style={roomy ? styles.grow : styles.center}>{it.label}</Txt></Tap>; })}</View></View>)}
     <Field label="Something else?" placeholder="Type what it is" testID="gear-note" value={a.gearNote[place]} onChangeText={(words) => set({ gearNote: { ...a.gearNote, [place]: words }, ...(none ? { gear: { ...a.gear, [place]: [] } } : null) })} /></Question>;
 }
 const letter: Record<DayKey, string> = { mon: 'M', tue: 'Tu', wed: 'W', thu: 'Th', fri: 'F', sat: 'Sa', sun: 'Su' };
 function Week({ a, set, next, shell, plan }: Q) {
   const styles = useStyles(), { narrow } = useLook(), many = a.days.length > 5;
-  return <Question {...shell} tall testID="first-days" title="Which days suit you?" line="You can move a workout whenever life gets in the way." act={{ id: plan.moves[0]?.id ?? 'calf-raise', still: !plan.moves.length }} foot={<Next label={many && !a.keepDays ? 'Keep these days' : 'Next'} off={!a.days.length} onPress={() => { if (many) set({ keepDays: true }); next(); }} />}>
+  return <Question {...shell} tall testID="first-days" title="Which days suit you?" line="You can move a workout whenever life gets in the way." foot={<Next label={many && !a.keepDays ? 'Keep these days' : 'Next'} off={!a.days.length} onPress={() => { if (many) set({ keepDays: true }); next(); }} />}>
     <View accessibilityLabel="Days you train" style={styles.days}>{DAYS.map((d) => { const on = a.days.includes(d.id); return <Tap key={d.id} role="checkbox" testID={`train-${d.id}`} chosen={on} label={d.name} onPress={() => set({ days: inOrder(toggle(a.days, d.id)), keepDays: false })} style={[styles.day, narrow && sizes.dayNarrow, on && styles.dayOn]}><Txt role="bodyStrong" tone={on ? 'onAction' : 'ink'} maxFontSizeMultiplier={1.1}>{letter[d.id]}</Txt></Tap>; })}</View>
     <Txt testID="week-says" accessibilityLiveRegion="polite">{weekSays(a.days)}</Txt>
     <Ask testID="how-much" q="How much is enough?">Two days a week is enough to get stronger. Three is a little faster. Past that, rest matters as much as the lifting.</Ask></Question>;
 }
 function Time({ a, one, shell, plan }: Q) {
-  return <Question {...shell} tall testID="first-time" title="How long do you have?" line="On a normal day. A shorter one is always a tap away." act={{ id: plan.moves[1]?.id ?? 'calf-raise', still: plan.moves.length < 2 }}>
+  return <Question {...shell} tall testID="first-time" title="How long do you have?" line="On a normal day. A shorter one is always a tap away.">
     <Answers label="Minutes">{([20, 30, 45] as const).map((n: Minutes) => <Answer key={n} testID={`time-${n}`} title={`${n} minutes`} sub={`${MOVES_IN[n]} movements`} on={a.minutes === n} onPress={() => one({ minutes: n })} />)}</Answers></Question>;
 }
 const names = (days: readonly DayKey[]) => { const list = DAYS.filter((d) => days.includes(d.id)).map((d) => (days.length > 2 ? d.short : d.name)); return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] ?? ''; };
 function Remind({ a, set, next, shell }: Q) {
   const styles = useStyles(), { roomy } = useLook();
-  return <Question {...shell} testID="first-remind" title="When should we remind you?" line={`One note on the days you train: ${names(a.days)}.`} act={a.remindOn ? { id: 'standing-march' } : STILL} foot={<Next label={a.remindOn ? 'Remind me' : 'Go on without'} onPress={next} />}>
+  return <Question {...shell} testID="first-remind" title="When should we remind you?" line={`One note on the days you train: ${names(a.days)}.`} foot={<Next label={a.remindOn ? 'Remind me' : 'Go on without'} onPress={next} />}>
     {a.remindOn ? <View style={styles.remind}><Txt role={roomy ? 'pageTitle' : 'stat'} digits testID="remind-time">{clock(a.remindAt)}</Txt><Slide testID="remind-slide" label="Time of the reminder" value={a.remindAt} min={300} max={1260} step={15} say={clock} onChange={(remindAt) => set({ remindAt })} /></View> : <Txt tone="soft">No reminders. You can turn them on later in Settings.</Txt>}
     <Rows><Toggle testID="remind-on" title="Reminders" sub="Your phone asks you to allow them, too" on={a.remindOn} onChange={(remindOn) => set({ remindOn })} /></Rows></Question>;
 }
@@ -192,7 +190,7 @@ const because = (a: Told, plan: Plan): { id: Step; title: string; sub: string }[
 /** Today as it will be: the person goes through it, and every line says what it is for. */
 function PlanMade({ a, next, go, shell, plan }: Q) {
   const styles = useStyles(), { calm } = useLook(), [still, setStill] = useState(false), { at, pick, beat } = useRounds(plan.moves.length, !calm && !still), h = useStage(k.askTall), m = plan.moves[at], sets = plan.moves.reduce((n, x) => n + x.sets, 0);
-  if (!m) return <Question {...shell} testID="first-plan" title="Your plan waits for now" line={`Nothing is safe to start until your ${areasPhrase(a.areas)} has been looked at.`} act={STILL} foot={<Next label="Keep my answers" onPress={next} />}><Because list={because(a, plan)} go={go} /></Question>;
+  if (!m) return <Question {...shell} testID="first-plan" title="Your plan waits for now" line={`Nothing is safe to start until your ${areasPhrase(a.areas)} has been looked at.`} foot={<Next label="Keep my answers" onPress={next} />}><Because list={because(a, plan)} go={go} /></Question>;
   return <Question {...shell} tall testID="first-plan" reply={a.name.trim() ? `Made for you, ${a.name.trim()}` : 'Made for you'} title="Your first workout" line={`${names(a.days)} · ${plan.minutes} min · ${sets} sets`} act={{ id: m.id }} foot={<Next label={plan.onHold ? 'Keep it for later' : 'Keep this plan'} onPress={next} />} picture={<Mat id={m.id} h={h} top={SAFE.top + space.s24} beat={beat} warm controls={false} quiet bare />}>
     {plan.onHold ? <Note kind="care" icon="shield-check" title="Get checked before you start">You can read this plan now. It won’t start until you tell us you’ve been seen.</Note> : null}
     <Lit testID="plan-moves" rows={plan.moves.map((x, i) => ({ key: x.id, id: x.id, right: `${x.sets} × ${x.amount}${x.unit === 'seconds' ? ' sec' : ''}`, note: i === at ? [x.why, x.instead, x.gentler].filter(Boolean).join(' ') : undefined }))} at={at} onPick={(i) => { setStill(true); pick(i); }} />
@@ -205,7 +203,7 @@ function Because({ list, go }: { list: ReturnType<typeof because>; go: (to: Step
 }
 function Save({ a, set, next, shell, plan }: Q) {
   const health = a.areas.length > 0 || !!a.avoid, [typing, setTyping] = useState(false);
-  return <Question {...shell} testID="first-save" title="Keep your plan" line={typing ? undefined : 'Sign in, and it follows you to any phone. We get your name and email, nothing else.'} act={{ id: plan.moves[0]?.id ?? 'calf-raise', still: !plan.moves.length }} foot={<Button kind="plain" testID="first-next" label="Keep it on this phone" onPress={next} />}>
+  return <Question {...shell} testID="first-save" title="Keep your plan" line={typing ? undefined : 'Sign in, and it follows you to any phone. We get your name and email, nothing else.'} foot={<Button kind="plain" testID="first-next" label="Keep it on this phone" onPress={next} />}>
     <SignIn fresh onEmail={setTyping} onDone={({ by, name }) => { set({ signedIn: by, name: a.name || name || '' }); next(); }} />
     {health ? <Rows><Toggle testID="keep-health" title="Keep what to be gentle with in my account, too" sub={a.keepHealth ? 'Private. Never sold or used for ads.' : 'Off, it stays on this phone'} on={a.keepHealth} onChange={(keepHealth) => set({ keepHealth })} /></Rows> : null}</Question>;
 }

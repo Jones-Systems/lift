@@ -1,6 +1,8 @@
-// The person leads. The person fills the top of every main page, and the page rises up under them. Addresses: `at` names a screen, `state` one of its moments.
-//   Frame   tabs, pages, sheets and Undo      Leads   the page every main screen stands on      Mat   the person, turning, named and shrinking
-//   Today, Plan, EditWeek, Ready, Workout, Finish, Progress, Past, Movement   its own pages. The rest are the shared app's, in this lettering and these colors.
+// The person leads. Large wherever there is a movement to see; every other page has a layout and a color of its own. Addresses: `at`
+// names a screen, `state` one of its moments.
+//   Frame   tabs, pages, sheets and Undo      Leads   pages the person leads, on `Mat`: Today, Workout, Movement, Short
+//   Top     pages without them, on a color: Plan, Ready, Finish, Progress, Past, More, Library, Member, Learn      For   what a workout helps with
+//   The rest are the shared app's, in this lettering and these colors.
 import { START as ACCOUNT } from '../../whole/areas/account/facts';
 import { first as KEPT } from '../../whole/areas/snacks/keep';
 import { addDays, TODAY } from '../../whole/core/dates';
@@ -37,4 +39,4 @@ const screens: Screens = {
 };
 /** Everyone has Form Plus, and reminders on workout days start on. */
 const before = () => { wearCalm(); ACCOUNT.plus = { kind: 'on', pay: 'year', date: addDays(TODAY, 288) }; Object.assign(KEPT, { workout: true, workoutAt: 450 }); };
-export const open: Version = { name: 'The person leads', line: 'The person fills the top of every main page, and the page rises up under them.', Frame, screens, First, before, shares: true, rich: true, standIns: [] };
+export const open: Version = { name: 'The person leads', line: 'The person is large wherever there is a movement to see. Every other page has a layout and a color of its own.', Frame, screens, First, before, shares: true, rich: true, standIns: [] };

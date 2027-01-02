@@ -42,7 +42,7 @@ function Tabs({ on, coach: talking }: { on: string; coach: boolean }) {
   const { s, go, home, coach } = useForm(), styles = useStyles(), { roomy } = useLook();
   const open = (id: Tab['id']) => { if (id === 'coach') coach(true); else if (id !== 'ready') { if (on === id || s.nav.tab === id) go(id); else home(id); } else if (s.live) go('workout'); else if (on !== 'ready') { home('today'); go('ready'); } };
   return <View accessibilityRole="tablist" style={styles.tabs}>{TABS.map((t) => { const here = t.id === 'coach' ? talking : t.id === on, big = t.id === 'ready'; return <Tap key={t.id} role="tab" testID={t.id === 'coach' ? 'coach-button' : `tab-${t.id}`} chosen={here} label={t.id === 'coach' ? 'Coach. Talk or type' : big && s.live ? 'Back to your workout' : t.label} onPress={() => open(t.id)} style={styles.tab}>
-    <View style={[styles.tabMark, here && styles.tabHere, big && styles.tabBig, big && here && styles.tabBigHere]}><Icon name={big && s.live ? 'play' : t.icon} tone={big ? 'onAction' : here ? 'action' : 'soft'} box={big ? size.icon + space.s2 : size.icon} /></View>{roomy ? null : <Txt role="caption" tone={here ? 'action' : 'soft'} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t.label}</Txt>}</Tap>; })}</View>;
+    <View style={[styles.tabMark, here && styles.tabHere, big && styles.tabBig, big && here && styles.tabBigHere]}><Icon name={big && s.live ? 'play' : t.icon} tone={big ? 'onAction' : here ? 'action' : 'soft'} box={size.icon} /></View>{roomy ? null : <Txt role="caption" tone={here ? 'action' : 'soft'} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t.label}</Txt>}</Tap>; })}</View>;
 }
 /** The workout under way, from any other page. */
 function Strip() {

@@ -1,4 +1,4 @@
-// Changing the week, on a panel that rises from below. The two weeks behind it change as you do, and one tap puts it all back.
+// Changing the week, on a panel that rises from below. The week behind it changes as you do, and one tap puts it all back.
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { clock } from '../../whole/areas/today/changes';
