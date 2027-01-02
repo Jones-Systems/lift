@@ -2,20 +2,25 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { Print } from '../../groups/art';
 import { Link } from '../../groups/ui';
+import { useStudioFontScale } from '../../typeScale';
 import { usePressGuard } from '../../usePressGuard';
+import { chat } from './chat.tokens';
+import { scenery } from './horizon.tokens';
 import { Words } from './lettering';
 import { visibleRoster, type Room, type SharedWorkout } from './model';
 import { audienceName } from './ShareAudience';
 import { ShareFrame, useSharePage } from './ShareFrame';
 import { ShareScene } from './ShareScene';
-import { sceneArt, shareArt as art } from './workout.tokens';
-import { WorkoutCard } from './WorkoutCard';
-import { crew } from './crew.tokens';
+import { sceneArt, shareArt as art, workoutArt } from './workout.tokens';
+import { WorkoutPost } from './WorkoutPost';
+
+const nameLine = v3.leading.pt20 + v3.space.s5;
 
 export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, undo, see, back }: {
   theme: Theme; rooms: readonly Room[];
@@ -24,7 +29,9 @@ export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, 
   undo(): void; see(id: string): void; back(): void;
 }) {
   const reduced = useReduceMotion();
-  const { inset, height, short } = useSharePage();
+  const { inset, short } = useSharePage();
+  const scale = useStudioFontScale();
+  const [said, setSaid] = useState(0);
   const guard = usePressGuard();
   // The tap that opened this page never presses a button on it.
   useState(() => guard.take());
@@ -44,7 +51,9 @@ export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, 
   // Who is in these groups. It says nothing about who has seen it.
   const tight = short && several;
   const faces = tight ? [] : [...new Set(homes.flatMap(visibleRoster))].slice(0, 5);
-  const sky = tight ? art.sky.tight : short ? art.sky.sentShort : height < 780 ? art.sky.middle : several || note ? art.sky.tall : art.sky.sent;
+  // The card's own sun gives all the light. It stands under the name and the words.
+  const sun = nameLine * scale + said + workoutArt.card.sky * 0.87;
+  const { text } = scenery(theme.id, land);
   return (
     <ShareFrame theme={theme} testID="share-sent" back={back} backLabel={backLabel} fill
       button={several ? `See it in ${homes[0].group.title}` : 'See it in the chat'} icon="message-square" onPress={once(() => see(homes[0].group.id))}
@@ -55,13 +64,14 @@ export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, 
         </View>
       )}>
       <View accessible accessibilityLiveRegion="polite" aria-live="polite" style={styles.words}>
-        <Words theme={theme} role="title" style={[styles.headline, short && styles.shorter]}>{`Shared with ${audienceName(rooms, sent)}`}</Words>
-        {!short && <Words theme={theme} color={theme.muted} style={styles.center}>You can take it back whenever you like.</Words>}
+        <Words theme={theme} role="title" style={[styles.headline, short && styles.shorter]}>{`Sent to ${audienceName(rooms, sent)}`}</Words>
+        {!short && <Words theme={theme} color={theme.muted} style={styles.center}>You can take it back whenever you like. This is a sample, so nothing really left your phone.</Words>}
       </View>
-      <ShareScene theme={theme} land={land} faces={faces} size={tight ? 'tight' : short ? 'short' : 'tall'} inset={inset} sun={sky * 0.87}>
+      <ShareScene theme={theme} land={land} faces={faces} size={tight ? 'tight' : short ? 'short' : 'tall'} inset={inset} sun={sun}>
         <Animated.View style={settle}>
-          <WorkoutCard theme={theme} workout={workout} own arriving sky={sky} />
-          {!!note && <View style={styles.note}><Words theme={theme} color={crew.color.ownInk}>{note}</Words></View>}
+          <View style={{ marginHorizontal: (inset > art.block ? chat.gutter.wide : chat.gutter.narrow) - inset }}>
+            <WorkoutPost theme={theme} who="You" own when="Just now" ink={text} words={note} workout={workout} said={setSaid} arriving />
+          </View>
         </Animated.View>
         {several && (
           <View style={[styles.homes, tight && styles.near]}>
@@ -84,8 +94,6 @@ const styles = StyleSheet.create({
   shorter: { fontSize: art.barTitle, lineHeight: art.barTitleLead },
   center: { textAlign: 'center' },
   words: { gap: art.close, alignItems: 'center' },
-  note: { alignSelf: 'flex-end', maxWidth: art.noteWidth, marginTop: art.gap, paddingHorizontal: art.field.pad, paddingVertical: art.gap,
-    borderRadius: crew.radius.bubble, borderBottomRightRadius: crew.radius.tail, backgroundColor: crew.color.own },
   pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', columnGap: art.block },
   homes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: art.gap, marginTop: art.gap },
   near: { marginTop: art.close * 1.5 },

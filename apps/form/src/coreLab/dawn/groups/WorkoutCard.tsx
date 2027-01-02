@@ -16,18 +16,22 @@ import { workoutLine, WorkoutSingle } from './WorkoutSingle';
 
 export type WorkoutCardProps = {
   theme: Theme; workout: SharedWorkout;
+  /** What the person said with it. It is the top of the card, over the sunrise. */
+  words?: string;
+  /** Keeps a place for the words while someone starts to write them. */
+  hint?: string;
+  /** How tall the words have become, so a page can keep them in sight. */
+  said?(height: number): void;
   /** The reader's own workout. */
   own?: boolean;
   /** Shows every set. Uncontrolled after the first render. */
   open?: boolean;
   /** Plays the rays opening once, for a card that just arrived. */
   arriving?: boolean;
-  /** A draft only the person can see, outlined with dashes. */
+  /** A draft nobody else can see yet, outlined with dashes. */
   preview?: boolean;
   /** Brings one exercise forward, such as the first with a weight when weights are turned on. */
   focus?: number;
-  /** How tall its picture is, where there is room to make more of it. */
-  sky?: number;
   /** Changing it opens the light once more, such as when a group is chosen. */
   beat?: number | string;
 };
@@ -37,29 +41,36 @@ const raysOf = (workout: SharedWorkout, selected: number): FanRay[] => workout.m
   move.sets.map((set, i) => ({ key: `${move.id}-${group}-${i}`, reps: set.reps, group, lit: group === selected })));
 
 /** A finished workout as a small sunrise: one ray for each set. Shows only what was shared. */
-export function WorkoutCard({ theme, workout, own = false, open: opened = false, arriving = false, preview = false, focus, sky, beat = 0 }: WorkoutCardProps) {
+export function WorkoutCard({ theme, workout, words, hint, said, own = false, open: opened = false, arriving = false, preview = false, focus, beat = 0 }: WorkoutCardProps) {
   const [chosen, select] = useState(focus ?? 0);
   useEffect(() => { if (focus !== undefined) select(focus); }, [focus]);
   const selected = Math.min(chosen, workout.moves.length - 1);
   const { ref, seen } = useSeen();
   const move = workout.moves[selected];
   const rays = useMemo(() => raysOf(workout, selected), [workout, selected]);
-  const edge = own || preview ? crew.color.ownLine : art.color.disc;
+  const top = words || hint;
+  const edge = own ? top ? crew.color.own : crew.color.ownLine : art.color.disc;
   if (!move) return null;
   const shared = { theme, workout, rays, arriving };
   const reps = seen ? 2 : 0;
   return (
     <View ref={ref} collapsable={false} testID="workout-card"
       style={[styles.card, { backgroundColor: theme.card, borderColor: edge, borderStyle: preview ? 'dashed' : 'solid' }]}>
-      {workout.moves.length === 1 ? <WorkoutSingle {...shared} height={sky} beat={beat} reps={reps} />
-        : <Several {...shared} selected={selected} select={select} opened={opened} preview={preview} sky={sky ?? art.card.sky} beat={`${selected} ${beat}`} reps={reps} />}
+      {!!top && (
+        <View onLayout={event => said?.(event.nativeEvent.layout.height)} testID="workout-words"
+          style={[styles.said, { backgroundColor: own ? crew.color.own : crew.color.sand }]}>
+          <Words theme={theme} color={own ? crew.color.ownInk : theme.ink} style={!words && styles.hint}>{top}</Words>
+        </View>
+      )}
+      {workout.moves.length === 1 ? <WorkoutSingle {...shared} beat={beat} reps={reps} />
+        : <Several {...shared} selected={selected} select={select} opened={opened} beat={`${selected} ${beat}`} reps={reps} />}
     </View>
   );
 }
 
-function Several({ theme, workout, rays, selected, select, arriving, opened, preview, sky, beat, reps }: {
+function Several({ theme, workout, rays, selected, select, arriving, opened, beat, reps }: {
   theme: Theme; workout: SharedWorkout; rays: FanRay[]; selected: number; select(index: number): void; arriving: boolean;
-  opened: boolean; preview: boolean; sky: number; beat: string; reps: number;
+  opened: boolean; beat: string; reps: number;
 }) {
   const [open, setOpen] = useState(opened);
   const large = useStudioFontScale() > 1.3;
@@ -77,7 +88,7 @@ function Several({ theme, workout, rays, selected, select, arriving, opened, pre
   const move = workout.moves[selected];
   return (
     <>
-      <WorkoutFan rays={rays} height={sky} movement={move.movement} arriving={arriving} beat={beat} reps={reps} />
+      <WorkoutFan rays={rays} height={art.card.sky} movement={move.movement} arriving={arriving} beat={beat} reps={reps} />
       <View style={styles.words}>
         <View style={[styles.heading, large && styles.stacked]}>
           <View style={!large && styles.grow}>
@@ -107,7 +118,7 @@ function Several({ theme, workout, rays, selected, select, arriving, opened, pre
             ))}
           </View>
         ) : (
-          <WorkoutLane ref={trail} color={theme.card} contentContainerStyle={[styles.trail, preview && styles.draft]}
+          <WorkoutLane ref={trail} color={theme.card} contentContainerStyle={styles.trail}
             accessibilityRole="radiogroup" accessibilityLabel="Exercises in this workout">
             {workout.moves.map((item, i) => (
               <View key={item.id} style={styles.leg} onLayout={event => settle(i, event.nativeEvent.layout.x)}>
@@ -124,6 +135,8 @@ function Several({ theme, workout, rays, selected, select, arriving, opened, pre
 
 const styles = StyleSheet.create({
   card: { borderRadius: art.card.radius, borderWidth: art.card.edge, overflow: 'hidden' },
+  said: { paddingHorizontal: art.card.pad, paddingVertical: art.card.said },
+  hint: { opacity: art.card.hint },
   words: { paddingHorizontal: art.card.pad, paddingTop: art.card.top },
   heading: { flexDirection: 'row', alignItems: 'center', gap: art.card.gap },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
@@ -132,8 +145,6 @@ const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', minHeight: art.card.toggle, marginVertical: art.card.toggleReach, gap: art.mark.gap },
   toggleText: { fontSize: art.card.toggleText, lineHeight: art.card.toggleLead },
   trail: { paddingHorizontal: art.card.pad, paddingTop: art.card.gap, paddingBottom: art.card.bottom, gap: art.card.gap, flexGrow: 1 },
-  // Leaves room for the words on a draft's outline.
-  draft: { paddingBottom: art.card.pad + art.mark.gap },
   leg: { flexDirection: 'row', alignItems: 'flex-start', gap: art.card.gap },
   every: { paddingHorizontal: art.card.pad, paddingTop: art.card.gap, paddingBottom: art.card.pad, gap: art.card.pad },
   move: { flexDirection: 'row', alignItems: 'flex-start', gap: art.card.pad },

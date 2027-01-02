@@ -1,24 +1,24 @@
 // Small parts of the sharing pages: what they'll see, a few words, recent workouts, and what was just taken back.
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, TextInput, View, type ScrollView } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, View, type ScrollView } from 'react-native';
 import Animated, { cancelAnimation, Easing, interpolateColor, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Session, Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
-import { voice, Words } from './lettering';
+import { Words } from './lettering';
 import { crew } from './crew.tokens';
-import { fromSession } from './model';
+import { fromSession, listed } from './model';
 import { lift } from './motion';
 import { shareArt as art } from './workout.tokens';
 import { WorkoutLane } from './WorkoutLane';
 import { WorkoutDisc } from './WorkoutMarks';
 
-export function ShareToggle({ theme, label, spoken, on, change, small = false }: {
+export function ShareToggle({ theme, label, detail, art: picture, spoken, on, change }: {
   theme: Theme; label: string; spoken: string; on: boolean; change(on: boolean): void;
-  /** Sits at the end of a heading instead of sharing a row. */
-  small?: boolean;
+  /** A line under the label, and a small picture before it, for a choice that stands on its own. */
+  detail?: string; art?: ReactNode;
 }) {
   const reduced = useReduceMotion();
   const slide = useSharedValue(on ? 1 : 0);
@@ -32,23 +32,17 @@ export function ShareToggle({ theme, label, spoken, on, change, small = false }:
   const rail = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(Math.max(0, Math.min(1, slide.value)), [0, 1], [off, green]) }));
   const ball = useAnimatedStyle(() => ({ transform: [{ translateX: edge + slide.value * (track - knob - edge * 2) }] }));
   return (
-    <PressFeedback accessibilityRole="switch" accessibilityLabel={spoken} accessibilityState={{ checked: on }} onPress={() => change(!on)}
-      style={[styles.toggle, small ? styles.small : styles.wide, { backgroundColor: on ? theme.soft : crew.color.sand }]}>
-      <Words theme={theme} role="strong" style={styles.label}>{label}</Words>
+    <PressFeedback accessibilityRole="switch" accessibilityLabel={spoken} accessibilityHint={detail} accessibilityState={{ checked: on }} onPress={() => change(!on)}
+      style={[styles.toggle, styles.wide, !!detail && styles.tall, { backgroundColor: on ? theme.soft : crew.color.sand }]}>
+      {picture}
+      <View style={[styles.shrink, !!detail && styles.fill]}>
+        <Words theme={theme} role="strong" style={styles.label}>{label}</Words>
+        {!!detail && <Words theme={theme} role="note" color={theme.muted}>{detail}</Words>}
+      </View>
       <Animated.View style={[{ width: track, height: trackHeight, borderRadius: trackHeight / 2 }, styles.track, rail]}>
         <Animated.View style={[{ width: knob, height: knob, borderRadius: knob / 2, backgroundColor: theme.onAction }, ball]} />
       </Animated.View>
     </PressFeedback>
-  );
-}
-
-export function ShareWords({ theme, value, change }: { theme: Theme; value: string; change(text: string): void }) {
-  const [focused, setFocused] = useState(false);
-  return (
-    <TextInput value={value} onChangeText={change} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} multiline maxLength={240}
-      accessibilityLabel="Add a few words, if you like" placeholder="Add a few words, if you like" placeholderTextColor={theme.muted} testID="share-words"
-      style={[voice(theme, 'body'), styles.field, { backgroundColor: theme.card, borderColor: focused ? crew.color.own : crew.color.sandDeep },
-        focused && styles.focus]} />
   );
 }
 
@@ -96,12 +90,39 @@ export function ShareRecent({ theme, sessions, selected, choose, inset }: {
   );
 }
 
-/** Says who can see a draft, so a preview is never mistaken for something already sent. It sits on the draft's own outline. */
-export function ShareSeen({ theme, words = 'Only you can see this preview' }: { theme: Theme; words?: string }) {
+/** Exactly what the crew is about to see, and what they are not. It changes with the switches above it. */
+export function ShareSees({ theme, name, time, weights, hasTime = false, hasWeights, one = false }: {
+  theme: Theme;
+  /** The name they know the person by. */
+  name?: string; time?: boolean; weights: boolean; hasTime?: boolean; hasWeights: boolean;
+  /** A single exercise instead of a workout. */
+  one?: boolean;
+}) {
+  const seen = [one ? 'exercise' : 'exercises', 'sets', 'reps', ...(hasTime && time ? ['time'] : []), ...(hasWeights && weights ? ['the weight on each set'] : [])];
+  const kept = [...(hasTime && !time ? ['time'] : []), ...(hasWeights && !weights ? ['weights'] : [])];
   return (
-    <View style={[styles.only, { backgroundColor: theme.paper }]}>
-      <Icon name="eye" size={18} color={theme.muted} />
-      <Words theme={theme} role="note" color={theme.muted} style={styles.shrink}>{words}</Words>
+    <View accessibilityLiveRegion="polite" aria-live="polite">
+      <Words theme={theme}>{`They’ll see ${name ? `${name}’s` : 'your'} ${listed(seen, seen.length)}.${kept.length ? ` They won’t see your ${kept.join(' or ')}.` : ''}`}</Words>
+    </View>
+  );
+}
+
+/** The way out of the crew. It looks like none of the choices above it, because it goes somewhere else. */
+export function ShareOutside({ theme, place, onPress }: { theme: Theme; place?: string; onPress(): void }) {
+  return (
+    <View style={styles.leave}>
+      <View style={styles.or}>
+        <View style={styles.rule} /><Words theme={theme} role="note" color={theme.muted}>or somewhere else entirely</Words><View style={styles.rule} />
+      </View>
+      <PressFeedback kind="row" accessibilityLabel="Share outside Form" accessibilityHint={`Makes a picture to post or text. ${place ?? 'Your crew'} won’t get it.`}
+        onPress={onPress} style={[styles.out, { borderColor: theme.action }]} testID="share-outside-open">
+        <Icon name="external-link" size={22} color={theme.action} />
+        <View style={styles.fill}>
+          <Words theme={theme} role="strong" color={theme.action}>Share outside Form</Words>
+          <Words theme={theme} role="note" color={theme.muted}>{`Makes a picture to post or text. ${place ?? 'Your crew'} won’t get it.`}</Words>
+        </View>
+        <Icon name="chevron-right" size={21} color={theme.action} />
+      </PressFeedback>
     </View>
   );
 }
@@ -142,22 +163,22 @@ export function ShareTaken({ theme, from, gone, putBack }: { theme: Theme; from:
 const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   wide: { flexGrow: 1, maxWidth: '100%' },
-  small: { minHeight: art.toggle.small },
+  tall: { paddingVertical: art.gap, gap: art.gap },
   label: { flexShrink: 1, fontSize: art.toggle.label, lineHeight: art.toggle.labelLead },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: art.close * 1.5,
     minHeight: art.toggle.height, borderRadius: art.toggle.radius, paddingLeft: art.toggle.pad, paddingRight: art.close * 2 },
   track: { justifyContent: 'center' },
-  field: { minHeight: art.field.height, borderRadius: art.field.radius, borderWidth: art.field.line, paddingHorizontal: art.field.pad,
-    paddingVertical: art.field.top },
-  // The border itself shows the focus.
-  focus: { outlineStyle: 'solid', outlineWidth: 0, borderWidth: art.line },
+  fill: { flex: 1, minWidth: 0 },
+  leave: { gap: art.gap, paddingTop: art.block },
+  or: { flexDirection: 'row', alignItems: 'center', gap: art.gap },
+  rule: { flex: 1, height: art.hair, backgroundColor: crew.color.sandDeep },
+  out: { flexDirection: 'row', alignItems: 'center', gap: art.gap, borderWidth: art.field.line, borderRadius: art.field.radius,
+    paddingHorizontal: art.field.pad, paddingVertical: art.gap },
   which: { gap: art.close * 2 },
   recent: { gap: art.gap },
   chip: { flexDirection: 'row', alignItems: 'center', gap: art.close * 2, minHeight: art.chip.height, borderRadius: art.chip.radius, borderWidth: art.line,
     paddingLeft: art.chip.near, paddingRight: art.chip.pad, paddingVertical: art.chip.near },
   day: { fontSize: art.field.size, lineHeight: art.field.lead },
-  only: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: art.close * 2, minHeight: art.seen.over * 2, maxWidth: art.seen.wide,
-    marginVertical: -art.seen.over, paddingHorizontal: art.seen.pad, borderRadius: art.seen.over },
   fold: { overflow: 'hidden' },
   pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   taken: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: art.close, paddingBottom: art.close },

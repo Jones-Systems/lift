@@ -52,13 +52,14 @@ export function HorizonScroll({ children, style, testID, scroll, follow, behind 
   );
 }
 
-/** Scrolls itself into sight once, when it opens. */
-export function Opened({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Scrolls itself into sight once, when it opens. Given `when`, also each time that changes, and never while it is null. */
+export function Opened({ children, style, when }: { children: ReactNode; style?: StyleProp<ViewStyle>; when?: string | null }) {
   const reach = useContext(Reach);
   const ref = useRef<View>(null);
   useEffect(() => {
+    if (when === null) return;
     const frame = requestAnimationFrame(() => { if (ref.current) reach(ref.current); });
     return () => cancelAnimationFrame(frame);
-  }, [reach]);
+  }, [reach, when]);
   return <View ref={ref} collapsable={false} style={style}>{children}</View>;
 }

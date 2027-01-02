@@ -1,87 +1,90 @@
-// Who gets to see it. Every choice starts with nobody, and "Just me" is as good an answer as any group.
-import { useEffect } from 'react';
+// Who it goes to. From a crew's chat that is already settled, and the page opens on that crew's own land with the people in it.
+// Anyone can send it to another of their crews too, or to a different one.
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
-import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
-import { Print } from '../../groups/art';
 import { choiceProps } from '../../groups/choices';
 import { Tick } from '../../kit';
+import { useStudioFontScale } from '../../typeScale';
+import { door } from './directory.tokens';
+import { Arch } from './DirectoryDoor';
+import { Scene } from './DirectoryScene';
 import { Words } from './lettering';
-import { crew } from './crew.tokens';
-import type { Room } from './model';
-import { lift } from './motion';
+import { listed, readers, visibleRoster, type Room } from './model';
+import { Rise } from './motion';
 import { shareArt as art } from './workout.tokens';
-import { WorkoutLane } from './WorkoutLane';
 
-/** The words on the button. They always say exactly what is about to happen. */
+/** The places themselves, by name. They always say exactly where something is about to go. */
 export function audienceName(rooms: readonly Room[], chosen: readonly string[]) {
-  if (chosen.length === 1) return rooms.find(room => room.group.id === chosen[0])?.group.title ?? 'your group';
-  return `${chosen.length} groups`;
+  const titles = rooms.filter(room => chosen.includes(room.group.id)).map(room => room.group.title);
+  return titles.length > 2 ? `${titles.length} crews` : listed(titles);
 }
 
-function Tile({ theme, title, label, selected, there, onPress, children }: {
-  theme: Theme; title: string; label: string; selected: boolean; there?: boolean; onPress(): void; children: React.ReactNode;
+/** Everyone who will see it, by name, and the people who are not here yet. */
+export function readersLine(rooms: readonly Room[]) {
+  const { names } = readers(rooms);
+  return names ? `${names} will see it, and so will people who join later.` : 'Nobody else is here yet. People who join later will see it.';
+}
+
+/** The crew's land, with the people who will see it standing on the nearest hill. */
+export function ShareLand({ theme, room, short }: { theme: Theme; room: Room; short: boolean }) {
+  const { height, face, start, spread } = short ? art.land.short : art.land.tall;
+  return <Scene theme={theme} art={room.group.art} height={height} ground={theme.paper} faces={visibleRoster(room).slice(0, 5)} face={face} start={start} spread={spread} />;
+}
+
+function CrewTile({ theme, room, selected, there, wide, onPress }: {
+  theme: Theme; room: Room; selected: boolean; there: boolean; wide: boolean; onPress(): void;
 }) {
-  const reduced = useReduceMotion();
-  const up = useSharedValue(selected ? 1 : 0);
-  useEffect(() => {
-    up.value = reduced ? Number(selected) : withSpring(selected ? 1 : 0, lift);
-    return () => cancelAnimation(up);
-  }, [reduced, selected, up]);
-  const swell = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.05 * up.value }] }));
+  const { title, art: land } = room.group;
+  const faces = visibleRoster(room);
+  const detail = there ? 'Already there' : listed(faces, 2) || 'Nobody else yet';
   return (
-    <PressFeedback accessibilityLabel={label} disabled={there} {...choiceProps('checkbox', selected, onPress)} style={styles.tile}>
-      <View style={styles.orb}>
-        <Animated.View style={swell}>
-          <View style={[styles.round, { borderColor: selected ? theme.action : art.ring, opacity: there ? art.there : 1 }]}>{children}</View>
-          <View style={[styles.badge, { backgroundColor: theme.card }]}>
-            {there ? <Icon name="check-check" size={18} color={theme.muted} /> : <Tick theme={theme} checked={selected} />}
-          </View>
-        </Animated.View>
+    <PressFeedback kind="card" accessibilityLabel={there ? `${title}. Already there` : title} accessibilityHint={there ? undefined : readersLine([room])}
+      disabled={there} {...choiceProps('checkbox', selected, onPress)} style={[styles.tile, wide && styles.wide]}>
+      <View style={[styles.frame, { borderColor: selected ? theme.action : v3.color.transparent }, there && styles.there]}>
+        <Arch theme={theme} art={land} radius={door.arch.pair} height={art.crew.height} faces={faces.slice(0, 3)} face={art.crew.face} spread={art.crew.spread} />
       </View>
-      <Words theme={theme} role={selected ? 'noteStrong' : 'note'} color={selected ? theme.ink : theme.muted} style={styles.name}>{title}</Words>
-      {there && <Words theme={theme} role="note" color={theme.muted} style={styles.name}>Already there</Words>}
+      <View style={styles.name}>
+        {there ? <Icon name="check-check" size={20} color={theme.muted} /> : <Tick theme={theme} checked={selected} />}
+        <View style={styles.shrink}>
+          <Words theme={theme} role="strong">{title}</Words>
+          <Words theme={theme} role="note" color={theme.muted}>{detail}</Words>
+        </View>
+      </View>
     </PressFeedback>
   );
 }
 
-export function ShareAudience({ theme, rooms, from, chosen, choose, posted = [], inset }: {
+export function ShareAudience({ theme, rooms, from, chosen, choose, posted }: {
   theme: Theme; rooms: readonly Room[];
-  /** The group this was opened from. It comes first, and is never chosen for anyone. */
-  from?: string;
-  chosen: readonly string[]; choose(rooms: string[]): void;
-  posted?: readonly string[]; inset: number;
+  /** The crew this was opened from. It comes first. */
+  from?: string; chosen: readonly string[]; choose(rooms: string[]): void; posted: readonly string[];
 }) {
+  const wide = useStudioFontScale() > 1.3;
   const ordered = [...rooms].sort((a, b) => Number(b.group.id === from) - Number(a.group.id === from));
   return (
-    <WorkoutLane color={theme.paper} style={{ marginHorizontal: -inset }}
-      contentContainerStyle={[styles.lane, { paddingHorizontal: inset }]}>
-      <Tile theme={theme} title={posted.length ? 'Nobody else' : 'Just me'} label={posted.length ? 'Nobody else' : 'Just me. Nobody else sees it'} selected={!chosen.length} onPress={() => choose([])}>
-        <View style={styles.home}><Icon name="lock" size={24} color={crew.color.own} /></View>
-      </Tile>
-      {ordered.map(({ group }) => {
-        const there = posted.includes(group.id);
-        const selected = !there && chosen.includes(group.id);
-        return (
-          <Tile key={group.id} theme={theme} title={group.title} label={there ? `${group.title}. Already there` : group.title} selected={selected} there={there}
-            onPress={() => choose(selected ? chosen.filter(id => id !== group.id) : [...chosen, group.id])}>
-            <Print theme={theme} art={group.art} size={art.orb} />
-          </Tile>
-        );
-      })}
-    </WorkoutLane>
+    <Rise distance={20}>
+      <View role="group" accessibilityLabel="Your crews" style={styles.tiles}>
+        {ordered.map(room => {
+          const { id } = room.group;
+          const selected = chosen.includes(id);
+          return <CrewTile key={id} theme={theme} room={room} selected={selected} there={posted.includes(id)} wide={wide}
+            onPress={() => choose(selected ? chosen.filter(other => other !== id) : [...chosen, id])} />;
+        })}
+      </View>
+    </Rise>
   );
 }
 
 const styles = StyleSheet.create({
-  lane: { gap: art.tileGap, paddingTop: art.room, flexGrow: 1 },
-  tile: { minWidth: art.orb, maxWidth: art.tile, alignItems: 'center', gap: art.close },
-  orb: { width: art.orb, height: art.orb, alignItems: 'center', justifyContent: 'center' },
-  round: { width: art.orb, height: art.orb, borderRadius: art.orb / 2, borderWidth: art.line, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', right: -art.close, bottom: -art.close, borderRadius: art.badge, padding: art.line },
-  home: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', backgroundColor: crew.color.ownSoft },
-  name: { textAlign: 'center' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: art.block },
+  tile: { flexBasis: art.crew.basis, flexGrow: 1, maxWidth: art.crew.most, gap: art.close },
+  wide: { flexBasis: '100%', maxWidth: '100%' },
+  frame: { borderWidth: art.line, borderTopLeftRadius: door.arch.pair + art.crew.edge, borderTopRightRadius: door.arch.pair + art.crew.edge,
+    borderBottomLeftRadius: door.arch.base + art.crew.edge, borderBottomRightRadius: door.arch.base + art.crew.edge, padding: art.line },
+  there: { opacity: art.there },
+  name: { flexDirection: 'row', alignItems: 'flex-start', gap: art.close * 2, paddingHorizontal: art.close },
+  shrink: { flexShrink: 1, minWidth: 0 },
 });

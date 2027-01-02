@@ -10,7 +10,7 @@ export const workoutArt = {
   },
   /** A lit ray and its shaded half, from one end of the fan to the other. */
   warm: [['#ee8f60', '#df7a4c'], ['#f8ab66', '#ee974f'], ['#fbc873', '#f3b558']],
-  card: { sky: 110, before: 40, radius: 24, pad: 14, top: 9, gap: 6, bottom: 10, edge: 2, singleSky: 128, singleWidth: 0.44, title: 20, titleLead: 25, toggle: 44, toggleReach: -10, toggleText: 15, toggleLead: 20 },
+  card: { said: 10, hint: 0.78, sky: 110, before: 40, radius: 24, pad: 14, top: 9, gap: 6, bottom: 10, edge: 2, singleSky: 128, singleWidth: 0.44, title: 20, titleLead: 25, toggle: 44, toggleReach: -10, toggleText: 15, toggleLead: 20 },
   mark: { disc: 52, ring: 2.5, gap: 2, min: 58, lying: { scale: 1.24, drop: -0.3 }, folded: { scale: 1.12, drop: -0.09 }, upright: { scale: 0.98, drop: -0.02 } },
   /** How far a row melts away at its edge. */
   lane: { edge: 40, clear: 24 },
@@ -28,16 +28,18 @@ export const workoutArt = {
 } as const;
 /** Choosing who sees it, and the moment after. */
 export const shareArt = {
-  orb: 62, home: 34, tile: 150, tileGap: 18, gap: 10, close: 4, room: 8, line: 2.5, ring: '#ebe1c9', badge: 14, there: 0.45,
+  orb: 46, home: 34, gap: 10, close: 4, line: 2.5, there: 0.45,
   headline: 25, headlineLead: 30, headlineTrack: -0.6, barTitle: 21, barTitleLead: 26, block: 16, dockTop: 8, dockBottom: 10,
   chip: { height: 60, pad: 18, near: 5, radius: 30, disc: 44 },
-  toggle: { height: 48, pad: 14, label: 17, labelLead: 23, track: 42, trackHeight: 26, knob: 20, small: 44, off: '#bccfc7', radius: 24 },
-  field: { height: 50, radius: 25, pad: 18, line: 1.5, size: 17, lead: 23, top: 12 },
-  noteWidth: '88%',
+  toggle: { height: 48, pad: 14, label: 17, labelLead: 23, track: 42, trackHeight: 26, knob: 20, small: 44, off: '#778e87', radius: 24 },
+  field: { height: 50, radius: 25, pad: 18, line: 1.5, size: 17, lead: 23, top: 12, tallest: 96 },
+  hair: 1.5,
   offscreen: 1,
-  /** The picture on the card: taller where the screen has room for it. */
-  seen: { over: 12, pad: 10, wide: '94%' },
-  sky: { tall: 146, middle: 122, short: 96, sent: 176, sentShort: 86, tight: 74 },
+  /** The crew's land at the top of the page, and the smaller one on each crew to choose from. */
+  land: { tall: { height: 122, face: 46, start: 0.055, spread: 0.128 }, short: { height: 92, face: 38, start: 0.05, spread: 0.13 } },
+  crew: { height: 82, face: 30, spread: 0.2, basis: 130, most: 240, edge: 5 },
+  /** Below `tight` a keyboard is up on a small phone. `sight` is the air kept around what is being written. */
+  roomy: 700, tight: 420, sight: 8, settle: 60,
 } as const;
 /** The land a shared workout arrives in. */
 export const sceneArt = {

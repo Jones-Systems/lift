@@ -71,11 +71,12 @@ export const together = {
   stars: [['5%', '36%'], ['15%', '43%'], ['80%', '39%'], ['89%', '34%'], ['94%', '47%']],
   number: { size: 28, line: 34, sizeShort: 25, track: -0.6 },
   /** The cloud in the feelings. */
-  cloud: '#fffdf8',
+  cloud: '#fffdf8', rain: '#2a6385',
   /** A small mark in a circle with its words beneath. In large text the circle moves beside the words. */
-  pick: { circle: 56, mark: 32 },
-  field: { height: 52 },
-  card: { width: 232, face: 46 },
+  pick: { circle: 56, mark: 32, quarter: '25%' },
+  card: { width: 232, face: 46, ring: 5, hint: 0.78 },
+  /** Below `tight` a keyboard is up, and the card being prepared needs the height more than the lines about it do. */
+  dock: { tight: 430, face: 26 },
   week: { rise: 74, sun: 28, trail: 18, head: 28, resting: 10 },
   news: { mark: 42, step: 20 },
   max: 520,

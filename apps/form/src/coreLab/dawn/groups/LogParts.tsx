@@ -1,5 +1,5 @@
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet, View, type ScrollView } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../../features/shared/icons';
@@ -7,13 +7,16 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { loadLabel } from '../../../features/training/model';
 import type { Theme } from '../../contract';
+import { Print } from '../../groups/art';
 import { choiceProps } from '../../groups/choices';
 import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import { logArt as art } from './log.tokens';
-import type { Unit } from './model';
-import { lift } from './motion';
-import { workoutArt } from './workout.tokens';
+import type { Room, Unit } from './model';
+import { lift, Rise } from './motion';
+import { readersLine } from './ShareAudience';
+import { ShareToggle } from './ShareParts';
+import { shareArt, workoutArt } from './workout.tokens';
 import { WorkoutLane } from './WorkoutLane';
 import { useStepScale } from './WorkoutMarks';
 
@@ -112,7 +115,28 @@ export function LogStepper({ theme, wide, name, value, amount, less, more }: {
   );
 }
 
+/** What happens to it: always kept for the person, and, only if they say so, also posted in the crew. */
+export function LogPost({ theme, room, on, change, children }: {
+  theme: Theme; room?: Room; on: boolean; change(on: boolean): void; children: ReactNode;
+}) {
+  return (
+    <View style={styles.after}>
+      <View style={styles.kept}>
+        <Icon name="check" size={21} color={theme.action} />
+        <Words theme={theme} style={styles.shrink}>It’s always saved to your own history.</Words>
+      </View>
+      {room && <ShareToggle theme={theme} label={`Also post in ${room.group.title}`} detail={readersLine([room])} spoken={`Also post in ${room.group.title}`} on={on} change={change}
+        art={<View style={styles.land}><Print theme={theme} art={room.group.art} size={shareArt.orb} /></View>} />}
+      {room && on && <Rise distance={30}><View style={styles.after}>{children}</View></Rise>}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  after: { gap: art.gap },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  kept: { flexDirection: 'row', alignItems: 'center', gap: art.gap },
+  land: { width: shareArt.orb, height: shareArt.orb, borderRadius: shareArt.orb / 2, overflow: 'hidden' },
   lane: { flexGrow: 0, flexShrink: 1 },
   setRow: { flexDirection: 'row', alignItems: 'flex-start' },
   setStack: { flexDirection: 'column', gap: art.close },

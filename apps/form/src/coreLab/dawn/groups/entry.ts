@@ -3,8 +3,8 @@ import { Platform } from 'react-native';
 
 /** Screens a review link can open directly, as &view=<name>. */
 export const views = [
-  'groups', 'preview', 'invite', 'create', 'chat', 'replies', 'reply', 'workout', 'add', 'log', 'share', 'shared',
-  'together', 'checked-in', 'people', 'manage', 'safety', 'quiet', 'fresh',
+  'groups', 'preview', 'invite', 'create', 'chat', 'replies', 'reply', 'workout', 'add', 'log', 'log-post', 'share', 'share-words', 'share-weights', 'share-pick', 'share-sent', 'shared',
+  'together', 'checking-in', 'checking-in-own', 'checked-in', 'checked-in-own', 'people', 'manage', 'safety', 'quiet', 'fresh',
   'find', 'find-filtered', 'find-none', 'person', 'block', 'outside', 'outside-photo', 'outside-list', 'outside-more', 'outside-send',
 ] as const;
 export type View = typeof views[number];

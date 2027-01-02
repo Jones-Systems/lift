@@ -36,9 +36,18 @@ export type Message = {
   from?: string;
 };
 
-export const feelings = ['Here today', 'Taking it easy', 'Rest day', 'Could use a cheer'] as const;
-export type Feeling = typeof feelings[number];
-export type CheckIn = { id: string; author: Author; feeling: Feeling; note?: string; when: string; cheers: Identity[]; cheered?: boolean };
+/** The pictures an answer can carry, from a full sun to a dark one. */
+export const marks = ['sun', 'sunrise', 'veiled', 'cloud', 'rain', 'moon', 'stars', 'eclipse'] as const;
+export type Mark = typeof marks[number];
+/** One answer to "How are you today?": a picture and a few words. Anyone can also write their own. */
+export type Answer = { mark: Mark; feeling: string };
+export const feelings: readonly Answer[] = [
+  { mark: 'sun', feeling: 'Here today' }, { mark: 'sunrise', feeling: 'Taking it easy' },
+  { mark: 'moon', feeling: 'Rest day' }, { mark: 'veiled', feeling: 'Could use a cheer' },
+];
+/** How long someone's own answer can be, so it still fits on its card. */
+export const ownWords = 60;
+export type CheckIn = Answer & { id: string; author: Author; note?: string; when: string; cheers: Identity[]; cheered?: boolean };
 export type News = { id: string; icon: 'users-round' | 'sun' | 'sparkles' | 'heart'; text: string; when: string };
 
 export type Room = {
@@ -101,14 +110,15 @@ const conversations: Record<Landscape, Seed[]> = {
   ],
   forest: [],
 };
-const arrivals: Partial<Record<Landscape, [Identity, Feeling, string, string?][]>> = {
+const [here, easy, rest, cheer] = feelings;
+const arrivals: Partial<Record<Landscape, [Identity, Answer, string, string?][]>> = {
   sunrise: [
-    ['Acorn', 'Here today', '6:38 am', 'Two sugars and a stretch.'], ['Sunbeam', 'Could use a cheer', '7:02 am'],
-    ['Red Kite', 'Taking it easy', '7:28 am', 'Easy on the knees.'], ['Otter', 'Rest day', '8:12 am'],
+    ['Acorn', here, '6:38 am', 'Two sugars and a stretch.'], ['Sunbeam', cheer, '7:02 am'],
+    ['Red Kite', easy, '7:28 am', 'Easy on the knees.'], ['Otter', { mark: 'eclipse', feeling: 'Four hours of sleep, but I’m up' }, '8:12 am'],
   ],
-  summit: [['Red Kite', 'Here today', '7:18 am'], ['Otter', 'Here today', '8:00 am']],
-  tide: [['Otter', 'Taking it easy', '9:08 am'], ['Sunbeam', 'Rest day', '10:01 am']],
-  moon: [['Acorn', 'Here today', '9:12 pm']],
+  summit: [['Red Kite', here, '7:18 am'], ['Otter', here, '8:00 am']],
+  tide: [['Otter', easy, '9:08 am'], ['Sunbeam', rest, '10:01 am']],
+  moon: [['Acorn', here, '9:12 pm']],
 };
 const pasts: Record<Landscape, number[]> = {
   sunrise: [3, 5, 4, 2, 5, 4], summit: [1, 2, 2, 1, 3, 2], tide: [2, 1, 2, 3, 1, 2], moon: [1, 2, 1, 1, 2, 2], forest: [0, 0, 0, 0, 0, 0],
@@ -121,8 +131,8 @@ export function join(group: Listing, alias: Alias, options: { listed?: boolean; 
     ...seed, id: newId('message'), cheers,
     replies: replies.map(([author, text, liked = []]) => ({ id: newId('reply'), author, text, cheers: liked })),
   }));
-  const checkIns = creating ? [] : (arrivals[group.art] ?? []).map(([author, feeling, when, note]): CheckIn =>
-    ({ id: newId('checkin'), author, feeling, when, note, cheers: [] }));
+  const checkIns = creating ? [] : (arrivals[group.art] ?? []).map(([author, said, when, note]): CheckIn =>
+    ({ ...said, id: newId('checkin'), author, when, note, cheers: [] }));
   const today = new Date();
   const week = (creating ? pasts.forest : pasts[group.art]).map((count, i) => {
     const date = new Date(today);
@@ -146,6 +156,18 @@ export const visibleMessages = (room: Room) => room.messages.filter(m => !m.flag
 export const visibleCheckIns = (room: Room) => room.checkIns.filter(c => allowed(room, c.author));
 export const myCheckIn = (room: Room) => room.checkIns.find(c => c.author === 'me');
 export const visibleRoster = (room: Room) => room.roster.filter(who => allowed(room, who));
+/** "Acorn, Sunbeam and Otter". A longer list ends in how many more there are. */
+export function listed(names: readonly string[], most = 4) {
+  const shown = names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} others`] : names;
+  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+}
+/** Everyone who will see what is sent to these crews. Someone the reader blocked still will, so they are counted too. */
+export function readers(rooms: readonly Room[]) {
+  const faces = [...new Set(rooms.flatMap(visibleRoster))];
+  const hidden = new Set(rooms.flatMap(room => room.roster.filter(who => room.blocked.includes(who)))).size;
+  const names = listed([...faces, ...(hidden ? [hidden === 1 ? 'someone you blocked' : `${hidden} people you blocked`] : [])]);
+  return { faces, names };
+}
 export const cheerNames = (room: Room, item: { cheers: Identity[]; cheered?: boolean }) =>
   [...item.cheers.filter(who => allowed(room, who)).map(String), ...(item.cheered ? ['you'] : [])];
 
@@ -160,9 +182,9 @@ export function say(room: Room, message: { text?: string; workout?: SharedWorkou
 export function answer(room: Room, id: string, text: string): Room {
   return patchMessage(room, id, m => ({ ...m, replies: [...m.replies, { id: newId('reply'), author: 'me', text, cheers: [] }] }));
 }
-export function checkIn(room: Room, feeling: Feeling, note?: string): Room {
+export function checkIn(room: Room, { mark, feeling }: Answer, note?: string): Room {
   const others = room.checkIns.filter(c => c.author !== 'me');
-  return { ...room, checkIns: [...others, { id: newId('checkin'), author: 'me', feeling, note: note?.trim() || undefined, when: 'Just now', cheers: [] }] };
+  return { ...room, checkIns: [...others, { id: newId('checkin'), author: 'me', mark, feeling, note: note?.trim() || undefined, when: 'Just now', cheers: [] }] };
 }
 export const undoCheckIn = (room: Room): Room => ({ ...room, checkIns: room.checkIns.filter(c => c.author !== 'me') });
 

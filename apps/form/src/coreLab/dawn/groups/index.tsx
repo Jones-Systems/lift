@@ -13,18 +13,20 @@ import { openingView, useScreenName, type View as Opening } from './entry';
 import { LogExercise } from './LogExercise';
 import { Manage } from './Manage';
 import {
-  answer, checkIn, discover, fromSession, invitation, join, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
-  type Identity, type Listing, type Message, type Room, type SharedWorkout,
+  answer, checkIn, discover, feelings, fromSession, invitation, join, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
+  type Answer, type Identity, type Listing, type Message, type Room, type SharedWorkout,
 } from './model';
 import { OutsideShare, type OutsideStart } from './OutsideShare';
 import { PersonPage, type PersonStart } from './PersonPage';
 import { RoomPage, type Tab } from './Room';
 import { Safety } from './Safety';
 import { TapShield } from './TapShield';
-import { ShareWorkout, type ShareChoice } from './ShareWorkout';
+import { ShareWorkout, type ShareChoice, type ShareDraft } from './ShareWorkout';
 
 /** What the chat should do as it opens. Used by review links and by the way back from a share. */
 export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string;
+  /** A check-in being prepared in Together. Nobody sees it before it is sent. */
+  checking?: Answer & { note?: string; own?: boolean };
   /** Something just saved to the person's own history and shown to nobody, such as "Squat". */
   kept?: string;
   /** What Safety just hid, said once with a way to undo it. `before` is the room as it was. */
@@ -39,7 +41,7 @@ type Place =
   | { at: 'preview'; group: Listing; creating?: boolean; from?: 'find' }
   | { at: 'room'; id: string; tab: Tab; start?: ChatStart; justShared?: { rooms: string[]; receipt: string } }
   | { at: 'manage'; id: string } | { at: 'safety'; id: string; messageId: string; replyId?: string }
-  | { at: 'log'; id?: string } | { at: 'share'; id?: string; sessionId?: string; done?: Sent; taken?: Sent };
+  | { at: 'log'; id?: string; posting?: boolean } | { at: 'share'; id?: string; sessionId?: string; draft?: ShareDraft; done?: Sent; taken?: Sent };
 /** One workout in the rooms it went to, kept whole so that taking it back can itself be undone. */
 type Sent = { rooms: string[]; receipt: string; messages?: Record<string, Message> };
 
@@ -91,13 +93,25 @@ function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; pl
     case 'add': return room('chat', { adding: true });
     case 'quiet': return room('chat', undefined, { ...base, quiet: true });
     case 'together': return room('together');
-    case 'checked-in': return room('together', undefined, checkIn(base, 'Taking it easy', 'Tea first, then a stretch.'));
+    case 'checked-in': return room('together', undefined, checkIn(base, feelings[1], 'Tea first, then a stretch.'));
+    case 'checking-in': return room('together', { checking: { ...feelings[1], note: 'Tea first, then a stretch.' } });
+    case 'checking-in-own': return room('together', { checking: { mark: 'rain', feeling: 'Gray out, but I’m glad I got up', own: true } });
+    case 'checked-in-own': return room('together', undefined, checkIn(base, { mark: 'rain', feeling: 'Gray out, but I’m glad I got up' }));
     case 'people': return room('people');
     case 'log': return at({ at: 'log', id });
+    case 'log-post': return at({ at: 'log', id, posting: true });
     case 'share': return at({ at: 'share', id });
+    case 'share-words': return at({ at: 'share', id, draft: { note: 'Big workout today. Legs are still talking to me.' } });
+    case 'share-weights': return at({ at: 'share', id, draft: { weights: true, minutes: true } });
+    case 'share-pick': return at({ at: 'share' });
+    case 'share-sent': {
+      const session = sampleHistory(Date.now())[0];
+      const [next] = say(base, { workout: trimmed(fromSession(session, 'lb'), { weights: false, minutes: false }), text: 'Big workout today. Legs are still talking to me.', from: session.id });
+      return { rooms: [next, second], place: { at: 'share', id, sessionId: session.id, done: { rooms: [id], receipt: session.id } } };
+    }
     case 'shared': {
       const session = sampleHistory(Date.now())[0];
-      const [next, messageId] = say(base, { workout: trimmed(fromSession(session, 'lb'), { weights: false, minutes: true }), text: 'Took it one set at a time.', from: session.id });
+      const [next, messageId] = say(base, { workout: trimmed(fromSession(session, 'lb'), { weights: false, minutes: false }), text: 'Took it one set at a time.', from: session.id });
       return room('chat', { arrived: messageId }, answer(next, first.id, 'On my way.'));
     }
     case 'manage': return at({ at: 'manage', id });
@@ -137,7 +151,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   const directory = () => go({ at: 'directory' });
   const enter = (id: string, tab: Tab = 'chat', start?: ChatStart) => go({ at: 'room', id, tab, start });
 
-  /** Posts one workout to exactly the chosen rooms. With none chosen, nothing leaves the person's own history. */
+  /** Posts one workout to exactly the chosen rooms. With none, it only stays in the person's own history. */
   function send(workout: SharedWorkout, choice: ShareChoice, from?: string) {
     const receipt = from ?? 'share-' + Date.now();
     const posted = new Map<string, string>();
@@ -190,7 +204,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
     <Find {...common} rooms={rooms} start={place.start} back={directory} open={group => go({ at: 'preview', group, from: 'find' })} />
   );
   else if (place.at === 'log') page = (
-    <LogExercise {...common} rooms={rooms} from={place.id} unit={unit}
+    <LogExercise {...common} rooms={rooms} from={place.id} unit={unit} posting={place.posting}
       back={() => place.id ? enter(place.id) : directory()}
       save={(workout, choice) => {
         const now = Date.now();
@@ -203,7 +217,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   );
   else if (place.at === 'share') page = (
     <ShareWorkout key={visit} {...common} rooms={rooms} from={place.id} unit={unit} sessions={sessions}
-      sessionId={place.sessionId} recap={!!shareId} done={place.done}
+      sessionId={place.sessionId} recap={!!shareId} draft={place.draft} done={place.done}
       send={(session, choice) => {
         const { receipt, posted } = send(fromSession(session, unit), choice, session.id);
         go({ ...place, sessionId: session.id, taken: undefined, done: { rooms: [...posted.keys()], receipt } });
@@ -214,7 +228,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
         for (const item of rooms) for (const m of item.messages) if (m.author === 'me' && m.from === receipt) messages[item.group.id] = m;
         unshare(receipt);
         setVisit(visit + 1);
-        go({ ...place, sessionId: shareId, done: undefined, taken: { rooms: Object.keys(messages), receipt, messages } });
+        go({ ...place, sessionId: shareId, draft: undefined, done: undefined, taken: { rooms: Object.keys(messages), receipt, messages } });
       }}
       putBack={() => {
         const { taken } = place;
@@ -226,7 +240,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
         go({ ...place, taken: undefined, sessionId: shareId ?? taken.receipt, done: { rooms: taken.rooms, receipt: taken.receipt } });
       }}
       see={id => enter(id, 'chat', { arrived: rooms.find(r => r.group.id === id)?.messages.findLast(m => m.author === 'me' && !!m.workout)?.id })}
-      outside={session => go({ at: 'outside', workout: { ...fromSession(session, unit), weights: true }, from: { ...place, sessionId: session.id } })}
+      outside={(session, draft) => go({ at: 'outside', workout: { ...fromSession(session, unit), weights: true }, from: { ...place, sessionId: session.id, draft, taken: undefined } })}
       discover={directory}
       back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />
   );

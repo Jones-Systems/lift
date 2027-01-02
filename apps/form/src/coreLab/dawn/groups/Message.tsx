@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { Icon, type IconName } from '../../../features/shared/icons';
@@ -13,7 +14,7 @@ import { Cheer, Received } from './MessageCheer';
 import { nameOf, visibleReplies, type Message, type Room } from './model';
 import { Rise } from './motion';
 import { ReplyThread } from './ReplyThread';
-import { WorkoutCard } from './WorkoutCard';
+import { Byline, WorkoutPost } from './WorkoutPost';
 
 export type MessageActions = {
   cheer(id: string, replyId?: string): void;
@@ -47,14 +48,16 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
   const who = nameOf(room, message.author);
   const replies = visibleReplies(room, message);
   const head = (node: View | null) => actions.register(headOf(id), node);
-  const said = (
-    <Lifted active={answering} radius={workout ? crew.radius.card : crew.radius.bubble} side={workout ? undefined : own ? 'right' : 'left'}>
-      {text && <View style={workout && (own ? s.ownText : s.text)}><Halo active={arrived} /><Bubble theme={theme} own={own} text={text} /></View>}
-      {workout && <View style={[!!text && s.card, own && s.ownCard]}>
-        <Halo active={arrived} radius={crew.radius.card} />
-        <WorkoutCard theme={theme} workout={workout} own={own} open={workoutOpen} arriving={arrived} />
-      </View>}
-    </Lifted>
+  // With hardly any height left, what was said is what has to stay in sight, not who said it.
+  const inner = (node: ReactNode) => <View ref={brief ? head : undefined} collapsable={false}>{node}</View>;
+  const said = workout ? (
+    <WorkoutPost theme={theme} who={who} when={message.when} own={own} words={text} workout={workout} open={workoutOpen} arriving={arrived}
+      around={card => inner(<Lifted active={answering} radius={crew.radius.card}><Halo active={arrived} radius={crew.radius.card} />{card}</Lifted>)} />
+  ) : (
+    <>
+      <Byline theme={theme} who={who} when={message.when} own={own} />
+      {inner(<Lifted active={answering} side={own ? 'right' : 'left'}><Halo active={arrived} />{!!text && <Bubble theme={theme} own={own} text={text} />}</Lifted>)}
+    </>
   );
   return (
     <View ref={node => actions.register(id, node)} collapsable={false} style={s.message}>
@@ -67,13 +70,7 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
             </View>
           )}
           <View style={s.column}>
-            <View ref={brief ? undefined : head} collapsable={false}>
-              <View style={[s.byline, own && s.end]}>
-                <Words theme={theme} role="noteStrong">{own ? 'You' : who}</Words>
-                <Words theme={theme} role="note" color={theme.muted}>{message.when}</Words>
-              </View>
-              <View ref={brief ? head : undefined} collapsable={false}>{said}</View>
-            </View>
+            <View ref={brief ? undefined : head} collapsable={false}>{said}</View>
             <View style={[s.actions, own && s.ownActions]}>
               {own ? (
                 <>
@@ -106,12 +103,6 @@ const s = StyleSheet.create({
   // Starts below the face and carries on into the first reply.
   thread: { flex: 1, width: chat.thread.width, marginTop: v3.space.s6, marginLeft: chat.thread.axis, backgroundColor: chat.thread.line, borderRadius: chat.thread.width },
   column: { flex: 1, minWidth: 0 },
-  byline: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s8, paddingBottom: v3.space.s5 },
-  end: { justifyContent: 'flex-end', alignItems: 'flex-end' },
-  text: { alignSelf: 'flex-start' },
-  ownText: { alignSelf: 'flex-end', maxWidth: chat.bubble.ownShare },
-  card: { marginTop: v3.space.s8 },
-  ownCard: { marginLeft: chat.bubble.ownInset },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginLeft: -v3.space.s4 },
   ownActions: { justifyContent: 'flex-end', marginLeft: 0, marginRight: -v3.space.s4 },
   action: { minHeight: v3.size.touchMinimum, minWidth: v3.size.touchMinimum, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s6, paddingHorizontal: v3.space.s8 },
