@@ -123,6 +123,7 @@ def load(folders):
 
 def main_first(args):
     if args.set == 'types-held' and not args.open_held: raise SystemExit('types-held is sealed. Coordinator only, after the freeze: --open-held')
+    if args.set != 'new' and {'hidden', 'lighthair', 'more'} & set(args.groups.split(',')): raise SystemExit('The stress sets support main and pale only')
     studio, todo = Studio(args.work, args.out, args.set), {}
     for name in args.groups.split(','):
         low, high = GROUPS[name]
@@ -226,7 +227,7 @@ def brightness(photos, seen, visits, out, people):
         print(f'| {a} | {none["again"].sum()} → {none[a].sum()} of {len(people)} | {visit} | {y.sum()} → {x.sum()} of {len(stands)} | {change(x, y, np.array([k[0] for k in stands]))} |')
         if a == 'full':
             bright, plain = (int(none['today'].sum() - none[t].sum()) for t in ('full', 'again'))
-            verdict = 'a plain second try does about as well' if plain >= .75*bright else 'the brightness matters' if interval(visit)[1] < 0 else 'visits alone cannot tell'
+            verdict = 'neither rescued anyone' if bright <= 0 else 'a plain second try does about as well' if plain >= .75*bright else 'the brightness matters' if interval(visit)[1] < 0 else 'visits alone cannot tell'
     print(f'\nRescued visits: {bright} brighter, {plain} plain. **{verdict[0].upper() + verdict[1:]}.**')
 
 
