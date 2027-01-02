@@ -24,13 +24,13 @@ import { big, gutter, k, sizes } from './tokens';
 import { Act, Big, Round, Title, Word } from './words';
 
 export function Workout(_: { p: Params }) {
-  const t = useTraining({ anyOrder: true }), { s, home, go } = useForm(), { showing, top } = useSpot(), styles = useStyles(), { live, paused, held, resume } = t;
+  const t = useTraining({ anyOrder: true }), { s, home, go, coach } = useForm(), { showing, top } = useSpot(), styles = useStyles(), { live, paused, held, resume } = t;
   // Coming back to a paused workout carries on with it.
   useEffect(() => { if (showing && paused && !held) resume(); }, [held, paused, resume, showing]);
   if (live && t.move) return <Doing t={t} />;
   const hold = s.profile.onHold;
   return <View testID="workout" style={[styles.page, styles.blank, { paddingTop: top + space.s32 }]}><Title>{live ? 'That’s every set' : hold ? 'Check with a doctor first' : 'No workout is open'}</Title><Txt>{live ? live.name : hold ? 'One of your health answers means it’s safest to ask before you start.' : 'Start one from Today or your plan.'}</Txt>
-    {live ? <Act testID="finish" label="Finish" onPress={t.finish} /> : <Act testID="to-today" label="Go to Today" onPress={() => home('today')} />}{hold && !live ? <Word label="What to do" onPress={() => go('safety')} /> : null}</View>;
+    {live ? <Act testID="finish" label="Finish" onPress={t.finish} /> : <Act testID="to-today" label="Go to Today" onPress={() => home('today')} />}{hold && !live ? <Word label="What to do" onPress={() => go('safety')} /> : null}<Word testID="coach-button" icon="message-circle" label="Ask Coach" onPress={() => coach(true)} /></View>;
 }
 
 /** Seconds since slow reps began, or null. It stops with the set, a pause, or the last rep. */

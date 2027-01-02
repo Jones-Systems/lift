@@ -7,7 +7,7 @@ export const k = {
   line: 48, bar: 62, barLow: 12, /** Scrolled this far down, the bar gets small. */ away: 24,
   /** A person wider than this needs the whole width. */ wide: 1.12,
   hero: 316, heroShort: 224, /** How far a standing person reaches up past the top of the number. */ tall: 76, tallShort: 40, clock: 8, /** The person hangs over the edge of the section below. */ over: 18,
-  /** The workout's foot: one green slab down to the edge of the phone. */ slab: 104, slabShort: 76, rise: 520, trail: 40, small: 118, smallShort: 92, smallTight: 64, ready: 10_000,
+  /** The workout's foot: one green slab down to the edge of the phone. */ slab: 104, slabShort: 76, rise: 520, trail: 40, small: 118, smallShort: 92, smallTight: 64,
   slide: 0.1, slideNumber: 0.3, /** The small words are gone after this much. */ fades: 150,
 } as const;
 /** The big, narrow numbers. */
@@ -21,7 +21,9 @@ export const sizes = {
   row: { minHeight: 56 }, rowLine: { height: 3 }, pic: 64, hair: 1, parts: { maxWidth: 174 }, face: { width: 60, height: 60, borderRadius: 30 }, tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2 }, letter: { fontSize: 25, lineHeight: 30 },
   asked: { maxWidth: '86%' }, clear: { backgroundColor: 'transparent' }, half: { opacity: 0.5 }, half2: { right: '50%' }, off: { opacity: 0.45 }, partName: { width: '31%' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 }, notice: { borderRadius: 26, minHeight: 56 }, field: { minHeight: 52, borderRadius: 26 },
-  setBar: { height: 20 }, meter: { height: 10 }, column: { borderTopLeftRadius: 5, borderTopRightRadius: 5 }, step: { borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  setBar: { height: 20 }, meter: { height: 10 }, column: { borderTopLeftRadius: 5, borderTopRightRadius: 5 }, columnSay: { width: 64 }, columnName: { width: 60 }, columnNameWide: { width: 90 }, mini: { height: 32, step: 9 },
   slab: { fontSize: 30 }, slabSide: { width: 96 }, value: { maxWidth: 132 }, markFaint: { opacity: 0.35 }, markFull: { opacity: 1 }, mark: { height: 8, borderRadius: 2 }, markGap: 3, moveGap: 9, cue: { fontSize: 19, lineHeight: 26 }, cueNumber: { width: 26 }, wave: { height: 36, gap: 4 }, waveBar: { width: 4, borderRadius: 2 }, talk: { minHeight: 52, borderRadius: 26 }, faint: { opacity: 0.16 }, restPic: 104, restPicShort: 76,
+  load: { height: 44 }, liftBar: { height: 10, borderTopRightRadius: 5, borderBottomRightRadius: 5 },
+  weekDay: { width: 46, height: 46, borderRadius: 23 }, weekDayNarrow: { width: 38, height: 44 }, dayName: { width: 96 },
   restMore: { width: 72, borderRadius: 24 }, restMoreSmall: { width: 52 }, round: { width: 48, height: 48, borderRadius: 24 }, roundBig: { width: 60, height: 60, borderRadius: 30 }, switch: { height: 44 }, under: { height: 3, borderRadius: 2 },
 } as const;

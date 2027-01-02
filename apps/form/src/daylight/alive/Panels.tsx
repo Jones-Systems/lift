@@ -73,7 +73,7 @@ export function SetDials({ id, set: x, onChange, testID = 'fix' }: { id: string;
 }
 export function Small({ label, value, less, more, testID }: { label: string; value: string; less: () => void; more: () => void; testID: string }) {
   const styles = useStyles();
-  return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${label}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'increment' ? more : less)()} style={styles.small}><Round icon="minus" testID={`${testID}-down`} label={`Less ${label}`} onPress={less} /><View style={styles.smallMid}><Big as={big.small} cap={1.2}>{value}</Big><Txt role="caption" tone="soft" maxFontSizeMultiplier={1.3} numberOfLines={1}>{label}</Txt></View><Round icon="plus" testID={`${testID}-up`} label={`More ${label}`} onPress={more} /></View>;
+  return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${label}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'increment' ? more : less)()} style={styles.small}><Round icon="minus" testID={`${testID}-down`} label={`Less ${label}`} onPress={less} /><View style={styles.smallMid}><Big as={value.length > 3 ? big.unit : big.small} cap={1.2}>{value}</Big><Txt role="caption" tone="soft" maxFontSizeMultiplier={1.3} numberOfLines={1}>{label}</Txt></View><Round icon="plus" testID={`${testID}-up`} label={`More ${label}`} onPress={more} /></View>;
 }
 /** Every time this movement was done, newest first, as it was logged. */
 export function Last({ p }: { p: Params }) {

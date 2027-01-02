@@ -67,7 +67,7 @@ export function Today(_: { p: Params }) {
     main = hold || day < TODAY ? null : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
   }
   return <Scroll testID="today" scroller={scroller}>
-    <Band id="top" tone="leaf" first person style={{ paddingTop: top }}>
+    <Band id="top" tone="fresh" first person style={{ paddingTop: top }}>
       <View style={styles.line}><Wordmark />{today ? null : <Word testID="back-today" label="Back to today" onPress={() => pick(TODAY)} />}<Tap testID="menu" label={`${name || 'You'}. Settings and more`} onPress={() => home('more')} style={styles.initial}><Txt role="bodyStrong" maxFontSizeMultiplier={1.2}>{[...(name || 'Y')][0]}</Txt></Tap></View>
       <Days days={weekOf(monday(TODAY))} picked={day} onPick={pick} />
       {hero}

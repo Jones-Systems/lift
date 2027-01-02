@@ -75,7 +75,7 @@ function Sheet({ title, clear, children }: { title: string; clear?: boolean; chi
   useEffect(() => { const run = Animated.timing(at, { toValue: 1, duration: calm ? 1 : k.move, easing: Easing.out(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm]);
   return <View role="dialog" aria-modal aria-label={title} accessibilityViewIsModal style={styles.over}>
     <Tap testID="scrim" label="Close" onPress={back} style={styles.scrimTap}><Animated.View style={[StyleSheet.absoluteFill, !clear && styles.scrim, { opacity: at }]} /></Tap>
-    <Animated.View testID="sheet" style={[styles.sheet, lift.high, { maxHeight: clear && !short ? height * 0.6 : height - SAFE.top - space.s16, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [height * 0.5, 0] }) }] }]}>
+    <Animated.View testID="sheet" style={[styles.sheet, lift.high, { maxHeight: clear ? height * (short ? 0.64 : 0.6) : height - SAFE.top - space.s16, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [height * 0.5, 0] }) }] }]}>
       <View style={styles.sheetHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
       <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE.bottom }}>{children}</SpotContext.Provider>
       {s.notice ? <Changed key={s.notice.id} inside /> : null}

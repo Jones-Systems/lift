@@ -41,8 +41,9 @@ export function Scroll({ children, testID, scroller, foot }: { children: ReactNo
     onScroll={({ nativeEvent: e }) => { const now = e.contentOffset.y, was = at.current.y; at.current.y = now; y.setValue(now); look(); bar.moved(now, now - was, e.contentSize.height - e.layoutMeasurement.height - now); }}>{children}</ScrollView>{/* What scrolls up goes behind the clock, never through it. */ clock ? <View pointerEvents="none" style={[styles.clock, { height: room - k.clock, backgroundColor: clock }]} /> : null}</PageContext.Provider>;
 }
 
-export type Tone = 'white' | 'leaf' | 'pale' | 'green';
-const ground = (tone: Tone, c: Palette) => (tone === 'green' ? c.action : tone === 'white' ? c.panel : tone === 'leaf' ? wash.leaf : wash.leafPale);
+/** The ground of a section. Every one is a Daylight tone from the shared file. */
+export type Tone = 'white' | 'leaf' | 'pale' | 'fresh' | 'sun' | 'green';
+const ground = (tone: Tone, c: Palette) => ({ white: c.panel, leaf: wash.leaf, pale: wash.leafPale, fresh: wash.leafDeep, sun: wash.sun, green: c.action })[tone];
 /** One section, edge to edge, on its own background. `first` is there from the start. */
 export function Band({ id, tone = 'white', first, person, own, children, style, testID }: { id: string; tone?: Tone; first?: boolean; /** Holds a large person. */ person?: boolean; /** Has a main button of its own, so the bar puts the page's away. */ own?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   const page = useContext(PageContext), styles = useStyles(), { c } = useLook(), [woken, setWoken] = useState<Woken>(first ? 'here' : 'unknown');

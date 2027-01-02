@@ -22,7 +22,7 @@ import { Act, Choose, Count, Head, Pad, Word } from './words';
 const feels = [{ id: 'easy', label: 'Easy' }, { id: 'right', label: 'Just right' }, { id: 'hard', label: 'Hard' }] as const;
 export function Finish(_: { p: Params }) {
   const { s, home, set, go, coach } = useForm(), styles = useStyles(), { top, bottom } = useSpot(), { calm, roomy, short } = useLook(), showing = useShowing(), scroller = useRef<ScrollView>(null), pin = useFoot(), done = s.sessions[0], rounds = useRounds(done?.moves.length ?? 0, showing && !calm), [foot, setFoot] = useState<number>(k.slab);
-  if (!done) return <View style={[styles.none, { paddingTop: top + space.s32 }]}><Txt role="pageTitle">Nothing logged yet</Txt><Act testID="to-today" label="Go to Today" onPress={() => home('today')} /></View>;
+  if (!done) return <View style={[styles.none, { paddingTop: top + space.s32 }]}><Txt role="pageTitle">Nothing logged yet</Txt><Act testID="to-today" label="Go to Today" onPress={() => home('today')} /><Word testID="coach-button" icon="message-circle" label="Ask Coach" onPress={() => coach(true)} /></View>;
   const r = resultsOf(s, done), { units } = s.profile, m = done.moves[rounds.at], feel = (x: NonNullable<Session['feel']>) => set((f) => ({ ...f, sessions: f.sessions.map((y) => (y.id === done.id ? { ...y, feel: x } : y)) }));
   return <View testID="finish" style={styles.page}><Scroll testID="finish-scroll" scroller={scroller} foot={foot + space.s24}>
     <Band id="done" tone="green" first person style={{ paddingTop: top }}>
