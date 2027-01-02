@@ -1,10 +1,10 @@
 // The panels behind Plan: another day for a workout, a movement in or in place of another, and one more workout.
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
-import { addWorkout, canGo, canSwap, capital, clock, dayWord, edit, keepAnyway, kinds, minutesAt, near, nextFree, onDay, openDay, place, sayShifts, shiftsFor, type How } from '../../whole/areas/today/changes';
+import { addWorkout, canGo, canSwap, capital, dayWord, edit, keepAnyway, kinds, near, nextFree, onDay, openDay, place, sayShifts, shiftsFor, type How } from '../../whole/areas/today/changes';
 import { fits, helpFor, mayChoose, whyNot } from '../../whole/core/care';
 import { addDays, dateNumber, longDay, monday, shortDay, TODAY } from '../../whole/core/dates';
-import { addMove, countSets, nameOf, plural, setTime, swapMove, workoutOn } from '../../whole/core/facts';
+import { addMove, countSets, nameOf, plural, swapMove, workoutOn } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Facts, Params } from '../../whole/core/types';
 import { SheetBody, Tap, Txt } from '../../whole/kit';
@@ -16,22 +16,19 @@ import { movementById, movements, searchMovements } from '../../movements/data/m
 import { useInputType } from '../../variants/a/theme';
 import { chart, wash } from '../shared/tokens';
 import { Line } from './Lines';
-import { Small } from './Panels';
 import { partsOf } from './say';
 import { sizes } from './tokens';
-import { Act, Choose, Word } from './words';
+import { Act, Choose } from './words';
 
-const MORNING = 450, GAP = 15;
 export function MoveDay({ p }: { p: Params }) {
-  const { s, back, change } = useForm(), styles = useStyles(), w = s.workouts.find((x) => x.id === p.id), [to, setTo] = useState(() => (w ? p.to ?? nextFree(s, w.date < TODAY ? addDays(TODAY, -1) : w.date, w.id) : TODAY)), [how, setHow] = useState<How>('swap'), [time, setTimeTo] = useState(() => minutesAt(w?.time)), [at, setAt] = useState<'this' | 'next'>(() => (to >= addDays(monday(TODAY), 7) ? 'next' : 'this')); if (!w) return null;
-  const swaps = canSwap(w.date), way = swaps ? how : 'along', stays = to === w.date, shifts = shiftsFor(s, w.id, to, way), there = stays ? undefined : workoutOn(s, to), after = place(s, shifts), close = stays ? null : near(after, w.id), words = time === null ? undefined : clock(time), timed = words !== w.time, from = monday(TODAY);
-  const save = () => { back(); change(shifts.length ? `${sayShifts(shifts)}${timed && words ? ` At ${words}.` : ''}` : words ? `${w.name} is at ${words}.` : `${w.name} has no set time.`, (f) => { const next = place(f, shifts); return openDay(timed ? setTime(next, w.id, words) : next, to); }); };
+  const { s, back, change } = useForm(), styles = useStyles(), w = s.workouts.find((x) => x.id === p.id), [to, setTo] = useState(() => (w ? p.to ?? nextFree(s, w.date < TODAY ? addDays(TODAY, -1) : w.date, w.id) : TODAY)), [how, setHow] = useState<How>('swap'), [at, setAt] = useState<'this' | 'next'>(() => (to >= addDays(monday(TODAY), 7) ? 'next' : 'this')); if (!w) return null;
+  const swaps = canSwap(w.date), way = swaps ? how : 'along', stays = to === w.date, shifts = shiftsFor(s, w.id, to, way), there = stays ? undefined : workoutOn(s, to), after = place(s, shifts), close = stays ? null : near(after, w.id), from = monday(TODAY);
+  const save = () => { back(); change(sayShifts(shifts), (f) => openDay(place(f, shifts), to)); };
   const week = (n: number) => <View key={n} style={styles.week}>{[0, 1, 2, 3, 4, 5, 6].map((i) => { const d = addDays(from, n * 7 + i), here = workoutOn(after, d), mine = here?.id === w.id, ok = d === w.date || canGo(s, w.id, d); return <Tap key={d} role="radio" chosen={d === to} disabled={!ok} testID={`to-${d}`} label={`${longDay(d)} ${dateNumber(d)}. ${mine ? `${w.name} goes here` : here ? here.name : 'Free'}`} onPress={() => setTo(d)} style={[styles.day, d === to && styles.dayOn]}><Txt role="caption" maxFontSizeMultiplier={1.1} tone={d === to ? 'onAction' : 'soft'}>{shortDay(d)}</Txt><Txt role={ok ? 'bodyStrong' : 'body'} digits maxFontSizeMultiplier={1.2} tone={d === to ? 'onAction' : ok ? 'ink' : 'soft'}>{dateNumber(d)}</Txt><View style={[styles.dot, here && { backgroundColor: mine ? c.panel : chart.bar }]} /></Tap>; })}</View>, { c } = useLook();
-  return <SheetBody testID="move-day" footer={<Act testID="move-save" disabled={stays && !timed} label={!stays ? `Move to ${dayWord(to)}` : timed ? 'Save the time' : 'Pick a day'} onPress={save} />}>
+  return <SheetBody testID="move-day" footer={<Act testID="move-save" disabled={stays} label={stays ? 'Pick a day' : `Move to ${dayWord(to)}`} onPress={save} />}>
     <View style={styles.row}><Pic id={w.moves[0]?.id ?? ''} box={sizes.pic} plain /><View style={styles.grow}><Txt role="exerciseTitle">{w.name}</Txt><Txt tone="soft">{stays ? capital(dayWord(w.date)) : `${capital(dayWord(w.date))} to ${dayWord(to)}`}</Txt></View></View>
     <View><Choose testID="move-week" label="Which week" options={[{ id: 'this', label: 'This week' }, { id: 'next', label: 'Next week' }]} value={at} onChange={setAt} />{week(at === 'next' ? 1 : 0)}</View>
     {there ? <View><Txt>{`${there.name} is there now.`}</Txt>{swaps ? <Choose testID="how" label={`What happens to ${there.name}`} options={[{ id: 'swap', label: 'Trade days' }, { id: 'along', label: 'Move it along' }]} value={how} onChange={setHow} /> : null}<Txt tone="soft">{`${there.name} goes to ${dayWord(shifts[1]?.to ?? to)}.`}</Txt></View> : close ? <Txt tone="soft">{`${close.other.name} is the day ${close.other.date < to ? 'before' : 'after'}. Two days in a row is fine now and then.`}</Txt> : null}
-    {time === null ? <Word testID="set-time" icon="clock" label="Set a time" onPress={() => setTimeTo(MORNING)} /> : <View style={styles.time}><Small testID="move-time" label={`start, ${clock(time).slice(-2)}`} value={clock(time).slice(0, -3)} less={() => setTimeTo(Math.max(240, time - GAP))} more={() => setTimeTo(Math.min(1380, time + GAP))} /><Word testID="no-time" tone="soft" label="No set time" onPress={() => setTimeTo(null)} /></View>}
   </SheetBody>;
 }
 const parts: { id: Family | 'near'; label: string }[] = [{ id: 'legs', label: 'Legs' }, { id: 'hips', label: 'Hips' }, { id: 'chest', label: 'Chest' }, { id: 'back', label: 'Back' }, { id: 'arms', label: 'Arms' }, { id: 'middle', label: 'Core' }];
@@ -54,4 +51,4 @@ export function AddWorkout({ p }: { p: Params }) {
     <View>{kinds(s).map((w) => <Line key={w.name} testID={`add-${w.name}`} left={pic(w)} title={w.name} sub={sub(w)} onPress={() => { back(); change(`${w.name} is now ${onDay(day)}.`, (f) => openDay(addWorkout(f, w, day), day)); }} />)}</View>
     {move.length ? <View><Txt role="bodyStrong">Or move one here</Txt>{move.map((w) => <Line key={w.id} testID={`bring-${w.id}`} left={pic(w)} title={w.name} sub={`From ${dayWord(w.date)}`} onPress={() => { const shifts = shiftsFor(s, w.id, day); back(); change(sayShifts(shifts), (f) => openDay(place(f, shifts), day)); }} />)}</View> : null}</SheetBody>;
 }
-const useStyles = makeStyles(({ c }) => ({ grow: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, week: { flexDirection: 'row', gap: space.s4, paddingTop: space.s4 }, day: { flex: 1, minHeight: size.step, alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: size.step / 2 }, dayOn: { backgroundColor: c.action }, dot: { ...sizes.dot, ...sizes.clear }, time: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s16 }, field: { ...sizes.field, backgroundColor: wash.leaf, paddingHorizontal: space.s20 } }));
+const useStyles = makeStyles(({ c }) => ({ grow: { flex: 1, minWidth: 0 }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, week: { flexDirection: 'row', gap: space.s4, paddingTop: space.s4 }, day: { flex: 1, minHeight: size.step, alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: size.step / 2 }, dayOn: { backgroundColor: c.action }, dot: { ...sizes.dot, ...sizes.clear }, field: { ...sizes.field, backgroundColor: wash.leaf, paddingHorizontal: space.s20 } }));

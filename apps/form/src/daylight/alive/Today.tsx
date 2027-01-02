@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View, type ScrollView } from 'react-native';
 import { shows } from '../../whole/areas/account/Settings';
-import { canGo, canShorten, capital, dayIs, dayWord, edit, keepAnyway, leaveOut, loggedOn, modeOf, onDay, place, placeName, placeOf, placesOf, goTo, sayPlace, sayShifts, setMode, SHORT, shiftsFor, swapsFor, waiting, weekDone, workAround } from '../../whole/areas/today/changes';
+import { canGo, capital, dayIs, dayWord, edit, keepAnyway, leaveOut, loggedOn, onDay, place, placeName, placeOf, placesOf, goTo, sayPlace, sayShifts, shiftsFor, swapsFor, waiting, weekDone, workAround } from '../../whole/areas/today/changes';
 import { fits, mayChoose } from '../../whole/core/care';
 import { daysBetween, longDay, monday, TODAY, weekOf } from '../../whole/core/dates';
 import { countSets, heaviest, nameOf, nextWorkout, plural, setsDone, setsPlanned, workoutOn } from '../../whole/core/facts';
@@ -23,6 +23,7 @@ import { Moves } from './Moves';
 import { comma, forWhat, join, low, weightOf } from './say';
 import { GroupBand, NextBand, PartsBand, ShortBand } from './TodayBands';
 import { big, gutter, k, sizes } from './tokens';
+import { doneBy, Tune } from './Tune';
 import { Act, Choose, Pad, Word } from './words';
 
 /** An easy one to look at on a day off. */
@@ -35,11 +36,14 @@ export function Today(_: { p: Params }) {
   // A workout under way stays on the movement someone is doing. Otherwise the person goes through them all.
   const rounds = useRounds(going ? 1 : moves.length, showing && !calm && !s.nav.sheet && !s.nav.coach), at = going ? Math.min(live.at, moves.length - 1) : rounds.at;
   const pick = (d: string) => { setDay(d); rounds.pick(0); scroller.current?.scrollTo({ y: 0, animated: !calm }); };
+  const swipe = moves.length > 1 && !going ? (way: 1 | -1) => rounds.pick((at + way + moves.length) % moves.length) : undefined;
+  // A free day can take today's workout: one tap, and it is there.
+  const now = workoutOn(s, TODAY), mayMove = day > TODAY && !log && !hold && !live && !!now && !now.done && canGo(s, now.id, day), moveHere = mayMove && now ? () => { const shifts = shiftsFor(s, now.id, day); change(sayShifts(shifts), (f) => place(f, shifts)); rounds.pick(0); } : null;
   const move = (to: string) => { if (!w) return; const shifts = shiftsFor(s, w.id, to); change(sayShifts(shifts), (f) => place(f, shifts)); pick(TODAY); };
   const begin = () => (live ? start() : w ? start(w) : undefined), can = today && !logged && !hold && (going || !!w);
   useHand(can ? (going ? 'Keep going' : 'Start') : null, begin, can ? (going ? `Keep going with ${live.name}` : `Start ${w!.name}, ${w!.minutes} minutes`) : undefined);
 
-  let hero: ReactNode, main: ReactNode = null, more: ReactNode = null;
+  let hero: ReactNode, main: ReactNode = null, more: ReactNode = null, tune: ReactNode = null;
   const shared = { id: moves[at]?.id ?? easy, beat: rounds.beat, onPerson: moves[at] ? () => go('movement', { id: moves[at].id }) : undefined };
   if (going) {
     const did = setsDone(live), of = setsPlanned(live), m = live.moves[live.at];
@@ -50,27 +54,28 @@ export function Today(_: { p: Params }) {
     hero = <Hero {...shared} above={today ? 'Done today' : `Done ${onDay(day)}`} title={log.name} number={lbs || reps} say={comma} size={big.hero} unit={lbs ? `${units} lifted` : 'reps'} again={day} facts={[`${log.minutes} minutes`, `${sets} sets`, ...(best ? [`Top ${best.set.load} ${units}`] : [])]} />;
     main = <Act kind="quiet" on="fresh" testID="open-log" label="See what you did" onPress={() => go('session', { id: log.id })} />;
   } else if (w) {
-    const lbs = weightOf(w.moves, units), mode = modeOf(s, w.id), short = mode === 'short', places = placesOf(s, w.id), first = !s.sessions.length && today, when = today ? (first ? `Your first workout${name ? `, ${name}` : ''}` : [longDay(day), w.time].filter(Boolean).join(', ')) : [is === 'missed' ? `${longDay(day)}, still here` : capital(dayWord(day)), w.time].filter(Boolean).join(', ');
-    hero = <Hero {...shared} above={when} title={w.name} life={forWhat(s, w)} number={w.minutes} unit="minutes" again={`${day}-${w.id}`} facts={[plural(countSets(w.moves), 'set'), ...(lbs ? [`${comma(lbs)} ${units}`] : [])]} />;
+    const lbs = weightOf(w.moves, units), places = placesOf(s, w.id), first = !s.sessions.length && today, when = today ? (first ? `Your first workout${name ? `, ${name}` : ''}` : [longDay(day), w.time].filter(Boolean).join(', ')) : [is === 'missed' ? `${longDay(day)}, still here` : capital(dayWord(day)), w.time].filter(Boolean).join(', ');
+    hero = <Hero {...shared} above={when} title={w.name} life={forWhat(s, w)} number={w.minutes} unit="minutes" again={`${day}-${w.id}`} facts={[...(today && !hold ? [doneBy(w)] : []), plural(countSets(w.moves), 'set'), ...(lbs && !today ? [`${comma(lbs)} ${units}`] : [])]} onSwipe={swipe} />;
+    tune = hold ? null : <Tune w={w} at={at} onSwapped={() => rounds.pick(at)} />;
     main = hold ? null : today ? <Act testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={begin} /> : canGo(s, w.id, TODAY) ? <Act testID="do-today" label="Do it today" onPress={() => move(TODAY)} /> : null;
     more = <>{places.length ? <Choose testID="where" label="Where" options={places.map((id) => ({ id, label: placeName(s, id) }))} value={placeOf(s, w.id)} onChange={(to) => change(sayPlace(s, w.id, to), (f) => goTo(f, w.id, to))} /> : null}
       {hold ? null : <View style={styles.quick}>
-        {short || canShorten(w) ? <Word testID="shorter" icon="timer" label={short ? 'Full length' : `Make it ${SHORT} min`} onPress={() => change(short ? `${w.name} is back to full length.` : `${w.name} is now ${SHORT} minutes: 3 movements, 2 sets each.`, (f) => setMode(f, w.id, short ? 'plan' : 'short'))} /> : null}
         <Word testID="change-plan" icon="pencil" label="Change" spoken={`Change what is in ${w.name}`} onPress={() => go('day', { id: w.id })} />
         <Word testID="move" icon="calendar-days" label="Move" spoken={`Move ${w.name} to another day`} onPress={() => go('move-day', { id: w.id })} />
+        {moveHere ? <Word testID="move-here" icon="repeat" label="Trade with today" spoken={`Put today’s ${now!.name} here, and this one today`} onPress={moveHere} /> : null}
         {is === 'missed' ? <Word testID="leave-out" icon="check" label="Let it go" onPress={() => { change(`${w.name} is out of this week.`, (f) => leaveOut(f, w.id)); pick(TODAY); }} /> : null}
       </View>}</>;
   } else {
     const far = next ? daysBetween(TODAY, next.date) : 0, empty = !next && !late;
     hero = empty || !today ? <Hero {...shared} above={today ? longDay(day) : capital(dayWord(day))} title={empty ? 'Nothing planned yet' : 'Rest day'} number={null} unit="" />
       : <Hero {...shared} above="Rest day" title={next ? `Next: ${next.name}` : 'That was the last one'} number={next ? far : null} unit={next ? `${far === 1 ? 'day' : 'days'} to go` : ''} again={day} facts={next ? [`${longDay(next.date)}, ${next.minutes} minutes`] : []} />;
-    main = hold || day < TODAY ? null : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" on="fresh" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
+    main = hold || day < TODAY ? null : moveHere ? <><Act testID="move-here" label={`Move today’s ${now!.name} here`} onPress={moveHere} /><Word testID="plan-one" icon="plus" label="Add another workout" onPress={() => go('add-workout', { date: day })} /></> : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" on="fresh" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
   }
   return <Scroll testID="today" scroller={scroller}>
     <Band id="top" tone="fresh" first person style={{ paddingTop: top }}>
       <View style={styles.line}><Wordmark />{today ? null : <Word testID="back-today" label="Back to today" onPress={() => pick(TODAY)} />}<Tap testID="menu" label={`${name || 'You'}. Settings and more`} onPress={() => home('more')} style={styles.initial}><Txt role="bodyStrong" maxFontSizeMultiplier={1.2}>{[...(name || 'Y')][0]}</Txt></Tap></View>
       <Days days={weekOf(monday(TODAY))} picked={day} onPick={pick} />
-      {hero}
+      {hero}{tune}
       {main || hold ? <View style={styles.main}>{main}{hold ? <Hold /> : null}</View> : <View style={styles.noMain} />}
     </Band>
     <Band id="list" first>

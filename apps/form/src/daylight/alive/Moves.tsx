@@ -3,7 +3,7 @@ import { Animated, View } from 'react-native';
 import { nameOf, sayMove, perSide } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { PlannedMove } from '../../whole/core/types';
-import { Icon, Tap, Txt } from '../../whole/kit';
+import { Arrive, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { wash } from '../shared/tokens';
 import { Rise } from './alive';
@@ -18,7 +18,7 @@ export function Moves({ moves, at, beat, onShow, onOpen, done, onLine }: { moves
   return <View>{moves.map((m, i) => { const on = i === at, had = done?.(m) ?? 0, all = had >= m.sets.length && !!done, sets = sayShortly(m, s.profile.units), parts = partsOf(m.id);
     return <Rise key={m.key} after={i * 60} from={24}><View style={[styles.row, on && styles.rowOn]}>
       <Tap testID={`move-${i}`} chosen={on} label={`${nameOf(m.id)}. ${parts}. ${done ? `${had} of ${m.sets.length} sets done` : `${sets}${perSide(m.id) ? ' each side' : ''}`}`} hint={onShow ? 'Shows this one' : undefined} onPress={() => (onShow ?? onLine)?.(i)} style={styles.line}>
-        <View style={styles.grow}><Txt role="bodyStrong" tone={on ? 'action' : 'ink'} style={styles.name}>{nameOf(m.id)}</Txt><Txt role="meta" tone="soft" digits>{done && had ? (all ? 'Done' : `${had} of ${m.sets.length} sets done`) : sets}</Txt>{roomy ? <Txt role="meta" tone="soft">{parts}</Txt> : null}</View>
+        <View style={styles.grow}><Arrive key={m.id} fast side={24} rise={0}><Txt role="bodyStrong" tone={on ? 'action' : 'ink'} style={styles.name}>{nameOf(m.id)}</Txt></Arrive><Txt role="meta" tone="soft" digits>{done && had ? (all ? 'Done' : `${had} of ${m.sets.length} sets done`) : sets}</Txt>{roomy ? <Txt role="meta" tone="soft">{parts}</Txt> : null}</View>
         {roomy ? null : <Txt role="meta" tone={on ? 'action' : 'soft'} style={styles.parts}>{parts}</Txt>}</Tap>
       <Tap testID={`open-${i}`} label={`How to do ${nameOf(m.id)}`} onPress={() => onOpen(m, i)} style={styles.open}><Icon name={all ? 'check' : 'chevron-right'} tone={all || on ? 'action' : 'soft'} box={size.iconSmall} /></Tap>
       {on && beat ? <Animated.View style={[styles.run, { width: beat.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /> : null}

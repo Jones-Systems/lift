@@ -4,7 +4,7 @@ import { Animated, Easing, View } from 'react-native';
 import { useCheer, you } from '../../whole/areas/people/Crew';
 import { friendsOf, fully, movedToday, myGroups, peopleStart, sayNames, shortly, type Friend } from '../../whole/areas/people/groups';
 import { first, type Minutes } from '../../whole/areas/snacks/keep';
-import { places, sayShort } from '../../whole/areas/snacks/sessions';
+import { sayShort } from '../../whole/areas/snacks/sessions';
 import { goalOf, partName, weekParts } from '../../whole/areas/snacks/week';
 import { longDay, shortDate } from '../../whole/core/dates';
 import { nameOf } from '../../whole/core/facts';
@@ -15,9 +15,9 @@ import { Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { chart, wash } from '../shared/tokens';
+import { around, aroundFor, bodyParts, few, type Around, type BodyPart } from '../shared/training/short';
 import { Band, Rise, useBand, useGrow } from './alive';
 import { forWhat } from './say';
-import { partsNow, placesFor, shortOf, type Part } from './short';
 import { Stand } from './Stand';
 import { big, gutter, k, sizes } from './tokens';
 import { Act, Choose, Count, Head, Pad, Word } from './words';
@@ -54,11 +54,11 @@ function Face({ f, i, sent }: { f: Friend; i: number; sent: boolean }) {
 const LONG = [{ id: '2', label: '2 min' }, { id: '3', label: '3 min' }, { id: '5', label: '5 min' }] as const;
 /** The one strong green moment of the page: pick a part, how long and what is at hand, and the person is already doing it. */
 export function ShortBand() {
-  const { s } = useForm(); if (!placesFor(s, 'any').length) return null;
+  const { s } = useForm(); if (!aroundFor(s, 'all').length) return null;
   return <Band id="short" tone="green" person own testID="short-band"><Short /></Band>;
 }
 function Short() {
-  const { s, go, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { width: w, short, roomy } = useLook(), [k1, keep] = mine('snacks', first), [part, setPart] = useState<Part>('any'), parts = partsNow(s), want = parts.some((x) => x.id === part) ? part : 'any', all = placesFor(s, want), where = all.includes(k1.where) ? k1.where : all[0], one = shortOf(s, { where, minutes: k1.minutes, turn: k1.turn, part: want });
+  const { s, go, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { width: w, short, roomy } = useLook(), [k1, keep] = mine('snacks', { ...first, part: 'all' as BodyPart, around: undefined as Around | undefined }), parts = bodyParts.filter((x) => aroundFor(s, x.id).length), part = parts.some((x) => x.id === k1.part) ? k1.part : 'all', all = aroundFor(s, part), wish = k1.around ?? k1.where, at = all.includes(wish) ? wish : all[0], one = few(s, { around: at, part, minutes: k1.minutes, turn: k1.turn });
   const h = short ? k.shortLow : k.shortHigh; if (!one) return null;
   return <View style={styles.short}>
     <View style={{ minHeight: roomy ? undefined : h }}>
@@ -66,9 +66,9 @@ function Short() {
       <View style={styles.shortList}>{one.moves.map((m) => <View key={m.key}><Txt role="bodyStrong" tone="onAction">{nameOf(m.id)}</Txt><Txt role="meta" tone="onAction">{sayShort(m)}</Txt></View>)}</View>
       {roomy ? null : <View pointerEvents="box-none" style={styles.shortPerson}><Stand id={one.moves[0].id} w={w * 0.6} h={h} warm testID="short-person" /></View>}
     </View>
-    <View><Choose testID="short-part" tone="green" label="Part of the body" options={parts} value={want} onChange={setPart} />
-      <Choose testID="short-long" tone="green" label="How long" options={LONG} value={`${k1.minutes}`} onChange={(n) => keep({ minutes: Number(n) as Minutes })} />
-      <Choose testID="short-where" tone="green" label="What you have" options={all.map((id) => ({ id, label: places[id].label }))} value={where} onChange={(x) => keep({ where: x })} /></View>
+    <View style={styles.wide}><Choose run testID="short-part" tone="green" label="Part of the body" options={parts} value={part} onChange={(x) => keep({ part: x, turn: 0 })} />
+      <Choose run testID="short-where" tone="green" label="What you have" options={all.map((id) => ({ id, label: around[id].label }))} value={at} onChange={(x) => keep(x === 'weights' ? { around: x, turn: 0 } : { around: x, where: x, turn: 0 })} />
+      <View style={styles.inset}><Choose testID="short-long" tone="green" label="How long" options={LONG} value={`${k1.minutes}`} onChange={(n) => keep({ minutes: Number(n) as Minutes })} /></View></View>
     <View style={styles.row}><Act on="green" testID="start-short" icon="play" label="Start" spoken={`Start ${one.name}`} onPress={() => start(one)} style={styles.grow} /></View>
     <Word testID="more-short" tone="onAction" label="More short sessions" onPress={() => go('snacks')} />
   </View>;
@@ -102,6 +102,6 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, row: { flexDirection: 'row' }, ends: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, base: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 }, right: { alignItems: 'flex-end' },
   faces: { flexDirection: 'row' }, person: { flex: 1, alignItems: 'center', gap: space.s2 }, personLine: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8 }, face: { ...sizes.face, backgroundColor: wash.leafDeep, alignItems: 'center', justifyContent: 'center' }, faceOn: { backgroundColor: c.action }, tick: { position: 'absolute', right: -space.s2, bottom: -space.s2, ...sizes.tick, backgroundColor: c.panel, borderColor: wash.leafPale, alignItems: 'center', justifyContent: 'center' }, heart: { position: 'absolute', alignSelf: 'center', top: 0 },
   short: { paddingHorizontal: gutter, paddingTop: space.s20, paddingBottom: space.s12, gap: space.s8 }, shortPerson: { position: 'absolute', bottom: 0, right: -gutter }, shortList: { gap: space.s4, maxWidth: roomy ? undefined : '48%' }, next: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: gutter, paddingVertical: space.s16 },
-  parts: { gap: roomy ? space.s12 : space.s8 }, part: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: space.s32 }, partName: { ...sizes.partName }, partCount: { minWidth: space.s40, textAlign: 'right' },
+  wide: { marginHorizontal: -gutter }, inset: { paddingHorizontal: gutter }, parts: { gap: roomy ? space.s12 : space.s8 }, part: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: space.s32 }, partName: { ...sizes.partName }, partCount: { minWidth: space.s40, textAlign: 'right' },
   meter: { flexGrow: 1, flexShrink: 1, flexBasis: roomy ? sizes.meter.height : 0, height: sizes.meter.height, backgroundColor: c.panel }, fill: { position: 'absolute', left: 0, top: 0, bottom: 0 }, goal: { position: 'absolute', width: space.s2, top: -space.s4, bottom: -space.s4, backgroundColor: c.ink }, keyLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s8 }, keyDot: { width: space.s12, height: space.s12 },
 }));

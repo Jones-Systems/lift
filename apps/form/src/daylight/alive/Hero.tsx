@@ -12,9 +12,9 @@ import { Count, Title } from './words';
 
 export type HeroProps = {
   above?: string; title: string; /** What it is for, under the title. */ life?: string; number: number | null; unit: string; say?: (n: number) => string; /** Smaller numbers under the large one. */ facts?: readonly string[];
-  id: string; beat?: Animated.Value; onPerson?: () => void; names?: boolean; /** Counts again when this changes. */ again?: string; size?: number; children?: ReactNode; tone?: 'ink' | 'onAction'; h?: number;
+  id: string; beat?: Animated.Value; onPerson?: () => void; /** A quick swipe goes to the next one, or back. */ onSwipe?: (way: 1 | -1) => void; names?: boolean; /** Counts again when this changes. */ again?: string; size?: number; children?: ReactNode; tone?: 'ink' | 'onAction'; h?: number;
 };
-export function Hero({ above, title, life, number, unit, say, facts = [], id, beat, onPerson, names, again, size, children, tone = 'ink', h }: HeroProps) {
+export function Hero({ above, title, life, number, unit, say, facts = [], id, beat, onPerson, onSwipe, names, again, size, children, tone = 'ink', h }: HeroProps) {
   const styles = useStyles(), { width: w, short, roomy, scale, calm } = useLook(), y = useScrolled(), wide = isWide(id), high = h ?? (short ? k.heroShort : k.hero), soft = tone === 'ink' ? 'soft' : 'onAction', letters = say && number !== null ? say(number).length : String(number ?? '').length, lengthy = letters > 3;
   // A long number gives up some size before it gives up any digits, and stops before the person.
   const most = lengthy ? (w - gutter * 2 - (short ? k.beside[0] : k.beside[1])) / (letters * 0.44) : (w - gutter * 2) / Math.max(1, letters * 0.52), as = Math.min(size ?? (short ? big.large : big.giant), most), down = useMemo(() => ({ number: Animated.multiply(y, k.slideNumber), person: Animated.multiply(y, k.slide), words: y.interpolate({ inputRange: [0, k.fades], outputRange: [1, 0], extrapolate: 'clamp' }) }), [y]);
@@ -28,7 +28,7 @@ export function Hero({ above, title, life, number, unit, say, facts = [], id, be
     <View style={[styles.title, short && styles.tight]}>{above ? <Txt role="bodyStrong" tone={soft}>{above}</Txt> : null}<Title tone={tone}>{title}</Title>{life ? <Txt role="bodyStrong" tone={tone === 'ink' ? 'action' : 'onAction'}>{life}</Txt> : null}</View>
     <View style={{ height: high }}>
       <Animated.View pointerEvents="none" style={[styles.number, { transform: [{ translateY: down.number }] }]}>{number === null ? null : <Count to={number} as={as} cap={1} say={say} again={again} tone={tone} />}<Animated.View style={{ opacity: down.words, transform: [{ translateX: go.side.interpolate({ inputRange: [0, 1], outputRange: [0, off.x] }) }, { translateY: go.side.interpolate({ inputRange: [0, 1], outputRange: [0, off.y] }) }] }}><Txt role="sectionTitle" tone={tone} maxFontSizeMultiplier={1.3} style={{ maxWidth: room }}>{unit}</Txt>{roomy ? null : few.map((x) => <Txt key={x} role="bodyStrong" tone={soft} digits style={{ maxWidth: room }}>{x}</Txt>)}</Animated.View></Animated.View>
-      <Animated.View pointerEvents="box-none" style={[styles.person, { transform: [{ translateX: go.right }, { translateY: down.person }] }]}><Stand id={id} w={box.w} h={box.h} warm names={names} beat={beat} onTap={onPerson} tapLabel={onPerson ? 'See how to do it' : undefined} /></Animated.View>
+      <Animated.View pointerEvents="box-none" style={[styles.person, { transform: [{ translateX: go.right }, { translateY: down.person }] }]}><Stand id={id} w={box.w} h={box.h} warm names={names} beat={beat} onSwipe={onSwipe} onTap={onPerson} tapLabel={onPerson ? 'See how to do it' : undefined} /></Animated.View>
     </View>
     {roomy && facts.length ? <View style={styles.title}>{facts.map((x) => <Txt key={x} role="bodyStrong" tone={soft} digits>{x}</Txt>)}</View> : null}
     {children}

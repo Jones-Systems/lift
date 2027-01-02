@@ -8,7 +8,7 @@ export const k = {
   /** A person wider than this needs the whole width. */ wide: 1.12,
   hero: 316, /** Kept clear of a long number, for the person. */ beside: [84, 116], heroShort: 160, /** How far a standing person reaches up past the top of the number. */ tall: 76, tallShort: 40, clock: 8, /** The person hangs over the edge of the section below. */ over: 18,
   /** The workout's foot: one green slab down to the edge of the phone. */ slab: 104, slabShort: 76, rise: 520, trail: 40, small: 118, smallShort: 92, smallTight: 64,
-  /** One week, each workout as tall as it is long. */ week: 150, weekShort: 84, /** The small words under the number never get narrower than this. */ leastWords: 104, chart: 176, chartShort: 130, weight: 64, shortHigh: 232, shortLow: 190, hint: 0.5,
+  /** One week, each workout as tall as it is long. */ week: 150, editWeek: 196, editWeekShort: 84, weekShort: 84, /** The small words under the number never get narrower than this. */ leastWords: 104, chart: 176, chartShort: 130, weight: 64, shortHigh: 232, shortLow: 190, hint: 0.5,
   slide: 0.1, slideNumber: 0.3, /** The small words are gone after this much. */ fades: 150,
 } as const;
 /** The big, narrow numbers. */
@@ -24,7 +24,7 @@ export const sizes = {
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28 }, notice: { borderRadius: 26, minHeight: 56 }, field: { minHeight: 52, borderRadius: 26 },
   setBar: { height: 20 }, meter: { height: 10 }, column: { borderTopLeftRadius: 5, borderTopRightRadius: 5 }, columnSay: { width: 64 }, columnName: { width: 60 }, columnNameWide: { width: 90 }, mini: { height: 32, step: 9 },
   slab: { fontSize: 30 }, slabSide: { width: 96 }, value: { maxWidth: 132 }, markFaint: { opacity: 0.35 }, markFull: { opacity: 1 }, mark: { height: 8, borderRadius: 2 }, markGap: 3, moveGap: 9, cue: { fontSize: 19, lineHeight: 26 }, cueNumber: { width: 26 }, wave: { height: 36, gap: 4 }, waveBar: { width: 4, borderRadius: 2 }, talk: { minHeight: 52, borderRadius: 26 }, faint: { opacity: 0.16 }, restPic: 104, restPicShort: 76,
-  load: { height: 44 }, veil: { opacity: 0.5 }, gone: { opacity: 0 }, monthDay: { minHeight: 56 }, monthBar: { height: 26 }, turnDot: { width: 8, height: 8, borderRadius: 4 }, turnTap: { width: 28, height: 44 }, muscle: { width: 12, height: 12, borderRadius: 6 }, amounts: { maxWidth: 420 }, liftBar: { height: 10, borderTopRightRadius: 5, borderBottomRightRadius: 5 },
+  lengths: { height: 44, borderRadius: 22 }, length: { minWidth: 44, height: 44, borderRadius: 22 }, swap: { width: 130 }, load: { height: 44 }, veil: { opacity: 0.5 }, gone: { opacity: 0 }, monthDay: { minHeight: 56 }, monthBar: { height: 26 }, turnDot: { width: 8, height: 8, borderRadius: 4 }, turnTap: { width: 28, height: 44 }, muscle: { width: 12, height: 12, borderRadius: 6 }, amounts: { maxWidth: 420 }, liftBar: { height: 10, borderTopRightRadius: 5, borderBottomRightRadius: 5 },
   weekDay: { width: 46, height: 46, borderRadius: 23 }, weekDayNarrow: { width: 38, height: 44 }, dayName: { width: 96 },
   restMore: { width: 72, borderRadius: 24 }, restMoreSmall: { width: 52 }, round: { width: 48, height: 48, borderRadius: 24 }, roundBig: { width: 60, height: 60, borderRadius: 30 }, switch: { height: 44 }, under: { height: 3, borderRadius: 2 },
 } as const;

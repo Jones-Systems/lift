@@ -5,6 +5,7 @@ import { Animated, Easing, ScrollView, View, type StyleProp, type ViewStyle } fr
 import { useForm } from '../../whole/core/store';
 import { makeStyles, useLook, type Palette } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
+import { useLightClock } from '../shared/clock';
 import { wash } from '../shared/tokens';
 import { useBar } from './bar';
 import { k } from './tokens';
@@ -21,21 +22,21 @@ export const useBand = () => useContext(BandContext);
 export const useScrolled = () => useContext(PageContext).y;
 
 export function Scroll({ children, testID, scroller, foot }: { children: ReactNode; testID?: string; scroller?: Ref<ScrollView>; /** Room under the last section. */ foot?: number }) {
-  const styles = useStyles(), { c } = useLook(), { bottom } = useSpot(), bar = useBar(), list = useRef(new Map<string, Entry>()), at = useRef({ y: 0, h: 0 }), [lead, setLead] = useState<string | null>(null), [over, setOver] = useState<Tone | null>(null), { top: room } = useSpot(), [y] = useState(() => new Animated.Value(0));
+  const styles = useStyles(), { c } = useLook(), { bottom } = useSpot(), bar = useBar(), list = useRef(new Map<string, Entry>()), at = useRef({ y: 0, h: 0 }), [lead, setLead] = useState<string | null>(null), [over, setOver] = useState<Tone | null>(null), [up, setUp] = useState<Tone | null>(null), { top: room } = useSpot(), [y] = useState(() => new Animated.Value(0));
   const look = useCallback(() => {
     const { y: top, h } = at.current; if (!h) return;
     let best: string | null = null, least = Infinity, high: Tone | null = null;
     for (const [id, x] of list.current) {
       if (x.h) x.wake(x.y < top + h * k.near ? 'here' : 'waiting');
-      if (top > 4 && x.h && x.y <= top + room / 2 && x.y + x.h > top + room / 2) high = x.tone;
+      if (x.h && x.y <= top + room / 2 && x.y + x.h > top + room / 2) high = x.tone;
       // The one large person belongs to the section nearest the middle of the screen.
       if (x.person && x.h && x.y < top + h * 0.8 && x.y + x.h > top + h * 0.12) { const off = Math.abs(x.y + Math.min(x.h, h) / 2 - (top + h / 2)); if (off < least) { least = off; best = id; } }
     }
-    if (best) setLead(best); setOver(high);
+    if (best) setLead(best); setUp(high); setOver(top > 4 ? high : null);
   }, [room]);
   const add = useCallback((id: string, entry: Entry) => { list.current.set(id, entry); return () => { list.current.delete(id); }; }, []);
   const page = useMemo<Page>(() => ({ add, look, lead, y }), [add, look, lead, y]);
-  const clock = over && (over === 'green' ? c.panel : ground(over, c));
+  const clock = over && ground(over, c), { showing } = useSpot(); useLightClock(showing && up === 'green');
   return <PageContext.Provider value={page}><ScrollView ref={scroller} testID={testID} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={16} style={styles.page} contentContainerStyle={{ paddingBottom: foot ?? bottom }}
     onLayout={(e) => { at.current.h = e.nativeEvent.layout.height; look(); }}
     onScroll={({ nativeEvent: e }) => { const now = e.contentOffset.y, was = at.current.y; at.current.y = now; y.setValue(now); look(); bar.moved(now, now - was, e.contentSize.height - e.layoutMeasurement.height - now); }}>{children}</ScrollView>{/* What scrolls up goes behind the clock, never through it. */ clock ? <View pointerEvents="none" style={[styles.clock, { height: room - k.clock, backgroundColor: clock }]} /> : null}</PageContext.Provider>;

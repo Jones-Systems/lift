@@ -18,10 +18,10 @@ import { k } from './tokens';
 const ahead = (view: Float32Array) => Math.hypot(view[1], view[5], view[9]);
 export type StandProps = {
   id: string; w: number; h: number; /** Colors the muscles at work. */ warm?: boolean; /** Names them too. */ names?: boolean; beat?: Animated.Value; /** Overrides what the section says. */ playing?: boolean; phase?: number;
-  onTap?: () => void; tapLabel?: string; /** Held where they are: no dragging round. */ fixed?: boolean; style?: StyleProp<ViewStyle>; testID?: string; label?: string; /** Keeps the names clear of something at the foot. */ foot?: number; /** Keep their feet on the ground line. */ ground?: boolean;
+  onTap?: () => void; onSwipe?: (way: 1 | -1) => void; tapLabel?: string; /** Held where they are: no dragging round. */ fixed?: boolean; style?: StyleProp<ViewStyle>; testID?: string; label?: string; /** Keeps the names clear of something at the foot. */ foot?: number; /** Keep their feet on the ground line. */ ground?: boolean;
 };
-export function Stand({ id, w, h, warm, names, beat, playing, phase, onTap, tapLabel, fixed, style, testID = 'person', label, foot = 0, ground = true }: StandProps) {
-  const styles = useStyles(), { calm, roomy } = useLook(), leads = useLeads(), live = playing ?? leads, item = movementById[id] ?? movementById['calf-raise'], { turn, handlers, onPressIn, wasDrag, stop } = useTurn(calm), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null), [focus, setFocus] = useState<Muscle | null>(null);
+export function Stand({ id, w, h, warm, names, beat, playing, phase, onTap, onSwipe, tapLabel, fixed, style, testID = 'person', label, foot = 0, ground = true }: StandProps) {
+  const styles = useStyles(), { calm, roomy } = useLook(), leads = useLeads(), live = playing ?? leads, item = movementById[id] ?? movementById['calf-raise'], { turn, handlers, onPressIn, wasDrag, stop } = useTurn(calm, undefined, 0, onSwipe), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null), [focus, setFocus] = useState<Muscle | null>(null);
   useEffect(() => { stop(); turn.set(0); setFocus(null); }, [id, stop, turn]);
   const list = useMemo(() => [item.main[0], item.also[0] ?? item.main[1]].filter(Boolean) as Muscle[], [item]), reach = useMemo(() => reachOf(item.id, w, h), [item.id, w, h]), drop = ground ? Math.max(0, h - reach.bottom) : 0;
   const [down] = useState(() => new Animated.Value(drop)); useEffect(() => { const run = Animated.timing(down, { toValue: drop, duration: calm ? 1 : k.cross, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [calm, down, drop]);

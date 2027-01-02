@@ -12,6 +12,7 @@ import { Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { wash } from '../shared/tokens';
+import { useLightClock } from '../shared/clock';
 import { Amounts } from '../shared/training/Amount';
 import { useTraining, type Training } from '../shared/useTraining';
 import { useFoot } from './bar';
@@ -45,7 +46,7 @@ function usePace(key: string, running: boolean, long: number) {
 }
 
 function Doing({ t }: { t: Training }) {
-  const { s, set, go, coach: openCoach } = useForm(), styles = useStyles(), { calm, short, roomy } = useLook(), { height: H, width: W } = useWindowDimensions(), { top } = useSpot(), pin = useFoot(), live = t.live!, m = t.move!, { resting, hold } = t, [foot, setFoot] = useState(short ? 190 : 300);
+  const { s, set, go, coach: openCoach } = useForm(), styles = useStyles(), { calm, short, roomy } = useLook(), { height: H, width: W } = useWindowDimensions(), { top, showing } = useSpot(), pin = useFoot(), live = t.live!, m = t.move!, { resting, hold } = t, [foot, setFoot] = useState(short ? 190 : 300);
   const slow = t.timed ? null : slowFor(m.id), long = slowLength({ reps: t.draft.reps, slow }), pace = usePace(`${m.key}-${live.set}-${live.phase}`, !t.paused && !t.held && !resting, long);
   const coach = useLiveCoach({ ...(resting ? { ready: t.rest.skip } : { log: () => t.log() }), ...(slow && !resting ? { pace: pace.start } : null) }), walk = useWalkThrough(coach, m.id), walking = !!coach.walk;
   const turns = useTurns(m.id, m.key, t.held || t.paused || resting || walking || pace.sec !== null || hold.on), { showPerson } = turns;
@@ -57,12 +58,13 @@ function Doing({ t }: { t: Training }) {
   // The slab: 0 is the Log button, 1 covers the screen.
   const [rise] = useState(() => new Animated.Value(resting ? 1 : 0)), slab = short ? k.slabShort : k.slab;
   useEffect(() => { const run = Animated.timing(rise, { toValue: resting ? 1 : 0, duration: calm ? 1 : k.rise, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [calm, resting, rise]);
+  useLightClock(resting && showing);
   const head = top + k.line + k.trail, room = Math.max(120, H - foot - head), tone = resting ? 'onAction' : 'ink';
   return <View testID="workout" style={styles.page}>
     {/* One person for the whole workout. They wait under the green, and come back already on the next movement. */}
     <View style={[styles.stage, { top: head, height: room }]} aria-hidden={resting}><Stage t={t} w={W} h={room} large={turns.person} onSmall={turns.showCues} onLarge={turns.showPerson} held={resting} count={pace.sec !== null ? { big: heard.current ?? 'Ready', line: pace.sec >= long ? 'Log it when you’re ready' : `Rep ${Math.min(t.draft.reps ?? 1, Math.floor(pace.sec / ((slow?.down ?? 3) + (slow?.up ?? 1))) + 1)} of ${t.draft.reps}` } : hold.on ? { big: `${hold.left}`, line: call?.long ?? 'seconds left' } : null}
       onWalk={walk.can && !walking ? walk.start : undefined} onPace={slow ? pace.start : undefined} lit={coach.walk?.cue ?? undefined} talk={coach.on || walking} /></View>
-    <Animated.View pointerEvents="none" style={[styles.green, { height: rise.interpolate({ inputRange: [0, 1], outputRange: [slab, H - top + k.clock] }) }]}>{resting ? <View style={[styles.gone, { height: `${(1 - t.rest.share) * 100}%` }]} /> : null}</Animated.View>
+    <Animated.View pointerEvents="none" style={[styles.green, { height: rise.interpolate({ inputRange: [0, 1], outputRange: [slab, H] }) }]}>{resting ? <View style={[styles.gone, { height: `${(1 - t.rest.share) * 100}%` }]} /> : null}</Animated.View>
     {resting ? <View style={[styles.stage, { top: head, height: room }]}><Rest t={t} h={room} /></View> : null}
     <View style={[styles.top, { paddingTop: top }]}>
       <Tap testID="pause" label={`Pause. ${t.elapsed} so far`} onPress={() => { set((f) => pause(f, Date.now())); go('pause'); }} style={styles.time}><Icon name="pause" tone={tone} /><Big as={big.unit} cap={1.2} tone={tone}>{t.elapsed}</Big></Tap>

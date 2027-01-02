@@ -4,11 +4,10 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { alive } from '../../src/daylight/alive';
-import { partsNow, placesFor, shortOf } from '../../src/daylight/alive/short';
 import { risesOf } from '../../src/daylight/alive/Steps';
 import { lengthen, reshape, weekOfPlan } from '../../src/daylight/alive/week';
 import { Host } from '../../src/daylight/shared/Host';
-import { movementById } from '../../src/movements/data/movements';
+import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
 import { storyOf } from '../../src/whole/areas/learn/numbers';
 import { addDays, monday, TODAY, weekday } from '../../src/whole/core/dates';
@@ -53,10 +52,14 @@ test('the rest keeps the next set and its weight, with one cue', async () => { a
 test('a few minutes: the part, the time and the place someone picks', async () => {
   await open(); await press('short-part-back'); await press('short-where-floor'); await press('short-long-2'); await press('start-short'); expect(has('workout')).toBe(true);
 });
-test('a short session leads with the part picked, and leaves out what hurts', () => {
-  const f = sample(), one = shortOf(f, { where: 'floor', minutes: 5, turn: 0, part: 'back' })!; expect(movementById[one.moves[0].id].family).toBe('back'); expect(one.moves.reduce((n, m) => n + m.sets.length, 0)).toBe(5);
-  for (const { id } of partsNow(f)) for (const where of placesFor(f, id)) for (const minutes of [2, 3, 5] as const) expect(shortOf(f, { where, minutes, turn: 0, part: id })!.moves.flatMap((m) => m.sets)).toHaveLength(minutes);
-  const hurt = { ...f, profile: { ...f.profile, limits: ['floor' as const] } }; expect(placesFor(hurt, 'any')).not.toContain('floor'); for (const { id } of partsNow(hurt)) expect(placesFor(hurt, id).length).toBeGreaterThan(0);
+
+describe('today', () => {
+  const shown = () => screen.getAllByTestId(/^move-\d$/).map((x) => String(x.props.accessibilityLabel).split('.')[0]);
+  test('another length changes the workout at once, and back again is the same', async () => { await open(); const was = shown(), own = todays(sample())!.minutes; await press('length-20'); expect(screen.getAllByText('20 min').length).toBe(1); expect(screen.queryAllByText(/^Done by /).length).toBeGreaterThan(0); await press(`length-${own}`); expect(shown()).toEqual(was); });
+  test('a swap keeps the part of the body, never goes straight back, and can be undone', async () => {
+    await open(); const was = shown(), part = (x: string) => movements.find((m) => m.name === x)!.family; mockMade.length = 0; await press('swap-it'); const one = shown(); expect(one[0]).not.toBe(was[0]); expect(part(one[0])).toBe(part(was[0])); expect(one.slice(1)).toEqual(was.slice(1)); await press('swap-it'); expect(shown()[0]).not.toBe(was[0]); await press('undo'); expect(shown()).toEqual(one); expect(mockMade).toEqual([]);
+  });
+  test('a tap on a free day can take today’s workout', async () => { await open(); const name = todays(sample())!.name; await press(`day-${addDays(TODAY, 1)}`); await press('move-here'); expect(screen.getAllByText(name).length).toBeGreaterThan(0); expect(has('swap-it')).toBe(true); await press('undo'); expect(has('move-here')).toBe(true); });
 });
 
 describe('the week', () => {

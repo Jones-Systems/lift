@@ -1,7 +1,7 @@
 // Plan: one week from edge to edge, each workout as tall as it is long. The picked day's workout unfolds right under it.
 // Changing the week is a panel, and the calendar moves while it is open.
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, View, type ScrollView } from 'react-native';
+import { Animated, Easing, useWindowDimensions, View, type ScrollView } from 'react-native';
 import { addWeeks, capital, dayIs, dayWord, lastPlanned, loggedOn, onDay, openDay, todayStart } from '../../whole/areas/today/changes';
 import { addDays, dateNumber, longDay, monday, shortDate, shortDay, TODAY, weekOf } from '../../whole/core/dates';
 import { countSets, plural, workoutOn } from '../../whole/core/facts';
@@ -21,11 +21,11 @@ import { Work } from './Work';
 
 const minutesOn = (f: Parameters<typeof dayIs>[0], d: string) => loggedOn(f, d)?.minutes ?? workoutOn(f, d)?.minutes ?? 0;
 export function Plan(_: { p: Params }) {
-  const { s, set, go, change, mine } = useForm(), styles = useStyles(), { short } = useLook(), scroller = useRef<ScrollView>(null), [kept] = mine('today', todayStart), day = kept.day || TODAY, editing = s.nav.sheet?.name === 'week', [open, setOpen] = useState<string | null>(null), x = workoutOn(s, day), is = dayIs(s, day), log = loggedOn(s, day), pick = (d: string) => { setOpen(null); set((f) => openDay(f, d)); };
+  const { s, set, go, change, mine } = useForm(), styles = useStyles(), { short } = useLook(), { height: tall } = useWindowDimensions(), scroller = useRef<ScrollView>(null), [kept] = mine('today', todayStart), day = kept.day || TODAY, editing = s.nav.sheet?.name === 'week', [open, setOpen] = useState<string | null>(null), x = workoutOn(s, day), is = dayIs(s, day), log = loggedOn(s, day), pick = (d: string) => { setOpen(null); set((f) => openDay(f, d)); };
   useEffect(() => { if (editing) { setOpen(null); scroller.current?.scrollTo({ y: 0, animated: false }); } }, [editing]);
   // One week. Another one, or the whole month, comes only when asked for.
   const first = monday(TODAY), next = addDays(first, 7), here = monday(day), days = weekOf(here), call = (m: string) => (m === first ? 'This week' : m === next ? 'Next week' : `Week of ${shortDate(m)}`), weeks = [...new Set([first, next, here])].sort(), none = !s.workouts.length, end = monday(lastPlanned(s) || TODAY), list = days.filter((d) => dayIs(s, d) !== 'free'), done = list.filter((d) => dayIs(s, d) === 'done').length, minutes = days.reduce((n, d) => n + minutesOn(s, d), 0), [month, setMonth] = useState(false), life = x ? forWhat(s, x, true) : '';
-  if (editing) return <Scroll testID="plan"><Band id="week" tone="sun" first style={{ paddingTop: SAFE.top }}><Shape from={next} label="Your week" /><View style={styles.letters}>{weekOf(next).map((d) => <Txt key={d} role="caption" tone="soft" maxFontSizeMultiplier={1.2} style={styles.letter}>{shortDay(d)}</Txt>)}</View></Band></Scroll>;
+  if (editing) return <Scroll testID="plan"><Band id="week" tone="sun" first style={{ paddingTop: SAFE.top, minHeight: tall * sizes.half.opacity }}><Shape from={next} label="Your week" /><View style={styles.letters}>{weekOf(next).map((d) => <Txt key={d} role="caption" tone="soft" maxFontSizeMultiplier={1.2} style={styles.letter}>{shortDay(d)}</Txt>)}</View></Band></Scroll>;
   const title = x?.name ?? log?.name, lbs = x ? weightOf((log ?? x).moves, s.profile.units) : 0, facts = log || x ? [`${(log ?? x)!.minutes} minutes`, plural(countSets((log ?? x)!.moves), 'set'), ...(lbs ? [`${comma(lbs)} ${s.profile.units}`] : [])] : [];
   return <Scroll testID="plan" scroller={scroller}>
     <Band id="week" tone="sun" first><Top name="Plan" />
@@ -58,7 +58,7 @@ function Column({ to, n, tone, say, light, done, hard }: { to: number; n: number
 }
 /** A whole week small, for seeing a change happen. */
 function Shape({ from, label }: { from: string; label: string }) {
-  const { s } = useForm(), styles = useStyles(), { short } = useLook(), days = weekOf(from), shape = weekOfPlan(s), high = short ? 84 : 140, most = Math.max(40, ...days.map((d) => minutesOn(s, d)));
+  const { s } = useForm(), styles = useStyles(), { short } = useLook(), days = weekOf(from), shape = weekOfPlan(s), high = short ? k.editWeekShort : k.editWeek, most = Math.max(40, ...days.map((d) => minutesOn(s, d)));
   return <View><Txt role="bodyStrong" maxFontSizeMultiplier={1.3} style={styles.label}>{label}</Txt><View style={[styles.columns, { height: high }]}>{days.map((d, n) => { const v = minutesOn(s, d), is = dayIs(s, d), how = is === 'planned' ? shape.hard[n] : undefined; return <View key={d} style={styles.slot}><Column hard={how === 'plan' ? undefined : how} to={v ? Math.max(28, (v / most) * high) : 5} n={n} tone={is === 'done' ? chart.bar : v ? chart.now : wash.glow} say={v} light /></View>; })}</View></View>;
 }
 
