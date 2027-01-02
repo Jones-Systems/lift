@@ -43,7 +43,7 @@ const as = (def: ScreenDef, Component: ScreenDef['Component'], more: Partial<Scr
 const { floor, sore, rather } = today.today.states!;
 const screens: Screens = {
   today: as(today.today, Today), ready: { title: 'Before you begin', Component: Ready, place: 'page', tab: 'today', sample: { id: 'w1-full' }, states: { floor, sore, rather } },
-  plan: as(today.plan, Plan), day: as(today.day, DayPage), week: { title: 'Your week', Component: Week, place: 'sheet', tab: 'plan', under: 'plan' }, 'move-day': as(today['move-day'], MoveDay, { title: 'Another day' }), 'add-move': as(today['add-move'], AddMove, { title: 'A movement' }), 'add-workout': as(today['add-workout'], AddWorkout),
+  plan: as(today.plan, Plan, { states: { ...today.plan.states, month: (f) => ({ ...f, areas: { ...f.areas, quietPlan: { month: true } } }) } }), day: as(today.day, DayPage), week: { title: 'Your week', Component: Week, place: 'sheet', tab: 'plan', under: 'plan' }, 'move-day': as(today['move-day'], MoveDay, { title: 'Another day' }), 'add-move': as(today['add-move'], AddMove, { title: 'A movement' }), 'add-workout': as(today['add-workout'], AddWorkout),
   workout: as(workout.workout, Workout), pause: as(workout.pause, Pause), change: as(workout.change, Change, { title: 'The whole workout' }), cues: as(workout.cues, Cues), finish: as(workout.finish, Finish),
   progress: as(learn.progress, Progress), trend: as(learn.trend, Trend), session: as(learn.session, SessionPage), history: as(learn.history, History), 'movements-done': as(learn['movements-done'], MovementsDone),
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'today', sample: { id: 'goblet-squat' }, states: { floor, sore, rather } },

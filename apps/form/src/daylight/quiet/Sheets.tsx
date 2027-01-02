@@ -21,7 +21,7 @@ import type { ReactNode } from 'react';
 /** The inside of anything that slides up. */
 export function Inside({ children, footer, testID }: { children: ReactNode; footer?: ReactNode; testID?: string }) {
   const styles = useStyles(), edge = useGutter(), { bottom } = useSpot();
-  return <><ScrollView testID={testID} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.inside, { paddingHorizontal: edge, paddingBottom: footer ? space.s12 : bottom + space.s16 }]}>{children}</ScrollView>{footer ? <View style={{ paddingHorizontal: edge, paddingBottom: bottom + space.s8, paddingTop: space.s8 }}>{footer}</View> : null}</>;
+  return <><ScrollView testID={testID} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.inside, { paddingHorizontal: edge, paddingBottom: footer ? space.s12 : bottom + space.s16 }]}>{children}</ScrollView>{footer ? <View style={{ paddingHorizontal: edge, paddingBottom: bottom + space.s8, paddingTop: space.s8, gap: space.s8 }}>{footer}</View> : null}</>;
 }
 const None = () => <Inside><Txt tone="soft">No workout is open.</Txt></Inside>;
 

@@ -174,7 +174,7 @@
     },
     {
       "title": "Plan, the month",
-      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=plan&show=month"
+      "path": "?gallery=1&page=daylight&chrome=0&v=quiet&at=plan&state=month"
     },
     {
       "title": "Change your week",
