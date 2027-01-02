@@ -64,7 +64,8 @@ function copyOf(root: HTMLElement, length: Length) {
   }
   gone.forEach((x) => x.remove());
   Object.assign(copy.style, { position: 'relative', width: `${w}px`, height: `${h + more}px`, flex: 'none', inset: 'auto' });
-  return { copy, waits, families, w, h: h + more, long, seen: { top: long ? long.live.scrollTop : 0, height: h } };
+  const top = root.getBoundingClientRect().top, at = long?.live.getBoundingClientRect();
+  return { copy, waits, families, w, h: h + more, long, seen: { top: long ? long.live.scrollTop : 0, height: h }, moves: at && { from: at.top - top, to: at.bottom - top } };
 }
 /** Lets a long page be as long as it is, sheets included. */
 function stretch(long: Scroller, copy: HTMLElement) {
@@ -80,9 +81,9 @@ function visible(el: Element): string {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found: string[] = []; for (let n = walk.nextNode(); n; n = walk.nextNode()) { const text = n.textContent?.trim(); if (text) found.push(text); }
   return found.join(', ').replace(/\s+/g, ' ');
 }
-/** What the part is called. A number that is only said out loud, such as a weight on a plus button, is left out. */
+/** What the part is called. A number that is only said out loud, such as a weight on a plus button, is left out, and then the words that show make a better name than what remains. */
 function nameFor(el: Element): string {
-  const shows = visible(el), said = el.getAttribute('aria-label')?.trim(), name = said ? said.replace(/\d[\d.,:/]*/g, (n) => (shows.includes(n.replace(/[.,:]$/, '')) ? n : '')).replace(/\s+([.,])/g, '$1').replace(/\s+/g, ' ').trim() : shows;
+  const shows = visible(el), said = el.getAttribute('aria-label')?.trim(), kept = said?.replace(/\d[\d.,:/]*/g, (n) => (shows.includes(n.replace(/[.,:]$/, '')) ? n : '')), name = said && (kept === said || !/[a-z]{2}/i.test(shows)) ? kept!.replace(/\s+([.,])/g, '$1').replace(/\s+/g, ' ').trim() : shows;
   return name.length > 60 ? `${name.slice(0, 58).trimEnd()}…` : name;
 }
 /** Words can be narrower than their line, or run past it. */
@@ -147,7 +148,7 @@ async function settled(src: string, w: number, h: number, pictures: boolean): Pr
 }
 export async function takePicture(length: Length = 'view'): Promise<Shot | null> {
   const root = document.querySelector<HTMLElement>(ROOT); if (!root) return null;
-  const { copy, waits, families, w, h, long, seen } = copyOf(root, length), holder = document.createElement('div');
+  const { copy, waits, families, w, h, long, seen, moves } = copyOf(root, length), holder = document.createElement('div');
   holder.setAttribute('aria-hidden', 'true'); holder.inert = true; Object.assign(holder.style, { position: 'fixed', left: '0', top: '0', width: `${w}px`, height: '0', overflow: 'hidden', visibility: 'hidden', pointerEvents: 'none' });
   holder.append(copy); document.body.append(holder);
   let parts: Part[]; try { if (long) stretch(long, copy); parts = partsOf(copy); } finally { holder.remove(); }
@@ -155,7 +156,7 @@ export async function takePicture(length: Length = 'view'): Promise<Shot | null>
   copy.setAttribute('xmlns', XHTML); const style = document.createElement('style'); style.textContent = css; copy.prepend(style);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="${w}" height="${h}">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
   const page = await settled(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, w, h, copy.querySelectorAll('img').length > 0);
-  return { uri: page.toDataURL('image/png'), x: 0, y: 0, w, h, parts, seen };
+  return { uri: page.toDataURL('image/png'), x: 0, y: 0, w, h, parts, seen, ...(moves && { moves }) };
 }
 export async function paintOver(shot: Shot, places: readonly Box[], color: string): Promise<string> {
   if (!places.length) return shot.uri;

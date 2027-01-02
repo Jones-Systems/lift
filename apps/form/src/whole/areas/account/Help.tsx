@@ -2,10 +2,11 @@
 import { useForm } from '../../core/store';
 import { Page, Row, Rows, Section, Stack, Txt } from '../../kit';
 import { bodyCredit, figureCredit } from '../../person';
+import { ReportRow, useReport } from '../../report/in-place/start';
 import { Questions } from './parts';
 
 export function Help() {
-  const { s, go, coach } = useForm();
+  const { s, go, coach } = useForm(), report = useReport();
   return <Page testID="help" title="Help">
     <Rows><Row icon="shield-check" tone="stop" testID="help-medical" title="Pain, faint or short of breath" sub="When to stop and get medical help" onPress={() => go('get-help')} /></Rows>
     <Section title="Common questions"><Questions list={[
@@ -19,6 +20,7 @@ export function Help() {
       <Row icon="message-circle" testID="help-coach" title="Ask Coach" sub={s.live ? 'About this workout, or anything else' : 'About your plan or a movement'} onPress={() => coach(true)} />
       <Row icon="bug" testID="help-trouble" title="Something isn’t working" sub="And whether your workouts are safe" onPress={() => go('trouble')} />
       <Row icon="mail" testID="help-tell" title="Write to us" sub="A problem, a question or an idea" onPress={() => go('tell-us', { about: 'confusing' })} />
+      {report ? <ReportRow from="elsewhere" sub="Go to the page and point at it" /> : null}
     </Rows></Section>
     <Section title="About Form"><Stack gap="s8"><Txt role="meta" tone="soft">Form 1.0, sample version</Txt><Txt role="meta" tone="soft">{bodyCredit}</Txt><Txt role="meta" tone="soft">{figureCredit}</Txt></Stack></Section>
   </Page>;

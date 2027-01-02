@@ -6,6 +6,7 @@ export type Shot = Box & {
   /** A PNG as a data address. */ uri: string;
   /** In the order they are drawn. Ask `partsAt` for what lies under a finger. */ parts: Part[];
   /** The part of a long page that was on the screen when the picture was taken. */ seen: { top: number; height: number };
+  /** On a long page, the piece of the screen that moved, from the top of the screen. What is above and below it stood still. */ moves?: { from: number; to: number };
 };
 export type Length = /** Only what shows. */ 'view' | /** The whole page, as long as it is. */ 'page';
 

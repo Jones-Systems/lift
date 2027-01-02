@@ -9,6 +9,8 @@ import { useForm } from '../../core/store';
 import { Arrive, Button, Chip, Chips, Icon, IconButton, Row, Rows, Txt } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
+import { useRoom } from '../../place';
+import { asksToReport, ReportIcon, ReportLine, useReport } from '../../report/in-place/start';
 import { aboutStart } from './about';
 import { differences, type Changed } from './changed';
 import { answer, opening, sampleWords, type Answer, type Where } from './coachTalk';
@@ -26,14 +28,17 @@ const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
 
 export function Coach() {
-  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), { height } = useWindowDimensions(), [about, keepAbout] = mine('coach', aboutStart);
+  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), height = useWindowDimensions().height - useRoom(), report = useReport(), [about, keepAbout] = mine('coach', aboutStart);
   const under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1)!, at: Where = { name: under.name, p: under.p }, high = at.name === 'workout';
   const [turns, setTurns] = useState<Turn[]>(() => { const first = opening(s, at); return [...(talks.get(coach) ?? []), { a: first, context: first.context }]; }), [all, setAll] = useState(false), [words, setWords] = useState(''), [talking, setTalking] = useState<'sample' | 'silent' | null>(null), scroll = useRef<ScrollView>(null), [come] = useState(() => new Animated.Value(0));
   useEffect(() => { talks.set(coach, turns); }, [coach, turns]);
   useEffect(() => { const run = Animated.timing(come, { toValue: 1, duration: motion.settle, useNativeDriver: false }); run.start(); return () => run.stop(); }, [come]);
   const putBack = () => { undo(); setTurns((was) => { const last = was.findLastIndex((t) => t.changed && !t.undone); return was.map((t, i) => (i === last ? { ...t, undone: true } : t)); }); };
   const canUndo = !!s.notice?.before && turns.findLast((t) => t.changed)?.a.change?.[0] === s.notice.text;
+  // Someone who only opened Coach to report something wants the screen under it. After a talk, Coach may be the problem.
+  const from = turns.some((t) => t.said) ? 'here' : 'under';
   const say = (said: string) => {
+    if (report && asksToReport(said)) { setWords(''); setTalking(null); report.start(from); return; }
     const a = answer(s, said, at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
     if (a.undo) { if (canUndo) putBack(); else next.a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
@@ -52,7 +57,7 @@ export function Coach() {
   const shown = all ? turns : turns.slice(-1), last = turns.length - 1, away = calm ? 0 : high ? -260 : 260, room = height - L.viewport.safeTop - L.viewport.safeBottom;
   return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} style={[styles.over, high && styles.overHigh]} accessibilityViewIsModal role="dialog" aria-modal aria-label="Coach">
     <Animated.View testID="sheet" style={[styles.dock, high ? styles.dockHigh : styles.dockLow, { maxHeight: Math.round(room * (talking || ((short || roomy) && helps(newest.a)) || (short && roomy && newest.changed) ? 1 : high ? (short ? (roomy ? 0.86 : 0.7) : 0.62) : roomy || short ? 0.78 : 0.66)) + L.viewport.safeBottom, opacity: calm ? come : 1, transform: [{ translateY: come.interpolate({ inputRange: [0, 1], outputRange: [away, 0] }) }] }]}>
-      <View style={styles.head}><CoachMark /><View style={styles.grow}><Txt role="bodyStrong" accessibilityRole="header">Coach</Txt><Txt role="caption" tone="soft" accessibilityLabel="An AI, not a person">{roomy ? 'An AI' : 'An AI, not a person'}</Txt></View>{roomy || narrow ? <IconButton icon="user-round" label="What Coach knows about you" testID="coach-about" onPress={() => go('about-you')} /> : <Button small kind="quiet" label="About you" testID="coach-about" onPress={() => go('about-you')} />}<IconButton icon="x" label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
+      <View style={styles.head}>{report && narrow && roomy ? null : <CoachMark />}<View style={styles.grow}><Txt role="bodyStrong" accessibilityRole="header">Coach</Txt><Txt role="caption" tone="soft" accessibilityLabel="An AI, not a person">{roomy || (report && narrow) ? 'An AI' : 'An AI, not a person'}</Txt></View>{roomy || narrow ? <IconButton icon="user-round" label="What Coach knows about you" testID="coach-about" onPress={() => go('about-you')} /> : <Button small kind="quiet" label="About you" testID="coach-about" onPress={() => go('about-you')} />}<ReportIcon tight from={from} /><IconButton icon="x" label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
       {talking ? <View style={styles.talk}><Talking testID="coach" sample={talking === 'silent' ? '' : sampleWords(s, at)} onSend={say} onClose={() => setTalking(null)} /></View> : <>
         <ScrollView ref={scroll} testID="coach" keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={styles.turns} onContentSizeChange={() => { if (all) scroll.current?.scrollToEnd({ animated: !calm }); else scroll.current?.scrollTo({ y: 0, animated: false }); }}>
           {all ? earlier : null}
@@ -64,6 +69,7 @@ export function Coach() {
             {now ? <Ways a={t.undone ? opening(s, at) : t.a} onSay={say} without={pinned} onGo={follow} /> : null}
             {!all && (tight || (short && helps(t.a)) || !t.said) ? earlier : null}
           </Arrive>; })}
+          <ReportLine from={from} />
           {pinned ? composer : null}
         </ScrollView>
         <View style={styles.foot}>{pinned ? <Button small kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View>

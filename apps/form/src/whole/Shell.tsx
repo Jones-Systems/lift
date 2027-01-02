@@ -19,6 +19,8 @@ import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from './kit
 import { LookProvider, makeStyles, motion, size, space, textScale, useLook } from './look';
 import { Pic } from './person';
 import { SpotContext, type Spot } from './place';
+import { InPlace } from './report/in-place';
+import { ReportIcon } from './report/in-place/start';
 import { part } from './tokens';
 
 const tabs: Record<TabId, { label: string; icon: IconName }> = {
@@ -33,7 +35,7 @@ export function WholeApp({ start, first, onScreen }: { start: () => State; /** W
 function Frame({ first, onScreen }: { first?: string; onScreen?: (name: string) => void }) {
   const { s } = useForm(), asked = useTextScale().fontScale, system = useAccessibilityPrefs();
   return <LookProvider palette={system.increaseContrast ? 'clear' : s.prefs.palette} scale={Math.max(asked, textScale[s.prefs.text])} calm={s.prefs.calm || system.reduceMotion}>
-    <Inside first={first} onScreen={onScreen} />
+    <InPlace><Inside first={first} onScreen={onScreen} /></InPlace>
   </LookProvider>;
 }
 
@@ -115,7 +117,7 @@ function Sheet({ title, children }: { title: string; children: ReactNode }) {
   return <View style={styles.over} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
     <Animated.View style={[styles.fill, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} style={styles.scrim} down={null}><View /></Tap></Animated.View>
     <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE_TOP - size.sheetTop }, { opacity: calm ? at : 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] }) }] }]}>
-      <View style={styles.sheetHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
+      <View style={styles.sheetHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt>{s.nav.sheet?.name === 'pause' ? null : <ReportIcon />}<IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
       <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: SAFE_BOTTOM }}>{children}</SpotContext.Provider>
     </Animated.View>
     {s.notice ? <NoticeBar key={s.notice.id} bottom={0} high /> : null}

@@ -10,6 +10,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { TextScaleOverride } from '../../../variants/a/theme';
 import { useSpot } from '../../place';
 import { accountOf, sendAll, useAccount, waiting } from './facts';
+import { ReportRow, useReport } from '../../report/in-place/start';
 import { Calm, Questions, SheetPage } from './parts';
 import { sizes } from './tokens';
 
@@ -49,7 +50,7 @@ export function Waiting() {
 /* ---------------- something isn't working ---------------- */
 
 export function Trouble() {
-  const { s, go } = useForm();
+  const { s, go } = useForm(), report = useReport();
   return <Page testID="trouble" title="Something isn’t working">
     <Section title="Are my workouts safe?"><Kept /></Section>
     <Section title="What is wrong?"><Questions list={[
@@ -59,6 +60,7 @@ export function Trouble() {
       { id: 'reminders', q: 'I don’t get reminders', a: 'Two things must be on: the reminder itself, and notifications on your phone.', action: 'Check notifications', onAction: () => go('ask-alerts') },
       { id: 'paid', q: 'I paid, but Plus isn’t on', a: 'We can ask Apple what you have bought.', action: 'Find my membership', onAction: () => go('restore') },
     ]} /></Section>
+    {report ? <Rows><ReportRow from="elsewhere" sub="Go to the page and point at it" /></Rows> : null}
     <Button kind="quiet" icon="mail" testID="to-tell" label="Tell us what happened" onPress={() => go('tell-us', { about: 'broken' })} />
   </Page>;
 }
