@@ -121,6 +121,18 @@ describe('the same lift filmed again', () => {
     });
   });
 
+  test('a film started partway through a rep leaves that rep out instead of judging a bottom it never saw', () => {
+    const squat = SQUAT;
+    const whole = review('squat', squat, FIRST);
+    for (const into of [0.6, 0.9, 1]) {
+      const first = whole.reps[0]!;
+      const cut = review('squat', squat, { seed: 11, startS: first.startT + into * (first.turnT - first.startT) + (into === 1 ? 0.3 : 0) });
+      expect(cut.reps).toHaveLength(whole.reps.length - 1);
+      cut.reps.forEach((rep, i) => expect(Math.abs(rep.turnT - whole.reps[i + 1]!.turnT)).toBeLessThan(0.25));
+      expect(opposites({ ...whole, reps: whole.reps.slice(1) }, cut)).toEqual([]);
+    }
+  });
+
   test('no depth turns from good to not good between two films, wherever the lifter stops', () => {
     const seen = new Set<string>();
     for (let thigh = -16; thigh <= 24; thigh += 2) {

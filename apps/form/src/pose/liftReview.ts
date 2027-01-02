@@ -463,16 +463,17 @@ function motionBounds(t: readonly number[], speed: readonly number[], from: numb
  * Reps from a vertical signal (y grows downward). The lift starts at the top or bottom as the clip's
  * first moments show, falling back to the lift's usual start. A rep is counted when the excursion
  * passes REP_DOWN_SHARE of the travel and comes back under REP_UP_SHARE (hysteresis); phase times are
- * where the speed crosses PHASE_MOTION_SPEED_SHARE of each phase's peak.
+ * where the speed crosses PHASE_MOTION_SPEED_SHARE of each phase's peak. A rep already under way in the
+ * first frame is left out, like one the film ends before: its start and maybe its turn were never filmed.
  */
-export function segmentReps(signal: Signal, preferred: RepStart, minTravel: number): Rep[] {
+export function segmentReps(signal: Signal, preferred: RepStart, minTravel: number, alwaysPreferred = false): Rep[] {
   const { t, y } = signal;
   if (t.length < 3) return [];
   const top = Math.min(...y); const bottom = Math.max(...y); const travel = bottom - top;
   if (!(travel >= minTravel) || !(travel > 0)) return [];
   const startLevel = median(y.filter((_, i) => t[i]! <= t[0]! + REP_START_WINDOW_S));
   const startShare = (startLevel - top) / travel;
-  const start: RepStart = startShare <= REP_START_END_SHARE ? 'top' : startShare >= 1 - REP_START_END_SHARE ? 'bottom' : preferred;
+  const start: RepStart = alwaysPreferred ? preferred : startShare <= REP_START_END_SHARE ? 'top' : startShare >= 1 - REP_START_END_SHARE ? 'bottom' : preferred;
   const excursion = y.map(v => (start === 'top' ? (v - top) / travel : (bottom - v) / travel));
   // Rate of excursion: positive while moving away from the resting position.
   const rate = excursion.map((_, i) => {
@@ -480,14 +481,14 @@ export function segmentReps(signal: Signal, preferred: RepStart, minTravel: numb
     return b > a ? (excursion[b]! - excursion[a]!) / (t[b]! - t[a]!) : 0;
   });
   const raw: { from: number; turn: number; to: number }[] = [];
-  let out = false; let lastRest = 0; let from = 0; let turn = 0;
+  let out = false; let lastRest: number | null = null; let from: number | null = null; let turn = 0;
   excursion.forEach((e, i) => {
     if (!out) {
       if (e <= REP_UP_SHARE) lastRest = i;
       else if (e >= REP_DOWN_SHARE) { out = true; from = lastRest; turn = i; }
     } else {
       if (e > excursion[turn]!) turn = i;
-      if (e <= REP_UP_SHARE) { raw.push({ from, turn, to: i }); out = false; lastRest = i; }
+      if (e <= REP_UP_SHARE) { if (from !== null) raw.push({ from, turn, to: i }); out = false; lastRest = i; }
     }
   });
   const away = rate.map(v => Math.max(0, v));
@@ -535,7 +536,8 @@ export function findReps(
   if (!signal) return null;
   const torso = torsoLength(frames, chain);
   if (!Number.isFinite(torso)) return [];
-  return segmentReps(signal, spec.start, REP_MIN_TRAVEL_SHARE_OF_TORSO * torso);
+  // A squat is always down then up. A film that opens at the bottom joined a rep partway; it didn't start from there.
+  return segmentReps(signal, spec.start, REP_MIN_TRAVEL_SHARE_OF_TORSO * torso, spec.family === 'squat');
 }
 
 // Body proportions ---------------------------------------------------------------------------
