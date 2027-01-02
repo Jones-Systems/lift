@@ -4,7 +4,7 @@
   "title": "In your first workout",
   "state": "ready",
   "style": "standard",
-  "news": "New: the first check inside your first workout. Two checks count as your first sets, and today’s sets change as you answer. New tonight: the short lesson at the end now opens.",
+  "news": "New: every lesson’s help page starts with when to call 911. Advice for swelling, numbness and falls now says to get help now, not just “today”.",
   "choices": [
     {
       "id": "in-workout",
