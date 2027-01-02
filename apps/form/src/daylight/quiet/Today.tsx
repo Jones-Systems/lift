@@ -46,11 +46,11 @@ export function Days({ day, onDay }: { day: string; onDay: (iso: string) => void
 
 /* ---------------- the list ---------------- */
 
-/** The whole workout. The movement being shown is large, with what it works under it. */
+/** The whole workout. The movement being shown is large, with what it works under it. The list turns like a wheel, so the large name always stands right under the person; a darker line is where the workout starts again. */
 export function Program({ moves, at, onPick, onSwap, done, under, way }: { moves: readonly { key: string; id: string; sets: readonly SetGoal[] }[]; at: number; onPick: (i: number) => void; /** Another movement in its place. */ onSwap?: (i: number) => void; /** Movements already done. */ done?: number; /** What stands under the large one. */ under?: (i: number) => string; /** The side the large name comes in from. */ way: number }) {
-  const { s, go } = useForm(), styles = useStyles(), { narrow, roomy, short } = useLook();
-  return <View accessibilityLabel="Movements">{moves.map((m, i) => { const on = i === at, name = nameOf(m.id), works = partsOf(m.id), beside = !narrow && !roomy;
-    return <View key={m.key}>{i ? <Rule /> : null}<Ease>{on ? <Enter key={m.id} from={way * k.slide}><Tap testID="how" label={`${name}. How to do it`} onPress={() => go('movement', { id: m.id })} style={styles.big}>
+  const { s, go } = useForm(), styles = useStyles(), { narrow, roomy, short } = useLook(), top = roomy ? at : Math.max(0, at - 1), turned = moves.map((_, n) => (n + top) % moves.length);
+  return <View accessibilityLabel="Movements">{turned.map((i, n) => { const m = moves[i], on = i === at, name = nameOf(m.id), works = partsOf(m.id), beside = !narrow && !roomy;
+    return <View key={m.key}>{n ? <Rule ink={!i} /> : null}<Ease>{on ? <Enter key={m.id} from={way * k.slide}><Tap testID="how" label={`${name}. How to do it`} onPress={() => go('movement', { id: m.id })} style={styles.big}>
       <Serif as={short ? 'leadShort' : 'lead'} cap={short ? 1.2 : 1.3} testID="shown" style={onSwap ? styles.bySwap : undefined}>{name}</Serif><Steady to={short ? 1.25 : 1.4}><Works id={m.id} most={roomy ? 1 : 2} />
       {short && roomy ? null : <View style={styles.bigEnd}><Txt>{under ? under(i) : setsShort(m.sets, m.id, s.profile.units)}</Txt><Txt role="bodyStrong" tone="action" style={styles.life}>{lifeFor(s, m.id).words}</Txt></View>}</Steady></Tap>{onSwap ? <Link testID="swap-it" label="Swap" spoken={`Swap ${name} for another`} onPress={() => onSwap(i)} style={styles.swap} /> : null}</Enter>
       : <Tap testID={`show-${m.id}`} label={`${name}. Works ${works.toLowerCase()}. Show it`} onPress={() => onPick(i)} style={styles.small}>{done !== undefined && i < done ? <Icon name="check" tone="action" box={k.tick} /> : null}<View style={styles.grow}><Serif as="name">{name}</Serif>{beside ? null : <Txt role="meta" tone="soft">{works}</Txt>}</View>{beside ? <Txt role="meta" tone="soft" style={styles.end}>{works}</Txt> : null}</Tap>}</Ease></View>; })}</View>;
