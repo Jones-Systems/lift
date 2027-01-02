@@ -6,12 +6,12 @@ export const k = {
   /** A section comes alive once its top is this far up the screen. */ near: 0.86, /** How long a number takes to count, and a chart to draw. */ count: 900, draw: 800, move: 420, quick: 220,
   line: 48, bar: 62, barLow: 12, /** Scrolled this far down, the bar gets small. */ away: 24,
   /** A person wider than this needs the whole width. */ wide: 1.12,
-  hero: 316, heroShort: 224, /** How far a standing person reaches up past the top of the number. */ tall: 76, tallShort: 40, clock: 8, /** The person hangs over the edge of the section below. */ over: 18,
+  hero: 316, /** Kept clear of a long number, for the person. */ beside: [84, 116], heroShort: 160, /** How far a standing person reaches up past the top of the number. */ tall: 76, tallShort: 40, clock: 8, /** The person hangs over the edge of the section below. */ over: 18,
   /** The workout's foot: one green slab down to the edge of the phone. */ slab: 104, slabShort: 76, rise: 520, trail: 40, small: 118, smallShort: 92, smallTight: 64,
   slide: 0.1, slideNumber: 0.3, /** The small words are gone after this much. */ fades: 150,
 } as const;
 /** The big, narrow numbers. */
-export const big = { behind: 330, behindShort: 200, rest: 184, restShort: 92, giant: 168, hero: 128, large: 104, work: 76, dial: 48, mid: 58, small: 40, unit: 27, tiny: 22 } as const;
+export const big = { behind: 330, behindShort: 200, rest: 184, restShort: 78, giant: 168, hero: 128, large: 104, work: 76, dial: 48, mid: 58, small: 40, unit: 27, tiny: 22 } as const;
 /** The narrow letters sit high in their line, so a line this much of their size holds them snugly. */
 export const LINE = 0.92;
 export const sizes = {

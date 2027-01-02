@@ -32,4 +32,4 @@ const screens: Screens = {
   movement: as(library.movement, Movement),
   progress: as(learn.progress, Progress), history: as(learn.history, History), session: as(learn.session, SessionPage), trend: as(learn.trend, Trend), 'movements-done': as(learn['movements-done'], MovementsDone), 'choose-movement': as(learn['choose-movement'], ChooseMovement),
 };
-export const alive: Version = { name: 'Comes alive', line: 'Each part of a page starts moving as you reach it, with big, sporty numbers.', Frame, screens, before: () => { wearCalm(); wearLetters(sporty); }, standIns: [] };
+export const alive: Version = { name: 'Comes alive', line: 'Each part of a page starts moving as you reach it, with big, sporty numbers.', Frame, screens, rich: true, before: () => { wearCalm(); wearLetters(sporty); }, standIns: [] };

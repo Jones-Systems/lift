@@ -65,7 +65,7 @@ function Going({ onPress }: { onPress: () => void }) {
   const { s } = useForm(), styles = useStyles(), live = s.live!, [now, setNow] = useState(() => Date.now()), still = live.pausedAt;
   useEffect(() => { if (still !== null) return undefined; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [still]);
   const time = clock((still ?? now) - live.startedAt), done = setsDone(live), of = setsPlanned(live);
-  return <Tap testID="live-strip" label={`Keep going. ${nameOf(live.moves[live.at].id)}, ${done} of ${of} sets done, ${time}`} onPress={onPress} down={styles.handDown} style={styles.going}><View style={[styles.goingDone, { width: `${(done / of) * 100}%` }]} /><Icon name="play" tone="onAction" box={size.iconSmall} /><Txt role="bodyStrong" tone="onAction" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.grow}>{nameOf(live.moves[live.at].id)}</Txt><Txt role="bodyStrong" tone="onAction" digits maxFontSizeMultiplier={1.3}>{time}</Txt></Tap>;
+  return <Tap testID="live-strip" label={`Keep going. ${nameOf(live.moves[live.at].id)}, ${done} of ${of} sets done, ${time}`} onPress={onPress} down={styles.handDown} style={styles.going}><View style={[styles.goingDone, { width: `${(done / of) * 100}%` }]} /><View><Icon name="play" tone="onAction" box={size.iconSmall} /></View><Txt role="bodyStrong" tone="onAction" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.grow}>{nameOf(live.moves[live.at].id)}</Txt><Txt role="bodyStrong" tone="onAction" digits maxFontSizeMultiplier={1.3}>{time}</Txt></Tap>;
 }
 
 /* ---------------- over the page ---------------- */

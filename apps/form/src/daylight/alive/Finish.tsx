@@ -25,7 +25,7 @@ export function Finish(_: { p: Params }) {
   if (!done) return <View style={[styles.none, { paddingTop: top + space.s32 }]}><Txt role="pageTitle">Nothing logged yet</Txt><Act testID="to-today" label="Go to Today" onPress={() => home('today')} /><Word testID="coach-button" icon="message-circle" label="Ask Coach" onPress={() => coach(true)} /></View>;
   const r = resultsOf(s, done), { units } = s.profile, m = done.moves[rounds.at], feel = (x: NonNullable<Session['feel']>) => set((f) => ({ ...f, sessions: f.sessions.map((y) => (y.id === done.id ? { ...y, feel: x } : y)) }));
   return <View testID="finish" style={styles.page}><Scroll testID="finish-scroll" scroller={scroller} foot={foot + space.s24}>
-    <Band id="done" tone="green" first person style={{ paddingTop: top }}>
+    <View style={{ height: top - k.clock }} /><Band id="done" tone="green" first person style={{ paddingTop: k.clock }}>
       <View style={styles.line}><Word testID="finish-share" tone="onAction" icon="share" label="Share" onPress={() => go('share', { id: done.id })} /><Word testID="coach-button" tone="onAction" icon="message-circle" label="Coach" onPress={() => coach(true)} /></View>
       <Hero tone="onAction" title={r.title} above={done.name} number={r.total} say={comma} unit={r.of} size={short ? big.large : big.giant} facts={[plural(r.sets, 'set'), plural(done.minutes, 'minute'), ...(r.best && !short ? [`Top ${saySet(r.best.set, r.best.id, units).split(', ')[1] ?? ''}`] : [])]} id={m.id} beat={rounds.beat} h={short ? k.heroShort : k.hero + space.s24} />
     </Band>

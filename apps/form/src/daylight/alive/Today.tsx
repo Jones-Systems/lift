@@ -48,7 +48,7 @@ export function Today(_: { p: Params }) {
   } else if (logged && log) {
     const lbs = weightOf(log.moves, units), best = heaviest(log.moves), sets = countSets(log.moves), reps = log.moves.reduce((n, m) => n + m.sets.reduce((x, y) => x + (y.reps ?? 0), 0), 0);
     hero = <Hero {...shared} above={today ? 'Done today' : `Done ${onDay(day)}`} title={log.name} number={lbs || reps} say={comma} size={big.hero} unit={lbs ? `${units} lifted` : 'reps'} again={day} facts={[`${log.minutes} minutes`, `${sets} sets`, ...(best ? [`Top ${best.set.load} ${units}`] : [])]} />;
-    main = <Act kind="quiet" testID="open-log" label="See what you did" onPress={() => go('session', { id: log.id })} />;
+    main = <Act kind="quiet" on="fresh" testID="open-log" label="See what you did" onPress={() => go('session', { id: log.id })} />;
   } else if (w) {
     const lbs = weightOf(w.moves, units), mode = modeOf(s, w.id), short = mode === 'short', places = placesOf(s, w.id), first = !s.sessions.length && today, when = today ? (first ? `Your first workout${name ? `, ${name}` : ''}` : [longDay(day), w.time].filter(Boolean).join(', ')) : [is === 'missed' ? `${longDay(day)}, still here` : capital(dayWord(day)), w.time].filter(Boolean).join(', ');
     hero = <Hero {...shared} above={when} title={w.name} number={w.minutes} unit="minutes" again={`${day}-${w.id}`} facts={[plural(countSets(w.moves), 'set'), ...(lbs ? [`${comma(lbs)} ${units}`] : [])]} />;
@@ -64,7 +64,7 @@ export function Today(_: { p: Params }) {
     const far = next ? daysBetween(TODAY, next.date) : 0, empty = !next && !late;
     hero = empty || !today ? <Hero {...shared} above={today ? longDay(day) : capital(dayWord(day))} title={empty ? 'Nothing planned yet' : 'Rest day'} number={null} unit="" />
       : <Hero {...shared} above="Rest day" title={next ? `Next: ${next.name}` : 'That was the last one'} number={next ? far : null} unit={next ? `${far === 1 ? 'day' : 'days'} to go` : ''} again={day} facts={next ? [`${longDay(next.date)}, ${next.minutes} minutes`] : []} />;
-    main = hold || day < TODAY ? null : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
+    main = hold || day < TODAY ? null : empty ? <Act testID="plan-one" icon="plus" label="Choose a workout" onPress={() => go('add-workout', { date: day })} /> : <Act kind="quiet" on="fresh" testID="plan-one" icon="plus" label="Add a workout" onPress={() => go('add-workout', { date: day })} />;
   }
   return <Scroll testID="today" scroller={scroller}>
     <Band id="top" tone="fresh" first person style={{ paddingTop: top }}>

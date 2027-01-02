@@ -59,7 +59,7 @@ function Doing({ t }: { t: Training }) {
   return <View testID="workout" style={styles.page}>
     {resting && covered ? null : <View style={[styles.stage, { top: head, height: room }]} aria-hidden={resting}><Stage key={m.key} t={t} w={W} h={room} large={turns.person} onSmall={turns.showCues} onLarge={turns.showPerson} held={resting} count={pace.sec !== null ? { big: heard.current ?? 'Ready', line: pace.sec >= long ? 'Log it when you’re ready' : `Rep ${Math.min(t.draft.reps ?? 1, Math.floor(pace.sec / ((slow?.down ?? 3) + (slow?.up ?? 1))) + 1)} of ${t.draft.reps}` } : hold.on ? { big: `${hold.left}`, line: call?.long ?? 'seconds left' } : null}
       onWalk={walk.can && !walking ? walk.start : undefined} onPace={slow ? pace.start : undefined} lit={coach.walk?.cue ?? undefined} talk={coach.on || walking} /></View>}
-    <Animated.View pointerEvents="none" style={[styles.green, { height: rise.interpolate({ inputRange: [0, 1], outputRange: [slab, H] }) }]}>{resting ? <View style={[styles.gone, { height: `${(1 - t.rest.share) * 100}%` }]} /> : null}</Animated.View>
+    <Animated.View pointerEvents="none" style={[styles.green, { height: rise.interpolate({ inputRange: [0, 1], outputRange: [slab, H - top + k.clock] }) }]}>{resting ? <View style={[styles.gone, { height: `${(1 - t.rest.share) * 100}%` }]} /> : null}</Animated.View>
     {resting ? <View style={[styles.stage, { top: head, height: room }]}><Rest t={t} h={room} /></View> : null}
     <View style={[styles.top, { paddingTop: top }]}>
       <Tap testID="pause" label={`Pause. ${t.elapsed} so far`} onPress={() => { set((f) => pause(f, Date.now())); go('pause'); }} style={styles.time}><Icon name="pause" tone={tone} /><Big as={big.unit} cap={1.2} tone={tone}>{t.elapsed}</Big></Tap>

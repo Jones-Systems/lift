@@ -35,7 +35,7 @@ describe('a workout', () => {
     const sets = countSets(todays(sample())!.moves); for (let i = 0; i < sets; i += 1) { if (has('skip-rest')) await press('skip-rest'); if (has('hold-start')) { await press('hold-start'); await press('hold-stop'); } await press('log'); }
     expect(has('finish')).toBe(true); await press('finish-done'); expect(has('today')).toBe(true); expect(screen.getByText('Done today')).toBeTruthy(); expect(has('start')).toBe(false);
   });
-  test('a tap on the person brings the cues, and a tap on the small one brings them back', async () => { await open('workout', 'move'); await press('stage-person-tap'); expect(has('cue-list')).toBe(true); await press('person-small'); expect(has('cue-list')).toBe(false); await press('log'); expect(has('skip-rest')).toBe(true); });
+  test('a tap on the person brings the cues, and a tap on the small one brings them back', async () => { await open('workout', 'move'); await press('stage-person-tap'); expect(has('cue-list')).toBe(true); await new Promise((go) => { setTimeout(go, 400); }); await press('person-small'); expect(has('cue-list')).toBe(false); await press('log'); expect(has('skip-rest')).toBe(true); });
   test('pausing keeps the place', async () => { await open('workout', 'cues'); await press('pause'); expect(has('sheet')).toBe(true); await press('resume'); expect(has('log')).toBe(true); });
 });
 
