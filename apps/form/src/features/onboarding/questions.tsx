@@ -1,11 +1,12 @@
 // Onboarding answer controls shared with the Settings edit sheets. Plain render functions without hooks: the caller
 // owns the draft, validation and save. onMic is passed only where the caller has a speech port.
 import type { Preferences, Profile } from '../../api/domain';
+import { freeRelease } from '../../api/client';
 import { ChipChoice, ChipSet, ChoiceRow, Choices, StepperField, TextAnswer } from '../shared/ui';
 import { DAYS, EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, MINUTES, TEXT_LIMITS, type InjuryAnswer } from './model';
 
 export const QUESTION = {
-  name: 'What should your coach call you?',
+  name: freeRelease ? 'What should Form call you?' : 'What should your coach call you?',
   age: 'How old are you?',
   goals: 'What do you want strength for?',
   goalsHint: 'Pick up to three.',

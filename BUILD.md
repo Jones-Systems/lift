@@ -389,7 +389,8 @@ In `apps/form`, run `npm run check:release` with the public build settings
 available to the build process. Include `FORM_SITE_URL` for the privacy,
 terms and support pages. This command reports all missing or incompatible
 settings together. A missing setting makes it exit with status 1. Review
-items, including an unverified API, do not change the exit status.
+items do not change the exit status. An unverified API blocks the optional
+free release and is a review item otherwise.
 
 To include server readiness, pass only the sanitized JSON output of the API's
 `--check-config` command on standard input to
@@ -398,6 +399,37 @@ The check reads no overlay or signing files and makes no network requests.
 It reports configuration only. Confirm website reachability, recovery,
 first-plan creation, access to workouts and deletion on a test account, and
 inspect the final archive separately.
+
+### Optional free release
+
+`FORM_FREE_RELEASE` defaults to `false`. To select it, set it to `true`
+in each of these separate environments. No app request can change API access.
+
+1. Build the live site with `node live/build.mjs --output <empty-directory>`
+   in `apps/form-website`. Supply `FORM_LEGAL_NAME`, `FORM_CONTACT_EMAIL`,
+   `FORM_SITE_URL` and `FORM_MINIMUM_AGE`. This produces the iPhone home,
+   privacy, terms and support pages. Old workspace and billing links open
+   the home page. Review the draft policies before publishing.
+2. Give the API that directory as `FORM_WEB_ROOT`. Use
+   `FORM_REGISTRATION={"mode":"open"}`, `FORM_STARTER_FIRST_PLAN=true`,
+   credential mail and an initialized deletion ledger with
+   `acceptRequests: true`. Leave the subscription requirement off.
+   The API refuses incompatible paid settings and mismatched manifests.
+3. Use `FORM_BUILD_PROFILE=release`, the public `EXPO_PUBLIC_FORM_API_URL`
+   and the same `FORM_SITE_URL` for the release check, Expo prebuild and
+   bundling. Leave private overlays, membership, Health, guided photos,
+   activity and adaptive coaching off. Run the check above with
+   `--server-check` and the sanitized API output. A missing or conflicting
+   result blocks the check. Rebuild all three together when changing modes.
+
+Only email sign-in is offered. The privacy manifest omits phone numbers and
+SecureStore does not add a Face ID prompt. Camera and Photos text covers movement
+checks and video selection. Microphone and speech recognition text covers
+on-device dictation. Local reminders remain opt-in. No Health, local
+network, Apple sign-in or remote notification entitlement is required.
+Native dependencies can still link purchase, voice and sign-in code.
+Inspect the archived app's usage descriptions, entitlements and privacy
+manifest and test permission prompts on device before submission.
 
 ### Privacy manifest
 
@@ -418,7 +450,7 @@ Connect privacy answers, which the app owner submits.
 | --- | --- |
 | Email address | Email sign-in |
 | Name | Profile name; Sign in with Apple name |
-| Phone number | Phone sign-in, shown only when the server offers it |
+| Phone number | Phone sign-in, shown only when the server offers it. Omitted from the optional free release. |
 | User ID | Account identifier |
 | Fitness | Plans, schedule, workouts, sets, and saved Form Check results (joint angles, tempo, bar path, cues) |
 | Health | Injury answers and notes; height and body weight |
@@ -464,8 +496,9 @@ values, the name of the app and the model of the device that recorded each entry
 ## Privacy, terms and support pages
 
 `apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:
-`FORM_LEGAL_NAME`, `FORM_CONTACT_EMAIL`, `FORM_SITE_URL` and `FORM_MINIMUM_AGE`. From that folder,
-`node build.mjs --public [output]` fails and lists any that are missing. Without `--public`, the pages mark each missing
+`FORM_LEGAL_NAME`, `FORM_CONTACT_EMAIL`, `FORM_SITE_URL` and `FORM_MINIMUM_AGE`. For the
+[optional free release](#optional-free-release) use the live builder above.
+For the standard site, `node build.mjs --public [output]` fails and lists any that are missing. Without `--public`, the pages mark each missing
 fact. The app reads the same `FORM_SITE_URL`. Set it
 for a release: without it, the app shows no policy links and no agreement sentence.
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AppState, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
-import { ApiError } from '../../api/client';
+import { ApiError, freeRelease } from '../../api/client';
 import { phoneChallengeEnd } from '../../api/phoneSignIn';
 import { nativeSignInConfigured, type IdentityProvider } from '../../api/transport';
 import type { Capabilities } from '../../api/domain';
@@ -51,6 +51,7 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
   const navigate = (next: Route) => { auth.invalidate(); setRoute(next); };
   const ports = { apple: identity?.apple, google: identity?.google, facebook: identity?.facebook, phone: auth.phone };
   const available = useMemo(() => {
+    if (freeRelease) return { apple: false, google: false, facebook: false, phone: false };
     const auth = capabilities?.authentication;
     const on = (status: string | undefined) => !!status && status !== 'unconfigured';
     return {
@@ -147,7 +148,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
     <Screen testID="screen-sign-in" nav={<Nav leading={<Wordmark />} />}>
       <Gutter>
         <Title text="Step onto the mat." display testID="a-signin-title" />
-        <Subtitle text="Sign in to keep your plans, sets and coach notes with you." />
+        <Subtitle text={freeRelease ? 'Sign in to keep your plans, sets and progress with you.' : 'Sign in to keep your plans, sets and coach notes with you.'} />
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}><Art /></Gutter>
       <Gutter style={{ marginTop: t.space.s32 }}>
@@ -158,7 +159,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             <Notice kind="error" text={COPY.network} captureId="a-signin-error"
               action={{ label: 'Try again', onPress: onRetryCapabilities }} />
           ) : null}
-          {pending ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
+          {pending && !freeRelease ? <Notice kind="info" text={COPY.providersPending} captureId="a-signin-pending" /> : null}
           {pending ? (
             <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
           ) : (
@@ -179,7 +180,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
         <PolicyConsent />
         {onOpenClosureStatus ? <PlainAction label="Check an account deletion request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
-        {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
+        {!freeRelease && !capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
     </Screen>
   );

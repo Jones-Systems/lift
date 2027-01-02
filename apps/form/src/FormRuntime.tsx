@@ -4,7 +4,7 @@ import * as Crypto from 'expo-crypto';
 import { createPhoneSignInAttempt } from './api/phoneSignIn';
 import { FeatureBoardResources } from './api/featureBoard';
 import { CommunityResources } from './api/community';
-import { ApiError, commandKey } from './api/client';
+import { ApiError, commandKey, freeRelease } from './api/client';
 import type { AppMode } from './api/domain';
 import { formResources } from './api/resources';
 import { signInWithGoogle } from './api/googleSignIn';
@@ -65,7 +65,13 @@ export type ActivityRuntimeContext = FeatureSlotContext & {
 export type FeatureBoardRuntimeContext = FeatureSlotContext & { board: FeatureBoardResources };
 export type CommunityRuntimeContext = FeatureSlotContext & { community: CommunityResources };
 
-export function FormRuntime({ resources = formResources, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, reminders, ...slots }: RuntimeProps) {
+export function FormRuntime(props: RuntimeProps) {
+  // Remove the hosts as well as their entry points. A hidden host can still observe purchases or probe a provider.
+  const { resources = formResources, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity,
+    renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, reminders, ...slots } =
+    freeRelease ? { ...props, guidedPhotos: false, standardNative: undefined, standardTurn: undefined, standardTransport: undefined,
+      renderActivity: undefined, renderCommunity: undefined, renderFeatureRequests: undefined, renderHealth: undefined,
+      renderMembership: undefined, renderPlusPreview: undefined, wrapMembership: undefined, onMemberships: undefined } : props;
   const bodyRenderer = useRef(renderBody);
   const bodyPresentationEnd = useRef<(() => void) | null>(null);
   if (bodyRenderer.current !== renderBody) {
@@ -183,7 +189,7 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
     onSnapshot?.(snapshot);
   }, [onSnapshot, reminderSync]);
 
-  const runtimeIdentity = useMemo(() => identity ?? (resources === formResources ? {
+  const runtimeIdentity = useMemo(() => freeRelease ? {} : identity ?? (resources === formResources ? {
     apple: signInWithApple,
     ...(googleSignInAvailable() ? { google: signInWithGoogle } : {}),
     ...(facebookSignInAvailable() ? { facebook: signInWithFacebook } : {}),

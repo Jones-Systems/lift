@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import { freeRelease } from '../api/client';
 import { createAccountLifecycleController, type AccountLifecycleController, type LifecycleContext } from './controller';
 import type { DeletionReceipt } from './contracts';
 import { AccountExportScreen } from './AccountExportScreen';
@@ -47,12 +48,14 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
     <Gutter>
       <Title text={context.recoveryOnly ? 'Deletion status' : 'Delete account'} />
       {deleted ? null : <Subtitle text="Deleting your account is permanent. You can’t undo it or sign back in." />}
-      <StatusLine text="Deleting your account does not cancel a subscription. Cancel it where you bought it." />
+      {!freeRelease ? <StatusLine text="Deleting your account does not cancel a subscription. Cancel it where you bought it." /> : null}
       <StatusLine testID="lifecycle-status" text={state?.message || 'Checking account options…'} />
     </Gutter>
     {context.recoveryOnly ? null : <Section>
       <Txt role="sectionTitle">What is deleted</Txt>
-      <Txt role="body">Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks, imported Apple Health data and other training data.</Txt>
+      <Txt role="body">{freeRelease
+        ? 'Your name, email address and password. Your profile, plans, workouts, form checks and other training data.'
+        : 'Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks, imported Apple Health data and other training data.'}</Txt>
       <Txt role="sectionTitle">What is kept</Txt>
       {kept.map(text => <Txt key={text} role="body">{text}</Txt>)}
     </Section>}
@@ -86,7 +89,9 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
     </Section> : null}
     {state?.canClearDevice ? <Section>
       <Txt role="sectionTitle">Clear this phone</Txt>
-      <Txt role="body">If your account is deleted, you can remove what this phone still keeps for it: workout sets it never sent, reminders and its Apple Health reading position. If your account isn’t deleted, sign in instead, or you’ll lose those sets.</Txt>
+      <Txt role="body">{freeRelease
+        ? 'If your account is deleted, you can remove unsent workout sets and reminders from this phone. If your account isn’t deleted, sign in instead, or you’ll lose those sets.'
+        : 'If your account is deleted, you can remove what this phone still keeps for it: workout sets it never sent, reminders and its Apple Health reading position. If your account isn’t deleted, sign in instead, or you’ll lose those sets.'}</Txt>
       <PrimaryAction label="Clear this phone" captureId="lifecycle-clear-device" disabled={pending}
         onPress={() => { void controller?.clearDevice(); }} />
     </Section> : null}
@@ -105,12 +110,13 @@ const phases: Record<DeletionReceipt['phase'], string> = {
 // Everything that stays after a finished deletion.
 const kept = [
   'An account ID and a record that the account was deleted, without your name or email address.',
-  'Records of purchases, if you made any. They stay linked to that account ID.',
+  ...(!freeRelease ? ['Records of purchases, if you made any. They stay linked to that account ID.'] : []),
   'Counts of recent sign-in attempts by network address.',
   'Older server backups. There is no set date for clearing them yet.',
-  'Your email address on the invite list, if you were invited, until we remove it.',
+  ...(!freeRelease ? ['Your email address on the invite list, if you were invited, until we remove it.'] : []),
   'The deletion request on this device, so you can check progress. It can stay after you remove the app.',
-  'Workout sets and Apple Health readings that another phone never sent. They stay on that phone.',
+  freeRelease ? 'Workout sets that another phone never sent. They stay on that phone.'
+    : 'Workout sets and Apple Health readings that another phone never sent. They stay on that phone.',
   'If the app closes before it’s done, workout sets and reminders on this phone stay until you check the deletion status.',
 ];
 const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept', not_applicable: 'Nothing saved' };
@@ -127,6 +133,7 @@ function Receipt({ receipt, current }: { receipt: DeletionReceipt; current: bool
     <Txt role="bodyStrong">{current ? phases[receipt.phase] : 'We don’t know yet if your account is deleted.'}</Txt>
     <Txt role="meta">Request {receipt.requestId}</Txt>
     {current && receipt.disabled ? receipt.steps.map(step => {
+      if (freeRelease && step.status === 'not_applicable') return null;
       const date = step.status === 'retained' && step.retain_until_ms !== null
         ? ' until ' + new Date(step.retain_until_ms).toISOString().slice(0, 10) + ' UTC' : '';
       return <StatusLine key={step.category} text={`${categories.get(step.category) ?? step.category} · ${outcomes[step.status] ?? 'Not deleted yet'}${date}`} />;

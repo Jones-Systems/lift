@@ -28,7 +28,7 @@ export function mountLiveWebHost<E extends Env>(app: Hono<E>, config: WebRootCon
     const path = new URL(c.req.url).pathname;
     const asset = config.lookup(path);
     if (!asset) return next();
-    const microphone = /^\/(app|coach|studio)(\/|$)/.test(path) ? 'self' : '';
+    const microphone = !config.freeRelease && /^\/(app|coach|studio)(\/|$)/.test(path) ? 'self' : '';
     const headers = {
       'Content-Security-Policy': policy,
       'Permissions-Policy': `camera=(), microphone=(${microphone}), geolocation=()`,

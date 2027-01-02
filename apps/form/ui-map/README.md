@@ -6,6 +6,18 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 - The area pages below add test ids, states and notes.
 - [surfaces.json](surfaces.json) is the source for both. The list and the area pages are generated from it.
 
+## Optional free release
+
+With `FORM_FREE_RELEASE=true` the release build uses email sign-in, onboarding,
+the first plan and the Today, Plan, Workout and Progress tabs. Progress links
+to history. Settings keeps privacy, security and account deletion. Manual
+measurements, movement checks and on-device dictation remain available.
+The app omits Coach, social features, activity, Body Scan, Apple Health,
+live voice, membership, code redemption, other sign-in providers and build
+diagnostics. It filters saved layouts in memory and falls back to working
+tabs if the saved set would lose Workout or Progress. The screen inventory
+below covers all builds.
+
 ## Areas
 
 - [Shell and navigation](shell-navigation.md)

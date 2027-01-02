@@ -1,6 +1,7 @@
 // The seams Form Check talks through: the on-device vision bridge and camera view, saved Movement Assessments
 // and the latest saved Body Scan. Screens receive these as one object so tests can supply synthetic ones.
 import type { ComponentType } from 'react';
+import { freeRelease } from '../../api/client';
 import { createBodyScanStore, type BodyScanStore } from '../../api/bodyScans';
 import { createMovementAssessmentStore, type MovementAssessmentStore } from '../../api/movementAssessments';
 import type { FormResources } from '../../api/resources';
@@ -42,6 +43,6 @@ export function movementPortsFor(resources: FormResources | null, accountId: str
     vision: movementVision(),
     cameraView: getLiveMovementCameraView(),
     assessments: session ? createMovementAssessmentStore(session.request, session.isCurrent, accountId) : null,
-    bodyScans: session ? createBodyScanStore(session.request, session.isCurrent, accountId) : null,
+    bodyScans: session && !freeRelease ? createBodyScanStore(session.request, session.isCurrent, accountId) : null,
   };
 }

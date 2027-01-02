@@ -2,7 +2,7 @@
 // Account deletion is one static row here: it says whether deletion is available. Settings holds the action.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ApiError } from '../../api/client';
+import { ApiError, freeRelease } from '../../api/client';
 import type { Account, AppMode, Capabilities, Entitlements, Preferences, Profile } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { AccountSettings, SignInMethod } from '../../api/settings';
@@ -137,7 +137,7 @@ export function CoachSheet({ visible, preferences, onClose, save }: {
   });
   const picked = coachStyleOf(value.style);
   return (
-    <Sheet visible={visible} title="How should your coach talk to you?" onClose={close} closeTestID="a-coach-close"
+    <Sheet visible={visible} title={freeRelease ? 'How should Form talk to you?' : 'How should your coach talk to you?'} onClose={close} closeTestID="a-coach-close"
       actions={<PrimaryAction label="Save changes" disabled={!picked} loading={busy} onPress={submit} />}>
       {notice}
       <Choices>

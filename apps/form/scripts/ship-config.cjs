@@ -170,6 +170,8 @@ function withManualArchiveSigning(config, profile, team, identity) {
 
 function formShipConfig(base, env = process.env) {
   const file = env.FORM_PRIVATE_OVERLAY_FILE;
+  if (file && env.FORM_FREE_RELEASE !== undefined && env.FORM_FREE_RELEASE !== 'false')
+    fail('FORM_PRIVATE_OVERLAY_FILE', 'cannot be used with FORM_FREE_RELEASE');
   const overlay = file ? readOverlay(file) : {};
   const config = !file && storePolicy ? storePolicy(base, env) : structuredClone(base);
   const { ios = {}, extra = {} } = overlay;

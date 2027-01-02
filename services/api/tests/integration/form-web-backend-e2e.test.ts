@@ -227,3 +227,60 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
     });
   } finally { await reopened.close(); }
 });
+
+test('free release serves the site and takes a new email account from its first plan through deletion', async t => {
+  mkdirSync('.scratch', { recursive: true });
+  const root = mkdtempSync(resolve('.scratch/form-free-'));
+  const dbPath = join(root, 'data', 'main.sqlite'), ledgerPath = join(root, 'ledger', 'closed.sqlite');
+  let storage: ReturnType<typeof openAccountDeletion> | undefined, server: FormServer | undefined;
+  t.after(async () => {
+    try { await server?.close(); }
+    finally {
+      try { storage?.close(); }
+      finally { rmSync(root, { recursive: true, force: true }); }
+    }
+  });
+  setUpAccountDeletion({ ledgerPath }, dbPath, 'first-time');
+  storage = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath);
+  const config = { dbPath, baseURL, secret: 'synthetic-form-free-release-over-32-chars', registration: { mode: 'open' as const },
+    starterFirstPlan: true, ...storage.server };
+  const lookup = (path: string) => path === '/' ? { body: new Blob(['Home']), immutable: false } : undefined;
+  const webRoot = { freeRelease: true as const, lookup };
+  await assert.rejects(createServer({ ...config, webRoot, freeRelease: true, requireFormPlus: true }), /FORM_REQUIRE_SUBSCRIPTION/);
+  await assert.rejects(createServer({ ...config, webRoot: { lookup }, freeRelease: true }), /FORM_WEB_ROOT/);
+  server = await createServer({ ...config, webRoot, freeRelease: true });
+  assert.equal(await (await server.handleRequest(new Request(baseURL + '/'), '192.0.2.1')).text(), 'Home');
+  const request = await authenticate(server, emails[0]!, 'sign-up');
+  assert.deepEqual((await request<{ active: string[] }>('/v1/entitlements')).active, []);
+  for (const path of ['/v1/me/plus-preview', '/v1/body/scans', '/v1/coach/history']) await request(path, undefined, 404);
+  await request('/v1/promo-redemptions', {}, 404);
+  const draft = await request<{ revision: number }>('/v1/me/onboarding', {
+    expectedRevision: 0, step: 'review',
+    answers: { age: 18, trainingBackground: 'regular', goals: ['stronger'],
+      injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: '' }) },
+    preferences: { equipment: ['dumbbells', 'bands'], trainingDaysPerWeek: 3, sessionMinutes: 35 },
+  }, 200, 'PATCH');
+  await request('/v1/me/onboarding/complete', { expectedRevision: draft.revision });
+  const { plan } = await request<{ plan: { id: string; revision: number } }>('/v1/plans/first',
+    { profileRevision: 1, preferencesRevision: 1, workouts: 'rotation-v1' }, 201);
+  const session = await request<ReturnType<Domain['startSession']>>('/v1/workout-sessions',
+    { planId: plan.id, expectedPlanRevision: plan.revision }, 201);
+  const workout = '/v1/workout-sessions/' + session.id;
+  const logged = await request<ReturnType<Domain['createSet']>>(workout + '/sets', {
+    occurrenceId: session.occurrences[0]!.id, setNumber: 1, expectedRevision: session.revision, reps: 8, weightKg: 20, status: 'confirmed',
+  }, 201);
+  await request(workout + '/complete', { expectedRevision: logged.sessionRevision });
+  assert.equal((await request<{ items: { id: string }[] }>('/v1/history')).items[0]?.id, session.id);
+  assert.equal((await request<ReturnType<Domain['stats']>>('/v1/stats')).completedSessions, 1);
+  const requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+  await request('/v1/me/deletion-requests', { requestId, ...intent, statusSecret: randomBytes(32).toString('base64url') }, 201);
+  const { grant } = await request<{ grant: string }>('/v1/me/account-action-grants', { purpose: 'account_delete', password }, 201);
+  const receipt = await request<{ complete: boolean }>(`/v1/me/deletion-requests/${requestId}/confirm`, { ...intent, grant });
+  assert.equal(receipt.complete, true);
+  await request('/v1/me', undefined, 401);
+
+  await server.close();
+  server = await createServer({ ...config, webRoot: { lookup }, requireFormPlus: false, freeRelease: false });
+  const other = await authenticate(server, emails[1]!, 'sign-up');
+  await other('/v1/plans', undefined, 402);
+});

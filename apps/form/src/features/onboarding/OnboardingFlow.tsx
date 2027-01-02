@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { ApiError } from '../../api/client';
+import { ApiError, freeRelease } from '../../api/client';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanReceipt } from '../../api/firstPlan';
 import type { Account, Exercise, Onboarding, Preferences, Profile, StoredPlan } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
@@ -46,7 +46,7 @@ const intakeInjury = (history: string | undefined): InjuryAnswer => ({ ...parseI
 
 const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   age: 'Name', body: 'Age', 'outcome-pain': 'Height', goals: 'Back', 'outcome-plans': 'Goals', experience: 'Back',
-  injury: 'Training', 'injury-check': 'Injuries', 'injury-pause': 'Injuries', coach: 'Injuries', baseline: 'Coach', plan: 'Back',
+  injury: 'Training', 'injury-check': 'Injuries', 'injury-pause': 'Injuries', coach: 'Injuries', baseline: freeRelease ? 'Style' : 'Coach', plan: 'Back',
 };
 
 export function OnboardingFlow({ resources, account, speech, firstPlan, firstPlanCommand, isCurrentSession, notifications, onOpenSystemSettings, onAccount, onUnauthenticated, onDone, onCreatePlan }: {
@@ -617,7 +617,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={2} /><Title text={QUESTION.age} /><Subtitle text="Age helps set a sensible starting point. Only you and your coach see it." /></Gutter>
+          <Gutter><StepMeta n={2} /><Title text={QUESTION.age} /><Subtitle text={freeRelease ? 'Age helps set a sensible starting point.' : 'Age helps set a sensible starting point. Only you and your coach see it.'} /></Gutter>
           <Section>
             {notice}
             {ageAnswer(age, (next) => setAnswers({ ...answers, age: next }))}
@@ -842,7 +842,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav()}
-          <Gutter><StepMeta n={7} /><Title text="How should your coach talk to you?" /></Gutter>
+          <Gutter><StepMeta n={7} /><Title text={freeRelease ? 'How should Form talk to you?' : 'How should your coach talk to you?'} /></Gutter>
           <Section>
             {notice}
             <Choices>

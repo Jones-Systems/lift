@@ -6,6 +6,7 @@ import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
 import { BuildInfo } from '../features/shared/BuildInfo';
+import { freeRelease } from '../api/client';
 import { PolicyRows, policyLinks } from '../features/shared/policyLinks';
 import { L, t } from '../features/shared/tokens';
 import {
@@ -187,7 +188,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               testID="a-row-schedule" onPress={() => openDetail('training.schedule', 'schedule')} />
             <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ') || 'Not set'}
               testID="a-row-equipment" onPress={() => openDetail('training.equipment', 'equipment')} />
-            <AccountRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
+            <AccountRow label={freeRelease ? 'Communication style' : 'Coach style'} value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
               onPress={() => openDetail('training.coach', 'coach')} last={!ctx.openCuesIndex && !ctx.openBaseline} />
             {ctx.openBaseline ? <AccountRow label="Starting check" testID="a-row-baseline" onPress={ctx.openBaseline} last={!ctx.openCuesIndex} /> : null}
             {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
@@ -232,10 +233,10 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
             {ctx.openBody ? <AccountRow label="Body assessment" testID="a-row-body-assessment" onPress={() => model.onRow('privacy')} last /> : null}
           </View>
         </SettingsGroup>
-        <SettingsGroup heading="Form access">
+        {!freeRelease ? <SettingsGroup heading="Form access">
           <AccountRow label="Form access" detail={access} testID="a-row-access" onPress={() => model.onRow('access')} last={!ctx.openMembership} />
           {ctx.openMembership ? <AccountRow label="Redeem a code" testID="a-row-promo" onPress={() => model.onRow('promo')} last /> : null}
-        </SettingsGroup>
+        </SettingsGroup> : null}
         <SettingsGroup heading="Sign-in & security">
           {snapshot.settings.status === 'loading' ? <>
             <LoadingSkeleton />
@@ -257,7 +258,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
             captureId="a-revoke-all" disabled={blocked && snapshot.session?.command !== 'revokeAllSessions'}
             onPress={() => openConfirmation('revokeAllSessions')} /> : null}
           {otherSessionsSaved ? <Notice kind="success" announce text="Signed out of your other devices." /> : null}
-          <Footnote text="Signing out of Form doesn't sign you out of Apple or Google, and it doesn't cancel a membership." />
+          {!freeRelease ? <Footnote text="Signing out of Form doesn't sign you out of Apple or Google, and it doesn't cancel a membership." /> : null}
         </SettingsGroup>
         {ctx.openCommunitySettings || ctx.openFeatureRequests ? <SettingsGroup>
           <View>
@@ -271,7 +272,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           <PlainAction label="Sign out" tone="ink" chevron={null} captureId="a-sign-out"
             disabled={blocked && snapshot.session?.command !== 'signOut'} onPress={() => openConfirmation('signOut')} />
           {deletion}
-          <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} />
+          {!freeRelease ? <BuildInfo key={ctx.resources.api.baseURL} apiBaseUrl={ctx.resources.api.baseURL} /> : null}
         </SettingsGroup>
       </Screen>
     )}
@@ -345,7 +346,9 @@ function PrivacyScreen({ model, onBack, onBodyChoices, deletion }: {
     {body?.status === 'ready' && body.bodyScan ? <SettingsGroup heading="Body Scan" testID="a-body-scan-privacy">
       <PrivacyFacts facts={PRIVACY.bodyScan} />
     </SettingsGroup> : null}
-    <SettingsGroup heading="Body photos and measurements">
+    {freeRelease ? <SettingsGroup heading="Body measurements">
+      <Footnote text="Lengths you enter stay on this phone for this visit. They clear when you leave Body assessment or the app." />
+    </SettingsGroup> : <SettingsGroup heading="Body photos and measurements">
       {body?.status === 'ready' ? <>
         <View>{(['photos', 'derived', 'improvement'] as const).map((row, index, rows) => {
           const choice = body[row];
@@ -359,7 +362,7 @@ function PrivacyScreen({ model, onBack, onBodyChoices, deletion }: {
       </> : body?.status === 'loading' ? <LoadingSkeleton />
         : body?.status === 'error' ? <Notice kind="error" announce text={body.error.message} />
           : <StatusLine text={body?.reason ?? "Body assessment isn't available yet."} testID="a-body-status" />}
-    </SettingsGroup>
+    </SettingsGroup>}
     <SettingsGroup heading="Your account">
       {deletion}
     </SettingsGroup>

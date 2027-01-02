@@ -267,3 +267,36 @@ test('CLI export is opt-in and independent of accepting new deletions', async t 
     } finally { await server.stop(); }
   }
 });
+
+test('free release requires a matching site and refuses paid or conflicting settings at check and startup', async t => {
+  const f = await place(t), root = join(f.root, 'web'), refused = refusals(f);
+  const extra = { FORM_WEB_ROOT: root, FORM_FREE_RELEASE: 'true', FORM_STARTER_FIRST_PLAN: 'true',
+    FORM_REGISTRATION: '{"mode":"open"}', FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: f.ledgerPath, acceptRequests: true }) };
+  mkdirSync(root);
+  writeFileSync(join(root, 'index.html'), 'Home');
+  const writeManifest = (freeRelease?: true) => writeFileSync(join(root, 'live-manifest.json'),
+    JSON.stringify({ version: 1, freeRelease, files: ['index.html'], routes: { '/': 'index.html', '/app/*': 'index.html' } }));
+  writeManifest();
+  await refused('paid site', /FORM_WEB_ROOT/, () => {}, extra);
+  writeManifest(true);
+  await refused('wrong server', /FORM_WEB_ROOT/, () => {}, { ...extra, FORM_FREE_RELEASE: undefined });
+  await refused('invalid switch', /FORM_FREE_RELEASE must be true or false/, () => {}, { ...extra, FORM_FREE_RELEASE: 'yes' });
+  await refused('paid gate', /FORM_REQUIRE_SUBSCRIPTION/, () => {}, { ...extra, FORM_REQUIRE_SUBSCRIPTION: 'true' });
+  await refused('preview', /Remove FORM_PROMOS and FORM_PLUS_PREVIEW_ACCOUNT_IDS/, () => {},
+    { ...extra, FORM_PLUS_PREVIEW_ACCOUNT_IDS: '["11111111-1111-4111-8111-111111111111"]' });
+  assert.equal((await f.run(extra, '--set-up-account-deletion', '--first-time')).code, 0);
+  const check = await f.run(extra, '--check-config');
+  assert.equal(check.code, 0, check.stderr);
+  const status = JSON.parse(check.stdout);
+  assert.equal(status.freeRelease, true);
+  assert.equal(status.formPlusRequired, false);
+  assert.equal(status.accountDeletionAccepting, true);
+  assert.equal(status.webRootConfigured, true);
+  const service = await f.serve(extra);
+  try {
+    const home = await fetch(f.base + '/app/coach');
+    assert.match(home.headers.get('permissions-policy')!, /microphone=\(\)/);
+    assert.equal(await home.text(), 'Home');
+    assert.equal((await fetch(f.base + '/v1/capabilities')).status, 200);
+  } finally { await service.stop(); }
+});

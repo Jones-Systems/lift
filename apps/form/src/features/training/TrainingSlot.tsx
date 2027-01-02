@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError } from '../../api/client';
+import { ApiError, freeRelease } from '../../api/client';
 import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkoutSession,
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
@@ -387,6 +387,7 @@ function TrainingHome(ctx: TrainingProps) {
 
   const selectTab = (id: TabId) => {
     if (!isCurrent()) return;
+    if (freeRelease && id === 'coach') id = 'today';
     if (id === 'plan') { ctx.openPlans(); return; }
     if (id === 'profile') { ctx.openSettings(); return; }
     if (id === 'exercises') { ctx.openCuesIndex?.(); return; }
@@ -546,7 +547,7 @@ function TrainingHome(ctx: TrainingProps) {
   } else if (rootTab === 'today') {
     screen = <TodayScreen key={custom?.id ?? 'today'} custom={custom} sourceTraining={needsSource} stats={numericStats} onOpenTrends={openTrends}
       name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
-      resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
+      resources={resources} reportData={reportData} {...recent} onCoach={freeRelease ? undefined : () => selectTab('coach')}
       scan={!custom && ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
         start: ctx.openBodyScan, dismiss: () => setScanDismissed(true), emptyHistory } : undefined}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
@@ -642,7 +643,8 @@ function TrainingHome(ctx: TrainingProps) {
       ? <PlainAction label="Return to open workout" onPress={() => selectTab('workout')} /> : null}
     {config && !config.navigation.items.some(item => tabId(item.destination) === tab)
       ? <PlainAction lead="chevron-left" chevron={null} label="Back to Today" onPress={() => selectTab('today')} /> : null}
-    <TabBar current={tab} items={config?.navigation.items} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
+    <TabBar current={tab} items={config?.navigation.items} hideCoach={freeRelease}
+      bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
 }
 

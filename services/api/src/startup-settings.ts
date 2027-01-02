@@ -15,6 +15,7 @@ const expected = {
   FORM_LIBRARY_ROOT: 'an absolute directory of validated published library article files without symlinks',
   FORM_WEB_ROOT: 'an absolute directory path containing a valid live-manifest.json and its declared files',
   FORM_REQUIRE_SUBSCRIPTION: 'true or false',
+  FORM_FREE_RELEASE: 'true or false',
   FORM_WEB_TEST_COMMERCE: 'a persistent-test JSON object with livemode false, test keys, account, prices, redirects and separate authority and backup directories',
   FORM_GROK_STT_ENABLED: 'true to turn it on',
   FORM_GROK_STT_KEY: 'the provider key, because FORM_GROK_STT_ENABLED is true',
@@ -40,6 +41,43 @@ export function unknownSettings(env: NodeJS.ProcessEnv): string[] {
 
 /** A reason the server did not start, in Form's own fixed words. */
 export class StartupError extends Error {}
+
+/** The CLI and the embedded server must agree before either opens a database. */
+export function requiresFormPlus(config: {
+  freeRelease?: boolean;
+  requireFormPlus?: boolean;
+  webRoot?: { freeRelease?: true } | undefined;
+  promos?: readonly unknown[];
+  plusPreviewAccountIds?: readonly string[];
+  applePurchases?: object | undefined;
+  appleSandboxCheckout?: boolean;
+  testCommerce?: object | undefined;
+  appleLifecycle?: object;
+  socialProviders?: object;
+  phone?: object | undefined;
+  grok?: object | undefined;
+  runtimeOwner?: object | undefined;
+  liveCoaching?: object;
+  sourceStandardCoaching?: object;
+  adaptiveChanges?: boolean;
+}): boolean {
+  const free = config.freeRelease === true;
+  if (config.webRoot && free !== (config.webRoot.freeRelease === true))
+    throw new StartupError('Build FORM_WEB_ROOT with the same FORM_FREE_RELEASE setting as the API.');
+  // A website has always implied a subscription, even with the explicit switch off.
+  if (!free) return !!config.webRoot || config.requireFormPlus === true;
+  if (config.requireFormPlus || config.applePurchases || config.appleLifecycle || config.appleSandboxCheckout || config.testCommerce)
+    throw new StartupError('FORM_FREE_RELEASE cannot be combined with FORM_REQUIRE_SUBSCRIPTION, Apple purchases or web test commerce.');
+  if (config.promos?.length || config.plusPreviewAccountIds?.length)
+    throw new StartupError('Remove FORM_PROMOS and FORM_PLUS_PREVIEW_ACCOUNT_IDS for a free release.');
+  if (config.phone || Object.values(config.socialProviders ?? {}).some(Boolean))
+    throw new StartupError('Remove FORM_PHONE and FORM_SOCIAL_PROVIDERS for an email-only free release.');
+  if (config.liveCoaching || config.sourceStandardCoaching || config.adaptiveChanges)
+    throw new StartupError('Disable voice coaching and adaptive changes for a free release.');
+  if (config.grok || config.runtimeOwner)
+    throw new StartupError('Disable FORM_GROK_STT_ENABLED and remove FORM_RUNTIME_MODULES for a free release.');
+  return false;
+}
 
 export class SettingError extends StartupError {
   constructor(name: SettingName, expectation: string = expected[name]) { super(`${name} must be ${expectation}`); this.name = 'SettingError'; }
