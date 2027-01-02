@@ -33,8 +33,8 @@ export function Words<T extends string>({ options, value, onChange, label, testI
 /* ---------------- marks ---------------- */
 
 export type Kind = 'plan' | 'now' | 'done' | 'last' | 'picked';
-export type Box = 'small' | 'mid' | 'large';
-function useBox(box: Box) { const { narrow, scale } = useLook(); return Math.round(marks[box === 'small' ? 'small' : box === 'large' ? (narrow ? 'largeNarrow' : 'large') : narrow ? 'narrow' : 'mid'] * Math.min(scale, 1.5)); }
+export type Box = 'small' | 'mid' | 'large' | /** On a small phone with large text. */ 'tight';
+function useBox(box: Box) { const { narrow, scale } = useLook(); if (box === 'tight') return marks.mid; return Math.round(marks[box === 'small' ? 'small' : box === 'large' ? (narrow ? 'largeNarrow' : 'large') : narrow ? 'narrow' : 'mid'] * Math.min(scale, 1.5)); }
 /** One set: its reps or seconds in a round mark. It fills and gives a small bounce when the set is done. */
 export function Mark({ n, kind, box = 'mid', label, onPress, testID, after = 0 }: { n: number; kind: Kind; box?: Box; label: string; onPress?: () => void; testID?: string; /** Waits before it fills, so a row of them fills one by one. */ after?: number }) {
   const styles = useStyles(), { calm } = useLook(), side = useBox(box), [at] = useState(() => new Animated.Value(after ? 0 : 1)), was = useRef(kind);
@@ -43,7 +43,7 @@ export function Mark({ n, kind, box = 'mid', label, onPress, testID, after = 0 }
     at.setValue(0); const run = Animated.sequence([Animated.delay(after), Animated.spring(at, { toValue: 1, friction: 4.5, tension: 120, useNativeDriver: false })]); run.start(); return () => run.stop();
   }, [kind, after, at, calm]);
   const look = [styles.mark, { width: side, height: side, borderRadius: side / 2 }, styles[kind]];
-  const inside = <Animated.View style={[look, { transform: [{ scale: at.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }] }]}><Steady><Txt role={box === 'small' ? 'caption' : box === 'large' ? 'button' : 'bodyStrong'} digits tone={kind === 'done' ? 'onAction' : 'ink'}>{`${n}`}</Txt></Steady></Animated.View>;
+  const inside = <Animated.View style={[look, { transform: [{ scale: at.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }] }]}><Steady to={box === 'tight' ? 1.2 : 1.5}><Txt role={box === 'small' ? 'caption' : box === 'large' ? 'button' : 'bodyStrong'} digits tone={kind === 'done' ? 'onAction' : 'ink'}>{`${n}`}</Txt></Steady></Animated.View>;
   return onPress ? <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} hitSlop={space.s4} onPress={onPress} style={({ pressed }) => (pressed ? styles.pressed : null)}>{inside}</Pressable> : inside;
 }
 
@@ -58,18 +58,18 @@ export function Sets({ id, sets, kinds, box = 'mid', onPick, find, more, testID,
   sets.forEach((x, i) => { const last = runs.at(-1), timed = x.secs !== undefined; if (last && last.load === (x.load || null) && last.timed === timed) last.at.push(i); else runs.push({ load: x.load || null, timed, at: [i] }); });
   const kind = (i: number) => (typeof kinds === 'string' ? kinds : kinds(i)), word = { done: ', done', now: ', now', last: ', last time', plan: '', picked: ', being changed' } as const;
   return <View accessible={!onPick} accessibilityLabel={onPick ? undefined : sets.map((x, i) => `Set ${i + 1}, ${saySet(x, id, units)}${word[kind(i)]}`).join('. ')} testID={testID} style={[styles.sets, style]}>
-    {runs.map((run, r) => { const words = run.load ? sayLoad({ load: run.load }, id, units).replace(' each', '') : run.timed ? 'sec' : find ? 'Find your weight' : ''; return <View key={r} style={styles.run}>
+    {runs.map((run, r) => { const words = run.load ? sayLoad({ load: run.load }, id, units).replace(' each', '') : run.timed ? 'sec' : find && run.at.some((i) => kind(i) !== 'done') ? 'Find your weight' : ''; return <View key={r} style={styles.run}>
       {run.at.map((i) => <Mark key={i} n={amount(sets[i])} kind={kind(i)} box={box} after={after === undefined ? undefined : after + i * 70} testID={onPick && testID ? `${testID}-${i}` : undefined} onPress={onPick ? () => onPick(i) : undefined} label={`Set ${i + 1}, ${saySet(sets[i], id, units)}${word[kind(i)]}. Change it`} />)}
-      {words ? <Txt role={box === 'small' ? 'meta' : 'bodyStrong'} digits style={styles.load}>{words}</Txt> : null}</View>; })}
+      {words ? <Steady to={box === 'tight' ? 1.2 : 3}><Txt role={box === 'small' ? 'meta' : 'bodyStrong'} digits style={styles.load}>{words}</Txt></Steady> : null}</View>; })}
     {more ? <Tap testID={testID ? `${testID}-more` : undefined} label="One more set" onPress={more} style={[styles.mark, styles.more, { width: side, height: side, borderRadius: side / 2 }]}><Icon name="plus" tone="action" box={scale > 1.4 ? size.iconSmall : size.icon} /></Tap> : null}
   </View>;
 }
 /** What someone did, as a log: the movement when asked, the day, then every set. */
-export function Log({ id, date, sets, named, box = 'small' }: { id: string; date: string; sets: readonly SetGoal[]; named?: boolean; box?: Box }) {
+export function Log({ id, date, sets, named, box = 'small', last }: { id: string; date: string; sets: readonly SetGoal[]; named?: boolean; box?: Box; /** Says that this is the last time. */ last?: boolean }) {
   const styles = useStyles(), { roomy } = useLook();
-  return <View style={[styles.log, roomy && styles.logTall]}><View>{named ? <Txt role="bodyStrong">{nameOf(id)}</Txt> : null}<Txt role="meta" tone="soft" digits>{`${longDay(date).slice(0, 3)}, ${shortDate(date)}`}</Txt></View><Sets id={id} sets={sets} kinds="last" box={box} /></View>;
+  return <View style={[styles.log, roomy && styles.logTall]}><View>{named ? <Txt role="bodyStrong">{nameOf(id)}</Txt> : null}{last ? <Txt role="bodyStrong">Last time</Txt> : null}<Txt role="meta" tone="soft" digits>{`${longDay(date).slice(0, 3)}, ${shortDate(date)}`}</Txt></View><Sets id={id} sets={sets} kinds="last" box={box} /></View>;
 }
-export function Last({ id }: { id: string }) { const { s } = useForm(), last = lastTime(s, id); return last ? <Log id={id} date={last.date} sets={last.sets} /> : <Txt role="meta" tone="soft">First time. Nothing to compare with yet.</Txt>; }
+export function Last({ id }: { id: string }) { const { s } = useForm(), last = lastTime(s, id); return last ? <Log last id={id} date={last.date} sets={last.sets} /> : <Txt role="meta" tone="soft">First time. Nothing to compare with yet.</Txt>; }
 
 /* ---------------- opening in place ---------------- */
 
@@ -102,7 +102,7 @@ export function Num({ label, value, unit, onStep, off, testID }: { label: string
   const step = (by: 1 | -1) => <Tap testID={testID ? `${testID}-${by > 0 ? 'up' : 'down'}` : undefined} label={`${by > 0 ? 'More' : 'Less'}, ${label}`} disabled={off} onPress={() => onStep(by)} style={[styles.step, off && styles.off]}><Icon name={by > 0 ? 'plus' : 'minus'} box={size.iconSmall} /></Tap>;
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onStep(e.nativeEvent.actionName === 'increment' ? 1 : -1)} style={styles.num}>
     {step(-1)}
-    <View {...pan.panHandlers} style={styles.numMid}><Steady to={narrow ? 1 : 1.25}><View style={tight ? styles.numStack : styles.numRow}><Txt role={tight && value.length > 2 ? 'sectionTitle' : 'value'} digits testID={testID} selectable={false}>{value}</Txt><Txt role={tight ? 'caption' : 'meta'} tone="soft" selectable={false}>{unit}</Txt></View></Steady>
+    <View {...pan.panHandlers} style={styles.numMid}><Steady to={narrow ? 1 : 1.25}><View style={tight ? styles.numStack : styles.numRow}><Txt role={tight && /^[A-Z]/.test(value) ? 'button' : tight && value.length > 2 ? 'sectionTitle' : 'value'} digits testID={testID} selectable={false}>{value}</Txt><Txt role={tight ? 'caption' : 'meta'} tone="soft" selectable={false}>{unit}</Txt></View></Steady>
       {tight ? null : <Animated.View aria-hidden style={[styles.ticks, { transform: [{ translateX: slid }] }]}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <View key={i} style={[styles.tick, (i === 0 || i === 6) && styles.faint]} />)}</Animated.View>}</View>
     {step(1)}
   </View>;
@@ -110,28 +110,31 @@ export function Num({ label, value, unit, onStep, off, testID }: { label: string
 
 /* ---------------- pages ---------------- */
 
-const KeepContext = createContext<(row: View | null) => void>(() => {});
+const KeepContext = createContext<(row: View | null) => void>(() => {}), LandContext = createContext<(row: View | null) => void>(() => {});
+/** Brings what an address or a link names to the top of its page, again once it has opened. */
+export function useLand(on: boolean) { const row = useRef<View>(null), land = useContext(LandContext); useEffect(() => { if (!on) return undefined; const go = () => land(row.current), timers = [0, 120, motion.move + 80, motion.move * 2 + 120].map((ms) => setTimeout(go, ms)); return () => timers.forEach(clearTimeout); }, [on, land]); return row; }
 /** Scrolls a row out from under the bar while one of its sets is being changed. */
 export function useKeepInView(on: boolean, floor: number) { const row = useRef<View>(null), keep = useContext(KeepContext); useEffect(() => { if (on && floor) keep(row.current); }, [on, floor, keep]); return row; }
 /** A page under the titles. White, and it scrolls. `foot` stays at the bottom. */
 export function Flat({ testID, children, foot, floor = 0, white = true }: { testID: string; children: ReactNode; foot?: ReactNode; /** Height of what stands at the bottom. */ floor?: number; white?: boolean }) {
   const styles = useStyles(), { top } = useSpot(), { s } = useForm(), [under, setUnder] = useState(false), page = useRef<View>(null), list = useRef<ScrollView>(null), y = useRef(0), bottom = Math.max(floor, SAFE.bottom) + space.s24 + (s.nav.coach ? sizes.room.height : 0);
   const keep = useCallback((row: View | null) => { page.current?.measureInWindow((_x, from, _w, high) => row?.measureInWindow((_a, at, _b, tall) => { const low = at + tall - (from + high - floor - space.s8), lost = from + top + space.s8 - at; if (low > 0) list.current?.scrollTo({ y: y.current + low, animated: true }); else if (lost > 0) list.current?.scrollTo({ y: Math.max(0, y.current - lost), animated: true }); })); }, [floor, top]);
-  return <KeepContext.Provider value={keep}><View ref={page} testID={testID} style={[styles.page, white && styles.white]}><ScrollView ref={list} testID={`${testID}-scroll`} scrollEventThrottle={32} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; setUnder(y.current > 4); }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ marginTop: top }} contentContainerStyle={{ paddingBottom: bottom, flexGrow: 1 }}>{children}</ScrollView>{under ? <View aria-hidden pointerEvents="none" style={[styles.edge, { top }]} /> : null}{foot}</View></KeepContext.Provider>;
+  const land = useCallback((row: View | null) => { page.current?.measureInWindow((_x, from) => row?.measureInWindow((_a, at) => { const off = at - (from + top + space.s8); if (Math.abs(off) > 1) list.current?.scrollTo({ y: Math.max(0, y.current + off), animated: false }); })); }, [top]);
+  return <LandContext.Provider value={land}><KeepContext.Provider value={keep}><View ref={page} testID={testID} style={[styles.page, white && styles.white]}><ScrollView ref={list} testID={`${testID}-scroll`} scrollEventThrottle={32} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; setUnder(y.current > 4); }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ marginTop: top }} contentContainerStyle={{ paddingBottom: bottom, flexGrow: 1 }}>{children}</ScrollView>{under ? <View aria-hidden pointerEvents="none" style={[styles.edge, { top }]} /> : null}{foot}</View></KeepContext.Provider></LandContext.Provider>;
 }
 /** The lower part of a page, on warm paper from edge to edge. */
 export const Band = ({ children }: { children: ReactNode }) => <View style={useStyles().band}>{children}</View>;
 export function Part({ title, children, end, testID }: { title: string; children: ReactNode; end?: ReactNode; testID?: string }) { const styles = useStyles(); return <View testID={testID} style={styles.part}><View style={styles.partHead}><Big as={sizes.name} accessibilityRole="header" style={styles.partTitle}>{title}</Big>{end}</View>{children}</View>; }
 /** A small action in words. */
-export function Act({ label, icon, onPress, testID, tone = 'ink', on, disabled, spoken, white }: { label: string; white?: boolean; icon?: Parameters<typeof Icon>[0]['name']; onPress: () => void; testID?: string; tone?: 'ink' | 'stop'; on?: boolean; disabled?: boolean; spoken?: string }) {
-  const styles = useStyles(); return <Tap testID={testID} label={spoken ?? label} disabled={disabled} open={on} onPress={onPress} style={[styles.act, white && styles.white, on && styles.actOn, disabled && styles.off]}>{icon ? <Icon name={icon} tone={tone} box={size.iconSmall} /> : null}<Txt role="bodyStrong" tone={tone}>{label}</Txt></Tap>;
+export function Act({ label, icon, onPress, testID, tone = 'ink', on, disabled, spoken, white, bare }: { label: string; /** Only the picture shows; the words are still said. */ bare?: boolean; white?: boolean; icon?: Parameters<typeof Icon>[0]['name']; onPress: () => void; testID?: string; tone?: 'ink' | 'stop'; on?: boolean; disabled?: boolean; spoken?: string }) {
+  const styles = useStyles(); return <Tap testID={testID} label={spoken ?? label} disabled={disabled} open={on} onPress={onPress} style={[styles.act, white && styles.white, on && styles.actOn, disabled && styles.off]}>{icon ? <Icon name={icon} tone={tone} box={size.iconSmall} /> : null}{bare ? null : <Txt role="bodyStrong" tone={tone} style={styles.shrink}>{label}</Txt>}</Tap>;
 }
 /** A link in green words. */
 export function Link({ label, onPress, testID, spoken }: { label: string; onPress: () => void; testID?: string; spoken?: string }) { const styles = useStyles(); return <Tap testID={testID} label={spoken ?? label} onPress={onPress} style={styles.link}><Txt role="bodyStrong" tone="action">{label}</Txt></Tap>; }
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, off: sizes.faint, pressed: { transform: [{ scale: 0.94 }] }, clip: { overflow: 'hidden' },
-  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sizes.wordGap }, word: { minHeight: size.buttonSmall, justifyContent: 'center' }, under: { ...sizes.under, marginTop: space.s2 }, underOn: { backgroundColor: c.action },
+  words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sizes.wordGap }, word: { maxWidth: '100%', minHeight: size.buttonSmall, justifyContent: 'center' }, under: { ...sizes.under, marginTop: space.s2 }, underOn: { backgroundColor: c.action },
   mark: { alignItems: 'center', justifyContent: 'center' }, plan: { backgroundColor: c.quietDown }, now: { backgroundColor: c.panel, borderWidth: sizes.stroke, borderColor: c.action }, done: { backgroundColor: c.action }, last: { backgroundColor: wash.sun }, picked: { backgroundColor: c.chosen, borderWidth: sizes.stroke, borderColor: c.ink }, more: { borderWidth: size.line, borderColor: c.line },
   sets: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sizes.runGap, rowGap: space.s8 }, run: { flexDirection: 'row', alignItems: 'center', gap: sizes.markGap, flexShrink: 0 }, load: { marginLeft: space.s2 },
   log: { flexDirection: 'row', alignItems: 'center', gap: space.s14, flexWrap: 'wrap', rowGap: space.s4 }, logTall: { flexDirection: 'column', alignItems: 'flex-start' },
@@ -139,5 +142,5 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   ticks: { flexDirection: 'row', gap: sizes.tick.gap }, tick: { width: sizes.tick.width, height: sizes.tick.height, backgroundColor: c.soft }, faint: sizes.faint,
   edge: { position: 'absolute', left: 0, right: 0, height: size.line, backgroundColor: c.line }, page: { flex: 1, backgroundColor: c.page }, white: { backgroundColor: c.panel }, band: { marginTop: space.s24, paddingTop: space.s24, paddingHorizontal: gutter, paddingBottom: space.s48, gap: space.s32, flexGrow: 1, backgroundColor: wash.sand, ...sizes.band, marginBottom: -(SAFE.bottom + space.s24), ...(roomy && { gap: space.s40 }) },
   part: { gap: space.s8 }, partHead: roomy ? {} : { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s8 }, partTitle: roomy ? {} : { flex: 1, minWidth: 0 },
-  act: { minHeight: size.buttonSmall, ...sizes.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: wash.leaf }, actOn: { backgroundColor: c.chosen }, link: { minHeight: size.buttonSmall, justifyContent: 'center', alignSelf: 'flex-start' },
+  shrink: { flexShrink: 1 }, act: { maxWidth: '100%', minHeight: size.buttonSmall, ...sizes.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: wash.leaf }, actOn: { backgroundColor: c.chosen }, link: { minHeight: size.buttonSmall, justifyContent: 'center', alignSelf: 'flex-start' },
 }));

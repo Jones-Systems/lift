@@ -5,7 +5,9 @@ import { longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { countSets, moveWorkout, nameOf, nextWorkout, plural, todays, totalLifted } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
-import type { Facts } from '../../whole/core/types';
+import type { Facts, Part as Shown } from '../../whole/core/types';
+import { shows } from '../../whole/areas/account/Settings';
+import { Opens } from './more';
 import { Arrive, Button, Icon, Note, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
@@ -32,6 +34,7 @@ function Ready() {
   useEffect(() => { if (ask?.kind === 'pause' || ask?.kind === 'change') send(null); }, [ask, send]);
   const w = todays(s), next = nextWorkout(s), shown = w ?? next, did = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, hold = s.profile.onHold, lb = did ? totalLifted(did.moves) : 0;
   const facts = !shown ? '' : did ? [`${did.minutes} min`, plural(countSets(did.moves), 'set'), lb ? `${lb.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', ') : [w ? '' : sayDay(shown.date), `${shown.minutes} min`, plural(countSets(shown.moves), 'set'), w?.time ?? ''].filter(Boolean).join(', ');
+  const on = (part: Shown) => shows(s.prefs, part);
   return <Flat testID="today" floor={picking.pick ? floor : 0} foot={<PickBar picking={picking} />}>
     <View style={styles.main}>
       {shown ? <>
@@ -43,11 +46,13 @@ function Ready() {
         {did && next ? <Tap label={`Next: ${next.name}, ${sayDay(next.date)}`} onPress={() => { send({ kind: 'day', id: next.id }); home('plan'); }} style={styles.next}><Txt>Next: <Txt role="bodyStrong">{next.name}</Txt>{` on ${longDay(next.date)}`}</Txt></Tap> : null}
       </> : <View style={styles.empty}><Big as={sizes.menu}>Nothing is planned</Big><Txt tone="soft">Your plan is where workouts come from.</Txt><Button kind="quiet" label="Open your plan" onPress={() => home('plan')} style={styles.left} /></View>}
     </View>
-    <Band><Crew /><Short /><Body /></Band>
+    <Band>{w && !did && !hold ? <WarmFirst /> : null}{on('group') ? <Crew /> : null}{on('short-session') ? <Short /> : null}{on('body-week') ? <Body /> : null}</Band>
   </Flat>;
 }
 
 /* ---------------- below the workout ---------------- */
+
+const WarmFirst = () => { const open = useOpen(); return <Opens testID="warm-first" big title="Warm up first" sub="A few easy movements, about three minutes" onPress={() => open('warm-up')} />; };
 
 const how = (f: Friend) => (f.today === 'doing' ? 'Training now' : f.today === 'done' ? 'Done today' : f.today === 'resting' ? 'Rest day' : f.week ? 'Not yet today' : '');
 const order = (f: Friend) => (f.today === 'doing' ? 0 : f.today === 'done' ? 1 : f.today ? 3 : 2);

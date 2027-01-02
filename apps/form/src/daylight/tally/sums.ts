@@ -41,10 +41,3 @@ export function changed(id: string, times: Times, units: 'lb' | 'kg'): { text: s
   if (times.length < 2) return null; const of = follows(times), d = of(times[0]) - of(times.at(-1)!); if (!d) return null; const n = Math.abs(d), loaded = times.some((t) => t.best.load);
   return { up: d > 0, text: `${d > 0 ? '+' : '−'}${loaded ? sayLoad({ load: n }, id, units).replace(' each', '') : `${n} ${times[0].best.secs !== undefined ? 'sec' : n === 1 ? 'rep' : 'reps'}`}` };
 }
-
-/* ---------------- body weight ---------------- */
-
-export type Weighed = { date: string; lb: number };
-/** Made-up mornings on the scale, until someone adds their own. */
-export const sampleWeights: Weighed[] = [171, 170, 170.5, 169.5, 169, 168.5, 168].map((lb, i) => ({ date: addDays(TODAY, (i - 6) * 12 - 2), lb })).reverse();
-export const weightsOf = (f: Pick<Facts, 'areas'>): Weighed[] => (f.areas.tally?.weights as Weighed[] | undefined) ?? sampleWeights;

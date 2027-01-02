@@ -18,18 +18,24 @@ import { liveSet, moreNow, MOST, near } from './edits';
 import { useGlance, useOpen } from './glance';
 import { Act, Big, each, Last, Link, Sets, Steady, Unfold, type Kind } from './parts';
 import { Finder } from './Rows';
+import { slowFor, useLiveCoach, type LiveCoach } from './coaching';
+import { Call, CoachStrip, useHoldCalls, usePace, type Pace } from './Voice';
 import { sizes } from './tokens';
 
 type Fix = { key: string; i: number; draft: SetGoal };
 export function Live() {
   const t = useTraining({ anyOrder: true }), { change, s } = useForm(), { ask, send } = useGlance(), styles = useStyles(), { top } = useSpot(), { roomy, short: small } = useLook(), { height } = useWindowDimensions();
-  const live = t.live!, [look, setLook] = useState<number | null>(null), [fix, setFix] = useState<Fix | null>(null), [panel, setPanel] = useState(false), [room, setRoom] = useState(height - top), [bar, setBar] = useState(190), [folds, setFolds] = useState<Record<string, number>>({}), scroll = useRef<ScrollView>(null);
+  const live = t.live!, now = live.moves[live.at], [look, setLook] = useState<number | null>(null), [fix, setFix] = useState<Fix | null>(null), [panel, setPanel] = useState(false), [room, setRoom] = useState(height - top), [bar, setBar] = useState(190), [folds, setFolds] = useState<Record<string, number>>({}), [need, setNeed] = useState(0), scroll = useRef<ScrollView>(null);
+  const paceStart = useRef(() => {}), coach = useLiveCoach({ log: now && !t.resting && !t.paused ? () => t.log() : undefined, ready: t.resting ? t.rest.skip : undefined, pace: now && !t.resting && slowFor(now.id) && t.draft.reps ? () => paceStart.current() : undefined });
+  const pace = usePace(t.resting || t.timed ? undefined : now?.id, t.draft.reps, `${now?.key}-${live.set}`, t.paused, coach); paceStart.current = pace.start; useHoldCalls(t.hold.on, t.hold.left, t.draft.secs ?? 0, coach);
   const at = look ?? live.at, count = live.moves.length;
   useEffect(() => { setLook(null); setFix(null); setPanel(false); }, [live.at, live.set]);
   useEffect(() => { if (ask?.kind === 'change') setPanel(true); else if (ask?.kind !== 'pause') return; else t.pause(); send(null); }, [ask, send]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The open row takes what the folded lines leave. On a small phone it takes nearly all of it, and the others are a short scroll away.
-  const tall = (key: string) => folds[key] ?? sizes.fold, others = live.moves.reduce((n, m, i) => n + (i === at ? 0 : tall(m.key)), 0), space0 = room - bar, high = Math.round(at >= count ? 0 : Math.max(space0 - others - space.s12, small && roomy ? sizes.openTall : Math.min(space0 - (small ? sizes.peek : sizes.fold), roomy ? 620 : 300)));
-  const above = live.moves.slice(0, at).reduce((n, m) => n + tall(m.key), 0), fits = others + high <= space0;
+  // The open row takes what its words need, and the folded lines share what is left. On a small phone it takes nearly all of the
+  // page, and the others are a short scroll away.
+  const plain = (key: string) => folds[key] ?? sizes.fold, others = live.moves.reduce((n, m, i) => n + (i === at ? 0 : plain(m.key)), 0), space0 = room - bar, free = space0 - others - space.s12, least = Math.min(space0 - (small ? (roomy ? 0 : sizes.peek) : sizes.fold), roomy || small ? sizes.openTall : sizes.openLeast);
+  const high = Math.round(at >= count ? 0 : free > least && need ? Math.min(free, Math.max(need, least)) : Math.max(free, least)), extra = count > 1 && at < count && !roomy ? Math.floor(Math.min(sizes.foldMore, Math.max(0, free - high) / (count - 1))) : 0, tall = (key: string) => plain(key) + extra;
+  const above = live.moves.slice(0, at).reduce((n, m) => n + tall(m.key), 0), fits = others + extra * (count - 1) + high <= space0;
   useEffect(() => { scroll.current?.scrollTo({ y: fits ? 0 : Math.max(0, above - space.s4), animated: true }); }, [above, fits]);
   const pick = (m: PlannedMove, i: number) => { const done = live.done[m.key] ?? []; if (fix?.key === m.key && fix.i === i) { setFix(null); return; } if (i === live.set && live.moves[live.at]?.key === m.key && i >= done.length) { setFix(null); return; } setFix({ key: m.key, i, draft: { ...(done[i] ?? m.sets[i]) } }); };
   const keep = () => { if (!fix) return; const m = live.moves.find((x) => x.key === fix.key)!; change(`${nameOf(m.id)}, set ${fix.i + 1}: ${saySet(fix.draft, m.id, s.profile.units)}.`, (f) => liveSet(f, fix.key, fix.i, fix.draft)); setFix(null); };
@@ -38,12 +44,12 @@ export function Live() {
     <ScrollView ref={scroll} testID="workout-scroll" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: top }} contentContainerStyle={{ paddingTop: space.s4, paddingBottom: bar + space.s8 }}>
       {live.moves.map((m, i) => { const on = i === at, done = live.done[m.key] ?? [], full = done.length >= m.sets.length, sets = m.sets.map((x, n) => (fix?.key === m.key && fix.i === n ? fix.draft : done[n] ?? x)), kind = (n: number): Kind => (fix?.key === m.key && fix.i === n ? 'picked' : n < done.length ? 'done' : i === live.at && n === live.set ? 'now' : 'plan');
         return <View key={m.key} testID={`live-${m.id}`}>
-          <Unfold open={!on}><View onLayout={(e) => { const { height: h } = e.nativeEvent.layout; if (h && folds[m.key] !== h) setFolds((was) => ({ ...was, [m.key]: h })); }}><Folded m={m} sets={sets} kind={kind} full={full} onPress={() => { setFix(null); setPanel(false); if (full) setLook(i); else if (i === live.at) setLook(null); else t.goTo(i); }} /></View></Unfold>
-          <Unfold open={on} to={high}><Open m={m} t={t} sets={sets} kind={kind} doing={i === live.at} panel={panel} onPanel={setPanel} onPick={(n) => pick(m, n)} onBack={() => setLook(null)} /></Unfold>
+          <Unfold open={!on}><View onLayout={(e) => { const { height: h } = e.nativeEvent.layout; const own = h - extra; if (h && Math.abs((folds[m.key] ?? 0) - own) > 1) setFolds((was) => ({ ...was, [m.key]: own })); }}><Folded extra={extra} m={m} sets={sets} kind={kind} full={full} onPress={() => { setFix(null); setPanel(false); if (full) setLook(i); else if (i === live.at) setLook(null); else t.goTo(i); }} /></View></Unfold>
+          <Unfold open={on} to={high}><Open m={m} t={t} sets={sets} kind={kind} doing={i === live.at} coach={coach} pace={pace} panel={panel} onNeed={setNeed} onPanel={setPanel} onPick={(n) => pick(m, n)} onBack={() => setLook(null)} /></Unfold>
         </View>; })}
       {at >= count ? <Arrive rise={12} style={styles.all}><Big as={sizes.menu} accessibilityRole="header">Every set is done</Big><Txt tone="soft">Tap a movement to check it or correct a set.</Txt></Arrive> : null}
     </ScrollView>
-    <View style={styles.bar}><Bar onTall={setBar}>{t.paused ? <Paused t={t} onWrong={() => { t.resume(); setPanel(true); }} /> : fix ? <Fixing fix={fix} m={live.moves.find((x) => x.key === fix.key)!} onDraft={(draft) => setFix({ ...fix, draft })} onKeep={keep} onDrop={() => setFix(null)} done={fix.i < (live.done[fix.key]?.length ?? 0)} /> : <Logging t={t} look={look !== null} onBack={() => setLook(null)} />}</Bar></View>
+    <View style={styles.bar}><Bar onTall={setBar} over={t.paused || s.nav.coach ? null : <CoachStrip coach={coach} />}>{t.paused ? <Paused t={t} onWrong={() => { t.resume(); setPanel(true); }} /> : fix ? <Fixing fix={fix} m={live.moves.find((x) => x.key === fix.key)!} onDraft={(draft) => setFix({ ...fix, draft })} onKeep={keep} onDrop={() => setFix(null)} done={fix.i < (live.done[fix.key]?.length ?? 0)} /> : <Logging t={t} look={look !== null} onBack={() => setLook(null)} />}</Bar></View>
   </View>;
 }
 
@@ -58,23 +64,22 @@ function Level({ t, floor }: { t: Training; /** It rises from the top of the bar
 }
 
 /** A movement that isn't being done now: one line, with every set still in view. */
-function Folded({ m, sets, kind, full, onPress }: { m: PlannedMove; sets: readonly SetGoal[]; kind: (i: number) => Kind; full: boolean; onPress: () => void }) {
+function Folded({ m, sets, kind, full, extra, onPress }: { /** Height to spare. */ extra: number; m: PlannedMove; sets: readonly SetGoal[]; kind: (i: number) => Kind; full: boolean; onPress: () => void }) {
   const styles = useStyles(), { s } = useForm(), { narrow, roomy } = useLook(), name = nameOf(m.id);
-  return <Tap testID={`fold-${m.id}`} label={`${name}. ${full ? 'Done. Look at it' : 'Do this now'}. ${sets.map((x, i) => `Set ${i + 1}, ${saySet(x, m.id, s.profile.units)}${kind(i) === 'done' ? ', done' : ''}`).join('. ')}`} onPress={onPress} style={styles.fold}>
+  return <Tap testID={`fold-${m.id}`} label={`${name}. ${full ? 'Done. Look at it' : 'Do this now'}. ${sets.map((x, i) => `Set ${i + 1}, ${saySet(x, m.id, s.profile.units)}${kind(i) === 'done' ? ', done' : ''}`).join('. ')}`} onPress={onPress} style={[styles.fold, extra ? { minHeight: sizes.fold + extra } : null]}>
     {narrow || roomy ? null : <Pic id={m.id} box={sizes.foldPic} plain start />}<Txt role="bodyStrong" style={styles.foldName}>{name}</Txt><Marks sets={sets} kind={kind} /></Tap>;
 }
 const Marks = ({ sets, kind }: { sets: readonly SetGoal[]; kind: (i: number) => Kind }) => <Sets id="" sets={sets.map((x) => ({ ...x, load: null }))} kinds={kind} box="small" />;
 
 /** The movement being done, or one someone went back to look at. */
-function Open({ m, t, sets, kind, doing, panel, onPanel, onPick, onBack }: { m: PlannedMove; t: Training; sets: readonly SetGoal[]; kind: (i: number) => Kind; doing: boolean; panel: boolean; onPanel: (on: boolean) => void; onPick: (i: number) => void; onBack: () => void }) {
-  const styles = useStyles(), note = each(m.id), { short, roomy } = useLook(), [large, setLarge] = useState(false);
-  const first = short && roomy && doing && t.resting && !panel;
-  return <View style={styles.open}>
+function Open({ m, t, sets, kind, doing, panel, onPanel, onPick, onBack, onNeed, coach, pace }: { coach: LiveCoach; pace: Pace; /** Tells how tall it would like to be. */ onNeed: (height: number) => void; m: PlannedMove; t: Training; sets: readonly SetGoal[]; kind: (i: number) => Kind; doing: boolean; panel: boolean; onPanel: (on: boolean) => void; onPick: (i: number) => void; onBack: () => void }) {
+  const styles = useStyles(), note = each(m.id), { short, roomy } = useLook(), tight = short && roomy, fixed = useRef(0), first = tight && doing && t.resting && !panel;
+  return <View style={styles.open}><View style={styles.fixed} onLayout={(e) => { fixed.current = e.nativeEvent.layout.height; }}>
     {first ? <Resting t={t} /> : null}
-    <View style={styles.head}><View style={styles.title}><Big as={sizes.lead} cap={1.3} accessibilityRole="header">{nameOf(m.id)}</Big>{note ? <Txt tone="soft">{note}</Txt> : null}</View><Steady to={1.2}>{doing ? <Act testID="change" label={panel ? 'Close' : 'Change'} on={panel} spoken={`Change ${nameOf(m.id)}`} onPress={() => onPanel(!panel)} /> : <Act label="Back to now" onPress={onBack} />}</Steady></View>
-    <Sets id={m.id} sets={sets} kinds={kind} box="large" find={m.find} onPick={onPick} testID={`set-${m.id}`} />
-    {panel && doing ? <Changes m={m} t={t} onDone={() => onPanel(false)} /> : <>{doing && t.resting && !first ? <Resting t={t} /> : null}<Showing key={m.key} id={m.id} moveKey={m.key} held={t.held || t.paused || t.resting || !doing} playing={!t.held && !t.paused} resting={t.resting} onLarge={setLarge} /></>}
-    {(panel && doing) || large || short || roomy ? null : <View style={styles.last}><Last id={m.id} /></View>}
+    <View style={styles.head}><View style={styles.title}><Big as={sizes.lead} cap={1.3} accessibilityRole="header">{nameOf(m.id)}</Big>{note ? <Txt tone="soft">{note}</Txt> : null}</View><Steady to={1.2}>{doing ? <Act testID="change" icon={tight ? (panel ? 'x' : 'repeat') : undefined} bare={tight} label={panel ? 'Close' : 'Change'} on={panel} spoken={`Change ${nameOf(m.id)}`} onPress={() => onPanel(!panel)} /> : <Act label="Back to now" onPress={onBack} />}</Steady></View>
+    <Sets id={m.id} sets={sets} kinds={kind} box={tight ? 'tight' : 'large'} find={m.find} onPick={onPick} testID={`set-${m.id}`} />
+    {(panel && doing) || first ? null : doing && t.resting ? <Resting t={t} /> : doing && t.hold.on ? <Call testID="hold-call" word="Hold" clock={`${t.hold.left}`} sub={t.hold.left <= 5 ? 'Nearly there' : 'seconds left'} /> : doing && pace.on ? <Call testID="pace-call" word="" clock={pace.words} sub={pace.sub} end={{ label: 'Stop', go: pace.stop }} /> : null}</View>
+    {panel && doing ? <Changes m={m} t={t} pace={pace} onDone={() => onPanel(false)} /> : <Showing key={m.key} id={m.id} moveKey={m.key} held={t.held || t.paused || t.resting || !doing} playing={!t.held && !t.paused} resting={t.resting} coach={doing ? coach : undefined} onNeed={(mine) => { if (fixed.current) onNeed(Math.round(fixed.current + mine + space.s32)); }} />}
   </View>;
 }
 function Resting({ t }: { t: Training }) {
@@ -82,42 +87,47 @@ function Resting({ t }: { t: Training }) {
   return <View style={styles.resting}><View style={styles.restWords}><Txt role="bodyStrong" tone="action">Rest</Txt><Big as={sizes.clock} cap={1.3} digits testID="rest-clock" accessibilityLabel={`${Math.ceil(t.rest.left / 1000)} seconds left`}>{t.rest.words}</Big></View><View style={styles.grow}><Steady to={1.2}><Txt tone="soft">{live?.set === 0 ? 'Then this one' : `Then set ${(live?.set ?? 0) + 1}`}</Txt></Steady></View></View>;
 }
 
+const miniOf = (short: boolean, roomy: boolean, resting: boolean) => (short ? (roomy ? sizes.miniTight : resting ? sizes.miniRest : sizes.miniShort) : sizes.miniEdit);
 /** The person large, twice through; then the cues, with the person small at the top left. Tapping either one brings it forward. */
-function Showing({ id, moveKey, held, playing, resting, onLarge }: { id: string; moveKey: string; held: boolean; playing: boolean; resting: boolean; onLarge: (large: boolean) => void }) {
-  const { s } = useForm(), styles = useStyles(), { calm, short, roomy } = useLook(), turns = useTurns(id, moveKey, held), big = turns.person, [edit, setEdit] = useState(false), [box, setBox] = useState<{ w: number; h: number } | null>(null), [at] = useState(() => new Animated.Value(big ? 0 : 1));
+function Showing({ id, moveKey, held, playing, resting, onNeed, coach }: { coach?: LiveCoach; id: string; moveKey: string; held: boolean; playing: boolean; resting: boolean; onNeed: (mine: number) => void }) {
+  const { s } = useForm(), styles = useStyles(), { calm, short, roomy, narrow } = useLook(), turns = useTurns(id, moveKey, held), big = turns.person, [edit, setEdit] = useState(false), [box, setBox] = useState<{ w: number; h: number } | null>(null), [at] = useState(() => new Animated.Value(big ? 0 : 1));
   useEffect(() => { const run = Animated.timing(at, { toValue: big ? 0 : 1, duration: calm ? motion.quick : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, big, calm]);
-  useEffect(() => { onLarge(big); return () => onLarge(false); }, [big, onLarge]);
-  const cues = cuesFor(s, id).filter((x) => !x.hidden), help = helpFor(s, id), mini = short ? (resting ? sizes.miniRest : sizes.miniShort) : sizes.mini, side = box ? Math.max(mini, Math.min(box.w, box.h * sizes.grow)) : 0, rise = box ? Math.min(0, box.h - side) : 0, to = (x: number) => at.interpolate({ inputRange: [0, 1], outputRange: [0, x] });
+  const cues = cuesFor(s, id).filter((x) => !x.hidden), help = helpFor(s, id), mini = miniOf(short, roomy, resting), side = box ? Math.max(mini, Math.min(box.w, box.h * sizes.grow)) : 0, rise = box ? Math.min(0, box.h - side) : 0, to = (x: number) => at.interpolate({ inputRange: [0, 1], outputRange: [0, x] });
   // With less motion the person fades between the two places instead of travelling.
   const travel = box ? { transform: [{ translateX: to(mini / 2 - box.w / 2) }, { translateY: to(mini / 2 - side / 2 - rise) }, { scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, side ? mini / side : 1] }) }], ...(calm && { opacity: at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) }) } : null;
-  const [lead, ...rest] = cues, column = short || roomy, beside = column ? cues : lead ? [lead, ...rest.slice(0, 1)] : [], under = column ? [] : rest.slice(1);
+  const near = roomy || narrow ? cues.length : 2, beside = cues.slice(0, near), under = cues.slice(near);
   // When the cues are longer than their place, an arrow under the person says so and leads on.
-  const list = useRef<ScrollView>(null), tall = useRef({ all: 0, seen: 0, y: 0 }), [more, setMore] = useState(false), look = (next: Partial<typeof tall.current>) => { Object.assign(tall.current, next); const { all, seen, y } = tall.current; setMore(seen > 0 && all - seen - y > space.s14); };
-  const extra = <>{column ? <Last id={id} /> : null}{resting && !short ? null : <Link testID="edit-cues" label="Edit cues" onPress={() => setEdit(true)} />}</>;
+  const list = useRef<ScrollView>(null), tall = useRef({ all: 0, seen: 0, y: 0 }), [more, setMore] = useState(false), look = (next: Partial<typeof tall.current>) => { Object.assign(tall.current, next); const { all, seen, y } = tall.current; setMore(seen > 0 && all - seen - y > space.s14); if (all) onNeed(all); };
+  // While Coach goes through it, its cue is lit and comes into view.
+  const walk = coach?.walk?.id === id ? coach.walk : null, lit = walk?.cue, places = useRef<Record<string, number>>({}); useEffect(() => { if (lit && places.current[lit] !== undefined) list.current?.scrollTo({ y: Math.max(0, places.current[lit] - space.s8), animated: !calm }); }, [lit, calm]);
+  const { showCues } = turns; useEffect(() => { if (walk && !walk.step) showCues(); }, [walk?.step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const line = (x: (typeof cues)[number], i: number) => <View key={x.text} onLayout={(e) => { places.current[x.text] = e.nativeEvent.layout.y + (i >= near ? mini : 0); }}><CueLine text={x.text} dim={!!lit && lit !== x.text} onPress={() => setEdit(true)} /></View>, talk = !!coach?.canWalk(id) && !walk;
   return <View style={styles.showing} testID={big ? 'person-large' : 'cues-large'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox((was) => (was?.w === w && was.h === h ? was : { w, h })); }}>
     <Animated.View pointerEvents={big ? 'none' : 'auto'} aria-hidden={big} accessibilityElementsHidden={big} style={[styles.fill, { opacity: at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }) }]}>
       <ScrollView ref={list} testID="cue-list" scrollEventThrottle={32} onContentSizeChange={(_, h) => look({ all: h })} onLayout={(e) => look({ seen: e.nativeEvent.layout.height })} onScroll={(e) => look({ y: e.nativeEvent.contentOffset.y })} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cues}>
         {edit ? <View style={styles.beside}><EditCues id={id} onDone={() => setEdit(false)} /></View> : <>
-          <View style={[styles.beside, { minHeight: mini }]}>{beside.map((x) => <CueLine key={x.text} text={x.text} onPress={() => setEdit(true)} />)}{cues.length ? null : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}{column ? extra : null}</View>
-          {under.map((x) => <CueLine key={x.text} text={x.text} onPress={() => setEdit(true)} />)}{help ? <Txt role="bodyStrong" tone="care">{help}</Txt> : null}
-          {column ? null : extra}</>}
+          <View style={[styles.beside, { marginLeft: mini + (narrow ? space.s12 : space.s16), minHeight: mini + sizes.underPic }]}>{beside.map(line)}{cues.length ? null : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}</View>
+          {under.map((x, i) => line(x, near + i))}{help ? <Txt role="bodyStrong" tone="care">{help}</Txt> : null}
+          {talk ? <Tap testID="walk" label="Coach, talk me through it" onPress={() => coach?.startWalk(id)} style={styles.walk}><Icon name="message-circle" tone="action" box={size.iconSmall} /><Txt role="bodyStrong" tone="action">Talk me through it</Txt></Tap> : null}
+          {s.prefs.hide.includes('set-by-set') ? null : <Last id={id} />}</>}
       </ScrollView>
-      {column && more && !edit ? <Tap testID="more-cues" label="More cues" onPress={() => list.current?.scrollTo({ y: tall.current.y + tall.current.seen * 0.7, animated: !calm })} style={styles.moreCues}><Icon name="chevron-down" tone="action" /></Tap> : null}
     </Animated.View>
+    {big || edit ? null : <Tap testID={more ? 'more-cues' : 'edit-cues'} label={more ? 'More cues' : 'Edit cues'} onPress={() => (more ? list.current?.scrollTo({ y: tall.current.y + tall.current.seen * 0.7, animated: !calm }) : setEdit(true))} style={[styles.under, { top: mini, width: mini + space.s8 }]}><Steady to={1}><Txt role="meta" tone="action" numberOfLines={1}>{more ? 'More' : 'Edit cues'}</Txt></Steady>{more ? <Icon name="chevron-down" tone="action" box={size.iconSmall} /> : null}</Tap>}
     {box ? <Animated.View pointerEvents="box-none" style={[styles.person, { left: (box.w - side) / 2, top: rise, width: side, height: side }, travel]}><Pressable testID="person" accessibilityRole="button" accessibilityLabel={big ? `${nameOf(id)}. Show the cues` : `Show ${nameOf(id)} large`} onPress={big ? turns.showCues : turns.showPerson} style={styles.fill}><View pointerEvents="none" style={styles.fill}><Person id={id} playing={playing} /></View></Pressable></Animated.View> : null}
     {big ? <Tap testID="peek" label={`Cues. ${cues[0]?.text ?? ''}`} onPress={turns.showCues} style={styles.peek}><Txt role="bodyStrong">Cues</Txt><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap> : null}
   </View>;
 }
 
 /** Everything that can change about the movement being done, in the same place as its cues. */
-function Changes({ m, t, onDone }: { m: PlannedMove; t: Training; onDone: () => void }) {
+function Changes({ m, t, pace, onDone }: { pace: Pace; m: PlannedMove; t: Training; onDone: () => void }) {
   const { s, change } = useForm(), open = useOpen(), styles = useStyles(), [swap, setSwap] = useState(false), name = nameOf(m.id), live = t.live!, taken = live.moves.map((x) => x.id), act = (words: string, make: Parameters<typeof change>[1]) => { onDone(); change(words, make); };
   const line = (id: string, icon: Parameters<typeof Icon>[0]['name'], title: string, sub: string, go: () => void, tone?: 'stop') => <Tap key={id} testID={id} label={`${title}. ${sub}`} onPress={go} style={styles.choice}><Icon name={icon} tone={tone ?? 'action'} /><View style={styles.grow}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View></Tap>;
   return <ScrollView testID="change-open" style={styles.showing} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-    {swap ? <><Finder label={`Instead of ${name}`} offers={near(s, m.id, taken)} taken={taken} onPick={(id) => act(`${nameOf(id)} instead of ${name}.`, (f) => swapNow(f, id))} /><Link label={`Keep ${name}`} onPress={() => setSwap(false)} /></> : <>
+    {swap ? <><Finder onAll={() => open('library', { to: 'live' })} label={`Instead of ${name}`} offers={near(s, m.id, taken)} taken={taken} onPick={(id) => act(`${nameOf(id)} instead of ${name}.`, (f) => swapNow(f, id))} /><Link label={`Keep ${name}`} onPress={() => setSwap(false)} /></> : <>
       {live.draft.load ? line('lighter', 'weight', '5 lb lighter', `Now ${sayLoad(live.draft, m.id, s.profile.units)}`, () => act(`${name} is lighter now.`, (f) => lighterNow(f))) : null}
       {line('swap', 'repeat', 'Swap it', 'For one that works the same part', () => setSwap(true))}
       {line('hurts', 'shield-check', 'Something hurts', 'Stop first. We’ll help you decide.', () => open('sore', { from: 'workout', id: m.id }), 'stop')}
+      {pace.can && !t.resting ? line('pace', 'timer', 'Count slow reps with me', 'Three seconds down, two up', () => { onDone(); pace.start(); }) : null}
       <View style={styles.setCount}>{m.sets.length > 1 || live.set ? <Act testID="fewer" icon="minus" label="One set fewer" onPress={() => act('One set fewer.', fewerNow)} /> : null}{m.sets.length < MOST ? <Act testID="more" icon="plus" label="One more set" onPress={() => act('One more set.', moreNow)} /> : null}</View>
       <View style={styles.setCount}><Act testID="skip" icon="chevrons-right" label="Leave it out" spoken={`Leave ${name} out today`} onPress={() => act(`${name} is out for today.`, skipMove)} /><Act testID="about" icon="person-standing" label="How to do it" onPress={() => open('movement', { id: m.id })} /></View></>}
   </ScrollView>;
@@ -152,13 +162,13 @@ function Paused({ t, onWrong }: { t: Training; onWrong: () => void }) {
   </View>;
 }
 const useStyles = makeStyles(({ c, short, roomy, narrow }) => {
-  const mini = short ? sizes.miniShort : sizes.mini;
+  const tight = short && roomy;
   return {
     all: { paddingHorizontal: size.gutter, paddingTop: space.s24, gap: space.s4 }, page: { flex: 1, backgroundColor: c.panel }, grow: { flex: 1, minWidth: 0 }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, level: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: wash.leaf }, bar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
     fold: { minHeight: sizes.fold, paddingHorizontal: size.gutter, paddingVertical: space.s4, flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: roomy ? space.s4 : space.s12 }, foldName: roomy ? {} : { flex: 1, minWidth: 0 },
-    open: { flex: 1, paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s12, paddingBottom: space.s8, gap: short ? space.s8 : space.s12 }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, title: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s8 },
-    moreCues: { position: 'absolute', left: (mini - size.target) / 2, bottom: 0, width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, showing: { flex: 1, minHeight: mini }, person: { position: 'absolute' }, cues: { gap: short ? space.s8 : space.s12, paddingBottom: space.s8 }, beside: { marginLeft: mini + (narrow ? space.s12 : space.s16), gap: short ? space.s8 : space.s12 }, peek: { position: 'absolute', right: 0, top: 0, minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s4 },
-    last: { ...sizes.lastLine, justifyContent: 'center' }, resting: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, restWords: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 },
+    walk: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall, marginVertical: -space.s4 }, fixed: { gap: tight ? space.s4 : short ? space.s8 : space.s12 }, open: { flex: 1, paddingHorizontal: size.gutter, paddingTop: short ? space.s4 : space.s12, paddingBottom: short ? 0 : space.s8, gap: tight ? space.s4 : short ? space.s8 : space.s12 }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, title: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s8 },
+    showing: { flex: 1, minHeight: sizes.miniShort }, person: { position: 'absolute' }, cues: { gap: space.s8, paddingBottom: space.s4 }, beside: { gap: short && roomy ? space.s4 : space.s8 }, under: { position: 'absolute', left: 0, minHeight: size.buttonSmall, flexDirection: 'row', alignItems: 'center', gap: space.s4 }, peek: { position: 'absolute', right: 0, top: 0, minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s4 },
+    resting: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, restWords: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 },
     choice: { flexDirection: 'row', alignItems: 'center', gap: space.s14, minHeight: size.target, paddingVertical: space.s4 }, setCount: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8, paddingVertical: space.s4 }, buttons: { flexDirection: 'row', gap: space.s12 }, paused: { gap: space.s12 },
   };
 });

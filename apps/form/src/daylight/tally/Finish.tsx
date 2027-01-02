@@ -19,7 +19,7 @@ const feels = [{ id: 'easy', label: 'Easy' }, { id: 'right', label: 'Just right'
 export function Finish() {
   const { s, set, home } = useForm(), open = useOpen(), styles = useStyles(), { top } = useSpot(), { calm, narrow } = useLook(), [bar, setBar] = useState(140), [level] = useState(() => new Animated.Value(calm ? 1 : 0)), x = s.sessions[0];
   useEffect(() => { if (calm) return undefined; const run = Animated.timing(level, { toValue: 1, duration: motion.move * 2, easing: Easing.out(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [level, calm]);
-  if (!x) return <View style={styles.page} />;
+  if (!x) return <View testID="finish" style={[styles.page, { paddingTop: top + space.s8, paddingHorizontal: gutter, gap: space.s16 }]}><Big as={sizes.menu} accessibilityRole="header">Nothing is finished yet</Big><Txt tone="soft">Your first workout will fill this page.</Txt><Button kind="quiet" testID="finish-done" label="Go to Today" onPress={() => home('today')} /></View>;
   const lb = totalLifted(x.moves), sets = countSets(x.moves), best = heaviest(x.moves), units = s.profile.units, planned = s.workouts.filter((w) => weekOf(TODAY).includes(w.date)), finished = planned.filter((w) => w.done).length, next = nextWorkout(s); let before = 0;
   return <View testID="finish" style={styles.page}>
     <Animated.View aria-hidden style={[styles.level, { height: level.interpolate({ inputRange: [0, 1], outputRange: ['40%', '100%'] }) }]} />
@@ -54,7 +54,7 @@ export const workoutStates: Record<string, (f: Facts) => Facts> = {
   late: (f) => { const x = SEEN(logged(f, 4)); return { ...x, live: { ...x.live!, restEnds: now() + 30_000 } }; },
   paused: (f) => { const x = SEEN(endRest(logged(f, 4))); return { ...x, live: { ...x.live!, pausedAt: now() } }; },
 };
-export const finishStates: Record<string, (f: Facts) => Facts> = { start: (f) => finishWorkout(long(logged(f, 40)), now()), early: (f) => finishWorkout(logged(f, 4), now()) };
+export const finishStates: Record<string, (f: Facts) => Facts> = { start: (f) => finishWorkout(long(logged(f, 40)), now()), early: (f) => finishWorkout(logged(f, 4), now()), none: (f) => ({ ...f, live: null, sessions: [] }) };
 const useStyles = makeStyles(({ c }) => ({
   page: { flex: 1, backgroundColor: c.panel }, level: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: wash.leaf }, main: { paddingHorizontal: gutter, paddingTop: space.s8, gap: space.s24 }, total: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: space.s8, paddingVertical: space.s4 },
   moves: { gap: space.s16 }, move: { gap: space.s8 }, name: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.s8 }, bar: { position: 'absolute', left: 0, right: 0, bottom: 0 }, beside: { flexDirection: 'row', gap: space.s12 },
