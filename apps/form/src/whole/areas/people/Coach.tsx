@@ -21,7 +21,7 @@ import { sizes } from './tokens';
 type Link = NonNullable<Answer['links']>[number];
 type Turn = { said?: string; a: Answer; context?: string; changed?: Changed | null; undone?: boolean };
 /** A warning, or an answer with a way to get help in it. On a small phone, or with the largest text, it gets the whole panel, so the way is in sight. */
-const helps = (a: Answer) => !!a.stop || !!a.links?.some((x) => x.stop);
+const helps = (a: Answer) => !!a.stop || !!a.asks || !!a.links?.some((x) => x.stop);
 /** The talk so far, kept while the app is open. It is not one of the facts, so Undo never takes back what was said. */
 const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
@@ -49,6 +49,7 @@ export function Coach() {
   const tight = high && short, newest = turns.at(-1)!, earlier = turns.slice(0, -1).some((t) => t.said) ? <Button small kind="plain" icon={all ? 'chevron-down' : 'chevron-up'} testID="coach-earlier" label={all ? 'Hide earlier' : 'Earlier'} onPress={() => setAll(!all)} style={styles.earlier} /> : null;
   // The largest text leaves no room for it after the words, so the way to get help takes the foot, and typing follows the answers.
   const pinned = short || roomy ? newest.a.links?.find((x) => x.stop) : undefined, composer = <Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} />;
+  /** With little room, the answers to a question about a sore leg stand at the foot, in view from the start. */ const replies = (short || roomy) && newest.a.asks ? newest.a.picks : undefined;
   const follow = (link: Link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); };
   const shown = all ? turns : turns.slice(-1), last = turns.length - 1, away = calm ? 0 : high ? -260 : 260, room = height - L.viewport.safeTop - L.viewport.safeBottom;
   return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} style={[styles.over, high && styles.overHigh]} accessibilityViewIsModal role="dialog" aria-modal aria-label="Coach">
@@ -62,12 +63,12 @@ export function Coach() {
             <View accessibilityLiveRegion="polite"><Said a={t.a} /></View>
             {t.changed ? <ChangedCard changed={t.changed} undone={t.undone} onUndo={now && canUndo && !t.undone ? putBack : undefined} /> : null}
             {t.a.logs?.map((x) => <LogCard key={`${x.name}-${x.date}`} {...x} />)}
-            {now ? <Ways a={t.undone ? opening(s, at) : t.a} onSay={say} without={pinned} onGo={follow} /> : null}
+            {now ? <Ways a={t.undone ? opening(s, at) : replies ? { ...t.a, picks: undefined } : t.a} onSay={say} without={pinned} onGo={follow} /> : null}
             {!all && (tight || (short && helps(t.a)) || !t.said) ? earlier : null}
           </Arrive>; })}
-          {pinned ? composer : null}
+          {pinned || replies ? composer : null}
         </ScrollView>
-        <View style={styles.foot}>{pinned ? <Button small kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View>
+        <View style={styles.foot}>{replies ? <View style={styles.replies}>{replies.map((x) => <Button key={x.say} small kind="quiet" label={x.label} onPress={() => say(x.say)} style={styles.reply} />)}</View> : pinned ? <Button small kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View>
       </>}
     </Animated.View>
   </KeyboardAvoidingView>;
@@ -101,5 +102,5 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   stop: { flexDirection: 'row', gap: space.s12, backgroundColor: c.stopSoft, borderRadius: size.card, padding: space.s16 }, see: { backgroundColor: c.careSoft },
   changed: { backgroundColor: c.stage, borderRadius: size.card, paddingVertical: space.s12, paddingHorizontal: space.s16, gap: space.s8 }, undone: { backgroundColor: c.quiet }, changedHead: { flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall }, light: { backgroundColor: c.panel }, changedName: { flexGrow: 1, flexShrink: 1, flexBasis: '70%' as const },
   change: { flexDirection: 'row', gap: space.s12, alignItems: 'baseline' as const }, changeTall: { flexDirection: 'column', gap: 0, alignItems: 'flex-start' as const }, values: { flex: roomy ? undefined : 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s8 }, was: { textDecorationLine: 'line-through' as const }, now: { flexShrink: 1 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, way: { maxWidth: '100%' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, way: { maxWidth: '100%' }, replies: { flexDirection: 'row', gap: space.s8 }, reply: { flexGrow: 1 },
 }));
