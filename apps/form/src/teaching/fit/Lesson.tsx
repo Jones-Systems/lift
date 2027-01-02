@@ -5,15 +5,17 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Curve, Fade, Glass, Ground } from '../../daylight/open/Mat';
 import { SAFE } from '../../daylight/open/tokens';
+import { wash } from '../../daylight/shared/tokens';
 import { lifeFor } from '../../daylight/shared/training/life';
 import { TODAY } from '../../whole/core/dates';
-import { nameOf } from '../../whole/core/facts';
+import { nameOf, pause } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { Arrive, Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { MuscleKey, StopLine } from '../base/parts';
+import { Veil } from '../base/Veil';
 import { useLessons, type NoteOf } from '../core/keep';
 import { cueFor, lessonOf } from '../core/lessons';
 import { sayNote, stopParts } from './looks';
@@ -24,14 +26,14 @@ import { k, sizes } from './tokens';
 
 type Scene = 'open' | 'step' | 'try' | 'ask' | 'end';
 export function Lesson({ p }: { p: Params }) {
-  const l = lessonOf(p.lesson), steps = l.steps.length, { s, go } = useForm(), { kept, finish, leaveAt, hurts, close } = useLessons(), { roomy, short, scale, width: w } = useLook(), { height } = useWindowDimensions(), { bottom } = useSpot(), styles = useStyles();
+  const l = lessonOf(p.lesson), steps = l.steps.length, { s, set, go } = useForm(), { kept, finish, leaveAt, hurts, close } = useLessons(), { c, palette, roomy, short, scale, width: w } = useLook(), { height } = useWindowDimensions(), { bottom } = useSpot(), styles = useStyles();
   const [move] = useState(() => (p.move && l.moves.includes(p.move) && cueFor(l, p.move) ? p.move : moveFor(s, l, movesOf(s)))), check = p.from === 'check', mid = p.from === 'set', left = kept.at?.id === l.id ? kept.at.step : 0;
   // 0 is the first screen, then one for each step, then your turn and the question.
   const [at, setAt] = useState(() => (p.scene === 'step' ? Math.min(steps, Number(p.step ?? 1)) : p.scene === 'try' ? steps + 1 : p.scene === 'ask' ? steps + 2 : Math.min(left, steps + 2))), [after, setAfter] = useState<'end' | null>(p.scene === 'end' ? p.scene : null);
   const [easy, setEasy] = useState(check && l.id === 'squat'), [said, setSaid] = useState<Omit<NoteOf, 'date' | 'lesson'>>({}), [room, setRoom] = useState(height - k.footHigh), [wordsHigh, setWordsHigh] = useState<number | null>(null), scroll = useRef<ScrollView>(null), pressed = useRef(0);
   const scene: Scene = after ?? (at === 0 ? 'open' : at <= steps ? 'step' : at === steps + 1 ? 'try' : 'ask'), first = scene === 'open' && !!l.stopFirst;
   const turn = (to: number) => { if (Date.now() - pressed.current < k.guard) return; pressed.current = Date.now(); setAt(to); scroll.current?.scrollTo({ y: 0, animated: false }); }, leave = () => { if (!after) leaveAt(l.id, at); close(); };
-  const done = (n: Omit<NoteOf, 'date' | 'lesson'>) => { setSaid(n); finish(l.id, n); setAfter('end'); }, hurt = () => { hurts(l.id); go('lesson-help', { lesson: l.id, hurt: '1' }); };
+  const done = (n: Omit<NoteOf, 'date' | 'lesson'>) => { setSaid(n); finish(l.id, n); setAfter('end'); }, hurt = () => { /* A workout under way waits too, so no rest runs out behind this. */ set((f) => pause(f, Date.now())); hurts(l.id); go('lesson-help', { lesson: l.id, hurt: '1' }); };
   const coming = nextTime(s, l), run = lookIn(s), onNow = coming?.today && !run?.over, flows = roomy || scale > k.flows, /* On a small phone or with large words, when to stop comes straight after what to do. */ soon = short || flows, now = at - 1;
 
   /* ---------------- who stands where ---------------- */
@@ -90,7 +92,7 @@ export function Lesson({ p }: { p: Params }) {
     <View pointerEvents="box-none" style={styles.grow} onLayout={(e) => setRoom(Math.round(e.nativeEvent.layout.height))}>
       {over ? <View pointerEvents="none" style={[styles.body, { paddingTop: headH }]}><Arrive rise={10} style={styles.openIn}>{words}</Arrive></View>
         : <ScrollView ref={scroll} testID="lesson-scroll" key={scene} style={scene === 'step' ? { marginTop: stepH } : scene === 'end' ? { maxHeight: room - endH } : null} onContentSizeChange={(_, h) => { if (scene === 'end') setWordsHigh(Math.round(h)); }} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.body, styles.in, scene === 'step' ? styles.stepIn : scene === 'ask' ? { paddingTop: headH + (short ? space.s8 : height * k.askDown) } : { paddingTop: headH }]}>{scene === 'step' ? words : <Arrive rise={10} style={styles.inside}>{words}</Arrive>}</ScrollView>}
-    </View>{comes}{bar}{feet}
+    </View>{comes}{scene === 'step' && near ? <Veil color={palette === 'day' ? wash.aquaDeep : c.stage} /> : null}{bar}{feet}
   </View>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({

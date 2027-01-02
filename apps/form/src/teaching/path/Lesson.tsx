@@ -13,6 +13,7 @@ import { Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { HURT, HURT_SHORT, MuscleKey, StopLine } from '../base/parts';
+import { Veil } from '../base/Veil';
 import { isDone, nextLesson, sayOften, useLessons } from '../core/keep';
 import { lessonOf } from '../core/lessons';
 import { Actor, keyOf, useActor, type Beat } from './Actor';
@@ -99,6 +100,7 @@ export function LessonPage({ p }: { p: Params }) {
     </View>
     {sheet > 0.01 ? <View pointerEvents="none" style={[styles.sheet, { top: sheetTop, transform: [{ translateY: (1 - sheet) * (height - sheetTop + open.curve) }] }]}><View style={styles.edge}><Curve /></View></View> : null}
     {on.two && !move ? on.two.map((x, n) => <View key={x.word} pointerEvents="none" style={[styles.two, { left: w * (n ? k.pairRight : k.pairLeft), top: roomy ? roomyFloorOf(height) + k.toes : room.head + (height - room.head - foot) * k.pairFloor + k.toes }]}><Txt role="bodyStrong" tone="action" maxFontSizeMultiplier={1.4} style={styles.middle}>{x.word}</Txt></View>) : null}
+    {on.lay === 'close' ? <Veil color={tint(on)} /> : null}
     <View pointerEvents="box-none" style={[styles.top, { top: spot.top - space.s4 }]}>
       <View accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${shown + 1} of ${stops.length}`} style={styles.bits}>{stops.map((x, n) => <View key={x.id} style={[styles.bit, n <= shown && styles.bitOn]} />)}</View>
       <View style={styles.glass}><IconButton icon="x" label={finished ? 'Close' : 'Leave. Your place is kept'} testID="lesson-close" bare onPress={finished ? close : leave} /></View>

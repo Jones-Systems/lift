@@ -127,14 +127,14 @@ export const words = {
 } satisfies Record<string, Words>;
 export type LessonId = keyof typeof words;
 
-export type HelpCard = { title: string; call911?: readonly string[]; emergency?: readonly string[]; today?: readonly string[]; soon?: readonly string[] };
-const line = 'The signs for this part go here.';
+export type HelpCard = { title: string; call911?: readonly string[]; emergency?: readonly string[]; medical?: readonly string[]; today?: readonly string[]; soon?: readonly string[]; /** Stands in for the signs still to come. It sits under no heading, so nothing there looks less urgent than it is. */ more?: string };
+const line = 'The signs for this part go here.', rest = 'More signs for this part go here.';
 /** Said on every help card, because each one is a stand-in. */
 export const helpDraft = 'This is a short draft list. It doesn’t cover every sign. If you’re worried, call 911 or get help now.';
 /** The app's own emergency words, unchanged. */
 const named = (...ids: readonly string[]) => ids.map((id) => signById(id)!.name);
 export const helpCards: Record<HelpId, HelpCard> = {
   everyone: { title: 'Stop and get help', call911: named(...wholeBody) },
-  fall: { title: 'After a fall', emergency: signById('fall')!.steps.slice(-1), today: [line] }, 'ankle-foot': { title: 'Ankle, calf and foot', today: [line], soon: [line] }, hip: { title: 'Hip', today: [line], soon: [line] }, knee: { title: 'Knee', today: [line], soon: [line] },
-  back: { title: 'Back', call911: named('saddle', 'bladder'), today: [line], soon: [line] }, 'shoulder-arm': { title: 'Shoulder and arm', today: [line], soon: [line] }, 'after-hard': { title: 'After hard exercise', today: [line] }, 'one-side': { title: 'One side weaker', call911: named('speech'), today: [line] },
+  fall: { title: 'After a fall', call911: signById('fall')!.steps.slice(-1), more: rest }, back: { title: 'Back', call911: named('saddle', 'bladder'), more: rest }, 'one-side': { title: 'One side weaker', call911: named('speech'), more: rest },
+  'ankle-foot': { title: 'Ankle, calf and foot', more: line }, hip: { title: 'Hip', more: line }, knee: { title: 'Knee', more: line }, 'shoulder-arm': { title: 'Shoulder and arm', more: line }, 'after-hard': { title: 'After hard exercise', more: line },
 };
