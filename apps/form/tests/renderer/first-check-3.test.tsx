@@ -91,7 +91,10 @@ describe('the way through', () => {
     await open('check-do', 'ready', { id: 'side', step: 'count' }); await press('hurts'); expect(has('where-other')).toBe(true); await press('step-back'); expect(has('start-count')).toBe(true); await press('skip'); expect(kept().said.side).toEqual({ state: 'skipped' });
   });
   test('a height comes before the picture', async () => { await open('check-scan', 'done'); await through('scan-yes', 'tall-up', 'scan-wall', 'marked-next', 'scan-take'); expect(kept().more).toMatchObject({ tall: 68, marked: 67, scan: 'found' }); });
-  test('the muscles at work are named in words too', async () => { await open('check-do', 'ready', { id: 'pushup' }); expect(screen.getByText('Works: chest')).toBeTruthy(); expect(screen.getByText('Helping: back arms and shoulders')).toBeTruthy(); });
+  test('the muscles at work are named while someone moves, and never on the map or with an answer', async () => {
+    for (const step of ['about', 'how', 'try']) { await open('check-do', 'ready', { id: 'pushup', step }); expect(has('muscles')).toBe(true); await cleanup(); }
+    await open('check-do', 'ready', { id: 'pushup', step: 'answer' }); expect(has('muscles')).toBe(false); await cleanup(); await open('check-map', 'part'); expect(has('muscles')).toBe(false);
+  });
   test('the standing person works no muscle, so none is colored', () => { expect(movementById[STANDS].main).toEqual([]); expect(movementById[STANDS].also).toEqual([]); });
   test('someone not steady is never asked to stand on one leg', async () => {
     await open('check-before', 'start', { step: 'steady' }); await through('steady-yes', 'before-go', 'place-balance'); expect(has('place-again')).toBe(false); expect(has('check-do')).toBe(false);

@@ -5,7 +5,7 @@ export const k = {
   /** The map never gets lower than this; the page scrolls instead. */ mapLeast: 430, mapLeastShort: 372, mapRoomy: 300, startRoomy: 150,
   dot: 5, dotOpen: 4.5, ring: 9, line: 1.5, halo: 20, /** Half of what a finger may miss. */ reach: 24,
   /** Closer to one place. */ near: 1.85, nearAt: 0.5, closeUp: 26, closeTop: 116, zoom: 460, zoomOut: 380, pop: 620,
-  /** The most of the screen the panel takes. */ panel: 0.65, panelTall: 0.58, panelShort: 0.7, panelRoomy: 0.68, /** The person's least share of a check. */ stageLeast: 90, stageRoomy: 150,
+  /** The most of the screen the panel takes. */ panel: 0.69, panelTall: 0.58, panelShort: 0.7, panelRoomy: 0.68, /** The person's least share of a check. */ stageLeast: 90, stageRoomy: 150,
   /** Headings to read from across the room. */ far: 46, farNarrow: 38, farLine: 1.06, farMost: 1.25, digits: 168, digitsShort: 124, digitsLine: 1.02, digitsMost: 1.1,
   /** The plan change: the person beside their movements. */ beside: 122, besideNarrow: 84, besideBox: 300, besideHigh: 620, besideTurn: 24, besideShift: 8, rowGap: 28, bend: 26,
   dash: '2.4 2.3', ready: 5, tick: 100, glide: 24, drag: 0.7, quarter: 180,
@@ -13,7 +13,7 @@ export const k = {
 } as const;
 export const sizes = {
   well: { borderRadius: 30, padding: 3 },
-  key: { width: 10, height: 10, borderRadius: 5 }, held: { width: 60, height: 60, borderRadius: 30 },
+  held: { width: 60, height: 60, borderRadius: 30 },
   handle: { width: 36, height: 5, borderRadius: 3, marginTop: 8, marginBottom: 2 }, panel: { borderTopLeftRadius: 32, borderTopRightRadius: 32 },
   door: { borderRadius: 26, minHeight: 84 }, choice: { borderRadius: 24, minHeight: 56 }, stop: { minHeight: 104, borderRadius: 34 }, stopShort: { minHeight: 74 }, number: { width: 30, height: 30, borderRadius: 15 },
   camera: { width: 112, height: 148, borderRadius: 22, borderWidth: 3 }, cameraShort: { width: 84, height: 108, borderRadius: 18, borderWidth: 3 },
