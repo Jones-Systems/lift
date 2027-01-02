@@ -18,15 +18,15 @@ import { k, part, sizes, spot, type PartId } from './tokens';
 
 const share = (n: number, of: number) => Math.max(0, Math.min(1, n / Math.max(1, of)));
 /** One bar: done, then planned, then whatever is missing. */
-export function Bar({ id, done, planned = 0, of, tall }: { id: PartId | 'spot'; done: number; planned?: number; of: number; tall?: boolean }) {
+export function Bar({ id, done, planned = 0, of, tall, bare }: { /** Nothing was asked for, so no white track: white always means missed. */ bare?: boolean; id: PartId | 'spot'; done: number; planned?: number; of: number; tall?: boolean }) {
   const styles = useStyles(), { calm } = useLook(), [at] = useState(() => new Animated.Value(calm ? 1 : 0)), a = share(done, of), b = Math.min(1 - a, share(planned, of)), color = id === 'spot' ? spot : part[id];
   useEffect(() => { if (calm) { at.setValue(1); return undefined; } const run = Animated.timing(at, { toValue: 1, duration: k.grow, easing: Easing.out(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm]);
   const wide = (x: number) => at.interpolate({ inputRange: [0, 1], outputRange: ['0%', `${x * 100}%`] });
-  return <View aria-hidden style={[styles.rail, tall && sizes.barTall, { borderColor: color.full }]}><Animated.View style={[styles.fill, { backgroundColor: color.full, width: wide(a) }]} /><Animated.View style={[styles.coming, tall && sizes.comingTall, { backgroundColor: color.soft, borderColor: color.full, width: wide(b) }]} /></View>;
+  return <View aria-hidden style={[styles.rail, tall && sizes.barTall, { borderColor: color.full }, bare && styles.bare]}><Animated.View style={[styles.fill, { backgroundColor: color.full, width: wide(a) }, bare && styles.round]} /><Animated.View style={[styles.coming, tall && sizes.comingTall, { backgroundColor: color.soft, borderColor: color.full, width: wide(b) }]} /></View>;
 }
 /** A part in a line: its name, its bar, its number. */
-function Line({ id, done, planned, of, right, said, onPress, chosen, testID }: { id: PartId; done: number; planned?: number; of: number; right: string; said: string; onPress?: () => void; chosen?: boolean; testID?: string }) {
-  const styles = useStyles(), { roomy } = useLook(), name = <Txt role="bodyStrong" style={roomy ? undefined : styles.name}>{nameOfPart[id]}</Txt>, number = <Txt role="meta" digits style={roomy ? undefined : styles.count}>{right}</Txt>, bar = <View style={roomy ? undefined : styles.grow}><Bar id={id} done={done} planned={planned} of={of} /></View>;
+function Line({ bare, id, done, planned, of, right, said, onPress, chosen, testID }: { bare?: boolean; id: PartId; done: number; planned?: number; of: number; right: string; said: string; onPress?: () => void; chosen?: boolean; testID?: string }) {
+  const styles = useStyles(), { roomy } = useLook(), name = <Txt role="bodyStrong" style={roomy ? undefined : styles.name}>{nameOfPart[id]}</Txt>, number = <Txt role="meta" digits style={roomy ? undefined : styles.count}>{right}</Txt>, bar = <View style={roomy ? undefined : styles.grow}><Bar id={id} done={done} planned={planned} of={of} bare={bare} /></View>;
   const inner = roomy ? <><View style={styles.ends}>{name}{number}</View>{bar}</> : <>{name}{bar}{number}</>, look = [styles.line, roomy && styles.lineTall, chosen && styles.lineOn];
   return onPress ? <Tap testID={testID} label={said} chosen={chosen} onPress={onPress} style={look}>{inner}</Tap> : <View testID={testID} accessible accessibilityLabel={said} style={look}>{inner}</View>;
 }
@@ -36,7 +36,7 @@ export function WeekBars() {
   const { s, go } = useForm(), styles = useStyles(), list = useMemo(() => partsOf(s), [s]), top = Math.max(1, ...list.map((p) => p.done));
   return <Block testID="body-week" title="Sets this week" end={list.length ? <Button small kind="plain" label="Open" spoken="Open your week by body part" testID="open-body" onPress={() => go('week-body')} /> : undefined}>
     <Views draw={(x) => <Bar id="spot" done={x.done} planned={x.planned} of={x.aim || x.done} />}><Answer {...answerFor(list)} />
-    {list.length ? <View style={styles.lines}>{list.map((p) => <Line key={p.id} testID={`part-${p.id}`} id={p.id} done={p.done} planned={p.planned} of={p.aim || top} right={sayDone(p)} said={sayPart(p)} onPress={() => go('week-body', { part: p.id })} />)}</View> : null}</Views>
+    {list.length ? <View style={styles.lines}>{list.map((p) => <Line key={p.id} testID={`part-${p.id}`} id={p.id} done={p.done} planned={p.planned} of={p.aim || top} bare={!p.aim && p.done > 0} right={sayDone(p)} said={sayPart(p)} onPress={() => go('week-body', { part: p.id })} />)}</View> : null}</Views>
   </Block>;
 }
 
@@ -68,7 +68,7 @@ export function ProgressBars() {
   const aim = rows.find((r) => r.id === id)?.aim ?? 0, most = Math.max(1, aim, ...weeks.map((w) => w.done[id])), high = (n: number) => (n / most) * (k.chart - space.s24), top = Math.max(1, ...rows.map((r) => r.n)); if (!rows.length) return null;
   return <Block testID="parts-progress" title="Sets by body part">
     <Answer main={low.length ? `${be(low, 'got', 'got')} fewer sets than your plan asks for.` : 'Every part got what your plan asks for.'} more="The past 4 full weeks, next to 4 weeks of your plan." />
-    <View accessibilityRole="radiogroup" style={styles.lines}>{rows.map((r) => <Line key={r.id} testID={`usual-${r.id}`} id={r.id} done={r.n} of={r.aim * k.average || top} chosen={r.id === id} right={r.aim && r.n <= r.aim * k.average ? `${r.n} of ${r.aim * k.average}` : plural(r.n, 'set')} said={`${nameOfPart[r.id]}, ${plural(r.n, 'set')} in 4 weeks${r.aim ? `, and your plan asks for ${r.aim * k.average}` : ''}. Show its weeks`} onPress={() => setId(r.id)} />)}</View>
+    <View accessibilityRole="radiogroup" style={styles.lines}>{rows.map((r) => <Line key={r.id} testID={`usual-${r.id}`} id={r.id} done={r.n} of={r.aim * k.average || top} bare={!r.aim} chosen={r.id === id} right={r.aim && r.n <= r.aim * k.average ? `${r.n} of ${r.aim * k.average}` : plural(r.n, 'set')} said={`${nameOfPart[r.id]}, ${plural(r.n, 'set')} in 4 weeks${r.aim ? `, and your plan asks for ${r.aim * k.average}` : ''}. Show its weeks`} onPress={() => setId(r.id)} />)}</View>
     <View testID="part-weeks" accessible accessibilityLabel={`${nameOfPart[id]}, week by week: ${weeks.map((w) => `${shortDate(w.from)}, ${w.done[id]}`).join('. ')}`} style={styles.chart}>
       <View style={styles.columns}>{aim ? <View style={[styles.goal, { bottom: high(aim) }]} /> : null}{weeks.map((w) => <View key={w.from} style={styles.column}><Txt role="caption" digits maxFontSizeMultiplier={1.15}>{w.done[id]}</Txt><View style={[styles.stick, { height: high(w.done[id]), backgroundColor: part[id].full }, w.now && { backgroundColor: part[id].soft }]} /></View>)}</View>
       <View style={styles.under}>{weeks.map((w, i) => <View key={w.from} style={styles.word}>{roomy ? (i % 4 ? null : <Txt role="caption" tone="soft" maxFontSizeMultiplier={1.3}>{shortDate(w.from)}</Txt>) : <Txt role="caption" tone="soft" maxFontSizeMultiplier={1.1} style={styles.center}>{shortDate(w.from).replace(' ', '\n')}</Txt>}</View>)}</View>
@@ -80,11 +80,11 @@ export function ProgressBars() {
 /** On a past workout: how much of each part's sets it gave. */
 export function GaveBars({ x }: { x: Session }) {
   const styles = useStyles(), n = count(x.moves), list = parts.filter((p) => n[p]), none = parts.filter((p) => !n[p]), top = Math.max(1, ...list.map((p) => n[p]));
-  return <View testID="gave" style={styles.gave}><View style={styles.lines}>{list.map((p) => <Line key={p} id={p} done={n[p]} of={top} right={plural(n[p], 'set')} said={`${nameOfPart[p]}, ${plural(n[p], 'set')}`} />)}</View>{none.length ? <Txt tone="soft">{`Nothing for ${say(none, true).replace(' and ', ' or ')} this time.`}</Txt> : null}</View>;
+  return <View testID="gave" style={styles.gave}><View style={styles.lines}>{list.map((p) => <Line key={p} id={p} bare done={n[p]} of={top} right={plural(n[p], 'set')} said={`${nameOfPart[p]}, ${plural(n[p], 'set')}`} />)}</View>{none.length ? <Txt tone="soft">{`Nothing for ${say(none, true).replace(' and ', ' or ')} this time.`}</Txt> : null}</View>;
 }
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, center: { textAlign: 'center' as const }, first: { gap: space.s16 }, gave: { gap: space.s8 },
-  rail: { ...sizes.bar, ...sizes.edge, backgroundColor: c.panel, flexDirection: 'row', overflow: 'hidden' }, fill: { height: '100%' }, coming: { ...sizes.coming, alignSelf: 'center' },
+  rail: { ...sizes.bar, ...sizes.edge, backgroundColor: c.panel, flexDirection: 'row', overflow: 'hidden' }, bare: sizes.bare, round: { borderRadius: sizes.bar.borderRadius }, fill: { height: '100%' }, coming: { ...sizes.coming, alignSelf: 'center' },
   lines: { gap: roomy ? space.s8 : 0, marginHorizontal: -space.s8 }, line: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.buttonSmall, paddingHorizontal: space.s8, ...sizes.pick }, lineTall: { flexDirection: 'column', alignItems: 'stretch', gap: space.s4, paddingVertical: space.s8 }, lineOn: { backgroundColor: c.quiet }, name: sizes.name, count: { ...sizes.count, textAlign: 'right' as const }, ends: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.s12 },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, tab: { flexGrow: 1, minHeight: size.buttonSmall, justifyContent: 'flex-end', alignItems: 'center', gap: space.s4 }, tabWide: { paddingHorizontal: space.s8 }, tabBar: { ...sizes.tab, alignSelf: 'stretch' }, big: { gap: space.s8 },
   move: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.button }, muscle: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s8, minHeight: size.iconSmall * 2 },
