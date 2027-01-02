@@ -45,7 +45,9 @@ function Discover({ theme, groups, preview, first }: { theme: Theme; groups: Lis
 }
 
 type Props = Common & {
-  rooms: Room[]; back(): void; backLabel: string; open(id: string): void; create(): void; preview(group: Listing): void;
+  rooms: Room[]; back(): void; backLabel: string; open(id: string): void; create(): void;
+  /** Opens the page for looking through groups. */
+  find(): void; preview(group: Listing): void;
 };
 
 export function Directory(props: Props) {

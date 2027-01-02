@@ -12,10 +12,14 @@ import { Composer, type ComposerHandle } from './Composer';
 import type { ChatStart } from './index';
 import { Words } from './lettering';
 import { MessageItem, type MessageActions } from './Message';
-import { answer, nameOf, patchMessage, patchReply, say, visibleMessages, type Room } from './model';
+import { answer, nameOf, patchMessage, patchReply, say, visibleMessages, type Identity, type Room, type SharedWorkout } from './model';
 import type { HeaderMode, RoomProps } from './shared';
 
 export type ChatProps = RoomProps & {
+  /** Opens someone's own page. */
+  person(who: Identity): void;
+  /** Makes a picture of one workout for outside Form. */
+  outside(workout: SharedWorkout): void;
   start?: ChatStart; safety(messageId: string, replyId?: string): void;
   /** How much of this page's top the full header lies over. It never changes, so shrinking the header moves nothing in here. */
   cover?: number;

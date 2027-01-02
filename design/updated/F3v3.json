@@ -1,0 +1,92 @@
+{
+  "code": "F3v3",
+  "title": "Groups, chat and sharing, Dawn",
+  "state": "draft",
+  "summary": "The same warm groups, clearer about who sees what, with a proper way to find a group and to share a workout outside Form.",
+  "changes": [
+    "Draft: being built."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Your groups",
+      "path": "?studio=dawn&at=groups&view=groups"
+    },
+    {
+      "title": "Morning Crew chat",
+      "path": "?studio=dawn&at=groups&view=chat"
+    },
+    {
+      "title": "All replies open",
+      "path": "?studio=dawn&at=groups&view=replies"
+    },
+    {
+      "title": "Typing a reply",
+      "path": "?studio=dawn&at=groups&view=reply"
+    },
+    {
+      "title": "A shared workout",
+      "path": "?studio=dawn&at=groups&view=workout"
+    },
+    {
+      "title": "Add to the chat",
+      "path": "?studio=dawn&at=groups&view=add"
+    },
+    {
+      "title": "Log an exercise",
+      "path": "?studio=dawn&at=groups&view=log"
+    },
+    {
+      "title": "Choose who sees a workout",
+      "path": "?studio=dawn&at=groups&view=share"
+    },
+    {
+      "title": "Your workout in the chat",
+      "path": "?studio=dawn&at=groups&view=shared"
+    },
+    {
+      "title": "Together",
+      "path": "?studio=dawn&at=groups&view=together"
+    },
+    {
+      "title": "Together, checked in",
+      "path": "?studio=dawn&at=groups&view=checked-in"
+    },
+    {
+      "title": "People",
+      "path": "?studio=dawn&at=groups&view=people"
+    },
+    {
+      "title": "Just reading",
+      "path": "?studio=dawn&at=groups&view=quiet"
+    },
+    {
+      "title": "Look inside a group",
+      "path": "?studio=dawn&at=groups&view=preview"
+    },
+    {
+      "title": "A sample invite",
+      "path": "?studio=dawn&at=groups&view=invite"
+    },
+    {
+      "title": "Start a group",
+      "path": "?studio=dawn&at=groups&view=create"
+    },
+    {
+      "title": "Manage group",
+      "path": "?studio=dawn&at=groups&view=manage"
+    },
+    {
+      "title": "Safety options",
+      "path": "?studio=dawn&at=groups&view=safety"
+    },
+    {
+      "title": "No groups yet",
+      "path": "?studio=dawn&at=groups&view=fresh"
+    }
+  ],
+  "new": true
+}

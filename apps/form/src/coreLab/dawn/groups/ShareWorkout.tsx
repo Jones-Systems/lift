@@ -22,6 +22,8 @@ export type ShareWorkoutProps = Common & {
   /** The rooms it was just taken back from, and the way to undo that. */
   taken?: string[]; putBack(): void;
   see(roomId: string): void; discover(): void; back(): void;
+  /** Makes a picture of this workout for outside Form. */
+  outside(session: Session): void;
 };
 
 export function ShareWorkout(props: ShareWorkoutProps) {
