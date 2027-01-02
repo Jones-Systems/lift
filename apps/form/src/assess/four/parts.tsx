@@ -1,0 +1,100 @@
+// What every screen of this version is made of: tall pictures side by side with a thin white line between them, a few words, one control.
+import { createContext, useContext, useId, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { wash } from '../../daylight/shared/tokens';
+import { useForm } from '../../whole/core/store';
+import { Arrive, Icon, Tap, Txt, type IconName } from '../../whole/kit';
+import { makeStyles, size, space, useLook } from '../../whole/look';
+import { Person } from '../../whole/person';
+import { useSpot } from '../../whole/place';
+import { standing, type CheckId, type Side } from '../checks';
+import type { Answer } from '../results';
+import { useCheck } from '../useCheck';
+import { PEAK, seen, type Who } from './moves';
+import { at, closer, crop, cropped, share } from './tokens';
+
+/* ---------------- pictures ---------------- */
+
+/** Behind a person: cool light when Form shows something, a plain warm room when it stands in for someone's own video. */
+export function Backdrop({ room }: { room?: boolean }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" preserveAspectRatio="none">
+    <Defs><LinearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">{(room ? [['0', wash.sand], ['0.7', wash.sand], ['0.76', wash.sandDeep], ['1', wash.sandDeep]] : [['0', wash.leaf], ['1', wash.aqua]]).map(([offset, color]) => <Stop key={offset} offset={offset} stopColor={color} />)}</LinearGradient></Defs>
+    <Rect width="100%" height="100%" fill={`url(#${id}a)`} /></Svg></View>;
+}
+/** Room at the top of a picture that lies under the clock and the buttons, so nobody's head or hands do. */
+const Headroom = createContext(0);
+/** A person in a picture of any shape. `near` comes as close as the check needs. */
+export function Shot({ id, who = 'guide', near, phase, playing = false, check, side, label, dim, tile, bare, cut }: { /** A small one to choose from: closer still. */ tile?: boolean; /** Nothing behind them. */ bare?: boolean; /** The feet fall outside the picture. */ cut?: boolean; /** The person, by name. */ id: string; who?: Who; near?: boolean; phase?: number; playing?: boolean; check?: CheckId; side?: Side; label?: string; dim?: boolean }) {
+  const styles = useStyles(), head = useContext(Headroom), c = cut ? cropped : near && check ? { ...crop[check], ...(tile ? closer[check] : null) } : null, x = c ? (side === 'left' ? 1 - c.x : c.x) : 0;
+  return <View style={styles.shot}>{bare ? null : <Backdrop room={who === 'you'} />}<View style={[styles.room, { top: head }]}>
+    <View style={[StyleSheet.absoluteFill, c && { width: `${c.zoom * 100}%`, height: `${c.zoom * 100}%`, left: `${-(c.zoom - 1) * x * 100}%`, top: `${-(c.zoom - 1) * c.y * 100}%` }, dim && at.unknown]}><Person id={id} playing={playing} phase={phase} label={label} /></View></View></View>;
+}
+/** The person at the answer someone gave for one side. Not known yet: they wait at the start, faint. */
+export function AnswerShot({ check, side, answer, beside, who = 'guide', near, tile, phase, playing }: { tile?: boolean; check: CheckId; side: Side; answer?: Answer; beside?: Answer; who?: Who; near?: boolean; phase?: number; playing?: boolean }) {
+  const { s } = useForm(), known = answer !== undefined && answer !== 'unsure', id = seen(s, who, check, side, answer, beside);
+  return <Shot id={id} who={who} near={near} tile={tile} check={check} side={side} playing={playing} phase={known ? phase ?? PEAK[check] : 0} dim={!known} label={who === 'you' ? `Sample picture, your ${side} side` : `Your ${side} side, shown by a person`} />;
+}
+/** Two pictures edge to edge: beside each other, or one over the other when someone lies down or the picture is wide. */
+export function Duo({ children, high, wide }: { children: [ReactNode, ReactNode]; high: number; wide?: boolean }) {
+  const styles = useStyles();
+  return <View style={[styles.duo, wide && styles.duoWide, { height: high }]}><View style={styles.half}>{children[0]}</View><View style={styles.half}>{children[1]}</View></View>;
+}
+/** The words under two pictures, each under its own. */
+export function Captions({ items }: { items: readonly { title: string; sub?: string; testID?: string }[] }) {
+  const styles = useStyles();
+  return <View style={styles.captions}>{items.map((x, i) => <View key={i} testID={x.testID} accessible accessibilityLabel={[x.title, x.sub].filter(Boolean).join(', ')} style={styles.caption}><Txt role="bodyStrong">{x.title}</Txt>{x.sub ? <Txt role="meta" tone="soft">{x.sub}</Txt> : null}</View>)}</View>;
+}
+/** A side hold on the floor, and a push-up, are wider than they are tall. */
+export const useWide = (id: CheckId) => { const { s } = useForm(); return id === 'pushup' || (id === 'side' && !standing(s)); };
+/** Said once on any screen with a picture that stands in for someone's own video. */
+export const Sample = ({ words = 'Sample picture' }: { words?: string }) => { const styles = useStyles(); return <View pointerEvents="none" style={styles.sample}><Txt role="caption" tone="soft" maxFontSizeMultiplier={1.3}>{words}</Txt></View>; };
+
+/* ---------------- a full screen ---------------- */
+
+/** How tall the pictures are on this phone, at this text size. */
+export function useHigh(kind: 'tall' | 'low' | 'hold' = 'tall') {
+  const { height } = useWindowDimensions(), { short, roomy } = useLook();
+  return Math.round(height * (kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : short ? share.short : share.tall));
+}
+/** Pictures from edge to edge at the top, then a headline, a line, and what to do about it. */
+export function Screen({ testID, step = '', pictures, high, captions, title, line, children, footer, count, onBack, onStop, camera, tight }: {
+  testID: string; /** Changes when the words should come in again. */ step?: string; pictures?: ReactNode; high?: number; captions?: ReactNode; title: string; line?: string; children?: ReactNode; footer?: ReactNode;
+  /** "3 of 7", at the top. */ count?: string; onBack?: () => void; /** Stops for now. What is done is kept. */ onStop?: () => void; /** Shows the switch between camera and no camera. */ camera?: boolean; tight?: boolean;
+}) {
+  const styles = useStyles(), spot = useSpot(), { back } = useForm();
+  return <View testID={testID} style={styles.page}>
+    <ScrollView testID={`${testID}-scroll`} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      {pictures ? <Headroom.Provider value={Math.min(spot.top * 0.8, (high ?? 0) * 0.16)}><View style={{ height: high }}><Arrive key={`p${step}`} rise={0} style={styles.fill}>{pictures}</Arrive></View></Headroom.Provider> : <View style={{ height: spot.top + size.target + space.s8 }} />}
+      {captions}
+      <Arrive key={`w${step}`} style={[styles.body, tight && styles.bodyTight]}><Txt role="pageTitle" accessibilityRole="header">{title}</Txt>{line ? <Txt tone="soft">{line}</Txt> : null}{children}</Arrive>
+    </ScrollView>
+    <View pointerEvents="box-none" style={[styles.top, { top: spot.top }]}>
+      <Round icon="chevron-left" label="Back" testID="back" onPress={onBack ?? back} />
+      {count ? <View style={styles.count}><Txt role="bodyStrong" digits maxFontSizeMultiplier={1.3}>{count}</Txt></View> : <View style={styles.grow} />}
+      <View style={styles.ends}>{camera ? <CameraSwitch /> : null}{onStop ? <Round icon="x" label="Stop for now. What you did is kept" testID="check-stop" onPress={onStop} /> : null}</View>
+    </View>
+    {footer ? <View style={[styles.foot, { paddingBottom: spot.bottom }]}>{footer}</View> : null}
+  </View>;
+}
+export function Round({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+  const styles = useStyles(); return <Tap testID={testID} label={label} onPress={onPress} style={styles.round}><Icon name={icon} /></Tap>;
+}
+/** On every step: the same checks with the camera or without it. */
+function CameraSwitch() {
+  const k = useCheck(), { go, say } = useForm();
+  return <Round icon={k.camera ? 'camera' : 'person-standing'} testID="camera-switch" label={k.camera ? 'The camera is on. Turn it off' : 'The camera is off. Turn it on'} onPress={() => { if (k.camera) { k.patch({ camera: false }); say('Camera off. Same checks, same plan.'); } else if (k.more.placed) { k.patch({ camera: true }); say('Camera on.'); } else go('check-camera'); }} />;
+}
+/** One line of a list with its number. */
+export const Steps = ({ steps }: { steps: readonly string[] }) => { const styles = useStyles(); return <View style={styles.steps}>{steps.map((x, i) => <View key={x} style={styles.step}><Txt tone="action" digits style={styles.no}>{String(i + 1)}</Txt><Txt style={styles.grow}>{x}</Txt></View>)}</View>; };
+
+const useStyles = makeStyles(({ c, roomy, short }) => ({
+  page: { flex: 1, backgroundColor: c.panel }, scroll: { paddingBottom: space.s24 }, fill: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, shot: { flex: 1, overflow: 'hidden' }, room: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  duo: { flexDirection: 'row', backgroundColor: c.panel, ...at.pair }, duoWide: { flexDirection: 'column' }, half: { ...at.halfWide, overflow: 'hidden' },
+  captions: { flexDirection: 'row', ...at.pair }, caption: { ...at.halfWide, ...at.caption },
+  body: { paddingHorizontal: size.gutter, ...at.body, ...(short && !roomy ? { paddingTop: space.s12 } : null) }, bodyTight: { paddingTop: space.s12 },
+  top: { position: 'absolute', ...at.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8 }, ends: { flexDirection: 'row', gap: space.s8 }, round: { ...at.round, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, count: { ...at.count, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
+  foot: { paddingHorizontal: size.gutter, ...at.foot, backgroundColor: c.panel }, sample: { position: 'absolute', ...at.sample },
+  steps: { gap: space.s8, paddingTop: space.s4 }, step: { flexDirection: 'row', gap: space.s8 }, no: at.step,
+}));

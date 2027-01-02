@@ -1,0 +1,32 @@
+// The moment itself, with the phone propped up: a short countdown, very large numbers and one big stop. Nobody has to read or type.
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { Button, Txt } from '../../whole/kit';
+import { makeStyles, size, space, useLook } from '../../whole/look';
+import { useSpot } from '../../whole/place';
+import type { CheckId, Side } from '../checks';
+import type { Who } from './moves';
+import { Round, Sample, Shot, useHigh } from './parts';
+import { at } from './tokens';
+
+const READY = 5;
+export function Hold({ id, side, sided, figure, who, timed, max, at: fixed, ended, onBack, onDone }: {
+  id: CheckId; side: Side; sided: boolean; figure: string; who: Who; /** Counts up to how long they stayed. */ timed: boolean; max: number; /** Stands still at this second, for a picture of it. */ at?: number; ended?: boolean; onBack: () => void; onDone: (seconds: number) => void;
+}) {
+  const styles = useStyles(), spot = useSpot(), high = useHigh('hold'), { calm, short, roomy } = useLook(), [left, setLeft] = useState(fixed === undefined ? READY : 0), [sec, setSec] = useState(fixed ?? 0), [over, setOver] = useState(!!ended), ready = left > 0;
+  useEffect(() => { if (fixed !== undefined || over) return undefined; const timer = setInterval(() => (ready ? setLeft((x) => x - 1) : setSec((x) => Math.min(max, x + 1))), 1000); return () => clearInterval(timer); }, [fixed, max, over, ready]);
+  useEffect(() => { if (sec >= max && fixed === undefined) setOver(true); }, [fixed, max, sec]);
+  const on = `your ${side} ${id === 'balance' ? 'leg' : 'side'}`, title = ready ? 'Get ready' : over ? (timed ? 'You can put it down' : 'Saved') : sided ? `On ${on}` : 'Go', again = () => { setSec(0); setLeft(READY); setOver(false); };
+  return <View testID="check-hold" style={styles.page}>
+    <View style={{ height: high }}><Shot id={figure} who={who} playing={!ready && !over && !calm && !timed} phase={ready ? 0 : 0.4} label={who === 'you' ? 'Sample picture of you' : `The person holds ${on}`} />{who === 'you' ? <Sample /> : null}</View>
+    <View style={[styles.top, { top: spot.top }]}><Round icon="chevron-left" label="Back" testID="back" onPress={onBack} /></View>
+    <View style={styles.mid}><Txt role={short || roomy ? 'sectionTitle' : 'display'} maxFontSizeMultiplier={1.3} accessibilityRole="header" style={styles.center}>{title}</Txt>
+      <Txt testID="hold-number" digits maxFontSizeMultiplier={1} role="stat" style={[styles.center, short || roomy ? at.digitsShort : at.digits]} accessibilityLabel={`${ready ? left : sec} seconds`}>{String(ready ? left : sec)}</Txt>
+      {/* Said out loud by a screen reader only when it matters. */}
+      <Txt role="meta" tone="soft" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} style={styles.center}>{ready ? 'Starts when this reaches zero' : over ? (timed ? `${sec} ${sec === 1 ? 'second' : 'seconds'}` : 'Your clip is on this phone') : timed ? `Up to ${max} seconds` : 'Stop whenever you’re done'}</Txt></View>
+    <View style={[styles.foot, { paddingBottom: spot.bottom }]}>{over ? <><Button testID="hold-next" label="Next" style={short ? at.stopShort : at.stop} onPress={() => onDone(sec)} /><Button kind="plain" testID="hold-again" label="Do it again" onPress={again} /></> : <Button testID="hold-stop" label={ready ? 'Cancel' : 'Stop'} kind={ready ? 'quiet' : 'main'} style={short ? at.stopShort : at.stop} onPress={() => (ready ? onBack() : setOver(true))} />}</View>
+  </View>;
+}
+const useStyles = makeStyles(({ c }) => ({
+  page: { flex: 1, backgroundColor: c.panel }, top: { position: 'absolute', ...at.top, flexDirection: 'row' }, mid: { flex: 1, alignItems: 'center', justifyContent: 'center' }, center: { textAlign: 'center' as const }, foot: { paddingHorizontal: size.gutter, gap: space.s4 },
+}));

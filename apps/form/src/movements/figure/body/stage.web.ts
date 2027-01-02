@@ -257,7 +257,7 @@ export function createStage(gl: WebGL2RenderingContext, figure: Figure, body: Bo
     const { track, id } = scene;
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp);
     const draw = (mesh: Mesh, m: Float32Array) => { gl.uniformMatrix4fv(p.u('uM'), false, m); gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0); };
-    if (track.prop) draw(thing('prop/' + id, () => furniture(id, track.prop!)), still);
+    if (track.prop) draw(thing(`prop/${id}/${track.prop.center}`, () => furniture(id, track.prop!)), still);
     const big = id === 'goblet-squat' || id === 'overhead-triceps' || id === 'suitcase-carry';
     for (let b = 0; b < track.bells; b += 1) {
       const o = track.bones * STRIDE + b * 6, x = norm([row[o + 3], row[o + 4], row[o + 5]]), hint = Math.abs(x[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];

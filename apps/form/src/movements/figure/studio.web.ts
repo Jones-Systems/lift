@@ -61,8 +61,8 @@ function sceneFor(seat: Seat): Scene | null {
   try { s.stage ??= createStage(s.gl, figure, body); } catch (error) { broken = true; throw error; }
   let scene = scenes.get(seat.id);
   if (!scene) {
-    const person = personFor(seat.id);
-    scene = { id: seat.id, person, clip: seat.clip, track: compile(body, seat.clip, createSolver(body, seat.id)), heat: null, props: wardrobe.things ?? equipment };
+    const person = personFor(seat.clip.shownBy ?? seat.id), like = seat.clip.like ?? seat.id;
+    scene = { id: like, person, clip: seat.clip, track: compile(body, seat.clip, createSolver(body, like)), heat: null, props: wardrobe.things ?? equipment };
     scenes.set(seat.id, scene);
   }
   if (Math.max(seat.warm, seat.warmNow) > 0) scene.heat = seat.focus ? warmth(figure, [seat.focus], []) : warmth(figure, seat.main, seat.also, seat.steady);
