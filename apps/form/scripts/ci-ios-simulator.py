@@ -396,10 +396,16 @@ def check_launch(*, device, bundle_id, pid, launch_epoch, built, cwd, env, outpu
     launch_wall = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(launch_epoch))
     probe = dict(cwd=cwd, env=env, output=output, manifest=manifest)
     launch_screenshot(device=device, **probe)
-    diagnostic(['xcrun', 'simctl', 'get_app_container', device, bundle_id, 'app'],
-               name='installed-container', **probe)
-    processes_rc = diagnostic(['xcrun', 'simctl', 'spawn', device, 'launchctl', 'list'],
-                              name='processes', echo=False, **probe)
+    manifest.setdefault('launch_diagnostics', {})
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        container_future = pool.submit(
+            diagnostic, ['xcrun', 'simctl', 'get_app_container', device, bundle_id, 'app'],
+            name='installed-container', **probe)
+        processes_future = pool.submit(
+            diagnostic, ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'list'],
+            name='processes', echo=False, **probe)
+        container_future.result()
+        processes_rc = processes_future.result()
     processes_path = output / 'processes.log'
     processes = processes_path.read_text() if processes_path.exists() else ''
     lines = processes.splitlines()
@@ -619,6 +625,16 @@ def directory_mb(path):
     return round(total / 1048576, 1)
 
 
+def measure_cache_dirs_mb(cache, *, suffix, only_existing=False):
+    targets = [name for name in CACHE_METRIC_DIRS
+               if not only_existing or (cache / name).is_dir()]
+    if not targets:
+        return {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
+        futures = {name: pool.submit(directory_mb, cache / name) for name in targets}
+        return {name.replace('-', '_') + suffix: futures[name].result() for name in targets}
+
+
 def cached_template(cache, scratch, manifest, *, cache_write=True):
     """Reuse only a byte-identical, hash-pinned template; always verify the used copy."""
     template = scratch / 'expo-template.tgz'
@@ -668,15 +684,22 @@ def downloads_export_ready(cache):
 
 
 def compiler_reuse(log):
-    # Xcode can print both a replay diagnostic and a bare hit for one CAS key.
+    # Xcode can print both a replay diagnostic and a bare/local hit for one CAS key.
     seen = {'hit': set(), 'miss': set()}
-    remark = re.compile(r'^note: (?:replayed cache (hit)|cache (hit|miss)): llvmcas://([0-9a-f]{64})(?: |$)')
+    remark = re.compile(
+        r'^note: (?:'
+        r'[Rr]eplay(?:ed)? cache (hit)(?::| for key:)'
+        r'|cache (hit|miss):'
+        r'|[Ll]ocal cache (found|miss) for key:'
+        r') llvmcas://([0-9a-f]{64})(?: |$)'
+    )
     try:
         with log.open(errors='replace') as stream:
             for line in stream:
                 match = remark.match(line)
                 if match:
-                    seen[match[1] or match[2]].add(match[3])
+                    kind = match[1] or match[2] or match[3]
+                    seen['hit' if kind in ('hit', 'found') else 'miss'].add(match[4])
     except OSError:
         return 'unavailable'
     if not any(seen.values()):
@@ -1007,6 +1030,8 @@ PREBUILT_PODS = (
     'RNGestureHandler',
     'react-native-safe-area-context',
     'ReactCodegen',
+    'react-native-webrtc',
+    'ReactAppDependencyProvider',
 )
 PREBUILT_POD_SOURCE_DIRS = {
     'RNReanimated': 'node_modules/react-native-reanimated',
@@ -1015,17 +1040,21 @@ PREBUILT_POD_SOURCE_DIRS = {
     'RNGestureHandler': 'node_modules/react-native-gesture-handler',
     'react-native-safe-area-context': 'node_modules/react-native-safe-area-context',
     'ReactCodegen': 'ios/build/generated/ios',
+    'react-native-webrtc': 'node_modules/react-native-webrtc',
+    'ReactAppDependencyProvider': 'ios/build/generated/ios/ReactAppDependencyProvider',
 }
+# Vendored framework dependencies of prebuilt pods whose headers/xcconfigs live outside Pods/Headers.
+PREBUILT_POD_EXTRA_SUPPORT_PODS = ('JitsiWebRTC',)
+PREBUILT_POD_EXTRA_NATIVE_DIRS = ('ios/Pods/JitsiWebRTC',)
 PREBUILT_POD_NATIVE_SUFFIXES = frozenset({
     '.c', '.cc', '.cpp', '.cxx', '.m', '.mm', '.h', '.hh', '.hpp', '.hxx',
     '.inl', '.inc', '.s', '.swift', '.modulemap', '.podspec', '.json',
     '.metal', '.def', '.pch', '.xcconfig', '.plist', '.rb',
 })
 PREBUILT_POD_HASH_SCHEMA = 'v2'
-# The initial epoch preserves the v2 digest's historical DRIVER_SHA256 field.
-# Bump only for incompatible pod build or archive changes not covered by the
+# Bump only for incompatible pod build, pod-list, or archive changes not covered by the
 # post-install fingerprints. Unrelated edits to this script must not churn it.
-PREBUILT_PODS_CACHE_EPOCH = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
+PREBUILT_PODS_CACHE_EPOCH = 'a275ede93a076db44bfb533541bbe35a0f614d9e83ea6365639b830c9f6db726'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -1161,10 +1190,15 @@ for (const [podName, spec] of Object.entries(hits)) {
     };
 }
 
-const expoDSYMPods = new Set(['ExpoModulesCore', 'ExpoFont', 'ExpoModulesWorklets', 'ExpoFileSystem']);
 const scriptChanges = [];
+const dsymGuardMarker = 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT';
 const noDSYMGuard = 'if [ "$DEBUG_INFORMATION_FORMAT" = dwarf ] && ' +
-    '[ "$DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT" = NO ]; then exit 0; fi\n';
+    '[ "$DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT" = NO ]; then ' +
+    '[ -n "${SCRIPT_OUTPUT_FILE_0:-}" ] && mkdir -p "$(dirname "$SCRIPT_OUTPUT_FILE_0")" && touch "$SCRIPT_OUTPUT_FILE_0"; ' +
+    'exit 0; fi\n';
+const isExpoDSYMPhase = (podName, phaseName) =>
+    phaseName === '[Expo] Resolve ' + podName + ' dSYM source maps' ||
+    phaseName === '[CP-User] [Expo] Resolve ' + podName + ' dSYM source maps';
 for (const [targetId, target] of Object.entries(targets)) {
     if (!target || typeof target !== 'object') continue;
     const podName = unquote(target.name);
@@ -1177,7 +1211,7 @@ for (const [targetId, target] of Object.entries(targets)) {
             name === '[CP-User] Generate Specs' && snapshots.ReactCodegen.existingShellIds.includes(id)) {
             phase.shellScript = JSON.stringify(':\n');
             scriptChanges.push({ targetId, id, name, script: phase.shellScript, kind: 'codegen' });
-        } else if (expoDSYMPods.has(podName) && name === '[Expo] Resolve ' + podName + ' dSYM source maps') {
+        } else if (isExpoDSYMPhase(podName, name) && !phase.shellScript.includes(dsymGuardMarker)) {
             // Preserve the existing Xcode-escaped script after the guard.
             phase.shellScript = phase.shellScript.startsWith('"')
                 ? JSON.stringify(noDSYMGuard).slice(0, -1) + phase.shellScript.slice(1)
@@ -1185,6 +1219,11 @@ for (const [targetId, target] of Object.entries(targets)) {
             scriptChanges.push({ targetId, id, name, script: phase.shellScript, kind: 'dsym' });
         }
     }
+}
+
+if (Object.keys(snapshots).length === 0 && scriptChanges.length === 0) {
+    console.log('Generate Specs skipped: 0, Expo dSYM phases guarded: 0');
+    process.exit(0);
 }
 
 const tmpPath = path.join(
@@ -1803,10 +1842,21 @@ def compute_pod_input_digest(app):
     return digest.hexdigest()
 
 
+def _digest_optional_directory(base_dir, *, prefix, suffixes=None, skip_dirs=(), dereference_within=None):
+    if base_dir.is_dir() and not base_dir.is_symlink():
+        sub = hashlib.sha256()
+        _hash_directory_files(
+            sub, base_dir, prefix=prefix, suffixes=suffixes,
+            skip_dirs=skip_dirs, dereference_within=dereference_within,
+        )
+        return os.fsencode(f'DIR_SHA256 {prefix}\n{sub.hexdigest()}\n')
+    return os.fsencode(f'ABSENT_DIR {prefix}\n')
+
+
 def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_version=None,
                                        swiftc_version=None, sdk_version=None, pbxproj_text=None,
                                        parsed=None):
-    """Compute the post-pod-install shared native-input digest across toolchain, config, and all 6 pods."""
+    """Compute the post-pod-install shared native-input digest across toolchain, config, and all prebuilt pods."""
     app_path = Path(app)
     app_resolved = app_path.resolve()
     pbxproj = app_path / 'ios/Pods/Pods.xcodeproj/project.pbxproj'
@@ -1846,67 +1896,65 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
     if not (xcode_version and clang_version and swiftc_version and sdk_version):
         return None
 
-    flavor = env.get('EXPO_PRECOMPILED_FLAVOR', 'release') if env is not None else 'release'
-    digest = hashlib.sha256()
-    digest.update(os.fsencode(
-        f'PREBUILT_POD_SHARED_SCHEMA={PREBUILT_POD_HASH_SCHEMA}\n'
-        'ARCHS=arm64\n'
-        'CONFIGURATION=Release\n'
-        f'EXPO_PRECOMPILED_FLAVOR={flavor}\n'
-        f'XCODE_VERSION={xcode_version}\n'
-        f'CLANG_VERSION={clang_version}\n'
-        f'SWIFTC_VERSION={swiftc_version}\n'
-        f'SDK_VERSION={sdk_version}\n'
-        f'DRIVER_SHA256={PREBUILT_PODS_CACHE_EPOCH}\n'
-        f'PODFILE_LOCK_SHA256={sha256(podfile_lock)}\n'
-        'PROJECT_PBXPROJ\n'
-        f'{project_fp}\n'
-    ))
-
-    for rel_file in ('ios/Podfile', 'ios/Podfile.properties.json'):
-        _hash_optional_file(digest, app_path, rel_file)
-    _hash_pod_config(digest, app_path, installed=True)
-
-    # Shared generated ReactCodegen headers + CocoaPods public/private headers & support files.
-    headers_dir = app_path / 'ios/Pods/Headers'
-    if headers_dir.is_dir() and not headers_dir.is_symlink():
-        _hash_directory_files(
-            digest, headers_dir, prefix='Pods/Headers', suffixes=None,
-            skip_dirs=('.git',), dereference_within=app_resolved,
-        )
-    else:
-        digest.update(b'ABSENT_DIR Pods/Headers\n')
-
-    local_podspecs = app_path / 'ios/Pods/Local Podspecs'
-    if local_podspecs.is_dir() and not local_podspecs.is_symlink():
-        _hash_directory_files(digest, local_podspecs, prefix='Pods/Local Podspecs', suffixes=None)
-    else:
-        digest.update(b'ABSENT_DIR Pods/Local Podspecs\n')
-
-    # Cross-pod dependency closure across all 6 prebuilt targets (e.g. RNSVG -> ReactCodegen
-    # Props.h, RNReanimated -> RNWorklets StableApi.h).
+    # Hash independent header, support, and pod source directories in parallel, folding in fixed order.
+    dir_tasks = [
+        (app_path / 'ios/Pods/Headers',
+         dict(prefix='Pods/Headers', suffixes=None, skip_dirs=('.git',), dereference_within=app_resolved)),
+        (app_path / 'ios/Pods/Local Podspecs',
+         dict(prefix='Pods/Local Podspecs', suffixes=None)),
+    ]
     for pod_name in PREBUILT_PODS:
-        support_dir = app_path / 'ios/Pods/Target Support Files' / pod_name
-        if support_dir.is_dir() and not support_dir.is_symlink():
-            _hash_directory_files(digest, support_dir, prefix=f'Target Support Files/{pod_name}')
-        else:
-            digest.update(os.fsencode(f'ABSENT_DIR Target Support Files/{pod_name}\n'))
+        dir_tasks.append((
+            app_path / 'ios/Pods/Target Support Files' / pod_name,
+            dict(prefix=f'Target Support Files/{pod_name}'),
+        ))
         source_rel = PREBUILT_POD_SOURCE_DIRS[pod_name]
-        source_dir = app_path / source_rel
-        if source_dir.is_dir() and not source_dir.is_symlink():
-            if pod_name == 'ReactCodegen':
-                _hash_directory_files(
-                    digest, source_dir, prefix=source_rel, suffixes=None,
-                    skip_dirs=('node_modules', '.git'),
-                )
-            else:
-                _hash_directory_files(
-                    digest, source_dir, prefix=source_rel,
-                    suffixes=PREBUILT_POD_NATIVE_SUFFIXES,
-                    skip_dirs=('node_modules', '.git', 'android'),
-                )
+        if pod_name == 'ReactCodegen':
+            dir_tasks.append((
+                app_path / source_rel,
+                dict(prefix=source_rel, suffixes=None, skip_dirs=('node_modules', '.git')),
+            ))
         else:
-            digest.update(os.fsencode(f'ABSENT_DIR {source_rel}\n'))
+            dir_tasks.append((
+                app_path / source_rel,
+                dict(prefix=source_rel, suffixes=PREBUILT_POD_NATIVE_SUFFIXES,
+                     skip_dirs=('node_modules', '.git', 'android')),
+            ))
+    for extra_pod in PREBUILT_POD_EXTRA_SUPPORT_PODS:
+        dir_tasks.append((
+            app_path / 'ios/Pods/Target Support Files' / extra_pod,
+            dict(prefix=f'Target Support Files/{extra_pod}'),
+        ))
+    for extra_rel in PREBUILT_POD_EXTRA_NATIVE_DIRS:
+        dir_tasks.append((
+            app_path / extra_rel,
+            dict(prefix=extra_rel, suffixes=PREBUILT_POD_NATIVE_SUFFIXES,
+                 skip_dirs=('node_modules', '.git', 'android')),
+        ))
+
+    flavor = env.get('EXPO_PRECOMPILED_FLAVOR', 'release') if env is not None else 'release'
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(dir_tasks))) as pool:
+        dir_futures = [pool.submit(_digest_optional_directory, path, **kwargs) for path, kwargs in dir_tasks]
+        digest = hashlib.sha256()
+        digest.update(os.fsencode(
+            f'PREBUILT_POD_SHARED_SCHEMA={PREBUILT_POD_HASH_SCHEMA}\n'
+            'ARCHS=arm64\n'
+            'CONFIGURATION=Release\n'
+            f'EXPO_PRECOMPILED_FLAVOR={flavor}\n'
+            f'XCODE_VERSION={xcode_version}\n'
+            f'CLANG_VERSION={clang_version}\n'
+            f'SWIFTC_VERSION={swiftc_version}\n'
+            f'SDK_VERSION={sdk_version}\n'
+            f'DRIVER_SHA256={PREBUILT_PODS_CACHE_EPOCH}\n'
+            f'PODFILE_LOCK_SHA256={sha256(podfile_lock)}\n'
+            'PROJECT_PBXPROJ\n'
+            f'{project_fp}\n'
+        ))
+        for rel_file in ('ios/Podfile', 'ios/Podfile.properties.json'):
+            _hash_optional_file(digest, app_path, rel_file)
+        _hash_pod_config(digest, app_path, installed=True)
+        for future in dir_futures:
+            digest.update(future.result())
     return digest.hexdigest()
 
 
@@ -2013,11 +2061,14 @@ def _prune_old_prebuilt_generations(pod_dir, *, keep_hash):
 
 
 def patch_pods_xcodeproj_for_prebuilt(*, app, hit_archives, env, output):
-    """Replace Compile/Libtool sources on verified hit pod targets with copy-from-cache script phases."""
-    if not hit_archives:
-        return
+    """Replace Compile/Libtool sources on verified hit pod targets and guard Expo dSYM script phases."""
     pbxproj = Path(app) / 'ios/Pods/Pods.xcodeproj/project.pbxproj'
-    if pbxproj.is_symlink() or not pbxproj.is_file():
+    if not hit_archives:
+        if pbxproj.is_symlink() or not pbxproj.is_file():
+            return
+        if 'dSYM source maps' not in pbxproj.read_text(encoding='utf-8', errors='replace'):
+            return
+    elif pbxproj.is_symlink() or not pbxproj.is_file():
         raise RuntimeError('refusing missing or symlinked Pods project.pbxproj')
     payload = {}
     for pod_name, archive_path in hit_archives.items():
@@ -2050,7 +2101,8 @@ def _verified_pod_archive(cache, pod_name, expected_hash):
     return _validate_prebuilt_pod_generation(pod_dir / expected_hash, pod_name=pod_name, expected_hash=expected_hash)
 
 
-def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None, output, manifest):
+def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, clang_version=None,
+                                swiftc_version=None, sdk=None, output, manifest):
     """Verify immutable prebuilt-pod generations independently per pod and patch Pods.xcodeproj for hits."""
     app_path = Path(app)
     pbxproj = app_path / 'ios/Pods/Pods.xcodeproj/project.pbxproj'
@@ -2062,6 +2114,7 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
         parsed = _PrebuiltPodsProject(pbxproj_text, app_path)
         shared_digest = compute_prebuilt_pod_shared_digest(
             app=app_path, env=env, xcode_version=xcode_version,
+            clang_version=clang_version, swiftc_version=swiftc_version,
             sdk_version=sdk, parsed=parsed,
         )
     pod_hashes = {}
@@ -2069,6 +2122,7 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
     for pod_name in PREBUILT_PODS:
         expected_hash = compute_prebuilt_pod_hash(
             pod_name, app=app_path, env=env, xcode_version=xcode_version,
+            clang_version=clang_version, swiftc_version=swiftc_version,
             sdk_version=sdk, shared_digest=shared_digest, parsed=parsed,
         ) if shared_digest else None
         pod_hashes[pod_name] = expected_hash
@@ -2077,7 +2131,8 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
             verified_hits[pod_name] = verified
 
     hit_pods = set()
-    if verified_hits:
+    needs_dsym_guard = pbxproj_text is not None and 'dSYM source maps' in pbxproj_text
+    if verified_hits or needs_dsym_guard:
         try:
             patch_pods_xcodeproj_for_prebuilt(app=app_path, hit_archives=verified_hits, env=env, output=output)
             hit_pods = set(verified_hits)
@@ -2337,7 +2392,7 @@ def patch_expo_modules_jsi_script(app, *, jobs, gated=False):
     return True
 
 
-def compute_expo_modules_jsi_hash(*, app, env, output):
+def compute_expo_modules_jsi_hash(*, app, env, output, swiftc_version=None):
     """Compute the exact SHA-256 .build-hash used by ExpoModulesJSI build-xcframework.sh."""
     package_dir = app / 'node_modules/expo-modules-jsi/apple'
     pods_root = app / 'ios/Pods'
@@ -2385,10 +2440,13 @@ def compute_expo_modules_jsi_hash(*, app, env, output):
         if candidate.is_file():
             all_files.append(str(candidate))
     all_files.sort(key=os.fsencode)
-    try:
-        toolchain = capture(['xcrun', 'swiftc', '--version'], cwd=app, env=env).rstrip('\n')
-    except (OSError, subprocess.SubprocessError):
-        toolchain = ''
+    if swiftc_version is not None:
+        toolchain = swiftc_version.rstrip('\n')
+    else:
+        try:
+            toolchain = capture(['xcrun', 'swiftc', '--version'], cwd=app, env=env).rstrip('\n')
+        except (OSError, subprocess.SubprocessError):
+            toolchain = ''
     digest = hashlib.sha256()
     digest.update(os.fsencode(f'PODS_ROOT={pods_root}\n'))
     digest.update(os.fsencode(f'RN_ROOT={rn_root}\n'))
@@ -2623,9 +2681,10 @@ def _validate_cached_expo_modules_jsi(cached_entry, *, expected_hash, cwd, env):
     return cached_slice
 
 
-def restore_expo_modules_jsi_cache(*, app, cache, env, output, manifest):
+def restore_expo_modules_jsi_cache(*, app, cache, env, output, manifest, swiftc_version=None):
     """Restore prebuilt ExpoModulesJSI simulator slice only on full manifest + arm64 + hash match."""
-    expected_hash = compute_expo_modules_jsi_hash(app=app, env=env, output=output)
+    expected_hash = compute_expo_modules_jsi_hash(
+        app=app, env=env, output=output, swiftc_version=swiftc_version)
     manifest.setdefault('cache', {})['expo_modules_jsi_expected_hash'] = expected_hash
     cached_entry = Path(cache) / 'expo-modules-jsi' / EXPO_MODULES_JSI_SLICE_ID
     if expected_hash and re.fullmatch('[0-9a-f]{64}', expected_hash):
@@ -2929,20 +2988,42 @@ def build(args):
             raise ValueError('checkout does not match requested SHA')
         if capture(['git', 'status', '--porcelain'], cwd=source, env=env):
             raise ValueError('source checkout must be clean')
-        if sys.platform != 'darwin' or capture(['uname', '-m'], cwd=source, env=env) != 'arm64':
+        if sys.platform != 'darwin':
             raise RuntimeError('requires an arm64 macOS runner')
-        if mode == 'e2e':
-            contract = e2e.load_contract(source / 'apps/form/e2e/journeys.json')
-            manifest.update(api_url=contract['api_origin'],
-                            acceptance_scope=f"synthetic local API and {len(contract['flows'])} installed-app journeys; no private corpus or external providers")
-        manifest['xcode'] = capture(['xcodebuild', '-version'], cwd=source, env=env)
-        if manifest['xcode'] != 'Xcode 27.0\nBuild version 27A266a':
-            raise RuntimeError('unexpected Xcode toolchain; requalify the image')
-        manifest['sdk'] = capture(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], cwd=source, env=env)
-        manifest['node'] = capture(['node', '--version'], cwd=source, env=env)
-        manifest['cocoapods'] = capture(['pod', '--version'], cwd=source, env=env)
-        manifest['package_lock_sha256'] = sha256(source / 'apps/form/package-lock.json')
-        manifest['host'] = host_profile()
+
+        def optional_capture(command):
+            try:
+                return capture(command, cwd=source, env=env)
+            except (OSError, subprocess.SubprocessError):
+                return None
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=9 if cache else 7) as pool:
+            arch_future = pool.submit(capture, ['uname', '-m'], cwd=source, env=env)
+            xcode_future = pool.submit(capture, ['xcodebuild', '-version'], cwd=source, env=env)
+            sdk_future = pool.submit(capture, ['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'],
+                                     cwd=source, env=env)
+            node_future = pool.submit(capture, ['node', '--version'], cwd=source, env=env)
+            pod_future = pool.submit(capture, ['pod', '--version'], cwd=source, env=env)
+            lock_future = pool.submit(sha256, source / 'apps/form/package-lock.json')
+            host_future = pool.submit(host_profile)
+            clang_future = pool.submit(optional_capture, ['xcrun', 'clang', '--version']) if cache else None
+            swiftc_future = pool.submit(optional_capture, ['xcrun', 'swiftc', '--version']) if cache else None
+            if arch_future.result() != 'arm64':
+                raise RuntimeError('requires an arm64 macOS runner')
+            if mode == 'e2e':
+                contract = e2e.load_contract(source / 'apps/form/e2e/journeys.json')
+                manifest.update(api_url=contract['api_origin'],
+                                acceptance_scope=f"synthetic local API and {len(contract['flows'])} installed-app journeys; no private corpus or external providers")
+            manifest['xcode'] = xcode_future.result()
+            if manifest['xcode'] != 'Xcode 27.0\nBuild version 27A266a':
+                raise RuntimeError('unexpected Xcode toolchain; requalify the image')
+            manifest['sdk'] = sdk_future.result()
+            manifest['node'] = node_future.result()
+            manifest['cocoapods'] = pod_future.result()
+            manifest['package_lock_sha256'] = lock_future.result()
+            manifest['host'] = host_future.result()
+            clang_version = clang_future.result() if clang_future is not None else None
+            swiftc_version = swiftc_future.result() if swiftc_future is not None else None
         if cache:
             # Integrity-checked download caches and content-addressed build caches only:
             # npm verifies lockfile integrity, CocoaPods verifies spec checksums,
@@ -2950,8 +3031,7 @@ def build(args):
             # ExpoModulesJSI / prebuilt-pods verify full source/toolchain SHA-256 hashes.
             for name in CACHE_DIRS:
                 (cache / name).mkdir(parents=True, exist_ok=True)
-            manifest['cache'] = {name.replace('-', '_') + '_restored_mb': directory_mb(cache / name)
-                                 for name in CACHE_METRIC_DIRS}
+            manifest['cache'] = measure_cache_dirs_mb(cache, suffix='_restored_mb')
         scratch_name = 'form-ios-build' if cache else None
 
         def cleanup_owned_device():
@@ -3032,10 +3112,18 @@ def build(args):
             manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs, gated=bool(gate))
             prebuilt_pod_hashes, prebuilt_hit_pods = {}, set()
             if cache:
-                restore_expo_modules_jsi_cache(app=app, cache=cache, env=env, output=output, manifest=manifest)
+                restore_expo_modules_jsi_cache(
+                    app=app, cache=cache, env=env, output=output, manifest=manifest,
+                    swiftc_version=swiftc_version)
                 prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
                     app=app, cache=cache, env=env, xcode_version=manifest['xcode'],
+                    clang_version=clang_version, swiftc_version=swiftc_version,
                     sdk=manifest['sdk'], output=output, manifest=manifest)
+            else:
+                try:
+                    patch_pods_xcodeproj_for_prebuilt(app=app, hit_archives={}, env=env, output=output)
+                except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                    print('expo dSYM guard fallback: ' + str(exc), flush=True)
             # Expo prebuild can rewrite the scratch app's package.json. Key the same source as Actions.
             node_binary, metro_cache_dir = prepare_metro_cache(
                 app=source / 'apps/form', scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
@@ -3086,7 +3174,7 @@ def build(args):
                 result = {**telemetry.summary(), **telemetry_result, 'jobs': jobs}
                 try:
                     text = build_log.read_text(errors='replace') if build_log.exists() else ''
-                    result['cache_hit_remarks'] = len(re.findall(r'cache hit', text, re.IGNORECASE))
+                    result['cache_hit_remarks'] = len(re.findall(r'cache hit|local cache found', text, re.IGNORECASE))
                     result['cache_miss_remarks'] = len(re.findall(r'cache miss', text, re.IGNORECASE))
                     result['memory_kill_signals'] = len(re.findall(r'Killed: 9|signal 9|out of memory|No space left', text, re.IGNORECASE))
                 except OSError:
@@ -3122,23 +3210,48 @@ def build(args):
             manifest['executable_sha256'] = sha256(built / 'Form')
             enter_stage(manifest, 'package')
             zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
-            run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
-                cwd=app, env=env, log=output / 'package.log')
-            manifest['archive_sha256'] = sha256(zipped)
-            if mode == 'e2e':
-                enter_stage(manifest, 'maestro-install')
-                maestro_binary = e2e.install_maestro(
-                    scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
-            # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
-            enter_stage(manifest, 'simulator')
-            boot_started = time.monotonic()
-            device = capture(gate_command(gate, 'Lift simulator create', [
-                'xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12],
-                SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME]), cwd=app, env=env)
-            manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
-                            simulator_device_type=SIMULATOR_DEVICE_TYPE,
-                            simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
-            write_simulator_disabled_jobs(device)
+            package_error = []
+            package_archive_sha = []
+            package_cancel = threading.Event()
+
+            def package_app():
+                try:
+                    if package_cancel.is_set():
+                        return
+                    run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
+                        cwd=app, env=env.copy(), log=output / 'package.log')
+                    if not package_cancel.is_set():
+                        package_archive_sha.append(sha256(zipped))
+                except BaseException as exc:
+                    package_error.append(exc)
+
+            package_thread = threading.Thread(target=package_app, name='package-app', daemon=True)
+            package_thread.start()
+            try:
+                if mode == 'e2e':
+                    enter_stage(manifest, 'maestro-install')
+                    maestro_binary = e2e.install_maestro(
+                        scratch, cache_dir=env.get('LIFT_MAESTRO_CACHE_DIR'), cache_write=False)
+                # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
+                enter_stage(manifest, 'simulator')
+                boot_started = time.monotonic()
+                device = capture(gate_command(gate, 'Lift simulator create', [
+                    'xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12],
+                    SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME]), cwd=app, env=env)
+                manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
+                                simulator_device_type=SIMULATOR_DEVICE_TYPE,
+                                simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
+                write_simulator_disabled_jobs(device)
+            except BaseException:
+                package_cancel.set()
+                if package_thread.is_alive():
+                    terminate_thread_process(package_thread.ident)
+                package_thread.join(timeout=15)
+                raise
+            package_thread.join()
+            if package_error:
+                raise package_error[0]
+            manifest['archive_sha256'] = package_archive_sha[0]
             if gate:
                 # sim-boot boots and waits in one step; the disabled jobs come from the plist above.
                 run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log', gate=gate)
@@ -3190,8 +3303,7 @@ def build(args):
         manifest.pop('_stage_started', None)
         if cache:
             manifest.setdefault('cache', {}).update(
-                {name.replace('-', '_') + '_final_mb': directory_mb(cache / name)
-                 for name in CACHE_METRIC_DIRS if (cache / name).is_dir()})
+                measure_cache_dirs_mb(cache, suffix='_final_mb', only_existing=True))
         cleanup_failed = bool(manifest.get('cleanup_errors')) and manifest['status'] == 'passed'
         if cleanup_failed:
             manifest['status'] = 'failed'
