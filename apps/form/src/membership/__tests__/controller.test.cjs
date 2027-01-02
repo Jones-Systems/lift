@@ -560,4 +560,59 @@ test('checkAgain delivers a fresh proof for the same transactionId after a stale
   assert.deepEqual(dupDeliveredJws, ['stale.jws', 'stale.jws']);
   assert.equal(dup.controller.getState().status, 'failed');
   assert.equal(dup.controller.getState().reason, 'apple_stale_proof');
+
+  // If the retained stale proof stays unknown during a flaky checkAgain while currentEntitlements already returns fresh.jws,
+  // checkAgain skips fresh.jws rather than poisoning purchaseEffect='unknown', and recovers cleanly on the next pass.
+  const transient = fixture();
+  let transientStaleAttempts = 0;
+  transient.ports.native.purchase = async () => ({ status: 'transaction', transaction: { ...stale } });
+  transient.ports.native.currentEntitlements = async () => ({ transactions: [{ ...fresh }], truncated: false });
+  transient.session.deliver = async (request, proof) => {
+    transient.calls.push(['deliver', request, proof]);
+    if (proof.jwsRepresentation === 'stale.jws') {
+      return ++transientStaleAttempts <= 2
+        ? { status: 'unknown', code: 'synthetic_timeout' }
+        : { status: 'rejected', code: 'apple_stale_proof' };
+    }
+    return { status: 'finished', transactionId: proof.transactionId, serverDeliveryId: 'transient-fresh-delivery' };
+  };
+  await transient.controller.load();
+  await transient.controller.purchase(PRODUCT.id);
+  await transient.controller.checkAgain();
+  assert.equal(transient.controller.getState().status, 'unknown');
+  assert.equal(transient.controller.getRecovery().purchase, null);
+  await transient.controller.checkAgain();
+  assert.equal(transient.controller.getRecovery().deliveries.length, 0);
+  assert.equal(transient.controller.getState().status, 'products');
+  assert.equal(transient.controller.getState().canPurchase, true);
+  assert.equal(transient.controller.getState().reason, null);
+
+  // Finishing a replacement proof for tx 100 clears only tx 100's rejection and preserves an unrelated tx 200 rejection.
+  const multi = fixture();
+  const tx200 = { ...PROOF, transactionId: '200', originalTransactionId: '200', jwsRepresentation: 'revoked-200.jws' };
+  let multi200Attempts = 0;
+  let multiStaleAttempts = 0;
+  multi.ports.native.restore = async () => ({ transactions: [{ ...tx200 }, { ...stale }], truncated: false });
+  multi.ports.native.currentEntitlements = async () => ({ transactions: [{ ...fresh }], truncated: false });
+  multi.session.deliver = async (request, proof) => {
+    multi.calls.push(['deliver', request, proof]);
+    if (proof.transactionId === '200') {
+      return ++multi200Attempts === 1
+        ? { status: 'unknown', code: 'synthetic_timeout' }
+        : { status: 'rejected', code: 'apple_revoked' };
+    }
+    if (proof.jwsRepresentation === 'stale.jws') {
+      return ++multiStaleAttempts === 1
+        ? { status: 'unknown', code: 'synthetic_timeout' }
+        : { status: 'rejected', code: 'apple_stale_proof' };
+    }
+    return { status: 'finished', transactionId: proof.transactionId, serverDeliveryId: 'multi-fresh-delivery' };
+  };
+  await multi.controller.load();
+  await multi.controller.restore();
+  assert.equal(multi.controller.getRecovery().deliveries.length, 2);
+  await multi.controller.checkAgain();
+  assert.equal(multi.controller.getRecovery().deliveries.length, 0);
+  assert.equal(multi.controller.getState().status, 'failed');
+  assert.equal(multi.controller.getState().reason, 'apple_revoked');
 });

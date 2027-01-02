@@ -35,6 +35,42 @@ test('incompatible under-minimum subgroup does not cap and strand compatible can
  const compatiblePlan = planCommunityBatch(input, policy);
  assert.deepEqual(compatiblePlan.cohorts.map(c => c.enrollmentIds.length), [7, 6]);
  assert.deepEqual(compatiblePlan.pendingEnrollmentIds, []);
+
+ // A previously skipped relaxed candidate included in a 13-person compatible clique still splits balanced 7 + 6 without stranding anyone.
+ const skippedInput = snapshot(15);
+ const skippedMixed: BatchSnapshot = {
+  ...skippedInput,
+  candidates: skippedInput.candidates.map((c, i) => ({
+   ...c,
+   preferences: i === 0
+    ? syntheticPreferences({ region: 'US-NE', location: 'local_preferred', relax: { broaderRegion: true, mixedGoals: true } })
+    : i < 3
+     ? strict('US-NE')
+     : syntheticPreferences({ region: 'EU', location: 'anywhere', relax: { broaderRegion: true, mixedGoals: true } }),
+  })),
+ };
+ const skippedPlan = planCommunityBatch(skippedMixed, policy);
+ assert.equal(skippedPlan.status, 'planned');
+ assert.deepEqual(skippedPlan.cohorts.map(c => c.enrollmentIds.length), [7, 6]);
+ assert.deepEqual(skippedPlan.pendingEnrollmentIds, skippedMixed.candidates.slice(1, 3).map(c => c.enrollmentId));
+
+ // A relaxed seed compatible with both a 9-person strict clique and 3 outsiders sizes to the 10-person mutual clique instead of stranding 3.
+ const relaxedSeedInput = snapshot(13);
+ const relaxedSeedMixed: BatchSnapshot = {
+  ...relaxedSeedInput,
+  candidates: relaxedSeedInput.candidates.map((c, i) => ({
+   ...c,
+   preferences: i === 0
+    ? syntheticPreferences({ region: 'EU', location: 'local_preferred', relax: { broaderRegion: true, mixedGoals: true } })
+    : i < 10
+     ? strict('EU')
+     : syntheticPreferences({ region: 'US-NE', location: 'anywhere', relax: { broaderRegion: true, mixedGoals: true } }),
+  })),
+ };
+ const relaxedSeedPlan = planCommunityBatch(relaxedSeedMixed, policy);
+ assert.equal(relaxedSeedPlan.status, 'planned');
+ assert.deepEqual(relaxedSeedPlan.cohorts.map(c => c.enrollmentIds.length), [10]);
+ assert.deepEqual(relaxedSeedPlan.pendingEnrollmentIds, relaxedSeedMixed.candidates.slice(10).map(c => c.enrollmentId));
 });
 test('Sunday uses civil date across DST; cutoff equality moves to next Sunday', () => { assert.equal(sundayPolicy('2026-03-08').cutoffAt, '2026-03-08T21:00:00.000Z'); assert.equal(sundayPolicy('2026-11-01').cutoffAt, '2026-11-01T22:00:00.000Z'); assert.equal(nextSundayPolicy(new Date('2026-10-11T21:00:00.000Z')).cutoffLocalDate, '2026-10-18'); });
 test('no willing host, missing exclusion authority, under minimum and cutoff equality remain pending', () => {
