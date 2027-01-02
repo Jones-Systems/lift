@@ -16,7 +16,7 @@ export type CustomExerciseRouteBindings<E extends Env> = Readonly<{
 }>;
 
 async function parse<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
-  if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
+  if (c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') throw new DomainError(415, 'json_required');
   let raw: unknown;
   try { raw = await c.req.json(); } catch { throw new DomainError(400, 'invalid_json'); }
   const result = schema.safeParse(raw);

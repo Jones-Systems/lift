@@ -186,6 +186,14 @@ test('the equipment fallback describes a mismatch without narrowing the supporte
   assert.equal(message, 'This starter plan needs equipment you didn’t select.');
 });
 
+test('regression: blockedReason ignores Object.prototype keys in reason codes and profile goals', () => {
+  const context = { accountId: 'synthetic',
+    profile: { revision: 1, goals: ['toString', 'constructor'], trainingBackground: 'regular' as const, injuryHistory },
+    preferences: { revision: 1, equipment: ['bands'], trainingDaysPerWeek: 3, sessionMinutes: 35 } };
+  assert.equal(blockedReason(['toString', 'valueOf', 'constructor', '__proto__'], context), '');
+  assert.equal(blockedReason(['starter_goal_unsupported'], context), 'Starter plans don’t cover one of your goals yet.');
+});
+
 test('a skipped, ambiguous or out-of-scope answer never authorizes a generic plan or leaks private text', async t => {
   const { db, domain, actor, host } = fixture(t);
   let revision = 1;

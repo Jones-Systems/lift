@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { createRequire } from 'node:module';
+import { Hono } from 'hono';
 import { exerciseSeed } from '../../../src/catalog.js';
+import { DomainError, errorBody } from '../../../src/errors.js';
 import * as storage from '../../../src/storage.js';
+import { mountActivityRoutes } from '../../../src/activity/routes.js';
 import type { ActivityService } from '../../../src/activity/service.js';
 import type { ActivityEntry, ActivityPlanSnapshot, PersonalExercise } from '../../../src/activity/types.js';
 import { createActivityCommunityReader } from '../../../src/activity/index.js';
@@ -198,4 +201,37 @@ test('regression: future-range adherence, rangeSummary, projection and Community
   });
   assert.equal(communityDays.status, 'available');
   assert.equal(communityDays.days.length, 7);
+});
+
+test('regression: invalid resource IDs and day correction dates raise DomainError 422 after lifecycle checks, and routes accept mixed-case JSON content-type', async t => {
+  const f = fixture(); t.after(() => f.db.close());
+  const { service } = f.integration;
+  const lease = f.integration.openOwnerRequest(f.contexts.A);
+  const a = lease.context;
+  assert.throws(() => service.exercise(a, 'bad!id'), err => err instanceof Error && 'status' in err && err.status === 422 && 'code' in err && err.code === 'invalid_request');
+  assert.throws(() => service.plan(a, 'bad!id'), err => err instanceof Error && 'status' in err && err.status === 422 && 'code' in err && err.code === 'invalid_request');
+  assert.throws(() => service.entry(a, 'bad!id'), err => err instanceof Error && 'status' in err && err.status === 422 && 'code' in err && err.code === 'invalid_request');
+  assert.throws(() => service.correctDay(a, '2026-02-30', 'bad-date-key', {
+    expectedRevision: 0, expectation: 'rest', plan: null, reason: 'scheduleWasIncorrect', confirmed: true,
+  }), err => err instanceof Error && 'status' in err && err.status === 422 && 'code' in err && err.code === 'invalid_request');
+  const app = new Hono();
+  app.onError((err, c) => {
+    if (err instanceof DomainError) return c.json(errorBody(err), err.status);
+    throw err;
+  });
+  mountActivityRoutes(app, { service, context: () => a });
+  const created = await app.request('/v1/activity/calendar', {
+    method: 'POST',
+    headers: { 'content-type': 'Application/JSON; charset=utf-8', 'idempotency-key': 'mixed-case-ct' },
+    body: JSON.stringify({ timeZone: 'UTC', confirmed: true }),
+  });
+  assert.equal(created.status, 201);
+  assert.equal((await created.json() as { timeZone: string }).timeZone, 'UTC');
+  const badId = await app.request('/v1/activity/exercises/bad!id');
+  assert.equal(badId.status, 422);
+  lease.release();
+  f.suppress(f.contexts.A.accountId);
+  assert.throws(() => service.correctDay(f.contexts.A, 'not-a-date', 'suppressed-key', {
+    expectedRevision: 0, expectation: 'rest', plan: null, reason: 'scheduleWasIncorrect', confirmed: true,
+  }), code('account_disabled'));
 });

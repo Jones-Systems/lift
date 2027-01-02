@@ -12,6 +12,7 @@ function number(v:unknown,nullable=false):number|null {
 }
 // Projection validation targets exactly the requested public 1.41 fields, not every optional API field.
 export function decodeOura(collection:OuraCollection,input:unknown):{records:Measure[];nextToken:string|null} {
+  if(!Object.hasOwn(fields,collection))fail('oura_collection_unsupported');
   const page=object(input);if(!Array.isArray(page.data)||page.data.length>500||!(page.next_token===null||typeof page.next_token==='string'))fail('oura_invalid_response');
   const records:Measure[]=[];
   for(const value of page.data){
@@ -32,7 +33,7 @@ export function decodeOura(collection:OuraCollection,input:unknown):{records:Mea
     if(collection==='daily_activity'){add('steps',number(v.steps),'count','sum');add('active_energy',number(v.active_calories),'kcal','sum');}
     else if(collection==='daily_readiness'||collection==='daily_sleep')add('vendor_score',number(v.score,true),'score','vendor_algorithm');
     else if(collection==='sleep'){add('sleep_asleep',number(v.total_sleep_duration,true),'s','interval_union');add('sleep_in_bed',number(v.time_in_bed),'s','interval_union');}
-    else {add('workout_duration',(Date.parse(end!)-Date.parse(start!))/1000,'s','workout');add('workout_energy',number(v.calories,true),'kcal','workout');add('workout_distance',number(v.distance,true),'m','workout');}
+    else if(collection==='workout'){add('workout_duration',(Date.parse(end!)-Date.parse(start!))/1000,'s','workout');add('workout_energy',number(v.calories,true),'kcal','workout');add('workout_distance',number(v.distance,true),'m','workout');}
   }
   return {records,nextToken:page.next_token===null?null:text(page.next_token,2048)};
 }

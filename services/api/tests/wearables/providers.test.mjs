@@ -10,6 +10,8 @@ test('Oura selected public fields normalize with original lineage, unknown day w
  const result=decodeOura('daily_activity',{data:[daily],next_token:'opaque-next'});assert.equal(result.records.length,2);assert.equal(result.records[0].source.originalId,daily.id);assert.equal(result.records[0].start,null);assert.equal(result.records[0].revision.order,null);assert.equal(result.nextToken,'opaque-next');
  assert.throws(()=>decodeOura('daily_activity',{data:[{...daily,steps:'10'}],next_token:null}));
  assert.throws(()=>decodeOura('workout',{data:[{id:'w'}],next_token:null}));
+ assert.throws(()=>decodeOura('unsupported',{data:[daily],next_token:null}),/oura_collection_unsupported/);
+ assert.throws(()=>decodeOura('toString',{data:[daily],next_token:null}),/oura_collection_unsupported/);
 });
 test('Oura read is disabled by default; enabled injected HTTP gets bounded official URL and opaque pagination',async()=>{
  const calls=[];const http={request:async r=>{calls.push(r);return {status:200,headers:{},body:{data:[daily],next_token:null}};}};
@@ -34,6 +36,13 @@ test('PKCE uses S256, minimum scopes and state; Garmin fixed scopes cannot be mo
  const input={clientId:'id',redirectUri:'https://form.invalid/callback',state:'s'.repeat(32),verifier:'v'.repeat(43),scopes:['daily']};
  const url=new URL(authorizationUrl('oura',input));assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.equal(url.searchParams.get('scope'),'daily');assert.notEqual(url.searchParams.get('code_challenge'),input.verifier);
  assert.throws(()=>authorizationUrl('garmin',input),/scopes_fixed/);assert.throws(()=>authorizationUrl('oura',{...input,scopes:[]}),/scope_invalid/);
+ assert.throws(()=>authorizationUrl('toString',input),/provider_unsupported/);
+ assert.throws(()=>authorizationUrl('unknown',input),/provider_unsupported/);
+ for(const badRedirect of ['https://','https://form.invalid/callback#frag','https://user:pass@form.invalid/callback','https://form.invalid/cb\n']){
+  assert.throws(()=>authorizationUrl('oura',{...input,redirectUri:badRedirect}),/provider_redirect_invalid/);
+ }
+ assert.throws(()=>authorizationUrl('oura',{...input,state:'\n'.repeat(32)}),/provider_pkce_invalid/);
+ assert.throws(()=>authorizationUrl('oura',{...input,state:'s'.repeat(2049)}),/provider_pkce_invalid/);
 });
 test('rotation exclusively leases old reference, atomically replaces tokens, and never blindly retries unknown',async()=>{
  let busy=false,unknown=0,commits=0;const vault={begin(){if(busy)throw Error('refresh_locked');busy=true;return {id:'lease',secretRef:'old-refresh-ref',redirectUri:null};},commit(id,t){commits++;busy=false;assert.equal(t.expires_in,17);return {accessSecretRef:'new-ref',version:2};},unknown(){unknown++;},rejected(){busy=false;}};

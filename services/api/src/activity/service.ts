@@ -88,8 +88,8 @@ export class ActivityService {
     });
   }
   private aggregate<T>(table: AggregateTable, accountId: string, id: string): T {
-    s.resourceId.parse(id);
-    const row = this.deps.db.prepare(`SELECT data FROM ${table} WHERE account_id=? AND id=?`).get(accountId, id) as Row | undefined;
+    const validId = this.decode(s.resourceId, id);
+    const row = this.deps.db.prepare(`SELECT data FROM ${table} WHERE account_id=? AND id=?`).get(accountId, validId) as Row | undefined;
     if (!row) notFound();
     return parseRow<T>(row);
   }
@@ -387,20 +387,21 @@ export class ActivityService {
     this.persistDay(accountId, current ? { ...derived, revision: current.revision + 1, supersedesRevision: current.revision } : derived);
   }
   correctDay(context: AccountContext, date: string, key: string | undefined, input: unknown): CommandResult {
-    s.civilDate.parse(date);
+    this.assertActive(context);
+    const validDate = this.decode(s.civilDate, date);
     return this.command(context, 'day.correct', key, s.dayCorrection, input, value => {
       this.requireCalendar(context.accountId); this.resolvePlan(context.accountId, value.plan);
     }, value => {
       const calendar = this.requireCalendar(context.accountId);
-      if (date > localDate(this.now(), calendar.timeZone)) throw new DomainError(422, 'future_day_correction');
-      const current = this.dayFor(context.accountId, date); revision(current?.revision ?? 0, value.expectedRevision);
-      if (current && !this.deps.db.prepare('SELECT 1 FROM activity_days WHERE account_id=? AND local_date=?').get(context.accountId, date)) this.persistDay(context.accountId, current);
-      const next: PlanDaySnapshot = { localDate: date, timeZone: calendar.timeZone, ...dayBoundaries(date, calendar.timeZone), calendarPolicy,
+      if (validDate > localDate(this.now(), calendar.timeZone)) throw new DomainError(422, 'future_day_correction');
+      const current = this.dayFor(context.accountId, validDate); revision(current?.revision ?? 0, value.expectedRevision);
+      if (current && !this.deps.db.prepare('SELECT 1 FROM activity_days WHERE account_id=? AND local_date=?').get(context.accountId, validDate)) this.persistDay(context.accountId, current);
+      const next: PlanDaySnapshot = { localDate: validDate, timeZone: calendar.timeZone, ...dayBoundaries(validDate, calendar.timeZone), calendarPolicy,
         revision: (current?.revision ?? 0) + 1, scheduleId: current?.scheduleId ?? null, scheduleRevision: current?.scheduleRevision ?? null,
         expectation: value.expectation, planSnapshot: this.resolvePlan(context.accountId, value.plan, true), origin: 'explicitDayCorrection',
         supersedesRevision: current?.revision ?? null };
       this.persistDay(context.accountId, next); return { status: 200, body: next };
-    }, date);
+    }, validDate);
   }
   private validateDate(accountId: string, value: s.ActivityWrite['date']): void {
     const calendar = this.requireCalendar(accountId);
