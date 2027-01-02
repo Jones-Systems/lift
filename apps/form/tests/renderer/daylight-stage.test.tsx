@@ -85,6 +85,10 @@ test('what someone can’t do is never offered, and it says so', async () => {
   const f = (s: Facts): Facts => ({ ...s, profile: { ...s.profile, limits: ['floor'], helped: ['balance'] } }), who = f(launch());
   await open('add-move', 'start', f); const offered = screen.getAllByTestId(/^pick-/).map((x) => (x.props.testID as string).slice(5)); expect(offered.length).toBeGreaterThan(3); expect(offered.filter((id) => !fits(who, id))).toEqual([]); expect(screen.getByText(/left out because of what you told us/)).toBeTruthy();
 });
+test('a sore knee is said on the stage and in the list, with a way to swap', async () => {
+  await open('today', 'sore'); expect(screen.getByText('Leans on your knee. Swap it below.')).toBeTruthy(); await press('panel-height'); await press('swap-now'); const id = screen.getAllByTestId(/^pick-/)[0].props.testID.slice(5); expect(fits({ ...launch('today', 'sore') }, id)).toBe(true);
+  await press('use-move'); expect(screen.queryByText(/Leans on your knee/)).toBeNull();
+});
 test('on hold, nothing can be started', async () => {
   await open('today', 'start', (s) => ({ ...s, profile: { ...s.profile, onHold: true } })); expect(has('start')).toBe(false); await press('place-plan'); expect(has('day-start')).toBe(false);
 });

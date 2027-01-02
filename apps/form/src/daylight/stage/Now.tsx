@@ -11,6 +11,7 @@ import { shortFor } from '../../whole/areas/snacks/sessions';
 import { keepOf } from '../../whole/areas/snacks/keep';
 import { loggedThisWeek, lowName, roomFor, weekParts } from '../../whole/areas/snacks/week';
 import { Button, Buttons, Note, Txt } from '../../whole/kit';
+import { useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Board, Part } from './Board';
 import { Line, Lines, Lineup, SetTable } from './parts';
@@ -23,24 +24,26 @@ export function useWalk(count: number, first = 0) {
 export const sayWhen = (date: string) => { const said = sayDay(date); return /^(Today|Tomorrow|Yesterday)$/.test(said) ? said : longDay(date); };
 
 export function Now(_: { p: Params }) {
-  const { s, go, change } = useForm(), { start, live } = useWorkout(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, next = nextWorkout(s), hold = s.profile.onHold;
+  const { s, go, change } = useForm(), { start, live } = useWorkout(), w = todays(s), done = w?.done ? s.sessions.find((x) => x.id === w.done) : undefined, next = nextWorkout(s), hold = s.profile.onHold, { short, roomy } = useLook();
   const shown = done ?? (w && !w.done ? w : next), moves = shown?.moves ?? [], { at, pick, walk } = useWalk(moves.length), m = moves[at], planned = w && !done ? w.moves[at] : undefined, units = s.profile.units;
   const last = m && lastTime(done ? { sessions: s.sessions.filter((x) => x.id !== done.id) } : s, m.id), answer = m && answerFor(s, m.id), total = done ? totalLifted(done.moves) : 0;
   const title = done ? 'Done for today' : w ? w.name : 'No workout today';
   const line = done ? [total ? `${total.toLocaleString('en-US')} lb lifted` : '', plural(countSets(done.moves), 'set'), `${done.minutes} minutes`].filter(Boolean).join(', ')
     : hold ? 'On hold until you have asked a doctor.' : w ? `${w.minutes} minutes, ${plural(w.moves.length, 'movement')}, ${plural(countSets(w.moves), 'set')}` : next ? `Next is ${next.name}, ${sayWhen(next.date) === 'Tomorrow' ? 'tomorrow' : `on ${sayWhen(next.date)}`}.` : 'Nothing is planned yet.';
-  return <Board testID="today" title={title} line={line}
-    scene={m ? { id: m.id, title: nameOf(m.id), line: sayMove(m, units), brand: true } : { id: 'calf-raise', title: 'Nothing planned', pose: 'stands', brand: true }} acts={{ walk }}
+  // With large text on a small phone the stage has only room for the name, so what to watch for is said on the panel.
+  const care = done || !answer || answer.is === 'yes' ? null : answer.is === 'help' ? helpFor(s, m.id)! : `${answer.why}.`;
+  return <Board testID="today" title={title} line={short && roomy && care && !hold ? care : line}
+    scene={m ? { id: m.id, title: nameOf(m.id), line: !care ? sayMove(m, units) : answer?.is === 'help' ? care : `${care} Swap it below.`, brand: true } : { id: 'calf-raise', title: 'Nothing planned', pose: 'stands', brand: true }} acts={{ walk }}
     shelf={moves.length ? <Lineup label={w ? 'Today’s movements' : 'Movements in your next workout'} ids={moves.map((x) => x.id)} at={at} onPick={pick} done={done ? () => true : undefined} /> : undefined}
     foot={live ? <Button testID="start" icon="play" label="Back to your workout" onPress={() => start()} /> : hold ? <Button kind="quiet" label="Body and health" onPress={() => go('body')} />
       : done ? <Button testID="see-done" kind="quiet" label="See the whole workout" onPress={() => go('session', { id: done.id })} /> : w ? <Button testID="start" icon="play" label="Start" spoken={`Start ${w.name}, ${w.minutes} minutes`} onPress={() => start(w)} />
       : next ? <Button testID="start" kind="quiet" label={`See ${next.name}`} onPress={() => go('day', { id: next.id })} /> : <Button kind="quiet" label="Open your week" onPress={() => go('plan')} />}>
     {hold ? <Note kind="care" icon="shield-check" title="Ask a doctor first">One of your health answers means it is safest to ask before you start. You can look at everything in the meantime.</Note> : null}
     {m ? <Part title={nameOf(m.id)} action="How to do it" actionID="how" onAction={() => go('movement', { id: m.id })}>
+      {!done && answer && answer.is !== 'yes' ? <Note kind="care" icon="shield-check">{answer.is === 'help' ? helpFor(s, m.id)! : `${answer.why}. You can swap it for something that suits you.`}</Note> : null}
+      {planned && answer && (answer.is === 'never' || answer.is === 'rather') ? <Button kind="quiet" icon="repeat" testID="swap-now" label={`Swap ${nameOf(m.id)}`} onPress={() => go('add-move', { id: w!.id, key: planned.key })} /> : null}
       <SetTable id={m.id} sets={m.sets} title={done || w ? 'Today' : sayWhen(next!.date)} then={last ? { title: `Last time, ${shortDate(last.date)}`, sets: last.sets } : null} />
       {last ? null : <Txt tone="soft">{planned?.find ? 'Your first time. You’ll find your weight as you go.' : 'Your first time doing this one.'}</Txt>}
-      {!done && answer && answer.is !== 'yes' ? <Note kind="care" icon="shield-check">{answer.is === 'help' ? helpFor(s, m.id)! : `${answer.why}. You can swap it for something that suits you.`}</Note> : null}
-      {planned && answer && (answer.is === 'never' || answer.is === 'rather') ? <Button kind="quiet" icon="repeat" label={`Swap ${nameOf(m.id)}`} onPress={() => go('add-move', { id: w!.id, key: planned.key })} /> : null}
     </Part> : null}
     {w && !done && !live && !hold ? <Part title="Change today"><Buttons>
       <Button fill kind="quiet" testID="shorter" label="20 minutes" spoken="Make it 20 minutes" disabled={w.minutes <= 20} onPress={() => change('Today is now 20 minutes.', (f) => shorten(f, w.id))} /><Button fill kind="quiet" testID="move" label="Another day" onPress={() => go('move-day', { id: w.id })} /></Buttons>

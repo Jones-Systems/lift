@@ -24,14 +24,14 @@ export function CueList({ id }: { id: string }) {
   return list.length ? <View style={styles.cues}>{list.map((cue) => <View key={cue.text} style={styles.cue}><View style={styles.dot} /><Txt role="button" style={styles.grow}>{cue.text}</Txt></View>)}</View> : <Txt tone="soft">You’ve hidden every cue for this one.</Txt>;
 }
 export function Movement({ p }: { p: Params }) {
-  const { s, go, back, change, set } = useForm(), styles = useStyles(), { place } = useSpot(), m = movementById[p.id], [works, setWorks] = useState(false), during = place === 'cover' && !!s.live, w = todays(s);
+  const { s, go, back, change, set } = useForm(), styles = useStyles(), { place } = useSpot(), { short, roomy } = useLook(), m = movementById[p.id], [works, setWorks] = useState(false), during = place === 'cover' && !!s.live, w = todays(s);
   if (!m) return <Board testID="movement" title="Not in the library" foot={<Button kind="quiet" label="Go back" onPress={back} />} />;
   const star = s.favorites.includes(m.id), answer = answerFor(s, m.id), [last, ...before] = timesDone(s, m.id), first = before.at(-1), inToday = !!w?.moves.some((x) => x.id === m.id), open = !!w && !w.done && !s.live && !s.profile.onHold;
   const say = (list: typeof m.main) => list.map((x, i) => (i ? muscles[x].short.toLowerCase() : muscles[x].short)).join(', ');
   return <Board testID={`movement-${m.id}`} start="half" title={m.name} line={m.everyday}
     aside={<IconButton bare icon="star" on={star} tone={star ? 'action' : 'ink'} testID="favorite" label={star ? 'Take out of favorites' : 'Add to favorites'} onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} />}
     scene={{ id: m.id, title: m.name, line: gearLine(m.gear), paint: works ? { main: m.main, also: m.also, steady: m.steady, focus: null } : undefined }}
-    foot={during ? <Button testID="back-to-set" label="Back to your set" onPress={back} /> : inToday ? <Button kind="quiet" testID="see-today" label="In today’s workout" onPress={() => go('day', { id: w!.id })} /> : open && answer.is !== 'never' ? <Button icon="plus" testID="add" label="Add to today" onPress={() => change(`${m.name} is in today’s workout.`, (f) => addMove(f, w!.id, m.id))} /> : last ? <Button kind="quiet" label="See it over time" onPress={() => go('trend', { id: m.id })} /> : undefined}>
+    foot={during ? <Button testID="back-to-set" label="Back to your set" onPress={back} /> : inToday ? <Button kind="quiet" testID="see-today" label={short && roomy ? 'In today' : 'In today’s workout'} onPress={() => go('day', { id: w!.id })} /> : open && answer.is !== 'never' ? <Button icon="plus" testID="add" label="Add to today" onPress={() => change(`${m.name} is in today’s workout.`, (f) => addMove(f, w!.id, m.id))} /> : last ? <Button kind="quiet" label="See it over time" onPress={() => go('trend', { id: m.id })} /> : undefined}>
     {answer.is === 'yes' ? null : <Note kind="care" icon="shield-check">{answer.is === 'help' ? answer.help! : answer.is === 'never' ? `${answer.why}, so Form leaves this one out for you.` : `${answer.why}, so Form doesn’t suggest this one. It’s still yours to choose.`}</Note>}
     <Part title="Keep in mind" action="Change the words" actionID="edit-cues" onAction={() => go('cues', { id: m.id })}><CueList id={m.id} /></Part>
     <Part title="Step by step"><View style={styles.cues}>{m.steps.map((x, i) => <View key={x} style={styles.cue}><Txt role="button" tone="action" digits style={styles.number}>{`${i + 1}`}</Txt><Txt style={styles.grow}>{x}</Txt></View>)}</View></Part>
@@ -56,6 +56,6 @@ export function Cues({ p }: { p: Params }) {
   </Board>;
 }
 const useStyles = makeStyles(({ c, roomy, short }) => ({
-  grow: { flex: 1, minWidth: 0 }, cues: { gap: short ? space.s12 : space.s16 }, cue: { flexDirection: 'row', gap: space.s12 }, dot: { ...sizes.cueDot, backgroundColor: c.action }, number: { minWidth: space.s16 },
+  grow: { flex: 1, minWidth: 0 }, cues: { gap: short ? space.s12 : space.s16 }, cue: { flexDirection: 'row', gap: space.s12 }, dot: { ...sizes.cueDot, ...(roomy ? sizes.cueDotLow : null), backgroundColor: c.action }, number: { minWidth: space.s16 },
   edit: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'stretch' : 'center', gap: space.s4, paddingVertical: space.s4 }, top: { borderTopWidth: size.line, borderTopColor: c.line }, hidden: sizes.faded, words: { flex: roomy ? undefined : 1, ...sizes.cueField, color: c.ink, textAlignVertical: 'center', paddingVertical: space.s12 }, tools: { flexDirection: 'row' },
 }));

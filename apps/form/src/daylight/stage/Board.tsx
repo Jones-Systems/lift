@@ -11,12 +11,12 @@ import { k, sizes } from './tokens';
 
 export type BoardProps = {
   title?: string; line?: string; /** A small word or control at the end of the title. */ aside?: ReactNode;
-  /** In view at every height. */ under?: ReactNode; /** Above it, unless a small phone with large text has no room. Then it is the first thing further up. */ shelf?: ReactNode; children?: ReactNode; foot?: ReactNode;
+  /** In view at every height. */ under?: ReactNode; /** Above it, unless a small phone with large text has no room. Then it is the first thing further up. */ shelf?: ReactNode; /** The shelf stands below it instead. */ shelfLow?: boolean; children?: ReactNode; foot?: ReactNode;
   scene?: Scene; acts?: Omit<Acts, 'setLevel'>; /** How high it stands when it opens. */ start?: Level; levels?: readonly Level[];
   /** Set by the screen instead of by hand. */ level?: Level; onLevel?: (level: Level) => void; trail?: boolean; marks?: Post['marks']; testID?: string; scroller?: Ref<ScrollView>;
 };
-export function Board({ title, line, aside, under, shelf, children, foot, scene, acts, start = 'low', levels = LEVELS, level: set, onLevel, trail, marks, testID, scroller }: BoardProps) {
-  const { post, grip, up, open } = useStage(), spot = useSpot(), id = useId(), styles = useStyles(), { short, roomy } = useLook(), tight = short && roomy, [own, setOwn] = useState(start), level = set ?? own;
+export function Board({ title, line, aside, under, shelf, shelfLow, children, foot, scene, acts, start = 'low', levels = LEVELS, level: set, onLevel, trail, marks, testID, scroller }: BoardProps) {
+  const { post, grip, up, open } = useStage(), spot = useSpot(), id = useId(), styles = useStyles(), { short, roomy } = useLook(), tight = short && roomy, /** A long line gives its room to the person. */ later = tight && !!line && line.length > 44, [own, setOwn] = useState(start), level = set ?? own;
   const [high, setHigh] = useState({ head: 0, foot: 0 }), now = useRef(level); now.current = level;
   // Beside the small person the title stands taller. On the way back down only the height it ends on counts.
   const wait = useRef<ReturnType<typeof setTimeout> | null>(null), left = useRef(0), before = useRef(level); if (before.current !== level) { if (before.current === 'full') left.current = Date.now(); before.current = level; }
@@ -30,12 +30,12 @@ export function Board({ title, line, aside, under, shelf, children, foot, scene,
   return <View testID={testID} style={styles.board}>
     <View onLayout={(e) => measure('head', e.nativeEvent.layout.height)} style={styles.head}>
       {title ? <Animated.View {...grip} style={[styles.titles, { paddingLeft: up.interpolate({ inputRange: [0, 1], outputRange: [0, k.mini + space.s16] }), minHeight: up.interpolate({ inputRange: [0, 1], outputRange: [0, k.mini] }) }]}>
-        <View style={styles.grow}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={2}>{title}</Txt>{line ? <Txt role={short ? 'meta' : 'body'} tone="soft">{line}</Txt> : null}</View>
+        <View style={styles.name}><Txt role={short || roomy ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={2}>{title}</Txt>{line && !later ? <Txt role={short ? 'meta' : 'body'} tone="soft">{line}</Txt> : null}</View>
         {tight ? null : aside}
       </Animated.View> : null}
-      {tight ? null : shelf}{under}
+      {tight || shelfLow ? null : shelf}{under}{shelfLow && !tight ? shelf : null}
     </View>
-    <Animated.View style={[styles.body, { opacity: open }]}><ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} accessibilityElementsHidden={level === 'low'} aria-hidden={level === 'low'} importantForAccessibility={level === 'low' ? 'no-hide-descendants' : 'auto'} style={styles.body} contentContainerStyle={styles.inside}>{tight && (shelf || aside) ? <View style={styles.wide}>{shelf}<View style={styles.asideLow}>{aside}</View></View> : null}{children}</ScrollView></Animated.View>
+    <Animated.View style={[styles.body, { opacity: open }]}><ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} accessibilityElementsHidden={level === 'low'} aria-hidden={level === 'low'} importantForAccessibility={level === 'low' ? 'no-hide-descendants' : 'auto'} style={styles.body} contentContainerStyle={styles.inside}>{later ? <Txt tone="soft">{line}</Txt> : null}{tight && (shelf || aside) ? <View style={styles.wide}>{shelf}<View style={styles.asideLow}>{aside}</View></View> : null}{children}</ScrollView></Animated.View>
     <View onLayout={(e) => measure('foot', e.nativeEvent.layout.height)} style={[styles.foot, { paddingBottom: spot.bottom }]}><Changed />{foot}</View>
   </View>;
 }
@@ -52,11 +52,11 @@ export function Part({ title, action, onAction, actionID, children, testID }: { 
 export const Hair = () => <View style={useStyles().hair} />;
 
 const useStyles = makeStyles(({ c, roomy, short }) => ({
-  board: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, head: { gap: short ? space.s8 : space.s12 },
-  titles: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'stretch' : 'center', gap: space.s8, marginHorizontal: size.gutter },
+  board: { flex: 1 }, name: roomy ? { alignSelf: 'stretch' } : { flex: 1, minWidth: 0 }, grow: { flex: 1, minWidth: 0 }, head: { gap: short ? space.s8 : space.s12 },
+  titles: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s8, marginHorizontal: size.gutter },
   body: { flex: 1 }, wide: { marginHorizontal: -size.gutter, gap: space.s8 }, asideLow: { paddingHorizontal: size.gutter, alignItems: 'flex-start' }, inside: { paddingHorizontal: size.gutter, paddingTop: space.s16, paddingBottom: space.s32, gap: short ? space.s20 : space.s32 },
   foot: { paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s8, backgroundColor: c.panel },
-  changed: { flexDirection: 'row', alignItems: 'center', flexWrap: roomy ? 'wrap' : 'nowrap', gap: space.s8, paddingLeft: space.s16, paddingRight: space.s8, minHeight: size.target, backgroundColor: c.chosen, ...sizes.chip },
+  changed: { flexDirection: 'row', alignItems: 'center', flexWrap: roomy ? 'wrap' : 'nowrap', gap: space.s8, paddingLeft: space.s16, paddingRight: space.s8, paddingVertical: space.s4, minHeight: size.target, backgroundColor: c.chosen, ...sizes.chip },
   part: { gap: space.s12 }, partHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' }, partTitle: { flexShrink: 1 }, action: { paddingHorizontal: 0 },
   hair: { ...sizes.hair, backgroundColor: c.line },
 }));

@@ -45,7 +45,7 @@ export function Frame({ own }: { /** This version's screens: they stand on a Boa
     const key = JSON.stringify(next); if (keys.current[to] === key) return; keys.current[to] = key; setPosts((was) => ({ ...was, [to]: next }));
   }, []);
   const now = mine ? posts[slot] : undefined, scene = (over && own.has(route.name) && !nav.coach ? posts.sheet?.scene : undefined) ?? posts.main?.scene, level: Level = now?.level ?? 'full', levels = now?.levels ?? ['full'], seat: Slot = posts.main?.scene === scene ? 'main' : 'sheet';
-  const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - k.lowMost), half = clamp(Math.max(Math.round(H * k.half), low + k.step), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
+  const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - k.lowMost), half = clamp(Math.max(Math.round(H * k.half), low + (short ? k.stepShort : k.step)), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
 
   /* ---------------- the panel ---------------- */
   const [h] = useState(() => new Animated.Value(target)), height = useRef(target), [sway] = useState(() => new Animated.Value(0)), [slide] = useState(() => new Animated.Value(0)), from = useRef(1);
@@ -74,11 +74,11 @@ export function Frame({ own }: { /** This version's screens: they stand on a Boa
   const up = useMemo(() => h.interpolate({ inputRange: [half, full], outputRange: [0, 1], extrapolate: 'clamp' }), [full, h, half]);
   const open = useMemo(() => h.interpolate({ inputRange: [low + 8, low + 72], outputRange: [0, 1], extrapolate: 'clamp' }), [h, low]);
   // A new movement comes in from the side it was called from. With less motion it only fades.
-  const [shown] = useState(() => new Animated.Value(1)), was = useRef(id);
+  const [shown] = useState(() => new Animated.Value(1)), was = useRef<string | null>(null), shows = scene ? id : null;
   useEffect(() => {
-    if (was.current === id) return undefined; was.current = id; turn.set(0); shown.setValue(0); slide.setValue(calm ? 0 : from.current * 44);
-    const run = Animated.parallel([Animated.timing(shown, { toValue: 1, duration: 260, useNativeDriver: false }), Animated.timing(slide, { toValue: 0, duration: calm ? 1 : 320, easing: Easing.out(Easing.cubic), useNativeDriver: false })]); run.start(); return () => run.stop();
-  }, [calm, id, shown, slide, turn]);
+    const old = was.current; if (!shows || old === shows) return undefined; was.current = shows; if (!old) return undefined; turn.set(0); shown.setValue(0); slide.setValue(calm ? 0 : from.current * 44);
+    const run = Animated.parallel([Animated.timing(shown, { toValue: 1, duration: 260, useNativeDriver: false }), Animated.timing(slide, { toValue: 0, duration: calm ? 1 : 320, easing: Easing.out(Easing.cubic), useNativeDriver: false })]); run.start(); return () => { run.stop(); shown.setValue(1); slide.setValue(0); };
+  }, [calm, shows, shown, slide, turn]);
   const facing = scene?.face; useEffect(() => { if (facing !== undefined) face(facing); }, [face, facing]);
   const walk = (by: 1 | -1) => { from.current = by; acts.current[seat]?.walk?.(by); };
 
@@ -162,7 +162,7 @@ export function Frame({ own }: { /** This version's screens: they stand on a Boa
       <View style={styles.stripEnd}>{bar === 'pause' ? <IconButton bare icon="settings-2" label="Change this workout" testID="change" onPress={() => go('change')} /> : null}
         <Tap testID="coach-button" label="Coach. Talk or type" chosen={nav.coach} onPress={() => coach(!nav.coach)} down={styles.coachDown} style={styles.coach}><Icon name="message-circle" tone="onAction" /></Tap></View>
     </View>
-    {scene && scene.pose !== 'stands' && !acts.current[seat]?.walk && level !== 'full' ? <View style={[styles.turnSpot, { top }]}><Tap testID="turn" label="Turn the person" onPress={() => body.nudge()} style={styles.turn}><Icon name="rotate-cw" /></Tap></View> : null}
+    {scene && scene.pose !== 'stands' && !acts.current[seat]?.walk && level !== 'full' ? <View style={[styles.turnSpot, { top: roomy ? sayTop + head : top }]}><Tap testID="turn" label="Turn the person" onPress={() => body.nudge()} style={styles.turn}><Icon name="rotate-cw" /></Tap></View> : null}
   </View>;
 }
 /** The time since the start, kept to itself so nothing else draws again each second. */
@@ -187,7 +187,7 @@ const useStyles = makeStyles(({ c }) => ({
   borrowed: { paddingHorizontal: size.gutter, paddingBottom: space.s12 }, note: { position: 'absolute', left: size.gutter, right: size.gutter, bottom: BOTTOM + space.s8 },
   square: { position: 'absolute', left: size.gutter, top: k.edge, width: k.mini, height: k.mini, borderRadius: k.square, backgroundColor: c.stage }, squareTap: { position: 'absolute', left: size.gutter, width: k.mini, height: k.mini, borderRadius: k.square },
   strip: { position: 'absolute', top: TOP - space.s2, left: size.gutter, right: size.gutter, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, stripEnd: { flexDirection: 'row', gap: space.s4 },
-  coach: { ...sizes.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }, coachDown: { backgroundColor: c.actionDown }, turnSpot: { position: 'absolute', right: size.gutter }, turn: { ...sizes.round, alignItems: 'center', justifyContent: 'center' },
+  coach: { ...sizes.round, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }, coachDown: { backgroundColor: c.actionDown }, turnSpot: { position: 'absolute', right: size.gutter }, turn: { ...sizes.round, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
   pausing: { ...sizes.pausing, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingRight: space.s16, flexShrink: 1 }, returning: { backgroundColor: c.action, paddingLeft: space.s16, gap: space.s8 }, pause: { flexDirection: 'row', ...sizes.pause }, pauseBar: { ...sizes.pauseBar, backgroundColor: c.ink },
   pointed: { position: 'absolute', left: 0, right: 0, height: 0 }, lead: { position: 'absolute', ...sizes.lead, backgroundColor: c.ink }, leadDot: { position: 'absolute', ...sizes.leadDot, backgroundColor: c.ink }, dotRight: { right: -sizes.leadDot.width / 2 }, dotLeft: { left: -sizes.leadDot.width / 2 },
   tag: { position: 'absolute', ...sizes.tag, bottom: -space.s20 }, tagLeft: { left: size.gutter }, tagRight: { right: size.gutter, alignItems: 'flex-end' as const },

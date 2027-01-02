@@ -14,16 +14,16 @@ import { Lineup, SetTable, Words } from './parts';
 
 const feels = [{ id: 'easy', label: 'Easy' }, { id: 'right', label: 'Just right' }, { id: 'hard', label: 'Hard' }] as const, STEP = 210;
 export function Finish(_: { p: Params }) {
-  const { s, set, home, go } = useForm(), { calm, short, roomy } = useLook(), tight = short && roomy, showing = useShowing(), done = s.sessions[0], moves = useMemo(() => done?.moves ?? [], [done]), sets = countSets(moves), [filled, setFilled] = useState(calm ? sets : 0), [at, setAt] = useState(0), [mine, setMine] = useState(false), m = moves[at];
+  const { s, set, home, go } = useForm(), { calm, short, roomy } = useLook(), tight = short && roomy, showing = useShowing(), done = s.sessions[0], moves = useMemo(() => done?.moves ?? [], [done]), sets = countSets(moves), [filled, setFilled] = useState(1), [at, setAt] = useState(0), [mine, setMine] = useState(false), m = moves[at], shown = calm ? sets : Math.min(filled, sets);
   useEffect(() => { if (calm || filled >= sets) return undefined; const timer = setTimeout(() => setFilled((n) => n + 1), STEP); return () => clearTimeout(timer); }, [calm, filled, sets]);
   // Each movement once, then round again, until someone picks one.
   useEffect(() => { if (calm || mine || !showing || !m || moves.length < 2) return undefined; const timer = setTimeout(() => setAt((n) => (n + 1) % moves.length), clipFor(m.id).durationMs + 300); return () => clearTimeout(timer); }, [calm, m, mine, moves.length, showing]);
   if (!done || !m) return <Board testID="finish" title="No workout to show" foot={<Button label="Go to Now" onPress={() => home('today')} />} />;
-  const flat = moves.flatMap((x) => x.sets.map((y) => lifted(y, x.id))), total = flat.reduce((a, b) => a + b, 0), soFar = flat.slice(0, filled).reduce((a, b) => a + b, 0), best = heaviest(moves), planned = s.workouts.filter((w) => weekOf(TODAY).includes(w.date)), did = planned.filter((w) => w.done).length, next = nextWorkout(s), choose = (i: number) => { setMine(true); setAt(i); };
+  const flat = moves.flatMap((x) => x.sets.map((y) => lifted(y, x.id))), total = flat.reduce((a, b) => a + b, 0), soFar = flat.slice(0, shown).reduce((a, b) => a + b, 0), best = heaviest(moves), planned = s.workouts.filter((w) => weekOf(TODAY).includes(w.date)), did = planned.filter((w) => w.done).length, next = nextWorkout(s), choose = (i: number) => { setMine(true); setAt(i); };
   const share = <Button fill={!tight} kind="quiet" icon="share" testID="finish-share" label="Share" onPress={() => go('share', { id: done.id })} />;
   return <Board testID="finish" title={`You did it${s.profile.name ? `, ${s.profile.name}` : ''}`} line={`${plural(sets, 'set')} in ${plural(done.minutes, 'minute')}`}
-    scene={{ id: m.id, number: true, title: total ? `${soFar.toLocaleString('en-US')} lb` : plural(filled, 'set'), line: total ? 'lifted today' : 'done today', warm: filled / Math.max(1, sets) }} acts={{ walk: moves.length > 1 ? (by) => choose((at + by + moves.length) % moves.length) : undefined }}
-    marks={{ counts: moves.map((x) => x.sets.length), filled }}
+    scene={{ id: m.id, number: true, title: soFar ? `${soFar.toLocaleString('en-US')} lb` : plural(shown, 'set'), line: soFar ? 'lifted today' : 'done today', warm: shown / Math.max(1, sets) }} acts={{ walk: moves.length > 1 ? (by) => choose((at + by + moves.length) % moves.length) : undefined }}
+    marks={{ counts: moves.map((x) => x.sets.length), filled: shown }}
     shelf={<Lineup label="What you did" ids={moves.map((x) => x.id)} at={at} onPick={choose} />}
     foot={tight ? <Button testID="finish-done" label="Done" onPress={() => home('today')} /> : <Buttons><Button fill testID="finish-done" label="Done" onPress={() => home('today')} />{share}</Buttons>}>
     <Part title="How did it feel?"><Words label="How did it feel?" testID="feel" options={feels} value={(done.feel ?? '') as 'easy'} onChange={(feel: NonNullable<Session['feel']>) => set((f) => ({ ...f, sessions: f.sessions.map((x) => (x.id === done.id ? { ...x, feel } : x)) }))} />
