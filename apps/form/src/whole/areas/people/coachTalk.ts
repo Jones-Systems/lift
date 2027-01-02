@@ -96,7 +96,7 @@ export function sampleWords(f: Facts, at: Where): string {
 /* ---------------- answering ---------------- */
 
 const NOW = /chest (pain|pressure|hurt|feel|is tight|tight)|(pain|pressure|tight\w*) in my chest|\bfaint|pass(ed|ing)? out|black(ed|ing)? out|dizz|light.?headed|can.?t (breathe|catch my breath)|short(ness)? of breath|trouble (breathing|speaking)|hard to breathe|sudden(ly)?( \w+)? weak|slurr|heart (is )?(racing and|pounding and)|stroke|heart attack/i;
-const SEE = /\bsharp\b|stabb|getting worse|swell|swollen|\bnumb|tingl|popped|snapped|can.?t put weight|wakes me/i;
+const SEE = /\bsharp\b|stabb|getting worse|swell|swollen|\bnumb(?!er)|tingl|popped|snapped|can.?t put weight|wakes me/i;
 /** Words about pain that is not a warning sign by itself. */
 export const HURTS = /hurts?\b|pain|\bsore\b|\baches?\b|\baching|twinge|doesn.?t feel right/i;
 const SICK = /\bsick\b|fever|flu\b|unwell|not feeling well|don.?t feel (well|good)|nause/i;

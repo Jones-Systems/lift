@@ -54,6 +54,8 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
   const heart = (id: string) => setKeep({ favorites: keep.favorites.includes(id) ? keep.favorites.filter(x => x !== id) : [...keep.favorites, id] });
   const closeSheet = useCallback(() => setSheet(null), []);
   const put = (id: string) => (node: View | null) => { if (node) items.current.set(id, node); else items.current.delete(id); };
+  /** Large words on a small phone: the title goes under the two buttons. */
+  const tight = roomy && wide < k.narrow;
   const columns = roomy ? 1 : 2, tile = (wide - k.gutter * 2 - k.gap * (columns - 1)) / columns, count = (n: number) => `${n} ${n === 1 ? 'movement' : 'movements'}`;
 
   const pause = calm ? null : <TextButton label={still ? 'Play' : 'Pause'} spoken={still ? 'Play the pictures' : 'Pause the pictures'} onPress={() => setStill(!still)} testID="still" />;
@@ -62,14 +64,15 @@ export function LibraryScreen({ host }: { host: LibraryHost }) {
     <ScrollView ref={scroll} style={s.fill} stickyHeaderIndices={[1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} showsVerticalScrollIndicator={false}
       onScroll={event => { y.current = event.nativeEvent.contentOffset.y; depth.y = y.current; }} contentContainerStyle={{ paddingBottom: insets.bottom + space.s24 }}>
       <View style={s.head}>
-        <View style={s.title}>
+        <View style={[s.title, tight && s.titleTall]}>
           <IconButton icon="back" label="Back" onPress={host.back} testID="library-back" />
-          <Txt role="exerciseTitle" accessibilityRole="header" style={[s.fill, { color: look.ink }]}>Movements</Txt>
+          {tight ? null : <Txt role="exerciseTitle" accessibilityRole="header" style={[s.fill, { color: look.ink }]}>Movements</Txt>}
           <IconButton icon="heart" filled={favorites} label={favorites ? 'Show all movements' : 'Show only favorites'} on={favorites} bare={favorites} onPress={() => onlyFavorites(!favorites)} testID="only-favorites" />
         </View>
+        {tight ? <Txt role="exerciseTitle" accessibilityRole="header" style={{ color: look.ink }}>Movements</Txt> : null}
         <View style={[s.search, { backgroundColor: look.quiet, borderColor: typing ? look.ink : look.quiet }]}>
           <Icon name="search" color={look.soft} />
-          <TextInput value={filters.query} onChangeText={query => change({ query })} placeholder={roomy || wide < k.narrow ? 'Search movements' : 'Search, or say what you want to do'} placeholderTextColor={look.soft} accessibilityLabel="Search movements"
+          <TextInput value={filters.query} onChangeText={query => change({ query })} placeholder={tight ? 'Search' : roomy || wide < k.narrow ? 'Search movements' : 'Search, or say what you want to do'} placeholderTextColor={look.soft} accessibilityLabel="Search movements"
             returnKeyType="search" autoCorrect={false} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} {...input.scaling} style={[input.style, s.input, noRing, { color: look.ink }]} testID="search" />
           {filters.query ? <IconButton icon="close" label="Clear the search" bare onPress={() => change({ query: '' })} /> : null}
         </View>
@@ -152,7 +155,7 @@ function Nothing({ filters, favorites, host, drop, clear, gentle }: { filters: F
 
 const s = StyleSheet.create({
   screen: { flex: 1 }, fill: { flex: 1 }, center: { textAlign: 'center' },
-  head: { paddingHorizontal: k.gutter }, title: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s4 },
+  head: { paddingHorizontal: k.gutter }, title: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s4 }, titleTall: { justifyContent: 'space-between' },
   search: { minHeight: k.control, borderRadius: k.radius, borderWidth: k.stroke, flexDirection: 'row', alignItems: 'center', paddingLeft: space.s16, gap: space.s8 }, input: { flex: 1, minWidth: 0, paddingVertical: space.s8 },
   areas: { flexDirection: 'row', marginHorizontal: -space.s4, marginTop: space.s8 }, areasRoomy: { flexWrap: 'wrap' }, area: { flex: 1, minWidth: 0, alignItems: 'center', gap: space.s4, paddingVertical: space.s8, borderRadius: k.field, borderWidth: k.stroke }, areaRoomy: { flexBasis: '33%', flexGrow: 0 },
   bleed: { marginHorizontal: -k.gutter, marginTop: space.s8 }, pills: { paddingHorizontal: k.gutter, gap: space.s8 }, more: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8, marginTop: space.s8 },

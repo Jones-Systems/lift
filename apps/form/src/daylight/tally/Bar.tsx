@@ -14,10 +14,10 @@ import { Act, Num, Steady } from './parts';
 import { gutter, SAFE, sizes } from './tokens';
 
 /** Stands at the bottom of a page and tells the rest how tall it is. */
-export function Bar({ children, testID = 'bar', onTall }: { children: ReactNode; testID?: string; onTall?: (height: number) => void }) {
+export function Bar({ children, testID = 'bar', onTall, over }: { /** Stands on top of it, such as Coach during a set. */ over?: ReactNode; children: ReactNode; testID?: string; onTall?: (height: number) => void }) {
   const styles = useStyles(), { setFloor } = useGlance(), { showing } = useSpot(), { short } = useLook(), [tall, setTall] = useState(0);
   useEffect(() => { setFloor(showing ? tall : 0); return () => setFloor(0); }, [setFloor, showing, tall]);
-  return <View testID={testID} onLayout={(e) => { const { height } = e.nativeEvent.layout; setTall(height); onTall?.(height); }} style={styles.bar}><Steady to={short ? 1.25 : 1.5}>{children}</Steady></View>;
+  return <View testID={testID} onLayout={(e) => { const { height } = e.nativeEvent.layout; setTall(height); onTall?.(height); }}>{over}<View style={styles.bar}><Steady to={short ? 1.25 : 1.5}>{children}</Steady></View></View>;
 }
 /** Reps or seconds, and the weight when there is one. Both always on one line. */
 export function Two({ id, draft, find, off, secs, onDraft }: { id: string; draft: SetGoal; find?: boolean; off?: boolean; /** Seconds still to hold. */ secs?: number; onDraft: (next: SetGoal) => void }) {
@@ -53,7 +53,7 @@ export function PickBar({ picking }: { picking: Picking }) {
     <View style={styles.beside}><Button fill testID="pick-done" label="Done" onPress={picking.close} />{odd ? <Button fill kind="quiet" testID="pick-all" label={narrow ? 'All sets' : `All ${m.sets.length} sets`} onPress={picking.all} /> : null}</View>
   </Bar></Arrive>;
 }
-const useStyles = makeStyles(({ c }) => ({
-  grow: { flex: 1, minWidth: 0 }, arrive: { position: 'absolute', left: 0, right: 0, bottom: 0 }, bar: { backgroundColor: c.panel, ...sizes.bar, ...lift.high, paddingHorizontal: gutter, paddingBottom: SAFE.bottom + space.s4, gap: space.s12 },
+const useStyles = makeStyles(({ c, short, roomy }) => ({
+  grow: { flex: 1, minWidth: 0 }, arrive: { position: 'absolute', left: 0, right: 0, bottom: 0 }, bar: { backgroundColor: c.panel, ...sizes.bar, ...lift.high, paddingHorizontal: gutter, paddingBottom: SAFE.bottom + space.s4, gap: space.s12, ...(short && roomy && { paddingTop: space.s8, gap: space.s8, paddingBottom: SAFE.bottom }) },
   two: { flexDirection: 'row', gap: space.s16 }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, beside: { flexDirection: 'row', gap: space.s12 },
 }));

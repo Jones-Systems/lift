@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
-import { longDay } from '../../whole/core/dates';
+import { sayDay } from '../../whole/core/dates';
 import { nameOf, pause } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
 import { useForm } from '../../whole/core/store';
@@ -16,7 +16,7 @@ import type { Reason } from './why';
 
 type Said = { you: boolean; text: string; options?: string[]; a?: Answer };
 export function Coach({ reason }: { reason: Reason | null }) {
-  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), [about, keepAbout] = mine('coach', aboutStart), under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, styles = useStyles(), { bottom } = useSpot(), { roomy } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), last = lines.at(-1), options = last ? last.options : openers(s, reason, here);
+  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), [about, keepAbout] = mine('coach', aboutStart), under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, styles = useStyles(), { bottom } = useSpot(), { roomy } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), /* Where the newest question starts, so a long answer is read from its first line. */ asked = useRef(0), last = lines.at(-1), options = last ? last.options : openers(s, reason, here);
   const say = (words: string) => {
     const said = words.trim(); if (!said) return; let a = answer(s, said, reason, here, about.notes); setWords('');
     if (a.undo) { if (s.notice?.before) undo(); else a = { text: 'There is nothing to put back.' }; }
@@ -29,8 +29,8 @@ export function Coach({ reason }: { reason: Reason | null }) {
   return <View testID="coach" style={styles.all}>
     <View style={styles.head}><Txt role={roomy ? 'button' : 'sectionTitle'} accessibilityRole="header" style={styles.grow}>{last ? 'Coach' : s.live ? 'What should change?' : reason ? `About ${reason.about}` : 'What can I change for you?'}</Txt><IconButton icon="x" bare label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
     {talking ? <Talking onDone={(text) => { setTalking(false); if (text) say(text); }} bottom={bottom} /> : <>
-      <ScrollView ref={scroll} style={styles.grow} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lines} onContentSizeChange={() => { if (lines.length) scroll.current?.scrollToEnd({ animated: true }); }}>
-        {lines.map((x, i) => (x.you ? <View key={i} style={styles.you}><Txt tone="onAction">{x.text}</Txt></View> : <Reply key={i} a={x.a ?? { text: x.text }} last={i === lines.length - 1} onLink={follow} ground={!!reason} />))}
+      <ScrollView ref={scroll} style={styles.grow} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.lines} onContentSizeChange={() => { if (lines.length) scroll.current?.scrollTo({ y: asked.current, animated: true }); }}>
+        {lines.map((x, i) => (x.you ? <View key={i} onLayout={(e) => { if (i < lines.length - 2) return; asked.current = Math.max(0, e.nativeEvent.layout.y - space.s12); scroll.current?.scrollTo({ y: asked.current, animated: true }); }} style={styles.you}><Txt tone="onAction">{x.text}</Txt></View> : <Reply key={i} a={x.a ?? { text: x.text }} last={i === lines.length - 1} onLink={follow} ground={!!reason} />))}
         {options?.length ? <Pills>{options.map((x) => <Pill ground={!!reason} key={x} label={x} onPress={() => say(x)} />)}</Pills> : null}</ScrollView>
       <View style={[styles.foot, { paddingBottom: bottom + space.s4 }]}><View style={styles.grow}><Field hideLabel label="Tell Coach" placeholder={roomy ? 'Type' : 'Type, or tap to talk'} value={words} onChangeText={setWords} onSubmitEditing={() => say(words)} testID="coach-input" style={[at.input, styles.input]} /></View>
         {words.trim() ? <IconButton icon="send" tone="action" label="Send" testID="coach-send" onPress={() => say(words)} /> : <IconButton icon="mic" tone="action" label="Talk" testID="coach-mic" onPress={() => setTalking(true)} />}</View></>}
@@ -41,7 +41,7 @@ function Reply({ a, last, onLink, ground }: { a: Answer; last: boolean; onLink: 
   const styles = useStyles(); return <View style={styles.reply}>
     <Txt role={a.stop === 'now' ? 'bodyStrong' : 'body'} accessibilityLiveRegion="polite">{a.text}</Txt>
     {a.lines?.map((x) => <Txt key={x}>{x}</Txt>)}
-    {a.logs?.map((log) => <View key={`${log.name}${log.date}`}><Txt role="bodyStrong">{log.name}</Txt><Txt role="caption" tone="soft">{longDay(log.date)}</Txt>{log.moves.map((m, i) => <View key={`${m.id}${i}`} style={styles.logged}>{nameOf(m.id) === log.name ? null : <Txt>{nameOf(m.id)}</Txt>}<Sets id={m.id} sets={m.sets} /></View>)}</View>)}
+    {a.logs?.map((log) => <View key={`${log.name}${log.date}`}><Txt role="bodyStrong">{log.name}</Txt><Txt role="caption" tone="soft">{sayDay(log.date)}</Txt>{log.moves.map((m, i) => <View key={`${m.id}${i}`} style={styles.logged}>{nameOf(m.id) === log.name ? null : <Txt>{nameOf(m.id)}</Txt>}<Sets id={m.id} sets={m.sets} /></View>)}</View>)}
     {last && a.links?.length ? <Pills>{[...a.links].sort((x, y) => Number(!!y.stop) - Number(!!x.stop)).map((x) => (x.stop ? <Button key={x.label} small kind="stop" label={x.label} testID={`coach-link-${x.to[0]}`} onPress={() => onLink(x)} /> : <Pill ground={ground} key={x.label} label={x.label} testID={`coach-link-${x.to[0]}`} onPress={() => onLink(x)} />))}</Pills> : null}</View>;
 }
 /** Its own clear view: a line that moves with the voice, whether we can hear it, and the words as they arrive. Sample words; nothing is recorded. */

@@ -12,9 +12,9 @@ import { Act, Big, Link } from './parts';
 import { sizes } from './tokens';
 
 /** One cue. Tapping the words starts changing them. */
-export function CueLine({ text, onPress, plain }: { text: string; onPress?: () => void; /** Smaller, for a row that is not under way. */ plain?: boolean }) {
-  const styles = useStyles(), { short } = useLook();
-  const words = <><View style={[styles.dot, plain && styles.dotPlain]} />{plain ? <Txt style={styles.grow}>{text}</Txt> : <Big as={short ? sizes.cueShort : sizes.cue} style={styles.grow}>{text}</Big>}</>;
+export function CueLine({ text, onPress, plain, dim }: { text: string; /** Coach is on another one. */ dim?: boolean; onPress?: () => void; /** Smaller, for a row that is not under way. */ plain?: boolean }) {
+  const styles = useStyles(), { short, roomy } = useLook();
+  const words = <><View style={[styles.dot, plain && styles.dotPlain]} />{plain ? <Txt style={styles.grow}>{text}</Txt> : <Big as={short ? sizes.cueShort : sizes.cue} cap={short ? 1.22 : roomy ? 1.35 : 1.5} tone={dim ? 'soft' : 'ink'} style={[styles.grow, dim && styles.dim]}>{text}</Big>}</>;
   return onPress ? <Tap label={`${text} Change this cue`} onPress={onPress} style={styles.cue}>{words}</Tap> : <View style={styles.cue}>{words}</View>;
 }
 export function EditCues({ id, onDone }: { id: string; onDone: () => void }) {
@@ -32,6 +32,6 @@ export function EditCues({ id, onDone }: { id: string; onDone: () => void }) {
   </View>;
 }
 const useStyles = makeStyles(({ c, short }) => ({
-  grow: { flex: 1, minWidth: 0 }, cue: { flexDirection: 'row', gap: space.s12 }, dot: { ...sizes.dot, backgroundColor: c.action, marginTop: short ? space.s8 : sizes.cueDotTop }, dotPlain: { marginTop: space.s8 },
+  grow: { flex: 1, minWidth: 0 }, dim: sizes.dim, cue: { flexDirection: 'row', gap: space.s12 }, dot: { ...sizes.dot, backgroundColor: c.action, marginTop: short ? space.s8 : sizes.cueDotTop }, dotPlain: { marginTop: space.s8 },
   edit: { gap: space.s8 }, editing: { flexDirection: 'row', alignItems: 'center' }, input: { flex: 1, minWidth: 0, color: c.ink, backgroundColor: wash.leafPale, borderRadius: size.small, paddingHorizontal: space.s12, paddingVertical: space.s12 }, hidden: { color: c.soft, textDecorationLine: 'line-through' }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s16, flexWrap: 'wrap' },
 }));

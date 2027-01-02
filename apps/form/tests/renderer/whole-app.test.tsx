@@ -1,5 +1,7 @@
 // The whole app: every screen opens with the shared navigation, and one plan, one workout and one history run through all of them.
 import 'react-native-gesture-handler/jestSetup';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
@@ -28,7 +30,7 @@ describe('screens', () => {
     if (place === 'sheet') expect(screen.getByTestId('sheet')).toBeTruthy();
   });
   test('Start goes straight into the workout, and leaving keeps the place', async () => {
-    await open('today'); await fireEvent.press(screen.getByTestId('start')); expect(screen.getByTestId('log')).toBeTruthy();
+    await open('today'); await fireEvent.press(screen.getByTestId('start')); await fireEvent.press(screen.getByTestId('skip-warm-up')); expect(screen.getByTestId('log')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('pause')); await fireEvent.press(screen.getByTestId('leave')); expect(screen.getByTestId('live-strip').props.accessibilityLabel).toBe('Back to your workout, Goblet squat, set 1 of 3');
     await fireEvent.press(screen.getByTestId('tab-plan')); await fireEvent.press(screen.getByTestId('live-strip')); expect(screen.getByTestId('log')).toBeTruthy();
   });
@@ -76,5 +78,15 @@ describe('one set of facts', () => {
   test('first launch starts with no history and no made-up weights', () => {
     const f = fromFirst(sample(), { name: 'Kai', planName: 'Full body', minutes: 20, days: ['wed', 'sat'], units: 'lb', moves: [{ id: 'goblet-squat', sets: 2, amount: 8, unit: 'reps' }], onHold: false });
     expect(f.sessions).toEqual([]); expect(todays(f)!.name).toBe('Full body'); expect(sayMove(todays(f)!.moves[0])).toBe('2 sets, 8 reps, weight found in your first workout');
+  });
+});
+
+describe('the links handed to the review page', () => {
+  const base = join(__dirname, '../../../../design/updated');
+  test.each(['WA1', 'LC1'])('every one in %s opens a screen and a moment that exist', (code) => {
+    const { screens: listed } = JSON.parse(readFileSync(join(base, `${code}.json`), 'utf8')) as { screens: { title: string; path: string }[] };
+    const wrong = listed.filter(({ path }) => { const q = new URLSearchParams(path), at = q.get('at') ?? 'today', state = q.get('state'), found = (screens as Record<string, { states?: Record<string, unknown> } | undefined>)[at]; return !found || (!!state && !found.states?.[state]); });
+    expect(wrong).toEqual([]);
+    expect(new Set(listed.map((x) => x.path)).size).toBe(listed.length);
   });
 });

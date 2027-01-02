@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { callOutAt, liveAs, liveStates, slowFor, slowLength, useLiveCoach, type LiveCoach } from '../../src/whole/areas/people/live';
 import { replyTo } from '../../src/whole/areas/people/live/reply';
+import { movements } from '../../src/movements/data/movements';
 import { scripts, walkFor } from '../../src/whole/areas/people/live/scripts';
 import * as S from '../../src/whole/areas/people/live/session';
 import { beginWorkout, cuesFor, logSet, originalCues, skipMove, todays } from '../../src/whole/core/facts';
@@ -64,6 +65,7 @@ describe('what it does with what it hears', () => {
     expect(replyTo(working(), 'Did you remember to call your sister?', [], true)).toEqual({ line: null }); const unsure = replyTo(working(), 'he said this is too heavy', [], true); expect(unsure.ask).toContain('Was that for me?'); expect(unsure.change).toBeUndefined();
     expect(replyTo(working(), 'This feels heavy, can we go lighter?', [], true).change).toBeTruthy(); expect(replyTo(working(), 'Did you remember to call your sister?').line).toContain('didn’t catch');
   });
+  test('asked to turn it down, it asks whether the weight is meant', () => { const r = replyTo(working(), 'Can you turn it down?'); expect(r.change).toBeUndefined(); expect(r.line).toContain('the weight'); expect(replyTo(working(), r.picks![0].say).change).toBeTruthy(); });
   test('everything the guide says to try works', () => { for (const open of [true, false]) { const f = working(), said = (x: string) => replyTo(f, x, [], open); expect(said('How do I do this?').walk).toBe(true); expect(said('This feels heavy').change).toBeTruthy(); expect(said('Swap this one').picks!.length).toBeGreaterThan(0); expect(said('What did I do last time?').line).toMatch(/^Last /); } });
   test('the set and the rest under way: log, ready, more rest, what comes next', () => {
     const f = working(), log = replyTo(f, 'I’m done', [], true, T0), rest = log.change![1](f); expect(log.line).toContain('set 1'); expect(rest.live!.phase).toBe('rest'); expect(replyTo(f, 'I’m done with my phone', [], true, T0).change).toBeUndefined();
@@ -97,6 +99,7 @@ describe('its own words', () => {
   const f = sample(), plain = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, '').trim();
   const ids = [...new Set([...f.workouts.flatMap((w) => w.moves.map((m) => m.id)), ...f.sessions.flatMap((x) => x.moves.map((m) => m.id))])];
   test('every movement in the workouts has a whole walk-through', () => { for (const id of ids) expect([id, walkFor(f, id)?.length]).toEqual([id, originalCues(id).length + 2]); });
+  test('every movement in the library has one too, so a swap never loses it', () => { expect(movements.filter((m) => !walkFor(f, m.id)).map((m) => m.id)).toEqual([]); });
   test.each(Object.keys(scripts))('%s is said in whole sentences, never the cue read aloud', (id) => {
     const steps = walkFor(f, id)!; expect(Object.keys(scripts[id].lines).sort()).toEqual(originalCues(id).map((x) => x.text).sort());
     for (const { cue, words } of steps) { expect(words).toMatch(/^[A-Z].+[.?]$/); expect(words).not.toContain('—'); if (cue) { expect(plain(words).startsWith(plain(cue))).toBe(false); expect(words.split(' ').length).toBeGreaterThan(6); } }

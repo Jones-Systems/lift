@@ -11,7 +11,7 @@ import { Button, Empty, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { wash } from '../shared/tokens';
-import { byHand, heavyDays, misfits, onDay, sayDays, sayHeavy, suit, trainingDays, usualMinutes } from './facts';
+import { byHand, coming, heavyDays, misfits, onDay, sayDays, sayHeavy, suit, trainingDays, usualMinutes } from './facts';
 import { DoneLog } from './Around';
 import { sayMisfits } from './Today';
 import { Lines, Page, Part } from './page';
@@ -19,9 +19,9 @@ import { capital, low, numberWord, Sentence, Word, type Bit } from './say';
 import { k } from './tokens';
 
 export function Plan() {
-  const { s, go } = useForm(), days = trainingDays(s), word = (kind: string, text: string): Bit => ({ id: kind, text, onPress: () => go('word', { kind }) });
+  const { s, go, change } = useForm(), days = trainingDays(s), off = s.profile.onHold ? [] : coming(s).filter((w) => misfits(s, w).length), word = (kind: string, text: string): Bit => ({ id: kind, text, onPress: () => go('word', { kind }) });
   const bits: Bit[] = days.length ? ['I train', word('days', days.length === 7 ? 'every day' : sayDays(days)), ',', word('usual', `about ${usualMinutes(s)} minutes`), ',', word('heavy', sayHeavy(heavyDays(s))), '.'] : ['My plan is empty.'];
-  return <Page testID="plan" title="My plan"><Sentence bits={bits} testID="plan-sentence" />{s.workouts.length ? [0, 7].map((w) => <Week key={w} start={addDays(monday(TODAY), w)} title={w ? 'Next week' : 'This week'} />) : <Empty title="Start from Today" action="Go to Today" onAction={() => go('today')}>Your first workouts make this page.</Empty>}</Page>;
+  return <Page testID="plan" title="My plan"><Sentence bits={bits} testID="plan-sentence" />{off.length ? <Sentence role="sectionTitle" testID="plan-off" bits={[`${capital(numberWord(off.length))} ${off.length === 1 ? 'workout has' : 'workouts have'} something that doesn’t suit me right now. Please`, { id: 'suit', text: off.length === 1 ? 'swap it' : 'swap them', hint: 'Puts in the closest movements that suit you', onPress: () => change('Your plan suits you now.', suit) }, '.']} /> : null}{s.workouts.length ? [0, 7].map((w) => <Week key={w} start={addDays(monday(TODAY), w)} title={w ? 'Next week' : 'This week'} />) : <Empty title="Start from Today" action="Go to Today" onAction={() => go('today')}>Your first workouts make this page.</Empty>}</Page>;
 }
 /** Workouts are large lines and rest days small ones, so the rhythm of the week can be seen. */
 function Week({ start, title }: { start: string; title: string }) {

@@ -15,12 +15,13 @@ const ahead = (day: DayId) => (dayIds.indexOf(day) - weekday(TODAY) + 7) % 7;
 export function resultFor(a: Answers): FirstResult {
   const place = a.places[0] ?? 'home';
   const moves = (effort: Effort, at = place): FirstResult['moves'] => sessionFor(a, effort, at).moves.map((m) => ({ id: m.id, sets: m.sets, amount: m.amount, unit: m.unit, why: [m.how ? `${m.how}.` : '', m.why, insteadWords(m), m.or ? `Or use ${m.or}.` : ''].filter(Boolean).join(' ') }));
+  const elsewhere = (effort: Effort): FirstResult['places'] => a.places.filter((x) => x !== place).map((x) => ({ name: PLACES.find((y) => y.id === x)!.title, moves: moves(effort, x) }));
   const week = weekFor(a), full = moves('harder');
   return {
     name: a.name.trim(), planName: 'Full body', minutes: a.minutes, days: week.map((d) => d.day), units: a.unit, moves: full,
-    // One for each day, from the next one on, so a day keeps its own effort, length and time.
-    turns: [...week].sort((x, y) => ahead(x.day) - ahead(y.day)).map((d) => ({ planName: d.effort === 'harder' ? 'Full body' : 'Lighter full body', minutes: d.minutes, time: clock(d.time), moves: d.effort === 'harder' ? full : moves('lighter') })),
-    place: PLACES.find((y) => y.id === place)!.title, places: a.places.filter((x) => x !== place).map((x) => ({ name: PLACES.find((y) => y.id === x)!.title, moves: moves('harder', x) })), rest: restFor(a),
+    // One for each day, from the next one on, so a day keeps its own effort, length and time, wherever it is done.
+    turns: [...week].sort((x, y) => ahead(x.day) - ahead(y.day)).map((d) => ({ planName: d.effort === 'harder' ? 'Full body' : 'Lighter full body', minutes: d.minutes, time: clock(d.time), moves: d.effort === 'harder' ? full : moves('lighter'), places: elsewhere(d.effort) })),
+    place: PLACES.find((y) => y.id === place)!.title, places: elsewhere('harder'), rest: restFor(a),
     // With everything left out until it has been checked, there is nothing to start yet.
     onHold: !full.length, ...asked(a),
     areas: {

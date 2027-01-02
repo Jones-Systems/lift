@@ -34,6 +34,8 @@ export type Route = { name: string; p: Params; key: string };
 export type Nav = { tab: TabId; stacks: Record<TabId, Route[]>; /** Full-screen moments, on top of the tabs. */ covers: Route[]; sheet: Route | null; coach: boolean };
 
 export type FirstMove = { id: string; name?: string; sets: number; amount: number; /** One amount for each set, when they differ. */ amounts?: number[]; unit: 'reps' | 'seconds'; why?: string; instead?: string };
+/** What someone does in one more place they train: "At a gym". */
+export type FirstPlace = { name: string; moves: FirstMove[] };
 /** What first launch hands over. Every onboarding design gives the same thing. */
 export type FirstResult = {
   name: string; planName: string; minutes: number; days: DayId[]; units: 'lb' | 'kg';
@@ -42,8 +44,8 @@ export type FirstResult = {
   /** Old or sore spots, as AREAS in features/onboarding names them. */ sore?: InjuryArea[]; /** One of them is new, severe or getting worse, so it waits until someone has looked at it, even when the rest of the plan goes on. */ check?: boolean;
   /** What a doctor or therapist said to avoid, in their own words. */ avoid?: string; /** Movements left out for another reason they told Coach, by library id. */ leaveOut?: string[];
   textSize?: TextSize; palette?: PaletteId; /** Pictures hold still. */ calm?: boolean; /** Seconds between sets. */ rest?: number; /** Minutes after midnight, when a reminder on workout days was asked for. */ remind?: number;
-  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; /** When that day usually starts: "7:30 AM". */ time?: string; moves: FirstMove[] }[];
-  /** Where the main plan is done, as it is said: "At home". */ place?: string; /** The plan for each other place someone trains, to switch to on the day. */ places?: { name: string; moves: FirstMove[] }[];
+  /** Workouts the week's days take in turn, such as one for each place. Without it every day gets `moves`. */ turns?: { planName: string; minutes: number; /** When that day usually starts: "7:30 AM". */ time?: string; moves: FirstMove[]; /** This day's own plan for each other place, so a lighter day stays lighter there. Without it, the shared `places`. */ places?: FirstPlace[] }[];
+  /** Where the main plan is done, as it is said: "At home". */ place?: string; /** The plan for each other place someone trains, to switch to on the day. */ places?: FirstPlace[];
   /** Anything more an area keeps, by area name. It wins over what the lines above fill in. */ areas?: Record<string, Record<string, unknown>>;
 };
 
