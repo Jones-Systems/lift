@@ -126,7 +126,7 @@ def main_first(args):
     studio, todo = Studio(args.work, args.out, args.set), {}
     for name in args.groups.split(','):
         low, high = GROUPS[name]
-        todo[name] = {(i, k): () for i in range(low, high) for k in range(1 if name == 'hidden' else 2)}
+        todo[name] = {(i, k): () for i in range(low, min(high, low + args.people)) for k in range(1 if name == 'hidden' else 2)}
     draw(studio, todo)
 
 
@@ -136,7 +136,8 @@ def main_again(args):
     for s in photos:
         if s['photos'][0]['attempt'] == 'today' and weak_points(s['photos'][0], seen):
             if args.groups and s['group'] not in args.groups.split(','): continue
-            todo[s['group']][int(s['person'][-3:]), s['photos'][0]['stand'] - 1] = tuple(WANTED[s['group']])
+            wanted = args.tries.split(',') if args.tries else WANTED[s['group']]
+            todo[s['group']][int(s['person'][-3:]), s['photos'][0]['stand'] - 1] = tuple(wanted)
     draw(Studio(args.work, args.out, photos[0]['set']), todo)
 
 
@@ -147,11 +148,11 @@ def scored(photos, seen):
         p = s['photos'][0]
         if p['attempt'] == 'today': first[s['person']].append(s)
         else: later[s['person'], p['stand'], p['attempt']] = p
-    visits = {}
+    visits, tried = {}, {(s['group'], s['photos'][0]['attempt']) for s in photos}
     for person, stands in first.items():
         stands.sort(key=lambda s: s['photos'][0]['stand'])
         weak = [bool(weak_points(s['photos'][0], seen)) for s in stands]
-        for attempt in ('today', *WANTED[stands[0]['group']]):
+        for attempt in ('today', *(a for a in WANTED[stands[0]['group']] if (stands[0]['group'], a) in tried)):
             shown = []
             for s, bad in zip(stands, weak):
                 p = s['photos'][0]
@@ -210,6 +211,25 @@ def compare(visits, out, people, attempt, stress):
     return facts
 
 
+def brightness(photos, seen, visits, out, people):
+    """Does the brightness help, or just trying again? Compares each version with a second try that was no brighter."""
+    none = {a: np.array([np.isnan(out[a, p][0]) for p in people]) for a in ('today', 'full', 'half', 'again')}
+    block = np.array(people)
+    single = {(s['person'], s['photos'][0]['stand'], s['photos'][0]['attempt']): s for s in photos if s['person'] in set(people) and s['photos'][0]['attempt'] != 'today'}
+    read = estimates(single, seen)
+    stands = sorted({key[:2] for key in single})
+    print('\n## Brighter, or just again?\n\n| Against a second try that was no brighter | No-result visits | Change, points | Weak photos still unreadable | Change, points |\n|---|---|---|---|---|')
+    for a in ('full', 'half'):
+        change = lambda new, old, by: paired(np.where(new, np.nan, 0.), np.where(old, np.nan, 0.), by)[1]
+        x, y = (np.array([np.isnan(outcome(single[(*k, t)], read[(*k, t)])[0]) for k in stands]) for t in (a, 'again'))
+        visit = change(none[a], none['again'], block)
+        print(f'| {a} | {none["again"].sum()} → {none[a].sum()} of {len(people)} | {visit} | {y.sum()} → {x.sum()} of {len(stands)} | {change(x, y, np.array([k[0] for k in stands]))} |')
+        if a == 'full':
+            bright, plain = (int(none['today'].sum() - none[t].sum()) for t in ('full', 'again'))
+            verdict = 'a plain second try does about as well' if plain >= .75*bright else 'the brightness matters' if interval(visit)[1] < 0 else 'visits alone cannot tell'
+    print(f'\nRescued visits: {bright} brighter, {plain} plain. **{verdict[0].upper() + verdict[1:]}.**')
+
+
 def main_score(args):
     photos, seen = load(args.folders)
     visits, out = scored(photos, seen)
@@ -217,7 +237,7 @@ def main_score(args):
     stress = photos[0]['set'] != 'new'
     print(f'{len(photos)} photos. Weak first photos: ' + ', '.join(f'{g} {sum(visits["today", p]["weak"] for p in of(g))}' for g in GROUPS if of(g)))
     main, checks = of('main', 'more'), []
-    facts = {a: compare(visits, out, main, a, stress) for a in TRIES}
+    facts = {a: compare(visits, out, main, a, stress) for a in TRIES if a != 'again' or ('again', main[0]) in visits}
     add = lambda text, good: checks.append((text, bool(good)))
     for a in ('full', 'half'):
         (was, now), f = facts[a]['none'], facts[a]
@@ -239,6 +259,7 @@ def main_score(args):
         add(f'{a}, tones 1–4 and hidden hands: readings lost {int((np.isfinite(old) & np.isnan(new))[:, [0, 2]].sum())}; hidden-hand photos that gain an arm reading {(gained & hidden).sum()}'
             + (f', missing by {", ".join(f"{e:+.1f}" for e in new[gained & hidden, 0])} cm' if (gained & hidden).any() else '') + f'; others {(gained & ~hidden).sum()}',
             not (np.isfinite(old) & np.isnan(new))[:, [0, 2]].any() and (gained & hidden).sum() <= 1)
+    if 'again' in facts: brightness(photos, seen, visits, out, main)
     for p in of('lighthair')[:1]:
         for a in WANTED['lighthair']: compare(visits, out, of('lighthair'), a, stress)
     print('\n## Decision\n')
@@ -255,9 +276,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(required=True)
     p = sub.add_parser('first'); p.set_defaults(run=main_first)
-    p.add_argument('work', type=Path); p.add_argument('out', type=Path); p.add_argument('groups')
+    p.add_argument('work', type=Path); p.add_argument('out', type=Path); p.add_argument('groups'); p.add_argument('--people', type=int, default=999, help='only the first so many of each group')
     p.add_argument('--set', choices=('new', *SETS_TYPES), default='new'); p.add_argument('--open-held', action='store_true')
     p = sub.add_parser('again'); p.set_defaults(run=main_again)
     p.add_argument('work', type=Path); p.add_argument('read', type=Path); p.add_argument('out', type=Path); p.add_argument('--groups')
+    p.add_argument('--tries', help='such as full,half,over; all four by default')
     p = sub.add_parser('score'); p.set_defaults(run=main_score); p.add_argument('folders', type=Path, nargs='+')
     args = parser.parse_args(); args.run(args)
