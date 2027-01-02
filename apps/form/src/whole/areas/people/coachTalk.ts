@@ -4,7 +4,8 @@ import type { Family } from '../../../movements/contract';
 import { movementById, movements } from '../../../movements/data/movements';
 import { fits, helpFor, insteadOf, mayChoose, soreNames, suitable, toGoThrough, whyNot } from '../../core/care';
 import { addDays, longDay, monday, sayDay, TODAY, weekday } from '../../core/dates';
-import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, plural, sayLoad, sayMove, setDraft, setSets, shorten, skipMove, swapMove, swapNow, timesDone, todays, workoutOn } from '../../core/facts';
+import { setLength } from '../../core/tune';
+import { addMove, allDone, countSets, cuesFor, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, plural, sayLoad, sayMove, setDraft, setSets, shorten, skipMove, swapMove, swapNow, timesDone, todays, workoutOn } from '../../core/facts';
 import { tell } from '../../first/on20/keep';
 import { aboutTold, beforeFirst } from './told';
 import { differences } from './changed';
@@ -136,6 +137,8 @@ function planned(f: Facts, said: string, at: Where): Answer | null {
     const part = PARTS.find(([words]) => words.test(said)), bare = /without (any )?weights?|no weights?|body ?weight/i.test(said), good = suitable(f).filter((m) => (!part || m.family === part[1]) && (!bare || !m.gear.includes('dumbbells')) && !have.includes(m.id) && m.level < 4).sort((a, b) => a.level - b.level).slice(0, 3);
     return good.length ? { text: `${part ? `For your ${part[2]}` : bare ? 'With no weights' : 'These fit you'}. Tap one to add it to ${called(w)}.`, picks: good.map((m) => ({ id: m.id, label: m.name, say: `Add ${m.name}`, sub: helpFor(f, m.id) ?? (m.gear.length ? m.gear.join(', ') : 'No equipment') })) } : { text: 'I have nothing for that part that fits what you told us to leave alone.', links: [{ label: 'Body and health', to: ['body'] }] };
   }
+  const long = /(\d{2,3})[ -]?min/i.exec(said) ?? (/half an hour/i.test(said) ? ['', '30'] : null), asked = long ? Number(long[1]) : 0;
+  if (asked >= 10 && asked <= 90 && asked !== w.minutes) { const now = setLength(f, w.id, asked).workouts.find((x) => x.id === w.id)!; return { text: `Done. ${Called(w)} is ${asked} minutes: ${plural(now.moves.length, 'movement')}, ${plural(countSets(now.moves), 'set')}.`, change: [`${Called(w)} is now ${asked} minutes.`, (x) => setLength(x, w.id, asked)], show }; }
   if (shortWords.test(said)) return w.minutes <= 20 ? { text: `${Called(w)} is already ${w.minutes} minutes. It could be lighter, or move.`, picks: [pick('Make it lighter'), pick(`Move ${called(w)}’s workout`)] } : { text: `Done. ${Called(w)} is three movements, two sets each.`, change: [`${Called(w)} is now 20 minutes.`, (x) => shorten(x, w.id)], show, picks: [pick('Make it lighter'), pick(w.date === TODAY ? 'Move today to tomorrow' : `Move ${called(w)}’s workout`)] };
   if (/light|\bheavy\b|too hard|easier/i.test(said) && !/too light|not (too |that |very )?heavy/i.test(said)) return w.moves.some((m) => m.sets.some((s) => (s.load ?? 0) > 5)) ? { text: `Done. Every weight ${called(w) === 'today' ? 'today' : `on ${called(w)}`} is 5 lb lighter.`, change: [`${Called(w)} is lighter.`, (x) => easeAll(x, w)], show } : { text: `${Called(w)} uses almost no weight already. I can make it shorter.`, picks: [pick(`Make ${called(w)} shorter`)] };
   if (moveWords.test(said)) {
