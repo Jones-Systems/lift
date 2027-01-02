@@ -13,18 +13,18 @@ import { shortFor } from '../../whole/areas/snacks/sessions';
 import { Entry, Mine } from './Entry';
 import { Face, FaceStack } from './Faces';
 import { Lane } from './Lane';
-import { bigTitle, Did, Link, Links, Paper, Part, Switch } from './parts';
-import { GROUP, together, useCrew } from './people';
+import { bigTitle, Did, Link, Links, Own, Paper, Part } from './parts';
+import { together, useCrew } from './people';
 import { grew, sayGrew, thens } from './then';
 import { box, face } from './tokens';
 
 export function Today() {
   const { s } = useForm(), { start } = useWorkout(), { short, roomy } = useLook(), w = todays(s), ready = !!w && !w.done && !s.live && !s.profile.onHold;
   // On a small phone or with large text, Start stays in reach while the workout is read.
-  return <Paper testID="today" under={<Others />} footer={ready && (short || roomy) ? <Button icon="play" label="Start" testID="start" onPress={() => start(w)} /> : undefined}><My w={w} /></Paper>;
+  return <Paper testID="today" under={<Others />} footer={ready && (short || roomy) ? <Button icon="play" label="Start" testID="start" onPress={() => start(w)} /> : undefined}><Own on="today" /><My w={w} /></Paper>;
 }
 function My({ w }: { w?: Workout }) {
-  const { s, go } = useForm(), { start } = useWorkout(), { now, kept, keep, pals } = useCrew(), styles = useStyles(), { short, roomy } = useLook(), day = `${longDay(TODAY)}, ${shortDate(TODAY)}`, next = nextWorkout(s), me = <Face me of={face.lane} />;
+  const { s, go } = useForm(), { start } = useWorkout(), { kept, pals } = useCrew(), styles = useStyles(), { short, roomy } = useLook(), day = `${longDay(TODAY)}, ${shortDate(TODAY)}`, next = nextWorkout(s), me = <Face me of={face.lane} />;
   if (s.profile.onHold) return <View style={styles.my}><View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>On hold for now</Txt></View><Txt>One of your health answers means a doctor should say yes first. Your plan is kept, and your group is still here.</Txt><Links><Link label="When to get help" onPress={() => go('get-help')} /><Link label="Change my answers" onPress={() => go('body')} /></Links></View>;
   if (s.live) { const live = s.live, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)];
     return <View style={styles.my}><View><Txt role="meta" tone="soft">You are in the middle of it</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{live.name}</Txt><Txt tone="soft">{done ? 'Every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`}</Txt></View><Lane mine groups={live.moves.map((x) => x.sets.length)} done={setsDone(live)} rider={me} label={`${setsDone(live)} sets done`} /><Button icon="play" label="Back to your workout" testID="start" onPress={() => start()} /></View>; }
@@ -39,7 +39,6 @@ function My({ w }: { w?: Workout }) {
     {lane}
     <View style={styles.moves}>{w.moves.map((m) => <Tap key={m.key} testID={`today-${m.id}`} label={`${nameOf(m.id)}, ${sayMove(m, s.profile.units)}`} hint="Shows how it is done" onPress={() => go('movement', { id: m.id })} style={styles.move}><Pic id={m.id} box={box.pic} plain /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft">{sayMove(m, s.profile.units)}</Txt></View></Tap>)}</View>
     {short || roomy ? null : <Button icon="play" label="Start" testID="start" onPress={() => start(w)} style={styles.start} />}
-    {now ? <Switch testID="show-me" left={<Face pal={now} all={pals} of={face.tight} />} title={kept.show ? `${now.name} can see how far along you are` : `Train alongside ${now.name}?`} sub={kept.show ? 'Your name and your sets so far. Never your weights.' : `Turn this on and ${now.name} sees your sets as you finish them. Never your weights.`} on={kept.show} onChange={(show) => keep({ show })} /> : null}
     <Links><Link icon="pencil" label="Change today" testID="change-today" onPress={() => go('day', { id: w.id })} /></Links>
   </View>;
 }
@@ -50,11 +49,11 @@ export function Little() {
 }
 
 function Others() {
-  const { go } = useForm(), { pals, alone, kept } = useCrew(), styles = useStyles(), [all, setAll] = useState(false); if (alone) return <Alone />;
+  const { go } = useForm(), { pals, alone, kept, group } = useCrew(), styles = useStyles(), [all, setAll] = useState(false); if (alone) return <Alone />;
   // Who did or said something today comes first. In a large group the quiet ones fold into one line.
   const loud = pals.filter((p) => p.today), quiet = pals.filter((p) => !p.today), folds = quiet.length > 2, shown = all || !folds ? quiet : [], nobody = !loud.length && !kept.given.length;
   return <View testID="group-day" style={styles.others}>
-    <Tap testID="open-group" label={`${GROUP}, ${pals.length + 1} people. Open the group`} onPress={() => go('people')} style={styles.group}><Txt role="sectionTitle" style={styles.grow}>{GROUP}</Txt><Txt role="meta" tone="soft">{`${pals.length + 1} people`}</Txt><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>
+    <Tap testID="open-group" label={`${group?.name}, ${pals.length + 1} people. Open the group`} onPress={() => go('people')} style={styles.group}><Txt role="sectionTitle" style={styles.grow}>{group?.name}</Txt><Txt role="meta" tone="soft">{`${pals.length + 1} people`}</Txt><Icon name="chevron-right" tone="soft" box={size.iconSmall} /></Tap>
     {nobody ? <Txt tone="soft">{`${together(pals.slice(0, 4).map((p) => p.name))} ${pals.length > 1 ? 'are' : 'is'} here. When someone shares a workout, it shows up in this spot. Yours stays with you until you share it.`}</Txt> : null}
     {kept.given.map((g) => <Mine key={g.id} g={g} />)}
     {loud.map((p) => <Entry key={p.id} pal={p} />)}
@@ -74,7 +73,7 @@ function Alone() {
     <Links><Link icon="users-round" label="Train with people you know" onPress={() => go('people')} /></Links>
   </View>;
 }
-const useStyles = makeStyles(({ roomy }) => ({
-  grow: { flex: 1, minWidth: 0 }, my: { gap: space.s16 }, moves: { gap: space.s8 }, move: { flexDirection: 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12, minHeight: box.pic }, start: { minHeight: box.log },
+const useStyles = makeStyles(({ roomy, short }) => ({
+  grow: { flex: 1, minWidth: 0 }, my: { gap: short ? space.s12 : space.s16 }, moves: { gap: space.s8 }, move: { flexDirection: 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12, minHeight: box.pic }, start: { minHeight: box.log },
   others: { gap: space.s32 }, group: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, then: { gap: space.s8 }, little: { gap: space.s4 }, pics: { flexDirection: 'row', gap: space.s8 },
 }));

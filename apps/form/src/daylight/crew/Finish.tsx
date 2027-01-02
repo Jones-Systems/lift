@@ -10,7 +10,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { Face } from './Faces';
 import { Below, bigTitle, Did, Link, Links, Part, Switch, Words } from './parts';
-import { GROUP, together, useCrew, type Given } from './people';
+import { together, useCrew, type Given } from './people';
 import { box, chart, clear, face, round, text, wash } from './tokens';
 
 const feels = [{ id: 'easy', label: 'Easy' }, { id: 'right', label: 'Just right' }, { id: 'hard', label: 'Hard' }] as const;
@@ -60,10 +60,10 @@ function useShare(x?: Session) {
     send: () => { if (!x || !to.length) return; const g: Given = { id: `mine-${x.id}`, session: x.id, to, weights, words: words.trim() }; keep({ given: [g, ...kept.given.filter((y) => y.session !== x.id)] }, `Shared with ${everyone ? 'everyone' : together(names)}.`); } };
 }
 function ShareWith({ to, setTo, weights, setWeights, said, setWords, loaded }: ReturnType<typeof useShare>) {
-  const { pals } = useCrew(), styles = useStyles(), every = to.length === pals.length;
+  const { pals, group } = useCrew(), styles = useStyles(), every = to.length === pals.length;
   return <View style={styles.share}>
     <View style={styles.faces}>{pals.map((p) => { const on = to.includes(p.id); return <Tap key={p.id} role="checkbox" testID={`to-${p.id}`} chosen={on} label={p.name} onPress={() => setTo(on ? to.filter((y) => y !== p.id) : [...to, p.id])} style={styles.pick}><View style={[styles.ring, on && styles.ringOn]}><Face pal={{ ...p, today: undefined }} all={pals} of={box.pic - space.s8} done={on} /></View><Txt role="caption" tone={on ? 'ink' : 'soft'} numberOfLines={1}>{p.name}</Txt></Tap>; })}</View>
-    {pals.length > 1 ? <Links><Link testID="to-all" label={every ? 'Nobody' : `Everyone in ${GROUP}`} onPress={() => setTo(every ? [] : pals.map((p) => p.id))} /></Links> : null}
+    {pals.length > 1 ? <Links><Link testID="to-all" label={every ? 'Nobody' : `Everyone in ${group?.name}`} onPress={() => setTo(every ? [] : pals.map((p) => p.id))} /></Links> : null}
     {to.length ? <><Txt role="meta" tone="soft">{`They see the movements and reps${weights ? ', with your weights' : ''}. Nothing else.`}</Txt>{loaded ? <Switch testID="share-weights" title="Show my weights too" on={weights} onChange={setWeights} /> : null}<Field hideLabel label="Say something with it" placeholder="Say something with it, if you like" value={said} onChangeText={setWords} /></> : null}
   </View>;
 }

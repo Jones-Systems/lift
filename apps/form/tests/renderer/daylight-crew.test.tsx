@@ -56,6 +56,6 @@ test('Coach only swaps in what suits someone', () => {
   expect(moves[4] === 'dead-bug' || !moves[4] || !limits.floor.out(movementById[moves[4]])).toBe(true);
 });
 test('a blocked person is gone from every page', async () => {
-  await open('safety'); await tap('block-now'); expect(screen.queryByTestId('face-robin')).toBeNull(); expect(screen.queryByTestId('doing-robin')).toBeNull();
+  await open('block'); await tap('block-now'); expect(screen.queryByTestId('face-robin')).toBeNull(); expect(screen.queryByTestId('doing-robin')).toBeNull();
 });
 test('the face on a lane moves forward with every set', () => { const at = Array.from({ length: 14 }, (_, n) => markAt([3, 3, 3, 2, 2], n, 320)); expect(at.every((x, i) => !i || x > at[i - 1])).toBe(true); expect(at[13]).toBe(320); });

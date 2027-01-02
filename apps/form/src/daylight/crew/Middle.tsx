@@ -1,38 +1,46 @@
-// A new movement plays in full twice, large. Then its cues lead and the person goes small at the top left. Tap either one to bring it back.
+// A new movement plays in full twice, large, with one cue in large words under it. Then every cue leads and the person goes small at the top left. Tap either one to bring it back.
+// Coach's words, the seconds of a hold and the count of slow reps use the same two places, so nobody has to look for them.
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import { cuesFor, nameOf, perSide } from '../../whole/core/facts';
 import { helpFor } from '../../whole/core/care';
 import { useForm } from '../../whole/core/store';
-import { LastTime, Txt } from '../../whole/kit';
+import { Icon, LastTime, Txt } from '../../whole/kit';
 import { makeStyles, motion, size, space, useLook } from '../../whole/look';
 import { Person } from '../../whole/person';
 import { useTurns } from '../shared/useTraining';
-import { Link } from './parts';
-import { box, round, text } from './tokens';
+import { Calling, Caption, WalkKeys, type Live } from './Live';
+import { Edge, Link } from './parts';
+import { box, fade, part, text } from './tokens';
 
-export function Middle({ id, moveKey, held }: { id: string; moveKey: string; /** Something covers it, so the showing waits. */ held: boolean }) {
-  const { s, go } = useForm(), turns = useTurns(id, moveKey, held), { person: big } = turns, styles = useStyles(), { calm, short, roomy } = useLook(), [room, setRoom] = useState<{ w: number; h: number } | null>(null), [at] = useState(() => new Animated.Value(big ? 0 : 1));
+export function Middle({ id, moveKey, held, live, children }: { id: string; moveKey: string; /** Something covers it, so the showing waits. */ held: boolean; live: Live; /** Goes under the cues when the text is large. */ children?: React.ReactNode }) {
+  const { s, go } = useForm(), { walking, call, coach, slow } = live, turns = useTurns(id, moveKey, held || !!walking || !!call), big = turns.person && !walking, styles = useStyles(), { calm, short, roomy } = useLook(), [room, setRoom] = useState<{ w: number; h: number } | null>(null), [low, setLow] = useState(0), [at] = useState(() => new Animated.Value(big ? 0 : 1));
   useEffect(() => { const run = Animated.timing(at, { toValue: big ? 0 : 1, duration: calm ? motion.quick : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, big, calm]);
-  const cues = cuesFor(s, id).filter((x) => !x.hidden), name = nameOf(id), mini = short || roomy ? box.smallShort : box.small, side = room ? Math.min(room.w, room.h) : 0, to = (x: number) => at.interpolate({ inputRange: [0, 1], outputRange: [0, x] }), help = helpFor(s, id);
+  const cues = cuesFor(s, id).filter((x) => !x.hidden), name = nameOf(id), tiny = short && roomy, mini = tiny ? box.smallTiny : short || roomy ? box.smallShort : box.small, side = room ? Math.max(mini, Math.min(room.w * (short ? 0.62 : 1), room.h - (short ? 0 : low))) : 0, to = (x: number) => at.interpolate({ inputRange: [0, 1], outputRange: [0, x] }), help = helpFor(s, id), mid = room ? (short ? room.h / 2 : Math.max(side / 2, (room.h - low) / 2)) : 0, left = room ? (short && !roomy ? 0 : (room.w - side) / 2) : 0;
   // With less motion the person fades between the two places instead of travelling.
-  const move = room ? { opacity: calm ? at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) : 1, transform: [{ translateX: to(size.gutter - space.s8 + mini / 2 - room.w / 2) }, { translateY: to(space.s4 + mini / 2 - room.h / 2) }, { scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, side ? mini / side : 1] }) }] } : null;
+  const move = room ? { opacity: calm ? at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) : 1, transform: [{ translateX: to(size.gutter - space.s8 + mini / 2 - left - side / 2) }, { translateY: to(space.s4 + mini / 2 - mid) }, { scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, side ? mini / side : 1] }) }] } : null;
+  const talk = live.canWalk && !walking ? <Link icon="volume-2" label="Talk me through it" testID="walk-start" onPress={() => { turns.showCues(); live.walk(); }} /> : null, type = roomy ? undefined : short ? text.cueShort : text.cue;
+  const said = live.live && !walking && coach.line ? <Txt testID="live-line" role={roomy ? 'bodyStrong' : short ? 'meta' : 'body'} accessibilityLiveRegion="polite">{coach.line}</Txt> : null;
+  const beside = call ? <Calling call={call} /> : walking && !short && !roomy ? <WalkKeys coach={coach} /> : walking ? <Txt testID="walk-words" role={roomy ? 'meta' : 'bodyStrong'} accessibilityLiveRegion="polite">{walking.words}</Txt> : <>{roomy ? null : said}{roomy ? <Txt role={short ? 'bodyStrong' : 'sectionTitle'} accessibilityRole="header">{name}</Txt> : short && said ? null : talk ?? (perSide(id) ? <Txt tone="soft">Every rep on one side, then the other</Txt> : null)}{roomy || live.live ? null : <Link icon="mic" label="Coach me live" testID="live-start" onPress={live.start} />}</>;
   return <View testID={big ? 'stage-person' : 'stage-cues'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setRoom((was) => (was?.w === w && was.h === h ? was : { w, h })); }} style={styles.room}>
     <Animated.View pointerEvents={big ? 'none' : 'auto'} aria-hidden={big} accessibilityElementsHidden={big} importantForAccessibility={big ? 'no-hide-descendants' : 'auto'} style={[styles.fill, { opacity: at.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] }) }]}>
-      <ScrollView testID="cue-list" contentContainerStyle={styles.cues}>
-        <View style={styles.beside}>{short || roomy ? null : <Txt tone="soft">{perSide(id) ? 'Do every rep on one side, then the other' : 'Keep these in mind'}</Txt>}<Link icon="pencil" label="Edit cues" testID="edit-cues" onPress={() => go('cues', { id })} /></View>
-        {cues.length ? cues.map((x, i) => <Txt key={`${i}-${x.text}`} role="button" style={[short || roomy ? undefined : text.cue, styles.cue]}>{x.text}</Txt>) : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}
-        {help ? <Txt tone="soft">{help}</Txt> : null}{roomy ? <LastTime id={id} /> : null}
-      </ScrollView>
+      <View style={styles.grow}><ScrollView testID="cue-list" contentContainerStyle={styles.cues}>
+        <View style={[styles.beside, { minHeight: mini + space.s8 }]}>{beside}</View>
+        {walking ? short || roomy ? null : <Caption coach={coach} /> : roomy ? said : null}
+        {cues.length ? cues.map((x, i) => { const on = walking?.cue === x.text; return <View key={`${i}-${x.text}`} style={[styles.cue, walking && !on && styles.dim]}><View style={[styles.dot, on && styles.dotOn]} /><Txt role={roomy ? 'bodyStrong' : 'button'} style={[type, styles.grow]}>{x.text}</Txt></View>; }) : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}
+        {help ? <Txt tone="soft">{help}</Txt> : null}
+        {walking ? null : <View style={styles.more}>{short && said && !roomy ? talk : null}{roomy ? <>{talk}{live.live ? null : <Link icon="mic" label="Coach me live" testID="live-start" onPress={live.start} />}</> : null}{slow ? <Link icon={slow.on ? 'circle-stop' : 'timer'} tone="soft" label={slow.on ? 'Stop the count' : 'Count slow reps'} testID="slow" onPress={slow.on ? slow.stop : slow.start} /> : null}<Link icon="pencil" tone="soft" label="Edit cues" testID="edit-cues" onPress={() => go('cues', { id })} /></View>}
+        {children}{roomy ? <LastTime id={id} /> : null}
+      </ScrollView><Edge /></View>{walking && (short || roomy) ? <View style={styles.keys}><WalkKeys coach={coach} /></View> : null}
     </Animated.View>
-    {room ? <Animated.View style={[styles.person, { left: (room.w - side) / 2, top: (room.h - side) / 2, width: side, height: side }, move]}>
+    {room ? <Animated.View style={[styles.person, { left, top: mid - side / 2, width: side, height: side }, move]}>
       <Pressable testID="person" accessibilityRole="button" accessibilityLabel={big ? `${name}. Show the cues` : `Show ${name} large`} onPress={big ? turns.showCues : turns.showPerson} style={styles.fill}><View pointerEvents="none" style={styles.fill}><Person id={id} playing={!held} /></View></Pressable></Animated.View> : null}
-    {big ? <Pressable testID="peek" accessibilityRole="button" accessibilityLabel={`Cues. ${cues[0]?.text ?? ''}`} onPress={turns.showCues} style={styles.peek}><Txt role="bodyStrong" tone="action">Cues</Txt>{roomy || short ? null : <Txt role="meta" numberOfLines={4}>{cues[0]?.text ?? ''}</Txt>}</Pressable> : null}
+    {big ? <Animated.View onLayout={(e) => setLow(e.nativeEvent.layout.height)} style={[styles.under, { opacity: at.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 0, 0] }) }]}>{call ? <Calling wide call={call} /> : live.live && coach.talking && coach.line ? <View style={styles.peek}><Txt testID="live-line" role={roomy ? 'bodyStrong' : 'button'} style={styles.grow}>{coach.line}</Txt></View> : <Pressable testID="peek" accessibilityRole="button" accessibilityLabel={`${cues[0]?.text ?? 'No cues'} Show every cue`} onPress={turns.showCues} style={styles.peek}>{tiny ? null : <Txt role={roomy ? 'bodyStrong' : 'button'} style={[type, short ? null : styles.grow]}>{cues[0]?.text ?? name}</Txt>}{cues.length > 1 ? <View style={styles.all}><Txt role="bodyStrong" tone="action">{roomy ? `${cues.length} cues` : `All ${cues.length} cues`}</Txt><Icon name="chevron-right" tone="action" box={size.iconSmall} /></View> : null}</Pressable>}</Animated.View> : null}
   </View>;
 }
 const useStyles = makeStyles(({ c, short, roomy }) => ({
-  room: { flex: 1, minHeight: short || roomy ? box.smallShort : box.small, overflow: 'hidden' }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, person: { position: 'absolute' },
-  cues: { paddingHorizontal: size.gutter, paddingBottom: space.s16, gap: short || roomy ? space.s4 : space.s14, ...(short || roomy ? { paddingLeft: size.gutter + box.smallShort + space.s8 } : null) }, cue: { paddingTop: 0 },
-  beside: short || roomy ? { alignItems: 'flex-start' as const } : { marginLeft: box.small + space.s4, minHeight: box.small + space.s8, justifyContent: 'center', alignItems: 'flex-start' },
-  peek: { position: 'absolute', left: size.gutter, top: space.s12, width: box.small, minHeight: size.target, justifyContent: 'center', borderRadius: round.field, backgroundColor: c.panel },
+  grow: { flex: 1, minWidth: 0 }, room: { flex: 1, minHeight: short || roomy ? box.smallShort : box.small, overflow: 'hidden' }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, person: { position: 'absolute' },
+  cues: { paddingHorizontal: size.gutter, paddingBottom: box.fade, gap: short || roomy ? space.s8 : space.s12 }, cue: { flexDirection: 'row', gap: space.s12 }, dim: { opacity: fade.out }, dot: { width: box.goalMark, height: box.goalMark, borderRadius: box.goalMark, backgroundColor: c.quietDown, marginTop: short ? space.s8 : box.goalMark }, dotOn: { backgroundColor: c.action },
+  beside: { marginLeft: (short && roomy ? box.smallTiny : short || roomy ? box.smallShort : box.small) + space.s8, justifyContent: 'center', alignItems: 'flex-start', gap: space.s2 }, more: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s20 },
+  under: short && !roomy ? { position: 'absolute', right: size.gutter, top: 0, bottom: 0, width: part.side, justifyContent: 'center' } : { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: size.gutter, alignItems: short ? 'flex-end' : undefined }, keys: { paddingHorizontal: size.gutter, paddingVertical: space.s4, alignItems: 'center' }, peek: { minHeight: size.button, flexDirection: short && !roomy ? 'column' : 'row', flexWrap: roomy ? 'wrap' : 'nowrap', alignItems: short && !roomy ? 'flex-start' : 'center', columnGap: space.s12, paddingBottom: space.s4 }, all: { flexDirection: 'row', alignItems: 'center', minHeight: roomy || short ? size.buttonSmall : undefined },
 }));

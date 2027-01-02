@@ -1,6 +1,7 @@
 // What this version's pages are made of: paper that scrolls under the row of faces, sets side by side, lines without boxes, and numbers you slide.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PanResponder, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { nameOf, perSide, sayAmount, sayLoad, saySet } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { DoneMove, SetGoal, TabId } from '../../whole/core/types';
@@ -34,11 +35,13 @@ export function Paper({ children, under, footer, testID, back, trailing, scrolle
     {footer ? <View style={[styles.footer, { paddingBottom: spot.bottom }]}>{footer}</View> : null}
   </View>;
 }
-const own: readonly { id: TabId; label: string }[] = [{ id: 'plan', label: 'Plan' }, { id: 'progress', label: 'Progress' }, { id: 'more', label: 'More' }];
-/** Your own pages, in big words at the top. They are the title and the way between them. */
+const own: readonly { id: TabId; label: string }[] = [{ id: 'today', label: 'Today' }, { id: 'plan', label: 'Plan' }, { id: 'progress', label: 'Progress' }, { id: 'more', label: 'More' }];
+/** Your own four pages, in big words at the top. They are the title and the way between them, so nobody has to guess where the plan is. */
 export function Own({ on }: { on: TabId }) {
-  const { home } = useForm(), styles = useStyles(), { roomy } = useLook();
-  return <View accessibilityRole="tablist" style={styles.own}>{own.map((x) => <Tap key={x.id} role="tab" testID={`own-${x.id}`} label={x.label} chosen={x.id === on} onPress={() => home(x.id)} style={styles.ownTap}><Txt role={roomy ? 'bodyStrong' : 'sectionTitle'} tone={x.id === on ? 'ink' : 'soft'} accessibilityRole={x.id === on ? 'header' : undefined} style={x.id === on ? undefined : styles.away}>{x.label}</Txt><View style={[styles.underline, x.id === on && styles.underlineOn]} /></Tap>)}</View>;
+  const { home } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), scroll = useRef<ScrollView>(null);
+  const words = own.map((x) => <Tap key={x.id} role="tab" testID={`own-${x.id}`} label={x.label} chosen={x.id === on} onPress={() => home(x.id)} style={styles.ownTap}><Txt role={roomy || narrow ? 'bodyStrong' : 'sectionTitle'} tone={x.id === on ? 'ink' : 'soft'} accessibilityRole={x.id === on && on !== 'today' ? 'header' : undefined}>{x.label}</Txt><View style={[styles.underline, x.id === on && styles.underlineOn]} /></Tap>);
+  // Large words run off the side and slide, with the page you are on in view.
+  return roomy ? <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" onContentSizeChange={() => { if (on === 'progress' || on === 'more') scroll.current?.scrollToEnd({ animated: false }); }} style={styles.ownSlide} contentContainerStyle={styles.ownIn}>{words}</ScrollView> : <View accessibilityRole="tablist" style={styles.own}>{words}</View>;
 }
 export function Part({ title, children, trailing, testID }: { title?: string; children: ReactNode; trailing?: ReactNode; testID?: string }) {
   const styles = useStyles();
@@ -55,10 +58,10 @@ export function Line({ title, sub, left, right, onPress, testID, tone, spoken, l
   const styles = useStyles(), inside = <>{left}<View style={styles.grow}><Txt role="bodyStrong" tone={tone}>{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View>{typeof right === 'string' ? <Txt role="meta" tone="soft" digits>{right}</Txt> : right}</>;
   return onPress ? <Tap testID={testID} role={role} chosen={chosen} label={spoken ?? [title, sub, typeof right === 'string' ? right : ''].filter(Boolean).join(', ')} onPress={onPress} style={[styles.line, last && styles.lineLast]}>{inside}</Tap> : <View testID={testID} style={[styles.line, last && styles.lineLast]}>{inside}</View>;
 }
-/** A switch with its words beside it. */
+/** A switch with its words beside it. It says On or Off as well as showing it. */
 export function Switch({ title, sub, on, onChange, left, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; left?: ReactNode; testID?: string }) {
   const styles = useStyles();
-  return <Tap role="switch" testID={testID} chosen={on} label={[title, sub].filter(Boolean).join('. ')} onPress={() => onChange(!on)} style={styles.switch}>{left}<View style={styles.grow}><Txt role="bodyStrong">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View></Tap>;
+  return <Tap role="switch" testID={testID} chosen={on} label={[title, sub].filter(Boolean).join('. ')} onPress={() => onChange(!on)} style={styles.switch}>{left}<View style={styles.grow}><Txt role="bodyStrong">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><Txt role="meta" tone="soft">{on ? 'On' : 'Off'}</Txt><View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View></Tap>;
 }
 /** A few words where one is chosen. */
 export function Words<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T | null; onChange: (id: T) => void; label: string; testID: string }) {
@@ -67,6 +70,12 @@ export function Words<T extends string>({ options, value, onChange, label, testI
 }
 /** What opens from below. The frame draws the sheet, its title and the way out. */
 export const Below = SheetBody;
+
+/** Words fade out at the bottom of a part that scrolls, so a line is never cut in half. */
+export function Edge() {
+  const { c } = useLook();
+  return <View pointerEvents="none" aria-hidden style={useStyles().edge}><Svg width="100%" height="100%"><Defs><LinearGradient id="crew-edge" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.panel} stopOpacity={0} /><Stop offset="1" stopColor={c.panel} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#crew-edge)" /></Svg></View>;
+}
 
 /* ---------------- cheering ---------------- */
 
@@ -122,7 +131,7 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   page: { flex: 1, backgroundColor: c.panel }, sand: { backgroundColor: wash.sand }, mine: { backgroundColor: c.panel, paddingHorizontal: size.gutter, gap: space.s24, paddingBottom: space.s24 }, mineOver: { borderBottomLeftRadius: round.stage, borderBottomRightRadius: round.stage },
   under: { paddingHorizontal: size.gutter, paddingTop: space.s24, gap: space.s32 }, bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginLeft: -space.s12, marginBottom: -space.s16, minHeight: size.target }, barEnd: { flexDirection: 'row', alignItems: 'center', gap: space.s4 },
   footer: { backgroundColor: c.panel, paddingHorizontal: size.gutter, paddingTop: space.s12, borderTopWidth: box.hair, borderTopColor: c.line },
-  own: { flexDirection: 'row', flexWrap: 'wrap', gap: narrow ? space.s16 : space.s24, alignItems: 'flex-end', marginBottom: -space.s4 }, ownTap: { minHeight: size.target, justifyContent: 'flex-end', gap: space.s4 }, away: { opacity: fade.half }, underline: { height: box.underline, borderRadius: box.underline }, underlineOn: { backgroundColor: c.action },
+  own: { flexDirection: 'row', gap: narrow ? space.s16 : space.s20, alignItems: 'flex-end', marginTop: -space.s8, marginBottom: -space.s8 }, ownSlide: { marginHorizontal: -size.gutter, marginTop: -space.s8, marginBottom: -space.s8, flexGrow: 0 }, ownIn: { flexDirection: 'row', gap: space.s20, paddingHorizontal: size.gutter }, ownTap: { minHeight: size.target, justifyContent: 'flex-end', gap: space.s4 }, underline: { height: box.underline, borderRadius: box.underline }, underlineOn: { backgroundColor: c.action },
   part: { gap: space.s8 }, partHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.buttonSmall, flexWrap: roomy ? 'wrap' : 'nowrap' },
   link: { minHeight: size.buttonSmall, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 },
   line: { minHeight: box.day, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8, borderBottomWidth: box.hair, borderBottomColor: c.line }, lineLast: { borderBottomWidth: 0 },
@@ -134,6 +143,7 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   dials: { flexDirection: 'row', gap: narrow ? space.s8 : space.s20 }, dialsTall: { flexDirection: 'column' }, dial: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   end: { width: size.buttonSmall, height: size.buttonSmall, borderRadius: size.buttonSmall / 2, backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center' }, dialMid: { flex: 1, minWidth: 0, alignItems: 'center', gap: space.s2 }, dialWords: narrow && !roomy ? { alignItems: 'center' } : { flexDirection: 'row', alignItems: 'baseline' as const, gap: space.s4 },
   ticks: { flexDirection: 'row', alignItems: 'flex-end', gap: box.tickSpace, height: box.tickTall, overflow: 'hidden' }, tick: { width: box.dialTick, borderRadius: box.tickRound },
+  edge: { position: 'absolute', left: 0, right: 0, bottom: 0, height: box.fade },
   indent: { marginLeft: roomy ? 0 : face.entry + space.s12, gap: space.s12 },
 }));
 export const bigTitle = (roomy: boolean) => (roomy ? undefined : text.big);
