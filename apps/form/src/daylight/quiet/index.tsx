@@ -8,6 +8,7 @@ import type { ScreenDef, Screens } from '../../whole/core/screen';
 import { serif, wearLetters } from '../shared/lettering/tokens';
 import { wearCalm } from '../shared/person/wear';
 import type { Version } from '../shared/version';
+import { First } from './First';
 import { Finish } from './Finish';
 import { Frame } from './Frame';
 import { More } from './More';
@@ -31,4 +32,4 @@ const screens: Screens = {
   movement: { title: 'Movement', Component: Movement, place: 'page', tab: 'today', sample: { id: 'goblet-squat' }, states: { floor, sore, rather } },
   more: { title: 'More', Component: More, place: 'tab', states: { sore, alone: people.people.states!.none } },
 };
-export const quiet: Version = { name: 'Quiet pages', line: 'Large type on thin lines, and pages you slide through one at a time.', Frame, screens, before: () => { wearCalm(); wearLetters(serif); }, rich: true, standIns: [] };
+export const quiet: Version = { name: 'Quiet pages', line: 'Large type on thin lines, and pages you slide through one at a time.', Frame, screens, First, before: () => { wearCalm(); wearLetters(serif); }, rich: true, standIns: [] };
