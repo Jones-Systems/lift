@@ -1,0 +1,155 @@
+// Coach and real people: what Coach may change, how talking works, and every control in groups, chat, sharing and a trainer.
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { Dimensions } from 'react-native';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { movementById } from '../../src/movements/data/movements';
+import { differences } from '../../src/whole/areas/people/changed';
+import { answer, type Where } from '../../src/whole/areas/people/coachTalk';
+import { crewLine, groups, moreGroups } from '../../src/whole/areas/people/groups';
+import { takeOut } from '../../src/whole/areas/people/told';
+import { fits, limitIds, limits, limitWord, mayChoose } from '../../src/whole/core/care';
+import { addDays, TODAY } from '../../src/whole/core/dates';
+import { beginWorkout, logSet, todays, workoutOn } from '../../src/whole/core/facts';
+import { sample } from '../../src/whole/core/sample';
+import { launch } from '../../src/whole/core/store';
+import type { Facts, Params } from '../../src/whole/core/types';
+import { WholeApp } from '../../src/whole/Shell';
+
+jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
+beforeEach(() => { jest.useFakeTimers(); const phone = { width: 402, height: 874, scale: 3, fontScale: 1 }; Dimensions.set({ window: phone, screen: phone }); });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); });
+const open = (at: string, state?: string, p?: Params) => render(<WholeApp start={() => launch(at, state, false, p)} />), T0 = Date.UTC(2027, 0, 6, 12);
+const hidden = { includeHiddenElements: true }, by = (id: string) => screen.getByTestId(id, hidden), no = (id: string) => screen.queryByTestId(id, hidden);
+const tap = (id: string) => fireEvent.press(by(id)), type = (id: string, words: string) => fireEvent.changeText(by(id), words), name = (id: string) => by(id).props.accessibilityLabel as string, text = (words: string | RegExp) => screen.queryAllByText(words, hidden).length;
+const flip = (id: string) => (by(id).props.onValueChange ? fireEvent(by(id), 'valueChange', !by(id).props.value) : tap(id));
+const TODAY_VIEW: Where = { name: 'today', p: {} }, LIVE: Where = { name: 'workout', p: {} }, live = (): Facts => beginWorkout(sample(), todays(sample())!, T0);
+const done = (f: Facts, said: string, at = TODAY_VIEW) => { const a = answer(f, said, at, []); return { a, next: a.change ? a.change[1](f) : f }; };
+
+describe('what Coach understands', () => {
+  test.each(['My chest hurts', 'I feel dizzy', 'I can’t breathe', 'I think I passed out', 'make this lighter, my chest is tight'])('"%s" always leads to help, and changes nothing', (said) => {
+    for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBe('now'); expect(a.text).toContain('911'); expect(a.change).toBeUndefined(); expect(a.links![0].to[0]).toBe('get-help'); }
+  });
+  test('something sharp is left alone, and soreness is asked about first', () => { expect(answer(live(), 'It’s a sharp pain in my knee', LIVE, []).stop).toBe('see'); expect(answer(live(), 'my knee hurts', LIVE, []).picks).toHaveLength(2); expect(answer(sample(), 'my knee is sore', TODAY_VIEW, []).links!.map((x) => x.to[0])).toEqual(['sore', 'get-help']); });
+  test('reaching is not aching', () => { expect(answer(sample(), 'I like reaching overhead', TODAY_VIEW, []).text).not.toContain('sore'); expect(answer(sample(), 'my back is aching', TODAY_VIEW, []).text).toContain('sore'); });
+  test('on hold, it changes no workout whatever the words', () => { const f = sample(); f.profile = { ...f.profile, onHold: true }; for (const said of ['Make today shorter', 'Make it lighter', 'Move today to Friday', 'Add glute bridge']) { const a = answer(f, said, TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('on hold'); } });
+  test('plan changes say exactly what happened', () => {
+    const f = sample(), short = done(f, 'Make today shorter'); expect(differences(f, short.next)).toMatchObject({ title: 'Full body', rows: [{ label: 'Time', was: '35', now: '20 min' }, { label: 'Movements', was: '5', now: '3' }, { label: 'Left out' }] });
+    const moved = done(f, 'Move today to Friday'); expect(workoutOn(moved.next, addDays(TODAY, 2))!.name).toBe('Full body'); expect(workoutOn(moved.next, TODAY)!.name).toBe('Hips and back');
+    const other = done(f, 'Move Friday’s workout to Saturday'); expect(workoutOn(other.next, TODAY)!.name).toBe('Full body'); expect(workoutOn(other.next, addDays(TODAY, 3))!.name).toBe('Hips and back');
+    expect(differences(f, f)).toBeNull();
+  });
+  test('in a workout it changes the set in front of someone and keeps what is logged', () => {
+    const f = live(), lighter = done(f, 'This is too heavy', LIVE).next; expect(lighter.live!.draft.load).toBe(f.live!.draft.load! - 5); expect(differences(f, lighter)!.rows).toEqual([{ label: 'Weight', was: '25 lb', now: '20 lb' }]);
+    const one = logSet(f, T0), swap = answer(one, 'Swap this one', LIVE, []); expect(swap.picks!.every((x) => x.id)).toBe(true); const next = done(one, swap.picks![0].say, LIVE).next; expect(Object.values(next.live!.done)[0]).toHaveLength(1);
+    expect(done(f, 'use 15 lb', LIVE).next.live!.draft.load).toBe(15);
+  });
+  test('floor limits hold for everything it offers', () => { const f = sample(); f.profile = { ...f.profile, limits: ['floor'] }; const ids = ['Something for my hips', 'Something for my back', 'Something without weights'].flatMap((x) => answer(f, x, TODAY_VIEW, []).picks ?? []).map((x) => x.id); expect(ids.length).toBeGreaterThan(0); expect(ids).not.toContain('glute-bridge'); expect(ids).not.toContain('dead-bug'); const no = answer(f, 'Add glute bridge', TODAY_VIEW, []); expect(no.change).toBeUndefined(); expect(no.text).toContain('Starts on the floor'); expect(answer(beginWorkout(f, todays(f)!, T0), 'use glute bridge instead of goblet squat', LIVE, []).change).toBeUndefined(); });
+  test('what someone would rather skip is never offered, but is theirs to choose, and help is said', () => {
+    const rather = sample(), help = sample(); rather.profile = { ...rather.profile, rather: ['floor'] }; help.profile = { ...help.profile, helped: ['floor'] };
+    expect((answer(rather, 'Something for my hips', TODAY_VIEW, []).picks ?? []).map((x) => x.id)).not.toContain('glute-bridge'); expect(done(rather, 'Add glute bridge').next).not.toBe(rather); expect(answer(help, 'Add glute bridge', TODAY_VIEW, []).text).toContain('a chair beside you');
+  });
+  test('the past is answered with a log, and it says it is an AI', () => { const a = answer(sample(), 'When did I last do goblet squat?', TODAY_VIEW, []); expect(a.logs![0]).toMatchObject({ name: 'Goblet squat' }); expect(a.logs![0].moves[0].sets[0]).toMatchObject({ reps: 10, load: 25 }); expect(answer(sample(), 'Are you a real person?', TODAY_VIEW, []).text).toContain('I’m an AI, not a person'); });
+});
+
+test('a loose remark in a workout changes nothing Coach knows, and “remember” still does', () => {
+  const loose = answer(live(), 'We only have a yoga mat here', LIVE, []); expect([loose.keep, loose.change, loose.remember]).toEqual([undefined, undefined, undefined]);
+  expect(answer(live(), 'remember we only have a yoga mat', LIVE, []).remember).toBe('We only have a yoga mat');
+});
+
+describe('Coach on screen', () => {
+  test('a change shows behind it at once, with what changed and the way back', async () => {
+    await open('today'); await tap('coach-button'); await type('coach-input', 'I only have twenty minutes'); await tap('coach-send');
+    expect(name('start')).toBe('Start Full body, 20 minutes'); expect(within(by('notice')).getByLabelText('Time: was 35, now 20 min', hidden)).toBeTruthy();
+    await tap('undo'); expect(name('start')).toBe('Start Full body, 35 minutes'); expect(text('Put back as it was')).toBe(1); expect(no('undo')).toBeNull();
+    await type('coach-input', 'make it lighter'); await tap('coach-send'); await type('coach-input', 'undo that'); await tap('coach-send'); await tap('coach-earlier'); expect(text('make it lighter')).toBe(1); await tap('coach-earlier');
+    await tap('sheet-close'); expect(no('coach-input')).toBeNull(); await tap('coach-button'); expect(no('coach-earlier')).toBeTruthy();
+  });
+  test('it knows the live set, and help is one tap from a warning', async () => {
+    await open('workout', undefined, { coach: '1' }); expect(text('Goblet squat, set 1 of 3') + text('Goblet squat, set 2 of 3')).toBe(1);
+    await type('coach-input', 'my chest hurts'); await tap('coach-send'); expect(by('coach-stop')).toBeTruthy(); await tap('coach-link-get-help'); expect(no('coach-stop')).toBeNull();
+  });
+  test('talking shows the words as they come, waits while they are fixed, and sends only on a tap', async () => {
+    await open('today'); await tap('coach-button'); expect(no('coach-talking')).toBeNull(); await tap('coach-mic'); expect(text('Listening')).toBe(1); expect(by('coach-heard').props.accessibilityState?.disabled).toBe(true);
+    const wait = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); }); await wait(1400); expect(text('We can hear you')).toBe(1); const some = by('coach-words').props.value as string; expect(some).toBe('I');
+    await fireEvent(by('coach-words'), 'focus'); await wait(3000); expect(by('coach-words').props.value).toBe(some); expect(text('Paused while you fix it')).toBe(1); await type('coach-words', 'make today shorter'); await fireEvent(by('coach-words'), 'blur');
+    await tap('coach-heard'); expect(name('start')).toBe('Start Full body, 20 minutes');
+    await tap('coach-mic'); await tap('coach-type'); expect(by('coach-input')).toBeTruthy();
+  });
+  test('it says so when it hears nothing', async () => { await open('today', undefined, { coach: 'silent' }); await act(async () => { jest.advanceTimersByTime(2700); }); expect(text('We are not hearing anything')).toBe(1); await tap('coach-again'); expect(text('Listening')).toBe(1); });
+  test('all eight limits show their answer and can be changed, and the plan follows', async () => {
+    await open('about-you'); for (const id of limitIds) expect(name(`hard-${id}`)).toContain('Fine for you');
+    await tap('hard-overhead'); await tap('hard-overhead-rather'); expect(name('hard-overhead')).toContain('You’d rather not'); await tap('hard-overhead-help'); expect(name('hard-overhead')).toContain('You can with help'); await tap('hard-overhead-fine'); await tap('hard-overhead');
+    await tap('hard-floor'); await tap('hard-floor-cant'); expect(text('Left out from now on, in your plan too.')).toBe(1); await tap('tab-today'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy();
+  });
+  test('About you can be added to, changed and deleted', async () => {
+    await open('about-you', 'limits'); await type('about-input', 'I like short sets'); await tap('about-send'); expect(by('note-2').props.value).toBe('I like short sets'); await type('note-2', 'I like long sets'); expect(by('note-2').props.value).toBe('I like long sets');
+    await tap('forget-0'); expect(no('note-2')).toBeNull(); await tap('clear-knee'); expect(no('clear-knee')).toBeNull(); await tap('undo'); expect(by('clear-knee')).toBeTruthy(); await tap('clear-doctor'); expect(no('clear-doctor')).toBeNull();
+    await flip('coach-notice'); expect(text(/You usually train/)).toBe(0); await tap('forget-talk'); await tap('forget-all'); expect(no('note-0')).toBeNull();
+  });
+});
+
+describe('what a doctor said to avoid', () => {
+  const told = (words: string): Facts => { const f = sample(); return { ...f, sessions: [], workouts: f.workouts.map((w) => ({ ...w, done: undefined })), areas: { body: { avoid: words } } }; };
+  const start = (words: string) => render(<WholeApp start={() => ({ ...launch('today'), ...told(words) })} />);
+  test('Start brings Coach first, just once, and the plan follows what they say', async () => {
+    await start('No twisting'); await tap('start'); expect(no('log')).toBeNull(); expect(text('Before your first workout')).toBe(1); expect(text(/“No twisting”/)).toBe(1);
+    await tap('coach-pick-dead-bug'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy(); await tap('coach-pick-dead-bug'); await fireEvent.press(screen.getByLabelText('Nothing else does', hidden)); await tap('coach-link-workout'); expect(by('log')).toBeTruthy();
+  });
+  test('words that sound like one of the eight are asked about, never assumed', () => {
+    const f = told('Lifting over my head'), a = answer(f, 'Go through what I was told to avoid', TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('reaching overhead'); const yes = done(f, a.picks![0].say);
+    expect(limitWord(yes.next, 'overhead')).toBe('cant'); expect(yes.next.workouts.filter((w) => w.date >= TODAY).flatMap((w) => w.moves).some((m) => limits.overhead.out(movementById[m.id]))).toBe(false); expect(differences(f, yes.next)!.rows[0]).toEqual({ label: 'Never offered', now: 'Reaching overhead' });
+  });
+  test('what is taken out is no longer suggested anywhere, and stays theirs to choose', () => { const f = takeOut(told('No twisting'), 'dead-bug'); expect([fits(f, 'dead-bug'), mayChoose(f, 'dead-bug')]).toEqual([false, true]); for (const w of f.workouts) expect(w.moves.length).toBeGreaterThan(0); });
+  test('someone who was told nothing starts straight away', async () => { await start(''); await tap('start'); expect(by('log')).toBeTruthy(); });
+});
+
+describe('a group', () => {
+  test('it speaks only of people who have started', () => { expect(crewLine(groups[0].friends)).toBe('Robin is working out now. Jo is done for today.'); expect(crewLine(groups[1].friends)).toBe('Quiet so far today.'); expect(crewLine([])).toBe('Only you so far.'); for (const g of [...groups, ...moreGroups]) expect(crewLine(g.friends)).not.toMatch(/not|late|behind|missed/i); });
+  test('one tap sends a cheer, says so, and can be taken back', async () => { await open('people'); await tap('cheer-robin'); expect(text('Cheer sent to Robin.')).toBe(1); expect(name('cheer-robin')).toContain('Cheer sent'); await tap('undo'); expect(name('cheer-robin')).toContain('Send a cheer'); });
+  test('a bigger group shows three people and the way to the rest', async () => { await open('people', 'big'); await tap('crew-more'); expect(text('12 people')).toBe(1); await tap('everyone'); expect(no('everyone')).toBeNull(); });
+  test('invitations can be looked at or turned down', async () => {
+    await open('people'); await tap('decline-sunday'); expect(no('asked-sunday')).toBeNull(); await tap('undo'); await tap('look-sunday');
+    expect(within(by('as-they-see')).getByText('Keeps their week private', hidden)).toBeTruthy(); await flip('sees-week'); expect(within(by('as-they-see')).getByText('1 of 3 this week', hidden)).toBeTruthy();
+    await tap('join-yes'); expect(text('12 people')).toBe(1); expect(name('what-they-see')).toBe('They see your week');
+  });
+  test('with no group, someone can start one or use a code', async () => {
+    await open('people', 'none'); await tap('crew-start'); await type('group-code', 'nope'); await tap('group-look'); expect(text(/No group has that code/)).toBe(1); await type('group-code', 'sunda-2746'); await tap('group-look'); expect(by('join-sheet')).toBeTruthy(); await tap('sheet-close');
+    await type('group-name', 'Lunch lifters'); await tap('group-make'); expect(text('Lunch lifters')).toBeGreaterThan(0); expect(by('invite-code')).toBeTruthy(); await tap('invite-copy');
+  });
+  test('what they see, quiet, unblocking and leaving are all in Manage', async () => {
+    await open('group'); await tap('group-manage'); await flip('sees-started'); await flip('sees-week'); expect(within(by('as-they-see')).getByText('Keeps their week private', hidden)).toBeTruthy(); await flip('mute'); expect(text('Quiet. You can still read them here.')).toBe(1);
+    await tap('manage-reed'); await tap('block'); expect(by('unblock-reed')).toBeTruthy(); await tap('unblock-reed'); expect(no('unblock-reed')).toBeNull();
+    await tap('leave-group'); expect(text('You left Morning crew.')).toBe(1); expect(no('chat-movers')).toBeNull(); await tap('undo'); expect(by('chat-movers')).toBeTruthy();
+  });
+  test('someone can be reported from their name', async () => { await open('group'); await tap('person-sam'); await tap('report'); await tap('reason-1'); await tap('report-send'); expect(text(/Report sent/)).toBe(1); });
+});
+
+describe('the chat', () => {
+  test('write, reply, cheer, delete, report and block', async () => {
+    await open('group', undefined, { view: 'chat' }); await type('group-input', 'Good morning'); await tap('group-send'); expect(text('Good morning')).toBe(1); await tap('more-you-0'); await tap('delete-message'); expect(text('Good morning')).toBe(0);
+    await tap('more-replies'); expect(text('Maybe after work.')).toBe(1); await tap('more-replies'); expect(text('Maybe after work.')).toBe(0);
+    await tap('reply-m3'); await tap('reply-stop'); expect(no('reply-input')).toBeNull(); await tap('reply-m3'); await type('reply-input', 'Go Robin'); await tap('reply-send'); expect(text('Go Robin')).toBe(1); await tap('like-m3'); expect(name('like-m3')).toContain('Take back'); await tap('like-m3');
+    await tap('more-m3'); await tap('report'); await tap('reason-0'); await tap('report-send'); expect(text('Starting mine now.')).toBe(0);
+    await tap('more-m2'); await tap('block'); expect(text('Third one done. Split squats felt steady for once.')).toBe(0);
+  });
+  test('sets logged there reach both the chat and the history', async () => {
+    await open('group', undefined, { view: 'chat' }); await tap('chat-add'); await tap('add-log'); await type('log-search', 'zzz'); expect(text('No movement by that name')).toBe(1); await type('log-search', 'goblet'); await tap('log-goblet-squat'); await tap('log-more'); await tap('log-save');
+    expect(text('Saved, and told to Morning crew.')).toBe(1); expect(text('Goblet squat')).toBeGreaterThan(0); await tap('tab-progress'); await tap('coach-button'); await type('coach-input', 'When did I last do goblet squat?'); await tap('coach-send'); expect(text(/Wednesday, Jan 6/)).toBeGreaterThan(0);
+  });
+  test('a past workout goes to the chosen groups, without weights when asked', async () => {
+    await open('share'); await tap('to-family'); expect(name('share-send')).toBe('Send to 2 groups'); await tap('to-movers'); await tap('to-family'); expect(name('share-send')).toBe('Choose a group'); await tap('to-movers');
+    expect(text(/\d+ lb/)).toBeGreaterThan(0); await flip('share-weights'); expect(text(/\d+ lb/)).toBe(0); await type('share-note', 'Felt good'); await tap('share-send'); expect(text('Shared with Morning crew.')).toBe(1); await tap('chat-movers'); expect(text('Felt good')).toBe(1); expect(text('Weights left out')).toBe(1);
+  });
+  test('on hold, writing stays open and logging does not', async () => { await render(<WholeApp start={() => { const s = launch('chat-log'); return { ...s, profile: { ...s.profile, onHold: true } }; }} />); expect(text('Your workouts are on hold')).toBe(1); expect(no('log-search')).toBeNull(); });
+});
+
+describe('a trainer or therapist', () => {
+  test('nothing changes until someone says yes, and it can be undone', async () => {
+    await open('trainer'); await flip('pro-sore'); await tap('pro-link'); await tap('pro-copy'); await tap('pro-cancel'); await tap('pro-link'); await tap('pro-opens'); expect(text('A real person, not Coach')).toBe(1);
+    await tap('use-steady'); expect(no('idea-steady')).toBeNull(); await tap('undo'); await tap('leave-steady'); await tap('use-bridge'); await type('pro-input', 'Thank you'); await tap('pro-send'); expect(text('Thank you')).toBe(1);
+    await flip('pro-plan'); await flip('pro-workouts'); await tap('pro-end'); expect(text('Dana can’t see anything now')).toBe(1); expect(no('idea-steady')).toBeNull();
+  });
+  test('a suggestion that breaks a limit is never offered as one tap', async () => { await open('trainer', 'floor'); expect(no('use-bridge')).toBeNull(); await tap('tell-bridge'); expect(text(/Is there another/)).toBe(1); });
+});

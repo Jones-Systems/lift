@@ -35,7 +35,7 @@ export type Answers = Readonly<{
   places: readonly Place[]; gear: Record<Place, readonly string[]>; gearNote: Record<Place, string>;
   days: readonly DayKey[]; /** They saw the advice about rest and chose six or seven days anyway. */ keepDays: boolean;
   minutes: Minutes | null; swaps: Record<string, string>; /** Consent to keep the health answers. Off until they turn it on. */ keepHealth: boolean;
-  signedIn: 'apple' | 'google' | 'facebook' | null; name: string;
+  signedIn: 'apple' | 'google' | 'facebook' | 'email' | null; name: string;
 }>;
 export type Update = (patch: Partial<Answers> | ((a: Answers) => Partial<Answers>)) => void;
 export const START: Answers = {
@@ -205,7 +205,7 @@ const CHOICES: Record<Pattern, readonly Choice[]> = {
   hinge: [{ id: 'dumbbell-hinge', asks: ['bend', 'grip'], loads: ['lower-back', 'upper-back', 'hip', 'elbow-wrist'], never: ['lower-back'], from: 'some' }, { id: 'glute-bridge', asks: ['floor', 'lie'], loads: ['hip', 'lower-back'] }, { id: 'hip-hinge', asks: ['bend'], loads: ['lower-back', 'hip'] }, { id: 'side-leg-lift', asks: ['balance'], loads: ['hip'] }],
   push: [{ id: 'push-up', asks: ['floor'], loads: ['shoulder', 'elbow-wrist', 'neck', 'lower-back'], never: ['shoulder', 'elbow-wrist'], from: 'regular' }, { id: 'floor-press', asks: ['floor', 'lie', 'grip'], loads: ['shoulder', 'elbow-wrist'] }, { id: 'incline-push-up', asks: [], loads: ['shoulder', 'elbow-wrist', 'neck'], from: 'some' }, { id: 'wall-push-up', loads: ['shoulder', 'elbow-wrist'] }],
   pull: [{ id: 'bent-over-row', asks: ['bend', 'grip'], loads: ['lower-back', 'upper-back', 'shoulder', 'elbow-wrist', 'neck'], never: ['lower-back'], from: 'some' }, { id: 'supported-row', asks: ['grip'], loads: ['shoulder', 'elbow-wrist', 'upper-back'] }, { id: 'back-lift', asks: ['floor'], loads: ['lower-back', 'upper-back', 'neck'], never: ['lower-back', 'neck'] }],
-  step: [{ id: 'reverse-lunge', asks: ['balance'], loads: ['knee', 'hip', 'ankle-foot'], never: ['knee'], from: 'regular' }, { id: 'step-up', asks: [], loads: ['knee', 'hip', 'ankle-foot'] }, { id: 'split-squat', asks: ['balance'], loads: ['knee', 'hip'], never: ['knee'] }],
+  step: [{ id: 'reverse-lunge', asks: ['balance', 'kneel'], loads: ['knee', 'hip', 'ankle-foot'], never: ['knee'], from: 'regular' }, { id: 'step-up', asks: [], loads: ['knee', 'hip', 'ankle-foot'] }, { id: 'split-squat', asks: ['balance', 'kneel'], loads: ['knee', 'hip'], never: ['knee'] }],
   shoulders: [{ id: 'overhead-press', asks: ['overhead', 'grip'], loads: ['shoulder', 'neck', 'elbow-wrist', 'lower-back'], never: ['shoulder', 'neck'] }, { id: 'side-raise', asks: ['grip'], loads: ['shoulder', 'neck', 'elbow-wrist'] }],
   carry: [{ id: 'suitcase-carry', asks: ['grip', 'stand'], loads: ['lower-back', 'shoulder', 'elbow-wrist', 'ankle-foot'], never: ['lower-back'] }, { id: 'standing-march', asks: ['stand'], loads: ['hip', 'ankle-foot'] }],
   balance: [{ id: 'single-leg-calf-raise', asks: ['balance'], loads: ['ankle-foot'], never: ['ankle-foot'] }, { id: 'calf-raise', loads: ['ankle-foot'] }],

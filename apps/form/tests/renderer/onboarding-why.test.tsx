@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import 'react-native-gesture-handler/jestSetup';
 import { movementById } from '../../src/movements';
 import { launch } from '../../src/whole/core/store';
@@ -28,6 +28,10 @@ test('what they can’t do is swapped, and the plan says why', () => {
   const grip = buildPlan({ ...clear, limits: { overhead: 'cant', grip: 'cant', floor: 'cant', bend: 'rather' }, limitsNone: false, minutes: 45 });
   for (const m of grip.moves) expect(['overhead-press', 'goblet-squat', 'bent-over-row', 'push-up', 'dumbbell-hinge', 'dead-bug', 'suitcase-carry']).not.toContain(m.id);
   expect(grip.moves.some((m) => /^Instead of the /.test(m.instead ?? ''))).toBe(true);
+});
+
+test('someone who can’t kneel gets nothing that lowers a knee to the floor', () => {
+  for (const experience of ['new', 'some', 'regular'] as const) { const moves = ids({ ...clear, experience, goals: ['sport', 'stairs'], limits: { kneel: 'cant' }, limitsNone: false, minutes: 45, places: ['gym'], gear: { home: [], gym: ['none'], outdoors: [] } }); expect(moves).not.toContain('split-squat'); expect(moves).not.toContain('reverse-lunge'); }
 });
 
 test('a long-standing sore area never gets the movements that load it most', () => {
@@ -88,7 +92,7 @@ test('someone can tap from the welcome to Today, and nothing moves on by itself'
   await next(); on('limits'); await tap('on6-limit-floor'); await tap('on6-limit-floor-cant');
   await next(); on('careful'); await tap('on6-area-none'); await next(); on('places'); await tap('on6-place-home'); await next(); on('gear-home'); await tap('on6-gear-dumbbells');
   await next(); on('week'); for (const d of ['mon', 'wed', 'fri']) await tap(`on6-day-${d}`); await next(); on('time'); await tap('on6-time-30');
-  await next(); on('plan'); await next(); on('save'); await tap('on6-sign-apple'); on('name'); await next();
+  await next(); on('plan'); await next(); on('save'); await tap('sign-in-apple'); await waitFor(() => on('name'), { timeout: 3000 }); await next();
   expect(screen.queryByTestId('on6-root')).toBeNull(); expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.getByTestId('start').props.accessibilityLabel).toMatch(/Strength for stairs and hills/);
 });
 

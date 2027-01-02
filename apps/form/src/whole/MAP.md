@@ -7,7 +7,7 @@ One app, one sample person, one plan, one history. Every screen below is part of
 | Piece | Job |
 | --- | --- |
 | Five tabs: Today, Plan, Progress, People, More | The only way around. They show on every screen except a workout, first launch and full-screen camera steps. |
-| Coach button, bottom right | Talk or type on any screen. Coach opens over the screen, changes it in view, and offers Undo. Coach has no tab. |
+| Coach button, bottom right | Talk or type on any screen. Coach opens over the screen without dimming it, changes it in view, and offers Undo. It sits at the top during a workout, so the set stays in view. Coach has no tab. Add `&coach=1` to an address to open it, or `&coach=<words>` to say something. |
 | Workout under way | While a workout is open, a strip above the tabs brings you back to the same set. |
 
 ## The tabs
@@ -33,18 +33,19 @@ belong to the app's coordinator.
 | Folder | Area | Screens |
 | --- | --- | --- |
 | `today` | Today, plan and week | `today` `plan` `day` `move-day` `add-move` |
-| `workout` | Doing a workout | `workout` `change` `pause` `cues` `finish` |
-| `learn` | Learning a movement, alignment, progress over time | `progress` `session` `trend` `learn` `article` `alignment` `goals` `check-in` |
-| `body` | Body and health | `body` `sore` `unwell` `health` `get-help` |
-| `people` | Coach and real people | `people` `group` `share` `trainer` and the Coach sheet |
+| `workout` | Doing a workout | `workout` `warm-up` `change` `weight` `reps` `seconds` `hands-free` `pause` `cues` `finish` |
+| `learn` | Learning a movement, alignment, progress over time | `progress` `history` `session` `trend` `movements-done` `body-weight` `goals` `goal` `check-in` `felt` `alignment` `align-check` `learn` `practice` `article` |
+| `body` | Body and health | `body` `sore` `spot` `unwell` `health` `weigh` `reads` `safety` `seen` `limits` `get-help` |
+| `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` `live-guide` `live-mic` `live-lock` and Coach |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
-| `account` | Membership, settings, permissions, trouble | `more` `membership` `settings` `permissions` `help` `trouble` |
+| `account` | Membership, settings, permissions, trouble | `more` `account` `membership` `settings` `today-parts` `permissions` `help` `trouble` `waiting` and their sheets |
 | `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
 
 ## Designed, or holding a place
 `core/standIns.ts` lists every screen that is only a stand-in, one line for each area. Everything else is designed. Take a screen off
-your line when it is truly finished. Today: designed are Today, the workout, rest, cues and the finish, and the movement library.
+your line when it is truly finished. Today: designed are Today, the workout, rest, cues and the finish, the movement library, Coach,
+everything under People, and More with everything in `account`.
 
 ## How an area plugs in
 - Export `screens` from `areas/<name>/index.tsx`. Each has a title, a component and a place: `tab`, `page`, `cover` or `sheet`.
@@ -61,10 +62,19 @@ your line when it is truly finished. Today: designed are Today, the workout, res
 ## Parts that cross areas
 | Part | Made by | Shown in |
 | --- | --- | --- |
-| Your group at a glance (`people/Crew.tsx`): who has started, one tap to cheer | `people` | Today, People |
+| Your group at a glance (`CrewGlance` in `people/Crew.tsx`): who has started, one tap to cheer, or the way to a first group | `people` | Today, People |
+| Typing and talking (`Composer`, `Talking`, `Words` in `people/Composer.tsx`): the voice, whether someone is heard, and their words to fix | `people` | Coach, chats, a trainer, first launch |
+| What Coach knows about you (`about-you`) | `people` | Coach, and a row in More or Settings |
+| Live coaching (`people/live`): `useLiveCoach()` for what it says, whether it can hear and the time left, `callOutAt()` for the seconds left and slow reps, `walkFor()` for a movement in the coach’s own sentences. Written cues are never read aloud | `people` | The workout, a locked phone |
+| How a goal feels now: offered when a check-in is due (`workout/CheckInSpot.tsx`, from `learn/data.ts`) | `learn`, `workout` | The first set of a workout, and Change |
 | The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
 | Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |
 | Everything someone should leave alone (`core/care.ts`) | `body` | Every suggestion, swap, goal and short session |
+| What a doctor or therapist said to avoid (`toldToAvoid`, `takenOut` in `core/care.ts`): Coach goes through it before the first workout, whichever Start is used. Add `&told=<words>` to an address to see it | `people` | Coach, every Start, every suggestion |
+| The line that says there is no internet or a set is not sent yet (`account/Trouble.tsx`) | `account` | The foot of every screen and of a workout, drawn by `Shell.tsx` |
+| The reason before the phone asks (`usePermission` in `account/Permissions.tsx`) | `account` | Where the camera, microphone, Apple Health or notifications are first needed |
+| Parts someone turned off (`prefs.hide`, read with `shows`) | `account` | Today and the workout |
+| Every way to sign in (`src/whole/SignIn.tsx`, from `src/sign-in`) | shared | First launch, signed out, getting back in, settings. No screen draws its own button. See each moment at `&at=sign-in-set&state=…` |
 | Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
 
 Made by one area, shown in another: the maker exports a component; the other area only places it.

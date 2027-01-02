@@ -45,7 +45,7 @@ function Page({ host, item }: { host: LibraryHost; item: MovementItem }) {
           <Txt role="body" style={{ color: look.soft }}>{item.everyday}</Txt>
           <View style={s.facts}><AreaTag area={item.family} /><LevelTag level={item.level} strong /><Txt role="bodyStrong" style={{ color: look.ink }}>{gearLine(item.gear)}</Txt></View>
           <Txt role="meta" style={{ color: look.soft }} testID="level-means">{levelMeans[item.level]}</Txt>
-          {item.level === 4 ? <View style={[s.care, { backgroundColor: look.quiet }, clear]} testID="extreme-care"><Txt role="body" style={{ color: look.ink }}>{extremeCare}</Txt>{item.easier ? <TextButton label={`See the step before: ${movementById[item.easier.id].name}`} icon="next" onPress={() => host.openMovement(item.easier!.id)} /> : null}</View> : null}
+          {item.level === 4 ? <View style={[s.care, { backgroundColor: look.quiet }, clear]} testID="extreme-care"><Txt role="body" style={{ color: look.ink }}>{extremeCare}</Txt>{item.easier && !host.said?.(item.easier.id)?.never ? <TextButton label={`See the step before: ${movementById[item.easier.id].name}`} icon="next" onPress={() => host.openMovement(item.easier!.id)} /> : null}</View> : null}
 
           {host.during ? null : planned
             ? <View style={[s.added, { backgroundColor: look.quiet }]} accessibilityLiveRegion="polite" testID="in-workout"><Txt role="bodyStrong" style={{ color: look.ink }}>It is in today’s workout.</Txt>

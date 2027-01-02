@@ -1,5 +1,5 @@
 // Choosing among the movements: the filters in words, what is left, how it is grouped, and a way out when nothing is left.
-import type { Family, Filters, Gear, Level, LibraryKeep, MovementItem, Muscle } from './contract';
+import type { Family, Filters, Gear, Level, LibraryKeep, MovementItem, Muscle, Said } from './contract';
 import { levelName } from './data/levels';
 import { aboutPain, movements, searchMovements } from './data/movements';
 import { muscles } from './data/muscles';
@@ -37,6 +37,9 @@ export function waysOut(f: Filters, favorites: boolean, keep: LibraryKeep) {
     return { ...active, count: find(next, active.key === 'favorites' ? false : favorites, keep).length };
   }).filter(way => way.count).sort((a, b) => b.count - a.count);
 }
+
+/** What a card says about this person and this movement. "Not for now: leans on your left knee." */
+export const saidLine = (said?: Said) => !said ? '' : said.never ? `Not for now: ${said.words[0].toLowerCase()}${said.words.slice(1)}` : said.words;
 
 export type Group = { key: string; family?: Family; level?: Level; items: MovementItem[] };
 /** Gentlest first inside each body part, so nobody meets the hardest one first. A search keeps its own order: best match first. */

@@ -1,0 +1,32 @@
+// What the pages of At a glance tell each other: which row to open, and how tall the bar at the bottom is now.
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useForm } from '../../whole/core/store';
+import type { Params, TabId } from '../../whole/core/types';
+
+/** Something to open where it stands. A page takes it and clears it. */
+export type Ask = { kind: 'day'; id: string; part?: 'move' | 'add' } | { kind: 'trend'; id: string } | { kind: 'session'; id: string } | { kind: 'pause' } | { kind: 'change' };
+type Glance = { ask: Ask | null; send: (ask: Ask | null) => void; /** Height of the bar in view, so Undo stays clear of it. */ floor: number; setFloor: (height: number) => void };
+const GlanceContext = createContext<Glance>({ ask: null, send: () => {}, floor: 0, setFloor: () => {} });
+export const useGlance = () => useContext(GlanceContext);
+export function GlanceProvider({ children }: { children: ReactNode }) {
+  const [ask, send] = useState<Ask | null>(null), [floor, setFloor] = useState(0), value = useMemo(() => ({ ask, send, floor, setFloor }), [ask, floor]);
+  return <GlanceContext.Provider value={value}>{children}</GlanceContext.Provider>;
+}
+
+/** The screens that are a place on a page here, and where that is. */
+const spots: Record<string, [TabId, (p: Params) => Ask | null]> = {
+  day: ['plan', (p) => ({ kind: 'day', id: p.id })], 'move-day': ['plan', (p) => ({ kind: 'day', id: p.id, part: 'move' })], 'add-move': ['plan', (p) => ({ kind: 'day', id: p.id, part: 'add' })],
+  trend: ['progress', (p) => ({ kind: 'trend', id: p.id })], session: ['progress', (p) => ({ kind: 'session', id: p.id })],
+  workout: ['today', () => null], pause: ['today', () => ({ kind: 'pause' })], change: ['today', () => ({ kind: 'change' })],
+};
+/** Opens a screen. What is a row on one of the four pages opens there instead. */
+export function useOpen() {
+  const { go, home } = useForm(), { send } = useGlance();
+  return useCallback((name: string, p: Params = {}) => { const spot = spots[name]; if (!spot) { go(name, p); return; } send(spot[1](p)); home(spot[0]); }, [go, home, send]);
+}
+/** Takes the place of a screen that others open by name, and goes to its row. */
+export function Jump({ name, p }: { name: string; p: Params }) {
+  const { back } = useForm(), open = useOpen();
+  useLayoutEffect(() => { back(); open(name, p); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}

@@ -1,58 +1,83 @@
-// The middle of a workout: the person large, or the cues with the person small in the corner. Either one brings back the other.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
+// The middle of a workout. One thing is large and the other waits in the square at the top left: the person, or the cues, the rest or
+// the hold. The square never moves, and a tap on it changes the two over.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, PanResponder, Pressable, ScrollView, View } from 'react-native';
+import { makeTurn } from '../../../movements/figure/figure';
 import { clipFor } from '../../../movements/figure/clips';
-import { cuesFor, markSeen, nameOf } from '../../core/facts';
+import { markSeen, nameOf } from '../../core/facts';
 import { useForm } from '../../core/store';
-import { Button, Icon, LastTime, Txt } from '../../kit';
+import { Txt } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
 import { Person } from '../../person';
+import { part } from '../../tokens';
 import { sizes } from './tokens';
 
-/** How many full movements play before the cues take over, and how long a still picture leads when nothing moves. */
-const SMALL = 96, PLAYS = 2, STILL = 5000, SETTLE = 350;
+/** Full movements that play before the cues take over, how long a still picture leads instead, and how long to wait for the person to load. */
+const PLAYS = 2, STILL = 5000, WAIT = 3000;
+/** A second tap this soon belongs to the first. A finger may slip this far and still be a tap. Degrees turned for each point dragged. */
+const SETTLE = 350, SLIP = 6, TURN = 0.6;
 
-export function Stage({ id, moveKey, held }: { id: string; moveKey: string; /** Something covers it, so the showing waits. */ held: boolean }) {
-  const { s, set, go } = useForm(), styles = useStyles(), { calm, roomy, short } = useLook(), seen = !!s.live?.seen.includes(moveKey);
-  const [big, setBig] = useState(!seen), [chosen, setChosen] = useState(false), [room, setRoom] = useState<{ w: number; h: number } | null>(null), [at] = useState(() => new Animated.Value(seen ? 1 : 0)), last = useRef(0);
-  const show = useCallback((large: boolean, byHand: boolean) => {
-    // A second tap this soon belongs to the first, or was aimed at what stood there before.
-    if (byHand && Date.now() - last.current < SETTLE) return; last.current = Date.now();
-    if (byHand) setChosen(true); setBig(large); if (!large) set((f) => markSeen(f, moveKey));
-  }, [moveKey, set]);
-  useEffect(() => {
-    const run = Animated.timing(at, { toValue: big ? 0 : 1, duration: calm ? motion.quick : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop();
-  }, [at, big, calm]);
-  useEffect(() => {
-    if (!big || chosen || held) return undefined;
-    const timer = setTimeout(() => show(false, false), calm ? STILL : clipFor(id).durationMs * PLAYS + 400); return () => clearTimeout(timer);
-  }, [big, calm, chosen, held, id, show]);
+export type StageMode = 'cues' | 'rest' | 'hold' | 'check';
+type Props = {
+  id: string; moveKey: string; mode: StageMode; /** Something covers it, so the first showing waits. */ held: boolean;
+  /** Beside the square. */ head: ReactNode; /** Under it. */ children: ReactNode;
+  /** What the square shows while the person is large, and how a screen reader names it. */ peek: ReactNode; peekLabel: string;
+  /** Something to know before the set, said beside the square while the person is large. */ note?: string | null;
+};
+export function Stage({ id, moveKey, mode, held, head, children, peek, peekLabel, note }: Props) {
+  const { s, set } = useForm(), styles = useStyles(), { calm, short } = useLook(), seen = !!s.live?.seen.includes(moveKey), opens = mode === 'cues' && !seen;
+  // A new part of the workout opens on its own view: a new movement on the person, everything else on what there is to read.
+  const [view, setView] = useState({ mode, big: opens, byHand: false }), now = view.mode === mode ? view : { mode, big: opens, byHand: false }; if (now !== view) setView(now);
+  const { big, byHand } = now, [room, setRoom] = useState<{ w: number; h: number } | null>(null), [at] = useState(() => new Animated.Value(big ? 0 : 1)), [told] = useState(() => new Animated.Value(0)), [beat] = useState(() => new Animated.Value(0));
+  const last = useRef(0), turn = useMemo(() => makeTurn(), [id]), [moving, setMoving] = useState(false);
+  const show = useCallback((large: boolean, hand: boolean) => {
+    if (hand && Date.now() - last.current < SETTLE) return; last.current = Date.now();
+    setView((was) => ({ ...was, big: large, byHand: hand || was.byHand })); if (!large) { turn.set(0); if (mode === 'cues') set((f) => markSeen(f, moveKey)); }
+  }, [mode, moveKey, set, turn]);
+  useEffect(() => { const run = Animated.timing(at, { toValue: big ? 0 : 1, duration: calm ? motion.settle : motion.move, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, big, calm]);
 
-  const cues = cuesFor(s, id).filter((x) => !x.hidden), name = nameOf(id), mini = short ? SMALL : size.mini, side = room ? Math.min(room.w, room.h) : 0, scale = side ? mini / side : 1;
-  const go2 = (to: number) => at.interpolate({ inputRange: [0, 1], outputRange: [0, to] });
-  // With less motion the person fades between the two places instead of travelling.
-  const place = calm ? { opacity: at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) } : null;
-  const move = room ? { transform: [{ translateX: go2(size.gutter + mini / 2 - room.w / 2) }, { translateY: go2(mini / 2 - room.h / 2) }, { scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, scale] }) }] } : null;
-  return <View style={styles.room} testID={big ? 'stage-person' : 'stage-cues'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setRoom((was) => (was?.w === w && was.h === h ? was : { w, h })); }}>
-    <Animated.View style={[styles.square, { opacity: at }]} />
-    <Animated.View pointerEvents={big ? 'none' : 'auto'} aria-hidden={big} accessibilityElementsHidden={big} importantForAccessibility={big ? 'no-hide-descendants' : 'auto'} style={[styles.cues, { opacity: at.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }) }]}>
-      <ScrollView contentContainerStyle={styles.cueScroll} testID="cue-list">
-        <View style={styles.cueHead}>{short ? null : <Txt role="sectionTitle" accessibilityRole="header">Cues</Txt>}<Button small kind="plain" icon="settings-2" label="Edit cues" testID="edit-cues" onPress={() => go('cues', { id })} style={styles.edit} /></View>
-        {cues.length ? cues.map((cue) => <View key={cue.text} style={styles.cue}><View style={styles.bullet} /><Txt role={short ? 'bodyStrong' : 'button'} style={styles.cueText}>{cue.text}</Txt></View>) : <Txt tone="soft">You've hidden every cue for this movement.</Txt>}
-        {roomy ? <LastTime id={id} /> : null}
-      </ScrollView>
-    </Animated.View>
-    {room ? <Animated.View pointerEvents="box-none" style={[styles.person, { left: (room.w - side) / 2, top: (room.h - side) / 2, width: side, height: side }, move, place]}>
-      <Pressable testID="person" accessibilityRole="button" accessibilityLabel={big ? `${name}. Show the cues` : `Show ${name} large`} onPress={() => show(!big, true)} style={styles.fill}><View pointerEvents="none" style={styles.fill}><Person id={id} playing={!held} /></View></Pressable>
+  // The first showing counts from when the person really starts to move. The line in the square fills on the way to the cues.
+  const first = opens && big && !byHand;
+  useEffect(() => { const heard = beat.addListener(() => setMoving(true)), timer = setTimeout(() => setMoving(true), WAIT); return () => { beat.removeListener(heard); clearTimeout(timer); }; }, [beat]);
+  useEffect(() => {
+    if (!first || held || (!moving && !calm)) { told.setValue(0); return undefined; }
+    const run = Animated.timing(told, { toValue: 1, duration: calm ? STILL : clipFor(id).durationMs * PLAYS, easing: Easing.linear, useNativeDriver: false });
+    run.start(({ finished }) => { if (finished) show(false, false); }); return () => run.stop();
+  }, [calm, first, held, id, moving, show, told]);
+
+  const from = useRef(0), drag = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > SLIP && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderGrant: () => { from.current = turn.value; setView((was) => ({ ...was, byHand: true })); }, onPanResponderMove: (_, g) => turn.set(from.current + g.dx * TURN), onPanResponderTerminationRequest: () => false,
+  }), [turn]);
+
+  const name = nameOf(id), mini = short ? sizes.miniShort : sizes.mini, side = room ? Math.min(room.w, room.h) : 0, scale = side ? mini / side : 1;
+  // With less motion the two change places while nothing is on show, so nothing travels.
+  const ways = calm ? [0, 0.49, 0.51, 1] : [0, 1], go = (a: number, b: number) => at.interpolate({ inputRange: ways, outputRange: calm ? [a, a, b, b] : [a, b] });
+  const move = room ? { opacity: calm ? at.interpolate({ inputRange: [0, 0.45, 0.55, 1], outputRange: [1, 0, 0, 1] }) : 1, transform: [{ translateX: go(0, size.gutter + mini / 2 - room.w / 2) }, { translateY: go(0, mini / 2 - room.h / 2) }, { scale: go(1, scale) }] } : null;
+  return <View style={styles.room} testID={big ? 'stage-person' : `stage-${mode}`} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setRoom((was) => (was?.w === w && was.h === h ? was : { w, h })); }}>
+    <View style={styles.square} />
+    <Out hidden={big} style={[styles.main, { opacity: at.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] }) }]}>
+      {short ? <ScrollView testID="stage-scroll" style={styles.beside} contentContainerStyle={styles.besideIn}>{head}{children}</ScrollView>
+        : <><View style={styles.head}>{head}</View><ScrollView testID="stage-scroll" style={styles.under} contentContainerStyle={styles.underIn}>{children}</ScrollView></>}
+    </Out>
+    {room ? <Animated.View {...(big ? drag.panHandlers : null)} style={[styles.person, { left: (room.w - side) / 2, top: (room.h - side) / 2, width: side, height: side }, move]} pointerEvents={big ? 'auto' : 'none'}>
+      <View pointerEvents="none" style={styles.fill}><Person id={id} playing={!held} turn={turn} beat={beat} /></View>
     </Animated.View> : null}
-    {big ? <Pressable testID="peek" accessibilityRole="button" accessibilityLabel={`Cues. ${cues[0]?.text ?? ''}`} accessibilityHint="Shows every cue" onPress={() => show(false, true)} style={styles.peek}><View style={styles.peekHead}><Txt role="bodyStrong">Cues</Txt><Icon name="maximize-2" box={size.iconSmall} tone="soft" /></View>{roomy ? null : <Txt role="caption" numberOfLines={4}>{cues[0]?.text ?? ''}</Txt>}</Pressable> : null}
+    <Pressable testID={big ? 'peek' : 'person'} accessibilityRole="button" accessibilityLabel={big ? peekLabel : `Show ${name} large`} onPress={() => show(!big, true)} style={({ pressed }) => [styles.square, styles.clear, pressed && part.dim]}>
+      <Animated.View aria-hidden={!big} style={[styles.peek, { opacity: at.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 0, 0] }) }]}>{peek}{first ? <View style={styles.told}><Animated.View style={[styles.toldIn, { width: told.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /></View> : null}</Animated.View>
+    </Pressable>
+    {big && note ? <View pointerEvents="none" style={styles.note} testID="stage-help"><Txt role={short ? 'meta' : 'bodyStrong'} tone="action">{note}</Txt></View> : big && !short && !calm ? <View pointerEvents="none" style={styles.hint}><Txt role="caption" tone="soft">Drag to turn</Txt></View> : null}
   </View>;
 }
-const useStyles = makeStyles(({ c, short }) => ({
-  room: { flex: 1, minHeight: short ? SMALL : size.mini }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, person: { position: 'absolute' },
-  square: { position: 'absolute', left: size.gutter, top: 0, width: short ? SMALL : size.mini, height: short ? SMALL : size.mini, borderRadius: size.card, backgroundColor: c.panel },
-  peek: { position: 'absolute', left: size.gutter, top: 0, width: size.mini, minHeight: size.target, borderRadius: size.card, backgroundColor: c.panel, padding: space.s12, gap: space.s4 }, peekHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cues: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, cueScroll: { paddingHorizontal: size.gutter, paddingBottom: space.s16, gap: short ? space.s8 : space.s12, ...(short && { paddingLeft: size.gutter + SMALL + space.s16 }) },
-  cueHead: short ? { alignItems: 'flex-start' as const } : { marginLeft: size.mini + space.s16, minHeight: size.mini, justifyContent: 'center', alignItems: 'flex-start' }, edit: { paddingHorizontal: 0 },
-  cue: { flexDirection: 'row', gap: space.s12 }, bullet: { ...sizes.bullet, backgroundColor: c.action, marginTop: space.s8 }, cueText: { flex: 1 },
-}));
+/** Out of sight is out of reach too: for fingers, the keyboard and screen readers. */
+function Out({ hidden, style, children }: { hidden: boolean; style: React.ComponentProps<typeof Animated.View>['style']; children: ReactNode }) {
+  return <Animated.View pointerEvents={hidden ? 'none' : 'box-none'} aria-hidden={hidden} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} style={style}>{children}</Animated.View>;
+}
+const useStyles = makeStyles(({ c, short }) => { const mini = short ? sizes.miniShort : sizes.mini; return {
+  room: { flex: 1, minHeight: mini }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, person: { position: 'absolute' },
+  square: { position: 'absolute', left: size.gutter, top: 0, width: mini, height: mini, borderRadius: size.card, backgroundColor: c.panel }, clear: { ...sizes.bare, overflow: 'hidden' },
+  peek: { flex: 1, padding: short ? space.s8 : space.s12, gap: space.s4 }, told: { position: 'absolute', left: space.s12, right: space.s12, bottom: space.s8, ...sizes.peekLine, backgroundColor: c.stageDeep, overflow: 'hidden' }, toldIn: { height: '100%', backgroundColor: c.action },
+  main: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, head: { marginLeft: size.gutter + mini + space.s16, marginRight: size.gutter, ...sizes.head, justifyContent: 'center' },
+  under: { flex: 1, marginTop: space.s8 }, underIn: { paddingHorizontal: size.gutter, paddingBottom: space.s12, flexGrow: 1 }, beside: { flex: 1, marginLeft: size.gutter + mini + space.s12 }, besideIn: { paddingRight: size.gutter, paddingBottom: space.s12, gap: space.s4 },
+  note: { position: 'absolute', left: size.gutter + mini + space.s12, right: size.gutter, top: space.s4 }, hint: { position: 'absolute', right: size.gutter, top: space.s4 },
+}; });

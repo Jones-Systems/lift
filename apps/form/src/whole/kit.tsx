@@ -8,7 +8,7 @@ import { lastTime, saySet, nameOf } from './core/facts';
 import { sayDay } from './core/dates';
 import { useForm } from './core/store';
 import type { SetGoal } from './core/types';
-import { makeStyles, motion, size, space, useLook, type Palette } from './look';
+import { makeStyles, motion, size, space, useLook, wordsWide, type Palette } from './look';
 import { useSpot } from './place';
 import { part } from './tokens';
 
@@ -68,7 +68,7 @@ export function Page({ title, kicker, trailing, top, children, footer, testID, s
   // What scrolls up goes behind the clock on a plain strip, never through it.
   const moved = (y: number) => { const now = y < 4 ? 'none' : top && y < tall.current - spot.top ? 'top' : 'page'; if (now !== under) setUnder(now); };
   return <View testID={testID} style={styles.page}>
-    <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y)} contentContainerStyle={{ paddingBottom: (footer ? space.s24 : spot.bottom) }}>
+    <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => moved(e.nativeEvent.contentOffset.y)} contentContainerStyle={{ paddingBottom: (footer ? space.s24 + (spot.place === 'cover' ? 0 : size.coach) : spot.bottom) }}>
       {top ? <View onLayout={(e) => { tall.current = e.nativeEvent.layout.height; }}>{top}</View> : <View style={[styles.head, { paddingTop: spot.top }]}>
         {spot.canBack || trailing ? <View style={styles.bar}>{spot.canBack ? <IconButton icon="chevron-left" label="Back" onPress={back} testID="back" /> : <View />}<View style={styles.barEnd}>{trailing}</View></View> : null}
         {kicker ? <Txt role="meta" tone="soft">{kicker}</Txt> : null}
@@ -77,7 +77,7 @@ export function Page({ title, kicker, trailing, top, children, footer, testID, s
       <View style={styles.content}>{children}</View>
     </ScrollView>
     {under === 'none' ? null : <View pointerEvents="none" style={[styles.clock, { height: spot.top - space.s4, backgroundColor: under === 'top' ? c.stage : c.page }]} />}
-    {footer ? <View style={[styles.footer, { paddingBottom: spot.bottom - size.coach - space.s12 }]}>{footer}</View> : null}
+    {footer ? <View onLayout={(e) => spot.pin?.(Math.round(e.nativeEvent.layout.height))} style={[styles.footer, { paddingBottom: spot.place === 'cover' ? spot.bottom : spot.bottom - size.coach - space.s12 }]}>{footer}</View> : null}
   </View>;
 }
 /** What goes inside a sheet. The shell draws the sheet and its title. */
@@ -87,9 +87,9 @@ export function SheetBody({ children, footer, testID }: { children: ReactNode; f
     {footer ? <View style={[styles.sheetFooter, { paddingBottom: bottom + space.s12 }]}>{footer}</View> : null}</>;
 }
 export function Section({ title, action, onAction, children, testID }: { title?: string; action?: string; onAction?: () => void; children: ReactNode; testID?: string }) {
-  const styles = useStyles();
+  const styles = useStyles(), { scale, width } = useLook(), full = !!title && !!action && wordsWide(title, scale, 12) + wordsWide(action, scale) + space.s32 * 2 > width - size.gutter * 2;
   return <View testID={testID} style={styles.section}>
-    {title ? <View style={styles.sectionHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} /> : null}</View> : null}
+    {title ? <View style={[styles.sectionHead, full && styles.sectionHeadTall]}><Txt role="sectionTitle" accessibilityRole="header" style={full ? undefined : styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} /> : null}</View> : null}
     {children}
   </View>;
 }
@@ -126,9 +126,9 @@ export function Chips({ children, label }: { children: ReactNode; label?: string
 }
 /** A few choices where exactly one is on. */
 export function Segments<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string; testID?: string }) {
-  const styles = useStyles(), { roomy } = useLook();
-  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.segments, roomy && styles.segmentsTall]}>
-    {options.map((o) => <Tap key={o.id} role="radio" testID={testID ? `${testID}-${o.id}` : undefined} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={[styles.segment, !roomy && styles.fill, o.id === value && styles.segmentOn]}><Txt role={o.id === value ? 'bodyStrong' : 'body'} tone={o.id === value ? 'ink' : 'soft'} numberOfLines={1}>{o.label}</Txt></Tap>)}
+  const styles = useStyles(), { roomy, scale, width } = useLook(), tall = roomy || options.some((o) => wordsWide(o.label, scale) + space.s16 > (width - size.gutter * 2 - space.s8) / options.length);
+  return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.segments, tall && styles.segmentsTall]}>
+    {options.map((o) => <Tap key={o.id} role="radio" testID={testID ? `${testID}-${o.id}` : undefined} label={o.label} chosen={o.id === value} onPress={() => onChange(o.id)} style={[styles.segment, !tall && styles.fill, o.id === value && styles.segmentOn]}><Txt role={o.id === value ? 'bodyStrong' : 'body'} tone={o.id === value ? 'ink' : 'soft'} numberOfLines={1}>{o.label}</Txt></Tap>)}
   </View>;
 }
 export function Toggle({ title, sub, on, onChange, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; testID?: string }) {
@@ -220,7 +220,7 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   content: { paddingHorizontal: size.gutter, paddingTop: space.s12, gap: space.s32 },
   clock: { position: 'absolute', top: 0, left: 0, right: 0 }, footer: { paddingHorizontal: size.gutter, paddingTop: space.s12, backgroundColor: c.page, borderTopWidth: size.line, borderTopColor: c.line },
   sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.gutter, gap: space.s20 }, sheetFooter: { paddingHorizontal: size.gutter, paddingTop: space.s12 },
-  section: { gap: space.s12 }, sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' },
+  section: { gap: space.s12 }, sectionHeadTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }, sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' },
   rows: { backgroundColor: c.panel, borderRadius: size.card, overflow: 'hidden', ...ring(c) }, hair: { height: size.line, backgroundColor: c.line, marginLeft: space.s16 },
   row: { minHeight: size.button + space.s8, paddingHorizontal: space.s16, paddingVertical: space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, rowDown: { backgroundColor: c.quiet }, rowIcon: { width: size.icon + (roomy ? space.s12 : space.s4), alignItems: 'center' }, rowWord: { flexShrink: 0, ...part.rowWord }, tick: { width: size.icon },
   chip: { minHeight: size.buttonSmall, borderRadius: size.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.quiet }, chipOn: { color: c.action }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },

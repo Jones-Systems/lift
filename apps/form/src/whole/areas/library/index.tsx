@@ -17,7 +17,7 @@ const sheetName: Record<LibraryChoiceName, string> = { muscle: 'library-muscle',
 
 /** Why a movement cannot be added for this person, in their own terms. What they would rather skip stays theirs to choose. */
 function cannot(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | undefined {
-  const { is, why } = answerFor(facts, id); return is === 'never' ? `${why}, so Form leaves it out for now. You can change that in Body and health.` : undefined;
+  const { is, why } = answerFor(facts, id); return is === 'never' ? `${why}, so Form leaves it out for now. You can change that in ${facts.profile.leaveOut?.includes(id) ? 'About you' : 'Body and health'}.` : undefined;
 }
 /** Said beside a movement that is theirs to choose, but not one Form would pick. */
 function beside(facts: Pick<Facts, 'areas' | 'profile'>, id: string): string | null { const { is, why, help } = answerFor(facts, id); return is === 'help' ? help! : is === 'rather' ? `${why}, so Form doesn’t suggest this one. You can still add it.` : null; }
@@ -29,6 +29,7 @@ function useHost(): LibraryHost {
     today: w?.moves.map((m) => m.id) ?? [], calm, showing: spot.showing, during: spot.place === 'cover' && !!s.live, insets: { top: spot.top, bottom: spot.bottom, corner: spot.place === 'page' ? size.coach : 0 },
     keep: { view: kept.view, sort: kept.sort, favorites: s.favorites, limits: kept.limits ?? [s.profile.limits, s.profile.helped ?? [], s.profile.rather ?? [], soreSpots(s)].some((x) => x.length > 0) },
     setKeep: ({ favorites, ...rest }) => { if (favorites) set((facts) => ({ ...facts, favorites: [...favorites] })); if (Object.keys(rest).length) keep(rest); },
+    said: (id) => { const { is, why, help } = answerFor(s, id); return is === 'yes' ? undefined : is === 'never' ? { never: true, words: why! } : { words: (is === 'help' ? help : why)! }; },
     cannotAdd: (id) => closed ?? cannot(s, id), add: closed || !w ? undefined : (id) => {
       set((facts) => addMove(facts, w.id, id));
       return () => set((facts) => { const added = todays(facts)?.moves.filter((m) => m.id === id).at(-1); return added ? removeMove(facts, w.id, added.key) : facts; });

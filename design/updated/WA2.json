@@ -1,0 +1,140 @@
+{
+  "code": "WA2",
+  "new": true,
+  "title": "Say it",
+  "state": "draft",
+  "summary": "Every page is one plain sentence, and you change the app by changing its words.",
+  "placeholders": true,
+  "changes": [
+    "Every page is one plain sentence, and the marked words are the controls. Tap 35 minutes, or the days you train, and change it there.",
+    "No tabs and no settings-style lists for the plan. One bar at the bottom of every page opens the menu, types a change or listens for one.",
+    "Tapping a word opens it on a full aqua page that shows what the change does to the workout before you say Done.",
+    "In the workout the set is a sentence too: the movement, which set, the reps and the weight. The cues sit above it in large words.",
+    "Progress is a question you build from words: what to show, for which movement, over how long.",
+    "If a planned movement doesn't suit someone, Today says so and offers to swap it before Start. One tap undoes it.",
+    "First pass. Today, changing it, the plan, the workout, the finish, progress, a movement's page, the menu and Coach are designed. People and the other pages the menu opens are still stand-ins. Listening shows sample words and never uses the microphone."
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words"
+    },
+    {
+      "title": "Change the minutes",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=word&kind=minutes"
+    },
+    {
+      "title": "Change the kind of workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=word&kind=kind"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=plan"
+    },
+    {
+      "title": "Change your days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=word&kind=days"
+    },
+    {
+      "title": "One workout in the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=day"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=word&kind=when"
+    },
+    {
+      "title": "Workout: see the movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=start"
+    },
+    {
+      "title": "Workout: read the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=rest"
+    },
+    {
+      "title": "Rest before something new",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=rest-new"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=hold"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=pause"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=finish"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=today&state=done"
+    },
+    {
+      "title": "Today, when a movement doesn't suit you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=today&state=knee"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=progress"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=progress&state=one"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=session"
+    },
+    {
+      "title": "One movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=movement"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=menu"
+    },
+    {
+      "title": "Coach listening",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=listen"
+    },
+    {
+      "title": "People (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=people",
+      "placeholder": true
+    },
+    {
+      "title": "Movement library (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=library",
+      "placeholder": true
+    },
+    {
+      "title": "Short sessions (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=snacks",
+      "placeholder": true
+    },
+    {
+      "title": "Body and health (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=body",
+      "placeholder": true
+    },
+    {
+      "title": "Settings (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=settings",
+      "placeholder": true
+    },
+    {
+      "title": "Today, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&text=ax2"
+    },
+    {
+      "title": "Workout, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=workout&state=cues&text=ax2"
+    }
+  ]
+}

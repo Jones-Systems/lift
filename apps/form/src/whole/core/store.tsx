@@ -25,14 +25,15 @@ export function wentBack(nav: Nav): Nav {
   if (nav.covers.length) return { ...nav, covers: nav.covers.slice(0, -1) };
   const stack = nav.stacks[nav.tab]; return stack.length > 1 ? { ...nav, stacks: { ...nav.stacks, [nav.tab]: stack.slice(0, -1) } } : nav.tab === 'today' ? nav : { ...nav, tab: 'today' };
 }
-/** The app as an address asks for it: `at` names a screen, `state` one of its area's ready-made moments. */
+/** The app as an address asks for it: `at` names a screen, `state` one of its area's ready-made moments. `coach` opens Coach over it, with words to begin with. */
 export function launch(at?: string | null, state?: string | null, first?: boolean, p: Params = {}): State {
   let s: State = { ...sample(), first: !!first, nav: emptyNav(), notice: null };
   const def = at ? screens[at] : undefined; if (!at || !def) return s;
   const ready = def.states?.[state ?? 'start'] ?? def.states?.start; if (ready) s = { ...s, ...ready(factsOf(s)) };
   if (def.place !== 'tab' && def.tab) s = { ...s, nav: { ...s.nav, tab: def.tab } };
   if (def.under) s = { ...s, nav: opened(s.nav, def.under, { ...screens[def.under]?.sample, ...p }) };
-  return { ...s, nav: opened(s.nav, at, { ...def.sample, ...p }) };
+  const nav = opened(s.nav, at, { ...def.sample, ...p });
+  return p.coach === undefined ? { ...s, nav } : { ...s, areas: { ...s.areas, coach: { ...s.areas.coach, begin: p.coach } }, nav: { ...nav, coach: true } };
 }
 
 export type Form = {

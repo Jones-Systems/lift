@@ -1,55 +1,64 @@
-// Is it working? Numbers over time, every movement, and every workout as it was logged.
+// Is it working? What someone lifted over time, their goals, each movement, and the way to everything else they have logged.
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { addDays, dateNumber, longDay, monday, monthName, sayDay, shortDate, shortDay, TODAY } from '../../core/dates';
-import { countSets, lifted, nameOf, plural, sayLoad, timesDone, totalLifted } from '../../core/facts';
+import { addDays, shortDate, TODAY } from '../../core/dates';
+import { nameOf, plural, timesDone } from '../../core/facts';
 import { useForm } from '../../core/store';
-import type { Params, Session } from '../../core/types';
-import { Button, Chip, Chips, Empty, IconButton, Note, Page, Row, Rows, Section, Segments, SetLines, Stack, Txt } from '../../kit';
-import { makeStyles, space } from '../../look';
+import { Button, Empty, Icon, Page, Row, Rows, Section, Segments, Tap, Txt } from '../../kit';
+import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
-import { Bars, type Bar } from './Bars';
+import { Bars, Line, Spark } from './charts';
+import { useLearn } from './data';
+import { GoalsPart } from './Goals';
+import { keepsWeight, sayBody, weightsOf } from '../../core/weights';
+import { doneMovements, inUnits, look, measures, sayStory, storyOf, type MeasureId, type Span } from './numbers';
 
-type Span = 'week' | 'month' | 'year'; type Measure = 'weight' | 'workouts' | 'minutes';
-const spans = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }] as const;
-const measure: Record<Measure, { label: string; of: (s: Session) => number; say: (n: number) => string }> = {
-  weight: { label: 'Weight lifted', of: (s) => totalLifted(s.moves), say: (n) => `${n.toLocaleString('en-US')} lb` }, workouts: { label: 'Workouts', of: (s) => (s.snack ? 0 : 1), say: (n) => plural(n, 'workout') }, minutes: { label: 'Minutes', of: (s) => s.minutes, say: (n) => `${n} min` },
-};
-function barsFor(span: Span, sessions: readonly Session[], of: (s: Session) => number): Bar[] {
-  const sum = (from: string, to: string) => sessions.filter((s) => s.date >= from && s.date < to).reduce((n, s) => n + of(s), 0), week = monday(TODAY);
-  if (span === 'week') return Array.from({ length: 7 }, (_, i) => { const d = addDays(TODAY, i - 6); return { key: d, label: shortDay(d)[0], long: sayDay(d), value: sum(d, addDays(d, 1)) }; });
-  if (span === 'month') return Array.from({ length: 6 }, (_, i) => { const d = addDays(week, (i - 5) * 7); return { key: d, label: shortDate(d), long: i === 5 ? 'This week' : `Week of ${shortDate(d)}`, value: sum(d, addDays(d, 7)) }; });
-  const year = Number(TODAY.slice(0, 4)), month = Number(TODAY.slice(5, 7)) - 1;
-  return Array.from({ length: 12 }, (_, i) => { const at = (k: number) => new Date(Date.UTC(year, month - 11 + k, 1)).toISOString().slice(0, 10), d = at(i); return { key: d, label: monthName(d), long: `${monthName(d)} ${d.slice(0, 4)}`, value: sum(d, at(i + 1)) }; });
-}
+const spans = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }, { id: 'all', label: 'All' }] as const;
 
 export function Progress() {
-  const { s, go } = useForm(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<Measure>('weight'), [all, setAll] = useState(false), bars = useMemo(() => barsFor(span, s.sessions, measure[what].of), [span, what, s.sessions]);
-  const ids = [...new Set([...s.favorites, ...s.sessions.flatMap((x) => x.moves.map((m) => m.id))])].filter((id) => timesDone(s, id).length);
-  if (!s.sessions.length) return <Page testID="progress" title="Progress"><Empty title="Your first workout starts this page" action="Go to Today" onAction={() => go('today')}>Every set you log shows up here, by movement and by day.</Empty></Page>;
+  const { s, go } = useForm(), [kept] = useLearn(), { stars, rest } = doneMovements(s), ids = [...stars, ...rest];
+  if (!s.sessions.length) return <Page testID="progress" title="Progress"><Empty title="Your first workout starts this page" action="Go to Today" onAction={() => go('today')}>Every set you log shows up here, by movement and by day.</Empty><GoalsPart /><Rows><WeightRow /></Rows></Page>;
+  const checked = [...kept.checks].sort((a, b) => b.date.localeCompare(a.date))[0];
   return <Page testID="progress" title="Progress">
-    <Stack gap="s20"><Chips label="What to show">{(Object.keys(measure) as Measure[]).map((id) => <Chip key={id} testID={`measure-${id}`} label={measure[id].label} on={what === id} onPress={() => setWhat(id)} />)}</Chips><Bars key={`${span}-${what}`} bars={bars} say={measure[what].say} /><Segments label="How far back" testID="span" options={spans} value={span} onChange={setSpan} /></Stack>
-    <Section title="Each movement"><Rows>{(all ? ids : ids.slice(0, 4)).map((id) => { const last = timesDone(s, id)[0]; return <Row key={id} testID={`trend-${id}`} left={<Pic id={id} />} title={nameOf(id)} sub={`${sayDay(last.date)}, ${plural(last.sets.length, 'set')}${s.favorites.includes(id) ? '. Favorite' : ''}`} onPress={() => go('trend', { id })} />; })}</Rows>{ids.length > 4 ? <Button kind="quiet" label={all ? 'Show fewer' : `All ${ids.length} movements`} onPress={() => setAll(!all)} /> : null}</Section>
-    <Section title="More than weight"><Rows><Row icon="activity" title="Alignment" sub="How each movement lines up, over time" onPress={() => go('alignment', { id: ids[0] ?? 'goblet-squat' })} /><Row icon="heart" title="Health numbers" sub="Body weight, sleep, heart rate" onPress={() => go('health')} /></Rows></Section>
-    <Section title="Past workouts"><Rows>{s.sessions.slice(0, 8).map((x) => <Row key={x.id} testID={`past-${x.id}`} title={x.name} sub={`${sayDay(x.date)}, ${x.minutes} min`} right={plural(countSets(x.moves), 'set')} onPress={() => go('session', { id: x.id })} />)}</Rows></Section>
+    <Chart />
+    <GoalsPart />
+    <Section title="Your movements" action={ids.length > 4 ? `All ${ids.length}` : undefined} onAction={() => go('movements-done')}><Rows>{ids.slice(0, 4).map((id) => <MovementRow key={id} id={id} star={stars.includes(id)} />)}</Rows></Section>
+    <Rows><Row icon="calendar-check" testID="open-history" title="Past workouts" sub={`${plural(s.sessions.length, 'workout')}, every set you logged`} onPress={() => go('history')} />
+      <Row icon="person-standing" testID="open-alignment" title="Alignment" sub={checked ? `${nameOf(checked.move)}, checked ${checked.date === TODAY ? 'today' : checked.date === addDays(TODAY, -1) ? 'yesterday' : shortDate(checked.date)}` : 'See how a movement lines up'} onPress={() => go('alignment')} />
+      <WeightRow /></Rows>
   </Page>;
 }
-export function SessionPage({ p }: { p: Params }) {
-  const { s, go } = useForm(), styles = useStyles(), x = s.sessions.find((y) => y.id === p.id); if (!x) return <Page title="Past workout"><Empty title="This workout isn't here any more" /></Page>;
-  const total = totalLifted(x.moves);
-  return <Page testID="session" title={x.name} kicker={`${longDay(x.date)}, ${shortDate(x.date)}`} trailing={<IconButton icon="share" label="Share this workout" onPress={() => go('share', { id: x.id })} />}>
-    <Txt tone="soft">{[`${x.minutes} minutes`, plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb lifted` : ''].filter(Boolean).join(', ')}</Txt>
-    <Rows>{x.moves.map((m, i) => <View key={`${m.id}-${i}`} style={styles.move}><View style={styles.head}><Pic id={m.id} box={48} /><Txt role="bodyStrong" style={styles.grow}>{nameOf(m.id)}</Txt></View><SetLines id={m.id} sets={m.sets} /></View>)}</Rows>
-  </Page>;
+function WeightRow() {
+  const { s, go } = useForm(), { narrow, roomy } = useLook(), list = weightsOf(s), last = keepsWeight(s) ? list[0] : undefined;
+  return <Row icon="weight" testID="open-weight" title="Body weight" sub={!keepsWeight(s) ? 'Off' : last ? `${sayBody(last.lb, s.profile.units)}, ${shortDate(last.date)}` : 'Add it when you like'} right={narrow || roomy || !last ? undefined : <Spark values={list.slice(0, 10).map((x) => x.lb).reverse()} />} onPress={() => go('body-weight')} />;
 }
-export function Trend({ p }: { p: Params }) {
-  const { s, set, go } = useForm(), styles = useStyles(), times = timesDone(s, p.id), star = s.favorites.includes(p.id), loaded = times.some((x) => x.sets.some((y) => y.load)), shown = times.slice(0, 8).reverse();
-  const value = (x: (typeof times)[number]) => (loaded ? Math.max(...x.sets.map((y) => y.load ?? 0)) : x.sets.reduce((n, y) => n + (y.reps ?? y.secs ?? 0), 0)), timed = times[0]?.sets[0].secs !== undefined;
-  return <Page testID="trend" title={nameOf(p.id)} trailing={<IconButton icon="star" on={star} tone={star ? 'action' : 'ink'} label={star ? 'Take out of favorites' : 'Add to favorites'} onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== p.id) : [p.id, ...f.favorites] }))} />}>
-    {times.length ? <><Bars bars={shown.map((x, i) => ({ key: `${x.date}-${i}`, label: `${dateNumber(x.date)}`, long: `${loaded ? 'Heaviest set' : timed ? 'Seconds in all' : 'Reps in all'}, ${sayDay(x.date)}`, value: value(x) }))} say={(n) => (loaded ? sayLoad({ load: n }, p.id) : `${n} ${timed ? 'sec' : 'reps'}`)} />
-      <Section title="Every time" action="The movement" onAction={() => go('movement', { id: p.id })}><Stack gap="s20">{times.slice(0, 6).map((x) => { const sum = x.sets.reduce((n, y) => n + lifted(y, p.id), 0); return <Stack key={`${x.session}`} gap="s4"><Txt role="bodyStrong">{sayDay(x.date)}</Txt><SetLines id={p.id} sets={x.sets} />{sum ? <Txt role="meta" tone="soft">{`${sum.toLocaleString('en-US')} lb in all`}</Txt> : null}</Stack>; })}</Stack></Section></>
-      : <Empty title="Nothing logged yet" action="See the movement" onAction={() => go('movement', { id: p.id })}>Your sets show up here once you've done it.</Empty>}
-    <Note icon="info">Going down is fine too. A lighter day still counts.</Note>
-  </Page>;
+/** "168 lb", or "169.5 lb" when it was written that way. */
+export function MovementRow({ id, star }: { id: string; star?: boolean }) {
+  const { s, go } = useForm(), { narrow, roomy } = useLook(), styles = useStyles(), sub = sayStory(s, id), tops = storyOf(s, id).times.map((x) => x.top), rose = tops.length > 1 && tops.at(-1)! > tops[0];
+  return <Row testID={`trend-${id}`} left={<Pic id={id} />} title={nameOf(id)} sub={sub} spoken={`${nameOf(id)}${star ? ', favorite' : ''}, ${sub}`} onPress={() => go('trend', { id })}
+    right={<View style={styles.end}>{star ? <Icon name="star" tone="action" box={size.iconSmall} /> : null}{narrow || roomy || !rose ? null : <Spark values={tops.slice(-10)} />}</View>} />;
 }
-const useStyles = makeStyles(() => ({ move: { padding: space.s16, gap: space.s12 }, head: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, grow: { flex: 1 } }));
+
+/** One chart that answers for everything, or for one movement. The three numbers under it choose what it shows. */
+function Chart() {
+  const { s, go } = useForm(), styles = useStyles(), { roomy, narrow } = useLook(), [kept] = useLearn(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<MeasureId>('weight'), [picked, setPicked] = useState<string | null>(null), units = s.profile.units;
+  const only = kept.only && timesDone(s, kept.only).length ? kept.only : undefined, loaded = !only || storyOf(s, only).kind === 'load', all = useMemo(() => measures(only, loaded), [only, loaded]), at = Math.max(0, all.findIndex((x) => x.id === what)), m = all[at];
+  const wins = useMemo(() => all.map((x) => look(s.sessions, span, x, units)), [all, s.sessions, span, units]), win = wins[at], on = win.slots.find((x) => x.key === picked), days = on && s.sessions.filter((x) => x.date >= on.from && x.date <= on.to && (!only || x.moves.some((y) => y.id === only)));
+  const points = win.slots.map((x) => ({ key: x.key, label: x.label, long: x.long, value: x.value, figure: m.figure(x.value, units) })), shared = { points, picked, onPick: setPicked, say: (n: number) => m.say(n, units), label: `${m.name}, ${win.when}` };
+  const [number, unit] = m.say(on ? on.value : win.total, units).split(/ (?=\D+$)/), open = () => (days?.length === 1 ? go('session', { id: days[0].id }) : go('history', { from: span === 'all' ? win.slots[0].from : on!.from, to: on!.to, ...(only ? { move: only } : null) }));
+  return <View testID="chart" style={styles.chart}>
+    <View style={styles.head}><Txt role="bodyStrong" style={styles.grow}>{m.name}</Txt><Tap testID="chart-filter" label={`${only ? nameOf(only) : 'All movements'}. Choose what the chart shows`} onPress={() => { setPicked(null); go('choose-movement', { for: 'chart' }); }} style={styles.filter}><Txt role="meta" numberOfLines={1} style={styles.shrink}>{only ? nameOf(only) : 'All movements'}</Txt><Icon name="chevron-down" box={size.iconSmall} /></Tap></View>
+    <View accessibilityLiveRegion="polite"><View style={styles.number}><Txt role={narrow && !roomy ? 'display' : 'stat'} digits testID="chart-total">{number}</Txt><Txt role="sectionTitle" style={styles.unit}>{unit}</Txt></View>
+      <Txt tone="soft">{on ? on.long : win.when}</Txt></View>
+    <View style={styles.more}>{on ? days?.length ? <Button small kind="plain" testID="chart-open" label={days.length === 1 && span !== 'all' ? `Open ${days[0].name}` : `See ${plural(days.length, 'workout')}`} onPress={open} style={styles.flush} /> : <Txt tone="soft">Nothing logged then.</Txt> : <Txt>{win.against || `Every set you have logged adds up here.`}</Txt>}</View>
+    {span === 'all' ? <Line key={`${span}${m.id}${only}`} {...shared} from={0} /> : <Bars key={`${span}${m.id}${only}`} {...shared} />}
+    <Segments label="How far back" testID="span" options={spans} value={span} onChange={(x) => { setPicked(null); setSpan(x); }} />
+    <View accessibilityRole="radiogroup" accessibilityLabel="What to show" style={styles.facts}>{all.map((x, i) => <Tap key={x.id} role="radio" testID={`measure-${x.id}`} label={`${x.name}, ${x.say(wins[i].total, units)}`} chosen={i === at} onPress={() => { setPicked(null); setWhat(x.id); }} style={[styles.fact, i === at && styles.factOn]}><Txt role={roomy ? 'bodyStrong' : 'button'} digits tone={i === at ? 'action' : 'ink'} numberOfLines={1}>{x.figure(wins[i].total, units)}</Txt><Txt role="caption" tone={i === at ? 'action' : 'soft'} numberOfLines={1}>{x.id === 'weight' ? `${units} lifted` : x.short}</Txt></Tap>)}</View>
+  </View>;
+}
+const useStyles = makeStyles(({ c, roomy }) => ({
+  grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, chart: { gap: space.s12 }, head: { flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: space.s12 },
+  filter: { minHeight: size.buttonSmall, flexShrink: 1, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: space.s4, backgroundColor: c.quiet, borderRadius: size.chip, paddingLeft: space.s16, paddingRight: space.s12 },
+  number: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8, flexWrap: 'wrap' }, unit: { flexShrink: 1 }, more: { minHeight: size.buttonSmall, justifyContent: 'center', marginTop: -space.s12 }, flush: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  facts: { flexDirection: roomy ? 'column' : 'row', gap: space.s8 }, fact: { flex: roomy ? undefined : 1, minHeight: size.target + space.s12, alignItems: 'center', justifyContent: 'center', borderRadius: size.card, paddingVertical: space.s8, paddingHorizontal: space.s8 }, factOn: { backgroundColor: c.chosen }, end: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+}));
