@@ -15,12 +15,13 @@ import { listed } from './words';
 
 type Step = 'well' | 'steady' | 'hurts' | 'near';
 export function Before({ p }: { p: Params }) {
-  const k = useCheck(), { s, go, back, home } = useForm(), styles = useStyles(), high = useHigh('low'), [step, setStep] = useState<Step>((p.step as Step) ?? 'well'), past = useRef<Step[]>([]), [hurts, setHurts] = useState<Place[]>(p.where ? [p.where as Place] : k.hurts);
+  const k = useCheck(), { s, go, back, home } = useForm(), styles = useStyles(), low = useHigh('low'), tall = useHigh(), [step, setStep] = useState<Step>((p.step as Step) ?? 'well'), past = useRef<Step[]>([]), [hurts, setHurts] = useState<Place[]>(p.where ? [p.where as Place] : k.hurts);
   const to = (next: Step) => { past.current.push(step); setStep(next); }, undoStep = () => { const last = past.current.pop(); if (last) setStep(last); else back(); };
+  const high = step === 'steady' || step === 'near' ? tall : low;
   const frame = { testID: 'check-before', step, onBack: undoStep, onStop: () => home(), high, pictures: <Shot id={figureOf(s, 'balance')} phase={0} label="A person standing beside a counter" /> };
   const steady = (yes: boolean) => { if (!yes) k.say('balance', { state: 'skipped' }); else if (k.more.unsteady) k.say('balance', null); k.remember({ unsteady: !yes }); to('hurts'); };
   const gone = checks.filter((c) => !leftOut(s, c.id) && leftOut(s, c.id, hurts)).map((c) => c.name.toLowerCase());
-  if (step === 'well') return <Screen {...frame} title={BEFORE.well} line={`${BEFORE.signs}:`}
+  if (step === 'well') return <Screen {...frame} read title={BEFORE.well} line={`${BEFORE.signs}:`}
     footer={<><Button testID="well-yes" label="I’m well, none of these" onPress={() => to('steady')} /><Button kind="quiet" testID="well-sign" label="I have one of these" onPress={() => { k.patch({ unwell: true }); home(); go('get-help'); }} /><Button kind="plain" testID="well-no" label="I don’t feel well today" onPress={() => { k.patch({ unwell: true }); home(); go('unwell'); }} /></>}>
     <View style={styles.list}>{warnings.map((w) => <View key={w.id} style={styles.line}><View style={styles.dot} /><Txt style={styles.grow}>{w.name}</Txt></View>)}</View></Screen>;
   if (step === 'steady') return <Screen {...frame} title={BEFORE.steady} line="One check is standing on one leg, beside a counter."

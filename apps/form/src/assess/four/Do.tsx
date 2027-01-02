@@ -5,7 +5,7 @@ import { listed } from './words';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import type { Place } from '../../whole/core/care';
-import { Button, Buttons, Chip, Chips, Icon, Row, Rows, Slide, Stepper, Tap, Txt } from '../../whole/kit';
+import { Button, Buttons, Chip, Chips, Icon, Row, Slide, Stepper, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { AFTER, places, WAYS_OUT } from '../before';
 import { askOf, checkById, checks, figureOf, forPerson, leftOut, type CheckId, type Side } from '../checks';
@@ -13,24 +13,25 @@ import { cameraOffers, effortName, sayAnswer, type Answer, type Effort, type Sai
 import { useCheck } from '../useCheck';
 import { Hold } from './Hold';
 import { CLIP, filmed, phaseAt, seen } from './moves';
-import { AnswerShot, Captions, Duo, Sample, Screen, Shot, Steps, useHigh, useWide } from './parts';
+import { AnswerShot, Captions, Duo, Plain, Sample, Screen, Shot, Steps, useHigh, useWide } from './parts';
 import { at } from './tokens';
 
 type Step = 'show' | 'do' | 'hold' | 'look' | 'answer' | 'hands' | 'after' | 'out' | 'easier' | 'where' | 'alone' | 'unseen';
 type At = { step: Step; side: Side };
 /** What was said so far in the check under way, so stopping halfway keeps it. */
 export type Draft = { id: CheckId; step: Step; side: Side; left?: Answer; right?: Answer; count?: number | 'unsure'; hands?: boolean };
+const unsure: Answer = 'unsure', neither = Object.fromEntries((['left', 'right'] as const).map((x) => [x, unsure])) as Pick<Draft, 'left' | 'right'>;
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 /** Both arms go up together, so that check is done once and answered for each side. */
 const once = (id: CheckId) => id === 'shoulders' || !checkById[id].sided;
 
 export function Do({ p }: { p: Params }) {
-  const k = useCheck(), { s, go, back, home, say, set } = useForm(), { roomy } = useLook(), styles = useStyles(), kept = k.more.draft as Draft | undefined;
+  const k = useCheck(), { s, go, back, home, say } = useForm(), { roomy, short } = useLook(), styles = useStyles(), kept = k.more.draft as Draft | undefined;
   const id = (checkById[p.id as CheckId] ? p.id : k.next?.id ?? 'shoulders') as CheckId, check = forPerson(s, id), timed = check.count?.unit === 'sec', wide = useWide(id), was = k.said[id], again = kept?.id === id && !p.step ? kept : undefined, cam = k.camera;
-  const [now, setNow] = useState<At>({ step: (p.step as Step) ?? again?.step ?? 'show', side: (p.side as Side) ?? again?.side ?? 'left' }), past = useRef<At[]>([]);
+  const [now, setNow] = useState<At>({ step: (p.step as Step) ?? (again?.step === 'hold' ? 'do' : again?.step) ?? 'show', side: (p.side as Side) ?? again?.side ?? 'left' }), past = useRef<At[]>([]);
   const [given, setGiven] = useState<Pick<Draft, 'left' | 'right' | 'count' | 'hands'>>(() => ({ left: (p.left as Answer) ?? again?.left ?? was?.left, right: (p.right as Answer) ?? again?.right ?? was?.right, count: again?.count ?? was?.count, hands: again?.hands ?? was?.hands }));
-  const [asking, setAsking] = useState<Side | null>(null), [t, setT] = useState(Number(p.t ?? 0.45)), [hurt, setHurt] = useState<Place | null>((p.where as Place) ?? null);
-  const { step, side } = now, high = useHigh(), low = useHigh('low'), who = cam ? 'you' : 'guide';
+  const [asking, setAsking] = useState<Side | null>(null), [t, setT] = useState(Number(p.t ?? 0.45)), [easy, setEasy] = useState(false), [hurt, setHurt] = useState<Place | null>((p.where as Place) ?? null);
+  const { step, side } = now, high = useHigh(), low = useHigh('low'), mid = useHigh('mid'), who = cam ? 'you' : 'guide';
   const total = checks.filter((c) => !leftOut(s, c.id, k.hurts) || k.said[c.id]).length, count = `${Math.min(total, checks.filter((c) => c.id !== id && k.said[c.id]).length + 1)} of ${total}`;
   // Stopping halfway keeps the last answer.
   useEffect(() => { k.remember({ draft: { id, ...now, ...given } satisfies Draft }); // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -40,8 +41,9 @@ export function Do({ p }: { p: Params }) {
   const undoStep = () => { const last = past.current.pop(); if (last) setNow(last); else back(); };
   const stop = () => { home(); say('Kept. Pick up any time from Today.'); };
   const finish = (said: Said, hurts = k.hurts) => {
-    set((f) => f); k.say(id, { ...said, ...(cam && said.state === 'done' ? { camera: true } : null) }); k.remember({ draft: undefined });
-    if (p.edit) { back(); return; }
+    k.say(id, { ...said, ...(cam && said.state === 'done' ? { camera: true } : null) }); k.remember({ draft: undefined });
+    // A changed answer waits for a yes again before it reaches the plan.
+    if (p.edit) { if (k.applied) k.patch({ applied: false }); back(); return; }
     const next = checks.find((c) => c.id !== id && !k.said[c.id] && !leftOut(s, c.id, hurts));
     if (next) go('check-do', { id: next.id }); else { k.finish(); home(); go('check-seen'); }
   };
@@ -56,18 +58,18 @@ export function Do({ p }: { p: Params }) {
     footer={<><Button testID="show-next" label={once(id) ? 'Show me how' : 'Start with your left'} onPress={() => to('do', 'left')} />{out}</>}>
     <View style={styles.facts}><Txt role="bodyStrong">What it can change</Txt><Txt>{check.changes}</Txt><Txt tone="soft" style={styles.stopLine}>{`You need ${check.need.toLowerCase()}.`}</Txt></View></Screen>;
 
-  if (step === 'do') return <Screen {...frame} testID="check-do" title={once(id) ? check.name : timed && id === 'balance' ? `Stand on your ${side} leg` : `Your ${side} side`} high={high}
+  if (step === 'do') return <Screen {...frame} testID="check-do" title={once(id) ? check.name : timed && id === 'balance' ? `Stand on your ${side} leg` : `Your ${side} side`} high={once(id) || side === 'left' ? mid : high}
     pictures={<Shot playing id={guide(side)} label={`${check.name}, ${once(id) ? 'shown by a person' : `${side} side, shown by a person`}`} />}
     footer={<><Button testID="do-next" icon={cam ? 'camera' : undefined} label={cam ? (once(id) ? 'Save a clip' : `Save your ${side}`) : timed ? 'Start' : once(id) ? 'I’ve done it' : `Done with my ${side}`} onPress={() => (timed || cam ? to('hold') : afterTry())} />{out}</>}>
-    {once(id) || side === 'left' ? <Steps steps={check.steps} /> : <Txt tone="soft">The same again, on your other side.</Txt>}<Txt style={styles.stopLine}>{check.stop}</Txt></Screen>;
+    {easy ? <Txt role="bodyStrong">{check.easier}</Txt> : null}{once(id) || side === 'left' ? <Steps steps={check.steps} /> : <Txt tone="soft">The same again, on your other side.</Txt>}<Txt style={styles.stopLine}>{check.stop}</Txt></Screen>;
 
   if (step === 'hold') return <Hold key={side} id={id} side={side} sided={check.sided && !once(id)} figure={cam ? seen(s, 'you', id, side, filmed(id, side), filmed(id, side === 'left' ? 'right' : 'left')) : guide(side)} who={who} timed={timed} max={check.count?.unit === 'sec' ? check.count.max : id === 'chair' ? 30 : 12} at={p.sec ? Number(p.sec) : undefined} ended={p.ended === '1'}
     onBack={undoStep} onDone={(sec) => { if (timed && !cam) setGiven((g) => ({ ...g, [side]: sec })); afterTry(); }} />;
 
   if (step === 'look') {
-    const offer = cameraOffers[id], phase = phaseAt(id, t), film = (x: Side) => <AnswerShot near check={id} side={x} who="you" answer={filmed(id, x)} beside={filmed(id, x === 'left' ? 'right' : 'left')} phase={phase} />;
-    return <Screen {...frame} testID="check-look" title={check.sided ? 'See both sides' : 'See yourself'} line={check.sided ? ('unsure' in offer ? offer.unsure : undefined) : 'Your first one beside your last.'} high={high}
-      pictures={<><Duo high={high} wide={wide}>{check.sided ? [film('left'), film('right')] : [<Shot key="a" id={seen(s, 'you', id)} who="you" phase={phase} label="Sample picture, your first one" />, <Shot key="b" id={seen(s, 'you', id)} who="you" phase={phase} label="Sample picture, your last one" />]}</Duo><Sample /></>}
+    const view = short ? mid : high, offer = cameraOffers[id], phase = phaseAt(id, t), film = (x: Side) => <AnswerShot near check={id} side={x} who="you" answer={filmed(id, x)} beside={filmed(id, x === 'left' ? 'right' : 'left')} phase={phase} />;
+    return <Screen {...frame} testID="check-look" title={check.sided ? 'See both sides' : 'See yourself'} line={check.sided ? ('unsure' in offer ? offer.unsure : undefined) : 'Your first one beside your last.'} high={view}
+      pictures={<><Duo high={view} wide={wide}>{check.sided ? [film('left'), film('right')] : [<Shot key="a" id={seen(s, 'you', id)} who="you" phase={phase} label="Sample picture, your first one" />, <Shot key="b" id={seen(s, 'you', id)} who="you" phase={phase} label="Sample picture, your last one" />]}</Duo><Sample /></>}
       captions={<Captions items={check.sided ? [{ title: 'Left' }, { title: 'Right' }] : [{ title: 'First' }, { title: 'Last' }]} />}
       footer={<><Button testID="look-next" label="Say what you see" onPress={() => to('answer')} /><Button kind="plain" testID="look-again" label="Film it again" onPress={() => to('do', 'left')} /></>} tight>
       <Slide testID="look-slide" label="Move through both pictures" value={t} min={0} max={1} step={0.02} say={(x) => (timed ? `${Math.round(x * CLIP[id as 'balance' | 'side'])} seconds` : `${Math.round(x * 100)} percent of the way`)} onChange={setT} />
@@ -95,7 +97,7 @@ export function Do({ p }: { p: Params }) {
     const keep = () => { setGiven((g) => ({ ...g, left: g.left ?? from, right: g.right ?? from })); to('after'); };
     return <Screen {...frame} testID="check-answer" title={cam ? (id === 'balance' ? 'When did your foot come down?' : 'When did you come down?') : 'Your left and your right'} line={cam ? 'Step each side to that moment.' : 'Change a number if it’s off.'} high={roomy ? low : high} tight
       pictures={<><Duo high={roomy ? low : high} wide={wide}>{[film('left'), film('right')]}</Duo>{cam ? <Sample /> : null}</>}
-      footer={<><Button testID="answer-next" label="That’s right" onPress={keep} /><Button kind="plain" testID="answer-unsure" label="Not sure" onPress={() => { setGiven((g) => ({ ...g, left: 'unsure', right: 'unsure' })); to('after'); }} /></>}>
+      footer={<><Button testID="answer-next" label="That’s right" onPress={keep} /><Button kind="plain" testID="answer-unsure" label="Not sure" onPress={() => { setGiven((g) => ({ ...g, ...neither })); to('after'); }} /></>}>
       <View style={roomy ? styles.under : styles.beside}>{(['left', 'right'] as const).map((x) => <View key={x} style={roomy ? undefined : styles.fill}><Txt role="bodyStrong" style={styles.mid}>{cap(x)}</Txt><View style={styles.stepper}><Stepper testID={`sec-${x}`} label={`Seconds, ${x}`} value={String(value(x))} unit="sec" onDown={() => change(x, -1)} onUp={() => change(x, 1)} downOff={value(x) <= 0} upOff={value(x) >= max} /></View></View>)}</View></Screen>;
   }
 
@@ -117,11 +119,11 @@ export function Do({ p }: { p: Params }) {
       <Button kind="quiet" testID="after-hurt" label={AFTER.hurt} onPress={() => to('where')} /><Button kind="quiet" testID="after-unwell" label={AFTER.unwell} onPress={unwell} /></View></Screen>;
 
   if (step === 'out') return <Screen {...quiet} testID="check-out" title="That’s fine" line="None of these count against you.">
-    <Rows>{WAYS_OUT.filter((w) => w.id !== 'unseen' || cam).map((w) => <Row key={w.id} testID={`out-${w.id}`} title={w.name} onPress={() => (w.id === 'cant' ? to('easier') : w.id === 'skipped' ? finish({ state: 'skipped' }) : w.id === 'hurt' ? to('where') : to('unseen'))} />)}
-      <Row testID="out-unwell" title={AFTER.unwell} tone="stop" onPress={unwell} /></Rows></Screen>;
+    <Plain>{WAYS_OUT.filter((w) => w.id !== 'unseen' || cam).map((w) => <Row key={w.id} testID={`out-${w.id}`} title={w.name} onPress={() => (w.id === 'cant' ? (easy ? finish({ state: 'cant' }) : to('easier')) : w.id === 'skipped' ? finish({ state: 'skipped' }) : w.id === 'hurt' ? to('where') : to('unseen'))} />)}
+      <Row testID="out-unwell" title={AFTER.unwell} tone="stop" onPress={unwell} /></Plain></Screen>;
 
   if (step === 'easier') return <Screen {...quiet} testID="check-easier" title="An easier way" line={check.easier}
-    footer={<><Button testID="easier-try" label="Try it that way" onPress={() => to('do', 'left')} /><Button kind="quiet" testID="easier-no" label="Not today" onPress={() => finish({ state: 'cant' })} /></>} />;
+    footer={<><Button testID="easier-try" label="Try it that way" onPress={() => { setEasy(true); to('do', 'left'); }} /><Button kind="quiet" testID="easier-no" label="Not today" onPress={() => finish({ state: 'cant' })} /></>} />;
 
   if (step === 'unseen') return <Screen {...quiet} testID="check-unseen" title="Do this one without the camera?" line="It’s the same check, and it counts the same."
     footer={<><Button testID="unseen-off" label="Without the camera" onPress={() => { k.patch({ camera: false }); to('do', 'left'); }} /><Button kind="quiet" testID="unseen-again" label="Try the camera again" onPress={() => to('do', 'left')} /><Button kind="plain" testID="unseen-skip" label="Leave it for now" onPress={() => finish({ state: 'unseen' })} /></>} />;

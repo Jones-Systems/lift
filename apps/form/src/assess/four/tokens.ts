@@ -12,15 +12,15 @@ export const quiet: Letters = {
 /** The thin white line between two pictures. */
 export const GAP = 3;
 /** How much of the screen's height the pictures take. */
-export const share = { tall: 0.53, short: 0.44, roomy: 0.3, hold: 0.46, holdShort: 0.38, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
+export const share = { tall: 0.53, mid: 0.42, midShort: 0.34, short: 0.44, roomy: 0.3, hold: 0.46, holdShort: 0.38, low: 0.36, lowShort: 0.28, lowRoomy: 0.2 } as const;
 export const at = {
   pair: { gap: GAP }, halfWide: { flex: 1, minWidth: 0 }, full: { width: '100%', height: '100%' },
   round: { width: 44, height: 44, borderRadius: 22 }, top: { left: 14, right: 14 }, count: { minHeight: 32, borderRadius: 16, paddingHorizontal: 12 },
-  body: { paddingTop: 20, gap: 10 }, foot: { paddingTop: 12, gap: 4 }, caption: { paddingTop: 10, paddingHorizontal: 14, gap: 1 },
+  body: { paddingTop: 20, gap: 10 }, foot: { paddingTop: 12, gap: 8 }, caption: { paddingTop: 10, paddingHorizontal: 14, gap: 1 },
   tile: { height: 132 }, tileShort: { height: 100 }, tileRow: { width: 104, height: 104 }, tileWords: { paddingTop: 8, paddingHorizontal: 8, paddingBottom: 10 }, tiles: { gap: GAP }, tickSpot: { top: 8, right: 8, width: 28, height: 28, borderRadius: 14 }, edge: { borderWidth: 3 },
   digits: { fontSize: 190, lineHeight: 190, letterSpacing: -10 }, digitsShort: { fontSize: 120, lineHeight: 122, letterSpacing: -6 }, stop: { minHeight: 84, borderRadius: 42 }, stopShort: { minHeight: 64, borderRadius: 32 },
   row: { width: 84, height: 84, borderRadius: 20 }, rowPair: { width: 124, height: 92, borderRadius: 20 }, seen: 236, seenShort: 190, seenRoomy: 200, plan: 196, step: { width: 22 }, door: { paddingHorizontal: 16, paddingTop: 14, gap: 6 }, doorButton: { paddingHorizontal: 8 },
-  corner: { width: 30, height: 30 }, cornerLine: 3, cornerRound: 14, cornerIn: { top: 64, bottom: 18, left: 26, right: 26 }, ghost: { opacity: 0.28 }, unknown: { opacity: 0.34 }, dot: { width: 10, height: 10, borderRadius: 5 }, strip: { width: 176, height: 148 }, half: { borderRadius: 24 }, inset: { left: 0, right: 0, bottom: 0 }, sample: { left: 14, bottom: 8 },
+  corner: { width: 30, height: 30 }, cornerLine: 3, cornerRound: 14, cornerIn: { top: 62, bottom: 40, left: 68, right: 68 }, cornerHalf: { top: 24, bottom: 40, left: 18, right: 18 }, ghost: { opacity: 0.28 }, unknown: { opacity: 0.34 }, dot: { width: 10, height: 10, borderRadius: 5 }, strip: { width: 176, height: 148 }, half: { borderRadius: 24 }, inset: { left: 0, right: 0, bottom: 0 }, sample: { left: 10, bottom: 8, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
 } as const;
 /** Where each check is worth looking at: how close, and the middle of it from the left and top, 0 to 1. Mirrored for the left. */
 type Crop = { zoom: number; x: number; y: number };

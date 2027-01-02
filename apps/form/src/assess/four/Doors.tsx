@@ -18,7 +18,7 @@ export function Doors({ title, line, items, foot, top, bottom, high, back }: { /
       <View style={styles.words}><Txt role="sectionTitle">{d.title}</Txt><Txt role="meta" tone="soft">{d.sub}</Txt></View>
       <View style={styles.press}><Button testID={d.testID} label={d.button} onPress={d.onPress} style={at.doorButton} /></View>
     </View>)}</View>
-    {foot ? <Txt tone="soft" style={styles.foot}>{foot}</Txt> : null}
+    {foot ? <Txt role="meta" tone="soft" style={styles.foot}>{foot}</Txt> : null}
   </ScrollView>;
 }
 const useStyles = makeStyles(({ roomy }) => ({

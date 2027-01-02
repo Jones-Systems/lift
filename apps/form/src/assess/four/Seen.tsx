@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
-import { Button, Row, Rows, Slide, Tap, Txt } from '../../whole/kit';
+import { Button, Row, Slide, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
 import { ScrollView } from 'react-native';
@@ -11,7 +11,7 @@ import { checkById, type CheckId } from '../checks';
 import { BOTH_SIDES, NOT_A_GRADE, ONE_TRY, resultOf, sayAnswer } from '../results';
 import { useCheck } from '../useCheck';
 import { phaseAt, seen, type Who } from './moves';
-import { AnswerShot, Captions, Duo, Round, Sample, Screen, Shot, useHigh, useWide } from './parts';
+import { AnswerShot, Captions, Duo, Plain, Round, Sample, Screen, Shot, useHigh, useWide } from './parts';
 import { at } from './tokens';
 
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
@@ -33,7 +33,7 @@ export function Seen({ p: _ }: { p: Params }) {
     {known.map((r) => <Tap key={r.id} testID={`seen-${r.id}`} label={`${r.name}. ${r.words} See it closer`} onPress={() => go('check-one', { id: r.id })} style={styles.one}>
       <Both id={r.id} high={high} /><Under id={r.id} /><View style={styles.words}><Txt role="sectionTitle">{r.words}</Txt></View></Tap>)}
     {known.length ? <View style={styles.sure}><Txt role="sectionTitle">{BOTH_SIDES}</Txt><Txt tone="soft">{ONE_TRY}</Txt></View> : null}
-    {rest.length ? <View style={styles.rest}><Txt role="sectionTitle" accessibilityRole="header">Not known yet</Txt><Rows>{rest.map((r) => <Row key={r.id} testID={`seen-${r.id}`} title={r.name} sub={k.out[r.id] && !k.said[r.id] ? `${k.out[r.id]}, so we left it out.` : r.words} onPress={r.state === 'hurt' || k.out[r.id] ? undefined : () => go('check-do', { id: r.id })} />)}</Rows></View> : null}
+    {rest.length ? <View style={styles.rest}><Txt role="sectionTitle" accessibilityRole="header">Not known yet</Txt><Plain>{rest.map((r) => <Row key={r.id} testID={`seen-${r.id}`} title={r.name} sub={k.out[r.id] && !k.said[r.id] ? `${k.out[r.id]}, so we left it out.` : r.words} onPress={r.state === 'hurt' || k.out[r.id] ? undefined : () => go('check-do', { id: r.id })} />)}</Plain></View> : null}
   </ScrollView>
     <View style={[styles.top, { top: spot.top }]}><Round icon="x" label="Close" testID="seen-close" onPress={() => home()} /></View>
     <View style={[styles.foot, { paddingBottom: spot.bottom }]}><Button testID="seen-next" label={k.applied ? 'See your plan' : 'See what it changes'} onPress={() => go('check-plan')} /></View></View>;

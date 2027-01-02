@@ -7,7 +7,7 @@ import { brace } from '../../movements/figure/athlete/kinematics';
 import { stills } from '../../movements/figure/body/stills';
 import { clips } from '../../movements/figure/clips';
 import { ease, mix } from '../../movements/figure/poses';
-import { figureOf, type CheckId, type Side } from '../checks';
+import { checkById, figureOf, type CheckId, type Side } from '../checks';
 import { sampleSaid } from '../moments';
 import type { Answer } from '../results';
 import type { Facts } from '../../whole/core/types';
@@ -34,7 +34,7 @@ function nearerWall(pose: Pose, d: number): Pose {
   const arm = (l: Limb, z: number): Limb => ({ ...l, ...brace(l.shoulder, shifted(l.wrist, [-d, 0, 0]), shifted(l.grip, [-d, 0, 0]), [0, -1, z]) });
   return { ...pose, left: arm(pose.left, -0.65), right: arm(pose.right, 0.65), support: pose.support && { ...pose.support, center: shifted(pose.support.center, [-d, 0, 0]) } };
 }
-const ARM: Record<string, number> = { touch: 1, near: 0.84, far: 0.68 }, KNEE: Record<string, number> = { above: 20, level: -8, below: -38 }, WALL: Record<string, number> = { fist: 0, fingers: 0.05, close: 0.1 };
+const ARM: Record<string, number> = { touch: 1, near: 0.84, far: 0.68 }, KNEE: Record<string, number> = { above: 24, level: 0, below: -36 }, WALL: Record<string, number> = { fist: 0, fingers: 0.05, close: 0.1 };
 const other = (side: Side): Side => (side === 'left' ? 'right' : 'left');
 
 /** One side of one check, ending where `answer` says. `beside` is the answer of the other side, when both move at once. */
@@ -59,12 +59,22 @@ function clipOf(base: string, id: CheckId, side: Side, answer: Answer, beside: A
 const made = new Map<string, string>();
 /** The name of that person, for `Person`. Made the first time it is asked for. */
 export function seen(f: Pick<Facts, 'areas' | 'profile'>, who: Who, id: CheckId, side: Side = 'left', answer?: Answer, beside?: Answer): string {
-  const base = figureOf(f, id, side), a = answer === undefined || answer === 'unsure' ? best(id) : answer, b = beside === undefined || beside === 'unsure' ? a : beside, key = [who, base, side, a, b].join('|'), was = made.get(key); if (was) return was;
+  const base = figureOf(f, id, side);
+  // The shared person already ends here, and their picture is ready at once.
+  if (who === 'guide' && (answer === 'level' || answer === 'fist' || (typeof answer === 'number' && id !== 'shoulders') || (!checkById[id].choices && answer === undefined) || (side === 'right' && answer === 'touch' && (beside === undefined || beside === 'touch')))) return base;
+  const a = answer === undefined || answer === 'unsure' ? best(id) : answer, b = beside === undefined || beside === 'unsure' ? a : beside, key = [who, base, side, a, b].join('|'), was = made.get(key); if (was) return was;
   const name = `see-${who}-${base}-${side}-${a}-${b}`;
   clips[name] = { ...clipOf(base, id, side, a, b), like: base, shownBy: who === 'you' ? STAND_IN : base }; movementById[name] = { ...movementById[base], id: name };
   // A phone build shows kept pictures, and only has the shared ones.
   if (Platform.OS !== 'web' || !clips[name]) stills[name] = stills[base];
   made.set(key, name); return name;
+}
+/** The stand-in just standing there, facing the phone with arms wide, or turned to the side. */
+export function stood(how: 'ahead' | 'aside'): string {
+  const base = how === 'ahead' ? 'side-raise' : 'calf-raise', name = `see-stood-${how}`; if (clips[name]) return name;
+  const clip = clips[base]; clips[name] = { ...clip, azimuth: how === 'ahead' ? 84 : 16, like: 'calf-raise', shownBy: STAND_IN, pose: (phase) => ({ ...clip.pose(phase), weights: [] }) }; movementById[name] = { ...movementById[base], id: name };
+  if (Platform.OS !== 'web') stills[name] = stills['calf-raise'];
+  return name;
 }
 const best = (id: CheckId): Answer => ({ shoulders: 'touch', hips: 'level', ankles: 'fist', balance: 10, side: 20 } as Partial<Record<CheckId, Answer>>)[id] ?? 1;
 /** What the made-up video shows. Someone may see it differently, and what they say counts. */
@@ -73,7 +83,7 @@ export const filmed = (id: CheckId, side: Side): Answer | undefined => sampleSai
 /* ---------------- moments to look at ---------------- */
 
 /** The clearest moment of a check, from 0 to 1 of its loop. */
-export const PEAK: Record<CheckId, number> = { shoulders: 0.5, hips: 0.5, ankles: 0.5, balance: 0.4, chair: 0.5, pushup: 0.5, side: 0.5 };
+export const PEAK: Record<CheckId, number> = { shoulders: 0.5, hips: 0.5, ankles: 0.5, balance: 0.5, chair: 0.5, pushup: 0.5, side: 0.5 };
 /** From a slider, 0 to 1, to the loop. A balance or a hold runs through its seconds; the others go from the start to the furthest point and back. */
 export const phaseAt = (id: CheckId, t: number) => (id === 'balance' ? t * 0.995 : Math.max(0.001, t * 0.985));
 /** The seconds someone had been up at this point of a clip, for a balance or a hold. */

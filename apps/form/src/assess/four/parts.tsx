@@ -1,5 +1,5 @@
 // What every screen of this version is made of: tall pictures side by side with a thin white line between them, a few words, one control.
-import { createContext, useContext, useId, type ReactNode } from 'react';
+import { Children, createContext, Fragment, isValidElement, useContext, useId, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { wash } from '../../daylight/shared/tokens';
@@ -11,7 +11,7 @@ import { useSpot } from '../../whole/place';
 import { standing, type CheckId, type Side } from '../checks';
 import type { Answer } from '../results';
 import { useCheck } from '../useCheck';
-import { PEAK, seen, type Who } from './moves';
+import { CLIP, PEAK, seen, type Who } from './moves';
 import { at, closer, crop, cropped, share } from './tokens';
 
 /* ---------------- pictures ---------------- */
@@ -34,7 +34,7 @@ export function Shot({ id, who = 'guide', near, phase, playing = false, check, s
 /** The person at the answer someone gave for one side. Not known yet: they wait at the start, faint. */
 export function AnswerShot({ check, side, answer, beside, who = 'guide', near, tile, phase, playing }: { tile?: boolean; check: CheckId; side: Side; answer?: Answer; beside?: Answer; who?: Who; near?: boolean; phase?: number; playing?: boolean }) {
   const { s } = useForm(), known = answer !== undefined && answer !== 'unsure', id = seen(s, who, check, side, answer, beside);
-  return <Shot id={id} who={who} near={near} tile={tile} check={check} side={side} playing={playing} phase={known ? phase ?? PEAK[check] : 0} dim={!known} label={who === 'you' ? `Sample picture, your ${side} side` : `Your ${side} side, shown by a person`} />;
+  return <Shot id={id} who={who} near={near} tile={tile} check={check} side={side} playing={playing} phase={known ? phase ?? (check === 'balance' && who === 'you' ? Math.min(0.5, (Number(answer) * 0.6 + 1) / CLIP.balance) : PEAK[check]) : 0} dim={!known} label={who === 'you' ? `Sample picture, your ${side} side` : `Your ${side} side, shown by a person`} />;
 }
 /** Two pictures edge to edge: beside each other, or one over the other when someone lies down or the picture is wide. */
 export function Duo({ children, high, wide }: { children: [ReactNode, ReactNode]; high: number; wide?: boolean }) {
@@ -54,28 +54,30 @@ export const Sample = ({ words = 'Sample picture' }: { words?: string }) => { co
 /* ---------------- a full screen ---------------- */
 
 /** How tall the pictures are on this phone, at this text size. */
-export function useHigh(kind: 'tall' | 'low' | 'hold' = 'tall') {
+export function useHigh(kind: 'tall' | 'mid' | 'low' | 'hold' = 'tall') {
   const { height } = useWindowDimensions(), { short, roomy } = useLook();
-  return Math.round(height * (kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : short ? share.short : share.tall));
+  return Math.round(height * (kind === 'hold' ? (short || roomy ? share.holdShort : share.hold) : kind === 'low' ? (roomy ? share.lowRoomy : short ? share.lowShort : share.low) : roomy ? share.roomy : kind === 'mid' ? (short ? share.midShort : share.mid) : short ? share.short : share.tall));
 }
 /** Pictures from edge to edge at the top, then a headline, a line, and what to do about it. */
-export function Screen({ testID, step = '', pictures, high, captions, title, line, children, footer, count, onBack, onStop, camera, tight }: {
+export function Screen({ testID, step = '', pictures, high, captions, title, line, children, footer, count, onBack, onStop, camera, tight, read }: { /** Everything has to be read first, so the buttons come after it and not over it. */ read?: boolean;
   testID: string; /** Changes when the words should come in again. */ step?: string; pictures?: ReactNode; high?: number; captions?: ReactNode; title: string; line?: string; children?: ReactNode; footer?: ReactNode;
   /** "3 of 7", at the top. */ count?: string; onBack?: () => void; /** Stops for now. What is done is kept. */ onStop?: () => void; /** Shows the switch between camera and no camera. */ camera?: boolean; tight?: boolean;
 }) {
-  const styles = useStyles(), spot = useSpot(), { back } = useForm();
+  const styles = useStyles(), spot = useSpot(), { back } = useForm(), { roomy, short } = useLook();
+  // With large text only the first button stays in view. The others follow the words, so the words keep their room.
+  const all = isValidElement<{ children?: ReactNode }>(footer) && footer.type === Fragment ? Children.toArray(footer.props.children) : Children.toArray(footer), after = read && (roomy || short), kept = after ? [] : roomy ? all.slice(0, 1) : all, rest = all.slice(kept.length);
   return <View testID={testID} style={styles.page}>
-    <ScrollView testID={`${testID}-scroll`} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <ScrollView testID={`${testID}-scroll`} contentContainerStyle={[styles.scroll, after && { paddingBottom: spot.bottom }]} keyboardShouldPersistTaps="handled">
       {pictures ? <Headroom.Provider value={Math.min(spot.top * 0.8, (high ?? 0) * 0.16)}><View style={{ height: high }}><Arrive key={`p${step}`} rise={0} style={styles.fill}>{pictures}</Arrive></View></Headroom.Provider> : <View style={{ height: spot.top + size.target + space.s8 }} />}
       {captions}
-      <Arrive key={`w${step}`} style={[styles.body, tight && styles.bodyTight]}><Txt role="pageTitle" accessibilityRole="header">{title}</Txt>{line ? <Txt tone="soft">{line}</Txt> : null}{children}</Arrive>
+      <Arrive key={`w${step}`} style={[styles.body, tight && styles.bodyTight]}><Txt role="pageTitle" accessibilityRole="header">{title}</Txt>{line ? <Txt tone="soft">{line}</Txt> : null}{children}{rest.length ? <View style={styles.rest}>{rest}</View> : null}</Arrive>
     </ScrollView>
     <View pointerEvents="box-none" style={[styles.top, { top: spot.top }]}>
-      <Round icon="chevron-left" label="Back" testID="back" onPress={onBack ?? back} />
-      {count ? <View style={styles.count}><Txt role="bodyStrong" digits maxFontSizeMultiplier={1.3}>{count}</Txt></View> : <View style={styles.grow} />}
+      <View style={styles.ends}><Round icon="chevron-left" label="Back" testID="back" onPress={onBack ?? back} />
+        {count ? <View style={styles.count}><Txt role="bodyStrong" digits maxFontSizeMultiplier={1.3}>{count}</Txt></View> : null}</View>
       <View style={styles.ends}>{camera ? <CameraSwitch /> : null}{onStop ? <Round icon="x" label="Stop for now. What you did is kept" testID="check-stop" onPress={onStop} /> : null}</View>
     </View>
-    {footer ? <View style={[styles.foot, { paddingBottom: spot.bottom }]}>{footer}</View> : null}
+    {kept.length ? <View style={[styles.foot, { paddingBottom: spot.bottom }]}>{kept}</View> : null}
   </View>;
 }
 export function Round({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
@@ -86,6 +88,8 @@ function CameraSwitch() {
   const k = useCheck(), { go, say } = useForm();
   return <Round icon={k.camera ? 'camera' : 'person-standing'} testID="camera-switch" label={k.camera ? 'The camera is on. Turn it off' : 'The camera is off. Turn it on'} onPress={() => { if (k.camera) { k.patch({ camera: false }); say('Camera off. Same checks, same plan.'); } else if (k.more.placed) { k.patch({ camera: true }); say('Camera on.'); } else go('check-camera'); }} />;
 }
+/** Rows with only a hairline between them, no box around them. */
+export const Plain = ({ children }: { children: ReactNode }) => { const styles = useStyles(), rows = Children.toArray(children); return <View style={styles.plain}>{rows.map((row, i) => <View key={i} style={i ? styles.plainLine : undefined}>{row}</View>)}</View>; };
 /** One line of a list with its number. */
 export const Steps = ({ steps }: { steps: readonly string[] }) => { const styles = useStyles(); return <View style={styles.steps}>{steps.map((x, i) => <View key={x} style={styles.step}><Txt tone="action" digits style={styles.no}>{String(i + 1)}</Txt><Txt style={styles.grow}>{x}</Txt></View>)}</View>; };
 
@@ -94,7 +98,8 @@ const useStyles = makeStyles(({ c, roomy, short }) => ({
   duo: { flexDirection: 'row', backgroundColor: c.panel, ...at.pair }, duoWide: { flexDirection: 'column' }, half: { ...at.halfWide, overflow: 'hidden' },
   captions: { flexDirection: 'row', ...at.pair }, caption: { ...at.halfWide, ...at.caption },
   body: { paddingHorizontal: size.gutter, ...at.body, ...(short && !roomy ? { paddingTop: space.s12 } : null) }, bodyTight: { paddingTop: space.s12 },
-  top: { position: 'absolute', ...at.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8 }, ends: { flexDirection: 'row', gap: space.s8 }, round: { ...at.round, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, count: { ...at.count, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
-  foot: { paddingHorizontal: size.gutter, ...at.foot, backgroundColor: c.panel }, sample: { position: 'absolute', ...at.sample },
+  top: { position: 'absolute', ...at.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8 }, ends: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, round: { ...at.round, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, count: { ...at.count, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' },
+  foot: { paddingHorizontal: size.gutter, ...at.foot, backgroundColor: c.panel }, sample: { position: 'absolute', ...at.sample, backgroundColor: c.panel },
+  rest: { paddingTop: space.s16, gap: space.s8 }, plain: { marginHorizontal: -space.s16 }, plainLine: { borderTopWidth: size.line, borderTopColor: c.line },
   steps: { gap: space.s8, paddingTop: space.s4 }, step: { flexDirection: 'row', gap: space.s8 }, no: at.step,
 }));
