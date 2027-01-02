@@ -6,7 +6,7 @@ import { Face } from '../../whole/areas/people/Face';
 import { crewLine, findGroup, friendsOf, fully, groupName, hidden, isIn, messagesOf, moreGroups, movedToday, myGroups, peopleStart, sayNames, YOU, type Friend, type Group as GroupType, type Message, type PeopleKept, type Sees, type Shared } from '../../whole/areas/people/groups';
 import { PRO, waiting } from '../../whole/areas/people/Trainer';
 import { mayChoose } from '../../whole/core/care';
-import { longDay, sayDay, TODAY } from '../../whole/core/dates';
+import { daysBetween, longDay, sayDay, shortDate, TODAY } from '../../whole/core/dates';
 import { lastTime, logDone, nameOf, perSide, plannedFrom, plural, sayAmount, sayLoad } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { DoneMove, Facts, Params, SetGoal } from '../../whole/core/types';
@@ -105,7 +105,7 @@ export function Share({ p }: { p: Params }) {
   const { s, back, go } = useForm(), [kept, keep] = usePeople(), inside = myGroups(kept), past = s.sessions.slice(0, 5), [id, setId] = useState(s.sessions.find((x) => x.id === p.id)?.id ?? past[0]?.id), [to, setTo] = useState<string[]>(p.group ? [p.group] : inside.slice(0, 1).map((g) => g.id)), [weights, setWeights] = useState(true), x = s.sessions.find((y) => y.id === id), title = 'Share a workout';
   if (!x) return <Page testID="share" title={title}><Sentence bits={['I have no workout to share yet.']} /><Txt>After your first one you can send it from here.</Txt></Page>;
   if (!inside.length) return <Page testID="share" title={title} action={<Button label="Start or join a group" onPress={() => go('find-group')} />}><Sentence bits={['I need a group to share with.']} /></Page>;
-  const say = (y: typeof x) => `${y.date === TODAY ? 'today’s' : `${longDay(y.date)}’s`} ${low(y.name)}`, log: Shared = { name: x.name, date: x.date, noWeights: weights ? undefined : true, moves: weights ? x.moves : x.moves.map((m) => ({ ...m, sets: m.sets.map((y) => ({ ...y, load: null })) })) };
+  const say = (y: typeof x) => `${y.date === TODAY ? 'today’s' : `${daysBetween(y.date, TODAY) < 7 ? longDay(y.date) : shortDate(y.date)}’s`} ${low(y.name)}`, log: Shared = { name: x.name, date: x.date, noWeights: weights ? undefined : true, moves: weights ? x.moves : x.moves.map((m) => ({ ...m, sets: m.sets.map((y) => ({ ...y, load: null })) })) };
   return <Page testID="share" title={title} still action={<Button testID="share-send" label={to.length ? 'Send it' : 'Choose who gets it'} disabled={!to.length} onPress={() => { back(); keep({ sent: told(kept, to, log, '') }, `Shared with ${sayList(to.map((g) => groupName(g, kept)))}.`); }} />}>
     <Tell testID="share-sentence" say="I share {which} with {who}, {how}." fills={{
       which: { text: say(x), panel: (close) => <Bank small one label="Which workout" testID="past" list={past.map((y) => ({ id: y.id, text: say(y), on: y.id === id }))} onPick={(y) => { setId(y); close(); }} /> },

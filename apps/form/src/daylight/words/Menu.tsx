@@ -22,7 +22,7 @@ export function Menu() {
     ...(s.live ? [['workout', 'My workout', m ? `${nameOf(m.id)}, set ${s.live.set + 1} of ${m.sets.length}` : 'Every set is done'] as [string, string, string]] : []),
     ['today', 'Today', w ? (w.done ? `${w.name}, done` : `${w.name}, ${w.minutes} minutes`) : 'A rest day'],
     ['plan', 'My plan', next ? `${next.name}, ${onDay(next.date, shortDate)}` : 'Nothing planned yet'],
-    ['progress', 'How I’m doing', planned ? `${done} of ${planned} ${planned === 1 ? 'workout' : 'workouts'} this week` : s.sessions.length ? `Last one on ${longDay(s.sessions[0].date)}` : 'Starts with your first workout'],
+    ['progress', 'How I’m doing', planned ? `${done} of ${planned} ${planned === 1 ? 'workout' : 'workouts'} this week` : s.sessions.length ? `Last one on ${shortDate(s.sessions[0].date)}` : 'Starts with your first workout'],
     ['people', 'My people', started.length ? `${sayList(started.map((f) => f.name))} ${started.length > 1 ? 'have' : 'has'} started` : friends.length ? plural(friends.length, 'person', 'people') : 'Invite someone'],
     ['library', 'Movements', fine < movements.length ? `${fine} that suit you` : `${movements.length} to look through`],
     ['body', 'My body', sore.length ? `Going easy on your ${sayList(sore)}` : s.profile.onHold ? 'See someone first' : 'Nothing sore'],

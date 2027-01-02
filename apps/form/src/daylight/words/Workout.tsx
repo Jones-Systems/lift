@@ -1,5 +1,5 @@
 // Doing a workout. A set is a sentence with two enormous numbers. The middle changes: the person, the cues, or a rest. The sentence and its button never move.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, TextInput, View } from 'react-native';
 import { useTraining, useTurns, type Training } from '../shared/useTraining';
 import { chart, lift, wash } from '../shared/tokens';
@@ -29,6 +29,8 @@ function Doing({ t, live, m, still }: { t: Training; live: Live; m: PlannedMove;
   const { s, go, coach } = useForm(), { top, showing } = useSpot(), { dock, live: line, setLive } = useVoice(), styles = useStyles(), { roomy, short } = useLook(), turns = useTurns(m.id, m.key, t.held || t.resting || !showing || walking || !!coached.big), [tall, setTall] = useState(BASE), [slide, setSlide] = useState(false), set = live.set + 1, of = m.sets.length;
   const [strip, setStrip] = useState(0); useEffect(() => { if (showing) dock(tall + (coached.open ? strip : 0)); }, [showing, tall, strip, coached.open, dock]);
   useEffect(() => { line.current = { on: coached.coach.on, say: coached.coach.say, press: coached.press }; }); useEffect(() => { setLive(coached.coach.on); }, [coached.coach.on, setLive]); useEffect(() => () => { line.current = null; setLive(false); }, [line, setLive]);
+  // A workout that was stopped from somewhere else, such as by asking for help, comes back to its pause and never just runs on.
+  const waits = useRef(false); waits.current = showing && t.paused; useEffect(() => { if (!showing || !t.paused) return undefined; const timer = setTimeout(() => { if (waits.current) go('pause'); }, 80); return () => clearTimeout(timer); }, [showing, t.paused, go]);
   const place = `${live.set}-${live.phase}`; useEffect(() => { setSlide(false); }, [place]);
   const name = low(nameOf(m.id)), now: Bit = { id: 'now', text: roomy || short ? nameOf(m.id) : name, hint: 'Swap it, skip it, or say that something hurts', onPress: () => go('word', { kind: 'now' }) }, sets: Bit = { id: 'sets', text: `${set}\u00A0of\u00A0${of}`, spoken: `Set ${set} of ${of}`, hint: 'Shows the sets you have logged', onPress: () => go('sets') };
   const bits: Bit[] = t.done ? ['That was every set.'] : short ? [now, ', set', sets] : [...(roomy ? [] : [t.resting ? 'Next,' : 'Now,']), now, roomy ? ',' : ', set', sets, ...(perSide(m.id) ? [', each side'] : [])];

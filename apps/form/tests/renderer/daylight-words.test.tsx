@@ -109,5 +109,9 @@ describe('limits are kept', () => {
     await open('safety'); await tap('choose-chest'); await tap('save-safety'); expect(screen.getByTestId('hold')).toBeTruthy(); await tap('been-seen'); await tap('choose-not-yet'); await tap('save-seen'); expect(screen.getByTestId('hold')).toBeTruthy();
     await tap('been-seen'); await tap('choose-go'); await tap('save-seen'); expect(screen.getByTestId('today-sentence')).toBeTruthy(); expect(screen.getByTestId('start')).toBeTruthy();
   });
+  const type = async (said: string) => { await tap('coach-button'); await fireEvent.changeText(last('coach-input'), said); await tap('coach-send'); };
+  test.each(['I have chest pain', 'There is pressure in my chest', 'I passed out', 'I can’t breathe'])('“%s” opens what to do, with the workout stopped', async (said) => { await open('workout', 'cues'); await type(said); expect(screen.getByTestId('get-help')).toBeTruthy(); expect(screen.getByTestId('call')).toBeTruthy(); expect(screen.queryByTestId('notice')).toBeNull(); await tap('back'); await act(async () => { await new Promise((r) => { setTimeout(r, 120); }); }); expect(screen.getByTestId('pause-sheet')).toBeTruthy(); });
+  test.each([['today', undefined], ['workout', 'cues'], ['workout', 'live-hold-wait']])('“my knee hurts” on %s, %s leads with what to do and a red way to get help', async (at, state) => { await open(at, state); await type('My knee hurts'); expect(screen.getByTestId('sore-first')).toBeTruthy(); expect(screen.getAllByTestId('sore-help')).toHaveLength(1); expect(words('word-where')).toBe('knee'); expect(screen.queryByTestId('notice')).toBeNull(); });
+  test('a wrong number is not numbness', () => { expect(ask(sample(), 'A number is wrong', here).go?.[0]).not.toBe('sore'); });
   test('words that sound like an emergency never change a workout', () => { const r = ask(sample(), 'I have chest pain', here); expect(r.change).toBeUndefined(); expect(r.go?.[0]).toBeTruthy(); });
 });

@@ -1,5 +1,7 @@
 // The body, in sentences: what is sore, what is hard, how today feels, and when to get help. What each answer does to the plan shows under it.
 // The rules are the shared ones in areas/body. Form never says what is wrong, and never clears anyone.
+import { useLiveCoach } from '../../whole/areas/people/live';
+import { hurtAt } from './talk';
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Figure, type Where } from '../../whole/areas/body/Figure';
@@ -27,7 +29,7 @@ const shortName = (x: Place) => (x in muscles ? muscles[x as keyof typeof muscle
 export const HARD: Record<LimitId, string> = { floor: 'getting down to the floor', kneel: 'kneeling', lie: 'lying down', overhead: 'reaching overhead', bend: 'bending forward', grip: 'holding weights', stand: 'standing for long', balance: 'balancing on one foot' };
 const useTall = () => { const { short, roomy } = useLook(); return short ? k.personShort : roomy ? k.figure - space.s40 : k.figure; };
 /** Always within reach on these pages, in words nobody can miss. */
-export function HelpLine() { const { go } = useForm(), styles = useStyles(); return <Tap testID="sore-help" label="Chest pain, trouble breathing or feeling faint? Get help now" onPress={() => go('get-help')} style={styles.help}><Icon name="shield-alert" tone="stop" /><Txt role="bodyStrong" tone="stop" style={styles.grow}>Chest pain, trouble breathing or feeling faint? Get help now</Txt></Tap>; }
+export function HelpLine() { const { go } = useForm(), styles = useStyles(); return <Tap testID="sore-help" label="Get help now for chest pain, trouble breathing or feeling faint" onPress={() => go('get-help')} style={styles.help}><Icon name="shield-alert" tone="stop" /><Txt role="bodyStrong" tone="stop" style={styles.grow}>Get help now for chest pain, trouble breathing or feeling faint</Txt></Tap>; }
 /** What to do, in order. */
 function Steps({ of }: { of: readonly string[] }) { const styles = useStyles(); return <View style={styles.steps}>{of.map((x, i) => <View key={x} style={styles.step}><Txt role="sectionTitle" tone="stop" digits>{`${i + 1}`}</Txt><Txt role="sectionTitle" style={styles.grow}>{x}</Txt></View>)}</View>; }
 
@@ -41,7 +43,7 @@ export function Body() {
     <Figure testID="figure" tall={tall} kept={spots} picked={null} onPick={(x) => { const old = spots.find((y) => y.place === x.place && y.side === x.side); if (old) go('spot', { spot: old.id }); else go('sore', { place: x.place, ...(x.side ? { side: x.side } : null) }); }} />
     <Txt tone="soft">Something sore? Point at it.</Txt>
     {asking ? <Line first testID="ask-spot" title={`How is ${yourPlace(asking)} today?`} sub={`Day ${daysBetween(asking.since, TODAY) + 1}. Your answer changes your plan`} onPress={() => go('spot', { spot: asking.id })} /> : null}
-    <Part><Sentence role="sectionTitle" testID="say-today" bits={kept.away ? ['I’ve been resting since', { id: 'away', text: daysBetween(kept.away.since, TODAY) ? longDay(kept.away.since) : 'today', hint: 'Come back from your break', onPress: () => go('unwell') }, '.'] : ['Today I feel', { id: 'feel', text: 'fine', hint: 'Say if you don’t', onPress: () => go('unwell') }, '.']} />
+    <Part><Sentence role="sectionTitle" testID="say-today" bits={kept.away ? ['I’ve been resting since', { id: 'away', text: daysBetween(kept.away.since, TODAY) ? shortDate(kept.away.since) : 'today', hint: 'Come back from your break', onPress: () => go('unwell') }, '.'] : ['Today I feel', { id: 'feel', text: 'fine', hint: 'Say if you don’t', onPress: () => go('unwell') }, '.']} />
       <Sentence role="sectionTitle" testID="say-hard" bits={hard.length ? [...hard.flatMap((x, i): Bit[] => [...(i ? [i === hard.length - 1 ? 'and' : ','] : []), { id: `hard-${x}`, text: i ? HARD[x] : capital(HARD[x]), onPress: () => go('limits') }]), hard.length > 1 ? 'are hard for me.' : 'is hard for me.'] : [{ id: 'hard', text: 'Nothing', hint: 'Say what is hard for you', onPress: () => go('limits') }, 'is hard for me.']} />
       {kept.avoid ? <Txt>{`I was told to avoid: ${kept.avoid}`}</Txt> : null}
       <Sentence role="sectionTitle" testID="say-weight" bits={['I weigh', { id: 'weight', text: weight ? sayBody(weight.lb, units) : 'something I keep to myself', onPress: () => go('body-weight') }, '.']} />
@@ -81,8 +83,9 @@ export function Sore({ p }: { p: Params }) {
   const likely = during ? places.filter((x) => leans(id, x) === 2).slice(0, 5) : [], feelSaid = sign ? sign.name.toLowerCase() : feel === 'sore' ? 'is sore or stiff' : feel === 'hurts' ? 'hurts when I use it' : 'is how?';
   const bits: Bit[] = where ? ['My', { id: 'where', text: sayPlace(where).replace('your ', ''), hint: 'Point somewhere else', onPress: () => setWhere(null) }, ...(sign ? [':', { id: 'feel', text: feelSaid, on: true, onPress: () => setPicked([]) } as Bit, '.'] : [{ id: 'feel', text: feelSaid, on: !!feel, onPress: () => setFeel(null) } as Bit, '.'])] : [{ id: 'where', text: 'Where', hint: 'Point at the body', onPress: () => setNames(true) }, 'does it hurt?'];
   return <Page testID="sore" title={during ? 'Your workout is paused' : 'Something is sore'} still root={false} action={<Button testID="sore-next" kind={sign ? 'stop' : 'main'} disabled={!spot} label={!where ? 'Point at it first' : !spot ? 'Say how it is' : all ? 'Get help' : during ? (chosen === 'end' ? 'Finish here' : chosen === 'stay' ? 'Back to my set' : 'Do that') : touched.length ? 'Change today' : 'Keep this'} onPress={save} />}>
+    {p.said ? <View testID="sore-first" style={styles.group}><Txt role="sectionTitle">{during ? 'Stop, and put the weight down. Leave it alone for now.' : 'Leave it alone for now.'}</Txt><HelpLine /></View> : null}
     <Sentence bits={bits} />
-    {during && !where ? <Txt>Put the weight down. Your place is kept.</Txt> : null}
+    {during && !where && !p.said ? <Txt>Put the weight down. Your place is kept.</Txt> : null}
     {!where && likely.length ? <View style={styles.group}><Txt tone="soft">{`${nameOf(id)} uses these most:`}</Txt><Bank small one label="Likely places" testID="quick" list={likely.map((x) => ({ id: x, text: shortName(x) }))} onPick={(x) => pick({ place: x as Place })} /></View> : null}
     <Figure testID="figure" tall={tall} near={where ? k.personShort - space.s40 : undefined} picked={where} kept={where ? [] : soreSpots(s)} onPick={where ? undefined : pick} />
     {where && sided(where.place) ? <Bank small one label="Which side" testID="side" list={(['left', 'right', 'both'] as const).map((x) => ({ id: x, text: x === 'both' ? 'both sides' : `the ${x} one`, on: (where.side ?? 'both') === x }))} onPick={(x) => setWhere({ ...where, side: x === 'both' ? undefined : x as Side })} /> : null}
@@ -94,7 +97,7 @@ export function Sore({ p }: { p: Params }) {
       {during && m && !all ? <><Txt role="sectionTitle">What now?</Txt><Bank one label="What now" testID="now" list={acts.map((x) => ({ ...x, on: chosen === x.id }))} onPick={(x) => setAct(x as Act)} />{chosen === 'swap' && to ? <Line first pic={to} title={nameOf(to)} sub={`It leaves ${mine} alone`} /> : null}</> : null}
       {!during && !all ? <>{touched.length ? <><Sentence role="sectionTitle" bits={['So today goes like this:']} />{spot.feel === 'sore' ? <Bank small one label="How to change it" testID="how" list={([['light', 'lighter'], ['swap', 'something else'], ['out', 'leave it out']] as const).map(([x, text]) => ({ id: x, text, on: spot.how === x }))} onPick={(x) => setHow(x as 'light')} /> : null}<Becomes list={touched} /></> : <Txt role="sectionTitle">{open ? `Nothing in today’s workout leans on ${mine}, so it stays as it is.` : `We plan around ${mine} from here.`}</Txt>}
         <Txt>{spot.feel === 'sore' ? 'If you say nothing, we take it as gone in three days.' : sign ? 'When you’ve been seen, tell us what they said. Movements come back from there.' : `We ask how it is on ${longDay(spot.ask)}. As it gets better, movements come back a few at a time, lighter first.`}</Txt></> : null}</Arrive> : null}
-    <HelpLine />
+    {p.said ? null : <HelpLine />}
   </Page>;
 }
 
@@ -125,7 +128,11 @@ export function Spot({ p }: { p: Params }) {
 type Why = 'sleep' | 'worn' | 'ill' | 'fever' | 'life';
 const WHY: Record<Why, string> = { sleep: 'slept badly', worn: 'am worn out', ill: 'feel sick', fever: 'have a fever', life: 'am having a hard time' };
 type Way = 'ease' | 'light' | 'move' | 'rest' | 'break' | 'end';
-export function Unwell({ p }: { p: Params }) { const { s } = useForm(); return keptOf(s).away || p.back ? <ComeBack /> : <NotToday />; }
+export function Unwell({ p }: { p: Params }) {
+  const { s } = useForm(), { lines } = useLiveCoach(), [hurt] = useState(() => (p.from === 'workout' && s.live && /stop this one/.test(lines.at(-1)?.words ?? '') ? lines.filter((x) => x.who === 'you').at(-1)?.words : undefined));
+  // Live Coach sends every ache here. Where it hurts matters more than how the day feels.
+  return hurt ? <Sore p={hurtAt(s, hurt)} /> : keptOf(s).away || p.back ? <ComeBack /> : <NotToday />;
+}
 function NotToday() {
   const { s, go, back, home, change } = useForm(), { finish } = useWorkout(), [why, setWhy] = useState<Why | null>(null), [way, setWay] = useState<Way | null>(null), w = todays(s), open = w && !w.done && !s.live && !s.profile.onHold ? w : undefined, { live } = s, logged = live ? doneMoves(live).reduce((n, m) => n + m.sets.length, 0) : 0, sick = why === 'fever' || why === 'ill', fever = why === 'fever', next = addDays(TODAY, 1), there = workoutOn(s, next);
   const light = open ? lighten(s, open.id).workouts.find((x) => x.id === open.id)! : undefined;

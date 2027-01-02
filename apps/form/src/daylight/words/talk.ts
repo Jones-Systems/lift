@@ -1,4 +1,6 @@
 // What someone says or types, turned into a change of the page in front of them. It answers from the shared facts and changes only them.
+import { answer, HURTS } from '../../whole/areas/people/coachTalk';
+import type { Place } from '../../whole/core/care';
 import { movements } from '../../movements/data/movements';
 import { addDays, dayIds, longDay, shortDate, TODAY, weekday } from '../../whole/core/dates';
 import { addMove, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, removeMove, sayLoad, setDraft, skipMove, swapMove, swapNow, todays, workoutOn } from '../../whole/core/facts';
@@ -9,7 +11,7 @@ import { asked, type Question } from './question';
 import { capital, low, numberWord } from './say';
 
 export type Reply = {
-  text: string; change?: (f: Facts) => Facts; go?: [name: string, p?: Record<string, string>];
+  /** Shown in the line. Empty when the page it opens says it all. */ text: string; /** Stops the workout's clock first. */ hold?: boolean; change?: (f: Facts) => Facts; go?: [name: string, p?: Record<string, string>];
   /** A real choice: the words to show, and what they say when tapped. */ choices?: { text: string; say: string }[];
   /** What someone did, always listed as a log. */ log?: { id: string; date: string; sets: SetGoal[] };
 };
@@ -44,9 +46,18 @@ const live: Rule[] = [
     return { text: `Instead of ${low(nameOf(m.id))}:`, choices: near(f, m.id, have).slice(0, 3).map((x) => ({ text: low(nameOf(x)), say: `swap it for ${nameOf(x)}` })) };
   }],
 ];
+/** Where it hurts, when someone names it. */
+const SPOTS: readonly (readonly [RegExp, Place])[] = [[/lower back|\bback\b/, 'lower-back'], [/knee/, 'knee'], [/ankle|foot|feet/, 'ankle'], [/\bhips?\b/, 'hip'], [/shoulder/, 'shoulders'], [/neck/, 'neck'], [/elbow/, 'elbow'], [/wrist|\bhands?\b/, 'wrist'], [/shin/, 'shin'], [/cal(f|ves)/, 'calves'], [/glute/, 'glutes']];
+export function hurtAt(f: Facts, words: string): Record<string, string> {
+  const said = words.toLowerCase(), place = /upper back/.test(said) ? 'upper-back' : SPOTS.find(([x]) => x.test(said))?.[1], side = /\bleft\b/.test(said) ? 'left' : /\bright (knee|hip|shoulder|ankle|foot|elbow|wrist|hand|shin|calf)/.test(said) ? 'right' : '', m = f.live?.moves[f.live.at];
+  return { said: '1', ...(place ? { place } : null), ...(side ? { side } : null), ...(f.live ? { from: 'workout', id: m?.id ?? '' } : null) };
+}
+/** Safety comes before everything else, and shared Coach decides what it is, so the two never disagree. Each answer is a page that leads with what to do and a red way to get help. */
+function safety(f: Facts, words: string): Reply | null {
+  const said = words.replace(/\bnumbers?\b/gi, ''), { stop } = answer(f, said);
+  return stop === 'now' ? { text: '', go: ['get-help'], hold: true } : stop === 'see' || HURTS.test(said) || /\bach(e|es|ing)\b/i.test(said) ? { text: '', go: ['sore', hurtAt(f, said)] } : null;
+}
 const anywhere: Rule[] = [
-  [/chest pain|faint|dizzy|can.?t breathe|short of breath/, () => ({ text: 'Stop now and get help. In the US, call 911.', go: ['get-help'] })],
-  [/hurt|pain|\bsore\b|\bach(e|es|ing)\b/, (f): Reply => ({ text: 'Leave that alone for now. Say where it is, and Form works around it.', go: ['sore', f.live ? { from: 'workout', id: f.live.moves[f.live.at]?.id ?? '' } : undefined] })],
   [/not feeling|don.?t feel|unwell|sick/, () => ({ text: 'Missing a day costs you nothing.', go: ['unwell'] })],
   [/last time|last did|did i do/, (f, said, here) => { const at = f.live?.moves[f.live.at]?.id ?? workoutHere(f, here)?.moves[0]?.id, id = named(said, f.sessions.flatMap((s) => s.moves.map((m) => m.id))) ?? at, last = id ? lastTime(f, id) : null; return !id ? { text: 'Which movement?' } : last ? { text: nameOf(id), log: { id, date: last.date, sets: last.sets } } : { text: `You haven’t logged ${low(nameOf(id))} yet.` }; }],
 ];
@@ -94,6 +105,7 @@ const plan: Rule[] = [
   [/settings?|text size|bigger text|larger text/, () => ({ text: 'Here are your settings.', go: ['settings'] })],
 ];
 export function ask(f: Facts, words: string, here: Here): Reply {
+  const first = safety(f, words); if (first) return first;
   const said = digits(words.trim()), rules = [...anywhere, ...(f.live?.moves[f.live.at] ? live : []), ...places, ...plan];
   for (const [test, make] of rules) { const hit = test.exec(said), reply = hit && make(f, said, here, hit); if (reply) return reply; }
   const id = named(said); if (id) return { text: nameOf(id), go: ['movement', { id }] };

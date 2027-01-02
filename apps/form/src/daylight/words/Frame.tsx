@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 're
 import { Behind, Layers, Screen } from '../shared/Layers';
 import { lift, wash } from '../shared/tokens';
 import { screens } from '../../whole/areas';
+import { pause } from '../../whole/core/facts';
 import { shortDate, sayDay } from '../../whole/core/dates';
 import { TAB_IDS, useForm } from '../../whole/core/store';
 import type { TabId } from '../../whole/core/types';
@@ -25,12 +26,12 @@ export function Frame() {
   useEffect(() => { setVisited((was) => (was.includes(nav.tab) ? was : [...was, nav.tab])); }, [nav.tab]);
   useEffect(() => { setReply(null); }, [top.key]);
   const say = useCallback((words: string) => {
-    if (!words.trim()) return; if (live.current?.on && now.current.here.page === 'workout') { coach(false); hush(); live.current.say(words); return; } const at = now.current, r = ask(at.s, words, at.here); coach(false); hush(); setReply(null);
+    if (!words.trim()) return; if (live.current?.on && now.current.here.page === 'workout') { coach(false); hush(); live.current.say(words); return; } const at = now.current, r = ask(at.s, words, at.here); coach(false); hush(); setReply(null); if (r.hold) form.set((f) => pause(f, Date.now()));
     if (r.go && !(r.go[0] === at.here.page && screens[r.go[0]]?.place === 'tab')) go(...r.go);
     if (r.change) change(r.text, r.change);
     // The line comes up after the page it belongs to.
-    if (!r.change || r.choices) setTimeout(() => setReply({ ...r, text: r.change ? '' : r.text, id: (count.current += 1) }), r.go ? 60 : 0);
-  }, [change, coach, go, hush]);
+    if ((!r.change && r.text) || r.choices || r.log) setTimeout(() => setReply({ ...r, text: r.change ? '' : r.text, id: (count.current += 1) }), r.go ? 60 : 0);
+  }, [change, coach, form, go, hush]);
   const voice = useMemo(() => ({ say, listen: () => { coach(false); if (live.current && now.current.here.page === 'workout') live.current.press(); else go('listen'); }, dock: setTall, live, setLive }), [say, coach, go]);
   const quiet = (body: ReactNode, route: { name: string }) => <Arrive fast side={FULL.includes(route.name) || route.name === 'menu' ? 0 : 24} rise={route.name === 'menu' ? 24 : 0} style={StyleSheet.absoluteFill}>{body}</Arrive>;
   const notice = !full && !nav.sheet && !nav.coach && (s.notice || reply);
