@@ -35,7 +35,7 @@ Each noise test repeats the estimates on the same photos. Keep the work folder p
 | `score.py`, `real.py` | Compare with the truth and print the tables |
 | `surface.py` | Projects the visible surface of a drawn person at the points Vision found |
 | `followup.py` | Compares the previous and current estimators on matched people, with and without simulated depth |
-| `anchor_natural.py`, `anchor.py` | Draw ordinary people; score typed-height error and one check by the person |
+| `anchor_natural.py`, `anchor.py`, `anchor_sitting.py` | Draw ordinary people; score typed-height error, one check by the person, and sitting height |
 | `several_*.py` | Repeat visits, moving arms and joint fits; see [SEVERAL.md](SEVERAL.md) |
 
 ## When one arm cannot be read

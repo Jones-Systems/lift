@@ -74,10 +74,10 @@ def today(raw, typed, rounds):
 
 
 def fuse(raw, typed, rounds, height_sd, check=None, rho=0., gate=3.):
-    """Typed height, both readings, the averages and at most one check, each with its stated error, as one least-squares problem.
+    """Typed height, both readings, the averages and any checks, each with its stated error, as one least-squares problem.
 
     Unknowns: height excess, and how far each length is from the average for the TRUE height. `check` is (value, sd, weights on
-    height and the two lengths, constant). With height_sd near zero and no check this is exactly today's blend.
+    height and the two lengths, constant), or a list of those. With height_sd near zero and no check this is exactly today's blend.
     """
     typed = np.asarray(typed)
     shape = np.broadcast_shapes(typed.shape, raw.shape[:-1])
@@ -102,19 +102,20 @@ def fuse(raw, typed, rounds, height_sd, check=None, rho=0., gate=3.):
         a = G[..., i, :].copy()
         a[..., 0] += mean[..., i]/typed
         mu, P, _ = update(mu, P, a, err[..., i], raw[..., i]*typed - mean[..., i])
-    surprise = np.zeros(shape)
-    if check is not None:
-        value, sd, (on_height, on_arm, on_leg), constant = check
+    checks = [] if check is None else check if isinstance(check, list) else [check]
+    drop = np.ones(shape, bool)                          # no check used
+    for value, sd, (on_height, on_arm, on_leg), constant in checks:
         a = on_arm*G[..., 0, :] + on_leg*G[..., 1, :]
         a[..., 0] -= on_height
-        mu, P, surprise = update(mu, P, a, sd, value - constant - on_height*typed - on_arm*mean[..., 0] - on_leg*mean[..., 1])
+        new, Q, surprise = update(mu, P, a, sd, value - constant - on_height*typed - on_arm*mean[..., 0] - on_leg*mean[..., 1])
+        odd = surprise > gate                            # a check this far from the scan is set aside
+        mu, P, drop = np.where(odd[..., None], mu, new), np.where(odd[..., None, None], P, Q), drop & odd
     cm = mean + np.einsum('...ij,...j->...i', G, mu)
     sd = np.sqrt(np.einsum('...ij,...jk,...ik->...i', G, P, G))*WIDEN
-    if check is not None:                                # a check this far from the scan is set aside and today's answer stands
+    if checks:                                           # with every check set aside, today's answer stands
         old, half, _ = today(raw, typed, rounds)
-        drop = (surprise > gate)[..., None]
-        cm, sd = np.where(drop, old, cm), np.where(drop, half/Z80, sd)
-    return cm, sd, surprise > gate
+        cm, sd = np.where(drop[..., None], old, cm), np.where(drop[..., None], half/Z80, sd)
+    return cm, sd, drop & bool(checks)
 
 
 def height_errors(folder):
@@ -164,13 +165,20 @@ def landmarks(data):
     mark = lambda k: h - cm('sittingheight') if k == 'legsub' else cm(k)
     weight = np.where(np.array([r['sex'] for r in rows]) == 'male', 1., 1.)
     out = {}
-    for name, key in (('inseam', 'crotchheight'), ('hip bone', 'iliocristaleheight'), ('trochanter', 'trochanterionheight')):
+    for name, key in (('inseam', 'crotchheight'), ('hip bone', 'iliocristaleheight'), ('trochanter', 'trochanterionheight'), ('sitting height', 'legsub')):
         rest = [k for k in NEAR['hip'] if k != key]
         hip = on_line(h, mark('trochanterionheight')) + np.mean([mark(k) - on_line(h, mark(k)) for k in rest], 0)
         leg = hip - mark('lateralmalleolusheight') + .3
         X = np.c_[h, leg, np.ones(len(h))]
-        c = np.linalg.lstsq(X*weight[:, None], cm(key)*weight, rcond=None)[0]
-        out[name] = (*c, float(np.std(cm(key) - X @ c)))
+        tape = cm('sittingheight') if key == 'legsub' else cm(key)
+        c = np.linalg.lstsq(X*weight[:, None], tape*weight, rcond=None)[0]
+        out[name] = (*c, float(np.std(tape - X @ c)))
+    # Each person's own sitting height, and how far the leg moves when sitting height is taken out of the marks that set it.
+    male = np.array([r['sex'] == 'male' for r in rows])
+    off = np.array([np.where(male, *(np.polyval(np.polyfit(h[m], mark(k)[m], 1), h) for m in (male, ~male))) for k in NEAR['hip']])
+    off = np.array([mark(k) for k in NEAR['hip']]) - off
+    moved = np.delete(off, NEAR['hip'].index('legsub'), 0).mean(0) - off.mean(0)
+    out['sat'] = {(r['sex'], r['subjectid']): (float(s), float(m)) for r, s, m in zip(rows, cm('sittingheight'), moved)}
     people = list(dev.values())
     r = np.array([[p['span'], p['thigh'] + p['shin']] for p in people]) - average([p['stature'] for p in people])
     out['span and leg correlation'] = float(np.corrcoef(r.T)[0, 1])
@@ -401,7 +409,7 @@ def main():
     young = t[t[:, 4] < 60]
     bias = float(np.average(young[:, 1], weights=young[:, 2]))
     report_heights(t)
-    print('\nTape against leg, development people (per cm of height, per cm of leg, plus, scatter):', {k: np.round(v, 3).tolist() for k, v in marks.items() if k != 'own'})
+    print('\nTape against leg, development people (per cm of height, per cm of leg, plus, scatter):', {k: np.round(v, 3).tolist() for k, v in marks.items() if k not in ('own', 'sat')})
     sets, extra = {}, {}
     grid = args.work/'types-dev/primary'
     with TemporaryDirectory() as scratch:

@@ -8,6 +8,8 @@ instead of 1.8 (RMS). The 80% range then holds 70% of people, so it misses about
   3.5 cm if marked badly. It does little for legs. It **failed** the full rule, because no single range fits both good and bad marks.
 - **A wall-and-book height** helps both lengths, by 1.1 cm for arms and 0.5 cm for legs if done well. It **failed** too:
   done badly it gains little, and it slightly hurts people who already typed the right height.
+- **Sitting height adds nothing on its own.** It **failed**. It only says something about legs once height has been measured too, and then
+  only if both are done well. See [Sitting height](#sitting-height).
 - **Nothing tested repairs short legs.** Even a hip-bone tape held by a trained measurer leaves a third of ordinary short-legged people outside the range.
 - **Widening the range for typed height passed on these noise-free drawings only.** It changes no estimate. It needs about ±6 cm for
   arms and ±3 cm for legs, almost as wide as knowing height alone. With 1.5 times the scan error its 95% leg range falls short,
@@ -112,6 +114,65 @@ RMS in cm and the share inside the 80% range.
 Long builds can improve when a check is done badly because its overstatement offsets the scan's pull toward average. That is luck, not skill.
 A hip-bone tape with a trained measurer's 0.5 cm error still leaves short legs covered only 66% of the time (43% on the grid).
 
+## Sitting height
+
+Height minus sitting height gives a leg measure without finding a bone. We tested it alone, with a wall height, and with both
+a wall height and a span mark. The settings and rule were written down before scoring.
+
+**Keeping the test fair.** The bench sets each person's hip from five body marks, and one of them is height minus sitting height. A check
+against that leg would partly agree with itself. So the verdict leaves that mark out, in two ways: sitting height simulated from
+body measurements, and each ordinary person's real surveyed sitting height against a leg rebuilt from the other four marks.
+
+| | Error in sitting height | Why |
+|---|---|---|
+| Done well | −0.5 cm, SD 1.5 | Hard level seat, back to the wall, sitting tall, a book on the head (our assumption) |
+| Done badly | −3 cm, SD 3.2, 5% slips of SD 10 | Slumped, or a seat that sinks. Relaxed sitting measured 3.8 cm lower than tall sitting in men and 2.8 in women. The spread is the lower reading of a 0.56 correlation between women's own and a technician's figures |
+| Stated to the app | SD 2.5 plus 1.4 for body variation | Fixed beforehand |
+
+Changes in leg RMS, cm, against today with typed heights. Each pair is **done well / done badly**, and every check in a row is done equally well or badly.
+
+| Checks | Ordinary, mark left out | Ordinary, real sitting height, mark left out | Grid, mark left out | Ordinary, mark left in (circular) | Verdict |
+|---|---:|---:|---:|---:|---|
+| Sitting height | −0.01 / −0.02 | 0.00 / −0.02 | +0.01 / −0.01 | −0.01 / −0.02 | Fail |
+| Height on a wall | −0.46 / −0.10 | −0.45 / −0.10 | −0.64 / −0.34 | −0.46 / −0.10 | Fail |
+| Sitting height and wall height | −0.54 / −0.01 | −0.54 / −0.01 | −0.78 / −0.30 | −0.56 / +0.01 | Fail |
+| All three | −0.62 / −0.04 | −0.61 / −0.04 | −0.80 / −0.31 | −0.64 / not run | Fail |
+
+- **Why it adds nothing alone.** If sitting height comes out lower than expected, either the legs are long or the typed height is too tall. The
+  first says lengthen the leg and the second says shorten it. At these errors the two cancel. A separate straight-line fit, tested on people left
+  out of it, agrees: adding a sitting height with 0.5 cm of error improves the leg by only 0.02 to 0.03 cm.
+- **With a wall height, sitting height itself adds 0.08 cm done well and costs 0.09 cm done badly** on ordinary people. On the grid it adds 0.15 and costs 0.03.
+- **Circular truth made little difference.** It flattered the combined result by about 0.02 cm.
+- **On recorded people** it changed nothing alone. With a wall height the leg gained 0.3 to 0.4 cm done well and nothing clear done badly.
+- **With 1.5 times the scan error** the changes on ordinary people are 0.00 / −0.02 alone and −0.51 / −0.04 with a wall height. The verdicts stand.
+
+### Does it repair short legs?
+
+**No.** Cells are leg RMS in cm and the share inside the 80% range, done well / done badly.
+A bad span mark here is 2 cm short, the kinder direction for short legs.
+
+| Short legs | Today | Sitting height | Wall height | Sitting and wall height | All three |
+|---|---:|---:|---:|---:|---:|
+| Ordinary (58) | 3.6, 31% | 3.6, 54% / 3.6, 55% | 2.9, 52% / 3.5, 35% | 2.8, 59% / 3.7, 34% | 2.7, 57% / 3.3, 39% |
+| Grid (213) | 4.8, 7% | 4.8, 19% / 4.8, 20% | 3.8, 12% / 4.5, 8% | 3.7, 19% / 4.6, 9% | 3.6, 20% / 4.3, 13% |
+
+- Sitting height alone covers more of them only because the range gets wider (±3.3 cm instead of ±2.4). The error is unchanged.
+- We asked for 75% of short-legged people inside the range. Even sitting height measured to 0.5 cm plus a good wall height reaches 60 to 65% of ordinary ones and 30% on the grid.
+
+### All three checks together
+
+Wall height, span mark and sitting height would take about 3.5 to 5 minutes by our untimed guess. Sitting height is 1.5 to 2 of those. RMS and arm range use the
+worse direction of a bad span mark, 2 cm long. The leg range is for 2 cm short, so it may flatter the bad case slightly.
+
+| People | Arm RMS: today → well / badly | Arm in 80% range: well / badly | Leg RMS: today → well / badly | Leg in 80% range: well / badly |
+|---|---:|---:|---:|---:|
+| Ordinary | 4.3 → 1.4 / 3.2 | 94 / 61% | 2.35 → 1.7 / 2.3 | 87 / 78% |
+| Grid | 5.9 → 1.6 / 3.4 | 92 / 57% | 3.4 → 2.6 / 3.1 | 59 / 56% |
+
+The arm gain comes from the span mark and wall height. Leaving sitting height out costs 0.1 cm on ordinary legs done well, and **helps** by 0.08 cm done badly.
+Its best leg range is ±2.2 cm at 80%, against ±2.4 with a wall height alone, so what the app could say about legs does not change.
+None of these sets passed the rule. Of the pairs, height and arm span gain the most.
+
 ## Ranges that hold without a check
 
 These fixed half-widths were set on one part of the ordinary people and tested on the rest. Typed heights are as adults 18–59 report them.
@@ -129,7 +190,7 @@ These fixed half-widths were set on one part of the ordinary people and tested o
 So "about 1 in 5 fall outside" is true today only at about ±5 cm for arms and ±3 cm for legs, and only across everyone together.
 It fails people with short arms or legs: about half of ordinary short-legged people fall outside.
 
-The passing formula adds a 3.1 cm height error to the app's own range, giving ±6.0 and ±3.0 cm. It holds 86% and 82% at the
+The widening formula adds a 3.1 cm height error to the app's own range, giving ±6.0 and ±3.0 cm. It holds 86% and 82% at the
 80% level, and 97% and 95% at the 95% level. For adults over 60 it holds 79% and 75%. It is not built into the app; that would change what people see.
 
 ## Where the range says nothing beyond "average for your height"
@@ -186,7 +247,7 @@ No held or fresh person was used.
 
 ## What is known and what is assumed
 
-- **Sitting height was not tested.** It would give a leg measure without finding a bone, and may be worth a try.
+- **Sitting height's error is mostly assumed.** The one study found gives only a correlation in the part we could read.
 - **No study of people marking their own arm span was found.** Its error is our assumption. This is the number that decides the best check.
 - **Effort was not timed.** The minutes are guesses.
 - **Hip-bone and inseam errors** were partly read off published charts and rounded.
@@ -208,6 +269,8 @@ No held or fresh person was used.
 | [Parents using a stadiometer at home](https://doi.org/10.3389/fdgth.2025.1548607) | Wall height: mean miss 0.7 cm | CC BY 4.0 |
 | [Caregivers measuring a child with a tape](https://doi.org/10.1186/s12874-022-01669-8) | Wall height, done badly: SD 2.0 cm | CC BY 4.0 |
 | [Yoon and Radwin 1994](https://www.ergo.wisc.edu/wp-content/uploads/sites/673/2020/05/Yoon-and-Radwin-1994.pdf), 103 women | Inseam about +2.8, SD 6; waist height about −0.3, SD 3 (read off charts) | © HFES, facts only |
+| [US Health Examination Survey 1960–62](https://stacks.cdc.gov/view/cdc/12594), Series 11 no. 8 | Tall against relaxed sitting height: 1.5 in in men, 1.1 in in women | US government report |
+| [Tehard et al. 2002](https://doi.org/10.1016/S0002-8223(02)90381-0), 152 women ([author copy](https://inserm.hal.science/inserm-00174519)) | Own against technician's sitting height: correlation 0.56. Abstract only; the full paper could not be opened | © publisher, facts only |
 | [Ballester et al. 2018](https://proc.3dbody.tech/papers/2018/18132ballester.pdf), 32 people at home | Inseam +4.8 cm; 46% needed help | Copyright, facts only |
 
 ## Reproduce
@@ -217,6 +280,7 @@ Needs the bench work folder (`data`, and `types-dev` with its saved baseline fro
 ```sh
 python3 anchor_natural.py "$work" "$natural" 0 400   # draw them, then read with vision.swift
 python3 anchor.py "$work" "$natural" "$nhanes" --real "$recorded"
+python3 anchor_sitting.py "$work" "$natural" "$nhanes" --real "$recorded"
 ```
 
 `anchor.py` first replays the app's saved answers and stops if they differ. It then prints every table, including all groups and intervals.
