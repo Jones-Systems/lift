@@ -1,7 +1,8 @@
 // The small pieces every screen of this design is made of: the numbered steps, the round pictures, the rows and the tab bar.
-import { Fragment, type ReactNode } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, View, useWindowDimensions } from 'react-native';
 import { movementById } from '../../movements/data/movements';
+import { muscles } from '../../movements/data/muscles';
 import { countSets, nameOf, plural, saySet } from '../../whole/core/facts';
 import type { DoneMove, PlannedMove, SetGoal } from '../../whole/core/types';
 import { useForm } from '../../whole/core/store';
@@ -43,6 +44,24 @@ export function Picks({ ids, at, onPick, label }: { ids: readonly string[]; at: 
   const styles = useStyles(), { width } = useLook(), small = (width - size.gutter * 2) / ids.length < k.round + space.s4, tight = (width - size.gutter * 2) / ids.length < k.roundSmall;
   return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.picks, tight && styles.picksWrap]}>{ids.map((id, i) => <Tap key={`${id}-${i}`} role="radio" testID={`pick-${i}`} label={nameOf(id)} chosen={i === at} onPress={() => onPick(i)}><Round id={id} small={small} on={i === at} playing={i === at} /></Tap>)}</View>;
 }
+/** "Front thighs, glutes": the parts of the body a movement is for. */
+export const partsOf = (id: string) => { const m = movementById[id]; if (!m) return ''; const list = m.main.slice(0, 2).map((x) => muscles[x].short); return list.map((x, i) => (i ? x.toLowerCase() : x)).join(', '); };
+/** The movements of a workout with the parts they work. The lit one is on the stage, and the light slides to the next with the person. */
+export function Lit({ rows, at, onPick, testID }: { rows: readonly { key: string; id: string; right: string; /** All done. */ done?: boolean; /** Something to know first. */ care?: string | null }[]; at: number; onPick: (i: number) => void; testID?: string }) {
+  const styles = useStyles(), { calm, roomy } = useLook(), [spots, setSpots] = useState<Record<number, { y: number; h: number }>>({}), [top] = useState(() => new Animated.Value(0)), [high] = useState(() => new Animated.Value(0)), now = spots[at], ready = useRef(false);
+  useEffect(() => {
+    if (!now) return undefined; if (!ready.current || calm) { ready.current = true; top.setValue(now.y); high.setValue(now.h); return undefined; }
+    const go = { duration: k.moves, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }, run = Animated.parallel([Animated.timing(top, { toValue: now.y, ...go }), Animated.timing(high, { toValue: now.h, ...go })]); run.start(); return () => run.stop();
+  }, [calm, high, now, top]);
+  return <View testID={testID} accessibilityRole="radiogroup" style={styles.lits}>
+    {now ? <Animated.View pointerEvents="none" style={[styles.lit, { top, height: high }]} /> : null}
+    {rows.map((m, i) => { const on = i === at; return <View key={m.key} onLayout={(e) => { const { y, height: h } = e.nativeEvent.layout; setSpots((was) => (was[i]?.y === y && was[i]?.h === h ? was : { ...was, [i]: { y, h } })); }}>
+      <Tap role="radio" testID={`show-${i}`} chosen={on} label={`${nameOf(m.id)}. ${partsOf(m.id)}. ${m.right}${m.care ? `. ${m.care}` : ''}${m.done ? '. Done' : ''}`} hint="Shows it above" onPress={() => onPick(i)} style={[styles.litRow, roomy && styles.litTall]}>
+        <View style={styles.litWords}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone={on ? 'action' : 'soft'}>{partsOf(m.id)}</Txt>{m.care ? <Txt role="meta" tone="care">{m.care}</Txt> : null}</View>
+        <View style={styles.litEnd}><Txt role="meta" digits tone={on ? 'ink' : 'soft'} style={roomy ? undefined : styles.right}>{roomy ? m.right : m.right.replace(', ', '\n')}</Txt>{m.done ? <Icon name="circle-check" tone="action" box={size.iconSmall} /> : null}</View>
+      </Tap></View>; })}
+  </View>;
+}
 /** "3 × 10, 25 lb" from what is planned or done, in as few words as stay clear. */
 export function brief(m: PlannedMove | DoneMove, units: 'lb' | 'kg'): string {
   const range = (list: number[]) => { const lo = Math.min(...list), hi = Math.max(...list); return lo === hi ? `${lo}` : `${lo}–${hi}`; }, secs = m.sets[0]?.secs !== undefined, loads = m.sets.map((x) => x.load ?? 0).filter(Boolean);
@@ -77,6 +96,7 @@ const useStyles = makeStyles(({ c, roomy, short }) => ({
   dots: { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingHorizontal: space.s2 }, set: { ...sizes.set, backgroundColor: c.panel }, setDone: { backgroundColor: c.action }, setNow: { ...sizes.setNow, backgroundColor: c.ink }, dash: { flex: 1, height: space.s2, backgroundColor: c.panel, marginHorizontal: space.s2 },
   round: { alignItems: 'center', justifyContent: 'flex-end' }, spot: { position: 'absolute', bottom: 0 }, spotOn: { ...sizes.ring, borderColor: c.action },
   picks: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -space.s4 }, picksWrap: { flexWrap: 'wrap', justifyContent: 'flex-start', gap: space.s4 },
+  lits: { marginHorizontal: -space.s12 }, lit: { position: 'absolute', left: 0, right: 0, ...sizes.lit, backgroundColor: c.chosen }, litRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s12, paddingVertical: space.s8, ...sizes.moveRow }, litTall: { flexDirection: 'column', alignItems: 'flex-start', gap: space.s4 }, litWords: roomy ? {} : { flex: 1, minWidth: 0 }, litEnd: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, right: { textAlign: 'right' as const },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, ...sizes.row }, rowShort: sizes.rowSmall,
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s16 }, setOne: { alignItems: 'center', gap: space.s4 }, setWide: { flexDirection: 'row', gap: space.s12 }, chip: { ...sizes.chip, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center' }, chipNow: { backgroundColor: c.action },
   numbers: { flexDirection: 'row', justifyContent: 'space-between' }, number: { alignItems: 'center', flexGrow: 1 }, numberWide: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 },

@@ -26,9 +26,11 @@ export type MatProps = {
   /** Where in the movement to be, for a count that leads. */ phase?: number;
   /** The person waits in a small square here, and the words take their place. */ small?: { x: number; y: number; side: number } | null; onSmall?: () => void;
   /** A tap on the large person. */ onTap?: () => void;
+  /** Follows each repetition, for `useRounds`. */ beat?: Animated.Value; /** Moves the person aside, as a share of the width, to leave room for words. */ shift?: number;
+  /** A ring around the person, from 0 to 1. */ ring?: number; /** The page brings its own curve. */ bare?: boolean; /** Words that stand where the hint would. */ quiet?: boolean; /** Keeps the person above something at the foot. */ low?: number; /** Keeps the muscle names below something at the top. */ head?: number;
   controls?: boolean; /** Keeps the buttons and names clear of something at the foot. */ foot?: number; children?: ReactNode; testID?: string; label?: string;
 };
-export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, small, onSmall, onTap, controls = true, foot = 0, children, testID = 'mat', label }: MatProps) {
+export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, small, onSmall, onTap, controls: asked = true, foot = 0, children, testID = 'mat', label, beat, shift = 0, ring, bare, quiet, low = 0, head }: MatProps) {
   const { c, calm, width: w, roomy } = useLook(), styles = useStyles(), showing = useShowing(), item = movementById[id] ?? movementById['calf-raise'];
   const [choice, setChoice] = useState<boolean | null>(null), playing = pose === 'plays' && (choice ?? !calm) && showing && !held, [hint, setHint] = useState(!told), [focus, setFocus] = useState<Muscle | null>(null);
   const turned = useCallback(() => { told = true; setHint(false); }, []), { turn, handlers, onPressIn, wasDrag, nudge, stop } = useTurn(calm, turned), spots: Spots = useRef(null), pick = useRef<((x: number, y: number) => Muscle | null) | null>(null);
@@ -37,26 +39,26 @@ export function Mat({ id, h, top = 0, tags, warm, pose = 'plays', held, phase, s
   const list = useMemo(() => [item.main[0], item.main[1] ?? item.also[0]].filter(Boolean) as Muscle[], [item]);
 
   // The person's own box, and how it goes into the square.
-  const high = Math.max(1, h - top - k.curve * 0.55), isSmall = !!small, [at] = useState(() => new Animated.Value(isSmall ? 1 : 0)), spot = useRef(small); if (small) spot.current = small;
+  const high = Math.max(1, h - top - k.curve * 0.55 - low), controls = asked && high > k.controlsNeed, isSmall = !!small, [at] = useState(() => new Animated.Value(isSmall ? 1 : 0)), spot = useRef(small); if (small) spot.current = small;
   useEffect(() => { if (isSmall) turn.set(0); const run = Animated.timing(at, { toValue: isSmall ? 1 : 0, duration: calm ? 1 : k.moves, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [at, calm, isSmall, turn]);
   const go = (to: number, from = 0) => at.interpolate({ inputRange: [0, 1], outputRange: [from, to] }), box = spot.current, move = box ? { transform: [{ translateX: go(box.x + box.side / 2 - w / 2) }, { translateY: go(box.y + box.side / 2 - top - high / 2) }, { scale: go(Math.min(box.side / high, (box.side * 1.18) / w), 1) }] } : null;
-  const radius = Math.min(w * k.discWide, high * k.disc);
+  const radius = Math.min(w * k.discWide, high * k.disc), aside = w * shift;
   return <View testID={testID} style={[styles.stage, { height: h }]}>
-    <Ground w={w} h={h} disc={{ x: w / 2, y: top + high * 0.5, r: radius }} at={at} />
-    {box ? <Animated.View pointerEvents="none" style={[styles.square, lift.low, { left: box.x, top: box.y, width: box.side, height: box.side, opacity: at }]} /> : null}
-    <Animated.View style={[styles.person, { top, height: high }, move]} pointerEvents={isSmall ? 'none' : 'auto'} {...(isSmall ? null : handlers)}>
-      <Mover item={item} hero playing={playing} phase={phase ?? (pose === 'stands' ? 0 : undefined)} turn={turn} warm={(warm || tags) && !isSmall ? 1 : 0} heat={working} focus={focus} spots={spots} pick={pick} label={label ?? `${nameOf(item.id)}, shown by a person`} />
+    <Ground w={w} h={h} disc={{ x: w / 2 + aside, y: top + high * 0.5, r: radius }} at={at} ring={ring} />
+    {box ? <Animated.View pointerEvents="none" style={[styles.square, { left: box.x, top: box.y, width: box.side, height: box.side, opacity: at }]} /> : null}
+    <Animated.View style={[styles.person, { top, height: high, left: aside, right: -aside }, move]} pointerEvents={isSmall ? 'none' : 'auto'} {...(isSmall ? null : handlers)}>
+      <Mover item={item} hero playing={playing} phase={phase ?? (pose === 'stands' ? 0 : undefined)} turn={turn} warm={(warm || tags) && !isSmall ? 1 : 0} heat={working} focus={focus} spots={spots} pick={pick} beat={beat} label={label ?? `${nameOf(item.id)}, shown by a person`} />
       {isSmall ? null : <Pressable accessible={false} testID="mat-tap" style={StyleSheet.absoluteFill} onPressIn={onPressIn} onPress={(e) => { if (wasDrag(e)) return; const hit = tags ? pick.current?.(...spotOf(e)) ?? null : null; if (hit && list.includes(hit)) setFocus(focus === hit ? null : hit); else if (focus) setFocus(null); else onTap?.(); }} />}
-      {tags && !isSmall && !roomy ? <MuscleNames spots={spots} list={list} w={w} h={high} foot={foot} focus={focus} onFocus={setFocus} /> : null}
+      {tags && !isSmall && !roomy && high > k.tagsNeed ? <MuscleNames spots={spots} list={list} w={w} h={high} head={head} foot={foot + (controls ? k.tagGap : 0)} focus={focus} onFocus={setFocus} /> : null}
     </Animated.View>
     {box && isSmall ? <Tap testID="person" label={`Show ${nameOf(item.id)} large`} onPress={onSmall} style={[styles.squareTap, { left: box.x, top: box.y, width: box.side, height: box.side }]}><View /></Tap> : null}
     {children ? <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View> : null}
-    {hint && !isSmall && !roomy && controls ? <View pointerEvents="none" style={[styles.hint, { bottom: k.curve + space.s12 + foot }]}><Txt role="caption">Drag to turn</Txt></View> : null}
+    {hint && !isSmall && !roomy && controls && !quiet ? <View pointerEvents="none" style={[styles.hint, { bottom: k.curve + space.s12 + foot }]}><Txt role="caption">Drag to turn</Txt></View> : null}
     {controls && !isSmall ? <View pointerEvents="box-none" style={[styles.controls, { bottom: k.curve + space.s8 + foot }]}>
       <Glass icon="turn" label="Turn the person" testID="mat-turn" onPress={() => { turned(); nudge(); }} />
       {pose === 'plays' && phase === undefined ? <Glass icon={playing ? 'pause' : 'play'} label={playing ? 'Hold the person still' : 'Play the movement'} testID="mat-play" onPress={() => setChoice(!(choice ?? !calm))} /> : null}
     </View> : null}
-    <Curve />
+    {bare ? null : <Curve />}
   </View>;
 }
 /** A light round button that stands on the stage. */
@@ -70,11 +72,11 @@ export function Curve() {
   return <View pointerEvents="none" style={styles.curve}><Svg width="100%" height={k.curve + 1} viewBox="0 0 400 27" preserveAspectRatio="none"><Path d="M0 20C92 3 178 0 262 7C322 12 364 15 400 10V27H0Z" fill={c.page} /></Svg></View>;
 }
 /** Aqua into pale green, with a plain round shape behind the person. Nothing in it is a picture of anything. */
-export function Ground({ w, h, disc, at }: { w: number; h: number; disc?: { x: number; y: number; r: number }; at?: Animated.Value }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, ''), styles = useStyles(), { palette, c } = useLook(), plain = palette !== 'day';
+export function Ground({ w, h, disc, at, ring }: { w: number; h: number; disc?: { x: number; y: number; r: number }; at?: Animated.Value; ring?: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, ''), styles = useStyles(), { palette, c } = useLook(), plain = palette !== 'day', round = 2 * Math.PI * (disc?.r ?? 0);
   return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
     <Svg width={w} height={h} style={StyleSheet.absoluteFill}><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={plain ? c.stage : wash.aquaDeep} /><Stop offset="1" stopColor={plain ? c.stage : wash.leaf} /></LinearGradient></Defs><Rect width={w} height={h} fill={`url(#${id})`} /></Svg>
-    {disc ? <Animated.View style={[styles.disc, at && { opacity: at.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}><Svg width={w} height={h}><Circle cx={disc.x} cy={disc.y} r={disc.r} fill={c.panel} fillOpacity={0.62} /></Svg></Animated.View> : null}
+    {disc ? <Animated.View style={[styles.disc, at && { opacity: at.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}><Svg width={w} height={h}><Circle cx={disc.x} cy={disc.y} r={disc.r} fill={c.panel} fillOpacity={0.62} />{ring === undefined ? null : <><Circle cx={disc.x} cy={disc.y} r={disc.r} fill="none" stroke={c.panel} strokeWidth={k.ring} /><Circle cx={disc.x} cy={disc.y} r={disc.r} fill="none" stroke={c.action} strokeWidth={k.ring} strokeLinecap="round" strokeDasharray={`${round * Math.max(0.001, ring)} ${round}`} transform={`rotate(-90 ${disc.x} ${disc.y})`} /></>}</Svg></Animated.View> : null}
   </View>;
 }
 
