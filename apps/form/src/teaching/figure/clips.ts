@@ -1,10 +1,11 @@
 // The lesson movements as clips the shared 3D person can play. Each lesson keeps one person from start to end.
 import type { MovementItem, Muscle } from '../../movements/contract';
+import { movementById } from '../../movements/data/movements';
 import type { Clip, Pose } from '../../movements/figure/athlete/contract';
 import { clipFor, clips, stillPhase, swaps, turnLimits } from '../../movements/figure/clips';
 import { chairs, counters, handsOn, walls } from '../../movements/figure/body/setup';
 import { ease, hipHinge, mix, type Side } from '../../movements/figure/poses';
-import { armsUp, calfStretch, footLift, growTall, heelRaise, hipTurn, kneeLift, kneeToWall, sideHold, squatHeld, squatting, standShifted, weightOver } from './poses';
+import { armsUp, calfStretch, footLift, growTall, heelRaise, hingeHeld, hipTurn, kneeLift, kneeToWall, sideWall, squatHeld, squatting, standShifted, wallSlide, weightOver } from './poses';
 
 /** One of the six people of the library. The shared cast picks by the length of a name it doesn't know, so a name is made to fit. */
 export type Who = 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
@@ -33,12 +34,14 @@ const made = {
   'hip-turn': both('c', 'Lower leg swinging out while sitting', 7200, 76, 2.0, [-0.05, 0.74, 0], ['glutes'], (t, side) => hipTurn(t, side)),
   'hip-lift': both('c', 'One knee coming up beside a counter', 7000, 58, 2.06, [0.02, 0.87, -0.05], ['glutes'], (t, side) => kneeLift(t, side)),
   'hip-stand': one('c', 'Standing up from a chair', 5000, 22, 2.04, [-0.06, 0.86, 0], ['glutes', 'front-thighs'], (t) => standShifted(t)),
+  'hip-held': one('c', 'Hips going back, both hands on a counter', 5000, 20, 2.1, [0.08, 0.86, 0], ['glutes', 'back-thighs'], (t) => hingeHeld(t)),
   // The squat
   'squat-front': one('d', 'Squat seen from the front', 4400, 76, 2.06, [0.02, 0.86, 0], ['front-thighs', 'glutes'], (t) => squatting(t)),
   'squat-in': one('d', 'Squat with knees drifting in', 4400, 76, 2.06, [0.02, 0.86, 0], ['front-thighs', 'glutes'], (t) => squatting(t, { inward: true })),
   'squat-side': one('d', 'Squat seen from the side', 4400, 14, 2.06, [0.02, 0.86, 0], ['front-thighs', 'glutes'], (t) => squatting(t)),
   'squat-half': one('d', 'Squat to a comfortable depth', 3800, 14, 2.06, [0.02, 0.86, 0], ['front-thighs', 'glutes'], (t) => squatting(t * 0.55)),
   'squat-chair': one('d', 'Sitting down to a chair and standing up', 5000, 24, 2.04, [-0.06, 0.86, 0], ['front-thighs', 'glutes'], (t) => standShifted(1 - t)),
+  'squat-small': one('d', 'Small knee bends with both hands on a counter', 4200, 22, 2.1, [0.12, 0.88, 0], ['front-thighs', 'glutes'], (t) => squatHeld(t * 0.5)),
   'squat-held': one('d', 'Small squat with both hands on a counter', 4600, 22, 2.1, [0.12, 0.88, 0], ['front-thighs', 'glutes'], (t) => squatHeld(t)),
   // Lining up
   'line-tall': one('b', 'Standing easily, then a little taller', 5200, 18, 2.06, [0.02, 0.9, 0], ['middle'], (t) => growTall(t)),
@@ -56,21 +59,22 @@ const made = {
   // The shorter ones
   'arms-up': one('a', 'Arms floating up, back to a wall', 5200, 26, 2.5, [0.06, 1.06, 0], ['shoulders'], (t) => armsUp(t)),
   'arms-up-left': one('a', 'One arm stopping sooner', 5200, 62, 2.5, [0.06, 1.06, 0], ['shoulders'], (t) => armsUp(t, 0.82)),
+  'arms-slide': one('a', 'Forearms sliding up a wall', 5600, -32, 2.3, [0.06, 1.02, 0], ['shoulders', 'upper-back'], (t) => wallSlide(t)),
+  'side-wall': one('b', 'Leaning on one forearm against a wall', 6400, 84, 2.1, [0, 0.88, -0.28], ['middle'], (t) => sideWall(t)),
   'one-leg': both('c', 'Standing on one leg beside a counter', 9000, 58, 2.06, [0.02, 0.87, -0.05], ['glutes', 'calves'], (t, side) => kneeLift(t, side, 40)),
-  'side-hold': one('b', 'Holding a long line on one forearm', 5600, 0, 1.9, [-0.06, 0.34, 0], ['middle'], (t) => sideHold(t)),
 } satisfies Record<string, Made>;
 export type TeachClip = keyof typeof made;
 /** A lesson movement, or one from the library by its id. */
 export type Show = TeachClip | 'push-up' | 'wall-push-up' | 'incline-push-up' | 'knee-push-up' | 'goblet-squat' | 'overhead-press' | 'calf-raise' | 'dumbbell-hinge';
 
 const ids = Object.fromEntries(Object.entries(made).map(([name, m]) => [name, idOf(name, m.who)])) as Record<TeachClip, string>;
-const at: Record<'wall' | 'chair' | 'counter', readonly TeachClip[]> = { wall: ['ankle-wall', 'ankle-stiff', 'calf-stretch', 'arms-up', 'arms-up-left'], chair: ['hip-turn', 'hip-stand', 'squat-chair', 'side-shift', 'side-even'], counter: ['line-held', 'hip-lift', 'one-leg', 'squat-held', 'side-heels', 'side-heels-even', 'side-foot', 'side-weight'] };
+const at: Record<'wall' | 'chair' | 'counter', readonly TeachClip[]> = { wall: ['ankle-wall', 'ankle-stiff', 'calf-stretch', 'arms-up', 'arms-up-left', 'arms-slide', 'side-wall'], chair: ['hip-turn', 'hip-stand', 'squat-chair', 'side-shift', 'side-even'], counter: ['line-held', 'squat-small', 'hip-held', 'hip-lift', 'one-leg', 'squat-held', 'side-heels', 'side-heels-even', 'side-foot', 'side-weight'] };
 let ready = false;
 /** Runs once, before the first lesson. The shared person can then play these like any other movement. */
 export function keepTeachClips() {
   if (ready) return; ready = true;
   for (const [name, clip] of Object.entries(made)) { const id = ids[name as TeachClip]; clips[id] = clip; stillPhase[id] = (clip as Made).both ? 0.25 : 0.47; if ((clip as Made).both) swaps.add(id); }
-  for (const n of at.wall) { walls.add(ids[n]); turnLimits[ids[n]] = n.startsWith('arms') ? [-30, 130] : [-160, 15]; if (!n.startsWith('arms')) handsOn.set(ids[n], 'wall'); }
+  for (const n of at.wall) { walls.add(ids[n]); turnLimits[ids[n]] = n === 'side-wall' ? [-70, 70] : n === 'arms-slide' ? [-120, 50] : n.startsWith('arms') ? [-30, 130] : [-160, 15]; if (!n.startsWith('arms') && n !== 'side-wall') handsOn.set(ids[n], 'wall'); }
   for (const n of at.chair) chairs.add(ids[n]); for (const n of at.counter) { counters.add(ids[n]); if (n !== 'hip-lift' && n !== 'one-leg') handsOn.set(ids[n], 'floor'); }
 }
 const isTeach = (x: Show): x is TeachClip => x in made;
@@ -79,6 +83,6 @@ export const clipOf = (x: Show): Clip => (isTeach(x) ? made[x] : clipFor(x));
 export const showsBoth = (x: Show) => isTeach(x) && !!(made[x] as Made).both;
 export const sayShow = (x: Show, name?: string) => (isTeach(x) ? made[x].name : name ?? x);
 /** What the shared person needs to know about a movement. */
-export const itemOf = (x: Show): MovementItem => { const m = isTeach(x) ? made[x] : { name: x, main: [] as Muscle[], also: [] as Muscle[] }; return { id: clipIdOf(x), name: m.name, family: 'legs', everyday: '', level: 1, gear: [], main: m.main, also: m.also, steady: [], steps: [], cues: [], care: '', loadLabel: '', start: { sets: 1 }, words: [] }; };
+export const itemOf = (x: Show): MovementItem => { const known = isTeach(x) ? undefined : movementById[x]; if (known) return known; const m = isTeach(x) ? made[x] : { name: x, main: [] as Muscle[], also: [] as Muscle[] }; return { id: clipIdOf(x), name: m.name, family: 'legs', everyday: '', level: 1, gear: [], main: m.main, also: m.also, steady: [], steps: [], cues: [], care: '', loadLabel: '', start: { sets: 1 }, words: [] }; };
 export { mix };
 export const madeClips = Object.keys(made) as TeachClip[];

@@ -9,13 +9,13 @@ export type Beat = { show: Show; marks?: readonly Mark[]; face?: number; near?: 
 export type Pair = { ask: string; a: Beat & { word: string }; b: Beat & { word: string } };
 /** A joint someone can move with a finger, and how to say where it is. */
 export type Pull = { show: Show; at: Joint; side?: Side; word: string; low: string; mid: string; high: string; marks?: readonly Mark[]; face?: number };
-export type Answer = { id: string; label: string; /** The step of the lesson that speaks to this answer. */ step?: 0 | 1 | 2 };
+export type Answer = { id: string; label: string; /** The step of the lesson that speaks to this answer. */ step?: number };
 export type Lesson = Words & {
   id: LessonId; group: 'Ankles' | 'Hips' | 'Left and right' | 'Doing it well' | 'Line-up' | 'Shoulders' | 'Balance';
-  main: Beat; beats: readonly [Beat, Beat, Beat]; tryIt: Beat; gentler?: Beat; pair?: Pair; pull?: Pull;
+  main: Beat; /** One for each step, in the same order. */ beats: readonly Beat[]; tryIt: Beat; gentler?: Beat; pair?: Pair; pull?: Pull;
   /** Asked before the lesson, when it starts with your own guess. */ guess: { ask: string; answers: readonly string[] };
   /** Asked after trying it. `hurt` and `skip` are always offered as well. */ noticed: { ask: string; answers: readonly Answer[]; /** Asked for the right, then the left. */ sides?: boolean };
-  /** Movements in the library this helps with. */ moves: readonly string[]; /** One short look-for during a set. Empty when the lesson has none. */ cue?: string;
+  /** Movements in the library this helps with. */ moves: readonly string[]; /** The stop line can tell someone to skip it, so it comes before the movement is shown. */ stopFirst?: boolean; /** One short look-for during a set. Empty when the lesson has none. */ cue?: string;
 };
 const level: readonly Answer[] = [{ id: 'right', label: 'Right' }, { id: 'left', label: 'Left' }, { id: 'same', label: 'About the same' }];
 const shinOverFoot: Mark = { kind: 'bend', at: 'ankle', good: true }, hipSpot: Mark = { kind: 'spot', at: 'hip', good: true };
@@ -44,12 +44,12 @@ const shown: Record<LessonId, Shown> = {
     noticed: { ask: 'Which side turned more easily?', answers: level }, moves: [...hinges, 'glute-bridge', 'side-leg-lift', 'bodyweight-squat'], cue: 'Hips go back first',
   },
   'good-form': {
-    group: 'Doing it well', main: { show: 'squat-half' }, beats: [{ show: 'squat-half' }, { show: 'squat-side' }, { show: 'squat-front' }], tryIt: { show: 'squat-chair' },
-    pair: { ask: 'Same movement, two amounts', a: { show: 'squat-half', word: 'Smaller' }, b: { show: 'squat-side', word: 'Deeper' } }, guess: { ask: 'Does good form look the same on everyone?', answers: ['Yes', 'No', 'Not sure'] },
-    noticed: { ask: 'Could you slow it down and stop where you chose?', answers: [{ id: 'yes', label: 'Yes' }, { id: 'most', label: 'Most of the time' }, { id: 'no', label: 'Not yet' }] }, moves: [],
+    group: 'Doing it well', main: { show: 'squat-small' }, beats: [{ show: 'squat-small' }, { show: 'squat-half' }, { show: 'squat-small' }, { show: 'squat-front' }], tryIt: { show: 'squat-small' }, gentler: { show: 'squat-chair' },
+    pair: { ask: 'Same movement, two depths', a: { show: 'squat-half', word: 'Smaller' }, b: { show: 'squat-side', word: 'Deeper' } }, guess: { ask: 'Does good form look the same on everyone?', answers: ['Yes', 'No', 'Not sure'] },
+    noticed: { ask: 'Did the third feel as smooth as the first?', answers: [{ id: 'yes', label: 'Yes', step: 1 }, { id: 'almost', label: 'Almost', step: 2 }, { id: 'no', label: 'Not yet', step: 2 }] }, moves: [], cue: 'Same pace every time',
   },
   squat: {
-    group: 'Doing it well', main: { show: 'squat-side', warm: true }, beats: [{ show: 'squat-held' }, { show: 'squat-front', marks: [{ kind: 'line', through: ['knee', 'toe'], good: true, side: 'right' }, { kind: 'line', through: ['knee', 'toe'], good: true, side: 'left' }] }, { show: 'squat-half', marks: [{ kind: 'spot', at: 'heel', good: true, word: 'Heels down' }] }], tryIt: { show: 'squat-held' }, gentler: { show: 'squat-chair' },
+    group: 'Doing it well', main: { show: 'squat-side' }, beats: [{ show: 'squat-held' }, { show: 'squat-front', marks: [{ kind: 'line', through: ['knee', 'toe'], good: true, side: 'right' }, { kind: 'line', through: ['knee', 'toe'], good: true, side: 'left' }] }, { show: 'squat-half', marks: [{ kind: 'spot', at: 'heel', good: true, word: 'Heels down' }] }], tryIt: { show: 'squat-held' }, gentler: { show: 'squat-chair' },
     pair: { ask: 'Two good squats', a: { show: 'squat-half', word: 'Smaller' }, b: { show: 'squat-side', word: 'Deeper' } },
     pull: { show: 'squat-side', at: 'pelvis', word: 'Send the hips back and down', low: 'Standing', mid: 'A small squat', high: 'A deeper squat', marks: [{ kind: 'spot', at: 'heel', good: true }] },
     guess: { ask: 'Which goes first, your hips or your knees?', answers: ['Hips', 'Knees', 'Together'] },
@@ -67,18 +67,31 @@ const shown: Record<LessonId, Shown> = {
     guess: { ask: 'Which would you want to know about?', answers: ['A gap you’ve always had', 'A gap that’s new', 'Both the same'] }, noticed: { ask: 'Which side felt easier?', answers: level }, moves: ['single-leg-sit', 'step-up', 'split-squat', 'supported-row'], cue: 'Same work on both sides',
   },
   hinge: {
-    group: 'Doing it well', main: { show: 'hip-bend', marks: [hipSpot] }, beats: [{ show: 'hip-bend', marks: [hipSpot] }, { show: 'dumbbell-hinge' }, { show: 'hip-bend' }], tryIt: { show: 'hip-bend' }, pull: { show: 'hip-bend', at: 'pelvis', word: 'Send the hips back', low: 'Standing', mid: 'The hips go back', high: 'The chest has followed' },
-    guess: { ask: 'Picking something up, what bends most?', answers: ['Hips', 'Knees', 'Back'] }, noticed: { ask: 'Where did you feel it?', answers: [{ id: 'legs', label: 'Backs of my legs' }, { id: 'hips', label: 'Hips' }, { id: 'none', label: 'Not much' }] }, moves: hinges, cue: 'Hips go back first',
+    group: 'Doing it well', main: { show: 'hip-bend', marks: [hipSpot] }, beats: [{ show: 'hip-bend', marks: [hipSpot] }, { show: 'hip-held' }, { show: 'dumbbell-hinge' }], tryIt: { show: 'hip-held', marks: [hipSpot] }, gentler: { show: 'hip-stand' }, pull: { show: 'hip-bend', at: 'pelvis', word: 'Send the hips back', low: 'Standing', mid: 'The hips go back', high: 'The chest has followed', marks: [hipSpot] },
+    guess: { ask: 'Picking something up, what bends most?', answers: ['Hips', 'Knees', 'Back'] }, noticed: { ask: 'Did your hips go back more than down?', answers: [{ id: 'yes', label: 'Yes', step: 0 }, { id: 'down', label: 'More down', step: 0 }, { id: 'unsure', label: 'Not sure', step: 1 }] }, moves: hinges, cue: 'Hips go back first',
   },
   lineup: {
     group: 'Line-up', main: { show: 'line-tall', marks: [{ kind: 'line', through: ['head', 'shoulder', 'hip', 'ankle'], good: true }] }, beats: [{ show: 'line-tall', marks: [{ kind: 'line', through: ['shoulder', 'hip', 'ankle'], good: true }] }, { show: 'line-side' }, { show: 'line-front', marks: [{ kind: 'line', through: ['hip', 'knee', 'toe'], good: true }] }], tryIt: { show: 'line-held' },
     pair: { ask: 'From two sides', a: { show: 'line-front', word: 'Front' }, b: { show: 'line-side', word: 'Side' } }, pull: { show: 'line-tall', at: 'head', word: 'Draw the head up', low: 'Standing easily', mid: 'A little taller', high: 'Tall' },
     guess: { ask: 'Is there one right way to stand?', answers: ['Yes', 'No', 'Not sure'] }, noticed: { ask: 'How much could you change it?', answers: [{ id: 'lot', label: 'A lot' }, { id: 'little', label: 'A little' }, { id: 'none', label: 'Not much' }] }, moves: ['overhead-press', 'goblet-squat'], cue: 'Knees point where your toes point',
   },
-  balance: { group: 'Balance', main: { show: 'one-leg' }, beats: [{ show: 'one-leg' }, { show: 'side-weight' }, { show: 'side-foot' }], tryIt: { show: 'one-leg' }, guess: { ask: 'Could you stand on one leg for ten seconds?', answers: ['Yes', 'No', 'Not sure'] }, noticed: { ask: 'Which side felt steadier?', answers: level }, moves: ['single-leg-calf-raise', 'standing-march', 'split-squat', 'single-leg-deadlift'], cue: 'Eyes on one spot' },
-  shoulders: { group: 'Shoulders', main: { show: 'arms-up' }, beats: [{ show: 'arms-up' }, { show: 'arms-up-left' }, { show: 'overhead-press' }], tryIt: { show: 'arms-up' }, guess: { ask: 'Could both thumbs reach a wall behind you?', answers: ['Yes', 'No', 'Not sure'] }, noticed: { ask: 'How far did your arms go?', sides: true, answers: [{ id: 'all', label: 'To the wall' }, { id: 'close', label: 'Close' }, { id: 'far', label: 'Not close' }] }, moves: ['overhead-press', 'side-raise'], cue: 'Stop where it stays easy' },
-  pushup: { group: 'Doing it well', main: { show: 'incline-push-up', warm: true }, beats: [{ show: 'wall-push-up' }, { show: 'incline-push-up' }, { show: 'push-up' }], tryIt: { show: 'incline-push-up' }, gentler: { show: 'wall-push-up' }, guess: { ask: 'Is a push-up at a counter a real push-up?', answers: ['Yes', 'No', 'Not sure'] }, noticed: { ask: 'Could you keep one straight line?', answers: [{ id: 'yes', label: 'Yes' }, { id: 'most', label: 'Most of the time' }, { id: 'no', label: 'Not yet' }] }, moves: ['incline-push-up', 'wall-push-up', 'knee-push-up', 'push-up'], cue: 'One line from head to heels' },
-  'side-hold': { group: 'Doing it well', main: { show: 'side-hold' }, beats: [{ show: 'side-hold' }, { show: 'side-hold' }, { show: 'side-hold' }], tryIt: { show: 'side-hold' }, guess: { ask: 'Which muscles hold you up on your side?', answers: ['Waist', 'Arms', 'Legs'] }, noticed: { ask: 'Which side felt easier?', answers: level }, moves: ['suitcase-carry', 'forearm-plank', 'side-leg-lift'] },
+  balance: {
+    group: 'Balance', main: { show: 'side-foot' }, beats: [{ show: 'side-weight' }, { show: 'side-weight' }, { show: 'side-foot', marks: [{ kind: 'spot', at: 'ankle', good: true }] }, { show: 'one-leg' }], tryIt: { show: 'side-foot' }, gentler: { show: 'side-weight' }, pull: { show: 'side-foot', at: 'ankle', word: 'Lift the foot', low: 'Both feet down', mid: 'Weight moves to the other side', high: 'One foot holds you' },
+    guess: { ask: 'Can balance be practiced?', answers: ['Yes', 'No', 'Not sure'] }, noticed: { ask: 'Could you feel your ankle making small movements?', answers: [{ id: 'yes', label: 'Yes', step: 2 }, { id: 'little', label: 'A little', step: 2 }, { id: 'no', label: 'No', step: 3 }] }, moves: ['single-leg-calf-raise', 'standing-march', 'split-squat', 'single-leg-deadlift'], cue: 'Look at one still spot', stopFirst: true,
+  },
+  shoulders: {
+    group: 'Shoulders', main: { show: 'arms-slide' }, beats: [{ show: 'arms-up' }, { show: 'arms-slide' }, { show: 'overhead-press' }], tryIt: { show: 'arms-slide' }, gentler: { show: 'arms-up' },
+    guess: { ask: 'When you reach up, what moves?', answers: ['Arm', 'Shoulder blade', 'Both'] }, noticed: { ask: 'Could you feel your shoulder blades move?', answers: [{ id: 'yes', label: 'Yes', step: 1 }, { id: 'little', label: 'A little', step: 1 }, { id: 'no', label: 'Not yet', step: 1 }] }, moves: ['overhead-press', 'side-raise'], cue: 'Go as high as feels comfortable',
+  },
+  pushup: {
+    group: 'Doing it well', main: { show: 'wall-push-up' }, beats: [{ show: 'wall-push-up' }, { show: 'wall-push-up', marks: [{ kind: 'line', through: ['shoulder', 'hip', 'ankle'], good: true }] }, { show: 'wall-push-up' }, { show: 'incline-push-up' }], tryIt: { show: 'wall-push-up' },
+    pair: { ask: 'The same push, two heights', a: { show: 'wall-push-up', word: 'At a wall' }, b: { show: 'incline-push-up', word: 'Lower' } }, guess: { ask: 'Which is easier, hands high or hands low?', answers: ['High', 'Low', 'The same'] },
+    noticed: { ask: 'Did your head and hips arrive together?', answers: [{ id: 'yes', label: 'Yes', step: 1 }, { id: 'most', label: 'Most of the time', step: 1 }, { id: 'no', label: 'Not yet', step: 1 }] }, moves: ['incline-push-up', 'wall-push-up', 'knee-push-up', 'push-up'], cue: 'Head and hips move together',
+  },
+  'side-hold': {
+    group: 'Doing it well', main: { show: 'side-wall' }, beats: [{ show: 'side-wall' }, { show: 'side-wall' }, { show: 'side-wall', face: -30 }], tryIt: { show: 'side-wall' }, guess: { ask: 'Leaning on one arm, what tires first?', answers: ['Arm', 'Waist', 'Hip'] },
+    noticed: { ask: 'What tired first?', answers: [{ id: 'arm', label: 'Arm', step: 2 }, { id: 'waist', label: 'Waist', step: 1 }, { id: 'hip', label: 'Hip', step: 1 }, { id: 'none', label: 'Nothing' }] }, moves: ['suitcase-carry', 'forearm-plank', 'side-leg-lift'], stopFirst: true,
+  },
 };
 export const lessons = (Object.keys(words) as LessonId[]).map((id): Lesson => ({ ...words[id], ...shown[id], id })).sort((a, b) => a.order - b.order);
 export const lessonOf = (id: string | undefined): Lesson => lessons.find((x) => x.id === id) ?? lessons.find((x) => x.id === 'ankles')!;

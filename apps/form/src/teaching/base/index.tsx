@@ -20,5 +20,5 @@ export function teach({ name, line, Panel, screens, standIns = [] }: { name: str
   };
   // Learn, in More, is where past lessons live.
   if (screens.lessons) all.learn = { ...screens.lessons, tab: 'more' };
-  return { name, line, Frame: makeFrame(Panel), screens: all, before: open.before, shares: true, standIns: ['check-result', ...standIns] };
+  return { name, line, Frame: makeFrame(Panel), screens: all, before: open.before, First: open.First, rich: true, shares: true, standIns: ['check-result', ...standIns] };
 }
