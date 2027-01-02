@@ -60,7 +60,7 @@ export function furniture(id: string, box: Box): Shape {
     block(s, [cx, (top - 0.04 + floor) / 2, cz], [w - 0.03, top - 0.04 - floor, d - 0.03], 0.01, PAINT.frame);
     return s;
   }
-  if (id === 'sit-to-stand' || id === 'single-leg-sit') {
+  if (id === 'sit-to-stand' || id === 'single-leg-sit' || id === 'check-chair') {
     const x = w / 2 - 0.025, z = d / 2 - 0.025, high = top + 0.4;
     block(s, [cx, top - 0.02, cz + 0.01], [w, 0.04, d], 0.016, PAINT.wood);
     for (const a of [-1, 1]) {
