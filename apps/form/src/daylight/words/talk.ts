@@ -1,4 +1,6 @@
 // What someone says or types, turned into a change of the page in front of them. It answers from the shared facts and changes only them.
+import { answer, HURTS } from '../../whole/areas/people/coachTalk';
+import type { Place } from '../../whole/core/care';
 import { movements } from '../../movements/data/movements';
 import { addDays, dayIds, longDay, shortDate, TODAY, weekday } from '../../whole/core/dates';
 import { addMove, fewerNow, lastTime, lighterNow, moreRest, moveWorkout, nameOf, nextWorkout, removeMove, sayLoad, setDraft, skipMove, swapMove, swapNow, todays, workoutOn } from '../../whole/core/facts';
@@ -9,7 +11,7 @@ import { asked, type Question } from './question';
 import { capital, low, numberWord } from './say';
 
 export type Reply = {
-  text: string; change?: (f: Facts) => Facts; go?: [name: string, p?: Record<string, string>];
+  /** Shown in the line. Empty when the page it opens says it all. */ text: string; /** Stops the workout's clock first. */ hold?: boolean; change?: (f: Facts) => Facts; go?: [name: string, p?: Record<string, string>];
   /** A real choice: the words to show, and what they say when tapped. */ choices?: { text: string; say: string }[];
   /** What someone did, always listed as a log. */ log?: { id: string; date: string; sets: SetGoal[] };
 };
@@ -44,11 +46,33 @@ const live: Rule[] = [
     return { text: `Instead of ${low(nameOf(m.id))}:`, choices: near(f, m.id, have).slice(0, 3).map((x) => ({ text: low(nameOf(x)), say: `swap it for ${nameOf(x)}` })) };
   }],
 ];
+/** Where it hurts, when someone names it. */
+const SPOTS: readonly (readonly [RegExp, Place])[] = [[/lower back|\bback\b/, 'lower-back'], [/knee/, 'knee'], [/ankle|foot|feet/, 'ankle'], [/\bhips?\b/, 'hip'], [/shoulder/, 'shoulders'], [/neck/, 'neck'], [/elbow/, 'elbow'], [/wrist|\bhands?\b/, 'wrist'], [/shin/, 'shin'], [/cal(f|ves)/, 'calves'], [/glute/, 'glutes']];
+export function hurtAt(f: Facts, words: string): Record<string, string> {
+  const said = words.toLowerCase(), place = /upper back/.test(said) ? 'upper-back' : SPOTS.find(([x]) => x.test(said))?.[1], side = /\bleft\b/.test(said) ? 'left' : /\bright (knee|hip|shoulder|ankle|foot|elbow|wrist|hand|shin|calf)/.test(said) ? 'right' : '', m = f.live?.moves[f.live.at];
+  return { said: '1', ...(place ? { place } : null), ...(side ? { side } : null), ...(f.live ? { from: 'workout', id: m?.id ?? '' } : null) };
+}
+/** Safety comes before everything else, and shared Coach decides what it is, so the two never disagree. Each answer is a page that leads with what to do and a red way to get help. */
+function safety(f: Facts, words: string): Reply | null {
+  const { stop } = answer(f, words);
+  return stop === 'now' ? { text: '', go: ['get-help'], hold: true } : stop === 'see' || HURTS.test(words) || /\bach(e|es|ing)\b/i.test(words) ? { text: '', go: ['sore', hurtAt(f, words)] } : null;
+}
 const anywhere: Rule[] = [
-  [/chest pain|faint|dizzy|can.?t breathe|short of breath/, () => ({ text: 'Stop now and get help. In the US, call 911.', go: ['get-help'] })],
-  [/hurt|pain|\bsore\b|\bach(e|es|ing)\b/, (f): Reply => ({ text: 'Leave that alone for now. Say where it is, and Form works around it.', go: ['sore', f.live ? { from: 'workout', id: f.live.moves[f.live.at]?.id ?? '' } : undefined] })],
   [/not feeling|don.?t feel|unwell|sick/, () => ({ text: 'Missing a day costs you nothing.', go: ['unwell'] })],
   [/last time|last did|did i do/, (f, said, here) => { const at = f.live?.moves[f.live.at]?.id ?? workoutHere(f, here)?.moves[0]?.id, id = named(said, f.sessions.flatMap((s) => s.moves.map((m) => m.id))) ?? at, last = id ? lastTime(f, id) : null; return !id ? { text: 'Which movement?' } : last ? { text: nameOf(id), log: { id, date: last.date, sets: last.sets } } : { text: `You haven’t logged ${low(nameOf(id))} yet.` }; }],
+];
+/** The rest of the app, by what someone would call it. */
+const PARTS: readonly (readonly [RegExp, string])[] = [[/\blegs?\b|thigh/, 'legs'], [/\bhips?\b|glute/, 'hips'], [/chest/, 'chest'], [/\bback\b/, 'back'], [/\barms?\b|shoulder/, 'arms'], [/\bcore\b|stomach/, 'middle']];
+const places: Rule[] = [
+  [/a few (quick )?minutes|(something|a) (short|quick) (one|thing)?|at my desk|(next to|on|at) a chair/, () => ({ text: 'Here is something short.', go: ['snacks'] })],
+  [/check in|how .*goals?|\bgoals?\b|more easily/, (_f, said) => ({ text: '', go: [/check in/.test(said) ? 'check-in' : 'goals'] })],
+  [/sign (me )?out/, () => ({ text: '', go: ['sign-out'] })], [/delete my|my account/, () => ({ text: '', go: ['account'] })],
+  [/membership|free week|\bplus\b|subscri|cancel (my )?(plus|plan)|how much does|what does it cost/, () => ({ text: '', go: ['membership'] })],
+  [/remind/, () => ({ text: '', go: ['reminders'] })], [/(larger|bigger|largest|smaller) (text|words)|text size/, () => ({ text: '', go: ['word', { kind: 'setting', of: 'text' }] })],
+  [/apple health|sleep/, () => ({ text: '', go: ['health'] })], [/my weight\b|weigh (myself|in)|i weigh/, () => ({ text: '', go: ['body-weight'] })],
+  [/can.?t (kneel|lie|get down|squat|reach|jump)|hard for me/, () => ({ text: 'Say what is hard, and Form leaves it out.', go: ['limits'] })], [/my body/, () => ({ text: '', go: ['body'] })],
+  [/teach me|\blearn\b|how do i start/, () => ({ text: '', go: ['learn'] })], [/\b(need|get|want) help\b|^help/, () => ({ text: '', go: ['help'] })], [/cheer|trainer|therapist/, (_f, said) => ({ text: '', go: [/cheer/.test(said) ? 'people' : 'trainer'] })],
+  [/movements? for|favou?rites|(show|find).*(movements?|exercises?)/, (_f, said) => { const part = PARTS.find(([x]) => x.test(said))?.[1]; return { text: '', go: ['library', { part: part ?? 'any', gear: /no weights?|without/.test(said) ? 'none' : /dumbbells?/.test(said) ? 'dumbbells' : /chair/.test(said) ? 'chair' : 'any', what: /favou?rite/.test(said) ? 'favorites' : /gentle|easy/.test(said) ? 'gentle' : 'all' }] }; }],
 ];
 const show = (q: Partial<Question>): Reply => ({ text: 'Here it is.', change: (f) => asked(f, q), go: ['progress'] });
 const plan: Rule[] = [
@@ -81,16 +105,24 @@ const plan: Rule[] = [
   [/settings?|text size|bigger text|larger text/, () => ({ text: 'Here are your settings.', go: ['settings'] })],
 ];
 export function ask(f: Facts, words: string, here: Here): Reply {
-  const said = digits(words.trim()), rules = [...anywhere, ...(f.live?.moves[f.live.at] ? live : []), ...plan];
+  const first = safety(f, words); if (first) return first;
+  const said = digits(words.trim()), rules = [...anywhere, ...(f.live?.moves[f.live.at] ? live : []), ...places, ...plan];
   for (const [test, make] of rules) { const hit = test.exec(said), reply = hit && make(f, said, here, hit); if (reply) return reply; }
   const id = named(said); if (id) return { text: nameOf(id), go: ['movement', { id }] };
   return { text: 'I didn’t follow that. Try one of these.', choices: ready(f, here).slice(0, 2).map((x) => ({ text: low(x), say: x })) };
 }
+const NEARBY: Record<string, readonly string[]> = {
+  library: ['Show me movements for my legs', 'Show me movements with no weights', 'Show me my favorites'], goals: ['Check in now', 'Teach me the sit to stand', 'How am I doing?'], goal: ['Check in now', 'How am I doing?', 'What is next?'],
+  snacks: ['Show me movements with a chair', 'Remind me to move', 'What is next?'], body: ['My knee hurts', 'I can’t kneel', 'Show me my weight'], settings: ['I want larger words', 'Remind me to train', 'Open my account'],
+  membership: ['Open my account', 'I need help', 'What is next?'], account: ['Sign me out', 'Open my membership', 'I need help'], help: ['My knee hurts', 'Teach me to start', 'What is next?'], learn: ['Teach me the sit to stand', 'Show me gentle movements', 'I need help'],
+  reminders: ['Open my settings', 'What is next?', 'I have a few minutes'], people: ['What is next?', 'How am I doing?', 'Show my trainer'], group: ['What is next?', 'How am I doing?', 'Show my trainer'],
+};
 /** Three sentences that make sense right here. */
 export function ready(f: Facts, here: Here): string[] {
   if (f.live && ['workout', 'pause', 'today'].includes(here.page)) return [f.live.draft.load ? 'Make it lighter' : 'One set fewer', 'Swap this one', 'What did I do last time?'];
   if (here.page === 'progress') return ['How heavy is my goblet squat?', 'How many minutes this month?', 'Show my workouts this year'];
   if (here.page === 'plan') return ['I train on Tuesday and Saturday', 'Make them 25 minutes', 'Heavier on Friday'];
+  const near = NEARBY[here.page]; if (near) return [...near];
   const w = workoutHere(f, here); if (!w) return ['What is next?', 'How am I doing?', 'Show me the movements'];
   return [`Make it ${w.minutes > 20 ? 20 : 30} minutes`, `Swap the ${nameOf(w.moves[0].id).toLowerCase()}`, w.date === TODAY ? 'Move it to tomorrow' : 'I have no weights that day'];
 }

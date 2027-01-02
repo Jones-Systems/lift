@@ -31,6 +31,7 @@ describe('what Coach understands', () => {
   test.each(['My chest hurts', 'I feel dizzy', 'I can’t breathe', 'I think I passed out', 'make this lighter, my chest is tight'])('"%s" always leads to help, and changes nothing', (said) => {
     for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBe('now'); expect(a.text).toContain('911'); expect(a.change).toBeUndefined(); expect(a.links![0].to[0]).toBe('get-help'); }
   });
+  test('numbness is taken seriously, and a wrong number is not numbness', () => { for (const said of ['my hand is numb', 'numbness in my foot', 'my toes are numbing']) expect(answer(live(), said, LIVE, []).stop).toBe('see'); for (const said of ['a number is wrong', 'the numbers look off']) expect(answer(live(), said, LIVE, []).stop).toBeUndefined(); });
   test('something sharp is left alone, and soreness is asked about first', () => { expect(answer(live(), 'It’s a sharp pain in my knee', LIVE, []).stop).toBe('see'); expect(answer(live(), 'my knee hurts', LIVE, []).picks).toHaveLength(2); expect(answer(sample(), 'my knee is sore', TODAY_VIEW, []).links!.map((x) => x.to[0])).toEqual(['sore', 'get-help']); });
   test('reaching is not aching', () => { expect(answer(sample(), 'I like reaching overhead', TODAY_VIEW, []).text).not.toContain('sore'); expect(answer(sample(), 'my back is aching', TODAY_VIEW, []).text).toContain('sore'); });
   test('on hold, it changes no workout whatever the words', () => { const f = sample(); f.profile = { ...f.profile, onHold: true }; for (const said of ['Make today shorter', 'Make it lighter', 'Move today to Friday', 'Add glute bridge']) { const a = answer(f, said, TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('on hold'); } });
@@ -95,14 +96,14 @@ describe('what a doctor said to avoid', () => {
   const start = (words: string) => render(<WholeApp start={() => ({ ...launch('today'), ...told(words) })} />);
   test('Start brings Coach first, just once, and the plan follows what they say', async () => {
     await start('No twisting'); await tap('start'); expect(no('log')).toBeNull(); expect(text('Before your first workout')).toBe(1); expect(text(/“No twisting”/)).toBe(1);
-    await tap('coach-pick-dead-bug'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy(); await tap('coach-pick-dead-bug'); await fireEvent.press(screen.getByLabelText('Nothing else does', hidden)); await tap('coach-link-workout'); expect(by('log')).toBeTruthy();
+    await tap('coach-pick-dead-bug'); expect(no('today-dead-bug')).toBeNull(); await tap('undo'); expect(by('today-dead-bug')).toBeTruthy(); await tap('coach-pick-dead-bug'); await fireEvent.press(screen.getByLabelText('Nothing else does', hidden)); await tap('coach-link-workout'); expect(by('skip-warm-up')).toBeTruthy();
   });
   test('words that sound like one of the eight are asked about, never assumed', () => {
     const f = told('Lifting over my head'), a = answer(f, 'Go through what I was told to avoid', TODAY_VIEW, []); expect(a.change).toBeUndefined(); expect(a.text).toContain('reaching overhead'); const yes = done(f, a.picks![0].say);
     expect(limitWord(yes.next, 'overhead')).toBe('cant'); expect(yes.next.workouts.filter((w) => w.date >= TODAY).flatMap((w) => w.moves).some((m) => limits.overhead.out(movementById[m.id]))).toBe(false); expect(differences(f, yes.next)!.rows[0]).toEqual({ label: 'Never offered', now: 'Reaching overhead' });
   });
   test('what is taken out is no longer suggested anywhere, and stays theirs to choose', () => { const f = takeOut(told('No twisting'), 'dead-bug'); expect([fits(f, 'dead-bug'), mayChoose(f, 'dead-bug')]).toEqual([false, true]); for (const w of f.workouts) expect(w.moves.length).toBeGreaterThan(0); });
-  test('someone who was told nothing starts straight away', async () => { await start(''); await tap('start'); expect(by('log')).toBeTruthy(); });
+  test('someone who was told nothing starts straight away', async () => { await start(''); await tap('start'); expect(by('skip-warm-up')).toBeTruthy(); });
 });
 
 describe('a group', () => {
