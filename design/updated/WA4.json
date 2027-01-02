@@ -12,12 +12,21 @@
     "A new movement plays twice, then the cues lead and the person goes small. Last time sits right under them as a log.",
     "Rest is a pale green that rises behind the page, so the workout never leaves the screen.",
     "Numbers holds every movement with its best set, a small line and the change, above the totals.",
-    "First pass. Today, the plan, the workout, the finish, numbers, a movement's page, the menu and Coach are designed. People and what the menu opens are still stand-ins."
+    "Every page is now designed in this version and nothing is borrowed: first launch, people, the library, short sessions, body and health, goals, membership, settings, account and help.",
+    "When someone's limits change, Today and the plan say which movement no longer suits them, and one tap swaps it."
   ],
   "screens": [
     {
       "title": "Today",
       "path": "?gallery=1&page=daylight&chrome=0&v=tally"
+    },
+    {
+      "title": "Today, plan no longer fits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=today&hard=floor,balance:help&sore=knee"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=today&state=done"
     },
     {
       "title": "Plan",
@@ -28,12 +37,60 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=day"
     },
     {
+      "title": "Add a workout to a free day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=add-workout"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=progress"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=trend"
+    },
+    {
+      "title": "People",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=people"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=more"
+    },
+    {
+      "title": "Warm up",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=warm-up"
+    },
+    {
       "title": "Workout: see the movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout"
     },
     {
       "title": "Workout: read the cues",
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=cues"
+    },
+    {
+      "title": "Coach walks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=live-walk"
+    },
+    {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=live"
+    },
+    {
+      "title": "Coach listening",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=live-hold"
+    },
+    {
+      "title": "Coach isn't sure it was for it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=live-ask"
+    },
+    {
+      "title": "Coach, microphone not allowed",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=live-refused"
+    },
+    {
+      "title": "Coach, time is over",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=live-over"
     },
     {
       "title": "Rest",
@@ -48,6 +105,14 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=timed"
     },
     {
+      "title": "Workout, none under way",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=none"
+    },
+    {
+      "title": "Workout, on hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=workout&state=hold"
+    },
+    {
       "title": "Change the workout",
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=change"
     },
@@ -60,49 +125,204 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=finish"
     },
     {
-      "title": "Today, when it's done",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=today&state=done"
+      "title": "Finished, nothing yet",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=finish&state=none"
     },
     {
-      "title": "Progress",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=progress"
+      "title": "What Coach can do",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=live-guide"
     },
     {
-      "title": "One movement over time",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=trend"
+      "title": "How Coach hears you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=live-mic"
+    },
+    {
+      "title": "Coach on a locked phone",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=live-lock"
+    },
+    {
+      "title": "First launch",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1"
+    },
+    {
+      "title": "First launch: goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=goals"
+    },
+    {
+      "title": "First launch: age and weight",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=about"
+    },
+    {
+      "title": "First launch: what is hard",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=limits"
+    },
+    {
+      "title": "First launch: sore spots",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=careful"
+    },
+    {
+      "title": "First launch: places",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=places"
+    },
+    {
+      "title": "First launch: equipment",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=gear-home"
+    },
+    {
+      "title": "First launch: days",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=week"
+    },
+    {
+      "title": "First launch: the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=plan"
+    },
+    {
+      "title": "First launch: check first",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=plan&with=hold"
+    },
+    {
+      "title": "First launch: talking",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=goals&talk=1"
+    },
+    {
+      "title": "First launch: name",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&first=1&step=name"
+    },
+    {
+      "title": "Movement library",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=library"
+    },
+    {
+      "title": "Movement library, with limits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=library&hard=floor,balance:help&sore=knee"
     },
     {
       "title": "One movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=movement"
     },
     {
-      "title": "More",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=more"
+      "title": "Short sessions",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=snacks"
     },
     {
-      "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=people",
-      "placeholder": true
+      "title": "Your week by body part",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=week-body"
     },
     {
-      "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=library",
-      "placeholder": true
+      "title": "Body and health",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=body"
     },
     {
-      "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=snacks",
-      "placeholder": true
+      "title": "Something is sore",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=sore"
     },
     {
-      "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=body",
-      "placeholder": true
+      "title": "Not feeling well",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=unwell"
     },
     {
-      "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=settings",
-      "placeholder": true
+      "title": "What is hard for you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=limits"
+    },
+    {
+      "title": "Health numbers",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=health"
+    },
+    {
+      "title": "Goals",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=goals"
+    },
+    {
+      "title": "Goals, none yet",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=goals&state=empty"
+    },
+    {
+      "title": "A check-in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=check-in"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=learn"
+    },
+    {
+      "title": "Practice",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=practice"
+    },
+    {
+      "title": "Line-up check",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=alignment"
+    },
+    {
+      "title": "Find a group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=find-group"
+    },
+    {
+      "title": "Share a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=share"
+    },
+    {
+      "title": "Trainer or therapist",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=trainer"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=reminders"
+    },
+    {
+      "title": "On your phone",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=home-screen"
+    },
+    {
+      "title": "Settings",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=settings"
+    },
+    {
+      "title": "What shows on Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=today-parts"
+    },
+    {
+      "title": "Membership",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=membership"
+    },
+    {
+      "title": "Confirm Plus",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=pay"
+    },
+    {
+      "title": "Cancel Plus",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=cancel-plan"
+    },
+    {
+      "title": "Account",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=account"
+    },
+    {
+      "title": "Your data",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=your-data"
+    },
+    {
+      "title": "Sign in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=sign-in"
+    },
+    {
+      "title": "Delete account",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=delete-account"
+    },
+    {
+      "title": "What Coach knows",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=about-you"
+    },
+    {
+      "title": "Help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=help"
+    },
+    {
+      "title": "Something isn't working",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=trouble"
+    },
+    {
+      "title": "Where my sets are",
+      "path": "?gallery=1&page=daylight&chrome=0&v=tally&at=waiting"
     },
     {
       "title": "Today, largest text",
