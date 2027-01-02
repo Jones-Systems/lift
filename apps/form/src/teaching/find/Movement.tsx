@@ -14,14 +14,14 @@ import type { Params } from '../../whole/core/types';
 import { Button, Note, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
-import { isDone, notesOf, useLessons } from '../core/keep';
+import { isDone, isHurt, notesOf, useLessons } from '../core/keep';
 import { lessonsFor } from '../core/lessons';
 import { Choices } from './parts';
 import { sayAgo, sayNoticed, some } from './tries';
 
 export function Movement({ p }: { p: Params }) {
   const { s, go, set } = useForm(), { kept, open: openLesson } = useLessons(), styles = useStyles(), { narrow, roomy } = useLook(), spot = useSpot(), h = useStage(open.move), m = movementById[p.id] ?? movementById['goblet-squat'], done = timesDone(s, m.id), star = s.favorites.includes(m.id), answer = answerFor(s, m.id), last = done[0];
-  const fits = lessonsFor(m.id), l = s.live || s.profile.onHold ? undefined : fits.find((x) => !isDone(kept, x.id)) ?? fits[0], note = l ? notesOf(kept, l.id).find(some) : undefined;
+  const fits = lessonsFor(m.id).filter((x) => !isHurt(kept, x.id)), l = s.live || s.profile.onHold ? undefined : fits.find((x) => !isDone(kept, x.id)) ?? fits[0], note = l ? notesOf(kept, l.id).find(some) : undefined;
   const side = (to: { id: string } | undefined, word: string) => (to && movementById[to.id] ? <Tap testID={word.toLowerCase()} label={`${word}: ${nameOf(to.id)}`} onPress={() => go('movement', { id: to.id })} style={styles.step}><Round id={to.id} small playing /><View style={styles.grow}><Txt role="meta" tone="action">{word}</Txt><Txt role="bodyStrong">{nameOf(to.id)}</Txt></View></Tap> : null);
   return <Leads testID="movement" mat={{ id: m.id, h, top: SAFE.top, tags: true }} onMat={<View style={styles.star}><Glass icon="star" on={star} label={star ? 'One of your favorites. Take it out' : 'Make it a favorite'} testID="star" onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [m.id, ...f.favorites] }))} /></View>}>
     <View style={styles.first}><Txt role="pageTitle" accessibilityRole="header">{m.name}</Txt><Txt tone="soft">{partsOf(m.id)}{m.perSide ? '. Each side.' : '.'}</Txt>{answer.is === 'yes' ? null : <Note kind="care" icon="shield-check">{`${answer.help ?? answer.why}.`.replace('..', '.')}</Note>}</View>

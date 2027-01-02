@@ -9,9 +9,9 @@ import type { Facts, Params } from '../../whole/core/types';
 import { Arrive, Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useShowing, useSpot } from '../../whole/place';
-import { MuscleKey, OFTEN } from '../base/parts';
+import { HURT, HURT_SHORT, MuscleKey, OFTEN } from '../base/parts';
 import { isDone, nextLesson, notesOf, useLessons, type NoteOf } from '../core/keep';
-import { lessonOf, type Beat, type Lesson as Taught } from '../core/lessons';
+import { cueFor, lessonOf, type Beat, type Lesson as Taught } from '../core/lessons';
 import { Beside, Live } from './Body';
 import { facesOf, useMove, type Move } from './hold';
 import { gentlerOf, isBoth, pullOf, sayNote, seenIn, stopLines, type Seen } from './say';
@@ -20,7 +20,7 @@ import { k, sizes, tone } from './tokens';
 
 type Part = 'move' | number | 'pair' | 'now' | 'end';
 /** Your own turn: when to stop, what to keep in mind, doing it, and what you noticed. */
-type Turn = 'ready' | 'focus' | 'doing' | 'noticed' | 'hurt';
+type Turn = 'ready' | 'focus' | 'doing' | 'noticed';
 type Said = Omit<NoteOf, 'date' | 'lesson'>;
 const TURNS: Record<string, Turn> = { now: 'ready', focus: 'focus', do: 'doing', noticed: 'noticed' };
 const parts = (l: Taught): Part[] => ['move', ...l.steps.map((_, n) => n), ...(l.pair ? ['pair' as const] : []), 'now', 'end'];
@@ -32,14 +32,14 @@ const howFar = (share: number) => where(share, { low: 'The start', mid: 'On the 
 const sayLife = (s: Facts, l: Taught) => { for (const id of l.moves) { const life = lifeFor(s, id); if (life.from === 'reason') return `${reasonTitle(life.reason!)}: ${life.words.charAt(0).toLowerCase()}${life.words.slice(1)}`; } return null; };
 
 export function Lesson({ p }: { p: Params }) {
-  const l = lessonOf(p.lesson), chair = p.from === 'check' && !!l.gentler, { kept, keep, due, leaveAt, finish, close } = useLessons(), { say, go: open } = useForm(), list = useMemo(() => parts(l), [l]), { calm } = useLook(), on = useShowing(), [again] = useState(() => isDone(kept, l.id) && !!l.cue);
+  const l = lessonOf(p.lesson), chair = p.from === 'check' && !!l.gentler, { kept, keep, due, leaveAt, finish, hurts, close } = useLessons(), { say, go: open } = useForm(), list = useMemo(() => parts(l), [l]), { calm } = useLook(), on = useShowing(), [again] = useState(() => isDone(kept, l.id) && !!cueFor(l));
   const [i, setI] = useState(() => opensAt(l, p.part) ?? (p.part !== 'stop' && kept.at?.id === l.id ? Math.min(Math.max(0, kept.at.step), list.length - 2) : 0)), [turn, setTurn] = useState<Turn>(TURNS[p.part] ?? 'ready'), [easy, setEasy] = useState(chair), [said, setSaid] = useState<Said>({}), [zone, setZone] = useState<Zone | null>(null), part = list[i];
   // Some lessons aren't for everyone. Those say so, in full, before the person shows anything.
   const [told, setTold] = useState(!l.stopFirst || opensAt(l, p.part) !== null);
   const go = (to: number) => { setTurn('ready'); setI(to); };
   const leave = () => {
     const ours = due?.lesson.id === l.id;
-    if (part === 'end') close(); else if (told && i > 0 && !isDone(kept, l.id) && turn !== 'hurt') { leaveAt(l.id, i); say('Your place is kept.'); close(); } else { if (ours || turn === 'hurt') keep({ putOff: TODAY, at: kept.at?.id === l.id && turn === 'hurt' ? null : kept.at }); close(); }
+    if (part === 'end') close(); else if (told && i > 0 && !isDone(kept, l.id)) { leaveAt(l.id, i); say('Your place is kept.'); close(); } else { if (ours) keep({ putOff: TODAY }); close(); }
   };
   const done = (note: Said) => { setSaid(note); finish(l.id, note); setI(list.length - 1); }, next = () => go(i + 1), back = i ? () => go(i - 1) : undefined;
 
@@ -48,7 +48,7 @@ export function Lesson({ p }: { p: Params }) {
   const seen: Seen = !told ? { is: 'none' } : pair ? { is: 'pair' } : step !== null ? seenIn(l, step) : part === 'now' ? { is: turn === 'doing' ? 'corner' : 'none' } : { is: part === 'end' ? 'end' : 'full' };
   const move = useMove({ key: `${l.id}-${String(part)}-${turn === 'doing'}`, show: beat.show, calm, plays: part !== 'move' && seen.is !== 'none', nudges: part === 'move' && told, pace: part === 'now' ? k.slower : k.slow, on: on && seen.is !== 'none', first: pair && isBoth(beat.show) ? 'left' : 'right' }), { face, turn: look } = useFaces(beat), led = part === 'move' || (step !== null && l.pull?.show === beat.show);
   const { rounds, stop } = move; useEffect(() => { if (part === 'end' && rounds >= k.ends) stop(); }, [part, rounds, stop]);
-  const spoken = part === 'move' ? (x: number) => where(x, pull) : howFar, shared: Shared = { l, next, back, move, zone: setZone, beat, look }, hurt = () => { setTurn('hurt'); open('lesson-help', { lesson: l.id, hurt: '1' }); }, skip = () => done({ answer: 'skip' });
+  const spoken = part === 'move' ? (x: number) => where(x, pull) : howFar, shared: Shared = { l, next, back, move, zone: setZone, beat, look }, hurt = () => { hurts(l.id); open('lesson-help', { lesson: l.id, hurt: '1' }); }, skip = () => done({ answer: 'skip' });
   const reading = !told || (part === 'now' && turn === 'ready');
   return <View testID={part === 'end' ? 'lesson-end' : 'lesson'} style={{ flex: 1 }}><Behind seen={seen} stop={reading} zone={zone} />
     <Person seen={seen} zone={zone} move={move} beat={beat} at={led ? pull.at : undefined} word={led ? pull.word : undefined} say={spoken} face={pair ? undefined : face} second={pair?.b} />
@@ -56,8 +56,8 @@ export function Lesson({ p }: { p: Params }) {
       : part === 'move' ? <First {...shared} chair={chair} /> : pair ? <Pair {...shared} /> : part === 'end' ? <End {...shared} said={said} onDone={close} />
       : step !== null ? <Step key={step} {...shared} n={step} seen={seen} />
       : turn === 'ready' ? <Stop l={l} back={back} again={again} onStart={() => setTurn(again ? 'focus' : 'doing')} onSkip={skip} /> : turn === 'focus' ? <Focus l={l} back={() => setTurn('ready')} onStart={() => setTurn('doing')} /> : turn === 'doing' ? <Doing {...shared} easy={easy} setEasy={setEasy} back={() => setTurn('ready')} next={() => setTurn('noticed')} onHurt={hurt} onSkip={skip} />
-      : turn === 'noticed' ? <Noticed l={l} back={() => setTurn('doing')} onDone={done} onHurt={hurt} onSkip={skip} /> : <Hurt l={l} onLeave={leave} />}
-    <Top at={i} of={list.length} bars={told && part !== 'end' && turn !== 'hurt'} onClose={leave} />
+      : <Noticed l={l} back={() => setTurn('doing')} onDone={done} onHurt={hurt} onSkip={skip} />}
+    <Top at={i} of={list.length} bars={told && part !== 'end'} onClose={leave} />
   </View>;
 }
 /** What every part is given. */
@@ -77,7 +77,7 @@ function Foot({ back, white, children, under }: { back?: () => void; /** On whit
   return <View style={[styles.foot, white && styles.white, { paddingBottom: bottom }]}><View style={styles.footRow}>{back ? <Tap testID="back" label="Back" onPress={back} style={[styles.back, white && styles.mint]}><Icon name="chevron-left" /></Tap> : null}{children}</View>{under}</View>;
 }
 /** Stopping is always here while someone moves. It leaves the lesson at once. */
-function Leave({ onHurt, onSkip }: { onHurt?: () => void; onSkip?: () => void }) { const styles = useStyles(), { roomy } = useLook(); return <View style={styles.links}>{onHurt ? <Button small kind="plain" testID="hurt" label={roomy ? 'Hurt or unwell' : 'It hurt, or I feel unwell'} spoken="It hurt, or I feel unwell" onPress={onHurt} /> : null}{onSkip ? <Button small kind="plain" testID="skip" label="Skip this" onPress={onSkip} /> : null}</View>; }
+function Leave({ onHurt, onSkip }: { onHurt?: () => void; onSkip?: () => void }) { const styles = useStyles(), { roomy } = useLook(); return <View style={styles.links}>{onHurt ? <Button small kind="plain" testID="hurt" label={roomy ? HURT_SHORT : HURT} spoken={HURT} onPress={onHurt} /> : null}{onSkip ? <Button small kind="plain" testID="skip" label="Skip this" onPress={onSkip} /> : null}</View>; }
 /** The person here, and from another side with each tap. */
 function useFaces(beat: Beat) { const list = facesOf(beat.show, beat.face), key = `${beat.show}|${beat.face ?? 0}`, [at, setAt] = useState({ key, n: 0 }), n = at.key === key ? at.n : 0; return { face: list[n % list.length], turn: list.length > 1 ? () => setAt({ key, n: n + 1 }) : undefined }; }
 
@@ -156,10 +156,6 @@ function Noticed({ l, back, onDone, onHurt, onSkip }: { l: Taught; back: () => v
   return <><View style={{ height: head }} /><ScrollView style={styles.fill} contentContainerStyle={styles.asked}><Txt role={full ? 'sectionTitle' : short || roomy ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{l.noticed.ask}</Txt>
     {both ? <>{rows(a.right, (right) => setA({ ...a, right }), 'Right')}{rows(a.left, (left) => setA({ ...a, left }), 'Left')}</> : rows(a.one, (one) => setA({ one }))}{full ? <Leave onSkip={onSkip} /> : null}</ScrollView>
     <Foot white back={back} under={<Leave onHurt={onHurt} onSkip={full ? undefined : onSkip} />}><Button testID="finish" label="Keep this" disabled={!answered} onPress={() => onDone(both ? { onRight: a.right, onLeft: a.left } : { answer: a.one })} style={styles.fill} /></Foot></>;
-}
-function Hurt({ l, onLeave }: { l: Taught; onLeave: () => void }) {
-  const { go } = useForm(), styles = useStyles(), { head, full } = useStageSize();
-  return <><View style={[styles.middle, { paddingTop: head }]}><Txt role={full ? 'pageTitle' : 'display'} accessibilityRole="header" testID="stopped">Leave it there for today.</Txt></View><Foot white under={<Button kind="quiet" style={styles.gap} testID="lesson-help" label="When to get help" onPress={() => go('lesson-help', { lesson: l.id, hurt: '1' })} />}><Button testID="leave" label="Close" onPress={onLeave} style={styles.fill} /></Foot></>;
 }
 
 /* ---------------- the line to remember ---------------- */
