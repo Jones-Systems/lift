@@ -16,6 +16,7 @@ import { useOpen } from './glance';
 import { useLiveCoach } from './coaching';
 import { Hearing } from './more';
 import { Act, Log, Sets, Steady } from './parts';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { openers, reply, type Said } from './talk';
 import { gutter, SAFE, sizes } from './tokens';
 
@@ -28,7 +29,7 @@ function Strip() {
   /** Opens a place and keeps Coach over it, unless it is somewhere Coach should stand aside. */
   const show = ([name, p]: [string, Record<string, string>?]) => { if (['plan', 'progress', 'today', 'people'].includes(name)) home(name as 'plan'); else open(name, p); if (!aside.includes(name)) coach(true); };
   const say = (text: string) => {
-    const asked = text.trim(); if (!asked) return; let a = reply(s, asked, { name: under?.name ?? 'today', p: under?.p ?? {} }, about.notes); setWords(''); setHearing(false);
+    const asked = text.trim(); if (!asked) return; let a = reply(s, replyAbout(asked, said.asks), { name: under?.name ?? 'today', p: under?.p ?? {} }, about.notes); setWords(''); setHearing(false);
     if (a.undo) { if (s.notice?.before) undo(); else a = { text: 'There is nothing to put back.' }; } if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] }); if (a.keep) set(a.keep);
     setSaid(a); setDid(!!a.change); if (a.change) change(...a.change); const to = a.go ?? (a.change ? a.show : undefined); if (to) show(to);
   };

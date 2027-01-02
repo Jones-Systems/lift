@@ -13,6 +13,7 @@ import { answer as reasonsAnswer } from '../../src/daylight/reasons/talk';
 import { replyTo as tallyTo } from '../../src/daylight/tally/coaching/reply';
 import { reply as tallyReply } from '../../src/daylight/tally/talk';
 import { ask } from '../../src/daylight/words/talk';
+import { legSays, replyAbout } from '../../src/whole/areas/body/heard';
 import { crewLine, groups, moreGroups } from '../../src/whole/areas/people/groups';
 import { takeOut } from '../../src/whole/areas/people/told';
 import { fits, limitIds, limits, limitWord, mayChoose } from '../../src/whole/core/care';
@@ -180,4 +181,30 @@ describe('warning signs in what someone says', () => {
   test('two signs at once say when to call 911 for both', () => { const a = answer(sample(), 'I fell and my wrist is numb', TODAY_VIEW, []); expect(a.sign).toBe('numb'); expect(a.text).toContain('numb and weak'); expect(a.text).toContain('hit your head'); });
   test.each(['my knee is a bit sore', 'my calves are sore', 'my knee hurts, no swelling', 'my calf raises hurt my knee', 'no swelling or numbness', 'I fell asleep early', 'I fell behind on my plan', 'I fell last year', 'I want better balance so I don’t fall', 'I can’t feel my glutes', 'my left arm is weaker than my right', 'I can’t put weight on the bar', 'not too bad'])('"%s" stays calm', (said) => { for (const [f, at] of [[sample(), TODAY_VIEW], [live(), LIVE]] as const) { const a = answer(f, said, at, []); expect(a.stop).toBeUndefined(); expect(a.text).not.toContain('911'); } });
   test('what stays or slowly gets worse is for a doctor or physical therapist, and says what would change that', () => { for (const said of ['it’s getting worse', 'my knee popped', 'it wakes me']) { const a = answer(sample(), said, TODAY_VIEW, []); expect(a.stop).toBe('see'); expect(a.text).toMatch(/stays or slowly gets worse, see a doctor or physical therapist.*swells, goes numb.*get medical help now/); expect(a.links![0].stop).toBe(true); } });
+});
+
+describe('one sore calf or thigh', () => {
+  const hear = (said: string) => answer(sample(), said, TODAY_VIEW, []), EVERY = [[sample(), TODAY_VIEW], [live(), LIVE]] as const;
+  test.each([['my calf is sore', 'calf'], ['My left calf is a bit sore', 'calf'], ['one of my calves is sore', 'calf'], ['my calves are sore, more on the left', 'calf'], ['my calf is sore after the warm-up', 'calf'], ['my calf is sore, no swelling', 'calf'], ['my calf is sore and getting worse', 'calf'], ['my right thigh is sore', 'thigh'], ['sore hamstring', 'thigh'], ['my leg is sore', 'leg']] as const)('"%s" is asked about before it stays calm', (said, leg) => {
+    for (const [f, at] of EVERY) { const a = answer(f, said, at, []); expect(a.asks).toBe(leg); expect(a.stop).toBeUndefined(); expect(a.change).toBeUndefined(); expect(a.text).toMatch(new RegExp(`your ${leg} swollen, throbbing, warm or a different color.*no clear reason\\?$`)); expect(a.picks!.map((x) => x.label)).toEqual(['Yes', 'I’m not sure', 'No']); expect(a.links![0].stop).toBe(true); }
+    for (const a of [crewAnswer(sample(), said, []), tallyReply(sample(), said)]) expect(a.asks).toBe(leg); expect(reasonsAnswer(sample(), said, null)).toMatchObject({ asks: leg, options: expect.arrayContaining([legSays(leg).unsure]) }); expect(ask(sample(), said, { page: 'today' })).toMatchObject({ asks: leg, choices: [{ text: 'Yes' }, { text: 'I’m not sure' }, { text: 'No' }] });
+    for (const reply of [replyTo, tallyTo]) { const r = reply(live(), said); expect(r).toMatchObject({ asks: leg }); expect(r.help).toBeUndefined(); expect(r.picks).toHaveLength(3); }
+  });
+  test.each(['calf', 'thigh', 'leg'] as const)('%s: yes and not sure open the page, and only a clear no stays calm', (leg) => {
+    for (const [f, at] of EVERY) { for (const said of [legSays(leg).yes, legSays(leg).unsure]) { const a = answer(f, said, at, []); expect(a).toMatchObject({ stop: 'now', sign: 'swollen' }); expect(a.text).toMatch(/^Call 911/); } const a = answer(f, legSays(leg).no, at, []); expect([a.stop, a.asks]).toEqual([undefined, undefined]); expect(a.text).toMatch(/swells, throbs, feels warm or changes color, get medical help now/); expect(a.links!.some((x) => x.stop)).toBe(true); }
+    for (const reply of [replyTo, tallyTo]) { expect(reply(live(), legSays(leg).unsure)).toMatchObject({ help: 'get-help', sign: 'swollen' }); expect(reply(live(), legSays(leg).no).help).toBeUndefined(); }
+  });
+  test('the same answers in someone’s own words', () => {
+    const says = legSays('calf'), to = (list: string[], is: string) => list.forEach((x) => expect([x, replyAbout(x, 'calf')]).toEqual([x, is]));
+    to(['yes', 'Yes it is', 'not sure', 'I don’t know', 'maybe', 'a little', 'it’s warm', 'no but I don’t know why', 'not really', 'I think so'], says.yes); to(['no', 'Nope.', 'none of those', 'no, just sore', 'no, I ran yesterday'], says.no); to(['no swelling', 'no, it’s not swollen', 'just sore'], 'My calf is sore');
+    expect(replyAbout('What did I do last time?', 'calf')).toBe('What did I do last time?'); expect(replyAbout('yes')).toBe('yes'); expect(hear(replyAbout('no, and I can’t catch my breath', 'calf')).sign).toBeUndefined(); expect(hear(replyAbout('no, and I get winded', 'calf')).text).toMatch(/Call 911/);
+  });
+  test.each(['my calf is sore and warm', 'my calf is throbbing', 'my calf is sore for no reason', 'I don’t know why my calf is sore', 'there’s a red patch on my calf', 'my thigh is swollen', 'my calves are throbbing', 'my calves are sore and the left one is warm'])('"%s" opens the page without asking', (said) => { for (const [f, at] of EVERY) expect(answer(f, said, at, [])).toMatchObject({ stop: 'now', sign: 'swollen' }); });
+  test.each(['my calf is sore and I’m out of breath', 'my calf is sore and I’m a bit breathless', 'my calves are sore and I get winded', 'my thigh is sore and my chest feels odd', 'my calf is sore and I have chest pain'])('"%s" is 911 straight away', (said) => { for (const [f, at] of EVERY) { const a = answer(f, said, at, []); expect(a.stop).toBe('now'); expect(a.asks).toBeUndefined(); expect(a.text).toMatch(/^Stop now.*Call 911/); } });
+  test.each(['my calves are sore', 'both my calves are sore', 'my left and right calves are sore', 'my thighs are sore', 'my legs are sore', 'calf raises hurt my knee', 'leg press hurts my knee', 'my knee hurts when I lift my leg', 'how many sets left, my calves are sore', 'I did leg day and don’t know why my back is sore'])('"%s" stays calm, with no question', (said) => { for (const [f, at] of EVERY) { const a = answer(f, said, at, []); expect([a.stop, a.asks]).toEqual([undefined, undefined]); } });
+  test('a typed yes opens the page, and a typed no stays calm', async () => {
+    const send = async (words: string) => { await type('coach-input', words); await tap('coach-send'); };
+    await open('today'); await tap('coach-button'); await send('my calf is sore'); expect(text('I’m not sure')).toBe(1); await send('no'); expect(no('coach-stop')).toBeNull(); expect(text(/If it swells, throbs/)).toBe(1);
+    await send('my calf is sore'); await send('yes'); expect(by('coach-stop')).toBeTruthy(); await tap('coach-link-get-help'); expect(text(/Call 911 if you also have chills/)).toBeGreaterThan(0);
+  });
 });

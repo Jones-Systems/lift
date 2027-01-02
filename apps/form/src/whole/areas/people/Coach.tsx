@@ -9,6 +9,7 @@ import { useForm } from '../../core/store';
 import { Arrive, Button, Chip, Chips, Icon, IconButton, Row, Rows, Txt } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
+import { replyAbout } from '../body/heard';
 import { aboutStart } from './about';
 import { differences, type Changed } from './changed';
 import { answer, opening, sampleWords, type Answer, type Where } from './coachTalk';
@@ -31,7 +32,7 @@ export function Coach() {
   const putBack = () => { undo(); setTurns((was) => { const last = was.findLastIndex((t) => t.changed && !t.undone); return was.map((t, i) => (i === last ? { ...t, undone: true } : t)); }); };
   const canUndo = !!s.notice?.before && turns.findLast((t) => t.changed)?.a.change?.[0] === s.notice.text;
   const say = (said: string) => {
-    const a = answer(s, said, at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
+    const a = answer(s, replyAbout(said, turns.at(-1)!.a.asks), at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
     if (a.undo) { if (canUndo) putBack(); else next.a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
     if (a.keep) set(a.keep);

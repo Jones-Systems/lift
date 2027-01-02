@@ -8,7 +8,7 @@ import { addMove, allDone, cuesFor, fewerNow, lastTime, lighterNow, moreRest, mo
 import { tell } from '../../first/on20/keep';
 import { aboutTold, beforeFirst } from './told';
 import { differences } from './changed';
-import { callFor, signsIn } from '../body/heard';
+import { callFor, legSays, signsIn, soreLeg, type Leg } from '../body/heard';
 import type { DoneMove, Facts, Live, Params, PlannedMove, Workout } from '../../core/types';
 
 export type Where = { name: string; p: Params };
@@ -16,6 +16,7 @@ type To = [name: string, p?: Params];
 export type Pick = { label: string; /** What tapping it says. */ say: string; /** Shows this movement in a small picture. */ id?: string; sub?: string };
 export type Log = { name: string; date: string; moves: DoneMove[] };
 export type Answer = {
+  /** Waits for an answer about this sore leg. Pass the next words through `replyAbout` first. */ asks?: Leg;
   text: string; /** The same thing as someone would say it out loud, when `text` is written to be read. */ aloud?: string; logs?: Log[]; lines?: string[]; picks?: Pick[];
   /** Changes the app, with these words in the notice. */ change?: [words: string, update: (f: Facts) => Facts]; /** Where the change can be seen, when the screen in view does not show it. */ show?: To;
   links?: { label: string; to: To; /** Holds the workout first. */ pause?: boolean; /** Begins this workout. */ start?: Workout; stop?: boolean }[];
@@ -163,8 +164,12 @@ export function answer(f: Facts, said: string, at: Where = { name: 'today', p: {
   const live = liveMove(f), inView = live?.id ?? (at.name === 'movement' || at.name === 'trend' ? at.p.id : undefined), w = meant(f, at), today = todays(f);
   const mention = named(said, [...(live ? [live.id] : []), ...(w?.moves.map((m) => m.id) ?? [])]), about = mention[0] ?? inView;
   // Safety first.
-  if (NOW.test(said)) return { stop: 'now', text: 'Stop now. Sit or lie down. Call 911 in the US, or your local emergency number. Don’t drive yourself.', links: [{ label: 'When to get help', to: ['get-help'], stop: true }, ...(f.live ? [{ label: 'Hold my workout', to: ['pause'] as To, pause: true }] : [])], picks: [pick('That’s not what I meant')] };
+  const leg = soreLeg(said);
+  if (NOW.test(said) || leg?.is === '911') return { stop: 'now', text: 'Stop now. Sit or lie down. Call 911 in the US, or your local emergency number. Don’t drive yourself.', links: [{ label: 'When to get help', to: ['get-help'], stop: true }, ...(f.live ? [{ label: 'Hold my workout', to: ['pause'] as To, pause: true }] : [])], picks: [pick('That’s not what I meant')] };
   const found = signsIn(said); if (found.length) return { stop: 'now', sign: found[0].id, text: `${callFor(found)} If not, get medical help now.`, links: [{ label: 'What to do now', to: ['get-help', { sign: found[0].id }], stop: true }, ...(f.live ? [{ label: 'Hold my workout', to: ['pause'] as To, pause: true }] : [])], picks: [pick('That’s not what I meant')] };
+  // One sore calf or thigh is asked about before it stays calm.
+  if (leg?.is === 'ask') { const x = legSays(leg.leg); return { asks: leg.leg, text: `Is your ${leg.leg} swollen, throbbing, warm or a different color? Or is it sore for no clear reason?`, picks: [pick(x.yes, 'Yes'), pick(x.unsure, 'I’m not sure'), pick(x.no, 'No')], links: [{ label: 'When to get help', to: ['get-help'], stop: true }] }; }
+  if (leg?.is === 'calm') return { text: `Okay. ${live ? 'Go easy on it, or skip this movement.' : 'Mark the spot, and I’ll leave out what works it.'} If it swells, throbs, feels warm or changes color, get medical help now. If it stays sore, see a doctor.`, picks: live ? [pick('Make this lighter'), pick('Swap this one'), pick('Skip this movement')] : undefined, links: [{ label: live ? 'Say where it is sore' : 'Show where it is sore', to: live ? ['sore', { from: 'workout', id: live.id }] : ['sore'] }, { label: 'When to get help', to: ['get-help'], stop: true }] };
   if (SEE.test(said)) return { stop: 'see', text: 'Leave that movement alone today. If it stays or slowly gets worse, see a doctor or physical therapist. If it swells, goes numb or can’t take your weight, get medical help now. I can’t tell you what it is.', links: [{ label: 'When to get help', to: ['get-help'], stop: true }], picks: live ? [pick('Skip this movement')] : undefined };
   if (/not what i meant/i.test(said)) return { text: 'Good to hear. If that changes, stop and get help. What did you mean?' };
   if (/just sore|only sore|no, (it.?s )?(just )?sore/i.test(said) && live) return { text: 'Then let’s go around it. What would feel better?', picks: [pick('Make this lighter'), pick('Swap this one'), pick('Skip this movement')], links: [{ label: 'Say where it is sore', to: ['sore', { from: 'workout', id: live.id }] }] };
