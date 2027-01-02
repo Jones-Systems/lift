@@ -3,6 +3,25 @@
   "new": true,
   "title": "Follow along",
   "state": "draft",
+  "style": "standard",
+  "news": "New: the first check as a follow-along. The person leads, you move with them, and the count is large enough to read across the room.",
+  "choices": [
+    {
+      "id": "lead",
+      "what": "The person goes first and you move along, hands free",
+      "part": "idea"
+    },
+    {
+      "id": "across",
+      "what": "Words and counts large enough to read across the room",
+      "part": "layout"
+    },
+    {
+      "id": "seven",
+      "what": "All seven checks in one visit",
+      "part": "idea"
+    }
+  ],
   "summary": "The person leads each check and you move along, hands free, from the end of first launch to a plan that follows it.",
   "placeholders": true,
   "changes": [
