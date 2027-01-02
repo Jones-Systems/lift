@@ -11,9 +11,9 @@ import { WholeApp } from '../../src/whole/Shell';
 
 const mockPart = (id: number, patch: Partial<Part>): Part => ({ id, up: null, kind: 'words', label: 'Words', x: 0, y: 0, w: 100, h: 20, ...patch });
 const mockShot = (...parts: Part[]): Shot => ({ uri: 'data:image/png;base64,AAAA', x: 0, y: 0, w: 400, h: 800, parts, seen: { top: 0, height: 800 } });
-const mockCard = mockPart(0, { kind: 'group', label: 'Card', x: 20, y: 100, w: 360, h: 200 }), mockStart = mockPart(1, { up: 0, kind: 'button', label: 'Start', code: 'start', x: 40, y: 200, w: 300, h: 56 }), mockTitle = mockPart(2, { label: 'Full body', x: 40, y: 120, w: 120, h: 24 });
+const mockCard = mockPart(0, { kind: 'group', label: 'Card', x: 20, y: 100, w: 360, h: 200 }), mockStart = mockPart(1, { up: 0, kind: 'button', label: 'Start', code: 'start', x: 40, y: 200, w: 300, h: 56 }), mockTitle = mockPart(2, { label: 'Full body', x: 40, y: 120, w: 120, h: 24 }), mockFriend = mockPart(3, { label: 'Robin is working out now.', x: 40, y: 500, w: 200, h: 20 });
 // The test runtime has no screen to take a picture of.
-jest.mock('../../src/whole/report/capture', () => ({ canPicture: true, takePicture: () => Promise.resolve(mockShot(mockCard, mockStart, mockTitle)), paintOver: (shot: Shot) => Promise.resolve(shot.uri) }));
+jest.mock('../../src/whole/report/capture', () => ({ canPicture: true, takePicture: () => Promise.resolve(mockShot(mockCard, mockStart, mockTitle, mockFriend)), paintOver: (shot: Shot) => Promise.resolve(shot.uri) }));
 jest.mock('../../src/movements/figure/Moving', () => ({ Moving: () => null }));
 afterEach(async () => { await cleanup(); });
 const open = (at: string, on = true) => render(<WholeApp start={() => launch(at)} report={on ? {} : undefined} />), press = (id: string) => fireEvent.press(screen.getByTestId(id));
@@ -32,6 +32,9 @@ describe('the whole way through', () => {
     await begin('today'); await press('report-list'); await press('part-1'); await press('report-else'); await press('report-go'); expect(screen.queryByTestId('report')).toBeNull();
     await press('report-stop'); await press('report-next'); expect(screen.getByTestId('report-item-1')).toBeTruthy(); await press('report-add'); await press('report-go');
     await press('tab-progress'); await press('report-here'); await screen.findByTestId('report-point'); await press('report-whole'); await press('report-next'); expect(screen.getByTestId('report-item-1')).toBeTruthy(); expect(screen.getByTestId('report-item-2')).toBeTruthy();
+  });
+  test('a friend’s name starts covered, so a mark on it goes without the words', async () => {
+    await begin('today'); await press('report-list'); await press('part-3'); await press('report-next'); await press('report-next'); await screen.findByTestId('report-check'); await press('report-lines'); expect(screen.getByText(/^1\. Covered/)).toBeTruthy(); expect(screen.queryByText(/^1\. .*Robin/)).toBeNull();
   });
   test('closing asks first once something is marked, and keeps it', async () => {
     await begin('today'); await press('report-whole'); await press('report-close'); expect(screen.getByTestId('report-leave')).toBeTruthy(); await press('report-keep'); await press('report-next'); expect(screen.getByTestId('report-item-1')).toBeTruthy();

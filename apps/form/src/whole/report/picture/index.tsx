@@ -9,6 +9,7 @@ import { useForm } from '../../core/store';
 import { Button, Txt } from '../../kit';
 import { makeStyles, space, useLook, type Look } from '../../look';
 import { takePicture } from '../capture';
+import { otherNames } from '../names';
 import { emptyReport, MOST_PAGES, newPage, packetOf, toggleCover, withPage, type Details, type Packet, type Report } from '../report';
 import type { Shot } from '../shot';
 import { bring, coachShows, focusOn, keepFocus, onEscape, still } from './around';
@@ -45,8 +46,8 @@ function Layer({ moment, children }: { moment?: Moment; children: ReactNode }) {
   const under = nav.covers.at(-1) ?? nav.stacks[nav.tab].at(-1)!, top = s.first ? 'first' : nav.coach ? 'coach' : nav.sheet?.name ?? under.name, title = (name: string) => (name === 'first' ? 'Getting started' : name === 'coach' ? 'Coach' : screens[name]?.title ?? 'This page');
   const snap = useCallback(async (bare: boolean): Promise<PicPage> => {
     const name = bare ? under.name : top; await still(); const shot = await takePicture(name === 'workout' ? 'view' : 'page', bare).catch(() => null);
-    return shot ? newPage(shot, name, title(name), under.name) : { ...newPage(blank(width, height), name, title(name)), whole: true, noPicture: true };
-  }, [height, top, under.name, width]);
+    return shot ? newPage(shot, name, title(name), under.name, otherNames(s)) : { ...newPage(blank(width, height), name, title(name)), whole: true, noPicture: true };
+  }, [height, s, top, under.name, width]);
   const arrive = useCallback((fresh: PicPage) => {
     setReport((r) => ({ ...r, pages: [...r.pages.filter(marked), fresh] })); setAt(fresh.id); setChosen(null); setList(false); setCloser(false); setAsking(null); setMode('open'); setStep(fresh.shot.uri ? 'point' : 'say'); setBusy(false);
   }, []);

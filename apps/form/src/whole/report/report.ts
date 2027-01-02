@@ -17,8 +17,8 @@ export const MOST_PAGES = 5;
 
 const near = (a: Box, b: Box) => Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.w - b.w) < 2 && Math.abs(a.h - b.h) < 2;
 let made = 0; const fresh = (kind: string) => `${kind}-${(made += 1)}`;
-/** `under` is the screen that shows behind an open sheet or Coach. */
-export function newPage(shot: Shot, screen: string, title: string, under?: string): Page { return { id: fresh('page'), shot, screen, title, spots: [], whole: false, covers: privateParts(shot, screen, under).map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h, id: fresh('cover') })) }; }
+/** `under` is the screen that shows behind an open sheet or Coach. `names` are other people's, which start covered on every screen. */
+export function newPage(shot: Shot, screen: string, title: string, under?: string, names?: readonly string[]): Page { return { id: fresh('page'), shot, screen, title, spots: [], whole: false, covers: privateParts(shot, screen, under, names).map((p) => ({ x: p.x, y: p.y, w: p.w, h: p.h, id: fresh('cover') })) }; }
 export const withPage = (r: Report, id: string, change: (page: Page) => Page): Report => ({ ...r, pages: r.pages.map((p) => (p.id === id ? change(p) : p)) });
 /** Marks a part, or takes the mark away when it was there. Marking one means it is not the whole page any more. */
 export function toggleSpot(page: Page, part: Box & { label: string; code?: string }): Page {
@@ -33,10 +33,11 @@ export const toggleCover = (page: Page, box: Box): Page => { const had = page.co
 const PRIVATE = ['body', 'sore', 'spot', 'unwell', 'health', 'weigh', 'body-weight', 'reads', 'safety', 'seen', 'limits', 'get-help', 'about-you', 'felt', 'check-in', 'account', 'your-data', 'sign-in', 'signed-out', 'delete-account', 'delete-last', 'pay', 'group', 'group-manage', 'person', 'message', 'chat-add', 'chat-log', 'trainer', 'share', 'coach', 'first'];
 const TELLS = /(@\S+\.\S|body ?weight\b.*\d|\bweigh\b.*\d|\bsore\b|\bpain\b|\bhurts?\b|blood pressure|heart rate|\bdoctor\b|\binjur)/i;
 /** A first guess at what someone would not want seen. It can miss things, so the person always looks last. */
-export function privateParts(shot: Shot, screen: string, under = screen): Part[] {
+export function privateParts(shot: Shot, screen: string, under = screen, names: readonly string[] = []): Part[] {
+  const said = names.map((name) => name.trim()).filter(Boolean).map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), others = said.length ? new RegExp(`(^|[^\\p{L}])(${said.join('|')})(?![\\p{L}])`, 'u') : null;
   const frame = (p: Part) => !!p.code && /^(tab-|scrim|sheet-close|back|coach-button|live-strip)/.test(p.code);
-  const tells = (p: Part) => TELLS.test(p.label), all = (p: Part) => PRIVATE.includes(p.behind ? under : screen);
-  return shot.parts.filter((p) => p.kind !== 'group' && !frame(p) && (tells(p) || (all(p) && (p.kind === 'button' ? !!p.amount || /\d|@/.test(p.label) : !p.heading || /\d/.test(p.label)))));
+  const words = (p: Part) => `${p.label} ${p.shows ?? ''}`, tells = (p: Part) => TELLS.test(words(p)) || !!others?.test(words(p)), all = (p: Part) => PRIVATE.includes(p.behind ? under : screen);
+  return shot.parts.filter((p) => p.kind !== 'group' && !frame(p) && (tells(p) || (all(p) && (p.kind === 'button' ? !!p.amount || /\d|@/.test(words(p)) : !p.heading || /\d/.test(p.label)))));
 }
 
 /* ---------------- what is sent ---------------- */
