@@ -9,6 +9,7 @@ import { warmOver } from '../../whole/areas/workout/moves';
 import { isDone, isDue, keptIn, lastDone, moments, nextLesson, notesOf, type Kept } from '../core/keep';
 import { lessonOf, lessons, lessonsFor, type Lesson, type LessonId } from '../core/lessons';
 import { lookOf, sayNote } from './looks';
+import { k } from './tokens';
 
 /** What was noticed on one movement, in a workout. */
 export type Seen = { lesson: LessonId; move: string; date: string; answer?: string };
@@ -27,13 +28,18 @@ const may = (f: Facts, id: string) => { const a = answerFor(f, id).is; return a 
 export const moveFor = (f: Facts, l: Lesson, moves: readonly { id: string }[]): string | null => (l.cue ? moves.find((m) => l.moves.includes(m.id) && may(f, m.id))?.id ?? null : null);
 const metOn = (f: Facts, id: LessonId) => fitIn(f).seen.some((x) => x.lesson === id);
 
-export type Offer = { lesson: Lesson; /** The movement it goes with today. */ move: string | null; kind: 'resume' | 'new' | 'again' };
+export type Offer = { lesson: Lesson; /** The movement it goes with today. */ move: string | null; kind: 'resume' | 'new' | 'recall' | 'again' };
+/** Looked for once, a few days ago. The next time that movement comes up, it starts with what someone remembers. */
+const toRecall = (f: Facts, moves: readonly { id: string }[]) => { const { seen } = fitIn(f); return seen.find((x) => x.date < TODAY && daysBetween(x.date, TODAY) <= k.recall && seen.filter((y) => y.lesson === x.lesson).length === 1 && moves.some((m) => m.id === x.move) && may(f, x.move)); };
+/** Noticed on this movement before today, and how it went. */
+export const before = (f: Facts, lesson: LessonId, move: string): string | null => { const x = fitIn(f).seen.find((y) => y.lesson === lesson && y.move === move && y.date < TODAY && y.answer); return x ? lookOf(lessonOf(lesson)).answers.find((a) => a.id === x.answer)?.say ?? null : null; };
 /** The lesson for today: one left part way, or the next one that goes with what you are about to do. Without a workout, the next one that needs none. */
 export function offerFor(f: Facts): Offer | null {
   const kept = keptIn(f), next = nextLesson(kept); if (!next) return null;
   const w = todays(f), moves = f.live?.moves ?? (w && !w.done ? w.moves : []); if (next.kind === 'resume') return { ...next, move: moveFor(f, next.lesson, moves) };
-  // Lessons whose words are ready go first, and one already looked for in a workout gives way to a new one.
-  const rank = (l: Lesson) => (l.standIn ? 100 : 0) + (metOn(f, l.id) ? 50 : 0) + l.order, open = lessons.filter((l) => !isDone(kept, l.id)).sort((a, b) => rank(a) - rank(b)), old = lessons.filter((l) => isDone(kept, l.id) && daysBetween(lastDone(kept, l.id)!, TODAY) >= 28).sort((a, b) => (lastDone(kept, a.id)! < lastDone(kept, b.id)! ? -1 : 1)).sort((a, b) => Number(!!a.standIn) - Number(!!b.standIn));
+  const again = toRecall(f, moves); if (again) return { lesson: lessonOf(again.lesson), move: again.move, kind: 'recall' };
+  // One already looked for in a workout gives way to a new one.
+  const rank = (l: Lesson) => (metOn(f, l.id) ? 50 : 0) + l.order, open = lessons.filter((l) => !isDone(kept, l.id)).sort((a, b) => rank(a) - rank(b)), old = lessons.filter((l) => isDone(kept, l.id) && daysBetween(lastDone(kept, l.id)!, TODAY) >= 28).sort((a, b) => (lastDone(kept, a.id)! < lastDone(kept, b.id)! ? -1 : 1));
   for (const [list, kind] of [[open, 'new'], [old, 'again']] as const) { const l = list.find((x) => moveFor(f, x, moves)); if (l) return { lesson: l, move: moveFor(f, l, moves), kind }; }
   const l = open[0] ?? old[0]; return l ? { lesson: l, move: null, kind: open[0] ? 'new' : 'again' } : null;
 }
@@ -84,12 +90,14 @@ const ended = (f: Facts) => finishWorkout(live(did(endRest(f), 40), (l) => ({ ..
 const squat = at('midway', 'squat', 'goblet-squat', 0), ankles = at('ankles', 'ankles', 'goblet-squat', 0), row = at('sides', 'sides', 'supported-row', 3), hinge = at('ankles', 'hips', 'dumbbell-hinge', 9);
 const ago = (days: number) => addDays(TODAY, -days);
 /** A few weeks of noticing things in workouts, for the lists. */
-const past: Seen[] = [{ lesson: 'sides', move: 'supported-row', date: ago(7), answer: 'same' }, { lesson: 'ankles', move: 'goblet-squat', date: ago(14), answer: 'yes' }, { lesson: 'hips', move: 'dumbbell-hinge', date: ago(12), answer: 'most' }, { lesson: 'ankles', move: 'goblet-squat', date: ago(35), answer: 'little' }];
-const withPast = (make: (f: Facts) => Facts, list = past) => (f: Facts): Facts => putFit(make(f), { seen: list });
+const past: Seen[] = [{ lesson: 'sides', move: 'supported-row', date: ago(11), answer: 'same' }, { lesson: 'ankles', move: 'goblet-squat', date: ago(14), answer: 'yes' }, { lesson: 'hips', move: 'dumbbell-hinge', date: ago(12), answer: 'most' }, { lesson: 'ankles', move: 'goblet-squat', date: ago(35), answer: 'little' }];
+/** Looked for once, five days ago. */
+const lately: Seen[] = [{ lesson: 'ankles', move: 'goblet-squat', date: ago(5), answer: 'little' }];
+const withPast = (make: (f: Facts) => Facts, list = past) => (f: Facts): Facts => make(putFit(f, { seen: list }));
 const noWorkout = (f: Facts): Facts => ({ ...f, workouts: f.workouts.filter((w) => w.date !== TODAY) });
-export const kinds: Record<string, (f: Facts) => Facts> = { ...moments, all: withPast(moments.all), midway: withPast(moments.midway, past.slice(2, 3)), sides: withPast(moments.sides, past.slice(2, 3)), finished: withPast(moments.finished, past.slice(2, 3)), 'rest-day': (f) => noWorkout(moments.ankles(f)), waiting: (f) => putKept(putFit(moments.midway(f), { wait: { lesson: 'squat', move: 'goblet-squat', date: TODAY } }), { putOff: TODAY, passed: 0 }) };
+export const kinds: Record<string, (f: Facts) => Facts> = { ...moments, all: withPast(moments.all), midway: withPast(moments.midway, past.slice(2, 3)), sides: withPast(moments.sides, past.slice(2, 3)), finished: withPast(moments.finished, past.slice(2, 3)), again: withPast(moments.midway, lately), 'rest-day': (f) => noWorkout(moments.ankles(f)), waiting: (f) => putKept(putFit(moments.midway(f), { wait: { lesson: 'squat', move: 'goblet-squat', date: TODAY } }), { putOff: TODAY, passed: 0 }) };
 export const inWorkout: Record<string, (f: Facts) => Facts> = {
-  look: ankles, 'look-squat': squat, 'look-sides': row, 'look-hips': hinge, during: (f) => seenAll(looking(ankles(f))), 'during-sides': (f) => seenAll(looking(row(f))), question: (f) => rest(ankles(f)), 'question-sides': (f) => rest(row(f)), reason: (f) => answered('little')(ankles(f)), 'reason-squat': (f) => answered('yes')(squat(f)), 'reason-sides': (f) => answered('left')(row(f)),
+  look: ankles, recall: withPast(ankles, lately), 'look-squat': squat, 'look-sides': row, 'look-hips': hinge, during: (f) => seenAll(looking(ankles(f))), 'during-sides': (f) => seenAll(looking(row(f))), question: (f) => rest(ankles(f)), 'question-sides': (f) => rest(row(f)), reason: (f) => answered('little')(ankles(f)), 'reason-squat': (f) => answered('yes')(squat(f)), 'reason-sides': (f) => answered('left')(row(f)),
 };
 export const atFinish: Record<string, (f: Facts) => Facts> = { looked: (f) => ended(answered('little')(ankles(f))), 'looked-sides': (f) => ended(answered('same')(row(f))), 'looked-known': (f) => ended(answered('yes')(putKept(ankles(f), { done: [{ id: 'ankles', date: TODAY }, { id: 'effort-or-pain', date: ago(1) }] }))), unanswered: (f) => ended(rest(ankles(f))) };
 export type { PlannedMove };
