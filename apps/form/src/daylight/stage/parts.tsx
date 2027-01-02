@@ -17,7 +17,7 @@ export function Lineup({ ids, at, onPick, done, testID = 'lineup', label }: { id
     {ids.map((id, i) => { const on = i === at; return <Tap key={`${id}-${i}`} role="tab" testID={`${testID}-${i}`} chosen={on} label={`${nameOf(id)}, ${i + 1} of ${ids.length}${done?.(i) ? ', done' : ''}`} onPress={() => onPick(i)} style={[styles.one, { width: each }]}>
       <View><View style={on ? null : styles.faded}><Pic id={id} box={box} plain playing={false} /></View>{done?.(i) ? <View style={styles.tick}><Icon name="circle-check" tone="action" box={size.iconSmall} /></View> : null}</View>
       <View style={[styles.mark, on && styles.markOn]} />
-      {narrow || roomy ? null : <Txt role="caption" tone={on ? 'ink' : 'soft'} numberOfLines={2} style={styles.center}>{nameOf(id)}</Txt>}
+      {narrow || roomy ? null : <Txt role="caption" tone={on ? 'ink' : 'soft'} numberOfLines={2} maxFontSizeMultiplier={k.lineupWords} style={styles.center}>{nameOf(id)}</Txt>}
     </Tap>; })}
   </ScrollView>;
 }

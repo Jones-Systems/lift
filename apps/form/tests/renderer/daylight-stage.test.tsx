@@ -10,6 +10,7 @@ import { boundsOf, centerIn, standIn } from '../../src/daylight/stage/fit';
 import { movements } from '../../src/movements/data/movements';
 import { screens } from '../../src/whole/areas';
 import { fits, spotsFrom } from '../../src/whole/core/care';
+import { totalLifted } from '../../src/whole/core/facts';
 import { launch } from '../../src/whole/core/store';
 import type { Facts } from '../../src/whole/core/types';
 
@@ -169,4 +170,8 @@ test('a past workout in Coach’s answer shows its date and every set', async ()
 });
 test('the warm-up opens with something to do and ends in the workout', async () => {
   await open('warm-up'); expect(has('warm-next')).toBe(true); for (let i = 0; i < 6 && has('warm-next'); i += 1) await press('warm-next'); expect(has('log')).toBe(true);
+});
+test('the finish page says the true total from the very first moment', async () => {
+  await render(<Host version={stage} start={() => launch('finish')} />); await act(async () => { jest.advanceTimersByTime(1); }); const done = launch('finish').sessions[0].moves, total = totalLifted(done); expect(total).toBeGreaterThan(0);
+  for (let i = 0; i < 20; i += 1) { expect(title()).toBe(`${total.toLocaleString('en-US')} lb`); await wait(200); }
 });

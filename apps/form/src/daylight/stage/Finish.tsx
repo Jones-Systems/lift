@@ -1,4 +1,4 @@
-// The end of a workout. The light goes to full sun, the marks fill one set at a time while the pounds add up, and the person goes
+// The end of a workout. The light goes to full sun, the marks fill one set at a time, and the person goes
 // back through everything you did.
 import { useEffect, useMemo, useState } from 'react';
 import { clipFor } from '../../movements/figure/clips';
@@ -19,10 +19,11 @@ export function Finish(_: { p: Params }) {
   // Each movement once, then round again, until someone picks one.
   useEffect(() => { if (calm || mine || !showing || !m || moves.length < 2) return undefined; const timer = setTimeout(() => setAt((n) => (n + 1) % moves.length), clipFor(m.id).durationMs + 300); return () => clearTimeout(timer); }, [calm, m, mine, moves.length, showing]);
   if (!done || !m) return <Board testID="finish" title="No workout to show" foot={<Button testID="to-now" label="Go to Now" onPress={() => home('today')} />} scene={{ id: 'calf-raise', pose: 'stands', title: 'Your first one will show here' }} />;
-  const flat = moves.flatMap((x) => x.sets.map((y) => lifted(y, x.id))), total = flat.reduce((a, b) => a + b, 0), soFar = flat.slice(0, shown).reduce((a, b) => a + b, 0), best = heaviest(moves), planned = s.workouts.filter((w) => weekOf(TODAY).includes(w.date)), did = planned.filter((w) => w.done).length, next = nextWorkout(s), choose = (i: number) => { setMine(true); setAt(i); };
+  // The number is the true total from the start. Only the marks and the light fill up.
+  const total = moves.reduce((n, x) => n + x.sets.reduce((a, y) => a + lifted(y, x.id), 0), 0), best = heaviest(moves), planned = s.workouts.filter((w) => weekOf(TODAY).includes(w.date)), did = planned.filter((w) => w.done).length, next = nextWorkout(s), choose = (i: number) => { setMine(true); setAt(i); };
   const share = <Button fill={!tight} kind="quiet" icon="share" testID="finish-share" label="Share" onPress={() => go('share', { id: done.id })} />;
   return <Board testID="finish" title={`You did it${s.profile.name ? `, ${s.profile.name}` : ''}`} line={`${plural(sets, 'set')} in ${plural(done.minutes, 'minute')}`}
-    scene={{ id: m.id, number: true, title: soFar ? `${soFar.toLocaleString('en-US')} lb` : plural(shown, 'set'), line: soFar ? 'lifted today' : 'done today', warm: shown / Math.max(1, sets) }} acts={{ walk: moves.length > 1 ? (by) => choose((at + by + moves.length) % moves.length) : undefined }}
+    scene={{ id: m.id, number: true, title: total ? `${total.toLocaleString('en-US')} lb` : plural(sets, 'set'), line: total ? 'lifted today' : 'done today', warm: shown / Math.max(1, sets) }} acts={{ walk: moves.length > 1 ? (by) => choose((at + by + moves.length) % moves.length) : undefined }}
     marks={{ counts: moves.map((x) => x.sets.length), filled: shown }}
     shelf={<Lineup label="What you did" ids={moves.map((x) => x.id)} at={at} onPick={choose} />}
     foot={tight ? <Button testID="finish-done" label="Done" onPress={() => home('today')} /> : <Buttons><Button fill testID="finish-done" label="Done" onPress={() => home('today')} />{share}</Buttons>}>
