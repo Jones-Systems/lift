@@ -10,6 +10,8 @@ import { Button, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { shortFor } from '../../whole/areas/snacks/sessions';
+import { keptOf } from '../../whole/areas/body/plan';
+import { BodyNow } from './Body';
 import { Entry, Mine } from './Entry';
 import { Face, FaceStack } from './Faces';
 import { Lane } from './Lane';
@@ -19,16 +21,16 @@ import { grew, sayGrew, thens } from './then';
 import { box, face } from './tokens';
 
 export function Today() {
-  const { s } = useForm(), { start } = useWorkout(), { short, roomy } = useLook(), w = todays(s), ready = !!w && !w.done && !s.live && !s.profile.onHold;
+  const { s } = useForm(), { start } = useWorkout(), { short, roomy } = useLook(), w = todays(s), ready = !!w && !w.done && !s.live && !s.profile.onHold, { hide } = s.prefs;
   // On a small phone or with large text, Start stays in reach while the workout is read.
-  return <Paper testID="today" under={<Others />} footer={ready && (short || roomy) ? <Button icon="play" label="Start" testID="start" onPress={() => start(w)} /> : undefined}><Own on="today" /><My w={w} /></Paper>;
+  return <Paper testID="today" under={hide.includes('group') ? hide.includes('short-session') || !w || s.live ? undefined : <Short /> : <><Others />{hide.includes('short-session') || !w || s.live ? null : <Short />}</>} footer={ready && (short || roomy) ? <Button icon="play" label="Start" testID="start" onPress={() => start(w)} /> : undefined}><Own on="today" /><My w={w} /></Paper>;
 }
 function My({ w }: { w?: Workout }) {
-  const { s, go } = useForm(), { start } = useWorkout(), { kept, pals } = useCrew(), styles = useStyles(), { short, roomy } = useLook(), day = `${longDay(TODAY)}, ${shortDate(TODAY)}`, next = nextWorkout(s), me = <Face me of={face.lane} />;
-  if (s.profile.onHold) return <View style={styles.my}><View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>On hold for now</Txt></View><Txt>One of your health answers means a doctor should say yes first. Your plan is kept, and your group is still here.</Txt><Links><Link label="When to get help" onPress={() => go('get-help')} /><Link label="Change my answers" onPress={() => go('body')} /></Links></View>;
+  const { s, go } = useForm(), { start } = useWorkout(), { kept, pals } = useCrew(), styles = useStyles(), { short, roomy } = useLook(), day = `${longDay(TODAY)}, ${shortDate(TODAY)}`, next = nextWorkout(s), me = <Face me of={face.lane} />, resting = !!keptOf(s).away;
+  if (s.profile.onHold) return <View style={styles.my}><View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>On hold for now</Txt></View><Txt>Talk to a doctor first, then tell us what they said. Your plan is kept, and your group is still here.</Txt><Links><Link testID="see-hold" label="What to do" onPress={() => go('safety')} /><Link label="When to get help" onPress={() => go('get-help')} /></Links></View>;
   if (s.live) { const live = s.live, done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)];
     return <View style={styles.my}><View><Txt role="meta" tone="soft">You are in the middle of it</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{live.name}</Txt><Txt tone="soft">{done ? 'Every set is done' : `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}`}</Txt></View><Lane mine groups={live.moves.map((x) => x.sets.length)} done={setsDone(live)} rider={me} label={`${setsDone(live)} sets done`} /><Button icon="play" label="Back to your workout" testID="start" onPress={() => start()} /></View>; }
-  if (!w) return <View style={styles.my}><View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>A day off</Txt>{next ? <Txt tone="soft">{`${next.name} is next, on ${longDay(next.date)}.`}</Txt> : null}</View><Little /><Links><Link label="Open your plan" icon="calendar-days" onPress={() => go('plan')} /></Links></View>;
+  if (!w) return <View style={styles.my}><View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>A day off</Txt>{next ? <Txt tone="soft">{`${next.name} is next, on ${longDay(next.date)}.`}</Txt> : null}</View><BodyNow />{resting ? null : <Little />}<Links><Link label="Open your plan" icon="calendar-days" onPress={() => go('plan')} /></Links></View>;
   const sets = countSets(w.moves), lane = <Lane mine groups={w.moves.map((m) => m.sets.length)} done={w.done ? sets : 0} rider={me} label={w.done ? `All ${sets} sets done` : `${sets} sets to do`} />;
   if (w.done) { const x = s.sessions.find((y) => y.id === w.done), total = x ? totalLifted(x.moves) : 0, out = kept.given.some((g) => g.session === w.done);
     return <View style={styles.my}><View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{`${w.name}, done`}</Txt>{x ? <Txt tone="soft">{[`${x.minutes} min`, plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb lifted` : ''].filter(Boolean).join(', ')}</Txt> : null}</View>{lane}
@@ -36,7 +38,7 @@ function My({ w }: { w?: Workout }) {
       <Links>{out || !pals.length ? null : <Link testID="share-today" icon="share" label="Share it" onPress={() => go('share', { id: w.done! })} />}<Link icon="calendar-days" label={next ? `Next: ${next.name}, ${longDay(next.date)}` : 'Open your plan'} onPress={() => (next ? go('day', { id: next.id }) : go('plan'))} /></Links></View>; }
   return <View style={styles.my}>
     <View><Txt role="meta" tone="soft">{day}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{w.name}</Txt><Txt tone="soft">{[w.time, `${w.minutes} min`, plural(w.moves.length, 'movement'), plural(sets, 'set')].filter(Boolean).join(', ')}</Txt></View>
-    {lane}
+    {lane}<BodyNow />
     <View style={styles.moves}>{w.moves.map((m) => <Tap key={m.key} testID={`today-${m.id}`} label={`${nameOf(m.id)}, ${sayMove(m, s.profile.units)}`} hint="Shows how it is done" onPress={() => go('movement', { id: m.id })} style={styles.move}><Pic id={m.id} box={box.pic} plain /><View style={styles.grow}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Txt role="meta" tone="soft">{sayMove(m, s.profile.units)}</Txt></View></Tap>)}</View>
     {short || roomy ? null : <Button icon="play" label="Start" testID="start" onPress={() => start(w)} style={styles.start} />}
     <Links><Link icon="pencil" label="Change today" testID="change-today" onPress={() => go('day', { id: w.id })} /></Links>
@@ -47,6 +49,9 @@ export function Little() {
   const { s, go } = useForm(), { start } = useWorkout(), styles = useStyles(), x = shortFor(s, { where: 'chair', minutes: 3, turn: 0 }); if (!x) return null;
   return <View style={styles.little}><View style={styles.pics}>{x.moves.map((m) => <Pic key={m.id} id={m.id} box={box.pic} plain />)}</View><Txt role="bodyStrong">{x.name}</Txt><Txt role="meta" tone="soft">{x.moves.map((m) => `${nameOf(m.id)}, ${sayMove(m)}`).join('. ')}</Txt><Links><Link testID="start-little" icon="play" label="Start these three minutes" onPress={() => start(x)} /><Link label="Other short ones" tone="soft" onPress={() => go('snacks')} /></Links></View>;
 }
+
+/** Low on the page, when a workout is there too. */
+function Short() { const { go } = useForm(); return <Links><Link testID="today-short" icon="timer" label="Only have a few minutes?" onPress={() => go('snacks')} /></Links>; }
 
 function Others() {
   const { go } = useForm(), { pals, alone, kept, group } = useCrew(), styles = useStyles(), [all, setAll] = useState(false); if (alone) return <Alone />;

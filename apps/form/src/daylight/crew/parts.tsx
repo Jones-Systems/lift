@@ -10,7 +10,7 @@ import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { useShowing, useSpot } from '../../whole/place';
 import { part } from '../../whole/tokens';
-import { box, drag, face, fade, round, text, wash } from './tokens';
+import { box, drag, face, part as share, fade, round, text, wash } from './tokens';
 
 /* ---------------- pages ---------------- */
 
@@ -18,21 +18,21 @@ import { box, drag, face, fade, round, text, wash } from './tokens';
 export const Reading = createContext<(down: boolean) => void>(() => undefined);
 
 /** A page under the row of faces: my part on white, the others' part on warm sand below it. */
-export function Paper({ children, under, footer, testID, back, trailing, scroller }: {
-  children: ReactNode; /** The part that belongs to everyone. */ under?: ReactNode; /** Stays in reach at the bottom. */ footer?: ReactNode; testID?: string; /** Shows a way back. */ back?: boolean; trailing?: ReactNode; scroller?: Ref<ScrollView>;
+export function Paper({ children, under, footer, later, testID, back, trailing, scroller }: {
+  children: ReactNode; /** The part that belongs to everyone. */ under?: ReactNode; /** Stays in reach at the bottom. */ footer?: ReactNode; /** Nothing to press yet, so on a small phone or with large text it waits at the end of the page. */ later?: boolean; testID?: string; /** Shows a way back. */ back?: boolean; trailing?: ReactNode; scroller?: Ref<ScrollView>;
 }) {
-  const styles = useStyles(), spot = useSpot(), go = useForm(), tell = useContext(Reading), showing = useShowing(), y = useRef(0), was = useRef(false);
+  const styles = useStyles(), spot = useSpot(), { short, roomy } = useLook(), pinned = footer && !(later && (short || roomy)), go = useForm(), tell = useContext(Reading), showing = useShowing(), y = useRef(0), was = useRef(false);
   const read = useCallback((now: number) => { const down = was.current ? now > box.scrollEdge / 2 : now > box.scrollEdge * 2; if (down !== was.current) { was.current = down; tell(down); } }, [tell]);
   useEffect(() => { if (showing) { was.current = false; tell(false); read(y.current); } }, [showing, tell, read]);
   return <View testID={testID} style={[styles.page, under ? styles.sand : null]}>
-    <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; if (showing) read(y.current); }} contentContainerStyle={{ flexGrow: 1, paddingBottom: footer ? space.s24 : spot.bottom }}>
+    <ScrollView ref={scroller} testID={testID ? `${testID}-scroll` : undefined} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; if (showing) read(y.current); }} contentContainerStyle={{ flexGrow: 1, paddingBottom: pinned ? space.s24 : spot.bottom }}>
       <View style={[styles.mine, { paddingTop: spot.top }, under ? styles.mineOver : null]}>
         {back || trailing ? <View style={styles.bar}>{back ? <IconButton bare icon="chevron-left" label="Back" testID="back" onPress={go.back} /> : <View />}<View style={styles.barEnd}>{trailing}</View></View> : null}
-        {children}
+        {children}{footer && !pinned ? footer : null}
       </View>
       {under ? <View style={styles.under}>{under}</View> : null}
     </ScrollView>
-    {footer ? <View style={[styles.footer, { paddingBottom: spot.bottom }]}>{footer}</View> : null}
+    {pinned ? <View style={[styles.footer, { paddingBottom: spot.bottom }]}>{footer}</View> : null}
   </View>;
 }
 const own: readonly { id: TabId; label: string }[] = [{ id: 'today', label: 'Today' }, { id: 'plan', label: 'Plan' }, { id: 'progress', label: 'Progress' }, { id: 'more', label: 'More' }];
@@ -50,7 +50,7 @@ export function Part({ title, children, trailing, testID }: { title?: string; ch
 /** Words that do something. No box around them. */
 export function Link({ label, onPress, icon, testID, tone = 'action', spoken, disabled }: { label: string; onPress: () => void; icon?: IconName; testID?: string; tone?: 'action' | 'stop' | 'soft'; spoken?: string; disabled?: boolean }) {
   const styles = useStyles();
-  return <Tap testID={testID} label={spoken ?? label} onPress={onPress} disabled={disabled} style={[styles.link, disabled && styles.off]}>{icon ? <Icon name={icon} tone={tone} box={size.iconSmall} /> : null}<Txt role="bodyStrong" tone={tone} style={styles.shrink}>{label}</Txt></Tap>;
+  return <Tap testID={testID} label={spoken ?? label} onPress={onPress} disabled={disabled} style={[styles.link, disabled && styles.off]}>{icon ? <View style={styles.keep}><Icon name={icon} tone={tone} box={size.iconSmall} /></View> : null}<Txt role="bodyStrong" tone={tone} style={styles.shrink}>{label}</Txt></Tap>;
 }
 export const Links = ({ children }: { children: ReactNode }) => <View style={useStyles().links}>{children}</View>;
 /** One line of a list: no box, only a hair of space and a thin line between. */
@@ -61,7 +61,7 @@ export function Line({ title, sub, left, right, onPress, testID, tone, spoken, l
 /** A switch with its words beside it. It says On or Off as well as showing it. */
 export function Switch({ title, sub, on, onChange, left, testID }: { title: string; sub?: string; on: boolean; onChange: (on: boolean) => void; left?: ReactNode; testID?: string }) {
   const styles = useStyles();
-  return <Tap role="switch" testID={testID} chosen={on} label={[title, sub].filter(Boolean).join('. ')} onPress={() => onChange(!on)} style={styles.switch}>{left}<View style={styles.grow}><Txt role="bodyStrong">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><Txt role="meta" tone="soft">{on ? 'On' : 'Off'}</Txt><View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on && styles.knobOn]} /></View></Tap>;
+  return <Tap role="switch" testID={testID} chosen={on} label={[title, sub].filter(Boolean).join('. ')} onPress={() => onChange(!on)} style={styles.switch}>{left}<View style={styles.grow}><Txt role="bodyStrong">{title}</Txt>{sub ? <Txt role="meta" tone="soft">{sub}</Txt> : null}</View><Txt role="meta" tone="soft">{on ? 'On' : 'Off'}</Txt><View style={[styles.track, on && styles.trackOn]}><View style={[styles.knob, on ? styles.knobOn : styles.knobOff]} /></View></Tap>;
 }
 /** A few words where one is chosen. */
 export function Words<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T | null; onChange: (id: T) => void; label: string; testID: string }) {
@@ -133,9 +133,9 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   footer: { backgroundColor: c.panel, paddingHorizontal: size.gutter, paddingTop: space.s12, borderTopWidth: box.hair, borderTopColor: c.line },
   own: { flexDirection: 'row', gap: narrow ? space.s16 : space.s20, alignItems: 'flex-end', marginTop: -space.s8, marginBottom: -space.s8 }, ownSlide: { marginHorizontal: -size.gutter, marginTop: -space.s8, marginBottom: -space.s8, flexGrow: 0 }, ownIn: { flexDirection: 'row', gap: space.s20, paddingHorizontal: size.gutter }, ownTap: { minHeight: size.target, justifyContent: 'flex-end', gap: space.s4 }, underline: { height: box.underline, borderRadius: box.underline }, underlineOn: { backgroundColor: c.action },
   part: { gap: space.s8 }, partHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.buttonSmall, flexWrap: roomy ? 'wrap' : 'nowrap' },
-  link: { minHeight: size.buttonSmall, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 },
+  link: { minHeight: size.buttonSmall, maxWidth: share.whole, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s24 },
   line: { minHeight: box.day, flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s8, borderBottomWidth: box.hair, borderBottomColor: c.line }, lineLast: { borderBottomWidth: 0 },
-  switch: { minHeight: box.day, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, track: { ...part.track, backgroundColor: c.soft, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...part.knob, backgroundColor: c.onAction }, knobOn: { alignSelf: 'flex-end' },
+  switch: { minHeight: box.day, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, keep: { flexShrink: 0 }, track: { ...part.track, backgroundColor: c.panel, borderWidth: box.thin, borderColor: c.soft, justifyContent: 'center' }, knobOff: { backgroundColor: c.soft, transform: [{ scale: box.knobOff }] }, trackOn: { backgroundColor: c.action, borderColor: c.action }, knob: { ...part.knob, backgroundColor: c.onAction }, knobOn: { alignSelf: 'flex-end' },
   words: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s4, marginLeft: -space.s4 }, word: { minHeight: size.buttonSmall, justifyContent: 'center', paddingHorizontal: space.s14, borderRadius: size.buttonSmall / 2 }, wordOn: { backgroundColor: c.chosen },
   cheer: { minWidth: size.target, height: size.target, borderRadius: size.target / 2, backgroundColor: c.panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8 }, cheerWide: { backgroundColor: c.chosen, paddingHorizontal: space.s20 }, cheered: { backgroundColor: c.chosen },
   sets: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s4 }, setsTall: { flexDirection: 'column' }, set: roomy ? { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' as const, columnGap: space.s12 } : { marginRight: narrow ? space.s14 : space.s24 },

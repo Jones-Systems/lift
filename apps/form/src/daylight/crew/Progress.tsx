@@ -9,6 +9,7 @@ import { Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Blocks, Spark, TrendLine, type Column } from './Chart';
+import { GoalsPart } from './Goals';
 import { bigTitle, Did, Line, Link, Links, Own, Paper, Part, Sets, Words } from './parts';
 import { useCrew } from './people';
 import { grew } from './then';
@@ -41,9 +42,9 @@ export function Progress() {
       {x.moves.slice(0, 2).map((m, i) => <Did key={`${m.id}-${i}`} m={m} onPress={() => go('trend', { id: m.id })} />)}
       <Links><Link label="Read all of it" onPress={() => go('session', { id: x.id })} />{alone || out(x.id) ? null : <Link icon="share" label="Share this one" testID="share-latest" onPress={() => go('share', { id: x.id })} />}</Links></View>
     <View>{list.map((y) => <Line key={y.id} testID={`past-${y.id}`} title={y.name} sub={`${sayDay(y.date)}. ${facts(y)}${out(y.id) ? '. Shared' : ''}`} right={<Icon name="chevron-right" tone="soft" box={size.iconSmall} />} onPress={() => go('session', { id: y.id })} />)}{s.sessions.length > 4 ? <Links><Link testID="all-entries" label={all ? 'Show fewer' : `All ${s.sessions.length} workouts`} onPress={() => setAll(!all)} /></Links> : null}</View>
-    <Totals />
+    <GoalsPart /><Totals />
     <Part title="Each movement"><View>{(every ? ids : ids.slice(0, 6)).map((id) => <Moved key={id} id={id} />)}</View>{ids.length > 6 ? <Links><Link testID="all-moves" label={every ? 'Show fewer' : `All ${ids.length} movements`} onPress={() => setEvery(!every)} /></Links> : null}</Part>
-    <Links><Link icon="weight" label="Body weight and health" onPress={() => go('health')} /></Links>
+    <Links><Link icon="weight" testID="to-weight" label="Body weight" onPress={() => go('body-weight')} /><Link icon="camera" testID="to-align" label="How you line up" onPress={() => go('alignment')} /></Links>
   </Paper>;
 }
 function Totals() {

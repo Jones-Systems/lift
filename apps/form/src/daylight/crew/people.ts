@@ -42,7 +42,7 @@ export type Given = { id: string; /** One of this person's own saved workouts. *
 export type Kept = {
   size: Size; /** The group whose people stand in the row. */ group?: string; /** Who was cheered today. */ cheers: string[]; replies: (Reply & { to: string })[];
   /** Lets people who are training see how far along this workout is. Off until someone turns it on. */ show: boolean;
-  given: Given[]; asked: { who: string; date: string }[]; notes: { who: string; text: string }[]; hushed: string[]; blocked: string[];
+  given: Given[]; asked: { who: string; date: string }[]; notes: { who: string; text: string }[]; hushed: string[]; blocked: string[]; /** Keeps the numbers folded in a workout until they are wanted. */ calmly?: boolean;
 };
 export const first: Kept = { size: 'crew', cheers: [], replies: [], show: false, given: [], asked: [], notes: [], hushed: [], blocked: [] };
 export const withKept = (f: Facts, patch: Partial<Kept>): Facts => ({ ...f, areas: { ...f.areas, crew: { ...f.areas.crew, ...patch } } });
@@ -74,8 +74,8 @@ export function saidIn(f: Pick<Facts, 'areas'>, g: Group) {
 const rank = (p: Pal) => (p.today === 'doing' ? 0 : p.today === 'done' ? 1 : p.today === 'resting' ? 2 : 3);
 export function useCrew() {
   const { s, mine, change } = useForm(), [kept, keep] = mine('crew', first), people = peopleOf(s), groups = myGroups(people), group: Group | undefined = groups.find((g) => g.id === kept.group) ?? groups[0];
-  const free = (p: Pal) => !kept.blocked.includes(p.id) && !people.blocked.includes(p.name), pals = group ? palsIn(group, kept.size).filter(free).sort((a, b) => rank(a) - rank(b)) : [];
-  return { kept, keep, people, groups, group, pals, alone: !pals.length, now: pals.find((p) => p.today === 'doing'),
+  const free = (p: Pal) => !kept.blocked.includes(p.id) && !people.blocked.includes(p.name), palsOf = (g: Group) => palsIn(g, kept.size).filter(free).sort((a, b) => rank(a) - rank(b)), pals = group ? palsOf(group) : [];
+  return { kept, keep, people, groups, group, pals, palsOf, /** Everyone in any of your groups. */ around: groups.flatMap(palsOf), alone: !pals.length, now: pals.find((p) => p.today === 'doing'),
     named: (id: string) => pals.find((p) => p.id === id) ?? groups.flatMap((g) => palsIn(g, kept.size)).filter(free).find((p) => p.id === id),
     /** Changes what the shared app keeps about people. */ put: (words: string, patch: Partial<PeopleKept>) => change(words, (f) => withPeople(f, patch)),
     cheer: (p: Pal) => { if (!kept.cheers.includes(p.id)) keep({ cheers: [...kept.cheers, p.id] }, `${p.name} gets your cheer.`); } };

@@ -73,13 +73,13 @@ function Rest({ t, line }: { t: Training; /** Coach's words, where the phone is 
 /** The log as it is being written: last time above, today under it, then the numbers and the button. It stays put through every set and rest.
  * In large text the numbers fold into one line, so the cues keep the room. A tap opens them right there. */
 function Writing({ t, low, brief }: { t: Training; low: number; /** Little height is left. */ brief?: boolean }) {
-  const { s } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), live = t.live!, m = t.move!, [timed, setTimed] = useState(false), [open, setOpen] = useState(false), n = live.set + 1, { draft } = t, units = s.profile.units;
+  const { s } = useForm(), styles = useStyles(), { short, roomy, narrow } = useLook(), { kept } = useCrew(), folds = roomy || !!kept.calmly, live = t.live!, m = t.move!, [timed, setTimed] = useState(false), [open, setOpen] = useState(false), n = live.set + 1, { draft } = t, units = s.profile.units;
   useEffect(() => { setTimed(false); setOpen(false); }, [m.key, live.set]);
   return <View testID="panel" style={[styles.panel, { paddingBottom: low }]}>
-    {roomy ? <>{short ? null : <Txt tone="soft" digits>{t.resting ? `Next, ${nameOf(m.id)}` : `Set ${n} of ${m.sets.length}`}</Txt>}<Tap testID="numbers" open={open} label={`${saySet(draft, m.id, units)}. Change the numbers`} onPress={() => setOpen(!open)} style={styles.fold}><Txt role="button" digits style={styles.grow}>{draft.load || !m.find ? saySet(draft, m.id, units) : `${sayAmount(draft)}, pick a weight`}</Txt><Icon name={open ? 'chevron-down' : 'pencil'} tone="action" /></Tap></>
+    {folds ? <>{short ? null : <Txt tone="soft" digits>{t.resting ? `Next, ${nameOf(m.id)}` : `Set ${n} of ${m.sets.length}`}</Txt>}<Tap testID="numbers" open={open} label={`${saySet(draft, m.id, units)}. Change the numbers`} onPress={() => setOpen(!open)} style={styles.fold}><Txt role="button" digits style={styles.grow}>{draft.load || !m.find ? saySet(draft, m.id, units) : `${sayAmount(draft)}, pick a weight`}</Txt><Icon name={open ? 'chevron-down' : 'pencil'} tone="action" /></Tap></>
       : <View style={styles.title}><Txt role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" numberOfLines={1} style={styles.grow}>{nameOf(m.id)}</Txt><Txt tone="soft" digits>{`Set ${n} of ${m.sets.length}`}</Txt></View>}
-    {roomy || brief ? null : <Ledger live={live} draft={draft} tight={short} />}
-    {!roomy || open ? <SetDials id={m.id} set={draft} find={m.find} onChange={t.change} /> : null}
+    {folds || brief || s.prefs.hide.includes('set-by-set') ? null : <Ledger live={live} draft={draft} tight={short} />}
+    {!folds || open ? <SetDials id={m.id} set={draft} find={m.find} onChange={t.change} /> : null}
     {t.resting ? <Button testID="skip-rest" icon="play" label={`Start set ${n}`} onPress={t.rest.skip} style={styles.log} />
       : t.hold.on ? <Button testID="hold-stop" kind="quiet" label="Stop here" onPress={t.hold.stop} style={styles.log} />
       : t.timed && !timed ? <View style={styles.pair}><Button fill testID="hold-start" icon={roomy ? undefined : 'timer'} label={narrow || roomy ? 'Start' : 'Start timer'} spoken="Start the timer" onPress={() => { setTimed(true); t.hold.start(); }} style={styles.log} /><Button fill kind="quiet" testID="log" label="Log it" onPress={() => t.log()} style={styles.log} /></View>
