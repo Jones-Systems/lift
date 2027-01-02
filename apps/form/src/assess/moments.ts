@@ -42,6 +42,7 @@ export const moments = {
   /** Left out everything. */ none: (f) => fresh(f, { ready: true, finished: '2027-01-06', said: Object.fromEntries((['shoulders', 'hips', 'ankles', 'balance', 'chair', 'pushup', 'side'] as const).map((id) => [id, { state: 'skipped' as const }])) }),
   /** With the camera on. */ camera: (f) => fresh(f, { ready: true, camera: true }),
   /** Fell in the past year, so nobody asks them to stand on one leg. */ unsteady: (f) => fresh(f, { ready: true, fell: 'yes' }),
+  /** The same person afterwards: everything else is known, and that one was never asked. */ leftout: (f) => fresh(f, { ...all, fell: 'yes', said: Object.fromEntries(Object.entries(sampleSaid).filter(([id]) => id !== 'balance')) }),
   /** Can't get down to the floor or stand on one leg. */ limits: (f) => fresh(f, { ready: true }, { limits: ['floor', 'balance'] }),
   /** Needed hands on the chair, and both sides about the same. */ gentle: (f) => fresh(f, { ...all, said: { shoulders: { state: 'done', ...sides('near', 'near') }, hips: { state: 'done', ...sides('below', 'below') }, ankles: { state: 'done', ...sides('close', 'close') }, balance: { state: 'done', ...sides(3, 4) }, chair: { state: 'done', count: 5, hands: true, effort: 'hard' }, pushup: { state: 'done', count: 4, effort: 'hard' }, side: { state: 'done', ...sides(9, 8) } } }),
 } satisfies Record<string, Moment>;
