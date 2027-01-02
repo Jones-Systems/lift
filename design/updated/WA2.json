@@ -4,6 +4,7 @@
   "title": "Say it",
   "state": "draft",
   "summary": "Every page is one plain sentence, and you change the app by changing its words.",
+  "placeholders": true,
   "changes": [
     "Every page is one plain sentence, and the marked words are the controls. Tap 35 minutes, or the days you train, and change it there.",
     "No tabs and no settings-style lists for the plan. One bar at the bottom of every page opens the menu, types a change or listens for one.",
@@ -104,23 +105,28 @@
     },
     {
       "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=people"
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=people",
+      "placeholder": true
     },
     {
       "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=library"
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=library",
+      "placeholder": true
     },
     {
       "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=snacks"
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=snacks",
+      "placeholder": true
     },
     {
       "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=body"
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=body",
+      "placeholder": true
     },
     {
       "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=settings"
+      "path": "?gallery=1&page=daylight&chrome=0&v=words&at=settings",
+      "placeholder": true
     },
     {
       "title": "Today, largest text",

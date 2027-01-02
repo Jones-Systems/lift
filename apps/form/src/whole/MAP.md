@@ -36,7 +36,7 @@ belong to the app's coordinator.
 | `workout` | Doing a workout | `workout` `warm-up` `change` `weight` `reps` `seconds` `hands-free` `pause` `cues` `finish` |
 | `learn` | Learning a movement, alignment, progress over time | `progress` `history` `session` `trend` `movements-done` `body-weight` `goals` `goal` `check-in` `felt` `alignment` `align-check` `learn` `practice` `article` |
 | `body` | Body and health | `body` `sore` `spot` `unwell` `health` `weigh` `reads` `safety` `seen` `limits` `get-help` |
-| `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` and Coach |
+| `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` `live-guide` `live-mic` `live-lock` and Coach |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
 | `account` | Membership, settings, permissions, trouble | `more` `account` `membership` `settings` `today-parts` `permissions` `help` `trouble` `waiting` and their sheets |
 | `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
@@ -65,6 +65,7 @@ everything under People, and More with everything in `account`.
 | Your group at a glance (`CrewGlance` in `people/Crew.tsx`): who has started, one tap to cheer, or the way to a first group | `people` | Today, People |
 | Typing and talking (`Composer`, `Talking`, `Words` in `people/Composer.tsx`): the voice, whether someone is heard, and their words to fix | `people` | Coach, chats, a trainer, first launch |
 | What Coach knows about you (`about-you`) | `people` | Coach, and a row in More or Settings |
+| Live coaching (`people/live`): `useLiveCoach()` for what it says, whether it can hear and the time left, `callOutAt()` for the seconds left and slow reps, `walkFor()` for a movement in the coach’s own sentences. Written cues are never read aloud | `people` | The workout, a locked phone |
 | How a goal feels now: offered when a check-in is due (`workout/CheckInSpot.tsx`, from `learn/data.ts`) | `learn`, `workout` | The first set of a workout, and Change |
 | The week by body part: sets done of a gentle goal, tap a part for a quick exercise | `snacks` | Low on Today, its own page |
 | Movement goals: everyday things someone wants to do, with a short check-in every few weeks | `learn` | Progress, first launch, an offer at the start of a workout that can be skipped |

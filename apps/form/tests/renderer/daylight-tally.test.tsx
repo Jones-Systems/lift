@@ -24,7 +24,7 @@ const press = async (id: string) => { await fireEvent.press(screen.getAllByTestI
 
 describe('screens', () => {
   test.each(Object.entries(tally.screens).flatMap(([name, def]) => ['', ...Object.keys(def.states ?? {})].map((state) => [name, state])))('%s %s opens', async (name, state) => {
-    await open(name, state || undefined); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('stand-in')).toBeNull(); expect(screen.getByTestId('coach-button')).toBeTruthy();
+    await open(name, state || undefined); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('placeholder-screen')).toBeNull(); expect(screen.getByTestId('coach-button')).toBeTruthy();
   });
 });
 

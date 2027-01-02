@@ -53,6 +53,11 @@ describe('what Coach understands', () => {
   test('the past is answered with a log, and it says it is an AI', () => { const a = answer(sample(), 'When did I last do goblet squat?', TODAY_VIEW, []); expect(a.logs![0]).toMatchObject({ name: 'Goblet squat' }); expect(a.logs![0].moves[0].sets[0]).toMatchObject({ reps: 10, load: 25 }); expect(answer(sample(), 'Are you a real person?', TODAY_VIEW, []).text).toContain('I’m an AI, not a person'); });
 });
 
+test('a loose remark in a workout changes nothing Coach knows, and “remember” still does', () => {
+  const loose = answer(live(), 'We only have a yoga mat here', LIVE, []); expect([loose.keep, loose.change, loose.remember]).toEqual([undefined, undefined, undefined]);
+  expect(answer(live(), 'remember we only have a yoga mat', LIVE, []).remember).toBe('We only have a yoga mat');
+});
+
 describe('Coach on screen', () => {
   test('a change shows behind it at once, with what changed and the way back', async () => {
     await open('today'); await tap('coach-button'); await type('coach-input', 'I only have twenty minutes'); await tap('coach-send');

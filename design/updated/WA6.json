@@ -4,6 +4,7 @@
   "title": "Together",
   "state": "draft",
   "summary": "You move around by the people you train with, and your own day sits beside theirs.",
+  "placeholders": true,
   "changes": [
     "A row of faces takes the place of tabs: you, today, each person in your group, then Coach. Tap a face to go there.",
     "Every workout is one thin line with a mark for each set, and a face rides along it. It looks the same on Today, in the workout and on a person's page.",
@@ -111,23 +112,28 @@
     },
     {
       "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=people"
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=people",
+      "placeholder": true
     },
     {
       "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=library"
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=library",
+      "placeholder": true
     },
     {
       "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=snacks"
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=snacks",
+      "placeholder": true
     },
     {
       "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=body"
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=body",
+      "placeholder": true
     },
     {
       "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=settings"
+      "path": "?gallery=1&page=daylight&chrome=0&v=crew&at=settings",
+      "placeholder": true
     },
     {
       "title": "Today, largest text",

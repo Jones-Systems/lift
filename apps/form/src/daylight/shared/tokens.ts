@@ -21,5 +21,3 @@ export const lift = {
   high: { shadowColor: '#193d38', shadowOpacity: 0.15, shadowRadius: 48, shadowOffset: { width: 0, height: 22 } },
 } as const;
 export const round = { small: 12, day: 16, field: 20, chip: 22, button: 28, card: 28, sheet: 32, stage: 40 } as const;
-export const mark = { paddingHorizontal: 10, paddingVertical: 2, borderRadius: 10 } as const;
-export const markSpot = { top: 44 } as const;

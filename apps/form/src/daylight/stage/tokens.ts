@@ -1,0 +1,22 @@
+// Exact sizes of this version. Colors come from `useLook().c` and `../shared/tokens`.
+export const k = {
+  /** The stage's own row under the clock, always in view: Coach, pause, the way back to a workout. */ strip: 52, edge: 52, mini: 96, gap: 12, square: 24,
+  /** Panel heights as a share of the screen. */ half: 0.57, lowMost: 96, step: 150, stepShort: 80, air: 10, side: 16, wide: 1.24, right: 76,
+  /** How the words on the stage shrink as the panel comes up. */ say: { half: 0.76, full: 0.6 },
+  swipe: 52, flick: 0.45, moves: 300, quick: 160, away: 0.42,
+  figure: 56, figureSmall: 50, lineup: 72, day: 46, dayWide: 62, chart: 104, chartShort: 76, bars: 124, barsShort: 84,
+} as const;
+export const sizes = {
+  handle: { width: 36, height: 5, borderRadius: 3, top: 7 }, word: { minHeight: 52, paddingTop: 10 }, chevron: { width: 48, height: 52 },
+  round: { width: 48, height: 48, borderRadius: 24 }, pausing: { height: 48, borderRadius: 24 }, pause: { gap: 4 }, pauseBar: { width: 5, height: 16, borderRadius: 2 },
+  mark: { width: 20, height: 4, borderRadius: 2 }, faded: { opacity: 0.62 }, off: { opacity: 0.38 }, number: { minWidth: 48 },
+  trail: { gap: 6 }, trailTap: { minHeight: 52 }, piece: { height: 8, borderRadius: 4 }, setMark: { height: 12, borderRadius: 6 }, sets: { gap: 3 },
+  setName: { width: 48 }, line: { minHeight: 32 }, lineTap: { minHeight: 48 },
+  step: { width: 48, height: 48, borderRadius: 24 }, stepNarrow: { width: 42, height: 42, borderRadius: 21 }, dialRow: { minHeight: 52 },
+  dayMark: { width: 38, height: 38, borderRadius: 19 }, floor: { height: 2 }, dayDot: { width: 8, height: 8, borderRadius: 4 }, dayDots: { height: 14 },
+  lead: { height: 2 }, leadDot: { width: 10, height: 10, borderRadius: 5, top: -4 }, tag: { width: 96 }, meter: { height: 6, borderRadius: 3 },
+  cueDot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 }, cueDotLow: { marginTop: 15 }, cueField: { minHeight: 72 }, bar: { borderRadius: 8 }, barLeast: 4, knob: { width: 24, height: 24, borderRadius: 12, borderWidth: 4 },
+  wave: { height: 40, gap: 4 }, waveBar: { width: 5, borderRadius: 3 }, hair: { height: 1 }, chip: { borderRadius: 22 },
+} as const;
+/** Which way the standing person faces to show a side of the body, in degrees from their usual view. */
+export const turnTo = { front: 62, back: -118 } as const;

@@ -3,14 +3,12 @@ import { useEffect } from 'react';
 import { View } from 'react-native';
 import { announceScreen } from '../../gallery/announce';
 import { SimulatedChrome } from '../../variants/a/frame';
-import { TextScaleOverride, useAccessibilityPrefs, useTextScale } from '../../variants/a/theme';
+import { useAccessibilityPrefs, useTextScale } from '../../variants/a/theme';
 import { fromFirst } from '../../whole/core/facts';
 import { FormProvider, useForm } from '../../whole/core/store';
 import type { Nav, State } from '../../whole/core/types';
 import { firstLaunches } from '../../whole/first';
-import { Txt } from '../../whole/kit';
 import { LookProvider, makeStyles, textScale } from '../../whole/look';
-import { mark, markSpot } from './tokens';
 import { holdsPlace, type Version } from './version';
 
 /** The screen on top right now. */
@@ -29,11 +27,10 @@ function Inside({ version }: { version: Version }) {
   useEffect(() => { announceScreen(name); }, [name]);
   return <View testID={s.first ? 'first' : 'form-app'} style={styles.app}>
     {s.first ? <First onDone={(result) => endFirst((facts) => fromFirst(facts, result))} /> : <Frame />}
-    {holding ? <View pointerEvents="none" testID="stand-in" style={styles.spot}><TextScaleOverride fontScale={1}><View style={styles.mark}><Txt role="caption">Stand-in, not designed yet</Txt></View></TextScaleOverride></View> : null}
+    {holding ? <View testID="placeholder-screen" pointerEvents="none" /> : null}
     <SimulatedChrome />
   </View>;
 }
 const useStyles = makeStyles(({ c }) => ({
   app: { flex: 1, backgroundColor: c.page, overflow: 'hidden' },
-  spot: { position: 'absolute', left: 0, right: 0, ...markSpot, alignItems: 'center' }, mark: { ...mark, backgroundColor: c.careSoft },
 }));

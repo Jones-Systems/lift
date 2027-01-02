@@ -25,7 +25,7 @@ const says = (id: string, words: RegExp) => expect(within(last(id)).getAllByText
 
 describe('every screen opens', () => {
   const all = Object.entries(version.screens).flatMap(([name, def]) => [undefined, ...Object.keys(def.states ?? {})].map((state) => [name, state ?? 'start'] as const));
-  test.each(all)('%s, %s', async (name, state) => { await open(name, state); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('stand-in')).toBeNull(); });
+  test.each(all)('%s, %s', async (name, state) => { await open(name, state); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('placeholder-screen')).toBeNull(); });
   test.each(['minutes', 'usual', 'gear', 'kind', 'moves', 'when', 'time', 'days', 'heavy', 'set', 'swap', 'short', 'ask'])('the page for changing %s', async (kind) => { await open('word', undefined, { kind }); expect(screen.getByTestId('the-word')).toBeTruthy(); await tap('word-done'); expect(screen.queryByTestId('word-page')).toBeNull(); });
 });
 

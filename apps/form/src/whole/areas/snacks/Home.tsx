@@ -63,9 +63,10 @@ function DayList({ w, few }: { w: Workout; few: number }) {
   return <><View style={styles.between}><Txt role="button">{w.name}</Txt><Txt role="caption" tone="soft">{`${w.minutes} min`}</Txt></View>{w.moves.slice(0, few).map((m) => <View key={m.key} style={styles.item}><Pic id={m.id} box={44} playing={false} /><View style={styles.grow}><Txt role="bodyStrong" numberOfLines={1}>{nameOf(m.id)}</Txt><Txt role="caption" tone="soft" numberOfLines={1}>{sayMove(m, s.profile.units)}</Txt></View></View>)}{more > 0 ? <Txt role="caption" tone="soft">{`and ${more} more`}</Txt> : null}</>;
 }
 
-function LockFace({ children, foot }: { children?: ReactNode; foot: ReactNode }) {
+/** A locked phone. `whole` fills the screen. */
+export function LockFace({ children, foot, whole }: { children?: ReactNode; foot: ReactNode; whole?: boolean }) {
   const styles = useStyles();
-  return <View style={styles.lock}><View style={styles.face}><Txt role="bodyStrong" tone="soft">{`${longDay(TODAY)}, ${shortDate(TODAY)}`}</Txt><Txt role="stat" digits style={styles.lockClock}>9:41</Txt>{children}</View><View style={styles.foot}>{foot}</View></View>;
+  return <View style={[styles.lock, whole && styles.whole]}><View style={styles.face}><Txt role="bodyStrong" tone="soft">{`${longDay(TODAY)}, ${shortDate(TODAY)}`}</Txt><Txt role="stat" digits style={styles.lockClock}>9:41</Txt>{children}</View><View style={styles.foot}>{foot}</View></View>;
 }
 function Locked() {
   const { s, home, mine } = useForm(), [k] = mine('snacks', first), styles = useStyles(), w = todays(s), open = w && !w.done ? w : undefined, next = nextWorkout(s), week = weekOf(TODAY), planned = s.workouts.filter((y) => week.includes(y.date)), done = planned.filter((y) => y.done).length, shown = open ?? next;
@@ -94,7 +95,8 @@ function Working() {
     <Section title="While you use something else"><Txt tone="soft">A small line at the top of the phone keeps your place. Tap it to go back.</Txt>
       <Tap testID="pill" label="Back to your workout" onPress={open} style={styles.pill}><Pic id={live.moves[Math.min(live.at, live.moves.length - 1)].id} box={28} playing={false} /><Txt role="caption" tone="onAction" numberOfLines={1} style={styles.grow}>{allDone(live) ? 'Every set is done' : `Set ${live.set + 1} of ${live.moves[live.at].sets.length}`}</Txt><Txt role="caption" tone="onAction" digits>{live.phase === 'rest' && live.restEnds ? clock(live.restEnds - (live.pausedAt ?? now)) : clock((live.pausedAt ?? now) - live.startedAt)}</Txt></Tap></Section></>;
 }
-function LiveCard({ live, now, units, names, onOpen, onLog, onSkip }: { live: Live; now: number; units: 'lb' | 'kg'; names: boolean; onOpen: () => void; onLog: () => void; onSkip: () => void }) {
+/** The workout's card on a locked phone. `children` is for what else is under way, such as live coaching. */
+export function LiveCard({ live, now, units, names, onOpen, onLog, onSkip, children }: { children?: ReactNode; live: Live; now: number; units: 'lb' | 'kg'; names: boolean; onOpen: () => void; onLog: () => void; onSkip: () => void }) {
   const styles = useStyles(), done = allDone(live), m = live.moves[Math.min(live.at, live.moves.length - 1)], rest = live.phase === 'rest' && live.restEnds !== null, at = live.pausedAt ?? now, left = rest ? Math.max(0, live.restEnds! - at) : 0;
   return <View testID="live-card" style={styles.live}>
     <Tap testID="live-open" label={`${done ? 'Every set is done' : names ? `${nameOf(m.id)}, set ${live.set + 1} of ${m.sets.length}` : 'A workout is under way'}. Opens your workout`} onPress={onOpen} style={styles.liveTop}>
@@ -104,6 +106,7 @@ function LiveCard({ live, now, units, names, onOpen, onLog, onSkip }: { live: Li
     </Tap>
     {rest ? <View style={styles.bar}><View style={[styles.fill, { width: `${Math.min(100, (left / (live.restFor * 1000)) * 100)}%` }]} /></View> : null}
     {done ? <Button small testID="live-finish" label="Finish in Form" onPress={onOpen} /> : rest ? <Button small kind="quiet" testID="live-skip" label={`Start set ${live.set + 1}`} onPress={onSkip} /> : <Button small icon="check" testID="live-log" label={`Log set ${live.set + 1}`} onPress={onLog} />}
+    {children}
   </View>;
 }
 
@@ -111,7 +114,7 @@ const useStyles = makeStyles(({ c }) => ({
   grow: { flex: 1, minWidth: 0 }, mid: { flex: 1, justifyContent: 'center' }, center: { textAlign: 'center' as const }, step: { flexDirection: 'row', gap: space.s12 }, between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' as const, gap: space.s8 },
   wall: { backgroundColor: c.stage, marginHorizontal: -size.gutter }, pair: { flexDirection: 'row' }, under: { gap: space.s8 }, widget: { backgroundColor: c.panel, ...sizes.widget, padding: space.s14, gap: space.s2, overflow: 'hidden' }, tall: { gap: space.s12 }, list: { gap: space.s12 }, corner: { position: 'absolute', right: space.s4, bottom: space.s4 }, playSpot: { position: 'absolute', left: space.s14, bottom: space.s14 },
   play: { width: sizes.go, height: sizes.go, borderRadius: sizes.go / 2, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }, item: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
-  lock: { backgroundColor: c.stage, marginHorizontal: -size.gutter, ...sizes.lock, paddingTop: space.s20, paddingBottom: space.s16, paddingHorizontal: space.s12, justifyContent: 'space-between', gap: space.s20 }, face: { alignItems: 'center' }, lockClock: { ...sizes.lockClock }, foot: { gap: space.s8 },
+  whole: { flex: 1, marginHorizontal: 0 }, lock: { backgroundColor: c.stage, marginHorizontal: -size.gutter, ...sizes.lock, paddingTop: space.s20, paddingBottom: space.s16, paddingHorizontal: space.s12, justifyContent: 'space-between', gap: space.s20 }, face: { alignItems: 'center' }, lockClock: { ...sizes.lockClock }, foot: { gap: space.s8 },
   tiles: { flexDirection: 'row', gap: space.s12, marginTop: space.s8, alignItems: 'center' }, tile: { ...sizes.lockTile, backgroundColor: c.stageDeep, paddingHorizontal: space.s16, paddingVertical: space.s8, minWidth: sizes.pill.width - space.s48 }, round: { ...sizes.lockRound, backgroundColor: c.stageDeep, alignItems: 'center', justifyContent: 'center' },
   live: { backgroundColor: c.panel, ...sizes.widget, padding: space.s14, gap: space.s12 }, liveTop: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, end: { alignItems: 'flex-end' }, bar: { ...sizes.meter, backgroundColor: c.quiet, overflow: 'hidden' }, fill: { height: '100%', backgroundColor: c.action },
   pill: { ...sizes.pill, alignSelf: 'center', backgroundColor: c.ink, flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingLeft: space.s4, paddingRight: space.s14 },
