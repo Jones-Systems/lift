@@ -25,7 +25,7 @@ export function LiveGuide() {
       <Row icon="circle-alert" title="Stops if something hurts" sub="Say so, and it opens help." />
     </Rows>
     <Rows><Row icon={mic === 'off' ? 'mic-off' : 'mic'} testID="live-guide-mic" title="How it hears you" sub={MICS.find((x) => x.id === mic)!.title} onPress={() => go('live-mic')} /></Rows>
-    <Txt role="meta" tone="soft">You have an hour with your coach in each workout. After that the workout carries on without it.</Txt>
+    <Txt role="meta" tone="soft">Talking uses 1 credit for every 5 minutes, up to an hour in one workout. Your workout carries on without it.</Txt>
   </SheetBody>;
 }
 export function LiveMic() {

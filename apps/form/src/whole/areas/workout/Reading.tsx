@@ -56,17 +56,18 @@ function RestTime() {
   return <View style={styles.links}><Button small kind="quiet" label={few ? '−15' : '−15 sec'} spoken="15 seconds less" testID="less-rest" onPress={() => set((f) => moreRest(f, -15))} style={styles.pill} /><Button small kind="quiet" label={few ? '+30' : '+30 sec'} spoken="30 seconds more" testID="more-rest" onPress={() => set((f) => moreRest(f, 30))} style={styles.pill} /></View>;
 }
 const feels: readonly { id: Tried; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'right', label: 'Good' }, { id: 'heavy', label: 'Hard' }];
-export function RestBody({ live, brief }: { live: Live; /** Something else shares the screen. */ brief?: boolean }) {
+export function RestBody({ live, brief, bare }: { /** Without the sets so far, when the film of the last one takes their place. */ bare?: boolean; live: Live; /** Something else shares the screen. */ brief?: boolean }) {
   const { s, set, go } = useForm(), styles = useStyles(), { roomy, short } = useLook(), [kept, keep] = useKept(), m = live.moves[live.at], units = s.profile.units, just = lastLogged(live), fresh = live.set === 0, help = helpFor(s, m.id);
   const cues = cuesFor(s, m.id).filter((x) => !x.hidden).map((x) => x.text), ready = readyFor(s, cues), slot = `${m.key}-${live.set}`, felt = kept.felt[slot], find = !!m.find && !fresh && !!just?.set.load;
   const done = just ? live.done[just.key] : [], of = just ? live.moves[just.at]?.sets.length ?? done.length : 0, up = just && fresh ? wentUp(s, just.id, done, units) : null;
   const tell = (how: Tried) => { keep({ felt: { ...kept.felt, [slot]: how } }); set((f) => answerTry(f, how)); };
-  const again = find && just!.set.load ? loadParts(just!.set.load, m.id, units).join(' ') : '', next = live.draft.load ? loadParts(live.draft.load, m.id, units).join(' ') : 'no weight';
+  // The film of the last set needs the room on a small phone and with large text.
+  const filmed = bare && !fresh && (short || roomy), again = find && just!.set.load ? loadParts(just!.set.load, m.id, units).join(' ') : '', next = live.draft.load ? loadParts(live.draft.load, m.id, units).join(' ') : 'no weight';
   return <View style={[styles.rest, find && styles.close]}>
     {find ? <View style={styles.ready}><Txt role={short ? 'bodyStrong' : 'sectionTitle'}>{!felt ? `How was ${again}?` : felt === 'right' ? `${next} is your weight` : `Next set is ${next}`}</Txt><Segments testID="try" label={`How was ${again}?`} options={feels} value={(felt ?? '') as Tried} onChange={tell} /></View>
-      : <View style={styles.ready} testID="ready"><Txt role="sectionTitle">{fresh ? `Next, ${ready.title.toLowerCase()}` : ready.title}</Txt>{short ? <RestTime /> : null}<Txt role={short ? 'body' : 'button'}>{ready.sub}</Txt>{fresh && help ? <Txt role="bodyStrong" tone="action" testID="rest-help">{help}</Txt> : null}</View>}
+      : <View style={styles.ready} testID="ready">{filmed ? null : <Txt role="sectionTitle">{fresh ? `Next, ${ready.title.toLowerCase()}` : ready.title}</Txt>}{short ? <RestTime /> : null}{filmed ? null : <Txt role={short ? 'body' : 'button'}>{ready.sub}</Txt>}{fresh && help ? <Txt role="bodyStrong" tone="action" testID="rest-help">{help}</Txt> : null}</View>}
     {(short && find) || (roomy && !short) ? <RestTime /> : null}
-    {just ? <View style={styles.today}><View style={styles.todayHead}><Txt role="caption">{fresh ? `${nameOf(just.id)}, today` : 'Today'}</Txt>{up ? <View style={styles.up}><Icon name="trending-up" tone="action" box={size.iconSmall} /><Txt role="caption" tone="action">{up}</Txt></View> : roomy ? null : <Txt role="caption" tone="soft">Tap a set to correct it</Txt>}</View>
+    {just && !bare ? <View style={styles.today}><View style={styles.todayHead}><Txt role="caption">{fresh ? `${nameOf(just.id)}, today` : 'Today'}</Txt>{up ? <View style={styles.up}><Icon name="trending-up" tone="action" box={size.iconSmall} /><Txt role="caption" tone="action">{up}</Txt></View> : roomy ? null : <Txt role="caption" tone="soft">Tap a set to correct it</Txt>}</View>
       <SetRow onStage tight={brief} id={just.id} sets={Array.from({ length: Math.max(of, done.length) }, (_, i) => done[i] ?? null)} now={fresh ? undefined : live.set} onPress={(i) => go('change', { part: 'sets', key: just.key, set: `${i}` })} /></View> : null}
   </View>;
 }

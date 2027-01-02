@@ -1,5 +1,5 @@
 // What this area knows about someone: how they sign in, what they pay, what the phone lets Form use, and what has been sent.
-// Everything is made up. Prices, the free week and what Plus adds are samples until they are decided.
+// Everything is made up. Prices, credits and what Plus gives are samples until they are decided.
 import type { Way } from '../../../sign-in';
 import { movementById } from '../../../movements/data/movements';
 import { fits, limitIds, limits, limitWord, soreSpots, titlePlace, type LimitWord, type Spot } from '../../core/care';
@@ -11,7 +11,7 @@ import type { DoneMove, Facts, Session, SetGoal } from '../../core/types';
 /* ---------------- kept by this area ---------------- */
 
 export type Pay = 'year' | 'month';
-export type Plus = { kind: 'free' | 'trial' | 'on' | 'ending' | 'unpaid' | 'ended'; pay: Pay; /** The day something happens: a payment, or the end. */ date: string };
+export type Plus = { /** `new`: has not chosen how to pay yet. There is one plan, and no free one. */ kind: 'new' | 'on' | 'ending' | 'unpaid' | 'ended'; pay: Pay; /** The day something happens: a payment, or the end. */ date: string };
 export type Ask = 'camera' | 'mic' | 'health' | 'alerts';
 export type Answer = 'unasked' | 'on' | 'off';
 export type Account = {
@@ -21,7 +21,7 @@ export type Account = {
   /** A newer Form is out. `now`: this one can't send any more. */ old: 'no' | 'soon' | 'now'; /** A note to us that waits for a connection. */ note: string | null;
 };
 export const START: Account = {
-  way: 'apple', email: 'alex@example.com', tablet: true, plus: { kind: 'free', pay: 'year', date: TODAY },
+  way: 'apple', email: 'alex@example.com', tablet: true, plus: { kind: 'on', pay: 'year', date: addDays(TODAY, 120) },
   asks: { camera: 'unasked', mic: 'unasked', health: 'unasked', alerts: 'unasked' }, offline: false, failed: false, sent: null, old: 'no', note: null,
 };
 export const accountOf = (f: Pick<Facts, 'areas'>): Account => ({ ...START, ...(f.areas.account as Partial<Account> | undefined) });
@@ -32,16 +32,12 @@ export const wayName: Record<Way, string> = { apple: 'Apple', google: 'Google', 
 /* ---------------- money ---------------- */
 
 export const PRICE: Record<Pay, number> = { year: 79.99, month: 9.99 };
-export const FREE_DAYS = 7;
-export const FREE_QUESTIONS = 5;
 export const money = (n: number) => `$${n.toFixed(2)}`;
 export const priceOf = (pay: Pay) => `${money(PRICE[pay])} a ${pay}`;
 export const fullDate = (iso: string) => `${shortDate(iso)}, ${iso.slice(0, 4)}`;
-export const firstCharge = addDays(TODAY, FREE_DAYS);
-export const remindOn = addDays(TODAY, FREE_DAYS - 2);
-export const hasPlus = ({ plus }: Pick<Account, 'plus'>) => plus.kind !== 'free' && plus.kind !== 'ended';
+export const hasPlus = ({ plus }: Pick<Account, 'plus'>) => plus.kind !== 'new' && plus.kind !== 'ended';
 /** One or two words for a row. */
-export const sayPlus = ({ kind, date }: Plus) => ({ free: 'Free', trial: `Free week until ${shortDate(date)}`, on: 'Form Plus', ending: `Plus until ${shortDate(date)}`, unpaid: 'Payment didn’t go through', ended: 'Free. Plus has ended' })[kind];
+export const sayPlus = ({ kind, date }: Plus) => ({ new: 'Choose monthly or yearly', on: `Renews ${shortDate(date)}`, ending: `Plus until ${shortDate(date)}`, unpaid: 'Payment didn’t go through', ended: 'Plus has ended' })[kind];
 
 /** The newest movement with a weight that is fine to show this person, as it was logged and as Plus would set it next. */
 export function nextUp(f: Facts): { id: string; date: string; last: SetGoal[]; next: SetGoal[]; why: string; /** Sets that change. */ up: number[] } | null {

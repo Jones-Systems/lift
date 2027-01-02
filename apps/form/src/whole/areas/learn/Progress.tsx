@@ -8,6 +8,7 @@ import { Button, Empty, Icon, Page, Row, Rows, Section, Segments, Tap, Txt } fro
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { Bars, Line, Spark } from './charts';
+import { useKept as useFilms } from '../form/keep';
 import { useLearn } from './data';
 import { GoalsPart } from './Goals';
 import { keepsWeight, sayBody, weightsOf } from '../../core/weights';
@@ -16,17 +17,21 @@ import { doneMovements, inUnits, look, measures, sayStory, storyOf, type Measure
 const spans = [{ id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' }, { id: 'all', label: 'All' }] as const;
 
 export function Progress() {
-  const { s, go } = useForm(), [kept] = useLearn(), { stars, rest } = doneMovements(s), ids = [...stars, ...rest];
+  const { s, go } = useForm(), { stars, rest } = doneMovements(s), ids = [...stars, ...rest];
   if (!s.sessions.length) return <Page testID="progress" title="Progress"><Empty title="Your first workout starts this page" action="Go to Today" onAction={() => go('today')}>Every set you log shows up here, by movement and by day.</Empty><GoalsPart /><Rows><WeightRow /></Rows></Page>;
-  const checked = [...kept.checks].sort((a, b) => b.date.localeCompare(a.date))[0];
   return <Page testID="progress" title="Progress">
     <Chart />
     <GoalsPart />
     <Section title="Your movements" action={ids.length > 4 ? `All ${ids.length}` : undefined} onAction={() => go('movements-done')}><Rows>{ids.slice(0, 4).map((id) => <MovementRow key={id} id={id} star={stars.includes(id)} />)}</Rows></Section>
     <Rows><Row icon="calendar-check" testID="open-history" title="Past workouts" sub={`${plural(s.sessions.length, 'workout')}, every set you logged`} onPress={() => go('history')} />
-      <Row icon="person-standing" testID="open-alignment" title="Alignment" sub={checked ? `${nameOf(checked.move)}, checked ${checked.date === TODAY ? 'today' : checked.date === addDays(TODAY, -1) ? 'yesterday' : shortDate(checked.date)}` : 'See how a movement lines up'} onPress={() => go('alignment')} />
-      <WeightRow /></Rows>
+      <FormRow />
+      <WeightRow /><Row icon="ruler" testID="open-measurements" title="Measurements" sub="Waist, hips, chest, thigh and arm" onPress={() => go('measurements')} /></Rows>
   </Page>;
+}
+/** The home of form review: films waiting for a look, and what was said before. */
+function FormRow() {
+  const { go } = useForm(), [k] = useFilms(), waiting = k.films.filter((x) => x.is === 'new').length, seen = k.films.filter((x) => x.is === 'ready').length;
+  return <Row icon="camera" testID="open-form" title="Form review" sub={waiting ? `${plural(waiting, 'film')} waiting for a look` : seen ? `${plural(seen, 'review')}` : 'Film a set and see your own form'} onPress={() => go('form-reviews')} />;
 }
 function WeightRow() {
   const { s, go } = useForm(), { narrow, roomy } = useLook(), list = weightsOf(s), last = keepsWeight(s) ? list[0] : undefined;

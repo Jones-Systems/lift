@@ -10,6 +10,7 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { Person, Pic } from '../../person';
 import { useSpot } from '../../place';
 import { Week } from '../today/Week';
+import { FilmedSets } from '../form/InWorkout';
 import { FixSets } from './Change';
 import { fixDone, resultsOf, type Plate, type Results } from './results';
 import { grown, sizes } from './tokens';
@@ -33,6 +34,7 @@ export function Finish() {
     </View>
     <View style={styles.body}>
       <Section title={done.snack ? 'This week' : r.planned && r.finished >= r.planned ? 'Your whole week is done' : `${r.finished} of ${plural(r.planned, 'workout')} this week`}><Week />{r.next ? <Txt tone="soft">{r.next}</Txt> : null}</Section>
+      <FilmedSets date={done.date} moves={done.moves.map((m) => m.id)} />
       {r.found.length ? <Section title="Weights you found today" testID="found"><Txt tone="soft">Next time starts from these. You can change them any time.</Txt><Rows>{r.found.map((x) => <View key={x.id} style={styles.found}><Txt role="bodyStrong" style={styles.grow}>{nameOf(x.id)}</Txt><Txt role="button" digits tone="action">{sayLoad({ load: x.load }, x.id, units)}</Txt></View>)}</Rows></Section> : null}
       <Section title="How did it feel?"><Segments label="How did it feel?" testID="feel" options={feels} value={(done.feel ?? '') as never} onChange={(feel: NonNullable<Session['feel']>) => set((f) => ({ ...f, sessions: f.sessions.map((x) => (x.id === done.id ? { ...x, feel } : x)) }))} />
         {done.feel ? <Txt tone="soft">{done.feel === 'right' ? 'Good. Next time stays about the same.' : `Thanks. Ask Coach for ${done.feel === 'easy' ? 'a little more' : 'a little less'} next time, if you’d like.`}</Txt> : null}</Section>

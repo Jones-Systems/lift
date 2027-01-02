@@ -10,6 +10,7 @@ import { Pic } from '../../person';
 import { keepOf } from '../snacks/keep';
 import { sayClock } from '../snacks/pings';
 import { textName } from './Settings';
+import { CreditsRow } from '../form/Credits';
 import { picks, sayPlus, useAccount, wayName } from './facts';
 import { sizes } from './tokens';
 
@@ -35,6 +36,7 @@ export function More() {
     <Rows>
       <Row testID="more-account" left={<Face name={profile.name} />} title={profile.name || 'Add your name'} sub={a.way ? `Signed in with ${wayName[a.way]}` : 'Not signed in. Workouts are only on this phone.'} onPress={() => go('account')} />
       <Row icon="star" testID="more-membership" title="Membership" sub={sayPlus(a.plus)} tone={a.plus.kind === 'unpaid' ? 'care' : undefined} onPress={() => go('membership')} />
+      <CreditsRow />
       <Row icon="settings" testID="more-settings" title="Settings" sub={sizeWord} onPress={() => go('settings')} />
       <Row icon="circle-question-mark" testID="more-help" title="Help" onPress={() => go('help')} />
       {a.old === 'soon' ? <Row icon="refresh-cw" testID="more-update" title="A newer Form is ready" sub="Update when it suits you" onPress={() => go('old-version')} /> : null}

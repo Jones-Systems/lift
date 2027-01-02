@@ -1,5 +1,6 @@
 // Movements: find one, learn it, add it to today. The screens are the library's own (src/movements). This file hands them the
 // app's facts, colors and sheets, so the library keeps no second copy of anything.
+import { MoveForm } from '../form/MoveForm';
 import { useMemo, type ReactNode } from 'react';
 import { choiceTitle, LibraryChoice, libraryLook, LibraryScreen, LookContext, MovementScreen, type LibraryChoiceName, type LibraryHost, type LibraryKeep } from '../../../movements';
 import { answerFor, soreSpots } from '../../core/care';
@@ -36,7 +37,7 @@ function useHost(): LibraryHost {
     },
     openWorkout: () => { if (w) go('day', { id: w.id }); }, openMovement: (id) => go('movement', { id }), back,
     choose: (what) => go(sheetName[what]), cues: (id) => cuesFor(s, id).filter((cue) => !cue.hidden).map((cue) => cue.text), editCues: (id) => go('cues', { id }),
-    own: (id) => <>{beside(s, id) ? <Note kind="care" icon="shield-check">{beside(s, id)}</Note> : null}<Section title="Your sets" action="Over time" onAction={() => go('trend', { id })}><LastTime id={id} /><Button kind="quiet" icon="activity" label="Check my alignment" onPress={() => go('alignment', { id })} /></Section></>,
+    own: (id) => <>{beside(s, id) ? <Note kind="care" icon="shield-check">{beside(s, id)}</Note> : null}<Section title="Your sets" action="Over time" onAction={() => go('trend', { id })}><LastTime id={id} /><MoveForm id={id} /></Section></>,
   };
 }
 /** The app's colors, with the library's own body-part colors and muscle color added. */

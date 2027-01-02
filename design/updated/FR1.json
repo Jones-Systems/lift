@@ -1,0 +1,172 @@
+{
+  "code": "FR1",
+  "new": true,
+  "title": "Form review, credits and one membership",
+  "state": "ready",
+  "summary": "Film a set in the middle of a workout and see your own form on your own body. Made from the form review idea and built into the whole app (WA1), which hasn’t changed. Credits pay for form reviews and for talking with your coach.",
+  "changes": [
+    "Real people on video. The lines and points were measured from the two sample clips by software. None was placed by hand.",
+    "Press play once. The film stops by itself at each moment that matters and shows everything there together: on the way down, at your lowest point, and coming up.",
+    "Each answer has a color, a shape and words, such as Too high or A bit fast. Gray means too close to call: the film can’t tell, so we don’t guess.",
+    "Reps are called reps. Each mark on a rep is one thing that was off. Tap it and the film jumps to that moment.",
+    "Film sits beside Log set on the normal workout screen. It counts you in, counts your reps, stops by itself and logs the set. Do nothing, and the film is kept for later.",
+    "Look during your rest, take one thing into the next set, film again, and see if it helped.",
+    "If the camera can’t see you well enough, the review says so, tells you what to fix, and is free.",
+    "Before the first film it asks you, and says where the film goes. Deleting a film takes two taps, with Undo.",
+    "Credits: the cost shows before anything starts, and so does what’s left. At zero, logging, filming and typing to Coach still work.",
+    "One membership, paid by the month or by the year. There’s no free version. You can add credits and see the total first. Nothing is really charged here.",
+    "Measurements have their own page, apart from form review.",
+    "Still samples: the limits for good and not good until a coach checks them, every price, and every number of credits."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "placeholders": true,
+  "screens": [
+    {
+      "title": "In a workout: Film sits beside Log set",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film"
+    },
+    {
+      "title": "The review: a squat that stopped too high",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=high"
+    },
+    {
+      "title": "The review: four reps, playing by itself",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=play"
+    },
+    {
+      "title": "First time: what filming means, and your yes",
+      "path": "?gallery=1&page=app&chrome=0&at=film-first"
+    },
+    {
+      "title": "Filming the set",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=filming"
+    },
+    {
+      "title": "The rest: look now, or just carry on",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=filmed"
+    },
+    {
+      "title": "A few seconds later",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film-looking"
+    },
+    {
+      "title": "The rest: your review is ready",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film-ready"
+    },
+    {
+      "title": "The review while you rest",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=rest"
+    },
+    {
+      "title": "The next set, with one thing in mind",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film-next"
+    },
+    {
+      "title": "The next set is filmed: did it help?",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film-two"
+    },
+    {
+      "title": "It got better",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=better"
+    },
+    {
+      "title": "No change yet",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=same"
+    },
+    {
+      "title": "The camera couldn’t see your feet",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=some"
+    },
+    {
+      "title": "The camera couldn’t see enough",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=no"
+    },
+    {
+      "title": "In the workout, when the film can’t be used",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film-bad"
+    },
+    {
+      "title": "Kept for later, not looked at yet",
+      "path": "?gallery=1&page=app&chrome=0&at=form-review&state=new"
+    },
+    {
+      "title": "How it’s judged",
+      "path": "?gallery=1&page=app&chrome=0&at=form-judged"
+    },
+    {
+      "title": "Outside a workout: setting up the phone",
+      "path": "?gallery=1&page=app&chrome=0&at=film"
+    },
+    {
+      "title": "Outside a workout: filming",
+      "path": "?gallery=1&page=app&chrome=0&at=film&state=on"
+    },
+    {
+      "title": "Way in: the finished workout",
+      "path": "?gallery=1&page=app&chrome=0&at=finish&state=filmed"
+    },
+    {
+      "title": "Way in: a past workout",
+      "path": "?gallery=1&page=app&chrome=0&at=session&state=filmed&id=s-film"
+    },
+    {
+      "title": "Way in: a movement’s own page, further down",
+      "path": "?gallery=1&page=app&chrome=0&at=movement&id=bodyweight-squat"
+    },
+    {
+      "title": "Way in: Progress, further down",
+      "path": "?gallery=1&page=app&chrome=0&at=progress"
+    },
+    {
+      "title": "All your films",
+      "path": "?gallery=1&page=app&chrome=0&at=form-reviews"
+    },
+    {
+      "title": "Way in: ask Coach",
+      "path": "?gallery=1&page=app&chrome=0&at=today&coach=Check%20my%20form"
+    },
+    {
+      "title": "Way in: Learn, further down",
+      "path": "?gallery=1&page=app&chrome=0&at=learn"
+    },
+    {
+      "title": "Credits: what’s left and what they’re for",
+      "path": "?gallery=1&page=app&chrome=0&at=credits"
+    },
+    {
+      "title": "Add credits",
+      "path": "?gallery=1&page=app&chrome=0&at=add-credits"
+    },
+    {
+      "title": "Out of credits",
+      "path": "?gallery=1&page=app&chrome=0&at=add-credits&state=none"
+    },
+    {
+      "title": "In a workout, out of credits",
+      "path": "?gallery=1&page=app&chrome=0&at=workout&state=film-none"
+    },
+    {
+      "title": "Before your coach talks: what it costs",
+      "path": "?gallery=1&page=app&chrome=0&at=coach-cost"
+    },
+    {
+      "title": "Before your coach talks, with none left",
+      "path": "?gallery=1&page=app&chrome=0&at=coach-cost&state=none"
+    },
+    {
+      "title": "Membership: what you have",
+      "path": "?gallery=1&page=app&chrome=0&at=membership"
+    },
+    {
+      "title": "Membership: monthly or yearly",
+      "path": "?gallery=1&page=app&chrome=0&at=membership&state=choose"
+    },
+    {
+      "title": "Measurements, in their own place",
+      "path": "?gallery=1&page=app&chrome=0&at=measurements"
+    }
+  ]
+}

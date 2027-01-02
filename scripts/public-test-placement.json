@@ -452,6 +452,7 @@
         "apps/form/tests/renderer/whole-app.test.tsx",
         "apps/form/tests/renderer/whole-people.test.tsx",
         "apps/form/tests/renderer/whole-live-coach.test.tsx",
+        "apps/form/tests/renderer/whole-form.test.tsx",
         "apps/form/tests/renderer/sign-in.test.tsx",
         "apps/form/tests/renderer/whole-learn.test.tsx",
         "apps/form/tests/renderer/whole-today.test.tsx",

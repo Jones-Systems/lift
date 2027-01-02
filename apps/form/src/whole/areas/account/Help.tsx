@@ -13,7 +13,7 @@ export function Help() {
       { id: 'move', q: 'Can I move a workout to another day?', a: 'Yes. Open it in Plan and choose another day. Undo puts it back.', action: 'Open Plan', onAction: () => go('plan') },
       { id: 'cues', q: 'Can I change the cues?', a: 'Yes. Open a movement and edit its cues. Your words show in every workout after that.', action: 'Movements', onAction: () => go('library') },
       { id: 'net', q: 'Does it work without internet?', a: 'Yes. You can do and log a whole workout. It goes to your account when you’re back online.' },
-      { id: 'pay', q: 'What is free, and what is not?', a: 'Your plan, logging and past workouts are free. Plus adds to them.', action: 'Membership', onAction: () => go('membership') },
+      { id: 'pay', q: 'What do I pay for?', a: 'One plan, Form Plus, by the month or by the year. It comes with credits for form reviews and for talking with your coach.', action: 'Membership', onAction: () => go('membership') },
     ]} /></Section>
     <Section title="Still need a hand?"><Rows>
       <Row icon="message-circle" testID="help-coach" title="Ask Coach" sub={s.live ? 'About this workout, or anything else' : 'About your plan or a movement'} onPress={() => coach(true)} />

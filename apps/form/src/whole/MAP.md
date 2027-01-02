@@ -39,6 +39,7 @@ belong to the app's coordinator.
 | `people` | Coach and real people | `people` `group` `group-manage` `find-group` `join` `person` `message` `chat-add` `chat-log` `share` `trainer` `about-you` `live-guide` `live-mic` `live-lock` and Coach |
 | `snacks` | Short sessions, reminders, home screen | `snacks` `reminders` `home-screen` `week-body` |
 | `account` | Membership, settings, permissions, trouble | `more` `account` `membership` `settings` `today-parts` `permissions` `help` `trouble` `waiting` and their sheets |
+| `form` | Form review, credits and measurements | `form-reviews` `form-review` `form-judged` `film` `film-first` `credits` `add-credits` `coach-cost` `measurements` |
 | `library` | Movements (from `src/movements`) | `library` `movement` and its filter sheets |
 | `first` | First launch (one folder per design) | chosen with `&first=<name>` |
 
@@ -76,6 +77,9 @@ everything under People, and More with everything in `account`.
 | The reason before the phone asks (`usePermission` in `account/Permissions.tsx`) | `account` | Where the camera, microphone, Apple Health or notifications are first needed |
 | Parts someone turned off (`prefs.hide`, read with `shows`) | `account` | Today and the workout |
 | Every way to sign in (`src/whole/SignIn.tsx`, from `src/sign-in`) | shared | First launch, signed out, getting back in, settings. No screen draws its own button. See each moment at `&at=sign-in-set&state=…` |
+| Filming a set (`form/InWorkout.tsx`): Film beside Log set, the camera in the middle of the workout screen, a card during the rest, and what to try above the next set’s cues. Filming never uses a credit and never holds up a set | `form` | The workout, the finish, a past workout |
+| The ways to a form review: a set under way, the rest, the finish, a past workout, a movement’s page, Progress, Learn, and asking Coach to check your form. They all open the same screen | `form` | `workout`, `learn`, `library`, `people` |
+| Credits (`form/keep.ts`, `form/Credits.tsx`): one form review or 5 minutes of talking is one credit, and the cost is said before anything starts. All amounts are samples | `form` | The workout, form review, membership, More |
 | Cues beside the small person (`workout/Stage.tsx`) | `workout` | Workout, and a movement's page reads the same cues |
 
 Made by one area, shown in another: the maker exports a component; the other area only places it.

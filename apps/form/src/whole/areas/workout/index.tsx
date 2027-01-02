@@ -11,6 +11,7 @@ import { Pause } from './Pause';
 import { keptStart } from './Reading';
 import { Workout } from './Workout';
 import { liveAs, liveStates } from '../people/live';
+import { filmStates } from '../form';
 
 /* Ready-made moments for a link. They go through the same steps a person would. */
 const now = () => Date.now(), open = (f: Facts) => (f.live || !todays(f) ? f : beginWorkout(f, todays(f)!, now() - 4 * 60_000));
@@ -39,6 +40,7 @@ export const screens: Screens = {
     last: (f) => did(seen(open(f)), 12), skipped: (f) => live(later(f), (x) => ({ ...x, at: x.moves.length, set: 0 })), hold: (f) => ({ ...f, profile: { ...f.profile, onHold: true } }), none: (f) => f,
     // Live coaching. What the coach is doing in each comes from the coach itself; the counts start part of the way in.
     ...Object.fromEntries(LIVE.map((name) => [name, coached(name)])), 'live-walk': (f) => warmOver(coached('live-walk')(f)), 'live-plank': (f) => liveAs()(seen(plank(f))), 'live-countdown': (f) => counting(liveAs()(seen(plank(f))), 'hold', 9), 'live-last-ten': (f) => counting(liveAs()(seen(plank(f))), 'hold', 19), 'live-slow': (f) => counting(liveAs()(later(f)), 'slow', 9),
+    ...Object.fromEntries(['film', 'film-new', 'filming', 'filmed', 'film-looking', 'film-ready', 'film-try', 'film-next', 'film-two', 'film-none', 'film-bad'].map((name) => [name, (f: Facts) => filmStates[name](f)])),
     countdown: (f) => counting(seen(plank(f)), 'hold', 9), slow: (f) => counting(later(f), 'slow', 9), 'live-new': (f) => liveAs()(begun(f)), 'live-warm-up': (f) => liveAs()(open(f)),
   } },
   change: { title: 'Change this workout', Component: Change, place: 'sheet', under: 'workout', states: { start: later } },
@@ -48,5 +50,5 @@ export const screens: Screens = {
   'hands-free': { title: 'Live coaching', Component: HandsFree, place: 'sheet', under: 'workout', states: { start: later, on: coached('live-always'), over: coached('live-over') } },
   pause: { title: 'Paused', Component: Pause, place: 'sheet', under: 'workout', states: { start: later } },
   cues: { title: 'Your cues', Component: Cues, place: 'sheet', under: 'workout', sample: { id: 'goblet-squat' }, states: { start: later } },
-  finish: { title: 'Finished', Component: Finish, place: 'cover', states: { start: whole, early: (f) => finishWorkout(took(did(open(f), 4), 12), now()), first: firstAll, body: (f) => finishWorkout(took(did(only(f, 'split-squat', [{ reps: 8, load: null }, { reps: 8, load: null }], [plannedFrom('glute-bridge')]), 9), 9), now()), timed: (f) => finishWorkout(took(did(only(f, 'forearm-plank', [{ secs: 30, load: null }, { secs: 30, load: null }]), 9), 3), now()), none: (f) => ({ ...f, sessions: [] }) } },
+  finish: { title: 'Finished', Component: Finish, place: 'cover', states: { start: whole, early: (f) => finishWorkout(took(did(open(f), 4), 12), now()), first: firstAll, body: (f) => finishWorkout(took(did(only(f, 'split-squat', [{ reps: 8, load: null }, { reps: 8, load: null }], [plannedFrom('glute-bridge')]), 9), 9), now()), timed: (f) => finishWorkout(took(did(only(f, 'forearm-plank', [{ secs: 30, load: null }, { secs: 30, load: null }]), 9), 3), now()), none: (f) => ({ ...f, sessions: [] }), filmed: (f) => filmStates['film-finish'](f) } },
 };

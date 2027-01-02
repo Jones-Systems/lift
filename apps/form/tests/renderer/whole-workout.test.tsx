@@ -87,7 +87,7 @@ describe('live coaching on the workout screen', () => {
   const here = (id: string) => screen.queryByTestId(id), line = () => number('live-line'), wait = async (ms: number) => { const until = ahead + ms; while (ahead < until) { ahead += 250; await act(async () => { await new Promise((done) => setTimeout(done, 260)); }); } };
   const pressIn = async (id: string) => { ahead += 1000; await fireEvent(screen.getByTestId(id), 'pressIn'); }, letGo = async (id: string, after: number) => { ahead += after; await fireEvent(screen.getByTestId(id), 'pressOut'); await fireEvent.press(screen.getByTestId(id)); };
   test('starts from the same screen, and everything for the set is still there', async () => {
-    await open('workout', 'cues'); expect(here('live-band')).toBeNull(); await tap('live-start'); await tap('live-guide-done'); for (const id of ['live-band', 'live-talk', 'stage-cues', 'cue-list', 'set-now', 'last-time', 'reps', 'load', 'log', 'pause', 'change']) expect(screen.getByTestId(id)).toBeTruthy();
+    await open('workout', 'cues'); expect(here('live-band')).toBeNull(); await tap('live-start'); expect(here('live-band')).toBeNull(); await tap('coach-go'); await tap('live-guide-done'); for (const id of ['live-band', 'live-talk', 'stage-cues', 'cue-list', 'set-now', 'last-time', 'reps', 'load', 'log', 'pause', 'change']) expect(screen.getByTestId(id)).toBeTruthy();
     await tap('log'); expect(screen.getByTestId('stage-rest')).toBeTruthy(); expect(screen.getByTestId('live-band')).toBeTruthy();
   });
   test('held, it listens until let go; tapped, until the next tap; and a screen reader’s press does the same', async () => {
@@ -100,7 +100,7 @@ describe('live coaching on the workout screen', () => {
   test('one tap talks someone through every cue, with the matching one lit', async () => {
     await open('workout', 'live-walk'); expect(screen.getByTestId('stage-person')).toBeTruthy(); expect(number('walk-cue')).toBe('Keep your heels on the floor.'); expect(line()).not.toContain(number('walk-cue')); await tap('peek'); expect(screen.getByTestId('cue-lit')).toBeTruthy();
     for (const id of ['walk-pause', 'walk-again', 'walk-skip']) expect(screen.getByTestId(id)).toBeTruthy(); await tap('walk-skip'); await tap('walk-skip'); await tap('walk-skip'); expect(here('walk-skip')).toBeNull(); expect(screen.getByTestId('stage-cues')).toBeTruthy();
-    await cleanup(); await open('workout', 'cues'); await tap('walk-start'); await tap('live-guide-done'); expect(screen.getByTestId('stage-person')).toBeTruthy(); await tap('log'); expect(here('walk-skip')).toBeNull();
+    await cleanup(); await open('workout', 'cues'); await tap('walk-start'); await tap('coach-go'); await tap('live-guide-done'); expect(screen.getByTestId('stage-person')).toBeTruthy(); await tap('log'); expect(here('walk-skip')).toBeNull();
   });
   test('the calls follow the clock on the screen, and logging or a pause ends them', async () => {
     await open('workout', 'live-slow'); await wait(500); expect(words('call-out')).toEqual(['Down']); await wait(1500); expect(words('call-out')).toEqual(['Up']); await tap('log'); expect(here('call-out')).toBeNull(); await cleanup();

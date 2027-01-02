@@ -12,7 +12,10 @@ import { makeStyles, size, space, useLook } from '../../look';
 import { useSpot } from '../../place';
 import { CoachButton } from '../../Shell';
 import { shows } from '../account';
-import { slowFor, useLiveCoach } from '../people/live';
+import { accountOf } from '../account/facts';
+import { useCoachStart, useTalkCredits } from '../form/Credits';
+import { FilmedCard, TryLine, useFilmed, useFilmSet } from '../form/InWorkout';
+import { LIMIT, slowFor, useLiveCoach } from '../people/live';
 import { CheckInSpot } from './CheckInSpot';
 import { callSet, callSince, countAt, LEAD, nextCall, phaseAt, shownAt, type Count } from './calls';
 import { LiveBand, LiveButton, PaceRail, picksOf, useEnding, useTalk, WalkRail } from './Live';
@@ -53,7 +56,9 @@ function Under({ live }: { live: Live }) {
   // A hold, or slow reps counted together. One clock for the screen, the coach and the person.
   // Asked out loud, the coach does these the way this screen does them. Each is left out while it makes no sense.
   const warm = warmNow(s, kept.skips), moving = !done && !warm && live.phase === 'move', asked = useRef({ log: () => {}, ready: () => {}, pace: () => {} }), spoken = { ...(moving && { log: () => asked.current.log() }), ...(!done && !moving && { ready: () => asked.current.ready() }), ...(moving && live.draft.reps && slowFor(m.id) && { pace: () => asked.current.pace() }) };
-  const coach = useLiveCoach(spoken), talk = useTalk(coach), { ending, close, start } = useEnding(coach), [hold, setHold] = useState<Count | null>(() => (kept.count ? { slot, kind: kept.count.kind, from: Date.now() - (LEAD + kept.count.secs) * 1000 } : null)), [timed, setTimed] = useState(''), [finished, setFinished] = useState(0);
+  const coach = useLiveCoach(spoken), talk = useTalk(coach), { ending, close, start: startNow } = useEnding(coach), { start, able } = useCoachStart(startNow, coach.secondsLeft <= 0 || accountOf(s).offline), [hold, setHold] = useState<Count | null>(() => (kept.count ? { slot, kind: kept.count.kind, from: Date.now() - (LEAD + kept.count.secs) * 1000 } : null)), [timed, setTimed] = useState(''), [finished, setFinished] = useState(0);
+  const shoot = useFilmSet(live, moving), { on: filming, cancel: noFilm } = shoot, filmed = !!useFilmed(live); useTalkCredits(coach.on, LIMIT - coach.secondsLeft, coach.end);
+  useEffect(() => { if (filming && (paused || !showing)) noFilm(); }, [filming, paused, showing, noFilm]);
   const holdOn = hold?.slot === slot && live.phase === 'move' ? hold : null, pacing = holdOn?.kind === 'slow', calls = callSet(holdOn?.kind ?? 'hold', m.id, live.draft), at = holdOn ? countAt(holdOn, calls, Math.max(now, holdOn.from)) : null, ready = at?.ready ?? 0, left = at?.left ?? 0, full = !!at?.full;
   const started = !!kept.count; useEffect(() => { if (started) keep({ count: undefined }); }, [started, keep]);
   const voice = useRef(coach); voice.current = coach; const callsNow = useRef(calls); callsNow.current = calls;
@@ -82,9 +87,9 @@ function Under({ live }: { live: Live }) {
   const mode: StageMode = walk ? 'walk' : warm ? 'warm' : live.phase === 'rest' ? 'rest' : pacing ? 'pace' : holdOn ? 'hold' : why ? 'check' : 'cues';
   // Talking someone through a movement shows it to them too, so the set opens on its cues afterwards.
   const walking = !!walk; useEffect(() => { if (walking) set((f) => markSeen(f, m.key)); }, [walking, m.key, set]);
-  const walkMe = () => { setHold(null); if (!coach.on) start(); coach.startWalk(m.id); };
-  // By itself before the first set, only for someone who turned that on, and never again once they ended the talking.
-  const told = `talked-${m.key}`, auto = s.prefs.spoken && mode === 'cues' && !live.set && showing && !held && !coach.ended && !live.seen.includes(told) && coach.canWalk(m.id), walkNow = useRef(walkMe); walkNow.current = walkMe;
+  const walkMe = () => { setHold(null); if (!coach.on && !start({ walk: m.id })) return; coach.startWalk(m.id); }, walkAlone = () => { setHold(null); if (!coach.on) startNow(); coach.startWalk(m.id); };
+  // By itself before the first set, only for someone who turned that on, where it says it uses credits, and never again once they ended the talking.
+  const told = `talked-${m.key}`, auto = s.prefs.spoken && (coach.on || able) && !filming && mode === 'cues' && !live.set && showing && !held && !coach.ended && !live.seen.includes(told) && coach.canWalk(m.id), walkNow = useRef(walkAlone); walkNow.current = walkAlone;
   useEffect(() => { if (auto) { set((f) => markSeen(f, told)); walkNow.current(); } }, [auto, told, set]);
   // A link can open live coaching for the very first time. Then the short guide comes first, as it does for a person.
   const guide = coach.on && !coach.guideSeen && showing && !held, guided = useRef(false), guideOpen = s.nav.sheet?.name === 'live-guide'; useEffect(() => { if (guideOpen) guided.current = true; else if (guide && !guided.current) { guided.current = true; go('live-guide'); } }, [guide, guideOpen, go]);
@@ -96,30 +101,31 @@ function Under({ live }: { live: Live }) {
   const warmTap = warm ? <Tap testID="warm-next" label={nextWords} onPress={nextWarm} style={[styles.warmRound, !few && styles.warmCorner]}><Icon name={warm.at + 1 < warm.of ? 'chevron-right' : 'check'} /></Tap> : null;
   const ways = { id: m.id, onWalk: coach.canWalk(m.id) ? walkMe : undefined, onPace: slow && live.draft.reps ? () => begin('slow') : undefined };
   const rest = live.restEnds === null ? 0 : Math.max(0, live.restEnds - away), level = mode === 'rest' ? rest / (live.restFor * 1000) : at ? (ready ? 1 : left / Math.max(1, at.goal)) : mode === 'warm' ? warmLeft / (WARM * 1000) : 0;
-  const offers = !((m.find || roomy || help) && live.seen.includes(m.key)) && !short && !count && mode === 'cues' && live.at === 0 && !band, open = useCallback(() => { set((f) => pause(f, Date.now())); go('pause'); }, [set, go]);
+  const offers = !((m.find || roomy || help) && live.seen.includes(m.key)) && !short && !count && mode === 'cues' && live.at === 0 && !band && !filming, open = useCallback(() => { set((f) => pause(f, Date.now())); go('pause'); }, [set, go]);
   return <View testID="workout" style={styles.stage}>
     <View style={[styles.upper, { paddingTop: top }]}>
       {level ? <View pointerEvents="none" aria-hidden style={[styles.level, { height: `${Math.min(1, level) * 100}%` }]} /> : null}
       <View style={styles.bar}>
         <Tap testID="pause" label={`Pause. ${clock(away - live.startedAt)} so far`} onPress={open} style={styles.clock}><View style={styles.pause}><View style={styles.pauseBar} /><View style={styles.pauseBar} /></View><Txt role="bodyStrong" digits>{clock(away - live.startedAt)}</Txt></Tap>
-        <View style={styles.barEnd}>{done ? null : <LiveButton coach={coach} onStart={start} />}
+        <View style={styles.barEnd}>{done ? null : <LiveButton coach={coach} onStart={() => start()} />}
           <Button small kind="quiet" label="Change" spoken="Change this workout" testID="change" onPress={() => go('change')} style={styles.change} /><CoachButton small /></View>
       </View>
       <Trail live={live} />
       {done ? <View style={styles.end}><Txt role="display">{count ? 'That’s everything' : 'Nothing logged yet'}</Txt><Txt role="button">{count ? `${plural(count, 'set')} logged in ${live.name.toLowerCase()}.` : 'You skipped every movement. That’s all right.'}</Txt></View>
-        : <Stage key={mode === 'warm' ? warmId : m.key} id={mode === 'warm' ? warmId : m.id} moveKey={m.key} mode={mode} held={held || paused || !showing}
+        : filming ? shoot.view : <Stage key={mode === 'warm' ? warmId : m.key} id={mode === 'warm' ? warmId : m.id} moveKey={m.key} mode={mode} held={held || paused || !showing}
           head={mode === 'warm' && warm ? <WarmHead warm={warm} /> : mode === 'rest' ? <RestHead left={rest} /> : mode === 'walk' ? <WalkHead at={step} of={steps}><WalkRail coach={coach} /></WalkHead> : mode === 'pace' && at ? <PaceHead rep={at.rep} of={live.draft.reps ?? 0} ready={ready} /> : mode === 'hold' ? <HoldHead ready={ready} left={left} brief={band} /> : mode === 'check' ? <Txt role="sectionTitle">{why?.why}</Txt> : few ? null : <CueHead {...ways} part={short ? 'walk' : undefined} />}
           peek={mode === 'warm' ? <><Txt role="caption">Warm-up</Txt><Txt role={short || scale > WORDY ? 'bodyStrong' : 'value'} digits testID="warm-clock">{clock(warmLeft + 999)}</Txt></> : mode === 'walk' || mode === 'pace' ? <><Txt role="caption">{live.phase === 'rest' ? 'Rest' : mode === 'pace' ? 'Rep' : 'Cues'}</Txt><Txt role={short || scale > WORDY ? 'bodyStrong' : 'sectionTitle'} digits>{live.phase === 'rest' ? clock(rest + 999) : mode === 'pace' ? `${at?.rep ?? 1} of ${live.draft.reps ?? 0}` : `${step} of ${steps}`}</Txt></> : mode === 'rest' || mode === 'hold' ? <><Txt role="caption">{mode === 'rest' ? 'Rest' : 'Hold'}</Txt><Txt role={short || scale > WORDY ? 'bodyStrong' : 'value'} digits>{mode === 'rest' ? clock(rest + 999) : `${ready || left}`}</Txt></> : <><Txt role="bodyStrong">Cues</Txt>{roomy || short || !shows(s.prefs, 'cue-corner') ? null : <Txt role="caption" numberOfLines={scale > WORDY ? 2 : 3}>{lines[0] ?? 'None showing'}</Txt>}</>}
           beside={few} rail={mode === 'walk' ? <WalkRail coach={coach} /> : mode === 'pace' ? <PaceRail onStop={stop} /> : mode === 'warm' && few ? warmTap : null} talk={talk.can && coach.on && mode !== 'check' ? talk.stage : undefined} phase={pacing && holdOn ? () => phaseAt(callsNow.current, holdOn.from, Date.now()) : undefined}
           note={mode === 'warm' && warm ? <WarmHead warm={warm} big /> : mode === 'cues' && !live.set && help ? <Txt role={short || roomy ? 'caption' : 'bodyStrong'} tone="action">{help}</Txt> : null}
           peekLabel={mode === 'warm' ? `Warm-up, ${Math.ceil(warmLeft / 1000)} seconds left. Show how it’s done` : mode === 'rest' ? 'Back to your rest' : mode === 'hold' ? 'Back to the timer' : `Show your cues. ${lines[0] ?? ''}`}>
-          {mode === 'warm' && warm ? <View style={styles.warm}><Txt tone="soft">{warm.now.why}</Txt><CueLines lines={cuesFor(s, warmId).filter((x) => !x.hidden).map((x) => x.text)} on={null} brief={band} /></View> : mode === 'rest' ? <RestBody live={live} brief={band} /> : mode === 'check' && why ? <CheckBody live={live} choose={why.choose} brief={band} /> : <>{m.find && !live.set && mode === 'cues' ? <View style={styles.find} testID="find"><Txt role="bodyStrong">{`Let’s find your weight. Try ${live.draft.load ? 'this light one' : 'it with no weight'} first, then tell us how it felt.`}</Txt></View> : help && !live.set && mode === 'cues' ? <View style={styles.find} testID="help"><Txt role="bodyStrong" tone="action">{help}</Txt></View> : null}<CueLines lines={lines} on={lit} brief={band} />{(short || few) && mode === 'cues' ? <CueHead {...ways} part={few ? undefined : 'rest'} /> : null}</>}
+          {mode === 'warm' && warm ? <View style={styles.warm}><Txt tone="soft">{warm.now.why}</Txt><CueLines lines={cuesFor(s, warmId).filter((x) => !x.hidden).map((x) => x.text)} on={null} brief={band} /></View> : mode === 'rest' ? <RestBody live={live} brief={band} bare={filmed} /> : mode === 'check' && why ? <CheckBody live={live} choose={why.choose} brief={band} /> : <>{m.find && !live.set && mode === 'cues' ? <View style={styles.find} testID="find"><Txt role="bodyStrong">{`Let’s find your weight. Try ${live.draft.load ? 'this light one' : 'it with no weight'} first, then tell us how it felt.`}</Txt></View> : help && !live.set && mode === 'cues' ? <View style={styles.find} testID="help"><Txt role="bodyStrong" tone="action">{help}</Txt></View> : null}{mode === 'cues' ? <TryLine id={m.id} /> : null}<CueLines lines={lines} on={lit} brief={band} />{(short || few) && mode === 'cues' ? <CueHead {...ways} part={few ? undefined : 'rest'} /> : null}</>}
         </Stage>}
+      {mode === 'rest' ? <FilmedCard live={live} /> : null}
       {!warm || mode !== 'warm' || few ? null : short ? warmTap : <View style={styles.offers}><Button small kind="quiet" testID="warm-next" label={warm.at + 1 < warm.of ? 'Next' : 'Done'} spoken={nextWords} onPress={nextWarm} style={styles.offer} /></View>}
       {offers ? <View style={styles.offers}>{list.length && !live.seen.includes('warm-up') ? <Button small kind="quiet" icon="activity" testID="warm-offer" label={scale > WORDY ? 'Warm up' : `Warm up, ${warmMinutes(list)} min`} onPress={() => set(warmAgain)} style={styles.offer} /> : null}{roomy ? null : <CheckInSpot brief={scale > WORDY} />}</View> : null}
       {band ? <LiveBand coach={coach} talk={talk} call={shown} next={next} more={more} onClose={close} /> : null}
     </View>
-    {done ? <End count={count} planned={countSets(live.moves)} onFinish={finish} /> : <Panel live={live} holding={holdOn && !pacing ? left : null} timed={timed === slot} warming={!!warm} brief={band} fold={(more && (short || roomy)) || (band && tiny && nameOf(m.id).length > LONG.name)} onLog={log} onStart={warm ? endWarm : () => set(endRest)} onHold={() => begin('hold')} onStop={stop} />}
+    {done ? <End count={count} planned={countSets(live.moves)} onFinish={finish} /> : <Panel live={live} holding={holdOn && !pacing ? left : null} timed={timed === slot} warming={!!warm} brief={band} fold={((more || (filmed && mode === 'rest')) && (short || roomy)) || (band && tiny && nameOf(m.id).length > LONG.name)} onLog={log} onStart={warm ? endWarm : () => set(endRest)} onHold={() => begin('hold')} onStop={stop} film={{ on: filming, going: shoot.film.step === 'on', start: shoot.start, stop: shoot.film.stop, cancel: noFilm }} />}
   </View>;
 }
 function End({ count, planned, onFinish }: { count: number; planned: number; onFinish: () => void }) {

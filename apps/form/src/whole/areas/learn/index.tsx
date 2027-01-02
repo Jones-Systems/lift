@@ -1,3 +1,4 @@
+import { filmStates } from '../form';
 import { putWeights } from '../../core/weights';
 import type { Screens } from '../../core/screen';
 import type { Facts } from '../../core/types';
@@ -25,7 +26,7 @@ const during = (f: Facts): Facts => (f.live || !todays(f) ? f : beginWorkout(f, 
 export const screens: Screens = {
   progress: { title: 'Progress', Component: Progress, place: 'tab', states: { empty: fresh, hold, careful, during, movement: (f) => mine(f, { only: 'goblet-squat' }), later: (f) => mine(f, { notBefore: '2027-01-13' }), 'no-goals': (f) => mine(f, { goals: [], where: {}, reached: [] }) } },
   history: { title: 'Past workouts', Component: History, place: 'page', tab: 'progress', states: { movement: (f) => mine(f, { past: 'goblet-squat' }), empty: fresh } },
-  session: { title: 'Past workout', Component: SessionPage, place: 'page', tab: 'progress', sample: { id: 's-1-2' } },
+  session: { title: 'Past workout', Component: SessionPage, place: 'page', tab: 'progress', sample: { id: 's-1-2' }, states: { filmed: (f) => filmStates['film-history'](f) } },
   trend: { title: 'Over time', Component: Trend, place: 'page', tab: 'progress', sample: { id: 'goblet-squat' }, states: { empty: fresh } },
   'movements-done': { title: 'Your movements', Component: MovementsDone, place: 'page', tab: 'progress' },
   'choose-movement': { title: 'Show one movement', Component: ChooseMovement, place: 'sheet', tab: 'progress', sample: { for: 'chart' } },

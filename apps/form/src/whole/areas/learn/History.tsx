@@ -6,6 +6,7 @@ import { countSets, nameOf, perSide, plural, sayAmount, saySet, sayLoad, totalLi
 import { useForm } from '../../core/store';
 import type { DoneMove, Facts, Params, Session, SetGoal } from '../../core/types';
 import { Button, Buttons, Empty, Icon, IconButton, Page, Rows, SetLines, Stack, Stepper, Tap, Txt } from '../../kit';
+import { FilmedSets } from '../form/InWorkout';
 import { makeStyles, size, space, useLook } from '../../look';
 import { Pic } from '../../person';
 import { feelName, useLearn } from './data';
@@ -49,6 +50,7 @@ export function SessionPage({ p }: { p: Params }) {
     {fixing ? <Txt>Tap a set to correct it.</Txt> : null}
     <Rows>{x.moves.map((m, i) => { const note = kept.felt.find((y) => y.of === m.id && y.date === x.date); return <View key={`${m.id}-${i}`}>{fixing ? <View style={styles.log}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><SetLines id={m.id} sets={m.sets} onPress={(n) => setOpen(open === `${i}-${n}` ? null : `${i}-${n}`)} />{m.sets.map((y, n) => (open === `${i}-${n}` ? <Fix key={n} set={y} units={units} onChange={(next) => set((f) => fixSet(f, x.id, i, n, next))} /> : null))}</View> : <Log m={m} pic />}
       {note && !fixing ? <View style={styles.note}><Txt role="meta" tone="soft">{[note.feel && feelName(note.feel), note.words].filter(Boolean).join('. ')}</Txt></View> : null}</View>; })}</Rows>
+    {fixing ? null : <FilmedSets date={x.date} moves={x.moves.map((m) => m.id)} />}
     {fixing ? <Button kind="stop" icon="trash-2" testID="session-delete" label="Delete this workout" onPress={() => { back(); change(`${x.name} on ${shortDate(x.date)} is deleted.`, (f) => dropSession(f, x.id)); }} /> : null}
   </Page>;
 }

@@ -51,15 +51,15 @@ describe('nothing logged is lost', () => {
 });
 
 describe('membership', () => {
-  test('the price, the dates and the free list are on the page before anyone pays', async () => {
-    await open('membership'); for (const words of [/\$9\.99 a month or \$79\.99 a year/, 'First payment, $79.99. Then every year until you cancel.', 'Every past workout', 'Everything about staying safe', /Sample prices/]) expect(screen.getByText(words)).toBeTruthy();
-    await tap('pay-month'); expect(screen.getByText('First payment, $9.99. Then every month until you cancel.')).toBeTruthy();
+  test('both prices, the dates and what stays theirs are on the page before anyone pays, and nothing is called free', async () => {
+    await open('membership', 'choose'); for (const words of ['$79.99', '$9.99', '$79.99. Everything is on, with 30 credits.', 'Every workout you logged', /Sample prices/]) expect(screen.getByText(words)).toBeTruthy(); expect(screen.queryByText(/free|trial/i)).toBeNull();
+    await tap('pay-month'); expect(screen.getByText('$9.99. Everything is on, with 30 credits.')).toBeTruthy();
   });
-  test('try, cancel, and change your mind', async () => {
-    await open('membership'); await tap('try'); await tap('phone-yes'); expect(screen.getByText('Free until Jan 13')).toBeTruthy();
-    await tap('cancel'); await tap('cancel-yes'); expect(screen.getByText('Ends Jan 13, 2027')).toBeTruthy(); await tap('keep-plus'); expect(screen.getByText('Renews Jan 13, 2027')).toBeTruthy();
+  test('start, cancel, and change your mind', async () => {
+    await open('membership', 'choose'); await tap('pay-month'); await tap('try'); await tap('phone-yes'); expect(screen.getByText(/^Renews /)).toBeTruthy(); expect(screen.getByText(/\$9\.99 a month/)).toBeTruthy();
+    await tap('cancel'); await tap('cancel-yes'); expect(screen.getByText(/^Ends /)).toBeTruthy(); await tap('keep-plus'); expect(screen.getByText(/^Renews /)).toBeTruthy();
   });
-  test('saying no to the payment changes nothing', async () => { await open('membership'); await tap('try'); await tap('phone-no'); expect(screen.getByText('Nothing was charged')).toBeTruthy(); await tap('sheet-close'); expect(screen.getByTestId('try')).toBeTruthy(); });
+  test('saying no to the payment changes nothing', async () => { await open('membership', 'choose'); await tap('try'); await tap('phone-no'); expect(screen.getByText('Nothing was charged')).toBeTruthy(); await tap('sheet-close'); expect(screen.getByTestId('try')).toBeTruthy(); });
   test('a failed payment can be fixed, and an ended one found', async () => {
     jest.useFakeTimers(); await open('membership', 'unpaid'); await tap('fix-pay'); await tap('phone-yes'); expect(screen.getByTestId('plus-status')).toBeTruthy(); await cleanup();
     await open('restore', 'found'); await act(async () => { jest.advanceTimersByTime(1500); }); expect(screen.getByTestId('plus-status')).toBeTruthy();
@@ -121,7 +121,7 @@ describe('every control does something', () => {
   const leads: [string, string, string[], string][] = [
     ['more', '', ['more-library'], 'library'], ['more', '', ['more-snacks'], 'snacks'], ['more', '', ['more-body'], 'body'], ['more', '', ['more-learn'], 'learn'], ['more', '', ['more-reminders'], 'reminders'], ['more', '', ['more-account'], 'account'], ['more', '', ['more-membership'], 'membership'], ['more', '', ['more-settings'], 'settings'], ['more', '', ['more-help'], 'help'], ['more', 'old', ['more-update'], 'old-version'], ['more', 'old', ['more-update', 'update'], 'more'],
     ['account', '', ['your-data'], 'your-data'], ['account', '', ['sign-out'], 'sign-out-sheet'], ['account', '', ['delete'], 'delete-account'], ['account', 'offline', ['kept'], 'waiting'], ['delete-account', 'plus', ['delete-cancel'], 'cancel-plan'], ['signed-out', '', ['no-account'], 'today'], ['deleted', '', ['start-over'], 'first'],
-    ['membership', '', ['restore'], 'restore-sheet'], ['membership', '', ['code'], 'code-sheet'], ['membership', 'plus', ['change-pay', 'pay-month', 'change-plan-yes'], 'plus-status'], ['settings', '', ['settings-today'], 'today-parts'], ['settings', '', ['settings-permissions'], 'permissions'],
+    ['membership', 'choose', ['restore'], 'restore-sheet'], ['membership', '', ['code'], 'code-sheet'], ['membership', 'plus', ['change-pay', 'pay-month', 'change-plan-yes'], 'plus-status'], ['settings', '', ['settings-today'], 'today-parts'], ['settings', '', ['settings-permissions'], 'permissions'],
     ['help', '', ['help-medical'], 'get-help'], ['help', '', ['help-coach'], 'coach'], ['help', '', ['help-trouble'], 'trouble'], ['help', '', ['help-tell'], 'tell-us'], ['help', '', ['ask-heavy', 'ask-heavy-go'], 'article'], ['help', '', ['ask-pay', 'ask-pay-go'], 'membership'], ['trouble', '', ['ask-camera', 'ask-camera-go'], 'ask-go'], ['trouble', '', ['ask-paid', 'ask-paid-go'], 'restore-sheet'], ['trouble', 'offline', ['ask-number', 'ask-number-go'], 'workout'], ['trouble', '', ['to-tell'], 'tell-us'],
     ['ask-mic', 'no', ['ask-without'], 'coach'], ['ask-camera', 'no', ['ask-without'], 'library'], ['ask-health', 'on', ['ask-stop'], 'permissions'], ['ask-alerts', '', ['ask-without'], 'home-screen'], ['broken', 'workout', ['broken-again'], 'workout'],
   ];
