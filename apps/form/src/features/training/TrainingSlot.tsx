@@ -13,6 +13,7 @@ import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { TrendsScreen } from '../progress/TrendsScreen';
 import { useTrends } from '../progress/useTrends';
 import { useCommandKey } from '../shared/commands';
+import { useWorkoutWeek, workoutForWeek } from '../schedule/useWorkoutWeek';
 import { useScreenHidden } from '../shared/screenFocus';
 import { HiddenScreens, Notice, PlainAction, WorkoutLayoutGuard, useUiCustomization } from '../shared/ui';
 import { t } from '../shared/tokens';
@@ -178,9 +179,13 @@ function TrainingHome(ctx: TrainingProps) {
   const startFlight = useRef(false);
   const startKey = useCommandKey();
   const legacyPages = legacyHistory(history);
-  const activePlan = legacyPages.status === 'ready' ? nextWorkout(ctx.plans, legacyPages.value.items) : ctx.activePlan;
+  const suggestion = legacyPages.status === 'ready' ? nextWorkout(ctx.plans, legacyPages.value.items) : ctx.activePlan;
+  const weekEnabled = !!ctx.openWeek && ctx.plans.length > 0 && !ctx.storedPlans.some(isSourcePlan);
+  const week = useWorkoutWeek(resources, weekEnabled && (rootTab === 'today' || rootTab === 'workout') && !openSession);
+  const next = workoutForWeek(week.answer, ctx.plans, suggestion);
+  const activePlan = next.plan;
   // The separate active-workout read may finish before we know which workout is due.
-  const choosing = legacyPages.status === 'loading' && mayRotate(ctx.plans);
+  const choosing = week.answer === 'loading' || (legacyPages.status === 'loading' && mayRotate(ctx.plans));
   const shortSession = useShortSession(activePlan);
   const [shortExpired, setShortExpired] = useState(false);
   const lastShort = useRef(shortSession.short);
@@ -400,6 +405,7 @@ function TrainingHome(ctx: TrainingProps) {
       if (id === 'progress' && config?.navigation.items.some(item => item.destination === 'history')) setProgress([{ name: 'stats' }]);
       setTab(id);
     }
+    if (weekEnabled && (id === 'today' || isCustomTab(id))) setSelectedPlan(null);
     if (id === 'progress' || id === 'today' || id === 'history' || isCustomTab(id)) refreshAll();
   };
   const openDetail = (id: string, back: SessionBack) => {
@@ -549,6 +555,12 @@ function TrainingHome(ctx: TrainingProps) {
       resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
       scan={!custom && ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
         start: ctx.openBodyScan, dismiss: () => setScanDismissed(true), emptyHistory } : undefined}
+      week={weekEnabled && ctx.openWeek && week.answer !== 'unavailable' ? {
+        status: typeof week.answer === 'string' ? week.answer : next.empty ? 'empty' : activePlan ? 'ready' : 'missing',
+        upcoming: next.upcoming, retry: week.retry,
+        open: target => { if (isCurrent()) { setSelectedPlan(null); ctx.openWeek?.(target); } },
+        target: active.status === 'ready' && !active.value && !choosing && !waiting ? next.target : undefined,
+      } : undefined}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
       newerPlans={ctx.newerPlans} trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && activePlan) { setSelectedPlan(choosing ? null : activePlan.id); setTab('workout'); } }}

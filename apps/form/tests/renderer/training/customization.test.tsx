@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
 import { act, cleanup, render, screen } from '@testing-library/react-native';
-import type { AppMode, Exercise, StoredPlan } from '../../../src/api/domain';
+import type { AppMode, Exercise, Schedule, StoredPlan } from '../../../src/api/domain';
 import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
@@ -16,6 +16,7 @@ import { UiCustomizationProvider, useUiCustomization } from '../../../src/featur
 import { contrast, resolveTheme } from '../../../src/features/shared/customization/resolver';
 import { themePresets } from '../../../src/features/shared/customization/tokens';
 import { PaperFigure } from '../../../src/features/shared/illustration';
+import { HiddenScreens } from '../../../src/features/shared/screenFocus';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { t } from '../../../src/features/shared/tokens';
 import { ChoiceRow, Txt } from '../../../src/features/shared/ui';
@@ -116,7 +117,7 @@ const cues: FormResources['cues'] = async exerciseId => ({
 });
 
 async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic',
-  catalog = [exercise], backend = server()) {
+  catalog = [exercise], backend = server(), readWeek?: () => Promise<Schedule>) {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const resources = new FormResources(api);
   resources.cues = cues;
@@ -135,17 +136,19 @@ async function open(config: UiCustomizationConfig | null, storedPlans: StoredPla
     if (event === 'change') listeners.add(change);
     return { remove() { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
   });
+  const openWeek = jest.fn();
+  if (readWeek) resources.sessionRequest = () => ({ isCurrent: current, request: readWeek });
   const actions = { openSettings: jest.fn(), openPlans: jest.fn(), openCuesIndex: jest.fn(), openCalendar: jest.fn() };
-  const app = (exercises: Exercise[]) => <FoundationProvider reduceMotion>
+  const app = (exercises: Exercise[], hidden = false) => <FoundationProvider reduceMotion><HiddenScreens hidden={hidden}>
     <UiCustomizationProvider scopeKey="session" resources={resources} isCurrentSession={current} appMode={appMode}>
       <TrainingSlot account={account} resources={resources} appMode={appMode} sessionGeneration="session" isCurrentSession={current}
-        plans={[plan]} storedPlans={storedPlans} activePlan={plan} exercises={exercises} entitlements={null} openAccount={() => undefined}
+        openWeek={readWeek ? openWeek : undefined} plans={readWeek ? [plan, second] : [plan]} storedPlans={storedPlans} activePlan={plan} exercises={exercises} entitlements={null} openAccount={() => undefined}
         openPlan={() => undefined} openCues={() => undefined} savedFirstPlanDestination={() => null} reload={async () => undefined} {...actions} />
     </UiCustomizationProvider>
-  </FoundationProvider>;
+  </HiddenScreens></FoundationProvider>;
   const view = await render(app(catalog));
   await settle();
-  return { ...actions, backend, resources, schedule, updateCatalog: (items: Exercise[]) => view.rerender(app(items)), refresh: async (config: UiCustomizationConfig) => {
+  return { ...actions, openWeek, cover: (hidden: boolean) => view.rerender(app(catalog, hidden)), backend, resources, schedule, updateCatalog: (items: Exercise[]) => view.rerender(app(items)), refresh: async (config: UiCustomizationConfig) => {
     next = saved(config, next.revision + 1);
     await act(async () => { for (const listener of listeners) listener('active'); });
     await settle();
@@ -574,4 +577,89 @@ test('appearance selects registered figures, regular lettering and decorative fi
   await rendered.rerender(view(defaultUiConfig('basic')));
   await settle();
   expect(styleOf(screen.getByText('illustrated', { includeHiddenElements: true })).fontFamily).toBe('AtkinsonNext400');
+});
+
+
+const second = { ...plan, id: 'second', name: 'Second workout' };
+const savedWeek = (): Schedule => ({ revision: 3, derived: false, zone: 'UTC', today: '2027-03-03', template: [], changes: [],
+  days: [
+    { date: '2027-03-03', planId: plan.id, planName: plan.name, sessionId: 'a:skipped', status: 'skipped' },
+    { date: '2027-03-03', planId: second.id, planName: second.name, sessionId: 'a:second', status: 'planned' },
+    { date: '2027-03-05', planId: plan.id, planName: plan.name, sessionId: 'a:first', status: 'planned' },
+  ] });
+const finishedBackend = () => {
+  const api = server();
+  api.other({ status: 'completed', completedAt: '2026-01-02T12:30:00.000Z' });
+  return api;
+};
+
+test('Today opens Move with the dated session, then reads both sides of a swap on return', async () => {
+  const week = savedWeek();
+  const view = await open(null, [plan, second], 'basic', [exercise], finishedBackend(), async () => week);
+  expect(screen.getByRole('button', { name: 'Move Second workout from Wed, Mar 3' })).toBeTruthy();
+  await tap('a-today-move');
+  expect(view.openWeek).toHaveBeenCalledWith({ revision: 3, sessionId: 'a:second', date: week.today, planId: second.id });
+  await view.cover(true);
+  week.revision++;
+  week.days[1].date = '2027-03-05';
+  week.days[2].date = week.today;
+  week.days.reverse();
+  await view.cover(false);
+  await settle();
+  await tap('a-today-move');
+  expect(view.openWeek).toHaveBeenLastCalledWith({ revision: 4, sessionId: 'a:first', date: week.today, planId: plan.id });
+  await tap('a-today-primary');
+  expect(screen.getByTestId(`a-start-plan-${plan.id}`)).toBeChecked();
+});
+
+test('Today shows a future day, keeps a failed refresh separate and retries an empty week without guessing a plan', async () => {
+  const week = savedWeek();
+  week.days[1].status = 'done';
+  let failed = false;
+  const view = await open(null, [plan, second], 'basic', [exercise], finishedBackend(), async () => {
+    if (failed) throw new Error('offline');
+    return week;
+  });
+  expect(screen.getByText('Next · Fri, Mar 5')).toBeTruthy();
+  await view.cover(true);
+  failed = true;
+  await view.cover(false);
+  await settle();
+  expect(screen.queryByTestId('a-today-move')).toBeNull();
+  expect(screen.getByText('Couldn’t load your week.')).toBeTruthy();
+  failed = false;
+  week.days = [];
+  await press('Try again');
+  expect(screen.getByText('No upcoming workouts scheduled.')).toBeTruthy();
+  await tap('a-today-week');
+  expect(view.openWeek).toHaveBeenCalled();
+});
+
+test('an active workout keeps Resume and never offers a direct Move', async () => {
+  await open(null, [plan, second], 'basic', [exercise], server(), async () => savedWeek());
+  expect(screen.getByText('Resume workout')).toBeTruthy();
+  expect(screen.queryByTestId('a-today-move')).toBeNull();
+});
+
+test.each([
+  ['today', '2027-03-03', '2027-03-04'],
+  ['tomorrow', '2027-03-04', '2027-03-05'],
+])('after Undo of a move from %s, Today looks and acts exactly as it did before', async (_when, date, toDate) => {
+  const row = { planId: plan.id, planName: plan.name, sessionId: `t:${date}:${plan.id}`, status: 'planned' as const };
+  const suggested: Schedule = { ...savedWeek(), derived: true, revision: 1_000_000_007, days: [{ ...row, date }] };
+  let week = suggested;
+  const view = await open(null, [plan, second], 'basic', [exercise], finishedBackend(), async () => week);
+  const show = async (next: Schedule) => { await view.cover(true); week = next; await view.cover(false); await settle(); };
+  const before = JSON.stringify(screen.toJSON());
+  expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+
+  await show({ ...suggested, derived: false, revision: 1, days: [{ ...row, date: toDate, movedFrom: date }] });
+  expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
+  // The server calls the week suggested again once its only change is undone, and keeps the stored revision.
+  await show({ ...suggested, revision: 2 });
+  expect(JSON.stringify(screen.toJSON())).toBe(before);
+  await tap('a-today-move');
+  expect(view.openWeek).toHaveBeenLastCalledWith({ revision: 2, sessionId: row.sessionId, date, planId: plan.id });
+  await press('Start');
+  expect(screen.getByTestId(`a-start-plan-${plan.id}`)).toBeChecked();
 });

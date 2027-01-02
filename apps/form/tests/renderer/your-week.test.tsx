@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { ApiError } from '../../src/api/client';
 import type { Schedule, ScheduleDay } from '../../src/api/domain';
 import { createScheduleStore } from '../../src/api/schedule';
+import type { WeekTarget } from '../../src/features/schedule/yourWeek';
 import { YourWeekScreen } from '../../src/features/schedule/YourWeekScreen';
 
 // The renderer environment has no native random source, so each command gets a counted key.
@@ -23,9 +24,9 @@ beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRe
 afterEach(async () => { await cleanup(); });
 
 /** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
-async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = []) {
+async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = [], target?: WeekTarget) {
   const week = base(); edit(week);
-  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | { effectiveFrom: string })[] = [];
+  const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | 'first-change' | { effectiveFrom: string })[] = [];
   const receipts = new Map<string, unknown>();
   let reads = 0, readFails: ApiError | null = null;
   let resume: (state: 'active') => void = () => {};
@@ -38,7 +39,8 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
     if (reply instanceof ApiError) throw reply;
     const expected = method === 'DELETE' ? Number(/expectedRevision=(\d+)/.exec(path)![1]) : (body as { expectedRevision: number }).expectedRevision;
     if (expected !== week.revision) throw new ApiError(409, 'stale_revision', 'stale');
-    week.revision++;
+    // The first change replaces a suggested week's stand-in revision with the first stored one.
+    week.revision = reply === 'first-change' ? 1 : week.revision + 1;
     const { expectedRevision: _revision, zone: _zone, ...fields } = (body ?? {}) as Record<string, unknown>;
     const stored = change('new-change', fields.kind === 'putBack' ? { ...fields, fromDate: week.today } : fields);
     const receipt = method === 'PUT' ? { revision: week.revision, zone: week.zone, template: fields.template,
@@ -50,7 +52,7 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
     if (reply === 'lose-reply') throw new ApiError(503, 'unavailable', 'lost', true);
     return receipt;
   }, () => true);
-  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
+  await render(<YourWeekScreen target={target} store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
     backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
   if (!hold) await screen.findByTestId('a-week-row-2027-03-03');
   return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; },
@@ -393,6 +395,31 @@ test('Undo uses the revision of its own change after a failed refresh, and goes 
   await waitFor(() => expect(screen.queryByTestId('a-week-undo')).toBeNull());
 });
 
+test('Undo goes when another device already undid the first change to a suggested week', async () => {
+  const f = await open(week => { week.derived = true; });
+  await press('a-week-row-2027-03-03');
+  f.week.derived = false;
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  expect(screen.getByTestId('a-week-undo')).toBeTruthy();
+  f.week.derived = true; f.week.revision++;
+  await f.resume();
+  await waitFor(() => expect(screen.queryByTestId('a-week-undo')).toBeNull());
+});
+
+test('Undo stays after the first change to a suggested week when the week cannot be read again', async () => {
+  const f = await open(week => { week.derived = true; week.revision = 1_000_000_007; });
+  await press('a-week-row-2027-03-03');
+  f.failReads(new ApiError(503, 'unavailable', 'down'));
+  f.replies.push('first-change');
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  await screen.findByTestId('a-week-error');
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes[1].path).toContain('expectedRevision=1&');
+});
+
 test('a success that cannot be read is repeated with the same key, never as a second session', async () => {
   const f = await open();
   f.replies.push('garble');
@@ -486,4 +513,65 @@ test('large text puts the session under its date instead of beside it', async ()
     await scale(1);
     expect(screen.getByText('Upper · Today')).toHaveStyle({ textAlign: 'right' });
   } finally { await scale(window.fontScale); }
+});
+
+
+const today = { sessionId: 't:2027-03-03:upper', date: '2027-03-03', planId: 'upper', revision: 4 };
+
+test('Move from Today opens the intended session and an occupied day requires explicit confirmation to swap', async () => {
+  const f = await open(undefined, PLANS, undefined, [], today);
+  await step('Day', 2);
+  await press('a-week-move');
+  expect(f.writes).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Swap and move' }));
+  await result('Upper moved to Fri, Mar 5.');
+  expect(f.writes[0].body).toEqual({ kind: 'move', sessionId: today.sessionId, fromDate: today.date, toDate: '2027-03-05',
+    onConflict: 'swap', expectedRevision: 4, zone: 'America/New_York' });
+  await press('a-week-undo');
+  expect(f.writes[1].path).toContain('new-change?expectedRevision=5');
+});
+
+test.each(['revision', 'replaced', 'finished'] as const)('Today never opens a stale target (%s)', async reason => {
+  const f = await open(week => {
+    if (reason === 'revision') week.revision++;
+    if (reason === 'replaced') week.days[1].sessionId = 'a:replacement';
+    if (reason === 'finished') week.days[1].status = 'done';
+  }, PLANS, undefined, [], today);
+  await result('Your week changed.');
+  expect(screen.queryByTestId('a-week-move')).toBeNull();
+  expect(f.writes).toEqual([]);
+});
+
+test('a lost reply to Move is retried with its original key and exact session', async () => {
+  const f = await open(undefined, PLANS, undefined, [], today);
+  f.replies.push('lose-reply');
+  await step('Day');
+  await press('a-week-move');
+  await screen.findByTestId('a-week-unknown');
+  await press('a-week-retry');
+  await result('Upper moved to Thu, Mar 4.');
+  expect(f.writes).toHaveLength(2);
+  expect(f.writes[1]).toEqual(f.writes[0]);
+  expect(f.week.revision).toBe(5);
+});
+
+test('reopening after a move can undo the last server-confirmed revision', async () => {
+  const f = await open(week => {
+    week.changes.push(change('new-change', { kind: 'move', sessionId: today.sessionId, fromDate: today.date, toDate: '2027-03-04' }));
+    week.days[1] = { ...week.days[1], date: '2027-03-04', movedFrom: today.date, changeId: 'new-change' };
+  });
+  await result('Upper moved to Thu, Mar 4.');
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes).toMatchObject([{ method: 'DELETE', path: '/v1/schedule/changes/new-change?expectedRevision=4&include=sessions' }]);
+});
+
+test('a workout started elsewhere cannot be moved', async () => {
+  const f = await open(undefined, PLANS, undefined, [], today);
+  f.replies.push(new ApiError(409, 'schedule_session_started', 'started'));
+  await step('Day');
+  await press('a-week-move');
+  await screen.findByText('You’ve started a session on that day, so it stays there.');
+  expect(screen.queryByTestId('a-week-undo')).toBeNull();
+  expect(f.week.revision).toBe(4);
 });

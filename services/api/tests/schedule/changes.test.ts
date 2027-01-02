@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installedAppView } from '../../src/schedule/installed-app.js';
+import { createScheduleService } from '../../src/schedule/service.js';
 import { rejects, scheduleFixture } from './fixture.js';
 
 // Wednesday 2027-03-03 15:00 UTC. Default preferences train three days a week: Monday, Wednesday, Friday.
@@ -565,4 +566,61 @@ test('a weekly change starts as saved even after an earlier push back, and re-sa
   f.within(() => f.service.putTemplate(f.one.accountId, { expectedRevision: 4, zone: 'UTC', effectiveFrom: '2027-03-08',
     template: [{ weekday: 2, planId: upper.id }, { weekday: 6, planId: lower.id }] }));
   assert.deepEqual(days(), ['04 Upper', '05 Lower', '09 Upper', '13 Lower']);
+});
+
+for (const [name, now, input] of [
+  ['a move of today’s workout', '2027-03-03T15:00:00.000Z', { kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }],
+  ['a move of tomorrow’s workout', '2027-03-02T15:00:00.000Z', { kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }],
+  ['a move of tomorrow’s workout to today', '2027-03-02T15:00:00.000Z', { kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-02' }],
+  ['a swap of today’s workout', '2027-03-03T15:00:00.000Z', { kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-05', onConflict: 'swap' }],
+  ['a swap of tomorrow’s workout', '2027-03-02T15:00:00.000Z', { kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-05', onConflict: 'swap' }],
+] as const) test(`undoing ${name} leaves a suggested week suggested`, t => {
+  const f = scheduleFixture(t, now, '2027-01-01T00:00:00.000Z'), account = f.one.accountId;
+  f.createPlan('Upper');
+  const read = (service = f.service) => service.read(account, { ...week, zone: 'UTC' }, { http: true });
+  const { revision, ...suggested } = read();
+  assert.equal(suggested.derived, true);
+  const sessionId = suggested.days.find(day => day.date === input.fromDate)!.sessionId;
+  for (const [expectedRevision, stored] of [[revision, 0], [2, 2]] as const) {
+    const moved = f.within(() => f.service.addChange(account, { ...input, sessionId, expectedRevision }, { http: true }));
+    assert.equal(read().derived, false, 'a dated change is in effect');
+    f.within(() => f.service.removeChange(account, moved.change.id, moved.revision));
+    // The stored revision still guards the next change. Everything else reads as it did, also after a restart.
+    for (const service of [f.service, createScheduleService(f.domain, { clock: () => Date.parse(now), registerArchiveHook: false })])
+      assert.deepEqual(read(service), { ...suggested, revision: stored + 2 });
+  }
+});
+
+test('undo never turns a week the person saved back into a suggestion', t => {
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z'), { accountId } = f.one;
+  f.createPlan('Upper');
+  const { template } = f.service.read(accountId, week);
+  const undoMove = (actor: typeof f.one, expectedRevision: number) => {
+    const moved = f.within(() => f.service.addChange(actor.accountId, { expectedRevision, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }), actor);
+    f.within(() => f.service.removeChange(actor.accountId, moved.change.id, moved.revision), actor);
+    return f.service.read(actor.accountId, week);
+  };
+  // Saving exactly the suggested days is still a choice.
+  f.within(() => f.service.putTemplate(accountId, { expectedRevision: 0, zone: 'UTC', template }));
+  assert.equal(undoMove(f.one, 1).derived, false);
+
+  // Before saves were kept, a saved week replaced `template` in place.
+  const other = f.two, otherPlan = f.createPlan('Lower', undefined, other);
+  const data = JSON.stringify({ zone: 'UTC', template: [{ weekday: 3, planId: otherPlan.id }], changes: [] });
+  f.db.prepare('INSERT INTO documents VALUES (?,?,1,?)').run(other.accountId, 'schedule', data);
+  f.db.prepare('INSERT INTO document_revisions VALUES (?,?,1,?,?)').run(other.accountId, 'schedule', data, '2027-03-01T00:00:00.000Z');
+  assert.equal(f.service.read(other.accountId, week).derived, false);
+  assert.equal(undoMove(other, 1).derived, false);
+});
+
+test('a saved week that replaced the suggestion before saves were kept stays saved after undo', t => {
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z'), { accountId } = f.one;
+  const plan = f.createPlan('Upper');
+  const first = f.within(() => f.service.addChange(accountId, { expectedRevision: 0, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }));
+  const data = JSON.stringify({ zone: 'UTC', template: [{ weekday: 3, planId: plan.id }], changes: [first.change] });
+  f.db.prepare("UPDATE documents SET data=?,revision=2 WHERE account_id=? AND kind='schedule'").run(data, accountId);
+  f.db.prepare('INSERT INTO document_revisions VALUES (?,?,2,?,?)').run(accountId, 'schedule', data, '2027-03-03T15:00:00.000Z');
+  f.within(() => f.service.removeChange(accountId, first.change.id, 2));
+  const view = f.service.read(accountId, week);
+  assert.deepEqual([view.derived, view.changes, view.effectiveFrom], [false, [], undefined]);
 });

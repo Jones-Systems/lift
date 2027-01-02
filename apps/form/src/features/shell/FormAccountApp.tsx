@@ -45,7 +45,7 @@ type Route =
   | { name: 'plan-edit'; planId: string; openedPlan: Plan }
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
-  | { name: 'week' }
+  | { name: 'week'; back: string; target?: import('../schedule/yourWeek').WeekTarget }
   | { name: 'cues'; exerciseId: string; back: string }
   | { name: 'baseline' }
   | { name: 'access'; back: string }
@@ -908,6 +908,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
     openCuesIndex: () => push({ name: 'cues-index', back: 'Back' }),
     openCalendar: () => push({ name: 'calendar' }),
+    openWeek: target => push({ name: 'week', back: 'Today', target }),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
     cueEdits,
     openSettings: () => push({ name: 'settings' }),
@@ -932,7 +933,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     close: pop,
     reload: scopedReload,
     openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
-    openWeek: () => push({ name: 'week' }),
+    openWeek: () => push({ name: 'week', back: 'Settings' }),
     openBaseline: () => push({ name: 'baseline' }),
     ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
@@ -1097,7 +1098,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'calendar': {
       const { CalendarPage } = require('../training/Schedule') as typeof import('../training/Schedule');
-      screen = <CalendarPage resources={scopedResources} onBack={pop} onPlans={homeCtx.openPlans} />;
+      screen = <CalendarPage resources={scopedResources} onBack={pop} onPlans={homeCtx.openPlans}
+        onWeek={() => push({ name: 'week', back: 'Calendar' })} />;
       break;
     }
     case 'cues-index':
@@ -1106,7 +1108,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'week': {
       const { YourWeekSlot } = require('../schedule/YourWeekScreen') as typeof import('../schedule/YourWeekScreen');
-      screen = <YourWeekSlot resources={scopedResources} accountId={account.accountId} backLabel="Settings"
+      screen = <YourWeekSlot resources={scopedResources} accountId={account.accountId} target={route.target} backLabel={route.back}
         onBack={pop} onUnauthenticated={unauthenticated} />;
       break;
     }

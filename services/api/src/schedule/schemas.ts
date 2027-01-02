@@ -115,6 +115,7 @@ export type ScheduleDay = {
   added?: true;
 };
 export type ScheduleView = {
+  /** `derived`: the week is the suggestion, with no weekly save or dated change in effect. */
   revision: number; derived: boolean; zone: string; today: string;
   template: TemplateEntry[]; effectiveFrom?: string; changes: ScheduleChange[]; days: ScheduleDay[];
 };

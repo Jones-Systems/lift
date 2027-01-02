@@ -157,7 +157,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Age sheet | Settings > Age | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Experience sheet | Settings > Experience | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Goals sheet | Settings > Goals | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
-| Your week | Settings > Training > Your week | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Your week | Settings > Training > Your week; Today > Move; Today or Calendar > Your week | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
 | Reschedule a session | Your week > a session today or later | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
 | Add a session | Your week > Add a session | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
 | Move sessions in a date range | Your week > Move sessions in a date range | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |

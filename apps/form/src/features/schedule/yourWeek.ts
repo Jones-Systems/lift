@@ -184,3 +184,21 @@ export const weeklyNow = (view: Schedule, name: (planId: string) => string): str
   return view.effectiveFrom && view.effectiveFrom > view.today ? YW.weeklyStarting(week, short(view.effectiveFrom)) : week;
 };
 export const short = (date: CivilDate) => formatDay(date, 'short');
+
+export type WeekTarget = { date: string; sessionId: string; planId: string; revision: number };
+
+export function requestedSession(view: Schedule, target: WeekTarget) {
+  if (view.revision !== target.revision || target.date < view.today) return;
+  return view.days.find(day => day.sessionId === target.sessionId && day.planId === target.planId &&
+    day.date === target.date && day.status === 'planned');
+}
+
+/** After a reload (including a lost receipt), only a move still present on the server can offer Undo.
+ * The server also checks for later template edits and workouts started since the read. */
+export function latestMove(view: Schedule) {
+  const last = view.changes.at(-1);
+  if (last?.kind !== 'move' || !last.sessionId || last.fromDate < view.today || last.toDate < view.today) return;
+  const day = view.days.find(row => row.sessionId === last.sessionId && row.date === last.toDate && row.changeId === last.id);
+  if (!day || day.status !== 'planned' || view.days.some(row => row.changeId === last.id && row.status === 'done')) return;
+  return { kind: 'info' as const, text: YW.moved(day.planName, short(day.date)), undo: { changeId: last.id, revision: view.revision } };
+}
