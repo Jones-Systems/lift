@@ -1,7 +1,8 @@
 // Diagnostic provenance only. Keep the review's raw numbers separate from calibrated readings.
 import { allSeen, angleAboveLevel, angleAt, angleFromVertical, distance, seen } from './geometry';
 import { analyzeLiftSet, preSetJoint, sideVote, type LiftSetInput } from './liftReview';
-import { PRE_SET, SIDE_MAX_SHOULDER_TO_TORSO } from './thresholds';
+import { steadyFrames } from './steady';
+import { LIFT_JOINT_GATE, PRE_SET, SIDE_MAX_SHOULDER_TO_TORSO } from './thresholds';
 import type { Joint, LiftSetAnalysis, PoseFrame, RepAnalysis } from './types';
 
 type Side = LiftSetAnalysis['side'];
@@ -60,8 +61,9 @@ function profile(frame: PoseFrame, side: Side): View {
 }
 
 /**
- * Run the unmodified review on these exact frames. Its private extrema use inclusive
- * rep times and the first tied frame. Resolve their witnesses with the same geometry
+ * Run the unmodified review on these exact frames. It reads the steadied copies of them, so
+ * the witnesses are looked up there; each keeps its own frame's confidence and source. The
+ * review's private extrema use inclusive rep times and the first tied frame. Resolve their witnesses with the same geometry
  * and visibility filters, including filled points, before auditing their sources.
  */
 export function analyzeAngleEvidence(input: LiftSetInput, capture?: AngleCapture) {
@@ -80,7 +82,7 @@ export function analyzeAngleEvidence(input: LiftSetInput, capture?: AngleCapture
   const hinge = exercise === 'rdl' || exercise === 'deadlift';
   const roll = capture?.rollDeg;
   const rollDeg = roll != null && Number.isFinite(roll) && Math.abs(roll) <= 180 ? roll : null;
-  const samples = input.frames.map((frame, index) => ({ frame, index }));
+  const samples = steadyFrames(input.frames, input.rollDeg ?? null).map((frame, index) => ({ frame, index }));
   const valid = samples.every(({ frame }, i) => Number.isFinite(frame.t) && frame.t >= 0
     && (!i || frame.t > samples[i - 1]!.frame.t) && frame.aspectRatio === samples[0]!.frame.aspectRatio
     && frame.aspectRatio > 0 && Number.isFinite(frame.aspectRatio));

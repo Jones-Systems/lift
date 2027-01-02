@@ -21,6 +21,7 @@ type DeleteState = 'idle' | 'confirm' | 'deleting' | 'deleted' | 'failed';
 
 const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning' | 'error' | 'secondary' }> = {
   pass: { bg: t.color.successSurface, fg: 'success' },
+  close: { bg: t.color.disabledSurface, fg: 'secondary' },
   warn: { bg: t.color.warningSurface, fg: 'warning' },
   issue: { bg: t.color.errorSurface, fg: 'error' },
   withheld: { bg: t.color.disabledSurface, fg: 'secondary' },

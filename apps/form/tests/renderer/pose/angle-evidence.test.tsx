@@ -97,8 +97,11 @@ test('the near side, measured view and level must each be verified at the select
   for (const nearSide of [null, 'left'] as const) {
     expect(read(input, { ...capture, nearSide })).toMatchObject({ directEvidence: false });
   }
-  expect(read(edit(input, i, 'leftShoulder', { x: left.x > 0.5 ? 0.1 : 0.9 })))
-    .toMatchObject({ measuredView: 'unsuitable', directEvidence: false });
+  // One stray frame is dropped as a jump, which leaves the view unknown. A turn that lasts is seen for what it is.
+  const away = { x: left.x > 0.5 ? 0.1 : 0.9 };
+  expect(read(edit(input, i, 'leftShoulder', away))).toMatchObject({ measuredView: 'unknown', directEvidence: false });
+  const turned = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].reduce((x, k) => edit(x, i + k, 'leftShoulder', away), input);
+  expect(read(turned)).toMatchObject({ measuredView: 'unsuitable', directEvidence: false });
   expect(read(edit(input, i, 'leftShoulder', { source: 'inferred' })))
     .toMatchObject({ measuredView: 'unknown', directEvidence: false });
   expect(read({ ...input, protocol: {} }).directEvidence).toBe(false);
@@ -122,8 +125,9 @@ test('lean uses the first tied bottom, even if its shoulder is missing or weak',
   expect(result.trunkLeanDeg.frame).toEqual(result.thighAboveLevelDeg.frame);
   for (const change of [undefined, { confidence: 0.1 }]) {
     const lean = analyzeAngleEvidence(edit(tied, i - 1, 'rightShoulder', change), capture).reps[0]!.trunkLeanDeg;
-    expect(lean).toMatchObject({ frame: result.thighAboveLevelDeg.frame, rawReviewDeg: null, directEvidence: false });
-    expect(lean.joints).toContainEqual({ joint: 'rightShoulder', source: change ? 'unreliable' : 'missing' });
+    // The gap is bridged, so there is a number, and it is never passed off as seen.
+    expect(lean).toMatchObject({ frame: result.thighAboveLevelDeg.frame, directEvidence: false });
+    expect(lean.joints).toContainEqual({ joint: 'rightShoulder', source: 'interpolated' });
   }
 });
 

@@ -77,11 +77,11 @@ test('live HUD: the camera view anchors on tap, telemetry updates the banner, an
   await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(0), sessionId: 'live-1' }); });
   expect(text('movement-hud-depth')).toBe(`${MC.hud.inZone} · 74°`);
   expect(text('movement-hud-reps')).toBe('1');
-  expect(text('movement-hud-tempo')).toBe('2.1 / 1.3 s');
+  expect(text('movement-hud-tempo')).toBe('2.5 / 1.3 s');
 
   await press('movement-live-stop');
   expect(fake.named('stopLiveSession')[0]!.args).toEqual(['live-1']);
-  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0), liveRep(1, { reachedTargetZone: false })]);
+  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0), liveRep(1, { reachedTargetZone: false, minThighDeg: 12 })]);
   await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip: null }); });
 
   expect(screen.getByTestId('movement-review')).toBeTruthy();

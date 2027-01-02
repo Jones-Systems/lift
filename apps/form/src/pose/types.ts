@@ -271,12 +271,15 @@ export type TimeSpan = { startT: number; endT: number };
 export type CheckId =
   | 'depth' | 'eccentricTempo' | 'torsoLean' | 'hipsFirst' | 'heelLift' | 'lockout' | 'barOverMidfoot'
   | 'hingeKnees' | 'pressDepth' | 'barPath' | 'tempoConsistency' | 'velocityLoss';
-export type CheckStatus = 'pass' | 'warn' | 'issue' | 'withheld';
+/** 'close' means the value is nearer to the line between good and not than two films of one lift agree. */
+export type CheckStatus = 'pass' | 'close' | 'warn' | 'issue' | 'withheld';
 export type WithheldReason =
-  | 'joints_not_seen' | 'no_reps' | 'setup' | 'camera_angle' | 'bar_not_seen' | 'not_calibrated' | 'too_few_reps';
+  | 'joints_not_seen' | 'no_reps' | 'setup' | 'camera_angle' | 'bar_not_seen' | 'foot_not_seen' | 'not_calibrated' | 'too_few_reps';
 
 /** Measurements for one rep. A null means it could not be measured, never a guess. */
 export type RepMeasures = {
+  /** The moment the bottom angles are read: deepest thigh for squats, most hip bend for hinges, else the turnaround. */
+  bottomT: number;
   /** Smallest interior knee angle (180 is straight). */
   minKneeAngleDeg: number | null;
   /** Thigh angle at the bottom against level: positive above, negative below parallel. */
@@ -340,8 +343,8 @@ export type RepAnalysis = Rep & {
 
 /** Set-level result of one check across reps. Values are in the check's own unit. */
 export type SetCheck =
-  | { id: CheckId; status: 'pass' | 'warn' | 'issue'; confidence: 'high' | 'medium';
-      /** Zero-based reps that were flagged (warn or issue), or every measured rep when it passed. */
+  | { id: CheckId; status: Exclude<CheckStatus, 'withheld'>; confidence: 'high' | 'medium';
+      /** Zero-based reps that were flagged (warn or issue), else those too close to call, else every measured rep. */
       reps: number[]; min: number | null; max: number | null; reason: null;
       /** Set when the expectation was adapted from saved body proportions. */
       adaptedByProportions: boolean }
@@ -378,6 +381,8 @@ export type LiftSetAnalysis = {
     | { status: 'withheld'; bestMeanMps: null; lastMeanMps: null; lossPct: null; reason: WithheldReason };
   /** Lean the engine expected at the bottom for these proportions, and the most it accepts (squat only). */
   leanEnvelope: { expectedDeg: number; maxDeg: number; referenceMaxDeg: number } | null;
+  /** The one fixed upright line through mid-foot for the set (0 to 1 across the picture), for drawing. Never judged by itself. */
+  centreLineX: number | null;
 };
 
 // Bar path -------------------------------------------------------------------------------------
@@ -404,7 +409,7 @@ export type CritiqueBadge = { id: CheckId; status: CheckStatus; label: string };
 export type CritiqueRepRow = {
   /** One-based rep number, as shown. */
   rep: number;
-  status: 'pass' | 'warn' | 'issue' | 'withheld';
+  status: CheckStatus;
   depth: string | null;
   kneeAngle: string | null;
   torsoLean: string | null;
@@ -439,6 +444,8 @@ export type LiftCritique = {
   wentWell: string[];
   issues: CritiqueIssue[];
   withheld: { id: CheckId; text: string }[];
+  /** Checks that landed too close to the line to call either way. */
+  close: { id: CheckId; text: string }[];
   notes: string[];
 };
 

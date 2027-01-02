@@ -63,8 +63,8 @@ export function clipResult(clipId: string, exercise: ExerciseKind, calibrated: b
 }
 
 export const liveRep = (index: number, overrides: Record<string, unknown> = {}) => ({
-  index, startSec: index * 4, turnaroundSec: index * 4 + 2, endSec: index * 4 + 3.4, eccentricSec: 2.1, concentricSec: 1.3,
-  reachedTargetZone: true, minKneeDeg: 72, minHipDeg: 60, maxHipDeg: 172, minThighDeg: -6, maxTorsoLeanDeg: 38,
+  index, startSec: index * 4, turnaroundSec: index * 4 + 2, endSec: index * 4 + 3.4, eccentricSec: 2.5, concentricSec: 1.3,
+  reachedTargetZone: true, minKneeDeg: 72, minHipDeg: 60, maxHipDeg: 172, minThighDeg: -12, maxTorsoLeanDeg: 38,
   expectedMaxTorsoLeanDeg: 45, minElbowDeg: null, maxElbowDeg: null, rangeOfMotionScaled: 0.5, rangeOfMotionM: null,
   barDriftMaxNorm: 0.02, barDriftMaxM: null, meanConcentricVelocityMps: null, meanPoseConfidence: 0.9, ...overrides,
 });

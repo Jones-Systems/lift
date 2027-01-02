@@ -1639,7 +1639,7 @@ test('unchanged motion cannot borrow the calibrated angle and limits of another 
   const clip = calibrated(raw, metric);
   const intact = filmFindings(clip);
   if (intact.status !== 'observed') throw Error(intact.reason);
-  expect(intact.findings[0]!.finding.observation).toMatchObject({ estimate: { value: 96, low: 94, high: 98 } });
+  expect(intact.findings[0]!.finding.observation).toMatchObject({ estimate: { value: 95, low: 93, high: 97 } });
   expect(numeric.suggest(originalLimit, intact.findings[0]!, after).status).toBe('withheld');
   const { valueDeg, intervalDeg } = generatedHinge('trial').complete.deliveries[0]!;
   expect({ valueDeg, intervalDeg }).toEqual({ valueDeg: 70, intervalDeg: { low: 68, high: 72 } });
@@ -1918,7 +1918,7 @@ test('a lost turnaround cannot make unchanged motion look like an improvement', 
     const angle = reps[0]!.trunkThighBendDeg;
     expect(angle.directEvidence).toBe(true);
     const valueDeg = Math.round(angle.rawReviewDeg!);
-    expect(valueDeg).toBe(gap ? 80 : at === 'original' ? 95 : 96);
+    expect(valueDeg).toBe(gap ? 79 : 95);
     return calibrated(raw, 'trunkThighBendDeg', valueDeg);
   }
   const first = filmFindings(read('original'));

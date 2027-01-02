@@ -79,7 +79,7 @@ export const MC = {
   capability: 'Capability snapshot',
   scores: { overall: 'Overall', depth: 'Depth', tempo: 'Tempo', barPath: 'Bar path', rom: 'ROM' },
   notMeasured: 'Not measured',
-  status: { pass: 'Pass', warn: 'Watch', issue: 'Issue', withheld: 'Not measured' },
+  status: { pass: 'Pass', close: 'Not sure', warn: 'Watch', issue: 'Issue', withheld: 'Not measured' },
   columns: { rep: 'Rep', angle: 'Angle', tempo: 'Down / up', drift: 'Drift', speed: 'Speed', status: 'Status' },
   save: 'Save to Progress',
   saving: 'Saving…',

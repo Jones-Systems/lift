@@ -4,6 +4,23 @@ import type { ExerciseKind, TempoTarget } from './types';
 
 /** A joint counts as seen at this confidence or more. */
 export const JOINT_CONFIDENCE_GATE = 0.5;
+/**
+ * A joint is used in a recorded review at this confidence or more. On side views of real lifters the near hip
+ * often scores 0.3 to 0.5 while staying within 1 to 2 percent of body length across repeat readings, so the
+ * stricter gate above refused usable films. steady.ts removes the jumps that weaker points bring.
+ */
+export const LIFT_JOINT_GATE = 0.3;
+/** With the two sides' scores at least this close, the way the lifter faces picks the near side. */
+export const NEAR_SIDE_CLEAR_SHARE = 0.85;
+/** Seconds either side of a frame whose sightings are combined into one point. */
+export const STEADY_WINDOW_S = 0.12;
+/** A sighting further than this share of body length from the middle of its neighbours is a jump. */
+export const STEADY_JUMP_WINDOW_S = 0.3;
+export const STEADY_JUMP_SHARE_OF_BODY = 0.1;
+/** Limb length on screen against its usual length in the clip; outside this one of the two joints is wrong. */
+export const STEADY_LIMB_RANGE: readonly [number, number] = Object.freeze([0.6, 1.35] as const);
+/** Gaps up to this long are bridged. */
+export const STEADY_MAX_BRIDGE_S = 0.3;
 /** A still estimate is high confidence when every joint it uses is at this level or more. */
 export const HIGH_CONFIDENCE_JOINT = 0.8;
 /** A clip check needs its joints seen in at least this share of the frames of every rep. */
@@ -72,6 +89,17 @@ export const REP_START_END_SHARE = 0.35;
  * Movement starts and stops where the speed crosses it, so a slow start is still counted as lowering.
  */
 export const PHASE_MOTION_SPEED_SHARE = 0.1;
+
+/**
+ * How far a value must be past a line before the review says which side it is on. Anything nearer is "too close
+ * to call". These cover how far the same lift moved between shifted, tilted, cropped and dimmed readings, plus
+ * the camera's own position for angles against level. They say nothing about what good form is.
+ */
+export const CLOSE_CALL = Object.freeze({
+  depthDeg: 5, torsoLeanDeg: 5, hipsFirstDeg: 4, lockoutDeg: 5, hingeRatio: 0.1, eccentricS: 0.2,
+});
+/** Added to the two angles measured against level when the phone didn't measure its own roll. */
+export const CLOSE_CALL_UNKNOWN_ROLL_DEG = 2;
 
 /** Squat depth, from the thigh angle against level at the bottom: at or below parallel passes. */
 export const DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG = 0;
@@ -191,12 +219,12 @@ export const SCORE_DEPTH_SPREAD_PER_DEG = 3;
 export const SCORE_TEMPO_CV_PENALTY = 150;
 export const SCORE_DRIFT_PENALTY = 200;
 export const SCORE_LOOP_PENALTY = 100;
-/** Points per rep status: pass, warn, issue. */
-export const SCORE_STATUS_POINTS: Readonly<Record<'pass' | 'warn' | 'issue', number>> = Object.freeze({ pass: 100, warn: 60, issue: 20 });
+/** Points per rep status. Too close to call sits between the two it could be. */
+export const SCORE_STATUS_POINTS: Readonly<Record<'pass' | 'close' | 'warn' | 'issue', number>> = Object.freeze({ pass: 100, close: 80, warn: 60, issue: 20 });
 /** Weights of the components in the overall score. */
 export const SCORE_WEIGHTS = Object.freeze({ depthConsistency: 1, tempoControl: 1, barPathEfficiency: 1, romScore: 1 });
 /** Bump when anything that changes scores changes, so old and new snapshots never compare. */
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 
 /** Suggestion rule cut-offs on the ratio value; only medium or high estimates are used. */
 export const RULES = Object.freeze({
