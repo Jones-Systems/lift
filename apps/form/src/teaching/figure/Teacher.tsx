@@ -13,6 +13,7 @@ import { Txt } from '../../whole/kit';
 import { makeStyles, space, useLook } from '../../whole/look';
 import { useShowing } from '../../whole/place';
 import { clipOf, itemOf, keepTeachClips, phaseAt, sayShow, showsBoth, type Show } from './clips';
+import { useSize } from './size';
 import { mark } from './tokens';
 
 keepTeachClips();
@@ -30,8 +31,8 @@ const placeOf = (limb: Limb, pose: { head: Point; pelvis: Point }, at: Joint): P
   const [ax, ay, az] = limb.ankle, [tx, , tz] = limb.toe, d = Math.hypot(tx - ax, tz - az) || 1; return [ax - ((tx - ax) / d) * mark.heel, ay - 0.07, az - ((tz - az) / d) * mark.heel];
 };
 /** Where a place on the body is in a picture of `w` by `h`. */
-export function spotIn(show: Show, phase: number, at: Joint, side: Side, w: number, h: number, turned = 0): { x: number; y: number } {
-  const clip = clipOf(show), pose = clip.pose(phase), [x, y] = project(camera(clip, w / h, turned), placeOf(pose[side], pose, at)); return { x: ((x + 1) / 2) * w, y: ((1 - y) / 2) * h };
+export function spotIn(show: Show, phase: number, at: Joint, side: Side, w: number, h: number, turned = 0, /** From `useSize`. */ size = 1): { x: number; y: number } {
+  const clip = clipOf(show), pose = clip.pose(phase), [x, y] = project(camera(clip, w / h, turned), placeOf(pose[side], pose, at)); return { x: ((x * size + 1) / 2) * w, y: ((1 - y * size) / 2) * h };
 }
 
 /** The teacher's own clock. `done` counts full times through, so a lesson can move on or ask something after two. */
@@ -52,17 +53,17 @@ export type TeacherProps = {
   /** Colors the muscles at work. */ warm?: boolean; focus?: Muscle | null; /** People can turn the person by dragging sideways. */ turns?: boolean; label?: string; testID?: string; /** Laid over the person, in the person's own box. */ children?: (at: { spot: (at: Joint, side?: Side) => { x: number; y: number } }) => ReactNode;
 };
 export function Teacher({ show, w, h, phase, marks, face = 0, near, warm, focus = null, turns = true, label, testID = 'teacher', children }: TeacherProps) {
-  const { calm } = useLook(), item = useMemo(() => itemOf(show), [show]), { turn, handlers, face: go } = useTurn(calm), angle = useAngle(turn), first = useRef(true);
+  const { calm } = useLook(), item = useMemo(() => itemOf(show), [show]), { turn, handlers, face: go } = useTurn(calm), angle = useAngle(turn), fits = useSize(show, w / h, !!marks?.length || !!near || !!children), first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; turn.set(face); } else go(face); }, [face, show, turn, go]);
-  const still = showsBoth(show) ? 0.25 : 0.47, aim = near ? spotIn(show, still, near.at, near.side ?? 'right', w, h, face) : null, by = near?.by ?? 1, [view] = useState(() => new Animated.Value(near ? 1 : 0)), held = useRef({ x: w / 2, y: h / 2, by: 1 }); if (aim) held.current = { ...aim, by };
+  const still = showsBoth(show) ? 0.25 : 0.47, aim = near ? spotIn(show, still, near.at, near.side ?? 'right', w, h, face, fits) : null, by = near?.by ?? 1, [view] = useState(() => new Animated.Value(near ? 1 : 0)), held = useRef({ x: w / 2, y: h / 2, by: 1 }); if (aim) held.current = { ...aim, by };
   useEffect(() => { const run = Animated.timing(view, { toValue: near ? 1 : 0, duration: calm ? 1 : mark.zoom, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }); run.start(); return () => run.stop(); }, [calm, near, view]);
   const to = held.current, move = { transform: [{ translateX: view.interpolate({ inputRange: [0, 1], outputRange: [0, (w / 2 - to.x) * to.by] }) }, { translateY: view.interpolate({ inputRange: [0, 1], outputRange: [0, (h * 0.56 - to.y) * to.by] }) }, { scale: view.interpolate({ inputRange: [0, 1], outputRange: [1, to.by] }) }] };
   // The shared figure holds its clearest moment at exactly half way, so that one value is stepped past.
-  const at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, spot = (joint: Joint, side: Side = 'right') => spotIn(show, at, joint, side, w, h, angle);
+  const at = Math.abs(phase - 0.5) < 1e-4 ? 0.5001 : phase, spot = (joint: Joint, side: Side = 'right') => spotIn(show, at, joint, side, w, h, angle, fits);
   return <View testID={testID} style={{ width: w, height: h }} {...(turns ? handlers : null)}>
     <Animated.View style={[StyleSheet.absoluteFill, move]}>
       <Mover hero item={item} playing={false} glide={!calm} phase={at} turn={turn} warm={warm || focus ? 1 : 0} focus={focus} label={label ?? `${sayShow(show)}, shown by a person`} />
-      {marks?.length ? <Arrives of={show} calm={calm}><Marks show={show} marks={marks} phase={at} w={w} h={h} angle={angle} shrink={near ? 1 / by : 1} /></Arrives> : null}
+      {marks?.length ? <Arrives of={show} calm={calm}><Marks show={show} marks={marks} phase={at} w={w} h={h} angle={angle} fits={fits} shrink={near ? 1 / by : 1} /></Arrives> : null}
       {children?.({ spot })}
     </Animated.View>
   </View>;
@@ -79,9 +80,9 @@ function Arrives({ of, calm, children }: { of: Show; calm: boolean; children: Re
 }
 function useAngle(turn: Turn) { const [angle, setAngle] = useState(turn.value); useEffect(() => { const moved = () => setAngle(turn.value); turn.watch.add(moved); return () => { turn.watch.delete(moved); }; }, [turn]); return angle; }
 
-function Marks({ show, marks, phase, w, h, angle, shrink }: { show: Show; marks: readonly Mark[]; phase: number; w: number; h: number; angle: number; shrink: number }) {
+function Marks({ show, marks, phase, w, h, angle, fits, shrink }: { show: Show; marks: readonly Mark[]; phase: number; w: number; h: number; angle: number; fits: number; shrink: number }) {
   const { c } = useLook(), styles = useStyles(), clip = clipOf(show), view = camera(clip, w / h, angle), pose = clip.pose(phase), tags: { x: number; y: number; word: string; good: boolean; /** Which way the word goes from its place. */ to?: Side }[] = [];
-  const dot = (p: Point) => { const [x, y] = project(view, p); return { x: ((x + 1) / 2) * w, y: ((1 - y) / 2) * h }; }, tone = (good?: boolean) => (good ? c.action : c.care), line = mark.line * shrink;
+  const dot = (p: Point) => { const [x, y] = project(view, p); return { x: ((x * fits + 1) / 2) * w, y: ((1 - y * fits) / 2) * h }; }, tone = (good?: boolean) => (good ? c.action : c.care), line = mark.line * shrink;
   const drawn = marks.map((m, i) => {
     if (m.kind === 'heights') {
       const ends = ([['right', 0.25], ['left', 0.75]] as const).map(([side, when]) => { const then = clip.pose(when); return { side, ...dot(placeOf(then[side], then, m.at)) }; });
@@ -108,8 +109,8 @@ function Marks({ show, marks, phase, w, h, angle, shrink }: { show: Show; marks:
  * give `phase` to the `Teacher`. `say` is what a screen reader hears; its up and down actions do the same as a drag.
  */
 export function usePull({ show, at, side = 'right', w, h, start = 0, label, say, face = 0 }: { show: Show; at: Joint; side?: Side; w: number; h: number; start?: number; label: string; say: (share: number) => string; face?: number }) {
-  const styles = useStyles(), [share, setShare] = useState(start), now = useRef(start), from = useRef(0), way = useRef({ x: 1, y: 0, long: 1 }); now.current = share;
-  const a = spotIn(show, phaseAt(0), at, side, w, h, face), b = spotIn(show, phaseAt(1), at, side, w, h, face), long = Math.max(40, Math.hypot(b.x - a.x, b.y - a.y)); way.current = { x: (b.x - a.x) / long, y: (b.y - a.y) / long, long };
+  const styles = useStyles(), fits = useSize(show, w / h), [share, setShare] = useState(start), now = useRef(start), from = useRef(0), way = useRef({ x: 1, y: 0, long: 1 }); now.current = share;
+  const a = spotIn(show, phaseAt(0), at, side, w, h, face, fits), b = spotIn(show, phaseAt(1), at, side, w, h, face, fits), long = Math.max(40, Math.hypot(b.x - a.x, b.y - a.y)); way.current = { x: (b.x - a.x) / long, y: (b.y - a.y) / long, long };
   const put = (next: number) => setShare(Math.min(1, Math.max(0, next)));
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true, onStartShouldSetPanResponderCapture: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
