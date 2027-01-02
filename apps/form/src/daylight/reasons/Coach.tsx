@@ -3,6 +3,7 @@ import { withHelp, yesNo } from '../shared/care';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { aboutStart } from '../../whole/areas/people/about';
+import { replyAbout } from '../../whole/areas/body/heard';
 import { sayDay } from '../../whole/core/dates';
 import { nameOf, pause } from '../../whole/core/facts';
 import { useWorkout } from '../../whole/core/live';
@@ -20,7 +21,7 @@ export function Coach({ reason, onRise }: { reason: Reason | null; /** On a smal
   const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), [about, keepAbout] = mine('coach', aboutStart), under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1), here = { name: under?.name ?? 'today', p: under?.p ?? {} }, styles = useStyles(), { bottom } = useSpot(), { roomy, short } = useLook(), [lines, setLines] = useState<Said[]>([]), [words, setWords] = useState(''), [talking, setTalking] = useState(false), scroll = useRef<ScrollView>(null), /* Where the newest question starts, so a long answer is read from its first line. */ asked = useRef(0), last = lines.at(-1), options = last ? last.options : openers(s, reason, here), /* A way to get help stands in red at the foot, in view at every size. */ urgent = last?.a?.links?.filter((x) => x.stop) ?? [], tight = short || roomy, helping = tight && urgent.length > 0, asks = short && helping ? yesNo(options ?? []) : null;
   useEffect(() => { onRise(helping); }, [helping, onRise]);
   const say = (words: string) => {
-    const said = words.trim(); if (!said) return; let a = withHelp(said, answer(s, said, reason, here, about.notes)); setWords('');
+    const said = words.trim(); if (!said) return; let a = withHelp(said, answer(s, replyAbout(said, last?.a?.asks), reason, here, about.notes)); setWords('');
     if (a.undo) { if (s.notice?.before) undo(); else a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
     if (a.keep) set(a.keep);
