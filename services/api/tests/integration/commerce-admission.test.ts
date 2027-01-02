@@ -131,23 +131,25 @@ function getStripeTemplate(): Promise<StripeTemplate> {
           operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
         });
         const owner = new RuntimeOwner(configuration, mainPath);
+        let db: Awaited<ReturnType<typeof openStorage>>['db'] | undefined;
         try {
           const prepare = selectTestCommerce({ runtimeOwner: owner, baseURL: origin, dbPath: mainPath, testCommerce: selection });
           owner.beforeOpen(mainPath);
           const storage = await openStorage(mainPath, runtimeMigrations);
-          const { db } = storage;
+          db = storage.db;
           owner.attachMain(db);
           bindSuppressionAuthority(db, owner.ledger);
           const writer = createCanonicalAccountWriter(db);
           const host = (await prepare(storage, writer))!;
           const factories = createRuntimeRequestFactories({
             owner, db, lifecycle: writer.lifecycle, purgeReadiness: writer.purgeReadiness,
-            subjectEligibilityFor: actor => createSubjectEligibilityProvider(db, actor),
+            subjectEligibilityFor: actor => createSubjectEligibilityProvider(db!, actor),
           });
           const modules = createSourceAccountModules(db, writer.lifecycle);
-          owner.admit(() => new AccountLifecycle(db, [...factories.adapters, ...modules.adapters, host.lifecycleAdapter], owner.ledger), factories.reconcileRestore);
+          owner.admit(() => new AccountLifecycle(db!, [...factories.adapters, ...modules.adapters, host.lifecycleAdapter], owner.ledger), factories.reconcileRestore);
           owner.close(true);
         } catch (error) {
+          if (db?.open) db.close();
           owner.close(false);
           throw error;
         }

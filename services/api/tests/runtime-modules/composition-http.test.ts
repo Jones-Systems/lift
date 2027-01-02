@@ -225,12 +225,12 @@ test('the server starts again after a normal stop while a phone is still sending
   const first = await serve(t, d);
   const phone = connect(first.port, '127.0.0.1'); phone.on('error', () => {}); t.after(() => { phone.destroy(); });
   phone.write(`POST /api/auth/sign-in/email HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"email":"`);
-  await delay(50);
+  await delay(300);
   assert.equal(await first.stop(), 0); assert.equal(readAdmission(d).state, 'closed_clean');
   assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('the server starts again after a stop that came while it was starting', async t => {
-  const d = await provisioned16Deployment(t);
+  const d = await deployment(t); await provision(d);
   const first = await launch(t, d), lock = join(d.configuration.authorityDirectory, 'owner.lock');
   while (!existsSync(lock) && first.running()) await delay(2);
   const code = await first.stop();
