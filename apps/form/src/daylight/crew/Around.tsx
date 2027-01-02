@@ -7,8 +7,7 @@ import { hearsWords } from '../../whole/areas/people/live/session';
 import { useLiveCoach } from '../../whole/areas/people/live/useLiveCoach';
 import { LiveCard, LockFace } from '../../whole/areas/snacks/Home';
 import { first as snacks } from '../../whole/areas/snacks/keep';
-import { keptStart } from '../../whole/areas/workout/Reading';
-import { warmUpFor } from '../../whole/areas/workout/moves';
+import { warmOver, warmUpFor } from '../../whole/areas/workout/moves';
 import { helpFor } from '../../whole/core/care';
 import { cuesFor, endRest, lastTime, logSet, nameOf, sayLoad, setDraft, setsDone } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -26,7 +25,7 @@ import { box, clear, face, text, wash } from './tokens';
 
 /** Easy movements for the parts today uses. Nothing is logged or timed. */
 export function WarmUp() {
-  const { s, back, mine } = useForm(), styles = useStyles(), { short, roomy } = useLook(), [, keep] = mine('workout', keptStart), [list] = useState(() => warmUpFor(s, s.live?.moves ?? [])), [at, setAt] = useState(0), now = list[at], next = list[at + 1], go = s.live?.moves[s.live.at], over = () => { back(); keep({ warm: true }); };
+  const { s, set, back } = useForm(), styles = useStyles(), { short, roomy } = useLook(), [list] = useState(() => warmUpFor(s, s.live?.moves ?? [])), [at, setAt] = useState(0), now = list[at], next = list[at + 1], go = s.live?.moves[s.live.at], over = () => { back(); set((f) => (f.live ? warmOver(f) : f)); };
   if (!now || !go) return <Full testID="warm-up" middle onClose={back} footer={<Button testID="warm-back" label="Back" onPress={back} />}><Top title="Walk around for a few minutes" sub={go ? 'None of the usual warm-up movements suit you today.' : 'No workout is open.'} /></Full>;
   return <Full testID="warm-up" steps={[list.length]} at={at} label={`Warm-up, ${at + 1} of ${list.length}`} onClose={over} closeWord="Skip to your workout" onBack={at ? () => setAt(at - 1) : undefined} footer={<Button testID="warm-next" icon={next ? undefined : 'play'} label={next ? 'Next' : `Start ${nameOf(go.id).toLowerCase()}`} onPress={() => (next ? setAt(at + 1) : over())} />}>
     <View style={{ height: short || roomy ? box.shortLow : box.figureShort }}><Person key={now.id} id={now.id} /></View>

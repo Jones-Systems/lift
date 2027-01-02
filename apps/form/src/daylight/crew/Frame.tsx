@@ -46,13 +46,13 @@ function Going() {
 
 /** What opens from below. Pull it down, tap outside, or close it. Coach keeps the page behind it in clear view, because it changes there. */
 function Below({ title, coach, children }: { title: string; coach?: boolean; children: ReactNode }) {
-  const { s, back } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), [at] = useState(() => new Animated.Value(0)), [pull] = useState(() => new Animated.Value(0));
+  const { s, back } = useForm(), styles = useStyles(), { calm, short, roomy } = useLook(), { height } = useWindowDimensions(), [at] = useState(() => new Animated.Value(0)), [pull] = useState(() => new Animated.Value(0));
   useEffect(() => { const run = Animated.timing(at, { toValue: 1, duration: motion.settle, useNativeDriver: false }); run.start(); return () => run.stop(); }, [at]);
   const [pan] = useState(() => PanResponder.create({ onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && g.dy > Math.abs(g.dx), onPanResponderMove: (_, g) => pull.setValue(Math.max(0, g.dy)), onPanResponderRelease: (_, g) => { if (g.dy > 90 || g.vy > 0.9) back(); else Animated.timing(pull, { toValue: 0, duration: motion.quick, useNativeDriver: false }).start(); } }));
   return <View style={styles.over} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
     <Animated.View style={[styles.cover, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} down={null} style={[styles.scrim, coach && styles.scrimLight]}><View /></Tap></Animated.View>
-    <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: Math.round(coach ? height * box.coachMost : height - TOP - box.sheetTop) }, { opacity: calm ? at : 1, transform: [{ translateY: Animated.add(pull, at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] })) }] }]}>
-      <View {...pan.panHandlers} style={styles.head}><View style={styles.grow}><Txt role="sectionTitle" accessibilityRole="header">{title}</Txt>{coach ? <Txt role="caption" tone="soft">Part of the app, not a person</Txt> : null}</View><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
+    <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: Math.round(coach && !(short && roomy) ? height * box.coachMost : height - TOP - box.sheetTop) }, { opacity: calm ? at : 1, transform: [{ translateY: Animated.add(pull, at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] })) }] }]}>
+      <View {...pan.panHandlers} style={styles.head}><View style={styles.grow}><Txt role="sectionTitle" accessibilityRole="header">{title}</Txt>{coach ? <Txt role="caption" tone="soft">{short && roomy ? 'Part of the app' : 'Part of the app, not a person'}</Txt> : null}</View><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>
       <SpotContext.Provider value={{ place: 'sheet', showing: true, canBack: true, top: 0, bottom: LOW }}>{children}</SpotContext.Provider>
     </Animated.View>
     {s.notice && !coach ? <Changed key={s.notice.id} style={{ top: TOP }} /> : null}

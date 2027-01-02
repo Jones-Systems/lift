@@ -69,6 +69,10 @@ test('a blocked person is gone from every page', async () => {
 });
 test('the face on a lane moves forward with every set', () => { const at = Array.from({ length: 14 }, (_, n) => markAt([3, 3, 3, 2, 2], n, 320)); expect(at.every((x, i) => !i || x > at[i - 1])).toBe(true); expect(at[13]).toBe(320); });
 
+test('every page has a name and a place', () => { expect(Object.entries(crew.screens).filter(([, x]) => !x.title || !x.place).map(([id]) => id)).toEqual([]); });
+test.each([['today', 'I have chest pain', 'Call 911'], ['today', 'my knee hurts', 'sore'], ['workout', 'I have chest pain', 'Call 911'], ['workout', 'my knee hurts', 'Stop goblet squat']])('on %s, "%s" leads with what to do and a way to get help', async (at, said, lead) => {
+  await open(at, at === 'workout' ? 'start' : undefined); await tap('coach-button'); await fireEvent.changeText(screen.getByTestId('coach-input'), said); await tap('coach-send'); expect(screen.getByTestId('coach-said')).toHaveTextContent(new RegExp(lead)); expect(screen.getByTestId('coach-link-get-help')).toBeTruthy();
+});
 test('nothing is borrowed', () => { expect(crew.standIns).toEqual([]); expect(Object.keys(screens).filter((x) => !crew.screens[x])).toEqual([]); });
 
 describe('the first time', () => {
