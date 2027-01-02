@@ -13,11 +13,11 @@ export interface OAuthVault {
 const urls={oura:{authorize:'https://cloud.ouraring.com/oauth/authorize',token:'https://api.ouraring.com/oauth/token'},
   garmin:{authorize:'https://connect.garmin.com/oauth2Confirm',token:'https://connectapi.garmin.com/di-oauth2-service/oauth/token'}};
 export function authorizationUrl(provider:OAuthProvider,input:{clientId:string;redirectUri:string;state:string;verifier:string;scopes:string[]}):string {
-  if(!Object.hasOwn(urls,provider))fail('provider_unsupported');
+  if(typeof provider!=='string'||!Object.hasOwn(urls,provider))fail('provider_unsupported');
   if(typeof input.verifier!=='string'||!/^[A-Za-z0-9._~-]{43,128}$/.test(input.verifier)||typeof input.state!=='string'||input.state.length<32||input.state.length>2048||/[\u0000-\u001f\u007f]/.test(input.state))fail('provider_pkce_invalid');
-  if(typeof input.redirectUri!=='string'||!input.redirectUri.length||input.redirectUri.length>8192||/[\u0000-\u001f\u007f]/.test(input.redirectUri))fail('provider_redirect_invalid');
+  if(typeof input.redirectUri!=='string'||!input.redirectUri.length||input.redirectUri.length>8192||/[\u0000-\u001f\u007f]/.test(input.redirectUri)||input.redirectUri.includes('#'))fail('provider_redirect_invalid');
   let redirect:URL;try{redirect=new URL(input.redirectUri);}catch{fail('provider_redirect_invalid');}
-  if(redirect.protocol!=='https:'||!redirect.hostname||redirect.username||redirect.password||redirect.hash)fail('provider_redirect_invalid');
+  if(redirect.href!==input.redirectUri||redirect.protocol!=='https:'||!redirect.hostname||redirect.username||redirect.password||redirect.hash)fail('provider_redirect_invalid');
   if(!Array.isArray(input.scopes))fail('provider_scope_invalid');
   if(provider==='oura'&&(!input.scopes.length||input.scopes.some(s=>!['daily','workout'].includes(s))))fail('provider_scope_invalid');
   if(provider==='garmin'&&input.scopes.length)fail('provider_scopes_fixed');
@@ -27,7 +27,7 @@ export function authorizationUrl(provider:OAuthProvider,input:{clientId:string;r
 }
 export function createProviderOAuth(input:{provider:OAuthProvider;clientId:string;clientSecretRef:string;http:AuthorizedHttp;vault:OAuthVault;
   admission?:ExternalAdmission;now:()=>number;consumeCallback:(state:string,code:string)=>{operationId:string;verifierRef:string;redirectUri:string}}) {
-  if(!Object.hasOwn(urls,input.provider))fail('provider_unsupported');
+  if(typeof input.provider!=='string'||!Object.hasOwn(urls,input.provider))fail('provider_unsupported');
   const admission=input.admission??disabledAdmission;
   async function exchange(kind:'code'|'refresh',operationId:string,code?:string,verifierRef?:string,redirectUri?:string) {
     admission.assertAllowed(input.provider,'oauth');admission.assertCurrent();

@@ -12,7 +12,7 @@ function number(v:unknown,nullable=false):number|null {
 }
 // Projection validation targets exactly the requested public 1.41 fields, not every optional API field.
 export function decodeOura(collection:OuraCollection,input:unknown):{records:Measure[];nextToken:string|null} {
-  if(!Object.hasOwn(fields,collection))fail('oura_collection_unsupported');
+  if(typeof collection!=='string'||!Object.hasOwn(fields,collection))fail('oura_collection_unsupported');
   const page=object(input);if(!Array.isArray(page.data)||page.data.length>500||!(page.next_token===null||typeof page.next_token==='string'))fail('oura_invalid_response');
   const records:Measure[]=[];
   for(const value of page.data){
@@ -41,7 +41,7 @@ export function createOuraReadPort(input:{http:AuthorizedHttp;accessSecretRef:st
   const admission=input.admission??disabledAdmission;
   return {
     async read(collection:OuraCollection,range:{from:string;to:string;nextToken:string|null}) {
-      if(!Object.hasOwn(fields,collection))fail('oura_collection_unsupported');day(range.from);day(range.to);if(range.from>range.to)fail('health_invalid_window');
+      if(typeof collection!=='string'||!Object.hasOwn(fields,collection))fail('oura_collection_unsupported');day(range.from);day(range.to);if(range.from>range.to)fail('health_invalid_window');
       const u=new URL('https://api.ouraring.com/v2/usercollection/'+collection);
       u.search=new URLSearchParams({start_date:range.from,end_date:range.to,fields:fields[collection],...(range.nextToken?{next_token:text(range.nextToken,2048)}:{})}).toString();
       const response=await perform(input.http,admission,'oura','read_only_import',{method:'GET',url:u.href,headers:{Accept:'application/json'},bearerSecretRef:input.accessSecretRef},input.now());
