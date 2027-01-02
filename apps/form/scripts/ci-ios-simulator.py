@@ -190,8 +190,10 @@ def check_gate_admission(command, status):
         raise BuildGateWaiting(command)
 
 
-def run(command, *, cwd, env, log, timeout=None, check=True):
+def run(command, *, cwd, env, log, timeout=None, check=True, cancel_event=None):
     """Retain output and terminate the exact child process group on interruption."""
+    if cancel_event is not None and cancel_event.is_set():
+        return 0
     print('Running ' + str(command[0]) + ' (' + log.name + ')', flush=True)
     gated = is_gated(command)
     if gated:
@@ -202,8 +204,30 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
         stream.flush()
         process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
                                    stderr=subprocess.STDOUT, start_new_session=True)
+        cancelled_on_start = False
         with _ACTIVE_PROCESSES_LOCK:
-            _ACTIVE_PROCESSES[tid] = process
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled_on_start = True
+            else:
+                _ACTIVE_PROCESSES[tid] = process
+        if cancelled_on_start:
+            try:
+                if process.poll() is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=0.3)
+            except (OSError, subprocess.TimeoutExpired) as cleanup_error:
+                stream.write('Child cleanup error: ' + str(cleanup_error) + '\n')
+            return 0
         try:
             status = process.wait(timeout=timeout)
         except BaseException:
@@ -231,6 +255,8 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
             with _ACTIVE_PROCESSES_LOCK:
                 if _ACTIVE_PROCESSES.get(tid) is process:
                     _ACTIVE_PROCESSES.pop(tid, None)
+        if cancel_event is not None and cancel_event.is_set():
+            return status
         check_gate_admission(command, status)
         if status and check:
             stream.flush()
@@ -689,7 +715,7 @@ def compiler_reuse(log):
     remark = re.compile(
         r'^note: (?:'
         r'[Rr]eplay(?:ed)? cache (hit)(?::| for key:)'
-        r'|cache (hit|miss):'
+        r'|[Cc]ache (hit|miss):'
         r'|[Ll]ocal cache (found|miss) for key:'
         r') llvmcas://([0-9a-f]{64})(?: |$)'
     )
@@ -1191,32 +1217,48 @@ for (const [podName, spec] of Object.entries(hits)) {
 }
 
 const scriptChanges = [];
-const dsymGuardMarker = 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT';
-const noDSYMGuard = 'if [ "$DEBUG_INFORMATION_FORMAT" = dwarf ] && ' +
+const dsymGuardMarker = '# lift-no-dsym-guard';
+const noDSYMGuard = '# lift-no-dsym-guard\n' +
+    'if [ "$DEBUG_INFORMATION_FORMAT" = dwarf ] && ' +
     '[ "$DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT" = NO ]; then ' +
-    '[ -n "${SCRIPT_OUTPUT_FILE_0:-}" ] && mkdir -p "$(dirname "$SCRIPT_OUTPUT_FILE_0")" && touch "$SCRIPT_OUTPUT_FILE_0"; ' +
-    'exit 0; fi\n';
+    'if [ -n "${SCRIPT_OUTPUT_FILE_0:-}" ]; then ' +
+    'mkdir -p "$(dirname "$SCRIPT_OUTPUT_FILE_0")" && touch "$SCRIPT_OUTPUT_FILE_0" || exit $?; ' +
+    'fi; exit 0; fi\n';
+const isPosixShell = shellPath => {
+    const shell = unquote(shellPath || '').trim();
+    return !shell || /(?:^|\/)(?:sh|bash)$/.test(shell);
+};
+const expoDSYMPhasePattern = /^(?:\[CP-User\] )?\[Expo\] Resolve [A-Za-z0-9_.-]+ dSYM source maps$/;
 const isExpoDSYMPhase = (podName, phaseName) =>
     phaseName === '[Expo] Resolve ' + podName + ' dSYM source maps' ||
-    phaseName === '[CP-User] [Expo] Resolve ' + podName + ' dSYM source maps';
-for (const [targetId, target] of Object.entries(targets)) {
-    if (!target || typeof target !== 'object') continue;
-    const podName = unquote(target.name);
-    for (const phaseRef of target.buildPhases || []) {
-        const id = refValue(phaseRef);
-        const phase = shellSection[id];
-        if (!phase || typeof phase.shellScript !== 'string') continue;
-        const name = unquote(phase.name);
-        if (podName === 'ReactCodegen' && skipGenerateSpecs && snapshots.ReactCodegen &&
-            name === '[CP-User] Generate Specs' && snapshots.ReactCodegen.existingShellIds.includes(id)) {
-            phase.shellScript = JSON.stringify(':\n');
-            scriptChanges.push({ targetId, id, name, script: phase.shellScript, kind: 'codegen' });
-        } else if (isExpoDSYMPhase(podName, name) && !phase.shellScript.includes(dsymGuardMarker)) {
-            // Preserve the existing Xcode-escaped script after the guard.
-            phase.shellScript = phase.shellScript.startsWith('"')
-                ? JSON.stringify(noDSYMGuard).slice(0, -1) + phase.shellScript.slice(1)
-                : JSON.stringify(noDSYMGuard + phase.shellScript);
-            scriptChanges.push({ targetId, id, name, script: phase.shellScript, kind: 'dsym' });
+    phaseName === '[CP-User] [Expo] Resolve ' + podName + ' dSYM source maps' ||
+    expoDSYMPhasePattern.test(phaseName);
+const targetSections = [
+    ['PBXNativeTarget', targets],
+    ['PBXAggregateTarget', objects.PBXAggregateTarget || {}],
+];
+for (const [section, sectionTargets] of targetSections) {
+    for (const [targetId, target] of Object.entries(sectionTargets)) {
+        if (!target || typeof target !== 'object') continue;
+        const podName = unquote(target.name);
+        for (const phaseRef of target.buildPhases || []) {
+            const id = refValue(phaseRef);
+            const phase = shellSection[id];
+            if (!phase || typeof phase.shellScript !== 'string') continue;
+            const name = unquote(phase.name);
+            if (section === 'PBXNativeTarget' && podName === 'ReactCodegen' && skipGenerateSpecs &&
+                snapshots.ReactCodegen && name === '[CP-User] Generate Specs' &&
+                snapshots.ReactCodegen.existingShellIds.includes(id)) {
+                phase.shellScript = JSON.stringify(':\n');
+                scriptChanges.push({ section, targetId, id, name, script: phase.shellScript, kind: 'codegen' });
+            } else if (isExpoDSYMPhase(podName, name) && isPosixShell(phase.shellPath) &&
+                !phase.shellScript.includes(dsymGuardMarker)) {
+                // Preserve the existing Xcode-escaped script after the guard.
+                phase.shellScript = phase.shellScript.startsWith('"')
+                    ? JSON.stringify(noDSYMGuard).slice(0, -1) + phase.shellScript.slice(1)
+                    : JSON.stringify(noDSYMGuard + phase.shellScript);
+                scriptChanges.push({ section, targetId, id, name, script: phase.shellScript, kind: 'dsym' });
+            }
         }
     }
 }
@@ -1243,8 +1285,9 @@ try {
     const rFileRefs = rObjects.PBXFileReference || {};
     const rShells = rObjects.PBXShellScriptBuildPhase || {};
 
-    for (const { targetId, id, name, script } of scriptChanges) {
-        if (!(rTargets[targetId]?.buildPhases || []).map(refValue).includes(id) ||
+    for (const { section, targetId, id, name, script } of scriptChanges) {
+        const rSectionTargets = rObjects[section] || {};
+        if (!(rSectionTargets[targetId]?.buildPhases || []).map(refValue).includes(id) ||
             unquote(rShells[id]?.name) !== name || rShells[id].shellScript !== script) {
             throw new Error('Reparse verification failed: altered shell phase ' + name);
         }
@@ -3212,21 +3255,26 @@ def build(args):
             zipped = output / ('Form-e2e-simulator-arm64.zip' if mode == 'e2e' else 'Form-simulator-arm64.zip')
             package_error = []
             package_archive_sha = []
+            package_elapsed = []
             package_cancel = threading.Event()
 
             def package_app():
+                pkg_started = time.monotonic()
                 try:
                     if package_cancel.is_set():
                         return
                     run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', str(built), str(zipped)],
-                        cwd=app, env=env.copy(), log=output / 'package.log')
+                        cwd=app, env=env.copy(), log=output / 'package.log', cancel_event=package_cancel)
                     if not package_cancel.is_set():
                         package_archive_sha.append(sha256(zipped))
+                        package_elapsed.append(round(time.monotonic() - pkg_started, 1))
                 except BaseException as exc:
-                    package_error.append(exc)
+                    if not package_cancel.is_set():
+                        package_error.append(exc)
 
             package_thread = threading.Thread(target=package_app, name='package-app', daemon=True)
             package_thread.start()
+            package_wait = 0.0
             try:
                 if mode == 'e2e':
                     enter_stage(manifest, 'maestro-install')
@@ -3242,16 +3290,25 @@ def build(args):
                                 simulator_device_type=SIMULATOR_DEVICE_TYPE,
                                 simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
                 write_simulator_disabled_jobs(device)
+                join_started = time.monotonic()
+                package_thread.join()
+                package_wait = time.monotonic() - join_started
+                if package_error:
+                    manifest['stage'] = 'package'
+                    raise package_error[0]
+                if package_elapsed:
+                    manifest['stage_seconds']['package'] = package_elapsed[0]
+                manifest['archive_sha256'] = package_archive_sha[0]
             except BaseException:
                 package_cancel.set()
                 if package_thread.is_alive():
                     terminate_thread_process(package_thread.ident)
                 package_thread.join(timeout=15)
+                try:
+                    zipped.unlink(missing_ok=True)
+                except OSError:
+                    pass
                 raise
-            package_thread.join()
-            if package_error:
-                raise package_error[0]
-            manifest['archive_sha256'] = package_archive_sha[0]
             if gate:
                 # sim-boot boots and waits in one step; the disabled jobs come from the plist above.
                 run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log', gate=gate)
@@ -3261,7 +3318,7 @@ def build(args):
                 run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
                                       timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
             verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-            manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
+            manifest['simulator_boot_seconds'] = round(max(0.0, (time.monotonic() - boot_started) - package_wait), 1)
             run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
                 log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
             if mode == 'e2e':

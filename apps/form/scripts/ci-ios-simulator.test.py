@@ -2043,11 +2043,16 @@ class CacheTests(unittest.TestCase):
             self.assertNotEqual(ci.compute_prebuilt_pod_hash('react-native-webrtc', app=app, env={}, sdk_version='27.0'), h_rtc_1)
 
             # Cross-pod headers: ReactCodegen Props.h invalidates RNSVG & ReactAppDependencyProvider;
+            # RCTAppDependencyProvider.mm invalidates ReactAppDependencyProvider;
             # RNWorklets StableApi.h invalidates RNReanimated.
             h_dep_0 = ci.compute_prebuilt_pod_hash('ReactAppDependencyProvider', app=app, env={}, sdk_version='27.0')
+            (app / ci.PREBUILT_POD_SOURCE_DIRS['ReactAppDependencyProvider'] / 'RCTAppDependencyProvider.mm').write_text(
+                '// regenerated autolinking v2\n')
+            h_dep_mm = ci.compute_prebuilt_pod_hash('ReactAppDependencyProvider', app=app, env={}, sdk_version='27.0')
+            self.assertNotEqual(h_dep_mm, h_dep_0)
             (app / ci.PREBUILT_POD_SOURCE_DIRS['ReactCodegen'] / 'Props.h').write_text('struct Props { int a; int b; };\n')
             self.assertNotEqual(ci.compute_prebuilt_pod_hash('RNSVG', app=app, env={}, sdk_version='27.0'), h_svg_0)
-            self.assertNotEqual(ci.compute_prebuilt_pod_hash('ReactAppDependencyProvider', app=app, env={}, sdk_version='27.0'), h_dep_0)
+            self.assertNotEqual(ci.compute_prebuilt_pod_hash('ReactAppDependencyProvider', app=app, env={}, sdk_version='27.0'), h_dep_mm)
             (app / ci.PREBUILT_POD_SOURCE_DIRS['RNWorklets'] / 'StableApi.h').write_text('struct StableApi { int v2; };\n')
             h_rea_1 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
             self.assertNotEqual(h_rea_1, h_rea_0)
@@ -2221,20 +2226,31 @@ exports.project = path => {
             'PBXShellScriptBuildPhase': {'sh1': {'isa': 'PBXShellScriptBuildPhase', 'shellScript': '"echo codegen"'}},
         }
         initial['PBXShellScriptBuildPhase']['sh1']['name'] = '"[CP-User] Generate Specs"'
+        initial['PBXAggregateTarget'] = {}
         expo_pods = (
-            ('ExpoModulesCore', '[CP-User] [Expo] Resolve ExpoModulesCore dSYM source maps'),
-            ('ExpoFont', '[CP-User] [Expo] Resolve ExpoFont dSYM source maps'),
-            ('ExpoModulesWorklets', '[CP-User] [Expo] Resolve ExpoModulesWorklets dSYM source maps'),
-            ('ExpoFileSystem', '[Expo] Resolve ExpoFileSystem dSYM source maps'),
-            ('ExpoCrypto', '[CP-User] [Expo] Resolve ExpoCrypto dSYM source maps'),
+            ('PBXNativeTarget', 'ExpoModulesCore', '[CP-User] [Expo] Resolve ExpoModulesCore dSYM source maps', '/bin/sh'),
+            ('PBXAggregateTarget', 'ExpoFont', '[CP-User] [Expo] Resolve ExpoFont dSYM source maps', '/bin/bash'),
+            ('PBXAggregateTarget', 'EXConstants', '[CP-User] [Expo] Resolve ExpoConstants dSYM source maps', None),
+            ('PBXNativeTarget', 'ExpoFileSystem', '[Expo] Resolve ExpoFileSystem dSYM source maps', '/bin/sh'),
+            ('PBXAggregateTarget', 'ExpoCrypto', '[CP-User] [Expo] Resolve ExpoCrypto dSYM source maps', '/bin/sh'),
         )
-        for pod, phase_name in expo_pods:
+        for section, pod, phase_name, shell_path in expo_pods:
             phase = pod + 'DSYM'
-            initial['PBXNativeTarget'][pod] = {'name': pod, 'buildPhases': [{'value': phase}]}
-            initial['PBXShellScriptBuildPhase'][phase] = {
+            initial[section][pod] = {'name': pod, 'buildPhases': [{'value': phase}]}
+            phase_obj = {
                 'name': json.dumps(phase_name),
                 'shellScript': json.dumps('echo "resolve dSYM"\n'),
             }
+            if shell_path is not None:
+                phase_obj['shellPath'] = shell_path
+            initial['PBXShellScriptBuildPhase'][phase] = phase_obj
+        # Non-POSIX script phase must stay untouched.
+        initial['PBXAggregateTarget']['RubyExpo'] = {'name': 'RubyExpo', 'buildPhases': [{'value': 'RubyDSYM'}]}
+        initial['PBXShellScriptBuildPhase']['RubyDSYM'] = {
+            'name': json.dumps('[CP-User] [Expo] Resolve RubyExpo dSYM source maps'),
+            'shellPath': '/usr/bin/ruby',
+            'shellScript': json.dumps('puts "ruby"\n'),
+        }
         fake_pbx.write_text(json.dumps(initial))
         ci.patch_pods_xcodeproj_for_prebuilt(
             app=fake_xcode_app,
@@ -2247,13 +2263,14 @@ exports.project = path => {
         self.assertEqual(updated['PBXHeadersBuildPhase']['hdr1']['files'], [{'value': 'h1'}])
         self.assertEqual(updated['PBXFrameworksBuildPhase']['fw1']['files'], [{'value': 'l1'}])
         self.assertEqual(updated['PBXShellScriptBuildPhase']['sh1']['shellScript'], '"echo codegen"')
+        self.assertEqual(updated['PBXShellScriptBuildPhase']['RubyDSYM']['shellScript'], json.dumps('puts "ruby"\n'))
         self.assertIn('NEWUUID1', updated['PBXShellScriptBuildPhase'])
         new_phase = updated['PBXShellScriptBuildPhase']['NEWUUID1']
         self.assertEqual(new_phase['outputPaths'], ['"$(BUILT_PRODUCTS_DIR)/$(EXECUTABLE_PATH)"'])
         self.assertIn('cp -c', json.loads(new_phase['shellScript']))
         self.assertEqual(updated['PBXNativeTarget']['t1']['buildPhases'][-1]['value'], 'NEWUUID1')
         stamp_dir = self.parent / 'dsym-stamps'
-        for pod, _ in expo_pods:
+        for _, pod, _, _ in expo_pods:
             script = json.loads(updated['PBXShellScriptBuildPhase'][pod + 'DSYM']['shellScript'])
             stamp = stamp_dir / (pod + '.stamp')
             for formats, expected in ((('dwarf', 'NO'), ''), (('dwarf-with-dsym', 'YES'), 'resolve dSYM\n'),
@@ -2283,8 +2300,8 @@ exports.project = path => {
         self.assertEqual(cold_updated['PBXSourcesBuildPhase']['src1']['files'], [{'value': 'f1'}])
         self.assertIn('Generate Specs skipped: 0, Expo dSYM phases guarded: 5',
                       (uncached_out / 'prebuilt-pods-patch.log').read_text())
-        for pod, _ in expo_pods:
-            self.assertIn('DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT',
+        for _, pod, _, _ in expo_pods:
+            self.assertIn('# lift-no-dsym-guard',
                           cold_updated['PBXShellScriptBuildPhase'][pod + 'DSYM']['shellScript'])
         # Second invocation is a clean idempotent no-op.
         idempotent_out = self.parent / 'idempotent-patch-out'
@@ -2628,7 +2645,7 @@ exports.project = path => {
         from types import SimpleNamespace
         import tarfile
 
-        for scenario in ('overlap-ok', 'ditto-fails', 'create-fails'):
+        for scenario in ('overlap-ok', 'ditto-fails', 'create-fails', 'interrupt-during-join'):
             with self.subTest(scenario=scenario):
                 source = self.parent / (scenario + '-source')
                 app = source / 'apps/form'
@@ -2640,7 +2657,9 @@ exports.project = path => {
                 args = SimpleNamespace(source=str(source), output=str(output),
                                        scratch_parent=str(self.parent), sha='f' * 40, jobs=2)
                 barrier = threading.Barrier(2, timeout=2.0)
+                ditto_finished = threading.Event()
                 terminated = []
+                events = []
 
                 def fake_capture(command, **kwargs):
                     if command[:2] == ['git', 'rev-parse']: return args.sha
@@ -2664,7 +2683,7 @@ exports.project = path => {
                         return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
                     return subprocess.CompletedProcess(command, 0, '', '')
 
-                def fake_run(command, *, cwd, env, log, **kwargs):
+                def fake_run(command, *, cwd, env, log, cancel_event=None, **kwargs):
                     if command[:2] == ['pod', 'install']:
                         log.touch()
                     if command[0] == 'xcodebuild':
@@ -2673,10 +2692,19 @@ exports.project = path => {
                         (built / 'main.jsbundle').write_text('bundle')
                         (built / 'Form').write_bytes(b'executable')
                     if command[0] == 'ditto':
-                        barrier.wait()
-                        if scenario == 'ditto-fails':
-                            raise subprocess.CalledProcessError(2, command)
-                        Path(command[-1]).write_text('archive fixture')
+                        try:
+                            Path(command[-1]).write_text('partial archive fixture')
+                            barrier.wait()
+                            if scenario == 'ditto-fails':
+                                raise subprocess.CalledProcessError(2, command)
+                            if scenario in ('create-fails', 'interrupt-during-join'):
+                                self.assertIsNotNone(cancel_event)
+                                self.assertTrue(cancel_event.wait(timeout=2.0), 'ditto was not cancelled')
+                                return 0
+                            Path(command[-1]).write_text('archive fixture')
+                        finally:
+                            events.append('ditto-exited')
+                            ditto_finished.set()
                     return 0
 
                 actual_hash = ci.sha256
@@ -2684,29 +2712,87 @@ exports.project = path => {
                     data = path.read_bytes() if path.is_file() else b''
                     return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
 
+                real_remove = ci.remove_owned_tree
+                def tracked_remove(*r_args, **r_kwargs):
+                    events.append('scratch-removed')
+                    self.assertTrue(ditto_finished.is_set(), 'scratch removed while ditto still running')
+                    return real_remove(*r_args, **r_kwargs)
+
+                real_thread = ci.threading.Thread
+                class InterruptJoinThread(real_thread):
+                    def __init__(self, *t_args, **t_kwargs):
+                        super().__init__(*t_args, **t_kwargs)
+                        self._interrupted_once = False
+                    def join(self, timeout=None):
+                        if scenario == 'interrupt-during-join' and self.name == 'package-app' and not self._interrupted_once:
+                            self._interrupted_once = True
+                            raise SystemExit(143)
+                        return super().join(timeout=timeout)
+
                 with patch.object(ci, 'capture', side_effect=fake_capture), patch.object(ci, 'run', side_effect=fake_run), \
                      patch.object(ci.subprocess, 'run', side_effect=fake_native), patch.object(ci.sys, 'platform', 'darwin'), \
                      patch.object(ci.urllib.request, 'urlretrieve', side_effect=lambda u, p: Path(p).write_bytes(b'pinned template')), \
                      patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
                      patch.object(ci, 'write_simulator_disabled_jobs'), patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
                      patch.object(ci, 'terminate_thread_process', side_effect=lambda tid: terminated.append(tid)), \
+                     patch.object(ci, 'remove_owned_tree', side_effect=tracked_remove), \
+                     patch.object(ci.threading, 'Thread', InterruptJoinThread), \
                      patch.object(ci, 'check_launch'), redirect_stdout(io.StringIO()):
                     if scenario == 'overlap-ok':
                         ci.build(args)
+                    elif scenario == 'interrupt-during-join':
+                        with self.assertRaises(SystemExit) as exc:
+                            ci.build(args)
+                        self.assertEqual(exc.exception.code, 143)
                     else:
                         with self.assertRaises(subprocess.CalledProcessError) as exc:
                             ci.build(args)
                         self.assertEqual(exc.exception.returncode, 2 if scenario == 'ditto-fails' else 1)
 
                 manifest = json.loads((output / 'manifest.json').read_text())
+                zipped = output / 'Form-simulator-arm64.zip'
                 if scenario == 'overlap-ok':
                     self.assertEqual(manifest['status'], 'passed')
                     self.assertIn('archive_sha256', manifest)
+                    self.assertIn('package', manifest['stage_seconds'])
+                    self.assertTrue(zipped.is_file())
                 else:
                     self.assertEqual(manifest['status'], 'failed')
                     self.assertTrue(manifest['scratch_removed'])
+                    self.assertFalse(zipped.exists(), 'partial zip should be removed on failure/cancel')
+                    self.assertLess(events.index('ditto-exited'), events.index('scratch-removed'))
                     if scenario == 'ditto-fails':
                         self.assertTrue(manifest['simulator_removed'])
+                        self.assertEqual(manifest['stage'], 'package')
+                    elif scenario in ('create-fails', 'interrupt-during-join'):
+                        self.assertTrue(terminated, 'terminate_thread_process should be called while ditto is active')
+                        if scenario == 'interrupt-during-join':
+                            self.assertTrue(manifest['simulator_removed'])
+
+    def test_run_cancel_event_stops_before_and_after_popen(self):
+        import threading
+        log = self.parent / 'cancel-run.log'
+        # Already set before Popen: command never runs.
+        pre_cancelled = threading.Event()
+        pre_cancelled.set()
+        marker = self.parent / 'should-not-exist'
+        status = ci.run([sys.executable, '-c', f'from pathlib import Path; Path({str(marker)!r}).write_text("ran")'],
+                        cwd=self.parent, env=os.environ.copy(), log=log, cancel_event=pre_cancelled)
+        self.assertEqual(status, 0)
+        self.assertFalse(marker.exists())
+
+        # Set during Popen startup race (before _ACTIVE_PROCESSES registration): child is reaped cleanly.
+        race_cancel = threading.Event()
+        real_popen = ci.subprocess.Popen
+        def popen_then_cancel(*p_args, **p_kwargs):
+            proc = real_popen(*p_args, **p_kwargs)
+            race_cancel.set()
+            return proc
+        with patch.object(ci.subprocess, 'Popen', side_effect=popen_then_cancel), redirect_stdout(io.StringIO()):
+            status = ci.run([sys.executable, '-c', 'import time; time.sleep(30)'],
+                            cwd=self.parent, env=os.environ.copy(), log=log, cancel_event=race_cancel)
+        self.assertEqual(status, 0)
+        self.assertNotIn(threading.get_ident(), ci._ACTIVE_PROCESSES)
 
     def test_check_launch_overlaps_read_only_probes_and_keeps_screenshot_first_and_ps_last(self):
         import threading
