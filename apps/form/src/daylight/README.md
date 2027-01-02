@@ -34,7 +34,8 @@ Open one with `v=<open|side|quiet|alive>`. All four show the same calmer person 
 | **Start** | goes straight in | goes straight in | shows the workout first | goes straight in |
 | **Feels** | roomy, warm | quick, exact | calm, refined | lively, strong |
 
-- `shared/person/wear.ts` dresses everyone once (`before: wearCalm`) and swaps in the matching small pictures. After a change to clothes or light, draw them again with `scripts/draw-form-movements.cjs`.
+- `shared/person/openMat.ts` is the person of Open Mat 3D, who shows every movement in the library. His colors are `him` in `shared/tokens.ts`. The poses, clips and everything else in `movements/figure` stay as they are.
+- `shared/person/wear.ts` puts him in place once (`before: wearCalm`) and swaps in the matching small pictures. After a change to clothes or light, draw them again with `scripts/draw-form-movements.cjs`.
 - `shared/person/MuscleNames.tsx` names the muscles at work beside a large person. `shared/person/useRounds.ts` moves on to the next movement after a few repetitions.
 - White and green first. Soft tones in a few places. Every color comes from `shared/tokens.ts`, so one change there changes all of them.
 - `shared/lettering/tokens.ts` changes every text role at once, so pages borrowed from the shared app speak in the same voice.
