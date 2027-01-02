@@ -96,8 +96,8 @@ const has = (b: Beat | null) => !!b?.marks?.some((m) => m.kind === 'shape');
 function Shape({ pose, w, h, angle, o }: { pose: Pose; w: number; h: number; angle: number; o: number }) {
   const { c } = useLook(); if (o <= 0) return null; const see = lens(pose, w, h, angle), head = see(pose.head), floor = see(pose.right.ankle), tall = Math.abs(floor.y - head.y), line = (...list: readonly Point[]) => `M${list.map(see).map((p) => `${p.x} ${p.y}`).join('L')}`, { right, left } = pose;
   return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { opacity: o * k.shapeSeen }]}><Svg width={w} height={h}>
-    <Circle cx={head.x} cy={head.y} r={tall * k.shapeHead} fill={c.action} />
-    {[[line(pose.head, pose.pelvis), k.shapeBody], ...[right, left].flatMap((x) => [[line(x.shoulder, x.elbow, x.grip), k.shapeArm], [line(x.shoulder, x.hip), k.shapeBody], [line(x.hip, x.knee, x.ankle, x.toe), k.shapeLeg]] as const)].map(([d, wide], i) => <Path key={i} d={d as string} fill="none" stroke={c.action} strokeWidth={tall * (wide as number)} strokeLinecap="round" strokeLinejoin="round" />)}
+    <Circle cx={head.x} cy={head.y} r={tall * k.shapeHead} fill={c.panel} />
+    {[[line(pose.head, pose.pelvis), k.shapeBody], ...[right, left].flatMap((x) => [[line(x.shoulder, x.elbow, x.grip), k.shapeArm], [line(x.shoulder, x.hip), k.shapeBody], [line(x.hip, x.knee, x.ankle, x.toe), k.shapeLeg]] as const)].map(([d, wide], i) => <Path key={i} d={d as string} fill="none" stroke={c.panel} strokeWidth={tall * (wide as number)} strokeLinecap="round" strokeLinejoin="round" />)}
   </Svg></View>;
 }
 /** The way a mark climbs the body. */

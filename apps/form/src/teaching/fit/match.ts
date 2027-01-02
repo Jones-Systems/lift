@@ -2,7 +2,7 @@
 // This adds only what belongs to a workout: a lesson that waits at a movement, the one under way, and what was noticed mid-workout.
 import { answerFor } from '../../whole/core/care';
 import { addDays, daysBetween, longDay, TODAY } from '../../whole/core/dates';
-import { beginWorkout, endRest, finishWorkout, logSet, nameOf, pause, todays } from '../../whole/core/facts';
+import { beginWorkout, endRest, finishWorkout, logSet, nameOf, pause, skipMove, todays } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Facts, Live, PlannedMove } from '../../whole/core/types';
 import { warmOver } from '../../whole/areas/workout/moves';
@@ -54,6 +54,8 @@ export function lookIn(f: Facts): Omit<Run, 'date'> | null {
 }
 /** It hurt in the set just done. The workout waits until someone chooses what to do. */
 export function waitsAfterPain(f: Facts): boolean { const { live } = f, { run } = fitIn(f); return !!live && live.phase === 'rest' && !!run && run.date === TODAY && !run.over && isHurt(keptIn(f), run.lesson) && live.done[run.key]?.length === 1 && (live.set ? live.moves[live.at]?.key : live.moves[live.at - 1]?.key) === run.key; }
+/** After pain: nothing more of the movement that hurt. With its last set done, the next one is already up. */
+export const passHurt = (f: Facts): Facts => { const { live } = f, { run } = fitIn(f); if (!live || !run) return f; return putFit(live.moves[live.at]?.key === run.key ? skipMove(f) : endRest(f), { run: { ...run, over: true } }); };
 /** When a movement of this lesson comes up next: today if it is still ahead, or a day to come. */
 export function nextTime(f: Facts, l: Lesson): { move: string; day: string; name: string; today: boolean } | null {
   if (!l.cue) return null; const list = f.workouts.filter((w) => !w.done && w.date >= TODAY).sort((a, b) => (a.date < b.date ? -1 : 1));

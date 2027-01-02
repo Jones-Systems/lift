@@ -9,7 +9,7 @@ import { useForm } from '../../whole/core/store';
 import { Button, Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { useSpot } from '../../whole/place';
-import { LEFT } from '../base/parts';
+import { BACK, LEFT } from '../base/parts';
 import { isDone, isHurt, lastDone, notesOf, sayOften, useLessons } from '../core/keep';
 import type { Lesson } from '../core/lessons';
 import { Actor, useActor } from './Actor';
@@ -31,10 +31,10 @@ export function Lessons({ p }: { p: Params }) {
         {roomy ? <View style={{ height: tall }} /> : null}{names}
       </View>
     </View>
-    <View style={styles.list}>{[...here.lessons].sort((x, y) => Number(isNext(y)) - Number(isNext(x))).map((l) => { const on = l.id === id, done = isDone(kept, l.id), note = notesOf(kept, l.id)[0], old = done && daysBetween(lastDone(kept, l.id)!, TODAY) > 0, say = word(l); return <View key={l.id} style={[styles.one, on && styles.on]}>
+    <View style={styles.list}>{[...here.lessons].sort((x, y) => Number(isNext(y)) - Number(isNext(x))).map((l) => { const on = l.id === id, done = isDone(kept, l.id), note = notesOf(kept, l.id)[0], old = done && daysBetween(lastDone(kept, l.id)!, TODAY) > 0, say = word(l), hurt = isHurt(kept, l.id); return <View key={l.id} style={[styles.one, on && styles.on]}>
       <Tap testID={`row-${l.id}`} open={on} label={`${l.title}${say ? `. ${say}` : ''}`} onPress={() => pick(l)} style={[styles.row, roomy && styles.rowTall]}><Txt role="bodyStrong" style={roomy ? undefined : styles.grow}>{l.title}</Txt>{isNext(l) ? <View style={styles.next}><Txt role="caption" tone="onAction" maxFontSizeMultiplier={1.3}>{say}</Txt></View> : say ? <Txt role="meta" tone="soft" digits>{say}</Txt> : null}</Tap>
-      {on ? <View style={styles.more}><Txt>{done ? l.remember : l.point}</Txt>{note ? <Txt role="meta" tone="action" digits>{`${dayOf(note.date)}: ${sayNote(l, note)}`}</Txt> : done ? null : <Txt role="meta" tone="action">{adds(l.id)}</Txt>}
-        {isHurt(kept, l.id) ? null : <View style={styles.ways}><Button small testID="start" label={kept.at?.id === l.id ? 'Carry on' : done ? 'See it again' : 'Start'} spoken={`${done ? 'See it again' : 'Start'}: ${start(nameFor(l.id))}`} onPress={() => openIt(l.id)} />{old && note ? <Button small kind="quiet" testID="again" label="Just try it" onPress={() => openIt(l.id, { again: '1' })} /> : null}</View>}</View> : null}
+      {on ? <View style={styles.more}><Txt>{hurt ? BACK : done ? l.remember : l.point}</Txt>{note ? <Txt role="meta" tone="action" digits>{`${dayOf(note.date)}: ${sayNote(l, note)}`}</Txt> : done || hurt ? null : <Txt role="meta" tone="action">{adds(l.id)}</Txt>}
+        {hurt ? null : <View style={styles.ways}><Button small testID="start" label={kept.at?.id === l.id ? 'Carry on' : done ? 'See it again' : 'Start'} spoken={`${done ? 'See it again' : 'Start'}: ${start(nameFor(l.id))}`} onPress={() => openIt(l.id)} />{old && note ? <Button small kind="quiet" testID="again" label="Just try it" onPress={() => openIt(l.id, { again: '1' })} /> : null}</View>}</View> : null}
     </View>; })}
       <Tap testID="often" label={`How often a lesson comes up: ${sayOften(kept)}. Change it`} onPress={() => go('lesson-often')} style={styles.often}><Txt role="bodyStrong" tone="action" style={styles.shrink}>{kept.often ? `How often: ${sayOften(kept).toLowerCase().replace(/on (\w)/, (_, x: string) => `on ${x.toUpperCase()}`)}` : 'Choose how often'}</Txt><Icon name="chevron-right" tone="action" box={size.iconSmall} /></Tap>
     </View>
