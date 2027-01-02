@@ -90,8 +90,11 @@ export const movementCritiqueSchema = z.object({
 
 export const movementCapabilityScoresSchema = z.object({
   depthConsistency: score.nullable(), tempoControl: score.nullable(), barPathEfficiency: score.nullable(),
-  romScore: score.nullable(), overallScore: score,
-}).strict();
+  romScore: score.nullable(), overallScore: score.nullable(),
+}).strict().superRefine((scores, context) => {
+  // Null means a part that counts was not seen. With no part at all there is nothing to keep.
+  if (Object.values(scores).every(value => value === null)) context.addIssue({ code: 'custom', message: 'A check needs at least one score.' });
+});
 
 export const movementAssessmentInputSchema = z.object({
   schemaVersion: z.literal(MOVEMENT_ASSESSMENT_SCHEMA_VERSION),
@@ -135,7 +138,9 @@ export const movementAssessmentInputSchema = z.object({
 });
 
 export type MovementAssessmentInput = z.infer<typeof movementAssessmentInputSchema>;
-export type MovementAssessmentRecord = MovementAssessmentInput & { id: string; accountId: string; createdAt: string };
+export type MovementAssessmentRecord = Omit<MovementAssessmentInput, 'capability'> & { id: string; accountId: string; createdAt: string;
+  /** `overallMissing` marks a number kept only for apps that can't read a check without an overall score. */
+  capability: MovementAssessmentInput['capability'] & { overallMissing?: true } };
 
 export const movementListQuerySchema = z.object({
   exerciseKind: z.enum(movementExerciseKinds).optional(),

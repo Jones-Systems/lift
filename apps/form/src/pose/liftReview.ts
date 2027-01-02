@@ -919,7 +919,7 @@ function emptyAnalysis(base: Omit<LiftSetAnalysis, 'reps' | 'checks' | 'abstaine
   reason: WithheldReason): LiftSetAnalysis {
   return {
     ...base, abstained: reason, reps: [], checks: LIFT_CHECKS[base.exercise].map(id => withheldCheck(id, reason)),
-    bar: { source: null, coverage: 0, track: [], segments: [] },
+    bar: { source: null, pathScored: false, coverage: 0, track: [], segments: [] },
     velocity: { status: 'withheld', bestMeanMps: null, lastMeanMps: null, lossPct: null, reason },
     leanEnvelope: null,
   };
@@ -970,6 +970,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
     feetSeen: sightedShare(frames, [chain.heel, chain.toe]) >= MIN_TRACKED_FRAME_SHARE,
     unknownRollDeg: rollDeg === null ? CLOSE_CALL_UNKNOWN_ROLL_DEG : 0,
   };
+  const pathScored = exercise === 'bench_press' || (tracked !== null && ctx.feetSeen && spec.checks.some(id => id === 'barPath' || id === 'barOverMidfoot'));
   const stature = statureOf(frames, exercise, chain);
   // One line per rep, from that rep's planted foot: a hand-held camera drifts between reps, and people step.
   const barCtx = (midfoot: number | null): RepBarContext => ({
@@ -1057,7 +1058,7 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
 
   return {
     ...base, abstained: null, reps: analysed, checks,
-    bar: { source: barUsable ? barSource : null, coverage: trackCoverage, track: barUsable ? track : [], segments: barUsable ? splitBarPath(track, reps) : [] },
+    bar: { source: barUsable ? barSource : null, pathScored, coverage: trackCoverage, track: barUsable ? track : [], segments: barUsable ? splitBarPath(track, reps) : [] },
     velocity, leanEnvelope,
   };
 }

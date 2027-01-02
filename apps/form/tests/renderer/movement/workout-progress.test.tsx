@@ -59,7 +59,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await act(async () => {});
   expect(store.listMovementAssessments).toHaveBeenCalledWith({ workoutSessionId: 'session-1', limit: 200 }, 'afterMerge');
   const badge = screen.getByTestId('a-form-check-badge-a-1');
-  expect(within(badge).getByText(`Set 1 · Form ${Math.round(existing.capability.overallScore)} · 5 reps`)).toBeTruthy();
+  expect(within(badge).getByText(`Set 1 · Form ${Math.round(existing.capability.overallScore!)} · 5 reps`)).toBeTruthy();
 
   // A new check: the mapped lift is preselected and the save is bound to the last confirmed set.
   await press('a-form-check-start');

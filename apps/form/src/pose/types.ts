@@ -373,6 +373,8 @@ export type LiftSetAnalysis = {
   checks: SetCheck[];
   bar: {
     source: BarSource | null;
+    /** Whether this film could have a bar path score at all: the bar followed and the foot in view, or the hands on a bench press. */
+    pathScored: boolean;
     coverage: number;
     track: SmoothedBarPoint[];
     segments: BarPathSegment[];

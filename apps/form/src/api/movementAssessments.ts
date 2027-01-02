@@ -63,7 +63,9 @@ export interface MovementIssue { code: string; severity: MovementSeverity; title
 export interface MovementCritique { strengths: string[]; issues: MovementIssue[]; proportionAdjusted: boolean }
 export interface MovementCapabilityScores {
   depthConsistency: number | null; tempoControl: number | null; barPathEfficiency: number | null;
-  romScore: number | null; overallScore: number;
+  romScore: number | null;
+  /** Null when a part that counts couldn't be seen. */
+  overallScore: number | null;
 }
 export interface MovementAssessmentInput {
   schemaVersion: typeof MOVEMENT_ASSESSMENT_SCHEMA_VERSION;
@@ -359,11 +361,14 @@ function assessment(value: unknown, asked: Readonly<{ accountId: string }> | und
       proportionAdjusted: critique.proportionAdjusted });
   });
   const capability = present('capability', item => {
-    const capability = fields(item, ['depthConsistency', 'tempoControl', 'barPathEfficiency', 'romScore', 'overallScore']);
+    const capability = fields(item, ['depthConsistency', 'tempoControl', 'barPathEfficiency', 'romScore', 'overallScore'], { optional: ['overallMissing'] });
+    if (capability.overallMissing !== undefined && capability.overallMissing !== true) throw invalid();
+    // Earlier apps need a number here, so the server sends one beside the mark that says it isn't an overall score.
+    const overallScore = capability.overallScore === null ? null : score(capability.overallScore);
     return Object.freeze({ depthConsistency: capability.depthConsistency === null ? null : score(capability.depthConsistency),
       tempoControl: capability.tempoControl === null ? null : score(capability.tempoControl),
       barPathEfficiency: capability.barPathEfficiency === null ? null : score(capability.barPathEfficiency),
-      romScore: capability.romScore === null ? null : score(capability.romScore), overallScore: score(capability.overallScore) });
+      romScore: capability.romScore === null ? null : score(capability.romScore), overallScore: capability.overallMissing ? null : overallScore });
   });
   const barPath = row.barPathSummary === undefined ? undefined : array(row.barPathSummary, MOVEMENT_LIMITS.barPathPoints).map(point => {
     const item = fields(point, ['x', 'y', 'phase', 'repIndex']);
