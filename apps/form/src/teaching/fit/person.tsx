@@ -29,8 +29,10 @@ export function closeIn(shown: Shown): Shown { const m = shown.marks?.[0]; if (s
 /** The steps that can be shown on the movement itself. */
 const own: Record<string, Partial<Record<number, Partial<Beat>>>> = { 'ankles:goblet-squat': { 0: { face: -34 } }, 'squat:goblet-squat': { 2: { face: -34 } }, 'hips:dumbbell-hinge': { 0: {} }, 'hinge:dumbbell-hinge': { 0: {}, 1: {}, 2: {} }, 'lineup:goblet-squat': { 2: { face: 20 } } };
 export function stepOn(l: Lesson, i: number, move: string | null): Shown { const beat = l.beats[Math.min(i, l.beats.length - 1)], mine = move ? own[`${l.id}:${move}`]?.[i] : undefined; return mine ? { ...beat, ...mine, show: move as Show, say: nameOf(move!) } : { ...beat, say: sayShow(beat.show) }; }
+/** In a small picture a mark goes without its word. */
+export const bare = (marks: Shown['marks']) => marks?.map((m) => (m.kind === 'heights' ? m : { ...m, word: undefined }));
 /** What to try, or its gentler way. */
-export function tryOn(l: Lesson, easy: boolean): Shown { const beat = easy ? l.gentler ?? l.tryIt : l.tryIt; return { ...beat, /* Too small for words. */ marks: beat.marks?.map((m) => (m.kind === 'heights' ? m : { ...m, word: undefined })), say: sayShow(beat.show) }; }
+export function tryOn(l: Lesson, easy: boolean): Shown { const beat = easy ? l.gentler ?? l.tryIt : l.tryIt; return { ...beat, marks: bare(beat.marks), say: sayShow(beat.show) }; }
 
 /** Where in the movement the person is. It stops for a moment where the point is clearest. */
 export function useBeat(show: Show, playing: boolean, stands = false): number {

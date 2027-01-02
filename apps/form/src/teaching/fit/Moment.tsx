@@ -15,7 +15,8 @@ import { closeUp, lookOn, Person, stepOn, type Shown } from './person';
 import { k, sizes } from './tokens';
 
 /** Any of these leaves the lesson at once. */
-export const HURT = 'Pain, unwell or unsteady';
+const HURT = 'Pain, unwell or unsteady';
+export function Hurt({ onPress }: { onPress: () => void }) { const { roomy, short } = useLook(); return <Button small kind="plain" testID="hurt" label={roomy || short ? 'Pain or unsteady' : HURT} spoken={HURT} onPress={onPress} />; }
 export type Moment = { part: 'before' | 'during' | 'ask' | 'why' | 'hurt'; lesson: Lesson; run: Omit<Run, 'date'>; /** From 1 down to 0 while the thing to look for leads. */ left: number; lines: readonly Line[]; shown: Shown; words?: string; /** Seen before: how it went last time, while someone thinks of it first. */ recall: string | null; tell: () => void; /** The person waits while the stop line is read. */ stands: boolean; pass: () => void; again: () => void; skip: () => void; answer: (id: string) => void; hurt: () => void; read: () => void; whole: () => void };
 /** What the lesson of this workout asks for right now, or nothing. */
 export function useMoment(t: Training, quiet: boolean): Moment | null {
@@ -32,8 +33,8 @@ export function useMoment(t: Training, quiet: boolean): Moment | null {
 
 /** Passing it, and the signs that need help. */
 function Acts({ m }: { m: Moment }) {
-  const { go } = useForm(), styles = useStyles();
-  return <View style={styles.acts}>{m.recall ? <Button small testID="tell" kind="quiet" label="Show me" onPress={m.tell} /> : <Button small testID="next" kind="quiet" label="Got it" onPress={m.pass} />}<Button small testID="skip" kind="plain" label="Skip this" onPress={m.skip} /><Tap testID="lesson-help" label="When to get help" onPress={() => go('lesson-help', { lesson: m.lesson.id })} style={styles.help}><Txt role="meta" tone="care">When to get help</Txt></Tap></View>;
+  const { go } = useForm(), styles = useStyles(), { short } = useLook();
+  return <View style={styles.acts}>{m.recall ? <Button small testID="tell" kind="quiet" label="Show me" onPress={m.tell} /> : <Button small testID="next" kind="quiet" label="Got it" onPress={m.pass} />}<Button small testID="skip" kind="plain" label="Skip this" onPress={m.skip} /><Tap testID="lesson-help" label="When to get help" onPress={() => go('lesson-help', { lesson: m.lesson.id })} style={styles.help}><Txt role="meta" tone="care">{short ? 'Get help' : 'When to get help'}</Txt></Tap></View>;
 }
 /** The thing to look for, or the question that lets someone think of it first. */
 const leads = (m: Moment) => (m.recall ? { over: `Last time: ${m.recall[0].toLowerCase()}${m.recall.slice(1)}`, say: 'What will you focus on?' } : { over: 'Look for', say: m.lesson.cue! });
@@ -47,7 +48,7 @@ export function LookFor({ m }: { m: Moment }) {
 export function LookBeside({ m, top, h }: { m: Moment; top: number; h: number }) {
   const styles = useStyles(), { roomy } = useLook(), pair = !!m.shown.pair, w = roomy ? (pair ? k.boxPair : k.box) : pair ? k.boxPairSmall : k.boxSmall, high = roomy ? k.box : k.boxSmall, acts = <Acts m={m} />, { over, say } = leads(m);
   return <View testID="look-beside" style={[styles.beside, { top, height: h - top - k.edge }]}><ScrollView style={styles.shrink} contentContainerStyle={styles.besideIn} showsVerticalScrollIndicator={false}>
-    <View style={styles.besideTop}><View style={[styles.square, { width: w, height: high }]}><Person shown={roomy ? m.shown : closeUp(m.shown)} w={w} h={high - space.s4} near={!roomy} turns={false} tags={false} stands={m.stands} /></View><View accessibilityLiveRegion="polite" style={styles.grow}>{roomy && !m.recall ? <Txt role="bodyStrong" tone="action">{over}</Txt> : null}<Txt role="sectionTitle" maxFontSizeMultiplier={k.cueMost} accessibilityRole="header">{say}</Txt>{m.recall ? <Txt role="meta" tone="action">{over}</Txt> : null}</View></View>
+    <View style={styles.besideTop}><View style={[styles.square, { width: w, height: high }]}><Person shown={roomy ? m.shown : closeUp(m.shown)} w={w} h={high - space.s4} near={!roomy} turns={false} tags={false} stands={m.stands} /></View><View accessibilityLiveRegion="polite" style={styles.grow}>{roomy && !m.recall ? <Txt role="bodyStrong" tone="action">{over}</Txt> : null}<Txt role="sectionTitle" maxFontSizeMultiplier={k.cueMost} accessibilityRole="header">{say}</Txt>{m.recall && roomy ? <Txt role="meta" tone="action">{over}</Txt> : null}</View></View>
     <Txt role="meta" tone="care">{m.lesson.stop}</Txt>{roomy ? acts : null}</ScrollView>{roomy ? null : acts}</View>;
 }
 /** During the set: one line above the cues. */
@@ -61,7 +62,7 @@ export function InRest({ m, t, tight, onHigh }: { m: Moment; t: Training; tight:
   const styles = useStyles(), { roomy } = useLook(), { go } = useForm(), { ask, answers } = lookOf(m.lesson), said = answers.find((a) => a.id === m.run.answer);
   const rest = tight ? <Txt role="caption" tone="soft" digits>{`Rest, ${t.rest.words} left`}</Txt> : null; let inside: ReactNode;
   if (m.part === 'ask') inside = <><Txt role="bodyStrong" accessibilityRole="header">{ask}</Txt><View accessibilityLabel={ask} style={styles.answers}>{answers.map((a) => <Tap key={a.id} testID={`answer-${a.id}`} label={a.label} onPress={() => m.answer(a.id)} style={styles.answer}><Txt role="bodyStrong" style={styles.mid}>{a.label}</Txt></Tap>)}</View>
-    <View style={styles.acts}><Button small kind="plain" testID="hurt" label={HURT} onPress={m.hurt} /><Button small kind="plain" testID="skip" label="Skip this" onPress={m.skip} /></View></>;
+    <View style={styles.acts}><Hurt onPress={m.hurt} /><Button small kind="plain" testID="skip" label="Skip this" onPress={m.skip} /></View></>;
   else if (m.part === 'hurt') inside = <><Txt role="bodyStrong">Leave it there for today.</Txt><View style={styles.acts}><Button small kind="quiet" testID="hurt-swap" icon="repeat" label="Swap this movement" onPress={() => go('change', { part: 'swap' })} /><Button small kind="plain" testID="skip" label="Close" onPress={m.skip} /></View></>;
   else inside = <><View accessibilityLiveRegion="polite" style={styles.why}>{said ? <Txt role="bodyStrong" tone="action">{said.say}</Txt> : null}{m.lines.map((x) => <Txt key={x} role={tight && !roomy ? 'meta' : 'body'}>{lineOf(m.lesson, x)}</Txt>)}</View><View style={styles.acts}><Button small kind={tight && !roomy ? 'plain' : 'quiet'} testID="whole-lesson" label="See the whole lesson" onPress={m.whole} /><Button small kind="plain" testID="next" label="Got it" onPress={m.read} /></View></>;
   return <ScrollView testID="in-rest" style={styles.scroll} contentContainerStyle={[styles.cardIn, tight && !roomy && styles.cardTight]} onContentSizeChange={(_, h) => onHigh(Math.round(h))} showsVerticalScrollIndicator={false}>{rest}<Arrive key={m.part} fast rise={6} style={tight && !roomy ? styles.insideTight : styles.inside}>{inside}</Arrive></ScrollView>;
