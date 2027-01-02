@@ -108,3 +108,8 @@ describe('the other pages', () => {
   test('body and health says what is sore and where help is', async () => { await open('body', 'knee'); expect(screen.getByText(/Going easy on/)).toBeTruthy(); await press('go-help'); expect(screen.getByTestId('coach-button')).toBeTruthy(); });
   test('your movements show one large, and another with a tap', async () => { await open('movements-done'); await press('climb-supported-row'); expect(screen.getByTestId('climb-supported-row').props.accessibilityState.selected).toBe(true); });
 });
+test('Coach opens the page for the warning sign it hears, and back to every sign from there', async () => {
+  await open(); await fireEvent.press(screen.getAllByTestId('coach-button').at(-1)!); await fireEvent.changeText(screen.getByTestId('coach-input'), 'my ankle is swollen'); await fireEvent.press(screen.getByTestId('coach-send'));
+  expect(screen.getAllByText(/Call 911 if you also have chills/).length).toBeGreaterThan(0); await fireEvent.press(screen.getAllByTestId('coach-link-get-help').at(-1)!);
+  expect(screen.getByTestId('help-now')).toBeTruthy(); expect(screen.getByTestId('call')).toBeTruthy(); await fireEvent.press(screen.getByTestId('all-signs')); expect(screen.getByTestId('happening')).toBeTruthy();
+});
