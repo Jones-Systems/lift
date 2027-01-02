@@ -99,7 +99,7 @@ function Marks({ show, marks, phase, w, h, angle, fits, shrink }: { show: Show; 
       <Path key={`${i}-arc`} d={`M${from.x} ${from.y - r}A${r} ${r} 0 0 ${ux >= 0 ? 1 : 0} ${from.x + ux * r} ${from.y + uy * r}`} fill="none" stroke={tone(m.good)} strokeWidth={line} strokeLinecap="round" />, <Circle key={`${i}-dot`} cx={from.x} cy={from.y} r={mark.dot * shrink} fill={c.panel} stroke={tone(m.good)} strokeWidth={mark.thin * shrink} />];
   });
   return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-    <Svg width={w} height={h}>{drawn}</Svg>
+    <Svg width={w} height={h} style={styles.whole}>{drawn}</Svg>
     {tags.map((t, i) => { const right = t.to ? t.to === 'right' : t.x < w * 0.62; return <View key={i} style={[styles.tag, { top: t.y - mark.tagHalf, transform: [{ scale: shrink }] }, right ? { left: t.x + (mark.tagGap + mark.ring) * shrink } : { right: w - t.x + (mark.tagGap + mark.ring) * shrink }]}><Txt role="caption" maxFontSizeMultiplier={1.2} style={{ color: t.good ? c.action : c.care }}>{t.word}</Txt></View>; })}
   </View>;
 }
@@ -120,6 +120,7 @@ export function usePull({ show, at, side = 'right', w, h, start = 0, label, say,
   return { share, put, phase: phaseAt(share), handle };
 }
 const useStyles = makeStyles(({ c }) => ({
+  /** A ring on a heel near the edge stays whole. */ whole: { overflow: 'visible' },
   tag: { position: 'absolute', ...mark.tag, backgroundColor: c.panel, paddingHorizontal: space.s12, justifyContent: 'center' },
   hold: { position: 'absolute', ...mark.hold, alignItems: 'center', justifyContent: 'center' }, core: { ...mark.core, backgroundColor: c.action, borderColor: c.panel },
 }));
