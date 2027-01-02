@@ -80,7 +80,6 @@ export const POSE_COPY = {
     },
     wentWellHeading: 'What went well',
     issuesHeading: 'Form issues and cues',
-    proportionsNote: 'Torso lean expectations use your saved body proportions.',
     speedWithheld: 'Bar speed isn’t shown: confirm a plate size (for example 450 mm) to see metres per second.',
     proxyBar: 'Bar path follows your hands or shoulders because no bar tracking was available.',
   },

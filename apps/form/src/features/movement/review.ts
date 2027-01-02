@@ -8,13 +8,13 @@ import {
   type BodyProportionsInput, type CheckId, type CheckStatus,
   type ExerciseKind, type LiftSetAnalysis, type LiftSetInput, type PlateCalibration, type PoseFrame,
 } from '../../pose';
-import { cueFor, expectedLeanText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
+import { cueFor, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
 import { coefficientOfVariation, standardDeviation } from '../../pose/geometry';
 import { exerciseFamily, gradeAbove, gradeBelow, type GradedStatus } from '../../pose/liftReview';
 import {
   CLOSE_CALL, CLOSE_CALL_UNKNOWN_ROLL_DEG, DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, ENGINE_VERSION, HIGH_CONFIDENCE_JOINT, JOINT_CONFIDENCE_GATE, LOCKOUT_ELBOW_MIN_DEG, LOCKOUT_HIP_MIN_DEG, LOCKOUT_ISSUE_SHORTFALL_DEG,
   MIN_TRACKED_FRAME_SHARE, SCORE_DEPTH_SPREAD_PER_DEG, SCORE_STATUS_POINTS, SCORE_TEMPO_CV_PENALTY, SCORE_WEIGHTS, TEMPO_ISSUE_SHARE_OF_MIN,
-  TEMPO_TARGETS, TORSO_LEAN_ISSUE_EXTRA_DEG, TORSO_LEAN_TOLERANCE_DEG,
+  TEMPO_TARGETS,
 } from '../../pose/thresholds';
 import { FIXTURE_CLIPS, MOVEMENTS, generateClip, plateCalibrationFor, type GeneratedClip } from '../../pose/fixtures';
 import {
@@ -360,11 +360,11 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
 
 type LiveRep = MovementSetSummary['reps'][number];
 type Grade = GradedStatus;
-type LiveCheck = 'zone' | 'eccentricTempo' | 'torsoLean' | 'lockout';
+type LiveCheck = 'zone' | 'eccentricTempo' | 'lockout';
 type LiveGrades = Record<LiveCheck, Grade | null>;
 
-/** Shown order: the native depth zone first, then the checks the tracker's per-rep angles can grade. */
-const LIVE_CHECKS: readonly LiveCheck[] = ['zone', 'eccentricTempo', 'torsoLean', 'lockout'];
+/** Shown order: the native depth zone first, then the checks the tracker's per-rep angles can grade. Lean is shown, not graded: see SPECS.squat. */
+const LIVE_CHECKS: readonly LiveCheck[] = ['zone', 'eccentricTempo', 'lockout'];
 const GRADE_RANK: Record<Grade, number> = { pass: 0, close: 1, warn: 2, issue: 3 };
 const worstOf = (grades: readonly (Grade | null)[]): Grade | null =>
   grades.reduce<Grade | null>((w, g) => (g && (!w || GRADE_RANK[g] > GRADE_RANK[w]) ? g : w), null);
@@ -375,20 +375,18 @@ const rangeOfFinite = (values: readonly (number | null)[]): [number, number] | n
 
 /** Per-rep grades from the tracker's own measurements. A rep the tracker barely saw is not graded at all. */
 function gradeLiveRep(rep: LiveRep, exercise: ExerciseKind): LiveGrades {
-  const none: LiveGrades = { zone: null, eccentricTempo: null, torsoLean: null, lockout: null };
+  const none: LiveGrades = { zone: null, eccentricTempo: null, lockout: null };
   if (!finite(rep.meanPoseConfidence) || rep.meanPoseConfidence < JOINT_CONFIDENCE_GATE) return none;
   const family = exerciseFamily(exercise);
   const tempo = TEMPO_TARGETS[exercise];
   const lockoutAngle = family === 'press' ? rep.maxElbowDeg : rep.maxHipDeg;
   const lockoutMin = family === 'press' ? LOCKOUT_ELBOW_MIN_DEG : LOCKOUT_HIP_MIN_DEG;
-  const leanLimit = exercise === 'squat' && finite(rep.expectedMaxTorsoLeanDeg) ? rep.expectedMaxTorsoLeanDeg + TORSO_LEAN_TOLERANCE_DEG : null;
   // The live zone turns on one frame at level or lower, so a thigh near level is no surer here than in a full review.
   const closeDepth = family === 'squat' && finite(rep.minThighDeg)
     && Math.abs(rep.minThighDeg - DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG) <= CLOSE_CALL.depthDeg + CLOSE_CALL_UNKNOWN_ROLL_DEG;
   return {
     zone: closeDepth ? 'close' : rep.reachedTargetZone ? 'pass' : 'warn',
     eccentricTempo: tempo && finite(rep.eccentricSec) ? gradeBelow(rep.eccentricSec, tempo.eccentricMinS, tempo.eccentricMinS * TEMPO_ISSUE_SHARE_OF_MIN, CLOSE_CALL.eccentricS) : null,
-    torsoLean: leanLimit !== null && finite(rep.maxTorsoLeanDeg) ? gradeAbove(rep.maxTorsoLeanDeg - leanLimit, 0, TORSO_LEAN_ISSUE_EXTRA_DEG, CLOSE_CALL.torsoLeanDeg + CLOSE_CALL_UNKNOWN_ROLL_DEG) : null,
     lockout: finite(lockoutAngle) ? gradeAbove(lockoutMin - lockoutAngle, 0, LOCKOUT_ISSUE_SHORTFALL_DEG, CLOSE_CALL.lockoutDeg) : null,
   };
 }
@@ -452,11 +450,6 @@ function liveCritique(reps: readonly LiveRep[], grades: readonly LiveGrades[], e
       calibrated, adapted,
     };
     if (check === 'eccentricTempo') facts.range = rangeOfFinite(picked.map(r => r.eccentricSec));
-    if (check === 'torsoLean') {
-      facts.range = rangeOfFinite(picked.map(r => r.maxTorsoLeanDeg));
-      const limit = rangeOfFinite(picked.map(r => (finite(r.expectedMaxTorsoLeanDeg) ? r.expectedMaxTorsoLeanDeg + TORSO_LEAN_TOLERANCE_DEG : null)));
-      facts.extra = expectedLeanText(facts.range, limit?.[1]);
-    }
     if (!flagged.length) {
       strengths.push(check === 'zone' ? MC.liveZonePass(total) : passSentence(check, facts));
       continue;
@@ -467,7 +460,7 @@ function liveCritique(reps: readonly LiveRep[], grades: readonly LiveGrades[], e
         cue: MC.liveZoneCue, note: null }
       : { code: snake(check), title: POSE_COPY.labels[check], severity, reps: facts.reps,
         seen: withConfidence(issueSentence(check, severity, facts), confidence), cue: cueFor(check, facts),
-        note: check === 'torsoLean' && adapted ? POSE_COPY.review.proportionsNote : null });
+        note: null });
   }
   issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'issue' ? -1 : 1));
   return { strengths, issues, notSeen };

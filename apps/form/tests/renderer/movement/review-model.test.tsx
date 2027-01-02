@@ -232,6 +232,17 @@ describe('a live set with no replay recording', () => {
   const uncalibrated = calibrationFor(null, false);
   const two = [liveRep(0), liveRep(1, { reachedTargetZone: false, minThighDeg: 12 })];
 
+  test('lean is saved but never judged, and a Body Scan limit cannot change the answers', () => {
+    const at = (limit: number, lean: number) => reviewFromLiveSummary(liveOnly('squat', uncalibrated,
+      [0, 1].map(i => liveRep(i, { maxTorsoLeanDeg: lean, expectedMaxTorsoLeanDeg: limit }))), { proportionAdjusted: true });
+    for (const lean of [20, 62, 85]) {
+      const review = at(45, lean);
+      for (const limit of [40, 53, 60]) expect([at(limit, lean).strengths, at(limit, lean).issues]).toEqual([review.strengths, review.issues]);
+      expect([...review.strengths, ...review.issues.flatMap(i => [i.title, i.seen])].filter(s => /lean/i.test(s ?? ''))).toEqual([]);
+      expect(review.reps.map(r => r.torsoLeanDeg)).toEqual([lean, lean]);
+    }
+  });
+
   test('only measured presses keep elbow angles and exactly 50 reps need no disclosure', async () => {
     const reps = Array.from({ length: 50 }, (_, i) => liveRep(i, { minElbowDeg: i === 0 ? null : 84 }));
     for (const exercise of ['squat', 'deadlift', 'bench_press'] as const) {

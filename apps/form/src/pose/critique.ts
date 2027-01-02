@@ -133,7 +133,6 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
   issues.sort((a, b) => (a.severity === b.severity ? order(analysis, a.id) - order(analysis, b.id) : a.severity === 'issue' ? -1 : 1));
   if (!analysis.calibration.calibrated && analysis.bar.source) notes.push(POSE_COPY.review.speedWithheld);
   if (analysis.bar.source === 'pose_proxy') notes.push(POSE_COPY.review.proxyBar);
-  if (analysis.proportions.source === 'body_scan' && exercise === 'squat') notes.push(POSE_COPY.review.proportionsNote);
   const reps = analysis.reps.length;
   return {
     exercise, title: `${lift} · ${reps} ${reps === 1 ? 'rep' : 'reps'}`, status: 'reviewed', abstainReason: null,

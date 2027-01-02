@@ -90,41 +90,29 @@ describe('5-rep back squat stopping 9–14 degrees above parallel', () => {
   });
 });
 
-describe('proportion-aware torso lean', () => {
-  const clip = generateClip(squatMovement({ thighAboveLevel: -5, bottomLean: 50 }), { fps: FPS, model: LONG_THIGH_FIGURE });
+describe('torso lean is measured, never graded', () => {
   const longFemur: BodyProportionsInput = { torsoToLeg: 0.52, femurToTibia: 1.27, upperArmToForearm: null, confidence: 'high' };
   const shortFemur: BodyProportionsInput = { torsoToLeg: 0.62, femurToTibia: 0.85, upperArmToForearm: null, confidence: 'high' };
-  const lean = (proportions?: BodyProportionsInput) => {
+  const lean = (proportions?: BodyProportionsInput, bottomLean = 50) => {
+    const clip = generateClip(squatMovement({ thighAboveLevel: -5, bottomLean }), { fps: FPS, model: LONG_THIGH_FIGURE });
     const analysis = analyzeLiftSet(input('squat', clip, { proportions, rollDeg: 0 }));
-    return { analysis, check: analysis.checks.find(c => c.id === 'torsoLean')!, critique: critiqueLiftSet(analysis) };
+    return { analysis, critique: critiqueLiftSet(analysis) };
   };
 
-  test('long thighs from Body Scan: the same lean passes and says it fits the saved proportions', () => {
-    const { analysis, check, critique } = lean(longFemur);
-    expect(analysis.proportions.source).toBe('body_scan');
-    expect(check).toMatchObject({ status: 'pass', adaptedByProportions: true });
-    expect(critique.wentWell.find(s => s.startsWith('Torso lean'))).toMatch(/fits your saved body proportions: longer thighs need more forward lean/);
-    expect(critique.notes).toContain(POSE_COPY.review.proportionsNote);
-    expect(analysis.leanEnvelope!.maxDeg).toBeGreaterThan(analysis.leanEnvelope!.referenceMaxDeg);
-  });
-
-  test('short thighs from Body Scan: the same lean is flagged, and the finding says it already allows for them', () => {
-    const { analysis, check, critique } = lean(shortFemur);
-    expect(check.status).toBe('issue');
-    expect(analysis.leanEnvelope!.maxDeg).toBeLessThan(analysis.leanEnvelope!.referenceMaxDeg);
-    const finding = issue(critique, 'torsoLean');
-    expect(finding.seen).toMatch(/Torso leaned further forward than expected at the bottom \((49|50|51)°(–5[01]°)?; up to \d+° expected\) on all 5 reps\.$/);
-    expect(finding.note).toBe('This already allows for your saved body proportions.');
-  });
-
-  test('reference proportions sit between, and a low-confidence scan is ignored', () => {
-    const reference = lean();
-    expect(reference.check.status).toBe('warn');
-    expect(reference.analysis.proportions.source).toBe('reference');
-    expect(issue(reference.critique, 'torsoLean').note).toBeNull();
-    const ignored = lean({ ...longFemur, confidence: 'low' });
-    expect(ignored.analysis.proportions).toEqual(reference.analysis.proportions);
-    expect(ignored.check).toEqual(reference.check);
+  test('no lean and no saved body shape gets a verdict, and the answers do not depend on the scan', () => {
+    for (const bottomLean of [30, 50, 74]) {
+      const reference = lean(undefined, bottomLean);
+      for (const p of [longFemur, shortFemur]) {
+        const scanned = lean(p, bottomLean);
+        expect(scanned.analysis.proportions.source).toBe('body_scan');
+        expect(scanned.analysis.checks).toEqual(reference.analysis.checks);
+        expect(scanned.critique.issues).toEqual(reference.critique.issues);
+        expect(scanned.critique.notes).toEqual(reference.critique.notes);
+      }
+      expect(reference.analysis.checks.map(c => c.id)).not.toContain('torsoLean');
+      expect(collectStrings(reference.critique).filter(s => /lean/i.test(s))).toEqual([]);
+      reference.analysis.reps.forEach(r => expect(Math.abs(r.measures.bottomTorsoLeanDeg! - bottomLean)).toBeLessThan(3));
+    }
   });
 
   test('nothing in any of the three critiques names a body part in clinical terms', () => {
@@ -215,15 +203,6 @@ describe('fault findings and cues', () => {
     const speeds = critique.rows.map(row => Number.parseFloat(row.velocity!));
     expect(speeds[2]).toBeLessThan(speeds[4]! * 0.6);
     expect(critique.wentWell).toContain('Bar speed held up to the last rep (0% slower than the fastest rep).');
-  });
-
-  test('an expected lean is quoted only when every flagged rep went past it', () => {
-    for (const lean of [44, 50, 56, 62, 68, 74]) for (const thighs of [[0, -20, -20, -20], [-25, -5, -5, -5], [5, -15, -15, -15], [-5, -35, -20, -20]]) {
-      const clip = generateClip(squatMovement({ thighAboveLevel: rep => thighs[rep]!, bottomLean: lean }), { fps: FPS, reps: thighs.length });
-      const seen = critiqueLiftSet(input('squat', clip)).issues.find(found => found.id === 'torsoLean')?.seen ?? '';
-      const numbers = /\((\d+)°(?:–\d+°)?; up to (\d+)° expected\)/.exec(seen);
-      if (numbers) expect([seen, Number(numbers[1]) > Number(numbers[2])]).toEqual([seen, true]);
-    }
   });
 
   test('findings are ordered issues first, then by the lift’s own check order', () => {

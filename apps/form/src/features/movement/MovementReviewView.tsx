@@ -165,7 +165,6 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
           <Badge text={review.captureMode === 'live' ? MC.liveBadge : MC.postClipBadge} testID="movement-badge-mode" />
           <Badge text={calibrated && review.calibration.plateDiameterMm !== null ? MC.calibrated(review.calibration.plateDiameterMm) : MC.uncalibrated}
             testID="movement-badge-calibration" />
-          {review.proportionAdjusted ? <Badge text={MC.bodyScanAdjusted} tone="accent" testID="movement-badge-bodyscan" /> : null}
           {review.sample ? <Badge text={MC.sample} tone="sample" testID="movement-badge-sample" /> : null}
         </View>
         <Txt role="body" testID="movement-review-summary">{review.summary}</Txt>

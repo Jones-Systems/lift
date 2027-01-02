@@ -55,8 +55,9 @@ type ExerciseSpec = {
 };
 
 const SPECS: Readonly<Record<ExerciseKind, ExerciseSpec>> = Object.freeze({
+  // Lean is measured but not graded: its limit follows Body Scan ratios, and a 3% scan error changed 1 answer in 8.
   squat: { family: 'squat', start: 'top', signal: 'hip', barProxy: 'shoulder',
-    checks: ['depth', 'eccentricTempo', 'torsoLean', 'hipsFirst', 'heelLift', 'barOverMidfoot', 'lockout'] },
+    checks: ['depth', 'eccentricTempo', 'hipsFirst', 'heelLift', 'barOverMidfoot', 'lockout'] },
   hack_squat: { family: 'squat', start: 'top', signal: 'hip', barProxy: null,
     checks: ['depth', 'eccentricTempo', 'heelLift', 'lockout'] },
   rdl: { family: 'hinge', start: 'top', signal: 'shoulder', barProxy: 'wrist',
