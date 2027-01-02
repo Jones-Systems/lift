@@ -30,7 +30,7 @@ describe('every screen of this version', () => {
   const all = Object.keys(stage.screens).flatMap((name) => Object.keys({ start: 0, ...stage.screens[name].states }).map((state) => [name, state] as const));
   test.each(all)('%s (%s) opens on its own stage with a person, Coach and a way on', async (name, state) => {
     await open(name, state);
-    expect(has('stand-in')).toBe(false); expect(has('panel')).toBe(true); expect(has('coach-button')).toBe(true); expect(title()).toBeTruthy();
+    expect(has('placeholder-screen')).toBe(false); expect(has('panel')).toBe(true); expect(has('coach-button')).toBe(true); expect(title()).toBeTruthy();
     expect(has('place-today') || has('back') || has('sheet-close') || name === 'workout' || name === 'finish').toBe(true);
   });
 });

@@ -18,7 +18,7 @@ export function Finish(_: { p: Params }) {
   useEffect(() => { if (calm || filled >= sets) return undefined; const timer = setTimeout(() => setFilled((n) => n + 1), STEP); return () => clearTimeout(timer); }, [calm, filled, sets]);
   // Each movement once, then round again, until someone picks one.
   useEffect(() => { if (calm || mine || !showing || !m || moves.length < 2) return undefined; const timer = setTimeout(() => setAt((n) => (n + 1) % moves.length), clipFor(m.id).durationMs + 300); return () => clearTimeout(timer); }, [calm, m, mine, moves.length, showing]);
-  if (!done || !m) return <Board testID="finish" title="No workout to show" foot={<Button label="Go to Now" onPress={() => home('today')} />} />;
+  if (!done || !m) return <Board testID="finish" title="No workout to show" foot={<Button label="Go to Now" onPress={() => home('today')} />} scene={{ id: 'calf-raise', pose: 'stands', title: 'Your first one will show here' }} />;
   const flat = moves.flatMap((x) => x.sets.map((y) => lifted(y, x.id))), total = flat.reduce((a, b) => a + b, 0), soFar = flat.slice(0, shown).reduce((a, b) => a + b, 0), best = heaviest(moves), planned = s.workouts.filter((w) => weekOf(TODAY).includes(w.date)), did = planned.filter((w) => w.done).length, next = nextWorkout(s), choose = (i: number) => { setMine(true); setAt(i); };
   const share = <Button fill={!tight} kind="quiet" icon="share" testID="finish-share" label="Share" onPress={() => go('share', { id: done.id })} />;
   return <Board testID="finish" title={`You did it${s.profile.name ? `, ${s.profile.name}` : ''}`} line={`${plural(sets, 'set')} in ${plural(done.minutes, 'minute')}`}

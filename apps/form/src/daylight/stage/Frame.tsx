@@ -64,7 +64,7 @@ export function Frame({ own }: { /** This version's screens: they stand on a Boa
 
   /* ---------------- the person ---------------- */
   const body = useTurn(calm), { turn, face, stop } = body, pick = useRef<((x: number, y: number) => import('../../movements/contract').Muscle | null) | null>(null), [say, setSay] = useState({ w: 0, h: 0 }), [head, setHead] = useState(0), BOX = Math.round(H * 0.6), BW = Math.round(W * k.wide), id = scene?.pose === 'stands' ? STANDS : scene?.id ?? STANDS;
-  const bar = covered && route.name === 'workout' ? 'pause' : live && !covered ? 'return' : scene?.brand && !short && !roomy ? 'brand' : null, sayTop = TOP + (bar ? k.strip - 2 : space.s4), sayWide = W - size.gutter - (bar ? size.gutter : k.right);
+  const bar = live && covered && route.name === 'workout' ? 'pause' : live && !covered ? 'return' : scene?.brand && !short && !roomy ? 'brand' : null, sayTop = TOP + (bar ? k.strip - 2 : space.s4), sayWide = W - size.gutter - (bar ? size.gutter : k.right);
   const places = useMemo(() => {
     const box = boundsOf(id, BW, BOX), at = (l: Level): Spot => l === 'full' ? centerIn(box, BW, BOX, { left: size.gutter, top: top + k.edge, side: k.mini })
       : standIn(box, BW, BOX, { left: k.side, right: W - k.side, ceiling: sayTop + (l === 'half' ? head * k.say.half : say.h) + k.air, floor: H - heights[l] - k.air });
