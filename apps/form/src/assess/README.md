@@ -43,3 +43,5 @@ One version asks a short set: getting up from a chair, push-ups at a counter, th
 14. A result is where each exercise starts, such as "counter push-up, 6 reps", not a score. Nothing is timed on day one except short holds someone can end, and nothing is a maximum.
 15. "Something hurts" is in view for as long as someone is moving, and one tap skips any check.
 16. `life` names something ordinary that asks the same of them. It never promises that it gets easier.
+17. A plan shows one week. The month shows only when someone opens it. Never two weeks.
+18. Red and blue on the body mean working muscles, main and helping, and nothing else. Left and right, answers and sore places use other colors.
