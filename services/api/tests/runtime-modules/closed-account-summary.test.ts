@@ -6,12 +6,13 @@ import type { CommunitySummary } from '../../src/community/types.js';
 import type { DisableRecord } from '../../src/lifecycle/types.js';
 import { JsonFile } from '../../src/runtime-modules/files.js';
 import { localDate } from '../../src/activity/index.js';
-import { deployment, provision, request, start, users, type User } from './fixture.js';
+import { request, start, type User } from './fixture.js';
+import { seededRuntimeDeployment } from './seeded-template.js';
 
 const zone = 'America/New_York';
 async function sharingGroup(t: TestContext) {
-  const d = await deployment(t); await provision(d);
-  const { server, owner } = await start(d, { textSynthetic: true }), [a, b] = await users(server);
+  const { d, seededUsers: [a, b] } = await seededRuntimeDeployment(t);
+  const { server, owner } = await start(d, { textSynthetic: true });
   const send = async (user: User, method: string, path: string, body: unknown) => {
     const response = await request(server, path, user, method, body, randomUUID());
     assert.ok(response.status < 300, `${path} ${response.status} ${await response.clone().text()}`);

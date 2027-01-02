@@ -6,6 +6,7 @@ import type { TestCommerceConfiguration } from '../../src/integration/commerce/a
 import { RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import { createServer, type FormServer } from '../../src/server.js';
 import { deployment, emails, login, origin, provision, request, secret, start, type User } from '../runtime-modules/fixture.js';
+import { seededRuntimeDeployment } from '../runtime-modules/seeded-template.js';
 
 const catalog = '/v1/purchases/web/catalog';
 const checkout = '/v1/purchases/web/checkout';
@@ -114,10 +115,8 @@ async function expectAccess(server: FormServer, user: User, paid: boolean) {
 
 test('the default runtime leaves web purchase routes unmounted and Apple purchases disabled', async t => {
   t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected network request'));
-  const d = await deployment(t);
-  await provision(d);
+  const { d, seededUsers: [user] } = await seededRuntimeDeployment(t);
   const { server } = await start(d);
-  const user = await login(server, emails[0], true);
   await expectError(await request(server, eligibility, user), 404, 'not_found');
   for (const action of ['reserve', 'dispatch', 'cancel', 'recover', 'restore', 'acknowledge'])
     await expectError(await request(server, '/v1/purchases/apple/' + action, user, 'POST', {}), 404, 'not_found');
@@ -128,8 +127,7 @@ test('the default runtime leaves web purchase routes unmounted and Apple purchas
 
 test('explicit standalone Sandbox checkout can dispatch without web commerce or real providers', async t => {
   t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected network request'));
-  const d = await deployment(t);
-  await provision(d);
+  const { d, seededUsers: [buyer] } = await seededRuntimeDeployment(t);
   const applePurchases = syntheticCommerce().testCommerce.configuration.apple;
   await assert.rejects(createServer({ dbPath: d.path, baseURL: origin, secret, applePurchases, appleSandboxCheckout: true }),
     /single runtime owner/);
@@ -137,7 +135,6 @@ test('explicit standalone Sandbox checkout can dispatch without web commerce or 
   const server = await createServer({ dbPath: d.path, baseURL: origin, secret, runtimeOwner,
     registration: { mode: 'allowlist', emails: [...emails] }, applePurchases, appleSandboxCheckout: true });
   try {
-    const buyer = await login(server, emails[0], true);
     const { accountId } = buyer.actor;
     const apple = '/v1/purchases/apple/';
     const attempt = { productId: 'form.plus.month', requestId: randomUUID() };

@@ -5,7 +5,8 @@ import { buildAccountExport, ACCOUNT_EXPORT_MAX_BYTES } from '../../src/lifecycl
 import { assertActive } from '../../src/lifecycle/guards.js';
 import { DomainError } from '../../src/errors.js';
 import { COMMUNITY_EXPORT_MAX_BYTES } from '../../src/community/index.js';
-import { deployment, provision, start, users, request, password, type User } from './fixture.js';
+import { start, request, password, type User } from './fixture.js';
+import { seededRuntimeDeployment } from './seeded-template.js';
 import { usefulActivity } from './http-fixture.js';
 import { populateCommunity } from './community-fixture.js';
 async function exportRequest(server:Awaited<ReturnType<typeof start>>['server'],a:User) {
@@ -13,7 +14,7 @@ async function exportRequest(server:Awaited<ReturnType<typeof start>>['server'],
  const granted=await response.json() as {grant:string};return request(server,'/v1/me/account-export',a,'POST',{grant:granted.grant});
 }
 test('real Activity+B2+B4+B5 HTTP safe export is owner-bound, capped and incomplete; no purge is invoked',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d,{publicSynthetic:true,textSynthetic:true}),[a,b]=await users(server);
+ const {d,seededUsers:[a,b]}=await seededRuntimeDeployment(t);const {server}=await start(d,{publicSynthetic:true,textSynthetic:true});
  await usefulActivity(server,a);const community=await populateCommunity(server,a,b);
  assert.equal((await request(server,'/v1/me/profile',b,'PATCH',{expectedRevision:(await (await request(server,'/v1/me/profile',b)).json() as {revision:number}).revision,name:'OTHER-PRIVATE-MARKER'})).status,200);
  const response=await exportRequest(server,a);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.match(response.headers.get('content-disposition')!,/attachment/);
@@ -25,12 +26,12 @@ test('real Activity+B2+B4+B5 HTTP safe export is owner-bound, capped and incompl
  assert.equal((server.db.prepare('SELECT visibility FROM community_board_submissions WHERE id=?').get(community.board.id) as {visibility:string}).visibility,'pending');
 });
 test('HTTP total16MiB overflow returns packaging-required and never truncated complete JSON',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d,{publicSynthetic:true}),[a]=await users(server);
+ const {d,seededUsers:[a]}=await seededRuntimeDeployment(t);const {server}=await start(d,{publicSynthetic:true});
  server.db.prepare('UPDATE "user" SET name=? WHERE id=?').run('synthetic'.repeat(Math.ceil(ACCOUNT_EXPORT_MAX_BYTES/9)+1),a.actor.authUserId);
  const response=await exportRequest(server,a);assert.equal(response.status,413);const text=await response.text();assert.equal(text.includes('records'),false);assert.equal(text.includes('"complete":true'),false);assert.equal((JSON.parse(text) as {error:{code:string}}).error.code,'account_export_packaging_required');
 });
 test('real composed Community2MiB preflight is bounded before materialization; HTTP refuses bytes rather than claiming completion',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d,{publicSynthetic:true,textSynthetic:true}),[a,b]=await users(server);const populated=await populateCommunity(server,a,b);
+ const {d,seededUsers:[a,b]}=await seededRuntimeDeployment(t);const {server}=await start(d,{publicSynthetic:true,textSynthetic:true});const populated=await populateCommunity(server,a,b);
  const now=new Date().toISOString(),expires=new Date(Date.now()+86400000).toISOString();
  server.db.transaction(()=>{for(let i=0;i<1200;i++)server.db.prepare("INSERT INTO community_posts VALUES(?,?,1,?,1,1,'win',NULL,?,'pending','community-v1',?,?)").run(randomUUID(),populated.group.id,a.actor.accountId,'x'.repeat(2000),now,expires);}).immediate();
  const adapter=server.lifecycle!.adapters.find(a=>a.category==='community')!;let appends=0;
@@ -38,7 +39,7 @@ test('real composed Community2MiB preflight is bounded before materialization; H
  const response=await exportRequest(server,a);assert.equal(response.status,413);const denied=await response.text();assert.equal(denied.includes('records'),false);assert.equal(denied.includes('\"complete\":true'),false);
 });
 test('unknown adapter exception/missing submodule proof cannot promote export or purge completion',async t=>{
- const d=await deployment(t);await provision(d);const {server}=await start(d,{publicSynthetic:true}),[a]=await users(server);
+ const {d,seededUsers:[a]}=await seededRuntimeDeployment(t);const {server}=await start(d,{publicSynthetic:true});
  const base=server.lifecycle!.adapters.find(a=>a.category==='community')!,throwing={...base,export:()=>{throw new Error('synthetic missing submodule proof');}};
  assert.throws(()=>buildAccountExport(server.db,a.actor,actor=>assertActive(server.db,actor),[server.lifecycle!.adapters.find(a=>a.category==='activity')!,throwing]),/synthetic missing submodule proof/);
  const unknown={...base,export:()=>({category:'community',status:'unknown' as const,reason:'synthetic submodule uncertainty'})};

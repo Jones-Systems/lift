@@ -2,7 +2,7 @@ import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { backupAndVerify, integrity, openStorage } from '../../src/storage.js';
@@ -10,7 +10,9 @@ import { AuthorityLock, canonicalPath, fileDigest } from '../../src/runtime-modu
 import { readClosedReceipts, assertStrictClosedMain, withClosedStorageSnapshot } from '../../src/runtime-modules/closed-read.js';
 import { operateClosedStorage } from '../../src/runtime-modules/storage-operations.js';
 import { runtimeMigrations, migrationDigests } from '../../src/runtime-modules/migrations.js';
-import { deployment, provision, start, readAdmission } from './fixture.js';
+import { copySeededStorageTemplate } from '../template-db.js';
+import { readAdmission } from './fixture.js';
+import { provisionedRuntimeDeployment } from './seeded-template.js';
 function messages(error:unknown):string{return error instanceof AggregateError?[error.message,...error.errors.map(messages)].join('\n'):error instanceof Error?error.message:String(error);}
 function inventory(lock:AuthorityLock):string[]{return readdirSync(lock.lockPath).filter(name=>name.startsWith('.closed-read-'));}
 function source(path:string){return {identity:canonicalPath(path,process.getuid!()),digest:fileDigest(path,process.getuid!()),mode:lstatSync(path,{bigint:true}).mode,header:[...readFileSync(path).subarray(18,20)]};}
@@ -21,14 +23,20 @@ async function synthetic(t:TestContext){
     try{rmSync(root,{recursive:true,force:true});removed=true;}catch(error){errors.push(error);}if(errors.length)throw new AggregateError(errors,'Synthetic closed-storage cleanup failed');};
   t.after(cleanup);const interrupted=()=>{try{cleanup();}finally{process.exitCode=130;}},terminated=()=>{try{cleanup();}finally{process.exitCode=143;}};
   process.once('SIGINT',interrupted);process.once('SIGTERM',terminated);t.after(()=>{process.off('SIGINT',interrupted);process.off('SIGTERM',terminated);});
-  const path=join(root,'main.sqlite'),{db}=await openStorage(path,runtimeMigrations);handles.add(db);db.close();assertStrictClosedMain(path);
+  const path=join(root,'main.sqlite');
+  await copySeededStorageTemplate(path,'runtime-closed-storage-16',async templatePath=>{
+    const buildRoot=mkdtempSync(join(homedir(),'.form-closed-storage-seed-'));chmodSync(buildRoot,0o700);
+    try{const workPath=join(buildRoot,'main.sqlite');const {db}=await openStorage(workPath,runtimeMigrations);db.close();copyFileSync(workPath,templatePath);chmodSync(templatePath,0o600);}
+    finally{rmSync(buildRoot,{recursive:true,force:true});}
+  });
+  assertStrictClosedMain(path);
   const directory=join(root,'authority');mkdirSync(directory,{mode:0o700});const lock=new AuthorityLock(directory,process.getuid!(),randomUUID());
   return {root,path,lock,expected:canonicalPath(path,lock.uid),digest:fileDigest(path,lock.uid),handles};
 }
 function deferred(){let resolve!:()=>void;const promise=new Promise<void>(done=>{resolve=done;});return {promise,resolve};}
 
 test('closed storage actual check and backup preserve exact16/FK, source and admission while leaving no snapshot',async t=>{
-  const d=await deployment(t);await provision(d);const runtime=await start(d);await runtime.server.close();const before=source(d.path);
+  const d=await provisionedRuntimeDeployment(t);const before=source(d.path);
   const admissionPath=join(d.configuration.authorityDirectory,'admission.json'),admissionBytes=readFileSync(admissionPath),witnessBytes=readFileSync(join(d.configuration.authorityDirectory,'currentness.json'));
   await operateClosedStorage({configuration:d.configuration,mainPath:d.path,expectedClosedDigest:before.digest,action:'check'});
   assert.deepEqual(source(d.path),before);assertStrictClosedMain(d.path);assert.equal(existsSync(join(d.configuration.authorityDirectory,'owner.lock')),false);
@@ -40,7 +48,7 @@ test('closed storage actual check and backup preserve exact16/FK, source and adm
 });
 
 test('closed storage no-overwrite backup failure preserves destination, closed source and unchanged admission with held lock',async t=>{
-  const d=await deployment(t);await provision(d);const runtime=await start(d);await runtime.server.close();const before=source(d.path),admission=readAdmission(d);
+  const d=await provisionedRuntimeDeployment(t);const before=source(d.path),admission=readAdmission(d);
   const destination=join(dirname(d.path),'backups','existing-sentinel.sqlite');writeFileSync(destination,'synthetic existing destination',{mode:0o600});const ino=lstatSync(destination,{bigint:true}).ino;
   await assert.rejects(()=>operateClosedStorage({configuration:d.configuration,mainPath:d.path,expectedClosedDigest:before.digest,action:'backup',destination}),error=>messages(error).includes('new absolute destination'));
   assert.equal(readFileSync(destination,'utf8'),'synthetic existing destination');assert.equal(lstatSync(destination,{bigint:true}).ino,ino);
@@ -85,7 +93,7 @@ test('awaited cooperative deadline expiration closes owned connection and remove
 });
 
 for(const damage of ['receipts','foreign-key'] as const)test(`actual closed storage retains exact ${damage} rejection on a damaged synthetic checkpoint`,async t=>{
-  const d=await deployment(t);await provision(d);const runtime=await start(d);await runtime.server.close();
+  const d=await provisionedRuntimeDeployment(t);
   const db=new Database(d.path,{fileMustExist:true});try{
     if(damage==='receipts')db.prepare('UPDATE form_migrations SET checksum=? WHERE version=13').run('a'.repeat(64));
     else {db.pragma('foreign_keys=OFF');db.prepare('INSERT INTO form_accounts VALUES(?,?,?)').run('synthetic-orphan','absent-synthetic-user',new Date().toISOString());}

@@ -2,111 +2,20 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { initializeAuthority, prepareAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
-import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
-import { ledgerSchemaDigest } from '../../src/runtime-modules/currentness.js';
-import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
-import { createServer } from '../../src/server.js';
-import { copySeededStorageTemplate } from '../template-db.js';
+import { prepareAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
+import { fileDigest } from '../../src/runtime-modules/files.js';
 import { populateCommunity } from './community-fixture.js';
-import { deployment, emails, origin, request, readAdmission, secret, start, users, type Deployment, type User } from './fixture.js';
+import { deployment, request, readAdmission, start, type Deployment, type User } from './fixture.js';
 import {disable} from './lifecycle-fixture.js';
-
-type PopulatedTemplate = {
-  root: string;
-  mainPath: string;
-  ledgerPath: string;
-  authorityId: string;
-  currentness: Record<string, unknown>;
-  admission: Record<string, unknown>;
-  users: readonly [User, User];
-  initialSchema7Bytes: Buffer;
-};
-
-let templatePromise: Promise<PopulatedTemplate> | undefined;
-
-function getPopulatedTemplate(): Promise<PopulatedTemplate> {
-  if (!templatePromise) {
-    templatePromise = (async () => {
-      const root = mkdtempSync(join(homedir(), '.form-runtime-restore-template-'));
-      chmodSync(root, 0o700);
-      const cleanupTemplate = () => rmSync(root, { recursive: true, force: true });
-      process.on('exit', cleanupTemplate);
-      try {
-        const mainPath = join(root, 'main.sqlite');
-        await copySeededStorageTemplate(mainPath, 'runtime-seed-7', async templatePath => {
-          const template = await createServer({ dbPath: templatePath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] } });
-          await template.close();
-        });
-        const initialSchema7Bytes = readFileSync(mainPath);
-        const authorityId = randomUUID();
-        const configuration: RuntimeModulesConfiguration = {
-          version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
-          authorityId, ownerUid: process.getuid!(), publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
-        };
-        initializeAuthority({
-          configuration, mainPath, expectedMainDigest: fileDigest(mainPath, configuration.ownerUid),
-          operationId: randomUUID(), expectedAbsence: true, expectedSchemaDigest: ledgerSchemaDigest,
-        });
-        const owner = new RuntimeOwner(configuration, mainPath);
-        const server = await createServer({ dbPath: mainPath, baseURL: origin, secret, registration: { mode: 'allowlist', emails: [...emails] }, runtimeOwner: owner });
-        let seededUsers: readonly [User, User];
-        try {
-          seededUsers = await users(server);
-        } finally {
-          await server.close();
-        }
-        const currentness = JSON.parse(readFileSync(join(configuration.authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>;
-        const admission = JSON.parse(readFileSync(join(configuration.authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>;
-        return {
-          root, mainPath, ledgerPath: join(configuration.authorityDirectory, 'ledger.sqlite'),
-          authorityId, currentness, admission, users: seededUsers, initialSchema7Bytes,
-        };
-      } catch (error) {
-        process.off('exit', cleanupTemplate);
-        cleanupTemplate();
-        throw error;
-      }
-    })();
-    templatePromise.catch(() => { templatePromise = undefined; });
-  }
-  return templatePromise;
-}
+import { hydrateSeededDeployment } from './seeded-template.js';
 
 async function clonedDeployment(t: TestContext): Promise<{ d: Deployment; users: readonly [User, User]; initialSchema7Bytes: Buffer }> {
-  const tpl = await getPopulatedTemplate();
   const d = await deployment(t);
-  const uid = d.configuration.ownerUid;
-  d.configuration.authorityId = tpl.authorityId;
-  copyFileSync(tpl.mainPath, d.path);
-  chmodSync(d.path, 0o600);
-  mkdirSync(d.configuration.authorityDirectory, { mode: 0o700 });
-  chmodSync(d.configuration.authorityDirectory, 0o700);
-  const ledgerPath = join(d.configuration.authorityDirectory, 'ledger.sqlite');
-  copyFileSync(tpl.ledgerPath, ledgerPath);
-  chmodSync(ledgerPath, 0o600);
-  const currentnessPath = join(d.configuration.authorityDirectory, 'currentness.json');
-  writeFileSync(currentnessPath, JSON.stringify({
-    ...tpl.currentness,
-    directory: canonicalPath(d.configuration.authorityDirectory, uid, true),
-    ledger: canonicalPath(ledgerPath, uid),
-  }), { mode: 0o600 });
-  chmodSync(currentnessPath, 0o600);
-  const admissionPath = join(d.configuration.authorityDirectory, 'admission.json');
-  writeFileSync(admissionPath, JSON.stringify({
-    ...tpl.admission,
-    mainPath: d.path,
-    main: canonicalPath(d.path, uid),
-  }), { mode: 0o600 });
-  chmodSync(admissionPath, 0o600);
-  const clonedUsers: readonly [User, User] = [
-    { token: tpl.users[0].token, actor: Object.freeze({ ...tpl.users[0].actor }) },
-    { token: tpl.users[1].token, actor: Object.freeze({ ...tpl.users[1].actor }) },
-  ];
-  return { d, users: clonedUsers, initialSchema7Bytes: tpl.initialSchema7Bytes };
+  const initialSchema7Bytes = readFileSync(d.path);
+  const seededUsers = await hydrateSeededDeployment(d);
+  return { d, users: seededUsers, initialSchema7Bytes };
 }
 
 test('main failure after committed ledger cannot remove disable; clean subsequent suppression replay reconciles',async t=>{

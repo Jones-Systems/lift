@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { DomainError } from '../../src/errors.js';
-import type { FormServer } from '../../src/server.js';
+import { createServer, type FormServer } from '../../src/server.js';
 import { lifecyclePolicy } from '../../src/lifecycle/service.js';
 import { issueLocalPurgeAuthority } from '../../src/lifecycle/purge-executor.js';
 import { prepareRelocatedAdmission, RuntimeOwner, type PrepareRelocatedAdmissionInput } from '../../src/runtime-modules/admission.js';
@@ -16,10 +17,80 @@ import { backupAndVerify, integrity } from '../../src/storage.js';
 import { feedbackOwnedTables } from '../../src/training-feedback/migration.js';
 import { progressComparisonOwnedTables } from '../../src/progress-comparison/migration.js';
 import { manualRetentionOwnedTables } from '../../src/body/manual-retention-migration.js';
-import { provision, login, request, password, readAdmission, type User, type Deployment } from './fixture.js';
+import { copySeededStorageTemplateWithState } from '../template-db.js';
+import { login, origin, request, password, readAdmission, secret, type User, type Deployment } from './fixture.js';
 import { usefulActivity } from './http-fixture.js';
 import { populateCommunity } from './community-fixture.js';
 import { drillEmails, withRestoreDrill } from './restore-drill-fixture.js';
+import { hydrateAuthorityFiles, hydrateProvisionedDeployment, type ProvisionedRuntimeState } from './seeded-template.js';
+
+type DrillSeededState = ProvisionedRuntimeState & {
+  users: readonly [User, User, User];
+};
+
+async function hydrateDrillDeployment(d: Deployment): Promise<readonly [User, User, User]> {
+  const state = await copySeededStorageTemplateWithState<DrillSeededState>(
+    d.path,
+    'runtime-modules-restore-drill-3users-16',
+    async templatePath => {
+      const buildRoot = mkdtempSync(join(homedir(), '.form-runtime-restore-drill-seed-'));
+      chmodSync(buildRoot, 0o700);
+      try {
+        mkdirSync(join(buildRoot, 'backups'), { mode: 0o700 });
+        const mainPath = join(buildRoot, 'main.sqlite');
+        copyFileSync(d.path, mainPath);
+        chmodSync(mainPath, 0o600);
+        const buildDeployment: Deployment = {
+          root: buildRoot,
+          path: mainPath,
+          configuration: { ...d.configuration, authorityDirectory: join(buildRoot, 'authority') },
+          close: () => {},
+        };
+        await hydrateProvisionedDeployment(buildDeployment);
+        const owner = new RuntimeOwner(buildDeployment.configuration, mainPath);
+        const server = await createServer({
+          dbPath: mainPath,
+          baseURL: origin,
+          secret,
+          registration: { mode: 'allowlist', emails: [...drillEmails] },
+          runtimeOwner: owner,
+        });
+        let seeded: [User, User, User];
+        try {
+          const a = await login(server, drillEmails[0], true);
+          const b = await login(server, drillEmails[1], true);
+          const c = await login(server, drillEmails[2], true);
+          for (const user of [a, b, c]) {
+            const profile = await (await request(server, '/v1/me/profile', user)).json() as { revision: number };
+            assert.equal((await request(server, '/v1/me/profile', user, 'PATCH', { expectedRevision: profile.revision, age: 30 })).status, 200);
+          }
+          seeded = [a, b, c];
+        } finally {
+          await server.close();
+        }
+        copyFileSync(mainPath, templatePath);
+        chmodSync(templatePath, 0o600);
+        const authorityDirectory = buildDeployment.configuration.authorityDirectory;
+        return {
+          users: seeded,
+          authorityId: buildDeployment.configuration.authorityId,
+          ledgerBase64: readFileSync(join(authorityDirectory, 'ledger.sqlite')).toString('base64'),
+          admission: JSON.parse(readFileSync(join(authorityDirectory, 'admission.json'), 'utf8')) as Record<string, unknown>,
+          witness: JSON.parse(readFileSync(join(authorityDirectory, 'currentness.json'), 'utf8')) as Record<string, unknown>,
+        };
+      } finally {
+        rmSync(buildRoot, { recursive: true, force: true });
+      }
+    },
+  );
+  hydrateAuthorityFiles(d, state);
+  const [a, b, c] = state.users;
+  return [
+    { token: a.token, actor: Object.freeze({ ...a.actor }) },
+    { token: b.token, actor: Object.freeze({ ...b.actor }) },
+    { token: c.token, actor: Object.freeze({ ...c.actor }) },
+  ] as const;
+}
 
 const code = (expected: string) => (error: unknown) => error instanceof DomainError && error.code === expected;
 const residuals = {
@@ -86,14 +157,8 @@ async function plan(server: FormServer, user: User, name: string) {
 
 test('Tier R16 joined restore keeps later disablements, holds missing intent and executes retained intent with exact residuals', async t => {
   await withRestoreDrill(t, async f => {
-    await provision(f.d);
+    const [a, b, c] = await hydrateDrillDeployment(f.d);
     const first = await f.runtime();
-    const a = await login(first.server, drillEmails[0], true), b = await login(first.server, drillEmails[1], true),
-      c = await login(first.server, drillEmails[2], true);
-    for (const user of [a, b, c]) {
-      const profile = await (await request(first.server, '/v1/me/profile', user)).json() as { revision: number };
-      assert.equal((await request(first.server, '/v1/me/profile', user, 'PATCH', { expectedRevision: profile.revision, age: 30 })).status, 200);
-    }
     const aPlan = await plan(first.server, a, 'A before snapshot'), bPlan = await plan(first.server, b, 'B before snapshot');
     await usefulActivity(first.server, a); await usefulActivity(first.server, c);
     const community = await populateCommunity(first.server, a, b);
@@ -177,9 +242,7 @@ test('Tier R16 joined restore keeps later disablements, holds missing intent and
 for (const faultKind of ['interrupted', 'moving-authority'] as const)
   test(`Tier R16 ${faultKind} barrier cannot serve or publish running admission`, async t => {
     await withRestoreDrill(t, async f => {
-      await provision(f.d);
-      const initial = await f.runtime(), a = await login(initial.server, drillEmails[0], true);
-      await initial.server.close();
+      const [a] = await hydrateDrillDeployment(f.d);
       mkdirSync(join(f.d.root, 'backups', 'drill-test'), { mode: 0o700 });
       const backup = join(f.d.root, 'backups', 'drill-test', 'fault.sqlite');
       await operateClosedStorage({ configuration: f.d.configuration, mainPath: f.d.path,
@@ -209,8 +272,7 @@ for (const faultKind of ['interrupted', 'moving-authority'] as const)
 
 test('Tier S23 qualifies source adapters and rejects its genuine backup at the runtime16 boundary', async t => {
   await withRestoreDrill(t, async f => {
-    await provision(f.d);
-    const runtime = await f.runtime(); await runtime.server.close();
+    await hydrateProvisionedDeployment(f.d);
     const source = await f.source23(), a = await login(source, drillEmails[0], true), b = await login(source, drillEmails[1], true);
     const versions = source.db.prepare('SELECT version FROM form_migrations ORDER BY version').all() as { version: number }[];
     assert.deepEqual(versions.map(row => row.version), Array.from({ length: 23 }, (_, i) => i + 1));
