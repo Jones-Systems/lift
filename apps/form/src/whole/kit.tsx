@@ -87,7 +87,7 @@ export function SheetBody({ children, footer, testID }: { children: ReactNode; f
     {footer ? <View style={[styles.sheetFooter, { paddingBottom: bottom + space.s12 }]}>{footer}</View> : null}</>;
 }
 export function Section({ title, action, onAction, children, testID }: { title?: string; action?: string; onAction?: () => void; children: ReactNode; testID?: string }) {
-  const styles = useStyles(), { scale, width } = useLook(), full = !!title && !!action && wordsWide(title, scale, 12) + wordsWide(action, scale) + space.s24 * 2 > width - size.gutter * 2;
+  const styles = useStyles(), { scale, width } = useLook(), full = !!title && !!action && wordsWide(title, scale, 12) + wordsWide(action, scale) + space.s32 * 2 > width - size.gutter * 2;
   return <View testID={testID} style={styles.section}>
     {title ? <View style={[styles.sectionHead, full && styles.sectionHeadTall]}><Txt role="sectionTitle" accessibilityRole="header" style={full ? undefined : styles.grow}>{title}</Txt>{action ? <Button kind="plain" small label={action} onPress={onAction} /> : null}</View> : null}
     {children}
