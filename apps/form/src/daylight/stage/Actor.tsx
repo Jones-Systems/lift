@@ -9,7 +9,7 @@ import { Mover } from '../../movements/figure/Mover';
 import { makeStyles, useLook } from '../../whole/look';
 import { STANDS, seenAt, sameSpot } from './joints';
 import type { Scene } from './scene';
-import { sizes } from './tokens';
+import { k, sizes } from './tokens';
 
 /** Just past the very start. Once someone has settled, the web must not go back to its still picture: it would stay behind them. */
 const START = 0.03;
@@ -35,8 +35,8 @@ export function useWarm(to: number, calm: boolean) {
 }
 /** Rings on the person, drawn in the person's own picture so they move, grow and turn with them. */
 export function Rings({ marks, w, h, turn, scale }: { marks: NonNullable<Scene['marks']>; w: number; h: number; turn: Turn; /** How large the person stands, so a ring keeps its size. */ scale: number }) {
-  const styles = useStyles(), [angle, setAngle] = useState(turn.value);
+  const styles = useStyles(), { short } = useLook(), [angle, setAngle] = useState(turn.value);
   useEffect(() => { const moved = () => setAngle(turn.value); moved(); turn.watch.add(moved); return () => { turn.watch.delete(moved); }; }, [turn]);
-  return <>{seenAt(w, h, angle, marks).map((x) => { const on = marks.some((m) => m.on && sameSpot(m, x)); return <View key={`${x.place}-${x.side}`} testID={`ring-${x.side ? `${x.side}-` : ''}${x.place}`} style={[styles.ring, on && styles.on, { left: x.x, top: x.y, transform: [{ scale: 1 / scale }] }]}><View style={styles.core} /></View>; })}</>;
+  return <>{seenAt(w, h, angle, marks).map((x) => { const on = marks.some((m) => m.on && sameSpot(m, x)); return <View key={`${x.place}-${x.side}`} testID={`ring-${x.side ? `${x.side}-` : ''}${x.place}`} style={[styles.ring, on && styles.on, { left: x.x, top: x.y, transform: [{ scale: (short ? k.ringShort : 1) / scale }] }]}><View style={styles.core} /></View>; })}</>;
 }
 const useStyles = makeStyles(({ c }) => ({ ring: { position: 'absolute', ...sizes.ring, alignItems: 'center', justifyContent: 'center', borderColor: c.care }, on: { ...sizes.ringOn }, core: { ...sizes.ringCore, backgroundColor: c.care, borderColor: c.panel } }));

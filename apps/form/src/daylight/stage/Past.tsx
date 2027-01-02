@@ -36,7 +36,7 @@ export function History({ p }: { p: Params }) {
 /** Which movement the line, or past workouts, should be about. */
 export function ChooseMovement({ p }: { p: Params }) {
   const { s, back } = useForm(), [kept, keep] = useLearn(), { stars, rest } = doneMovements(s), list = [...stars, ...rest], key = p.for === 'history' ? 'past' as const : 'only' as const, [on, setOn] = useState<string | null>(kept[key] ?? list[0] ?? null), use = (id?: string) => { back(); keep({ [key]: id }); };
-  return <Board testID="choose-movement" start="half" title="Which movement?" scene={on ? { id: on, title: nameOf(on), line: sayStory(s, on) } : NONE} foot={<Buttons><Button fill kind="quiet" testID="only-all" label="All of them" onPress={() => use()} /><Button fill testID="only-this" disabled={!on} label="Just this one" spoken={on ? `Only ${nameOf(on)}` : undefined} onPress={() => on && use(on)} /></Buttons>}>{list.length ? <Cast testID="only" label="Movements you have done" ids={list} at={on} onPick={setOn} /> : <Txt tone="soft">Nothing logged yet.</Txt>}</Board>;
+  return <Board testID="choose-movement" start="half" title="Which movement?" scene={on ? { id: on, title: nameOf(on), line: sayStory(s, on) } : NONE} foot={<Button testID="only-this" disabled={!on} label="Just this one" spoken={on ? `Only ${nameOf(on)}` : undefined} onPress={() => on && use(on)} />} also={<Button kind="quiet" testID="only-all" label="All of them" onPress={() => use()} />}>{list.length ? <Cast testID="only" label="Movements you have done" ids={list} at={on} onPick={setOn} /> : <Txt tone="soft">Nothing logged yet.</Txt>}</Board>;
 }
 
 /** Everything someone has done, favorites first and in their own order. */

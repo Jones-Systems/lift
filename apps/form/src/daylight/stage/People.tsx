@@ -105,7 +105,7 @@ export function Manage({ p }: { p: Params }) {
 const REASONS = ['Advice that could hurt someone', 'Unkind or rude', 'Selling something', 'Something else'];
 function Report({ title, scene, onSend, onBack }: { title: string; scene: Scene; onSend: () => void; onBack: () => void }) {
   const [at, setAt] = useState(-1);
-  return <Board testID="report-why" start="half" levels={['half', 'full']} title={title} scene={scene} foot={<Buttons><Button fill kind="quiet" testID="report-back" label="Back" onPress={onBack} /><Button fill testID="report-send" label="Send" disabled={at < 0} onPress={onSend} /></Buttons>}>
+  return <Board testID="report-why" start="half" levels={['half', 'full']} title={title} scene={scene} foot={<Button testID="report-send" label="Send" disabled={at < 0} onPress={onSend} />} also={<Button kind="quiet" testID="report-back" label="Back" onPress={onBack} />}>
     <Choices label="Reason">{REASONS.map((x, i) => <Choice key={x} testID={`reason-${i}`} title={x} on={at === i} onPress={() => setAt(i)} />)}</Choices><Txt role="meta" tone="soft">A person at Form reads it. They aren’t told who sent it. If someone is in danger, call 911 first.</Txt></Board>;
 }
 const useBlock = () => { const { back } = useForm(), [kept, keep] = usePeople(); return (name: string) => { back(); keep({ blocked: [...kept.blocked, name] }, `${name} is blocked. They aren’t told.`); }; };

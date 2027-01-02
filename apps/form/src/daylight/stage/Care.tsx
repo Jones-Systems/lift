@@ -163,7 +163,7 @@ function Ask({ p }: { p: Params }) {
   // What the lighter day looks like is done on the stage while someone decides.
   const first = chosen === 'light' && lighter ? lighter.moves[0] : null;
   return <Board testID="unwell" start="half" title="What feels right?" scene={first ? { id: first.id, title: `${lighter!.minutes} minutes`, line: `${nameOf(first.id)}, ${sayMove(first, s.profile.units)}` } : { ...SIT, title: chosen === 'move' ? longDay(next) : chosen === 'end' ? 'That’s enough' : 'Rest up', line: ways.find(([x]) => x === chosen)?.[2] }}
-    foot={<Buttons><Button kind="quiet" fill={!roomy} label="Back" testID="unwell-back" onPress={() => setStep(0)} /><Button fill testID="unwell-do" label={label[chosen]} onPress={act} /></Buttons>}>
+    foot={<Button testID="unwell-do" label={label[chosen]} onPress={act} />} also={<Button kind="quiet" label="Back" testID="unwell-back" onPress={() => setStep(0)} />}>
     {fever ? <Steps tone="stop" of={signById('fever')!.steps} /> : null}<Choices label="What feels right">{ways.map(([id, name, sub]) => <Choice key={id} testID={`way-${id}`} title={name} sub={sub} on={chosen === id} onPress={() => setWay(id)} />)}</Choices>{help}
   </Board>;
 }
@@ -174,7 +174,7 @@ function Return() {
   const paces: { id: Pace; label: string }[] = [{ id: 'easier', label: 'Extra easy' }, { id: 'easy', label: 'Easy' }, ...(ill ? [] : [{ id: 'same' as Pace, label: 'As before' }])];
   return <Board testID="come-back" start="half" title="Ready to come back?" line={away ? `${daysBetween(away.since, TODAY) ? `Resting since ${longDay(away.since)}.` : 'Your break started today.'} No hurry.` : `${plural(off, 'day')} since your last workout. That’s fine.`}
     scene={m ? { id: m.id, title: nameOf(m.id), line: sayMove(m, s.profile.units) } : { ...STAND, title: 'Good to see you' }} acts={{ walk }}
-    foot={<Buttons>{away && !roomy ? <Button fill kind="quiet" testID="stay-away" label="Not yet" onPress={back} /> : null}<Button fill testID="come-back-do" label={one ? `Start ${day === '0' ? 'today' : longDay(date)}` : 'I’m back'} onPress={() => { back(); home('today'); change('Welcome back. Your plan is on again.', (f) => comeBack(f, date, pace, off)); }} /></Buttons>}>
+    foot={<Button testID="come-back-do" label={one ? `Start ${day === '0' ? 'today' : longDay(date)}` : 'I’m back'} onPress={() => { back(); home('today'); change('Welcome back. Your plan is on again.', (f) => comeBack(f, date, pace, off)); }} />} also={away ? <Button kind="quiet" testID="stay-away" label="Not yet" onPress={back} /> : null}>
     {away?.why === 'fever' ? <Note kind="care" icon="shield-check">Wait until the fever is gone. Give it a full day without one before you train.</Note> : null}
     {one ? <><Part title="When?"><Words label="First day back" testID="back-day" options={[{ id: '0', label: 'Today' }, { id: '1', label: dayWord(1) }, { id: '2', label: dayWord(2) }]} value={day} onChange={setDay} /></Part>
       <Part title="How gently?"><Words label="How gently" testID="pace" options={paces} value={pace} onChange={setPace} /><Txt tone="soft">{n ? `${n === 1 ? 'The first workout is' : `The first ${['', 'one', 'two', 'three', 'four'][n]} are`} lighter, with fewer sets. Then your usual weights return.` : 'Your usual weights and sets, from the start.'}</Txt></Part>

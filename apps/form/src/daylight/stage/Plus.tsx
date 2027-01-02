@@ -54,7 +54,7 @@ export function ChangePlan(_: { p: Params }) {
 }
 export function CancelPlan(_: { p: Params }) {
   const { back } = useForm(), [{ plus }, keep] = useAccount(), trial = plus.kind === 'trial';
-  return <Board testID="cancel-plan" start="half" title="Cancel Plus?" scene={{ id: 'goblet-squat', title: 'You keep everything', line: 'Your plan, every workout, your groups' }} foot={<Buttons><Button fill kind="quiet" testID="cancel-no" label="Keep Plus" onPress={back} /><Button fill kind="stop" testID="cancel-yes" label="Cancel Plus" onPress={() => { back(); keep({ plus: { ...plus, kind: 'ending' } }, 'Cancelled. You won’t be charged again.'); }} /></Buttons>}>
+  return <Board testID="cancel-plan" start="half" title="Cancel Plus?" scene={{ id: 'goblet-squat', title: 'You keep everything', line: 'Your plan, every workout, your groups' }} foot={<Button kind="stop" testID="cancel-yes" label="Cancel Plus" onPress={() => { back(); keep({ plus: { ...plus, kind: 'ending' } }, 'Cancelled. You won’t be charged again.'); }} />} also={<Button kind="quiet" testID="cancel-no" label="Keep Plus" onPress={back} />}>
     <Dates list={[{ when: 'Today', what: 'Nothing changes. You won’t be charged again.', now: true }, { when: sayOn(plus.date), what: `${trial ? 'The free week ends' : 'Plus ends'}. You set your own weights again, and Coach answers ${FREE_QUESTIONS} questions a month.` }]} /></Board>;
 }
 export function Restore(_: { p: Params }) {

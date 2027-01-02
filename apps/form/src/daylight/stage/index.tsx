@@ -12,6 +12,7 @@ import { BodyWeek } from './Body';
 import { BodyHub, Sore, SpotPage, Unwell } from './Care';
 import { Change, Pause } from './Change';
 import { Finish } from './Finish';
+import { First } from './First';
 import { Frame as Stage } from './Frame';
 import { CheckIn, CheckInLater, Clip, Felt1, Goal, Goals, OwnGoal, SortGoals } from './Goals';
 import { BodyWeight, Health, Reads, Weigh } from './Health';
@@ -52,4 +53,4 @@ const screens: Screens = {
   ...wear({ settings: Settings, 'today-parts': TodayParts, permissions: Permissions, 'ask-camera': AskCamera, 'ask-mic': AskMic, 'ask-health': AskHealth, 'ask-alerts': AskAlerts, help: Help, trouble: Trouble, 'tell-us': TellUs, waiting: Waiting, 'old-version': OldVersion, broken: Broken }),
 };
 const own = new Set(Object.keys(screens)), Frame = () => <Stage own={own} />;
-export const stage: Version = { name: 'On the mat', line: 'One person fills the screen and acts out whatever you look at, with everything else on a panel you pull up.', Frame, screens, standIns: [] };
+export const stage: Version = { name: 'On the mat', line: 'One person fills the screen and acts out whatever you look at, with everything else on a panel you pull up.', Frame, screens, First, standIns: [] };

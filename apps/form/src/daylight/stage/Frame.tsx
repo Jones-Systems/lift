@@ -29,6 +29,8 @@ import { k, sizes, turnTo } from './tokens';
 const TOP = L.viewport.safeTop, BOTTOM = L.viewport.safeBottom, TABS: TabId[] = PLACES.map((p) => p.id), FREE = { touchAction: 'none' } as unknown as ViewStyle, DOWN = { touchAction: 'pan-y' } as unknown as ViewStyle, /** Dragging with a mouse moves things. It never marks words. */ HELD = { userSelect: 'none' } as unknown as ViewStyle;
 /** The short name of a screen, for the way back to it. */
 const wordFor = (route: Route) => PLACES.find((p) => p.id === route.name)?.word ?? (route.p.id && route.name === 'movement' ? nameOf(route.p.id) : screens[route.name]?.title ?? 'Back');
+/** The web draws a person a moment after they are asked for. Anywhere else they are there at once. */
+const drawn = (node: unknown) => { const canvas = (node as { querySelector?: (what: string) => HTMLCanvasElement | null } | null)?.querySelector?.('canvas'); return !canvas || canvas.style.opacity === '1'; };
 const clamp = (n: number, least: number, most: number) => Math.max(least, Math.min(most, n));
 
 /** The first launch stands on the same stage, with its own edge, its own round button, and one board at a time. */
@@ -51,7 +53,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
   const top = TOP + k.strip, full = H - top, low = clamp(now?.low || 300, 140, full - k.lowMost), half = clamp(Math.max(Math.round(H * k.half), low + (short ? k.stepShort : k.step)), low + 40, full - 40), heights = useMemo(() => ({ low, half, full }), [low, half, full]), target = heights[level];
 
   /* ---------------- the panel ---------------- */
-  const [h] = useState(() => new Animated.Value(target)), height = useRef(target), [sway] = useState(() => new Animated.Value(0)), [slide] = useState(() => new Animated.Value(0)), from = useRef(1);
+  const [h] = useState(() => new Animated.Value(target)), height = useRef(target), [sway] = useState(() => new Animated.Value(0)), from = useRef(1);
   useEffect(() => { const id = h.addListener(({ value }) => { height.current = value; }); return () => h.removeListener(id); }, [h]);
   const settle = useCallback((to: number) => Animated.timing(h, { toValue: to, duration: calm ? 1 : k.moves, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(), [calm, h]);
   // The first height is where it starts, not somewhere it travels from.
@@ -66,38 +68,42 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
   };
 
   /* ---------------- the person ---------------- */
-  const body = useTurn(calm), { turn, face, stop } = body, pick = useRef<((x: number, y: number) => import('../../movements/contract').Muscle | null) | null>(null), [say, setSay] = useState({ w: 0, h: 0 }), [head, setHead] = useState(0), BOX = Math.round(H * 0.6), BW = Math.round(W * k.wide), wanted = scene?.pose === 'stands' ? STANDS : scene?.id ?? STANDS;
-  // Who is on the stage. When someone else is wanted, they walk off first and the next one walks on.
-  const [cast, setCast] = useState(wanted), leaving = useRef(scene); if (scene && cast === wanted) leaving.current = scene; const acting = cast === wanted ? scene : leaving.current, id = cast;
-  const bar = opening ? (scene?.brand ? 'brand' : null) : live && covered && route.name === 'workout' ? 'pause' : live && !covered ? 'return' : scene?.brand && !short && !roomy ? 'brand' : null, sayTop = TOP + (bar ? k.strip - 2 : space.s4), sayWide = W - size.gutter - (bar ? size.gutter : k.right);
+  const turns = [useTurn(calm), useTurn(calm)] as const, pick = useRef<((x: number, y: number) => import('../../movements/contract').Muscle | null) | null>(null), spare = useRef<typeof pick.current>(null), [say, setSay] = useState({ w: 0, h: 0 }), [head, setHead] = useState(0), BOX = Math.round(H * 0.6), BW = Math.round(W * k.wide), wanted = scene?.pose === 'stands' ? STANDS : scene?.id ?? STANDS;
+  // Who is on the stage. When someone else is wanted, they get ready at the side first. Then one walks off as the other walks on,
+  // so there is always someone there.
+  const [wings, setWings] = useState<readonly [string | null, string | null]>([wanted, null]), [on, setOn] = useState<0 | 1>(0), other = on === 0 ? 1 : 0, cast = wings[on] ?? wanted, [light] = useState(() => [new Animated.Value(1), new Animated.Value(0)] as const), [slides] = useState(() => [new Animated.Value(0), new Animated.Value(0)] as const), spots = useRef<(View | null)[]>([null, null]), slide = slides[on], shown = light[on], body = turns[on], { turn, face, stop } = body, leaving = useRef(scene); if (scene && cast === wanted) leaving.current = scene; const acting = cast === wanted ? scene : leaving.current;
+  const bar = opening ? (scene?.brand && !(short && roomy) ? 'brand' : null) : live && covered && route.name === 'workout' ? 'pause' : live && !covered ? 'return' : scene?.brand && !short && !roomy ? 'brand' : null, sayTop = TOP + (bar ? k.strip - 2 : space.s4), sayWide = W - size.gutter - (bar ? size.gutter : k.right);
   const one = scene?.near && cast === wanted ? scene.marks?.find((m) => m.on) : undefined, near = one ? JSON.stringify({ place: one.place, side: one.side, face: scene?.face ?? turnTo.front }) : null;
-  const places = useMemo(() => {
+  const placesOf = useCallback((id: string, near: string | null) => {
     const box = boundsOf(id, BW, BOX), at = (l: Level): Spot => l === 'full' ? centerIn(box, BW, BOX, { left: size.gutter, top: top + k.edge, side: k.mini })
       : standIn(box, BW, BOX, { left: k.side, right: W - k.side, ceiling: sayTop + (l === 'half' ? head * k.say.half : say.h) + k.air, floor: H - heights[l] - k.air });
     const mark = near ? (JSON.parse(near) as Where & { face: number }) : null, seen = mark ? seenAt(BW, BOX, mark.face, [mark]) : []; if (!seen.length) return { low: at('low'), half: at('half'), full: at('full') };
     // Close to one place: it stands right of the middle, where the words are not.
     const aim = { x: seen.reduce((n, m) => n + m.x, 0) / seen.length, y: seen.reduce((n, m) => n + m.y, 0) / seen.length }, by = (l: Level) => closeTo(aim, BW, BOX, { x: W * k.nearX, y: (sayTop + H - heights[l]) / 2 + k.air * 2 }, k.near);
     return { low: by('low'), half: by('half'), full: at('full') };
-  }, [BOX, BW, H, W, head, heights, id, near, say.h, sayTop, top]);
-  const follow = (read: (spot: Spot) => number) => h.interpolate({ inputRange: [low, half, full], outputRange: [read(places.low), read(places.half), read(places.full)], extrapolate: 'clamp' });
+  }, [BOX, BW, H, W, head, heights, say.h, sayTop, top]);
+  const places = useMemo(() => placesOf(cast, near), [cast, near, placesOf]), coming = wings[other], placesThen = useMemo(() => (coming ? placesOf(coming, null) : places), [coming, places, placesOf]);
+  const follow = (at: typeof places, read: (spot: Spot) => number) => h.interpolate({ inputRange: [low, half, full], outputRange: [read(at.low), read(at.half), read(at.full)], extrapolate: 'clamp' });
   const up = useMemo(() => h.interpolate({ inputRange: [half, full], outputRange: [0, 1], extrapolate: 'clamp' }), [full, h, half]);
   const open = useMemo(() => h.interpolate({ inputRange: [low + 8, low + 72], outputRange: [0, 1], extrapolate: 'clamp' }), [h, low]);
-  const [shown] = useState(() => new Animated.Value(1)), gone = useRef(false), facing = scene?.face;
+  const gone = useRef(false), facing = scene?.face;
   useEffect(() => {
-    if (cast === wanted) return undefined; const way = from.current, off = gone.current; gone.current = false;
-    const out = Animated.parallel([Animated.timing(shown, { toValue: 0, duration: off ? 1 : k.off, useNativeDriver: false }), Animated.timing(slide, { toValue: calm ? 0 : -way * W * k.aside, duration: off ? 1 : k.off, easing: Easing.in(Easing.quad), useNativeDriver: false })]);
-    out.start(({ finished }) => { if (!finished) return; turn.set(facing ?? 0); slide.setValue(calm ? 0 : way * W * k.aside); setCast(wanted); }); return () => out.stop();
+    const put = (at: 0 | 1, id: string | null) => setWings((was) => (was[at] === id ? was : at === 0 ? [id, was[1]] : [was[0], id]));
+    // Nobody has stood here yet: the first one is simply there.
+    if (!leaving.current) { if (facing !== undefined) turn.set(facing); put(on, wanted); return undefined; }
+    const goes = Animated.timing(light[on], { toValue: 0, duration: k.off, useNativeDriver: false }), stays = Animated.parallel([Animated.timing(light[on], { toValue: 1, duration: k.off, useNativeDriver: false }), Animated.timing(slides[on], { toValue: 0, duration: calm ? 1 : k.off, useNativeDriver: false })]);
+    if (cast === wanted) { if (wings[other]) { put(other, null); stays.start(); } return undefined; }
+    const way = from.current, off = gone.current, since = Date.now(); gone.current = false; turns[other].turn.set(facing ?? 0); light[other].setValue(0); slides[other].setValue(calm ? 0 : way * W * k.aside); put(other, wanted);
+    const swap = Animated.parallel([goes, Animated.timing(slides[on], { toValue: calm ? 0 : -way * W * (off ? k.away : k.aside), duration: calm ? 1 : k.off, easing: Easing.in(Easing.quad), useNativeDriver: false }), Animated.timing(light[other], { toValue: 1, duration: k.on, useNativeDriver: false }), Animated.timing(slides[other], { toValue: 0, duration: calm ? 1 : k.on, easing: Easing.out(Easing.cubic), useNativeDriver: false })]);
+    // The next one is drawn before the change begins, however long that takes on a slow phone, within reason.
+    const timer = setInterval(() => { if (Date.now() - since < k.ready || (!drawn(spots.current[other]) && Date.now() - since < k.readyMost)) return; clearInterval(timer); swap.start(({ finished }) => { if (!finished) return; setOn(other); slides[on].setValue(0); setWings(other === 0 ? [wanted, null] : [null, wanted]); }); }, 40);
+    return () => { clearInterval(timer); swap.stop(); };
   }, [calm, cast, W, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; if (facing !== undefined) turn.set(facing); return undefined; }
-    const on = Animated.parallel([Animated.timing(shown, { toValue: 1, duration: k.on, useNativeDriver: false }), Animated.timing(slide, { toValue: 0, duration: calm ? 1 : k.on, easing: Easing.out(Easing.cubic), useNativeDriver: false })]); on.start(); return () => on.stop();
-  }, [cast]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (facing !== undefined && cast === wanted) face(facing); }, [cast, face, facing, wanted]);
   const walk = (by: 1 | -1) => { from.current = by; acts.current[seat]?.walk?.(by); };
 
   /* ---------------- fingers ---------------- */
-  const latest = { step, walk, settle, heights, levels, level, slot, seat, calm, W }, ref = useRef(latest), dragged = useRef(false); ref.current = latest;
+  const latest = { step, walk, settle, heights, levels, level, slot, seat, calm, W, turn, slide, stop }, ref = useRef(latest), dragged = useRef(false); ref.current = latest;
   // A browser still sends a click where a mouse lets go. After a drag it means nothing.
   useEffect(() => { if (typeof document === 'undefined' || !document.addEventListener) return undefined; const quiet = (e: MouseEvent) => { if (!dragged.current) return; dragged.current = false; e.stopPropagation(); e.preventDefault(); }; document.addEventListener('click', quiet, true); return () => document.removeEventListener('click', quiet, true); }, []);
   const pans = useMemo(() => {
@@ -113,21 +119,21 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
         }
         const enough = Math.abs(g.dx) > k.swipe || Math.abs(g.vx) > k.flick, by = g.dx < 0 ? 1 : -1;
         if (where !== 'stage') { if (enough) r.step(by); else Animated.timing(sway, { toValue: 0, duration: k.quick, useNativeDriver: false }).start(); return; }
-        if (!acts.current[r.seat]?.walk) { acts.current[r.seat]?.turned?.(turn.value); return; }
-        Animated.timing(slide, { toValue: enough && !r.calm ? -by * r.W * k.away : 0, duration: k.quick, useNativeDriver: false }).start(() => { if (enough) { gone.current = true; r.walk(by); } });
+        if (!acts.current[r.seat]?.walk) { acts.current[r.seat]?.turned?.(r.turn.value); return; }
+        Animated.timing(r.slide, { toValue: enough && !r.calm ? -by * r.W * k.away : 0, duration: k.quick, useNativeDriver: false }).start(() => { if (enough) { gone.current = true; r.walk(by); } });
       };
       return PanResponder.create({
         onMoveShouldSetPanResponder: wants, onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (_, g) => { dragged.current = true; start = height.current; last = g.dx; if (axis === 'y') h.stopAnimation(); else if (where === 'stage') stop(); },
+        onPanResponderGrant: (_, g) => { dragged.current = true; start = height.current; last = g.dx; if (axis === 'y') h.stopAnimation(); else if (where === 'stage') ref.current.stop(); },
         onPanResponderMove: (_, g) => {
           const r = ref.current; if (axis === 'y') { const list = r.levels.map((l) => r.heights[l]); h.setValue(clamp(start - g.dy, Math.min(...list), Math.max(...list))); return; }
-          if (where !== 'stage') sway.setValue(r.calm ? 0 : g.dx * 0.3); else if (acts.current[r.seat]?.walk) slide.setValue(r.calm ? 0 : g.dx * 0.8); else { turn.set(turn.value + (g.dx - last) * 0.75); last = g.dx; }
+          if (where !== 'stage') sway.setValue(r.calm ? 0 : g.dx * 0.3); else if (acts.current[r.seat]?.walk) r.slide.setValue(r.calm ? 0 : g.dx * 0.8); else { r.turn.set(r.turn.value + (g.dx - last) * 0.75); last = g.dx; }
         },
         onPanResponderRelease: release, onPanResponderTerminate: release,
       }).panHandlers;
     };
     return { edge: make('edge'), panel: make('panel'), stage: make('stage') };
-  }, [h, slide, stop, sway, turn]);
+  }, [h, sway]);
   const stage = useMemo(() => ({ post, grip: { ...pans.edge }, up, open }), [open, pans.edge, post, up]);
   const touched = (e: Parameters<typeof spotOf>[0]) => {
     const a = acts.current[seat]; if (!a?.pick && !a?.point) { a?.tap?.(); return; }
@@ -144,7 +150,7 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
     <View {...pans.stage} style={[styles.fill, FREE]}><Pressable testID="stage" accessible={!!acts.current[seat]?.tap} accessibilityRole={acts.current[seat]?.tap ? 'button' : undefined} accessibilityLabel={acts.current[seat]?.tapLabel} onPress={touched} style={styles.fill} /></View>
     {scene ? <Animated.View pointerEvents="none" onLayout={(e) => { const { width: w, height: n } = e.nativeEvent.layout; setSay((old) => (Math.abs(old.h - n) < 1 && old.w === w ? old : { w, h: n })); }} accessibilityLiveRegion="polite" testID="stage-words"
       style={[styles.say, near ? styles.over : null, { top: sayTop, width: sayWide, opacity: bar ? up.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }) : 1, transform: [{ translateX: sayX }, { translateY: sayY }, { scale: sayScale }] }]}>
-      <Txt role={scene.number ? (short || roomy ? 'pageTitle' : 'stat') : short || roomy ? 'sectionTitle' : 'pageTitle'} digits={scene.number} numberOfLines={2} testID="stage-title" onLayout={(e) => { const n = e.nativeEvent.layout.height; if (n) setHead(n); }}>{scene.title}</Txt>
+      <Txt role={scene.number ? (short || roomy ? 'pageTitle' : 'stat') : short || roomy ? 'sectionTitle' : 'pageTitle'} digits={scene.number} numberOfLines={2} maxFontSizeMultiplier={short ? k.titleMost : undefined} testID="stage-title" onLayout={(e) => { const n = e.nativeEvent.layout.height; if (n) setHead(n); }}>{scene.title}</Txt>
       {scene.line && !(roomy && short) ? <Animated.View style={{ opacity: h.interpolate({ inputRange: [low, low + (half - low) * 0.6], outputRange: [1, 0], extrapolate: 'clamp' }) }}><Txt role={short ? 'meta' : 'body'} tone="soft" numberOfLines={2}>{scene.line}</Txt></Animated.View> : null}
     </Animated.View> : null}
 
@@ -165,9 +171,9 @@ export function Frame({ own, opening }: { /** This version's screens: they stand
       </Animated.View>
     </StageContext.Provider>
 
-    {scene ? <Animated.View pointerEvents="none" style={[styles.clip, { height: near ? Animated.subtract(H, h) : H }]}><Animated.View style={[styles.actor, { width: BW, height: BOX, opacity: !mine || (level === 'full' && !now?.square) ? up.interpolate({ inputRange: [0, 0.4], outputRange: [1, 0], extrapolate: 'clamp' }) : shown, transform: [{ translateX: Animated.add(follow((p) => p.x), slide) }, { translateY: follow((p) => p.y) }, { scale: follow((p) => p.scale) }] }]}>
-      <Actor scene={acting ?? scene} w={BW} h={BOX} turn={turn} pick={pick} playing={live?.pausedAt == null || !covered} />
-      {scene.marks?.length && cast === STANDS && level !== 'full' ? <Rings marks={scene.marks} w={BW} h={BOX} turn={turn} scale={places[level].scale} /> : null}</Animated.View></Animated.View> : null}
+    {scene ? <Animated.View pointerEvents="none" style={[styles.clip, { height: near ? Animated.subtract(H, h) : H }]}>{([0, 1] as const).map((i) => { const who = i === on ? cast : wings[i], at = i === on ? places : placesThen, hides = !mine || (level === 'full' && !now?.square); return who ? <Animated.View key={i} ref={(node: View | null) => { spots.current[i] = node; }} style={[styles.actor, { width: BW, height: BOX, opacity: hides ? (i === on ? up.interpolate({ inputRange: [0, 0.4], outputRange: [1, 0], extrapolate: 'clamp' }) : 0) : light[i], transform: [{ translateX: Animated.add(follow(at, (p) => p.x), slides[i]) }, { translateY: follow(at, (p) => p.y) }, { scale: follow(at, (p) => p.scale) }] }]}>
+      <Actor scene={i === on ? acting ?? scene : scene} w={BW} h={BOX} turn={turns[i].turn} pick={i === on ? pick : spare} playing={live?.pausedAt == null || !covered} />
+      {i === on && scene.marks?.length && cast === STANDS && level !== 'full' ? <Rings marks={scene.marks} w={BW} h={BOX} turn={turns[i].turn} scale={places[level].scale} /> : null}</Animated.View> : null; })}</Animated.View> : null}
     {level === 'full' && now?.square && scene ? <Tap testID="person-small" label={`Show ${scene.title} large`} onPress={smaller} style={[styles.squareTap, { top: top + k.edge }]}><View /></Tap> : null}
     {scene?.tag && level !== 'full' ? <Pointed scene={scene.tag} at={places[level]} w={W} wide={BW} box={BOX} /> : null}
 
