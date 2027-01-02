@@ -8,6 +8,7 @@ import { useWorkout } from '../../core/live';
 import { useForm } from '../../core/store';
 import { Arrive, Button, Chip, Chips, Icon, IconButton, Row, Rows, Txt } from '../../kit';
 import { makeStyles, motion, size, space, useLook } from '../../look';
+import { ReportWay, useReporting } from '../../report/picture/start';
 import { Pic } from '../../person';
 import { aboutStart } from './about';
 import { differences, type Changed } from './changed';
@@ -26,7 +27,7 @@ const talks = new WeakMap<object, Turn[]>();
 export const forgetTalk = (owner: object) => talks.delete(owner);
 
 export function Coach() {
-  const { s, set, change, undo, go, coach, mine } = useForm(), { start } = useWorkout(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), { height } = useWindowDimensions(), [about, keepAbout] = mine('coach', aboutStart);
+  const { s, set, change, undo, go, coach, mine } = useForm(), report = useReporting(), { start } = useWorkout(), styles = useStyles(), { calm, roomy, narrow, short } = useLook(), { height } = useWindowDimensions(), [about, keepAbout] = mine('coach', aboutStart);
   const under = s.nav.covers.at(-1) ?? s.nav.stacks[s.nav.tab].at(-1)!, at: Where = { name: under.name, p: under.p }, high = at.name === 'workout';
   const [turns, setTurns] = useState<Turn[]>(() => { const first = opening(s, at); return [...(talks.get(coach) ?? []), { a: first, context: first.context }]; }), [all, setAll] = useState(false), [words, setWords] = useState(''), [talking, setTalking] = useState<'sample' | 'silent' | null>(null), scroll = useRef<ScrollView>(null), [come] = useState(() => new Animated.Value(0));
   useEffect(() => { talks.set(coach, turns); }, [coach, turns]);
@@ -34,6 +35,7 @@ export function Coach() {
   const putBack = () => { undo(); setTurns((was) => { const last = was.findLastIndex((t) => t.changed && !t.undone); return was.map((t, i) => (i === last ? { ...t, undone: true } : t)); }); };
   const canUndo = !!s.notice?.before && turns.findLast((t) => t.changed)?.a.change?.[0] === s.notice.text;
   const say = (said: string) => {
+    if (report?.heard(said)) { setWords(''); setTalking(null); return; }
     const a = answer(s, said, at, about.notes), next: Turn = { said, a }; setWords(''); setTalking(null);
     if (a.undo) { if (canUndo) putBack(); else next.a = { text: 'There is nothing to put back.' }; }
     if (a.remember) keepAbout({ notes: [...about.notes.filter((x) => x !== a.remember), a.remember] });
@@ -50,7 +52,7 @@ export function Coach() {
   const pinned = short && roomy ? newest.a.links?.find((x) => x.stop) : undefined, composer = <Composer testID="coach" label="Message Coach" placeholder="Ask Coach" value={words} onChange={setWords} onSend={say} onTalk={() => setTalking('sample')} />;
   const follow = (link: Link) => { if (link.start) { coach(false); start(link.start); return; } if (link.pause) set((f) => pause(f, Date.now())); go(...link.to); };
   const shown = all ? turns : turns.slice(-1), last = turns.length - 1, away = calm ? 0 : high ? -260 : 260, room = height - L.viewport.safeTop - L.viewport.safeBottom;
-  return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} style={[styles.over, high && styles.overHigh]} accessibilityViewIsModal role="dialog" aria-modal aria-label="Coach">
+  return <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'ios' && !high ? 'padding' : undefined} style={[styles.over, high && styles.overHigh]} accessibilityViewIsModal={!report} role="dialog" aria-modal={!report} aria-label="Coach">
     <Animated.View testID="sheet" style={[styles.dock, high ? styles.dockHigh : styles.dockLow, { maxHeight: Math.round(room * (talking || ((short || roomy) && helps(newest.a)) || (short && roomy && newest.changed) ? 1 : high ? (short ? (roomy ? 0.86 : 0.7) : 0.62) : roomy || short ? 0.78 : 0.66)) + L.viewport.safeBottom, opacity: calm ? come : 1, transform: [{ translateY: come.interpolate({ inputRange: [0, 1], outputRange: [away, 0] }) }] }]}>
       <View style={styles.head}><CoachMark /><View style={styles.grow}><Txt role="bodyStrong" accessibilityRole="header">Coach</Txt><Txt role="caption" tone="soft" accessibilityLabel="An AI, not a person">{roomy ? 'An AI' : 'An AI, not a person'}</Txt></View>{roomy || narrow ? <IconButton icon="user-round" label="What Coach knows about you" testID="coach-about" onPress={() => go('about-you')} /> : <Button small kind="quiet" label="About you" testID="coach-about" onPress={() => go('about-you')} />}<IconButton icon="x" label="Close Coach" testID="sheet-close" onPress={() => coach(false)} /></View>
       {talking ? <View style={styles.talk}><Talking testID="coach" sample={talking === 'silent' ? '' : sampleWords(s, at)} onSend={say} onClose={() => setTalking(null)} /></View> : <>
@@ -65,8 +67,9 @@ export function Coach() {
             {!all && (tight || (short && helps(t.a)) || !t.said) ? earlier : null}
           </Arrive>; })}
           {pinned ? composer : null}
+          {roomy ? <ReportWay from="coach" /> : null}
         </ScrollView>
-        <View style={styles.foot}>{pinned ? <Button small kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}</View>
+        <View style={styles.foot}>{pinned ? <Button small kind="stop" label={pinned.label} testID={`coach-link-${pinned.to[0]}`} onPress={() => follow(pinned)} /> : composer}{roomy ? null : <ReportWay from="coach" />}</View>
       </>}
     </Animated.View>
   </KeyboardAvoidingView>;

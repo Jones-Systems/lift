@@ -2,10 +2,10 @@
 import { paintOver } from './capture';
 import { overlaps, type Box, type Part, type Shot } from './shot';
 
-export type Spot = Box & { id: string; /** What they pointed at, as the screen calls it. */ label: string; code?: string };
+export type Spot = Box & { id: string; /** What they pointed at, as the screen calls it. */ label: string; code?: string; /** What is wrong here, in their words. */ words?: string };
 export type Page = {
   id: string; shot: Shot; /** The screen's own name, such as `workout`. */ screen: string; /** As people know it. */ title: string;
-  spots: Spot[]; /** All of it is the problem. */ whole: boolean; /** Places painted over before anything is sent. */ covers: (Box & { id: string })[];
+  spots: Spot[]; /** All of it is the problem. */ whole: boolean; /** What is wrong with all of it. */ words?: string; /** Places painted over before anything is sent. */ covers: (Box & { id: string })[];
   /** Left out of the report: the picture stays here, the page's name still goes. */ noPicture?: boolean;
 };
 /** `details` stays null until someone answers that question. Only a clear yes adds them. */
@@ -42,13 +42,13 @@ export function privateParts(shot: Shot, screen: string, under = screen): Part[]
 /* ---------------- what is sent ---------------- */
 
 export type Details = { version: string; device: string; screenSize: string; textSize: string; when: string };
-export type Packet = { words: string; pages: { screen: string; title: string; whole: boolean; spots: (Box & { label: string; code?: string })[]; picture: string | null }[]; details: Details | null };
+export type Packet = { words: string; pages: { screen: string; title: string; whole: boolean; words?: string; spots: (Box & { label: string; code?: string; words?: string })[]; picture: string | null }[]; details: Details | null };
 /** Exactly what would leave the phone, and nothing else. Show this, not a description of it. A covered spot keeps its place and loses its words. */
 export async function packetOf(r: Report, details: Details, color: string): Promise<Packet> {
   return {
     words: r.words.trim(), details: r.details === true ? details : null,
     pages: await Promise.all(r.pages.map(async (p) => ({
-      screen: p.screen, title: p.title, whole: p.whole,
+      screen: p.screen, title: p.title, whole: p.whole, ...(p.words?.trim() ? { words: p.words.trim() } : null),
       spots: p.spots.map(({ id: _id, label, ...rest }) => ({ ...rest, label: p.covers.some((c) => overlaps(c, rest)) ? 'Covered' : label })),
       picture: p.noPicture ? null : await paintOver(p.shot, p.covers, color),
     }))),

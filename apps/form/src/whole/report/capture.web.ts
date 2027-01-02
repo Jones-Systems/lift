@@ -34,7 +34,7 @@ async function looks(families: Set<string>): Promise<string> {
 /* ---------------- the copy ---------------- */
 
 type Scroller = { live: Element; copy: HTMLElement };
-function copyOf(root: HTMLElement, length: Length) {
+function copyOf(root: HTMLElement, length: Length, bare: boolean) {
   const copy = root.cloneNode(true) as HTMLElement, live = [root, ...Array.from(root.querySelectorAll('*'))], made = [copy, ...Array.from(copy.querySelectorAll('*'))] as HTMLElement[];
   const waits: Promise<unknown>[] = [], scrollers: Scroller[] = [], families = new Set<string>(), gone: Element[] = [];
   live.forEach((from, i) => {
@@ -55,9 +55,11 @@ function copyOf(root: HTMLElement, length: Length) {
     if (from instanceof HTMLTextAreaElement) to.textContent = from.value;
     if (/(auto|scroll)/.test(css.overflowY + css.overflowX)) scrollers.push({ live: from, copy: to });
   });
+  // Without the sheet or Coach, what lies under it is in front again.
+  if (bare) { copy.querySelectorAll(':scope > [role="dialog"]').forEach((x) => x.remove()); [...copy.children].reverse().find((x) => x.getAttribute('aria-hidden') === 'true' && x.querySelector('[role="button"]'))?.removeAttribute('aria-hidden'); }
   const { clientWidth: w, clientHeight: h } = root, room = ({ live: x }: Scroller) => x.scrollHeight - x.clientHeight;
   // The page itself: the last tall scroller that can move, because what is drawn last lies on top.
-  const main = [...scrollers].reverse().find((x) => room(x) > 1 && x.live.clientHeight > h * 0.3 && !x.live.closest('[aria-hidden="true"]')), long = length === 'page' && main ? main : null, more = long ? room(long) : 0;
+  const main = [...scrollers].reverse().find((x) => room(x) > 1 && x.live.clientHeight > h * 0.3 && copy.contains(x.copy) && !x.copy.closest('[aria-hidden="true"]')), long = length === 'page' && main ? main : null, more = long ? room(long) : 0;
   for (const x of scrollers) {
     const inner = x.copy.firstElementChild as HTMLElement | null, top = x === long ? 0 : x.live.scrollTop, left = x.live.scrollLeft;
     x.copy.style.overflow = 'hidden'; if (inner && (top || left)) { inner.style.position = 'relative'; inner.style.top = `${-top}px`; inner.style.left = `${-left}px`; }
@@ -80,9 +82,9 @@ function visible(el: Element): string {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), found: string[] = []; for (let n = walk.nextNode(); n; n = walk.nextNode()) { const text = n.textContent?.trim(); if (text) found.push(text); }
   return found.join(', ').replace(/\s+/g, ' ');
 }
-/** What the part is called. A number that is only said out loud, such as a weight on a plus button, is left out. */
+/** What the part is called. Where a number is only said out loud, such as a weight on a plus button, the piece of the sentence it is in is left out. */
 function nameFor(el: Element): string {
-  const shows = visible(el), said = el.getAttribute('aria-label')?.trim(), name = said ? said.replace(/\d[\d.,:/]*/g, (n) => (shows.includes(n.replace(/[.,:]$/, '')) ? n : '')).replace(/\s+([.,])/g, '$1').replace(/\s+/g, ' ').trim() : shows;
+  const shows = visible(el), said = el.getAttribute('aria-label')?.trim(), hides = (words: string) => (words.match(/\d[\d.,:/]*/g) ?? []).some((n) => !shows.includes(n.replace(/[.,:]$/, ''))), name = !said ? shows : !hides(said) ? said : said.split(/[.,]\s+/).filter((x) => !hides(x)).join(', ') || shows;
   return name.length > 60 ? `${name.slice(0, 58).trimEnd()}…` : name;
 }
 /** Words can be narrower than their line, or run past it. */
@@ -145,9 +147,9 @@ async function settled(src: string, w: number, h: number, pictures: boolean): Pr
   }
   return page;
 }
-export async function takePicture(length: Length = 'view'): Promise<Shot | null> {
+export async function takePicture(length: Length = 'view', bare = false): Promise<Shot | null> {
   const root = document.querySelector<HTMLElement>(ROOT); if (!root) return null;
-  const { copy, waits, families, w, h, long, seen } = copyOf(root, length), holder = document.createElement('div');
+  const { copy, waits, families, w, h, long, seen } = copyOf(root, length, bare), holder = document.createElement('div');
   holder.setAttribute('aria-hidden', 'true'); holder.inert = true; Object.assign(holder.style, { position: 'fixed', left: '0', top: '0', width: `${w}px`, height: '0', overflow: 'hidden', visibility: 'hidden', pointerEvents: 'none' });
   holder.append(copy); document.body.append(holder);
   let parts: Part[]; try { if (long) stretch(long, copy); parts = partsOf(copy); } finally { holder.remove(); }

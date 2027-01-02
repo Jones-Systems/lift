@@ -18,6 +18,8 @@ import { fromFirst } from './core/facts';
 import { Arrive, Button, Icon, IconButton, Tap, Txt, type IconName } from './kit';
 import { LookProvider, makeStyles, motion, size, space, textScale, useLook } from './look';
 import { Pic } from './person';
+import { ReportLayer, type Moment } from './report/picture';
+import { useReporting } from './report/picture/start';
 import { SpotContext, type Spot } from './place';
 import { part } from './tokens';
 
@@ -26,14 +28,14 @@ const tabs: Record<TabId, { label: string; icon: IconName }> = {
 };
 const SAFE_TOP = L.viewport.safeTop, SAFE_BOTTOM = L.viewport.safeBottom;
 
-export function WholeApp({ start, first, onScreen }: { start: () => State; /** Which first launch to show. */ first?: string; /** Told the name of the screen in view. */ onScreen?: (name: string) => void }) {
-  return <FormProvider start={start}><Frame first={first} onScreen={onScreen} /></FormProvider>;
+export function WholeApp({ start, first, onScreen, report }: { start: () => State; /** Which first launch to show. */ first?: string; /** Lets people report a problem with a picture. */ report?: Moment; /** Told the name of the screen in view. */ onScreen?: (name: string) => void }) {
+  return <FormProvider start={start}><Frame first={first} onScreen={onScreen} report={report} /></FormProvider>;
 }
 
-function Frame({ first, onScreen }: { first?: string; onScreen?: (name: string) => void }) {
+function Frame({ first, onScreen, report }: { first?: string; report?: Moment; onScreen?: (name: string) => void }) {
   const { s } = useForm(), asked = useTextScale().fontScale, system = useAccessibilityPrefs();
   return <LookProvider palette={system.increaseContrast ? 'clear' : s.prefs.palette} scale={Math.max(asked, textScale[s.prefs.text])} calm={s.prefs.calm || system.reduceMotion}>
-    <Inside first={first} onScreen={onScreen} />
+    <ReportLayer on={!!report} moment={report}><Inside first={first} onScreen={onScreen} /></ReportLayer>
   </LookProvider>;
 }
 
@@ -110,9 +112,9 @@ export function CoachButton({ small }: { small?: boolean }) {
 }
 
 function Sheet({ title, children }: { title: string; children: ReactNode }) {
-  const { s, back } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), [at] = useState(() => new Animated.Value(0));
+  const { s, back } = useForm(), styles = useStyles(), { calm } = useLook(), { height } = useWindowDimensions(), modal = !useReporting(), [at] = useState(() => new Animated.Value(0));
   useEffect(() => { const run = Animated.timing(at, { toValue: 1, duration: motion.settle, useNativeDriver: false }); run.start(); return () => run.stop(); }, [at]);
-  return <View style={styles.over} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+  return <View style={styles.over} accessibilityViewIsModal={modal} role="dialog" aria-modal={modal} aria-label={title}>
     <Animated.View style={[styles.fill, { opacity: at }]}><Tap label="Close" testID="scrim" onPress={back} style={styles.scrim} down={null}><View /></Tap></Animated.View>
     <Animated.View testID="sheet" style={[styles.sheet, { maxHeight: height - SAFE_TOP - size.sheetTop }, { opacity: calm ? at : 1, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 0 : 320, 0] }) }] }]}>
       <View style={styles.sheetHead}><Txt role="sectionTitle" accessibilityRole="header" style={styles.grow}>{title}</Txt><IconButton icon="x" label="Close" testID="sheet-close" onPress={back} /></View>

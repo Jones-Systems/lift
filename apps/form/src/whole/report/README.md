@@ -5,7 +5,7 @@ Takes a true picture of Form's own screen and works out what someone can point a
 | File | Job |
 | --- | --- |
 | `shot.ts` | What a picture is, and `partsAt(shot, x, y)`: the parts under a finger, smallest first |
-| `capture.web.ts` | `takePicture('view' or 'page')` copies the live screen and draws the copy, so the app under it is never touched. `paintOver` covers places for good |
+| `capture.web.ts` | `takePicture('view' or 'page')` copies the live screen and draws the copy, so the app under it is never touched. `takePicture(length, true)` leaves out an open sheet or Coach. `paintOver` covers places for good |
 | `capture.ts` | Phone builds: says it cannot, until a picture module is added |
 | `report.ts` | A report's pages, spots and covers, a first guess at private things, and `packetOf`: exactly what would be sent |
 

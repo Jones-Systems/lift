@@ -1,0 +1,116 @@
+{
+  "code": "RP1",
+  "new": true,
+  "title": "Report a problem: picture first",
+  "state": "ready",
+  "summary": "A try-out on top of the whole app (WA1). You show us what’s wrong on a real picture of your page, one step at a time.",
+  "changes": [
+    "Try it: open “Try it from the beginning”, tap Coach at the bottom, then “Report a problem”. You can also tell Coach “the timer is stuck”.",
+    "Step 1 is a large picture of the page you were on. Tap anything that looks wrong and it gets a number. Mark as many as you like, or choose “The whole page”.",
+    "Is the problem somewhere else? Tap “Something else”. Use the app as usual, and press the round button when you’re on the right page. You can drag the button, and Stop takes you back to your report.",
+    "Step 2 is for words. Write one note, or a few words for each number. You can leave it empty.",
+    "Step 3 shows exactly what would go: the pictures, your words and every line. Numbers about your body start covered. You can cover more, show something again, or leave a picture out. Please look for yourself: we can’t promise that every private thing is found.",
+    "Facts about your phone are a question of their own. They stay out unless you say yes.",
+    "A workout stays open and its timer keeps running. Coach, sheets and pause are still there when you’re done. If your words sound like you’re hurt, Form shows the way to get help.",
+    "Sending is a sample. Nothing leaves your device. In the phone app, taking the picture still needs a part we haven’t added."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "placeholders": true,
+  "screens": [
+    {
+      "title": "Try it from the beginning",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today"
+    },
+    {
+      "title": "Coach: the way in is one line at the bottom",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=way"
+    },
+    {
+      "title": "Step 1: the picture of the page",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=point"
+    },
+    {
+      "title": "One part marked, with Bigger and Take away",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=spot&on=35%20min"
+    },
+    {
+      "title": "Several parts marked",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=spots&on=start,35%20min"
+    },
+    {
+      "title": "Larger picture, for small text",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=closer&on=start,35%20min"
+    },
+    {
+      "title": "The same parts as a list to check",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=list&on=start,35%20min"
+    },
+    {
+      "title": "The whole page",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=whole"
+    },
+    {
+      "title": "Something else: it shows you the button",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=else&on=start,35%20min"
+    },
+    {
+      "title": "Looking for the page: press the button when you get there",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=progress&step=find"
+    },
+    {
+      "title": "Looking, with a sheet open",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=weigh&step=find"
+    },
+    {
+      "title": "Step 2: what’s wrong?",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=say&on=start,35%20min"
+    },
+    {
+      "title": "Step 2, with words for each spot",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=words&on=start,35%20min"
+    },
+    {
+      "title": "Two pages in one report",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=pages&on=start,35%20min,past%204%20weeks"
+    },
+    {
+      "title": "Step 3: this is what we’d get",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=check&on=start,35%20min"
+    },
+    {
+      "title": "Every line, before anything goes",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=lines&on=start,35%20min"
+    },
+    {
+      "title": "Body weight: the numbers start covered",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=body-weight&step=check&on=168"
+    },
+    {
+      "title": "Cover more, or show something again",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=body-weight&step=cover&on=168"
+    },
+    {
+      "title": "Sent, as a sample",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=sent&on=start,35%20min"
+    },
+    {
+      "title": "What would have gone",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=gone&on=start,35%20min"
+    },
+    {
+      "title": "In a workout: the rest timer runs on",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=workout&state=rest&step=spots&on=pick%20up"
+    },
+    {
+      "title": "Started from Help: where is the problem?",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=help&step=help"
+    },
+    {
+      "title": "Closing asks before you lose it",
+      "path": "?gallery=1&page=app&chrome=0&report=1&at=today&step=leave&on=start,35%20min"
+    }
+  ]
+}
