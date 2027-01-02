@@ -24,7 +24,7 @@ export function Agreed() {
       <Arrive style={styles.body}>
         <View style={styles.say}><Txt role="pageTitle" accessibilityRole="header">Your plan starts where you are</Txt><Button kind="plain" small icon="undo-2" testID="agreed-undo" label="Undo" spoken="Undo. Put the old plan back" onPress={() => { set(putBack); back(); }} style={styles.undo} /></View>
         <Section title={`Check again in about ${inWeeks(daysBetween(map.finished ?? TODAY, date))} weeks`}><Link icon="calendar-days" testID="again" title={sayDay(date)} sub={COMPARE} onPress={() => go('check-again')} color="aqua" /></Section>
-        <Section title={map.lessons.length > 1 ? 'Two short lessons' : 'A short lesson'}><Stack gap="s8">{map.lessons.map((x) => <Link key={x.id} icon="book-open" testID={`lesson-${x.id}`} title={x.title} sub={`${x.because} ${x.minutes} minutes.`} onPress={() => openLesson(x.id)} />)}</Stack></Section>
+        {map.lessons.length ? <Section title={map.lessons.length > 1 ? 'Two short lessons' : 'A short lesson'}><Stack gap="s8">{map.lessons.map((x) => <Link key={x.id} icon="book-open" testID={`lesson-${x.id}`} title={x.title} sub={`${x.because} ${x.minutes} minutes.`} onPress={() => openLesson(x.id)} />)}</Stack></Section> : null}
         <Button testID="agreed-today" label="Go to Today" onPress={() => home('today')} />
       </Arrive>
     </ScrollView></Sky>;

@@ -236,7 +236,7 @@ function GalleryShellContent() {
 
   const shownName = route ? screenName(route, visibleScreen, overlay) : null;
   // The whole app names its own screens.
-  useEffect(() => { if (shownName && route?.page !== 'app' && route?.page !== 'daylight') announceScreen(shownName); }, [route?.page, shownName]);
+  useEffect(() => { if (shownName && route?.page !== 'app' && route?.page !== 'daylight' && route?.page !== 'teaching') announceScreen(shownName); }, [route?.page, shownName]);
 
   const navigate = useCallback(
     (destination: GalleryDestination) => {

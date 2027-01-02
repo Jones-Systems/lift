@@ -12,7 +12,7 @@ import { extras } from '../whole/extras';
 import { firstLaunches, type FirstLaunchProps } from '../whole/first';
 import { WholeApp } from '../whole/Shell';
 import { wearFresh } from './tokens';
-import { Lesson } from './Lesson';
+import { lessonScreens, onlyWhenAsked, readyLessons } from './Lesson';
 import { moments } from './moments';
 import { four } from './four';
 import { one } from './one';
@@ -27,14 +27,14 @@ export function FirstCheckPage() {
   const start = useMemo(() => {
     const query = new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''), version = versions[query.get('v') ?? ''] ?? one, asked = query.get('at'), at = asked ?? version.entry, state = query.get('state') ?? 'start', text = query.get('text');
     // One version runs for the life of the page, so its screens can simply take their names over.
-    wearDaylight(true); wearCalm(); wearFresh(); version.before?.(); Object.assign(screens, { lesson: { title: 'Lesson', Component: Lesson, place: 'page', tab: 'today' } }, version.screens); Object.assign(extras, { oneWeek: true, muscles: true }, version.extras);
+    wearDaylight(true); wearCalm(); wearFresh(); readyLessons(); version.before?.(); Object.assign(screens, lessonScreens, version.screens); Object.assign(extras, { oneWeek: true, muscles: true }, version.extras);
     const First = version.First ?? firstLaunches.on6;
     // First launch ends where the first check begins, on the real app.
     firstLaunches.check = function ThenCheck({ onDone }: FirstLaunchProps) { const { go } = useForm(); return <First onDone={(result) => { onDone(result); go(version.entry); }} />; };
     const p = Object.fromEntries([...query].filter(([key]) => !OURS.includes(key)));
     return (): State => {
       const s = launch(at, null, at === 'first', p), moment = { ...moments, ...version.moments }[state], named = moment ? undefined : screens[at]?.states?.[state];
-      const facts = (moment ?? moments.start)(s), ready = { ...s, ...facts, ...(named ? named(facts) : null) };
+      const facts = (moment ?? moments.start)(s), ready = onlyWhenAsked({ ...s, ...facts, ...(named ? named(facts) : null) });
       return text && text !== 'standard' ? { ...ready, prefs: { ...ready.prefs, text: text === 'large' || text === 'ax1' ? 'large' : 'largest' } } : ready;
     };
   }, []);
