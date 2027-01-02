@@ -6,7 +6,7 @@ import { lift } from '../../daylight/shared/tokens';
 import type { Place } from '../../whole/core/care';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
-import { Arrive, Button, Buttons, Chip, Chips, Icon, Stepper, Tap, Txt } from '../../whole/kit';
+import { Arrive, Button, Buttons, Chip, Chips, Icon, Tap, Txt } from '../../whole/kit';
 import { makeStyles, motion, size, space, useLook } from '../../whole/look';
 import { Person, Pic } from '../../whole/person';
 import { useSpot } from '../../whole/place';
@@ -52,7 +52,7 @@ export function Do({ p }: { p: Params }) {
   const answer = (a: Answer) => move(1, check.sided ? { ...draft, [side]: a } : { ...draft, count: a as number | 'unsure' });
   const unwell = () => { map.patch({ unwell: true }); finish(draft); go('unwell'); };
 
-  const asks = step === 'more' || step === 'after', panelled = !asks && !['try', 'count'].includes(step), box = height - (panelled ? Math.max(0, foot - sizes.panel.borderTopLeftRadius) : 0), offer = map.camera ? cameraOffers[id] : null;
+  /** These fill the page with one question. An answer that is picked keeps the person in view, because the picture helps to choose. */ const number = step === 'answer' && !check.choices, asks = number || step === 'more' || step === 'after', panelled = !asks && !['try', 'count'].includes(step), box = height - (panelled ? Math.max(0, foot - sizes.panel.borderTopLeftRadius) : 0), offer = map.camera ? cameraOffers[id] : null;
   const ways = <Button kind="plain" small testID="ways" label="Not this one?" onPress={() => aside('ways')} />, said = check.sided ? draft[side] : draft.count;
   let inside: ReactNode = null, foots: ReactNode = null;
   if (step === 'about') {
@@ -65,7 +65,7 @@ export function Do({ p }: { p: Params }) {
     foots = <><Button testID="do-try" label="I’m ready" onPress={() => move(1)} />{ways}</>;
   } else if (step === 'answer') {
     const note = offer && 'unsure' in offer ? offer.unsure : offer && 'count' in offer ? `The camera counted ${offer.count}. Change it if that’s not right.` : null;
-    inside = <><Txt role="sectionTitle" accessibilityRole="header" testID="ask">{askOf(check, side)}</Txt>{note ? <View style={styles.camera}><Icon name="camera" tone="soft" /><Txt role="meta" tone="soft" style={styles.grow}>{`${note} Sample.`}</Txt></View> : null}
+    inside = <><Txt role={number ? 'pageTitle' : 'sectionTitle'} accessibilityRole="header" testID="ask">{askOf(check, side)}</Txt>{note ? <View style={styles.camera}><Icon name="camera" tone="soft" /><Txt role="meta" tone="soft" style={styles.grow}>{`${note} Sample.`}</Txt></View> : null}
       {check.choices ? <Choices label={askOf(check, side)}>{check.choices.map((x) => <Choice key={x.id} testID={`answer-${x.id}`} label={x.label} on={said === x.id} onPress={() => answer(x.id)} />)}<Choice testID="answer-unsure" label="Not sure" on={said === 'unsure'} onPress={() => answer('unsure')} /></Choices>
         : <Counted key={side} value={typeof said === 'number' ? said : offer && 'count' in offer ? offer.count : check.count!.from} unit={check.count!.unit} max={check.count!.max} onNext={answer} />}</>;
   } else if (step === 'more') {
@@ -95,8 +95,8 @@ export function Do({ p }: { p: Params }) {
   const grown = at.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 1.16, 1] }), tops = <Top coach={false} onBack={goBack} onClose={stop} closeLabel="Stop here for now. What you did is kept" middle={<Txt role="bodyStrong" maxFontSizeMultiplier={1.3}>{placeName[id]}{check.sided && ['try', 'count', 'answer'].includes(step) && id !== 'shoulders' ? `, ${side}` : ''}</Txt>} />;
   const stageView = <View style={[styles.stage, panelled && styles.under, { height: panelled ? box : undefined }]} onLayout={(e) => setStage(Math.round(e.nativeEvent.layout.height))} {...hand.pan}>{stage ? <Animated.View style={[styles.person, panelled && { top: size.target + space.s32 + space.s24 }, { opacity: swap, transform: [{ scale: grown }] }]}><Person id={figure} turn={hand.turn} /></Animated.View> : null}
           {step === 'try' && map.camera ? <View style={[styles.sample, lift.low, short ? sizes.cameraShort : sizes.camera]} accessible accessibilityLabel="A sample picture where you would see yourself"><Pic id={figure.startsWith('check-chair') ? 'sit-to-stand' : figure} box={short ? 76 : 104} plain /><Txt role="caption" tone="soft" maxFontSizeMultiplier={1}>{narrow ? 'Sample' : 'You, a sample'}</Txt></View> : null}</View>;
-  return <Sky testID="check-do" from={asks ? 'leafDeep' : 'aquaDeep'} to={asks ? 'sun' : 'leaf'}>
-    {asks ? <>{tops}<ScrollView key={step} contentContainerStyle={[styles.asks, { paddingBottom: bottom }]}><Arrive side={20} rise={0} style={styles.asking}>{inside}{foots ? <View style={styles.bottom}>{foots}</View> : null}</Arrive></ScrollView></>
+  return <Sky testID="check-do" from={asks && !number ? 'leafDeep' : 'aquaDeep'} to={asks && !number ? 'sun' : number ? 'leafDeep' : 'leaf'}>
+    {asks ? <>{tops}<ScrollView key={`${step}-${side}`} contentContainerStyle={[styles.asks, { paddingBottom: bottom }]}><Arrive side={20} rise={0} style={styles.asking}>{inside}{foots || number ? <View style={number ? null : styles.bottom}>{foots ?? ways}</View> : null}</Arrive></ScrollView></>
       : step === 'count' ? <Count key={side} id={id} side={side} figure={figure} max={id === 'chair' ? k.chairSecs : check.count!.max} top={tops} held={p.n === undefined ? undefined : Number(p.n)} ready={p.ready === undefined ? undefined : Number(p.ready)} call={callOf(s, id, side)} onStop={(n) => move(1, id === 'chair' ? draft : { ...draft, [side]: n })} onCancel={() => move(-1)} />
       : <>{panelled ? stageView : null}{tops}
         {step === 'try' ? <View style={styles.call}><Far testID="call">{callOf(s, id, side)}</Far>{roomy || short ? null : <Txt tone="soft">{check.cues[0]}</Txt>}</View> : null}
@@ -109,8 +109,10 @@ export function Do({ p }: { p: Params }) {
 /** A number someone can put right, then move on. */
 function Counted({ value, unit, max, onNext }: { value: number; unit: 'reps' | 'sec'; max: number; onNext: (a: Answer) => void }) {
   const [n, setN] = useState(value), styles = useStyles();
-  return <><View style={styles.stepper}><Stepper testID="amount" label={unit === 'sec' ? 'Seconds' : 'Times'} value={String(n)} unit={unit === 'sec' ? (n === 1 ? 'second' : 'seconds') : n === 1 ? 'time' : 'times'} onDown={() => setN(Math.max(0, n - 1))} onUp={() => setN(Math.min(max, n + 1))} downOff={n <= 0} upOff={n >= max} /></View>
-    <Buttons><Button fill kind="quiet" testID="answer-unsure" label="Not sure" onPress={() => onNext('unsure')} /><Button fill testID="answer-next" label="That’s right" onPress={() => onNext(n)} /></Buttons></>;
+  const word = unit === 'sec' ? (n === 1 ? 'second' : 'seconds') : n === 1 ? 'time' : 'times', by = (d: 1 | -1) => setN((x) => Math.max(0, Math.min(max, x + d)));
+  return <><View accessibilityRole="adjustable" accessibilityLabel={unit === 'sec' ? 'Seconds' : 'Times'} accessibilityValue={{ text: `${n} ${word}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => by(e.nativeEvent.actionName === 'increment' ? 1 : -1)} style={styles.stepper}>
+      {([['amount-down', 'minus', 'One less', -1, n <= 0], ['', '', '', 0, false], ['amount-up', 'plus', 'One more', 1, n >= max]] as const).map(([key, icon, label, d, off]) => (d ? <Tap key={key} testID={key} label={label} disabled={off} onPress={() => by(d)} down={styles.stepDown} style={[styles.stepTap, off && styles.stepOff]}><Icon name={icon as 'plus'} tone="action" /></Tap> : <View key="n" style={styles.amount}><Digits value={n} /><Txt tone="soft" maxFontSizeMultiplier={1.4}>{word}</Txt></View>))}</View>
+    <Buttons><Button fill kind="quiet" style={styles.light} testID="answer-unsure" label="Not sure" onPress={() => onNext('unsure')} /><Button fill testID="answer-next" label="That’s right" onPress={() => onNext(n)} /></Buttons></>;
 }
 /** A short countdown, then the seconds, as large as they go. One big stop. Nobody reads or types while they stand on one leg. */
 function Count({ id, side, figure, max, held, ready, call, top, onStop, onCancel }: { id: CheckId; side: Side; figure: string; max: number; /** Stands still at this second, for a picture. */ held?: number; ready?: number; call: string; top: ReactNode; onStop: (seconds: number) => void; onCancel: () => void }) {
@@ -125,6 +127,7 @@ const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, center: { textAlign: 'center' }, call: { paddingHorizontal: space.s24, gap: space.s4 }, stage: { flex: 1, minHeight: 0 }, under: { position: 'absolute', top: 0, left: 0, right: 0, flex: 0 }, person: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   sample: { position: 'absolute', right: space.s16, top: space.s12, backgroundColor: c.panel, borderColor: c.panel, alignItems: 'center', justifyContent: 'space-between', overflow: 'hidden', paddingBottom: space.s4 },
   asks: { flexGrow: 1, paddingHorizontal: space.s24, paddingTop: space.s16 }, asking: { flexGrow: 1, gap: space.s24 }, bottom: { marginTop: 'auto' }, said: { gap: space.s4 }, saidOne: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: size.button },
-  foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: space.s4 }, step: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start' }, number: { ...sizes.number, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center' }, camera: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall }, ask: { gap: space.s12 }, pair: { flexDirection: 'row', gap: space.s8 }, ways: { gap: space.s8 }, stepper: { flexDirection: 'row', minHeight: size.target + space.s24 },
+  light: { backgroundColor: c.panel },
+  foot: { paddingHorizontal: size.gutter, paddingTop: space.s8, gap: space.s4 }, step: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start' }, number: { ...sizes.number, backgroundColor: c.chosen, alignItems: 'center', justifyContent: 'center' }, camera: { flexDirection: 'row', alignItems: 'center', gap: space.s8, minHeight: size.buttonSmall }, ask: { gap: space.s12 }, pair: { flexDirection: 'row', gap: space.s8 }, ways: { gap: space.s8 }, stepper: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, amount: { flex: 1, minWidth: 0, alignItems: 'center' }, stepTap: { ...sizes.step, backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center' }, stepDown: { backgroundColor: c.quietDown }, stepOff: { opacity: k.off },
   counting: { alignItems: 'center', paddingHorizontal: space.s24 }, heard: { position: 'absolute', opacity: 0 }, stop: { ...sizes.stop, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s16, marginTop: roomy ? space.s8 : 0 }, stopSoft: { backgroundColor: c.panel }, stopDown: { backgroundColor: c.actionDown },
 }));
