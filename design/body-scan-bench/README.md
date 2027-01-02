@@ -4,6 +4,7 @@ Measures how well Body Scan reads a person's build. It takes photos of made-up p
 exactly, runs Apple's pose reader on them, hands the points to the app's own estimator, and compares the answer with the
 truth. The numbers are in [RESULTS.md](RESULTS.md).
 See [Body types](BODY-TYPES.md) for a balanced stress test and paired candidate scoring.
+See [Views](VIEWS.md) for why a second angle, a knee raise or a seated photo did not clear the bar.
 
 ```sh
 ./run.sh <work folder>                       # original sets, camera only
