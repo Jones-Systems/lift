@@ -198,6 +198,7 @@ export type BodyPrivacySummary =
 export type PlansUnread = { error: string | null; retry(): void };
 
 export type HomeSlotContext = {
+  commandOwner?: CommandOwner;
   presentation?: PresentationPolicy;
   sessionGeneration: string;
   voiceScope?: SharedVoiceScope;

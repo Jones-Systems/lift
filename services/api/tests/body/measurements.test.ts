@@ -13,6 +13,30 @@ import { manualRetentionFixture, seedHistoricalMeasurement } from './manual-rete
 import { formatManualRetentionHeader } from '../../src/body/manual-retention-contract.js';
 import { DomainError } from '../../src/errors.js';
 
+test('correcting a weight checks ownership and consent, rolls back on failure and replays only the replacement', t => {
+  const f = manualRetentionFixture(); t.after(f.close);
+  const { db, service, one, two } = f, grant = f.grantFor(one);
+  const original = service.create(one, { kind: 'weight', unit: 'kg', value: 80, measuredOn: '2026-10-13' }, 'original', grant);
+  const other = service.create(one, { kind: 'waist', unit: 'cm', value: 80, measuredOn: '2026-10-13' }, 'other', grant);
+  const change = { kind: 'weight', unit: 'lb', value: 170, measuredOn: '2026-10-12', replacesWeight: original.id };
+  assert.throws(() => service.create(two, change, 'foreign', f.grantFor(two)), { code: 'body_measurement_not_found' });
+  assert.throws(() => service.create(one, change, 'no-grant'), { code: 'body_manual_retention_required' });
+  assert.throws(() => service.create(one, { ...change, replacesWeight: other.id }, 'wrong-kind', grant), { code: 'body_invalid_input' });
+  db.exec("CREATE TEMP TRIGGER refuse_replacement BEFORE INSERT ON body_manual_measurements BEGIN SELECT RAISE(ABORT,'refused'); END");
+  assert.throws(() => service.create(one, change, 'edit', grant), /refused/);
+  assert.ok(service.list(one).items.some(row => row.id === original.id));
+  db.exec('DROP TRIGGER refuse_replacement');
+  const saved = service.create(one, change, 'edit', grant);
+  assert.deepEqual(service.create(one, change, 'edit', grant), saved);
+  assert.throws(() => service.create(one, change, 'stale', grant), { code: 'body_measurement_not_found' });
+  assert.equal(saved.value, 170 * 0.45359237);
+  assert.deepEqual(service.list(one).items, [saved, other]);
+  assert.deepEqual(service.list(two).items, []);
+  const records: unknown[] = [];
+  service.lifecycleAdapter.export(one, { snapshotAtMs: Date.now(), append: (_, data) => records.push(data) });
+  assert.deepEqual(records[0], { measurements: [saved, other] });
+});
+
 test('manual measurement CRUD isolates accounts, canonicalizes units and hard deletes with replay protection', async t => {
   const f = manualRetentionFixture(); t.after(f.close);
   const { db, service, one: a, two: b } = f, authority = f.grantFor(a);

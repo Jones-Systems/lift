@@ -31,7 +31,8 @@ export function validateManualCommandConfirmation(intent: ManualCommandIntent, r
     if (input.operation === 'delete_assessment') return exact(command, ['id', 'key', 'payload']) && uuid(command.id)
       && exact(payload, []) && exact(row, ['deleted']) && row.deleted === true;
     if (input.operation !== 'save_manual_measurement' || !exact(command, ['key', 'payload'])
-      || !exact(payload, ['kind', 'value', 'unit', 'measuredOn'], ['note'])
+      || !exact(payload, ['kind', 'value', 'unit', 'measuredOn'], ['note', 'replacesWeight'])
+      || (Object.hasOwn(payload, 'replacesWeight') && (payload.kind !== 'weight' || !uuid(payload.replacesWeight) || row.id === payload.replacesWeight))
       || typeof payload.kind !== 'string' || !kinds.includes(payload.kind)
       || typeof payload.value !== 'number' || !Number.isFinite(payload.value) || payload.value <= 0 || payload.value > 10000
       || !civilDate(payload.measuredOn)

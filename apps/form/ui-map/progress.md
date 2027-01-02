@@ -16,6 +16,16 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Test ids: `screen-stats` `a-progress-heading` `a-progress-empty` `a-progress-primary` `a-progress-stat` `a-history-all` `a-progress-trends`
 - Note: Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures. The 90-day report asks for older history before calculating totals when more pages exist. On Today and Progress, Estimated strength names the movement and uses up to its 12 most recent sessions.
 
+## Body weight
+
+- Map id: `progress.weight`
+- How you get there: Progress > Trends and records > Body weight
+- Reachable: Shipped, in part
+- Source: [features/progress/BodyWeight.tsx](../src/features/progress/BodyWeight.tsx), [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx), [features/progress/charts.tsx](../src/features/progress/charts.tsx)
+- States: loading; unavailable; retry; empty; week, month, year or all time; enter, correct and confirm; save unconfirmed
+- Test ids: `a-weight-add` `a-weight-save` `a-weight-entry` `a-weight-date` `a-weight-chart` `a-trends-body-weight` `a-weight-range` `a-weight-value` `a-weight-correct`
+- Note: On a server with manual measurement storage and retention enabled, add a dated weight, switch periods, select a point and correct it. The unit follows Settings. Closing the app view hides the chart.
+
 ## Trends and records
 
 - Map id: `progress.trends`

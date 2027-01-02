@@ -83,7 +83,8 @@ function captureIntent(value: unknown): CommandIntent {
     return Object.freeze({ operation: input.operation, command: Object.freeze({ key: command.key, id: command.id, payload: Object.freeze({}) }) });
   }
   if (input.operation !== 'save_manual_measurement' || !exact(command, ['key', 'payload']) ||
-    !exact(payload, ['kind', 'value', 'unit', 'measuredOn'], ['note']) ||
+    !exact(payload, ['kind', 'value', 'unit', 'measuredOn'], ['note', 'replacesWeight']) ||
+    (Object.hasOwn(payload, 'replacesWeight') && (payload.kind !== 'weight' || !isManualRetentionDecisionId(payload.replacesWeight))) ||
     typeof payload.kind !== 'string' || !['waist', 'hips', 'chest', 'thigh', 'upper_arm', 'weight'].includes(payload.kind) ||
     typeof payload.value !== 'number' || !Number.isFinite(payload.value) || payload.value <= 0 ||
     typeof payload.unit !== 'string' || !(payload.kind === 'weight' ? ['kg', 'lb'] : ['cm', 'in']).includes(payload.unit) ||
