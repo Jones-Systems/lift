@@ -7,10 +7,11 @@ import { leftOut, restFor, restIdea, sessionFor, suggestHarder, weekFor, weekWhy
 import { ASKS, digits, timeIn, understand } from '../../src/whole/first/on4/understand';
 import { resultFor } from '../../src/whole/first/on4/result';
 import { movementById } from '../../src/movements/data/movements';
+import { goTo, placesOf } from '../../src/whole/areas/today/changes';
 import { keepOf } from '../../src/whole/areas/snacks/keep';
 import { comingUp, dayOf } from '../../src/whole/areas/snacks/pings';
 import { fits } from '../../src/whole/core/care';
-import { fromFirst, todays } from '../../src/whole/core/facts';
+import { countSets, fromFirst, todays } from '../../src/whole/core/facts';
 import { launch } from '../../src/whole/core/store';
 import { sample } from '../../src/whole/core/sample';
 import { LookProvider } from '../../src/whole/look';
@@ -106,6 +107,13 @@ describe('the plan', () => {
     expect(restFor({ ...DEMO_ANSWERS, age: null })).toBe(90);
     const orders = GOALS.map((g) => JSON.stringify(sessionFor({ ...DEMO_ANSWERS, goals: [g.id], care: [], limits: {}, minutes: 20 }, 'harder', 'gym').moves.map((m) => m.name)));
     expect(new Set(orders).size).toBeGreaterThan(4);
+  });
+  test('a lighter day is still the lighter one at the gym, and a switch there never brings in what was ruled out', () => {
+    const facts = fromFirst(sample(), resultFor({ ...DEMO_ANSWERS, limits: { floor: 'cant' } })), size = (f: typeof facts, id: string) => countSets(f.workouts.find((w) => w.id === id)!.moves), easy = facts.workouts.find((w) => w.name === 'Lighter full body')!, full = facts.workouts.find((w) => w.name === 'Full body')!;
+    for (const w of [easy, full]) expect(placesOf(facts, w.id)).toEqual(['usual', 'At a gym']);
+    const at = (id: string) => goTo(facts, id, 'At a gym');
+    expect(size(at(easy.id), easy.id)).toBeLessThan(size(at(full.id), full.id));
+    for (const w of [easy, full]) { const there = at(w.id).workouts.find((x) => x.id === w.id)!; expect(there.moves.every((m) => fits(facts, m.id))).toBe(true); expect(goTo(at(w.id), w.id, 'usual').workouts.find((x) => x.id === w.id)).toEqual(w); }
   });
   test('nothing starts in the app when everything has to be checked first', () => {
     const a: Answers = { ...DEMO_ANSWERS, care: AREAS.map((x) => x.id as Area), worsening: 'yes' };

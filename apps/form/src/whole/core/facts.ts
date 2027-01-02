@@ -179,11 +179,14 @@ export const movesFrom = (key: string, list: readonly FirstMove[]): PlannedMove[
 }));
 /** Turns an onboarding answer into the shared person and two weeks of plan. Weights stay open until the first workout. */
 export function fromFirst(facts: Facts, r: FirstResult): Facts {
-  const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY), turns = r.turns?.length ? r.turns : [r];
+  const days = r.days.length ? r.days : (['wed', 'fri'] as const), first = monday(TODAY), turns: NonNullable<FirstResult['turns']> = r.turns?.length ? r.turns : [{ planName: r.planName, minutes: r.minutes, moves: r.moves }];
   const dates = [0, 7].flatMap((week) => days.map((d) => addDays(first, week + dayIds.indexOf(d)))).filter((d) => daysBetween(TODAY, d) >= 0).sort();
   // A day keeps its place from one week to the next. With nothing safe to do yet, there is no workout rather than an empty one.
-  const workouts = dates.map((date, i): Workout => { const turn = turns[turnOf(days, dayIds[daysBetween(first, date) % 7], turns.length)]; return { id: `first-${i}`, name: turn.planName, date, minutes: turn.minutes, ...('time' in turn && turn.time ? { time: turn.time } : null), moves: movesFrom(`first-${i}`, turn.moves) }; }).filter((w) => w.moves.length);
-  const areas: Facts['areas'] = { body: { sore: spotsFrom(r.sore ?? [], r.onHold || !!r.check), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' }, ...(r.remind === undefined ? null : { snacks: { workout: true, workoutAt: r.remind } }), ...(r.places ? { first: { place: r.place, places: r.places } } : null) };
+  const turnOn = (date: string) => turns[turnOf(days, dayIds[daysBetween(first, date) % 7], turns.length)];
+  const workouts = dates.map((date, i): Workout => { const turn = turnOn(date); return { id: `first-${i}`, name: turn.planName, date, minutes: turn.minutes, ...(turn.time ? { time: turn.time } : null), moves: movesFrom(`first-${i}`, turn.moves) }; }).filter((w) => w.moves.length);
+  // A day that has its own plan for the other places keeps it under its workout.
+  const own = Object.fromEntries(dates.flatMap((date, i) => { const list = turnOn(date).places; return list ? [[`first-${i}`, list]] : []; }));
+  const areas: Facts['areas'] = { body: { sore: spotsFrom(r.sore ?? [], r.onHold || !!r.check), other: !!r.sore?.includes('other'), avoid: r.avoid ?? '' }, ...(r.remind === undefined ? null : { snacks: { workout: true, workoutAt: r.remind } }), ...(r.places || Object.keys(own).length ? { first: { place: r.place, places: r.places, own } } : null) };
   for (const [name, more] of Object.entries(r.areas ?? {})) areas[name] = { ...areas[name], ...more };
   return { ...facts, profile: { name: r.name, units: r.units, limits: r.limits ?? [], helped: r.helped ?? [], rather: r.rather ?? [], onHold: r.onHold }, areas, prefs: { ...facts.prefs, palette: r.palette ?? facts.prefs.palette, text: r.textSize ?? facts.prefs.text, calm: r.calm ?? facts.prefs.calm, rest: r.rest ?? facts.prefs.rest }, workouts, sessions: [], live: null, favorites: [], cues: {} };
 }
