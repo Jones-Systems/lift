@@ -108,18 +108,19 @@ export function ShareSees({ theme, name, time, weights, hasTime = false, hasWeig
 }
 
 /** The way out of the crew. It looks like none of the choices above it, because it goes somewhere else. */
-export function ShareOutside({ theme, place, onPress }: { theme: Theme; place?: string; onPress(): void }) {
+export function ShareOutside({ theme, place, none, onPress }: { theme: Theme; place?: string; /** There is no crew to leave out. */ none?: boolean; onPress(): void }) {
+  const line = `Makes a picture to post or text.${none ? '' : ` ${place ?? 'Your crew'} won’t get it.`}`;
   return (
     <View style={styles.leave}>
       <View style={styles.or}>
         <View style={styles.rule} /><Words theme={theme} role="note" color={theme.muted}>or somewhere else entirely</Words><View style={styles.rule} />
       </View>
-      <PressFeedback kind="row" accessibilityLabel="Share outside Form" accessibilityHint={`Makes a picture to post or text. ${place ?? 'Your crew'} won’t get it.`}
+      <PressFeedback kind="row" accessibilityLabel="Share outside Form" accessibilityHint={line}
         onPress={onPress} style={[styles.out, { borderColor: theme.action }]} testID="share-outside-open">
         <Icon name="external-link" size={22} color={theme.action} />
         <View style={styles.fill}>
           <Words theme={theme} role="strong" color={theme.action}>Share outside Form</Words>
-          <Words theme={theme} role="note" color={theme.muted}>{`Makes a picture to post or text. ${place ?? 'Your crew'} won’t get it.`}</Words>
+          <Words theme={theme} role="note" color={theme.muted}>{line}</Words>
         </View>
         <Icon name="chevron-right" size={21} color={theme.action} />
       </PressFeedback>

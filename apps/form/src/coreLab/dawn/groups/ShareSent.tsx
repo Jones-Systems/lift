@@ -65,7 +65,7 @@ export function ShareSent({ theme, rooms, from, sent, workout, note, backLabel, 
       )}>
       <View accessible accessibilityLiveRegion="polite" aria-live="polite" style={styles.words}>
         <Words theme={theme} role="title" style={[styles.headline, short && styles.shorter]}>{`Sent to ${audienceName(rooms, sent)}`}</Words>
-        {!short && <Words theme={theme} color={theme.muted} style={styles.center}>You can take it back whenever you like. This is a sample, so nothing really left your phone.</Words>}
+        <Words theme={theme} color={theme.muted} style={styles.center}>{short ? 'A sample, so nothing was really sent.' : 'You can take it back whenever you like. This is a sample, so nothing really left your phone.'}</Words>
       </View>
       <ShareScene theme={theme} land={land} faces={faces} size={tight ? 'tight' : short ? 'short' : 'tall'} inset={inset} sun={sun}>
         <Animated.View style={settle}>

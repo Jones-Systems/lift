@@ -86,7 +86,7 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, draft,
     <ShareTaken theme={theme} from={audienceName(rooms, taken)} gone={settled} putBack={() => { if (guard.take()) putBack(); }} />
   );
   const leave = (place?: string) => (
-    <ShareOutside theme={theme} place={place} onPress={() => { if (guard.take()) outside(session, { rooms: chosen, weights, minutes, note }); }} />
+    <ShareOutside theme={theme} place={place} none={!rooms.length} onPress={() => { if (guard.take()) outside(session, { rooms: chosen, weights, minutes, note }); }} />
   );
   if (!rooms.length) return (
     <ShareFrame theme={theme} testID="share" back={back} backLabel={backLabel} title="You’re not in a crew yet" button="Find a crew" icon="users-round" onPress={discover}>
