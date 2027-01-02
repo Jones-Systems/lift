@@ -17,6 +17,7 @@ import { useSpot } from '../../whole/place';
 import { Leaf, Line, MoveLine, Part, Pill, Pills, Sets, useTone } from './parts';
 import { at, gutter } from './tokens';
 import { adds, served } from './why';
+import { onDay } from './times';
 
 export function Movement({ p }: { p: Params }) { return movementById[p.id] ? <Shown key={p.id} id={p.id} /> : <Leaf title="Not in the library" />; }
 function Shown({ id }: { id: string }) {
@@ -42,7 +43,7 @@ function Shown({ id }: { id: string }) {
     </View>
     <Part title="Cues" side={<Pill testID="edit-cues" icon="pencil" label="Edit" spoken="Edit the cues" onPress={() => go('cues', { id })} />}>{cues.map((x) => <Txt key={x.text} role="button">{x.text}</Txt>)}</Part>
     <Part title="How to do it">{m.steps.map((x, i) => <View key={x} style={styles.step}><Txt role="sectionTitle" tone="action" digits style={at.stepNo}>{`${i + 1}`}</Txt><Txt style={styles.grow}>{x}</Txt></View>)}<Txt tone="soft">{m.care}</Txt></Part>
-    <Part title={last ? `Last time, ${sayDay(last.date)}` : 'Your first time'} side={last ? <Pill testID="movement-trend" label="All of them" onPress={() => go('trend', { id })} /> : undefined}>{last ? <Sets id={id} sets={last.sets} /> : <Txt tone="soft">Your sets show up here once you’ve done it.</Txt>}</Part>
+    <Part title={last ? `Last time, ${onDay(last.date)}` : 'Your first time'} side={last ? <Pill testID="movement-trend" label="All of them" onPress={() => go('trend', { id })} /> : undefined}>{last ? <Sets id={id} sets={last.sets} /> : <Txt tone="soft">Your sets show up here once you’ve done it.</Txt>}</Part>
     {m.easier || m.harder ? <Part title="Easier and harder"><View>{m.easier ? <MoveLine id={m.easier.id} testID={`step-${m.easier.id}`} title={`Easier: ${nameOf(m.easier.id)}`} sub={`${m.easier.how} Go back to it if ${low(m.easier.when)}`} last={!m.harder} onPress={() => go('movement', { id: m.easier!.id })} /> : null}{m.harder ? <MoveLine id={m.harder.id} testID={`step-${m.harder.id}`} title={`Harder: ${nameOf(m.harder.id)}`} sub={`${m.harder.how} Move up when ${low(m.harder.when)}`} last onPress={() => go('movement', { id: m.harder!.id })} /> : null}</View></Part> : null}
     <Part title="What it works">{parts.map((one) => { const list = inPart(id, one); return list.length ? <View key={one}><Txt role="bodyStrong">{partName[one]}</Txt><View>{list.map((x, i) => <Line key={x} title={muscles[x].name} sub={works[id][one][x]} last={i === list.length - 1} plain onPress={() => { setWarm(true); setFocus(x); }} />)}</View></View> : null; })}<Txt role="caption" tone="soft">General exercise knowledge in plain words. A trainer or clinician has not checked it yet.</Txt></Part>
   </Leaf>;

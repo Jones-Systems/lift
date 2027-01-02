@@ -1,7 +1,7 @@
 // The parts this version is made of: pages with a white ground, rows on a hairline, and numbers that slide.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Animated, PanResponder, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { shortDate } from '../../whole/core/dates';
 import { nameOf, sayAmount, sayLoad, saySet } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
@@ -52,6 +52,9 @@ export function Pill({ label, onPress, icon, testID, on, ground, spoken, role }:
 }
 export const Pills = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[useStyles().pills, style]}>{children}</View>;
 
+/** The page fades out under something that stays in view, so words never run behind it. */
+export function Fade({ color, id = 'dock-fade', by = 0.28 }: { color: string; id?: string; /** How far down it is solid. */ by?: number }) { return <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset={`${by}`} stopColor={color} stopOpacity={0.96} /><Stop offset="1" stopColor={color} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>; }
+
 /* ---------------- rows ---------------- */
 
 /** One line of something, over a hairline. No box around it. */
@@ -74,10 +77,11 @@ function Tag({ r, words }: { r: Reason; words: string }) { const styles = useSty
 /* ---------------- a log ---------------- */
 
 /** "Set 1   10 reps   25 lb", one line for each set. */
-export function Sets({ id, sets, now, onPick }: { id: string; sets: readonly SetGoal[]; /** The one someone is on. */ now?: number; onPick?: (i: number) => void }) {
+export function Sets({ id, sets, now, onPick, small }: { id: string; sets: readonly SetGoal[]; /** Beside a person. */ small?: boolean; /** The one someone is on. */ now?: number; onPick?: (i: number) => void }) {
   const styles = useStyles(), { s } = useForm(), { roomy } = useLook();
   return <View>{sets.map((set, i) => {
     const words = saySet(set, id, s.profile.units), on = i === now, inside = roomy ? <Txt role={on ? 'bodyStrong' : 'body'} digits style={styles.grow}>{`Set ${i + 1}: ${words}`}</Txt> : <><Txt role="meta" tone="soft" digits style={at.setNo}>{`Set ${i + 1}`}</Txt><Txt role={on ? 'bodyStrong' : 'body'} digits style={at.setAmount}>{sayAmount(set)}</Txt><Txt role={on ? 'bodyStrong' : 'body'} digits style={styles.grow}>{sayLoad(set, id, s.profile.units)}</Txt></>;
+    if (small && !roomy) return <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${words}`} style={styles.setSmall}><Txt role="meta" tone="soft" digits style={at.setNoSmall}>{`Set ${i + 1}`}</Txt><Txt role={on ? 'bodyStrong' : 'meta'} digits style={styles.grow}>{words}</Txt></View>;
     return onPick ? <Tap key={i} testID={`set-${i + 1}`} label={`Change set ${i + 1}, ${words}`} open={on} onPress={() => onPick(i)} style={[styles.setTap, on && styles.setOn]}>{inside}<Icon name={on ? 'chevron-up' : 'pencil'} tone="soft" box={size.iconSmall} /></Tap> : <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${words}`} style={styles.set}>{inside}</View>;
   })}</View>;
 }
@@ -85,13 +89,13 @@ export function Sets({ id, sets, now, onPick }: { id: string; sets: readonly Set
 /* ---------------- a number that slides ---------------- */
 
 /** Two below, two above, and the one that counts in the middle. Tap one, or drag the row left and right. */
-export function Slider({ label, unit, value, step, least, most = 999, onChange, testID, locked, empty }: { label: string; unit: string; value: number | null; step: number; least: number; most?: number; onChange: (n: number) => void; testID: string; /** Shows, and can’t be changed. */ locked?: boolean; /** What stands in the middle before a number is chosen. */ empty?: string }) {
+export function Slider({ label, unit, value, step, least, most = 999, onChange, testID, locked, empty, fine }: { /** Ten steps of a small unit fit in one swipe. */ fine?: boolean; label: string; unit: string; value: number | null; step: number; least: number; most?: number; onChange: (n: number) => void; testID: string; /** Shows, and can’t be changed. */ locked?: boolean; /** What stands in the middle before a number is chosen. */ empty?: string }) {
   const styles = useStyles(), { roomy, narrow } = useLook(), now = useRef({ value, onChange, locked }); now.current = { value, onChange, locked };
   const base = value ?? least - step, clamp = (n: number) => Math.max(least, Math.min(most, n)), from = useRef(0), pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => !now.current.locked && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy), onMoveShouldSetPanResponderCapture: (_, g) => !now.current.locked && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: () => { from.current = now.current.value ?? least; }, onPanResponderTerminationRequest: () => false,
-    onPanResponderMove: (_, g) => { const next = Math.max(least, Math.min(most, from.current - Math.round(g.dx / at.stripStep) * step)); if (next !== now.current.value) now.current.onChange(next); },
-  }), [least, most, step]);
+    onPanResponderMove: (_, g) => { const next = Math.max(least, Math.min(most, from.current - Math.round(g.dx / (fine ? at.stripFine : at.stripStep)) * step)); if (next !== now.current.value) now.current.onChange(next); },
+  }), [fine, least, most, step]);
   const cell = (by: number) => { const n = base + by * step, ok = !locked && n >= least && n <= most; return <Tap key={by} testID={by === -1 ? `${testID}-down` : by === 1 ? `${testID}-up` : undefined} label={`${n} ${unit}`} disabled={!ok} onPress={() => onChange(clamp(n))} style={styles.cell}><Txt role={Math.abs(by) === 1 ? 'button' : 'body'} tone="soft" digits maxFontSizeMultiplier={1.4}>{ok ? `${n}` : ' '}</Txt></Tap>; };
   const sides = roomy || narrow ? [1] : [1, 2];
   return <View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value === null ? empty : `${value} ${unit}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => { if (!locked) onChange(clamp(base + (e.nativeEvent.actionName === 'increment' ? step : -step))); }} {...pan.panHandlers} style={styles.strip}>
@@ -124,9 +128,9 @@ export const ClimbDates = ({ points }: { points: readonly Checked[] }) => (point
 /* ---------------- sheets ---------------- */
 
 /** What goes inside a sheet. The frame draws the sheet, its title and its way out. */
-export function Inside({ children, foot, testID }: { children: ReactNode; foot?: ReactNode; testID?: string }) {
+export function Inside({ children, foot, testID, flush }: { children: ReactNode; foot?: ReactNode; testID?: string; /** Bands run from edge to edge, and the last one to the end. */ flush?: boolean }) {
   const styles = useStyles(), { bottom } = useSpot();
-  return <><ScrollView testID={testID} keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={[styles.sheetBody, { paddingBottom: foot ? space.s16 : bottom + space.s16 }]}>{children}</ScrollView>{foot ? <View style={[styles.sheetFoot, { paddingBottom: bottom + space.s8 }]}>{foot}</View> : null}</>;
+  return <><ScrollView testID={testID} keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={flush ? undefined : [styles.sheetBody, { paddingBottom: foot ? space.s16 : bottom + space.s16 }]}>{children}</ScrollView>{foot ? <View style={[styles.sheetFoot, { paddingBottom: bottom + space.s8 }]}>{foot}</View> : null}</>;
 }
 export const Both = ({ children }: { children: ReactNode }) => { const { roomy } = useLook(), styles = useStyles(); return <View style={roomy ? styles.stack : styles.both}>{children}</View>; };
 export { Button };
@@ -140,7 +144,7 @@ const useStyles = makeStyles(({ c, roomy, short }) => ({
   pillWords: { flexShrink: 1 }, pill: { ...at.pill, maxWidth: '100%', paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8, backgroundColor: c.quiet }, pillWhite: { backgroundColor: c.panel }, pillOn: { backgroundColor: c.action }, pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   line: { ...at.rowPad, minHeight: size.target + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, lineUnder: { borderBottomWidth: at.line, borderBottomColor: c.line }, rightWords: { flexShrink: 0 },
   fors: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 }, tag: { paddingHorizontal: space.s12, paddingVertical: space.s4, borderRadius: size.small },
-  set: { ...at.logLine, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setTap: { minHeight: size.target, paddingHorizontal: space.s12, marginHorizontal: -space.s12, borderRadius: size.small, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setOn: { backgroundColor: c.quiet },
+  setSmall: { ...at.logSmall, flexDirection: 'row', alignItems: 'center' }, set: { ...at.logLine, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setTap: { minHeight: size.target, paddingHorizontal: space.s12, marginHorizontal: -space.s12, borderRadius: size.small, flexDirection: 'row', alignItems: 'center', gap: space.s8 }, setOn: { backgroundColor: c.quiet },
   strip: { ...(short ? at.stripShort : at.strip), minHeight: short ? at.stripShort.height : at.strip.height, ...(roomy && { height: 'auto' as const }), backgroundColor: c.quiet, flexDirection: 'row', alignItems: 'center' }, cell: { flex: 1, alignSelf: 'stretch', minHeight: size.buttonSmall, alignItems: 'center', justifyContent: 'center' },
   mid: { ...(short ? at.stripMidShort : at.stripMid), ...(roomy && { height: 'auto' as const, flex: 2 }), backgroundColor: c.panel, alignItems: 'center', justifyContent: 'center', ...lift.low }, midWords: { flexDirection: 'row', alignItems: roomy ? 'center' : 'baseline', flexWrap: roomy ? 'wrap' : 'nowrap', justifyContent: 'center' },
   climb: { height: at.chart.height, marginTop: roomy ? space.s24 : 0 }, tagAt: { position: 'absolute', width: at.chart.tagWide, alignItems: 'center' }, tagStart: { alignItems: 'flex-start', paddingLeft: space.s16 }, tagEnd: { alignItems: 'flex-end', paddingRight: space.s12 }, between: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s8 },

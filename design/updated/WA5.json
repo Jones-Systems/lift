@@ -11,16 +11,69 @@
     "The plan shows which reasons this week covers. If one is left out, one tap adds work for it, and Undo takes it back.",
     "Progress starts from each reason, with a short check-in you can do at home, then the weights and past workouts behind it.",
     "There are no tabs. You open a reason to go in, and a small bar at the bottom holds the workout and Coach.",
-    "First pass. Home, the reasons, a check-in, the plan, the workout, the finish, progress, a movement's page, the menu and Coach are designed. People, the movement library, short sessions, body and health, and settings are still stand-ins. What each movement adds is sample wording no trainer has checked."
+    "Every page is now designed in this version and nothing is borrowed: first launch, the library, people and a trainer, short sessions, body and health, membership, settings and help.",
+    "What each movement adds to a reason is sample wording that no trainer has checked."
   ],
   "screens": [
     {
       "title": "Today",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons"
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today"
+    },
+    {
+      "title": "First launch",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first"
+    },
+    {
+      "title": "First launch: what it's for",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=want&with=knee"
+    },
+    {
+      "title": "First launch: what is hard",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=hard&with=floor"
+    },
+    {
+      "title": "First launch: what hurts",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=sore&with=knee"
+    },
+    {
+      "title": "First launch: what you have",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=where&with=gym"
+    },
+    {
+      "title": "First launch: the plan it made",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=plan&with=knee"
+    },
+    {
+      "title": "First launch: the plan, no getting down to the floor",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=plan&with=floor"
+    },
+    {
+      "title": "First launch: keep it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=keep&with=knee"
+    },
+    {
+      "title": "Welcome back",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=first&step=again"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today&state=done"
+    },
+    {
+      "title": "Today, a free day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today&state=off"
+    },
+    {
+      "title": "Today, floor not for now",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today&state=floor"
     },
     {
       "title": "Choose what it's for",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=reasons"
+    },
+    {
+      "title": "Choose, with one reached",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=reasons&state=reached"
     },
     {
       "title": "One reason",
@@ -31,28 +84,20 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=check-in"
     },
     {
+      "title": "When to ask again",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=check-in-later"
+    },
+    {
+      "title": "How a movement felt",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=felt"
+    },
+    {
       "title": "Before you start",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=ready"
     },
     {
-      "title": "Plan",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=plan"
-    },
-    {
-      "title": "Plan, with a reason left out",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=plan&state=thin"
-    },
-    {
-      "title": "One workout in the plan",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=day"
-    },
-    {
-      "title": "Move to another day",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=move-day"
-    },
-    {
-      "title": "Add a movement",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=add-move"
+      "title": "An easy start",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=warm-up"
     },
     {
       "title": "Workout: see the movement",
@@ -75,6 +120,22 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=timed"
     },
     {
+      "title": "Live coaching",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=live"
+    },
+    {
+      "title": "Coach walks you through it",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=live-walk"
+    },
+    {
+      "title": "What Coach can do",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=live-guide"
+    },
+    {
+      "title": "How Coach hears you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=live-mic"
+    },
+    {
       "title": "Change the workout",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=change"
     },
@@ -83,12 +144,48 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=pause"
     },
     {
+      "title": "Workout, none under way",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=none"
+    },
+    {
+      "title": "Workout, on hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=hold"
+    },
+    {
       "title": "Finished",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=finish"
     },
     {
-      "title": "Today, when it's done",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today&state=done"
+      "title": "Finished early",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=finish&state=early"
+    },
+    {
+      "title": "Finished, nothing yet",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=finish&state=none"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=plan"
+    },
+    {
+      "title": "Plan, with a reason left out",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=plan&state=thin"
+    },
+    {
+      "title": "One workout in the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=day"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=move-day"
+    },
+    {
+      "title": "Add a movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=add-move"
+    },
+    {
+      "title": "A workout made from your reasons",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=add-workout"
     },
     {
       "title": "Progress",
@@ -103,45 +200,124 @@
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=session"
     },
     {
+      "title": "Every past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=history"
+    },
+    {
       "title": "One movement",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=movement"
+    },
+    {
+      "title": "Movement library",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=library"
+    },
+    {
+      "title": "Library, with limits",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=library&hard=floor,balance:help&sore=knee"
+    },
+    {
+      "title": "Short sessions",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=snacks"
+    },
+    {
+      "title": "Your week by body part",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=week-body"
+    },
+    {
+      "title": "People",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=people"
+    },
+    {
+      "title": "A group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=group"
+    },
+    {
+      "title": "Find a group",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=find-group"
+    },
+    {
+      "title": "Your trainer",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=trainer"
+    },
+    {
+      "title": "Share a workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=share"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=about-you"
+    },
+    {
+      "title": "Body and health",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=body"
+    },
+    {
+      "title": "Something hurts",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=sore"
+    },
+    {
+      "title": "Health numbers",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=health"
+    },
+    {
+      "title": "Learn",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=learn"
+    },
+    {
+      "title": "An article",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=article"
+    },
+    {
+      "title": "Learn by doing",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=practice"
+    },
+    {
+      "title": "Line-up check",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=alignment"
+    },
+    {
+      "title": "Settings",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=settings"
+    },
+    {
+      "title": "What home shows",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today-parts"
+    },
+    {
+      "title": "Account",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=account"
+    },
+    {
+      "title": "Membership",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=membership"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=reminders"
+    },
+    {
+      "title": "Help",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=help"
+    },
+    {
+      "title": "Something's wrong",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=trouble"
     },
     {
       "title": "More",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=more"
     },
     {
-      "title": "People (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=people",
-      "placeholder": true
-    },
-    {
-      "title": "Movement library (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=library",
-      "placeholder": true
-    },
-    {
-      "title": "Short sessions (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=snacks",
-      "placeholder": true
-    },
-    {
-      "title": "Body and health (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=body",
-      "placeholder": true
-    },
-    {
-      "title": "Settings (stand-in)",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=settings",
-      "placeholder": true
-    },
-    {
       "title": "Today, largest text",
-      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&text=ax2"
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today&text=ax2"
     },
     {
       "title": "Workout, largest text",
       "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=cues&text=ax2"
+    },
+    {
+      "title": "Settings, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=settings&text=ax2"
     }
   ]
 }

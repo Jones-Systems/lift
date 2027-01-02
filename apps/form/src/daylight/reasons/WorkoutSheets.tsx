@@ -12,6 +12,7 @@ import { makeStyles, size, space } from '../../whole/look';
 import { Both, Inside, Line, MoveLine, Part, Pill, Pills, Sets, Slider } from './parts';
 import { at } from './tokens';
 import { adds, chapterAt, options } from './why';
+import { LoadSlider } from './sliders';
 
 /** What could stand in for this movement now: the same reason first, then the same part of the body, never harder. */
 function insteadNow(f: Facts, live: Live) {
@@ -44,7 +45,7 @@ function SoFar({ live }: { live: Live }) {
   return <View style={styles.soFar}><Txt tone="soft">Tap a set to put it right.</Txt>{live.moves.filter((m) => live.done[m.key]?.length).map((m) => { const sets = live.done[m.key], i = on?.key === m.key ? on.i : undefined, x = i === undefined ? undefined : sets[i];
     return <View key={m.key}><Txt role="bodyStrong">{nameOf(m.id)}</Txt><Sets id={m.id} sets={sets} now={i} onPick={(n) => setOn(i === n ? null : { key: m.key, i: n })} />
       {x && i !== undefined ? <View style={styles.fix}>{x.secs !== undefined ? <Slider testID="fix-secs" label="Seconds" unit="sec" value={x.secs} step={5} least={5} most={300} onChange={(secs) => set((f) => correctSet(f, m.key, i, { ...x, secs }))} /> : <Slider testID="fix-reps" label="Reps" unit="reps" value={x.reps ?? 0} step={1} least={1} most={60} onChange={(reps) => set((f) => correctSet(f, m.key, i, { ...x, reps }))} />}
-        {x.load ? <Slider testID="fix-load" label="Weight" unit={units} value={x.load} step={5} least={5} most={300} onChange={(load) => set((f) => correctSet(f, m.key, i, { ...x, load }))} /> : null}</View> : null}</View>; })}</View>;
+        {x.load ? <LoadSlider testID="fix-load" value={x.load} onChange={(load) => set((f) => correctSet(f, m.key, i, { ...x, load }))} /> : null}</View> : null}</View>; })}</View>;
 }
 export function Pause() {
   const { s, set, back, home, go, coach, change } = useForm(), { finish } = useWorkout(), { live } = s; if (!live) return <Inside><Txt>No workout is open.</Txt></Inside>;

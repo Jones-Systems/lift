@@ -4,19 +4,21 @@ import { answerFor } from '../../whole/core/care';
 import { addDays, longDay, TODAY } from '../../whole/core/dates';
 import { addMove, fewerNow, lastTime, lighterNow, moveWorkout, nameOf, nextWorkout, shorten, skipMove, swapMove, swapNow, todays, workoutOn } from '../../whole/core/facts';
 import type { Facts, SetGoal } from '../../whole/core/types';
-import { answer } from '../../whole/areas/people/coachTalk';
+import { answer, type Answer, type Where } from '../../whole/areas/people/coachTalk';
 import { allLoads, moreNow, near } from './edits';
 
-export type Said = { text: string; /** A log to show under the words. */ log?: { id: string; date: string; sets: SetGoal[] }; change?: [words: string, update: (f: Facts) => Facts]; go?: [name: string, p?: Record<string, string>]; options?: string[] };
+/** An answer of this Coach, or all of one from the shared Coach: nothing it says is left behind. */
+export type Said = Answer & { /** A log to show under the words. */ log?: { id: string; date: string; sets: SetGoal[] }; go?: [name: string, p?: Record<string, string>]; options?: string[] };
 export function openers(f: Facts): string[] {
   const w = todays(f); if (f.live) return ['Make it lighter', 'Swap this one', 'One set fewer', 'What did I do last time?'];
   return w && !w.done && !f.profile.onHold ? ['Make today shorter', 'Swap a movement', 'Lighter weights today', 'Move it to tomorrow', 'What did I do last time?'] : ['What is next?', 'Show my numbers'];
 }
 const low = (x: string) => x.toLowerCase(), named = (said: string) => [...movements].sort((a, b) => b.name.length - a.name.length).find((m) => low(said).includes(low(m.name)));
-export function reply(f: Facts, said: string): Said {
+export function reply(f: Facts, said: string, at?: Where, notes?: readonly string[]): Said {
   const w = todays(f), ready = !!w && !w.done && !f.live && !f.profile.onHold, m = f.live?.moves[f.live.at], words = said.trim();
   const pair = /(?:swap|change|trade)?\s*(.+?)\s+(?:for|to|with)\s+(.+)/i.exec(words), from = pair && named(pair[1]), to = pair && named(pair[2]);
-  if (/chest pain|faint|dizzy|can.?t breathe/i.test(words) || /\b(hurt|hurts|pain|sore)\b/i.test(words)) return answer(f, words);
+  // Warning signs come before anything else, in the shared Coach's own words and with every way to get help.
+  const shared = answer(f, words, at, notes); if (shared.stop || /(hurt|hurts|hurting|pain|sore|ache|aches)/i.test(words)) return shared;
   if (to && (from || /this/i.test(pair[1]))) {
     const no = answerFor(f, to.id); if (no.is === 'never') return { text: `${no.why}, so I left ${low(to.name)} out. These suit you:`, options: near(f, from?.id ?? m?.id ?? to.id).map((id) => `Swap ${from ? from.name : 'this'} for ${nameOf(id)}`) };
     if (m) return { text: `${to.name} is in. Sets you’ve done stay as they are.`, change: [`${to.name} instead of ${nameOf(m.id)}.`, (x) => swapNow(x, to.id)] };
@@ -40,5 +42,5 @@ export function reply(f: Facts, said: string): Said {
   const extra = /^(?:add|put in|include)\s+(.+)/i.exec(words); if (extra && ready) { const id = named(extra[1])?.id ?? searchMovements(movements, { query: extra[1] })[0]?.id, a = id ? answerFor(f, id) : null; if (id && a) return a.is === 'never' ? { text: `${a.why}, so I left it out.` } : { text: `${nameOf(id)} is in today.${a.help ? ` ${a.help}` : ''}`, change: [`${nameOf(id)} is in ${w!.name}.`, (x) => addMove(x, w!.id, id)] }; }
   if (/number|progress|stronger/i.test(words)) return { text: 'Here are your numbers.', go: ['progress'] };
   if (/next|plan/i.test(words)) { const n = nextWorkout(f); return n ? { text: `${n.name} on ${longDay(n.date)}, ${n.minutes} minutes.`, go: ['day', { id: n.id }] } : { text: 'Nothing is planned after today.' }; }
-  return { text: 'I can change today or your plan, or tell you what you did last time.', options: openers(f) };
+  return shared.lost ? { text: 'I didn’t follow that. I can change today or your plan, or tell you what you did last time.', options: openers(f) } : shared;
 }
