@@ -22,7 +22,7 @@ export function Before({ p }: { p: Params }) {
   const k = useCheck(), { s, go, back, home } = useForm(), styles = useStyles(), spot = useSpot(), [step, setStep] = useState<Step>((p.step as Step) ?? 'well'), past = useRef<Step[]>([]), [hurts, setHurts] = useState<Place[]>(p.where ? [p.where as Place] : k.hurts);
   const to = (next: Step) => { past.current.push(step); setStep(next); }, undoStep = () => { const last = past.current.pop(); if (last) setStep(last); else back(); };
   const frame = { testID: 'check-before', onBack: undoStep, onStop: () => home() };
-  const gone = checks.filter((c) => !leftOut(s, c.id) && !(c.id === 'balance' && k.fell !== 'no') && leftOut(s, c.id, hurts)).map((c) => c.name.toLowerCase());
+  const gone = checks.filter((c) => !leftOut(s, c.id) && leftOut(s, c.id, hurts)).map((c) => c.name.toLowerCase());
   if (step === 'well') return <View testID="check-before" style={styles.page}><ScrollView testID="check-before-scroll" contentContainerStyle={styles.scroll}>
     <Arrive style={styles.fill}><View style={[styles.signs, { paddingTop: spot.top + size.target + space.s12 }]}><Txt role="display" accessibilityRole="header">{BEFORE.well}</Txt><Txt>{`${BEFORE.signs}:`}</Txt>
       <View style={styles.list}>{warnings.map((w) => <View key={w.id} style={styles.line}><View style={styles.dot} /><Txt role="sectionTitle" style={styles.grow}>{w.name}</Txt></View>)}</View></View>

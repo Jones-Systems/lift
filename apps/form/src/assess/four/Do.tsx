@@ -36,7 +36,7 @@ export function Do({ p }: { p: Params }) {
   const [given, setGiven] = useState<Pick<Draft, 'left' | 'right' | 'count' | 'hands' | 'effort'>>(() => ({ left: (p.left as Answer) ?? again?.left ?? was?.left, right: (p.right as Answer) ?? again?.right ?? was?.right, count: again?.count ?? was?.count, hands: again?.hands ?? was?.hands, effort: again?.effort ?? was?.effort }));
   const [asking, setAsking] = useState<Side | null>(null), [t, setT] = useState(Number(p.t ?? 0.45)), [easy, setEasy] = useState(false), [hurt, setHurt] = useState<Place | null>((p.where as Place) ?? null);
   const { step, side } = now, high = useHigh(), low = useHigh('low'), few = useHigh('count'), mid = useHigh('mid'), who = cam ? 'you' : 'guide';
-  const total = checks.filter((c) => !k.out[c.id] || k.said[c.id]).length, count = `${Math.min(total, checks.filter((c) => c.id !== id && k.said[c.id]).length + 1)} of ${total}`;
+  const total = checks.filter((c) => !k.out[c.id] || k.said[c.id]).length, count = `${checks.filter((c) => !k.out[c.id] || k.said[c.id]).findIndex((c) => c.id === id) + 1} of ${total}`;
   // Stopping halfway keeps the last answer.
   useEffect(() => { k.remember({ draft: step === 'signs' ? undefined : { id, ...now, ...given } satisfies Draft }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, now, given]);
