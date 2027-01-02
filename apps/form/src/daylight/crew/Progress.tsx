@@ -9,9 +9,9 @@ import { Icon, IconButton, Tap, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import { Pic } from '../../whole/person';
 import { Blocks, Spark, TrendLine, type Column } from './Chart';
+import { GoalsPart } from './Goals';
 import { bigTitle, Did, Line, Link, Links, Own, Paper, Part, Sets, Words } from './parts';
-import { useCrew } from './people';
-import { grew } from './then';
+import { logDay, useCrew } from './people';
 import { box } from './tokens';
 
 type Span = 'week' | 'month' | 'all'; type What = 'weight' | 'sets' | 'minutes' | 'workouts';
@@ -31,42 +31,32 @@ function columns(span: Span, sessions: readonly Session[], of: (x: Session) => n
 const facts = (x: Session) => { const total = totalLifted(x.moves); return [`${x.minutes} min`, plural(countSets(x.moves), 'set'), total ? `${total.toLocaleString('en-US')} lb` : ''].filter(Boolean).join(', '); };
 
 export function Progress() {
-  const { s, go } = useForm(), { kept, alone } = useCrew(), styles = useStyles(), [all, setAll] = useState(false), [every, setEvery] = useState(false), x = s.sessions[0];
+  const { s, go } = useForm(), { kept, alone } = useCrew(), styles = useStyles(), [every, setEvery] = useState(false), x = s.sessions[0];
   const ids = useMemo(() => { const often = new Map<string, number>(); s.sessions.forEach((y) => y.moves.forEach((m) => often.set(m.id, (often.get(m.id) ?? 0) + 1))); const rest = [...often.keys()].filter((id) => !s.favorites.includes(id)).sort((a, b) => often.get(b)! - often.get(a)!); return [...s.favorites.filter((id) => often.has(id)), ...rest]; }, [s.sessions, s.favorites]);
   if (!x) return <Paper testID="progress"><Own on="progress" /><Txt role="pageTitle">Your first workout starts this page</Txt><Txt tone="soft">Every set you log is kept here, for you to read back.</Txt><Links><Link label="See today's workout" onPress={() => go('today')} /></Links></Paper>;
-  const list = s.sessions.slice(1, all ? undefined : 4), out = (id: string) => kept.given.some((g) => g.session === id);
+  const list = s.sessions.slice(1, 4), out = (id: string) => kept.given.some((g) => g.session === id);
   return <Paper testID="progress"><Own on="progress" />
     <View style={styles.private}><Icon name="lock" tone="soft" box={size.iconSmall} /><Txt role="meta" tone="soft" style={styles.grow}>{alone ? 'Only you can see this page.' : 'Only you can see this page. Share a workout when you want to.'}</Txt></View>
-    <View style={styles.entry}><Tap testID={`past-${x.id}`} label={`${x.name}, ${sayDay(x.date)}`} onPress={() => go('session', { id: x.id })}><Txt role="exerciseTitle">{x.name}</Txt><Txt tone="soft">{`${sayDay(x.date)}. ${facts(x)}${out(x.id) ? '. Shared' : ''}`}</Txt></Tap>
+    <View style={styles.entry}><Tap testID={`past-${x.id}`} label={`${x.name}, ${logDay(x.date)}`} onPress={() => go('session', { id: x.id })}><Txt role="exerciseTitle">{x.name}</Txt><Txt tone="soft">{`${logDay(x.date)}. ${facts(x)}${out(x.id) ? '. Shared' : ''}`}</Txt></Tap>
       {x.moves.slice(0, 2).map((m, i) => <Did key={`${m.id}-${i}`} m={m} onPress={() => go('trend', { id: m.id })} />)}
       <Links><Link label="Read all of it" onPress={() => go('session', { id: x.id })} />{alone || out(x.id) ? null : <Link icon="share" label="Share this one" testID="share-latest" onPress={() => go('share', { id: x.id })} />}</Links></View>
-    <View>{list.map((y) => <Line key={y.id} testID={`past-${y.id}`} title={y.name} sub={`${sayDay(y.date)}. ${facts(y)}${out(y.id) ? '. Shared' : ''}`} right={<Icon name="chevron-right" tone="soft" box={size.iconSmall} />} onPress={() => go('session', { id: y.id })} />)}{s.sessions.length > 4 ? <Links><Link testID="all-entries" label={all ? 'Show fewer' : `All ${s.sessions.length} workouts`} onPress={() => setAll(!all)} /></Links> : null}</View>
-    <Totals />
-    <Part title="Each movement"><View>{(every ? ids : ids.slice(0, 6)).map((id) => <Moved key={id} id={id} />)}</View>{ids.length > 6 ? <Links><Link testID="all-moves" label={every ? 'Show fewer' : `All ${ids.length} movements`} onPress={() => setEvery(!every)} /></Links> : null}</Part>
-    <Links><Link icon="weight" label="Body weight and health" onPress={() => go('health')} /></Links>
+    <View>{list.map((y) => <Line key={y.id} testID={`past-${y.id}`} title={y.name} sub={`${logDay(y.date)}. ${facts(y)}${out(y.id) ? '. Shared' : ''}`} right={<Icon name="chevron-right" tone="soft" box={size.iconSmall} />} onPress={() => go('session', { id: y.id })} />)}{s.sessions.length > 4 ? <Links><Link testID="all-entries" label={`All ${s.sessions.length} workouts`} onPress={() => go('history')} /></Links> : null}</View>
+    <GoalsPart /><Totals />
+    <Part title="Each movement"><View>{(every ? ids : ids.slice(0, 6)).map((id) => <Moved key={id} id={id} />)}</View>{ids.length > 6 ? <Links><Link testID="all-moves" label={every ? 'Show fewer' : `All ${ids.length} movements`} onPress={() => setEvery(!every)} /><Link tone="soft" testID="to-favorites" label="Choose favorites" onPress={() => go('movements-done')} /></Links> : null}</Part>
+    <Links><Link icon="weight" testID="to-weight" label="Body weight" onPress={() => go('body-weight')} /><Link icon="camera" testID="to-align" label="How you line up" onPress={() => go('alignment')} /></Links>
   </Paper>;
 }
 function Totals() {
-  const { s } = useForm(), styles = useStyles(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<What>('weight'), cols = useMemo(() => columns(span, s.sessions, whats[what].of), [span, what, s.sessions]), from = span === 'all' ? '' : cols[0].key, inside = s.sessions.filter((x) => x.date >= from), sum = inside.reduce((n, x) => n + whats[what].of(x), 0), short = inside.filter((x) => x.snack);
+  const { s } = useForm(), styles = useStyles(), [span, setSpan] = useState<Span>('month'), [what, setWhat] = useState<What>(() => (s.sessions.some((x) => whats.weight.of(x)) ? 'weight' : 'sets')), cols = useMemo(() => columns(span, s.sessions, whats[what].of), [span, what, s.sessions]), from = span === 'all' ? '' : cols[0].key, inside = s.sessions.filter((x) => x.date >= from), sum = inside.reduce((n, x) => n + whats[what].of(x), 0), short = inside.filter((x) => x.snack);
   return <Part title="All of it, added up" testID="totals"><Words testID="measure" label="What to add up" options={(Object.keys(whats) as What[]).map((id) => ({ id, label: whats[id].label }))} value={what} onChange={setWhat} />
-    <Blocks key={`${span}-${what}`} columns={cols} say={whats[what].say} total={whats[what].say(sum)} span={span === 'week' ? 'This week' : span === 'month' ? 'The last five weeks' : `Since ${shortDate(s.sessions.at(-1)?.date ?? TODAY)}`} />
+    <Blocks key={`${span}-${what}`} columns={cols} say={whats[what].say} total={sum ? whats[what].say(sum) : what === 'weight' ? 'No weight yet' : 'None yet'} span={span === 'week' ? 'This week' : span === 'month' ? 'The last five weeks' : `Since ${shortDate(s.sessions.at(-1)?.date ?? TODAY)}`} />
     <View style={styles.spans}><Words testID="span" label="How far back" options={spans} value={span} onChange={setSpan} /></View>
     {short.length ? <Txt tone="soft">{`${plural(short.length, 'short session')} in there, ${short.reduce((n, x) => n + x.minutes, 0)} minutes that count like any other.`}</Txt> : null}</Part>;
 }
 const topOf = (sets: readonly { load: number | null; reps?: number; secs?: number }[], loaded: boolean) => (loaded ? Math.max(...sets.map((y) => y.load ?? 0)) : sets.reduce((n, y) => n + (y.reps ?? y.secs ?? 0), 0));
 function Moved({ id }: { id: string }) {
   const { s, go } = useForm(), { roomy } = useLook(), styles = useStyles(), times = timesDone(s, id), last = times[0], best = heaviest([{ id, sets: last.sets }])?.set, loaded = !!best, line = times.slice(0, 12).reverse().map((t) => topOf(t.sets, loaded)), star = s.favorites.includes(id), said = best ?? last.sets[0];
-  return <Tap testID={`trend-${id}`} label={`${nameOf(id)}${star ? ', a favorite' : ''}. ${sayDay(last.date)}, ${saySet(said, id, s.profile.units)}. Done ${times.length} times`} onPress={() => go('trend', { id })} style={styles.moved}><Pic id={id} box={box.pic} plain /><View style={styles.grow}><View style={styles.name}><Txt role="bodyStrong" style={styles.shrink}>{nameOf(id)}</Txt>{star ? <Icon name="star" tone="action" box={box.mark} /> : null}</View><Txt role="meta" tone="soft">{`${shortDate(last.date)}, ${saySet(said, id, s.profile.units)}`}</Txt></View>{roomy ? null : <Spark values={line} />}</Tap>;
-}
-/** One workout to read back, each movement with its sets. */
-export function Entry({ p }: { p: Params }) {
-  const { s, go } = useForm(), { roomy } = useLook(), { kept, keep, alone } = useCrew(), styles = useStyles(), x = s.sessions.find((y) => y.id === p.id); if (!x) return <Paper testID="session" back><Txt role="pageTitle">This workout isn't here any more</Txt></Paper>;
-  const given = kept.given.find((g) => g.session === x.id), up = x.date < TODAY && grew(s, x);
-  return <Paper testID="session" back><View><Txt tone="soft">{`${longDay(x.date)}, ${shortDate(x.date)}`}</Txt><Txt role="display" accessibilityRole="header" style={bigTitle(roomy)}>{x.name}</Txt><Txt tone="soft">{facts(x)}</Txt></View>
-    {alone ? null : given ? <Links><Link icon="eye-off" tone="soft" label="Shared. Stop sharing it" onPress={() => keep({ given: kept.given.filter((g) => g !== given) }, 'Only you can see it again.')} /></Links> : <Links><Link icon="share" testID="share-this" label="Share this workout" onPress={() => go('share', { id: x.id })} /></Links>}
-    <View style={styles.all}>{x.moves.map((m, i) => <Did key={`${m.id}-${i}`} testID={`did-${m.id}`} m={m} onPress={() => go('trend', { id: m.id })} />)}</View>
-    {up ? <Txt tone="soft">{`Your plan now has ${nameOf(up.id).toLowerCase()} at ${up.now} lb. It was ${up.was} here.`}</Txt> : null}
-  </Paper>;
+  return <Tap testID={`trend-${id}`} label={`${nameOf(id)}${star ? ', a favorite' : ''}. ${logDay(last.date)}, ${saySet(said, id, s.profile.units)}. Done ${times.length} times`} onPress={() => go('trend', { id })} style={styles.moved}><Pic id={id} box={box.pic} plain /><View style={styles.grow}><View style={styles.name}><Txt role="bodyStrong" style={styles.shrink}>{nameOf(id)}</Txt>{star ? <Icon name="star" tone="action" box={box.mark} /> : null}</View><Txt role="meta" tone="soft">{`${shortDate(last.date)}, ${saySet(said, id, s.profile.units)}`}</Txt></View>{roomy ? null : <Spark values={line} />}</Tap>;
 }
 /** One movement over time: its line, then every time as a log. */
 export function Trend({ p }: { p: Params }) {
