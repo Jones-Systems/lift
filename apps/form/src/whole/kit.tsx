@@ -123,7 +123,7 @@ export function Row({ title, sub, icon, left, right, onPress, testID, tone, chos
 
 export function Chip({ label, on, onPress, icon, testID, role }: { label: string; on?: boolean; onPress: () => void; icon?: IconName; testID?: string; role?: AccessibilityRole }) {
   const styles = useStyles();
-  return <Tap testID={testID} label={label} role={role} chosen={on} onPress={onPress} down={styles.quietDown} style={[styles.chip, on && styles.chosen]}>{icon ? <Icon name={icon} box={size.iconSmall} tone={on ? 'action' : 'ink'} /> : null}<Txt role="meta" style={on ? styles.chipOn : undefined}>{label}</Txt></Tap>;
+  return <Tap testID={testID} label={label} role={role} chosen={on} onPress={onPress} down={styles.quietDown} style={[styles.chip, on && styles.chosen]}>{icon ? <Icon name={icon} box={size.iconSmall} tone={on ? 'action' : 'ink'} /> : null}<Txt role="meta" style={[styles.chipWords, on && styles.chipOn]}>{label}</Txt></Tap>;
 }
 export function Chips({ children, label }: { children: ReactNode; label?: string }) {
   return <View accessibilityLabel={label} style={useStyles().chips}>{children}</View>;
@@ -227,7 +227,7 @@ const useStyles = makeStyles(({ c, roomy, narrow }) => ({
   section: { gap: space.s12 }, sectionHeadTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }, sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: roomy ? 'wrap' : 'nowrap' },
   rows: { backgroundColor: c.panel, borderRadius: size.card, overflow: 'hidden', ...ring(c) }, hair: { height: size.line, backgroundColor: c.line, marginLeft: space.s16 },
   row: { minHeight: size.button + space.s8, paddingHorizontal: space.s16, paddingVertical: space.s12, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, rowDown: { backgroundColor: c.quiet }, rowIcon: { width: size.icon + (roomy ? space.s12 : space.s4), alignItems: 'center' }, rowWord: { flexShrink: 0, ...part.rowWord }, tick: { width: size.icon },
-  chip: { minHeight: size.buttonSmall, borderRadius: size.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.quiet }, chipOn: { color: c.action }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
+  chipWords: { flexShrink: 1 }, chip: { maxWidth: '100%', minHeight: size.buttonSmall, borderRadius: size.chip, paddingHorizontal: space.s16, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.quiet }, chipOn: { color: c.action }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   segments: { flexDirection: 'row', backgroundColor: c.quiet, borderRadius: size.radius, padding: space.s4 }, segmentsTall: { flexDirection: 'column' }, segment: { minHeight: size.buttonSmall, borderRadius: size.radius - space.s4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s8 }, segmentOn: { backgroundColor: c.panel },
   track: { ...part.track, backgroundColor: c.soft, justifyContent: 'center' }, trackOn: { backgroundColor: c.action }, knob: { ...part.knob, backgroundColor: c.onAction }, knobOn: { alignSelf: 'flex-end' },
   stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s4 }, step: { width: narrow ? size.buttonSmall : size.step, height: narrow ? size.buttonSmall : size.step, borderRadius: size.step / 2, backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center' }, stepMid: { alignItems: 'center', flexShrink: 1 },
