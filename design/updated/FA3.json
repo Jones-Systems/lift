@@ -4,7 +4,7 @@
   "title": "A map of you",
   "state": "ready",
   "style": "standard",
-  "news": "New: the first check as a map of your body. Tap a place, try it, and it fills in.",
+  "news": "New: the first check as a map of your body. Tap a place, try it, and it fills in. New tonight: the short lessons after your results now open, and each begins with what you answered.",
   "choices": [
     {
       "id": "map",
@@ -37,7 +37,7 @@
     "Something hurts is in view while you move, one tap skips a check, and a warning sign puts all workouts away.",
     "Nothing changes until you agree, and Undo puts the old plan back. Stopping keeps what you did, even one side of a check.",
     "Five weeks on, the earlier answer sits beside the new one in the same place.",
-    "Every result is a sample, the camera is a sample picture that counts only chair stands, the two body lengths are made up, the lessons are not made yet, and no trainer or clinician has checked the words or amounts."
+    "Every result is a sample, the camera is a sample picture that counts only chair stands, the two body lengths are made up, and no trainer or clinician has checked the words, the amounts or the draft lessons."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -407,6 +407,14 @@
     {
       "title": "Five weeks on: balance, then and now",
       "path": "?gallery=1&page=first-check&chrome=0&v=3&at=check-map&state=then&place=balance"
+    },
+    {
+      "title": "A short lesson, from your result",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=lesson&state=applied&lesson=sides&from=check&saw=You%20saw%20that%20you%20stood%20longer%20on%20your%20left%20leg%20than%20your%20right."
+    },
+    {
+      "title": "A short lesson, from its own question",
+      "path": "?gallery=1&page=first-check&chrome=0&v=3&at=lesson&state=applied&lesson=lineup"
     }
   ]
 }
