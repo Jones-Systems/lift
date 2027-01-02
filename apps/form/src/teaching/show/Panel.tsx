@@ -19,13 +19,15 @@ export function Panel() {
   const h = Math.round(height * (roomy ? k.panelRoomy : short ? (kept.often === null ? k.panelShortAsk : k.panelShort) : kept.often === null ? k.panelAsk : k.panel)), above = space.s12, why = due.kind === 'resume' ? 'Where you left off' : due.kind === 'again' ? 'Worth another look' : whyNow(s, l), now = move.share < k.low ? pull.low : move.share < k.high ? pull.mid : pull.high;
   // "Off" is a choice too. It can be taken back, and the lessons stay in Learn.
   const pace = (often: 'daily' | 'weekly' | 'off') => (often === 'off' ? keep({ often, passed: 0 }, 'Lessons won’t come up. They’re all in Learn.') : keep({ often, passed: 0 }));
+  // With large words the title and what to do come first.
+  const about = <View style={styles.low}><Txt role="meta" tone="soft" style={styles.grow}>{why ?? 'A short lesson'}</Txt>{kept.often === null ? null : <Tap testID="panel-often" label={`Lessons come up ${sayOften(kept).toLowerCase()}. Change it`} onPress={() => go('lesson-often')} style={styles.often}><Txt role="meta" tone="soft">{kept.often === 'weekly' ? 'Once a week' : sayOften(kept)}</Txt><Icon name="chevron-down" tone="soft" box={size.iconSmall} /></Tap>}</View>;
   return <View style={styles.panel}>
     <View style={{ height: h + above }}><Ground w={width} h={h + above} disc={{ x: width / 2, y: above + h * 0.52, r: h * 0.47 }} /><View style={{ height: above }} />
       <Body testID="panel-body" move={move} beat={{ show: pull.show, marks: pull.marks, face: pull.face }} at={pull.at} w={width} h={h} word={pull.word} say={(x) => (x < k.low ? pull.low : x < k.high ? pull.mid : pull.high)} /></View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.words}>
-      <View style={styles.low}><Txt role="meta" tone="soft" style={styles.grow}>{why ?? 'A short lesson'}</Txt>{kept.often === null ? null : <Tap testID="panel-often" label={`Lessons come up ${sayOften(kept).toLowerCase()}. Change it`} onPress={() => go('lesson-often')} style={styles.often}><Txt role="meta" tone="soft">{kept.often === 'weekly' ? 'Once a week' : sayOften(kept)}</Txt><Icon name="chevron-down" tone="soft" box={size.iconSmall} /></Tap>}</View><Txt role={narrow ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{l.title}</Txt>
+      {roomy ? null : about}<Txt role={narrow ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{l.title}</Txt>
       <Live><Txt tone={move.touched ? 'action' : 'ink'} role={move.touched ? 'bodyStrong' : 'body'} testID="panel-live">{move.touched ? now : `${pull.word}.`}</Txt></Live>
-      {kept.often === null ? <View style={styles.ask}><Txt role="bodyStrong">How often should one come up?</Txt><Pace quiet onPick={pace} /></View> : null}
+      {roomy ? about : null}{kept.often === null ? <View style={styles.ask}><Txt role="bodyStrong">How often should one come up?</Txt><Pace quiet onPick={pace} /></View> : null}
     </ScrollView>
     <View style={[styles.foot, { paddingBottom: bottom }]}><Button kind="quiet" testID="panel-later" label="Not today" onPress={notNow} /><Button testID="panel-open" label={due.kind === 'resume' ? 'Go on' : narrow ? 'Start' : 'Start the lesson'} onPress={() => open(l.id)} style={roomy ? undefined : styles.main} /></View>
   </View>;

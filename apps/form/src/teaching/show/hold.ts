@@ -49,7 +49,8 @@ export function useMove({ key, show, calm, plays = false, nudges = false, pace =
   return {
     ...now, playing, play: () => { write({ touched: true }); play(); }, stop,
     take: () => { stop(); halt(); write({ touched: true }); }, put: (share) => write({ share: clamp(share), touched: true }),
-    to: (share, side) => { stop(); write({ touched: true, ...(side ? { side } : null) }); ref.current = { ...ref.current, touched: true }; glide(clamp(share), k.ease); },
+    // A movement that only ever shows one leg stays on it, whichever side someone spoke about.
+    to: (share, side) => { stop(); write({ touched: true, ...(side && two ? { side } : null) }); ref.current = { ...ref.current, touched: true }; glide(clamp(share), k.ease); },
     onSide: (side) => { stop(); halt(); write({ side, share: 0, touched: true }); ref.current = { ...ref.current, side, share: 0 }; glide(1, k.ease); },
   };
 }

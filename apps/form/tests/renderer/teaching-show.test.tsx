@@ -70,7 +70,7 @@ describe('the panel and the way back', () => {
   });
   test('a drag on the panel says what is happening, and "Not today" puts it away', async () => { await open('today', 'ankles'); await more(3); expect(words('The shin tips over the foot')).toBe(true); await press('panel-later'); expect(has('lesson-panel')).toBe(false); });
   test('Learn brings a part to the person, with what was noticed and when', async () => {
-    await open('lessons', 'all'); await press('part-ankles'); expect(words('Both: it touched')).toBe(true); expect(words('Left: not close')).toBe(true); await press('part-squat'); expect(words('Did your heels stay down?')).toBe(true);
+    await open('lessons', 'all'); await press('part-ankles'); expect(words('Both: it touched')).toBe(true); expect(words('Left: not close')).toBe(true); await press('noted-2026-11-26'); expect(Math.round(top('pull').props.accessibilityValue.now)).toBe(42); await press('part-squat'); expect(words('Did your heels stay down?')).toBe(true);
     expect(parts.flatMap((x) => x.lessons).sort()).toEqual(lessons.map((l) => l.id).sort());
   });
   test('a movement has one way into its lesson', async () => { await open('movement', undefined, { id: 'goblet-squat' }); await press('to-lesson'); expect(has('lesson')).toBe(true); await press('lesson-close'); expect(has('movement')).toBe(true); });
