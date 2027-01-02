@@ -1,7 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AREAS, after, DEMO_ANSWERS, GOALS, LIMITS, needs, questions, START_ANSWERS, STEPS, type Answers, type Area, type DayKey, type Kit, type Minutes, type Place, type Start } from '../../src/whole/first/on4/model';
+import { AREAS, after, DEMO_ANSWERS, GOALS, LIMITS, needs, numbered, questionNumber, questions, START_ANSWERS, STEPS, type Answers, type Area, type DayKey, type Kit, type Minutes, type Place, type Start } from '../../src/whole/first/on4/model';
 import { OnboardingOn4, openingFor, OPENINGS } from '../../src/whole/first/on4/OnboardingOn4';
 import { leftOut, restFor, restIdea, sessionFor, suggestHarder, weekFor, weekWhy } from '../../src/whole/first/on4/plan';
 import { ASKS, digits, timeIn, understand } from '../../src/whole/first/on4/understand';
@@ -32,6 +32,13 @@ describe('the order', () => {
     expect(list[list.length - 1]).toBe('days');
     expect(after('days', DEMO_ANSWERS)).toBe('plan');
     expect(list.filter((s) => s.startsWith('kit'))).toEqual(['kit-home', 'kit-gym']);
+  });
+  test('the count on screen has the same total for everyone, and never jumps', () => {
+    for (const places of [[], ['home'], ['gym', 'outdoors'], ['home', 'gym', 'outdoors']] as Place[][]) {
+      const a = { ...DEMO_ANSWERS, places }, at = questions(a).map((q) => questionNumber(q, a));
+      expect(numbered(a)).toHaveLength(10); expect(at[0]).toBe(1); expect(at[at.length - 1]).toBe(10);
+      for (let i = 1; i < at.length; i += 1) expect(at[i] - at[i - 1]).toBeLessThanOrEqual(1);
+    }
   });
   test('nobody is asked to exercise, or what they can lift', () => {
     expect(STEPS as readonly string[]).not.toContain('minute');
@@ -284,6 +291,8 @@ describe('the screens', () => {
     expect(screen.getByTestId('tab-today')).toBeTruthy(); expect(screen.getByTestId('tab-plan')).toBeTruthy(); expect(screen.getByTestId('today')).toBeTruthy();
     // Someone new has no groups yet, so nobody made up is on their Today.
     expect(screen.queryByText('Morning crew')).toBeNull(); expect(screen.getByTestId('crew-start')).toBeTruthy();
+    // Nobody signed in on the way here, so no account is named.
+    await fireEvent.press(screen.getByTestId('tab-more')); expect(screen.queryByText(/Signed in with/)).toBeNull();
     await press('tab-plan');
     expect(screen.getByTestId('plan')).toBeTruthy();
     expect(screen.getAllByText(/Full body|full body/).length).toBeGreaterThan(0);

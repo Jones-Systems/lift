@@ -1,0 +1,147 @@
+{
+  "code": "WA5",
+  "new": true,
+  "title": "What it's for",
+  "state": "draft",
+  "summary": "The whole app hangs from the things you want to be able to do.",
+  "placeholders": true,
+  "changes": [
+    "Home is the things you want to be able to do, such as stairs without stopping. Each one is a wide band of color with the movements that help it today.",
+    "Each movement says what it adds to your reason, so you always know why it is in the workout.",
+    "The plan shows which reasons this week covers. If one is left out, one tap adds work for it, and Undo takes it back.",
+    "Progress starts from each reason, with a short check-in you can do at home, then the weights and past workouts behind it.",
+    "There are no tabs. You open a reason to go in, and a small bar at the bottom holds the workout and Coach.",
+    "First pass. Home, the reasons, a check-in, the plan, the workout, the finish, progress, a movement's page, the menu and Coach are designed. People, the movement library, short sessions, body and health, and settings are still stand-ins. What each movement adds is sample wording no trainer has checked."
+  ],
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons"
+    },
+    {
+      "title": "Choose what it's for",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=reasons"
+    },
+    {
+      "title": "One reason",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=reason"
+    },
+    {
+      "title": "A check-in",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=check-in"
+    },
+    {
+      "title": "Before you start",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=ready"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=plan"
+    },
+    {
+      "title": "Plan, with a reason left out",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=plan&state=thin"
+    },
+    {
+      "title": "One workout in the plan",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=day"
+    },
+    {
+      "title": "Move to another day",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=move-day"
+    },
+    {
+      "title": "Add a movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=add-move"
+    },
+    {
+      "title": "Workout: see the movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=person"
+    },
+    {
+      "title": "Workout: read the cues",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=cues"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=rest"
+    },
+    {
+      "title": "Between reasons",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=chapter"
+    },
+    {
+      "title": "A timed hold",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=timed"
+    },
+    {
+      "title": "Change the workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=change"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=pause"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=finish"
+    },
+    {
+      "title": "Today, when it's done",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=today&state=done"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=progress"
+    },
+    {
+      "title": "One movement over time",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=trend"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=session"
+    },
+    {
+      "title": "One movement",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=movement"
+    },
+    {
+      "title": "More",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=more"
+    },
+    {
+      "title": "People (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=people",
+      "placeholder": true
+    },
+    {
+      "title": "Movement library (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=library",
+      "placeholder": true
+    },
+    {
+      "title": "Short sessions (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=snacks",
+      "placeholder": true
+    },
+    {
+      "title": "Body and health (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=body",
+      "placeholder": true
+    },
+    {
+      "title": "Settings (stand-in)",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=settings",
+      "placeholder": true
+    },
+    {
+      "title": "Today, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&text=ax2"
+    },
+    {
+      "title": "Workout, largest text",
+      "path": "?gallery=1&page=daylight&chrome=0&v=reasons&at=workout&state=cues&text=ax2"
+    }
+  ]
+}

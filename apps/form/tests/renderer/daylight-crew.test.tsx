@@ -21,7 +21,7 @@ const tap = async (id: string) => { await fireEvent.press(screen.getAllByTestId(
 afterEach(async () => { jest.useRealTimers(); await cleanup(); });
 
 test.each(Object.entries(crew.screens).flatMap(([name, def]) => [undefined, ...Object.keys(def.states ?? {})].map((state) => [name, state] as const)))('%s opens (%s)', async (name, state) => {
-  await open(name, state); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('stand-in')).toBeNull();
+  await open(name, state); expect(screen.getByTestId('form-app')).toBeTruthy(); expect(screen.queryByTestId('placeholder-screen')).toBeNull();
 });
 
 describe('a workout', () => {

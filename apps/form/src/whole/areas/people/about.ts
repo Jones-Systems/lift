@@ -3,7 +3,8 @@ import type { LimitWord } from '../../core/care';
 import { longDay } from '../../core/dates';
 import type { Facts } from '../../core/types';
 
-export type About = { notes: string[]; /** Coach may work things out from the workouts. */ notice: boolean; /** Words a link opens Coach with. */ begin?: string };
+export type About = { notes: string[]; /** Coach may work things out from the workouts. */ notice: boolean; /** Words a link opens Coach with. */ begin?: string;
+  /** The plan was made from these in the first conversation, so it follows them. */ chat?: boolean; /** What each sentence, limit and sore spot means, for first/on20/keep.ts. */ meant?: Record<string, object> };
 export const aboutStart: About = { notes: ['I train at home, with two dumbbells and a bench', 'Mornings suit me best'], notice: true };
 /** The answers set-up gives for each of the eight, and how the chosen one is read back. */
 export const hardWords: readonly { id: LimitWord | 'fine'; label: string; read: string }[] = [{ id: 'fine', label: 'Fine', read: 'Fine for you' }, { id: 'help', label: 'I can with help', read: 'You can with help' }, { id: 'rather', label: 'I’d rather not', read: 'You’d rather not' }, { id: 'cant', label: 'I can’t', read: 'You can’t' }];
