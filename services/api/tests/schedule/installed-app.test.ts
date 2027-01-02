@@ -77,8 +77,10 @@ test('the c3cada89 app can read and change a schedule that uses every newer feat
     });
     return receipt.change;
   };
+  // Until the saved week starts tomorrow, today can hold a suggested session of the same plan, so match the date as well.
+  const isOneOff = (entry: { date: string; planId: string }) => entry.date === day(2) && entry.planId === extra;
   const added = await newerChange({ kind: 'add', toDate: day(2), planId: extra });
-  assert.equal((await old()).days.find(entry => entry.planId === extra)!.changeId, undefined);
+  assert.equal((await old()).days.find(isOneOff)!.changeId, undefined);
   const skipped = await change({ kind: 'skip', fromDate: day(3) });
   const putBack = await newerChange({ kind: 'putBack', changeId: skipped.change.id });
   const timed = await newerChange({ kind: 'time', fromDate: day(2), sessionId: `a:${added.id}`, time: { kind: 'evening' } });
@@ -90,12 +92,12 @@ test('the c3cada89 app can read and change a schedule that uses every newer feat
   assert.deepEqual(view.days.map(entry => [entry.date, entry.planName, entry.status]),
     complete.days.map((entry: { date: string; planName: string; status: string }) => [entry.date, entry.planName, entry.status]), 'no session is hidden from the older app');
   assert.deepEqual(view.changes.map(entry => entry.kind), ['skip', 'move']);
-  const oneOff = view.days.find(entry => entry.planId === extra)!;
+  const oneOff = view.days.find(isOneOff)!;
   assert.deepEqual(oneOff.time, { kind: 'evening' });
   assert.equal(oneOff.changeId, undefined);
   assert.equal(view.days.find(entry => entry.date === day(3))!.changeId, undefined, 'it is not offered an undo it could not read');
   assert.deepEqual(complete.changes.slice(0, 4), [added, skipped.change, putBack, timed]);
-  assert.equal(complete.days.find((entry: { planId: string }) => entry.planId === extra).changeId, timed.id);
+  assert.equal(complete.days.find(isOneOff).changeId, timed.id);
 
   // Every write an older app can send answers in a shape it can read.
   const moved = decodeScheduleChangeReceipt(await change({ kind: 'move', fromDate: day(6), toDate: day(7), onConflict: 'shift', zone: 'UTC' }, ''));

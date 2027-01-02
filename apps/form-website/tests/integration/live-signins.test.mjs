@@ -339,7 +339,7 @@ test('unlisted and closed registrations leave no identity, cookie access or init
     assert.equal((await client.api.get('/v1/capabilities')).authentication.emailPassword.registration, mode);
     const email = address('unlisted-' + mode);
     await assert.rejects(client.session.email({ ...credentials, email }, true),
-      { status: 403, code: 'registration_unavailable' });
+      { status: 403, code: mode === 'closed' ? 'registration_closed' : 'registration_unavailable' });
     await denied(client);
     for (const provider of providers) await refusedSocial(provider, email, 'registration_unavailable');
     for (const table of ['user', 'account', 'session', 'form_accounts'])
