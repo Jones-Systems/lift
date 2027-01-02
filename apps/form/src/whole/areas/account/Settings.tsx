@@ -22,7 +22,7 @@ const sayRest = (sec: number) => (sec < 60 ? `${sec} seconds` : sec % 60 ? `${Ma
 export const shows = (prefs: Pick<Prefs, 'hide'>, part: Part) => !prefs.hide.includes(part);
 
 export function Settings() {
-  const { s, set, change, go, startFirst } = useForm(), { prefs, profile } = s, styles = useStyles(), pref = (patch: Partial<Prefs>) => set((f) => ({ ...f, prefs: { ...f.prefs, ...patch } }));
+  const { s, set, change, go, startFirst } = useForm(), { prefs, profile } = s, styles = useStyles(), { roomy, narrow } = useLook(), tight = roomy && narrow, pref = (patch: Partial<Prefs>) => set((f) => ({ ...f, prefs: { ...f.prefs, ...patch } }));
   const flip = (part: Part) => pref({ hide: shows(prefs, part) ? [...prefs.hide, part] : prefs.hide.filter((x) => x !== part) });
   const fresh = prefs.text === 'standard' && prefs.palette === 'day' && !prefs.calm && prefs.rest === 75 && !prefs.spoken && !prefs.hide.length && profile.units === 'lb';
   // Bigger words push the page down, so bring the size buttons back to the top, where the change was made.
@@ -33,7 +33,7 @@ export function Settings() {
     <Section title="During a workout">
       <Sample />
       <Segments label="Weights in" testID="units" options={[{ id: 'lb', label: 'Pounds' }, { id: 'kg', label: 'Kilograms' }]} value={profile.units} onChange={(units) => set((f) => ({ ...f, profile: { ...f.profile, units } }))} />
-      <View style={styles.rest}><View style={styles.pair}><Txt role="bodyStrong" style={styles.grow}>Rest between sets</Txt><Txt role="bodyStrong" tone="action" digits testID="rest-value">{sayRest(prefs.rest)}</Txt></View>
+      <View style={styles.rest}><View style={styles.pair}><Txt role="bodyStrong" style={roomy ? undefined : styles.grow}>Rest between sets</Txt><Txt role="bodyStrong" tone="action" digits testID="rest-value">{sayRest(prefs.rest)}</Txt></View>
         <Slide testID="rest" label="Rest between sets" value={prefs.rest} min={30} max={180} step={15} say={sayRest} onChange={(rest) => pref({ rest })} /></View>
       <Rows>
         <Toggle testID="spoken" title="Talk me through new movements" sub="By itself, before the first set" on={prefs.spoken} onChange={(spoken) => pref({ spoken })} />
@@ -48,10 +48,11 @@ export function Settings() {
         <Swatch id={x.id} /><Txt role="bodyStrong" style={styles.center}>{x.label}</Txt><Txt role="caption" tone="soft" style={styles.center}>{x.sub}</Txt></Choice>)}</View>
       <Rows><Toggle testID="calm" title="Less motion" sub="People hold still and screens fade" on={prefs.calm} onChange={(calm) => pref({ calm })} /></Rows>
     </Section>
+    {/* On the smallest phones the largest words need the room the pictures take. */}
     <Rows>
-      <Row icon="house" testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'body-week'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />
-      <Row icon="bell" title="Reminders" sub="Pick the time, or none" onPress={() => go('reminders')} />
-      <Row icon="lock" testID="settings-permissions" title="Permissions" sub="Camera, microphone, health" onPress={() => go('permissions')} />
+      <Row icon={tight ? undefined : 'house'} testID="settings-today" title="What shows on Today" sub={(['group', 'short-session', 'body-week'] as const).some((x) => !shows(prefs, x)) ? 'Some parts are off' : 'Everything is on'} onPress={() => go('today-parts')} />
+      <Row icon={tight ? undefined : 'bell'} title="Reminders" sub="Pick the time, or none" onPress={() => go('reminders')} />
+      <Row icon={tight ? undefined : 'lock'} testID="settings-permissions" title="Permissions" sub="Camera, microphone, health" onPress={() => go('permissions')} />
     </Rows>
     <Stack gap="s4">
       <Button kind="plain" small testID="settings-reset" label="Put settings back to how they started" disabled={fresh} onPress={() => change('Settings are back to how they started.', (f) => ({ ...f, profile: { ...f.profile, units: 'lb' }, prefs: { palette: 'day', text: 'standard', calm: false, rest: 75, spoken: false, hide: [] } }))} />
@@ -107,7 +108,7 @@ const useStyles = makeStyles(({ c, roomy, narrow, scale }) => ({
   choices: { flexDirection: roomy ? 'column' : 'row', gap: space.s12 }, pairs: !roomy && (narrow || scale > 1) ? { flexWrap: 'wrap' } : {}, half: !roomy && (narrow || scale > 1) ? { flex: undefined, flexGrow: 1, ...sizes.half } : {},
   choice: { flex: roomy ? undefined : 1, alignItems: 'center', gap: space.s4, padding: space.s12, borderRadius: size.card, backgroundColor: c.panel, ...sizes.choice, borderColor: c.line }, choiceOn: { borderColor: c.action, backgroundColor: c.chosen }, letters: { textAlign: 'center' },
   swatch: { alignSelf: 'stretch', ...sizes.swatch, paddingHorizontal: space.s12, justifyContent: 'center', gap: space.s4, marginBottom: space.s4 }, bar: { ...sizes.restBar, ...sizes.words }, barShort: { ...sizes.restBar, ...sizes.fewer }, pill: { position: 'absolute', right: space.s12, ...sizes.dot },
-  sample: { gap: space.s12 }, cue: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.panel, borderRadius: size.small, padding: space.s12 }, numbers: { flexDirection: roomy ? 'column' : 'row', gap: space.s8 }, number: roomy ? { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 } : { flex: 1, minWidth: 0 },
+  sample: { gap: space.s12 }, cue: { flexDirection: 'row', alignItems: 'center', gap: space.s8, backgroundColor: c.panel, borderRadius: size.small, padding: space.s12 }, numbers: { flexDirection: roomy ? 'column' : 'row', gap: space.s8 }, number: roomy ? { flexDirection: 'row', alignItems: 'baseline', gap: space.s8 } : scale > 1 ? { flexGrow: 1 } : { flex: 1, minWidth: 0 },
   restTrack: { ...sizes.restBar, backgroundColor: c.stageDeep, overflow: 'hidden' }, restFill: { height: '100%', backgroundColor: c.action },
   mini: { ...sizes.mini, borderWidth: size.line, borderColor: c.line, backgroundColor: c.page, overflow: 'hidden', alignSelf: 'center', width: roomy ? '100%' : '72%' }, miniTop: { backgroundColor: c.stage, padding: space.s16, gap: space.s8 }, miniStart: { ...sizes.miniStart, alignSelf: 'flex-start', paddingHorizontal: space.s12, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }, miniBody: { padding: space.s12, gap: space.s8 }, miniRow: { ...sizes.miniRow, flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: space.s12, paddingVertical: space.s8, backgroundColor: c.panel, borderWidth: size.line, borderColor: c.line },
 }));
