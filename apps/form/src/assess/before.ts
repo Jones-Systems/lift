@@ -6,9 +6,11 @@ import { signById, wholeBody } from '../whole/areas/body/signs';
 export const warnings = wholeBody.map((id) => ({ id, name: signById(id)!.name }));
 /** Said on the first page of every version, before anything starts. */
 export const BEFORE = {
-  title: 'Before you start', well: 'Are you feeling well today?', signs: 'Don’t start if you have any of these now', steady: 'Do you feel steady standing up?', hurts: 'Does anything hurt today?',
-  hurtsHelp: 'We’ll leave out the checks that use it.', notWell: 'Then leave it for another day. Your plan starts easy until then.', notSteady: 'We’ll leave out standing on one leg. Keep a counter or a chair within reach for the rest.',
+  title: 'Before you start', well: 'Are you feeling well today?', signs: 'Don’t start if you have any of these now', steady: 'In the past year, have you fallen or felt unsteady on your feet?', hurts: 'Does anything hurt today?',
+  hurtsHelp: 'We’ll leave out the checks that use it.', notWell: 'Then leave it for another day. Your plan starts easy until then.', /** For yes, not sure, and no answer. */ notSteady: 'Then we leave out standing on one leg, and you keep a counter within reach for everything else.',
 } as const;
+/** Answers to `BEFORE.steady`. Save with `patch({ fell })`. Only `no` keeps the one-leg check in. */
+export const STEADY = [{ id: 'no', name: 'No' }, { id: 'yes', name: 'Yes' }, { id: 'unsure', name: 'Not sure' }] as const;
 /** Parts to pick from, top to bottom. */
 export const places: readonly { id: Place; name: string }[] = [{ id: 'neck', name: 'Neck' }, { id: 'shoulders', name: 'Shoulder' }, { id: 'elbow', name: 'Elbow' }, { id: 'wrist', name: 'Wrist' }, { id: 'lower-back', name: 'Lower back' }, { id: 'hip', name: 'Hip' }, { id: 'knee', name: 'Knee' }, { id: 'ankle', name: 'Ankle or foot' }];
 /** After each check. `hurt` leaves that part alone from then on and is never tried again the same day. `unwell` ends everything for today. */

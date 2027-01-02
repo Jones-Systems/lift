@@ -4,7 +4,7 @@ import { clips } from '../../src/movements/figure/clips';
 import { checks, figureOf, leftOut, SIDES, type CheckId } from '../../src/assess/checks';
 import { moments, sampleSaid } from '../../src/assess/moments';
 import { changesFor, further, lessonsFor, resultOf, type Said } from '../../src/assess/results';
-import { applied, keptOf, putBack } from '../../src/assess/useCheck';
+import { applied, keptOf, notOnOneLeg, putBack } from '../../src/assess/useCheck';
 import { sample } from '../../src/whole/core/sample';
 
 const at = (name: keyof typeof moments) => moments[name](sample());
@@ -41,6 +41,10 @@ describe('the first check', () => {
   });
   it('leaves out what someone said is hard, and what hurts today', () => {
     expect(leftOut(at('limits'), 'balance')).toBeTruthy(); expect(figureOf(at('limits'), 'side', 'left')).toBe('check-lean-left'); expect(leftOut(at('start'), 'chair', ['knee'])).toBeTruthy(); expect(leftOut(at('start'), 'shoulders', ['knee'])).toBeNull();
+  });
+  it('asks someone to stand on one leg only when they are under 65 and said they are steady', () => {
+    const k = { ready: true, fell: 'no' as const, age: 52 }; expect(notOnOneLeg(k)).toBeNull();
+    for (const x of [{ ...k, age: 65 }, { ...k, age: null }, { ...k, fell: 'yes' as const }, { ...k, fell: 'unsure' as const }, { ...k, fell: null }]) expect(notOnOneLeg(x)).toBeTruthy();
   });
   it('never names a cause, a grade or a risk', () => {
     const words = (Object.keys(moments) as (keyof typeof moments)[]).flatMap((name) => { const f = at(name), said = keptOf(f).said; return [...ids.map((id) => resultOf(id, said[id]).words), ...changesFor(f, said).map((c) => c.why), ...lessonsFor(said).flatMap((x) => [x.title, x.because])]; });

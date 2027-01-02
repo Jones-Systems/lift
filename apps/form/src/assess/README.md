@@ -30,3 +30,4 @@ Open it at `?gallery=1&page=first-check&chrome=0&v=1`. `at` names a screen, `sta
 7. Nothing changes the plan until someone agrees. Undo puts the old plan back.
 8. Nothing makes a sound, and nothing moves on by itself unless someone started it and can stop it.
 9. At most two lessons follow. A scan, if shown, gives ranges, sometimes gives nothing, and changes nothing in the plan.
+10. Standing on one leg is only for someone under 65 who says they haven't fallen or felt unsteady in the past year. Anything else, or no answer, leaves it out without calling it a result.
