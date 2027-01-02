@@ -171,6 +171,21 @@ describe('what the camera did not see', () => {
     }
   });
 
+  test('a bottom the camera lost is left unread, and the other reps keep theirs', () => {
+    const whole = film(SQUAT, FIRST); const read = analyzeLiftSet({ exercise: 'squat', frames: whole, rollDeg: 0 });
+    const lost = read.reps[1]!.measures.bottomT;
+    const near = (f: PoseFrame, s: number) => Math.abs(f.t - lost) < s;
+    const without = (s: number) => analyzeLiftSet({ exercise: 'squat', rollDeg: 0, frames: whole.map(f => (near(f, s)
+      ? { ...f, joints: Object.fromEntries(Object.entries(f.joints).filter(([joint]) => !/Hip|Knee/.test(joint))) } : f)) });
+    const gone = without(0.2);
+    expect(gone.reps).toHaveLength(read.reps.length);
+    expect(gone.reps[1]!.measures).toMatchObject({ bottomThighAngleDeg: null, minKneeAngleDeg: null, bottomTorsoLeanDeg: null });
+    expect(gone.reps[1]!.checks.find(c => c.id === 'depth')).toMatchObject({ status: 'withheld', reason: 'joints_not_seen' });
+    [0, 2, 3].forEach(i => expect(Math.abs(gone.reps[i]!.measures.bottomThighAngleDeg! - read.reps[i]!.measures.bottomThighAngleDeg!)).toBeLessThan(1));
+    // A frame or two missing changes nothing worth hiding.
+    expect(Math.abs(without(0.03).reps[1]!.measures.bottomThighAngleDeg! - read.reps[1]!.measures.bottomThighAngleDeg!)).toBeLessThan(3);
+  });
+
   test('a long gap is never counted as seen', () => {
     const frames = film(SQUAT, FIRST).map((f, i) => {
       if (i % 20 >= 7) return f;
