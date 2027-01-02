@@ -68,7 +68,7 @@ function Stage({ m, chapter, held, walking, busy, call, setNo, c }: { c: Coachin
         {beside ? null : <LastLog id={m.id} now={setNo} />}
       </ScrollView>
     </Animated.View>
-    {room && !(tight && !big) ? <Animated.View pointerEvents="box-none" style={[styles.person, { left: (room.w - side) / 2, top: (room.h - side) / 2, width: side, height: side }, calm ? { opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) } : null,
+    {/* On a small phone a walk-through carries the person beside its words. */}{room && !(tight && !big) && !(walking && short) ? <Animated.View pointerEvents="box-none" style={[styles.person, { left: (room.w - side) / 2, top: (room.h - side) / 2, width: side, height: side }, calm ? { opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 1] }) } : null,
       { transform: [{ translateX: to(gutter + mini / 2 - room.w / 2) }, { translateY: to(mini / 2 - room.h / 2) }, { scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, side ? mini / side : 1] }) }] }]}>
       <Pressable testID="person" accessibilityRole="button" accessibilityLabel={big ? `${name}. Show the cues` : `Show ${name} large`} onPress={big ? turns.showCues : turns.showPerson} style={StyleSheet.absoluteFill}><View pointerEvents="none" style={StyleSheet.absoluteFill}><Person id={m.id} playing={!held} /></View></Pressable></Animated.View> : null}
     {big && !walking && (!roomy || short) ? <View pointerEvents="box-none" style={styles.peek}><Pill ground label={short ? 'Cues' : 'See the cues'} spoken="See the cues" testID="peek" onPress={turns.showCues} /></View> : null}

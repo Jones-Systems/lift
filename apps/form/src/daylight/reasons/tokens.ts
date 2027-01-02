@@ -15,7 +15,7 @@ export const at = {
   chart: { height: 132, top: 34, bottom: 30, side: 22, dot: 5, dotNow: 9, stroke: 3, tagWide: 64, tagHigh: 24, under: 14, overDot: 16 },
   bars: { height: 120 }, bar: { borderRadius: 7 }, barGap: { gap: 5 }, barLeast: 3,
   day: { width: 52 }, slab: { paddingVertical: 11, paddingHorizontal: 18, borderRadius: 22 }, swatch: { width: 14, height: 14, borderRadius: 7 }, share: { height: 10, borderRadius: 5 },
-  stage: { height: 320 }, stageShort: { height: 220 }, finish: { height: 300 }, wordPicOne: 300, wordPic: 176, wordPicMany: 108, finishShort: { height: 190 }, setNo: { width: 46 }, setAmount: { width: 84 }, logLine: { minHeight: 26 },
+  stage: { height: 320 }, stageShort: { height: 220 }, finish: { height: 336 }, wordPicOne: 300, wordPic: 176, wordPicMany: 108, finishShort: { height: 190 }, setNo: { width: 46 }, setAmount: { width: 84 }, logLine: { minHeight: 26 },
   stepNo: { width: 24 }, wave: { height: 44, gap: 4 }, waveBar: { width: 4, borderRadius: 2 }, said: { maxWidth: '86%' as const }, input: { minHeight: 52, borderRadius: 26 }, inputTall: { minHeight: 76, borderRadius: 24 },
   pill: { minHeight: 44, borderRadius: 22 },
   headPerson: { width: 190, height: 190 }, headPersonShort: { width: 132, height: 132 }, bandPic: 104, bandPicSmall: 76,

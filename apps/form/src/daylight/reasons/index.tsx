@@ -53,7 +53,7 @@ const without = (limit: string) => (f: Facts): Facts => { let x: Facts = { ...f,
 const open = (f: Facts): Facts => { const w = todays(f); return f.live || !w ? f : beginWorkout(keep(f, { only: null }), { ...w, moves: toBegin(f, w) }, now() - 4 * 60_000); };
 const seen = (f: Facts) => (f.live ? f.live.moves.reduce((x, m) => markSeen(x, m.key), f) : f);
 const sets = (n: number) => (f: Facts) => { let x = open(f); for (let i = 0; i < n && x.live && x.live.at < x.live.moves.length; i += 1) x = endRest(logSet(x, now())); return x; };
-const ended = (n: number) => (f: Facts) => { const x = sets(n)(f); return finishWorkout(x.live ? { ...x, live: { ...x.live, startedAt: now() - 34 * 60_000 } } : x, now()); };
+const ended = (n: number) => (f: Facts) => { const x = sets(n)(f); return finishWorkout(x.live ? { ...x, live: { ...x.live, startedAt: now() - (n < 13 ? 12 : 34) * 60_000 } } : x, now()); };
 /** The sets before the last one of the first reason. */
 const lastOfFirst = (f: Facts) => { const x = open(f), c = x.live ? liveChapters(x, x.live)[0] : undefined; return Math.max(0, (c?.moves.reduce((n, m) => n + m.sets.length, 0) ?? 1) - 1); };
 /** The shared coach's ready-made moments, on this version's own workout. */

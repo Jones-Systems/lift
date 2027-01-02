@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { accountOf } from '../../whole/areas/account/facts';
-import { callOutAt, hearsWords, LIMIT, slowFor, slowLength, useLiveCoach, type LiveCoach } from '../../whole/areas/people/live';
+import { callOutAt, hearsWords, LIMIT, sayTime, slowFor, slowLength, useLiveCoach, type LiveCoach } from '../../whole/areas/people/live';
 import { nameOf } from '../../whole/core/facts';
 import { useForm } from '../../whole/core/store';
 import type { Params } from '../../whole/core/types';
 import { Button, Icon, IconButton, Txt } from '../../whole/kit';
 import { makeStyles, size, space, useLook } from '../../whole/look';
 import type { Training } from '../shared/useTraining';
+import { Pic } from '../../whole/person';
 import { Inside, Pill, Pills, useTone } from './parts';
 import { Band, Mark } from './Pile';
 import { at, gutter } from './tokens';
@@ -55,9 +56,11 @@ const Aid = ({ label, onPress, testID }: { label: string; onPress: () => void; t
 
 /** Coach goes through the whole movement by itself. The written cue leads, and what is being said runs under it. */
 function Walking({ c, tone }: { c: Coaching; tone: string }) {
-  const { coach } = c, w = coach.walk!, styles = useStyles(), { short, roomy } = useLook();
+  const { coach } = c, w = coach.walk!, styles = useStyles(), { short, roomy, calm } = useLook(), page = useRef<ScrollView>(null), most = short ? 1.3 : undefined;
+  // On a small phone the words move up as they are said, so the end of a long line is never lost.
+  useEffect(() => { page.current?.scrollTo?.({ y: 0, animated: false }); if (!short) return undefined; const timer = setTimeout(() => page.current?.scrollToEnd?.({ animated: !calm }), sayTime(w.words) / 2); return () => clearTimeout(timer); }, [w.words, short, calm]);
   return <View testID="walking" style={[styles.band, { backgroundColor: tone }]}>
-    <ScrollView style={short || roomy ? styles.wordsShort : styles.words} contentContainerStyle={styles.inside}>{w.cue ? <Txt role={roomy ? 'caption' : 'meta'} tone="action">{w.cue}</Txt> : <Txt role="meta" tone="soft">{w.step ? 'And that is it' : nameOf(w.id)}</Txt>}<Txt role={short || roomy ? 'bodyStrong' : 'button'} testID="walk-words" accessibilityLiveRegion="polite">{w.words}</Txt></ScrollView>
+    <View style={styles.row}>{short && !roomy ? <Pic id={w.id} box={at.miniShort} plain /> : null}<ScrollView ref={page} style={[styles.grow, short ? styles.wordsWalk : roomy ? styles.wordsShort : styles.words]} contentContainerStyle={styles.inside}>{w.cue ? <Txt role={roomy ? 'caption' : 'meta'} tone="action" maxFontSizeMultiplier={most}>{w.cue}</Txt> : <Txt role="meta" tone="soft">{w.step ? 'And that is it' : nameOf(w.id)}</Txt>}<Txt role={short || roomy ? 'bodyStrong' : 'button'} testID="walk-words" accessibilityLiveRegion="polite" maxFontSizeMultiplier={most}>{w.words}</Txt></ScrollView></View>
     <View style={styles.row}><IconButton icon={w.paused ? 'play' : 'pause'} label={w.paused ? 'Go on' : 'Pause Coach'} testID="walk-pause" onPress={() => coach.pauseWalk(!w.paused)} /><IconButton icon="rotate-ccw" label="Say that again" testID="walk-again" onPress={coach.againWalk} /><IconButton icon="chevron-right" label="Next step" testID="walk-skip" onPress={coach.skipStep} />
       <Txt role="caption" tone="soft" digits style={[styles.grow, styles.middle]}>{w.paused && !short ? 'Paused' : roomy || short ? '' : `${w.step + 1} of ${w.of}`}</Txt><Pill ground testID="walk-stop" label="Stop" spoken="Stop the walk-through" onPress={coach.stopWalk} /></View>
   </View>;
@@ -70,7 +73,7 @@ function Talking({ c: { coach }, tone }: { c: Coaching; tone: string }) {
   const down = () => { if (always || off) return; held.current = 0; if (hears.why === 'listening') { held.current = -1; coach.stopTalk(); return; } held.current = Date.now(); coach.talk(); }, up = () => { if (held.current > 0 && Date.now() - held.current > LONG) coach.stopTalk(); };
   const press = () => { if (hears.why === 'refused') go('ask-mic'); else if (off) go('live-mic'); else if (always) coach.setMuted(!coach.muted); }, brief = short || roomy, words = brief ? (hears.why === 'refused' ? 'Not allowed' : off ? 'Mic off' : listening ? 'Listening' : always ? (coach.muted ? 'Muted' : hearsWords[hears.why]) : 'Hold to talk') : hears.why === 'refused' ? 'Microphone is not allowed' : off ? 'Microphone is off' : always ? (coach.muted ? 'Muted. Tap to unmute' : listening ? 'Listening. Tap to mute' : `${hearsWords[hears.why]}. Tap to mute`) : listening ? 'Listening. Let go, or tap to stop' : 'Hold to talk, or tap';
   return <View testID="live" style={[styles.band, { backgroundColor: tone }]}>
-    <ScrollView style={short || roomy ? styles.wordsShort : styles.words} contentContainerStyle={styles.inside}><Txt role={short || roomy ? 'bodyStrong' : 'sectionTitle'} testID="live-line" accessibilityLiveRegion="polite">{hears.words ? `“${hears.words}”` : coach.line ?? 'I’m here with you.'}</Txt>
+    <ScrollView style={short || roomy ? styles.wordsShort : styles.words} contentContainerStyle={styles.inside}><Txt role={short || roomy ? 'bodyStrong' : 'sectionTitle'} testID="live-line" accessibilityLiveRegion="polite" maxFontSizeMultiplier={short ? 1.3 : undefined}>{hears.words ? `“${hears.words}”` : hears.why === 'refused' && coach.lines.length < 2 ? 'I can’t hear you, but I can still talk you through it and count for you.' : coach.line ?? 'I’m here with you.'}</Txt>
       {coach.picks.length && !hears.words ? <Pills>{coach.picks.map((p) => <Pill key={p.label} ground label={p.label} onPress={() => coach.say(p.say ?? p.label)} />)}</Pills> : null}{coach.ask ? <Pills><Pill ground testID="live-yes" label="Yes, that was for you" onPress={() => coach.say(coach.ask?.match(/“(.+?)”/)?.[1] ?? '')} /><Pill ground testID="live-no" label="No" onPress={() => coach.say('')} /></Pills> : null}</ScrollView>
     <View style={styles.row}><Pressable testID="live-talk" accessibilityRole="button" accessibilityLabel={words} accessibilityHint={always || off ? undefined : 'Hold, or tap to start and tap again to stop'} onPressIn={down} onPressOut={up} onPress={press} style={[styles.talk, listening && styles.talkOn]}>
         <View style={[styles.hear, listening ? styles.hearOn : styles.hearNot]}><Icon name={listening || (!always && !off && hears.why !== 'refused') ? 'mic' : 'mic-off'} tone={listening ? 'onAction' : 'ink'} /></View><Txt role="bodyStrong" tone={listening ? 'action' : 'ink'} maxFontSizeMultiplier={1.5} style={styles.grow}>{words}</Txt></Pressable>
@@ -103,7 +106,7 @@ const styles0 = { pad: { paddingHorizontal: gutter, paddingBottom: at.over + spa
 const useStyles = makeStyles(({ c, short, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, middle: { textAlign: 'center' as const }, row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 }, down: { backgroundColor: c.quiet, borderRadius: size.chip }, wide: { flexBasis: '100%' as const, paddingHorizontal: space.s8 },
   band: { borderTopLeftRadius: at.shoulder, borderTopRightRadius: at.shoulder, paddingHorizontal: gutter, paddingTop: short ? space.s12 : space.s16, paddingBottom: at.panelRound + (short ? space.s4 : space.s8), marginBottom: -at.panelRound, gap: space.s8 },
-  words: at.coachRoom, wordsShort: { maxHeight: roomy && !short ? at.coachRoomTall.maxHeight : at.miniShort + space.s16 }, inside: { gap: space.s8 },
+  words: at.coachRoom, wordsShort: { maxHeight: roomy && !short ? at.coachRoomTall.maxHeight : at.miniShort + space.s24 }, wordsWalk: { maxHeight: at.miniShort * 2 + space.s8 }, inside: { gap: space.s8 },
   aids: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: gutter - space.s8 }, aid: { ...at.aid, paddingHorizontal: space.s8, justifyContent: 'center' },
   call: { position: 'absolute', right: gutter, top: 0, ...at.call, backgroundColor: c.panel },
   talk: { flex: 1, minHeight: size.button + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12, borderRadius: size.radius, backgroundColor: c.panel, paddingHorizontal: space.s8 }, talkOn: { backgroundColor: c.chosen }, hear: { ...at.hear, borderColor: c.ink, alignItems: 'center', justifyContent: 'center' }, hearOn: { backgroundColor: c.action, borderColor: c.action }, hearNot: at.hearNot,

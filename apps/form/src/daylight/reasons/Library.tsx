@@ -58,7 +58,7 @@ export function Library({ p }: { p: Params }) {
       </Pills>
       {open === 'gear' ? <OneOf quiet label="Equipment" testID="gear" value={f.gear ?? 'any'} options={[{ id: 'any' as const, label: 'Anything' }, ...gearChoices.map((id) => ({ id, label: gearName[id] }))]} onChange={(id) => { setF({ gear: id === 'any' ? null : id }); setOpen(null); }} /> : null}
       {open === 'family' ? <OneOf quiet label="Body part" testID="family" value={f.family ?? 'any'} options={[{ id: 'any' as const, label: 'All of me' }, ...families.map((id) => ({ id, label: familyName[id] }))]} onChange={(id) => { setF({ family: id === 'any' ? null : id }); setOpen(null); }} /> : null}
-      <Count n={good.length} by={query.trim() ? null : f.by} onBy={() => go('library-sort')} />
+      <Count n={good.length} out={never.length} by={query.trim() ? null : f.by} onBy={() => go('library-sort')} />
     </Band>
     {hurts ? <Band tone="care" title="Does something hurt?" sub="Show Form where. It works around the spot, and tells you when to see someone."><Pills><Pill ground testID="library-sore" label="Show where" onPress={() => go('sore')} /></Pills></Band> : null}
     {groups.map((g, i) => { const shown = all.includes(g.key) || g.items.length <= SOME + 1 ? g.items : g.items.slice(0, SOME); return <Band key={g.key} tone={g.tone} title={g.title} sub={g.sub} testID={`group-${g.key}`} move={query.trim() || f.by === 'name' ? null : g.lead ?? g.items[0].id} live={!i}>
@@ -69,16 +69,16 @@ export function Library({ p }: { p: Params }) {
       {left ? <View>{never.map((m, i) => <Left key={m.id} m={m} last={i === never.length - 1} onPress={() => (w ? back() : go('movement', { id: m.id }))} />)}</View> : null}</Band> : null}
   </Pile>;
 }
-function Count({ n, by, onBy }: { n: number; by: Finding['by'] | null; onBy: () => void }) {
+function Count({ n, out, by, onBy }: { n: number; /** Left out by what they said about their body. */ out: number; by: Finding['by'] | null; onBy: () => void }) {
   const styles = useStyles();
-  return <View style={styles.count}><Txt role="meta" tone="soft" testID="library-count" accessibilityLiveRegion="polite">{plural(n, 'movement')}</Txt>{by ? <Tap testID="library-by" label={`${byName[by]}. Change the order`} onPress={onBy} style={styles.by}><Txt role="bodyStrong" tone="action">{byName[by]}</Txt></Tap> : null}</View>;
+  return <View style={styles.count}><Txt role="meta" tone="soft" testID="library-count" accessibilityLiveRegion="polite">{`${plural(n, 'movement')}${out ? `, ${out} left out for you` : ''}`}</Txt>{by ? <Tap testID="library-by" label={`${byName[by]}. Change the order`} onPress={onBy} style={styles.by}><Txt role="bodyStrong" tone="action">{byName[by]}</Txt></Tap> : null}</View>;
 }
 /** One movement. Its line opens it, and the star keeps it. */
 function One({ m, last, pick, by }: { m: MovementItem; last: boolean; pick?: () => void; by: Finding['by'] }) {
   const { s, go, set } = useForm(), styles = useStyles(), { roomy } = useLook(), r = mainFor(s, m.id), help = answerFor(s, m.id).help, star = s.favorites.includes(m.id), why = (r && adds(r, m.id)) ?? m.everyday;
   return <View style={[styles.one, !last && styles.under]}><Tap testID={`open-${m.id}`} label={`${m.name}. ${why}${pick ? ' Put it in' : ''}`} onPress={pick ?? (() => go('movement', { id: m.id }))} style={styles.oneIn}>{roomy ? null : <Pic id={m.id} box={at.dockRound} plain />}
     <View style={styles.grow}><Txt role="bodyStrong">{m.name}</Txt><Txt role="meta">{r && by !== 'reason' ? `For ${r.about}. ${why}` : why}</Txt>{help ? <Txt role="meta" tone="soft">{help}</Txt> : null}</View></Tap>
-    {pick ? null : <IconButton bare icon="star" on={star} tone={star ? 'action' : 'soft'} label={star ? `Take ${m.name} out of favorites` : `Keep ${m.name} as a favorite`} testID={`star-${m.id}`} onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [...f.favorites, m.id] }))} />}</View>;
+    {pick ? null : <View style={styles.edge}><IconButton bare icon="star" on={star} tone={star ? 'action' : 'soft'} label={star ? `Take ${m.name} out of favorites` : `Keep ${m.name} as a favorite`} testID={`star-${m.id}`} onPress={() => set((f) => ({ ...f, favorites: star ? f.favorites.filter((x) => x !== m.id) : [...f.favorites, m.id] }))} /></View>}</View>;
 }
 /** Left out. No picture of it, only its name and the reason in their own terms. */
 function Left({ m, last, onPress }: { m: MovementItem; last: boolean; onPress: () => void }) {
@@ -105,5 +105,5 @@ export function LibrarySort() {
 
 const useStyles = makeStyles(({ c, roomy }) => ({
   grow: { flex: 1, minWidth: 0 }, count: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }, by: { minHeight: size.target, justifyContent: 'center' }, bodies: { alignSelf: 'stretch' },
-  one: { flexDirection: 'row', alignItems: 'center', gap: space.s4, marginRight: -space.s12 }, oneIn: { flex: 1, minWidth: 0, ...at.rowPad, minHeight: size.target + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, under: { borderBottomWidth: at.line, borderBottomColor: c.stageDeep }, left: { ...at.rowPad, minHeight: size.target, justifyContent: 'center', ...(roomy && { gap: space.s4 }) },
+  one: { flexDirection: 'row', alignItems: 'center', gap: space.s4 }, edge: { marginRight: -space.s12 }, oneIn: { flex: 1, minWidth: 0, ...at.rowPad, minHeight: size.target + space.s8, flexDirection: 'row', alignItems: 'center', gap: space.s12 }, under: { borderBottomWidth: at.line, borderBottomColor: c.stageDeep }, left: { ...at.rowPad, minHeight: size.target, justifyContent: 'center', ...(roomy && { gap: space.s4 }) },
 }));
